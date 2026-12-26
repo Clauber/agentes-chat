@@ -4,6 +4,7 @@ import { type Config, configSchema, envVars } from "./schema";
 
 export { composioAuthConfigs, connectorOAuthApps, githubAppConfig, mcpCallerIdentity } from "./connectors";
 export { type Config, type EnvVarDefinition, type EnvVarName, envVars } from "./schema";
+export { loadVoiceConfig, type VoiceConfig } from "./voice";
 
 /** agentes.chat's own servers: their legal pages are their own, and their mail goes out from agentes.chat. */
 const OFFICIAL_HOSTS = new Set(["app.agentes.chat", "agentes.chat", "www.agentes.chat"]);

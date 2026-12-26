@@ -1612,6 +1612,73 @@ export const envVars = {
     example: "<output of openssl rand -base64 48>",
     secret: true,
   },
+  VOICE_SERVICE_PORT: {
+    schema: z.coerce.number().int().min(1).max(65535).default(7890),
+    description: "HTTP port inside the optional voice container (ADR 0298). Never publish this port.",
+    section: "Chat",
+  },
+  VOICE_BRIDGE_URL: {
+    schema: z.url().default("http://agentes:3001"),
+    description: "The app's private operator listener, reached by the voice process at /api/voice/v1.",
+    section: "Chat",
+  },
+  VOICE_MEDIA_ADDRESS: {
+    schema: z
+      .string()
+      .refine((v) => isIP(v) === 4, "must be an IPv4 address")
+      .optional(),
+    description:
+      "LAN or tailnet IPv4 address that callers can reach for WebRTC media. Needed behind a container or tunnel.",
+    section: "Chat",
+  },
+  VOICE_MEDIA_PORTS: {
+    schema: z
+      .string()
+      .regex(/^\d{1,5}-\d{1,5}$/)
+      .refine((v) => {
+        const [first, last] = v.split("-").map(Number);
+        return first !== undefined && last !== undefined && first >= 1024 && last >= first && last <= 65535;
+      }, "must be an ordered UDP port range between 1024 and 65535")
+      .default("47100-47199"),
+    description: "UDP ports the voice process binds and compose publishes. One per connected device.",
+    section: "Chat",
+  },
+  VOICE_BIND_ADDRESS: {
+    schema: z
+      .string()
+      .refine((v) => isIP(v) === 4, "must be an IPv4 address")
+      .default("127.0.0.1"),
+    description:
+      "Host IPv4 interface on which compose publishes voice UDP ports. Set to your LAN or tailnet address for callers.",
+    section: "Chat",
+  },
+  VOICE_TTS_URL: {
+    schema: z.url().optional(),
+    description:
+      "OpenAI-format speech endpoint base URL for the optional voice process. Streams 24 kHz s16le mono PCM at /audio/speech.",
+    section: "Chat",
+  },
+  VOICE_TTS_API_KEY: {
+    schema: z.string().optional(),
+    description: "Speech endpoint's optional bearer key. Only the voice process needs it.",
+    section: "Chat",
+    secret: true,
+  },
+  VOICE_TTS_MODEL: {
+    schema: z.string().min(1).max(200).optional(),
+    description: "Model id the voice process sends to the speech endpoint.",
+    section: "Chat",
+  },
+  VOICE_TTS_VOICES: {
+    schema: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]+(?::(?:feminine|masculine))?(?:,[A-Za-z0-9_-]+(?::(?:feminine|masculine))?)*$/)
+      .optional(),
+    description:
+      "Voices offered by your speech endpoint, comma-separated ids, optionally id:feminine or id:masculine. Required by the voice process.",
+    section: "Chat",
+    example: "clear:feminine,warm:masculine",
+  },
   VOICE_SERVICE_URL: {
     schema: z.url().optional(),
     description:
