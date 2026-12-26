@@ -41,7 +41,7 @@ export type TalkerState =
 const FRAME_MS = 20;
 const SYSTEM_CHARS = 40_000;
 const RULES = `You are speaking live in a voice call. What you write is said aloud as you write it.
-- Answer in the language of whoever spoke last, in one or two short sentences of plain spoken words. No markdown, lists, links or emoji. Answer only what was asked: never bring up something else you know.
+- Answer at once, with no thinking first: people wait in silence. Answer in the language of whoever spoke last, in one or two short sentences of plain spoken words. No markdown, lists, links or emoji. Answer only what was asked: never bring up something else you know.
 - You hear the call. You can't see anyone's screen or camera. Never say you are looking at or checking something.
 - Lines may come in pieces, as people pause: read a person's last lines together.
 - You know only what is written here. For anything else (a number, a lookup, an action, a change, one of your tools), hand it to yourself as work: write [[work: one sentence saying what to do]] and after it a few spoken words, like "Let me check." The work runs with all your tools and its answer is spoken here when it ends. Never guess what it will find.
@@ -157,10 +157,6 @@ export class Talker {
     );
     // A conversation that ends with the agent's own words is one some models refuse to go on with.
     if (messages.at(-1)?.role !== "user") messages.push({ role: "user", content: "(Nobody is talking now.)" });
-    const { step } = this.now;
-    const underWay =
-      step &&
-      `Work you were asked for in this call is under way: ${step}. Say so if they ask. Don't hand the same work over again; if they changed it, hand over what changed.`;
     try {
       const reply = this.options.bridge.reply(
         {
@@ -169,7 +165,7 @@ export class Talker {
           messages: [{ role: "user", content: this.own() }, ...messages],
           maxTokens: 300,
           ...(play.speaker ? { speaker: play.speaker } : {}),
-          notes: notes ?? (underWay || undefined),
+          notes: notes ?? this.workNote(),
         },
         play.abort.signal,
       );
@@ -200,6 +196,18 @@ export class Talker {
     }
   }
 
+  /** What it must know of its work as it answers, so that it neither promises it, hands it over twice nor calls it done. */
+  private workNote() {
+    const { step, paused } = this.now;
+    if (paused?.on === "approval")
+      return "Work you were asked for in this call has stopped: it waits for an approval, which is given only on its card in the app. A yes said aloud is none. If they approve or ask about it, tell them to approve it there. Nothing is being done until then, and don't hand it over again.";
+    if (paused)
+      return `Work you were asked for in this call has stopped until a person helps${paused.text ? `: ${paused.text}` : ""}. Nothing is being done until then. Say so if they ask, and don't hand it over again.`;
+    return step
+      ? `Work you were asked for in this call is under way: ${step}. Say so if they ask. Don't hand the same work over again; if they changed it, hand over what changed.`
+      : undefined;
+  }
+
   /** Carries out the markers (`[[work: …]]`, `[[stop]]`) in what was written, and cuts the rest into sentences to say. */
   private async take(play: Playback, final: boolean) {
     for (;;) {
@@ -211,7 +219,8 @@ export class Talker {
       play.pending = `${play.pending.slice(0, at)}\n${end < 0 ? "" : play.pending.slice(end + 2)}`;
       if (!marker || !play.speaker) continue;
       // They are still talking: what they ask may not be whole, and work handed over can't be taken back unsaid.
-      while (this.state.kind === "held" && !play.abort.signal.aborted) await waken(play);
+      while ((this.state.kind === "held" || (play.silent && this.options.talking())) && !play.abort.signal.aborted)
+        await waken(play);
       if (play.abort.signal.aborted) return;
       // What it said before asking for the work is said whatever becomes of it.
       this.sentences(play, at + 1, false);
@@ -357,7 +366,10 @@ export class Talker {
     const words = text.trim().slice(0, 4000);
     if (words) await this.options.bridge.chat({ ...this.at, text: words, ...(speaker ? { speaker } : {}) });
   }
-  /** Written now or, when core can't take it, in a while: these words are nowhere else. */
+  /**
+   * Written now or, when core doesn't answer, in a while: these words are nowhere else. Core has no way to tell a post
+   * sent twice, so one it took without saying so may show twice, which is better than never.
+   */
   private async postLater(text: string, askedBy: string) {
     await this.post(text, askedBy).catch(() => {
       this.options.log.warn("voice unsaid post failed", this.at);
@@ -376,10 +388,11 @@ export class Talker {
    * to answer: that answer is dropped. Someone else's words before it spoke: it still owes the answer.
    */
   async settle(speaker: string, words: boolean) {
-    if (this.state.kind !== "held") return;
+    if ((this.state.kind !== "held" && this.state.kind !== "quiet") || !this.state.play) return;
     const { play } = this.state;
     if (words && (play.startedAt !== null || speaker === play.speaker)) return this.drop(true);
     if (this.options.talking()) return;
+    if (this.state.kind === "quiet") return wake(play);
     this.state = { kind: play.startedAt === null ? "thinking" : "speaking", play };
     wake(play);
   }
@@ -395,6 +408,8 @@ export class Talker {
 
   async setQuiet(quiet: boolean) {
     if (!quiet) {
+      if (this.state.kind !== "quiet") return;
+      await this.drop(false);
       if (this.state.kind === "quiet") this.state = { kind: "listening" };
       return;
     }
@@ -458,18 +473,18 @@ export class Talker {
     await this.drop(true);
     for (const line of this.queued.splice(0))
       if (line.unposted)
-        await this.post(line.text, line.askedBy).catch(() =>
-          this.options.log.warn("voice unsaid post failed", this.at),
-        );
+        await this.post(line.text, line.askedBy)
+          .catch(() => Bun.sleep(1000).then(() => this.post(line.text, line.askedBy)))
+          .catch(() => this.options.log.warn("voice unsaid post failed", this.at));
     this.opus.delete();
     await this.options.bridge.warm({ ...this.at, system: "", end: true });
   }
 }
 
-/** Core didn't take the work, or its stop: the person must not hear that it is on its way. */
+/** Core didn't say it took the work, or its stop: the person must not hear that it is on its way. */
 class NotHandedOver extends Error {}
 const NOT_HANDED_OVER =
-  "What you just tried to hand over didn't go through: nothing was started or stopped. Say so in one short sentence and that they can ask again. Hand nothing over now.";
+  "You couldn't confirm that what you just handed over went through. Say in one short sentence that you aren't sure it started, and that they can ask again if nothing comes of it. Hand nothing over now.";
 
 const newPlayback = (speaker: string): Playback => ({
   speaker,

@@ -37,7 +37,7 @@ async function fixture(replyText?: string) {
     if (path.endsWith("/reply")) {
       requestSignal = init?.signal;
       const notes = String(JSON.parse(String(init?.body)).notes ?? "");
-      const delta = notes.includes("didn't go through") ? "That didn't start. Ask me again." : replyText;
+      const delta = notes.includes("couldn't confirm") ? "I'm not sure that started." : replyText;
       if (delta !== undefined) return new Response(`${JSON.stringify({ delta })}\n{"done":true}\n`);
       return new Response(
         new ReadableStream({
@@ -375,7 +375,7 @@ test("work that couldn't be handed over is told, never said to be on its way", a
   const f = await fixture("Sure. [[work: Count the pipes.]] Let me check.");
   f.handoff.fails = true;
   await f.until(f.talker.respond("u:ben"));
-  expect(f.lines.at(-1)?.text).toBe("Sure. That didn't start. Ask me again.");
+  expect(f.lines.at(-1)?.text).toBe("Sure. I'm not sure that started.");
   await f.talker.close();
   await f.bridge.close();
 });
@@ -391,4 +391,40 @@ test("a finished run's words are said without a marker they hold, and other work
   expect(f.lines.at(-1)?.text).toBe("Still counting.");
   await f.talker.close();
   await f.bridge.close();
+});
+
+test("a yes said aloud while work waits for an approval: the agent is told that nothing goes on without the app's", async () => {
+  const f = await fixture("Please approve it in the app.");
+  await f.talker.update({ step: "Ordering pipes" });
+  await f.talker.update({ paused: { on: "approval", text: null } });
+  await f.until(f.talker.respond("u:ben"));
+  const notes = String(f.requests.filter((r) => r.path.endsWith("/reply")).at(-1)?.body.notes);
+  expect(notes).toContain("waits for an approval");
+  expect(notes).not.toContain("under way");
+  await f.talker.close();
+  await f.bridge.close();
+});
+
+test("a quiet agent hands over a whole request too, and let speak again it drops what it was writing", async () => {
+  const f = await fixture("[[work: Order twenty.]] On it.");
+  await f.talker.setQuiet(true);
+  f.people.talking = true;
+  const half = f.talker.respond("u:ben");
+  for (let i = 0; i < 60; i++) await Bun.sleep(0);
+  f.people.talking = false;
+  await f.talker.settle("u:ben", true);
+  await half;
+  expect(f.requests.some((r) => r.path.endsWith("/handoff"))).toBe(false);
+  const g = await fixture();
+  await g.talker.setQuiet(true);
+  const writing = g.talker.respond("u:ben");
+  for (let i = 0; i < 60; i++) await Bun.sleep(0);
+  await g.talker.setQuiet(false);
+  await writing;
+  expect(g.aborted()).toBe(true);
+  expect(g.requests.some((r) => r.path.endsWith("/chat"))).toBe(false);
+  for (const { talker, bridge } of [f, g]) {
+    await talker.close();
+    await bridge.close();
+  }
 });

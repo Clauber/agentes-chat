@@ -7,6 +7,8 @@ export type Turn = { voice: Voice; pcm: Buffer; startMs: number; endMs: number }
 const VOICE_MS = 200;
 /** A pause this long ends a turn. Someone who goes on after it is heard out: the answer waits (`Talker.settle`). */
 const PAUSE_MS = 600;
+/** Nothing at all from a microphone, not even silence, is the network's doing or a device gone: given longer. */
+const LOST_MS = 1500;
 const LONGEST_MS = 20_000;
 /** Kept from before the voice was loud enough: words start softly. */
 const LEAD_FRAMES = 10;
@@ -37,7 +39,8 @@ export class Hearing {
     },
   ) {}
   packet(payload: Buffer, timestamp: number) {
-    if (this.closed) return;
+    // Browsers send empty packets among the voice's to measure the connection: decoded, each would be silence.
+    if (this.closed || !payload.length) return;
     let pcm: Buffer;
     try {
       pcm = this.opus.decode(payload);
@@ -82,7 +85,7 @@ export class Hearing {
     if (this.silence >= PAUSE_MS || this.end - this.start >= LONGEST_MS) this.finish();
   }
   tick() {
-    if (this.frames.length && this.options.now() - this.lastPacket >= PAUSE_MS) this.finish();
+    if (this.frames.length && this.options.now() - this.lastPacket >= LOST_MS) this.finish();
   }
   private finish() {
     const { voice, frames } = this;

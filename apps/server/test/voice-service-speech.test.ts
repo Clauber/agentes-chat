@@ -56,13 +56,68 @@ test("a line after a microphone's silence is dated when it was said, though the 
   let n = 0;
   const say = () => {
     for (let i = 0; i < 15; i++, clock += 20) h.packet(frame, n++ * 960);
-    clock += 700;
+    clock += 1600;
     h.tick();
   };
   say();
   clock = 60_000;
   say();
   expect(starts).toEqual([0, 60_000]);
+  h.close();
+  encoder.delete();
+});
+
+test("the empty packets a browser measures its connection with aren't silence: they never end a sentence", () => {
+  let clock = 0;
+  const turns: number[] = [];
+  const h = new Hearing({
+    now: () => clock,
+    onVoice() {},
+    onLost() {},
+    onTurn: (t) => turns.push(t.pcm.length / 640),
+    invalid() {},
+  });
+  const encoder = new OpusScript(16000, 1, OpusScript.Application.VOIP);
+  const silent = Buffer.from(encoder.encode(Buffer.alloc(640), 320));
+  const pcm = Buffer.alloc(640);
+  for (let i = 0; i < 320; i++) pcm.writeInt16LE(Math.round(8000 * Math.sin(i / 4)), i * 2);
+  const loud = Buffer.from(encoder.encode(pcm, 320));
+  for (let n = 0; n < 40; n++, clock += 20) {
+    h.packet(loud, n * 960);
+    if (n >= 15 && n < 25) h.packet(Buffer.alloc(0), n * 960);
+  }
+  expect(turns).toEqual([]);
+  for (let n = 40; n < 80; n++, clock += 20) h.packet(silent, n * 960);
+  expect(turns.length).toBe(1);
+  h.close();
+  encoder.delete();
+});
+
+test("a network that stops for a second in the middle of a sentence doesn't cut it in two", () => {
+  let clock = 0;
+  const turns: number[] = [];
+  const h = new Hearing({
+    now: () => clock,
+    onVoice() {},
+    onLost() {},
+    onTurn: (t) => turns.push(t.pcm.length / 640),
+    invalid() {},
+  });
+  const encoder = new OpusScript(16000, 1, OpusScript.Application.VOIP);
+  const pcm = Buffer.alloc(640);
+  for (let i = 0; i < 320; i++) pcm.writeInt16LE(Math.round(8000 * Math.sin(i / 4)), i * 2);
+  const silent = Buffer.from(encoder.encode(Buffer.alloc(640), 320));
+  const loud = Buffer.from(encoder.encode(pcm, 320));
+  let n = 0;
+  const send = (frame: Buffer, frames: number) => {
+    for (let i = 0; i < frames; i++, clock += 20) h.packet(frame, n++ * 960);
+  };
+  send(loud, 20);
+  for (let i = 0; i < 10; i++, clock += 100) h.tick();
+  send(loud, 20);
+  send(silent, 40);
+  expect(turns.length).toBe(1);
+  expect(turns[0]).toBeGreaterThanOrEqual(40);
   h.close();
   encoder.delete();
 });
