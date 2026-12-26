@@ -128,6 +128,55 @@ services:
     tmpfs:
       - /tmp
 
+  voice:
+    # ADR 0298: the app's image, as a separate media and speech process, with no database or model keys.
+    image: "${AGENTES_IMAGE:-ghcr.io/agentes-chat/agentes:latest}"
+    profiles: ["voice"]
+    command: ["voice"]
+    healthcheck:
+      test: ["CMD", "bun", "-e", "fetch('http://127.0.0.1:' + (process.env.VOICE_SERVICE_PORT || 7890) + '/v1/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+    environment:
+      VOICE_SERVICE_PORT: "${VOICE_SERVICE_PORT:-7890}"
+      VOICE_SERVICE_TOKEN: "${VOICE_SERVICE_TOKEN:-}"
+      VOICE_BRIDGE_URL: "${VOICE_BRIDGE_URL:-http://agentes:3001}"
+      VOICE_BRIDGE_TOKEN: "${VOICE_BRIDGE_TOKEN:-}"
+      VOICE_MEDIA_ADDRESS: "${VOICE_MEDIA_ADDRESS:-}"
+      VOICE_MEDIA_PORTS: "${VOICE_MEDIA_PORTS:-47100-47199}"
+      VOICE_TTS_URL: "${VOICE_TTS_URL:-}"
+      VOICE_TTS_API_KEY: "${VOICE_TTS_API_KEY:-}"
+      VOICE_TTS_MODEL: "${VOICE_TTS_MODEL:-}"
+      VOICE_TTS_VOICES: "${VOICE_TTS_VOICES:-}"
+      SPEECH_ENGINES: "${SPEECH_ENGINES:-}"
+      ASSEMBLYAI_API_KEY: "${ASSEMBLYAI_API_KEY:-}"
+      ELEVENLABS_API_KEY: "${ELEVENLABS_API_KEY:-}"
+      SONIOX_API_KEY: "${SONIOX_API_KEY:-}"
+      GROQ_API_KEY: "${GROQ_API_KEY:-}"
+      OPENAI_SPEECH_API_KEY: "${OPENAI_SPEECH_API_KEY:-}"
+      DEEPINFRA_API_KEY: "${DEEPINFRA_API_KEY:-}"
+      LOCAL_SPEECH_URL: "${LOCAL_SPEECH_URL:-}"
+      LOCAL_SPEECH_MODEL: "${LOCAL_SPEECH_MODEL:-}"
+      LOCAL_SPEECH_API_KEY: "${LOCAL_SPEECH_API_KEY:-}"
+      LOCAL_SPEECH_WARM: "${LOCAL_SPEECH_WARM:-off}"
+    ports:
+      - "${VOICE_BIND_ADDRESS:-127.0.0.1}:${VOICE_MEDIA_PORTS:-47100-47199}:${VOICE_MEDIA_PORTS:-47100-47199}/udp"
+    networks: [default, speech]
+    depends_on:
+      agentes:
+        condition: service_started
+    restart: unless-stopped
+    stop_grace_period: 10s
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+
   speech:
     # Voice messages' words on this machine (ADR 0100, deploy/speech): Parakeet for the 25 European languages it
     # knows, the language heard in the audio. Another language, or every worker taken, goes to the next engine in

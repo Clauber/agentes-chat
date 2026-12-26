@@ -1153,7 +1153,48 @@ except one a sign-in provider confirmed, which needs email to change.
 
 **Voice messages on this machine.** The `speech` profile runs NVIDIA's Parakeet on this server, as agentes.chat's Cloud does: add `speech` to `COMPOSE_PROFILES` and set `LOCAL_SPEECH_URL=http://speech:8000/v1`, then `docker compose up -d`. The first pull is about 1 GB, its models included; once it has started, it needs no internet, and its network reaches only the app. Parakeet knows 25 European languages and picks the one spoken, once a language guess gives them together at least `SPEECH_LANGUAGE_MIN` (0.7); another language, an unsure guess, a recording it hears no words in, or one that arrives when every worker is taken, goes to the next engine at once, so give it one: `SPEECH_ENGINES=local,deepinfra` with `DEEPINFRA_API_KEY`, for example. Without one, a recording in another language goes out as audio with no words, and a busy server's wait for the job's retries; `SPEECH_LANGUAGE_MIN=0` then gives Parakeet every recording, unsure ones included. By default it takes up to 4 CPUs and 4 GB of memory (`SPEECH_CPUS`, `SPEECH_MEMORY`; Docker refuses more CPUs than the machine has, so set `SPEECH_CPUS=2` on a 2-CPU server), runs 2 recordings at once on 2 threads each (`SPEECH_WORKERS`, `SPEECH_THREADS`) and lets 4 more wait up to 3 seconds each (`SPEECH_QUEUE`, `SPEECH_WAIT_SECONDS`); a short note takes a few seconds. `LOCAL_SPEECH_API_KEY`, when set, is the key both sides use. The service runs `ghcr.io/agentes-chat/speech`, published with each release under the app's tags, and `AGENTES_SPEECH_IMAGE` holds a version; from a checkout, `docker build -t agentes-speech:local deploy/speech` builds it (downloading the models from Hugging Face), with `AGENTES_SPEECH_IMAGE=agentes-speech:local`.
 
-**Calls.** Voice and video calls, with people and with agents, need a voice service: it carries the calls' audio and video, hears what is said and gives agents their voices. agentes.chat Cloud provides it; this project doesn't include one. Without `VOICE_SERVICE_URL`, `VOICE_SERVICE_TOKEN` and `VOICE_BRIDGE_TOKEN` (all three or none) a self-hosted server has no calls, and the apps show no call button. The protocol a voice service speaks is in `docs/adr/0298-calls.md`.
+**Calls.** Voice and video calls, with people and with agents, need a voice service: a second process that carries the calls' audio and video, hears what is said and gives agents their voices. The compose file has one, the `voice` profile, off by default: it runs the app's own image with the command `voice`. An agent in a call is the same agent as in the chat, on its own AI, with its instructions, tools and approvals: work asked out loud runs as any other, and what needs a yes still asks for it in the app. Without `VOICE_SERVICE_URL`, `VOICE_SERVICE_TOKEN` and `VOICE_BRIDGE_TOKEN` (all three or none) a server has no calls, and the apps show no call button.
+
+To turn it on, in `.env`:
+
+```sh
+# Add voice to the profiles you have (and speech, to hear on this machine): COMPOSE_PROFILES=<yours>,speech,voice
+VOICE_SERVICE_URL=http://voice:7890
+VOICE_SERVICE_TOKEN=...                        # openssl rand -base64 48
+VOICE_BRIDGE_TOKEN=...                         # openssl rand -base64 48, a different one
+
+# Where people's devices reach the calls' audio and video: this machine's address on your tailnet or LAN.
+VOICE_MEDIA_ADDRESS=100.64.0.10
+VOICE_BIND_ADDRESS=100.64.0.10
+
+# Hearing: the same engines as voice messages (above).
+LOCAL_SPEECH_URL=http://speech:8000/v1
+
+# Speaking: any server of the OpenAI format (POST /audio/speech).
+VOICE_TTS_URL=http://tts:8880/v1
+VOICE_TTS_MODEL=kokoro
+VOICE_TTS_VOICES=af_heart:feminine,af_nova:feminine,am_michael:masculine
+```
+
+Then `docker compose up -d`, and `docker compose logs voice` says `voice listening`. Open a direct message with an agent: the phone button is in its header. A missing setting stops the voice process and its log names the variable.
+
+- **Hearing** uses the engines of voice messages, from the environment alone: a key added in **Settings › Voice**, or the model downloaded there, isn't seen by this process. `SPEECH_ENGINES` sets their order; an engine that hasn't answered in 1.2 seconds has the next one start beside it, so list only those that may hear your calls.
+- **Speaking** needs a server of the OpenAI format that streams 24 kHz mono PCM (`response_format: "pcm"`), with `VOICE_TTS_API_KEY` if it asks for a key. OpenAI is one (`https://api.openai.com/v1`). For one of your own, [Kokoro-FastAPI](https://github.com/remsky/Kokoro-FastAPI) works as it comes: put this in `docker-compose.override.yml`, beside the compose file, and the settings above reach it (`127.0.0.1` inside a container is the container, not your machine).
+
+  ```yaml
+  services:
+    tts:
+      image: ghcr.io/remsky/kokoro-fastapi-cpu:v0.6.0   # or kokoro-fastapi-gpu, with your GPU given to it
+      restart: unless-stopped
+  ```
+
+  The speech server decides how fast agents answer: with a GPU a sentence took it about 0.1 seconds, on 8 CPU cores about 2. `VOICE_TTS_VOICES` lists its voices, each with how it sounds if you know (`id:feminine`, `id:masculine`): an agent gets one that suits its name, and whoever edits it picks another in its settings.
+- **Ports.** Audio and video go straight from each device to the voice service over UDP, one port of `VOICE_MEDIA_PORTS` (`47100-47199`) per device in a call. They are published on `VOICE_BIND_ADDRESS`, `127.0.0.1` until you set it, and people reach them at `VOICE_MEDIA_ADDRESS`, an IPv4 address. Its HTTP port and the app's operator port are never published: the two containers reach each other by name.
+- **Behind a tunnel or a reverse proxy** (Cloudflare Tunnel, Caddy) the app works as before, but neither carries this UDP: devices need a way of their own to `VOICE_MEDIA_ADDRESS`, a tailnet or the LAN for example. There is no TURN relay, so someone whose network lets no UDP out can't connect. Browsers give a page the microphone only over https or on localhost.
+- **What leaves your machine.** What people say goes to the hearing engines you chose and what agents say to the speech server you chose; with both on your machine, neither leaves it. The agents' answers go through their own AI, as in the chat, and count in its usage. What a hosted speech server charges isn't counted in the app. No call is recorded and the voice service writes no audio to disk; what was said is kept as the call's transcript, for who reads that conversation. Its logs have ids and numbers, never words.
+- **What it doesn't do:** record calls, go to meetings outside, bring someone from outside a direct message into its call, let agents call people, or let agents see a shared screen (people do). When someone talks over an agent, the transcript keeps the words it had said by an estimate, a word off at most times. Restarting the voice service ends the calls under way.
+
+The protocol between the two is in `docs/adr/0298-calls.md`: a voice service of your own can take this one's place.
 
 Recordings are kept with your files, outside the Drive, for `VOICE_RETENTION_DAYS` (90 by default; 0 keeps them forever). A daily sweep then deletes the audio; the message and its words stay for agents and search, and the player says the recording is gone.
 
