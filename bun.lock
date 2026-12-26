@@ -12,7 +12,7 @@
     },
     "apps/browser-extension": {
       "name": "@agenteschat/browser-extension",
-      "version": "0.2.1",
+      "version": "0.2.0",
       "dependencies": {
         "@agenteschat/adapters": "workspace:*",
         "@agenteschat/client": "workspace:*",
@@ -35,7 +35,7 @@
     },
     "apps/desktop": {
       "name": "@agenteschat/desktop",
-      "version": "0.9.28",
+      "version": "0.9.17",
       "dependencies": {
         "@agenteschat/adapters": "workspace:*",
         "@agenteschat/client": "workspace:*",
@@ -153,7 +153,7 @@
     },
     "apps/server": {
       "name": "@agenteschat/server",
-      "version": "0.1.39",
+      "version": "0.1.33",
       "dependencies": {
         "@agenteschat/adapters": "workspace:*",
         "@agenteschat/analytics": "workspace:*",
@@ -440,15 +440,15 @@
   },
   "patchedDependencies": {
     "react-native-gesture-handler@3.3.0": "patches/react-native-gesture-handler@3.3.0.patch",
-    "react-native-screens@4.30.0": "patches/react-native-screens@4.30.0.patch",
-    "@legendapp/list@3.9.2": "patches/@legendapp%2Flist@3.9.2.patch",
-    "react-native@0.88.0": "patches/react-native@0.88.0.patch",
     "react-native-keyboard-controller@1.22.9": "patches/react-native-keyboard-controller@1.22.9.patch",
+    "react-native-screens@4.30.0": "patches/react-native-screens@4.30.0.patch",
     "i18next@26.4.5": "patches/i18next@26.4.5.patch",
     "@lodev09/react-native-true-sheet@4.1.0": "patches/@lodev09%2Freact-native-true-sheet@4.1.0.patch",
-    "expo-video@58.0.13": "patches/expo-video@58.0.13.patch",
-    "expo-notifications@58.1.5": "patches/expo-notifications@58.1.5.patch",
     "react-native-pdf-light@3.2.1": "patches/react-native-pdf-light@3.2.1.patch",
+    "@legendapp/list@3.9.2": "patches/@legendapp%2Flist@3.9.2.patch",
+    "expo-notifications@58.1.5": "patches/expo-notifications@58.1.5.patch",
+    "expo-video@58.0.13": "patches/expo-video@58.0.13.patch",
+    "react-native@0.88.0": "patches/react-native@0.88.0.patch",
     "@shopify/react-native-skia@2.14.0": "patches/@shopify%2Freact-native-skia@2.14.0.patch",
     "expo-router@58.0.23": "patches/expo-router@58.0.23.patch",
     "expo-widgets@58.0.29": "patches/expo-widgets@58.0.29.patch",
