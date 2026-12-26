@@ -88,7 +88,7 @@ export class Bridge {
   async *reply(body: z.infer<typeof VoiceReply>, signal: AbortSignal): AsyncGenerator<string> {
     // Core holds its own deadlines, to the first word and between words: this only ends one it forgot.
     const response = await this.request("/reply", VoiceReply.parse(body), signal, 180_000);
-    if (!response.body) throw new BridgeError(502, "reply_empty");
+    if (!response.body) throw new Error("voice reply without a body");
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -96,20 +96,20 @@ export class Bridge {
       for (;;) {
         const { done, value } = await reader.read();
         buffer += decoder.decode(value, { stream: !done });
-        if (buffer.length > 64_000) throw new BridgeError(502, "reply_too_large");
+        if (buffer.length > 64_000) throw new Error("voice reply line too long");
         let end = buffer.indexOf("\n");
         while (end >= 0 || (done && buffer.length)) {
           const line = end >= 0 ? buffer.slice(0, end) : buffer;
           buffer = end >= 0 ? buffer.slice(end + 1) : "";
           if (line.trim()) {
             const item = JSON.parse(line) as { delta?: string; done?: boolean; error?: string };
-            if (item.error) throw new BridgeError(502, "reply_failed");
+            if (item.error) throw new Error("voice reply failed in core");
             if (item.done) return;
             if (typeof item.delta === "string") yield item.delta;
           }
           end = buffer.indexOf("\n");
         }
-        if (done) throw new BridgeError(502, "reply_incomplete");
+        if (done) throw new Error("voice reply cut short");
       }
     } finally {
       await reader.cancel().catch(() => {});
