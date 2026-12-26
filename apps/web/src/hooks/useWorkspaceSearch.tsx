@@ -156,11 +156,12 @@ function useWorkspaceSearch() {
     return () => clearTimeout(timer);
   }, [previewKey, request, shown, mode]);
   const debouncing = preview.key !== previewKey;
+  const showPreview = shown && mode === "search" && !debouncing && Boolean(preview.q.trim());
   const search = useSearch(
     org.id,
-    shown && mode === "search" && !debouncing ? preview.q : "",
+    showPreview ? preview.q : "",
     ["message"],
-    shown && mode === "search" && !debouncing ? preview.filters : undefined,
+    showPreview ? preview.filters : undefined,
   );
   return {
     words,

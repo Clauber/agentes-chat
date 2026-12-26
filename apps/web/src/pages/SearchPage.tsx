@@ -65,14 +65,22 @@ export function SearchPage({ scope }: { scope?: string }) {
       const snapshot = current.snapshot();
       const next =
         scope && place
-          ? { ...snapshot, chips: [{ op: "in" as const, place }, ...snapshot.chips.filter((chip) => chip.op !== "in")] }
+          ? { ...snapshot, input: "", chips: [{ op: "in" as const, place }], filter: "all" as const, sort: null }
           : snapshot;
-      current.setChips(next.chips);
-      current.commit(next);
+      current.restore(next);
       saved.current = next;
       router.history.replace(router.state.location.href, { ...router.state.location.state, workspaceSearch: next });
     }
   }, [searchNow, historySearch, router, scope, ws.placesReady]);
+  useLayoutEffect(
+    () =>
+      router.subscribe("onRendered", () => {
+        // The router resets main after cached results have already received focus.
+        const scroller = page.current?.closest("main");
+        if (scroller && returned.current && saved.current?.focus) scroller.scrollTop = saved.current.scroll ?? 0;
+      }),
+    [router],
+  );
   useEffect(() => {
     if (returned.current || !saved.current?.focus || !search.isSuccess) return;
     const hit = page.current?.querySelector<HTMLElement>(`[data-search-hit="${CSS.escape(saved.current.focus)}"]`);
@@ -90,10 +98,13 @@ export function SearchPage({ scope }: { scope?: string }) {
       scroll: page.current?.closest("main")?.scrollTop ?? 0,
     };
     saved.current = next;
-    router.history.replace(router.state.location.href, {
-      ...router.state.location.state,
-      workspaceSearch: next,
-    });
+    // Save the current entry synchronously. The link itself still runs navigation blockers.
+    router.history.replace(
+      router.state.location.href,
+      { ...router.state.location.state, workspaceSearch: next },
+      { ignoreBlocker: true },
+    );
+    router.history.flush();
   };
   const submitted = ws.committed ?? ws.snapshot();
   const { chips, filter } = submitted;

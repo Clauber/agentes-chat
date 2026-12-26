@@ -78,7 +78,7 @@ const DESTINATION_ORDER: Record<DestinationKind | "command", number> = {
  * its DM with the text in the composer). Typing also finds each agent's own
  * options: its tabs, its settings and "Change AI model".
  */
-export function CommandMenu() {
+export function CommandMenu({ focused = false }: { focused?: boolean }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const ws = useHeaderSearch();
@@ -129,7 +129,7 @@ export function CommandMenu() {
     };
   }, [now]);
 
-  if (!ws) return null;
+  if (!ws || (focused && !open && !creatingChannel)) return null;
   const commands = ws.mode === "commands";
   const query = ws.input;
   const list = catalog.items;
@@ -153,6 +153,7 @@ export function CommandMenu() {
   };
   const suggestions: SearchOption[] = [...selected, ...(commands ? catalog.extra(query) : [])].map((item) => ({
     key: item.key,
+    recent: item.kind === "recent",
     label: item.label,
     description: item.sub,
     leading: item.mark,
@@ -260,7 +261,7 @@ export function CommandMenu() {
       <span className="workspace-search__label">{t("shell.searchWorkspace")}</span>
       <SearchBox
         className="workspace-search__box"
-        autoFocus={false}
+        autoFocus={focused}
         inputRef={input}
         placeholder={t(commands ? "palette.placeholder" : "searchPage.placeholder")}
         chips={commands ? [] : ws.chips}
@@ -304,7 +305,7 @@ function useCommandCatalog(open: boolean, setCreatingChannel: (open: boolean) =>
   const sectors = useAgentGroups(org.id).data;
   const server = useAuthConfig().data;
   // Linked accounts only for who has anything there, as in the settings list.
-  const links = useLinksShown() === true;
+  const links = useLinksShown(open) === true;
   // Code only where it has anything for me, as in the sidebar (ADR 0215 §12).
   const code = offersCode(useOverview(org.id).data?.code, useSidebarItems(org.id).data);
   const navigate = useNavigate();

@@ -213,7 +213,7 @@ function OrgLayout() {
                     the agents run on went offline), then the page. Being deleted, it reads as ever under one line that
                     says so (ADR 0088 §7), in the Criar agente flow too: its work stopped, nothing else is news. */}
                                 <div className={focused ? "shell__work shell__work--bare" : "shell__work"}>
-                                  {!focused && <CommandMenu />}
+                                  <CommandMenu key={focused ? "focused" : "workspace"} focused={focused} />
                                   {membership.deletion && <DeletingBanner />}
                                   {/* Coming or going, the page glides under them: nothing pushes it in one frame. */}
                                   {!focused && !membership.deletion && (

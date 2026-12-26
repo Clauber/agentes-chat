@@ -9,7 +9,7 @@ import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withRightHand } from 
 import { renderApp, screen, settle } from "./render";
 
 /* A personal workspace's sidebar (ADR 0159): the person on top, the agents with no header and Create agent under them,
-   group conversations (a row to create the first while there is none), people only when there are some, one More at the end with Início, Go to and every tool.
+   group conversations (a row to create the first while there is none), people only when there are some, one More at the end with Início, workspace search and every tool.
    The inbox is the one tool always in sight (ADR 0218). */
 
 /** A narrow screen (the new agent's steps in one column, NEW_AGENT_STEPS_QUERY): only that query matches. */
@@ -142,7 +142,7 @@ describe("a personal workspace's sidebar", () => {
     expect(within(group).getByRole("menuitem", { name: "Acme" }).getAttribute("aria-current")).toBe("true");
   });
 
-  test("the inbox and the app store in sight; one More at the end with Início, Go to and every other tool", async () => {
+  test("the inbox and the app store in sight; one More at the end with Início, workspace search and every other tool", async () => {
     await go(personal());
     const inSight = [...nav().querySelectorAll(".sidebar__tools .sidebar__item-label")].map((l) => l.textContent);
     // The app store's row right under the inbox (ADR 0016, addendum of 2026-12-13).
@@ -167,7 +167,7 @@ describe("a personal workspace's sidebar", () => {
       "Painéis",
       "Gerenciador de tarefas",
     ]);
-    expect(within(menu).getByRole("button", { name: /Ir para/ })).toBeTruthy();
+    expect(within(menu).getByRole("button", { name: "Buscar no workspace" })).toBeTruthy();
     // One line a tool, its name alone: every row of More one height, none wrapping a line under its name.
     expect(menu.querySelector(".ac-menu__desc")).toBeNull();
   });

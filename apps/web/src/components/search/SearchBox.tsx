@@ -30,6 +30,7 @@ import { ActorAvatar } from "@/components/AgentAvatar";
 import "./search.css";
 
 export interface SearchOption {
+  recent?: boolean;
   key: string;
   label: ReactNode;
   description?: ReactNode;
@@ -232,6 +233,7 @@ export function SearchBox({
         pick: () => onPickRecent(r),
       });
     }
+    options.push(...suggestions.filter((item) => item.recent));
     for (const op of ops) {
       options.push({
         key: op,
@@ -241,8 +243,10 @@ export function SearchBox({
         pick: () => insertOp(op),
       });
     }
+    options.push(...suggestions.filter((item) => !item.recent));
+  } else {
+    options.push(...suggestions);
   }
-  if (!typing) options.push(...suggestions);
   const shown = open && (options.length > 0 || typing !== null || Boolean(menuHeader));
   const current = Math.min(typing ? Math.max(active, 0) : active, options.length - 1);
   useLayoutEffect(() => {

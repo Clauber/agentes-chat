@@ -726,27 +726,27 @@ describe("Equipe (ADR 0148)", () => {
     await go("team");
     expect(rows()).toEqual(["Ada", "Atlas"]);
     await act(async () =>
-      fireEvent.change(screen().getByRole("searchbox", { name: "Buscar no time" }), {
+      fireEvent.change(screen().getByRole("searchbox", { name: "Filtrar só Equipe" }), {
         target: { value: "ops" },
       }),
     );
     expect(rows()).toEqual(["Atlas"]);
     await act(async () =>
-      fireEvent.change(screen().getByRole("searchbox", { name: "Buscar no time" }), {
+      fireEvent.change(screen().getByRole("searchbox", { name: "Filtrar só Equipe" }), {
         target: { value: "" },
       }),
     );
     // Walter looks after none of them: a filter that would show nobody isn't offered.
     expect(screen().queryByRole("button", { name: /^Meus/ })).toBeNull();
     await act(async () =>
-      fireEvent.change(screen().getByRole("searchbox", { name: "Buscar no time" }), {
+      fireEvent.change(screen().getByRole("searchbox", { name: "Filtrar só Equipe" }), {
         target: { value: "nobody" },
       }),
     );
     expect(rows()).toEqual([]);
     expect(screen().getByText(/^Nada encontrado com/)).toBeTruthy();
     await act(async () =>
-      fireEvent.change(screen().getByRole("searchbox", { name: "Buscar no time" }), {
+      fireEvent.change(screen().getByRole("searchbox", { name: "Filtrar só Equipe" }), {
         target: { value: "" },
       }),
     );

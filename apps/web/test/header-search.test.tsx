@@ -88,6 +88,11 @@ describe("one workspace search", () => {
     await act(async () => router.navigate({ to: "/org/$orgId/agents/new", params: { orgId: ORG_ID } }));
     await settle(8);
     expect(screen().queryByRole("combobox", { name: "Buscar" })).toBeNull();
+    await act(async () => fireEvent.keyDown(window, { key: "k", ctrlKey: true }));
+    await settle(4);
+    expect(document.activeElement).toBe(box());
+    await key("Escape");
+    expect(screen().queryByRole("combobox", { name: "Buscar" })).toBeNull();
     await act(async () => router.history.back());
     await settle(8);
     expect(box().value).toBe("retained draft");

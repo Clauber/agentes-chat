@@ -726,20 +726,20 @@ export function useMeetingGoogle(enabled = true) {
  * My outside chat surface and links (ADR 0187), asked only where the server bridges one. Live through
  * `surface_link.changed` (`applyUnreadEvent`). `surfaceRowOf` (lib/surface-links) turns it into what the row shows.
  */
-export function useSurfaceLinks() {
+export function useSurfaceLinks(enabled = true) {
   const api = useApi();
   const bridged = useAuthConfig().data?.surface === true;
-  return useQuery({ queryKey: keys.surfaceLinks, queryFn: () => api.surfaces.list(), enabled: bridged });
+  return useQuery({ queryKey: keys.surfaceLinks, queryFn: () => api.surfaces.list(), enabled: enabled && bridged });
 }
 
 /**
  * Whether Linked accounts holds anything for me: a surface I may link, or the Google account Lodi knows me by in
  * meetings. Undefined until that is known.
  */
-export function useLinksShown(): boolean | undefined {
+export function useLinksShown(enabled = true): boolean | undefined {
   const bridged = useAuthConfig().data?.surface === true;
-  const surfaces = useSurfaceLinks().data;
-  const google = useMeetingGoogle();
+  const surfaces = useSurfaceLinks(enabled).data;
+  const google = useMeetingGoogle(enabled);
   // An older server names its one surface alone. Not read with lib/surface-links: it brings the connectors' code along.
   const offered = surfaces?.surfaces ?? (surfaces?.surface ? [surfaces] : []);
   if (offered.some((s) => s.allowed) || google.data?.available) return true;
