@@ -41,7 +41,7 @@ async function fixture() {
   let transcript = "Hello Ada";
   let reply = "Hello there. How can I help?";
   let words: Promise<void> | null = null;
-  let context: Promise<void> | null = null;
+  let context: { agentId: string; held: Promise<void> } | null = null;
   const fake = Bun.serve({
     hostname: "127.0.0.1",
     port: 0,
@@ -56,7 +56,7 @@ async function fixture() {
         events.push(...(body.events as Record<string, unknown>[]));
         return Response.json({ ok: true });
       }
-      if (path.endsWith("/context")) await context;
+      if (context && req.url.includes(`agentId=${context.agentId}`)) await context.held;
       if (path.endsWith("/context"))
         return Response.json({
           call: { orgId, channelId: callId, kind: "dm", title: "A test call", recording: false },
@@ -123,10 +123,10 @@ async function fixture() {
       words = held.promise;
       return () => held.resolve();
     },
-    /** An agent goes on joining until the returned function is called. */
-    holdJoin() {
+    /** That agent goes on joining until the returned function is called. */
+    holdJoin(agentId: string) {
       const held = Promise.withResolvers<void>();
-      context = held.promise;
+      context = { agentId, held: held.promise };
       return () => held.resolve();
     },
     setReply(text: string) {
@@ -210,32 +210,50 @@ test("HTTP plus real peers carries a transcribed turn into an answer that the pe
   decoder.delete();
 }, 20000);
 
-test("words said while the agent is still joining are answered once it is in, and one that left holds up nobody", async () => {
+test("words said while the agent is still joining are answered once it is in", async () => {
   const f = await fixture();
-  const join1 = f.holdJoin();
+  const letIn = f.holdJoin(agentId);
   await f.adapter.addAgent(orgId, callId, join);
   const d = await device(f.adapter);
   await d.frames(14);
   await d.frames(40, true);
   await Bun.sleep(300);
-  join1();
+  letIn();
   await until(() => d.heard.length > 0);
   expect(f.requests.find((r) => r.path.endsWith("/reply"))?.body.messages).toContainEqual({
     role: "user",
     content: "Ben: Hello Ada",
   });
-  await until(() => f.events.some((e) => JSON.stringify(e).includes("How can I help?")));
-  // It leaves in the middle of their words: the next agent still hears the next ones.
-  await d.frames(10);
-  await f.adapter.removeAgent(orgId, callId, agentId);
-  await Bun.sleep(1200);
+}, 20000);
+
+test("an agent that never finishes joining holds up nobody, there or taken out", async () => {
   const other = "44444444-4444-4444-8444-444444444444";
-  await f.adapter.addAgent(orgId, callId, { ...join, agentId: other });
-  await until(() => f.events.some((e) => e.type === "agent_state" && e.agentId === other));
-  await d.frames(14);
-  await d.frames(40, true);
-  await until(() => f.requests.some((r) => r.path.endsWith("/reply") && r.body.agentId === other));
+  for (const leaves of [false, true]) {
+    const f = await fixture();
+    const letIn = f.holdJoin(agentId);
+    await f.adapter.addAgent(orgId, callId, join);
+    const d = await device(f.adapter);
+    await d.frames(14);
+    await d.frames(40, true);
+    await Bun.sleep(300);
+    if (leaves) await f.adapter.removeAgent(orgId, callId, agentId);
+    await f.adapter.addAgent(orgId, callId, { ...join, agentId: other });
+    await until(() => f.events.some((e) => JSON.stringify(e).includes("Hello Ada")));
+    letIn();
+  }
 }, 30000);
+
+test("agents share a voice once every voice is taken, the one that suits them first", async () => {
+  const f = await fixture();
+  const ids = [1, 2, 3, 4].map((n) => `4444444${n}-4444-4444-8444-444444444444`);
+  const voices: string[] = [];
+  for (const id of ids) {
+    // In the workspace every voice is already some agent's.
+    const answer = await f.adapter.addAgent(orgId, callId, { ...join, agentId: id, takenVoiceIds: ["clear", "warm"] });
+    voices.push(answer.voiceId ?? "");
+  }
+  expect(voices).toEqual(["clear", "warm", "clear", "clear"]);
+});
 
 test("barge-in stops packets and cuts the line, while a wordless cough resumes", async () => {
   const f = await fixture();

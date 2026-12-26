@@ -458,6 +458,16 @@ test("a refusal for the speaker alone reaches nobody else, by sound, caption, tr
   }
 });
 
+test("an answer that asks for its work twice hands it over once, and may still stop other work first", async () => {
+  const f = await fixture("[[stop]] [[work: Count the pipes.]] [[work: Count all the pipes.]] On it.");
+  await f.until(f.talker.respond("u:ben"));
+  const asked = f.requests.map((r) => r.path.split("/").at(-1)).filter((p) => p === "control" || p === "handoff");
+  expect(asked).toEqual(["control", "handoff"]);
+  expect(f.lines.at(-1)?.text).toBe("On it.");
+  await f.talker.close();
+  await f.bridge.close();
+});
+
 test("a stop that core didn't take is never told as work that may not have started", async () => {
   const f = await fixture("Sure. [[stop]] Stopped.");
   f.handoff.fails = true;

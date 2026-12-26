@@ -192,8 +192,8 @@ export class VoiceHost implements VoiceService {
   }
   private async turn(call: Call, speaker: string, turn: Turn) {
     const person = call.room.person(speaker);
-    // What is said while the first agent is still joining waits for it. With none left it goes on at once.
-    await Promise.any([...call.talkers.values()].map((t) => t.ready)).catch(() => {});
+    // What is said while agents are still joining waits for the first that is in, or until none is left.
+    while (!call.ending && call.talkers.size && ![...call.talkers.values()].some((t) => t.context)) await Bun.sleep(50);
     const first = [...call.talkers.values()].find((t) => t.context);
     const words =
       person && first && !call.ending
@@ -279,11 +279,14 @@ export class VoiceHost implements VoiceService {
         voiceId: existing.voiceId,
       };
     const voices = this.speech.voices;
-    const free = voices.filter(
-      (v) => !input.takenVoiceIds.includes(v.id) && ![...call.talkers.values()].some((t) => t.voiceId === v.id),
-    );
-    const chosen =
-      voices.find((v) => v.id === input.voiceId) ?? free.find((v) => v.kind === input.voiceHint) ?? free[0];
+    const here = [...call.talkers.values()].map((t) => t.voiceId);
+    // One nobody in the call has, then one no agent of the workspace has, then one that suits its name. There may be
+    // more agents than voices: then they share.
+    const cost = (v: (typeof voices)[number]) =>
+      (here.includes(v.id) ? 4 : 0) +
+      (input.takenVoiceIds.includes(v.id) ? 2 : 0) +
+      (v.kind === input.voiceHint ? 0 : 1);
+    const chosen = voices.find((v) => v.id === input.voiceId) ?? [...voices].sort((a, b) => cost(a) - cost(b))[0];
     if (!chosen) throw fail("call_full", 409);
     const source = call.room.addAgent(`a:${input.agentId}`);
     const talker = new Talker(input, chosen.id, {

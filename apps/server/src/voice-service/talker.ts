@@ -18,8 +18,8 @@ type Playback = {
   pending: string;
   /** It answers a person, so its markers count. In what it says by itself they don't, whatever its AI writes. */
   asked: boolean;
-  /** Its work was taken by core. */
-  handed: boolean;
+  /** What core took of it. Once each: their own words go with it, so a second hand-over would be the same ask again. */
+  handed: Set<"work" | "stop">;
   /** Its writing broke off once and went on. */
   resumed: boolean;
   /** Whom alone it is for: nobody else hears it or reads it. */
@@ -52,7 +52,7 @@ const RULES = `You are speaking live in a voice call. What you write is said alo
 - Answer at once, with no thinking first: people wait in silence. Answer in the language of whoever spoke last, in one or two short sentences of plain spoken words. No markdown, lists, links or emoji. Answer only what was asked: never bring up something else you know.
 - You hear the call. You can't see anyone's screen or camera. Never say you are looking at or checking something.
 - Lines may come in pieces, as people pause: read a person's last lines together.
-- You know only what is written here. For anything else (a number, a lookup, an action, a change, one of your tools), hand it to yourself as work: write [[work: one sentence saying what to do]] and after it a few spoken words, like "Let me check." The work runs with all your tools and its answer is spoken here when it ends. Never guess what it will find.
+- You know only what is written here. For anything else (a number, a lookup, an action, a change, one of your tools), hand it to yourself as work: write [[work: one sentence saying all there is to do]] once and after it a few spoken words, like "Let me check." The work runs with all your tools and its answer is spoken here when it ends. Never guess what it will find.
 - To stop work under way when someone asks, write [[stop]] and after it a few spoken words.
 - Never say that work is done, ordered or approved unless a line here says so. An approval is given in the app, never aloud: if someone approves out loud, tell them to do it there.`;
 
@@ -106,13 +106,7 @@ export class Talker {
     return { callId: this.options.callId, agentId: this.join.agentId };
   }
 
-  /** Its joining: until then it knows nothing of the call and answers nobody. */
-  ready: Promise<void> = Promise.resolve();
-  start() {
-    this.ready = this.begin();
-    return this.ready;
-  }
-  private async begin() {
+  async start() {
     const context = await this.options.bridge.context(this.at.callId, this.at.agentId);
     if (this.closed) return;
     this.about = aboutOf(context);
@@ -209,7 +203,7 @@ export class Talker {
         reason: error instanceof ReplyBroke ? error.message : error instanceof Error ? error.name : "unknown",
       });
       // It may have promised what it never came to hand over.
-      if (play.text && !play.handed && !play.resumed) {
+      if (play.text && !play.handed.size && !play.resumed) {
         play.resumed = true;
         play.pending = "";
         return await this.write(play, [notes ?? this.workNote(), brokeOff(play)].filter(Boolean).join("\n"));
@@ -241,15 +235,16 @@ export class Talker {
       if (end < 0 && !final) return this.sentences(play, at, false);
       const marker = /^\[\[\s*(work|stop)\b[:\s]*(.*)$/s.exec(play.pending.slice(at, end < 0 ? undefined : end));
       play.pending = `${play.pending.slice(0, at)}\n${end < 0 ? "" : play.pending.slice(end + 2)}`;
-      if (!marker || !play.speaker || !play.asked) continue;
+      const what = marker?.[1] === "stop" ? "stop" : "work";
+      if (!marker || !play.speaker || !play.asked || play.handed.has(what)) continue;
       // They are still talking: what they ask may not be whole, and work handed over can't be taken back unsaid.
       while ((this.state.kind === "held" || (play.silent && this.options.talking())) && !play.abort.signal.aborted)
         await waken(play);
       if (play.abort.signal.aborted) return;
       // What it said before asking for the work is said whatever becomes of it.
       this.sentences(play, at + 1, false);
-      await this.order(play.speaker, marker[1] === "stop" ? null : (marker[2] ?? "").trim().slice(0, 1000));
-      play.handed = true;
+      await this.order(play.speaker, what === "stop" ? null : (marker[2] ?? "").trim().slice(0, 1000));
+      play.handed.add(what);
     }
   }
   /** Hands `task` over as work of the agent's own, or stops what is under way (null). */
@@ -530,7 +525,7 @@ const newPlayback = (speaker: string): Playback => ({
   abort: new AbortController(),
   pending: "",
   asked: true,
-  handed: false,
+  handed: new Set(),
   resumed: false,
   text: "",
   clips: [],
