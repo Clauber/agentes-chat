@@ -16,6 +16,8 @@ type Playback = {
   abort: AbortController;
   /** Written and not yet cut into sentences: a marker may be half here. */
   pending: string;
+  /** It answers a person, so its markers count. In what it says by itself they don't, whatever its AI writes. */
+  asked: boolean;
   /** Every sentence so far, for the chat when the voice fails. */
   text: string;
   clips: Clip[];
@@ -149,6 +151,7 @@ export class Talker {
   }
 
   private async write(play: Playback, notes?: string): Promise<void> {
+    play.asked = notes === undefined;
     const lines = this.options.lines().slice(-38);
     const messages = lines.map((line) =>
       line.speaker === this.identity
@@ -217,7 +220,7 @@ export class Talker {
       if (end < 0 && !final) return this.sentences(play, at, false);
       const marker = /^\[\[\s*(work|stop)\b[:\s]*(.*)$/s.exec(play.pending.slice(at, end < 0 ? undefined : end));
       play.pending = `${play.pending.slice(0, at)}\n${end < 0 ? "" : play.pending.slice(end + 2)}`;
-      if (!marker || !play.speaker) continue;
+      if (!marker || !play.speaker || !play.asked) continue;
       // They are still talking: what they ask may not be whole, and work handed over can't be taken back unsaid.
       while ((this.state.kind === "held" || (play.silent && this.options.talking())) && !play.abort.signal.aborted)
         await waken(play);
@@ -490,6 +493,7 @@ const newPlayback = (speaker: string): Playback => ({
   speaker,
   abort: new AbortController(),
   pending: "",
+  asked: true,
   text: "",
   clips: [],
   written: false,

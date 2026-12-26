@@ -324,6 +324,17 @@ test("work asked for in a sentence that goes on is handed over only once it is w
   await f.bridge.close();
 });
 
+test("what it says by itself while the work goes on never hands that work over again", async () => {
+  const f = await fixture("[[work: Order twenty.]] On it.");
+  await f.until(f.talker.respond("u:ben"));
+  f.setTime(60_000);
+  await f.until(f.talker.tick());
+  expect(f.lines.filter((line) => line.text === "On it.").length).toBe(2);
+  expect(f.requests.filter((r) => r.path.endsWith("/handoff")).length).toBe(1);
+  await f.talker.close();
+  await f.bridge.close();
+});
+
 test("an answer that is nowhere else is kept until the chat takes it, and core hears of one it must write itself", async () => {
   const f = await fixture("");
   f.chat.fails = true;
