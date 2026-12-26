@@ -6,7 +6,7 @@ import { MediaStreamTrack, RtpHeader, RtpPacket } from "werift";
 import { createLogger } from "../src/logger";
 import { createVoiceApp } from "../src/voice-service/app";
 import { createPeer } from "../src/voice-service/sfu";
-import { VoiceHost } from "../src/voice-service/start";
+import { nameIn, VoiceHost } from "../src/voice-service/start";
 
 const orgId = "11111111-1111-4111-8111-111111111111";
 const callId = "22222222-2222-4222-8222-222222222222";
@@ -294,6 +294,13 @@ test("a microphone lost in the middle of a word, or older words known late, neve
   await d.frames(40, true);
   await until(() => d.heard.length > before);
 }, 20000);
+
+test("an agent called by its name is known, accents, case and surname aside, and never by a part of a word", () => {
+  const team = ["Ana Lúcia", "Bo"];
+  expect(nameIn("hey ANA, what is next?", team)).toBe("Ana Lúcia");
+  expect(nameIn("Can bo check the banana order?", team)).toBe("Bo");
+  expect(nameIn("The banana and the bottle", team)).toBeUndefined();
+});
 
 test("a join lasts longer than the 10 minutes before its end when the apps ask for another", async () => {
   const f = await fixture();

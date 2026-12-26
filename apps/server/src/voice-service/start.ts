@@ -30,6 +30,21 @@ type Call = {
 const JOIN_MS = 12 * 60 * 60_000;
 const fail = (code: string, status: number) => new VoiceServiceError(code, status, code);
 
+/** The first of `names` said in `text`, whole or by its first word: the judge of who answers takes it as a hint. */
+export function nameIn(text: string, names: string[]) {
+  const plain = (s: string) =>
+    s
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .toLowerCase()
+      .match(/[\p{L}\p{N}]+/gu) ?? [];
+  const said = new Set(plain(text));
+  return names.find((name) => {
+    const [first] = plain(name);
+    return first !== undefined && said.has(first);
+  });
+}
+
 export class VoiceHost implements VoiceService {
   readonly calls = new Map<string, Call>();
   private readonly bridges = new Map<string, Bridge>();
@@ -217,6 +232,10 @@ export class VoiceHost implements VoiceService {
     let answer: string[];
     if (call.room.people() === 1 && call.talkers.size === 1) answer = [first.join.agentId];
     else {
+      const heard = nameIn(
+        text,
+        [...call.talkers.values()].map((t) => t.join.name),
+      );
       const result = await call.bridge.who({
         callId: call.id,
         agentId: first.join.agentId,
@@ -226,6 +245,7 @@ export class VoiceHost implements VoiceService {
         agents: [...call.talkers.values()]
           .map((t) => ({ agentId: t.join.agentId, name: t.join.name, role: t.join.role.slice(0, 300) }))
           .slice(0, 12),
+        ...(heard ? { possiblySaid: heard } : {}),
         people: [...call.room.sessions.values()]
           .filter((s) => s.identity.startsWith("u:"))
           .map((s) => s.name)
