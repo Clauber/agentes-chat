@@ -7,7 +7,7 @@ import type { Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { reloadWouldCut } from "@/lib/app-version";
 import { ADA_ID, createFakeApi, ENG_ID, NOW, ORG_ID, seedDm, seedState } from "./fake-api";
-import { headerSearchBox, renderApp, screen, settle } from "./render";
+import { renderApp, screen, settle, workspaceSearchBox } from "./render";
 
 afterEach(() => cleanup());
 
@@ -84,23 +84,21 @@ describe("the thread in the URL", () => {
     expect(r.router.history.length).toBe(1);
   });
 
-  test("Back to a thread takes the panel from what replaced it: one panel at a time", async () => {
+  test("Back from workspace search restores the open thread", async () => {
     const state = seeded();
     const r = await renderApp(URL_OF("?thread=m-1"), { api: createFakeApi(state) });
     await settle(10);
-    const search = headerSearchBox();
+    const search = workspaceSearchBox();
     await act(async () => fireEvent.change(search, { target: { value: "token" } }));
-    await act(() => new Promise((done) => setTimeout(done, 300)));
     await act(async () => fireEvent.keyDown(search, { key: "Enter" }));
-    await act(() => new Promise((done) => setTimeout(done, 300)));
-    await settle(6);
-    const results = () => screen().queryByRole("complementary", { name: "Resultados da busca" });
-    expect(results()).toBeTruthy();
+    await settle(10);
+    expect(r.router.state.location.pathname).toBe(`/org/${ORG_ID}/search`);
+    expect(screen().queryByRole("complementary", { name: "Thread" })).toBeNull();
     expect(searchOf(r).thread).toBeUndefined();
     await act(async () => r.router.history.back());
     await settle(8);
     expect(panel()).toBeTruthy();
-    expect(results()).toBeNull();
+    expect(searchOf(r).thread).toBe("m-1");
   });
 
   test("a DM's link by its channel keeps the thread on the way to the DM's page", async () => {

@@ -115,7 +115,7 @@ describe("composer row and formatting", () => {
     await act(async () => fireEvent.keyDown(linked, { key: "k", metaKey: true }));
     await settle(1);
     expect(linked.value).toBe("[olha](https://) o **deploy**");
-    expect(screen().queryByRole("dialog")).not.toBeNull();
+    expect(screen().getByRole("combobox", { name: "Buscar" }).getAttribute("aria-expanded")).toBe("true");
   });
 });
 

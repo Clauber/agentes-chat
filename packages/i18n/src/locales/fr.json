@@ -2574,7 +2574,6 @@
     "settingsWorkspace": "Paramètres de {{org}}",
     "settingsWorkspaceDesc": "Personnes, agents, applications et l'abonnement.",
     "settingsPersonalDesc": "Votre compte, les agents, les applications et l’offre.",
-    "find": "Rechercher",
     "settingsServer": "Ce serveur",
     "settingsDevice": "Ce {{device}}",
     "settingsDeviceDesc": "Dossiers, outils et l'app.",
@@ -2864,7 +2863,6 @@
     "list": {
       "agents": "Agents",
       "people": "Personnes",
-      "search": "Chercher dans l'équipe",
       "filterLabel": "Afficher les agents",
       "filter": {
         "mine": "Les miens",
@@ -12105,6 +12103,8 @@
     }
   },
   "filters": {
+    "localSearch": "Filtrer cette vue",
+    "localSearchNamed": "Filtrer uniquement {{view}}",
     "clear": "Effacer {{name}}",
     "search": "Rechercher",
     "searchPlaceholder": "Rechercher…",
@@ -13650,7 +13650,6 @@
     "inviteKeywords": "inviter invitation invitations membre membres personne personnes équipe invite member people team",
     "wikiPage": "page du wiki",
     "wikiNew": "Nouvelle page du wiki",
-    "jump": "Aller à",
     "open": "Aller à, ou demander à un agent",
     "placeholder": "Aller à, ou demander à un agent…",
     "results": "Résultats",
@@ -18924,8 +18923,6 @@
     "moreFiltersHint": "dates, agents seulement, épinglés",
     "clearRecentAll": "Effacer les recherches récentes",
     "header": {
-      "placeholder": "Rechercher dans {{org}}",
-      "placeholderPersonal": "Tout rechercher",
       "clear": "Effacer la recherche"
     },
     "panel": {

@@ -2652,7 +2652,6 @@
     "settingsWorkspace": "Настройки {{org}}",
     "settingsWorkspaceDesc": "Люди, агенты, приложения и тариф.",
     "settingsPersonalDesc": "Ваш аккаунт, агенты, приложения и тариф.",
-    "find": "Поиск",
     "settingsServer": "Этот сервер",
     "settingsDevice": "Это устройство: {{device}}",
     "settingsDeviceDesc": "Папки, инструменты и приложение.",
@@ -2951,7 +2950,6 @@
     "list": {
       "agents": "Агенты",
       "people": "Люди",
-      "search": "Искать в команде",
       "filterLabel": "Показать агентов",
       "filter": {
         "mine": "Мои",
@@ -12505,6 +12503,8 @@
     }
   },
   "filters": {
+    "localSearch": "Фильтр текущего списка",
+    "localSearchNamed": "Фильтр только {{view}}",
     "clear": "Очистить {{name}}",
     "search": "Поиск",
     "searchPlaceholder": "Поиск…",
@@ -14071,7 +14071,6 @@
     "inviteKeywords": "пригласить приглашение приглашения участник участники человек люди команда invite member",
     "wikiPage": "страница Wiki",
     "wikiNew": "Новая страница Wiki",
-    "jump": "Перейти",
     "open": "Перейти или спросить агента",
     "placeholder": "Перейти или спросить агента…",
     "results": "Результаты",
@@ -19519,8 +19518,6 @@
     "moreFiltersHint": "даты, только агенты, закреплённые",
     "clearRecentAll": "Очистить недавние запросы",
     "header": {
-      "placeholder": "Поиск в {{org}}",
-      "placeholderPersonal": "Искать везде",
       "clear": "Очистить поиск"
     },
     "panel": {

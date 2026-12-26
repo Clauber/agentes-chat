@@ -18,7 +18,7 @@ export const InOneChannel: StoryObj = screen(`${path}?in=${ENG_ID}`);
 export const Results: StoryObj = screen(path, {
   play: async () => {
     const [box] = await within(document.body).findAllByRole("combobox", { name: "Search" }, { timeout: 5000 });
-    await userEvent.type(box as HTMLElement, "deploy");
+    await userEvent.type(box as HTMLElement, "deploy{Enter}");
     await expect(box as HTMLElement).toHaveValue("deploy");
   },
 });

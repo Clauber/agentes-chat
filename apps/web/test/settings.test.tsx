@@ -817,7 +817,7 @@ describe("budget alerts over the WebSocket", () => {
 });
 
 describe("Buscar no workspace", () => {
-  test("search as you type: results grouped by kind, with channel and author, linking to the channel", async () => {
+  test("submitted search groups results by kind, with channel and author, linking to the channel", async () => {
     const seeded = seedState();
     seeded.teamActions = [
       {
@@ -836,9 +836,14 @@ describe("Buscar no workspace", () => {
     expect(box.getAttribute("placeholder")).toBe("Buscar mensagens, decisões, ações");
     expect(document.body.textContent).toContain("Busca nos canais em que você está.");
     await type(box, "login");
+    await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
     await act(() => new Promise((r) => setTimeout(r, 300)));
     await settle(4);
-    expect(state.calls.find((c) => c.method === "search.query")?.args[1]).toEqual({
+    expect(
+      state.calls.find(
+        (c) => c.method === "search.query" && (c.args[1] as { kinds: string[] }).kinds.includes("action"),
+      )?.args[1],
+    ).toEqual({
       q: "login",
       kinds: ["action", "message", "context_item"],
       limit: 50,
@@ -860,6 +865,7 @@ describe("Buscar no workspace", () => {
     expect(link.getAttribute("href")).toBe(`/org/${ORG_ID}/c/00000000-0000-4000-8000-0000000000c2?m=m-1`);
     expect(screen().getByRole("region", { name: "Contexto" }).textContent).toContain("tokens de 15 minutos");
     await type(box, "nada-disso");
+    await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
     await act(() => new Promise((r) => setTimeout(r, 300)));
     await settle(4);
     expect(document.body.textContent).toContain("Nada encontrado com “nada-disso”.");

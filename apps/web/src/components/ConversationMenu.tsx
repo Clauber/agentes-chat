@@ -117,7 +117,13 @@ export function DmMoreMenu({
             id: "search",
             label: t("searchPage.label"),
             icon: "search",
-            run: () => search?.field.current?.focus(),
+            run: () => {
+              const place = search?.placeOf(channelId);
+              if (!search || !place) return;
+              search.setMode("search");
+              search.setChips([{ op: "in", place }, ...search.chips.filter((chip) => chip.op !== "in")]);
+              search.field.current?.focus();
+            },
           },
           ...(model
             ? [

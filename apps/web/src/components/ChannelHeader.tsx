@@ -31,8 +31,6 @@ export function ChannelHeader({
   queueMachine,
   people,
   agents,
-  onSearch,
-  searching,
   columnOpen,
   onColumn,
 }: {
@@ -42,10 +40,6 @@ export function ChannelHeader({
   queueMachine: string | null;
   people: Member[];
   agents: Agent[];
-  /** Enter in the search: its results in the panel. */
-  onSearch: () => void;
-  /** Its results are showing: the search stays open. */
-  searching: boolean;
   /** The right column (a sheet on a phone) is showing. */
   columnOpen: boolean;
   onColumn: () => void;
@@ -92,7 +86,7 @@ export function ChannelHeader({
         <div className="channel__acts">
           <QueueButton machineId={queueMachine} />
           {isMember && <CallButton channelId={channel.id} />}
-          {isMember && <HeaderSearch channelId={channel.id} onOpen={onSearch} searching={searching} />}
+          {isMember && <HeaderSearch channelId={channel.id} />}
           {personal && <ConversationMoreMenu build={entries} />}
           <Button
             size="sm"

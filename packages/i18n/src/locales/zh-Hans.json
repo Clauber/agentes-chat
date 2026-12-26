@@ -2411,7 +2411,6 @@
     "settingsWorkspace": "{{org}} 的设置",
     "settingsWorkspaceDesc": "成员、智能体、应用和套餐。",
     "settingsPersonalDesc": "你的账户、智能体、应用和套餐。",
-    "find": "搜索",
     "settingsServer": "这台服务器",
     "settingsDevice": "这台{{device}}",
     "settingsDeviceDesc": "文件夹、工具和应用。",
@@ -2682,7 +2681,6 @@
     "list": {
       "agents": "智能体",
       "people": "成员",
-      "search": "在团队中搜索",
       "filterLabel": "显示智能体",
       "filter": {
         "mine": "我的",
@@ -11238,6 +11236,8 @@
     }
   },
   "filters": {
+    "localSearch": "筛选当前视图",
+    "localSearchNamed": "仅筛选{{view}}",
     "clear": "清除 {{name}}",
     "search": "搜索",
     "searchPlaceholder": "搜索…",
@@ -12697,7 +12697,6 @@
     "inviteKeywords": "邀请 邀请函 成员 人 团队 invite member people team",
     "wikiPage": "wiki 页面",
     "wikiNew": "新建 Wiki 页面",
-    "jump": "前往",
     "open": "前往，或询问智能体",
     "placeholder": "前往，或询问智能体…",
     "results": "结果",
@@ -17691,8 +17690,6 @@
     "moreFiltersHint": "日期、仅代理、已置顶",
     "clearRecentAll": "清除最近搜索",
     "header": {
-      "placeholder": "在 {{org}} 中搜索",
-      "placeholderPersonal": "搜索全部",
       "clear": "清除搜索"
     },
     "panel": {

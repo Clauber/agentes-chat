@@ -89,20 +89,15 @@ describe("A personal workspace's search and settings (ADR 0159)", () => {
     await settle(8);
   };
 
-  test("a search field over the list, its first row the inbox, opens Go to", async () => {
+  test("the persistent shell search takes the shortcut and the inbox stays first in the list", async () => {
     await open();
-    const find = within(nav()).getByRole("button", { name: "Buscar" });
-    expect(find.getAttribute("aria-keyshortcuts")).toBe("Control+K Meta+K");
-    // Right over the list, whose first row is the inbox.
-    expect(find.nextElementSibling?.classList.contains("sidebar__scroll")).toBe(true);
+    const find = screen().getByRole("combobox", { name: "Buscar" });
+    expect(find.getAttribute("aria-keyshortcuts")).toContain("Control+K");
     const first = nav().querySelector(".sidebar__scroll a.sidebar__item");
     expect(first?.getAttribute("href")).toBe(`/org/${ORG_ID}/notifications`);
-    let opened = 0;
-    const count = () => opened++;
-    window.addEventListener("agentes:palette", count);
-    await act(async () => fireEvent.click(find));
-    window.removeEventListener("agentes:palette", count);
-    expect(opened).toBe(1);
+    await act(async () => fireEvent.keyDown(window, { key: "k", ctrlKey: true }));
+    await settle(2);
+    expect(document.activeElement).toBe(find);
   });
 
   test("Help and the Settings gear on a line of their own at the bottom, named in their tips; in a browser the gear opens the settings", async () => {

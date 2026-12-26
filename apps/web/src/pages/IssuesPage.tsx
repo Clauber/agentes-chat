@@ -175,7 +175,7 @@ export function IssuesPage() {
   // A message of the open task's conversation to open at (a notice, a link: ADR 0145).
   const [focusParam] = useOpenParam("m");
   const openNumber = openParam && /^\d+$/.test(openParam) ? Number(openParam) : null;
-  const copy = useFilterCopy();
+  const copy = useFilterCopy(t("issues.title"));
   const searchRef = useRef<HTMLInputElement>(null);
   // "Nova tarefa": false, or open (in a given column of A fazer, or the first).
   const [creating, setCreating] = useState<false | { columnId: string | null }>(false);

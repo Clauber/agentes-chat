@@ -1,6 +1,7 @@
 import type { SearchHit, SearchKind, SearchSort } from "@agenteschat/client";
 import { useChannels, useDms, useSearch } from "@agenteschat/client";
 import {
+  dedupe,
   formatSearch,
   hasSearch,
   parseSearch,
@@ -30,7 +31,24 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
 
 export type SearchFilter = "all" | "message" | "context_item" | "action";
-const KINDS: Record<SearchFilter, SearchKind[]> = {
+
+export interface SearchSnapshot {
+  orgId: string;
+  userId: string;
+  input: string;
+  chips: SearchChip[];
+  filter: SearchFilter;
+  sort: SearchSort | null;
+  scroll?: number;
+  focus?: string;
+}
+
+declare module "@tanstack/react-router" {
+  interface HistoryState {
+    workspaceSearch?: SearchSnapshot;
+  }
+}
+export const SEARCH_KINDS: Record<SearchFilter, SearchKind[]> = {
   all: ["action", "message", "context_item"],
   message: ["message"],
   context_item: ["context_item"],
@@ -70,11 +88,7 @@ export function hitLink(
   return linkOptions({ to: "/org/$orgId/c/$channelId", params: { orgId, channelId }, search });
 }
 
-/**
- * The workspace search (`GET …/search`, ADR 0123): words and filter chips, recent searches, the kind and sort, the
- * search as you type and its hits. The search page and the channel header's field each hold one.
- */
-export function useWorkspaceSearch(lazy = false) {
+function useWorkspaceSearch() {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const channels = useChannels(org.id);
@@ -83,7 +97,7 @@ export function useWorkspaceSearch(lazy = false) {
   const words = useMemo(() => searchWords(t), [t]);
   const places = useMemo<SearchPlace[]>(
     () => [
-      ...(channels.data ?? []).filter((c) => c.isMember).map((c) => ({ id: c.id, name: c.name })),
+      ...(channels.data ?? []).map((c) => ({ id: c.id, name: c.name })),
       ...(dms.data ?? []).map((d) => ({ id: d.channelId, name: d.with.name, dm: true })),
     ],
     [channels.data, dms.data],
@@ -98,7 +112,6 @@ export function useWorkspaceSearch(lazy = false) {
     }),
     [dir.members, dir.agents, places],
   );
-
   const recentKey = `${STORAGE_KEYS.searchRecent}.${me.user.id}.${org.id}`;
   const [recent, setRecent] = useState(() => storedStrings(recentKey));
   const saveRecent = (list: string[]) => {
@@ -106,28 +119,48 @@ export function useWorkspaceSearch(lazy = false) {
     if (list.length) storage.set(recentKey, JSON.stringify(list));
     else storage.remove(recentKey);
   };
-
-  const [chips, setChips] = useState<SearchChip[]>([]);
-  const [input, setInput] = useState("");
-  const [q, setQ] = useState("");
-  const [filter, setFilter] = useState<SearchFilter>("all");
-  const [sort, setSort] = useState<SearchSort | null>(null);
-  // Search as you type, a beat after the last key; an operator still being typed isn't searched as words.
-  useEffect(() => {
-    const timer = setTimeout(() => setQ(parseSearch(input, directory, words).text), 250);
-    return () => clearTimeout(timer);
-  }, [input, directory, words]);
-  const filtered = chips.length > 0;
+  const [draft, setDraft] = useState<SearchSnapshot>({
+    orgId: org.id,
+    userId: me.user.id,
+    input: "",
+    chips: [],
+    filter: "all",
+    sort: null,
+  });
+  const { input, chips, filter, sort } = draft;
+  const [mode, setMode] = useState<"search" | "commands">("search");
+  const [committed, commit] = useState<SearchSnapshot | null>(null);
+  const parsed = parseSearch(input, directory, words);
+  const q = mode === "search" ? parsed.text : "";
   const effectiveSort = searchSortFor(sort, q);
-  // `lazy` (the header's field, which starts with its channel's chip): filters alone wait for the results to show,
-  // so arriving in a channel runs no search.
+  const previewChips = useMemo(
+    () => dedupe([...chips, ...parseSearch(input, directory, words).chips]),
+    [chips, input, directory, words],
+  );
   const [shown, setShown] = useState(false);
-  const held = lazy && !shown && !q.trim();
+  const request = useMemo(
+    () => ({
+      q,
+      filters: previewChips.length || sort ? searchFilterInput(previewChips, effectiveSort) : undefined,
+    }),
+    [q, previewChips, sort, effectiveSort],
+  );
+  const previewKey = JSON.stringify(request);
+  const [preview, setPreview] = useState<{ key: string; q: string; filters?: ReturnType<typeof searchFilterInput> }>({
+    key: "",
+    q: "",
+  });
+  useEffect(() => {
+    if (!shown || mode !== "search") return;
+    const timer = setTimeout(() => setPreview({ key: previewKey, ...request }), 250);
+    return () => clearTimeout(timer);
+  }, [previewKey, request, shown, mode]);
+  const debouncing = preview.key !== previewKey;
   const search = useSearch(
     org.id,
-    q,
-    filtered ? ["message"] : KINDS[filter],
-    !held && (filtered || sort) ? searchFilterInput(chips, effectiveSort) : undefined,
+    shown && mode === "search" && !debouncing ? preview.q : "",
+    ["message"],
+    shown && mode === "search" && !debouncing ? preview.filters : undefined,
   );
   return {
     words,
@@ -136,55 +169,61 @@ export function useWorkspaceSearch(lazy = false) {
     recent,
     saveRecent,
     chips,
-    setChips,
+    setChips: (next: SearchChip[] | ((previous: SearchChip[]) => SearchChip[])) =>
+      setDraft((previous) => ({ ...previous, chips: typeof next === "function" ? next(previous.chips) : next })),
+    mode,
+    setMode,
     input,
-    setInput,
+    setInput: (input: string) => setDraft((previous) => ({ ...previous, input })),
     q,
     filter,
-    setFilter,
+    setFilter: (filter: SearchFilter) => setDraft((previous) => ({ ...previous, filter })),
     sort: effectiveSort,
-    setSort,
+    setSort: (sort: SearchSort | null) => setDraft((previous) => ({ ...previous, sort })),
+    committed,
+    commit,
     search,
-    hits: search.data ?? [],
+    debouncing,
+    hits: debouncing || search.isPlaceholderData || search.isError || mode !== "search" ? [] : (search.data ?? []),
     active: hasSearch(chips, q),
-    filtered,
+    filtered: chips.length > 0,
     setShown,
+    snapshot: (): SearchSnapshot => draft,
+    restore: (saved: SearchSnapshot) => {
+      if (saved.orgId !== org.id || saved.userId !== me.user.id) return;
+      setDraft(saved);
+      setMode("search");
+      commit(saved);
+    },
     placeOf: (id: string | undefined) => places.find((p) => p.id === id),
+    placesReady: channels.isSuccess && dms.isSuccess,
     dmWith: (id: string | undefined) => dms.data?.find((d) => d.channelId === id)?.with,
-    /** The search as typed, kept with the recent ones. */
-    remember: () => {
-      const text = formatSearch(chips, parseSearch(input, directory, words).text);
+    remember: (value?: { chips: SearchChip[]; text: string }) => {
+      const text = formatSearch(value?.chips ?? chips, value?.text ?? parsed.text);
       if (text) saveRecent(rememberSearch(recent, text));
     },
     pickRecent: (text: string) => {
       const parsed = parseSearch(text, directory, words);
-      setChips(parsed.chips);
-      setInput(parsed.text);
+      setDraft((previous) => ({ ...previous, chips: parsed.chips, input: parsed.text }));
       saveRecent(rememberSearch(recent, text));
     },
     clear: () => {
-      setChips([]);
-      setInput("");
+      const next = { ...draft, chips: [], input: "" };
+      setDraft(next);
+      commit(next);
     },
   };
 }
 
 export type WorkspaceSearch = ReturnType<typeof useWorkspaceSearch>;
 
-/** "Ir para" into another conversation: its results stay open there, a reply over them in its thread. */
-export interface CarriedSearch {
-  channelId: string;
-  thread?: string;
-}
-
 interface HeaderSearch extends WorkspaceSearch {
   /** "Filtros" in the results: back to the header's field with its menu open (the phone's sheet on a phone). */
   field: { current: { focus: () => void } | null };
-  carry: { current: CarriedSearch | null };
 }
 /**
  * The header's search for the fields that read it: a store, not the context's value. Its chips and hits change as a
- * conversation opens (the field starts scoped to it) and as the channel list does, and a new value in a context this
+ * conversation opens (Find explicitly scopes the field to it) and as the channel list does, and a new value in a context this
  * high in the workspace would have React walk the whole tree under it, every conversation kept open, to find them.
  */
 interface HeaderSearchStore {
@@ -212,12 +251,10 @@ function createHeaderSearchStore(first: HeaderSearch): HeaderSearchStore {
 
 const HeaderSearchContext = createContext<HeaderSearchStore | null>(null);
 
-/** The channel header's search, held by the workspace so its query outlives a channel switch ("Ir para"). */
 export function HeaderSearchProvider({ children }: { children: ReactNode }) {
-  const search = useWorkspaceSearch(true);
+  const search = useWorkspaceSearch();
   const field = useRef<{ focus: () => void } | null>(null);
-  const carry = useRef<CarriedSearch | null>(null);
-  const value = { ...search, field, carry };
+  const value = { ...search, field };
   const [store] = useState(() => createHeaderSearchStore(value));
   // Its fields hear of it as it commits, and are drawn again before the next paint.
   useLayoutEffect(() => store.set(value));
@@ -239,9 +276,4 @@ export function useHeaderSearch(): HeaderSearch | null {
  */
 export function useHeaderSearchNow(): () => HeaderSearch | null {
   return useContext(HeaderSearchContext)?.get ?? noSearch;
-}
-
-/** Where "Ir para" carries the results (`carry`), without drawing the caller again as the search changes. */
-export function useSearchCarry(): HeaderSearch["carry"] | null {
-  return useContext(HeaderSearchContext)?.get().carry ?? null;
 }

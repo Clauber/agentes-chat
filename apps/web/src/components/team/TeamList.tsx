@@ -395,8 +395,8 @@ function AgentsTable({
             onChange={(e) => setQ(e.target.value)}
             onClear={() => setQ("")}
             clearLabel={t("filters.clearSearch")}
-            placeholder={t("team.list.search")}
-            aria-label={t("team.list.search")}
+            placeholder={t("filters.localSearchNamed", { view: t("shell.team") })}
+            aria-label={t("filters.localSearchNamed", { view: t("shell.team") })}
           />
         }
       >

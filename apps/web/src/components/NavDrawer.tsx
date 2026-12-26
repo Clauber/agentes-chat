@@ -19,7 +19,6 @@ import { useWaitingTotal } from "@/hooks/useInboxWaiting";
 import { droppedCount, useArrivals } from "./lodi-cursor/arrivals";
 import { useOrg } from "./org-context";
 import { MyFace, OrgMark } from "./ProfilePhoto";
-import { openPalette } from "./palette";
 
 /**
  * Breakpoints (layout.css keeps the same numbers):
@@ -245,12 +244,11 @@ export function NavScrim() {
 }
 
 /**
- * The top bar on narrow screens: menu, workspace, search. Chat pages hide it
+ * The top bar on narrow screens: menu and workspace. Chat pages hide it
  * (their header carries the menu button instead; see layout.css). A personal
  * workspace shows the person, as its sidebar does on top (ADR 0159).
  */
 export function ShellBar() {
-  const { t } = useTranslation();
   const { org, me } = useOrg();
   const drawer = useNavDrawer();
   if (!drawer?.compact) return null;
@@ -261,7 +259,6 @@ export function ShellBar() {
         {isPersonal(org) ? <MyFace size="sm" /> : <OrgMark logo={org.logo} size={22} />}
         <span className="shell__bar-name">{isPersonal(org) ? me.user.name : org.name}</span>
       </span>
-      <Button variant="ghost" iconOnly icon="search" aria-label={t("palette.jump")} onClick={openPalette} />
     </header>
   );
 }

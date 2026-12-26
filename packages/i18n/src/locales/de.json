@@ -2495,7 +2495,6 @@
     "settingsWorkspace": "Einstellungen von {{org}}",
     "settingsWorkspaceDesc": "Personen, Agenten, Apps und der Tarif.",
     "settingsPersonalDesc": "Dein Konto, Agenten, Apps und der Tarif.",
-    "find": "Suchen",
     "settingsServer": "Dieser Server",
     "settingsDevice": "Dieser {{device}}",
     "settingsDeviceDesc": "Ordner, Werkzeuge und die App.",
@@ -2775,7 +2774,6 @@
     "list": {
       "agents": "Agenten",
       "people": "Personen",
-      "search": "Im Team suchen",
       "filterLabel": "Agenten anzeigen",
       "filter": {
         "mine": "Meine",
@@ -11679,6 +11677,8 @@
     }
   },
   "filters": {
+    "localSearch": "Diese Ansicht filtern",
+    "localSearchNamed": "Nur {{view}} filtern",
     "clear": "{{name}} zurücksetzen",
     "search": "Suchen",
     "searchPlaceholder": "Suchen…",
@@ -13156,7 +13156,6 @@
     "inviteKeywords": "einladen einladung einladungen mitglied mitglieder person personen team invite member people",
     "wikiPage": "Wiki-Seite",
     "wikiNew": "Neue Wiki-Seite",
-    "jump": "Gehe zu",
     "open": "Gehe zu oder frag einen Agenten",
     "placeholder": "Gehe zu oder frag einen Agenten…",
     "results": "Ergebnisse",
@@ -18305,8 +18304,6 @@
     "moreFiltersHint": "Daten, nur Agenten, angeheftet",
     "clearRecentAll": "Letzte Suchen löschen",
     "header": {
-      "placeholder": "{{org}} durchsuchen",
-      "placeholderPersonal": "Alles durchsuchen",
       "clear": "Suche löschen"
     },
     "panel": {

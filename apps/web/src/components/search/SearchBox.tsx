@@ -13,13 +13,23 @@ import {
   suggestPlaces,
   typingOperator,
 } from "@agenteschat/client/lib/search-filters";
-import { cx, Icon, type IconName, Token } from "@agenteschat/ui";
-import { type KeyboardEvent, type ReactNode, type RefObject, useId, useRef, useState } from "react";
+import { cx, Icon, Token } from "@agenteschat/ui";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import "./search.css";
 
-interface Option {
+export interface SearchOption {
   key: string;
   label: ReactNode;
   description?: ReactNode;
@@ -32,18 +42,6 @@ interface Option {
 /** The ones the empty box offers first; the rest under "Mais filtros". */
 const MAIN_OPS: SearchOp[] = ["from", "in", "has", "mentions"];
 const DATE_OPS = new Set<SearchOp>(["before", "after", "during"]);
-/** The compact menu's mark for each filter. */
-const OP_ICONS: Record<SearchOp, IconName> = {
-  from: "person",
-  in: "channel",
-  has: "attach",
-  mentions: "at",
-  before: "calendar",
-  after: "calendar",
-  during: "calendar",
-  author: "members",
-  pinned: "pin",
-};
 
 /** A recent search as its chips (the operator in bold, a face or a #) and its words. */
 function RecentSearch({ text, directory, words }: { text: string; directory: SearchDirectory; words: SearchWords }) {
@@ -90,7 +88,6 @@ export function SearchBox({
   recent,
   onPickRecent,
   onClearRecent,
-  compact,
   placeholder,
   autoFocus = true,
   inputRef,
@@ -98,24 +95,23 @@ export function SearchBox({
   className,
   ops = SEARCH_OPS,
   onEscape,
-  onLeave,
+  suggestions = [],
+  menuOpen,
+  onMenuOpenChange,
+  menuHeader,
+  commands = false,
 }: {
   chips: SearchChip[];
   onChipsChange: (chips: SearchChip[]) => void;
   text: string;
   onTextChange: (text: string) => void;
   /** Enter with nothing picked: the search is worth remembering. */
-  onSubmit: () => void;
+  onSubmit: (value: { chips: SearchChip[]; text: string }) => void;
   directory: SearchDirectory;
   words: SearchWords;
   recent: string[];
   onPickRecent: (search: string) => void;
   onClearRecent: () => void;
-  /**
-   * The channel header's mini menu: each main filter with its mark and an example, the rest folded under "Mais
-   * filtros", recent searches as their chips.
-   */
-  compact?: boolean;
   placeholder?: string;
   autoFocus?: boolean;
   inputRef?: RefObject<HTMLInputElement | null>;
@@ -126,17 +122,30 @@ export function SearchBox({
   ops?: readonly SearchOp[];
   /** Escape with its menu already closed. */
   onEscape?: () => void;
-  /** The focus left the box and its menu. */
-  onLeave?: () => void;
+  suggestions?: SearchOption[];
+  menuOpen?: boolean;
+  onMenuOpenChange?: (open: boolean) => void;
+  menuHeader?: ReactNode;
+  commands?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const own = useRef<HTMLInputElement>(null);
   const input = inputRef ?? own;
-  const [more, setMore] = useState(false);
   const listId = useId();
-  const [open, setOpen] = useState(false);
+  const menu = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<number | null>(null);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = menuOpen ?? ownOpen;
+  const setOpen = (value: boolean) => {
+    setOwnOpen(value);
+    onMenuOpenChange?.(value);
+    if (!value) setActive(-1);
+  };
   // -1: nothing highlighted yet (an operator being typed still highlights its first option).
   const [active, setActive] = useState(-1);
+  useEffect(() => {
+    if (!open) setActive(-1);
+  }, [open]);
 
   const addChip = (chip: SearchChip, rest: string) => {
     onChipsChange(dedupe([...chips, chip]));
@@ -144,7 +153,7 @@ export function SearchBox({
     setActive(-1);
     input.current?.focus();
   };
-  const typed = typingOperator(text, words);
+  const typed = commands ? null : typingOperator(text, words);
   const typing = typed && ops.includes(typed.op) ? typed : null;
   // What the box holds before the operator being typed.
   const before = typing ? text.slice(0, typing.start).trimEnd() : text;
@@ -155,7 +164,7 @@ export function SearchBox({
     input.current?.focus();
   };
 
-  const options: Option[] = [];
+  const options: SearchOption[] = [];
   if (typing) {
     const op = typing.op;
     if (op === "from" || op === "mentions") {
@@ -213,49 +222,16 @@ export function SearchBox({
         pick: () => addChip({ op }, withSpace(before)),
       });
     }
-  } else if (!text.trim() && compact) {
-    for (const op of ops) {
-      const main = MAIN_OPS.includes(op);
-      if (!main && !more) continue;
-      options.push({
-        key: op,
-        label: t(`searchPage.option.${op}`),
-        description: (
-          <>
-            <b>{words.ops[op]}:</b> {main ? t(`searchPage.optionHint.${op as "from"}`) : null}
-          </>
-        ),
-        leading: <Icon name={OP_ICONS[op]} size={16} tone="muted" />,
-        group: main ? t("searchPage.panel.filters") : t("searchPage.moreFilters"),
-        className: "search-menu__filter",
-        pick: () => insertOp(op),
-      });
-    }
-    if (!more) {
-      options.push({
-        key: "more",
-        label: t("searchPage.moreFilters"),
-        description: t("searchPage.moreFiltersHint"),
-        leading: <Icon name="filter" size={16} tone="muted" />,
-        group: t("searchPage.panel.filters"),
-        className: "search-menu__filter",
-        pick: () => {
-          setMore(true);
-          input.current?.focus();
-        },
-      });
-    }
+  } else if (!commands && !text.trim()) {
     for (const r of recent) {
       options.push({
         key: `recent:${r}`,
         label: <RecentSearch text={r} directory={directory} words={words} />,
-        leading: <Icon name="search" size={16} tone="faint" />,
+        leading: <Icon name="clock" size={16} />,
         group: t("searchPage.recent"),
-        className: "search-menu__recent",
         pick: () => onPickRecent(r),
       });
     }
-  } else if (!text.trim()) {
     for (const op of ops) {
       options.push({
         key: op,
@@ -265,22 +241,37 @@ export function SearchBox({
         pick: () => insertOp(op),
       });
     }
-    for (const r of recent) {
-      options.push({
-        key: `recent:${r}`,
-        label: r,
-        leading: <Icon name="clock" size={16} />,
-        group: t("searchPage.recent"),
-        pick: () => onPickRecent(r),
-      });
-    }
   }
-  const shown = open && (options.length > 0 || typing !== null);
+  if (!typing) options.push(...suggestions);
+  const shown = open && (options.length > 0 || typing !== null || Boolean(menuHeader));
   const current = Math.min(typing ? Math.max(active, 0) : active, options.length - 1);
+  useLayoutEffect(() => {
+    if (!shown) return;
+    const measure = () => {
+      const top = menu.current?.getBoundingClientRect().top;
+      if (top === undefined) return;
+      const viewport = window.visualViewport;
+      setRoom(Math.max(0, (viewport ? viewport.height + viewport.offsetTop : window.innerHeight) - top));
+    };
+    measure();
+    const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure);
+    const field = input.current?.closest(".search-box__field");
+    if (field) observer?.observe(field);
+    window.addEventListener("resize", measure);
+    window.visualViewport?.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+      window.visualViewport?.removeEventListener("resize", measure);
+    };
+  }, [shown, input]);
+  useEffect(() => {
+    if (shown && current >= 0) document.getElementById(`${listId}-${current}`)?.scrollIntoView?.({ block: "nearest" });
+  }, [shown, current, listId]);
 
   const commit = (value: string) => {
     // Complete operators become chips once a space follows them.
-    if (!/\s$/.test(value)) return onTextChange(value);
+    if (commands || !/\s$/.test(value)) return onTextChange(value);
     const parsed = parseSearch(value, directory, words);
     if (parsed.chips.length === 0) return onTextChange(value);
     onChipsChange(dedupe([...chips, ...parsed.chips]));
@@ -288,6 +279,7 @@ export function SearchBox({
   };
 
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "ArrowDown" && shown && options.length) {
       e.preventDefault();
       setActive((current + 1) % options.length);
@@ -298,16 +290,17 @@ export function SearchBox({
       e.preventDefault();
       const option = shown && current >= 0 ? options[current] : undefined;
       if (option) return option.pick();
-      const parsed = parseSearch(text, directory, words);
+      const parsed = commands ? { chips: [], text } : parseSearch(text, directory, words);
       if (parsed.chips.length) {
         onChipsChange(dedupe([...chips, ...parsed.chips]));
         onTextChange(parsed.text);
       }
       setOpen(false);
-      onSubmit();
+      onSubmit({ chips: dedupe([...chips, ...parsed.chips]), text: parsed.text });
     } else if (e.key === "Escape" && shown) {
       e.preventDefault();
       setOpen(false);
+      onEscape?.();
     } else if (e.key === "Escape") {
       onEscape?.();
     } else if (e.key === "Backspace" && !text && chips.length) {
@@ -318,17 +311,28 @@ export function SearchBox({
   let lastGroup: string | undefined;
   return (
     <search
-      className={cx("search-box", compact && "search-box--compact", className)}
+      className={cx("search-box", className)}
+      onKeyDown={(e) => {
+        if (e.target === input.current || e.key !== "Escape" || e.defaultPrevented) return;
+        e.preventDefault();
+        setOpen(false);
+        onEscape?.();
+      }}
       // Closes when the focus leaves the box and its menu (the date field inside the menu keeps it open).
       onBlur={(e) => {
         if (e.currentTarget.contains(e.relatedTarget)) return;
         setOpen(false);
-        onLeave?.();
       }}
     >
       {/* biome-ignore lint/a11y/noStaticElementInteractions: a click on the field's padding focuses its input. */}
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: the input inside takes the keys. */}
-      <div className="search-box__field" onClick={() => input.current?.focus()}>
+      <div
+        className="search-box__field"
+        onClick={() => {
+          input.current?.focus();
+          setOpen(true);
+        }}
+      >
         <Icon name="search" size={16} className="search-box__icon" />
         {chips.map((c) => {
           const label = searchChipLabel(t, i18n.language, c);
@@ -351,7 +355,8 @@ export function SearchBox({
           data-esc-free=""
           aria-label={t("searchPage.label")}
           aria-expanded={Boolean(shown)}
-          aria-controls={listId}
+          aria-controls={shown ? listId : undefined}
+          aria-keyshortcuts="Control+K Meta+K Control+Shift+F Meta+Shift+F"
           aria-activedescendant={shown && current >= 0 ? `${listId}-${current}` : undefined}
           aria-autocomplete="list"
           autoComplete="off"
@@ -375,7 +380,6 @@ export function SearchBox({
             onClick={(e) => {
               e.stopPropagation();
               onClear();
-              setMore(false);
               input.current?.focus();
             }}
           >
@@ -385,46 +389,36 @@ export function SearchBox({
       </div>
       {shown && (
         <div
-          className={cx("ac-menu search-box__menu", compact && "search-menu")}
-          role="listbox"
-          id={listId}
-          aria-label={t("searchPage.options")}
+          ref={menu}
+          style={room === null ? undefined : ({ "--search-menu-room": `${room}px` } as CSSProperties)}
+          className="ac-menu search-box__menu"
         >
-          {typing && DATE_OPS.has(typing.op) && (
-            <label className="search-box__date">
-              <span className="small muted">{t("searchPage.pickDate")}</span>
-              <input
-                type="date"
-                onChange={(e) => {
-                  if (e.target.value) addChip({ op: typing.op as "before", value: e.target.value }, withSpace(before));
-                }}
-              />
-            </label>
-          )}
-          {typing && !DATE_OPS.has(typing.op) && options.length === 0 && (
-            <p className="search-box__none small muted">{t("common.noMatch", { q: typing.value })}</p>
-          )}
-          {options.map((o, i) => {
-            const heading = o.group && o.group !== lastGroup;
-            lastGroup = o.group;
-            return (
-              <div key={o.key} role="presentation">
-                {heading && (
-                  <div className="ac-menu__heading search-box__heading" role="presentation">
-                    <span>{o.group}</span>
-                    {o.group === t("searchPage.recent") &&
-                      (compact ? (
-                        <button
-                          type="button"
-                          className="search-box__clear search-menu__trash"
-                          aria-label={t("searchPage.clearRecentAll")}
-                          title={t("searchPage.clearRecentAll")}
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={onClearRecent}
-                        >
-                          <Icon name="trash" size={16} />
-                        </button>
-                      ) : (
+          {menuHeader}
+          <div role="listbox" id={listId} aria-label={t("palette.results")}>
+            {typing && DATE_OPS.has(typing.op) && (
+              <label className="search-box__date">
+                <span className="small muted">{t("searchPage.pickDate")}</span>
+                <input
+                  type="date"
+                  onChange={(e) => {
+                    if (e.target.value)
+                      addChip({ op: typing.op as "before", value: e.target.value }, withSpace(before));
+                  }}
+                />
+              </label>
+            )}
+            {typing && !DATE_OPS.has(typing.op) && options.length === 0 && (
+              <p className="search-box__none small muted">{t("common.noMatch", { q: typing.value })}</p>
+            )}
+            {options.map((o, i) => {
+              const heading = o.group && o.group !== lastGroup;
+              lastGroup = o.group;
+              return (
+                <div key={o.key} role="presentation">
+                  {heading && (
+                    <div className="ac-menu__heading search-box__heading" role="presentation">
+                      <span>{o.group}</span>
+                      {o.group === t("searchPage.recent") && (
                         <button
                           type="button"
                           className="search-box__clear"
@@ -433,33 +427,34 @@ export function SearchBox({
                         >
                           {t("searchPage.clearRecent")}
                         </button>
-                      ))}
-                  </div>
-                )}
-                <div
-                  id={`${listId}-${i}`}
-                  role="option"
-                  tabIndex={-1}
-                  aria-selected={i === current}
-                  data-active={i === current || undefined}
-                  className={cx("ac-menu__item ac-suggest__item", o.className)}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={o.pick}
-                  onKeyDown={() => {}}
-                >
-                  {o.leading && (
-                    <span className="ac-menu__leading" aria-hidden="true">
-                      {o.leading}
-                    </span>
+                      )}
+                    </div>
                   )}
-                  <span className="ac-menu__label">
-                    <span>{o.label}</span>
-                    {o.description && <span className="ac-menu__desc">{o.description}</span>}
-                  </span>
+                  <div
+                    id={`${listId}-${i}`}
+                    role="option"
+                    tabIndex={-1}
+                    aria-selected={i === current}
+                    data-active={i === current || undefined}
+                    className={cx("ac-menu__item ac-suggest__item search-box__option", o.className)}
+                    onMouseDown={(e) => e.preventDefault()}
+                    onClick={o.pick}
+                    onKeyDown={() => {}}
+                  >
+                    {o.leading && (
+                      <span className="ac-menu__leading" aria-hidden="true">
+                        {o.leading}
+                      </span>
+                    )}
+                    <span className="ac-menu__label search-box__option-text">
+                      <span>{o.label}</span>
+                      {o.description && <span className="ac-menu__desc">{o.description}</span>}
+                    </span>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       )}
     </search>

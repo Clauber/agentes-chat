@@ -180,7 +180,7 @@ function OrgLayout() {
       <RealtimeProvider orgId={membership.id}>
         <RoutePlaceTracker membershipId={membership.id} />
         <CallProvider orgId={membership.id}>
-          <HeaderSearchProvider>
+          <HeaderSearchProvider key={membership.id}>
             <ArtifactViewerProvider>
               <NavDrawerProvider>
                 {inDesktopApp() && <DesktopTitleBar />}
@@ -198,7 +198,6 @@ function OrgLayout() {
                             {/* One new agent's dialog for every way in (ADR 0164): the sidebar, the pages and the menus. */}
                             <NewAgentProvider>
                               <div className="shell">
-                                <CommandMenu />
                                 <LodiCursor />
                                 <LeaveChannelDialog />
                                 <ReconnectPill />
@@ -214,6 +213,7 @@ function OrgLayout() {
                     the agents run on went offline), then the page. Being deleted, it reads as ever under one line that
                     says so (ADR 0088 §7), in the Criar agente flow too: its work stopped, nothing else is news. */}
                                 <div className={focused ? "shell__work shell__work--bare" : "shell__work"}>
+                                  {!focused && <CommandMenu />}
                                   {membership.deletion && <DeletingBanner />}
                                   {/* Coming or going, the page glides under them: nothing pushes it in one frame. */}
                                   {!focused && !membership.deletion && (

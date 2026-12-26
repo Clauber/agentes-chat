@@ -544,7 +544,6 @@ import { SideSheet } from "@/components/SideColumn";
 import { SidePanel } from "@/components/SidePanel";
 import { ChannelWelcome, colorOf } from "@/components/Sky";
 import { isStoppable, StopButton, useContinueRun, useStopRun, useWasContinued } from "@/components/StopRun";
-import { SearchResultsPanel } from "@/components/search/SearchResultsPanel";
 import { skillLine, skillTitle } from "@/components/skills/common";
 import {
   NobodyAnswersHint,
@@ -595,7 +594,6 @@ import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useAgentLines } from "@/hooks/usePresence";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { useSessionSearch } from "@/hooks/useSessionSearch";
-import { useSearchCarry } from "@/hooks/useWorkspaceSearch";
 import { TYPED_VALUES } from "@/i18n";
 import { Trans } from "@/i18n/Trans";
 import { queryVisible } from "@/lib/activity-dom";
@@ -707,15 +705,8 @@ export interface DmSideControl {
 export interface ChannelChrome {
   /** A panel can reveal the original chat without opening a second copy of it. */
   onSeeInChannel?: (messageId: string, channelId: string) => boolean;
-  /** A page's own header; a function gets the header search's way into its results and the sidebar (a DM's). */
-  header?:
-    | ReactNode
-    | ((h: {
-        onSearch: () => void;
-        side: DmSideControl | null;
-        searching: boolean;
-        session?: ThreadSession | undefined;
-      }) => ReactNode);
+  /** A page's own header; a function gets the DM's sidebar control and its thread session. */
+  header?: ReactNode | ((h: { side: DmSideControl | null; session?: ThreadSession | undefined }) => ReactNode);
   emptyText?: ReactNode;
   /** Composer label/placeholder target, e.g. "Ada" instead of "#eng". */
   composerTarget?: string;
@@ -1250,12 +1241,6 @@ function ChannelView({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [draft]);
-  // "Ir para" from another conversation's results: they stay open here.
-  const carry = useSearchCarry();
-  const [carried] = useState(() => {
-    const search = carry?.current;
-    return search?.channelId === channel.id && !thread ? search : null;
-  });
   // The thread open in the panel beside the channel ("Responder", a thread's line); `reply`: to its composer.
   const [panel, setPanel] = useThreadPanel(!thread);
   // "Responder" in a thread view: the next message from here answers this one (`meta.replyTo`).
@@ -1285,28 +1270,6 @@ function ChannelView({
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   }, [quote, editing]);
-  // The header search's results, in the same panel (one panel at a time; a thread a hit opened goes over them).
-  const [searchOpen, setSearchOpen] = useState(Boolean(carried));
-  // The thread a hit opened: it goes over the results, where any other thread takes their place.
-  const hitThread = useRef(carried?.thread);
-  // Sync carried search results when a pooled `<Activity>` conversation re-activates (or clear stale ones on return).
-  useEffect(() => {
-    if (thread || !carry) return;
-    const next = carry.current;
-    if (next?.channelId === channel.id) {
-      hitThread.current = next.thread;
-      setSearchOpen(true);
-    } else {
-      hitThread.current = undefined;
-      setSearchOpen(false);
-    }
-  }, [carry, channel.id, thread]);
-  useEffect(() => {
-    if (!searchOpen || !carry) return;
-    return () => {
-      if (carry.current?.channelId === channel.id) carry.current = null;
-    };
-  }, [searchOpen, carry, channel.id]);
   // "Ver perfil" (a DM's header, the profile card): the agent's page in the same place, at a tab when a card asks
   // (its memory, at the item it names); one panel at a time. The agent and its tab are the URL's, so Back, Forward and
   // a reload keep it; the item and the opener asking again to close it (`close`, counted, so unsaved edits ask first)
@@ -1353,12 +1316,6 @@ function ChannelView({
     askProfileClose();
     return true;
   }, [askProfileClose]);
-  // A thread the URL brings back (Back, Forward) takes the search's place like one opened from here (the URL holds one
-  // panel: a thread or an agent's page).
-  const panelId = panel?.id;
-  useEffect(() => {
-    if (panelId && panelId !== hitThread.current) setSearchOpen(false);
-  }, [panelId]);
   // A question an agent asked another from here, opened from its line in the reply ("Theo ⇄ Iris"): a dialog over
   // the conversation, whatever pane is open beside it.
   const [consult, setConsult] = useState<{ id: string; group?: readonly ConsultPairItem[] } | null>(null);
@@ -1371,28 +1328,25 @@ function ChannelView({
   const openFilePanel = useCallback(
     (fileId: string, version?: number) => {
       if (profileKeeps()) return;
-      setSearchOpen(false);
       setFilePlace({ fileId, ...(version ? { version } : {}) });
     },
     [profileKeeps, setFilePlace],
   );
   const closeFilePanel = useCallback(() => setFilePlace(null), [setFilePlace]);
   useEffect(() => {
-    if (panel || profile || searchOpen || filePlace) setTasksOpen(false);
-  }, [panel, profile, searchOpen, filePlace]);
+    if (panel || profile || filePlace) setTasksOpen(false);
+  }, [panel, profile, filePlace]);
   const toggleTasks = useCallback(() => {
     if (profileKeeps()) return;
     setPanel(null);
     setAgentPlace(null);
     setFilePlace(null);
-    setSearchOpen(false);
     setTasksOpen((open) => !open);
   }, [profileKeeps, setPanel, setAgentPlace, setFilePlace]);
   const outerPanel = useOpenAgentPanel();
   const openAgentPanel = useCallback(
     (agentId: string, tab?: AgentTab, item?: string) => {
       if (profileKeeps()) return;
-      setSearchOpen(false);
       const open = profileNow.current;
       // Its opener again (no tab, or the tab it is on) closes it.
       if (open?.agentId === agentId && (!tab || tab === (open.tab ?? "overview")) && open.item === item)
@@ -2591,7 +2545,6 @@ function ChannelView({
     if (messageId && channelId === channel.id && threadId === thread?.id) jumpTo(messageId);
     // In one of this conversation's threads: that thread beside it, at the request, as a reply's "Ver" opens it.
     else if (messageId && threadId && !thread && channelId === channel.id) {
-      setSearchOpen(false);
       setPanel({ id: threadId, reply: false, focus: messageId });
     } else openNotification(waitingOpen(item), org.id);
   };
@@ -2626,11 +2579,6 @@ function ChannelView({
   );
   const namedLook = useMemo(() => ({ ...conversationLook, names: true, faces: true }), [conversationLook]);
   const look = session ? namedLook : conversationLook;
-  // A search hit is a card of its own, never a bubble inside one: "Ir para" ends its name's line.
-  const searchLook = useMemo(
-    () => (namedLook.style === "bubbles" ? { ...namedLook, style: "left" as const } : namedLook),
-    [namedLook],
-  );
   // The background behind the column (none in the side panel): "auto" takes the color of the agent a DM is with,
   // in a thread of that DM too.
   const dmWithAgent = dmAgent ?? (dmRead?.with.type === "agent" ? dir.agentById.get(dmRead.with.id) : undefined);
@@ -2870,8 +2818,6 @@ function ChannelView({
     if (found) {
       goingTo.current.landed = true;
       setFocusDone(true);
-      // A search hit's Ir para: the message is there, so the panel over it goes (the header's field keeps the words).
-      if (jumping.current && !panel) setSearchOpen(false);
       jumping.current = false;
       stick.current = false;
       highlightMessage(scroller.current, focusTarget);
@@ -2965,7 +2911,6 @@ function ChannelView({
       jumping.current = false;
       setFocusDone(true);
       stick.current = false;
-      if (!panel) setSearchOpen(false);
       return;
     }
     goingTo.current = { id: messageId, landed: false };
@@ -3529,7 +3474,6 @@ function ChannelView({
         return;
       }
       if (profileKeeps()) return;
-      setSearchOpen(false);
       const file = message.threadId
         ? null
         : talkFileOf(artifactRefs(message.meta), (id) => qc.getQueryData(keys.artifact(org.id, id)));
@@ -3538,7 +3482,6 @@ function ChannelView({
     },
     openThread: (id, focus) => {
       if (profileKeeps()) return;
-      setSearchOpen(false);
       setPanel({ id, reply: false, focus });
     },
     openMain: (messageId) => {
@@ -3630,16 +3573,8 @@ function ChannelView({
     [tasksAgentId, agentTasks, tasksOpen, toggleTasks],
   );
   const Tag = chrome?.panel ? "section" : "main";
-  // Enter in the header search: its results in the panel, in place of any other.
-  const openSearch = () => {
-    if (profileKeeps()) return;
-    setPanel(null);
-    setAgentPlace(null);
-    setFilePlace(null);
-    setSearchOpen(true);
-  };
   // Anything open in the column's place: its toggle closes that and shows the column.
-  const paneOpen = Boolean(panel || profile || searchOpen || tasksOpen || filePlace);
+  const paneOpen = Boolean(panel || profile || tasksOpen || filePlace);
   const toggleColumn = (column: { open: boolean; toggle: () => void }) => {
     // The column opens or closes by hand: it glides in or out (`SideSheet`), never on a page's first paint.
     columnMoved.current = performance.now();
@@ -3648,7 +3583,6 @@ function ChannelView({
     setPanel(null);
     setAgentPlace(null);
     setFilePlace(null);
-    setSearchOpen(false);
     setTasksOpen(false);
     if (!column.open) column.toggle();
   };
@@ -3728,9 +3662,7 @@ function ChannelView({
                     <AgentPanelShownContext.Provider value={profile?.agentId ?? null}>
                       {typeof chrome.header === "function"
                         ? chrome.header({
-                            onSearch: openSearch,
                             side,
-                            searching: searchOpen,
                             session: session
                               ? {
                                   identity: <CodingSessionIdentity reference={session} readOnly={codeReadOnly} />,
@@ -3750,8 +3682,6 @@ function ChannelView({
                     agents={channelAgents}
                     columnOpen={!paneOpen && membersColumn.open}
                     onColumn={() => toggleColumn(membersColumn)}
-                    onSearch={openSearch}
-                    searching={searchOpen}
                   />
                 )}
                 {/* Under the header: the conversation. */}
@@ -4382,30 +4312,15 @@ function ChannelView({
                       hidden={hiddenCount(taskView.data?.hidden, tasksAgentId)}
                       onClose={() => setTasksOpen(false)}
                     />
-                  ) : panel || searchOpen ? (
+                  ) : panel ? (
                     <SidePanel
                       resizable
-                      inAddress={Boolean(panel)}
-                      label={t(panel ? "threads.side.label" : "searchPage.panel.label")}
+                      inAddress
+                      label={t("threads.side.label")}
                       onClose={() => {
                         setPanel(null);
-                        setSearchOpen(false);
                       }}
                     >
-                      {searchOpen && (
-                        <MessageLookContext.Provider value={searchLook}>
-                          <SearchResultsPanel
-                            channelId={channel.id}
-                            hidden={Boolean(panel)}
-                            jumping={focusDone ? undefined : focusTarget}
-                            onClose={() => setSearchOpen(false)}
-                            onOpenThread={(id, focus) => {
-                              hitThread.current = id;
-                              setPanel({ id, reply: false, focus });
-                            }}
-                          />
-                        </MessageLookContext.Provider>
-                      )}
                       {panel && (
                         <ThreadPage
                           key={`${panel.id}:${panel.focus ?? ""}`}
@@ -4414,9 +4329,7 @@ function ChannelView({
                           focusMessageId={panel.focus}
                           onClose={() => {
                             setPanel(null);
-                            setSearchOpen(false);
                           }}
-                          {...(searchOpen ? { onBack: () => setPanel(null) } : {})}
                           onGone={() => {
                             setPanel(null, { replace: true });
                             toast.show(t("threads.view.notFoundTitle"));
@@ -4424,9 +4337,6 @@ function ChannelView({
                           onSeeInChannel={(messageId, channelId) => {
                             if (channelId !== channel.id) return false;
                             setPanel(null);
-                            // The panel covers the conversation: the results close too (the header's field keeps the
-                            // words, one click brings them back).
-                            setSearchOpen(false);
                             jumpTo(messageId);
                             return true;
                           }}

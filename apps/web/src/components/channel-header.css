@@ -186,69 +186,6 @@ html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
 .members-sheet .channel__icon-count.ac-count {
   box-shadow: 0 0 0 2px var(--side);
 }
-/* The header's search field, opened in place of its icon: a soft plate with no line at rest, narrow, the field's own
-   look and wider while used. It grows out of the icon's box. */
-.channel__search.search-box {
-  margin-left: 8px;
-  width: 220px;
-  transition: width 0.2s var(--out);
-}
-@starting-style {
-  .channel__search.search-box {
-    width: var(--control-h-sm);
-  }
-}
-.channel__search.search-box:focus-within {
-  width: 300px;
-}
-/* Short of room, the open field gives way and the glyphs beside it keep their size: the model's chip, sized to its
-   words, would wrap them at a fraction of a pixel less. */
-.channel__acts > .channel__search.search-box {
-  min-width: 120px;
-}
-.channel__acts:has(> .channel__search) > :not(.channel__search) {
-  flex-shrink: 0;
-}
-.channel__search .search-box__field {
-  flex-wrap: nowrap;
-  min-height: var(--control-h-sm);
-  padding: 2px 8px 2px 32px;
-  border-color: transparent;
-  border-radius: var(--control-r-sm);
-  background: var(--plate-soft);
-  box-shadow: none;
-  overflow: hidden;
-}
-.channel__search .search-box__field:hover {
-  background: var(--plate);
-}
-.channel__search .search-box__field:focus-within {
-  background: var(--field-bg);
-  box-shadow: var(--field-inset), var(--focus-ring);
-}
-.channel__search .search-box__icon {
-  left: 10px;
-  top: 50%;
-}
-.channel__search .search-box__input {
-  min-width: 0;
-  height: 26px;
-  font-size: var(--text-sm);
-}
-.channel__search .ac-token {
-  flex: none;
-  border: 0;
-  border-radius: 7px;
-  background: var(--raised);
-  box-shadow: 0 0 0 1px var(--line);
-  font-weight: 550;
-}
-@media (prefers-reduced-motion: reduce) {
-  .channel__search.search-box {
-    transition: none;
-  }
-}
-
 @media (max-width: 760px) {
   .channel__header:has(.channel__head-text) {
     padding-top: calc(env(safe-area-inset-top, 0px) + 8px);
@@ -284,49 +221,5 @@ html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
   .channel__title-hash.ac-icon {
     width: 18px;
     height: 18px;
-  }
-  /* The search takes the whole screen, from its icon, a DM's too. */
-  .channel__acts > .channel__search {
-    display: none;
-  }
-  .search-sheet {
-    position: fixed;
-    z-index: 40;
-    inset: var(--window-top) 0 0;
-    display: flex;
-    flex-direction: column;
-    background: var(--pane);
-  }
-  .search-sheet__head {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    padding: calc(env(safe-area-inset-top, 0px) + 10px) 14px 10px 6px;
-    box-shadow: inset 0 -1px 0 var(--line);
-  }
-  .search-sheet__head .channel__search.search-box {
-    flex: 1;
-    width: auto;
-    margin: 0;
-    position: static;
-  }
-  .search-sheet__head .channel__search .search-box__field {
-    min-height: var(--control-h-md);
-  }
-  /* The menu as a plain list under the field, to the bottom of the screen. */
-  .search-sheet .search-menu.search-box__menu {
-    position: absolute;
-    top: calc(env(safe-area-inset-top, 0px) + 64px);
-    right: 0;
-    bottom: 0;
-    left: 0;
-    width: auto;
-    max-height: none;
-    padding: 8px 8px 24px;
-    border-radius: 0;
-    background: var(--pane);
-    box-shadow: none;
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
   }
 }

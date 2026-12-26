@@ -1,16 +1,30 @@
-import type { SearchHit } from "@agenteschat/client";
+import { type SearchHit, useSearch } from "@agenteschat/client";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { hitText } from "@agenteschat/client/lib/media";
-import { formatSearch, groupByChannel, SEARCH_SORTS } from "@agenteschat/client/lib/search-filters";
+import {
+  formatSearch,
+  groupByChannel,
+  hasSearch,
+  parseSearch,
+  SEARCH_SORTS,
+  searchFilterInput,
+  searchSortFor,
+} from "@agenteschat/client/lib/search-filters";
 import { Button, EmptyState, GroupHeading, List, PageHeader, Refreshing, Segmented, Select } from "@agenteschat/ui";
-import { Link } from "@tanstack/react-router";
-import { useEffect, useRef } from "react";
+import { Link, useRouter, useRouterState } from "@tanstack/react-router";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
-import { SearchBox } from "@/components/search/SearchBox";
-import { groupHits, hitLink, SEARCH_PAGE, useWorkspaceSearch } from "@/hooks/useWorkspaceSearch";
+import {
+  groupHits,
+  hitLink,
+  SEARCH_KINDS,
+  SEARCH_PAGE,
+  useHeaderSearch,
+  useHeaderSearchNow,
+} from "@/hooks/useWorkspaceSearch";
 import { usePageTitle } from "@/lib/page-title";
 
 /**
@@ -23,18 +37,99 @@ export function SearchPage({ scope }: { scope?: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   usePageTitle([t("searchPage.title")]);
-  const ws = useWorkspaceSearch();
-  const { chips, setChips, q, filter, setFilter, search, hits, active, filtered, placeOf, dmWith, remember } = ws;
-  const { places } = ws;
-  // The channel or DM it was opened from, once its name is known; only once, so removing the chip sticks
-  // when the channel list refetches.
-  const scoped = useRef(false);
+  const ws = useHeaderSearch();
+  if (!ws) throw new Error("SearchPage requires HeaderSearchProvider");
+  const searchNow = useHeaderSearchNow();
+  const router = useRouter();
+  const page = useRef<HTMLDivElement>(null);
+  const historySearch = useRouterState({ select: (state) => state.location.state.workspaceSearch });
+  const saved = useRef(historySearch);
+  const initialized = useRef(false);
+  const savedScope = useRef(scope);
+  const returned = useRef(false);
+  useLayoutEffect(() => {
+    const current = searchNow();
+    if (!current || (scope && !ws.placesReady)) return;
+    if (initialized.current && saved.current === historySearch && savedScope.current === scope) return;
+    initialized.current = true;
+    saved.current = historySearch;
+    savedScope.current = scope;
+    returned.current = false;
+    const place = scope ? current.placeOf(scope) : undefined;
+    if (scope && !place) {
+      current.commit({ ...current.snapshot(), input: "", chips: [] });
+      return;
+    }
+    if (historySearch) current.restore(historySearch);
+    else {
+      const snapshot = current.snapshot();
+      const next =
+        scope && place
+          ? { ...snapshot, chips: [{ op: "in" as const, place }, ...snapshot.chips.filter((chip) => chip.op !== "in")] }
+          : snapshot;
+      current.setChips(next.chips);
+      current.commit(next);
+      saved.current = next;
+      router.history.replace(router.state.location.href, { ...router.state.location.state, workspaceSearch: next });
+    }
+  }, [searchNow, historySearch, router, scope, ws.placesReady]);
   useEffect(() => {
-    const place = scope && !scoped.current ? places.find((p) => p.id === scope) : undefined;
-    if (!place) return;
-    scoped.current = true;
-    setChips((cs) => (cs.some((c) => c.op === "in") ? cs : [{ op: "in", place }, ...cs]));
-  }, [scope, places, setChips]);
+    if (returned.current || !saved.current?.focus || !search.isSuccess) return;
+    const hit = page.current?.querySelector<HTMLElement>(`[data-search-hit="${CSS.escape(saved.current.focus)}"]`);
+    if (!hit) return;
+    hit.focus({ preventScroll: true });
+    const scroller = page.current?.closest("main");
+    if (scroller) scroller.scrollTop = saved.current.scroll ?? 0;
+    returned.current = true;
+  });
+  const openHit = (hit: SearchHit) => {
+    ws.remember({ chips: ws.committed?.chips ?? ws.chips, text: ws.committed?.input ?? ws.input });
+    const next = {
+      ...(ws.committed ?? ws.snapshot()),
+      focus: hit.sourceId,
+      scroll: page.current?.closest("main")?.scrollTop ?? 0,
+    };
+    saved.current = next;
+    router.history.replace(router.state.location.href, {
+      ...router.state.location.state,
+      workspaceSearch: next,
+    });
+  };
+  const submitted = ws.committed ?? ws.snapshot();
+  const { chips, filter } = submitted;
+  const { placeOf, dmWith } = ws;
+  const q = parseSearch(submitted.input, ws.directory, ws.words).text;
+  const filtered = chips.length > 0;
+  const sort = searchSortFor(submitted.sort, q);
+  const unavailableScope = Boolean(
+    scope && (!ws.placeOf(scope) || !initialized.current || savedScope.current !== scope),
+  );
+  const search = useSearch(
+    org.id,
+    unavailableScope ? "" : q,
+    filtered ? ["message"] : SEARCH_KINDS[filter],
+    !unavailableScope && (filtered || submitted.sort) ? searchFilterInput(chips, sort) : undefined,
+  );
+  const hits = unavailableScope || search.isPlaceholderData || search.isError ? [] : (search.data ?? []);
+  const active = !unavailableScope && hasSearch(chips, q);
+  const updateSearch = (next: typeof submitted) => {
+    ws.commit(next);
+    const state = { ...next, focus: undefined, scroll: page.current?.closest("main")?.scrollTop ?? 0 };
+    saved.current = state;
+    router.history.replace(router.state.location.href, {
+      ...router.state.location.state,
+      workspaceSearch: state,
+    });
+  };
+  const setChips = (value: typeof chips | ((previous: typeof chips) => typeof chips)) => {
+    const next = typeof value === "function" ? value(chips) : value;
+    ws.setChips(next);
+    updateSearch({ ...submitted, chips: next });
+  };
+  const setFilter = (value: typeof filter) => {
+    ws.setFilter(value);
+    updateSearch({ ...submitted, filter: value });
+  };
 
   const results = (
     <Refreshing busy={active && search.isPlaceholderData} label={t("common.loading")}>
@@ -44,9 +139,7 @@ export function SearchPage({ scope }: { scope?: string }) {
         </EmptyState>
       )}
       {active && search.isLoading && <LoadingList count={4} avatar={false} />}
-      {active && search.isError && !search.data && (
-        <ErrorState error={search.error} onRetry={() => void search.refetch()} />
-      )}
+      {active && search.isError && <ErrorState error={search.error} onRetry={() => void search.refetch()} />}
       {active && search.isSuccess && hits.length === 0 && (
         <EmptyState size="panel" actions={<Button onClick={ws.clear}>{t("filters.clearSearch")}</Button>}>
           {t("common.noMatch", { q: formatSearch(chips, q) })}
@@ -67,8 +160,11 @@ export function SearchPage({ scope }: { scope?: string }) {
           <Select
             size="sm"
             aria-label={t("searchPage.sort.label")}
-            value={ws.sort}
-            onValueChange={ws.setSort}
+            value={sort}
+            onValueChange={(sort) => {
+              ws.setSort(sort);
+              updateSearch({ ...submitted, sort });
+            }}
             options={SEARCH_SORTS.map((s) => ({ value: s, label: t(`searchPage.sort.${s}`) }))}
           />
         </div>
@@ -77,7 +173,11 @@ export function SearchPage({ scope }: { scope?: string }) {
         kind === "message" ? (
           groupByChannel(list).map(([channelId, inChannel]) => {
             const place = placeOf(channelId);
-            const heading = place ? (place.dm ? t("searchPage.dm", { name: place.name }) : `#${place.name}`) : "";
+            const heading = place
+              ? place.dm
+                ? t("searchPage.dm", { name: place.name })
+                : `#${place.name}`
+              : t("searchPage.kinds.message");
             return (
               <section key={`message-${channelId}`} className="section section--tight" aria-label={heading}>
                 <GroupHeading title={heading} />
@@ -87,9 +187,9 @@ export function SearchPage({ scope }: { scope?: string }) {
                       key={h.sourceId}
                       orgId={org.id}
                       hit={h}
-                      channelId={place ? channelId : undefined}
+                      channelId={channelId}
                       dm={dmWith(channelId)}
-                      onOpen={remember}
+                      onOpen={openHit}
                     />
                   ))}
                 </List>
@@ -111,10 +211,10 @@ export function SearchPage({ scope }: { scope?: string }) {
                     key={`${h.kind}-${h.sourceId}`}
                     orgId={org.id}
                     hit={h}
-                    channelId={c?.id}
+                    channelId={h.channelIds[0]}
                     dm={dmWith(c?.id)}
                     channel={c?.name}
-                    onOpen={remember}
+                    onOpen={openHit}
                   />
                 );
               })}
@@ -126,20 +226,8 @@ export function SearchPage({ scope }: { scope?: string }) {
   );
 
   return (
-    <div className="page page--full">
+    <div ref={page} className="page page--full">
       <PageHeader title={t("searchPage.title")} />
-      <SearchBox
-        chips={chips}
-        onChipsChange={setChips}
-        text={ws.input}
-        onTextChange={ws.setInput}
-        onSubmit={remember}
-        directory={ws.directory}
-        words={ws.words}
-        recent={ws.recent}
-        onPickRecent={ws.pickRecent}
-        onClearRecent={() => ws.saveRecent([])}
-      />
       {!filtered && (
         <Segmented
           value={filter}
@@ -177,7 +265,7 @@ function HitRow({
   dm?: { type: "person" | "agent"; id: string };
   /** Shown in the line (hits not grouped by channel). */
   channel?: string;
-  onOpen: () => void;
+  onOpen: (hit: SearchHit) => void;
 }) {
   const { t, i18n } = useTranslation();
   // An action's title is the tool's id: people see who did it instead.
@@ -210,7 +298,7 @@ function HitRow({
   const link = hitLink(orgId, hit, channelId, dm);
   if (!link) return <div className="ac-list__row">{body}</div>;
   return (
-    <Link {...link} onClick={onOpen} className="ac-list__row">
+    <Link {...link} onClick={() => onOpen(hit)} data-search-hit={hit.sourceId} className="ac-list__row">
       {body}
     </Link>
   );

@@ -1675,9 +1675,10 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       access: (orgId) => request<GitHubOrgAccess>(`${org(orgId)}/github/access`),
     },
     search: {
-      query: async (orgId, input) =>
+      query: async (orgId, input, options) =>
         (
           await request<{ hits: SearchHit[] }>(`${org(orgId)}/search`, {
+            signal: options?.signal,
             query: { q: input.q, kinds: input.kinds?.join(","), limit: input.limit, ...filterQuery(input.filters) },
           })
         ).hits,

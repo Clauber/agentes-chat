@@ -132,15 +132,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   const lineHead = rightHand ? t("rightHand.label") : role;
   const lineTail =
     agentLine?.startsWith(lineHead) && agentLine !== lineHead ? agentLine.slice(lineHead.length) : undefined;
-  const header = ({
-    onSearch,
-    side,
-    searching,
-  }: {
-    onSearch: () => void;
-    side: DmSideControl | null;
-    searching: boolean;
-  }) => (
+  const header = ({ side }: { side: DmSideControl | null }) => (
     <header className="channel__header">
       <NavToggle />
       {/* Who it is with and the header's glyphs, on one row while the glyphs' words can give way (`DmHeadLine`). */}
@@ -200,14 +192,8 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               />
             )}
             {!noDm && canTalk(agent) && <CallButton channelId={dm.data.channelId} name={name} agentId={agent?.id} />}
-            {/* The same field as a channel's, held to this DM. */}
-            <HeaderSearch
-              channelId={dm.data.channelId}
-              onOpen={onSearch}
-              searching={searching}
-              dm
-              inMenu={Boolean(agent && form.menu)}
-            />
+            {/* Find scopes the shared workspace field to this DM. */}
+            <HeaderSearch channelId={dm.data.channelId} inMenu={Boolean(agent && form.menu)} />
             {/* Its own list, as its right click elsewhere, with this conversation's background. */}
             <DmMoreMenu
               channelId={dm.data.channelId}

@@ -6189,7 +6189,8 @@ export const useSearch = (orgId: string, q: string, kinds: SearchKind[], filters
   const filtered = Object.keys(filters ?? {}).some((k) => k !== "sort");
   return useQuery({
     queryKey: [...keys.search(orgId, text, kinds.join(",")), filters ?? null],
-    queryFn: () => api.search.query(orgId, { q: text, kinds, limit: filters ? 100 : 50, filters }),
+    queryFn: ({ signal }) =>
+      api.search.query(orgId, { q: text, kinds, limit: filters ? 100 : 50, filters }, { signal }),
     enabled: text.length > 0 || filtered,
     placeholderData: (previous) => previous,
   });

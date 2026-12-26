@@ -6117,9 +6117,6 @@
   "sidebarColumn.settingsPersonalDesc": {
     "value": "Your account, agents, apps and the plan."
   },
-  "sidebarColumn.find": {
-    "value": "Search"
-  },
   "sidebarColumn.settingsServer": {
     "value": "This server"
   },
@@ -6761,9 +6758,6 @@
   },
   "team.list.people": {
     "value": "People"
-  },
-  "team.list.search": {
-    "value": "Search the team"
   },
   "team.list.filterLabel": {
     "value": "Show agents"
@@ -28363,6 +28357,8 @@
   "filters.clear": {
     "value": "Clear {{name}}"
   },
+  "filters.localSearch": { "value": "Filter this view" },
+  "filters.localSearchNamed": { "value": "Filter {{view}} only" },
   "filters.search": {
     "value": "Search"
   },
@@ -31943,9 +31939,6 @@
   },
   "palette.wikiNew": {
     "value": "New wiki page"
-  },
-  "palette.jump": {
-    "value": "Go to"
   },
   "palette.open": {
     "value": "Go to, or ask an agent"
@@ -44564,12 +44557,6 @@
   },
   "searchPage.clearRecentAll": {
     "value": "Clear recent searches"
-  },
-  "searchPage.header.placeholder": {
-    "value": "Search {{org}}"
-  },
-  "searchPage.header.placeholderPersonal": {
-    "value": "Search everything"
   },
   "searchPage.header.clear": {
     "value": "Clear search"

@@ -26,12 +26,13 @@ export function useActorFilterOptions(): FilterOption[] {
 }
 
 /** The texts every filter chip shares. */
-export function useFilterCopy() {
+export function useFilterCopy(view?: string) {
   const { t } = useTranslation();
+  const search = view ? t("filters.localSearchNamed", { view }) : t("filters.localSearch");
   return {
     clearOf: (name: string) => t("filters.clear", { name }),
-    searchLabel: t("filters.search"),
-    searchPlaceholder: t("filters.searchPlaceholder"),
+    searchLabel: search,
+    searchPlaceholder: search,
     clearAll: t("filters.clearAll"),
     clearSearch: t("filters.clearSearch"),
     people: (count: number) => t("filters.people", { count }),

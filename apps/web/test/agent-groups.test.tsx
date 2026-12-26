@@ -162,7 +162,7 @@ describe("setores on Equipe (ADR 0083, ADR 0148)", () => {
   test("the lead and the substitute are picked on the card", async () => {
     const { state } = await team(withGroups());
     // Nobody yet: no row of either, a link for the lead and the "…" for the substitute bring theirs.
-    expect(screen().queryByRole("combobox")).toBeNull();
+    expect(within(view()).queryByRole("combobox")).toBeNull();
     await click(within(view()).getByRole("button", { name: "Definir responsável" }));
     await pick("Responsável por Integrations", "João");
     expect(calls(state, "agentGroups.update").at(-1)).toEqual([INTEGRATIONS, { leadUserId: "u-joao" }]);
@@ -320,10 +320,10 @@ describe("a department where agents are picked", () => {
   const found = async (query: string) => {
     await act(async () => fireEvent.keyDown(window, { key: "k", metaKey: true }));
     await settle(4);
-    await type(screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" }), query);
+    await type(screen().getByRole("combobox", { name: "Buscar" }), query);
     await settle(2);
     return within(screen().getByRole("listbox", { name: "Resultados" }))
-      .getAllByRole("option")
+      .queryAllByRole("option")
       .map((o) => o.textContent ?? "")
       .filter((o) => !o.startsWith("Pedir"));
   };
@@ -342,7 +342,7 @@ describe("a department where agents are picked", () => {
     const audience = { mode: "people", userIds: [] };
     Object.assign(atlas ?? {}, { audience, ownerUserId: "u-joao", canManage: false, canEdit: true });
     await go(state);
-    expect((await found("integrations")).filter((o) => o.startsWith("Atlas"))).toEqual(["Atlas · Página do agente↵"]);
+    expect((await found("integrations")).filter((o) => o.startsWith("Atlas"))).toEqual(["Atlas · Página do agente"]);
   });
 
   test("Equipe's search finds them too", async () => {

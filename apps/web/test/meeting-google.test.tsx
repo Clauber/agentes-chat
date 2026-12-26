@@ -527,7 +527,8 @@ describe("Google Meet in Linked accounts", () => {
       const { app } = await open(`/org/${ORG_ID}/settings/account`, google);
       expect(screen().queryByRole("tab", { name: "Contas vinculadas" }) !== null).toBe(there);
       await act(async () => fireEvent.keyDown(window, { key: "k", metaKey: true }));
-      const palette = screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" });
+      await act(async () => fireEvent.click(screen().getByRole("button", { name: "Comandos" })));
+      const palette = screen().getByRole("combobox", { name: "Buscar" });
       for (const words of ["Contas vinculadas", "Google Meet"]) {
         await act(async () => fireEvent.change(palette, { target: { value: words } }));
         await settle(2);

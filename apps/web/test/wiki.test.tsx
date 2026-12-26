@@ -837,7 +837,7 @@ describe("links everywhere", () => {
     await go("issues");
     await act(async () => fireEvent.keyDown(window, { key: "k", metaKey: true }));
     await settle(4);
-    await type(screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" }), "glossário");
+    await type(screen().getByRole("combobox", { name: "Buscar" }), "glossário");
     const list = screen().getByRole("listbox", { name: "Resultados" });
     expect(within(list).getAllByRole("option")[0]?.textContent).toContain("Glossário");
   });

@@ -1,6 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
-import { COMPACT_QUERY } from "@/components/NavDrawer";
 import { ADA_ID, ATLAS_ID, ENG_ID, ORG_ID, screen } from "../app";
 
 const meta = {
@@ -8,11 +7,7 @@ const meta = {
   parameters: {
     covers: {
       route: "/org/$orgId",
-      files: [
-        "components/CommandMenu.tsx",
-        "components/search/HeaderSearch.tsx",
-        "components/search/SearchResultsPanel.tsx",
-      ],
+      files: ["components/CommandMenu.tsx", "components/search/HeaderSearch.tsx"],
     },
   },
 } satisfies Meta;
@@ -23,7 +18,7 @@ const page = () => within(document.body);
 
 const openPalette = async () => {
   window.dispatchEvent(new Event("agentes:palette"));
-  return page().findByPlaceholderText("Go to, or ask an agent…", {}, { timeout: 5000 });
+  return page().findByRole("combobox", { name: "Search" }, { timeout: 5000 });
 };
 
 /** Opened with nothing typed: recent places and actions. */
@@ -62,6 +57,7 @@ export const Department: StoryObj = screen(path, {
 export const NoResults: StoryObj = screen(path, {
   play: async () => {
     const field = await openPalette();
+    await userEvent.click(page().getByRole("button", { name: "Commands" }));
     await userEvent.type(field, "zzqx unmatched words");
     // A slow machine may stop between the last letter and the list for longer than the other waits.
     await waitFor(
@@ -82,7 +78,7 @@ export const NoResults: StoryObj = screen(path, {
 NoResults.name = "No results";
 
 const openHeaderSearch = async () => {
-  const [search] = await page().findAllByRole("button", { name: "Search" }, { timeout: 5000 });
+  const [search] = await page().findAllByRole("button", { name: "Search in this conversation" }, { timeout: 5000 });
   await userEvent.click(search as HTMLElement);
   return page().findByRole("combobox", { name: "Search" }, { timeout: 5000 });
 };
@@ -102,11 +98,46 @@ export const HeaderSearchResults: StoryObj = {
       await userEvent.type(await openHeaderSearch(), "login{Enter}");
       const [sort] = await page().findAllByLabelText("Sort", {}, { timeout: 5000 });
       await expect(sort).toBeVisible();
-      if (!window.matchMedia(COMPACT_QUERY).matches) return;
-      await userEvent.click(page().getByRole("button", { name: "Sort" }));
-      await expect(await page().findByRole("menu", {}, { timeout: 5000 })).toBeVisible();
+      await userEvent.click(sort as HTMLElement);
+      await expect(await page().findByRole("listbox", {}, { timeout: 5000 })).toBeVisible();
     },
   }),
   tags: ["narrow"],
 };
 HeaderSearchResults.name = "Header search results";
+
+export const Commands: StoryObj = screen(path, {
+  play: async () => {
+    const field = await openPalette();
+    await userEvent.click(page().getByRole("button", { name: "Commands" }));
+    await userEvent.type(field, "dark");
+    await expect(await page().findByRole("option", { name: /Dark/ })).toBeVisible();
+  },
+});
+
+export const PreviewError: StoryObj = screen(path, {
+  prepare: (api) => {
+    api.search.query = async () => {
+      throw new Error("offline");
+    };
+  },
+  play: async () => {
+    await userEvent.type(await openPalette(), "Ada");
+    await expect(await page().findByRole("option", { name: /^Ada/ })).toBeVisible();
+    await expect(await page().findByRole("button", { name: "Try again" })).toBeVisible();
+  },
+});
+
+export const NoSearchMatches: StoryObj = screen(path, {
+  play: async () => {
+    await userEvent.type(await openPalette(), "zzqx unmatched words");
+    await expect(await page().findByText(/Nothing found/)).toBeVisible();
+  },
+});
+
+export const MessageSuggestions: StoryObj = screen(path, {
+  play: async () => {
+    await userEvent.type(await openPalette(), "login");
+    await expect(await page().findByRole("option", { name: /401/ })).toBeVisible();
+  },
+});

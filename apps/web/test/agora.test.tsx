@@ -584,7 +584,7 @@ describe("the rail and the Mac app", () => {
         "Avançar",
       ]);
       const column = within(nav()).getByRole("toolbar", { name: "Ferramentas" });
-      expect(within(column).getByRole("button", { name: "Ir para" })).toBeTruthy();
+      expect(within(column).getByRole("button", { name: "Buscar no workspace" })).toBeTruthy();
       expect(within(column).getByRole("button", { name: "Agora" })).toBeTruthy();
     } finally {
       delete w.__agentesDesktop;

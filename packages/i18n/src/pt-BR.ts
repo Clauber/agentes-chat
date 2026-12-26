@@ -2647,7 +2647,6 @@ export const ptBR = {
     settingsWorkspace: "Configurações de {{org}}",
     settingsWorkspaceDesc: "Pessoas, agentes, aplicativos e o plano.",
     settingsPersonalDesc: "Sua conta, agentes, aplicativos e o plano.",
-    find: "Buscar",
     /** Só onde a página é o servidor que o app roda neste computador; nos outros, "Este {{device}}". */
     settingsServer: "Este servidor",
     settingsDevice: "Este {{device}}",
@@ -2942,7 +2941,6 @@ export const ptBR = {
     list: {
       agents: "Agentes",
       people: "Pessoas",
-      search: "Buscar no time",
       filterLabel: "Mostrar agentes",
       filter: {
         mine: "Meus",
@@ -12483,6 +12481,8 @@ export const ptBR = {
     },
   },
   filters: {
+    localSearch: "Filtrar esta lista",
+    localSearchNamed: "Filtrar só {{view}}",
     clear: "Limpar {{name}}",
     search: "Buscar",
     searchPlaceholder: "Buscar…",
@@ -14066,7 +14066,6 @@ export const ptBR = {
     inviteKeywords: "convidar convite convites membro membros pessoa pessoas equipe invite",
     wikiPage: "página da wiki",
     wikiNew: "Nova página na wiki",
-    jump: "Ir para",
     open: "Ir para, ou pedir a um agente",
     placeholder: "Ir para, ou pedir a um agente…",
     results: "Resultados",
@@ -19133,8 +19132,7 @@ export const ptBR = {
     optionHint: { from: "nome", in: "canal", has: "link, arquivo, imagem ou cartão", mentions: "nome" },
     moreFiltersHint: "datas, só agentes, fixadas",
     clearRecentAll: "Limpar buscas recentes",
-    /** A busca no topo de um canal (estilo Discord): o campo e os resultados no painel ao lado. */
-    header: { placeholder: "Buscar em {{org}}", placeholderPersonal: "Buscar em tudo", clear: "Limpar busca" },
+    header: { clear: "Limpar busca" },
     panel: {
       label: "Resultados da busca",
       count_one: "{{count}} resultado",

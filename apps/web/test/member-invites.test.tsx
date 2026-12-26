@@ -525,7 +525,8 @@ describe("the invite dialog, one screen", () => {
     // ⌘K: "convidar" (or "invite") finds it, beside People › Convites; choosing it opens it.
     for (const words of ["convidar", "invite"]) {
       await act(async () => fireEvent.keyDown(window, { key: "k", metaKey: true }));
-      const palette = screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" });
+      await act(async () => fireEvent.click(screen().getByRole("button", { name: "Comandos" })));
+      const palette = screen().getByRole("combobox", { name: "Buscar" });
       await type(palette, words);
       const found = within(screen().getByRole("listbox", { name: "Resultados" }))
         .getAllByRole("option")
@@ -545,7 +546,8 @@ describe("the invite dialog, one screen", () => {
     await renderApp(`/org/${ORG_ID}/issues`, { api: createFakeApi(member) });
     await settle(6);
     await act(async () => fireEvent.keyDown(window, { key: "k", metaKey: true }));
-    await type(screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" }), "convidar");
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Comandos" })));
+    await type(screen().getByRole("combobox", { name: "Buscar" }), "convidar");
     expect(screen().queryByRole("option", { name: /Convidar pessoas/ })).toBeNull();
   });
 

@@ -2411,7 +2411,6 @@
     "settingsWorkspace": "{{org}} 설정",
     "settingsWorkspaceDesc": "사람, 에이전트, 앱, 요금제.",
     "settingsPersonalDesc": "내 계정, 에이전트, 앱, 요금제.",
-    "find": "검색",
     "settingsServer": "이 서버",
     "settingsDevice": "이 {{device}}",
     "settingsDeviceDesc": "폴더, 도구, 앱.",
@@ -2682,7 +2681,6 @@
     "list": {
       "agents": "에이전트",
       "people": "사람",
-      "search": "팀에서 검색",
       "filterLabel": "에이전트 표시",
       "filter": {
         "mine": "내 에이전트",
@@ -11191,6 +11189,8 @@
     }
   },
   "filters": {
+    "localSearch": "이 보기 필터링",
+    "localSearchNamed": "{{view}}만 필터링",
     "clear": "{{name}} 지우기",
     "search": "검색",
     "searchPlaceholder": "검색…",
@@ -12621,7 +12621,6 @@
     "inviteKeywords": "초대 초대장 초대하기 멤버 사람 팀 동료",
     "wikiPage": "Wiki 페이지",
     "wikiNew": "새 Wiki 페이지",
-    "jump": "이동",
     "open": "이동하거나 에이전트에게 물어보기",
     "placeholder": "이동하거나 에이전트에게 물어보기…",
     "results": "결과",
@@ -17618,8 +17617,6 @@
     "moreFiltersHint": "날짜, 에이전트만, 고정됨",
     "clearRecentAll": "최근 검색 지우기",
     "header": {
-      "placeholder": "{{org}} 검색",
-      "placeholderPersonal": "전체 검색",
       "clear": "검색 지우기"
     },
     "panel": {

@@ -301,7 +301,8 @@ describe("finding the settings", () => {
     const license = () => screen().queryByRole("link", { name: "GNU Affero General Public License v3" });
     const inPalette = async () => {
       await act(async () => fireEvent.keyDown(window, { key: "k", metaKey: true }));
-      await type(screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" }), "sobre");
+      await act(async () => fireEvent.click(screen().getByRole("button", { name: "Comandos" })));
+      await type(screen().getByRole("combobox", { name: "Buscar" }), "sobre");
       return screen().queryByRole("option", { name: /Sobre o agentes\.chat/ }) !== null;
     };
     await go("settings/about", seedState({ authConfig: { cloud: false } }));

@@ -193,7 +193,8 @@ describe("the outside chat app's row in Contas vinculadas", () => {
       await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
       await settle(6);
       await act(async () => fireEvent.keyDown(window, { key: "k", metaKey: true }));
-      const palette = screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" });
+      await act(async () => fireEvent.click(screen().getByRole("button", { name: "Comandos" })));
+      const palette = screen().getByRole("combobox", { name: "Buscar" });
       await act(async () => fireEvent.change(palette, { target: { value: "Contas vinculadas" } }));
       await settle(2);
       expect(

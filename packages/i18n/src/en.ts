@@ -2789,7 +2789,6 @@ export const en = {
     settingsWorkspace: "{{org}} settings",
     settingsWorkspaceDesc: "People, agents, apps and the plan.",
     settingsPersonalDesc: "Your account, agents, apps and the plan.",
-    find: "Search",
     /** Only where the page is the server the app runs on this computer; elsewhere "This {{device}}". */
     settingsServer: "This server",
     settingsDevice: "This {{device}}",
@@ -3185,7 +3184,6 @@ export const en = {
     list: {
       agents: "Agents",
       people: "People",
-      search: "Search the team",
       filterLabel: "Show agents",
       filter: {
         mine: "Mine",
@@ -12918,6 +12916,8 @@ export const en = {
     },
   },
   filters: {
+    localSearch: "Filter this view",
+    localSearchNamed: "Filter {{view}} only",
     clear: "Clear {{name}}",
     search: "Search",
     searchPlaceholder: "Search…",
@@ -14488,7 +14488,6 @@ export const en = {
     inviteKeywords: "invite invitation invitations member members person people team convidar",
     wikiPage: "wiki page",
     wikiNew: "New wiki page",
-    jump: "Go to",
     open: "Go to, or ask an agent",
     placeholder: "Go to, or ask an agent…",
     results: "Results",
@@ -19656,9 +19655,7 @@ export const en = {
     optionHint: { from: "name", in: "channel", has: "link, file, image or card", mentions: "name" },
     moreFiltersHint: "dates, agents only, pinned",
     clearRecentAll: "Clear recent searches",
-    /** The search at the top of a channel (Discord style): the field, and the results in the panel beside it. */
-    /** `placeholderPersonal`: a personal workspace (ADR 0159), whose name ("Personal") says nothing here. */
-    header: { placeholder: "Search {{org}}", placeholderPersonal: "Search everything", clear: "Clear search" },
+    header: { clear: "Clear search" },
     panel: {
       label: "Search results",
       count_one: "{{count}} result",

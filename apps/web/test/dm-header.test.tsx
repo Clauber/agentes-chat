@@ -16,9 +16,9 @@ import {
   withChatPrefs,
   withRightHand,
 } from "./fake-api";
-import { headerSearchBox, renderApp, screen, settle } from "./render";
+import { renderApp, screen, settle, workspaceSearchBox } from "./render";
 
-/** A DM's header: who it is with as one button to their profile, and the channel's search held to the DM. */
+/** A DM's header: who it is with as one button to their profile, and Find through the workspace field. */
 
 afterEach(() => {
   cleanup();
@@ -84,19 +84,19 @@ describe("the header's glyphs, one group after who it is with", () => {
     expect(line.firstElementChild?.matches(".dm-who")).toBe(true);
     const acts = line.querySelector(":scope > .channel__acts") as HTMLElement;
     expect(line.lastElementChild).toBe(acts);
-    expect(within(acts).getByRole("button", { name: "Buscar" })).toBeTruthy();
+    expect(within(acts).getByRole("button", { name: "Buscar nesta conversa" })).toBeTruthy();
     expect(within(acts).getByRole("button", { name: "Detalhes" }).classList.contains("dm-side-toggle")).toBe(true);
   });
 
   test("a person's: the face, the name and the email, then the search", async () => {
     const header = await go(seedState(), "dm/person/u-joao");
     const acts = header.querySelector(":scope > .channel__line > .channel__acts") as HTMLElement;
-    expect(within(acts).getByRole("button", { name: "Buscar" })).toBeTruthy();
+    expect(within(acts).getByRole("button", { name: "Buscar nesta conversa" })).toBeTruthy();
     expect(header.querySelector(".dm-who .channel__topic")?.textContent).toBe("joao@acme.com.br");
   });
 });
 
-describe("the DM's search is the channel's, held to the DM", () => {
+describe("DM Find scopes the shared workspace search", () => {
   const seeded = () => {
     const state = seedState();
     const dm = seedDm(state, { type: "agent", id: ADA_ID }, { body: "zebra na DM" });
@@ -113,37 +113,27 @@ describe("the DM's search is the channel's, held to the DM", () => {
     return { state, dm };
   };
 
-  test("the field with no chip to remove and no who or where; Enter finds only the DM's messages", async () => {
+  test("the shared field holds the DM and full results open only its messages", async () => {
     const { state, dm } = seeded();
-    const header = await go(state, `dm/agent/${ADA_ID}`);
-    expect(within(header).queryByRole("link", { name: "Buscar nesta conversa" })).toBeNull();
-    const box = headerSearchBox(header);
-    expect(header.querySelector(".ac-token")).toBeNull();
-    expect(box.getAttribute("placeholder")).toBe("Buscar nesta conversa");
+    await go(state, `dm/agent/${ADA_ID}`);
+    const box = workspaceSearchBox();
+    expect(screen().queryByRole("button", { name: /Remover em:/ })).toBeNull();
+    await act(async () => fireEvent.keyDown(window, { key: "f", ctrlKey: true }));
+    await settle(4);
+    expect(screen().getByRole("button", { name: /Remover em:/ })).toBeTruthy();
     await act(async () => fireEvent.focus(box));
-    const menu = screen().getByRole("listbox", { name: "Opções de busca" });
-    expect(within(menu).queryByRole("option", { name: /De uma pessoa ou agente/ })).toBeNull();
-    expect(within(menu).queryByRole("option", { name: /Enviada em um canal ou DM/ })).toBeNull();
-    expect(within(menu).getByRole("option", { name: /Com link, arquivo, imagem ou cartão/ })).toBeTruthy();
-    await click(within(menu).getByRole("option", { name: /Mais filtros/ }), 1);
-    expect(screen().getByRole("option", { name: /Antes de uma data/ })).toBeTruthy();
-    expect(screen().queryByRole("option", { name: /Escrita por pessoas ou por agentes/ })).toBeNull();
-
     await act(async () => fireEvent.change(box, { target: { value: "zebra" } }));
     await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
-    await act(() => new Promise((r) => setTimeout(r, 300)));
-    await settle(4);
-    const panel = screen().getByRole("complementary", { name: "Resultados da busca" });
-    expect(panel.textContent).toContain("zebra na DM");
-    expect(panel.textContent).not.toContain("uma zebra no general");
-    // Ir para lands on the message in the DM, the results closing over it.
-    await click(within(panel).getByRole("button", { name: "Ir para a mensagem de Ada" }));
-    expect(screen().queryByRole("complementary", { name: "Resultados da busca" })).toBeNull();
+    await settle(6);
+    const results = screen().getByRole("main");
+    expect(results.textContent).toContain("zebra na DM");
+    expect(results.textContent).not.toContain("uma zebra no general");
+    await click(within(results).getByRole("link", { name: /zebra na DM/ }));
     const row = document.querySelector(`article[data-message-id="m-${dm}"]`);
     expect(row?.hasAttribute("data-message-focus")).toBe(true);
   });
 
-  test("a DM opened for the first time, after the DM list loaded, holds its search to it too", async () => {
+  test("Find scopes a newly opened DM after its channel becomes available", async () => {
     const { state } = seeded();
     const { router } = await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
     await settle(8);
@@ -151,14 +141,21 @@ describe("the DM's search is the channel's, held to the DM", () => {
       router.navigate({ to: "/org/$orgId/dm/person/$userId", params: { orgId: ORG_ID, userId: "u-joao" } }),
     );
     await settle(8);
-    const box = headerSearchBox();
-    expect(box.getAttribute("placeholder")).toBe("Buscar nesta conversa");
+    const box = workspaceSearchBox();
+    expect(screen().queryByRole("button", { name: /Remover em:/ })).toBeNull();
+    await act(async () => fireEvent.keyDown(window, { key: "f", ctrlKey: true }));
+    await settle(4);
+    expect(screen().getByRole("button", { name: /Remover em:/ })).toBeTruthy();
     await act(async () => fireEvent.change(box, { target: { value: "zebra" } }));
     await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
-    await act(() => new Promise((r) => setTimeout(r, 300)));
-    await settle(4);
-    const panel = screen().getByRole("complementary", { name: "Resultados da busca" });
-    expect(panel.textContent).not.toContain("uma zebra no general");
+    await settle(6);
+    expect(screen().getByRole("main").textContent).not.toContain("uma zebra no general");
+    const request = state.calls.filter((call) => call.method === "search.query").at(-1)?.args[1] as {
+      filters: { in: string[] };
+    };
+    const dm = state.dms.find((entry) => entry.with.id === "u-joao");
+    if (!dm) throw new Error("Missing DM fixture");
+    expect(request.filters.in).toEqual([dm.channelId]);
   });
 });
 

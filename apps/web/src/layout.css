@@ -12264,41 +12264,6 @@ html:not([data-pointer]) .sidebar__grip:focus-visible {
  * A personal workspace's search (ADR 0159): the kit's search field, light on the sidebar (a soft plate, no line), its
  * glass and its word on the rows' icon and label lines. It is a button that opens Go to….
  */
-.sidebar__find.ac-searchfield {
-  flex: none;
-  margin: 0;
-  padding: 0;
-  border: 0;
-  box-shadow: none;
-  background: var(--plate-soft);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color 0.15s;
-}
-.sidebar__find.ac-searchfield:hover {
-  background: var(--side-hover);
-}
-html:not([data-pointer]) .sidebar__find:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
-.sidebar__find .ac-searchfield__icon {
-  left: 8px;
-}
-.sidebar__find-text {
-  flex: 1;
-  min-width: 0;
-  padding-left: 32px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--faint);
-  font-size: var(--control-fs-sm);
-}
-.sidebar__find .ac-kbd {
-  color: var(--faint);
-}
 /*
  * A personal workspace's agents are its list (ADR 0159), with no header between them, so each row breathes as a
  * conversation's does: a team's face (`--sidebar-agent-face`), 8 above and below it, 4px between rows. Listed apart,

@@ -16,9 +16,12 @@ afterEach(() => {
 const box = () => screen().getByRole("combobox", { name: "Buscar" }) as HTMLInputElement;
 const typeIn = async (value: string) => {
   await act(async () => fireEvent.change(box(), { target: { value } }));
-  // The search runs a beat after the last key.
-  await act(() => new Promise((r) => setTimeout(r, 300)));
   await settle(4);
+  if (!/^(de|from):[^ ]*$/.test(value)) {
+    await act(async () => fireEvent.keyDown(box(), { key: "Escape" }));
+    await act(async () => fireEvent.keyDown(box(), { key: "Enter" }));
+    await settle(4);
+  }
 };
 const lastSearch = (state: ReturnType<typeof seedState>) =>
   state.calls.filter((c) => c.method === "search.query").at(-1)?.args[1] as {
@@ -41,7 +44,7 @@ describe("search filters (ADR 0123)", () => {
     await typeIn("de:ad");
     const ada = screen().getByRole("option", { name: /Ada/ });
     await act(async () => fireEvent.click(ada));
-    await act(() => new Promise((r) => setTimeout(r, 300)));
+    await act(async () => fireEvent.keyDown(box(), { key: "Enter" }));
     await settle(4);
     expect(screen().getByRole("button", { name: "Remover de: Ada" })).toBeTruthy();
     expect(box().value).toBe("");
@@ -86,7 +89,7 @@ describe("search filters (ADR 0123)", () => {
     await act(async () => fireEvent.keyDown(box(), { key: "Backspace" }));
     await typeIn("");
     await act(async () => fireEvent.focus(box()));
-    const recent = screen().getByRole("option", { name: "in:eng deploy" });
+    const recent = screen().getByRole("option", { name: /em: eng deploy/ });
     await act(async () => fireEvent.click(recent));
     await settle(4);
     expect(box().value).toBe("deploy");
@@ -96,7 +99,7 @@ describe("search filters (ADR 0123)", () => {
     await act(async () => fireEvent.keyDown(box(), { key: "Backspace" }));
     await act(async () => fireEvent.focus(box()));
     await act(async () => fireEvent.click(screen().getByRole("button", { name: "Limpar" })));
-    expect(screen().queryByRole("option", { name: "in:eng deploy" })).toBeNull();
+    expect(screen().queryByRole("option", { name: /em: eng deploy/ })).toBeNull();
   });
 
   test("a DM's message opens in the DM and a thread reply in its thread, each at the message", async () => {
@@ -145,8 +148,12 @@ describe("search filters (ADR 0123)", () => {
     expect(text()).not.toContain("Este canal não existe");
     expect(text()).toContain("zebra no privado");
 
+    await act(() => router.navigate({ to: "/org/$orgId/home", params: { orgId: ORG_ID } }));
+    await settle(6);
     await act(() => router.navigate({ to: "/org/$orgId/search", params: { orgId: ORG_ID } }));
     await settle(6);
+    await act(async () => fireEvent.keyDown(window, { key: "k", ctrlKey: true }));
+    await settle(4);
     await typeIn("zebra");
     await act(async () => fireEvent.click(screen().getByRole("link", { name: /zebra na resposta/ })));
     await settle(4);

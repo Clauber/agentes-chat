@@ -326,7 +326,8 @@ describe("⌘K palette", () => {
     const { router } = await renderApp(`/org/${ORG_ID}/issues`, { api: createFakeApi(seedState()) });
     await settle(6);
     await press();
-    const input = screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" });
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Comandos" })));
+    const input = screen().getByRole("combobox", { name: "Buscar" });
     await type(input, "aplicativos");
     const list = screen().getByRole("listbox", { name: "Resultados" });
     expect(within(list).getAllByRole("option")[0]?.textContent).toContain("Aplicativos");
@@ -339,7 +340,8 @@ describe("⌘K palette", () => {
     await renderApp(`/org/${ORG_ID}/issues`, { api: createFakeApi(seedState()) });
     await settle(6);
     await press();
-    const input = screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" });
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Comandos" })));
+    const input = screen().getByRole("combobox", { name: "Buscar" });
     await type(input, "caixa de entrada");
     expect(screen().getByRole("option", { name: /Caixa de entrada.*página/ })).toBeTruthy();
     await type(input, "melhorias");
@@ -350,7 +352,8 @@ describe("⌘K palette", () => {
     const { router } = await renderApp(`/org/${ORG_ID}/issues`, { api: createFakeApi(seedState()) });
     await settle(6);
     await press();
-    const input = screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" });
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Comandos" })));
+    const input = screen().getByRole("combobox", { name: "Buscar" });
     await type(input, "Ada, resume a semana");
     const ask = within(screen().getByRole("listbox", { name: "Resultados" })).getByRole("option", {
       name: /Pedir a Ada: resume a semana/,

@@ -37,7 +37,7 @@ describe("the channel header", () => {
       .map((b) => b.getAttribute("aria-label"));
     // Threads, pins and members are the column's sections; the settings and the rest are the name's menu.
     expect(icons).toEqual(["Detalhes"]);
-    expect(within(header).getByRole("button", { name: "Buscar" })).toBeTruthy();
+    expect(within(header).getByRole("button", { name: "Buscar nesta conversa" })).toBeTruthy();
     expect(within(header).queryByRole("button", { name: "Configurações do canal" })).toBeNull();
     expect(within(header).queryByRole("button", { name: "Mais opções" })).toBeNull();
     expect(header.querySelectorAll(".ac-avatar")).toHaveLength(0);

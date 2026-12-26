@@ -2491,7 +2491,6 @@
     "settingsWorkspace": "{{org}} ayarları",
     "settingsWorkspaceDesc": "Kişiler, ajanlar, uygulamalar ve plan.",
     "settingsPersonalDesc": "Hesabın, ajanlar, uygulamalar ve plan.",
-    "find": "Ara",
     "settingsServer": "Bu sunucu",
     "settingsDevice": "Bu {{device}}",
     "settingsDeviceDesc": "Klasörler, araçlar ve uygulama.",
@@ -2771,7 +2770,6 @@
     "list": {
       "agents": "Ajanlar",
       "people": "Kişiler",
-      "search": "Ekipte ara",
       "filterLabel": "Ajanları göster",
       "filter": {
         "mine": "Benimkiler",
@@ -11613,6 +11611,8 @@
     }
   },
   "filters": {
+    "localSearch": "Bu görünümü filtrele",
+    "localSearchNamed": "Yalnızca {{view}} için filtrele",
     "clear": "Temizle: {{name}}",
     "search": "Ara",
     "searchPlaceholder": "Ara…",
@@ -13087,7 +13087,6 @@
     "inviteKeywords": "davet davetiye davetler üye üyeler kişi kişiler ekip invite invitation member people team",
     "wikiPage": "wiki sayfası",
     "wikiNew": "Yeni wiki sayfası",
-    "jump": "Git",
     "open": "Bir yere gidin ya da bir ajana sorun",
     "placeholder": "Bir yere gidin ya da bir ajana sorun…",
     "results": "Sonuçlar",
@@ -18230,8 +18229,6 @@
     "moreFiltersHint": "tarihler, yalnızca ajanlar, sabitlenenler",
     "clearRecentAll": "Son aramaları temizle",
     "header": {
-      "placeholder": "{{org}} içinde ara",
-      "placeholderPersonal": "Her yerde ara",
       "clear": "Aramayı temizle"
     },
     "panel": {

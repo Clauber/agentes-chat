@@ -133,13 +133,14 @@ describe("Help in Go to", () => {
     return [...list.querySelectorAll(".ac-menu__heading")].map((el) => el.textContent);
   };
 
-  test("not on the open palette; typing ajuda, suporte or contato finds the Help group", async () => {
+  test("Commands lists Help and typing ajuda, suporte or contato finds the Help group", async () => {
     await go();
     await act(async () => fireEvent.keyDown(window, { key: "k", metaKey: true }));
     await settle(4);
-    const palette = screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" });
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Comandos" })));
+    const palette = screen().getByRole("combobox", { name: "Buscar" });
     const list = screen().getByRole("listbox", { name: "Resultados" });
-    expect([...list.querySelectorAll(".ac-menu__heading")].map((el) => el.textContent)).not.toContain("Ajuda");
+    expect([...list.querySelectorAll(".ac-menu__heading")].map((el) => el.textContent)).toContain("Ajuda");
     for (const word of ["ajuda", "suporte", "contato"]) {
       expect({ word, help: (await search(palette, word)).includes("Ajuda") }).toEqual({ word, help: true });
     }
@@ -154,7 +155,8 @@ describe("Help in Go to", () => {
     const r = await go();
     await act(async () => fireEvent.keyDown(window, { key: "k", metaKey: true }));
     await settle(4);
-    const palette = screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" });
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Comandos" })));
+    const palette = screen().getByRole("combobox", { name: "Buscar" });
     await act(async () => fireEvent.change(palette, { target: { value: "fale conosco" } }));
     await settle(2);
     const option = within(screen().getByRole("listbox", { name: "Resultados" }))

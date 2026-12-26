@@ -2411,7 +2411,6 @@
     "settingsWorkspace": "{{org}}の設定",
     "settingsWorkspaceDesc": "メンバー、エージェント、アプリ、プラン。",
     "settingsPersonalDesc": "アカウント、エージェント、アプリ、プラン。",
-    "find": "検索",
     "settingsServer": "このサーバー",
     "settingsDevice": "この{{device}}",
     "settingsDeviceDesc": "フォルダ、ツール、アプリ。",
@@ -2682,7 +2681,6 @@
     "list": {
       "agents": "エージェント",
       "people": "メンバー",
-      "search": "チーム内を検索",
       "filterLabel": "エージェントを表示",
       "filter": {
         "mine": "自分の",
@@ -11197,6 +11195,8 @@
     }
   },
   "filters": {
+    "localSearch": "この表示を絞り込む",
+    "localSearchNamed": "{{view}}のみ絞り込む",
     "clear": "{{name}}をクリア",
     "search": "検索",
     "searchPlaceholder": "検索…",
@@ -12627,7 +12627,6 @@
     "inviteKeywords": "invite 招待 しょうたい メンバー 人 チーム 参加",
     "wikiPage": "Wikiページ",
     "wikiNew": "新しいWikiページ",
-    "jump": "移動",
     "open": "移動、またはエージェントに質問",
     "placeholder": "移動、またはエージェントに質問…",
     "results": "結果",
@@ -17624,8 +17623,6 @@
     "moreFiltersHint": "日付、エージェントのみ、ピン留め",
     "clearRecentAll": "最近の検索を消去",
     "header": {
-      "placeholder": "{{org}}を検索",
-      "placeholderPersonal": "すべてを検索",
       "clear": "検索をクリア"
     },
     "panel": {

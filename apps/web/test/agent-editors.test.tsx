@@ -297,7 +297,8 @@ describe("Who can edit, for someone it names who doesn't talk to it", () => {
     await settle(2);
     // ⌘K: her Agent page and its parts, never Go to her DM.
     await act(async () => fireEvent.keyDown(window, { key: "k", metaKey: true }));
-    const input = screen().getByRole("combobox", { name: "Ir para, ou pedir a um agente" });
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Comandos" })));
+    const input = screen().getByRole("combobox", { name: "Buscar" });
     await act(async () => fireEvent.change(input, { target: { value: "Ada" } }));
     await settle(2);
     const found = within(screen().getByRole("listbox", { name: "Resultados" }))

@@ -1057,8 +1057,6 @@ export const Sidebar = memo(function Sidebar() {
           </div>
         )}
       </div>
-      {/* A personal workspace's search, over the list; the rail keeps ⌘K and More's Go to. */}
-      {personal && !rail && <SidebarFind />}
 
       {/* A right click on the space between the rows (not on a row or a header, which have their own) opens the
           sidebar's menu; a link with no menu of its own (a tool) keeps the browser's. */}
@@ -1136,9 +1134,9 @@ export const Sidebar = memo(function Sidebar() {
             <button
               type="button"
               className="sidebar__tile"
-              aria-label={t("palette.jump")}
+              aria-label={t("shell.searchWorkspace")}
               aria-keyshortcuts="Control+K Meta+K"
-              title={`${t("palette.jump")} (${modKey()} K)`}
+              title={`${t("shell.searchWorkspace")} (${modKey()} K)`}
               onClick={openPalette}
             >
               <Icon name="search" />
@@ -2031,7 +2029,7 @@ function MoreTools({
               }}
             >
               <Icon name="search" />
-              <span className="ac-menu__label">{t("palette.jump")}</span>
+              <span className="ac-menu__label">{t("shell.searchWorkspace")}</span>
               <span className="sidebar__goto-keys" aria-hidden="true">
                 <Kbd>{modKey()}</Kbd>
                 <Kbd>K</Kbd>
@@ -3247,29 +3245,5 @@ function SettingsEntry({ inline = false }: { inline?: boolean }) {
         </span>
       </button>
     </Popover>
-  );
-}
-
-/**
- * A personal workspace's search (ADR 0159), under the person and over the list (the inbox first): the kit's search
- * field, quiet on the sidebar, opening Go to (⌘K), which finds conversations, agents and pages and searches the
- * workspace. A button, so the typing happens in the palette's own field.
- */
-function SidebarFind() {
-  const { t } = useTranslation();
-  return (
-    <button
-      type="button"
-      className="ac-searchfield ac-searchfield--sm sidebar__find"
-      aria-keyshortcuts="Control+K Meta+K"
-      onClick={openPalette}
-    >
-      <Icon name="search" size={16} className="ac-searchfield__icon" />
-      <span className="sidebar__find-text">{t("sidebarColumn.find")}</span>
-      <span className="ac-searchfield__hint sidebar__goto-keys" aria-hidden="true">
-        <Kbd>{modKey()}</Kbd>
-        <Kbd>K</Kbd>
-      </span>
-    </button>
   );
 }
