@@ -19,7 +19,9 @@ async function fixture(replyText?: string) {
   const people = { talking: false };
   const speech = { fails: false };
   const chat = { fails: false };
-  const handoff = { fails: false };
+  const handoff: { fails: boolean; meanwhile?: () => void } = { fails: false };
+  /** What core answers `/reply` with, one after another, before the usual answer. */
+  const replies: (() => Response)[] = [];
   let endReply: (() => void) | undefined;
   let requestSignal: AbortSignal | null | undefined;
   const http = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -36,8 +38,14 @@ async function fixture(replyText?: string) {
       });
     if (path.endsWith("/reply")) {
       requestSignal = init?.signal;
+      const next = replies.shift();
+      if (next) return next();
       const notes = String(JSON.parse(String(init?.body)).notes ?? "");
-      const delta = notes.includes("couldn't confirm") ? "I'm not sure that started." : replyText;
+      const delta = notes.includes("may still be going on")
+        ? "It may still be going on."
+        : notes.includes("couldn't confirm")
+          ? "I'm not sure that started."
+          : replyText;
       if (delta !== undefined) return new Response(`${JSON.stringify({ delta })}\n{"done":true}\n`);
       return new Response(
         new ReadableStream({
@@ -57,7 +65,9 @@ async function fixture(replyText?: string) {
     if (path.endsWith("/speech") && speech.fails) return new Response("", { status: 500 });
     if (path.endsWith("/speech"))
       return new Response(new Uint8Array(48000), { headers: { "content-length": "48000" } });
+    if (path.endsWith("/handoff")) handoff.meanwhile?.();
     if (path.endsWith("/handoff") && handoff.fails) return new Response("{}", { status: 503 });
+    if (path.endsWith("/control") && handoff.fails) return new Response("{}", { status: 503 });
     if (path.endsWith("/chat") && chat.fails) return new Response("{}", { status: 503 });
     if (path.endsWith("/events")) events.push(...JSON.parse(String(init?.body)).events);
     return Response.json({ ok: true });
@@ -137,6 +147,8 @@ async function fixture(replyText?: string) {
     },
     lines,
     sent,
+    replies,
+    source,
     people,
     speech,
     chat,
@@ -387,6 +399,70 @@ test("work that couldn't be handed over is told, never said to be on its way", a
   f.handoff.fails = true;
   await f.until(f.talker.respond("u:ben"));
   expect(f.lines.at(-1)?.text).toBe("Sure. I'm not sure that started.");
+  await f.talker.close();
+  await f.bridge.close();
+});
+
+const lines = (...said: object[]) => new Response(said.map((line) => `${JSON.stringify(line)}\n`).join(""));
+
+test("an answer that breaks off after a promise goes on, and the work it promised is handed over", async () => {
+  const f = await fixture("[[work: Count the pipes.]] The count has begun.");
+  f.replies.push(() => lines({ delta: "I'll check that. And" }, { error: "internal" }));
+  await f.until(f.talker.respond("u:ben"));
+  expect(f.lines.at(-1)?.text).toBe("I'll check that. The count has begun.");
+  expect(f.requests.filter((r) => r.path.endsWith("/handoff")).length).toBe(1);
+  expect(f.requests.filter((r) => r.path.endsWith("/reply")).at(-1)?.body.notes).toContain("I'll check that.");
+  await f.talker.close();
+  await f.bridge.close();
+});
+
+test("an answer that breaks off once its work is handed over hands nothing over again", async () => {
+  const f = await fixture("[[work: Count the pipes.]] Counting.");
+  f.replies.push(() => lines({ delta: "Sure. [[work: Count the pipes.]]" }, { error: "internal" }));
+  await f.until(f.talker.respond("u:ben"));
+  expect(f.lines.at(-1)?.text).toBe("Sure.");
+  expect(f.requests.filter((r) => r.path.endsWith("/handoff")).length).toBe(1);
+  await f.talker.close();
+  await f.bridge.close();
+});
+
+test("work that ends before core's answer to the hand-over arrives is never told as under way", async () => {
+  const f = await fixture("[[work: Count the pipes.]] On it.");
+  f.handoff.meanwhile = () => void f.talker.update({ step: null });
+  await f.until(f.talker.respond("u:ben"));
+  f.setTime(60_000);
+  await f.until(f.talker.tick());
+  expect(f.lines.filter((line) => line.speaker !== "u:ben").length).toBe(1);
+  await f.talker.close();
+  await f.bridge.close();
+});
+
+test("a refusal for the speaker alone reaches nobody else, by sound, caption, transcript or chat", async () => {
+  const refusal = () =>
+    Response.json(
+      { error: { code: "call.ai", params: { say: "Your limit is reached.", forYou: true } } },
+      { status: 409 },
+    );
+  for (const quiet of [false, true]) {
+    const f = await fixture();
+    const heardBy = new Set<string | undefined>();
+    f.source.packets.subscribe(() => heardBy.add(f.source.only));
+    if (quiet) await f.talker.setQuiet(true);
+    f.replies.push(refusal);
+    await f.until(f.talker.respond("u:ben"));
+    expect([...heardBy]).toEqual(quiet ? [] : ["u:ben"]);
+    expect(f.lines.length).toBe(1);
+    expect(JSON.stringify([f.events, f.requests])).not.toContain('"text":"Your limit');
+    await f.talker.close();
+    await f.bridge.close();
+  }
+});
+
+test("a stop that core didn't take is never told as work that may not have started", async () => {
+  const f = await fixture("Sure. [[stop]] Stopped.");
+  f.handoff.fails = true;
+  await f.until(f.talker.respond("u:ben"));
+  expect(f.lines.at(-1)?.text).toBe("Sure. It may still be going on.");
   await f.talker.close();
   await f.bridge.close();
 });

@@ -29,6 +29,8 @@ export type Source = CallTrack & {
   kind: "audio" | "video";
   owner: Owner;
   packets: Event<[RtpPacket, string?]>;
+  /** Whom alone its packets go to now; none: everyone. */
+  only?: string;
   keyframe(layer?: Layer): void;
   stop(): void;
 };
@@ -453,6 +455,7 @@ export class Room {
           };
           const offs = [
             source.packets.subscribe((rtp, rid) => {
+              if (source.only && source.only !== identity) return;
               if (sub.pending && rid === sub.pending && isKeyframe(rtp.payload)) {
                 sub.layer = sub.pending;
                 sub.pending = undefined;

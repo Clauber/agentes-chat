@@ -2,7 +2,7 @@ import type { CallPace, VoiceAgentJoin, VoiceAgentNow } from "@agenteschat/adapt
 import OpusScript from "opusscript";
 import { RtpHeader, RtpPacket } from "werift";
 import type { Logger } from "../logger";
-import { type Bridge, BridgeError, type Context, type RoomEvent } from "./bridge";
+import { type Bridge, BridgeError, type Context, ReplyBroke, type RoomEvent } from "./bridge";
 import type { Source } from "./sfu";
 import { Clip, type Speech } from "./speech";
 
@@ -18,6 +18,12 @@ type Playback = {
   pending: string;
   /** It answers a person, so its markers count. In what it says by itself they don't, whatever its AI writes. */
   asked: boolean;
+  /** Its work was taken by core. */
+  handed: boolean;
+  /** Its writing broke off once and went on. */
+  resumed: boolean;
+  /** Whom alone it is for: nobody else hears it or reads it. */
+  only?: string;
   /** Every sentence so far, for the chat when the voice fails. */
   text: string;
   clips: Clip[];
@@ -100,7 +106,13 @@ export class Talker {
     return { callId: this.options.callId, agentId: this.join.agentId };
   }
 
-  async start() {
+  /** Its joining: until then it knows nothing of the call and answers nobody. */
+  ready: Promise<void> = Promise.resolve();
+  start() {
+    this.ready = this.begin();
+    return this.ready;
+  }
+  private async begin() {
     const context = await this.options.bridge.context(this.at.callId, this.at.agentId);
     if (this.closed) return;
     this.about = aboutOf(context);
@@ -134,12 +146,12 @@ export class Talker {
     const asked = ++this.asked;
     await this.drop(false);
     if (this.closed || asked !== this.asked) return;
-    const play = newPlayback(speaker);
+    const play = { ...newPlayback(speaker), asked: notes === undefined };
     if (this.state.kind === "quiet") {
       play.silent = true;
       this.state = { kind: "quiet", play };
       this.operation = this.write(play, notes).then(() => {
-        if (!play.abort.signal.aborted) return this.postLater(play.text, speaker);
+        if (!play.abort.signal.aborted && !play.only) return this.postLater(play.text, speaker);
       });
       return this.operation;
     }
@@ -151,7 +163,6 @@ export class Talker {
   }
 
   private async write(play: Playback, notes?: string): Promise<void> {
-    play.asked = notes === undefined;
     const lines = this.options.lines().slice(-38);
     const messages = lines.map((line) =>
       line.speaker === this.identity
@@ -179,20 +190,30 @@ export class Talker {
       await this.take(play, true);
     } catch (error) {
       if (play.abort.signal.aborted) return;
-      if (error instanceof NotHandedOver && notes !== NOT_HANDED_OVER) {
+      if (error instanceof NotHandedOver) {
         this.options.log.warn("voice work not handed over", this.at);
         play.pending = "";
-        return await this.write(play, NOT_HANDED_OVER);
+        play.asked = false;
+        return await this.write(play, error.stop ? NOT_STOPPED : NOT_HANDED_OVER);
       }
       // Its AI can't answer now: core says why, in words made to be said.
       if (error instanceof BridgeError && error.code === "call.ai" && error.say) {
+        if (error.forYou) play.only = play.speaker;
         play.pending = error.say;
         this.sentences(play, play.pending.length, true);
-      } else
-        this.options.log.warn("voice reply failed", {
-          ...this.at,
-          status: error instanceof BridgeError ? error.status : 0,
-        });
+        return;
+      }
+      this.options.log.warn("voice reply failed", {
+        ...this.at,
+        status: error instanceof BridgeError ? error.status : 0,
+        reason: error instanceof ReplyBroke ? error.message : error instanceof Error ? error.name : "unknown",
+      });
+      // It may have promised what it never came to hand over.
+      if (play.text && !play.handed && !play.resumed) {
+        play.resumed = true;
+        play.pending = "";
+        return await this.write(play, [notes ?? this.workNote(), brokeOff(play)].filter(Boolean).join("\n"));
+      }
     } finally {
       play.written = true;
       wake(play);
@@ -228,19 +249,24 @@ export class Talker {
       // What it said before asking for the work is said whatever becomes of it.
       this.sentences(play, at + 1, false);
       await this.order(play.speaker, marker[1] === "stop" ? null : (marker[2] ?? "").trim().slice(0, 1000));
+      play.handed = true;
     }
   }
   /** Hands `task` over as work of the agent's own, or stops what is under way (null). */
   private async order(speaker: string, task: string | null) {
     const { bridge } = this.options;
     const text = this.lastWordsOf(speaker) || task || "";
+    const before = this.now.step;
+    const step = task === null ? null : task || "Working on it";
+    // Before core answers: the work may be over by then, and what core says of it meanwhile stands.
+    this.now.step = step;
     try {
       if (task === null) await bridge.control({ ...this.at, speaker, action: "stop_work" });
       else await bridge.handoff({ ...this.at, speaker, text, ...(task ? { task } : {}) });
     } catch {
-      throw new NotHandedOver();
+      if (this.now.step === step) this.now.step = before;
+      throw new NotHandedOver(task === null);
     }
-    this.now.step = task === null ? null : task || "Working on it";
   }
   /** Everything a person said since an agent last spoke: people pause in the middle of what they ask. */
   private lastWordsOf(speaker: string) {
@@ -293,9 +319,9 @@ export class Talker {
           if (play.abort.signal.aborted) return this.cutAt(play, clip);
           if (this.state.kind === "thinking") {
             this.state = { kind: "speaking", play };
-            this.activity("speaking");
+            if (!play.only) this.activity("speaking");
           }
-          if (!clip.played) this.caption(play, play.heard + clip.text, false);
+          if (!clip.played && !play.only) this.caption(play, play.heard + clip.text, false);
           this.send(frame, play);
           clip.played += frame.length;
           // Against the clock, not after each frame: small delays would add up to a voice that breaks.
@@ -330,6 +356,7 @@ export class Talker {
       marker,
     });
     this.timestamp += FRAME_MS * 48;
+    this.options.source.only = play.only;
     this.options.source.packets.execute(new RtpPacket(header, this.opus.encode(frame, frame.length / 2)));
   }
   /** The words of a sentence cut short, by how much of its sound played: an estimate, a word off at most times. */
@@ -342,7 +369,7 @@ export class Talker {
   /** The answer is over, said, cut or failed: what was heard is told, and what must not be lost is written. */
   private async finish(play: Playback) {
     const text = play.heard.trim();
-    if (text) {
+    if (text && !play.only) {
       this.options.bridge.event({
         id: crypto.randomUUID(),
         type: "utterances",
@@ -361,7 +388,7 @@ export class Talker {
       this.options.line({ speaker: this.identity, name: this.join.name, text });
       this.caption(play, text, true);
     }
-    if (play.unposted && text !== play.text.trim()) await this.postLater(play.text, play.speaker);
+    if (play.unposted && !play.only && text !== play.text.trim()) await this.postLater(play.text, play.speaker);
     if ("play" in this.state && this.state.play === play) this.state = { kind: "listening" };
     if (!this.closed) this.activity(this.now.step ? "working" : "listening");
   }
@@ -485,15 +512,26 @@ export class Talker {
 }
 
 /** Core didn't say it took the work, or its stop: the person must not hear that it is on its way. */
-class NotHandedOver extends Error {}
+class NotHandedOver extends Error {
+  constructor(readonly stop: boolean) {
+    super();
+  }
+}
 const NOT_HANDED_OVER =
   "You couldn't confirm that what you just handed over went through. Say in one short sentence that you aren't sure it started, and that they can ask again if nothing comes of it. Hand nothing over now.";
+const NOT_STOPPED =
+  "You couldn't confirm that the work you were asked to stop has stopped. Say in one short sentence that it may still be going on, and that they can ask again or stop it in the app. Hand nothing over now.";
+
+const brokeOff = ({ text, asked }: Playback) =>
+  `Your answer broke off. You already said aloud: "${text.trim()}" Go on from there in one short sentence, without saying it again.${asked ? " Nothing was handed over: if you meant to hand work over, do it now." : ""}`;
 
 const newPlayback = (speaker: string): Playback => ({
   speaker,
   abort: new AbortController(),
   pending: "",
   asked: true,
+  handed: false,
+  resumed: false,
   text: "",
   clips: [],
   written: false,

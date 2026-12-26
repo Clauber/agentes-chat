@@ -20,10 +20,14 @@ export class BridgeError extends Error {
     readonly status: number,
     readonly code: string,
     readonly say?: string,
+    /** What it says is for the speaker alone. */
+    readonly forYou = false,
   ) {
     super(`voice bridge ${status}`);
   }
 }
+/** An answer that began and broke off. Its message is for the log: no words of the call are in it. */
+export class ReplyBroke extends Error {}
 export class Bridge {
   private readonly queue: VoiceEvent[] = [];
   private sending?: Promise<void>;
@@ -52,14 +56,16 @@ export class Bridge {
     });
     if (!res.ok) {
       const error = (await res.json().catch(() => null)) as {
-        error?: { code?: string; params?: { say?: string } };
+        error?: { code?: string; params?: { say?: string; forYou?: boolean } };
         code?: string;
-        params?: { say?: string };
+        params?: { say?: string; forYou?: boolean };
       } | null;
+      const params = error?.error?.params ?? error?.params;
       throw new BridgeError(
         res.status,
         error?.error?.code ?? error?.code ?? "bridge_failed",
-        error?.error?.params?.say ?? error?.params?.say,
+        params?.say,
+        params?.forYou,
       );
     }
     return res;
@@ -88,7 +94,7 @@ export class Bridge {
   async *reply(body: z.infer<typeof VoiceReply>, signal: AbortSignal): AsyncGenerator<string> {
     // Core holds its own deadlines, to the first word and between words: this only ends one it forgot.
     const response = await this.request("/reply", VoiceReply.parse(body), signal, 180_000);
-    if (!response.body) throw new Error("voice reply without a body");
+    if (!response.body) throw new ReplyBroke("no body");
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -96,20 +102,20 @@ export class Bridge {
       for (;;) {
         const { done, value } = await reader.read();
         buffer += decoder.decode(value, { stream: !done });
-        if (buffer.length > 64_000) throw new Error("voice reply line too long");
+        if (buffer.length > 64_000) throw new ReplyBroke("line too long");
         let end = buffer.indexOf("\n");
         while (end >= 0 || (done && buffer.length)) {
           const line = end >= 0 ? buffer.slice(0, end) : buffer;
           buffer = end >= 0 ? buffer.slice(end + 1) : "";
           if (line.trim()) {
             const item = JSON.parse(line) as { delta?: string; done?: boolean; error?: string };
-            if (item.error) throw new Error("voice reply failed in core");
+            if (item.error) throw new ReplyBroke("failed in core");
             if (item.done) return;
             if (typeof item.delta === "string") yield item.delta;
           }
           end = buffer.indexOf("\n");
         }
-        if (done) throw new Error("voice reply cut short");
+        if (done) throw new ReplyBroke("cut short");
       }
     } finally {
       await reader.cancel().catch(() => {});

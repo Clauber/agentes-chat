@@ -16,6 +16,13 @@ const input = (identity: string, request: MediaRequest): MediaInput => ({
   name: identity,
   publish: permissions,
 });
+const SOUND = Buffer.from([0xf8, 0xff, 0xfe]);
+/** Sends one more packet of a voice at each call. */
+const talker = (send: (rtp: RtpPacket) => void, ssrc: number) => {
+  let n = 0;
+  return (sound = SOUND) =>
+    send(new RtpPacket(new RtpHeader({ payloadType: 111, sequenceNumber: ++n, timestamp: n * 960, ssrc }), sound));
+};
 const peer = () => {
   const p = createPeer({ ports: [50000, 50999] });
   peers.push(p);
@@ -112,15 +119,14 @@ test("two connected people hear each other and simultaneous device opens leave o
     );
   }
   await waitFor(() => a.p.connectionState === "connected" && b.p.connectionState === "connected");
-  for (const [i, device] of [a, b].entries())
-    device.track.writeRtp(
-      new RtpPacket(
-        new RtpHeader({ payloadType: 111, sequenceNumber: 1, timestamp: 960, ssrc: 100 + i }),
-        Buffer.from([0xf8, 0xff, 0xfe]),
-      ),
-    );
-  await waitFor(() => packets.every((p) => p.length > 0));
-  expect(packets.map((p) => p[0]?.payload)).toEqual([Buffer.from([0xf8, 0xff, 0xfe]), Buffer.from([0xf8, 0xff, 0xfe])]);
+  const talk = [a, b].map((device, i) => talker((rtp) => device.track.writeRtp(rtp), 100 + i));
+  await waitFor(
+    () => packets.every((p) => p.length > 0),
+    () => {
+      for (const say of talk) say();
+    },
+  );
+  expect(packets.map((p) => p[0]?.payload)).toEqual([SOUND, SOUND]);
   const opens = await Promise.all([r.step(input("u:ada", { op: "open" })), r.step(input("u:ada", { op: "open" }))]);
   expect(r.people()).toBe(2);
   const oldest = opens[0];
@@ -130,10 +136,12 @@ test("two connected people hear each other and simultaneous device opens leave o
   });
 }, 10000);
 
-async function waitFor(check: () => boolean) {
+/** `meanwhile`: what goes on until then, as a microphone does: one packet alone may be lost on its way. */
+async function waitFor(check: () => boolean, meanwhile?: () => void) {
   const end = Date.now() + 4000;
   while (!check()) {
     if (Date.now() >= end) throw new Error("media timed out");
+    meanwhile?.();
     await Bun.sleep(10);
   }
 }
@@ -145,30 +153,53 @@ test("a real peer hears the other person's packets, unsubscribe stops them and r
   if (opened.op !== "open") throw new Error("no session");
   const b = await listen(r, opened.sessionId, "u:ben", "u:ada");
   await waitFor(() => a.p.connectionState === "connected" && b.p.connectionState === "connected");
-  a.track.writeRtp(
-    new RtpPacket(
-      new RtpHeader({ payloadType: 111, sequenceNumber: 1, timestamp: 960, ssrc: 42 }),
-      Buffer.from([0xf8, 0xff, 0xfe]),
-    ),
+  const say = talker((rtp) => a.track.writeRtp(rtp), 42);
+  await waitFor(
+    () => b.received.length > 0,
+    () => say(),
   );
-  await waitFor(() => b.received.length > 0);
-  expect(b.received[0]?.payload).toEqual(Buffer.from([0xf8, 0xff, 0xfe]));
+  expect(b.received[0]?.payload).toEqual(SOUND);
   if (!b.mid) throw new Error("no mid");
   await r.step(input("u:ben", { op: "unsubscribe", sessionId: opened.sessionId, mids: [b.mid] }));
+  // Those already on their way come in first.
+  await Bun.sleep(50);
   const count = b.received.length;
-  a.track.writeRtp(
-    new RtpPacket(
-      new RtpHeader({ payloadType: 111, sequenceNumber: 2, timestamp: 1920, ssrc: 42 }),
-      Buffer.from([0xf8, 0xff, 0xfe]),
-    ),
-  );
-  await Bun.sleep(30);
+  for (let i = 0; i < 5; i++) say();
+  await Bun.sleep(50);
   expect(b.received.length).toBe(count);
   const next = await r.step(
     input("u:ben", { op: "subscribe", sessionId: opened.sessionId, tracks: [{ identity: "u:ada", name: "mic" }] }),
   );
   if (next.op !== "subscribe") throw new Error("no subscription");
   expect(next.tracks[0]?.mid).toBe(b.mid);
+}, 10000);
+
+test("what an agent says to one person alone reaches that person's device and no other", async () => {
+  const { r } = room();
+  const agent = r.addAgent("a:luma");
+  const [ada, ben] = await Promise.all(
+    ["u:ada", "u:ben"].map(async (identity) => {
+      const opened = await r.step(input(identity, { op: "open" }));
+      if (opened.op !== "open") throw new Error("not open");
+      return listen(r, opened.sessionId, identity, "a:luma");
+    }),
+  );
+  if (!ada || !ben) throw new Error("no devices");
+  await waitFor(() => [ada, ben].every((d) => d.p.connectionState === "connected"));
+  const say = talker((rtp) => agent.packets.execute(rtp), 7);
+  const privately = Buffer.from([0xf8, 1, 1]);
+  const heard = (d: typeof ada, sound: Buffer) => d.received.filter((rtp) => rtp.payload.equals(sound)).length;
+  agent.only = "u:ben";
+  await waitFor(
+    () => heard(ben, privately) >= 5,
+    () => say(privately),
+  );
+  agent.only = undefined;
+  await waitFor(
+    () => heard(ada, SOUND) >= 5 && heard(ben, SOUND) >= 5,
+    () => say(),
+  );
+  expect(heard(ada, privately)).toBe(0);
 }, 10000);
 
 test("a replacement stays replaced; expiry loses a session and viewers are never members", async () => {

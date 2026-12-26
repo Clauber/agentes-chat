@@ -192,6 +192,8 @@ export class VoiceHost implements VoiceService {
   }
   private async turn(call: Call, speaker: string, turn: Turn) {
     const person = call.room.person(speaker);
+    // What is said while the first agent is still joining waits for it. With none left it goes on at once.
+    await Promise.any([...call.talkers.values()].map((t) => t.ready)).catch(() => {});
     const first = [...call.talkers.values()].find((t) => t.context);
     const words =
       person && first && !call.ending
