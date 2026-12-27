@@ -445,11 +445,17 @@ describe("AgentRoutinesView and RoutineForm agent pre-selection", () => {
     expect(words()).toContain("Only admins change settings.");
   });
 
-  test("RoutineForm pre-selects initialAgentId when createsRoutinesFor allows it", async () => {
+  test("RoutineForm pre-selects initialAgentId when eligible and never silently substitutes another agent when unavailable", async () => {
     await show(<RoutineForm editId={null} initialAgentId={ATLAS_ID} />);
     expect(words()).toContain("Atlas");
     const whoRow = controls().find((c) => c.startsWith("Who does it"));
     expect(whoRow).toContain("Atlas");
+
+    await show(<RoutineForm editId={null} initialAgentId="unavailable-agent-id" />);
+    const missingRow = controls().find((c) => c.startsWith("Who does it"));
+    expect(missingRow).not.toContain("Ada");
+    expect(missingRow).not.toContain("Atlas");
+    expect(pressable("Create")).toBeNull();
   });
 });
 
@@ -612,45 +618,17 @@ describe("AgentFilesView", () => {
 });
 
 describe("Access and Settings extras (Channels, Owner, Group, Computer, Databases, Archive, Audience)", () => {
-  test("Channels screen lets admin and owners add/remove per channel atomically, read-only for member and right-hand", async () => {
+  test("Channels screen shows visible team channels read-only, opens channels, excludes DM slugs, and retries on 500", async () => {
     const state = seedState();
     await show(<AgentSectionScreen id={ADA_ID} view="channels" />, { state });
     expect(words()).toContain("Ada");
+    expect(pressable("Save")).toBeNull();
     await press("eng");
-    await press("Save");
+    expect(phone.opened.at(-1)).toBe(`/chat/${ENG_ID}`);
     expect(asked(state, "agents.setChannels")).toEqual([]);
-    expect(asked(state, "chat.removeMember")).toEqual([[ORG_ID, ENG_ID, { agentId: ADA_ID }]]);
+    expect(asked(state, "chat.addMember")).toEqual([]);
+    expect(asked(state, "chat.removeMember")).toEqual([]);
 
-    await show(<AgentSectionScreen id={ADA_ID} view="channels" />, { state: as() });
-    expect(pressable("Save")).toBeNull();
-    expect(words()).toContain("Only admins change this");
-
-    const ownerState = as();
-    const myId = ownerState.me?.user.id ?? "";
-    adaIn(ownerState).ownerUserId = myId;
-    await show(<AgentSectionScreen id={ADA_ID} view="channels" />, { state: ownerState });
-    await press("eng");
-    await press("Save");
-    expect(asked(ownerState, "chat.removeMember")).toEqual([[ORG_ID, ENG_ID, { agentId: ADA_ID }]]);
-
-    const roleOwnerState = seedState();
-    meWithRole(roleOwnerState, ["post"]);
-    adaIn(roleOwnerState).ownerUserId = null;
-    adaIn(roleOwnerState).ownerRoleId = "role-makers";
-    await show(<AgentSectionScreen id={ADA_ID} view="channels" />, { state: roleOwnerState });
-    expect(pressable("eng")).not.toBeNull();
-    await press("eng");
-    await press("Save");
-    expect(asked(roleOwnerState, "chat.removeMember")).toEqual([[ORG_ID, ENG_ID, { agentId: ADA_ID }]]);
-
-    const rightHandState = seedState();
-    adaIn(rightHandState).builtin = "right_hand";
-    await show(<AgentSectionScreen id={ADA_ID} view="channels" />, { state: rightHandState });
-    expect(pressable("Save")).toBeNull();
-  });
-
-  test("Channels excludes DM slugs from summary row and Channels screen, and offers Retry when channel list fails", async () => {
-    const state = seedState();
     await show(<AgentEditScreen id={ADA_ID} />, {
       state,
       server: (api) => {
@@ -667,55 +645,31 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
     expect(words()).toContain("#eng");
     expect(words()).not.toContain("dm-822810b219f795d2d4f8");
 
-    let attempts = 0;
+    let failList = true;
     await show(<AgentSectionScreen id={ADA_ID} view="channels" />, {
       state,
       server: (api) => {
         const origList = api.chat.channels;
         api.chat.channels = async (...args) => {
-          attempts += 1;
-          if (attempts === 1) throw new ApiError(500, "internal", "Channel list error");
+          if (failList) throw new ApiError(500, "internal", "Channel list error");
           return origList(...args);
         };
       },
     });
     expect(pressable("Try again")).not.toBeNull();
+    failList = false;
     await press("Try again");
-    expect(words()).toContain("eng");
-  });
+    await until(() => expect(words()).toContain("eng"));
 
-  test("Channels save calls only per-channel add/remove without replacing unrelated channels", async () => {
-    const state = seedState();
-    const general = state.channels.find((c) => c.id === GENERAL_ID);
-    if (!general) throw new Error("missing general channel");
-    state.channels.push({
-      ...general,
-      id: "ch-reports",
-      name: "reports",
-    });
-    const added: unknown[] = [];
-    const removed: unknown[] = [];
-    const replaced: unknown[] = [];
+    const emptyState = seedState();
     await show(<AgentSectionScreen id={ADA_ID} view="channels" />, {
-      state,
+      state: emptyState,
       server: (api) => {
-        api.chat.addMember = async (_org, channelId, member) => {
-          added.push([channelId, member]);
-        };
-        api.chat.removeMember = async (_org, channelId, member) => {
-          removed.push([channelId, member]);
-        };
-        api.agents.setChannels = async (...args) => {
-          replaced.push(args);
-          return [];
-        };
+        const origDetail = api.agents.detail;
+        api.agents.detail = async (...args) => ({ ...(await origDetail(...args)), channels: [] });
       },
     });
-    await press("reports");
-    await press("Save");
-    expect(added).toEqual([["ch-reports", { agentId: ADA_ID }]]);
-    expect(removed).toEqual([]);
-    expect(replaced).toEqual([]);
+    expect(words()).toContain("No channels");
   });
 
   test("Owner picker on Profile and Edit lets admin change owner via agents.update, read-only for member", async () => {

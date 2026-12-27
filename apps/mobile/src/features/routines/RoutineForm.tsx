@@ -262,8 +262,14 @@ function Form({ routine, initialAgentId = null }: { routine: Routine | undefined
 
   // The first agent and channel until the person picks.
   useEffect(() => {
-    const first = (initialAgentId ? agents.find((a) => a.id === initialAgentId) : undefined) ?? agents[0];
-    if (!d.agentId && first) setD((x) => ({ ...x, agentId: first.id }));
+    if (d.agentId) return;
+    if (initialAgentId) {
+      const match = agents.find((a) => a.id === initialAgentId);
+      if (match) setD((x) => ({ ...x, agentId: match.id }));
+      return;
+    }
+    const first = agents[0];
+    if (first) setD((x) => ({ ...x, agentId: first.id }));
   }, [d.agentId, agents, initialAgentId]);
   useEffect(() => {
     const first = channels.data?.[0];
