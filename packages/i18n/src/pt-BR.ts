@@ -7868,8 +7868,6 @@ export const ptBR = {
             modelFixed: "Esforço e janela de contexto",
             auto: "Janela de contexto e quem atende",
             fixed: "Esforço, janela de contexto e quem atende",
-            autoSpeed: "Velocidade, janela de contexto e quem atende",
-            fixedSpeed: "Esforço, velocidade, janela de contexto e quem atende",
           },
           /** After a save: nothing changed from the defaults, else only what did. */
           allDefault: "Tudo no padrão",
@@ -8794,6 +8792,7 @@ export const ptBR = {
       corrected: "Uma pessoa corrigiu: {{text}}",
       seen: "O agente notou isso mais de uma vez.",
       skill: "Veio do uso desta skill.",
+      outside: "Proposto depois de ler conteúdo de fora.",
       asked: "Pedido em uma conversa.",
       budget: "Parou no orçamento mensal esta semana.",
       noChannel: "Não está em nenhum canal.",
@@ -11506,6 +11505,9 @@ export const ptBR = {
     code: {
       previous_running: "Pulada: a anterior ainda estava rodando",
       previous_waiting: "Pulada: a anterior ainda esperava alguém",
+      previous_in_line: "Pulada: a anterior ainda esperava vaga no computador",
+      previous_paused: "Pulada: a anterior ainda não tinha retomado depois da pausa dos agentes",
+      previous_outage: "Pulada: a anterior ainda esperava a IA voltar a responder",
       waiting_computer: "Pulada: esperando o computador do agente",
       waiting_ai: "Pulada: a IA do agente não conseguiu rodar no computador",
       waiting_plan: "Pulada: esperando o plano",
@@ -13268,7 +13270,6 @@ export const ptBR = {
     accounts: "Contas",
     apiKey: "Chave de API",
     of: "de {{name}}",
-    moreSpeed: "Velocidade e janela de contexto",
     whoThinks: "Quem pensa",
     bulk: {
       sub: "Escolha a IA e depois os agentes que passam a usar.",
@@ -15744,6 +15745,17 @@ export const ptBR = {
      */
     sandboxPartial:
       "Neste Windows, os comandos do Codex só escrevem nas pastas dos agentes, mas a internet fica bloqueada só em parte para eles. O Windows\u00a011\u00a024H2 ou mais novo, com as atualizações em dia, bloqueia por completo.",
+    /** Gemini on a Linux computer that blocks the sandbox of its CLI, so the commands it runs by itself never do. */
+    geminiHeld: {
+      /** Behind an ⓘ beside the Gemini account an agent thinks with. */
+      hint: "O Linux deste computador bloqueia os comandos do próprio Gemini, e os agentes demoram mais quando rodam código.",
+      /** After the hint, where that page has the command (`run`). */
+      onPage: "A página do computador mostra como liberar.",
+      /** On that computer's page. */
+      text: "O Linux do {{computer}} bloqueia os comandos do próprio Gemini, e os agentes demoram mais quando rodam código.",
+      /** After it, with the command to copy under it. */
+      run: "Para liberar, rode este comando lá.",
+    },
     notAvailableNow: "Escolhido, mas indisponível agora.",
     offline: "O {{computer}} está offline agora.",
     modelLabel: "Modelo",

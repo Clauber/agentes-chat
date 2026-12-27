@@ -786,6 +786,44 @@ describe("RealtimeConnection", () => {
     expect(caughtUp).toEqual([false, true, true, true]);
   });
 
+  test("open at last after dials that failed (the server was down at launch), it catches up; opened at once, it doesn't", () => {
+    const { factory, sockets } = fakeSockets();
+    const clock = manualTimers();
+    let now = 1_000_000;
+    const launch = () => {
+      const conn = new RealtimeConnection({
+        url: "ws://x",
+        createSocket: factory,
+        timers: clock.timers,
+        pingMs: 0,
+        backoffMs: [100],
+        now: () => now,
+        random: () => 0,
+      });
+      const caughtUp: boolean[] = [];
+      conn.onCatchUp((full) => caughtUp.push(full));
+      conn.start();
+      return caughtUp;
+    };
+    const downFor = (ms: number) => {
+      sockets.at(-1)?.drop();
+      now += ms;
+      clock.runNext();
+      sockets.at(-1)?.open();
+      clock.runNext();
+    };
+    const atOnce = launch();
+    sockets.at(-1)?.open();
+    expect(clock.pending).toEqual([]);
+    expect(atOnce).toEqual([]);
+    const briefly = launch();
+    downFor(1000);
+    expect(briefly).toEqual([false]);
+    const long = launch();
+    downFor(BRIEF_GAP_MS);
+    expect(long).toEqual([true]);
+  });
+
   test("started again after a stop (the phone back in front), it catches up as soon as it opens, not spread", () => {
     const { factory, sockets } = fakeSockets();
     const clock = manualTimers();

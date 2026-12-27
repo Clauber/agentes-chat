@@ -83,6 +83,9 @@ export function runPixels(runs: readonly RoutineRun[]): { status: RunStatus; wei
 export const RUN_CODES = [
   "previous_running",
   "previous_waiting",
+  "previous_in_line",
+  "previous_paused",
+  "previous_outage",
   "waiting_computer",
   "waiting_ai",
   "waiting_plan",

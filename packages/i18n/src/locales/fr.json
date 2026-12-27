@@ -7511,9 +7511,7 @@
             "model": "Fenêtre de contexte",
             "modelFixed": "Effort et fenêtre de contexte",
             "auto": "Fenêtre de contexte et à qui il répond",
-            "fixed": "Effort, fenêtre de contexte et à qui il répond",
-            "autoSpeed": "Vitesse, fenêtre de contexte et à qui il répond",
-            "fixedSpeed": "Effort, vitesse, fenêtre de contexte et à qui il répond"
+            "fixed": "Effort, fenêtre de contexte et à qui il répond"
           },
           "allDefault": "Tout par défaut",
           "effort": "Effort : {{level}}",
@@ -8364,6 +8362,7 @@
       "corrected": "Une personne a corrigé : {{text}}",
       "seen": "L’agent a remarqué cela plus d’une fois.",
       "skill": "Cela vient de l’utilisation de cette skill.",
+      "outside": "Proposé après avoir lu un contenu extérieur.",
       "asked": "Demandé dans une conversation.",
       "budget": "Il s’est arrêté cette semaine à son budget mensuel.",
       "noChannel": "Il n’est dans aucun canal."
@@ -11044,6 +11043,9 @@
     "code": {
       "previous_running": "Sautée : la précédente était encore en cours",
       "previous_waiting": "Sautée : la précédente attendait encore quelqu'un",
+      "previous_in_line": "Sautée : la précédente attendait encore une place sur l'ordinateur",
+      "previous_paused": "Sautée : la précédente n'avait pas encore repris après la pause des agents",
+      "previous_outage": "Sautée : la précédente attendait encore que l'IA réponde à nouveau",
       "waiting_computer": "Sautée : en attente de l'ordinateur de l'agent",
       "waiting_ai": "Sautée : l'IA de l'agent n'a pas pu fonctionner sur l'ordinateur",
       "waiting_plan": "Sautée : en attente de l'abonnement",
@@ -12939,7 +12941,6 @@
     "accounts": "Comptes",
     "apiKey": "Clé d'API",
     "of": "de {{name}}",
-    "moreSpeed": "Vitesse et fenêtre de contexte",
     "whoThinks": "Qui pense",
     "bulk": {
       "sub": "Choisissez l'IA, puis les agents qui la prennent."
@@ -15259,6 +15260,12 @@
       "no_computerCloud": "Prêt dès que {{computer}} l'est."
     },
     "sandboxPartial": "Sur ce Windows, les commandes de Codex n'écrivent que dans les dossiers des agents, mais internet ne leur est bloqué qu'en partie. Windows 11 24H2 ou plus récent, avec ses dernières mises à jour, le bloque entièrement.",
+    "geminiHeld": {
+      "hint": "Le Linux de cet ordinateur bloque les commandes propres à Gemini, donc ses agents mettent plus de temps à exécuter du code.",
+      "onPage": "La page de l'ordinateur montre comment les autoriser.",
+      "text": "Le Linux de {{computer}} bloque les commandes propres à Gemini, donc ses agents mettent plus de temps à exécuter du code.",
+      "run": "Pour les autoriser, exécutez cette commande sur cet ordinateur."
+    },
     "notAvailableNow": "Choisi, mais indisponible pour le moment.",
     "offline": "{{computer}} est hors ligne pour le moment.",
     "modelLabel": "Modèle",

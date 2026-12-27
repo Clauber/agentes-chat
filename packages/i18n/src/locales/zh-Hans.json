@@ -6995,9 +6995,7 @@
             "model": "上下文窗口",
             "modelFixed": "投入程度和上下文窗口",
             "auto": "上下文窗口和回复对象",
-            "fixed": "投入程度、上下文窗口和回复对象",
-            "autoSpeed": "速度、上下文窗口和回复对象",
-            "fixedSpeed": "投入程度、速度、上下文窗口和回复对象"
+            "fixed": "投入程度、上下文窗口和回复对象"
           },
           "allDefault": "全部为默认",
           "effort": "投入程度：{{level}}",
@@ -7778,6 +7776,7 @@
       "corrected": "有人更正：{{text}}",
       "seen": "智能体多次注意到这一点。",
       "skill": "来自使用这个技能。",
+      "outside": "读取外部内容后提出。",
       "asked": "在对话中提出。",
       "budget": "本周已达到每月预算并停止。",
       "noChannel": "不在任何频道中。"
@@ -10332,6 +10331,9 @@
     "code": {
       "previous_running": "已跳过：上一次仍在运行",
       "previous_waiting": "已跳过：上一次仍在等人回复",
+      "previous_in_line": "已跳过：上一次仍在等待电脑空出位置",
+      "previous_paused": "已跳过：智能体暂停后，上一次尚未恢复运行",
+      "previous_outage": "已跳过：上一次仍在等待 AI 恢复响应",
       "waiting_computer": "已跳过：正在等待智能体的电脑",
       "waiting_ai": "已跳过：智能体的 AI 无法在电脑上运行",
       "waiting_plan": "已跳过：正在等待套餐",
@@ -12006,7 +12008,6 @@
     "accounts": "账号",
     "apiKey": "API 密钥",
     "of": "{{name}} 的",
-    "moreSpeed": "速度和上下文窗口",
     "whoThinks": "由谁思考",
     "bulk": {
       "sub": "先选 AI，再选使用它的智能体。"
@@ -14185,6 +14186,12 @@
       "no_computerCloud": "{{computer}} 一就绪即可使用。"
     },
     "sandboxPartial": "在这个 Windows 上，Codex 的命令只能写入智能体的文件夹，但互联网只被部分屏蔽。装好最新更新的 Windows 11 24H2 或更高版本能完全屏蔽。",
+    "geminiHeld": {
+      "hint": "这台电脑的 Linux 屏蔽了 Gemini 自带的命令，所以它的智能体运行代码时会更慢。",
+      "onPage": "电脑页面上有允许它们的方法。",
+      "text": "{{computer}} 的 Linux 屏蔽了 Gemini 自带的命令，所以它的智能体运行代码时会更慢。",
+      "run": "要允许它们，请在那台电脑上运行这条命令。"
+    },
     "notAvailableNow": "已选择，但目前不可用。",
     "offline": "{{computer}} 当前离线。",
     "modelLabel": "模型",

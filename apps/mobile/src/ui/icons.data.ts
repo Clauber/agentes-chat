@@ -164,6 +164,7 @@ export const ICONS = {
   help: [c(12, 12, 8.5), p("M9.6 9.5a2.5 2.5 0 0 1 4.8.9c0 1.7-2.4 2.1-2.4 3.6M12 17h.01", 2)],
   // The ⓘ beside a label that shows its explanation (`InfoHint`).
   info: [c(12, 12, 8.5), p("M12 11v5M12 8h.01", 2)],
+  alert: [c(12, 12, 8.5), p("M12 8v5M12 16h.01", 2)],
   compose: [
     p("M12 5H7a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"),
     p("M16.5 4.5a2 2 0 0 1 3 3L12 15l-3.5.5L9 12Z"),

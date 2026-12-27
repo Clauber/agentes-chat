@@ -52,6 +52,7 @@ import {
   egressOnlyEndedText,
   egressViaText,
   folderName,
+  geminiHeldWayOut,
   hostDescKey,
   isPaused,
   MACHINE_TOOLS,
@@ -820,6 +821,7 @@ function ToolsSection({ machine: m, onReduce }: { machine: Machine; onReduce: (r
   const access = m.access;
   if (!access) return null;
   const reduces = canReduceAccess(m);
+  const held = access.tools.antigravity ? geminiHeldWayOut(t, m) : null;
   const turnOn = (tool: (typeof MACHINE_TOOLS)[number]) =>
     allow.mutate(
       { machineId: m.id, tool },
@@ -871,6 +873,17 @@ function ToolsSection({ machine: m, onReduce }: { machine: Machine; onReduce: (r
         })}
       </GroupedList>
       {access.tools.commands ? <GroupedFooter>{t("machines.access.commandsWarn")}</GroupedFooter> : null}
+      {held ? (
+        <>
+          <GroupedFooter>{held.text}</GroupedFooter>
+          {held.command ? (
+            <>
+              <Gap />
+              <CommandBlock command={held.command} />
+            </>
+          ) : null}
+        </>
+      ) : null}
     </>
   );
 }

@@ -340,6 +340,8 @@ export class RealtimeConnection {
     if (!this.stopped) return;
     this.stopped = false;
     this.restarted = this.everOpened;
+    // What the screens hold is as old as this at most: the first gap, if it doesn't open at once, counts from here.
+    this.lastHeardAt ||= this.now();
     this.open();
   }
 
@@ -428,7 +430,7 @@ export class RealtimeConnection {
     };
   }
 
-  /** Called after a reconnect (not the first connect): refetch what may have been missed. */
+  /** Called after a reconnect (a first connect only if its dials had failed): refetch what may have been missed. */
   onReconnect(listener: () => void) {
     this.reconnectListeners.add(listener);
     return () => {
@@ -448,10 +450,10 @@ export class RealtimeConnection {
   }
 
   /**
-   * Read again over HTTP what may have been missed, at a random point within `CATCH_UP_SPREAD_MS`: after a reconnect,
-   * or when the server says it missed events (`resync`); at once after a `start()` that followed a `stop()`, if its
-   * first socket opens. `full`: anything cached may be old; otherwise the socket was back within `BRIEF_GAP_MS` and
-   * what is on screen reading again is enough.
+   * Read again over HTTP what may have been missed, at a random point within `CATCH_UP_SPREAD_MS`: after a reconnect
+   * (`onReconnect`), or when the server says it missed events (`resync`); at once after a `start()` that followed a
+   * `stop()`, if its first socket opens. `full`: anything cached may be old; otherwise the socket was back within
+   * `BRIEF_GAP_MS` and what is on screen reading again is enough.
    */
   onCatchUp(listener: (full: boolean) => void) {
     this.catchUpListeners.add(listener);
@@ -776,7 +778,9 @@ export class RealtimeConnection {
     }
     this.socket = socket;
     socket.onopen = () => {
-      const reconnected = this.everOpened;
+      // Back after being open, or open at last after dials that failed: the screens' own reads failed with them, and
+      // whatever gave up is read again only by being asked.
+      const returned = this.everOpened || this.downSince !== null;
       const now = this.now();
       const full = this.missedOnClose || now - (this.downSince ?? now) >= BRIEF_GAP_MS;
       this.everOpened = true;
@@ -791,7 +795,7 @@ export class RealtimeConnection {
       // The agents' browsers someone is looking at (a watch sent before the socket opened was dropped).
       this.browserWatches.resumeAll();
       this.startPing();
-      if (reconnected) {
+      if (returned) {
         this.queueCatchUp(full, this.restarted);
         for (const l of this.reconnectListeners) l();
       }

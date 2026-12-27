@@ -15,7 +15,12 @@ const meta = {
   parameters: {
     covers: {
       route: "/org/$orgId/agents/$agentId/",
-      files: ["components/ai/WhoThinksDialog.tsx", "pages/agent/brain/BrainDialog.tsx", "pages/agent/brain/state.tsx"],
+      files: [
+        "components/ai/WhoThinksDialog.tsx",
+        "pages/agent/HowItWorks.tsx",
+        "pages/agent/brain/BrainDialog.tsx",
+        "pages/agent/brain/state.tsx",
+      ],
     },
   },
 } satisfies Meta;
@@ -47,6 +52,28 @@ export const Choice: StoryObj = screen(`/org/${ORG_ID}/agents/${ADA_ID}?tab=sett
   prepare: onMac([work, personal], { account: work.id }),
   play: async () => void (await dialogOpen()),
 });
+
+/** On ChatGPT, whose models have a faster way (ADR 0149): Speed under the model and the effort, Standard until picked. */
+const onChatGpt = onMac([planAccount("acct_gpt", "Work", 30, "codex")], {
+  brain: "codex",
+  account: "acct_gpt",
+  model: "gpt-6-sol",
+  effectiveModel: "gpt-6-sol",
+  effort: "medium",
+});
+export const ChoiceWithSpeed: StoryObj = {
+  ...screen(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings&sec=brain&brain=model`, {
+    prepare: onChatGpt,
+    play: async () => void (await dialogOpen()),
+  }),
+  tags: ["long-text"],
+};
+
+/** The same on the agent's overview: its rows under who thinks. */
+export const OverviewWithSpeed: StoryObj = {
+  ...screen(`/org/${ORG_ID}/agents/${ADA_ID}`, { prepare: onChatGpt }),
+  tags: ["long-text"],
+};
 
 /** Two accounts: at its limit Ada goes on with the next one. */
 export const GoesOn: StoryObj = screen(agent, {

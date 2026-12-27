@@ -8294,8 +8294,6 @@ export const en = {
             modelFixed: "Effort and context window",
             auto: "Context window and who it answers",
             fixed: "Effort, context window and who it answers",
-            autoSpeed: "Speed, context window and who it answers",
-            fixedSpeed: "Effort, speed, context window and who it answers",
           },
           allDefault: "All defaults",
           effort: "Effort: {{level}}",
@@ -9236,6 +9234,7 @@ export const en = {
       corrected: "A person corrected: {{text}}",
       seen: "The agent noticed this more than once.",
       skill: "It came from using this skill.",
+      outside: "Proposed after reading outside content.",
       asked: "Asked for in a conversation.",
       budget: "It stopped at its monthly budget this week.",
       noChannel: "It is in no channel.",
@@ -11918,6 +11917,9 @@ export const en = {
     code: {
       previous_running: "Skipped: the previous one was still running",
       previous_waiting: "Skipped: the previous one was still waiting for someone",
+      previous_in_line: "Skipped: the previous one was still waiting for room on the computer",
+      previous_paused: "Skipped: the previous one hadn't resumed yet after the agents' pause",
+      previous_outage: "Skipped: the previous one was still waiting for the AI to answer again",
       waiting_computer: "Skipped: waiting for the agent's computer",
       /** The computer was on, but the agent's AI couldn't work there (signed out, turned off or out of date). */
       waiting_ai: "Skipped: the agent's AI couldn't run on the computer",
@@ -13703,7 +13705,6 @@ export const en = {
     accounts: "Accounts",
     apiKey: "API key",
     of: "{{name}}'s",
-    moreSpeed: "Speed and context window",
     whoThinks: "Who thinks",
     bulk: {
       sub: "Pick the AI, then the agents that take it.",
@@ -16167,6 +16168,17 @@ export const en = {
      */
     sandboxPartial:
       "On this Windows, Codex's commands write only in the agents' folders, but the internet is only partly blocked for them. Windows\u00a011\u00a024H2 or newer, with its latest updates, blocks it fully.",
+    /** Gemini on a Linux computer that blocks the sandbox of its CLI, so the commands it runs by itself never do. */
+    geminiHeld: {
+      /** Behind an ⓘ beside the Gemini account an agent thinks with. */
+      hint: "This computer's Linux blocks Gemini's own commands, so its agents take longer when they run code.",
+      /** After the hint, where that page has the command (`run`). */
+      onPage: "The computer's page shows how to allow them.",
+      /** On that computer's page. */
+      text: "{{computer}}'s Linux blocks Gemini's own commands, so its agents take longer when they run code.",
+      /** After it, with the command to copy under it. */
+      run: "To allow them, run this command there.",
+    },
     notAvailableNow: "Chosen, but unavailable right now.",
     offline: "{{computer}} is offline right now.",
     modelLabel: "Model",

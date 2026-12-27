@@ -361,10 +361,29 @@ describe("one run at a time", () => {
       .where(eq(schema.agentRuns.id, first.agentRunId ?? ""));
 
     const second = await fire(f, routine.id, minutesFromNow(-120), "schedule");
-    expect(second).toMatchObject({ status: "skipped", code: "previous_waiting" });
+    expect(second).toMatchObject({ status: "skipped", code: "previous_in_line" });
     expect(await routineRunRow(f, first.id)).toMatchObject({ status: "started" });
     expect((await agentRunRow(f, first.agentRunId)).status).toBe("waiting_input");
     expect(await notificationsOf(f, "routine_stalled")).toEqual([]);
+  });
+
+  test("parked on its AI's outage: the slot it skips doesn't say a person is asked, and it gives way later on", async () => {
+    f = await setup();
+    const routine = await channelRoutine(f);
+    const first = await fire(f, routine.id, minutesFromNow(-180), "schedule");
+    await f.db
+      .update(schema.agentRuns)
+      .set({
+        status: "waiting_input",
+        transcript: { messages: [], outage: { since: Date.now(), n: 1, waitId: "w1", at: Date.now() + 60_000 } },
+      })
+      .where(eq(schema.agentRuns.id, first.agentRunId ?? ""));
+
+    const second = await fire(f, routine.id, minutesFromNow(-120), "schedule");
+    expect(second).toMatchObject({ status: "skipped", code: "previous_outage" });
+    await fire(f, routine.id, new Date(Date.now() + 60_000), "schedule");
+    await fire(f, routine.id, new Date(Date.now() + 120_000), "schedule");
+    expect(await routineRunRow(f, first.id)).toMatchObject({ status: "superseded", code: "superseded" });
   });
 
   test("a computer online that can't take the turn (an old runner, its plan's limit) notifies once, not every slot", async () => {

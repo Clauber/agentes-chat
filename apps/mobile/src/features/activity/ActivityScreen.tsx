@@ -1,6 +1,7 @@
 import {
   type AppNotification,
   type Approval,
+  keys,
   type NotificationCounts,
   type NotificationFilter,
   type Routine,
@@ -43,6 +44,7 @@ import Animated, {
   LinearTransition,
   withTiming,
 } from "react-native-reanimated";
+import { isSavedOnly } from "@/lib/snapshot";
 import { useOrg } from "@/providers/org";
 import {
   Button,
@@ -87,9 +89,18 @@ import { AdminAskAdd } from "../shared/AdminAsk";
 import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed, NoResults } from "../shared/FirstUse";
 import { GroupFace } from "../shared/GroupFace";
-import { useColors, useDirectory, useNow, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
+import {
+  useColors,
+  useDirectory,
+  useNextPage,
+  useNow,
+  useOrgId,
+  usePullRefresh,
+  useSavedTab,
+  useWhen,
+} from "../shared/hooks";
 import { Tile } from "../shared/parts";
-import { useWaitingApprovals } from "../shared/queries";
+import { onlyKept, useWaitingApprovals } from "../shared/queries";
 import { RetryLine, TeamSkyEmpty } from "../shared/TeamSkyEmpty";
 import { useTabHeader } from "../shared/tabHeader";
 import { UsageLimitActions } from "../usage/people";
@@ -135,6 +146,7 @@ export function ActivityScreen() {
   const setFilter = (filter: ActivityFilter) => router.setParams({ filter });
   const historyView = isHistoryFilter(filter);
   const listFilter = inboxListFilter(filter);
+  useSavedTab(orgId, "inbox");
   const list = useNotifications(orgId, listFilter);
   const proposals = useProposals(orgId, filter === "proposals");
   const approvals = useApprovals(orgId);
@@ -150,6 +162,7 @@ export function ActivityScreen() {
   const pull = usePullRefresh(
     filter === "proposals" ? proposals.refetch : filter === "requests" ? approvals.refetch : list.refetch,
   );
+  const next = useNextPage(list);
   const tabHeader = useTabHeader();
   // What every row reads alike, read once here and handed down as plain values: a row's read, done and their undo
   // (one function), whether "Clear all" or its undo is under way, and the AIs a "computer ready" row opens by.
@@ -209,8 +222,8 @@ export function ActivityScreen() {
   // children one by one, and then none leaves with its own animation, the last one left drawn all over.
   const cardMotion = reduced ? {} : { entering: CARD_IN, exiting: LEAVE, layout: MOVE };
   const rowMotion = reduced ? {} : { exiting: LEAVE, layout: MOVE };
-  // The clear page cheers only when the person saw something waiting here and it is gone now, not when the tab
-  // opens with nothing waiting.
+  // The clear page cheers only when the person saw something waiting here and it is gone now, not when the tab opens
+  // with nothing waiting, nor when what the phone kept was settled elsewhere since.
   const clear =
     waiting.length === 0 &&
     !list.isLoading &&
@@ -218,7 +231,8 @@ export function ActivityScreen() {
     (filter === "all" || filter === "waiting") &&
     !reduced;
   const hadWaiting = useRef(false);
-  if (waiting.length > 0) hadWaiting.current = true;
+  if (waiting.length > 0 && list.dataUpdatedAt && !isSavedOnly(keys.notificationList(orgId, listFilter)))
+    hadWaiting.current = true;
   const cheer = clear && hadWaiting.current;
   useEffect(() => {
     if (clear) hadWaiting.current = false;
@@ -345,10 +359,8 @@ export function ActivityScreen() {
             size="sm"
             centered
             label={t("mobile.activity.more")}
-            loading={list.isFetchingNextPage}
-            onPress={() => {
-              if (!list.isFetchingNextPage) void list.fetchNextPage();
-            }}
+            loading={next.asking}
+            onPress={next.ask}
           />
         </Animated.View>
       ) : null}
@@ -510,8 +522,13 @@ function DecidedRequests({ approvals, onClear }: { approvals: ReturnType<typeof 
   const lines = useMemo(() => approvalLines(approvals.data ?? []), [approvals.data]);
   const stateOf = (a: Approval) =>
     lines.get(a.id)?.waitsOn ? "queued" : a.status === "pending" ? "expired" : a.status;
-  if (approvals.isPending) return <SkeletonList rows={3} />;
-  if (approvals.isError && !approvals.data) return <LoadFailed onRetry={() => void approvals.refetch()} size="page" />;
+  const orgId = useOrgId();
+  // The phone keeps only some of the decided ones: the list is the server's or none.
+  const partial = onlyKept(orgId, approvals);
+  const failed = approvals.isError && !approvals.isFetching;
+  if (approvals.isPending || (partial && !failed)) return <SkeletonList rows={3} />;
+  if (failed && (partial || !approvals.data))
+    return <LoadFailed onRetry={() => void approvals.refetch()} size="page" />;
   if (decided.length === 0)
     return (
       <NoResults

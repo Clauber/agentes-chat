@@ -7262,9 +7262,7 @@
             "model": "Kontextfenster",
             "modelFixed": "Aufwand und Kontextfenster",
             "auto": "Kontextfenster und wem er antwortet",
-            "fixed": "Aufwand, Kontextfenster und wem er antwortet",
-            "autoSpeed": "Geschwindigkeit, Kontextfenster und wem er antwortet",
-            "fixedSpeed": "Aufwand, Geschwindigkeit, Kontextfenster und wem er antwortet"
+            "fixed": "Aufwand, Kontextfenster und wem er antwortet"
           },
           "allDefault": "Alles Standard",
           "effort": "Aufwand: {{level}}",
@@ -8062,6 +8060,7 @@
       "corrected": "Eine Person hat korrigiert: {{text}}",
       "seen": "Der Agent hat das mehr als einmal bemerkt.",
       "skill": "Das kam aus der Nutzung dieses Skills.",
+      "outside": "Vorgeschlagen nach dem Lesen von Inhalten von außen.",
       "asked": "In einem Gespräch gewünscht.",
       "budget": "Hat diese Woche das Monatsbudget erreicht und angehalten.",
       "noChannel": "Ist in keinem Kanal."
@@ -10684,6 +10683,9 @@
     "code": {
       "previous_running": "Übersprungen: Die vorherige lief noch",
       "previous_waiting": "Übersprungen: Die vorherige wartete noch auf jemanden",
+      "previous_in_line": "Übersprungen: Die vorherige wartete noch auf Platz am Computer",
+      "previous_paused": "Übersprungen: Die vorherige lief nach der Pause der Agenten noch nicht weiter",
+      "previous_outage": "Übersprungen: Die vorherige wartete noch darauf, dass die KI wieder antwortet",
       "waiting_computer": "Übersprungen: wartet auf den Computer des Agenten",
       "waiting_ai": "Übersprungen: Die KI des Agenten konnte auf dem Computer nicht laufen",
       "waiting_plan": "Übersprungen: wartet auf das Abo",
@@ -12480,7 +12482,6 @@
     "accounts": "Konten",
     "apiKey": "API-Schlüssel",
     "of": "von {{name}}",
-    "moreSpeed": "Geschwindigkeit und Kontextfenster",
     "whoThinks": "Wer denkt",
     "bulk": {
       "sub": "Wähle die KI und dann die Agenten, die sie übernehmen."
@@ -14714,6 +14715,12 @@
       "no_computerCloud": "Bereit, sobald {{computer}} es ist."
     },
     "sandboxPartial": "Auf diesem Windows schreiben die Befehle von Codex nur in die Ordner der Agenten, aber das Internet ist für sie nur teilweise gesperrt. Windows 11 24H2 oder neuer, mit den neuesten Updates, sperrt es ganz.",
+    "geminiHeld": {
+      "hint": "Das Linux dieses Computers blockiert die eigenen Befehle von Gemini, deshalb brauchen seine Agenten länger, wenn sie Code ausführen.",
+      "onPage": "Die Seite des Computers zeigt, wie du sie erlaubst.",
+      "text": "Das Linux von {{computer}} blockiert die eigenen Befehle von Gemini, deshalb brauchen seine Agenten länger, wenn sie Code ausführen.",
+      "run": "Um sie zu erlauben, führe dort diesen Befehl aus."
+    },
     "notAvailableNow": "Ausgewählt, aber gerade nicht verfügbar.",
     "offline": "{{computer}} ist gerade offline.",
     "modelLabel": "Modell",

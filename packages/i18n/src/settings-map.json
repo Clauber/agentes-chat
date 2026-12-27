@@ -357,7 +357,7 @@
   {"screen":"agent:overview","path":["agentPage.tabs.overview"],"page":"agent","card":"agent.howWorks","title":"agentPage.work.brain.account","choices":["aiHub.choice.none","aiHub.choice.empty","aiFlow.title","aiHub.choice.addLine","aiHub.choice.manage"]},
   {"screen":"agent:overview","path":["agentPage.tabs.overview"],"page":"agent","card":"agent.howWorks","title":"agentPage.work.brain.planModel","choices":["brain.auto.label"]},
   {"screen":"agent:overview","path":["agentPage.tabs.overview"],"page":"agent","card":"agent.howWorks","title":"agentPage.work.brain.effort"},
-  {"screen":"agent:overview","path":["agentPage.tabs.overview"],"page":"agent","card":"agent.howWorks","title":"agentPage.work.brain.speed","choices":["agentPage.work.brain.speeds.fast","agentPage.work.brain.speeds.standard"]},
+  {"screen":"agent:overview","path":["agentPage.tabs.overview"],"page":"agent","card":"agent.howWorks","title":"agentPage.work.brain.speed","hint":"agentPage.work.brain.speedText","choices":["agentPage.work.brain.speeds.fast","agentPage.work.brain.speeds.standard"]},
   {"screen":"agent:overview","path":["agentPage.tabs.overview"],"page":"agent","card":"agent.howWorks","title":"agentPage.work.brain.context","choices":["brain.auto.label"]},
   {"screen":"agent:overview","path":["agentPage.tabs.overview"],"page":"agent","card":"agent.howWorks","title":"agentPage.work.brain.pinned"},
   {"screen":"agent:overview","path":["agentPage.tabs.overview"],"page":"agent","card":"agent.howWorks","title":"agentPage.work.brain.copy.withAutonomy","hint":"agentPage.work.brain.copy.withAutonomyLine"},

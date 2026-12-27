@@ -3435,6 +3435,7 @@ export interface Proposal {
     | "corrected"
     | "seen"
     | "skill"
+    | "outside"
     | "asked"
     | "budget"
     | "no_channel"
@@ -6768,6 +6769,11 @@ export interface Machine {
    * until its runner knows, or from an older server.
    */
   codexSandbox?: "mxc" | "unelevated" | "none" | null;
+  /**
+   * Linux: Gemini's own commands don't run there, since its CLI's sandbox doesn't start. `program`: what an AppArmor
+   * profile has to let through, where that is what holds it. Null or absent where they run, or until its runner knows.
+   */
+  geminiHeld?: { program: string | null } | null;
   /** ADR 0036 §8 (protocol 10): what the machine allows, as last reported. Absent until the machine reports it. */
   access?: MachineAccess | null;
   /** ADR 0040 (protocol 12): whether the agent browser can run there; null or absent when its runner doesn't say. */
@@ -8188,9 +8194,11 @@ export interface BrainOption {
   defaultModel: string | null;
   /**
    * `partial`: Codex on a Windows computer without MXC, in Codex's own sandbox: its commands write only in the agent's
-   * folders, but the internet is kept from them only in part. Absent from an older server.
+   * folders, but the internet is kept from them only in part. `held`: Gemini on a Linux computer where its CLI's own
+   * commands don't run (`Machine.geminiHeld`), which its page says how to allow; `blocked`: the same, with no command
+   * that allows them. Absent from an older server.
    */
-  sandbox?: "partial";
+  sandbox?: "partial" | "held" | "blocked";
   /**
    * Antigravity: the newest Gemini isn't among its models, and why: the computer's agentes.chat is too old to bring a
    * CLI that runs it (`app_old`), its CLI predates it where the computer's setup installs it (`cli_old`), or no

@@ -3088,9 +3088,16 @@ export type FetchName = (typeof FETCH_NAMES)[number];
 export interface RunnerExecutorInfo {
   /** The line of `<cli> --version` that holds its version (else its first line, or `unknown`). */
   version: string;
-  /** `codex` only: the copy the runner starts, the newest of those it found. */
+  /**
+   * `codex`: the copy the runner starts, the newest of those it found. `antigravity` with `sandbox` `none`: the program
+   * an AppArmor profile has to let through, as AppArmor names it (absent: something else holds the sandbox).
+   */
   path?: string;
-  /** `CODEX_UNELEVATED_PROTOCOL`, `codex` on Windows: what holds its commands there; absent until the runner knows. */
+  /**
+   * `CODEX_UNELEVATED_PROTOCOL`, `codex` on Windows: what holds its commands there; absent until the runner knows.
+   * `antigravity` on Linux: `none` when its terminal's sandbox doesn't start there, so its own commands never run (ADR
+   * 0143, addendum of 2026-12-27).
+   */
   sandbox?: CodexSandbox;
   /**
    * Protocol 8, `claude`: `claude auth status` says it is logged in (absent: unknown). `codex` (any protocol: an older
@@ -5438,6 +5445,13 @@ export function parseCursorModels(v: unknown): CursorModelInfo[] {
 }
 
 /**
+ * A program's path as an AppArmor profile names it: plain characters alone, since people paste it in a shell, and one
+ * program. Its only `*` is the version in the runner's own folder of copies: any other would let more programs through.
+ */
+export const isAppArmorPath = (v: unknown): v is string =>
+  isString(v) && v.length <= 400 && /^\/[\w@.+\-/]*\w$/.test(v.replace("/clis/antigravity-*/", "/clis/antigravity/"));
+
+/**
  * `hello.executors`: only `claude`, `codex`, `cursor`, `opencode`, `grok`, `antigravity` and `devin`, each with a short
  * version line (and Claude Code's login, Codex's sandbox on Windows), and `broken`: the error line of each of them that
  * is there and can't start.
@@ -5450,11 +5464,16 @@ export function parseExecutors(v: Record<string, unknown>): NonNullable<RunnerIn
     if (!isObject(e) || !isString(e.version)) continue;
     const authMethod = word(e.authMethod);
     const plan = word(e.plan);
-    const path = name === "codex" && isString(e.path) && /^[^\0\r\n]{1,500}$/.test(e.path) ? e.path : undefined;
+    const held = name === "antigravity" && e.sandbox === "none";
+    const path =
+      (name === "codex" && isString(e.path) && /^[^\0\r\n]{1,500}$/.test(e.path)) || (held && isAppArmorPath(e.path))
+        ? (e.path as string)
+        : undefined;
     out[name] = {
       version: e.version.replace(/\s+/g, " ").trim().slice(0, 80),
       ...(path ? { path } : {}),
       ...(name === "codex" && isCodexSandbox(e.sandbox) ? { sandbox: e.sandbox } : {}),
+      ...(held ? { sandbox: "none" as const } : {}),
       ...(typeof e.loggedIn === "boolean" ? { loggedIn: e.loggedIn } : {}),
       ...(authMethod ? { authMethod } : {}),
       ...(plan ? { plan } : {}),

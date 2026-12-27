@@ -12,6 +12,7 @@ import type {
   BrainKind,
   BrainOption,
   BrainScope,
+  BrainSpeed,
   Model,
   ModelTier,
 } from "../api/types";
@@ -57,6 +58,8 @@ export interface AiChoice {
   /** null: the brain's default. */
   model?: string | null;
   effort?: BrainEffortSetting | null;
+  /** Velocidade (ADR 0149), only as it is picked: a save without it leaves the agent's as it is. */
+  speed?: BrainSpeed;
   /** Takes the account from the agent that thinks with it (a login made for one agent, `aiChoiceTakesFrom`). */
   moveAccount?: true;
 }
@@ -301,6 +304,7 @@ export function aiChoiceBrainInput(choice: AiChoice, scope?: BrainScope): AgentB
     ...(choice.brain !== "model" ? { account: choice.account ?? null } : {}),
     ...(choice.model !== undefined ? { model: choice.model } : {}),
     ...(choice.effort !== undefined ? { effort: choice.effort } : {}),
+    ...(choice.speed !== undefined ? { speed: choice.speed } : {}),
     ...(choice.moveAccount ? { moveAccount: true } : {}),
   };
 }

@@ -1,4 +1,4 @@
-import type { AiChoiceState, PlanUsage } from "@agenteschat/client";
+import type { AiChoiceState, BrainSpeed, PlanUsage } from "@agenteschat/client";
 import { useAiChoice } from "@agenteschat/client";
 import {
   AI_CHOICE_GROUPS,
@@ -19,11 +19,23 @@ import {
   effortChoices,
   effortToSave,
   effortWithModel,
+  SPEEDS,
 } from "@agenteschat/client/lib/brain-advanced";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { sandboxHint } from "@agenteschat/client/lib/machines";
 import { planModelById } from "@agenteschat/client/lib/plans";
 import { AUTO, isAuto, keySource, providerLabel } from "@agenteschat/client/lib/providers";
-import { cx, Field, Icon, matchesWords, ProviderLogo, SearchSelect, Select, type SelectOption } from "@agenteschat/ui";
+import {
+  cx,
+  Field,
+  Icon,
+  matchesWords,
+  ProviderLogo,
+  SearchSelect,
+  Segmented,
+  Select,
+  type SelectOption,
+} from "@agenteschat/ui";
 import type { TFunction } from "i18next";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -32,7 +44,8 @@ import { PlanRoom } from "./PlanRoom";
 import "./ai-choice.css";
 
 /*
- * The one "Quem pensa" choice (web): Conta, then Modelo and Esforço, for every place that picks an AI (an agent, Lodi,
+ * The one "Quem pensa" choice (web): Conta, then Modelo and Esforço, and an agent's Velocidade where what it thinks
+ * with has a faster way (ADR 0149), for every place that picks an AI (an agent, Lodi,
  * a new agent, a mission, several agents). The rows, their order and why one can't be used come from `useAiChoice`;
  * this only draws them. Conta is a searchable select: closed, one line (the name, its plan muted, its room); open, each
  * account on two lines (the name over its plan and whose it is), its room at the end and a check on the chosen one. An
@@ -40,8 +53,8 @@ import "./ai-choice.css";
  * in again where the caller can. "Adicionar IA" and "Gerenciar contas" stay at the list's foot, whatever is typed.
  */
 
-export type AiChoicePart = "account" | "model" | "effort";
-const ALL_PARTS: readonly AiChoicePart[] = ["account", "model", "effort"];
+export type AiChoicePart = "account" | "model" | "effort" | "speed";
+const ALL_PARTS: readonly AiChoicePart[] = ["account", "model", "effort", "speed"];
 
 /** The row a choice stands for: an account by any of its logins, a key, a mission's brain, Lodi's "A do workspace". */
 export function rowOfChoice(rows: readonly AiChoiceRow[], c: AiChoice | null | undefined): AiChoiceRow | undefined {
@@ -196,8 +209,8 @@ type RowOption = SelectOption & { row?: AiChoiceRow; extra?: AiChoiceExtra };
 const EXTRA = "x:";
 
 /**
- * A choice as its selects draw it: what shows (what was just picked, until the server has it), its row, and Modelo and
- * Esforço with their options and picks. A pick saves at once (or goes to `onChange`, which keeps it); a refusal puts it
+ * A choice as its selects draw it: what shows (what was just picked, until the server has it), its row, and Modelo,
+ * Esforço and Velocidade with their options and picks. A pick saves at once (or goes to `onChange`, which keeps it); a refusal puts it
  * back and says why. `AiChoiceFields` draws it as fields; an agent's overview as the selects of its rows.
  */
 export function useAiChoicePick(
@@ -217,12 +230,13 @@ export function useAiChoicePick(
   const { t } = useTranslation();
   const toast = useToast();
   const [pending, setPending] = useState<AiChoice | null>(null);
-  const currentKey = JSON.stringify(state.current);
+  const currentKey = JSON.stringify([state.current, state.speed]);
   // What the server says now replaces what was just picked, once it has it.
   // biome-ignore lint/correctness/useExhaustiveDependencies: only when what is saved changes
   useEffect(() => setPending(null), [currentKey]);
   const shown = value ?? pending ?? state.current;
   const row = rowOfChoice(state.rows, shown) ?? (shown ? undefined : state.selected) ?? undefined;
+  const speed = row && state.speedFits(row, shown?.model) ? (shown?.speed ?? state.speed) : null;
   const locked = disabled || !state.canEdit || state.saving;
 
   const commit = (next: AiChoice, at: AiChoiceRow) => {
@@ -282,6 +296,11 @@ export function useAiChoicePick(
     if (!row || !shown || v === effort) return;
     commit({ ...shown, effort: effortToSave(v as EffortChoice) }, row);
   };
+
+  const pickSpeed = (v: BrainSpeed) => {
+    if (!row || !shown || v === speed) return;
+    commit({ ...shown, speed: v }, row);
+  };
   return {
     shown,
     row,
@@ -301,6 +320,9 @@ export function useAiChoicePick(
     /** What Esforço reads with no level of its list saved: the model's default (or that it is loading). */
     effortPlaceholder,
     pickEffort,
+    /** Velocidade as it shows; null where what it thinks with has no faster way, and nothing shows. */
+    speed,
+    pickSpeed,
   };
 }
 
@@ -370,6 +392,8 @@ export function AiChoiceFields({
     effortOptions,
     effortPlaceholder,
     pickEffort,
+    speed,
+    pickSpeed,
   } = useAiChoicePick(state, { value, onChange, onSaved, disabled });
 
   // The viewer's own account that signed out: picking it signs in again, where the caller offers that.
@@ -413,13 +437,15 @@ export function AiChoiceFields({
   const showModel = parts.includes("model") && (models.length > 0 || naming || !row);
   // Esforço stays beside Modelo whatever the model takes, so switching models never moves the fields.
   const showEffort = parts.includes("effort") && (showModel || levels.length > 0);
+  // Under the two, so it comes and goes with the model without moving them.
+  const showSpeed = parts.includes("speed") && speed !== null;
   // Nothing to show (a model of its own on a plan without a list, no levels): no empty block in the dialog's rhythm.
-  if (!showAccount && !showModel && !showEffort) return null;
-  // Codex on a Windows computer without MXC: what its own sandbox holds there, behind Conta's ⓘ.
-  const accountHint =
-    row && state.sandboxPartial(row)
-      ? { name: t("common.about", { label: t("agentPage.work.brain.account") }), text: t("brain.sandboxPartial") }
-      : undefined;
+  if (!showAccount && !showModel && !showEffort && !showSpeed) return null;
+  // What to know of its commands on that computer (Codex on Windows, Gemini on Linux), behind Conta's ⓘ.
+  const sandbox = row ? state.sandbox(row) : null;
+  const accountHint = sandbox
+    ? { name: t("common.about", { label: t("agentPage.work.brain.account") }), text: sandboxHint(t, sandbox) }
+    : undefined;
   const groupLabel = (g: string) =>
     g === "yours" || g === "others" || g === "keys" ? t(`aiHub.choice.groups.${g}`) : g;
   return (
@@ -544,6 +570,24 @@ export function AiChoiceFields({
             </Field>
           )}
         </div>
+      )}
+      {showSpeed && (
+        <Field
+          group
+          label={t("agentPage.work.brain.speed")}
+          hint={{
+            name: t("common.about", { label: t("agentPage.work.brain.speed") }),
+            text: t("agentPage.work.brain.speedText"),
+          }}
+        >
+          <Segmented
+            label={t("agentPage.work.brain.speed")}
+            value={speed}
+            onValueChange={pickSpeed}
+            options={SPEEDS.map((s) => ({ value: s, label: t(`agentPage.work.brain.speeds.${s}`) }))}
+            disabled={locked}
+          />
+        </Field>
       )}
     </div>
   );

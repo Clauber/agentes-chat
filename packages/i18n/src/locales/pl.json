@@ -7790,9 +7790,7 @@
             "model": "Okno kontekstu",
             "modelFixed": "Wysiłek i okno kontekstu",
             "auto": "Okno kontekstu i komu odpowiada",
-            "fixed": "Wysiłek, okno kontekstu i komu odpowiada",
-            "autoSpeed": "Szybkość, okno kontekstu i komu odpowiada",
-            "fixedSpeed": "Wysiłek, szybkość, okno kontekstu i komu odpowiada"
+            "fixed": "Wysiłek, okno kontekstu i komu odpowiada"
           },
           "allDefault": "Wszystko domyślne",
           "effort": "Wysiłek: {{level}}",
@@ -8679,6 +8677,7 @@
       "corrected": "Ktoś poprawił: {{text}}",
       "seen": "Agent zauważył to więcej niż raz.",
       "skill": "Wynika to z używania tej umiejętności.",
+      "outside": "Zaproponowano po przeczytaniu treści z zewnątrz.",
       "asked": "Prośba z rozmowy.",
       "budget": "W tym tygodniu zatrzymał się na miesięcznym budżecie.",
       "noChannel": "Nie jest w żadnym kanale."
@@ -11405,6 +11404,9 @@
     "code": {
       "previous_running": "Pominięto: poprzednie uruchomienie wciąż trwało",
       "previous_waiting": "Pominięto: poprzednie uruchomienie wciąż czekało na kogoś",
+      "previous_in_line": "Pominięto: poprzednie uruchomienie wciąż czekało na miejsce na komputerze",
+      "previous_paused": "Pominięto: poprzednie uruchomienie nie zostało jeszcze wznowione po wstrzymaniu agentów",
+      "previous_outage": "Pominięto: poprzednie uruchomienie wciąż czekało, aż AI znów odpowie",
       "waiting_computer": "Pominięto: czeka na komputer agenta",
       "waiting_ai": "Pominięto: AI agenta nie mogło działać na komputerze",
       "waiting_plan": "Pominięto: czeka na plan",
@@ -13412,7 +13414,6 @@
     "accounts": "Konta",
     "apiKey": "Klucz API",
     "of": "należy do: {{name}}",
-    "moreSpeed": "Szybkość i okno kontekstu",
     "whoThinks": "Kto myśli",
     "bulk": {
       "sub": "Wybierz AI, a potem agentów, którzy mają jej używać."
@@ -15832,6 +15833,12 @@
       "no_computerCloud": "Gotowe, gdy tylko {{computer}} będzie gotowy."
     },
     "sandboxPartial": "W tym Windows polecenia Codex zapisują tylko w folderach agentów, ale internet jest dla nich zablokowany tylko częściowo. Windows 11 24H2 lub nowszy, z najnowszymi aktualizacjami, blokuje go całkowicie.",
+    "geminiHeld": {
+      "hint": "Linux na tym komputerze blokuje własne polecenia Gemini, więc jego agentom uruchamianie kodu zajmuje więcej czasu.",
+      "onPage": "Strona komputera pokazuje, jak na nie zezwolić.",
+      "text": "Linux na komputerze {{computer}} blokuje własne polecenia Gemini, więc jego agentom uruchamianie kodu zajmuje więcej czasu.",
+      "run": "Aby na nie zezwolić, uruchom tam to polecenie."
+    },
     "notAvailableNow": "Wybrane, ale teraz niedostępne.",
     "offline": "{{computer}} jest teraz offline.",
     "modelLabel": "Model",

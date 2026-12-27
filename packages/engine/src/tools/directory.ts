@@ -404,7 +404,7 @@ const CORE_TOOLS: ReadonlySet<string> = new Set(["read_wiki_page", "search_wiki"
 /**
  * Tools of the core groups that few runs use (token-trim B3): a group of their own, loaded on demand like any other.
  * Never what the agent reaches for on its own (react, ask_user, say_now, request_permission, remember, save_how_to,
- * update_memory, forget, update_skill, search_context, the web, ask_agent, tell_agent, follow_up,
+ * update_memory, forget, update_skill, search_context, read_conversation (the prompt sends it there), the web, ask_agent, tell_agent, follow_up,
  * work_in_background, post_message, send_dm, call_person, post_update, show_block, the skill and wiki readers).
  */
 export const RARE_TOOLS: ReadonlySet<string> = new Set([
@@ -431,7 +431,6 @@ export const RARE_TOOLS: ReadonlySet<string> = new Set([
   "update_skill_from_source",
   "create_skill",
   "change_skill_scope",
-  "read_conversation",
   "read_call_transcript",
   "send_feedback",
   "offer_feedback",
@@ -509,7 +508,7 @@ export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "conn
 /** How a group is named for the model and the judge ("Browser", "GitHub", a connector's label). */
 const GROUP_LABELS: Record<string, string> = {
   [RARE_GROUP]:
-    "More of the conversation (reading a channel or a message by its link, stickers, your status, reply style, threads, a channel's agents and its lead, the agents' directory, creating a department, your usage, instruction changes, your own settings, the agents' line on commits, feedback on this app)",
+    "More of the conversation (stickers, your status, reply style, threads, a channel's agents and its lead, the agents' directory, creating a department, your usage, instruction changes, your own settings, the agents' line on commits, feedback on this app)",
   drive: "Files (Drive)",
   [OWN_MAIL_GROUP]:
     "Your own email address (search and read its emails, sign-up codes sent to it, reply, write an email, attachments)",
@@ -585,6 +584,26 @@ const EMAIL_RUN_TOOLS: ReadonlySet<string> = new Set([
   "expand",
   PASS_TOOL,
 ]);
+
+const EVERYDAY_GROUPS: readonly string[] = ["issues", "schedule", "drive", "wiki"];
+/**
+ * Groups listed in every run of a brain whose CLI pays for a tool that comes later (ADR 0043, addendum of 2026-12-27).
+ * Codex reads its tools once, as its process starts: a run that lists one more restarts it and the provider reads the
+ * whole prompt again, and each search for a tool is one more model call. Gemini's CLI reads each tool's file before it
+ * calls it. These are what a chat asks for all day; the large ones (the browser, live files, setup) stay the judge's or
+ * `find_tools`'s. The computer's go to Gemini alone: Codex has commands of its own, and Gemini's are refused on many
+ * Linux computers, where `run_code` is the way (its bridge names what doesn't fit, `agyUpFront`).
+ */
+const LISTED_GROUPS: Readonly<Record<string, readonly string[]>> = {
+  codex: EVERYDAY_GROUPS,
+  antigravity: [...EVERYDAY_GROUPS, "sandbox"],
+};
+
+/** The groups a run on `brain` always lists (`LISTED_GROUPS`), among the tools it was granted. */
+export function everydayGroups(brain: string, tools: ToolDefinition[]): string[] {
+  const has = new Set(tools.map(toolGroupKey));
+  return (LISTED_GROUPS[brain] ?? []).filter((g) => has.has(g));
+}
 
 /** Whether the run lists every tool (`EVERY_TOOL`): tools that don't apply to it are listed anyway, and refuse. */
 export const listsEveryTool = (ctx: { loadedGroups?: readonly string[] | null }) =>

@@ -40,6 +40,7 @@ import {
 } from "@agenteschat/adapters/command-policy";
 import {
   isSafeRule,
+  MCP_ALWAYS_LOAD,
   MCP_ARGS_MAX_CHARS,
   type McpToolInfo,
   MISSION_MCP_TOOLS,
@@ -51,6 +52,7 @@ import {
   type RunnerFrame,
   type ServerFrame,
 } from "@agenteschat/adapters/machine-protocol";
+import { AGY_ALWAYS_LOAD, agyUpFront } from "./agy-tools";
 import { commandApproval, lonePush, pushesOwnBranches, pushThroughProxy } from "./command-gate";
 import { RUNNER_VERSION } from "./errors";
 import { type LocalSpawn, serveLocal, toolPrefixOf } from "./local-mcp";
@@ -1303,7 +1305,11 @@ export async function handleMcpMessage(
       };
     case "ping":
       return { jsonrpc: "2.0", id, result: {} };
-    case "tools/list":
+    case "tools/list": {
+      const own: McpToolInfo[] = (list ? await list() : MISSION_MCP_TOOLS).filter(
+        (tool) => !delegated?.tools.some((t) => t.name === tool.name),
+      );
+      const upFront = agyUpFront(own);
       return {
         jsonrpc: "2.0",
         id,
@@ -1311,17 +1317,20 @@ export async function handleMcpMessage(
           // Read-only tools say so (Codex runs them without an approval even when told to ask).
           tools: [
             ...(delegated?.tools ?? []),
-            ...(list ? await list() : MISSION_MCP_TOOLS)
-              .filter((tool) => !delegated?.tools.some((t) => t.name === tool.name))
-              .map((tool) => ({
-                ...tool,
-                ...(names ? { name: names.shown(tool.name) } : {}),
-                ...(READ_ONLY_TOOLS.has(tool.name) ? { annotations: { readOnlyHint: true } } : {}),
-                ...(ALWAYS_LOADED.has(tool.name) ? { _meta: { "anthropic/alwaysLoad": true } } : {}),
-              })),
+            ...own.map((tool) => ({
+              ...tool,
+              ...(names ? { name: names.shown(tool.name) } : {}),
+              ...(READ_ONLY_TOOLS.has(tool.name) ? { annotations: { readOnlyHint: true } } : {}),
+              _meta: {
+                ...tool._meta,
+                ...(ALWAYS_LOADED.has(tool.name) ? { [MCP_ALWAYS_LOAD]: true } : {}),
+                ...(upFront.has(tool.name) ? { [AGY_ALWAYS_LOAD]: true } : {}),
+              },
+            })),
           ],
         },
       };
+    }
     case "tools/call": {
       const asked = typeof params.name === "string" ? params.name : "";
       const name = names?.called(asked) ?? asked;

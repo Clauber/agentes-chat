@@ -7486,9 +7486,7 @@
             "model": "Ventana de contexto",
             "modelFixed": "Esfuerzo y ventana de contexto",
             "auto": "Ventana de contexto y a quién responde",
-            "fixed": "Esfuerzo, ventana de contexto y a quién responde",
-            "autoSpeed": "Velocidad, ventana de contexto y a quién responde",
-            "fixedSpeed": "Esfuerzo, velocidad, ventana de contexto y a quién responde"
+            "fixed": "Esfuerzo, ventana de contexto y a quién responde"
           },
           "allDefault": "Todo predeterminado",
           "effort": "Esfuerzo: {{level}}",
@@ -8315,6 +8313,7 @@
       "corrected": "Una persona corrigió: {{text}}",
       "seen": "El agente notó esto más de una vez.",
       "skill": "Surgió al usar esta skill.",
+      "outside": "Propuesto después de leer contenido de fuera.",
       "asked": "Pedido en una conversación.",
       "budget": "Se detuvo esta semana al llegar a su presupuesto mensual.",
       "noChannel": "No está en ningún canal."
@@ -10996,6 +10995,9 @@
     "code": {
       "previous_running": "Omitida: la anterior seguía ejecutándose",
       "previous_waiting": "Omitida: la anterior seguía esperando a alguien",
+      "previous_in_line": "Omitida: la anterior seguía esperando lugar en la computadora",
+      "previous_paused": "Omitida: la anterior aún no se había reanudado tras la pausa de los agentes",
+      "previous_outage": "Omitida: la anterior seguía esperando que la IA volviera a responder",
       "waiting_computer": "Omitida: esperando la computadora del agente",
       "waiting_ai": "Omitida: la IA del agente no pudo ejecutarse en la computadora",
       "waiting_plan": "Omitida: esperando el plan",
@@ -12891,7 +12893,6 @@
     "accounts": "Cuentas",
     "apiKey": "Clave de API",
     "of": "de {{name}}",
-    "moreSpeed": "Velocidad y ventana de contexto",
     "whoThinks": "Quién piensa",
     "bulk": {
       "sub": "Elige la IA y luego los agentes que la usarán."
@@ -15185,6 +15186,12 @@
       "no_computerCloud": "Listo en cuanto {{computer}} lo esté."
     },
     "sandboxPartial": "En este Windows, los comandos de Codex solo escriben en las carpetas de los agentes, pero internet solo está bloqueado en parte para ellos. Windows 11 24H2 o posterior, con sus últimas actualizaciones, lo bloquea por completo.",
+    "geminiHeld": {
+      "hint": "El Linux de este equipo bloquea los comandos propios de Gemini, así que sus agentes tardan más cuando ejecutan código.",
+      "onPage": "La página del equipo muestra cómo permitirlos.",
+      "text": "El Linux de {{computer}} bloquea los comandos propios de Gemini, así que sus agentes tardan más cuando ejecutan código.",
+      "run": "Para permitirlos, ejecuta este comando en ese equipo."
+    },
     "notAvailableNow": "Elegido, pero no disponible ahora.",
     "offline": "{{computer}} está desconectada ahora.",
     "modelLabel": "Modelo",

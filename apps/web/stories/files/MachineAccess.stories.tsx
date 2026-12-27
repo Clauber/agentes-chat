@@ -1,4 +1,4 @@
-import type { ApiClient } from "@agenteschat/client";
+import type { ApiClient, Machine } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { fakeDevicesOf, fakeMachinesOf, NOW } from "../../test/fake-api";
@@ -21,7 +21,8 @@ const MAC_PAGE = `/org/${ORG_ID}/settings/devices/${MAC}`;
 const SITE = "/Users/sam/Projects/acme-site";
 
 /** The Devices fixture, with the MacBook as the machine it reports: two folders it lets agents into, its tools. */
-const prepare = (api: ApiClient) => {
+const prepare = (api: ApiClient) => mac(api);
+const mac = (api: ApiClient, over: Partial<Machine> = {}) => {
   fakeDevicesOf.get(api)?.set(acmeDevices(NOW));
   fakeMachinesOf.get(api)?.pair({
     id: MAC,
@@ -34,6 +35,7 @@ const prepare = (api: ApiClient) => {
       ],
       tools: { claude: true, codex: true, commands: true, browser: false },
     },
+    ...over,
   });
 };
 
@@ -67,6 +69,25 @@ export const RemoveFolder: StoryObj = screen(MAC_PAGE, {
     await dialogOpen(/acme-site/);
   },
 });
+
+/** A Linux that blocks the sandbox of Gemini's own commands: what it costs, and the command that allows them. */
+export const GeminiHeld: StoryObj = {
+  ...screen(MAC_PAGE, {
+    state: () => acmeState(),
+    prepare: (api) =>
+      mac(api, {
+        name: "build-01",
+        os: "linux",
+        geminiHeld: { program: "/home/sam/.agentes-runner/clis/antigravity-*/agy" },
+      }),
+    play: async () => {
+      const command = await within(document.body).findByText(/apparmor_parser/, {}, { timeout: 5000 });
+      // Its card, not the line: that would scroll the line itself past its own edge.
+      command.closest("section")?.scrollIntoView({ block: "end" });
+    },
+  }),
+  tags: ["long-text"],
+};
 
 export const OneAgent: StoryObj = screen(MAC_PAGE, {
   state: () => acmeState(),

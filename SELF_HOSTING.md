@@ -1740,8 +1740,10 @@ computer, and `agentes-runner folders allow <path>` shares a folder besides the 
 On a Mac whose runner is a login service, a folder an agent asks for opens a window there to allow it or not.
 
 Ubuntu 24.04 and later block unprivileged user namespaces (`kernel.apparmor_restrict_unprivileged_userns = 1`),
-which the bubblewrap sandbox of Grok Build and of the Antigravity CLI's terminal needs. Allow them for `bwrap`
-alone, rather than turning AppArmor off:
+which the sandboxes of Grok Build (it uses bubblewrap) and of the Antigravity CLI's terminal (it makes its own) need.
+Without them Grok Build doesn't start, and Gemini's own commands don't run: its agents go through agentes.chat's
+instead, which takes longer, and the computer's page says so. Allow the programs you use, each by its own path, rather
+than turning AppArmor off. For Grok Build:
 
 ```sh
 sudo tee /etc/apparmor.d/bwrap >/dev/null <<'PROFILE'
@@ -1753,8 +1755,26 @@ profile bwrap /usr/bin/bwrap flags=(unconfined) {
   include if exists <local/bwrap>
 }
 PROFILE
-sudo systemctl reload apparmor
+sudo apparmor_parser -r /etc/apparmor.d/bwrap
 ```
+
+For Gemini, the computer's page (Settings, Devices, its tools) gives this command with the right path already in it.
+By hand, the path is the file itself, not a link to it (`readlink -f "$(command -v agy)"`); the copy the runner
+installs is `~/.agentes-runner/clis/antigravity-*/agy`, or `/opt/agentes-runner/clis/antigravity-*/agy` in system mode,
+the `*` written as it is so the next version is let through too:
+
+```sh
+sudo tee /etc/apparmor.d/agy >/dev/null <<'PROFILE'
+abi <abi/4.0>,
+
+profile agy "/home/YOU/.local/bin/agy" flags=(unconfined) {
+  userns,
+}
+PROFILE
+sudo apparmor_parser -r /etc/apparmor.d/agy
+```
+
+A computer that is itself a container needs its host to allow user namespaces in it.
 
 On a Linux server, the installer's `--system` option (below) installs Google Chrome from Google's apt
 repository (its signing key checked against its fingerprint) when the computer has none, with a

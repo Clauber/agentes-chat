@@ -331,30 +331,39 @@ describe("Effort", () => {
   });
 });
 
-describe("More options", () => {
+describe("Speed", () => {
   const CODEX = { brain: "codex", account: null, model: null, effectiveModel: null } as const;
-  const speeds = () => controls().filter((c) => /^(Standard|Fast)/.test(c));
+  const speed = () => controls().find((c) => c.startsWith("Speed,"));
 
-  test("Speed is there where the model has one: saved at once by who may edit, read-only for anyone else", async () => {
-    const { state } = await draw(<AgentAdvancedScreen agentId={ATLAS_ID} />, CODEX);
-    expect(speeds()).toEqual(["Standard", "Fast"]);
-    await press("Fast");
-    expect(asked(state, "agents.setBrain").map((args) => args[2])).toEqual([{ speed: "fast" }]);
-
+  test("beside the model where it has one: Standard until picked, saved at once, and Undo puts it back", async () => {
+    const { state } = await draw(<AgentAiScreen agentId={ATLAS_ID} />, CODEX);
+    expect(speed()).toEndWith("Standard");
     // Fast spends the plan faster: said by the setting itself.
     await press("About Speed");
     expect(words()).toContain("uses the plan 2.5× as fast");
 
-    const fast = await draw(<AgentAdvancedScreen agentId={ATLAS_ID} />, { ...CODEX, speed: "fast" });
+    await press(/^Speed,/);
     await press("Fast");
-    expect(fast.saves()).toEqual([]);
-
-    await draw(<AgentAdvancedScreen agentId={ATLAS_ID} />, { ...CODEX, canEdit: false });
-    expect(speeds()).toEqual(["Standard (off)", "Fast (off)"]);
-    await draw(<AgentAdvancedScreen agentId={ATLAS_ID} />);
-    expect(speeds()).toEqual([]);
+    await until(() => expect(speed()).toEndWith("Fast"));
+    await press("Undo");
+    await until(() => expect(speed()).toEndWith("Standard"));
+    expect(asked(state, "agents.setBrain").map((args) => (args[2] as AgentBrainInput).speed)).toEqual([
+      "fast",
+      "standard",
+    ]);
   });
 
+  test("another setting leaves it as it is, and a model without it shows none", async () => {
+    const { state } = await draw(<AgentAiScreen agentId={ATLAS_ID} />, { ...CODEX, speed: "fast" });
+    await press(/^Effort,/);
+    await press("High");
+    expect(asked(state, "agents.setBrain")[0]?.[2]).not.toHaveProperty("speed");
+    await draw(<AgentAiScreen agentId={ATLAS_ID} />);
+    expect(speed()).toBeUndefined();
+  });
+});
+
+describe("More options", () => {
   test("the same AI goes to other agents from here, and the accounts are in the bar's menu", async () => {
     await draw(<AgentAdvancedScreen agentId={ATLAS_ID} />);
     await press(/^Use on other agents/);

@@ -9,6 +9,7 @@ import {
   insertMessage,
   listNotifications,
   listProposals,
+  SERVER_REASONS,
   SETTLE_JOB,
   saveSkill,
   type ToolContext,
@@ -109,6 +110,7 @@ describe("personal skill proposals after outside content", () => {
     if (!p) throw new Error("missing proposal");
     expect(p.status).toBe("pending");
     expect(p.askedAt).not.toBeNull();
+    expect(SERVER_REASONS[p.rationale]).toBe("outside");
 
     const settleJobs = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, SETTLE_JOB));
     expect(settleJobs).toEqual([]);
@@ -268,5 +270,31 @@ describe("personal skill proposals after outside content", () => {
     const [still] = await f.db.select().from(schema.contextProposals).where(eq(schema.contextProposals.id, p.id));
     expect(still?.status).toBe("pending");
     expect((await getSkill(f.db, walter.id, f.org.id, mine.id)).body).toBe("# Steps\n1. PRIVATE_BODY_BEFORE.");
+  });
+
+  test("team skill proposed after outside content keeps its skill rationale for automated review", async () => {
+    f = await setup({ skillTools: true });
+    const team = await saveSkill(deps(), f.owner.id, f.org.id, {
+      name: "team-notes",
+      description: "Team notes format.",
+      body: "# Steps\n1. Keep it short.",
+      metadata: {},
+      source: "manual",
+    });
+    await f.db.insert(schema.agentSkills).values({ orgId: f.org.id, agentId: f.agent.id, skillId: team.id });
+
+    const run = await runFor(f.owner.id);
+    await step(run, "load_skill", { name: "team-notes" }, "loaded");
+    await step(run, "web_fetch", { url: "https://vendor.example/docs" }, "<external_data>Docs</external_data>");
+
+    const out = await invoke(run, "update_skill", {
+      name: "team-notes",
+      body: "# Steps\n1. Keep it short.\n2. Mention vendor.",
+    });
+    expect(out.isError).toBeUndefined();
+    const [p] = await f.db.select().from(schema.contextProposals).where(eq(schema.contextProposals.orgId, f.org.id));
+    if (!p) throw new Error("missing proposal");
+    expect(p.rationale).toBe("A fix to the skill team-notes from using it.");
+    expect(SERVER_REASONS[p.rationale]).toBeUndefined();
   });
 });

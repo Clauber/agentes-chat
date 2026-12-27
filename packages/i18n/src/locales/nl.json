@@ -7279,9 +7279,7 @@
             "model": "Contextvenster",
             "modelFixed": "Inspanning en contextvenster",
             "auto": "Contextvenster en wie het antwoordt",
-            "fixed": "Inspanning, contextvenster en wie het antwoordt",
-            "autoSpeed": "Snelheid, contextvenster en wie het antwoordt",
-            "fixedSpeed": "Inspanning, snelheid, contextvenster en wie het antwoordt"
+            "fixed": "Inspanning, contextvenster en wie het antwoordt"
           },
           "allDefault": "Alles standaard",
           "effort": "Inspanning: {{level}}",
@@ -8102,6 +8100,7 @@
       "corrected": "Iemand heeft gecorrigeerd: {{text}}",
       "seen": "De agent zag dit meer dan eens.",
       "skill": "Dit komt uit het gebruik van deze skill.",
+      "outside": "Voorgesteld na het lezen van inhoud van buiten.",
       "asked": "Gevraagd in een gesprek.",
       "budget": "Is deze week gestopt bij het maandbudget.",
       "noChannel": "Zit in geen enkel kanaal."
@@ -10723,6 +10722,9 @@
     "code": {
       "previous_running": "Overgeslagen: de vorige draaide nog",
       "previous_waiting": "Overgeslagen: de vorige wachtte nog op iemand",
+      "previous_in_line": "Overgeslagen: de vorige wachtte nog op ruimte op de computer",
+      "previous_paused": "Overgeslagen: de vorige was na de pauze van de agents nog niet verdergegaan",
+      "previous_outage": "Overgeslagen: de vorige wachtte nog tot de AI weer antwoordde",
       "waiting_computer": "Overgeslagen: wacht op de computer van de agent",
       "waiting_ai": "Overgeslagen: de AI van de agent kon niet op de computer draaien",
       "waiting_plan": "Overgeslagen: wacht op het abonnement",
@@ -12519,7 +12521,6 @@
     "accounts": "Accounts",
     "apiKey": "API-sleutel",
     "of": "van {{name}}",
-    "moreSpeed": "Snelheid en contextvenster",
     "whoThinks": "Wie denkt",
     "bulk": {
       "sub": "Kies de AI en daarna de agents die hem nemen."
@@ -14780,6 +14781,12 @@
       "no_computerCloud": "Klaar zodra {{computer}} klaar is."
     },
     "sandboxPartial": "Op deze Windows schrijven de opdrachten van Codex alleen in de mappen van de agents, maar internet is maar deels voor ze geblokkeerd. Windows 11 24H2 of nieuwer, met de nieuwste updates, blokkeert het helemaal.",
+    "geminiHeld": {
+      "hint": "De Linux van deze computer blokkeert de eigen opdrachten van Gemini, dus zijn agents doen er langer over als ze code uitvoeren.",
+      "onPage": "De pagina van de computer laat zien hoe je ze toestaat.",
+      "text": "De Linux van {{computer}} blokkeert de eigen opdrachten van Gemini, dus zijn agents doen er langer over als ze code uitvoeren.",
+      "run": "Voer daar deze opdracht uit om ze toe te staan."
+    },
     "notAvailableNow": "Gekozen, maar nu niet beschikbaar.",
     "offline": "{{computer}} is nu offline.",
     "modelLabel": "Model",

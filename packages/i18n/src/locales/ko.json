@@ -6973,9 +6973,7 @@
             "model": "컨텍스트 창",
             "modelFixed": "사고 수준과 컨텍스트 창",
             "auto": "컨텍스트 창과 답하는 대상",
-            "fixed": "사고 수준, 컨텍스트 창, 답하는 대상",
-            "autoSpeed": "속도, 컨텍스트 창, 답하는 대상",
-            "fixedSpeed": "사고 수준, 속도, 컨텍스트 창, 답하는 대상"
+            "fixed": "사고 수준, 컨텍스트 창, 답하는 대상"
           },
           "allDefault": "모두 기본값",
           "effort": "사고 수준: {{level}}",
@@ -7734,6 +7732,7 @@
       "corrected": "사람이 수정함: {{text}}",
       "seen": "에이전트가 이것을 여러 번 확인했어요.",
       "skill": "이 스킬을 사용하면서 나왔어요.",
+      "outside": "외부 콘텐츠를 읽은 뒤 제안되었어요.",
       "asked": "대화에서 요청받았어요.",
       "budget": "이번 주에 월 예산에 도달해 멈췄습니다.",
       "noChannel": "어떤 채널에도 없습니다."
@@ -10288,6 +10287,9 @@
     "code": {
       "previous_running": "건너뜀: 이전 실행이 아직 진행 중이었어요",
       "previous_waiting": "건너뜀: 이전 실행이 아직 누군가를 기다리고 있었어요",
+      "previous_in_line": "건너뜀: 이전 실행이 아직 컴퓨터에 자리가 나기를 기다리고 있었어요",
+      "previous_paused": "건너뜀: 에이전트 일시 중지 후 이전 실행이 아직 재개되지 않았어요",
+      "previous_outage": "건너뜀: 이전 실행이 아직 AI가 다시 응답하기를 기다리고 있었어요",
       "waiting_computer": "건너뜀: 에이전트의 컴퓨터를 기다리는 중",
       "waiting_ai": "건너뜀: 에이전트의 AI가 컴퓨터에서 실행되지 못했어요",
       "waiting_plan": "건너뜀: 요금제를 기다리는 중",
@@ -11959,7 +11961,6 @@
     "accounts": "계정",
     "apiKey": "API 키",
     "of": "{{name}} 님의",
-    "moreSpeed": "속도와 컨텍스트 창",
     "whoThinks": "생각하는 주체",
     "bulk": {
       "sub": "AI를 고른 다음 그것을 쓸 에이전트를 고르세요."
@@ -14109,6 +14110,12 @@
       "no_computerCloud": "{{computer}}이(가) 준비되면 바로 쓸 수 있어요."
     },
     "sandboxPartial": "이 Windows에서는 Codex의 명령이 에이전트 폴더에만 쓸 수 있지만, 인터넷은 일부만 차단돼요. 최신 업데이트가 적용된 Windows 11 24H2 이상에서는 완전히 차단돼요.",
+    "geminiHeld": {
+      "hint": "이 컴퓨터의 Linux가 Gemini 자체 명령을 차단해서 Gemini 에이전트가 코드를 실행할 때 더 오래 걸려요.",
+      "onPage": "허용하는 방법은 컴퓨터 페이지에 있어요.",
+      "text": "{{computer}}의 Linux가 Gemini 자체 명령을 차단해서 Gemini 에이전트가 코드를 실행할 때 더 오래 걸려요.",
+      "run": "허용하려면 그 컴퓨터에서 이 명령을 실행하세요."
+    },
     "notAvailableNow": "선택했지만 지금은 사용할 수 없어요.",
     "offline": "지금 {{computer}}이(가) 오프라인이에요.",
     "modelLabel": "모델",

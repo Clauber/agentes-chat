@@ -24,11 +24,13 @@ import {
   type ScreenActOutcome,
   type ScreenImage,
   type ScreenObservation,
+  type ScreenStep,
   type ScreenSurface,
   screenDigest,
   screenOverview,
   screenRef,
 } from "../src";
+import { JevOffError } from "../src/jev-off";
 
 const ids = { orgId: "o", agentId: "a", runId: "r" };
 
@@ -758,6 +760,27 @@ describe("plans", () => {
     expect(text.screen).toContain('Where the page answers "the export button":');
     expect(text.screen).toContain('- button "Export" [ref=e21]');
     expect(text.summary).not.toContain("[ref=e21]");
+  });
+
+  test("a server with no judge: words on the screen check a step, and a read brings the text and goes on", async () => {
+    const off: Judge = { name: "jev", ask: () => Promise.reject(new JevOffError()) };
+    const run = (steps: ScreenStep[]) =>
+      runPlan({ judge: off, ...ids, surface: fakeSurface(PAGES, "login"), scope: "a", expectGraceMs: 0 }, steps);
+    const whole = await run([
+      { do: "read", find: "how to sign in" },
+      { do: "click", target: "Sign in", expect: "Dashboard" },
+      { do: "read", find: "where the orders are" },
+    ]);
+    expect(whole.stopped).toBeUndefined();
+    const text = formatPlanReport(whole);
+    expect(text.summary).toContain('✓ "Dashboard"');
+    expect(text.screen).toContain('The page\'s text, to find "where the orders are" in:\n- heading "Dashboard"');
+    // Words of its own nobody here can judge: it learns which check always works.
+    const own = await run([{ do: "click", target: "Sign in", expect: "the person is signed in" }]);
+    expect(formatPlanReport(own).summary).toContain("text the screen shows, in quotes");
+    // In quotes and not there: said so, with no judge to ask.
+    const missing = await run([{ do: "click", target: "Sign in", expect: '"Order saved"' }]);
+    expect(formatPlanReport(missing).summary).toContain("the page doesn't show");
   });
 
   test("a person taking over stops the plan before the next step", async () => {

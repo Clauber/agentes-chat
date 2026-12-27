@@ -7,7 +7,7 @@ import { controlRadius } from "@/ui/radius";
 import { openThreadLine } from "../coding/logic";
 import { chatHref } from "../links/logic";
 import { LoadFailed } from "../shared/FirstUse";
-import { useColors, useOrgId } from "../shared/hooks";
+import { useColors, useNextPage, useOrgId } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { Tile } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
@@ -25,6 +25,7 @@ export function OpenThreadsSheet({ channelId }: { channelId: string }) {
     coding.isSuccess ? coding.data : [],
     channelId,
   );
+  const next = useNextPage(list);
   const failed = list.isError && !list.isFetchNextPageError;
   return (
     <>
@@ -75,8 +76,8 @@ export function OpenThreadsSheet({ channelId }: { channelId: string }) {
         <Button
           variant="text"
           label={t(list.isFetchNextPageError ? "common.retry" : "threads.loadMore")}
-          loading={list.isFetchingNextPage}
-          onPress={() => void list.fetchNextPage()}
+          loading={next.asking}
+          onPress={next.ask}
         />
       ) : null}
     </>

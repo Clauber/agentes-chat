@@ -73,7 +73,7 @@ import { useMachineOutages } from "../outages/queries";
 import { chooseAction } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { FirstUse, LoadFailed } from "../shared/FirstUse";
-import { useColors, useDirectory, useNow, useOrgId, usePullRefresh } from "../shared/hooks";
+import { useColors, useDirectory, useNow, useOrgId, usePullRefresh, useSavedTab } from "../shared/hooks";
 import { saidOnce } from "../shared/logic";
 import { PickMark, successHaptic, Tile } from "../shared/parts";
 import { useWaitingApprovals, useWorkingNow } from "../shared/queries";
@@ -155,6 +155,8 @@ function AgentsList() {
   const header = useTabHeader();
   const orgId = useOrgId();
   const org = useOrg().org;
+  // Who waits for me is said with what waits in the inbox.
+  useSavedTab(orgId, "inbox");
   // The directory's own read: a list that didn't load says so and asks again, never "create your first agent".
   const directory = useAgents(orgId);
   // One clock for every row's "4 min ago", read once here: a timer in each row woke the list row by row.

@@ -6996,9 +6996,7 @@
             "model": "Jendela konteks",
             "modelFixed": "Upaya dan jendela konteks",
             "auto": "Jendela konteks dan siapa yang dijawabnya",
-            "fixed": "Upaya, jendela konteks, dan siapa yang dijawabnya",
-            "autoSpeed": "Kecepatan, jendela konteks, dan siapa yang dijawabnya",
-            "fixedSpeed": "Upaya, kecepatan, jendela konteks, dan siapa yang dijawabnya"
+            "fixed": "Upaya, jendela konteks, dan siapa yang dijawabnya"
           },
           "allDefault": "Semua default",
           "effort": "Upaya: {{level}}",
@@ -7760,6 +7758,7 @@
       "corrected": "Seseorang mengoreksi: {{text}}",
       "seen": "Agen melihat ini lebih dari sekali.",
       "skill": "Ini muncul dari penggunaan skill ini.",
+      "outside": "Diusulkan setelah membaca konten dari luar.",
       "asked": "Diminta dalam percakapan.",
       "budget": "Berhenti minggu ini karena mencapai anggaran bulanan.",
       "noChannel": "Tidak ada di kanal mana pun."
@@ -10331,6 +10330,9 @@
     "code": {
       "previous_running": "Dilewati: yang sebelumnya masih berjalan",
       "previous_waiting": "Dilewati: yang sebelumnya masih menunggu seseorang",
+      "previous_in_line": "Dilewati: yang sebelumnya masih menunggu tempat di komputer",
+      "previous_paused": "Dilewati: yang sebelumnya belum berlanjut setelah agen dijeda",
+      "previous_outage": "Dilewati: yang sebelumnya masih menunggu AI menjawab lagi",
       "waiting_computer": "Dilewati: menunggu komputer agen",
       "waiting_ai": "Dilewati: AI agen tidak bisa berjalan di komputer",
       "waiting_plan": "Dilewati: menunggu paket",
@@ -12016,7 +12018,6 @@
     "accounts": "Akun",
     "apiKey": "Kunci API",
     "of": "milik {{name}}",
-    "moreSpeed": "Kecepatan dan jendela konteks",
     "whoThinks": "Siapa yang berpikir",
     "bulk": {
       "sub": "Pilih AI-nya, lalu agen yang memakainya."
@@ -14169,6 +14170,12 @@
       "no_computerCloud": "Siap begitu {{computer}} siap."
     },
     "sandboxPartial": "Di Windows ini, perintah Codex hanya bisa menulis di folder para agen, tetapi internet hanya diblokir sebagian untuknya. Windows 11 24H2 atau yang lebih baru, dengan pembaruan terbarunya, memblokirnya sepenuhnya.",
+    "geminiHeld": {
+      "hint": "Linux di komputer ini memblokir perintah milik Gemini, jadi agennya butuh waktu lebih lama saat menjalankan kode.",
+      "onPage": "Halaman komputer menunjukkan cara mengizinkannya.",
+      "text": "Linux di {{computer}} memblokir perintah milik Gemini, jadi agennya butuh waktu lebih lama saat menjalankan kode.",
+      "run": "Untuk mengizinkannya, jalankan perintah ini di sana."
+    },
     "notAvailableNow": "Dipilih, tapi sedang tidak tersedia.",
     "offline": "{{computer}} sedang offline.",
     "modelLabel": "Model",

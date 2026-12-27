@@ -17886,12 +17886,6 @@
   "agentPage.work.brain.advanced.contents.fixed": {
     "value": "Effort, context window and who it answers"
   },
-  "agentPage.work.brain.advanced.contents.autoSpeed": {
-    "value": "Speed, context window and who it answers"
-  },
-  "agentPage.work.brain.advanced.contents.fixedSpeed": {
-    "value": "Effort, speed, context window and who it answers"
-  },
   "agentPage.work.brain.advanced.allDefault": {
     "value": "All defaults"
   },
@@ -19885,6 +19879,9 @@
   },
   "proposals.whyCode.skill": {
     "value": "It came from using this skill."
+  },
+  "proposals.whyCode.outside": {
+    "value": "Proposed after reading outside content."
   },
   "proposals.whyCode.asked": {
     "value": "Asked for in a conversation."
@@ -25855,6 +25852,15 @@
   "routines.code.previous_waiting": {
     "value": "Skipped: the previous one was still waiting for someone"
   },
+  "routines.code.previous_in_line": {
+    "value": "Skipped: the previous one was still waiting for room on the computer"
+  },
+  "routines.code.previous_paused": {
+    "value": "Skipped: the previous one hadn't resumed yet after the agents' pause"
+  },
+  "routines.code.previous_outage": {
+    "value": "Skipped: the previous one was still waiting for the AI to answer again"
+  },
   "routines.code.waiting_computer": {
     "value": "Skipped: waiting for the agent's computer"
   },
@@ -30331,9 +30337,6 @@
   },
   "aiHub.of": {
     "value": "{{name}}'s"
-  },
-  "aiHub.moreSpeed": {
-    "value": "Speed and context window"
   },
   "aiHub.whoThinks": {
     "value": "Who thinks"
@@ -35764,6 +35767,18 @@
   },
   "brain.sandboxPartial": {
     "value": "On this Windows, Codex's commands write only in the agents' folders, but the internet is only partly blocked for them. Windows 11 24H2 or newer, with its latest updates, blocks it fully."
+  },
+  "brain.geminiHeld.hint": {
+    "value": "This computer's Linux blocks Gemini's own commands, so its agents take longer when they run code."
+  },
+  "brain.geminiHeld.onPage": {
+    "value": "The computer's page shows how to allow them."
+  },
+  "brain.geminiHeld.text": {
+    "value": "{{computer}}'s Linux blocks Gemini's own commands, so its agents take longer when they run code."
+  },
+  "brain.geminiHeld.run": {
+    "value": "To allow them, run this command there."
   },
   "brain.notAvailableNow": {
     "value": "Chosen, but unavailable right now."

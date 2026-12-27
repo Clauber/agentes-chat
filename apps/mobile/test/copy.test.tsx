@@ -142,6 +142,7 @@ const PLAIN = [
   "features/settings/MachineScreen.tsx: RUNNER_UPDATE_COMMAND",
   "features/settings/MachineScreen.tsx: pairCommand(serverUrl())",
   "features/settings/MachineScreen.tsx: RUNNER_DOCTOR_COMMAND",
+  "features/settings/MachineScreen.tsx: held.command",
   'features/settings/MachineScreen.tsx: toolOnCommand(m, "browser")',
   "features/settings/MachineScreen.tsx: command",
   "features/settings/MachineScreen.tsx: DESKTOP_TURN_ON",

@@ -7231,9 +7231,7 @@
             "model": "Bağlam penceresi",
             "modelFixed": "Çaba ve bağlam penceresi",
             "auto": "Bağlam penceresi ve kime yanıt verdiği",
-            "fixed": "Çaba, bağlam penceresi ve kime yanıt verdiği",
-            "autoSpeed": "Hız, bağlam penceresi ve kime yanıt verdiği",
-            "fixedSpeed": "Çaba, hız, bağlam penceresi ve kime yanıt verdiği"
+            "fixed": "Çaba, bağlam penceresi ve kime yanıt verdiği"
           },
           "allDefault": "Tümü varsayılan",
           "effort": "Çaba: {{level}}",
@@ -8025,6 +8023,7 @@
       "corrected": "Bir kişi düzeltti: {{text}}",
       "seen": "Ajan bunu birden çok kez fark etti.",
       "skill": "Bu beceriyi kullanmaktan çıktı.",
+      "outside": "Dışarıdan içerik okunduktan sonra önerildi.",
       "asked": "Bir konuşmada istendi.",
       "budget": "Bu hafta aylık bütçesine ulaşıp durdu.",
       "noChannel": "Hiçbir kanalda değil."
@@ -10629,6 +10628,9 @@
     "code": {
       "previous_running": "Atlandı: önceki hâlâ çalışıyordu",
       "previous_waiting": "Atlandı: önceki hâlâ birini bekliyordu",
+      "previous_in_line": "Atlandı: önceki hâlâ bilgisayarda yer bekliyordu",
+      "previous_paused": "Atlandı: ajanların duraklatılmasından sonra önceki henüz devam etmemişti",
+      "previous_outage": "Atlandı: önceki hâlâ yapay zekanın yeniden yanıt vermesini bekliyordu",
       "waiting_computer": "Atlandı: ajanın bilgisayarı bekleniyor",
       "waiting_ai": "Atlandı: ajanın yapay zekası bilgisayarda çalışamadı",
       "waiting_plan": "Atlandı: plan bekleniyor",
@@ -12414,7 +12416,6 @@
     "accounts": "Hesaplar",
     "apiKey": "API anahtarı",
     "of": "{{name}} kişisinin",
-    "moreSpeed": "Hız ve bağlam penceresi",
     "whoThinks": "Kim düşünüyor",
     "bulk": {
       "sub": "Yapay zekâyı, sonra onu kullanacak ajanları seçin."
@@ -14643,6 +14644,12 @@
       "no_computerCloud": "{{computer}} hazır olur olmaz hazır."
     },
     "sandboxPartial": "Bu Windows'ta Codex'in komutları yalnızca ajanların klasörlerine yazabilir, ancak internet onlar için yalnızca kısmen engellenir. En son güncellemeleri yüklü Windows 11 24H2 ya da daha yenisi onu tamamen engeller.",
+    "geminiHeld": {
+      "hint": "Bu bilgisayardaki Linux, Gemini'nin kendi komutlarını engelliyor, bu yüzden ajanları kod çalıştırırken daha uzun sürede yanıt veriyor.",
+      "onPage": "Bilgisayarın sayfası bunlara nasıl izin verileceğini gösterir.",
+      "text": "{{computer}} bilgisayarındaki Linux, Gemini'nin kendi komutlarını engelliyor, bu yüzden ajanları kod çalıştırırken daha uzun sürede yanıt veriyor.",
+      "run": "İzin vermek için orada bu komutu çalıştır."
+    },
     "notAvailableNow": "Seçildi ama şu anda kullanılamıyor.",
     "offline": "{{computer}} şu anda çevrimdışı.",
     "modelLabel": "Model",
