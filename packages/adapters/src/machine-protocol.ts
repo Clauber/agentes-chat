@@ -8,7 +8,7 @@ import type { PageLayout, PageLayoutRequest, PageSnapshot } from "./page-layout"
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 128;
+export const MACHINE_PROTOCOL_VERSION = 130;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -266,7 +266,7 @@ export const PLAN_USAGE_PROTOCOL = 19;
  */
 export const PLAN_RECHECK_PROTOCOL = 62;
 /** Explicit single-account usage reads return their measured outcome. */
-export const PLAN_USAGE_REFRESH_PROTOCOL = 128;
+export const PLAN_USAGE_REFRESH_PROTOCOL = 130;
 export type PlanUsageRefresh =
   | { state: "measured"; usage: PlanUsage }
   | { state: "failed"; reason: "unavailable" | "rate_limited" };

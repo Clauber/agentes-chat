@@ -126,7 +126,7 @@ test("explicit usage refresh is owner-only and returns only the new measured out
     source: "probe",
     at,
   });
-  await runner.hello(mac.token, [{ id: OLD_ACCOUNT, kind: "codex", loggedIn: true, usage: usage(100) }]);
+  await runner.hello(mac.token, [{ id: OLD_ACCOUNT, kind: "codex", loggedIn: true, usage: usage(100) }], 130);
   const url = `/machines/${mac.machineId}/accounts/${OLD_ACCOUNT}/refresh-usage`;
   expect((await asAdmin(url, { json: {} })).status).toBe(403);
   expect(runner.accountRequests("refresh_usage")).toHaveLength(0);
@@ -197,16 +197,24 @@ test("the owner's refresh wakes a computer in standby before asking for limits",
   expect(runner.accountRequests("refresh_usage")).toHaveLength(1);
 });
 
-test("refresh rejects signed-out, offline and old runners, and caps repeated owner requests", async () => {
+test("explicit usage refresh rejects protocols 127, 128 and 129 without asking the runner", async () => {
+  const { api } = await workspace();
+  const mac = await pairComputer(t, api, { ...RUNNER, exec: true }, { name: "mac" });
+  const url = `/machines/${mac.machineId}/accounts/${OLD_ACCOUNT}/refresh-usage`;
+  for (const protocol of [127, 128, 129]) {
+    const runner = fakeRunner();
+    await runner.hello(mac.token, [{ id: OLD_ACCOUNT, kind: "codex", loggedIn: true }], protocol);
+    expect(await code(await api(url, { json: {} }))).toBe("account.runner_old");
+    expect(runner.accountRequests("refresh_usage")).toHaveLength(0);
+    runner.disconnect();
+  }
+});
+
+test("refresh rejects signed-out and offline runners, and caps repeated owner requests", async () => {
   const { api } = await workspace();
   const mac = await pairComputer(t, api, { ...RUNNER, exec: true }, { name: "mac" });
   let runner = fakeRunner();
-  await runner.hello(mac.token, [{ id: OLD_ACCOUNT, kind: "codex", loggedIn: true }], MACHINE_PROTOCOL_VERSION - 1);
   const url = `/machines/${mac.machineId}/accounts/${OLD_ACCOUNT}/refresh-usage`;
-  expect(await code(await api(url, { json: {} }))).toBe("account.runner_old");
-  expect(runner.accountRequests("refresh_usage")).toHaveLength(0);
-  runner.disconnect();
-  runner = fakeRunner();
   await runner.hello(mac.token, [{ id: OLD_ACCOUNT, kind: "codex", loggedIn: false }]);
   expect(await code(await api(url, { json: {} }))).toBe("account.usage_unavailable");
   runner.disconnect();
@@ -221,9 +229,9 @@ test("refresh rejects signed-out, offline and old runners, and caps repeated own
   expect(runner.accountRequests("refresh_usage")).toHaveLength(0);
   runner = fakeRunner();
   await runner.hello(mac.token, [{ id: OLD_ACCOUNT, kind: "codex", loggedIn: true }]);
-  for (let i = 0; i < 7; i++) await api(url, { json: {} });
+  for (let i = 0; i < 8; i++) await api(url, { json: {} });
   expect((await api(url, { json: {} })).status).toBe(429);
-  expect(runner.accountRequests("refresh_usage")).toHaveLength(7);
+  expect(runner.accountRequests("refresh_usage")).toHaveLength(8);
 });
 
 test("only a measured plan with room wakes matching account waits, with no paid fallback", async () => {
