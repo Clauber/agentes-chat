@@ -54,8 +54,8 @@ interface NavDrawer {
   compact: boolean;
   open: boolean;
   show: () => void;
-  /** `restoreFocus`: back to the button that opened it (Esc, the scrim), not after navigating. */
-  close: (options?: { restoreFocus?: boolean }) => void;
+  /** Restore focus to the opener on dismissal or to the requested control after the drawer releases the page. */
+  close: (options?: { restoreFocus?: boolean | HTMLElement }) => void;
   toggle: () => void;
   /** Handlers for the sidebar: a link closes it; swiping left closes it. */
   navProps: {
@@ -90,8 +90,9 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
 
   // Where focus goes once the page behind is reachable again.
   const restore = useRef<HTMLElement | null>(null);
-  const close = useCallback((options?: { restoreFocus?: boolean }) => {
-    restore.current = options?.restoreFocus ? opener.current : null;
+  const close = useCallback((options?: { restoreFocus?: boolean | HTMLElement }) => {
+    const target = options?.restoreFocus;
+    restore.current = target === true ? opener.current : target || null;
     opener.current = null;
     setOpen(false);
   }, []);

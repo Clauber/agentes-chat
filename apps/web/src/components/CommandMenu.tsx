@@ -40,6 +40,7 @@ import { useAppStore } from "@/components/app-store-context";
 import { useHelpItems } from "@/components/Help";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { ErrorState, LoadingList } from "@/components/Loading";
+import { useNavDrawer } from "@/components/NavDrawer";
 import { NewChannelDialog } from "@/components/NewChannelDialog";
 import { goToTarget } from "@/components/NotificationOpen";
 import { useNewAgent } from "@/components/new-agent/new-agent-context";
@@ -83,6 +84,7 @@ export function CommandMenu({ focused = false }: { focused?: boolean }) {
   const { org } = useOrg();
   const ws = useHeaderSearch();
   const now = useHeaderSearchNow();
+  const drawer = useNavDrawer();
   const navigate = useNavigate();
   const input = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLElement | null>(null);
@@ -102,7 +104,8 @@ export function CommandMenu({ focused = false }: { focused?: boolean }) {
     const focus = () => {
       if (document.activeElement !== input.current) opener.current = document.activeElement as HTMLElement;
       setOpen(true);
-      input.current?.focus();
+      if (drawer?.open && input.current) drawer.close({ restoreFocus: input.current });
+      else input.current?.focus();
     };
     const onOpen = () => {
       const current = now();
@@ -127,7 +130,7 @@ export function CommandMenu({ focused = false }: { focused?: boolean }) {
       window.removeEventListener("agentes:palette", onOpen);
       if (current) current.field.current = null;
     };
-  }, [now]);
+  }, [now, drawer]);
 
   if (!ws || (focused && !open && !creatingChannel)) return null;
   const commands = ws.mode === "commands";

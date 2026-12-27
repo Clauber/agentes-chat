@@ -192,10 +192,11 @@ html:not([data-pointer]) button.tw__go:focus-visible {
   min-width: 0;
 }
 label.tw__mark {
+  flex-basis: calc(32ch + var(--tw-mark-indent));
   cursor: pointer;
 }
-/* What ends a row ("Less of this", Dismiss, a fix's own action), on the words' edge: beside them while they keep 24
-   characters, else on a line of their own. */
+/* What ends a row ("Less of this", Dismiss, a fix's own action), on the words' edge: beside them when there is room,
+   else on a line of their own. */
 .tw__end,
 .tw__ends {
   margin-inline-start: var(--tw-mark-indent);

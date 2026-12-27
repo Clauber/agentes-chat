@@ -61,13 +61,24 @@
   max-height: min(420px, 60vh);
   overflow-y: auto;
 }
+.search-box__menu > [role="listbox"] {
+  display: flex;
+  flex-direction: column;
+  flex-shrink: 0;
+  gap: inherit;
+}
 .search-box__option {
   min-width: 0;
   white-space: normal;
 }
 .search-box__option-text {
   min-width: 0;
-  overflow-wrap: anywhere;
+}
+.search-box__option-text > :first-child {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .search-box__heading {
   display: flex;
@@ -269,7 +280,7 @@ html:not([data-pointer]) .search-box__x:focus-visible {
 }
 @media (max-width: 760px) {
   .workspace-search {
-    padding: var(--space-2);
+    padding: var(--space-1) var(--space-2);
   }
   .workspace-search__label,
   .workspace-search__keys {

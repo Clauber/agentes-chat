@@ -47,6 +47,18 @@ const nav = () => screen().getByRole("navigation", { name: "Navegação do works
 const menuButton = () => screen().getAllByRole("button", { name: "Abrir menu" })[0] as HTMLElement;
 
 describe("the sidebar on a phone (drawer)", () => {
+  test("search closes the drawer and hands focus to the workspace field", async () => {
+    onPhone();
+    await go(`c/${GENERAL_ID}`);
+    await click(menuButton());
+    await click(within(nav()).getByRole("button", { name: "Buscar no workspace" }));
+    await settle(4);
+    expect(nav().getAttribute("data-open")).toBe("false");
+    const field = screen().getByRole("combobox", { name: "Buscar" });
+    expect(document.activeElement).toBe(field);
+    expect(field.getAttribute("aria-expanded")).toBe("true");
+  });
+
   test("wide screens have no menu button: the sidebar is always there", async () => {
     await go(`c/${GENERAL_ID}`);
     expect(screen().queryByRole("button", { name: "Abrir menu" })).toBeNull();
@@ -98,7 +110,7 @@ describe("the sidebar on a phone (drawer)", () => {
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/drive`);
     expect(nav().getAttribute("data-open")).toBe("false");
-    // Not a chat page: the shell's bar carries the menu, the workspace and search.
+    // Not a chat page: the shell's bar carries the menu and the workspace.
     const bar = document.querySelector(".shell__bar") as HTMLElement;
     expect(within(bar).getByRole("button", { name: "Abrir menu" })).toBeTruthy();
     expect(bar.textContent).toContain("Acme");
