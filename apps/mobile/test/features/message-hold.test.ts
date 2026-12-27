@@ -40,25 +40,53 @@ const actions = (...names: string[]) => names.map((key) => ({ key }));
 describe("a held message's menu", () => {
   test("a text message: answer and keep first, in two groups of three, the rest behind More", () => {
     const menu = holdMenuOf(
-      actions("reply", "forward", "thread", "copy", "select", "pin", "remind", "mission", "link", "dashboard", "agent"),
+      actions("reply", "forward", "thread", "copy", "pin", "remind", "mission", "link", "dashboard", "agent"),
     );
     expect(menu.groups.map(keys)).toEqual([
       ["reply", "thread", "copy"],
       ["forward", "pin", "remind"],
     ]);
-    expect(keys(menu.more)).toEqual(["mission", "select", "link", "dashboard", "agent"]);
+    expect(keys(menu.more)).toEqual(["mission", "link", "dashboard", "agent"]);
   });
 
   test("an album's message: see them all and save them all under Reply, five before More, its caption's copy behind it", () => {
     const menu = holdMenuOf(
-      actions("reply", "forward", "thread", "copy", "select", "pin", "remind", "mission", "link", "album", "save"),
+      actions("reply", "forward", "thread", "copy", "pin", "remind", "mission", "link", "album", "save"),
     );
     expect(menu.groups.map(keys)).toEqual([
       ["reply", "album", "save"],
       ["thread", "forward"],
     ]);
-    expect(keys(menu.more)).toEqual(["pin", "remind", "copy", "mission", "select", "link"]);
+    expect(keys(menu.more)).toEqual(["pin", "remind", "copy", "mission", "link"]);
   });
+
+  for (const [name, files, cap] of [
+    ["text", [], 6],
+    ["album caption", ["album", "save"], 5],
+    ["file caption", ["save"], 5],
+  ] as const) {
+    for (const most of [undefined, HOLD_FEWEST]) {
+      test(`${name}: Reply, Copy and Select text stay visible with ${most ?? "default"} rows`, () => {
+        const offered = actions(
+          "reply",
+          "forward",
+          "thread",
+          "copy",
+          "select",
+          "pin",
+          "remind",
+          "mission",
+          "link",
+          ...files,
+        );
+        const menu = holdMenuOf(offered, most);
+        expect(keys(menu.groups[0])).toEqual(["reply", "copy", "select"]);
+        expect(menu.groups.flat()).toHaveLength(most ?? cap);
+        const remaining = [...files, "thread", "forward", "pin", "remind", "mission", "link"];
+        expect(keys([...menu.groups.flat().slice(3), ...menu.more])).toEqual(remaining);
+      });
+    }
+  }
 
   test("never a More that holds one action, never more than the first six before it", () => {
     const one = holdMenuOf(actions("reply", "thread", "copy", "pin", "remind", "mission", "link"));
