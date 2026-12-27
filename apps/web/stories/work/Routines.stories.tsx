@@ -195,7 +195,7 @@ export const TelegramWithoutABot: StoryObj = {
 async function openWeekly() {
   const row = await page().findByText("Weekly summary", {}, { timeout: 5000 });
   await userEvent.click(row);
-  await expect(await page().findByRole("dialog", {}, { timeout: 5000 })).toBeVisible();
+  await waitFor(() => expect(page().getByRole("dialog")).toBeVisible(), { timeout: 5000 });
 }
 
 /** A row opened: its instructions and settings, with Runs beside them. */
@@ -231,13 +231,17 @@ export const RecordedRunModels: StoryObj = screen(path, {
         models: ["claude-haiku-5-5", "custom:workspace-endpoint:long-model-name-that-wraps-on-a-small-screen"],
       }),
       routineRun({ id: "without-usage", at: "2026-10-12T12:00:00Z", status: "skipped", code: "previous_running" }),
+      routineRun({ id: "empty-models", at: "2026-10-12T11:59:00Z", status: "skipped", models: [] }),
     ];
   },
   play: async (context) => {
     const { t } = storyI18n(context);
     await openWeekly();
     await userEvent.click(page().getByRole("tab", { name: new RegExp(`^${t("routines.panel.tabs.runs")}`) }));
-    await expect(await page().findByText(/Haiku 5\.5/)).toBeVisible();
+    const times = await within(page().getByRole("dialog")).findAllByRole("time");
+    await expect(page().queryByText(/Haiku 5\.5/)).not.toBeInTheDocument();
+    await userEvent.hover(times[0] as HTMLElement);
+    await waitFor(() => expect(page().getByText(/Haiku 5\.5/)).toBeVisible());
   },
 });
 

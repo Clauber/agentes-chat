@@ -430,11 +430,6 @@
   font-weight: 600;
   overflow-wrap: anywhere;
 }
-.routine-runs__models {
-  font-size: var(--text-sm);
-  color: var(--ink2);
-  overflow-wrap: anywhere;
-}
 .routine-runs__words {
   margin-top: 1px;
   font-size: var(--text-sm);

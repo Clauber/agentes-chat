@@ -1938,7 +1938,6 @@ function RunItem({ run: x, routine: r }: { run: RoutineRun; routine: Routine }) 
         ) : (
           <b>{outcome}</b>
         )}
-        {models ? <div className="routine-runs__models">{models}</div> : null}
         <RunScriptLine mark={x.script} />
         {words && (
           <div className="routine-runs__words">
@@ -1948,7 +1947,13 @@ function RunItem({ run: x, routine: r }: { run: RoutineRun; routine: Routine }) 
         <RunChatLink run={x} />
         {r.canManage && x.calls ? <RunCalls routine={r} run={x} count={x.calls} /> : null}
       </div>
-      <time dateTime={x.at}>{whenAt(t, i18n.language, x.at)}</time>
+      {models ? (
+        <Tip tip={models} look="ac-msg__tip" align="end" tabIndex={0} aria-description={models}>
+          <time dateTime={x.at}>{whenAt(t, i18n.language, x.at)}</time>
+        </Tip>
+      ) : (
+        <time dateTime={x.at}>{whenAt(t, i18n.language, x.at)}</time>
+      )}
     </li>
   );
 }
