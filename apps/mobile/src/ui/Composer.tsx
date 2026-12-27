@@ -803,12 +803,6 @@ export function Composer({
               {quote}
             </View>
           ) : null}
-          {prefix ? (
-            <View style={styles.ownRow}>
-              <ComposerQuotes projection={projection} onChange={put} {...(lookupSource ? { lookupSource } : {})} />
-            </View>
-          ) : null}
-          {attachments ? <View style={styles.ownRow}>{attachments}</View> : null}
           <RNText
             pointerEvents="none"
             accessible={false}
@@ -820,6 +814,8 @@ export function Composer({
           >
             {field || " "}
           </RNText>
+          <ComposerQuotes projection={projection} onChange={put} {...(lookupSource ? { lookupSource } : {})} />
+          {attachments ? <View style={styles.ownRow}>{attachments}</View> : null}
           {stacked ? null : plus}
           <View style={stacked ? styles.wideInput : styles.inputBox}>
             {!field ? (

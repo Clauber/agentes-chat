@@ -41,7 +41,11 @@ function removeComposerQuote(slices: readonly DraftQuoteSlice[], index: number):
   if (after) {
     const followed = slices[index + 2]?.kind === "quote";
     const separator = followed ? /^(?:\r?\n){2}$/ : /^\r?\n$/;
-    if (after.kind !== "comment" || !separator.test(after.text)) return next;
+    if (after.kind !== "comment") return next;
+    if (!separator.test(after.text)) {
+      if (index === 0) next[0] = { kind: "comment", text: after.text.replace(START_BREAK, "") };
+      return next;
+    }
     next.splice(index, 1);
     if (followed) return next;
   }
@@ -87,6 +91,7 @@ export function ComposerQuotes({ projection, onChange, lookupSource }: ComposerQ
   const { t } = useTranslation();
   const { colors } = useTheme();
   const [selection, setEdit] = useState<{ index: number; draft: string; text: string } | null>(null);
+  const [sheetMounted, setSheetMounted] = useState(false);
   const { slices, prefix, field } = projection;
   const draft = prefix + field;
   if (selection && selection.draft !== draft) setEdit(null);
@@ -106,112 +111,119 @@ export function ComposerQuotes({ projection, onChange, lookupSource }: ComposerQ
 
   return (
     <>
-      <ScrollView
-        horizontal
-        keyboardShouldPersistTaps="handled"
-        style={styles.strip}
-        contentContainerStyle={styles.row}
-      >
-        {slices.map((slice, index) => {
-          const passage = slice.kind === "quote" ? slice.quote.text : index === 0 ? slice.text : "";
-          if (!passage.trim()) return null;
-          const preview = passage.trim().replace(/\s+/g, " ");
-          const title = slice.kind === "quote" ? `${quoteTitle} ${++number}` : draftTitle;
-          const spoken = preview.length > 100 ? `${preview.slice(0, 100)}…` : preview;
-          const note =
-            slice.kind === "quote" && index + 2 < slices.length
-              ? commentAt(slices, index).text.trim().replace(/\s+/g, " ")
-              : "";
-          const identity = slice.kind === "quote" ? slice.text : "";
-          const occurrence = (occurrences.get(identity) ?? 0) + 1;
-          occurrences.set(identity, occurrence);
-          return (
-            <Pressable
-              key={`${occurrence}:${identity}`}
-              tapOnly
-              accessibilityRole="button"
-              accessibilityLabel={[title, spoken, note.slice(0, 100)].filter(Boolean).join(", ")}
-              onPress={() => setEdit({ index, draft, text: commentAt(slices, index).text })}
-              style={[styles.chip, { backgroundColor: colors.tonal }]}
-            >
-              <Text variant="callout" numberOfLines={1}>
-                {slice.kind === "quote" ? `“${preview}”` : preview}
-              </Text>
-              {note ? (
-                <Text variant="caption" numberOfLines={1}>
-                  {note}
-                </Text>
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </ScrollView>
-      <Sheet
-        open={!!selection}
-        onClose={close}
-        detents={[1]}
-        header={<SheetBar title={quote ? quoteTitle : draftTitle} onClose={close} />}
-      >
-        {selection && comment ? (
-          <View style={styles.details}>
-            {quote ? <Text selectable>{quote.text}</Text> : null}
-            <GroupedList>
-              <GroupedTextField
-                multiline
-                label={quote ? t("mobile.composer.quoteComment") : draftTitle}
-                value={selection.text}
-                onChangeText={(text) => setEdit({ ...selection, text })}
-                style={styles.comment}
-              />
-            </GroupedList>
-            <Button
-              variant="primary"
-              label={t("common.save")}
-              disabled={selection.text === comment.text}
-              onPress={() => {
-                const next = [...slices];
-                next.splice(comment.index, comment.exists ? 1 : 0, {
-                  kind: "comment",
-                  text: comment.before + selection.text + comment.after,
-                });
-                change(next);
-              }}
-              wide
-              wrap
-            />
-            {source && lookupSource?.(source) ? (
-              <Button
-                variant="secondary"
-                label={t("mobile.composer.quoteSource")}
+      {prefix ? (
+        <ScrollView
+          horizontal
+          keyboardShouldPersistTaps="handled"
+          style={styles.strip}
+          contentContainerStyle={styles.row}
+        >
+          {slices.map((slice, index) => {
+            const passage = slice.kind === "quote" ? slice.quote.text : index === 0 ? slice.text : "";
+            if (!passage.trim()) return null;
+            const preview = passage.trim().replace(/\s+/g, " ");
+            const title = slice.kind === "quote" ? `${quoteTitle} ${++number}` : draftTitle;
+            const spoken = preview.length > 100 ? `${preview.slice(0, 100)}…` : preview;
+            const note =
+              slice.kind === "quote" && index + 2 < slices.length
+                ? commentAt(slices, index).text.trim().replace(/\s+/g, " ")
+                : "";
+            const identity = slice.kind === "quote" ? slice.text : "";
+            const occurrence = (occurrences.get(identity) ?? 0) + 1;
+            occurrences.set(identity, occurrence);
+            return (
+              <Pressable
+                key={`${occurrence}:${identity}`}
+                tapOnly
+                accessibilityRole="button"
+                accessibilityLabel={[title, spoken, note.slice(0, 100)].filter(Boolean).join(", ")}
                 onPress={() => {
-                  const jump = lookupSource(source);
-                  if (!jump) return;
-                  close();
-                  jump();
+                  setSheetMounted(true);
+                  setEdit({ index, draft, text: commentAt(slices, index).text });
+                }}
+                style={[styles.chip, { backgroundColor: colors.tonal }]}
+              >
+                <Text variant="callout" numberOfLines={1}>
+                  {slice.kind === "quote" ? `“${preview}”` : preview}
+                </Text>
+                {note ? (
+                  <Text variant="caption" numberOfLines={1}>
+                    {note}
+                  </Text>
+                ) : null}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+      ) : null}
+      {sheetMounted ? (
+        <Sheet
+          open={!!selection}
+          onClose={close}
+          detents={[1]}
+          header={<SheetBar title={quote ? quoteTitle : draftTitle} onClose={close} />}
+        >
+          {selection && comment ? (
+            <View style={styles.details}>
+              {quote ? <Text selectable>{quote.text}</Text> : null}
+              <GroupedList>
+                <GroupedTextField
+                  multiline
+                  label={quote ? t("mobile.composer.quoteComment") : draftTitle}
+                  value={selection.text}
+                  onChangeText={(text) => setEdit({ ...selection, text })}
+                  style={styles.comment}
+                />
+              </GroupedList>
+              <Button
+                variant="primary"
+                label={t("common.save")}
+                disabled={selection.text === comment.text}
+                onPress={() => {
+                  const next = [...slices];
+                  next.splice(comment.index, comment.exists ? 1 : 0, {
+                    kind: "comment",
+                    text: comment.before + selection.text + comment.after,
+                  });
+                  change(next);
                 }}
                 wide
                 wrap
               />
-            ) : null}
-            {quote ? (
-              <Button
-                variant="ghost"
-                danger
-                label={t("mobile.composer.removeQuote")}
-                onPress={() => change(removeComposerQuote(slices, selection.index))}
-                wide
-                wrap
-              />
-            ) : null}
-          </View>
-        ) : null}
-      </Sheet>
+              {source && lookupSource?.(source) ? (
+                <Button
+                  variant="secondary"
+                  label={t("mobile.composer.quoteSource")}
+                  onPress={() => {
+                    const jump = lookupSource(source);
+                    if (!jump) return;
+                    close();
+                    jump();
+                  }}
+                  wide
+                  wrap
+                />
+              ) : null}
+              {quote ? (
+                <Button
+                  variant="ghost"
+                  danger
+                  label={t("mobile.composer.removeQuote")}
+                  onPress={() => change(removeComposerQuote(slices, selection.index))}
+                  wide
+                  wrap
+                />
+              ) : null}
+            </View>
+          ) : null}
+        </Sheet>
+      ) : null}
     </>
   );
 }
 
 const styles = StyleSheet.create({
-  strip: { flexGrow: 0 },
+  strip: { flexGrow: 0, width: "100%" },
   row: { gap: SPACE[2] },
   chip: {
     minHeight: TOUCH,
