@@ -484,6 +484,53 @@ test("an agent that answers after another one hands over the person's own words,
   await f.bridge.close();
 });
 
+test("words handed over once are never handed over again, by a quiet agent nor by one cut before it spoke", async () => {
+  const handed = (f: Awaited<ReturnType<typeof fixture>>) =>
+    f.requests.filter((r) => r.path.endsWith("/handoff")).map((r) => r.body.text);
+  const quiet = await fixture("[[work: Do it.]] On it.");
+  await quiet.talker.setQuiet(true);
+  await quiet.until(quiet.talker.respond("u:ben"));
+  await quiet.talker.say("The order is in.", { unposted: true });
+  quiet.lines.push({ speaker: "u:ben", name: "Ben", text: "Email the receipt." });
+  await quiet.until(quiet.talker.respond("u:ben"));
+  expect(handed(quiet)).toEqual(["Hello", "Email the receipt."]);
+  // What it wrote in the chat it remembers as said.
+  expect(quiet.lines.map((line) => line.text)).toEqual([
+    "Hello",
+    "On it.",
+    "The order is in.",
+    "Email the receipt.",
+    "On it.",
+  ]);
+  const cut = await fixture("[[work: Do it.]] On it.");
+  const first = cut.talker.respond("u:ben");
+  for (let i = 0; i < 200 && !handed(cut).length; i++) await Bun.sleep(0);
+  cut.talker.interrupt();
+  await cut.until(Promise.all([cut.talker.settle("u:ben", true), first]));
+  expect(cut.lines.length).toBe(1);
+  cut.lines.push({ speaker: "u:ben", name: "Ben", text: "Email the receipt." });
+  await cut.until(cut.talker.respond("u:ben"));
+  expect(handed(cut)).toEqual(["Hello", "Email the receipt."]);
+  for (const { talker, bridge } of [quiet, cut]) {
+    await talker.close();
+    await bridge.close();
+  }
+});
+
+test("an answer that breaks off before its first sentence is asked for once more, unless core refused it", async () => {
+  const f = await fixture("The mascot is a heron.");
+  f.replies.push(() => lines({ delta: "The mascot is" }));
+  await f.until(f.talker.respond("u:ben"));
+  expect(f.lines.at(-1)?.text).toBe("The mascot is a heron.");
+  const replies = () => f.requests.filter((r) => r.path.endsWith("/reply")).length;
+  expect(replies()).toBe(2);
+  f.replies.push(() => Response.json({ error: { code: "call.ended" } }, { status: 409 }));
+  await f.until(f.talker.respond("u:ben"));
+  expect(replies()).toBe(3);
+  await f.talker.close();
+  await f.bridge.close();
+});
+
 test("an answer that asks for its work twice hands it over once, and may still stop other work first", async () => {
   const f = await fixture("[[stop]] [[work: Count the pipes.]] [[work: Count all the pipes.]] On it.");
   await f.until(f.talker.respond("u:ben"));

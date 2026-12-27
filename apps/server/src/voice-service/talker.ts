@@ -69,6 +69,8 @@ export class Talker {
   private now: VoiceAgentNow = {};
   private told?: { step: string; at: number };
   private closed = false;
+  /** What people said that core took as work. */
+  private readonly given = new WeakSet<Line>();
   private operation: Promise<void> = Promise.resolve();
   /** Counts what it was asked to answer: while an older answer stops, only the newest starts. */
   private asked = 0;
@@ -210,10 +212,12 @@ export class Talker {
         status: error instanceof BridgeError ? error.status : 0,
         reason: error instanceof ReplyBroke ? error.message : error instanceof Error ? error.name : "unknown",
       });
-      // It may have promised what it never came to hand over.
-      if (play.text && !play.handed.has("work") && !play.resumed) {
+      // Once more, unless core refused it: nothing was said yet, or a promise with nothing handed over behind it.
+      const refused = error instanceof BridgeError && error.status < 500;
+      if (!refused && !play.handed.has("work") && !play.resumed) {
         play.resumed = true;
         play.pending = "";
+        if (!play.text) return await this.write(play, notes);
         return await this.write(play, [notes ?? this.workNote(), brokeOff(play)].filter(Boolean).join("\n"));
       }
     } finally {
@@ -258,14 +262,19 @@ export class Talker {
   /** Hands `task` over as work of the agent's own, or stops what is under way (null). */
   private async order(speaker: string, task: string | null) {
     const { bridge } = this.options;
-    const text = this.lastWordsOf(speaker) || task || "";
+    const said = this.lastWordsOf(speaker);
+    const words = said.map((line) => line.text).join(" ");
+    const text = words.slice(0, 4000) || task || "";
     const before = this.now.step;
     const step = task === null ? null : task || "Working on it";
     // Before core answers: the work may be over by then, and what core says of it meanwhile stands.
     this.now.step = step;
     try {
       if (task === null) await bridge.control({ ...this.at, speaker, action: "stop_work" });
-      else await bridge.handoff({ ...this.at, speaker, text, ...(task ? { task } : {}) });
+      else {
+        await bridge.handoff({ ...this.at, speaker, text, ...(task ? { task } : {}) });
+        for (const line of said) this.given.add(line);
+      }
     } catch {
       if (this.now.step === step) this.now.step = before;
       throw new NotHandedOver(task === null);
@@ -273,18 +282,14 @@ export class Talker {
   }
   /**
    * The last a person said, whole, for people pause in the middle of what they ask: back to an agent's line. An agent
-   * that spoke after them is one that answered first.
+   * that spoke after them is one that answered first. Never what was handed over before: it would be done twice.
    */
   private lastWordsOf(speaker: string) {
     const lines = this.options.lines();
     const speakers = lines.map((line) => line.speaker);
     const last = speakers.lastIndexOf(speaker);
     const since = speakers.map((s, i) => i < last && s.startsWith("a:")).lastIndexOf(true);
-    const said = lines.slice(since + 1, last + 1).filter((line) => line.speaker === speaker);
-    return said
-      .map((line) => line.text)
-      .join(" ")
-      .slice(0, 4000);
+    return lines.slice(since + 1, last + 1).filter((line) => line.speaker === speaker && !this.given.has(line));
   }
   private sentences(play: Playback, upTo: number, final: boolean) {
     let rest = play.pending.slice(0, upTo);
@@ -402,7 +407,9 @@ export class Talker {
   }
   private async post(text: string, speaker: string) {
     const words = text.trim().slice(0, 4000);
-    if (words) await this.options.bridge.chat({ ...this.at, text: words, ...(speaker ? { speaker } : {}) });
+    if (!words) return;
+    await this.options.bridge.chat({ ...this.at, text: words, ...(speaker ? { speaker } : {}) });
+    this.options.line({ speaker: this.identity, name: this.join.name, text: words });
   }
   /**
    * Written now or, when core doesn't answer, in a while: these words are nowhere else. Core has no way to tell a post

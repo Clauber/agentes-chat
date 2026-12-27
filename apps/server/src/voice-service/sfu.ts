@@ -489,8 +489,14 @@ export class Room {
           made.push({ identity: want.identity, name: want.name, mid: null, sub });
         }
         if (!made.some((m) => m.sub)) return { op: "subscribe", offer: null, tracks: made };
-        await session.pc.setLocalDescription(await session.pc.createOffer());
-        const offer = await this.described(session);
+        let offer: Sdp;
+        try {
+          await session.pc.setLocalDescription(await session.pc.createOffer());
+          offer = await this.described(session);
+        } catch (error) {
+          for (const item of made) item.sub?.stop();
+          throw error;
+        }
         for (const item of made)
           if (item.sub) {
             item.mid = item.sub.transceiver.mid;
