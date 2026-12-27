@@ -107,12 +107,15 @@ export function Meter({
 export function PlanMeter({
   usage,
   compact = false,
+  showAge = true,
   plain = false,
   label,
   children,
 }: {
   usage: MeterUsage;
   compact?: boolean;
+  /** Another row beside the meter already says when these numbers were read. */
+  showAge?: boolean;
   /** No words above the bars on where the plan stands: what holds the meter already says it. */
   plain?: boolean;
   label?: string;
@@ -127,7 +130,7 @@ export function PlanMeter({
   if (compact) {
     const shown = planLine(usage, text, now);
     if (!shown) return null;
-    const line = [label, shown.line, shown.age].filter(Boolean).join(" · ");
+    const line = [label, shown.line, showAge && shown.age].filter(Boolean).join(" · ");
     const tone = c[PLAN_TONE[shown.level]];
     return (
       <View style={styles.meterCompact}>
@@ -224,7 +227,7 @@ export function PlanMeter({
           {renews}
         </Text>
       ) : null}
-      {planAgeShown(usage, now) ? (
+      {showAge && planAgeShown(usage, now) ? (
         <Text variant="caption" tone="muted">
           {text.updated(usage.at)}
         </Text>

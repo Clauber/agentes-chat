@@ -48,7 +48,7 @@ export const account = (id: string, over: Partial<MachineAccount> = {}): AiAccou
   ...over,
 });
 
-const USAGE: NonNullable<MachineAccount["usage"]> = {
+export const USAGE: NonNullable<MachineAccount["usage"]> = {
   windows: [
     { kind: "five_hour", usedPercent: 84, resetsAt: "2026-10-14T15:40:00.000Z" },
     { kind: "seven_day", usedPercent: 31, resetsAt: "2026-10-18T09:00:00.000Z" },

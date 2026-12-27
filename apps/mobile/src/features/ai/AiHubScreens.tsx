@@ -23,7 +23,7 @@ import { accountFacts } from "@agenteschat/client/lib/ai-choice";
 import { accountAgentIds } from "@agenteschat/client/lib/ai-hub";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName } from "@agenteschat/client/lib/format";
-import { groupUsageAccounts, holderOf, notSharedText } from "@agenteschat/client/lib/plan-usage";
+import { groupUsageAccounts, holderOf, notSharedText, planMeterText } from "@agenteschat/client/lib/plan-usage";
 import { planOf } from "@agenteschat/client/lib/plans";
 import { isEveryone, roleName } from "@agenteschat/client/lib/roles";
 import { PLAN_TONE } from "@agenteschat/ui/plan-state";
@@ -55,7 +55,7 @@ import { CargoMark } from "../roles/parts";
 import { chooseAction, SettingsPage } from "../settings/parts";
 import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
-import { useColors, useDirectory, useEndOnce } from "../shared/hooks";
+import { useColors, useDirectory, useEndOnce, useNow } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { errorHaptic, successHaptic } from "../shared/parts";
 import { PlanMeter } from "../usage/parts";
@@ -141,6 +141,7 @@ export function AiAccountScreen({ accountId }: { accountId: string }) {
   const set = useSetAccountPermissions(orgId);
   const planUsage = usePlanUsage(orgId);
   const refresh = useRefreshPlanUsage(orgId);
+  const now = useNow();
   useAiAccountsOnScreen();
   const a = hub?.accounts.find((x) => x.id === accountId || x.sameAs === accountId);
   const logins = hub && a ? loginsOf(hub, a) : [];
@@ -157,6 +158,10 @@ export function AiAccountScreen({ accountId }: { accountId: string }) {
     );
   const measured = refresh.data?.account.id === a.id ? refresh.data : undefined;
   const usage = newestUsage([{ usage: measured?.account.usage }, a]);
+  const updated =
+    usage?.at && Number.isFinite(Date.parse(usage.at))
+      ? planMeterText(t, i18n.language, new Date(now)).updated(usage.at)
+      : null;
   const plan = planOf(a.provider);
   const signedOut = a.status !== "active";
   const agentIds = accountAgentIds(logins);
@@ -284,7 +289,7 @@ export function AiAccountScreen({ accountId }: { accountId: string }) {
           <GroupedList>
             <View style={styles.meter}>
               {usage ? (
-                <PlanMeter usage={usage} />
+                <PlanMeter usage={usage} showAge={!a.mine} />
               ) : (
                 <Text variant="footnote" tone="muted">
                   {notSharedText(t, a) ??
@@ -294,15 +299,22 @@ export function AiAccountScreen({ accountId }: { accountId: string }) {
             </View>
             {a.mine ? (
               <View style={styles.meter}>
-                <Button
-                  variant="secondary"
-                  label={t(refresh.isPending ? "aiHub.refresh.reading" : "aiHub.refresh.action")}
-                  loading={refresh.isPending}
-                  disabled={refresh.isPending}
-                  onPress={() => {
-                    if (!refresh.isPending) refresh.mutate({ machineId: a.machineId, accountId: a.id });
-                  }}
-                />
+                <View style={styles.refresh} accessibilityState={{ busy: refresh.isPending }}>
+                  <Button
+                    variant="text"
+                    size="sm"
+                    label={t(refresh.isPending ? "aiHub.refresh.reading" : "aiHub.refresh.action")}
+                    disabled={refresh.isPending}
+                    onPress={() => {
+                      if (!refresh.isPending) refresh.mutate({ machineId: a.machineId, accountId: a.id });
+                    }}
+                  />
+                  {updated ? (
+                    <Text variant="caption" tone="muted">
+                      {updated}
+                    </Text>
+                  ) : null}
+                </View>
                 {refresh.error || (!refresh.isPending && measured && usage?.at === measured.account.usage?.at) ? (
                   <Text variant="footnote" tone={refresh.error ? "danger" : "muted"}>
                     {refresh.error
@@ -666,6 +678,7 @@ const pickSteps = async (title: string, steps: { label: string; onPress: () => v
 
 const styles = StyleSheet.create({
   meter: { paddingHorizontal: 16, paddingVertical: 12 },
+  refresh: { flexDirection: "row", alignItems: "center", gap: SPACE[2] },
   out: { paddingHorizontal: SCREEN_X, paddingVertical: SPACE[3], gap: SPACE[3] },
   place: { minWidth: 24, textAlign: "center", fontVariant: ["tabular-nums"], fontWeight: "600" },
   lead: { flexDirection: "row", alignItems: "center", gap: SPACE[2] },

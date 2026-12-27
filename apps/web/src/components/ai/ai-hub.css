@@ -33,6 +33,17 @@
   margin-top: 0;
 }
 
+.aa-refresh {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.aa-refresh__at {
+  color: var(--ink-muted);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
 .ac-dialog.aa-order .plan-order {
   border: 1px solid var(--line);
   border-radius: var(--radius-md);

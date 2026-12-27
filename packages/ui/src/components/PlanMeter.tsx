@@ -60,6 +60,7 @@ export function PlanMeter({
   usage,
   text,
   compact = false,
+  showAge = true,
   label,
   now = Date.now(),
   className,
@@ -68,6 +69,8 @@ export function PlanMeter({
   usage: PlanMeterUsage;
   text: PlanMeterText;
   compact?: boolean;
+  /** Another row beside the meter already says when these numbers were read. */
+  showAge?: boolean;
   /** Compact: what the line starts with (the account's name). */
   label?: string;
   now?: number;
@@ -77,7 +80,7 @@ export function PlanMeter({
   if (compact) {
     const shown = planLine(usage, text, now);
     if (!shown) return null;
-    const line = [label, shown.line, shown.age].filter(Boolean).join(" · ");
+    const line = [label, shown.line, showAge && shown.age].filter(Boolean).join(" · ");
     return (
       <div
         className={cx("ac-planmeter", "ac-planmeter--compact", className)}
@@ -160,7 +163,7 @@ export function PlanMeter({
       )}
       {children}
       {children && renews && <small className="ac-planmeter__reset">{renews}</small>}
-      {planAgeShown(usage, now) && <small className="ac-planmeter__at">{text.updated(usage.at)}</small>}
+      {showAge && planAgeShown(usage, now) && <small className="ac-planmeter__at">{text.updated(usage.at)}</small>}
     </div>
   );
 }

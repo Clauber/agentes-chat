@@ -96,6 +96,7 @@ import { AgentShares, HandoffNudge, KindShares, RemoveGrokLogins } from "@/compo
 import { SettingsHeadActions } from "@/components/SettingsHead";
 import { colorOf } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useNow } from "@/hooks/useNow";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { splitUsage } from "@/lib/plan-usage";
 import { softBreaks } from "@/lib/soft-breaks";
@@ -596,6 +597,7 @@ function AccountDialog({ logins, onClose }: { logins: readonly AiHubAccount[]; o
   const roles = useRoles(org.id);
   const save = useSetAccountPermissions(org.id);
   const refresh = useRefreshPlanUsage(org.id);
+  const now = useNow(30_000);
   const [page, setPage] = useState<Page>("main");
   const [picking, setPicking] = useState<{ which: Permission; mode: "roles" | "people" } | null>(null);
   const a = leadLogin(logins);
@@ -665,7 +667,11 @@ function AccountDialog({ logins, onClose }: { logins: readonly AiHubAccount[]; o
       .filter(Boolean)
       .join(" ");
   const measured = refresh.data?.account.id === a.id ? refresh.data : undefined;
-  const usage = newestUsage([{ usage: measured?.account.usage }, a]) || used?.usage;
+  const usage = newestUsage([{ usage: measured?.account.usage }, a, { usage: used?.usage }]);
+  const updated =
+    usage?.at && Number.isFinite(Date.parse(usage.at))
+      ? planMeterText(t, i18n.language, new Date(now)).updated(usage.at)
+      : null;
   return (
     <Dialog
       open
@@ -713,22 +719,25 @@ function AccountDialog({ logins, onClose }: { logins: readonly AiHubAccount[]; o
                 />
                 {!signedOut &&
                   (usage ? (
-                    <AccountLimits used={used} usage={usage} provider={a.provider} />
+                    <AccountLimits used={used} usage={usage} provider={a.provider} showAge={!a.mine} />
                   ) : (
                     <p className="plan-empty">{notSharedText(t, a) ?? t("aiHub.detail.noLimits")}</p>
                   ))}
                 {a.mine && !signedOut && (
                   <>
-                    <Button
-                      size="sm"
-                      loading={refresh.isPending}
-                      disabled={refresh.isPending}
-                      onClick={() => {
-                        if (!refresh.isPending) refresh.mutate({ machineId: a.machineId, accountId: a.id });
-                      }}
-                    >
-                      {t(refresh.isPending ? "aiHub.refresh.reading" : "aiHub.refresh.action")}
-                    </Button>
+                    <div className="aa-refresh" aria-busy={refresh.isPending}>
+                      <Button
+                        variant="link"
+                        size="sm"
+                        disabled={refresh.isPending}
+                        onClick={() => {
+                          if (!refresh.isPending) refresh.mutate({ machineId: a.machineId, accountId: a.id });
+                        }}
+                      >
+                        {t(refresh.isPending ? "aiHub.refresh.reading" : "aiHub.refresh.action")}
+                      </Button>
+                      {updated && <small className="aa-refresh__at">{updated}</small>}
+                    </div>
                     {(refresh.error ||
                       (!refresh.isPending && measured && usage?.at === measured.account.usage?.at)) && (
                       <p className="plan-empty" role="status">
@@ -877,10 +886,12 @@ function AccountLimits({
   used,
   usage,
   provider,
+  showAge = true,
 }: {
   used: PlanAccountUsage | undefined;
   usage: PlanUsage | null;
   provider: string | null;
+  showAge?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
@@ -892,9 +903,13 @@ function AccountLimits({
   return (
     <div className="aa-limits">
       {used?.usage && shown === used.usage && listed ? (
-        <PlanMeter usage={splitUsage(used.usage, (id) => agentGradient(colorOf(dir.agentById.get(id))))} text={text} />
+        <PlanMeter
+          usage={splitUsage(used.usage, (id) => agentGradient(colorOf(dir.agentById.get(id))))}
+          text={text}
+          showAge={showAge}
+        />
       ) : (
-        shown && <PlanMeter usage={shown} text={text} />
+        shown && <PlanMeter usage={shown} text={text} showAge={showAge} />
       )}
       <PlanModels usage={shown} provider={provider} />
       {used && line && line.state !== "ok" && <HandoffNudge account={used} />}
