@@ -342,7 +342,7 @@
     "value": "Open agentes.chat"
   },
   "tray.thisMac": {
-    "value": "This {{device}}'s settings"
+    "value": "This {{device}} settings"
   },
   "tray.quit": {
     "value": "Quit agentes.chat"
@@ -534,7 +534,7 @@
     "value": "This {{device}}"
   },
   "tray.settings": {
-    "value": "This {{device}}'s settings"
+    "value": "This {{device}} settings"
   },
   "tray.essential.fix": {
     "value": "Fix it"

@@ -1991,7 +1991,7 @@
     "value": "Changes saved"
   },
   "agentEdit.adminsOnly": {
-    "value": "Only people who can edit this agent can change their role and instructions. Only admins can change the name."
+    "value": "Only people who can edit this agent can change the agent's role and instructions. Only admins can change the name."
   },
   "agentEdit.discardTitle": {
     "value": "Discard your changes?"
@@ -7040,7 +7040,7 @@
     "value": "Your team of agents lives here"
   },
   "empty.agents.viewerText": {
-    "value": "Whoever creates agents in this workspace adds the first one, and they show up here."
+    "value": "When someone creates the first agent in this workspace, that agent shows up here."
   },
   "empty.agents.titlePersonal": {
     "value": "Get help from your own agents"
@@ -7052,7 +7052,7 @@
     "value": "Your agents live here"
   },
   "empty.agents.viewerTextPersonal": {
-    "value": "Whoever creates agents here adds the first one, and they show up here."
+    "value": "When someone creates the first agent, that agent shows up here."
   },
   "empty.agentsForYou.title": {
     "value": "Your agents show up here"
@@ -7856,7 +7856,7 @@
     "value": "Order of use"
   },
   "aiHub.orderSub": {
-    "value": "When an account hits its limit, agents move to the next one."
+    "value": "At a limit, agents go on with the next account."
   },
   "aiHub.skipped": {
     "value": "skipped"

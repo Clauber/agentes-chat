@@ -151,7 +151,7 @@ export const desktopEn = {
     resume: "Resume the agents",
     open: "Open agentes.chat",
     /** The tray's item on Windows and Linux: this computer's settings in the app's window (ADR 0265). */
-    thisMac: "This {{device}}'s settings",
+    thisMac: "This {{device}} settings",
     quit: "Quit agentes.chat",
     pausedFor1h: "Paused for 1 hour",
     pausedTomorrow: "Paused until tomorrow at 9 AM",
@@ -225,7 +225,7 @@ export const desktopEn = {
     /** This computer's name before a workspace named it. */
     thisDevice: "This {{device}}",
     /** The popover's menu: this computer's settings in the main window (ADR 0265). */
-    settings: "This {{device}}'s settings",
+    settings: "This {{device}} settings",
     /** The banner for the first of this computer's essentials that needs the person, with its one fix. */
     essential: {
       fix: "Fix it",

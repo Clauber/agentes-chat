@@ -6177,7 +6177,7 @@ export const en = {
       provider_down: "The AI isn't answering · retries by itself",
       out_of_plan: "Plan limit reached",
       out_of_budget: "Monthly budget spent",
-      /** The members column's one line ("Out of limit · back at 1:00 AM"). */
+      /** The members column's one line ("At limit · back at 1:00 AM"). */
       out_of_planShort: "At limit",
       out_of_budgetShort: "Out of budget",
       backAt: "back {{when}}",

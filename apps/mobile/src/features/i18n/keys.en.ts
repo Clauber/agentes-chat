@@ -948,7 +948,7 @@ export const featureKeysEn = {
     saved: "Changes saved",
     /** Under the instructions, for who can't edit them: neither its owner, who manages it, nor its "Who can edit". */
     adminsOnly:
-      "Only people who can edit this agent can change their role and instructions. Only admins can change the name.",
+      "Only people who can edit this agent can change the agent's role and instructions. Only admins can change the name.",
     discardTitle: "Discard your changes?",
     discardText: "What you changed hasn't been saved yet.",
     discard: "Discard",
@@ -3257,12 +3257,12 @@ export const featureKeysEn = {
       title: "Build your team of agents",
       text: "Each agent takes on a role and works with you right in the chat.",
       viewerTitle: "Your team of agents lives here",
-      viewerText: "Whoever creates agents in this workspace adds the first one, and they show up here.",
+      viewerText: "When someone creates the first agent in this workspace, that agent shows up here.",
       /** A personal workspace's words (ADR 0159), for one person: `firstUseCopy`'s `…Personal` siblings. */
       titlePersonal: "Get help from your own agents",
       textPersonal: "Each agent takes care of one thing for you, right in the chat.",
       viewerTitlePersonal: "Your agents live here",
-      viewerTextPersonal: "Whoever creates agents here adds the first one, and they show up here.",
+      viewerTextPersonal: "When someone creates the first agent, that agent shows up here.",
     },
     agentsForYou: {
       title: "Your agents show up here",
@@ -3638,7 +3638,7 @@ export const featureKeysEn = {
   aiHub: {
     /** The header's button to the order of use, and that screen's title. */
     order: "Order of use",
-    orderSub: "When an account hits its limit, agents move to the next one.",
+    orderSub: "At a limit, agents go on with the next account.",
     /** After a signed-out account in the order: runs skip it. */
     skipped: "skipped",
     /** The order's group of a computer: its maker and the computer ("Claude · Walter's MacBook"). */
