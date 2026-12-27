@@ -231,6 +231,13 @@ test("missing or invalid usage times leave an owner's refresh available", async 
   }
 });
 
+test("an active owner sees Grok's unavailable limits without a refresh action", async () => {
+  await hub({ accounts: [{ ...WORK, kind: "grok", usage: null }], bare: true });
+  await click(button(row("Trabalho") as HTMLElement, /^Trabalho/));
+  expect(within(dialog()).getByText("Grok Build não mostra o uso por aqui.")).toBeTruthy();
+  expect(within(dialog()).queryAllByRole("button", { name: "Atualizar limites" }).length).toBe(0);
+});
+
 test("another account's manager sees its limits without an owner refresh action", async () => {
   await hub({
     accounts: [

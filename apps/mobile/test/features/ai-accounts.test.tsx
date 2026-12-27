@@ -146,6 +146,14 @@ test("the usage age ticks while the account stays open and appears only once", a
   }
 });
 
+test("an active owner sees Grok's unavailable limits without a refresh action", async () => {
+  await show(<AiAccountScreen accountId="a1" />, {
+    server: withLogins([login({ kind: "grok", status: "active" })]),
+  });
+  expect(words()).toContain("Grok Build doesn't share usage here.");
+  expect(controls()).not.toContain("Refresh limits");
+});
+
 test("missing or invalid usage times leave an owner's refresh available", async () => {
   for (const usage of [
     null,
