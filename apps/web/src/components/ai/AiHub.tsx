@@ -203,7 +203,7 @@ export function UsesButton({
   return (
     <Button
       size="sm"
-      className="ai-uses"
+      className="ai-uses ai-row__go"
       aria-haspopup="dialog"
       aria-label={button.said}
       onClick={() => connectAi.open({ who: source })}
@@ -246,7 +246,7 @@ function IdleRow({ hub }: { hub: AiHub }) {
       title={t("aiFlow.none")}
       sub={names}
     >
-      <Button size="sm" className="ai-uses" onClick={choose}>
+      <Button size="sm" className="ai-uses ai-row__go" onClick={choose}>
         {t("aiFlow.choose")}
       </Button>
       {picking && (
@@ -276,7 +276,7 @@ function AccountButton({ logins, blocks }: { logins: AiHubAccount[]; blocks: AiH
   const free = full?.free;
   if (connectAi && out)
     return (
-      <Button size="sm" onClick={() => connectAi.open({ again: out.id })}>
+      <Button size="sm" className="ai-row__go" onClick={() => connectAi.open({ again: out.id })}>
         {t(planOf(out.provider) ? "aiAccounts.page.newKey" : "aiAccounts.page.signInAgain")}
       </Button>
     );
@@ -285,6 +285,7 @@ function AccountButton({ logins, blocks }: { logins: AiHubAccount[]; blocks: AiH
     return (
       <Button
         size="sm"
+        className="ai-row__go"
         aria-label={t("aiFlow.pass", { count, name: whoName(t, { account: free }).inline })}
         onClick={() => connectAi.open({ who: { account: free.id }, agentIds: full.agentIds })}
       >

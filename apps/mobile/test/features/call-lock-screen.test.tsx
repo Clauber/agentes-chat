@@ -334,6 +334,33 @@ test("an Answer over the lock screen, or given up there, never reads as my other
   expect(said.at(-1)).toBe("joining");
 });
 
+test("an Answer whose answer never came gives back the seat the server may have kept, held out of the lists till then", async () => {
+  const seat = { kind: "person" as const, id: "u-second", state: "joining" as const, voice: null };
+  const seated = { ...call, participants: [seat] };
+  let lists: CallView[] = [];
+  answers = [
+    () => Response.json(call),
+    offline,
+    () => Response.json([seated]),
+    () => {
+      lists = callsWithoutMySeat([seated]);
+      return ok();
+    },
+  ];
+  const now = Date.now;
+  const answer = answerLocked(readRing(push()), stays, async () => {
+    Date.now = () => now() + 46_000;
+  });
+  await expect(answer).rejects.toThrow();
+  Date.now = now;
+  await settle();
+  expect(to()).toEqual([...JOIN, `GET /api/app/organizations/${ORG_ID}/calls/live`, LEAVE]);
+  expect(lists).toEqual([]);
+  expect(callsWithoutMySeat([seated])).toEqual([seated]);
+  // The person puts the failed Answer away.
+  await declineRing(push(), wait);
+});
+
 /** The locked page of an Answer whose requests wait for the test: each call of the array answers the next one asked. */
 async function answering() {
   const waiting: ((response: Response) => void)[] = [];

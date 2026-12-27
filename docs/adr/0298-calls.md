@@ -102,10 +102,14 @@ phone lets notifications show what they say on the lock screen. The answered cal
 app's code draws only what is under them: what happens to the call, or its clock, or that the caller speaks or thinks,
 the workspace and how many are in it, never who. Once the phone is unlocked with that page in front, and the call
 connected, the app's own page of the call takes over. The swipe that unlocks a phone puts that page away first, and
-Android lets no app out of sight open a screen: so as the page is swiped away it opens itself again behind the lock,
-where it waits for 15 s, and is in front if the phone is unlocked by then. Left for longer, by the Home button or
-before Android 16, which allow no such start, nothing comes up. The open app is told that a
-call records on its connection, which the lock closes: there the call is asked every 10 s. Full screen needs
+Android lets no app out of sight open a screen, nor one still in view once its launcher has said the person goes home
+(`stopAppSwitches`, which One UI's does on that swipe and the Home button everywhere). What the system itself opens is
+never refused: so as the page is swiped away on a locked phone, a notification with no sound asks for it full screen
+(`CallRings.comeBack`), and it waits behind the lock for 15 s, in front if the phone is unlocked by then. Left for
+longer, or by Back or the Home button, nothing comes up. Where Android may not open it (no full screen for the app, that
+notification's channel turned down, Do Not Disturb) the page starts itself as well, which some phones allow. Where they
+don't, the way back is the call's ongoing notification, as in any calling app. The open app is told that a call records
+on its connection, which the lock closes: there the call is asked every 10 s. Full screen needs
 `USE_FULL_SCREEN_INTENT`, which Google Play wants declared: `RINGS_FULL_SCREEN` in `app.config.ts` gives it to the
 preview app only. Android throws at a call style from an app that doesn't ask for it, so there the ring is a plain
 notification with the same two buttons. The release that brings this sets `ANDROID_RINGS_ALONE_SINCE` to its own Android
@@ -456,7 +460,10 @@ to that for an app from before all this, which joins anew at any `call.media_gon
 `call.not_in`, with `dropped` in its details for the app that knows it. Closing
 that leaves a seat their other device holds alone. While a device gives its seat up or asks for one, the lists of calls
 still have the person the other way: every answer passes `my-seat.ts` (`packages/client/src/calls`) on its way into the
-web's and the phone's caches, which leaves that seat out until the server knows, so nothing reads it as another device's.
+web's and the phone's caches, which leaves that seat out until the server answers, so nothing reads it as another
+device's. A leave with no answer is told again for up to two minutes, by when the server has dropped the seat by itself,
+with how long ago the person left (`ago`): a seat a device of theirs took since stays. On the phone a join whose answer was
+lost gives back the seat the server may have kept for it the same way. A server from before `ago` takes it as a plain leave.
 Two or more people stay connected in silence. The apps' activity pings
 (`POST /calls/{id}/activity`, 4 a minute), the service's `activity` events and joins move `last_activity_at`. One
 `call.sweep` job a minute looks at every live call in one query; a call silent for 30 minutes whose room the service

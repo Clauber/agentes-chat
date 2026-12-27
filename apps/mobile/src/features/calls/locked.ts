@@ -1,4 +1,4 @@
-import { holdMySeat } from "@agenteschat/client";
+import { holdMySeat, seatAsked } from "@agenteschat/client";
 import { seatHeld } from "@agenteschat/client/lib/call-room";
 import { answerWithin } from "@agenteschat/client/lib/errors";
 import { placeAccounts, placeOfPush } from "@/lib/server";
@@ -29,21 +29,25 @@ export async function answerLocked(
   await callLeft();
   const meId = placeAccounts()[place]?.id ?? push.user ?? "";
   // Kept as the person leaves meanwhile, for `declineRing` to let go once it gave the seat back.
-  let seat: (() => void) | undefined;
+  let seat: ((failed?: unknown) => void) | undefined;
   const found = await whileItRings(
     push.endsAt,
     async () => {
       if (left()) return null;
       const call = await answerWithin(calls.get(orgId, callId), JOIN_LIMIT_MS);
       if (left()) return null;
-      if (!seatHeld(call, `u:${meId}`)) seat ??= holdMySeat({ orgId, callId, channelId: call.channelId, meId });
+      if (!seat && !seatHeld(call, `u:${meId}`)) {
+        const asked = { orgId, channelId: call.channelId, meId };
+        const release = holdMySeat(asked);
+        seat = (failed) => seatAsked(release, asked, calls, failed);
+      }
       const join = calls.token(orgId, callId);
       seatsAsked.set(callId, join);
       return { call, join: await answerWithin(join, JOIN_LIMIT_MS) };
     },
     wait,
   ).catch((error) => {
-    seat?.();
+    seat?.(error);
     throw error;
   });
   if (!found || left()) return;

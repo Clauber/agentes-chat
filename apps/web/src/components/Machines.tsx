@@ -24,6 +24,7 @@ import {
   computerKind,
   computerShape,
   computerState,
+  egressOnlyEndedText,
   folderName,
   hostDescKey,
   isPaused,
@@ -77,6 +78,7 @@ import { Trans } from "@/i18n/Trans";
 import { useToast } from "@/lib/toast";
 import { BrowserProfilesCard } from "./browser/BrowserProfiles";
 import { MachineBrowserCard } from "./browser/MachineBrowserCard";
+import { AgentProxyCard } from "./computer/AgentProxy";
 import { Egress } from "./computer/Egress";
 import { MachineDesktopUseCard } from "./desktop/MachineDesktopUseCard";
 import { MachineChip, osOf, TerminalFallback } from "./machine-bits";
@@ -980,6 +982,7 @@ export function MachinePage({ machineId }: { machineId: string }) {
   // where agents work and who connected it.
   // The workspace computer's agents have no internet now (lent "only" and that computer carries nothing, or ours).
   const cutOff = Boolean(managed && (m.egressOffline || (m.online && m.egressWaiting) || m.noInternet === "ours"));
+  const onlyEnded = egressOnlyEndedText(t, m);
   const details = [
     m.kind === "host" && (
       <span key="host" className="small">
@@ -1052,6 +1055,11 @@ export function MachinePage({ machineId }: { machineId: string }) {
           )}
           {paused && <span className="small muted">{t("machines.pausedHint")}</span>}
           {cutOff && <Egress machine={m} />}
+          {onlyEnded && (
+            <span role="status" className="setup-line small">
+              {onlyEnded}
+            </span>
+          )}
         </div>
         {details.length > 0 && (
           <Disclosure summary={t("common.details")} className="machine-page__more">
@@ -1068,9 +1076,12 @@ export function MachinePage({ machineId }: { machineId: string }) {
         </p>
       )}
       {managed ? (
-        <p className="page__note">
-          <HelpLink slug="workspace-computer">{t("computers.about")}</HelpLink>
-        </p>
+        <>
+          <AgentProxyCard machineId={m.id} canChange={m.canManage} />
+          <p className="page__note">
+            <HelpLink slug="workspace-computer">{t("computers.about")}</HelpLink>
+          </p>
+        </>
       ) : (
         <MachineAccessCards machine={m} />
       )}

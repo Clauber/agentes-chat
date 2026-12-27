@@ -1499,6 +1499,25 @@ test("alone and quiet with the app away, a notification with a sound asks; its t
   }
 });
 
+test("silence with company never counts: left alone, the quiet time starts then", async () => {
+  const usual = looksOften();
+  try {
+    await inCall();
+    act(() => room?.onMembers([there("u:me"), there("u:u-joao")]));
+    await later(6 * 60_000);
+    // The other one drops after a long silence: they have time to come back, and the asking comes four minutes later.
+    act(() => room?.onMembers([there("u:me")]));
+    await later(60_000);
+    expect(callNow()).toMatchObject({ status: "connected", idle: "awake" });
+    await later(3 * 60_000);
+    expect(callNow()?.idle).toBe("prompt");
+    await later(60_000);
+    expect(callNow()).toMatchObject({ status: "ended", end: "idle" });
+  } finally {
+    usual();
+  }
+});
+
 test("a call that couldn't reconnect ends by itself a minute later with the app away, and says so", async () => {
   notices.clear();
   const usual = looksOften();
@@ -1559,12 +1578,15 @@ test("with another workspace on screen the call keeps its name and clock, on the
 
 /**
  * The home and the conversation of a call João is in, on a server where my seat is `mine`. `ask` reads the lists again,
- * as an event or the next half minute does; a `leave` waits for `answer`.
+ * as an event or the next half minute does; a `leave` waits for `answer`: `lost` is one the server never heard.
  */
 async function besideCall(mine: CallParticipant["state"] | null) {
   connects = async () => ({ disconnect: async () => undefined });
-  const at = { mine, reads: 0, held: null as (() => void)[] | null };
-  let left: (ok: boolean) => void = () => undefined;
+  const at = { mine, ada: false, reads: 0, held: null as (() => void)[] | null };
+  type Leave = "taken" | "refused" | "lost";
+  let left: (how: Leave) => void = () => undefined;
+  /** How long before each leave the person had left, as it told the server. */
+  const leaves: (number | undefined)[] = [];
   const view = (): CallView => ({
     id: "call",
     channelId: "channel",
@@ -1575,6 +1597,7 @@ async function besideCall(mine: CallParticipant["state"] | null) {
     endReason: null,
     participants: [
       { kind: "person", id: "u-joao", state: "in", voice: null },
+      ...(at.ada ? [{ kind: "agent" as const, id: ADA_ID, state: "in" as const, voice: "on" as const }] : []),
       ...(at.mine ? [{ kind: "person" as const, id: ME, state: at.mine, voice: null }] : []),
     ],
   });
@@ -1597,13 +1620,17 @@ async function besideCall(mine: CallParticipant["state"] | null) {
           .map(({ kind, id }) => ({ kind, id, channelId: "channel" })),
       ),
     marks: async () => undefined,
-    leave: () =>
-      new Promise<void>((yes, no) => {
-        left = (ok) => {
-          if (ok) at.mine = null;
-          return ok ? yes() : no(new Error("no server"));
+    leave: (_: string, __: string, ago?: number) => {
+      leaves.push(ago);
+      return new Promise<void>((yes, no) => {
+        left = (how) => {
+          if (how === "lost") return no(new TypeError("Network request failed"));
+          if (how === "refused") return no(new ApiError(409, "call.unavailable", "No calls here"));
+          at.mine = null;
+          yes();
         };
-      }),
+      });
+    },
   } as unknown as CallsApi;
   screenCalls = calls;
   let queries: QueryClient | undefined;
@@ -1647,6 +1674,7 @@ async function besideCall(mine: CallParticipant["state"] | null) {
   return {
     at,
     calls,
+    leaves,
     enter,
     ask,
     leave,
@@ -1654,8 +1682,8 @@ async function besideCall(mine: CallParticipant["state"] | null) {
       await show(<Around />);
       await settle(4);
     },
-    answer: async (ok = true) => {
-      await act(async () => left(ok));
+    answer: async (how: Leave = "taken") => {
+      await act(async () => left(how));
       await settle(4);
     },
   };
@@ -1699,12 +1727,12 @@ test("hung up here, nothing says I am in the call on another device: not at once
   expect(words()).toMatch(/^You're in a call on another device.*You're in this call on another device/);
 });
 
-test("a leave the server never took ends in what it says; a seat my other device took is said at once", async () => {
+test("a leave the server refuses ends in what it says; a seat my other device took is said at once", async () => {
   const s = await besideCall("in");
   await s.enter();
   await s.show();
   expect(await s.leave()).toMatch(ALONE_THERE);
-  await s.answer(false);
+  await s.answer("refused");
   expect(words()).toMatch(ELSEWHERE);
   s.at.mine = null;
   await s.ask();
@@ -1717,6 +1745,102 @@ test("a leave the server never took ends in what it says; a seat my other device
   await act(async () => leaveCall("moved"));
   await settle(4);
   expect(words()).toMatch(ELSEWHERE);
+});
+
+test("a leave that got no answer never reads as another device's: it is told again until the server hears it", async () => {
+  const s = await besideCall("in");
+  await s.enter();
+  await s.show();
+  await s.leave();
+  await s.answer("lost");
+  expect(words()).toMatch(ALONE_THERE);
+  await s.ask();
+  expect(s.at.mine).toBe("in");
+  expect(words()).toMatch(ALONE_THERE);
+  await act(() => Bun.sleep(1_100));
+  expect(s.leaves).toEqual([undefined, expect.any(Number)]);
+  expect(s.leaves[1]).toBeGreaterThanOrEqual(1_000);
+  await s.answer();
+  expect(words()).toMatch(ALONE_THERE);
+  // Joined on a computer since: said.
+  s.at.mine = "in";
+  await s.ask();
+  expect(words()).toMatch(ELSEWHERE);
+
+  // Joined again here before it was heard: never told again, or it would take this phone out.
+  await s.enter();
+  await s.leave();
+  await s.answer("lost");
+  await s.enter();
+  const { length } = s.leaves;
+  await act(() => Bun.sleep(1_100));
+  expect(s.leaves).toHaveLength(length);
+  await s.leave();
+  await s.answer();
+});
+
+test("a call asked for with the answer lost: the seat the server kept for it goes back, never read as another device's", async () => {
+  // Under the toast that says it didn't work.
+  const SAID_ALONE =
+    /A call is on with 1 person.*A call is on here with 1 person.*there: person:u-joaoSomething went wrong/;
+  const s = await besideCall(null);
+  s.calls.start = async () => {
+    s.at.mine = "joining";
+    throw new TypeError("Network request failed");
+  };
+  await s.show();
+  await press(on().getAllByRole("button", { name: "Join the call" })[1] as HTMLElement);
+  await s.ask();
+  expect(s.at.mine).toBe("joining");
+  expect(words()).toMatch(SAID_ALONE);
+  expect(s.leaves).toHaveLength(1);
+  await s.answer();
+  expect(s.at.mine).toBeNull();
+  expect(words()).toMatch(SAID_ALONE);
+
+  // The seat is another device's by then: it keeps it, and that is said.
+  s.calls.start = async () => {
+    s.at.mine = "in";
+    throw new TypeError("Network request failed");
+  };
+  await press(on().getAllByRole("button", { name: "Join the call" })[1] as HTMLElement);
+  await settle(4);
+  expect(s.leaves).toHaveLength(1);
+  expect(words()).toMatch(ELSEWHERE);
+});
+
+test("joined from the call's own page, my tile is there as it connects: the page's own call keeps my seat", async () => {
+  const s = await besideCall(null);
+  s.at.ada = true;
+  let seated: () => void = () => undefined;
+  s.calls.token = async () => {
+    s.at.mine = "joining";
+    await new Promise<void>((go) => (seated = go));
+    return { kind: "sfu", iceServers: [], expiresAt: "2030-01-01T00:00:00Z" };
+  };
+  let queries: QueryClient | undefined;
+  const Page = () => {
+    useMySeat();
+    queries = useQueryClient();
+    return <CallScreen callId="call" />;
+  };
+  await show(<Page />);
+  await settle(4);
+  await press("Join the call");
+  const key = callKeys.call(ORG_ID, "call");
+  await act(async () => queries?.invalidateQueries({ queryKey: key }));
+  await settle(4);
+  // Whatever is asked from here on has no answer yet.
+  s.calls.get = () => new Promise<never>(() => undefined);
+  connects = () => new Promise((_, no) => signal?.addEventListener("abort", () => no(new Error("left"))));
+  await act(async () => seated());
+  await settle(4);
+  expect(callNow()?.status).toBe("connecting");
+  const mine = queries?.getQueryData<CallView>(key)?.participants.find((p) => p.id === ME);
+  expect(mine?.state).toBe("joining");
+  expect(words()).toMatch(/You/);
+  await s.leave();
+  await s.answer();
 });
 
 test("taken out, or over for everyone: a list from before says neither that I am there nor that it goes on", async () => {

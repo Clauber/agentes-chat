@@ -52,6 +52,8 @@ mod title_bar;
 mod tray;
 mod vitals;
 mod window_state;
+#[cfg(target_os = "windows")]
+mod windows_process;
 mod workspaces;
 
 use std::io::{self, Read};

@@ -312,8 +312,35 @@ export function callRoutes(deps: AppDeps) {
     },
   );
 
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/calls/{callId}/leave",
+      tags,
+      security,
+      summary: "Leave the call (it ends with its last person)",
+      request: {
+        params: CallParams,
+        query: z.object({
+          ago: z.coerce.number().int().min(0).max(86_400_000).optional().openapi({
+            description:
+              "Told again after no answer: how long ago the first was sent, in milliseconds. A seat taken since stays.",
+          }),
+        }),
+      },
+      responses: { ...noContent, ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, callId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed("leave", user.id, ACTIONS))) return slow(c);
+      await leaveCall(engine(), user.id, orgId, callId, c.req.valid("query").ago);
+      deps.wakeWorkers?.();
+      return c.body(null, 204);
+    },
+  );
+
   for (const [action, run, limit, summary] of [
-    ["leave", leaveCall, ACTIONS, "Leave the call (it ends with its last person)"],
     ["decline", declineCall, ACTIONS, "Decline a call that rings you"],
     ["activity", callActivity, ACTIVITY, "Say you're still there: you spoke, or pressed Stay"],
   ] as const) {

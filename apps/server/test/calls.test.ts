@@ -233,6 +233,11 @@ test("a call in a voice channel: start, the live list, an agent in, the transcri
     json: { shareOffice: false },
   });
   expect(((await alone.json()) as { shareOffice: boolean }).shareOffice).toBe(false);
+  // Told again for a leave of a minute ago, before this seat: it stays.
+  const late = await owner(`/api/app/organizations/${orgId}/calls/${call.id}/leave?ago=60000`, { json: {} });
+  expect(late.status).toBe(204);
+  const on = (await (await owner(`/api/app/organizations/${orgId}/calls/${call.id}`)).json()) as { state: string };
+  expect(on.state).toBe("live");
   const left = await owner(`/api/app/organizations/${orgId}/calls/${call.id}/leave`, { json: {} });
   expect(left.status).toBe(204);
   const after = (await (await owner(`/api/app/organizations/${orgId}/calls/${call.id}`)).json()) as { state: string };
@@ -425,7 +430,7 @@ test("a call rings on the person's other workspace too, and what rings them is a
   expect(ring).toMatchObject({ callId: call.id, orgId, orgName: "Acme", channelId: dmId, kind: "dm" });
   expect(said("call.ringing")).toEqual([]);
   const ringId = ring?.ringId as string;
-  const { type: _, ...drawn } = ring as Record<string, unknown>;
+  const { type: _, alert: __, ...drawn } = ring as Record<string, unknown>;
   expect(await ringing(ringId)).toEqual({ rings: [drawn as never], over: null });
 
   await owner(`/api/app/organizations/${orgId}/calls/${call.id}/leave`, { json: {} });

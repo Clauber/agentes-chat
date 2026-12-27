@@ -7,6 +7,7 @@ import {
   callKeys,
   callRemovedIn,
   followMySeat,
+  giveUpMySeat,
   holdMySeat,
   releaseMySeat,
   useApi,
@@ -79,6 +80,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
+import { useNoticesElsewhere } from "@/hooks/useNoticesElsewhere";
 import { holdReload } from "@/lib/app-version";
 import { useToast } from "@/lib/toast";
 import { type CallEvents, useRealtimeConnection } from "@/realtime/context";
@@ -290,6 +292,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
     useCallback(() => store.get().callId, [store]),
   );
   useRingWindow(ringing?.since ?? null);
+  useNoticesElsewhere(orgId);
   const shown = useMemo(createShownCalls, []);
   const markShown = shown.mark;
 
@@ -424,9 +427,9 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
   /** Gives my seat up on the server (`first`: unless that says it is my other device's), off every list from now on. */
   const giveUpSeat = useCallback(
     (at: { orgId: string; channelId: string; callId: string }, first?: () => Promise<boolean>) => {
-      const seat = holdMySeat({ ...at, meId });
-      const tell = () => api.calls.leave(at.orgId, at.callId);
-      void (first ? first().then((held) => (held ? undefined : tell())) : tell()).catch(() => {}).finally(seat);
+      void giveUpMySeat(holdMySeat({ ...at, meId }), async (ago) => {
+        if (!(await first?.())) await api.calls.leave(at.orgId, at.callId, ago);
+      });
     },
     [api, meId],
   );

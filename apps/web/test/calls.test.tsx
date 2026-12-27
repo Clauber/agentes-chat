@@ -3,7 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import type { CallAgentAi, CallRecapCard, Message, SocketFactory } from "@agenteschat/client";
+import { ApiError, type CallAgentAi, type CallRecapCard, type Message, type SocketFactory } from "@agenteschat/client";
 import { formatTime } from "@agenteschat/client/lib/format";
 import { type SoundName, setSoundPlayer } from "@agenteschat/client/lib/sounds";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
@@ -180,15 +180,18 @@ describe("calls in a conversation", () => {
     expect(state.calls.some((c) => c.method === "calls.leave")).toBe(true);
   });
 
-  test("left: from that moment no list has me in the call, whatever the server still says; a leave it never took ends in its word", async () => {
+  test("left: from that moment no list has me in the call, whatever the server still says, nor when it never heard; refused, its word stands", async () => {
     const state = withCall(seedState(), {}, [ADA_ID], ["u-joao"]);
     const me = state.me?.user.id ?? "";
     const api = createFakeApi(state);
     /** The server's answer to a leave, when the test says. */
-    let answer: (ok: boolean) => void = () => {};
+    let answer: (failed?: Error) => void = () => {};
+    const leaves: (number | undefined)[] = [];
     const leave = api.calls.leave;
-    api.calls.leave = async (org, call) => {
-      if (!(await new Promise<boolean>((go) => (answer = go)))) throw new Error("no server");
+    api.calls.leave = async (org, call, ago) => {
+      leaves.push(ago);
+      const failed = await new Promise<Error | undefined>((go) => (answer = go));
+      if (failed) throw failed;
       return leave(org, call);
     };
     const { sockets } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
@@ -220,14 +223,20 @@ describe("calls in a conversation", () => {
     );
     await again();
     expect(there()).toEqual(without);
-    await act(async () => answer(true));
+    // Never heard there: told again, with my seat still off every list.
+    await act(async () => answer(new TypeError("Failed to fetch")));
+    await again();
+    expect(there()).toEqual(without);
+    await act(() => Bun.sleep(1_100));
+    expect(leaves).toEqual([undefined, expect.any(Number)]);
+    await act(async () => answer());
     await settle(8);
     expect(there()).toEqual(without);
 
     await join();
     await click(within(stage()).getByRole("button", { name: "Sair" }));
     expect(there()).toEqual(without);
-    await act(async () => answer(false));
+    await act(async () => answer(new ApiError(409, "call.unavailable", "No calls here")));
     await settle(8);
     expect(there().sidebar).toEqual(["Ada", "João", "Walter"]);
   });

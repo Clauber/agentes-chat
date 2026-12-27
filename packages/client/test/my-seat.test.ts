@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
+import { ApiError } from "../src/api/http";
 import {
   applyCallEvent,
   askedNow,
@@ -8,6 +9,7 @@ import {
   callKeys,
   callsWithoutMySeat,
   followMySeat,
+  giveUpMySeat,
   holdMySeat,
   presenceWithoutMySeat,
   releaseMySeat,
@@ -142,4 +144,41 @@ test("the caches of the call's own workspace follow, whichever is on screen: its
   expect(qc.getQueryState(callKeys.one("o", "call-c"))?.isInvalidated).toBe(true);
   expect(qc.getQueryState(callKeys.live("open"))?.isInvalidated).toBe(false);
   stop();
+});
+
+test("given up, my seat is held till the server answers: told again with none, never once that conversation's seat moved on", async () => {
+  const told: (number | undefined)[] = [];
+  let answers: (Error | null)[] = [];
+  const leave = async (ago?: number) => {
+    told.push(ago);
+    const failed = answers.shift();
+    if (failed) throw failed;
+  };
+  const held = () => states(callsWithoutMySeat([both()]))?.[0] === "joao in, me left";
+  const lost = () => new TypeError("Failed to fetch");
+  answers = [lost(), null];
+  await giveUpMySeat(holdMySeat(move("c")), leave);
+  expect([told.length, held()]).toEqual([1, true]);
+  await Bun.sleep(1_100);
+  expect([told[0], (told[1] ?? 0) >= 1_000, held()]).toEqual([undefined, true, false]);
+
+  answers = [new ApiError(403, "forbidden", "No")];
+  await giveUpMySeat(holdMySeat(move("c")), leave);
+  expect([told.length, held()]).toEqual([3, false]);
+
+  answers = [lost(), lost()];
+  await giveUpMySeat(holdMySeat(move("c")), leave);
+  await giveUpMySeat(holdMySeat(move("d")), leave);
+  releaseMySeat("c");
+  const joining = holdMySeat(move("d"));
+  await Bun.sleep(1_100);
+  expect(told).toHaveLength(5);
+  joining();
+});
+
+test("on my way in, the call read by itself keeps my seat, as my own tile there", () => {
+  const release = holdMySeat({ orgId: "o", channelId: "c", meId: "me" });
+  expect(states(callsWithoutMySeat([both()]))).toEqual(["joao in, me left"]);
+  expect(states([withoutMySeat(both())])).toEqual(["joao in, me in"]);
+  release();
 });
