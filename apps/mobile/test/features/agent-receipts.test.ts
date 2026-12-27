@@ -428,7 +428,7 @@ describe("the agents' receipt line under a person's message", () => {
     });
     expect(markLabel(en, steer("waiting"), names)).toBe("Ada reads it at the next pause");
     expect(markLabel(en, { kind: "steer", agentId: "ada", state: "waiting", words: "computer" }, names)).toBe(
-      "Ada reads it when it gets the computer",
+      "Ada reads it when they get the computer",
     );
     expect(markLabel(en, steer("held"), names)).toBe("Ada reads it after your decision");
     expect(markLabel(pt, steer("now"), names)).toBe("Ada parou para ler");

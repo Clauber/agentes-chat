@@ -36,7 +36,7 @@
     "value": "Allow sending to AI"
   },
   "aiSharing.allowedNote": {
-    "value": "Without it, you don't send messages where there are agents. What was already sent doesn't come back."
+    "value": "Without it, you can't send messages where there are agents. What was already sent can't be taken back."
   },
   "aiSharing.whoGets": {
     "value": "Who receives it"
@@ -444,10 +444,10 @@
     "value": "{{name}} will remember next time."
   },
   "approval.alwaysUndoF": {
-    "value": "To undo it, open her profile, in Always approved."
+    "value": "To undo it, go to Always approved on their profile."
   },
   "approval.alwaysUndoM": {
-    "value": "To undo it, open his profile, in Always approved."
+    "value": "To undo it, go to Always approved on their profile."
   },
   "approval.via": {
     "value": "Through"
@@ -681,7 +681,7 @@
     "value": "Start with your first agent"
   },
   "chats.first.subtitle": {
-    "value": "Give it a name and say what it does. It shows up here, as a chat."
+    "value": "Give them a name and say what they do. They show up here, as a chat."
   },
   "chats.first.example.support.title": {
     "value": "Answer customers"
@@ -744,7 +744,7 @@
     "value": "Create"
   },
   "new.routineHint": {
-    "value": "An agent does it on its own, on schedule"
+    "value": "An agent does it on their own, on a schedule"
   },
   "new.wikiPage": {
     "value": "Wiki page"
@@ -753,7 +753,7 @@
     "value": "By email or link"
   },
   "new.agent.question": {
-    "value": "What will it do?"
+    "value": "What will this agent do?"
   },
   "along.agent": {
     "value": "An agent"
@@ -989,7 +989,7 @@
     "value": "{{name}} reads it at the next pause"
   },
   "chat.steer.computer": {
-    "value": "{{name}} reads it when it gets the computer"
+    "value": "{{name}} reads it when they get the computer"
   },
   "chat.steer.now": {
     "value": "{{name}} stopped to read it"
@@ -1256,7 +1256,7 @@
     "value": "What you write best"
   },
   "chat.intent.start.writing.task": {
-    "value": "Improve a text of mine"
+    "value": "Improve something I wrote"
   },
   "chat.intent.start.writing.routine": {
     "value": "Your week in writing"
@@ -1265,7 +1265,7 @@
     "value": "How you set priorities"
   },
   "chat.intent.start.product.task": {
-    "value": "What's late in the tasks"
+    "value": "Overdue tasks"
   },
   "chat.intent.start.product.routine": {
     "value": "The plan, every Monday"
@@ -1337,7 +1337,7 @@
     "value": "What kind of writing do you do best?"
   },
   "chat.intent.first.writing.task": {
-    "value": "Review a text of mine and tell me what to improve"
+    "value": "Review something I wrote and tell me what to improve"
   },
   "chat.intent.first.writing.routine": {
     "value": "Every Friday, tell me what you wrote this week"
@@ -1346,7 +1346,7 @@
     "value": "How do you set priorities?"
   },
   "chat.intent.first.product.task": {
-    "value": "List what's late in the tasks"
+    "value": "List the overdue tasks"
   },
   "chat.intent.first.product.routine": {
     "value": "Every Monday, send me the plan for the week"
@@ -1598,13 +1598,13 @@
     "value": "Resolved. It opens again if someone replies"
   },
   "thread.reopen": {
-    "value": "Open again"
+    "value": "Reopen"
   },
   "thread.archive": {
     "value": "Archive"
   },
   "thread.archiveHint": {
-    "value": "Leaves the lists and search"
+    "value": "Hides it from lists and search"
   },
   "thread.done.close": {
     "value": "Thread closed"
@@ -1613,7 +1613,7 @@
     "value": "It opens again if someone replies."
   },
   "thread.done.reopen": {
-    "value": "Thread open again"
+    "value": "Thread reopened"
   },
   "thread.done.archive": {
     "value": "Archived"
@@ -1856,7 +1856,7 @@
     "value": "Waiting for you"
   },
   "mission.review.ready": {
-    "value": "Ready for you to see"
+    "value": "Ready for your review"
   },
   "mission.review.approve": {
     "value": "Approve"
@@ -1892,7 +1892,7 @@
     "value": "You approved: {{title}}"
   },
   "mission.review.changes": {
-    "value": "Changes asked: {{title}}"
+    "value": "Changes requested: {{title}}"
   },
   "mission.decision.title": {
     "value": "Decision"
@@ -1991,7 +1991,7 @@
     "value": "Changes saved"
   },
   "agentEdit.adminsOnly": {
-    "value": "Only whoever can edit this agent changes its role and instructions. Its name, only admins."
+    "value": "Only people who can edit this agent can change their role and instructions. Only admins can change the name."
   },
   "agentEdit.discardTitle": {
     "value": "Discard your changes?"
@@ -2006,11 +2006,11 @@
     "value": "Keep editing"
   },
   "newAgent.planHint": {
-    "value": "Or connect your AI plan: {{name}} then thinks with it, without spending the key.",
-    "female": "Or connect your AI plan: {{name}} then thinks with it, without spending the key."
+    "value": "Or connect your AI plan: {{name}} then thinks with it instead of the key.",
+    "female": "Or connect your AI plan: {{name}} then thinks with it instead of the key."
   },
   "newAgent.partly": {
-    "value": "The agent was created, but part of what its role brings didn't go through. Adjust it on its profile."
+    "value": "The agent was created, but part of what the role brings didn't go through. Adjust it on the agent's profile."
   },
   "newAgent.import.where.openbotrun": {
     "value": "Pick openbot-import.json (from Migrator by OpenBot) or openbot-transfer.json (from the instance transfer). A .zip opens in the Files app first: a tap unzips it."
@@ -2082,7 +2082,7 @@
     "value": "Now"
   },
   "agent.does": {
-    "value": "What it does"
+    "value": "What they do"
   },
   "agent.canUse": {
     "value": "Can use"
@@ -2467,8 +2467,8 @@
   },
   "activity.kind.audience_narrowed": {
     "value": {
-      "one": "Only you can talk to {{names}} now: someone else's plan left it",
-      "other": "Only you can talk to {{names}} now: someone else's plan left them"
+      "one": "Only you can talk to {{names}} now: they no longer use someone else's plan",
+      "other": "Only you can talk to {{names}} now: they no longer use someone else's plan"
     }
   },
   "activity.kind.computer_disk_full": {
@@ -2772,7 +2772,7 @@
     "value": "Hide from Chats"
   },
   "homeLayout.hidden": {
-    "value": "{{name}} is off Chats"
+    "value": "{{name}} is hidden from Chats"
   },
   "homeLayout.options": {
     "value": "{{name}} options"
@@ -2901,7 +2901,7 @@
     "value": "Notifications on this phone"
   },
   "me.chatOpenAtHelp": {
-    "value": "Where you stopped, a “New” line marks what came after."
+    "value": "A “New” line marks where you left off."
   },
   "me.notificationsOnHint": {
     "value": "They also arrive in the browser and the desktop app, if they're on there."
@@ -2910,7 +2910,7 @@
     "value": "Turn them on to get notifications here. The kinds below apply to all your devices."
   },
   "me.notificationsKindsHint": {
-    "value": "Activity keeps everything. This applies to this workspace, on all your devices."
+    "value": "Inbox keeps everything. This applies to this workspace, on all your devices."
   },
   "me.liveActivity": {
     "value": "Agents in the Dynamic Island"
@@ -3483,7 +3483,7 @@
     "value": "Cancel task #{{number}}?"
   },
   "issues.actions.cancelText": {
-    "value": "It leaves the open tasks. You can reopen it later."
+    "value": "It's removed from open tasks. You can reopen it later."
   },
   "issues.nobody": {
     "value": "Nobody"
@@ -3873,10 +3873,10 @@
     "value": "Add a person or agent"
   },
   "coding.noAgentTitle": {
-    "value": "No agent codes yet"
+    "value": "No agent writes code yet"
   },
   "coding.noAgentText": {
-    "value": "In an agent's settings, give it a computer and a coding app, or let it run code there."
+    "value": "In an agent's settings, give them a computer and a coding app, or let them run code there."
   },
   "coding.removeTitle": {
     "value": "Take {{name}} out of the session?"
@@ -3912,7 +3912,7 @@
     "value": "Waiting on you"
   },
   "coding.next.pr": {
-    "value": "Branch sent, no pull request yet"
+    "value": "Branch pushed, no pull request yet"
   },
   "coding.terminal.keys": {
     "value": "Terminal keys"
@@ -4032,7 +4032,7 @@
     "value": "working: {{what}}"
   },
   "homeNow.first.subtitle": {
-    "value": "It shows up here, as a chat."
+    "value": "The agent shows up here, as a chat."
   },
   "homeNow.first.create": {
     "value": "Create my first agent"
@@ -4110,8 +4110,8 @@
     "value": "Owner: you"
   },
   "intentAgents.did.title": {
-    "value": "What he did for you",
-    "female": "What she did for you"
+    "value": "What they did for you",
+    "female": "What they did for you"
   },
   "intentAgents.did.month": {
     "value": {
@@ -4195,8 +4195,8 @@
     "value": "Closed the thread {{title}}"
   },
   "intentAgents.knows.title": {
-    "value": "What he knows about you",
-    "female": "What she knows about you"
+    "value": "What they know about you",
+    "female": "What they know about you"
   },
   "intentAgents.knows.footSwipe": {
     "value": "Tap to correct. Swipe to forget."
@@ -4288,8 +4288,8 @@
     "value": "Thinks with"
   },
   "intentAgents.uses.title": {
-    "value": "What he can use",
-    "female": "What she can use"
+    "value": "What they can use",
+    "female": "What they can use"
   },
   "intentAgents.uses.level.read": {
     "value": "Read"
@@ -4461,8 +4461,8 @@
   },
   "outage.result.resumed": {
     "value": {
-      "one": "{{count}} task already went on",
-      "other": "{{count}} tasks already went on"
+      "one": "{{count}} task already resumed",
+      "other": "{{count}} tasks already resumed"
     }
   },
   "outage.result.still": {
@@ -4511,7 +4511,7 @@
     "value": "Switched computers"
   },
   "outage.card.movedBody": {
-    "value": "What was waiting for {{computer}} goes on on the new computer."
+    "value": "What was waiting for {{computer}} continues on the new computer."
   },
   "outage.titleCloud": {
     "value": "{{computer}} isn't answering"
@@ -4904,7 +4904,7 @@
     "value": "Belongs to the workspace"
   },
   "devices.page.belongsHint": {
-    "value": "It stays when its owner leaves the workspace, and Only me then reads as everyone."
+    "value": "It stays when its owner leaves the workspace, and Only me then means everyone."
   },
   "devices.page.phones": {
     "value": "Phones"
@@ -4934,7 +4934,7 @@
     "value": "What runs on it stops now. You can ask again later."
   },
   "devices.page.stopped": {
-    "value": "{{device}} is back from {{name}}"
+    "value": "{{name}} stopped using {{device}}"
   },
   "devices.page.forget": {
     "value": "Forget this phone"
@@ -5216,7 +5216,7 @@
     "value": "This iPhone runs iOS {{version}}, and agents need iOS 17 or newer. Update it if it can, or use a newer iPhone."
   },
   "devices.iphone.xcodeOld": {
-    "value": "This iPhone runs iOS {{version}}, newer than Xcode on {{host}} knows. Install Xcode {{major}} there, then run xcrun devicectl manage ddis update in Terminal."
+    "value": "This iPhone runs iOS {{version}}, newer than Xcode on {{host}} supports. Install Xcode {{major}} there, then run xcrun devicectl manage ddis update in Terminal."
   },
   "devices.iphone.teamMissing": {
     "value": "Xcode is signed in but shows no team yet. In Xcode, make any iOS app, pick your team under Signing & Capabilities and run it on this iPhone once."
@@ -5252,7 +5252,7 @@
     "value": "{{host}} doesn't see this iPhone yet. Use a cable that carries data, not only power, keep this iPhone unlocked and tap Trust if it asks."
   },
   "devices.iphone.devMode.restarting": {
-    "value": "{{host}} doesn't see this iPhone again yet after its restart. Keep it plugged in."
+    "value": "{{host}} doesn't see this iPhone yet after its restart. Keep it plugged in."
   },
   "devices.iphone.devMode.back": {
     "value": "Tap Turn On in the alert on this iPhone and enter your passcode."
@@ -5318,7 +5318,7 @@
     "value": "{{names}} asks for the folder {{path}} on your {{device}}"
   },
   "devices.notice.internet_shared": {
-    "value": "Agents now open websites through the internet of {{device}}"
+    "value": "Agents now open websites through {{device}}'s internet connection"
   },
   "devices.notice.allowOnce": {
     "value": "Allow once"
@@ -5544,13 +5544,13 @@
     "value": "Ask {{name}} for another"
   },
   "invite.ask.called": {
-    "value": "{{name}} called you to {{org}}."
+    "value": "{{name}} invited you to {{org}}."
   },
   "invite.ask.calledNoName": {
     "value": "This is {{org}}'s invitation."
   },
   "invite.ask.youTitle": {
-    "value": "Only you are missing."
+    "value": "All that's missing is you."
   },
   "invite.ask.emailConfirmed": {
     "value": "Email confirmed"
@@ -5565,7 +5565,7 @@
     "value": "Skip"
   },
   "invite.join.waitLeadOpen": {
-    "value": "With the app open, you're in by yourself once they approve. Closed, we'll tell you by email."
+    "value": "Keep the app open and you're in as soon as they approve. If it's closed, we'll tell you by email."
   },
   "joinRequests.share": {
     "value": "Share the link"
@@ -5700,11 +5700,11 @@
     "value": "Apps can come later"
   },
   "onb.sleeping": {
-    "value": "Asleep until the plan"
+    "value": "Asleep until there's a plan"
   },
   "onb.sleepingLine": {
-    "value": "An agentes.chat plan is all it needs to start.",
-    "female": "An agentes.chat plan is all it needs to start."
+    "value": "An agentes.chat plan is all they need to start.",
+    "female": "An agentes.chat plan is all they need to start."
   },
   "onb.wakes": {
     "value": "When the plan turns on, {{name}} wakes up and I'll tell you here.",
@@ -5753,8 +5753,8 @@
     "value": "Move it here"
   },
   "ai.audience": {
-    "value": "Who he answers",
-    "female": "Who she answers"
+    "value": "Who they answer",
+    "female": "Who they answer"
   },
   "ai.another": {
     "value": "Another AI"
@@ -6094,10 +6094,10 @@
     "value": "Advanced"
   },
   "roles.peopleOnly": {
-    "value": "Roles are for people. Each agent has its own permissions, on its page."
+    "value": "Roles are for people. Each agent has their own permissions, on their page."
   },
   "roles.nowAbove": {
-    "value": "This role is now above yours. Only someone higher changes it."
+    "value": "This role is now above yours. Only someone higher can change it."
   },
   "roles.admin.title": {
     "value": "Turn on Administrator for {{name}}?"
@@ -6181,7 +6181,7 @@
     "value": "Everyone sees"
   },
   "roles.channels.hint": {
-    "value": "This is about people. An agent joins a channel when someone adds it."
+    "value": "This is about people. An agent joins a channel when someone adds them."
   },
   "roles.channels.search": {
     "value": "Search channels"
@@ -6196,7 +6196,7 @@
     "value": "Everyone stays in #general."
   },
   "roles.channels.locked": {
-    "value": "Only whoever created #{{channel}} or arranges channels changes who sees it."
+    "value": "Only whoever created #{{channel}} or arranges channels can change who sees it."
   },
   "roles.channels.leaveTitle": {
     "value": "Remove #{{channel}} from {{name}}?"
@@ -6250,10 +6250,10 @@
     "value": "Everyone talks to"
   },
   "roles.agents.hint": {
-    "value": "This is about people. What each agent does is on its page."
+    "value": "This is about people. What each agent does is on their page."
   },
   "roles.agents.everyone": {
-    "value": "Everyone talks to it"
+    "value": "Everyone can talk to them"
   },
   "roles.agents.gate": {
     "value": "People with only {{name}} don't talk to agents."
@@ -6262,11 +6262,11 @@
     "value": "Turn on Talk to agents"
   },
   "roles.agents.locked": {
-    "value": "Only {{owner}}, who looks after {{name}}, or someone who edits agents changes it.",
-    "female": "Only {{owner}}, who looks after {{name}}, or someone who edits agents changes it."
+    "value": "Only {{owner}}, who looks after {{name}}, or someone who edits agents can change it.",
+    "female": "Only {{owner}}, who looks after {{name}}, or someone who edits agents can change it."
   },
   "roles.agents.lockedNoOwner": {
-    "value": "Only someone who edits agents changes it."
+    "value": "Only someone who edits agents can change it."
   },
   "roles.agents.none": {
     "value": "No agents yet."
@@ -6302,7 +6302,7 @@
     "value": "{{agent}} loses the mailbox {{address}}."
   },
   "roles.mail.only": {
-    "value": "Only whoever gave a mailbox gives it again."
+    "value": "Only whoever gave a mailbox can give it again."
   },
   "roles.mail.addAnyway": {
     "value": "Add anyway"
@@ -6632,7 +6632,7 @@
     "value": "People with access see it. Agents use it when one of them asks."
   },
   "vault.scope.teamLocked": {
-    "value": "Only people who manage the workspace's keys save for the team."
+    "value": "Only people who manage the workspace's keys can save for the team."
   },
   "vault.agents.title": {
     "value": "Agents that may use it"
@@ -6977,7 +6977,7 @@
     "value": "Real data"
   },
   "dashboards.newWidget.editAsk": {
-    "value": "Change the ask"
+    "value": "Change the request"
   },
   "dashboards.newWidget.asked": {
     "value": "“{{ask}}”"
@@ -6995,7 +6995,7 @@
     "value": "Search agents"
   },
   "dashboards.agentPick.note": {
-    "value": "Each agent reads only the apps it was given access to."
+    "value": "Each agent reads only the apps they were given access to."
   },
   "dashboards.agentPick.reads": {
     "value": "Reads {{apps}}"
@@ -7040,7 +7040,7 @@
     "value": "Your team of agents lives here"
   },
   "empty.agents.viewerText": {
-    "value": "Whoever creates agents in this workspace adds the first one, and it shows up here."
+    "value": "Whoever creates agents in this workspace adds the first one, and they show up here."
   },
   "empty.agents.titlePersonal": {
     "value": "Get help from your own agents"
@@ -7052,7 +7052,7 @@
     "value": "Your agents live here"
   },
   "empty.agents.viewerTextPersonal": {
-    "value": "Whoever creates agents here adds the first one, and it shows up here."
+    "value": "Whoever creates agents here adds the first one, and they show up here."
   },
   "empty.agentsForYou.title": {
     "value": "Your agents show up here"
@@ -7109,7 +7109,7 @@
     "value": "Code with your agents"
   },
   "empty.coding.text": {
-    "value": "Each session is a conversation with an agent working on its own branch, on its computer."
+    "value": "Each session is a conversation with an agent working on their own branch, on their computer."
   },
   "empty.routines.title": {
     "value": "Leave repeated work to your agents"
@@ -7499,7 +7499,7 @@
     "value": "Delete {{name}}?"
   },
   "live.sheet.deleteSheetText": {
-    "value": "Everything in this sheet goes for everyone in the file. Undo brings it back."
+    "value": "Everything in this sheet is deleted for everyone in the file. Undo brings it back."
   },
   "live.sheet.menu.copy": {
     "value": "Copy"
@@ -7652,7 +7652,7 @@
     "value": "Delete slide {{n}}?"
   },
   "live.slides.deleteText": {
-    "value": "It goes for everyone in the file. Undo brings it back."
+    "value": "It's deleted for everyone in the file. Undo brings it back."
   },
   "live.slides.notesPlaceholder": {
     "value": "Write what to say on this slide"
@@ -7856,7 +7856,7 @@
     "value": "Order of use"
   },
   "aiHub.orderSub": {
-    "value": "At a limit, agents go on with the next account."
+    "value": "When an account hits its limit, agents move to the next one."
   },
   "aiHub.skipped": {
     "value": "skipped"
@@ -8216,7 +8216,7 @@
     "value": "Ringing"
   },
   "phoneCall.chip.sharing": {
-    "value": "Sharing its screen"
+    "value": "Sharing their screen"
   },
   "phoneCall.watchScreen": {
     "value": "Watch {{name}}'s screen"
@@ -8576,7 +8576,7 @@
     "value": "Voice"
   },
   "phoneCall.voice.notYet": {
-    "value": "Chosen at its first call"
+    "value": "Chosen on the first call"
   },
   "phoneCall.voice.reacts": {
     "value": "Reacts on camera"
@@ -8594,7 +8594,7 @@
     "value": "How {{name}} sounds and moves in calls."
   },
   "phoneCall.voice.pickTitle": {
-    "value": "Voice of {{name}}"
+    "value": "{{name}}'s voice"
   },
   "phoneCall.voice.play": {
     "value": "Play"

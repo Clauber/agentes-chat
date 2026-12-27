@@ -218,7 +218,7 @@ describe("Aprovar sempre on the phone", () => {
     expect(approveAlwaysToast(pt, "Theo").subtitle).toBe("Para desfazer, abra o perfil dele, em Aprovado sempre.");
     expect(approveAlwaysToast(await translator("en"), "Ada")).toEqual({
       title: "Approved. Ada won't ask for this again.",
-      subtitle: "To undo it, open her profile, in Always approved.",
+      subtitle: "To undo it, go to Always approved on their profile.",
     });
   });
 

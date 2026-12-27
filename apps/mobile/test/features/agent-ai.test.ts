@@ -207,7 +207,7 @@ describe("the agent's AI", () => {
     expect(says(pt, false, { coding: glm }).line).toBe("A Ada só atende você, pelo seu plano GLM Coding.");
     // The phone's header over it.
     expect([en("mobile.ai.audience", { context: "female" }), pt("mobile.ai.audience", { context: "female" })]).toEqual([
-      "Who she answers",
+      "Who they answer",
       "Quem ela atende",
     ]);
   });
