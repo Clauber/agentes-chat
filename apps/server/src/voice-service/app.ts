@@ -8,28 +8,30 @@ import { validator } from "hono/validator";
 import { apiBodyLimit } from "../http/body-limit";
 import { CallMediaRequest, CallPace } from "../routes/app/call-schemas";
 
+/** Text of core's, cut where it is too long: a long title or role is no reason to refuse a call. */
+const cut = (max: number) => z.string().transform((text) => text.slice(0, max));
 const Identity = z.string().regex(/^[ur]:[A-Za-z0-9_-]{1,64}$/);
 const Permissions = z.object({ audio: z.boolean(), video: z.boolean(), screen: z.boolean() });
 const Agent = z.object({
   agentId: z.uuid(),
-  name: z.string().min(1).max(200),
-  role: z.string().max(500),
+  name: cut(200),
+  role: cut(500),
   voiceId: z.string().max(200).nullable(),
   voiceSource: z.enum(["auto", "chosen"]),
   voiceHint: z.enum(["feminine", "masculine"]),
-  takenVoiceIds: z.array(z.string().max(200)).max(200),
+  takenVoiceIds: z.array(z.string()),
   look: z.enum(["calm", "natural", "expressive"]),
   pace: CallPace,
-  locale: z.string().max(16),
+  locale: cut(16),
 });
 const Now = z.object({
-  step: z.string().max(2000).nullable().optional(),
+  step: cut(2000).nullable().optional(),
   page: z
-    .object({ title: z.string().max(2000), host: z.string().max(500) })
+    .object({ title: cut(2000), host: cut(500) })
     .nullable()
     .optional(),
   paused: z
-    .object({ on: z.enum(["control", "question", "approval", "other"]), text: z.string().max(4000).nullable() })
+    .object({ on: z.enum(["control", "question", "approval", "other"]), text: cut(4000).nullable() })
     .nullable()
     .optional(),
   fresh: z.literal(true).optional(),
@@ -72,7 +74,7 @@ export function createVoiceApp(service: VoiceService, token: string) {
   app.get("/v1/config", async (c) => c.json(await service.config()));
   app.post(
     "/v1/calls",
-    json(z.object({ callId: z.uuid(), orgId: z.uuid(), kind: z.enum(["dm", "channel"]), title: z.string().max(200) })),
+    json(z.object({ callId: z.uuid(), orgId: z.uuid(), kind: z.enum(["dm", "channel"]), title: cut(200) })),
     async (c) => {
       const input = c.req.valid("json");
       if (c.req.header("x-agentes-org") !== input.orgId) return c.json({ error: "forbidden" }, 403);
@@ -93,7 +95,7 @@ export function createVoiceApp(service: VoiceService, token: string) {
     json(
       z.object({
         identity: Identity,
-        name: z.string().max(200),
+        name: cut(200),
         kind: z.enum(["person", "recorder"]),
         publish: Permissions,
       }),
@@ -105,8 +107,8 @@ export function createVoiceApp(service: VoiceService, token: string) {
     json(
       z.object({
         identity: Identity,
-        name: z.string().max(200),
-        locale: z.string().max(16).optional(),
+        name: cut(200),
+        locale: cut(16).optional(),
         publish: Permissions,
         request: CallMediaRequest,
       }),
@@ -136,6 +138,7 @@ export function createVoiceApp(service: VoiceService, token: string) {
     `${base}/agents/:agentId/say`,
     json(
       z.object({
+        // Refused, core writes it in the chat whole.
         text: z.string().max(4000),
         voiceId: z.string().max(200).optional(),
         unposted: z.boolean().optional(),

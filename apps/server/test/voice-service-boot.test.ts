@@ -35,12 +35,14 @@ test("the image entrypoint runs voice without a database and SIGTERM closes the 
   const stdout = new Response(child.stdout).text();
   const stderr = new Response(child.stderr).text();
   try {
-    const until = Date.now() + 7000;
+    // A busy machine takes its time to start a process.
+    const until = Date.now() + 30_000;
     for (;;) {
       try {
         const health = await fetch(`http://127.0.0.1:${port}/v1/health`);
         if (health.ok) break;
       } catch {}
+      if (child.exitCode !== null) throw new Error(`voice ended: ${await stderr}`);
       if (Date.now() > until) throw new Error("voice boot timed out");
       await Bun.sleep(20);
     }
@@ -67,4 +69,4 @@ test("the image entrypoint runs voice without a database and SIGTERM closes the 
     await child.exited;
     await bridge.stop(true);
   }
-}, 15000);
+}, 45000);

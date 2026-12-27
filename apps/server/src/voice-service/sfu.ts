@@ -63,6 +63,8 @@ export type MediaOptions = {
   participant(identity: string, joined: boolean): void;
   source(source: Source): void;
 };
+/** The media list core takes has 100 members, and `MAX_AGENTS` of them may be agents. */
+const MAX_PEOPLE = 88;
 const fault = (code: string, status = 409) => new VoiceServiceError(code, status, code);
 const keyOf = (identity: string, name: TrackName) => `${identity}/${name}`;
 const local = (pc: RTCPeerConnection): Sdp => {
@@ -363,6 +365,7 @@ export class Room {
         if (old.id !== req.sessionId) this.replaced.set(old.id, identity);
         await this.drop(old, false);
       }
+      if (identity.startsWith("u:") && this.people() >= MAX_PEOPLE) throw fault("call_full");
       const release = this.options.reserve();
       if (!release) throw fault("call_full");
       const session: Session = {

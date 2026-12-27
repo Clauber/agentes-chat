@@ -236,12 +236,35 @@ test("an agent that never finishes joining holds up nobody, there or taken out",
     await d.frames(14);
     await d.frames(40, true);
     await Bun.sleep(300);
-    if (leaves) await f.adapter.removeAgent(orgId, callId, agentId);
+    // The other comes first: with no agent at all in the call, nobody hears what is said.
     await f.adapter.addAgent(orgId, callId, { ...join, agentId: other });
+    if (leaves) await f.adapter.removeAgent(orgId, callId, agentId);
     await until(() => f.events.some((e) => JSON.stringify(e).includes("Hello Ada")));
     letIn();
   }
 }, 30000);
+
+test("a call takes as many agents as core can choose among, and refuses the next", async () => {
+  const f = await fixture();
+  const add = (n: number) =>
+    f.adapter.addAgent(orgId, callId, { ...join, agentId: `444444${n + 10}-4444-4444-8444-444444444444` });
+  for (let n = 0; n < 12; n++) await add(n);
+  await expect(add(12)).rejects.toMatchObject({ status: 409, code: "call_full" });
+  // One that is in already is no one more.
+  expect(await add(3)).toMatchObject({ voice: "on" });
+});
+
+test("a large workspace's agents, long titles and long roles never keep a call from starting", async () => {
+  const f = await fixture();
+  const large = "55555555-5555-4555-8555-555555555555";
+  await f.adapter.createCall({ callId: large, orgId, kind: "channel", title: "Pipes ".repeat(100) });
+  const answer = await f.adapter.addAgent(orgId, large, {
+    ...join,
+    role: "Counts pipes. ".repeat(100),
+    takenVoiceIds: Array.from({ length: 1000 }, () => "clear"),
+  });
+  expect(answer).toMatchObject({ voiceId: "warm" });
+});
 
 test("agents share a voice once every voice is taken, the one that suits them first", async () => {
   const f = await fixture();

@@ -203,7 +203,7 @@ export class Talker {
         reason: error instanceof ReplyBroke ? error.message : error instanceof Error ? error.name : "unknown",
       });
       // It may have promised what it never came to hand over.
-      if (play.text && !play.handed.size && !play.resumed) {
+      if (play.text && !play.handed.has("work") && !play.resumed) {
         play.resumed = true;
         play.pending = "";
         return await this.write(play, [notes ?? this.workNote(), brokeOff(play)].filter(Boolean).join("\n"));

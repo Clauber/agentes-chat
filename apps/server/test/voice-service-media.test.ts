@@ -238,6 +238,15 @@ test("a room cannot subscribe to another call and refuses a full room", async ()
   await expect(r.step(input("u:ben", { op: "open" }))).rejects.toMatchObject({ code: "call_full" });
 });
 
+test("a call takes no more people than its list can tell core of, and one already there may come back", async () => {
+  const { r } = room(() => 0, 200);
+  const open = (n: number) => r.step(input(`u:p${n}`, { op: "open" }));
+  for (let n = 0; n < 88; n++) await open(n);
+  await expect(open(88)).rejects.toMatchObject({ code: "call_full" });
+  expect(await open(5)).toMatchObject({ op: "open" });
+  expect(r.people()).toBe(88);
+}, 20000);
+
 test("a viewer cannot publish a microphone even with a forged metadata list", async () => {
   const { r } = room();
   const p = peer();

@@ -28,6 +28,8 @@ type Call = {
 };
 /** With no relay there is no credential to renew. The apps ask again 10 minutes before a join's end: never less. */
 const JOIN_MS = 12 * 60 * 60_000;
+/** As many as core chooses among when it is asked who answers (`/who`). */
+const MAX_AGENTS = 12;
 const fail = (code: string, status: number) => new VoiceServiceError(code, status, code);
 
 /** The first of `names` said in `text`, whole or by its first word: the judge of who answers takes it as a hint. */
@@ -244,9 +246,11 @@ export class VoiceHost implements VoiceService {
         speaker: person.name,
         turn: text.slice(0, 2000),
         recent: call.lines.slice(-9, -1).map((line) => ({ from: line.name, text: line.text.slice(0, 1000) })),
-        agents: [...call.talkers.values()]
-          .map((t) => ({ agentId: t.join.agentId, name: t.join.name, role: t.join.role.slice(0, 300) }))
-          .slice(0, 12),
+        agents: [...call.talkers.values()].map((t) => ({
+          agentId: t.join.agentId,
+          name: t.join.name,
+          role: t.join.role.slice(0, 300),
+        })),
         ...(heard ? { possiblySaid: heard } : {}),
         people: [...call.room.sessions.values()]
           .filter((s) => s.identity.startsWith("u:"))
@@ -278,6 +282,7 @@ export class VoiceHost implements VoiceService {
         voice: "on" as const,
         voiceId: existing.voiceId,
       };
+    if (call.talkers.size >= MAX_AGENTS) throw fail("call_full", 409);
     const voices = this.speech.voices;
     const here = [...call.talkers.values()].map((t) => t.voiceId);
     // One nobody in the call has, then one no agent of the workspace has, then one that suits its name. There may be

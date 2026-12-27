@@ -426,6 +426,16 @@ test("an answer that breaks off once its work is handed over hands nothing over 
   await f.bridge.close();
 });
 
+test("an answer that stops old work and breaks off before the new work it promised goes on to it", async () => {
+  const f = await fixture("[[work: Count the new pipes.]] Counting.");
+  f.replies.push(() => lines({ delta: "[[stop]] Stopped. Let me start the new count. And" }, { error: "internal" }));
+  await f.until(f.talker.respond("u:ben"));
+  const asked = f.requests.map((r) => r.path.split("/").at(-1)).filter((p) => p === "control" || p === "handoff");
+  expect(asked).toEqual(["control", "handoff"]);
+  await f.talker.close();
+  await f.bridge.close();
+});
+
 test("work that ends before core's answer to the hand-over arrives is never told as under way", async () => {
   const f = await fixture("[[work: Count the pipes.]] On it.");
   f.handoff.meanwhile = () => void f.talker.update({ step: null });
