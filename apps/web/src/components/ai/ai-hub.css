@@ -43,6 +43,10 @@
   font-size: var(--text-xs);
   white-space: nowrap;
 }
+.aa-refresh__error {
+  color: var(--danger);
+  font-size: var(--text-xs);
+}
 
 .ac-dialog.aa-order .plan-order {
   border: 1px solid var(--line);

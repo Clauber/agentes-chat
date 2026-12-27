@@ -740,7 +740,7 @@ function AccountDialog({ logins, onClose }: { logins: readonly AiHubAccount[]; o
                     </div>
                     {(refresh.error ||
                       (!refresh.isPending && measured && usage?.at === measured.account.usage?.at)) && (
-                      <p className="plan-empty" role="status">
+                      <p className={refresh.error ? "aa-refresh__error" : "plan-empty"} role="status">
                         {refresh.error
                           ? errorText(t, refresh.error)
                           : t(measured?.full ? "aiHub.refresh.full" : "aiHub.refresh.room")}
