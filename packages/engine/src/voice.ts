@@ -19,11 +19,12 @@ import {
   schema,
   sql,
 } from "@agenteschat/db";
+import { requireAiSharing, sharesWithAi, sharingAsked, withSharingAsked } from "./ai-sharing";
 import { type ArtifactActor, requesterSharedChannels } from "./artifacts";
 import { UUID } from "./authority";
 import { requireChannelAccess } from "./channels";
 import { threadIsConfidential } from "./confidential";
-import { markChannelRead } from "./dms";
+import { markChannelRead, requireDmWriter } from "./dms";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishTyping, publishUserEvent } from "./events";
 import type { Judge } from "./judge";
@@ -188,6 +189,8 @@ export async function acceptVoiceClip(
 ): Promise<{ clipId: string }> {
   const { membership, channel } = await requireChannelAccess(deps.db, userId, orgId, channelId);
   if (!can(membership, "post")) throw new ForbiddenError();
+  await requireDmWriter(deps.db, orgId, membership, channel);
+  await requireAiSharing(deps.db, userId, channel.kind === "code" ? undefined : { orgId, channelId });
   const clientId = input.clientId.trim().slice(0, 64);
   if (!clientId) throw new ValidationError("clientId is required", "voice.client_id_required");
   const [existing] = await deps.db
@@ -235,6 +238,7 @@ export async function acceptVoiceClip(
     const [row] = await tx
       .insert(voiceClips)
       .values({
+        sharingAsked: sharingAsked(),
         id,
         orgId,
         channelId,
@@ -331,6 +335,7 @@ async function wordsOf(
   deps: VoiceDeps,
   clip: Clip,
   audio: Uint8Array,
+  engines: SpeechEngine[],
 ): Promise<{ engine: SpeechEngine; text: string } | null> {
   const terms = await namesFor(deps.db, clip.orgId);
   const input = {
@@ -341,7 +346,7 @@ async function wordsOf(
     orgId: clip.orgId,
     durationMs: clip.durationMs,
   };
-  return firstWords(deps.engines(), input, (deps.hedgeAfterMs ?? hedgeAfterMs)(clip.durationMs));
+  return firstWords(engines, input, (deps.hedgeAfterMs ?? hedgeAfterMs)(clip.durationMs));
 }
 
 /** The apps' pace for "gravando áudio…", within its 5 s (`TYPING_TTL_MS`). */
@@ -388,12 +393,16 @@ export async function transcribeVoiceClip(deps: VoiceDeps, clipId: string, optio
   const stored = await place.get(clip.blobKey);
   if (!stored) return dropClip(deps, clip, "refused");
   let words: Awaited<ReturnType<typeof wordsOf>> = null;
+  // From a phone, with no yes to AI companies (ADR 0346), only the server's own engine hears it.
+  const all = deps.engines();
+  const heldBack = clip.sharingAsked && all.length > 0 && !(await sharesWithAi(deps.db, clip.userId));
+  const engines = heldBack ? all.filter((e) => e.id === "local") : all;
   // No engine at all: nothing to wait for, the recording goes now as audio.
-  const noEngine = deps.engines().length === 0;
+  const noEngine = engines.length === 0;
   if (!noEngine) {
     const recorded = keepRecording(deps, { channelId: clip.channelId, threadId: clip.threadId, userId: clip.userId });
     try {
-      words = await wordsOf(deps, clip, stored.body);
+      words = await wordsOf(deps, clip, stored.body, engines);
     } catch (error) {
       if (!options.finalAttempt) throw error;
     } finally {
@@ -413,31 +422,34 @@ export async function transcribeVoiceClip(deps: VoiceDeps, clipId: string, optio
   };
   // Typed first, so agents, mentions and search read both: the apps show `meta.voice.text` as text, the rest as words.
   // The typed text may use the whole length a message has: the words then keep what is left of it.
-  const spoken = words ? words.text : noEngine ? VOICE_NO_ENGINE_BODY : VOICE_NO_WORDS_BODY;
+  const spoken = words ? words.text : all.length === 0 ? VOICE_NO_ENGINE_BODY : VOICE_NO_WORDS_BODY;
   const said = typed ? spoken.slice(0, Math.max(0, MAX_MESSAGE_LENGTH - typed.length - 2)) : spoken;
   const { keyHidden, ...via } = clip.via ?? {};
   let message: Awaited<ReturnType<typeof postPersonMessage>>;
   try {
-    message = await postPersonMessage(
-      { db: deps.db, pubsub: deps.pubsub, judge: deps.judge ?? undefined },
-      clip.userId,
-      clip.orgId,
-      clip.channelId,
-      {
-        body: typed && said ? `${typed}\n\n${said}` : typed || said,
-        threadId: clip.threadId,
-        attachments: clip.attachments ?? undefined,
-        clientId: clip.clientId,
-        replyTo: clip.replyTo,
-        liveRef: (clip.liveRef as { artifactId: string; selection?: LiveAskSelection } | null) ?? null,
-        ...(clip.openThread ? { openThread: true } : {}),
-        // Only a surface hands a clip its `via` (ADR 0187): one recorded in our apps has none.
-        origin: clip.via ? "surface" : "app",
-        meta: {
-          voice,
-          ...(clip.via ? { via, ...surfaceWordsMeta(via), ...(keyHidden ? { keyHidden } : {}) } : {}),
+    const sender = clip.userId;
+    message = await withSharingAsked(clip.sharingAsked, () =>
+      postPersonMessage(
+        { db: deps.db, pubsub: deps.pubsub, judge: deps.judge ?? undefined },
+        sender,
+        clip.orgId,
+        clip.channelId,
+        {
+          body: typed && said ? `${typed}\n\n${said}` : typed || said,
+          threadId: clip.threadId,
+          attachments: clip.attachments ?? undefined,
+          clientId: clip.clientId,
+          replyTo: clip.replyTo,
+          liveRef: (clip.liveRef as { artifactId: string; selection?: LiveAskSelection } | null) ?? null,
+          ...(clip.openThread ? { openThread: true } : {}),
+          // Only a surface hands a clip its `via` (ADR 0187): one recorded in our apps has none.
+          origin: clip.via ? "surface" : "app",
+          meta: {
+            voice,
+            ...(clip.via ? { via, ...surfaceWordsMeta(via), ...(keyHidden ? { keyHidden } : {}) } : {}),
+          },
         },
-      },
+      ),
     );
     await deps.db
       .update(voiceClips)

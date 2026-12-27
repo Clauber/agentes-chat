@@ -407,6 +407,71 @@ describe("Rotinas: each routine's state, with its one-tap fix", () => {
 });
 
 describe("Rotinas: a routine's details", () => {
+  test("history shows recorded models only from the time's hover or keyboard focus", async () => {
+    await open(
+      [routine({ id: "rt-models", name: "Model history", model: { value: "current", label: "Current choice" } })],
+      {
+        "rt-models": [
+          routineRun({ id: "old", at: ago(5), status: "silent", models: ["past-actual-model", "past-fallback-model"] }),
+          routineRun({ id: "missing", at: ago(10), status: "skipped" }),
+          routineRun({ id: "empty", at: ago(15), status: "skipped", models: [] }),
+        ],
+      },
+    );
+    const panel = await openRoutine("Model history");
+    await runsTab(panel);
+    const [recorded, ...withoutModels] = within(panel).getAllByRole("listitem");
+    expect(panel.textContent).not.toContain("past-actual-model");
+    expect(panel.textContent).not.toContain("past-fallback-model");
+    expect(panel.textContent).not.toContain("Current choice");
+    expect(panel.textContent).not.toContain("current");
+    const time = recorded?.querySelector("time") as HTMLElement;
+    const trigger = time.closest<HTMLElement>('[tabindex="0"]') as HTMLElement;
+    expect(trigger).not.toBeNull();
+    expect(trigger.getAttribute("aria-description")).toBe("past-actual-model, past-fallback-model");
+    await act(async () => {
+      fireEvent.pointerEnter(time, { pointerType: "mouse" });
+      await Bun.sleep(400);
+    });
+    expect(screen().getByText("past-actual-model, past-fallback-model")).not.toBeNull();
+    await act(async () => fireEvent.keyDown(window, { key: "Escape" }));
+    expect(screen().queryByText("past-actual-model, past-fallback-model")).toBeNull();
+    await act(async () => {
+      fireEvent.pointerLeave(time, { pointerType: "mouse" });
+      fireEvent.keyDown(document.body, { key: "Tab" });
+      trigger.focus();
+    });
+    expect(document.activeElement).toBe(trigger);
+    expect(screen().getByText("past-actual-model, past-fallback-model")).not.toBeNull();
+    await act(async () => trigger.blur());
+    expect(screen().queryByText("past-actual-model, past-fallback-model")).toBeNull();
+    for (const row of withoutModels) {
+      expect(row.querySelector('[tabindex="0"]')).toBeNull();
+      await act(async () => {
+        fireEvent.pointerEnter(row.querySelector("time") as HTMLElement, { pointerType: "mouse" });
+        await Bun.sleep(400);
+      });
+      expect(document.querySelector(".ac-tip")).toBeNull();
+    }
+  });
+
+  test("history without details access exposes no model tooltip or time tab stop", async () => {
+    await open([routine({ id: "rt-hidden-models", name: "Hidden history", canSeeDetails: false })], {
+      "rt-hidden-models": [routineRun({ id: "hidden", at: ago(5), status: "silent", models: ["private-model"] })],
+    });
+    const panel = await openRoutine("Hidden history");
+    await runsTab(panel);
+    const row = within(panel).getByRole("listitem");
+    expect(row.querySelector('[tabindex="0"]')).toBeNull();
+    expect(panel.innerHTML).not.toContain("private-model");
+    await act(async () => {
+      fireEvent.pointerEnter(row.querySelector("time") as HTMLElement, { pointerType: "mouse" });
+      await Bun.sleep(400);
+    });
+    expect(screen().queryByText("private-model")).toBeNull();
+    expect(document.querySelector(".ac-tip")).toBeNull();
+  });
+
   const busy = routine({
     id: "rt-run",
     name: "Revisar PRs",

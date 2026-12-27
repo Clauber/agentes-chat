@@ -456,3 +456,34 @@ export const organizationJoinCodeEvents = pgTable(
   },
   (t) => [index().on(t.mailbox, t.at), index().on(t.at)],
 );
+
+/**
+ * One person blocking another in a workspace (ADR 0347), read only by who blocked. Leaving the workspace, or deleting
+ * either account, takes the row with the membership.
+ */
+export const personBlocks = pgTable(
+  "person_blocks",
+  {
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    blockerId: text().notNull(),
+    blockedId: text().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.orgId, t.blockerId, t.blockedId] }),
+    // Who blocked the author of what is about to notify people.
+    index().on(t.orgId, t.blockedId),
+    foreignKey({
+      name: "person_blocks_blocker_fk",
+      columns: [t.orgId, t.blockerId],
+      foreignColumns: [organizationMembers.orgId, organizationMembers.userId],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "person_blocks_blocked_fk",
+      columns: [t.orgId, t.blockedId],
+      foreignColumns: [organizationMembers.orgId, organizationMembers.userId],
+    }).onDelete("cascade"),
+  ],
+);

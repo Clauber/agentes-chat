@@ -201,6 +201,29 @@ test("a person who came back meanwhile keeps the page, and it moves as soon as t
   expect(moves).toHaveLength(1);
 });
 
+test("a phone's tab moves as its person leaves it; one that learns out of sight waits its turn", async () => {
+  const touch = spyOn(window, "matchMedia").mockImplementation(
+    (query) => ({ matches: query === "(pointer: coarse)" }) as MediaQueryList,
+  );
+  Object.defineProperty(navigator, "maxTouchPoints", { value: 5, configurable: true });
+  stops.push(() => {
+    touch.mockRestore();
+    Reflect.deleteProperty(navigator, "maxTouchPoints");
+  });
+  await release(open(1));
+  await pass(MINUTE);
+  expect(moves).toHaveLength(0);
+  look({ hidden: true });
+  await settle();
+  expect(moves).toHaveLength(1);
+
+  moves = [];
+  await release(open(120));
+  await pass(MINUTE);
+  expect(moves.length).toBeGreaterThan(0);
+  expect(moves.length).toBeLessThan(20);
+});
+
 test("a newer version learned meanwhile doesn't start the wait over", async () => {
   look({ hidden: true });
   const start = Date.now();

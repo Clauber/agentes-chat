@@ -740,6 +740,20 @@ describe("an action prepared ahead", () => {
     cacheApproval(qc, "o1", { ...ran, routineId: "r1", runAt: "2026-11-03T13:00:00.000Z" });
     expect(qc.getQueryState(keys.routines("o1"))?.isInvalidated).toBe(true);
   });
+
+  test("news about one isn't a read of the others: their list is as old as it was, and still to be read again", () => {
+    const qc = new QueryClient();
+    const list = keys.approvals("o1");
+    const waits = { id: "a1", status: "pending", routineId: null } as Approval;
+    qc.setQueryData(list, [waits], { updatedAt: 1_000 });
+    void qc.invalidateQueries({ queryKey: list });
+    cacheApproval(qc, "o1", { ...waits, status: "approved" });
+    expect(qc.getQueryState(list)).toMatchObject({
+      data: [{ id: "a1", status: "approved" }],
+      dataUpdatedAt: 1_000,
+      isInvalidated: true,
+    });
+  });
 });
 
 describe("approvals an agent asked of named people (ADR 0126)", () => {

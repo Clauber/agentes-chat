@@ -3,11 +3,11 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import type { ApiClient, WorkspaceBoot } from "@agenteschat/client";
 import { act, cleanup } from "@testing-library/react";
 import { STALE_MS } from "@/app/query-client";
-import { ATLAS_ID, createFakeApi, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { ATLAS_ID, GENERAL_ID, ORG_ID } from "./fake-api";
 import { renderApp, settle } from "./render";
+import { watchedApi } from "./watched-api";
 
 /*
  * What opening a page asks the server for, and in what order: the conversation's messages before anything a person
@@ -16,55 +16,7 @@ import { renderApp, settle } from "./render";
 
 afterEach(cleanup);
 
-/** The fake API with every read noted by name as it is asked, the messages and the first-screen read held until let go. */
-function watched(state = seedState()) {
-  const asked: string[] = [];
-  const holds: Record<string, { open: () => void; wait: Promise<void> }> = {};
-  for (const name of ["chat.messages", "orgs.boot"]) {
-    let open = () => {};
-    holds[name] = { wait: new Promise<void>((r) => (open = r)), open: () => open() };
-  }
-  const fake = createFakeApi(state);
-  const ok = (body: unknown) => ({ status: 200, body });
-  const listed = async (name: string, list: Promise<unknown> | undefined) => ok({ [name]: await list });
-  const boot = async (orgId: string): Promise<WorkspaceBoot> => ({
-    parts: {
-      channels: await listed("channels", fake.chat.channels(orgId)),
-      dms: await listed("dms", fake.dms.list(orgId)),
-      agents: await listed("agents", fake.agents.list(orgId)),
-      formerAgents: await listed("agents", fake.agents.former(orgId)),
-      members: await listed("members", fake.orgs.members(orgId)),
-      roles: ok(await fake.roles.list(orgId)),
-      agentStatus: await listed("agents", fake.agents.statuses(orgId)),
-      working: await listed("runs", fake.working?.list(orgId)),
-      approvals: await listed("approvals", fake.approvals.list(orgId)),
-      notificationCount: ok(await fake.notifications.count(orgId)),
-      unreadThreads: ok({ count: 0, waiting: 0 }),
-      machineOutages: ok(await fake.machines.outages(orgId)),
-      sidebarView: await listed("view", fake.orgs.sidebarView(orgId)),
-    },
-  });
-  const areas = { ...fake, orgs: { ...fake.orgs, boot } } as unknown as Record<string, Record<string, unknown>>;
-  const api = new Proxy(areas, {
-    get(target, area: string) {
-      const part = target[area];
-      if (!part || typeof part !== "object") return part;
-      return new Proxy(part, {
-        get(from, name: string) {
-          const read = from[name];
-          if (typeof read !== "function") return read;
-          return (...args: unknown[]) => {
-            const call = `${area}.${name}`;
-            asked.push(call);
-            const hold = holds[call];
-            return hold ? hold.wait.then(() => read.apply(from, args)) : read.apply(from, args);
-          };
-        },
-      });
-    },
-  }) as unknown as ApiClient;
-  return { api, asked, answer: (name: string) => holds[name]?.open() };
-}
+const watched = () => watchedApi(["chat.messages", "orgs.boot"]);
 
 /** What shows beside a conversation, never what a person opened it to read. */
 const BESIDE = ["threads.inChannel", "agents.consultations", "chat.followUps", "artifacts.page"];

@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { SUPPORT_CHAT_ROUTE } from "@/features/me/support-chat";
 import { useOrg } from "@/providers/org";
-import { LineIcon, ROW_CARD_INSET, RowAction, Text, useTheme, useToast } from "@/ui";
+import { ACT_LINE, LineIcon, ROW_CARD_INSET, RowAction, Text, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { boldRuns } from "./actions";
 import { useRowGrows } from "./ClippedMessage";
@@ -125,8 +125,8 @@ export function FeedbackOfferRow({ message: m }: { message: Message }) {
 
 /**
  * The Contact us button an agent put under its reply (`meta.contactOffer`) on the phone, for the person the run worked
- * for: the feedback offer's card, one sentence and Contact us under it, opening the support chat. None where this
- * server has no chat.
+ * for: the feedback offer's card, one sentence and Contact us beside it (under it when they don't fit on one line),
+ * opening the support chat. None where this server has no chat.
  */
 export function ContactOfferRow({ message: m }: { message: Message }) {
   const { t } = useTranslation();
@@ -137,18 +137,20 @@ export function ContactOfferRow({ message: m }: { message: Message }) {
   const card = useMessageCardFrame();
   if (!chat || m.author.type !== "agent" || !contactOfferFor(m.meta, meId)) return null;
   return (
-    <View accessibilityLabel={t("supportChat.open")} style={[styles.one, cardTop, card.style]}>
+    <View accessibilityLabel={t("supportChat.open")} style={[styles.one, styles.contact, cardTop, card.style]}>
       <View style={styles.tx}>
         <LineIcon name="comment" size={15} color={colors.muted} variant="small" />
       </View>
       <View style={styles.body}>
-        <View style={styles.tx}>
-          <Text variant="small" tone="ink2">
-            {t("supportChat.offer")}
-          </Text>
-        </View>
-        <View style={styles.acts}>
-          <RowAction strong label={t("supportChat.open")} onPress={() => router.push(SUPPORT_CHAT_ROUTE)} />
+        <View style={[ACT_LINE.row, styles.line]}>
+          <View style={[ACT_LINE.text, styles.tx]}>
+            <Text variant="small" tone="ink2">
+              {t("supportChat.offer")}
+            </Text>
+          </View>
+          <View style={styles.act}>
+            <RowAction strong label={t("supportChat.open")} onPress={() => router.push(SUPPORT_CHAT_ROUTE)} />
+          </View>
         </View>
       </View>
     </View>
@@ -179,4 +181,8 @@ const styles = StyleSheet.create({
   report: { marginTop: 10, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
   // The words of the actions start on the sentence's edge: the first one's own padding taken back.
   acts: { flexDirection: "row", flexWrap: "wrap", columnGap: 12, marginTop: 2, marginLeft: -4 },
+  // As much under its one line as over it.
+  contact: { paddingBottom: (50 - 32) / 2 },
+  line: { columnGap: 12 },
+  act: { marginLeft: -4 },
 });

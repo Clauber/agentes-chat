@@ -318,13 +318,17 @@ export function callRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/calls/{callId}/leave",
       tags,
       security,
-      summary: "Leave the call (it ends with its last person)",
+      summary: "Leave the call (it ends with its last person, a direct one when either of its two hangs up)",
       request: {
         params: CallParams,
         query: z.object({
           ago: z.coerce.number().int().min(0).max(86_400_000).optional().openapi({
             description:
               "Told again after no answer: how long ago the first was sent, in milliseconds. A seat taken since stays.",
+          }),
+          failed: z.stringbool().optional().openapi({
+            description:
+              "The app couldn't join or stay connected and gives the seat back. Nobody hung up, so a direct call goes on for who is left in it.",
           }),
         }),
       },
@@ -334,7 +338,8 @@ export function callRoutes(deps: AppDeps) {
       const { orgId, callId } = c.req.valid("param");
       const user = c.get("user");
       if (!(await allowed("leave", user.id, ACTIONS))) return slow(c);
-      await leaveCall(engine(), user.id, orgId, callId, c.req.valid("query").ago);
+      const { ago, failed } = c.req.valid("query");
+      await leaveCall(engine(), user.id, orgId, callId, ago, failed);
       deps.wakeWorkers?.();
       return c.body(null, 204);
     },

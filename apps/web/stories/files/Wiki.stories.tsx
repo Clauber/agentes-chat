@@ -48,6 +48,51 @@ export const Article: StoryObj = {
   parameters: { layout: "fullscreen", covers: { route: "/org/$orgId/wiki/$slug" } },
 };
 
+function diagram(lines: string[], scrolls = false): StoryObj {
+  return screen(`${wiki}/overview`, {
+    prepare: async (api) => {
+      const article = await api.wiki.get(ORG_ID, "overview");
+      await api.wiki.update(ORG_ID, "overview", {
+        baseVersion: article.version,
+        body: ["```mermaid", ...lines, "```"].join("\n"),
+      });
+    },
+    play: async () => {
+      const image = await page().findByRole("img", { name: "Diagram" }, { timeout: 10000 });
+      await expect(image).toBeVisible();
+      if (scrolls && image instanceof HTMLImageElement) {
+        await image.decode();
+        const card = image.parentElement;
+        if (!card) throw new Error("Missing preview card");
+        await expect(card.scrollWidth).toBeGreaterThan(card.clientWidth);
+        await expect(card.scrollHeight).toBeGreaterThan(card.clientHeight);
+        await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
+      }
+    },
+  });
+}
+
+export const DiagramPreview = diagram([
+  "flowchart TB",
+  "  Draft --> Review --> Revisions --> Approval --> Publish --> Notify",
+  "  Review --> Verify[Verify documentation and screenshots] --> Approval",
+  "  Publish --> Archive[Archive the previous release]",
+]);
+
+/** The card scrolls in both directions without widening the article. */
+const reviews = ["Desktop", "Mobile", "Accessibility", "Security", "Performance", "Documentation"];
+export const LargeDiagram = diagram(
+  [
+    "flowchart LR",
+    ...reviews.flatMap((area) => [
+      `  ${area}[${area} review] --> ${area}Check[Check the release candidate]`,
+      `  ${area}Check --> ${area}Fix[Resolve outstanding findings] --> ${area}Test[Repeat the affected checks]`,
+      `  ${area}Test --> ${area}Sign[Record the review outcome] --> Publish[Publish release notes]`,
+    ]),
+  ],
+  true,
+);
+
 /** A page opened for editing. */
 export const Editing: StoryObj = screen(`${wiki}/overview`, {
   play: async () => {

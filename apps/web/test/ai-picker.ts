@@ -76,7 +76,7 @@ export const brainScreen = (d: HTMLElement) => d.querySelector(".arrival-lede__t
 /**
  * Goes in by a line or a button whose name starts with `line`: "Modelo", "Mais opções", "Trocar de conta",
  * "Computador", "Usar em outros agentes", "Voltar"; on "Mais opções" the lines that open under themselves
- * ("Esforço", "Velocidade", "Janela de contexto").
+ * ("Janela de contexto").
  */
 export async function toScreen(d: HTMLElement, line: string) {
   const [button] = within(d).getAllByRole("button", { name: startsWith(line) });

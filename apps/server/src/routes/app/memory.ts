@@ -216,11 +216,11 @@ const Proposal = z
     title: z.string(),
     why: z.string().openapi({ description: "Words of a person or an agent; empty when `whyCode` alone says it." }),
     whyCode: z
-      .enum(["refused", "corrected", "seen", "skill", "asked", "budget", "no_channel", "idle", "light_work"])
+      .enum(["refused", "corrected", "seen", "skill", "outside", "asked", "budget", "no_channel", "idle", "light_work"])
       .nullable()
       .openapi({
         description:
-          "How it came, for the apps to say in the person's language (`why` holds the words it is about, if any): a refusal or a correction it was made from, `seen` (its memory is gone), `skill` (from using the skill), `asked` (in a conversation, no reason given), `budget`, `no_channel`, `idle` or `light_work` (the week's review of the team, the last two with the sentence in English in `why` for app builds from before them). Null: `why` as it is.",
+          "How it came, for the apps to say in the person's language (`why` holds the words it is about, if any): a refusal or a correction it was made from, `seen` (its memory is gone), `skill` (from using the skill), `outside` (proposed after reading outside content), `asked` (in a conversation, no reason given), `budget`, `no_channel`, `idle` or `light_work` (the week's review of the team, with the sentence in English in `why` for app builds from before `idle`, `light_work` and `outside`). Null: `why` as it is.",
       }),
     evidence: z.array(
       z.object({
@@ -288,7 +288,10 @@ function proposalWhy(r: ProposalRow, items: ContextItem[]) {
   const words = items.map(itemWords);
   if (words.length > 0)
     return { why: words.map((w) => w.text).join(" "), whyCode: words.find((w) => w.how)?.how ?? null };
-  if (r.target === "skill") return { why: "", whyCode: "skill" as const };
+  if (r.target === "skill") {
+    if (SERVER_REASONS[r.rationale] === "outside") return { why: r.rationale, whyCode: "outside" as const };
+    return { why: "", whyCode: "skill" as const };
+  }
   if (r.itemIds.length > 0) return { why: "", whyCode: "seen" as const };
   const whyCode = SERVER_REASONS[r.rationale] ?? null;
   return { why: whyCode && !LATER_REASONS.has(whyCode) ? "" : r.rationale, whyCode };
@@ -495,9 +498,24 @@ async function proposalViews(
     ? await db.select().from(schema.agents).where(inArray(schema.agents.id, agentIds))
     : [];
   const agentById = new Map(agents.map((a) => [a.id, a]));
+  const skillIds = [
+    ...new Set(rows.flatMap((r) => (r.target === "skill" && r.access?.[0]?.id ? [r.access[0].id] : []))),
+  ];
+  const skillOwners = new Map(
+    (skillIds.length
+      ? await db
+          .select({ id: schema.skills.id, ownerUserId: schema.skills.ownerUserId })
+          .from(schema.skills)
+          .where(inArray(schema.skills.id, skillIds))
+      : []
+    )
+      .filter((s): s is { id: string; ownerUserId: string } => !!s.ownerUserId)
+      .map((s) => [s.id, s.ownerUserId]),
+  );
   const userIds = [
     ...new Set([
       ...agents.flatMap((a) => (a.ownerUserId ? [a.ownerUserId] : [])),
+      ...skillOwners.values(),
       ...rows.flatMap((r) => (r.decidedByUserId ? [r.decidedByUserId] : [])),
       ...rows.flatMap((r) => (r.undoneByUserId ? [r.undoneByUserId] : [])),
       ...rows.flatMap((r) => (r.requestedByUserId ? [r.requestedByUserId] : [])),
@@ -540,7 +558,8 @@ async function proposalViews(
   return rows.map((r) => {
     const agent = r.agentId ? agentById.get(r.agentId) : undefined;
     const owner = agent?.ownerUserId;
-    const person = r.target === "agent_settings" ? settingsPerson(r) : null;
+    const skillOwner = r.target === "skill" && r.access?.[0]?.id ? (skillOwners.get(r.access[0].id) ?? null) : null;
+    const person = r.target === "agent_settings" ? settingsPerson(r) : skillOwner;
     const sourceItems = r.itemIds.flatMap((id) => (itemById.get(id) ? [itemById.get(id) as ContextItem] : []));
     const name = agent?.name ?? "the agent";
     return {

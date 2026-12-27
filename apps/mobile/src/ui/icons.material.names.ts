@@ -84,6 +84,7 @@ export const MATERIAL_NAMES: Record<IconName, string | null> = {
   flag: "flag",
   help: "help",
   info: "info",
+  alert: null,
   compose: "edit_square",
   checkc: "check_circle",
   share: "share",

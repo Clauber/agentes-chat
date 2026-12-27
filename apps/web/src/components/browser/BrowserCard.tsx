@@ -1559,6 +1559,18 @@ export function BrowserCard({
                 .join(" ")}
               tabIndex={inControl ? 0 : -1}
               onKeyDown={onPageKey}
+              onCopy={(e) => {
+                if (
+                  !inControl ||
+                  e.target !== e.currentTarget ||
+                  document.activeElement !== e.currentTarget ||
+                  window.getSelection()?.isCollapsed === false
+                )
+                  return;
+                // macOS can copy without a keydown; canceling it blocks WebKit's promised clipboard write.
+                copyBack(live.nextCopied(), copiedHere);
+                send(keyEvents("c", modifiersOf({ metaKey: true }, remoteIsMac)));
+              }}
               onPointerDown={onPagePointerDown}
               onPointerMove={onPagePointerMove}
               onPointerUp={onPagePointerUp}

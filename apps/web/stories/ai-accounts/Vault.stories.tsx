@@ -96,6 +96,22 @@ const CONTACT = item({
   access: access({ everyone: false, allAgents: true }),
 });
 
+const SERVER_KEY = item({
+  id: "vi-server-key",
+  kind: "server_key",
+  scope: "personal",
+  ownerUserId: "u-walter",
+  title: "Ada's server key",
+  keyName: "SERVER_KEY_ADA",
+  serverLine: {
+    paste:
+      "(umask 077; mkdir -p ~/.ssh; printf '\\n%s\\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample0 ada-agentes' >> ~/.ssh/authorized_keys)",
+    ending: "ada-agentes",
+  },
+  access: access({ everyone: false, agentIds: [ADA_ID] }),
+  createdByAgentId: ADA_ID,
+});
+
 const overview = (patch: Partial<VaultOverview> = {}): VaultOverview => ({
   items: [LOGIN, KEY, CERTIFICATE, CONTACT],
   connections: [
@@ -288,6 +304,30 @@ export const CertificateDialog: StoryObj = screen(PATH, {
   play: async () => {
     await opens(/Company certificate/);
     await within(document.body).findByText("acme.pfx", {}, { timeout: 5000 });
+  },
+});
+
+const withServerKey = { prepare: vaultOf(overview({ items: [LOGIN, KEY, SERVER_KEY, CONTACT] })) };
+const serverKey = async () => {
+  await tab(/^Personal/, "Ada's server key")?.({} as never);
+  await opens(/Ada's server key/);
+  await within(document.body).findByRole("textbox", { name: "Line to paste" }, { timeout: 5000 });
+};
+
+/** The key an agent made for a person's server: the line to paste there, with Copy. */
+export const ServerKeyDialog: StoryObj = {
+  ...screen(PATH, { ...withServerKey, play: serverKey }),
+  tags: ["long-text"],
+};
+
+/** Deleting it: the line it leaves on the servers is the person's to remove. */
+export const DeleteServerKey: StoryObj = screen(PATH, {
+  ...withServerKey,
+  play: async () => {
+    await serverKey();
+    const page = within(document.body);
+    await userEvent.click(page.getByRole("button", { name: "Delete" }));
+    await page.findByText(/Also remove the line ending in/, {}, { timeout: 5000 });
   },
 });
 

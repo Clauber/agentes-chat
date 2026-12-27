@@ -151,9 +151,9 @@ sentence of 5 above, and the Consequences where they differ.
     - `never`: a command the computer holds (a merge, a deploy, a push to the default branch) is refused by the
       brain's own shell with what it is and where it runs (`run_code`, which runs it without asking), never with a
       wait for a person. A push the git proxy never allows and a secret read keep their own refusals. Codex's
-      approvals read the same. Claude Code's own deny rules still refuse a merge or a deploy in its shell with the
-      CLI's words, so the level's prompt line says to run the same command with `run_code` then. A background
-      task's executor has no `run_code`: there the refusal stays "stop and say so".
+      approvals read the same. An older runner's Claude Code still refuses a merge or a deploy in the CLI's own
+      words (ADR 0053 §3, amended 2026-12-24), so the level's prompt line says to run the same command with
+      `run_code` then. A background task's executor has no `run_code`: there the refusal stays "stop and say so".
 11. **"Aprovar sempre" is absolute too** (`rememberKinds`). At `risky` every approval card offers it: merge,
     deploy, rollback, a tool that runs whatever its input says, a call on a routine's run, a call the run policy
     sends to approval, a tool an admin set to ask. A kept rule is the agent's and holds on every kind of run: a

@@ -31,13 +31,16 @@ import type { IconName } from "@/ui";
 export type VaultTab = "team" | "personal" | "connections";
 export type VaultKindFilter = "all" | VaultItemKind;
 
+/** What a person saves here (a certificate's file is saved on the web, and only an agent makes a server key). */
 export const VAULT_KINDS: readonly VaultItemKind[] = ["login", "key", "contact"];
+const LISTED_KINDS: readonly VaultItemKind[] = ["login", "key", "certificate", "server_key", "contact"];
 
 /** Each kind's icon (the web's: a globe for a login, a key, a person for contact details). */
 export const KIND_ICON: Record<VaultItemKind, IconName> = {
   login: "globe",
   key: "key",
   certificate: "shield",
+  server_key: "server",
   contact: "person",
 };
 
@@ -121,7 +124,7 @@ export function vaultList(
 /** The kinds a tab holds, in the app's order (the kind filter shows only with more than one). */
 export function kindsIn(items: readonly VaultItem[], tab: Exclude<VaultTab, "connections">): VaultItemKind[] {
   const there = new Set(items.filter((i) => i.scope === tab).map((i) => i.kind));
-  return VAULT_KINDS.filter((k) => there.has(k));
+  return LISTED_KINDS.filter((k) => there.has(k));
 }
 
 // ── Access ──────────────────────────────────────────────────────────────────
@@ -326,7 +329,7 @@ export function titleOf(form: VaultForm): string {
   const typed = form.title.trim();
   if (typed) return typed;
   if (form.kind === "login") return hostOf(websiteOrigin(form.website));
-  if (form.kind === "key") return form.keyName.trim();
+  if (form.kind !== "contact") return form.keyName.trim();
   return form.contact.fullName?.trim() || form.contact.company?.trim() || "";
 }
 
@@ -348,7 +351,7 @@ export function formProblem(form: VaultForm, isNew: boolean): FormProblem | null
     if (!websiteOrigin(form.website)) return "website";
     if (isNew && !form.secret) return "secret";
   }
-  if (form.kind === "key") {
+  if (form.kind === "key" || form.kind === "server_key") {
     const name = form.keyName.trim();
     if (!SECRET_NAME.test(name)) return "keyName";
     if (reservedKeyName(name)) return "keyReserved";
@@ -402,7 +405,8 @@ export function itemPatch(item: VaultItem, form: VaultForm): VaultItemPatch {
   const patch: VaultItemPatch = {};
   const description = form.description.trim();
   if (description !== item.description) patch.description = description;
-  if (item.kind === "key" && form.keyName.trim() !== (item.keyName ?? "")) patch.keyName = form.keyName.trim();
+  if ((item.kind === "key" || item.kind === "server_key") && form.keyName.trim() !== (item.keyName ?? ""))
+    patch.keyName = form.keyName.trim();
   if (item.connectionId) return patch;
   const title = titleOf(form);
   if (title && title !== item.title) patch.title = title;

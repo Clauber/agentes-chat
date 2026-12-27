@@ -3,6 +3,20 @@
     "failed": "Ça n'a pas marché. Réessayez.",
     "send": "Envoyer"
   },
+  "aiSharing": {
+    "title": "Autoriser l'envoi à l'IA ?",
+    "text": "Pour que les agents répondent, ce que vous envoyez là où ils sont, votre nom et la conversation autour sont transmis à des entreprises d'IA.",
+    "who": "Voir qui le reçoit et comment",
+    "allowSend": "Autoriser et envoyer",
+    "allow": "Autoriser",
+    "notNow": "Pas maintenant",
+    "held": "Non envoyé. L'IA n'est pas encore autorisée.",
+    "review": "Revoir",
+    "viewOnly": "Les agents lisent ce fichier. Pour le modifier ici, autorisez l'envoi à l'IA.",
+    "allowed": "Autoriser l'envoi à l'IA",
+    "allowedNote": "Sans cela, vous n'envoyez pas de messages là où il y a des agents. Ce qui a déjà été envoyé ne revient pas.",
+    "whoGets": "Qui le reçoit"
+  },
   "categories": {
     "up": "Monter",
     "down": "Descendre",

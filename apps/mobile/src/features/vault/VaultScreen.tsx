@@ -2,7 +2,7 @@ import { useVault, useVaultBulk, type VaultConnection, type VaultItem, type Vaul
 import { errorText } from "@agenteschat/client/lib/errors";
 import { joinNames, relativeTime } from "@agenteschat/client/lib/format";
 import { webSettingsUrl } from "@agenteschat/client/lib/server";
-import { vaultNoAgents } from "@agenteschat/client/lib/vault";
+import { deleteWords, vaultNoAgents } from "@agenteschat/client/lib/vault";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, StyleSheet, View } from "react-native";
@@ -95,32 +95,36 @@ export function VaultScreen() {
     });
   const failed = (err: unknown) => toast({ title: errorText(t, err, i18n.language), icon: "x" });
   const remove = () =>
-    Alert.alert(t("vault.bulk.deleteTitle", { count: chosen.length }), t("vault.bulk.deleteText"), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("vault.bulk.deleteGo", { count: chosen.length }),
-        style: "destructive",
-        onPress: () =>
-          bulk.mutate(
-            { type: "delete", ids: chosen.map((i) => i.id) },
-            {
-              onSuccess: (r) => {
-                successHaptic();
-                toast({
-                  title: [
-                    t("vault.bulk.deleted", { count: r.count }),
-                    r.kept ? t("vault.bulk.kept", { count: r.kept }) : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" "),
-                });
-                setPicked(null);
+    Alert.alert(
+      t("vault.bulk.deleteTitle", { count: chosen.length }),
+      deleteWords(t, t("vault.bulk.deleteText"), chosen),
+      [
+        { text: t("common.cancel"), style: "cancel" },
+        {
+          text: t("vault.bulk.deleteGo", { count: chosen.length }),
+          style: "destructive",
+          onPress: () =>
+            bulk.mutate(
+              { type: "delete", ids: chosen.map((i) => i.id) },
+              {
+                onSuccess: (r) => {
+                  successHaptic();
+                  toast({
+                    title: [
+                      t("vault.bulk.deleted", { count: r.count }),
+                      r.kept ? t("vault.bulk.kept", { count: r.kept }) : "",
+                    ]
+                      .filter(Boolean)
+                      .join(" "),
+                  });
+                  setPicked(null);
+                },
+                onError: failed,
               },
-              onError: failed,
-            },
-          ),
-      },
-    ]);
+            ),
+        },
+      ],
+    );
   const changeAccess = () => {
     const first = chosen[0];
     if (!first || current === "connections") return;
@@ -306,7 +310,7 @@ function Items({
               <Filters
                 items={[
                   { key: "all", label: t("mobile.vault.kinds.all") },
-                  ...kinds.map((k) => ({ key: k, label: t(`mobile.vault.kinds.${k}`) })),
+                  ...kinds.map((k) => ({ key: k, label: t(`vault.kindPlural.${k}Title`) })),
                 ]}
                 value={kind}
                 onChange={(k) => setKind(k as VaultKindFilter)}

@@ -13,7 +13,7 @@ import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reani
 import { frameClock } from "@/agent/clock";
 import { afterLaunch } from "@/lib/after-launch";
 import { markFirstRows } from "@/lib/perf";
-import { hydrateSavedChat } from "@/lib/snapshot";
+import { hydrateSavedChat, hydrateSavedTab } from "@/lib/snapshot";
 import { STORED } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
@@ -403,6 +403,9 @@ function Home() {
   useEffect(() => {
     if (hasRows) markFirstRows();
   }, [hasRows]);
+  // What waits for me, as this phone kept it: read once the first frame is drawn, still under the opening, so a row that
+  // asks for my ok says so from the start and not only once the server answers.
+  useEffect(() => void hydrateSavedTab(orgId, "inbox"), [orgId]);
 
   // The app opens on it (`LaunchSplash`): the opening's sky folds into this one, and the page comes up after it.
   useTellsDrawn();

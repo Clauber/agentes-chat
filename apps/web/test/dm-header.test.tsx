@@ -294,3 +294,123 @@ describe("the profile in the panel is part of the address", () => {
     expect(panel()).toBeTruthy();
   });
 });
+
+describe("agent settings keyboard shortcut", () => {
+  const PANEL = { name: "Perfil da Ada" };
+  const panel = () => screen().queryByRole("complementary", PANEL);
+  const settingsTab = () =>
+    within(screen().getByRole("tablist", { name: "Seções da Ada" })).getByRole("tab", { name: /^Configurações/ });
+
+  test("Ctrl+. toggles the Settings panel even from the composer, stays open on incoming messages, and ignores presses while a listbox or dialog is open", async () => {
+    const state = seedState();
+    const dmId = seedDm(state, { type: "agent", id: ADA_ID }, { body: "Primeira resposta" });
+    const { router, sockets } = await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(state) });
+    await settle(8);
+    const composer = document.querySelector<HTMLTextAreaElement>('textarea[id^="composer-"]');
+    composer?.focus();
+    await act(async () => fireEvent.keyDown(composer ?? window, { key: ".", code: "Period", ctrlKey: true }));
+    await settle(6);
+    expect(panel()).toBeTruthy();
+    expect(settingsTab().getAttribute("aria-selected")).toBe("true");
+    expect(router.state.location.search).toMatchObject({ agent: ADA_ID, agentTab: "settings" });
+
+    const ws = sockets.last();
+    await act(async () => {
+      ws.open();
+      ws.push({
+        type: "message.created",
+        channelId: dmId,
+        message: {
+          id: "m-dm-incoming",
+          channelId: dmId,
+          threadId: null,
+          author: { type: "agent", id: ADA_ID },
+          body: "Segunda resposta",
+          mentionedAgentIds: [],
+          agentRunId: null,
+          createdAt: new Date().toISOString(),
+        },
+      });
+    });
+    await settle(4);
+    expect(panel()).toBeTruthy();
+    expect(settingsTab().getAttribute("aria-selected")).toBe("true");
+
+    await act(async () => fireEvent.keyDown(window, { key: ".", code: "Period", ctrlKey: true }));
+    await settle(4);
+    expect(panel()).toBeNull();
+
+    await act(async () => fireEvent.keyDown(window, { key: "k", metaKey: true }));
+    await settle(2);
+    expect(screen().getByRole("listbox")).toBeTruthy();
+    await act(async () => fireEvent.keyDown(window, { key: ".", code: "Period", ctrlKey: true }));
+    await settle(4);
+    expect(panel()).toBeNull();
+    expect(router.state.location.search).not.toHaveProperty("agent");
+
+    await act(async () => fireEvent.keyDown(document.activeElement ?? window, { key: "Escape" }));
+    await settle(2);
+    expect(screen().queryByRole("listbox")).toBeNull();
+    await act(async () => fireEvent.keyDown(screen().getByRole("button", { name: "Novo canal" }), { key: "Enter" }));
+    await settle(2);
+    await click(screen().getByRole("menuitem", { name: "Novo canal" }));
+    expect(screen().getByRole("dialog", { name: "Criar canal" })).toBeTruthy();
+    await act(async () => fireEvent.keyDown(window, { key: ".", code: "Period", ctrlKey: true }));
+    await settle(4);
+    expect(panel()).toBeNull();
+    expect(router.state.location.search).not.toHaveProperty("agent");
+  });
+
+  test("ignores a physical Period key that types a Latin letter (such as Ctrl+V on Dvorak)", async () => {
+    await go(seedState(), `dm/agent/${ADA_ID}`);
+    const paste = new KeyboardEvent("keydown", {
+      key: "v",
+      code: "Period",
+      ctrlKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    await act(async () => {
+      window.dispatchEvent(paste);
+    });
+    await settle(4);
+    expect(paste.defaultPrevented).toBe(false);
+    expect(panel()).toBeNull();
+  });
+
+  test("works for named editors with Cmd+. and stays silent for members without edit rights and in person DMs", async () => {
+    const editorState = seedState();
+    if (editorState.me?.organizations[0]) editorState.me.organizations[0].role = "member";
+    const editableAda = editorState.agents.find((a) => a.id === ADA_ID);
+    if (editableAda) editableAda.editors = { userIds: ["u-walter"], roleIds: [] };
+    await go(editorState, `dm/agent/${ADA_ID}`);
+    await act(async () => fireEvent.keyDown(window, { key: ".", code: "Period", metaKey: true }));
+    await settle(6);
+    expect(panel()).toBeTruthy();
+    expect(settingsTab().getAttribute("aria-selected")).toBe("true");
+    cleanup();
+
+    const memberState = seedState();
+    if (memberState.me?.organizations[0]) memberState.me.organizations[0].role = "member";
+    await go(memberState, `dm/agent/${ADA_ID}`);
+    await act(async () => fireEvent.keyDown(window, { key: ".", code: "Period", ctrlKey: true }));
+    await settle(4);
+    expect(panel()).toBeNull();
+    cleanup();
+
+    const noDetailsState = seedState();
+    if (noDetailsState.me?.organizations[0]) noDetailsState.me.organizations[0].role = "member";
+    const restrictedAda = noDetailsState.agents.find((a) => a.id === ADA_ID);
+    if (restrictedAda) restrictedAda.seesDetails = false;
+    await go(noDetailsState, `dm/agent/${ADA_ID}`);
+    await act(async () => fireEvent.keyDown(window, { key: ".", code: "Period", ctrlKey: true }));
+    await settle(4);
+    expect(panel()).toBeNull();
+    cleanup();
+
+    await go(seedState(), "dm/person/u-joao");
+    await act(async () => fireEvent.keyDown(window, { key: ".", code: "Period", ctrlKey: true }));
+    await settle(4);
+    expect(screen().queryByRole("complementary", { name: /Perfil/ })).toBeNull();
+  });
+});

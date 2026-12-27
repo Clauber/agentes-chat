@@ -1114,6 +1114,11 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
       cliFetch: managed ? null : (m.executors?.copies?.fetch ?? null),
       /** What holds Codex's commands on a Windows computer (`CODEX_UNELEVATED_PROTOCOL`); null elsewhere or unknown. */
       codexSandbox: details && m.os === "windows" ? (m.executors?.codex?.sandbox ?? null) : null,
+      /** The Antigravity CLI's own commands don't run there (ADR 0143); `program`: what AppArmor has to let through. */
+      geminiHeld:
+        details && m.executors?.antigravity?.sandbox === "none"
+          ? { program: m.executors.antigravity.path ?? null }
+          : null,
       pairedBy: m.pairedByUserId ? { id: m.pairedByUserId, name: pairedByName ?? "" } : null,
       agents: shown.map((a) => ({ id: a.id, name: a.name, handle: a.handle })),
       /**

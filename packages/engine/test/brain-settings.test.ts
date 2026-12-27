@@ -10,6 +10,7 @@ import {
   CONTEXT_LIMIT_PROTOCOL,
   DEVIN_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
+  MACHINE_PROTOCOL_VERSION,
   MISSION_PROTOCOL,
   OPENCODE_ACP_PROTOCOL,
   SPEED_PROTOCOL,
@@ -469,6 +470,28 @@ describe("brain settings", () => {
       expect(codexOf(sandbox, {}, true)).not.toHaveProperty("reason");
       expect(codexOf(sandbox, {}, true)).not.toHaveProperty("sandbox");
     }
+  });
+
+  test("options: Gemini on a Linux computer that blocks its own commands stays a choice, and says so", () => {
+    const gemini = (sandbox?: "none", chat = false, path?: string) =>
+      brainOptions(
+        mac({
+          os: "linux",
+          protocol: MACHINE_PROTOCOL_VERSION,
+          executors: {
+            antigravity: { version: "1.6.4", ...(sandbox ? { sandbox } : {}), ...(path ? { path } : {}) },
+            detectedAt: "x",
+          },
+          access: { folders: [], tools: { claude: true, codex: true, commands: true } },
+        }),
+        { chat },
+      ).find((o) => o.kind === "antigravity");
+    expect(gemini("none", false, "/opt/agy/agy")).toMatchObject({ available: true, sandbox: "held" });
+    // Nothing a command there would allow: the choice doesn't send anyone to look for one.
+    expect(gemini("none")).toMatchObject({ available: true, sandbox: "blocked" });
+    expect(gemini()).not.toHaveProperty("sandbox");
+    // The team's right hand runs no commands.
+    expect(gemini("none", true)).not.toHaveProperty("sandbox");
   });
 
   test("options: on Windows OpenCode needs a runner that speaks ACP; a CLI that doesn't run on the computer's system says so", () => {

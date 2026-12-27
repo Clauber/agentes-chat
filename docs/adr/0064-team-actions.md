@@ -99,10 +99,12 @@ It takes at most 3 rows, newest first.
 - **Nothing found:** the call proceeds. Nothing is added to the model's context.
 - **Found:** the call is held once per (run, target), as an error result with the code `team.action_seen`. The agent gets a short answer instead of the action:
 
-  > Not done: the team already did this.
+  > Not done yet: this target was already acted on.
   > - Theo already acted on compras@cafebrasa.com.br 2 h ago in #vendas: (summary)
   >
-  > Don't repeat it. If it's still needed (a follow-up, a correction, an answer to a reply), call it again with a `why` saying why. Say in your reply what you didn't do and why.
+  > If it's the same thing, don't repeat it, and say in your reply what you didn't do and why. If it's about something else (another subject) or still needed (a follow-up, a correction, an answer to a reply), call it again now with a `why` saying so.
+
+  Only the target matches, so the first line doesn't say that the same thing was done: told that it was, an agent asked to write to somebody about a new subject searched for the earlier email first, or gave up.
 
   When the earlier action was by the same agent, the line starts with "You". When it is outside the agent's view (§3), it says "Someone on the team already acted on … (in a conversation you can't see)", with no name, summary or place.
   - The summary goes inside `untrustedBlock`, because a summary can carry outside text.

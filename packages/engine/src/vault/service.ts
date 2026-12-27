@@ -38,8 +38,9 @@ export interface VaultRun {
   runId: string;
 }
 
-export type VaultItemKind = "login" | "key" | "certificate" | "contact";
-export const VAULT_ITEM_KINDS: readonly VaultItemKind[] = ["login", "key", "certificate", "contact"];
+/** `server_key`: an SSH key an agent made for a person's servers (`server-keys.ts`). Nobody types one. */
+export type VaultItemKind = "login" | "key" | "certificate" | "server_key" | "contact";
+export const VAULT_ITEM_KINDS: readonly VaultItemKind[] = ["login", "key", "certificate", "server_key", "contact"];
 export type VaultScope = "personal" | "team";
 
 /** Who has access to an item (or the default of a connection's items). */
@@ -101,10 +102,12 @@ export interface VaultItem {
   website: string | null;
   match: VaultMatch;
   username: string | null;
-  /** A key's variable, or a certificate's. */
+  /** A key's variable, or a certificate's or a server key's. */
   keyName: string | null;
-  /** A key's last characters, or a certificate's file name. */
+  /** A key's last characters, a certificate's file name, or a server key's public half. */
   keyHint: string | null;
+  /** A server key: the line to paste on each server, and the words it ends with there. */
+  serverLine: { paste: string; ending: string } | null;
   hasSecret: boolean;
   /** A contact's fields on its own page (`getVaultItem`); null in the list (`listVault`), and for logins and keys. */
   contact: VaultContactFields | null;

@@ -42,11 +42,13 @@ export async function answerLocked(
         seat = (failed) => seatAsked(release, asked, calls, failed);
       }
       const join = calls.token(orgId, callId);
-      seatsAsked.set(callId, join);
+      seatsAsked.set(callId, { join });
       return { call, join: await answerWithin(join, JOIN_LIMIT_MS) };
     },
     wait,
   ).catch((error) => {
+    const asked = seatsAsked.get(callId);
+    if (asked && !left()) asked.failed = true;
     seat?.(error);
     throw error;
   });

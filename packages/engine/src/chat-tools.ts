@@ -23,6 +23,7 @@ import {
 import { enqueue } from "./outbox";
 import { runReadOutsideById } from "./outside";
 import { readThreadOf } from "./outsider";
+import { requireContact } from "./person-blocks";
 import { actingRoutineOfCall, personBehindCall, triggerPerson } from "./requester";
 import { isRightHandId } from "./right-hand";
 import { isHiddenRoomKey } from "./routine-brief";
@@ -612,6 +613,7 @@ export function createChatToolSource(deps: {
               isError: true,
             };
           }
+          if (requester) await requireContact(ctx.db, ctx.orgId, requester, to.userId);
           const spent = await dmsSpent(ctx);
           if (spent) return spent;
           const dm = await openPersonAgentDm(ctx.db, ctx.orgId, to.userId, ctx.agentId);

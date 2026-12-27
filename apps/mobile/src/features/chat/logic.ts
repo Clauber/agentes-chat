@@ -1517,7 +1517,8 @@ export type Block =
   | { kind: "paragraph"; inline: Inline[] }
   | { kind: "heading"; inline: Inline[] }
   | { kind: "bullet"; inline: Inline[]; ordinal: string | null; depth?: number }
-  | { kind: "quote"; inline: Inline[] }
+  /** `text`: a quote's own lines, without their marks (`passageOf`). */
+  | { kind: "quote"; inline: Inline[]; text?: string }
   | { kind: "code"; lang: string; text: string }
   | { kind: "table"; header: Inline[][]; rows: Inline[][][]; align: TableAlign[] }
   /** Closed until tapped (the shared `detailsAt`, ADR 0147): `body` is Markdown of its own. */
@@ -2015,7 +2016,7 @@ function textBlocks(chunk: string, out: Block[]) {
   const flush = () => {
     if (quote.length) {
       const quoteText = quote.join("\n").trim();
-      if (quoteText) out.push({ kind: "quote", inline: parseInline(quoteText) });
+      if (quoteText) out.push({ kind: "quote", inline: parseInline(quoteText), text: quoteText });
       quote = [];
     }
     if (para.length) {

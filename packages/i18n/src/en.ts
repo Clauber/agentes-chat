@@ -2108,6 +2108,7 @@ export const en = {
   desktopNotice: {
     mention: "You were mentioned",
     dm: "New direct message",
+    thread_reply: "New reply in a thread",
     agent_reply: "An agent replied",
     agent_question: "A question for you",
     approval: "An approval is waiting for you",
@@ -2433,7 +2434,6 @@ export const en = {
     whatTitle: "What notifies you",
     browser: "This browser",
     phoneOn: "In the phone app, even with the phone locked",
-    mac: "Mac app",
     macHelp: "While the app is open, even in the background",
     failed: "Couldn't save that. Try again.",
     loadFailed: "Couldn't load your choices right now.",
@@ -3456,6 +3456,15 @@ export const en = {
     deleted: "Message deleted",
     /** "Quote" refused: one message holds at most {{max}} quotes. */
     quoteFull: "This message already has {{max}} quotes. Send it and continue in the next one.",
+    /** A passage quoted in the message box, opened from its card: its title and what can be done there. */
+    draftQuote: {
+      title: "Quote",
+      /** The words a draft starts with, before its first quote. */
+      opening: "Draft text",
+      comment: "Comment",
+      remove: "Remove quote",
+      source: "Go to source message",
+    },
     /** Phone: a message's menu opens its words in place, to select a passage and copy or quote it. */
     selectText: "Select text",
     /** Phone: ends selecting a message's words in place (the bar over the field). */
@@ -6463,6 +6472,7 @@ export const en = {
       login: "Login",
       key: "Key",
       certificate: "Certificate",
+      server_key: "Server key",
       contact: "Contact",
       loginText: "A website's username and password",
       keyText: "A key your agents use in a command",
@@ -6478,6 +6488,7 @@ export const en = {
       loginTitle: "Logins",
       keyTitle: "Keys",
       certificateTitle: "Certificates",
+      server_keyTitle: "Server keys",
       contactTitle: "Contacts",
     },
     scope: {
@@ -6575,6 +6586,15 @@ export const en = {
       deleteTitle: "Delete {{title}}?",
       deleteText: "Your agents can no longer use it. This can't be undone.",
       deleted: "{{title}} deleted from the Vault",
+    },
+    /** The SSH key an agent makes for itself, to sign in to a person's server. {{name}}: the agent's. */
+    serverKey: {
+      title: "{{name}}'s server key",
+      line: "Line to paste",
+      text: "Paste this line on each server {{name}} should work on. If you delete this key, also remove the line from those servers.",
+      /** After "Delete …?" and after an agent was deleted. {{ending}}: how the pasted line ends (`ada-agentes`). */
+      removeLine: "Also remove the line ending in “{{ending}}” from your servers.",
+      gone: "{{name}} was deleted, and its server key with it.",
     },
     use: {
       title: "Recent uses",
@@ -7308,6 +7328,7 @@ export const en = {
       /** A post waiting for its yes. Also said after "Ada wants to …". */
       postInstagram: "Post to Instagram",
       vault_make_password: "Make a password",
+      vault_make_server_key: "Make a server key",
       /** A plan ask (`answer_with_plan`): the agent's plan doesn't answer `person` yet; `owner`: the plan's owner. */
       answer_with_plan: "Answer {{person}} with {{owner}}'s plan",
       /** The same ask for a routine's run (`origin` names it): `person` is its creator. */
@@ -8271,8 +8292,6 @@ export const en = {
             modelFixed: "Effort and context window",
             auto: "Context window and who it answers",
             fixed: "Effort, context window and who it answers",
-            autoSpeed: "Speed, context window and who it answers",
-            fixedSpeed: "Effort, speed, context window and who it answers",
           },
           allDefault: "All defaults",
           effort: "Effort: {{level}}",
@@ -9101,6 +9120,7 @@ export const en = {
       title: "Delete {{name}} for good?",
       goes: "Goes now: instructions, memory, routines, access, budget, channels and its sign-in on the computer.",
       stays: "Stays: the messages and threads, with the agent's name and face, and the usage in the reports.",
+      serverKeys: "{{name}}'s server keys are deleted too.",
       typeName: "Type {{name}} to confirm",
       done: "{{name}} was deleted.",
     },
@@ -9212,6 +9232,7 @@ export const en = {
       corrected: "A person corrected: {{text}}",
       seen: "The agent noticed this more than once.",
       skill: "It came from using this skill.",
+      outside: "Proposed after reading outside content.",
       asked: "Asked for in a conversation.",
       budget: "It stopped at its monthly budget this week.",
       noChannel: "It is in no channel.",
@@ -10712,7 +10733,7 @@ export const en = {
     vault_write: {
       label: "Edit Vault contacts",
       description:
-        "Save and update contact details in the Vault, change a saved login's username or a description, make passwords for accounts it creates, and delete what it saved.",
+        "Save and update contact details in the Vault, change a saved login's username or a description, make passwords for accounts it creates and its own key for a person's server, and delete what it saved.",
     },
     gitlab_git_read: {
       label: "Clone repositories (git)",
@@ -11894,6 +11915,9 @@ export const en = {
     code: {
       previous_running: "Skipped: the previous one was still running",
       previous_waiting: "Skipped: the previous one was still waiting for someone",
+      previous_in_line: "Skipped: the previous one was still waiting for room on the computer",
+      previous_paused: "Skipped: the previous one hadn't resumed yet after the agents' pause",
+      previous_outage: "Skipped: the previous one was still waiting for the AI to answer again",
       waiting_computer: "Skipped: waiting for the agent's computer",
       /** The computer was on, but the agent's AI couldn't work there (signed out, turned off or out of date). */
       waiting_ai: "Skipped: the agent's AI couldn't run on the computer",
@@ -13681,7 +13705,6 @@ export const en = {
     accounts: "Accounts",
     apiKey: "API key",
     of: "{{name}}'s",
-    moreSpeed: "Speed and context window",
     whoThinks: "Who thinks",
     bulk: {
       sub: "Pick the AI, then the agents that take it.",
@@ -16144,6 +16167,17 @@ export const en = {
      */
     sandboxPartial:
       "On this Windows, Codex's commands write only in the agents' folders, but the internet is only partly blocked for them. Windows\u00a011\u00a024H2 or newer, with its latest updates, blocks it fully.",
+    /** Gemini on a Linux computer that blocks the sandbox of its CLI, so the commands it runs by itself never do. */
+    geminiHeld: {
+      /** Behind an ⓘ beside the Gemini account an agent thinks with. */
+      hint: "This computer's Linux blocks Gemini's own commands, so its agents take longer when they run code.",
+      /** After the hint, where that page has the command (`run`). */
+      onPage: "The computer's page shows how to allow them.",
+      /** On that computer's page. */
+      text: "{{computer}}'s Linux blocks Gemini's own commands, so its agents take longer when they run code.",
+      /** After it, with the command to copy under it. */
+      run: "To allow them, run this command there. It asks for the administrator password.",
+    },
     notAvailableNow: "Chosen, but unavailable right now.",
     offline: "{{computer}} is offline right now.",
     modelLabel: "Model",
@@ -18777,6 +18811,7 @@ export const en = {
       vault_list: "List passwords",
       vault_delete: "Delete password",
       vault_make_password: "Make a password",
+      vault_make_server_key: "Make a server key",
       get_my_usage: "See my usage",
       ignore_usage_limit: "Ignore the usage limit",
       send_feedback: "Send feedback",
@@ -19415,6 +19450,7 @@ export const en = {
     connectedToast: "{{address}} connected.",
     imapText: {
       icloud: "Agents sign in to your iCloud with an app password, never your Apple password.",
+      gmail: "Agents sign in to your Gmail with an app password, never your Google password.",
       other: "Agents sign in to your email with an app password (or the mailbox password if your provider has none).",
     },
     provider: "Where your email is",
@@ -19424,6 +19460,7 @@ export const en = {
     addressInvalid: "Type a valid email, like you@company.com.",
     icloudHint: "Use your iCloud Mail address, like name@icloud.com, even if your Apple Account uses {{name}}.",
     password: "App password",
+    gmailAppPasswordNote: "An app password needs 2-Step Verification turned on in your Google Account.",
     passwordInvalid: "Paste the app password.",
     whatIs: "What is an app password?",
     whatIsText:
@@ -19786,6 +19823,10 @@ export const en = {
     },
   },
   errors: {
+    /** The phone app sends nothing to agents before the person's yes (ADR 0346). */
+    aiSharing: "Allow sending to AI first, in your account's settings on the phone app.",
+    /** A message or a call to someone it can't go to now. It never says why. */
+    dmUnavailable: "You can't reach this person here right now.",
     /** Moving a plan to another workspace (ADR 0079). */
     planMove: {
       notPayer: "Only the person who pays for the plan can move it.",
@@ -19803,6 +19844,9 @@ export const en = {
         "Only this conversation's own agent joins its call. Call other agents from their own conversations.",
       agentNotMember:
         "{{agentName}} isn't in this channel, and only its owner or an admin can add it. Ask one of them to add it first.",
+      /** Someone came in from a phone and hasn't said yes to AI companies hearing them (ADR 0346). */
+      sharingHeld:
+        "Someone in the call hasn't allowed sending to AI on their phone yet. Until then, no agent can join.",
       removeForbidden: "Only owners and admins can take someone out of a call.",
       removeSelf: "To leave the call yourself, press Leave.",
       muteForbidden: "Only owners and admins can turn off someone else's microphone.",
@@ -23238,6 +23282,53 @@ export const en = {
   },
   /** The pictures of the usage people share, and the month told as a story (ADR 0296). */
   /** Passing a message on to other conversations. */
+  /** Reporting a message and blocking a person (ADR 0347). `{{name}}` is who wrote it, or the person blocked. */
+  moderation: {
+    report: {
+      /** In a message's menu, last and in red. */
+      action: "Report",
+      title: "Report {{name}}'s message",
+      reasons: "Why you are reporting it",
+      reason: {
+        harassment: "Harassment or threat",
+        hate: "Hate or discrimination",
+        sexual: "Sexual content",
+        scam: "Scam or lie",
+        illegal: "Something illegal",
+        other: "Something else",
+      },
+      goesTeam: "The message and your name go to the agentes.chat team. {{name}} isn't told.",
+      goesServer: "The message and your name go to whoever runs this server. {{name}} isn't told.",
+      send: "Send report",
+      sent: "Report sent",
+      teamReads: "The agentes.chat team will look into it. If they need anything else, the answer comes to {{email}}.",
+      serverReads:
+        "Whoever runs this server will look into it. If they need anything else, the answer comes to {{email}}.",
+    },
+    block: {
+      /** In a direct conversation's menu, and once a report is sent. */
+      action: "Block {{name}}",
+      title: "Block {{name}}?",
+      noContact: "No direct conversation and no calls",
+      /** Under it: neither of the two reaches the other. */
+      noContactNote: "Both ways",
+      noMentions: "Mentions by {{name}} don't notify you",
+      folded: "In channels, what {{name}} writes stays folded",
+      foldedNote: "You show them one by one, if you want",
+      stays: "Channels, tasks and files you share go on. {{name}} isn't told.",
+      confirm: "Block",
+      /** In place of the message field, before the button that undoes it. */
+      blocked: "You blocked {{name}}.",
+      undo: "Unblock",
+      undoName: "Unblock {{name}}",
+      /** One line in a channel, in place of each of their messages. */
+      foldedLine: "Message from someone you blocked",
+      show: "Show",
+      list: "Blocked people",
+      listNote: "Only in {{workspace}}. To block someone, open your direct conversation with them.",
+      none: "You haven't blocked anyone.",
+    },
+  },
   forward: {
     /** In a message's menu, and the dialog's button. */
     action: "Forward",
@@ -24837,6 +24928,10 @@ export const en = {
     vault_delete: {
       label: "Delete from the Vault",
       description: "Deletes an item it saved.",
+    },
+    vault_make_server_key: {
+      label: "Make a server key",
+      description: "Makes its own key for a person's server and keeps it in the Vault, never seeing the private half.",
     },
     react: {
       label: "React",

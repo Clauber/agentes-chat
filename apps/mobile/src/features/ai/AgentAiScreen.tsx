@@ -14,7 +14,7 @@ import {
 } from "@agenteschat/client/lib/ai-accounts";
 import { type AiChoice, type AiChoiceRow, giveBackLogin, loginHolders } from "@agenteschat/client/lib/ai-choice";
 import { brainLine, thinksWith } from "@agenteschat/client/lib/brain";
-import { advancedContents, effortLevelsFor, viewSpeedFits } from "@agenteschat/client/lib/brain-advanced";
+import { advancedContents, effortLevelsFor } from "@agenteschat/client/lib/brain-advanced";
 import { computerNameOf } from "@agenteschat/client/lib/computer";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName, namesText } from "@agenteschat/client/lib/format";
@@ -612,11 +612,15 @@ function AgentAiPage({ agentId }: { agentId: string }) {
                 </GroupedList>
               </>
             ) : null}
-            {/* Modelo and Esforço: the one choice every picker shares (`AiChoiceFields`), with something to think. */}
+            {/* Modelo, Esforço and Velocidade: the one choice every picker shares (`AiChoiceFields`), with something to think. */}
             {choice.selected ? (
               <>
                 <Gap />
-                <AiChoiceFields target={{ kind: "agent", agentId }} parts={["model", "effort"]} disabled={switching} />
+                <AiChoiceFields
+                  target={{ kind: "agent", agentId }}
+                  parts={["model", "effort", "speed"]}
+                  disabled={switching}
+                />
                 {modelLimit || model?.needs ? (
                   <GroupedFooter>
                     {[modelLimit, model?.needs ? t(`brain.modelHow.${model.needs}`) : null].filter(Boolean).join("\n")}
@@ -633,7 +637,6 @@ function AgentAiPage({ agentId }: { agentId: string }) {
                 sub={advancedContents(t, {
                   kind: view.brain,
                   autoModel: isAuto(view.brain === "model" ? agent?.model : view.effectiveModel),
-                  speed: viewSpeedFits(view),
                 })}
                 chevron
                 onPress={() => openAgentAdvanced(agentId)}

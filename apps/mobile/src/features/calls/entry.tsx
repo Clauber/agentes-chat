@@ -7,6 +7,7 @@ import {
   keys,
   type Me,
   seatAsked,
+  useBlockedDm,
   useChannels,
   useControlTakenOver,
   useDms,
@@ -314,7 +315,9 @@ export function useCallEntry(o: {
   const { start } = useStartCall();
   // An agent that doesn't answer me takes no call of mine either.
   const answersMe = canTalk(useDirectory().agentById.get(o.agentId ?? ""));
-  const shown = answersMe && offersCall({ available, thread: o.thread, dm: o.dm, voice: o.voice });
+  // Nor does somebody I blocked (ADR 0347): there is no call between us, either way.
+  const blocked = useBlockedDm(useOrgId(), o.channelId) !== null;
+  const shown = answersMe && !blocked && offersCall({ available, thread: o.thread, dm: o.dm, voice: o.voice });
   const live = liveCallIn(useLiveCalls(shown).data, o.channelId);
   const cantAnswer = useCallAiBefore(shown && Boolean(o.agentId));
   const inIt = useSessionIn(live?.id);

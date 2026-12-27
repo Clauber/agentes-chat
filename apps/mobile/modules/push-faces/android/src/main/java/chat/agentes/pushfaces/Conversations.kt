@@ -24,8 +24,13 @@ import androidx.core.graphics.drawable.IconCompat
  * Android leaves the header's own line (`subText`) out of a conversation.
  */
 internal object Conversations {
-  fun dress(context: Context, built: Notification, from: Sender, now: Long): Notification {
-    val face = Faces.of(context, from)
+  fun dress(
+    context: Context,
+    built: Notification,
+    from: Sender,
+    now: Long,
+    face: Bitmap = Faces.of(context, from),
+  ): Notification {
     val builder = Notification.Builder.recoverBuilder(context, built)
     val said = built.extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.takeIf { it.isNotBlank() }
     val text = listOfNotNull(from.line, said).joinToString("\n")

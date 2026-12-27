@@ -3,6 +3,20 @@
     "failed": "Das hat nicht geklappt. Versuch es noch einmal.",
     "send": "Senden"
   },
+  "aiSharing": {
+    "title": "Senden an KI erlauben?",
+    "text": "Damit Agenten antworten können, gehen deine Nachrichten dort, wo sie sind, dein Name und die Unterhaltung drumherum an KI-Unternehmen.",
+    "who": "Ansehen, wer es bekommt und wie es genutzt wird",
+    "allowSend": "Erlauben und senden",
+    "allow": "Erlauben",
+    "notNow": "Nicht jetzt",
+    "held": "Nicht gesendet. KI ist noch nicht erlaubt.",
+    "review": "Prüfen",
+    "viewOnly": "Agenten lesen diese Datei. Um sie hier zu bearbeiten, erlaube das Senden an KI.",
+    "allowed": "Senden an KI erlauben",
+    "allowedNote": "Ohne Erlaubnis sendest du keine Nachrichten, wo Agenten sind. Was schon gesendet wurde, kommt nicht zurück.",
+    "whoGets": "Wer es bekommt"
+  },
   "categories": {
     "up": "Nach oben",
     "down": "Nach unten",

@@ -3,6 +3,20 @@
     "failed": "Eso no funcionó. Inténtalo de nuevo.",
     "send": "Enviar"
   },
+  "aiSharing": {
+    "title": "¿Permitir el envío a la IA?",
+    "text": "Para que los agentes respondan, lo que envías donde están ellos, tu nombre y la conversación alrededor van a empresas de IA.",
+    "who": "Ver quién lo recibe y cómo lo usa",
+    "allowSend": "Permitir y enviar",
+    "allow": "Permitir",
+    "notNow": "Ahora no",
+    "held": "No enviado. Falta permitir la IA.",
+    "review": "Revisar",
+    "viewOnly": "Los agentes leen este archivo. Para editarlo aquí, permite el envío a la IA.",
+    "allowed": "Permitir el envío a la IA",
+    "allowedNote": "Sin permitirlo, no envías mensajes donde hay agentes. Lo que ya se envió no vuelve.",
+    "whoGets": "Quién lo recibe"
+  },
   "categories": {
     "up": "Subir",
     "down": "Bajar",

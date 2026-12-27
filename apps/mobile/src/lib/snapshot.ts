@@ -1,4 +1,11 @@
-import { readSnapshot, type SavedSnapshot, type SnapshotController, type SnapshotStorage } from "@agenteschat/client";
+import {
+  readSnapshot,
+  type SavedSnapshot,
+  type SnapshotController,
+  type SnapshotPages,
+  type SnapshotStorage,
+  type SnapshotTab,
+} from "@agenteschat/client";
 import { File, Paths } from "expo-file-system";
 import { afterLaunch } from "./after-launch";
 import { perServer, placeKey, signedInServers } from "./server";
@@ -12,6 +19,7 @@ import { readCached, writeCached } from "./storage";
  */
 const nameFor = (place: string) => perServer("chats-snapshot", place);
 const chatNameFor = (place: string, chat: string) => perServer(`chat-snap:${chat}`, place);
+const tabNameFor = (place: string, tab: string) => perServer(`tab-snap:${tab}`, place);
 
 /** Active place's snapshot controller: lets tap/open paths hydrate a tier-2 chat synchronously before a push. */
 let activeSnapshot: SnapshotController | null = null;
@@ -29,6 +37,21 @@ export function hydrateSavedChat(orgId: string | null | undefined, channelId: st
   if (!orgId || !channelId || !activeSnapshot) return false;
   return activeSnapshot.hydrateChat(orgId, channelId);
 }
+
+/**
+ * The same for the first page a tab showed last (the inbox, the Drive), as the tab is about to be drawn: with no
+ * network, or a slow one, it opens on that and not on the rows' shape.
+ */
+export function hydrateSavedTab(orgId: string | null | undefined, tab: SnapshotTab): boolean {
+  return orgId && activeSnapshot ? activeSnapshot.hydrateTab(orgId, tab) : false;
+}
+
+/**
+ * Whether what the app has of a list is what the phone kept of it, with no answer from the server since
+ * (`SnapshotController.isSaved`): of some it keeps only a part (of the decided requests), so a screen that shows the
+ * whole list waits for the server's.
+ */
+export const isSavedOnly = (key: readonly unknown[]): boolean => activeSnapshot?.isSaved(key) ?? false;
 
 /** Chat keys (`<orgId>/<channelId>`) persisted in tier-2 storage for the active place, most recent first. */
 export function storedSnapshotChats(): string[] {
@@ -83,10 +106,23 @@ export interface SnapshotStats {
   parseMs: number;
 }
 
+/** Drops all that was kept of a place: its snapshot, and the pages only that one names (conversations, tabs). */
+function drop(place: string, raw: string | null) {
+  let saved: Partial<SavedSnapshot> | null = null;
+  try {
+    saved = raw ? (JSON.parse(raw) as Partial<SavedSnapshot>) : null;
+  } catch {
+    // Unreadable: it names no page.
+  }
+  for (const chat of saved?.chats ?? []) writeCached(chatNameFor(place, chat), null);
+  for (const tab of Object.keys(saved?.tabs ?? {})) writeCached(tabNameFor(place, tab), null);
+  writeCached(nameFor(place), null);
+}
+
 /** A place's snapshot, read and checked; one that can't be used (unreadable, too old, another version) goes. */
 function readFor(place: string, raw: string | null): SavedSnapshot | null {
   const saved = readSnapshot(raw);
-  if (raw && !saved) writeCached(nameFor(place), null);
+  if (raw && !saved) drop(place, raw);
   return saved;
 }
 
@@ -124,21 +160,26 @@ export function savedSnapshotFor(place: string): SavedSnapshot | null {
 /** The launch's snapshot read, for the vitals. */
 export const snapshotStats = (): SnapshotStats => ({ ...boot.stats });
 
+/** Pages kept one by one, each under the name `nameOf` gives it. */
+const pagesIn = (nameOf: (page: string) => string): SnapshotPages => ({
+  readNow: (page) => readCached(nameOf(page)),
+  write: async (page, value) => writeCached(nameOf(page), value),
+  remove: async (page) => writeCached(nameOf(page), null),
+});
+
 /**
- * A place's snapshot store for `createSnapshot`: lightweight shell key for cold start + per-chat tier-2 keys so
- * opening any recent conversation hydrates synchronously on demand without paying JSON.parse on launch.
+ * A place's snapshot store for `createSnapshot`: lightweight shell key for cold start + per-chat and per-tab tier-2
+ * keys, so opening any recent conversation, the inbox or the Drive hydrates synchronously on demand without paying
+ * JSON.parse on launch.
  */
 export const snapshotStoreFor = (server: string): SnapshotStorage => ({
   readNow: () => readCached(nameFor(server)),
   read: async () => readCached(nameFor(server)),
   write: async (value) => writeCached(nameFor(server), value),
   remove: async () => {
-    writeCached(nameFor(server), null);
+    drop(server, readCached(nameFor(server)));
     dropOldFile(server);
   },
-  chats: {
-    readNow: (chat) => readCached(chatNameFor(server, chat)),
-    write: async (chat, value) => writeCached(chatNameFor(server, chat), value),
-    remove: async (chat) => writeCached(chatNameFor(server, chat), null),
-  },
+  chats: pagesIn((chat) => chatNameFor(server, chat)),
+  tabs: pagesIn((tab) => tabNameFor(server, tab)),
 });

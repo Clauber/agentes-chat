@@ -6,7 +6,7 @@ setupDom();
 import type { AppNotification } from "@agenteschat/client";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { createI18n } from "@/i18n";
-import { desktopNotice } from "@/lib/desktop";
+import { desktopNotice, pageHeard } from "@/lib/desktop";
 import { HANDOVER_WAIT_MS } from "@/pages/DesktopHandoverPage";
 import { createFakeApi, seedState } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
@@ -265,6 +265,30 @@ describe("the desktop app's notifications", () => {
     expect(desktopNotice(t, "o1", n({ latest: { text: "x".repeat(400) } }))?.body).toHaveLength(180);
   });
 
+  test("the title says who, in the inbox's words; the plain ones when this page doesn't know them", () => {
+    const agents = (id: string) => (id === "ag_lodi" ? "Lodi" : undefined);
+    const people = (id: string) => (id === "u_ana" ? "Ana <b>Lima</b>" : undefined);
+    const title = (kind: string, actor: object, more: object = {}) =>
+      desktopNotice(t, "o1", n({ kind, actors: [actor], ...more } as Partial<AppNotification>), agents, people)?.title;
+    const ana = { type: "user", id: "u_ana" };
+    const lodi = { type: "agent", id: "ag_lodi" };
+    expect(title("dm", { type: "user", id: "u_bia" })).toBe("New direct message");
+    expect(title("dm", lodi)).toBe("Lodi");
+    expect(title("mention", ana)).toBe("Ana Lima mentioned you");
+    expect(title("thread_reply", ana)).toBe("Ana Lima replied in a thread");
+    expect(title("agent_reply", lodi)).toBe("Lodi replied");
+    expect(title("agent_question", lodi, { waiting: true })).toBe("Lodi asked a question");
+    expect(title("approval", lodi, { waiting: true })).toMatch(/^Lodi .*approval/);
+    expect(title("routine_failed", lodi)).toBe("A routine didn't finish");
+    expect(title("browser_handoff", lodi)).toBe("Lodi needs you in the browser");
+    expect(title("browser_handoff", lodi, { source: { screen: "desktop" } })).toBe("Lodi needs you on the computer");
+    const sent = n({ kind: "dm", actors: [lodi as never], latest: { text: "The report is ready", onBehalfOf: "Ana" } });
+    expect(desktopNotice(t, "o1", sent, agents)).toMatchObject({
+      title: "Lodi",
+      body: "on behalf of Ana: The report is ready",
+    });
+  });
+
   test("someone's agent on a phone of mine: who, what for whom, the phone's page and its Stop", () => {
     const inUse = n({
       kind: "device.in_use",
@@ -297,6 +321,8 @@ describe("the desktop app's notifications", () => {
       body: "Ana",
       path: "/org/o1/c/c1",
     });
+    // A missed call rings no more: left silent by the page, it plays the system's sound.
+    expect(desktopNotice(t, "o1", missed, undefined, undefined, false)).toMatchObject({ sound: true });
   });
 
   test("a call in our direct conversation opens it by the person, even the first thing there, on no list yet", () => {
@@ -329,10 +355,48 @@ describe("the desktop app's notifications", () => {
     expect(desktopNotice(t, "o1", ringing)?.title).toBe("Incoming call");
   });
 
+  test("one the page left silent plays the system's sound, never a call's, and never with the page's own", () => {
+    expect(desktopNotice(t, "o1", n({}), undefined, undefined, false)).toEqual({
+      title: "You were mentioned",
+      body: "Can you look at the report?",
+      path: "/org/o1/notifications",
+      sound: true,
+    });
+    expect(desktopNotice(t, "o1", n({}), undefined, undefined, true)).not.toHaveProperty("sound");
+    // A page that says nothing (as before) asks for none.
+    expect(desktopNotice(t, "o1", n({}))).not.toHaveProperty("sound");
+    const inUse = n({ kind: "device.in_use", source: { phoneId: "p-1" }, latest: { title: "Rui Tanaka" } });
+    expect(desktopNotice(t, "o1", inUse, undefined, undefined, false)).toMatchObject({ phoneId: "p-1", sound: true });
+    const ringing = n({ kind: "call_incoming", waiting: true, source: { channelId: "c1" }, latest: {} });
+    expect(desktopNotice(t, "o1", ringing, undefined, undefined, false)).not.toHaveProperty("sound");
+  });
+
+  test("the page saw to the sound: it played one, or the person turned that sound off", () => {
+    expect(pageHeard("mention", "mention", "tactile", [])).toBe(true);
+    // A reply in the background (the page plays it only in front), another tab's, or a kind with no sound.
+    expect(pageHeard(null, "reply", "tactile", [])).toBe(false);
+    expect(pageHeard(null, null, "tactile", [])).toBe(false);
+    // Every sound off, or that kind's.
+    expect(pageHeard(null, "reply", "off", [])).toBe(true);
+    expect(pageHeard(null, null, "off", [])).toBe(true);
+    expect(pageHeard(null, "reply", "tactile", ["messages"])).toBe(true);
+    expect(pageHeard(null, "reply", "tactile", ["ringing"])).toBe(false);
+  });
+
   test("merged into one already shown, read, done, or not worth a notification: none", () => {
     expect(desktopNotice(t, "o1", n({ count: 2 }))).toBeNull();
     expect(desktopNotice(t, "o1", n({ readAt: "2026-10-25T10:00:00Z" }))).toBeNull();
     expect(desktopNotice(t, "o1", n({ doneAt: "2026-10-25T10:00:00Z" }))).toBeNull();
-    expect(desktopNotice(t, "o1", n({ kind: "thread_reply" }))).toBeNull();
+    expect(desktopNotice(t, "o1", n({ kind: "mission_finished" }))).toBeNull();
+  });
+
+  test("a reply in a thread I follow: once until it is read, as a phone is pushed; the next ones merge into it", () => {
+    const reply = n({ kind: "thread_reply", source: { channelId: "c1", threadId: "t1", messageId: "m9" } });
+    expect(desktopNotice(t, "o1", reply)).toEqual({
+      title: "New reply in a thread",
+      body: "Can you look at the report?",
+      path: "/org/o1/threads/t1?m=m9",
+    });
+    expect(desktopNotice(t, "o1", { ...reply, count: 2 })).toBeNull();
   });
 });

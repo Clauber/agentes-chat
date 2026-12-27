@@ -40,6 +40,7 @@ import { planMoveTargets } from "../lib/billing";
 import { newerBlockState, stateChanges, stateForPage } from "../lib/blocks";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { ChoiceAnswer } from "../lib/choices";
+import { draftKeyOf } from "../lib/composer-drafts";
 import { newerSetup } from "../lib/computer";
 import { CONSULT_CONVERSATION_POLL_MS, CONSULT_GROUP_POLL_MS } from "../lib/consult-group";
 import { forPeople } from "../lib/consultations";
@@ -62,6 +63,7 @@ import { GIF_PAGE, isMediaAfterReply, messageMediaOf, postedMedia } from "../lib
 import { lostForward, wordsGone } from "../lib/message-changes";
 import {
   allItems,
+  findIn,
   matchesFilter,
   type NotificationPages,
   type ReplyTarget,
@@ -69,10 +71,21 @@ import {
   upsertInPages,
   withServerCounts,
 } from "../lib/notifications";
-import { applyEdits, type CacheEdit, edit, editAll, editWhere, optimistic, patchIn, without } from "../lib/optimistic";
+import {
+  applyEdits,
+  type CacheEdit,
+  edit,
+  editAll,
+  editWhere,
+  optimistic,
+  patchIn,
+  readsToStop,
+  without,
+  writeInto,
+} from "../lib/optimistic";
 import { workspaceUsesApi } from "../lib/plan-usage";
 import { learnPlanModels } from "../lib/plans";
-import { postedQuotes, withQuotesOf } from "../lib/quotes";
+import { postedQuotes, quotedSources, requoteDrafts, withQuotesOf } from "../lib/quotes";
 import { setMyReaction } from "../lib/reactions";
 import { goneReply, quoteExcerpt, replyOf } from "../lib/reply";
 import { firstVisitOf, teamAnswered } from "../lib/right-hand";
@@ -213,6 +226,7 @@ import type {
   MessageCards,
   MessageDeletedEvent,
   MessagePin,
+  MessageReportReason,
   ModelTier,
   MoveAgentsInput,
   MySuggestion,
@@ -369,6 +383,8 @@ const BOOT_SEEDS: Record<
   sidebarView: { key: keys.sidebarView, of: (b) => b.view },
 };
 const BOOT_PART_NAMES = Object.keys(BOOT_SEEDS) as WorkspaceBootPart[];
+/** Every list a first-screen read can bring (`seedBoot`). */
+export const bootListKeys = (orgId: string) => BOOT_PART_NAMES.map((name) => BOOT_SEEDS[name].key(orgId));
 /** How long a landed first-screen read keeps its lists fresh: theirs (30 s), so a quick return reads nothing. */
 const BOOT_FRESH_MS = 30_000;
 
@@ -425,6 +441,17 @@ const bootFirst =
     return part === undefined ? own() : (part as T);
   };
 
+/**
+ * The first-screen reads on their way, by workspace, each over once it landed or is slow (`BOOT_WAIT_MS`): until then
+ * its lists (`bootListKeys`) are for it to bring.
+ */
+export function bootsUnderWay(qc: QueryClient): [orgId: string, over: Promise<unknown>][] {
+  return [...(bootReads.get(qc) ?? [])].flatMap(([orgId, { since, landed }]) => {
+    const wait = since + BOOT_WAIT_MS - Date.now();
+    return wait > 0 ? [[orgId, Promise.race([landed, new Promise((resolve) => setTimeout(resolve, wait))])]] : [];
+  });
+}
+
 /** The workspace this query client shows, for its catch-up after the socket was away (`catchUpWorkspace`). */
 export function rememberWorkspace(qc: QueryClient, api: ApiClient, orgId: string) {
   const current = workspaces.get(qc);
@@ -444,6 +471,7 @@ export function seedBoot(
   awaited: ReadonlySet<WorkspaceBootPart> = new Set(),
 ) {
   notifyManager.batch(() => {
+    const brought: string[] = [];
     for (const name of BOOT_PART_NAMES) {
       const key = BOOT_SEEDS[name].key(orgId);
       const value = bootPart(boot, name);
@@ -453,8 +481,10 @@ export function seedBoot(
       }
       if ((qc.getQueryState(key)?.dataUpdatedAt ?? 0) > since) continue;
       qc.setQueryData(key, value);
+      brought.push(hashKey(key));
     }
-    if (Object.keys(boot.parts).length > 0) qc.setQueryData(keys.boot(orgId), Date.now());
+    // Which lists are the server's now: a kept one that isn't among them is still to be read (`snapshot.ts`).
+    if (Object.keys(boot.parts).length > 0) qc.setQueryData<string[]>(keys.boot(orgId), brought);
   });
 }
 
@@ -706,6 +736,130 @@ export function useAnalyticsSwitch() {
     onError: (_e, _value, was) => was && put(was),
   });
   return { shown, on, ask, set: (value: boolean) => save.mutate(value), saving: save.isPending };
+}
+
+/**
+ * My choice about what I send from a phone where agents are going to AI companies (ADR 0346; the phone app asks, the
+ * web doesn't): `asks` while the server holds it back for my yes, `on` once I gave it. `allow` settles only when the
+ * server has the yes, so nothing leaves on one that wasn't saved; taking it back shows at once, and a save that fails
+ * puts it back.
+ */
+export function useAiSharing() {
+  const api = useApi();
+  const qc = useQueryClient();
+  const choice = useMe().data?.user.aiSharing;
+  const put = (aiSharing: boolean | null) => {
+    const now = qc.getQueryData<Me>(keys.me);
+    if (now) qc.setQueryData<Me>(keys.me, { ...now, user: { ...now.user, aiSharing } });
+  };
+  const save = useMutation({
+    mutationFn: (on: boolean) => api.account.setAiSharing(on),
+    onMutate: (on) => {
+      if (!on) put(false);
+      return { was: choice ?? null };
+    },
+    onSuccess: (_r, on) => put(on),
+    onError: (_e, _on, before) => before && put(before.was),
+    meta: { silent: true },
+  });
+  return {
+    /** The server knows the question (one from before it never holds anything back). */
+    known: choice !== undefined,
+    asks: choice !== undefined && choice !== true,
+    on: choice === true,
+    allow: () => save.mutateAsync(true),
+    set: (on: boolean) => save.mutate(on),
+    saving: save.isPending,
+    failed: save.isError,
+  };
+}
+
+const NOBODY: ReadonlySet<string> = new Set();
+const blockedSet = (blocks: { userIds: string[] }): ReadonlySet<string> =>
+  blocks.userIds.length ? new Set(blocks.userIds) : NOBODY;
+
+/** Whether this server knows blocks (ADR 0347): one that asks about AI does, they came together. */
+export const useTakesBlocks = (): boolean => useMe().data?.user.aiSharing !== undefined;
+
+/** The people I blocked here (ADR 0347), the latest first; empty on a server from before blocks. */
+export function usePersonBlocks(orgId: string) {
+  const api = useApi();
+  const known = useTakesBlocks();
+  return useQuery({
+    queryKey: keys.personBlocks(orgId),
+    queryFn: () => api.moderation.blocks(orgId),
+    enabled: Boolean(orgId) && known,
+  });
+}
+
+/** The same as a set, for a list's rows: who wrote this, and did I block them? */
+export function useBlockedPeople(orgId: string): ReadonlySet<string> {
+  const api = useApi();
+  const known = useTakesBlocks();
+  const { data } = useQuery({
+    queryKey: keys.personBlocks(orgId),
+    queryFn: () => api.moderation.blocks(orgId),
+    enabled: Boolean(orgId) && known,
+    select: blockedSet,
+  });
+  return data ?? NOBODY;
+}
+
+/** The person I blocked whom I talk to in this conversation: a direct one of the two of us, else null. */
+export function useBlockedDm(orgId: string, channelId: string): string | null {
+  const blocked = useBlockedPeople(orgId);
+  const { data } = useQuery({
+    ...dmsQuery(useApi(), orgId),
+    select: useCallback(
+      (dms: DirectMessage[]) => dms.find((d) => d.channelId === channelId && d.with.type === "person")?.with.id ?? null,
+      [channelId],
+    ),
+    enabled: Boolean(orgId) && blocked.size > 0,
+  });
+  return data && blocked.has(data) ? data : null;
+}
+
+/**
+ * Whose messages this conversation shows as one line: the people I blocked, in every place but our own direct
+ * conversation, where what was said before stays readable.
+ */
+export function useFoldedPeople(orgId: string, channelId: string): ReadonlySet<string> {
+  const blocked = useBlockedPeople(orgId);
+  return useBlockedDm(orgId, channelId) ? NOBODY : blocked;
+}
+
+/** Whether this server takes a report of a message (ADR 0347): it knows them, and somebody reads what they bring. */
+export function useTakesReports(): boolean {
+  const known = useTakesBlocks();
+  return Boolean(useAuthConfig().data?.feedback) && known;
+}
+
+/** Blocks a person here, or undoes it. What the lists count and show of them is read again. */
+export function useSetPersonBlock(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const queryKey = keys.personBlocks(orgId);
+  return useMutation({
+    mutationFn: ({ userId, on }: { userId: string; on: boolean }) =>
+      on ? api.moderation.block(orgId, userId) : api.moderation.unblock(orgId, userId),
+    onSuccess: async (_r, { userId, on }) => {
+      await qc.cancelQueries({ queryKey });
+      qc.setQueryData<{ userIds: string[] }>(queryKey, (now) => {
+        const others = now?.userIds.filter((id) => id !== userId) ?? [];
+        return { userIds: on ? [userId, ...others] : others };
+      });
+      for (const key of [queryKey, keys.channels(orgId), keys.dms(orgId)]) void qc.invalidateQueries({ queryKey: key });
+    },
+  });
+}
+
+/** Reports a message to whoever runs the server (ADR 0347). */
+export function useReportMessage(orgId: string) {
+  const api = useApi();
+  return useMutation({
+    mutationFn: ({ messageId, reason }: { messageId: string; reason: MessageReportReason }) =>
+      api.moderation.report(orgId, messageId, reason),
+  });
 }
 
 /**
@@ -2577,7 +2731,7 @@ export async function readNews(qc: QueryClient, api: ApiClient, orgId: string, c
     // Opened or read meanwhile: what is here now is newer than this answer.
     if (qc.getQueryData(queryKey) !== start) return;
     if (newer.length < MESSAGES_PAGE) {
-      patchList<Message[]>(qc, queryKey, () => withLocalCopies(withNewer(start, newer), start, outbox.has, start));
+      writeInto<Message[]>(qc, queryKey, () => withLocalCopies(withNewer(start, newer), start, outbox.has, start));
       await qc.invalidateQueries({ queryKey, exact: true, refetchType: "none" });
       return;
     }
@@ -2998,6 +3152,7 @@ export function removeMessage(qc: QueryClient, orgId: string, event: Omit<Messag
   const held = cachedMessage(qc, orgId, event.channelId, event.messageId);
   if (held) rememberPlace(qc, held);
   applyEdits(qc, deletedEdits(orgId, event));
+  requoteDrafts(event.messageId, null);
   // Gone from here already, by who deleted it without knowing that it had replies.
   if (event.tombstone) placeMessage(qc, orgId, event.tombstone);
   rereadAround(qc, orgId, event);
@@ -3015,6 +3170,7 @@ export function changeMessage(qc: QueryClient, orgId: string, message: Message, 
     qc,
     editLists(orgId, channelId, (list) => withChanged(list, message, back)),
   );
+  requoteDrafts(id, wordsGone(message) ? null : message);
   if (back) placeMessage(qc, orgId, message);
   // A reply that said it was gone lost its author's name with it: only the server has it.
   const said = qc.getQueriesData<Message[]>({
@@ -3101,6 +3257,38 @@ const listedMessages = (qc: QueryClient, prefix: readonly unknown[]) =>
 const idsInLists = (qc: QueryClient, prefix: readonly unknown[]) =>
   new Set(listedMessages(qc, prefix).map((m) => m.id));
 
+/**
+ * What the unsent quotes of a conversation, and of its threads `rootIds`, say of their messages, as those are now: an
+ * edit or a delete while no screen had it open was told to nobody. One the lists don't hold is asked for alone.
+ */
+async function recheckQuotes(
+  api: ApiClient,
+  qc: QueryClient,
+  orgId: string,
+  channelId: string,
+  rootIds: readonly string[],
+) {
+  const drafts = [null, ...rootIds].map((id) => draftKeyOf(channelId, id));
+  for (const source of quotedSources(drafts)) {
+    const { messageId, threadId } = source;
+    let now: Message | null | undefined = cachedMessage(qc, orgId, channelId, messageId);
+    if (!now && threadId) {
+      const list = qc.getQueryData<Message[]>(keys.thread(orgId, channelId, threadId));
+      const oldest = list?.[1];
+      // Before a full page's replies it may be there still: nothing reads one reply alone.
+      if (list && (list.length <= THREAD_PAGE || (oldest && oldest.id < messageId))) now = null;
+    } else if (!now)
+      now = await api.chat.messages(orgId, channelId, { around: messageId, limit: 1 }).then(
+        (page) => page.find((m) => m.id === messageId),
+        // Not found is deleted, unless it may be a thread's reply, which this doesn't read.
+        (error) => (threadId === null && error instanceof ApiError && error.status === 404 ? null : undefined),
+      );
+    // One that changed meanwhile was told of it live.
+    if (now === undefined || !quotedSources(drafts).includes(source)) continue;
+    requoteDrafts(messageId, now && !wordsGone(now) ? now : null);
+  }
+}
+
 /** What tells one state of a message from another: its last edit, and whether it, or what it passed on, was deleted. */
 const saysOf = (m: Message) => `${m.editedAt ?? ""} ${Boolean(m.deleted)} ${lostForward(m.meta)}`;
 
@@ -3123,19 +3311,15 @@ export async function catchUpChannel(
   { recent, heard }: { recent?: number; heard?: ReadonlySet<string> } = {},
 ): Promise<Message[]> {
   const prefix = ["org", orgId, "channel", channelId];
-  // Remember message lists that already had a fresh network fetch in flight before we awaited them below:
-  // on initial subscribe (`recent`), awaiting that in-flight read already brings fresh messages, so firing a
-  // second `messages?after=...` call right after it finishes would be redundant.
-  const inFlightLists = recent
-    ? new Set(
-        qc
-          .getQueryCache()
-          .findAll({ queryKey: prefix, fetchStatus: "fetching" })
-          .filter((q) => isMessageList(q.queryKey))
-          .map((q) => q.queryHash),
-      )
-    : null;
-  await qc.refetchQueries({ queryKey: prefix, fetchStatus: "fetching" }, { cancelRefetch: false });
+  // What the lists held before any waiting: one that left them since was taken away, and an older answer still has it.
+  const started = idsInLists(qc, prefix);
+  // The lists whose read was on its way and landed: on the first subscribe (`recent`) it brought what is new, and asking
+  // again right after would be redundant. Not one that ended otherwise: a change of the person's cancels it.
+  const landed = new Set<string>();
+  const off = qc.getQueryCache().subscribe((e) => {
+    if (e.type === "updated" && e.action.type === "success" && !e.action.manual) landed.add(e.query.queryHash);
+  });
+  await qc.refetchQueries({ queryKey: prefix, fetchStatus: "fetching" }, { cancelRefetch: false }).finally(off);
   const held = recent ? idsInLists(qc, prefix) : null;
   // The first list that holds one speaks for it, as in `cachedMessage`.
   const before = new Map(
@@ -3163,7 +3347,7 @@ export async function catchUpChannel(
     .getQueryCache()
     .findAll({ queryKey: prefix, type: "active" })
     .flatMap((q) => {
-      if (inFlightLists?.has(q.queryHash) && q.state.status === "success") return [];
+      if (recent && landed.has(q.queryHash)) return [];
       const [, , , , list, rootId] = q.queryKey;
       return list === "messages"
         ? [read(null, MESSAGES_PAGE)]
@@ -3178,7 +3362,7 @@ export async function catchUpChannel(
     void qc.invalidateQueries({ queryKey: prefix, predicate: (q) => isMessageList(q.queryKey) });
   const got = settled.flatMap((r) => (r.status === "fulfilled" ? r.value : []));
   const known = idsInLists(qc, prefix);
-  const added = got.filter((m) => !known.has(m.id));
+  const added = got.filter((m) => !known.has(m.id) && !started.has(m.id));
   for (const m of added) cacheMessage(qc, orgId, m);
   // Edited, deleted or brought back since this client heard of it (its event had no room for the words): what it says
   // now takes its place. Not over what came live while this read was on its way.
@@ -3188,6 +3372,14 @@ export async function catchUpChannel(
   }
   // Only what it added: this runs on every channel opened, and a reconnect reads the thread lists on its own.
   for (const threadId of new Set(added.flatMap((m) => m.threadId ?? []))) refreshRepliedThread(qc, orgId, threadId);
+  const threads = qc.getQueryCache().findAll({ queryKey: [...prefix, "thread"], type: "active" });
+  void recheckQuotes(
+    api,
+    qc,
+    orgId,
+    channelId,
+    threads.map((q) => String(q.queryKey[5])),
+  );
   return got;
 }
 
@@ -4072,9 +4264,9 @@ export function useChatApprovalCard(orgId: string, id: string, messageId: string
   return { approval: items.find((a) => a.id === id), items };
 }
 
-/** Puts a fresh approval in the caches (decision responses, WebSocket events). */
+/** Puts a fresh approval in the caches (decision responses, WebSocket events): the rest of the list stays as old. */
 export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: string, approval: Approval) {
-  qc.setQueryData<Approval[]>(keys.approvals(orgId), (list) => {
+  writeInto<Approval[]>(qc, keys.approvals(orgId), (list) => {
     if (!list) return list;
     const previous = list.find((a) => a.id === approval.id);
     const merged = keepOwnRights(previous, approval);
@@ -10089,28 +10281,55 @@ function moveCount(qc: QC, orgId: string, before: AppNotification | undefined, a
   );
 }
 
+/**
+ * Changes every loaded list of the inbox: now, and once more (`late`) when a read of one that was on its way lands. That
+ * read may have left before what this says, and its answer would take it back until the next one.
+ */
+function inInbox(
+  qc: QC,
+  orgId: string,
+  change: (data: NotificationPages, filter: NotificationFilter, late: boolean) => NotificationPages,
+) {
+  for (const { queryKey, state } of qc.getQueryCache().findAll({ queryKey: [...keys.notifications(orgId), "list"] })) {
+    const apply = (late: boolean) => {
+      const data = qc.getQueryData<NotificationPages>(queryKey);
+      const next = data && change(data, queryKey[4] as NotificationFilter, late);
+      if (next !== data) writeInto<NotificationPages>(qc, queryKey, next);
+    };
+    apply(false);
+    if (state.fetchStatus === "fetching")
+      void qc.refetchQueries({ queryKey, exact: true }, { cancelRefetch: false }).then(() => apply(true));
+  }
+}
+
+/** What a person did to a notice, which leaves its `updatedAt` as it was: read it, finished it, put it off. */
+const sameMarks = (a: AppNotification, b: AppNotification) =>
+  !a.readAt === !b.readAt && !a.doneAt === !b.doneAt && a.snoozedUntil === b.snoozedUntil;
+
 /** A fresh notification (event, server answer or my optimistic change) in every loaded list and the badge. */
 export function cacheNotification(qc: QC, orgId: string, item: AppNotification) {
   const before = knownNotification(qc, orgId, item.id);
-  for (const [key, data] of listCaches(qc, orgId)) {
-    if (!data) continue;
-    const filter = key[4] as NotificationFilter;
-    qc.setQueryData<NotificationPages>(key, upsertInPages(data, filter, item, before));
-  }
+  inInbox(qc, orgId, (data, filter, late) => {
+    if (!late) return upsertInPages(data, filter, item, before);
+    const answered = findIn(data, item.id);
+    const known = answered?.updatedAt === item.updatedAt && sameMarks(answered, item);
+    const holds = answered ? known || answered.updatedAt > item.updatedAt : !matchesFilter(item, filter);
+    return holds ? data : upsertInPages(data, filter, item);
+  });
   moveCount(qc, orgId, before, item);
 }
 
-/** Resolved on its own (question answered, approval decided, turn passed): out of every list. */
 /**
- * Takes a notification out of every list. `keepDone`: the `notification.removed` event says only that it left the
- * inbox, so "Concluídas" keeps it; a drop the page asks for (answered, passed) takes it from there too.
+ * Takes a notification out of every list: resolved on its own (question answered, approval decided, turn passed).
+ * `keepDone`: the `notification.removed` event says only that it left the inbox, so "Concluídas" keeps it; a drop the
+ * page asks for (answered, passed) takes it from there too.
  */
 export function dropNotification(qc: QC, orgId: string, id: string, keepDone = false) {
   const before = knownNotification(qc, orgId, id);
-  for (const [key, data] of listCaches(qc, orgId)) {
-    if (data && !(keepDone && key[4] === "done"))
-      qc.setQueryData<NotificationPages>(key, removeFromPages(data, id, before));
-  }
+  inInbox(qc, orgId, (data, filter, late) => {
+    if ((keepDone && filter === "done") || (late && !findIn(data, id))) return data;
+    return removeFromPages(data, id, before);
+  });
   moveCount(qc, orgId, before, undefined);
 }
 
@@ -10145,7 +10364,7 @@ export function applyNotificationEvent(qc: QC, orgId: string, event: Notificatio
     const count = { unread: event.unread, waiting: event.waiting };
     qc.setQueryData<NotificationCount>(keys.notificationCount(orgId), count);
     for (const [key, data] of listCaches(qc, orgId))
-      if (data) qc.setQueryData<NotificationPages>(key, withServerCounts(data, count.unread, count.waiting));
+      if (data) writeInto<NotificationPages>(qc, key, () => withServerCounts(data, count.unread, count.waiting));
   }
 }
 
@@ -10258,26 +10477,31 @@ export function useNotificationAction(orgId: string) {
       }
     },
     onMutate: async (action) => {
-      await qc.cancelQueries({ queryKey: keys.notifications(orgId) });
+      const stopped = readsToStop(qc, { queryKey: keys.notifications(orgId) });
+      await Promise.all(stopped.map((queryKey) => qc.cancelQueries({ queryKey, exact: true })));
       const lists = listCaches(qc, orgId);
       const count = qc.getQueryData<NotificationCount>(keys.notificationCount(orgId));
       for (const item of notificationsAfter(qc, orgId, action, new Date().toISOString()))
         cacheNotification(qc, orgId, item);
-      return { lists, count };
+      return { lists, count, stopped };
     },
     onError: (_error, _action, ctx) => {
       if (!ctx) return;
-      for (const [key, data] of ctx.lists) qc.setQueryData(key, data);
+      for (const [key, data] of ctx.lists) writeInto(qc, key, () => data);
       qc.setQueryData(keys.notificationCount(orgId), ctx.count);
     },
     onSuccess: (result) => {
       for (const item of result.items) cacheNotification(qc, orgId, item);
     },
-    onSettled: (_r, _e, action) => {
-      void qc.invalidateQueries({ queryKey: keys.notificationCount(orgId) });
+    onSettled: (_r, _e, action, ctx) => {
+      // The badge, and what this change stopped reading: at a launch, all that came since the app was last open.
+      const again = new Set([keys.notificationCount(orgId), ...(ctx?.stopped ?? [])].map((key) => hashKey(key)));
       // A bulk action touches items beyond the loaded pages (and "Concluídas").
-      if (action.type === "readAll" || action.type === "unreadMany" || isBulk(action))
-        void qc.invalidateQueries({ queryKey: [...keys.notifications(orgId), "list"] });
+      const lists = action.type === "readAll" || action.type === "unreadMany" || isBulk(action);
+      void qc.invalidateQueries({
+        queryKey: keys.notifications(orgId),
+        predicate: (q) => again.has(q.queryHash) || (lists && q.queryKey[3] === "list"),
+      });
     },
   });
 }
@@ -10408,10 +10632,10 @@ export function useMarkChannelUnread(orgId: string) {
   return useMutation({
     mutationFn: async (channelId: string) => part(api, "reads").markUnread?.(orgId, channelId),
     onMutate: (channelId) => {
-      patchList<Channel[]>(qc, keys.channels(orgId), (list) =>
+      writeInto<Channel[]>(qc, keys.channels(orgId), (list) =>
         list?.map((c) => (c.id === channelId ? { ...c, unreadCount: Math.max(1, c.unreadCount ?? 0) } : c)),
       );
-      patchList<DirectMessage[]>(qc, keys.dms(orgId), (list) =>
+      writeInto<DirectMessage[]>(qc, keys.dms(orgId), (list) =>
         list?.map((d) => (d.channelId === channelId ? { ...d, unread: Math.max(1, d.unread) } : d)),
       );
     },
@@ -10474,7 +10698,7 @@ function clearUnread(qc: QueryClient, orgId: string, channelId: string, lastRead
   let after = false;
   const past = (line: { id: string; createdAt: string } | null | undefined) =>
     Boolean(lastReadAt && line && landedAfter(line, Date.parse(lastReadAt)));
-  patchList<Channel[]>(qc, keys.channels(orgId), (list) => {
+  writeInto<Channel[]>(qc, keys.channels(orgId), (list) => {
     if (!list) return list;
     let changed = false;
     const next = list.map((c) => {
@@ -10492,7 +10716,7 @@ function clearUnread(qc: QueryClient, orgId: string, channelId: string, lastRead
     });
     return changed ? next : list;
   });
-  patchList<DirectMessage[]>(qc, keys.dms(orgId), (list) => {
+  writeInto<DirectMessage[]>(qc, keys.dms(orgId), (list) => {
     if (!list) return list;
     let changed = false;
     const next = list.map((d) => {
@@ -10512,14 +10736,6 @@ function clearUnread(qc: QueryClient, orgId: string, channelId: string, lastRead
     return changed ? next : list;
   });
   return after;
-}
-
-/**
- * A cached list changed from what an event said, keeping the age of its last read: what the event didn't carry (a
- * channel made, a name changed) still reads again on its schedule (`staleTime`, a tab shown again).
- */
-function patchList<T>(qc: QueryClient, queryKey: readonly unknown[], update: (list: T | undefined) => T | undefined) {
-  qc.setQueryData<T>(queryKey, update, { updatedAt: qc.getQueryState(queryKey)?.dataUpdatedAt });
 }
 
 /** The messages `patchConversationRow` put in a list, so a notice about one reads nothing again. */
@@ -10575,7 +10791,7 @@ function patchConversationRow(
     return patch(line.counts && !(row.lastReadAt && !landedAfter(line, Date.parse(row.lastReadAt))), top);
   };
   if (e.dm) {
-    patchList<DirectMessage[]>(qc, queryKey, (list) =>
+    writeInto<DirectMessage[]>(qc, queryKey, (list) =>
       list?.map((d) =>
         d.channelId !== e.channelId
           ? d
@@ -10602,7 +10818,11 @@ function patchConversationRow(
     );
   } else {
     const cap = (n: number) => Math.min(n, MAX_CHANNEL_UNREAD);
-    patchList<Channel[]>(qc, queryKey, (list) =>
+    // What someone I blocked says is never for me (ADR 0347), as the server counts.
+    const blocked = qc.getQueryData<{ userIds: string[] }>(keys.personBlocks(orgId))?.userIds;
+    const forMe =
+      (e.mentioned || e.threadId !== null) && !(line.last?.authorId && blocked?.includes(line.last.authorId));
+    writeInto<Channel[]>(qc, queryKey, (list) =>
       list?.map((c) =>
         c.id !== e.channelId || !c.isMember
           ? c
@@ -10610,7 +10830,7 @@ function patchConversationRow(
               ...c,
               unreadCount: cap((c.unreadCount ?? 0) + (unread ? 1 : 0)),
               // A reply reaches me only in a thread I follow or one that names me (`activityAudience`): it's for me.
-              mentionCount: cap((c.mentionCount ?? 0) + (unread && (e.mentioned || e.threadId !== null) ? 1 : 0)),
+              mentionCount: cap((c.mentionCount ?? 0) + (unread && forMe ? 1 : 0)),
               ...(last && top
                 ? {
                     lastMessage: {

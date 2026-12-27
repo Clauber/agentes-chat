@@ -2,6 +2,7 @@ import { PERMISSION_TOOL, type PubSub } from "@agenteschat/adapters";
 import { cutAtWord } from "@agenteschat/adapters/redact";
 import {
   and,
+  arrayOverlaps,
   asc,
   type Database,
   desc,
@@ -10,6 +11,8 @@ import {
   gt,
   inArray,
   isNull,
+  lt,
+  lte,
   notInArray,
   or,
   rowsOf,
@@ -297,11 +300,32 @@ const STATUS_WORDS: Record<IssueStatus, string> = {
 const actorOf = (a: IssueActor): WorkActor =>
   a.type === "person" ? { type: "person", id: a.userId } : { type: "agent", id: a.agentId };
 
+/** A real calendar day as YYYY-MM-DD: 2026-02-30 and 2026-13-01 are not. */
+export function isCalendarDay(day: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) return false;
+  const at = new Date(`${day}T00:00:00Z`);
+  return !Number.isNaN(at.getTime()) && at.toISOString().slice(0, 10) === day;
+}
+
+/** `due` as list filters take it; anything else, blanks included, is an error, never a dropped filter. */
+export function checkDueFilter(due: string | undefined) {
+  if (!due) return undefined;
+  const value = due.trim().toLowerCase();
+  if (value === "overdue" || isCalendarDay(value)) return value;
+  throw new ValidationError('due must be "overdue" or a real calendar day in YYYY-MM-DD');
+}
+
+/** `labels` as list filters take them: given, at least one must be left once cleaned, never a dropped filter. */
+function checkLabelsFilter(labels: string[] | undefined) {
+  if (!labels?.length) return undefined;
+  const cleaned = cleanLabels(labels);
+  if (!cleaned?.length) throw new ValidationError("labels must name at least one label");
+  return cleaned;
+}
+
 function checkDate(d: string | null | undefined) {
   if (d === undefined || d === null) return d;
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || Number.isNaN(Date.parse(`${d}T00:00:00Z`))) {
-    throw new ValidationError("dueDate must be YYYY-MM-DD");
-  }
+  if (!isCalendarDay(d)) throw new ValidationError("dueDate must be a real day in YYYY-MM-DD");
   return d;
 }
 
@@ -446,35 +470,57 @@ async function personSees(db: Database, userId: string, orgId: string, t: TaskSc
   return !t.restricted && !!t.channelId && inConversation(db, userId, orgId, t.channelId);
 }
 
-/** An agent's own reach, whoever it works for: what it may list in any conversation of its own. */
+/** What an agent reaches that is the same for every task, read once for a whole list (`agentReachSql`). */
+interface AgentReach {
+  orgId: string;
+  agentId: string;
+  /** The conversation its run is in. */
+  channelId: string;
+  /** The channels it reads from there (`agentSearchChannels`). */
+  readable: string[];
+}
+
+async function agentReachOf(db: Database, actor: AgentActor, orgId: string): Promise<AgentReach> {
+  const readable = await agentSearchChannels(db, orgId, actor.agentId, actor.channelId, actor.runId);
+  return { orgId, agentId: actor.agentId, channelId: actor.channelId, readable };
+}
+
+/**
+ * An agent's own reach, whoever it works for: what it may list in any conversation of its own. True for the `issues` row
+ * `alias` when it is a task for the whole workspace; the task whose conversation this is; a task for some people, given
+ * to the agent, from a DM with one of them; or a task of a channel the agent reads from here, of the place where this
+ * conversation's task is tied when the agent is in that place (a step made here; one assigned from outside reaches its
+ * own task only), or given to it, from a DM with someone in that channel (`seenFromDmSql`). The one rule for listing a
+ * task and for opening it (`agentReaches`).
+ */
+function agentReachSql(alias: string, r: AgentReach): SQL {
+  const t = sql.raw(alias);
+  const here = sql`${r.channelId}::uuid`;
+  const assigned = assignedSql(alias, "agent", sql`${r.agentId}`);
+  return sql`((not ${t}.restricted and ${t}.channel_id is null)
+    or coalesce(${t}.conversation_channel_id = ${here}, false)
+    or (${t}.restricted and ${assigned} and exists (select 1
+      from ${channelMembers} dm_m join ${channels} dm on dm.id = dm_m.channel_id and dm.kind = 'dm'
+      where dm_m.channel_id = ${here} and dm_m.org_id = ${r.orgId}::uuid
+        and dm_m.user_id = any(${t}.audience_user_ids)))
+    or (not ${t}.restricted and ${t}.channel_id is not null and (
+      ${t}.channel_id = any(${`{${r.readable.join(",")}}`}::uuid[])
+      or exists (select 1 from ${issues} sib join ${channelMembers} sm
+          on sm.channel_id = sib.channel_id and sm.agent_id = ${r.agentId}::uuid
+        where sib.conversation_channel_id = ${here} and sib.channel_id = ${t}.channel_id)
+      or (${assigned} and ${seenFromDmSql(r.orgId, r.channelId, sql`${t}.channel_id`)}))))`;
+}
+
+/** `agentReachSql` for one task, which need not be stored yet (without an `id` the agent isn't assigned to it). */
 async function agentReaches(db: Database, actor: AgentActor, orgId: string, t: TaskRef) {
+  // The rule's first case, without a round trip: a task for the whole workspace.
   if (!t.restricted && !t.channelId) return true;
-  if (t.conversationChannelId && actor.channelId === t.conversationChannelId) return true;
-  const assigned = async () => !!t.id && (await isAssigned(db, t.id, { type: "agent", id: actor.agentId }));
-  if (t.restricted) {
-    if (!(await assigned())) return false;
-    const [row] = rowsOf<{ yes: boolean | string }>(
-      await db.execute(sql`select exists (select 1
-        from ${channelMembers} dm_m join ${channels} dm on dm.id = dm_m.channel_id and dm.kind = 'dm'
-        where dm_m.channel_id = ${actor.channelId}::uuid and dm_m.org_id = ${orgId}::uuid
-          and dm_m.user_id = any(${`{${t.audienceUserIds.join(",")}}`}::text[])) as yes`),
-    );
-    return row?.yes === true || row?.yes === "t";
-  }
-  const channelId = t.channelId as string;
-  if ((await agentSearchChannels(db, orgId, actor.agentId, actor.channelId, actor.runId)).includes(channelId))
-    return true;
-  // In a task's conversation, an agent of the place it's tied to reads what's tied there (a step made here). One
-  // assigned from outside reaches its own task only.
-  const [sibling] = await db
-    .select({ id: issues.id })
-    .from(issues)
-    .innerJoin(channelMembers, and(eq(channelMembers.channelId, channelId), eq(channelMembers.agentId, actor.agentId)))
-    .where(and(eq(issues.conversationChannelId, actor.channelId), eq(issues.channelId, channelId)));
-  if (sibling) return true;
-  if (!(await assigned())) return false;
+  const reach = await agentReachOf(db, actor, orgId);
   const [row] = rowsOf<{ yes: boolean | string }>(
-    await db.execute(sql`select ${seenFromDmSql(orgId, actor.channelId, sql`${channelId}::uuid`)} as yes`),
+    await db.execute(sql`select ${agentReachSql("t", reach)} as yes from (select ${t.id ?? null}::uuid as id,
+      ${t.channelId ?? null}::uuid as channel_id, ${t.restricted}::boolean as restricted,
+      ${`{${t.audienceUserIds.join(",")}}`}::text[] as audience_user_ids,
+      ${t.conversationChannelId ?? null}::uuid as conversation_channel_id) t`),
   );
   return row?.yes === true || row?.yes === "t";
 }
@@ -499,23 +545,37 @@ export async function canSee(db: Database, actor: IssueActor, orgId: string, t: 
 }
 
 /**
- * Of `ids`, the tasks an agent may list in its run's conversation for `person`: what it says reaches everyone there,
- * so everyone there must see them. Never in a public channel, read by the whole workspace.
+ * Whether an agent may list the `issues` row `alias` in its run's conversation `channelId` for `person`: what it says
+ * reaches everyone there, so everyone there must see it. Never in a public channel, read by the whole workspace.
  */
+const seenByConversationSql = (alias: string, person: string | null, channelId: string) => sql`exists (select 1
+    from ${channels} c where c.id = ${channelId}::uuid and c.kind <> 'task'
+      and not (c.kind = 'channel' and c.visibility = 'public')
+      ${person ? sql`and ${taskSeenSql(alias, sql`${person}::text`)}` : sql``}
+      and not exists (select 1 from ${channelMembers} h where h.channel_id = c.id and h.user_id is not null
+        and not ${taskSeenSql(alias, sql`h.user_id`)})
+      -- A live file's conversation has no people in it: whoever reads the file reads it (ADR 0199).
+      and not (c.kind = 'file' and exists (select 1 from organization_members fh where fh.org_id = c.org_id
+        and ${fileConversationReaderSql(sql`c.id`, sql`fh.user_id`)} and not ${taskSeenSql(alias, sql`fh.user_id`)})))`;
+
+/** Of `ids`, the tasks an agent may list in its run's conversation for `person` (`seenByConversationSql`). */
 async function seenByConversation(db: Database, person: string | null, channelId: string, ids: string[]) {
   if (ids.length === 0) return new Set<string>();
   const rows = rowsOf<{ id: string }>(
-    await db.execute(sql`select t.id from ${issues} t join ${channels} c on c.id = ${channelId}::uuid
-      where t.id = any(${`{${ids.join(",")}}`}::uuid[]) and c.kind <> 'task'
-        and not (c.kind = 'channel' and c.visibility = 'public')
-        ${person ? sql`and ${taskSeenSql("t", sql`${person}::text`)}` : sql``}
-        and not exists (select 1 from ${channelMembers} h where h.channel_id = c.id and h.user_id is not null
-          and not ${taskSeenSql("t", sql`h.user_id`)})
-        -- A live file's conversation has no people in it: whoever reads the file reads it (ADR 0199).
-        and not (c.kind = 'file' and exists (select 1 from organization_members fh where fh.org_id = c.org_id
-          and ${fileConversationReaderSql(sql`c.id`, sql`fh.user_id`)} and not ${taskSeenSql("t", sql`fh.user_id`)}))`),
+    await db.execute(sql`select t.id from ${issues} t
+      where t.id = any(${`{${ids.join(",")}}`}::uuid[]) and ${seenByConversationSql("t", person, channelId)}`),
   );
   return new Set(rows.map((r) => r.id));
+}
+
+/**
+ * The tasks an agent may list, as a condition on the `issues` row `alias`: its own reach (`agentReachSql`), or what its
+ * run's person sees with everyone in the conversation (`seenByConversationSql`).
+ */
+async function agentListsSql(db: Database, actor: AgentActor, orgId: string, alias: string) {
+  const own = agentReachSql(alias, await agentReachOf(db, actor, orgId));
+  const person = await runReader(db, orgId, actor);
+  return person ? sql`(${own} or ${seenByConversationSql(alias, person, actor.channelId)})` : own;
 }
 
 /**
@@ -1370,6 +1430,11 @@ export interface IssueFilters {
   everyMember?: boolean;
   /** Only the idle ones (`idleSql`). */
   idle?: boolean;
+  /** Only tasks with any of these labels. */
+  labels?: string[];
+  priority?: IssuePriority;
+  /** `overdue`: past due and not done or canceled; a `YYYY-MM-DD` day: due on or before it. */
+  due?: string;
   limit?: number;
 }
 
@@ -1382,6 +1447,9 @@ export async function tasksForEveryone(db: Database, orgId: string, ids: string[
     .where(and(eq(issues.orgId, orgId), inArray(issues.id, ids), taskForEveryoneSql("issues")));
   return new Set(rows.map((r) => r.id));
 }
+
+/** Due dates are stored as days: a task is compared with today's date, in UTC. */
+const today = () => new Date().toISOString().slice(0, 10);
 
 const foldedTitle = (title: SQL) =>
   sql`btrim(regexp_replace(lower(search_fold(${title})), '[[:punct:][:space:]]+', ' ', 'g'))`;
@@ -1403,10 +1471,18 @@ export async function countIdleIssues(db: Database, userId: string, orgId: strin
 
 /** Issues the actor can see, open first then by most recent update; the idle ones by the longest untouched. */
 export async function listIssues(db: Database, actor: IssueActor, orgId: string, filters: IssueFilters = {}) {
-  return views(db, (await visibleIssues(db, actor, orgId, filters)).rows, readerOf(actor));
+  const limit = Math.min(MAX_LISTED, filters.limit ?? (filters.idle ? MAX_LISTED : 200));
+  const where = await visibleWhere(db, actor, orgId, filters);
+  const rows = await db
+    .select()
+    .from(issues)
+    .where(where)
+    .orderBy(...listOrder(filters))
+    .limit(limit);
+  return views(db, rows, readerOf(actor));
 }
 
-/** `size` of those from `offset`, with how many there are in all (`more`: past what one list reads). */
+/** `size` of those from `offset`, with how many there are in all: two statements, however many tasks are out of reach. */
 export async function pageOfIssues(
   db: Database,
   actor: IssueActor,
@@ -1414,78 +1490,74 @@ export async function pageOfIssues(
   filters: IssueFilters,
   { offset, size }: { offset: number; size: number },
 ) {
-  const { rows, more } = await visibleIssues(db, actor, orgId, { ...filters, limit: MAX_LISTED });
-  return { list: await views(db, rows.slice(offset, offset + size), readerOf(actor)), total: rows.length, more };
+  const where = await visibleWhere(db, actor, orgId, filters);
+  const rows = await db
+    .select()
+    .from(issues)
+    .where(where)
+    .orderBy(...listOrder(filters))
+    .limit(size)
+    .offset(offset);
+  const total = await db.$count(issues, where);
+  return { list: await views(db, rows, readerOf(actor)), total };
 }
 
-async function visibleIssues(
-  db: Database,
-  actor: IssueActor,
-  orgId: string,
-  filters: IssueFilters,
-): Promise<{ rows: IssueRow[]; more: boolean }> {
+/** Open first, then by the most recent update (the idle ones by the longest untouched); the number breaks ties. */
+const listOrder = (filters: IssueFilters) => [
+  sql`${issues.status} in ('done', 'canceled')`,
+  filters.idle ? asc(issues.updatedAt) : desc(issues.updatedAt),
+  desc(issues.number),
+];
+
+/** The tasks of a list, as one condition on `issues`: the filters, and what the actor sees (`agentListsSql`). */
+async function visibleWhere(db: Database, actor: IssueActor, orgId: string, filters: IssueFilters) {
   await requireOrgMember(db, actor, orgId);
   const q = filters.q?.trim();
-  const limit = Math.min(MAX_LISTED, filters.limit ?? (filters.idle ? MAX_LISTED : 200));
   const columns = filters.columnId ? await boardColumns(db, orgId) : [];
   const column = columns.find((c) => c.id === filters.columnId);
   if (filters.columnId && !column) throw new ValidationError("That column does not exist");
   // Filter before limiting a board. A task without an explicit column sits in its stage's first one.
   const first = column && columns.find((c) => c.stage === column.stage)?.id === column.id;
-  const rows = await db
-    .select()
-    .from(issues)
-    .where(
-      and(
-        eq(issues.orgId, orgId),
-        actor.type === "person" ? taskSeenSql("issues", sql`${actor.userId}::text`) : undefined,
-        filters.everyMember ? taskForEveryoneSql("issues") : undefined,
-        filters.status ? eq(issues.status, filters.status) : undefined,
-        column
-          ? and(
-              eq(issues.status, column.stage),
-              or(eq(issues.columnId, column.id), first ? isNull(issues.columnId) : undefined),
-            )
-          : undefined,
-        filters.parentIssueId ? eq(issues.parentIssueId, filters.parentIssueId) : undefined,
-        inProject(filters.projectId),
-        filters.idle ? idleSql("issues") : undefined,
-        filters.assignee ? assignedSql("issues", filters.assignee.type, sql`${filters.assignee.id}`) : undefined,
-        q
-          ? or(
-              sql`${issues.title} ilike ${`%${q}%`}`,
-              sql`${issues.description} ilike ${`%${q}%`}`,
-              /^#?\d+$/.test(q) ? eq(issues.number, Number(q.replace("#", ""))) : undefined,
-            )
-          : undefined,
-        filters.openTitle
-          ? and(
-              notInArray(issues.status, ["done", "canceled"]),
-              sql`${foldedTitle(sql`${issues.title}`)} = ${foldedTitle(sql`${filters.openTitle}::text`)}`,
-            )
-          : undefined,
-      ),
-    )
-    .orderBy(
-      sql`${issues.status} in ('done', 'canceled')`,
-      filters.idle ? asc(issues.updatedAt) : desc(issues.updatedAt),
-      desc(issues.number),
-    )
-    .limit(limit);
-  const more = rows.length === limit;
-  if (actor.type === "person") return { rows, more };
-  const person = await runReader(db, orgId, actor);
-  const shared = person
-    ? await seenByConversation(
-        db,
-        person,
-        actor.channelId,
-        rows.map((r) => r.id),
-      )
-    : new Set<string>();
-  const visible: IssueRow[] = [];
-  for (const r of rows) if (shared.has(r.id) || (await agentReaches(db, actor, orgId, r))) visible.push(r);
-  return { rows: visible, more };
+  const labels = checkLabelsFilter(filters.labels);
+  const due = checkDueFilter(filters.due);
+  return and(
+    eq(issues.orgId, orgId),
+    actor.type === "person"
+      ? taskSeenSql("issues", sql`${actor.userId}::text`)
+      : await agentListsSql(db, actor, orgId, "issues"),
+    filters.everyMember ? taskForEveryoneSql("issues") : undefined,
+    filters.status ? eq(issues.status, filters.status) : undefined,
+    column
+      ? and(
+          eq(issues.status, column.stage),
+          or(eq(issues.columnId, column.id), first ? isNull(issues.columnId) : undefined),
+        )
+      : undefined,
+    filters.parentIssueId ? eq(issues.parentIssueId, filters.parentIssueId) : undefined,
+    inProject(filters.projectId),
+    filters.idle ? idleSql("issues") : undefined,
+    filters.assignee ? assignedSql("issues", filters.assignee.type, sql`${filters.assignee.id}`) : undefined,
+    filters.priority ? eq(issues.priority, filters.priority) : undefined,
+    labels ? arrayOverlaps(issues.labels, labels) : undefined,
+    due === "overdue"
+      ? and(lt(issues.dueDate, today()), notInArray(issues.status, ["done", "canceled"]))
+      : due
+        ? lte(issues.dueDate, due)
+        : undefined,
+    q
+      ? or(
+          sql`${issues.title} ilike ${`%${q}%`}`,
+          sql`${issues.description} ilike ${`%${q}%`}`,
+          /^#?\d+$/.test(q) ? eq(issues.number, Number(q.replace("#", ""))) : undefined,
+        )
+      : undefined,
+    filters.openTitle
+      ? and(
+          notInArray(issues.status, ["done", "canceled"]),
+          sql`${foldedTitle(sql`${issues.title}`)} = ${foldedTitle(sql`${filters.openTitle}::text`)}`,
+        )
+      : undefined,
+  );
 }
 
 /** Mirrors `GITHUB_LINK`, packages/client/src/lib/github-link.ts. */

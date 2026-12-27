@@ -26,7 +26,7 @@ import { LIVE_ICON, LIVE_KINDS_MADE, LIVE_SF } from "../live-files/routes";
 import { useCreateLive } from "../live-files/shared/useCreateLive";
 import { chooseAction } from "../settings/parts";
 import { FirstUse, LoadFailed, NoResults } from "../shared/FirstUse";
-import { useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
+import { useNextPage, useOrgId, usePullRefresh, useSavedTab, useWhen } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { useLatest } from "../shared/parts";
 import { SheetHostProvider } from "../shared/SheetHost";
@@ -105,6 +105,7 @@ function DriveBody({ highlightId = null, folderId = null }: { highlightId?: stri
   const search = useDeferredValue(q.trim());
   const browsing = search === "" && type === "all";
   const filters = useMemo(() => driveListFilters(search, type, folderId), [search, type, folderId]);
+  useSavedTab(orgId, folderId ? null : "drive");
   const arrange = useFolderActions();
   const trail = folderTrail(arrange.folders, folderId);
   const here = trail.at(-1) ?? null;
@@ -119,8 +120,9 @@ function DriveBody({ highlightId = null, folderId = null }: { highlightId?: stri
     hasNextPage,
     fetching: list.isFetching,
     placeholder: list.isPlaceholderData,
-    failed: list.isFetchNextPageError,
+    failed: list.isError,
   });
+  const next = useNextPage(list);
   const { fetchNextPage } = list;
   useEffect(() => {
     if (looking) void fetchNextPage();
@@ -173,8 +175,8 @@ function DriveBody({ highlightId = null, folderId = null }: { highlightId?: stri
   const visible = sections.reduce((n, s) => n + s.items.length, 0);
   const view = driveView({
     loading: list.isLoading,
-    // Nothing to show: the first page didn't load, or the next one failed before any file of the type turned up.
-    failed: (list.isError && !list.data) || (list.isFetchNextPageError && matches.length === 0),
+    // Nothing to show: a page didn't load before any file of the type turned up.
+    failed: list.isError && matches.length === 0,
     matched: matches.length,
     hasNextPage,
     placeholder: list.isPlaceholderData,
@@ -302,7 +304,7 @@ function DriveBody({ highlightId = null, folderId = null }: { highlightId?: stri
                     onPress={() => {
                       setShown((n) => n + PAGE);
                       // A page that failed is asked for again only when the person asks for more.
-                      if (list.isFetchNextPageError) void fetchNextPage();
+                      if (list.isError) next.ask();
                     }}
                   />
                 </View>

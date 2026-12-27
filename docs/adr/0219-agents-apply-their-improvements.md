@@ -166,3 +166,14 @@ asked can't make. With no key and no judge it runs on the plan of the person who
 with; when that can't answer either, a change they can't make is sent to who can. The line that told people to add an
 API key is gone, and kept rows that still hold it don't show it. A row that deletes an agent is never reviewed: it waits
 for a click. "Apply anyway" is now "Make the change", under a question.
+
+## Addendum (2026-12-26): personal skill proposals and review fallback to a person
+
+- **Personal skills after outside content.** Changing a personal skill's text or text files after outside content is no
+  longer refused outright: `proposeSkillChange` creates a `skill` proposal and sends it straight to the skill's owner
+  (`awaitPerson`), with no automated review (`proposals.settle`). Only the skill's owner can list, read, decide or undo
+  it (never an admin or another member, even after the skill is deleted or moves scope); refusals and card notices omit
+  personal skill text. Script files on personal skills remain refused.
+- **No verdict on plans.** `PLAN_WAIT_MS` is 90 seconds. When no summary model, judge or plan produces a verdict for a
+  non-memory change that needs review (`unreviewed`), `settleProposals` hands it to whoever may decide it
+  (`awaitPerson`) instead of leaving it out silently. Memory lessons still stay in memory without a model.

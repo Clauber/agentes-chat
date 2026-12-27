@@ -1,8 +1,8 @@
-import type { ApiClient } from "@agenteschat/client";
+import type { ApiClient, Machine } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { fakeDevicesOf, fakeMachinesOf, NOW } from "../../test/fake-api";
-import { acmeDevices, acmeState, MAC, ORG_ID } from "../../test/fixtures/devices";
+import { acmeDevices, acmeState, LIA, MAC, ORG_ID, THEO } from "../../test/fixtures/devices";
 import { dialogOpen } from "../plays";
 import { filesScreen as screen } from "./page";
 
@@ -21,7 +21,8 @@ const MAC_PAGE = `/org/${ORG_ID}/settings/devices/${MAC}`;
 const SITE = "/Users/sam/Projects/acme-site";
 
 /** The Devices fixture, with the MacBook as the machine it reports: two folders it lets agents into, its tools. */
-const prepare = (api: ApiClient) => {
+const prepare = (api: ApiClient) => mac(api);
+const mac = (api: ApiClient, over: Partial<Machine> = {}) => {
   fakeDevicesOf.get(api)?.set(acmeDevices(NOW));
   fakeMachinesOf.get(api)?.pair({
     id: MAC,
@@ -34,6 +35,7 @@ const prepare = (api: ApiClient) => {
       ],
       tools: { claude: true, codex: true, commands: true, browser: false },
     },
+    ...over,
   });
 };
 
@@ -65,5 +67,59 @@ export const RemoveFolder: StoryObj = screen(MAC_PAGE, {
       await within(document.body).findByRole("menuitem", { name: "Remove for everyone" }, { timeout: 5000 }),
     );
     await dialogOpen(/acme-site/);
+  },
+});
+
+/** A Linux that blocks the sandbox of Gemini's own commands: what it costs, and the command that allows them. */
+export const GeminiHeld: StoryObj = {
+  ...screen(MAC_PAGE, {
+    state: () => acmeState(),
+    prepare: (api) =>
+      mac(api, {
+        name: "build-01",
+        os: "linux",
+        geminiHeld: { program: "/home/sam/.agentes-runner/clis/antigravity-*/agy" },
+      }),
+    play: async () => {
+      const command = await within(document.body).findByText(/apparmor_parser/, {}, { timeout: 5000 });
+      // Its card, not the line: that would scroll the line itself past its own edge.
+      command.closest("section")?.scrollIntoView({ block: "end" });
+    },
+  }),
+  tags: ["long-text"],
+};
+
+export const OneAgent: StoryObj = screen(MAC_PAGE, {
+  state: () => acmeState(),
+  prepare: (api) => {
+    prepare(api);
+    fakeMachinesOf.get(api)?.patch(MAC, {
+      folderPick: true,
+      agents: [
+        { id: LIA, name: "Lia", handle: "lia" },
+        { id: THEO, name: "Theo", handle: "theo" },
+      ],
+      access: {
+        folders: [
+          { path: SITE, agents: [LIA, THEO] },
+          { path: "/Users/sam/Documents/Invoices", agents: [THEO] },
+        ],
+        tools: { claude: true, codex: true, commands: true, browser: false },
+      },
+    });
+  },
+  play: async () => {
+    const page = within(document.body);
+    const folders = await page.findByRole("region", { name: "Allowed folders" });
+    const select = within(folders).getByRole("combobox");
+    select.scrollIntoView({ block: "center" });
+    await userEvent.click(select);
+    await userEvent.click(await page.findByRole("option", { name: "Lia" }));
+    const ask = within(folders).getByRole("button", { name: "Allow a folder" });
+    ask.scrollIntoView({ block: "center" });
+    await userEvent.hover(ask);
+    await page.findByText(
+      "The agentes.chat app opens a folder picker on Sam's MacBook Pro, for whoever is there to choose.",
+    );
   },
 });

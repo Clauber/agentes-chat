@@ -246,6 +246,7 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
       choices: mailChoices(mailProviders.data),
       connected: new Set(boxes.map(choiceOf)),
       onPick: (choice) => setMailFlow({ step: 0, choice }),
+      providers: mailProviders.data,
     },
     // Databases are the team's.
     database: admin

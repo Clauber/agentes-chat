@@ -105,6 +105,21 @@ const CERTIFICATE = vaultItem({
   keyName: "ACME_SIGNING",
   keyHint: "acme-signing.pfx",
 });
+const SERVER_KEY = vaultItem({
+  id: "vi-server-key",
+  kind: "server_key",
+  scope: "personal",
+  ownerUserId: "u-walter",
+  title: "Ada's server key",
+  keyName: "SERVER_KEY_ADA",
+  serverLine: {
+    paste:
+      "(umask 077; mkdir -p ~/.ssh; printf '\\n%s\\n' 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleExampleExampleExampleExampleExample0 ada-agentes' >> ~/.ssh/authorized_keys)",
+    ending: "ada-agentes",
+  },
+  access: access({ everyone: false, agentIds: [ADA_ID] }),
+  createdByAgentId: ADA_ID,
+});
 /** Its fields: only an item's details carry them. */
 const CONTACT_FIELDS = { fullName: "Ana Souza", city: "Recife" };
 
@@ -845,6 +860,29 @@ describe("Import .env and moving an item (ADR 0144 §11)", () => {
     expect(state.calls.find((c) => c.method === "vault.update")?.args[2]).toEqual({
       certificate: { fileName: "renewed.pem", file: btoa("renewed") },
     });
+  });
+
+  test("a server key shows the line to paste, whole and copied in one press, and deleting it says what stays", async () => {
+    const { t } = await openVault(seedState(), overviewOf({ items: [LOGIN, SERVER_KEY] }));
+    await click(screen().getByRole("tab", { name: new RegExp(`^${t("vault.tab.personal")}`) }));
+    expect(rows()[0]?.textContent).toContain("SERVER_KEY_ADA");
+    await click(rows()[0] as HTMLElement);
+    await settle(3);
+    const dialog = screen().getByRole("dialog", { name: SERVER_KEY.title });
+    const line = within(dialog).getByRole("textbox", { name: t("vault.serverKey.line") }) as HTMLInputElement;
+    expect(line.value).toBe(SERVER_KEY.serverLine?.paste ?? "");
+    expect(line.readOnly).toBe(true);
+    expect(dialog.textContent).toContain(t("vault.serverKey.text", { name: "Ada", context: "female" }));
+    const copied: string[] = [];
+    const clipboard = { writeText: async (text: string) => void copied.push(text) };
+    Object.defineProperty(navigator, "clipboard", { value: clipboard, configurable: true });
+    await click(within(dialog).getByRole("button", { name: t("common.copy") }));
+    expect(copied).toEqual([line.value]);
+    // Nothing of it is typed by a person.
+    expect(within(dialog).queryByRole("button", { name: t("vault.item.change") })).toBeNull();
+    await click(within(dialog).getByRole("button", { name: t("vault.item.delete") }));
+    const ask = screen().getByRole("dialog", { name: t("vault.item.deleteTitle", { title: SERVER_KEY.title }) });
+    expect(ask.textContent).toContain(t("vault.serverKey.removeLine", { ending: "ada-agentes" }));
   });
 
   test("a new key offers Import .env in place of typing it", async () => {

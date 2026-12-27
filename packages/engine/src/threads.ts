@@ -8,6 +8,7 @@ import {
   inArray,
   isNull,
   ne,
+  planOnce,
   rowsOf,
   type SQL,
   schema,
@@ -44,6 +45,7 @@ import { readConversationNotifications, relabelThread, resolveNotifications } fr
 import { can, type Membership, requirePermission } from "./organizations";
 import { enqueue } from "./outbox";
 import { maySql } from "./permissions";
+import { didNotBlockSql } from "./person-blocks";
 import { inChannelRun } from "./run-scope";
 import { fileConversationReaderSql, taskReaderSql } from "./task-access";
 
@@ -1395,8 +1397,7 @@ async function queryThreads(
     ? sql`c.id = ${input.channelId}::uuid and (cm.id is not null
         or (c.kind = 'channel' and ${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator")}))`
     : sql`cm.id is not null`;
-  const rows = rowsOf<ThreadSqlRow>(
-    await db.execute(sql`with visible as (
+  const read = sql`with visible as (
         select c.id, c.name, c.kind, cm.created_at as joined_at from ${channels} c
         left join ${channelMembers} cm on cm.org_id = c.org_id and cm.channel_id = c.id and cm.user_id = ${userId}
         where c.org_id = ${orgId}::uuid and c.archived_at is null and c.kind in ('channel', 'dm') and ${inList}
@@ -1502,8 +1503,12 @@ async function queryThreads(
         ${like ? sql`and (l.title ilike ${like} or l.body ilike ${like})` : sql``}
         ${cursor ? sql`and (l.last_at, l.id) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)` : sql``}
       order by l.last_at desc, l.id desc
-      limit ${limit + 1}`),
-  );
+      limit ${limit + 1}`;
+  // One channel's first page is what people open: each filter makes a text of its own, and the page over every channel
+  // reads as much as the person is in.
+  const filtered = input.anyState || tab !== "all" || q || cursor || input.agentId || input.needsYou || input.mine;
+  const once = input.channelId && !input.rootId && !filtered;
+  const rows = rowsOf<ThreadSqlRow>(await db.execute(once ? planOnce(read) : read));
   const more = rows.length > limit;
   const page = rows.slice(0, limit);
   const tail = page.at(-1);
@@ -1771,11 +1776,12 @@ export const MAX_THREAD_UNREAD = 100;
  * sticker after its reply (ADR 0091) nor its answer to their own AI app (ADR 0071), and landed after their read of the thread, else their joining its channel
  * (`joinedAt`). Reading the channel doesn't count: its main timeline doesn't show replies. Messages moved in from the
  * channel ("Tirar do canal") aren't replies: they were read, or not, in the channel. Nor are a task's old comments
- * (`moveComments`): they were read, or not, in the task, before its conversation existed.
+ * (`moveComments`): they were read, or not, in the task, before its conversation existed. Nor what somebody this person
+ * blocked says (ADR 0347).
  */
 function unreadReplySql(orgId: string, userId: string, root: SQL, joinedAt: SQL): SQL {
   return sql`ur.org_id = ${orgId}::uuid and ur.thread_id = ${root} and ur.deleted_at is null
-    and (ur.author_user_id is null or ur.author_user_id <> ${userId})
+    and (ur.author_user_id is null or (ur.author_user_id <> ${userId} and ${didNotBlockSql(orgId, userId, sql`ur.author_user_id`)}))
     and ${threadActivitySql(sql`ur.meta`)} and not ${answersAppSql(sql`ur.meta`, userId)}
     and ur.meta->>'movedFromIssue' is null
     and ${landedAfterSql({ createdAt: sql`ur.created_at`, id: sql`ur.id` }, sql`greatest(${joinedAt}, ${threadReadAtSql(orgId, userId, root)})`)}
@@ -1871,7 +1877,8 @@ export async function countWaitingThreads(db: Database, userId: string, orgId: s
     or exists (select 1 from ${messages} pm where pm.org_id = ${orgId}::uuid and pm.thread_id = aq.thread_id
       and pm.author_user_id = ${userId} and pm.deleted_at is null))`;
   const [row] = rowsOf<{ n: number | string }>(
-    await db.execute(sql`with visible as (
+    await db.execute(
+      planOnce(sql`with visible as (
         select c.id, cm.created_at as joined_at from ${channelMembers} cm
         join ${channels} c on c.id = cm.channel_id and c.org_id = ${orgId}::uuid and c.archived_at is null
           and c.kind in ('channel', 'dm')
@@ -1903,6 +1910,7 @@ export async function countWaitingThreads(db: Database, userId: string, orgId: s
           and not exists (select 1 from ${schema.missions} mi where mi.org_id = ${orgId}::uuid
             and mi.thread_root_id = root.id)
         limit ${MAX_THREAD_UNREAD}) x`),
+    ),
   );
   return Number(row?.n ?? 0);
 }

@@ -135,7 +135,7 @@ export function subtitleOf(
   // Its title names the domain, which is all `latest.title` holds.
   if (n.kind === "mail_domain") return "";
   // Its title is the whole of it: `latest.text` says the same to an older app.
-  if (n.kind === "mail_unanswered") return "";
+  if (n.kind === "mail_unanswered" || n.kind === "server_key_gone") return "";
   const reason = routineNotificationWords(n);
   if (reason) return say(reason, l.text ?? "");
   if (n.kind === "approval") {

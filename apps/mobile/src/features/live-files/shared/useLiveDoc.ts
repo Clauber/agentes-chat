@@ -1,4 +1,4 @@
-import { type LiveKind, type LiveRoom, type LiveRoomView, useLiveRoom } from "@agenteschat/client";
+import { type LiveKind, type LiveRoom, type LiveRoomView, useAiSharing, useLiveRoom } from "@agenteschat/client";
 import type { PeerUser } from "@agenteschat/live/awareness";
 import { useIsFocused } from "expo-router";
 import { useEffect, useMemo, useRef } from "react";
@@ -145,6 +145,17 @@ export function useLiveDoc(fileId: string, options: { kind?: LiveKind | null; aw
     if (!room) return;
     return () => want(room, who, false, LIVE_AWAY_MS);
   }, [room, who]);
+
+  // Allowed sending to AI companies with the file open (ADR 0346): it opened to read, and opens again to edit at once.
+  const { asks } = useAiSharing();
+  const asked = useRef(asks);
+  useEffect(() => {
+    const allowed = asked.current && !asks;
+    asked.current = asks;
+    if (!allowed || !room) return;
+    room.pause();
+    if (wanting.get(room)?.size) room.resume();
+  }, [asks, room]);
 
   useKeptChanges(room, server);
   return { ...view, orgId, me };

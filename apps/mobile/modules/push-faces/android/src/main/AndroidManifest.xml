@@ -2,6 +2,7 @@
   <!-- Decline is told to the server with the phone asleep (DeclineService). Full screen isn't asked for here: the
        build does, or not (RINGS_FULL_SCREEN in app.config.ts). -->
   <uses-permission android:name="android.permission.WAKE_LOCK" />
+  <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
   <application>
     <!--
       expo-notifications sends its work to the first receiver of this action, by the intent filter's priority (its own
@@ -18,7 +19,11 @@
     </receiver>
     <receiver android:name="chat.agentes.pushfaces.DeclineReceiver" android:exported="false" />
     <service android:name="chat.agentes.pushfaces.DeclineService" android:exported="false" />
-    <service android:name="chat.agentes.pushfaces.RingService" android:exported="false" />
+    <!-- "Short" is the one type with no permission of its own, so Google Play asks for no declaration. -->
+    <service
+      android:name="chat.agentes.pushfaces.RingService"
+      android:exported="false"
+      android:foregroundServiceType="shortService" />
     <!-- The only two over the lock screen, each in a task of its own, so nothing of the app's comes with them. -->
     <activity
       android:name="chat.agentes.pushfaces.RingActivity"

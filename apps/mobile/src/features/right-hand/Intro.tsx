@@ -29,7 +29,7 @@ import { WorkspaceSky } from "@/sky/Sky";
 import { Button, type IconName, LineIcon, Text } from "@/ui";
 import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
-import { AskButtons, AskFoot, AskNote } from "../chat/asks";
+import { AskNote } from "../chat/asks";
 import { MESSAGE_STICKER } from "../chat/media";
 import { useFailed } from "../routines/hooks";
 import { AgentFace, OpensAgent } from "../shared/Face";
@@ -145,20 +145,14 @@ export function RightHandIntro({ agent, channelId, waveFrom }: { agent: Agent; c
             title={t(modeKey(org, "rightHand.intro.connect.title"))}
             hint={t(modeKey(org, "rightHand.intro.connect.hint"))}
             text={t("rightHand.intro.connect.text")}
-            foot={
-              <AskFoot>
-                <AskButtons
-                  primary={
-                    <Button
-                      variant="primary"
-                      size="card"
-                      wide
-                      label={t("rightHand.intro.connect.action")}
-                      onPress={() => openConnectAi({ agentId: agent.id })}
-                    />
-                  }
-                />
-              </AskFoot>
+            action={
+              <Button
+                variant="primary"
+                size="card"
+                wide
+                label={t("rightHand.intro.connect.action")}
+                onPress={() => openConnectAi({ agentId: agent.id })}
+              />
             }
           />
         )}

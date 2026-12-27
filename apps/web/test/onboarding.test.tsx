@@ -37,7 +37,7 @@ import {
   seedState,
   withRightHand,
 } from "./fake-api";
-import { MAIL_PROVIDERS } from "./fakes/mail";
+import { GMAIL_PRESET, MAIL_PROVIDERS } from "./fakes/mail";
 import { renderApp, screen, settle, showIn } from "./render";
 
 /*
@@ -1098,6 +1098,56 @@ describe("meeting the first agent and connecting its apps (ADR 0264, ADR 0242)",
     expect(within(iara).getByRole("radio", { checked: true }).textContent).toBe("Ler e escrever");
     const lodi = within(flow()).getByRole("radiogroup", { name: "Nível de Lodi" });
     expect(within(lodi).getByRole("radio", { checked: true }).textContent).toBe("Sem acesso");
+  });
+
+  test("on a server without Composio, Gmail connected by app password from the onboarding row shows as connected", async () => {
+    const state = settingUp({ area: "support" });
+    const api = createFakeApi(state);
+    const mail = fakeMailOf.get(api);
+    if (!mail) throw new Error("no mail fake");
+    mail.providers = { ...MAIL_PROVIDERS, composio: false, presets: [...MAIL_PROVIDERS.presets, GMAIL_PRESET] };
+    await renderApp("/onboarding", { api });
+    await settle(14);
+    expect(appRows()).toEqual([{ name: "Gmail", end: "Conectar", sub: null }]);
+    await click(within(box()).getByRole("button", { name: "Conectar" }), 8);
+    const flow = () => screen().getAllByRole("dialog").at(-1) as HTMLElement;
+    // Gmail's own app password form, not Google's sign-in.
+    expect(within(flow()).queryByRole("button", { name: "Conectar com Google" })).toBeNull();
+    await act(async () => {
+      fireEvent.change(within(flow()).getByLabelText("Endereço de e-mail"), {
+        target: { value: "atende@acme.com.br" },
+      });
+      fireEvent.change(within(flow()).getByLabelText("Senha de app"), { target: { value: "abcd-efgh-ijkl-mnop" } });
+    });
+    await click(within(flow()).getByRole("button", { name: "Conectar" }), 8);
+    expect(calls(state, "mail.connectImap").at(-1)?.args[1]).toEqual({
+      preset: "gmail",
+      address: "atende@acme.com.br",
+      password: "[redacted]",
+    });
+    // Connected by app password: an IMAP account on the gmail preset, not provider "gmail".
+    expect(mail.accounts.map((m) => ({ provider: m.provider, preset: m.preset }))).toEqual([
+      { provider: "imap", preset: "gmail" },
+    ]);
+    // Its addresses, what it does, who may use it (Iara writing), the rules, and done.
+    expect(screen().getByRole("dialog", { name: "Endereços de atende@acme.com.br" })).toBeTruthy();
+    await click(within(flow()).getByRole("button", { name: "Continuar" }), 8);
+    expect(screen().getByRole("dialog", { name: "O que atende@acme.com.br faz" })).toBeTruthy();
+    await click(within(flow()).getByRole("button", { name: "Continuar" }), 8);
+    expect(screen().getByRole("dialog", { name: "Quem pode usar atende@acme.com.br" })).toBeTruthy();
+    const iara = within(flow()).getByRole("radiogroup", { name: "Nível de Iara" });
+    expect(within(iara).getByRole("radio", { checked: true }).textContent).toBe("Ler e escrever");
+    await click(within(flow()).getByRole("button", { name: "Continuar" }), 10);
+    expect(screen().getByRole("dialog", { name: "Regras em atende@acme.com.br" })).toBeTruthy();
+    await click(within(flow()).getByRole("button", { name: "Concluir" }), 10);
+    expect(screen().queryByRole("dialog", { name: "Regras em atende@acme.com.br" })).toBeNull();
+    expect(calls(state, "mail.setAgent").length).toBeGreaterThan(0);
+    // The row says Connected, with the address (and when its routine runs).
+    const [row] = appRows();
+    expect(row).toMatchObject({ name: "Gmail", end: "Conectado" });
+    expect(row?.sub).toContain("atende@acme.com.br");
+    // Its routine came with it, and the row says when it runs.
+    expect(row?.sub).toContain("09:00");
   });
 
   test("Continue arms the first delivery, then keeps the step; on to the plan, its step marked as shown", async () => {

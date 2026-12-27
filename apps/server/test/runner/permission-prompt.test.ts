@@ -362,7 +362,7 @@ test("an agent that always asks: a work turn's settings allow only what reads, s
     expect({ rule, allowed: always.allow.includes(rule) }).toEqual({ rule, allowed: false });
   }
   expect(always.allow.some((rule) => /^(Edit|Write)/.test(rule))).toBe(false);
-  expect(always.deny).toContain("Bash(git merge *)");
+  expect(always.ask).toContain("Bash(git merge *)");
   expect(claudePermissionSettings("work").permissions.allow).toContain("Bash(mkdir *)");
   // Brain turns send shell reads to the prompt too: nothing but our tools is allowed by rule.
   expect(
@@ -373,7 +373,7 @@ test("an agent that always asks: a work turn's settings allow only what reads, s
   expect(env.AGENTES_MCP_ASKS).toBe("always");
 });
 
-test("work turns: the prompt tool flag and the mission's allowed commands in the settings (deny list kept)", () => {
+test("work turns: the prompt tool flag and the mission's allowed commands in the settings (a merge still asks)", () => {
   const args = missionExecutorArgs(
     "claude",
     { configFile: "/m.json", command: ["node"], taskId: TASK, socketPath: "/s", rules: "", promptTool: true },
@@ -389,9 +389,10 @@ test("work turns: the prompt tool flag and the mission's allowed commands in the
   const work = claudePermissionSettings("work", ["Bash(swift *)", "Bash", "Bash(a) && rm"]).permissions;
   expect(work.allow).toContain("Bash(swift *)");
   expect(work.allow).not.toContain("Bash");
-  expect(work.deny).toContain("Bash(git merge *)");
+  expect(work.ask).toContain("Bash(git merge *)");
   const plan = claudePermissionSettings("plan", ["Bash(swift *)"]).permissions;
   expect(plan.allow).not.toContain("Bash(swift *)");
+  expect(plan.deny).toContain("Bash(git merge *)");
 });
 
 test.skipIf(!hasGit)(

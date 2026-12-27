@@ -132,7 +132,7 @@ export const BUILTIN_TOOLS: Record<string, string[]> = {
   "wiki:read": ["list_wiki_pages", "search_wiki", "read_wiki_page"],
   "wiki:write": ["create_wiki_page", "update_wiki_page", "link_to_wiki"],
   "vault:read": ["vault_list"],
-  "vault:write": ["vault_save", "vault_delete"],
+  "vault:write": ["vault_save", "vault_delete", "vault_make_server_key"],
   "setup:write": [
     "offer_connect_ai",
     "create_channel",
@@ -378,6 +378,10 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   vault_delete: {
     label: "Delete from the Vault",
     description: "Deletes an item it saved.",
+  },
+  vault_make_server_key: {
+    label: "Make a server key",
+    description: "Makes its own key for a person's server and keeps it in the Vault, never seeing the private half.",
   },
   offer_connect_ai: {
     label: "Offer to connect an AI",

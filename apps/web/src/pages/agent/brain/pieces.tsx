@@ -1,5 +1,3 @@
-import type { BrainSpeed } from "@agenteschat/client";
-import { SPEEDS } from "@agenteschat/client/lib/brain-advanced";
 import { autoContextLine, contextSize, isContextLimit } from "@agenteschat/client/lib/context-limits";
 import { AUTO } from "@agenteschat/client/lib/providers";
 import { Icon, InfoHint, prefersReducedMotion, Radio, RadioGroup, Segmented, Switch } from "@agenteschat/ui";
@@ -62,23 +60,6 @@ export function BrainLine({
       {body}
       <Icon name={folds ? "chevronDown" : "chevronRight"} size={16} className="bd-line__chev" />
     </button>
-  );
-}
-
-/** Velocidade: Padrão or Rápida, and what Rápida costs. */
-export function SpeedField({ value, onChange }: { value: BrainSpeed; onChange: (value: BrainSpeed) => void }) {
-  const { t } = useTranslation();
-  return (
-    <>
-      <Segmented
-        block
-        label={t("agentPage.work.brain.speed")}
-        value={value}
-        onValueChange={onChange}
-        options={SPEEDS.map((s) => ({ value: s, label: t(`agentPage.work.brain.speeds.${s}`) }))}
-      />
-      <p className="bd-fold__hint">{t("agentPage.work.brain.speedText")}</p>
-    </>
   );
 }
 

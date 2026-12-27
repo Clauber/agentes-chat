@@ -2022,6 +2022,7 @@ export const ptBR = {
   desktopNotice: {
     mention: "Mencionaram você",
     dm: "Mensagem direta nova",
+    thread_reply: "Resposta nova numa thread",
     agent_reply: "Um agente respondeu",
     agent_question: "Uma pergunta para você",
     approval: "Uma aprovação espera por você",
@@ -2326,7 +2327,6 @@ export const ptBR = {
     whatTitle: "O que avisa",
     browser: "Este navegador",
     phoneOn: "No app do celular, com o aparelho bloqueado também",
-    mac: "App do Mac",
     macHelp: "Enquanto o app estiver aberto, mesmo em segundo plano",
     failed: "Não deu para salvar. Tente de novo.",
     loadFailed: "Não deu para carregar suas escolhas agora.",
@@ -3198,6 +3198,13 @@ export const ptBR = {
     original: "Original",
     deleted: "Mensagem apagada",
     quoteFull: "Esta mensagem já tem {{max}} citações. Envie e continue na próxima.",
+    draftQuote: {
+      title: "Citação",
+      opening: "Texto do rascunho",
+      comment: "Comentário",
+      remove: "Remover citação",
+      source: "Ir para a mensagem original",
+    },
     selectText: "Selecionar texto",
     selectDone: "Pronto",
     cancelReply: "Cancelar resposta",
@@ -6089,6 +6096,7 @@ export const ptBR = {
       login: "Login",
       key: "Chave",
       certificate: "Certificado",
+      server_key: "Chave de servidor",
       contact: "Contato",
       loginText: "Usuário e senha de um site",
       keyText: "Uma chave que seus agentes usam num comando",
@@ -6103,6 +6111,7 @@ export const ptBR = {
       loginTitle: "Logins",
       keyTitle: "Chaves",
       certificateTitle: "Certificados",
+      server_keyTitle: "Chaves de servidor",
       contactTitle: "Contatos",
     },
     scope: {
@@ -6196,6 +6205,17 @@ export const ptBR = {
       deleteTitle: "Excluir {{title}}?",
       deleteText: "Seus agentes não poderão mais usar. Não dá para desfazer.",
       deleted: "{{title}} excluído do Cofre",
+    },
+    serverKey: {
+      title: "Chave de servidor do {{name}}",
+      title_female: "Chave de servidor da {{name}}",
+      line: "Linha para colar",
+      text: "Cole esta linha em cada servidor em que o {{name}} deve trabalhar. Se apagar esta chave, tire também a linha desses servidores.",
+      text_female:
+        "Cole esta linha em cada servidor em que a {{name}} deve trabalhar. Se apagar esta chave, tire também a linha desses servidores.",
+      removeLine: "Tire também a linha que termina em “{{ending}}” dos seus servidores.",
+      gone: "O {{name}} foi apagado, e a chave de servidor dele também.",
+      gone_female: "A {{name}} foi apagada, e a chave de servidor dela também.",
     },
     use: {
       title: "Usos recentes",
@@ -6896,6 +6916,7 @@ export const ptBR = {
       restoreNamed: "Restaurar {{target}} da lixeira",
       postInstagram: "Publicar no Instagram",
       vault_make_password: "Criar uma senha",
+      vault_make_server_key: "Criar uma chave de servidor",
       /** A plan ask (`answer_with_plan`): the agent's plan doesn't answer `person` yet; `owner`: the plan's owner. */
       answer_with_plan: "Responder {{person}} com o plano de {{owner}}",
       /** The same ask for a routine's run (`origin` names it): `person` is its creator. */
@@ -7845,8 +7866,6 @@ export const ptBR = {
             modelFixed: "Esforço e janela de contexto",
             auto: "Janela de contexto e quem atende",
             fixed: "Esforço, janela de contexto e quem atende",
-            autoSpeed: "Velocidade, janela de contexto e quem atende",
-            fixedSpeed: "Esforço, velocidade, janela de contexto e quem atende",
           },
           /** After a save: nothing changed from the defaults, else only what did. */
           allDefault: "Tudo no padrão",
@@ -8653,6 +8672,8 @@ export const ptBR = {
       title_female: "Apagar a {{name}} de vez?",
       goes: "Sai agora: instruções, memória, rotinas, acessos, orçamento, canais e o login no computador.",
       stays: "Fica: as mensagens e threads, com o nome e o rosto, e o uso nos relatórios.",
+      serverKeys: "As chaves de servidor do {{name}} também são apagadas.",
+      serverKeys_female: "As chaves de servidor da {{name}} também são apagadas.",
       typeName: "Digite {{name}} para confirmar",
       done: "O {{name}} foi apagado.",
       done_female: "A {{name}} foi apagada.",
@@ -8769,6 +8790,7 @@ export const ptBR = {
       corrected: "Uma pessoa corrigiu: {{text}}",
       seen: "O agente notou isso mais de uma vez.",
       skill: "Veio do uso desta skill.",
+      outside: "Proposto depois de ler conteúdo de fora.",
       asked: "Pedido em uma conversa.",
       budget: "Parou no orçamento mensal esta semana.",
       noChannel: "Não está em nenhum canal.",
@@ -10304,7 +10326,7 @@ export const ptBR = {
     vault_write: {
       label: "Editar contatos do Cofre",
       description:
-        "Salvar e atualizar contatos no Cofre, mudar o usuário de um login salvo ou uma descrição, criar senhas para contas que ele abre, e apagar o que ele salvou.",
+        "Salvar e atualizar contatos no Cofre, mudar o usuário de um login salvo ou uma descrição, criar senhas para contas que ele abre e a própria chave para o servidor de uma pessoa, e apagar o que ele salvou.",
     },
     gitlab_git_read: {
       label: "Clonar repositórios (git)",
@@ -11481,6 +11503,9 @@ export const ptBR = {
     code: {
       previous_running: "Pulada: a anterior ainda estava rodando",
       previous_waiting: "Pulada: a anterior ainda esperava alguém",
+      previous_in_line: "Pulada: a anterior ainda esperava vaga no computador",
+      previous_paused: "Pulada: a anterior ainda não tinha retomado depois da pausa dos agentes",
+      previous_outage: "Pulada: a anterior ainda esperava a IA voltar a responder",
       waiting_computer: "Pulada: esperando o computador do agente",
       waiting_ai: "Pulada: a IA do agente não conseguiu rodar no computador",
       waiting_plan: "Pulada: esperando o plano",
@@ -13245,7 +13270,6 @@ export const ptBR = {
     accounts: "Contas",
     apiKey: "Chave de API",
     of: "de {{name}}",
-    moreSpeed: "Velocidade e janela de contexto",
     whoThinks: "Quem pensa",
     bulk: {
       sub: "Escolha a IA e depois os agentes que passam a usar.",
@@ -15720,6 +15744,17 @@ export const ptBR = {
      */
     sandboxPartial:
       "Neste Windows, os comandos do Codex só escrevem nas pastas dos agentes, mas a internet fica bloqueada só em parte para eles. O Windows\u00a011\u00a024H2 ou mais novo, com as atualizações em dia, bloqueia por completo.",
+    /** Gemini on a Linux computer that blocks the sandbox of its CLI, so the commands it runs by itself never do. */
+    geminiHeld: {
+      /** Behind an ⓘ beside the Gemini account an agent thinks with. */
+      hint: "O Linux deste computador bloqueia os comandos do próprio Gemini, e os agentes demoram mais quando rodam código.",
+      /** After the hint, where that page has the command (`run`). */
+      onPage: "A página do computador mostra como liberar.",
+      /** On that computer's page. */
+      text: "O Linux do {{computer}} bloqueia os comandos do próprio Gemini, e os agentes demoram mais quando rodam código.",
+      /** After it, with the command to copy under it. */
+      run: "Para liberar, rode este comando lá. Ele pede a senha de administrador.",
+    },
     notAvailableNow: "Escolhido, mas indisponível agora.",
     offline: "O {{computer}} está offline agora.",
     modelLabel: "Modelo",
@@ -18278,6 +18313,7 @@ export const ptBR = {
       vault_list: "Listar senhas",
       vault_delete: "Apagar senha",
       vault_make_password: "Criar senha",
+      vault_make_server_key: "Criar chave de servidor",
       get_my_usage: "Ver meu uso",
       ignore_usage_limit: "Ignorar o limite de uso",
       send_feedback: "Enviar feedback",
@@ -18887,6 +18923,7 @@ export const ptBR = {
     connectedToast: "{{address}} conectado.",
     imapText: {
       icloud: "Os agentes entram no seu iCloud com uma senha de app, nunca com a sua senha da Apple.",
+      gmail: "Os agentes entram no seu Gmail com uma senha de app, nunca com a sua senha do Google.",
       other: "Os agentes entram no seu e-mail com uma senha de app (ou a senha da caixa, se o provedor não tiver).",
     },
     provider: "Onde fica o seu e-mail",
@@ -18896,6 +18933,7 @@ export const ptBR = {
     addressInvalid: "Digite um e-mail válido, como voce@empresa.com.br.",
     icloudHint: "Use o endereço do Mail do iCloud, como nome@icloud.com, mesmo que a sua Conta Apple use o {{name}}.",
     password: "Senha de app",
+    gmailAppPasswordNote: "A senha de app exige a verificação em duas etapas ligada na sua Conta Google.",
     passwordInvalid: "Cole a senha de app.",
     whatIs: "O que é uma senha de app?",
     whatIsText:
@@ -19252,6 +19290,8 @@ export const ptBR = {
     },
   },
   errors: {
+    aiSharing: "Permita o envio para a IA antes, na sua Conta, no app do celular.",
+    dmUnavailable: "Não é possível falar com esta pessoa aqui agora.",
     /** Moving a plan to another workspace (ADR 0079). */
     planMove: {
       notPayer: "Só quem paga o plano pode mover.",
@@ -19283,6 +19323,7 @@ export const ptBR = {
       agentNotHere: "Só o agente desta conversa entra na chamada dela. Chame outros agentes nas conversas deles.",
       agentNotMember:
         "{{agentName}} não está neste canal, e só quem é dono dele ou um admin pode adicioná-lo. Peça para um deles adicionar antes.",
+      sharingHeld: "Alguém na chamada ainda não permitiu, no celular, o envio para a IA. Até lá, nenhum agente entra.",
       removeForbidden: "Só donos e admins podem tirar alguém de uma chamada.",
       removeSelf: "Para sair da chamada, toque em Sair.",
       muteForbidden: "Só donos e admins podem desligar o microfone de outra pessoa.",
@@ -22459,6 +22500,48 @@ export const ptBR = {
     empty: "Nenhum uso de IA nesse período.",
   },
   /** The pictures of the usage people share, and the month told as a story (ADR 0296). */
+  moderation: {
+    report: {
+      action: "Denunciar",
+      title: "Denunciar a mensagem de {{name}}",
+      reasons: "Por que você está denunciando",
+      reason: {
+        harassment: "Assédio ou ameaça",
+        hate: "Ódio ou discriminação",
+        sexual: "Conteúdo sexual",
+        scam: "Golpe ou mentira",
+        illegal: "Algo ilegal",
+        other: "Outra coisa",
+      },
+      goesTeam: "A mensagem e o seu nome vão para o time do agentes.chat. {{name}} não fica sabendo.",
+      goesServer: "A mensagem e o seu nome vão para quem administra este servidor. {{name}} não fica sabendo.",
+      send: "Enviar denúncia",
+      sent: "Denúncia enviada",
+      teamReads:
+        "O time do agentes.chat vai analisar. Se precisar de mais alguma coisa, a resposta chega em {{email}}.",
+      serverReads:
+        "Quem administra este servidor vai analisar. Se precisar de mais alguma coisa, a resposta chega em {{email}}.",
+    },
+    block: {
+      action: "Bloquear {{name}}",
+      title: "Bloquear {{name}}?",
+      noContact: "Sem conversa direta nem chamada",
+      noContactNote: "Nos dois sentidos",
+      noMentions: "Menções de {{name}} não notificam você",
+      folded: "Nos canais, o que {{name}} escreve fica recolhido",
+      foldedNote: "Você mostra uma por uma, se quiser",
+      stays: "Canais, tarefas e arquivos em comum continuam. {{name}} não recebe aviso.",
+      confirm: "Bloquear",
+      blocked: "Você bloqueou {{name}}.",
+      undo: "Desbloquear",
+      undoName: "Desbloquear {{name}}",
+      foldedLine: "Mensagem de alguém que você bloqueou",
+      show: "Mostrar",
+      list: "Pessoas bloqueadas",
+      listNote: "Só vale na {{workspace}}. Para bloquear alguém, abra a conversa direta com a pessoa.",
+      none: "Você não bloqueou ninguém.",
+    },
+  },
   forward: {
     action: "Encaminhar",
     title: "Encaminhar mensagem",
@@ -23977,6 +24060,10 @@ export const ptBR = {
     vault_delete: {
       label: "Apagar do Cofre",
       description: "Apaga um item que ele salvou.",
+    },
+    vault_make_server_key: {
+      label: "Criar uma chave de servidor",
+      description: "Cria a própria chave para o servidor de uma pessoa e guarda no Cofre, sem ver a metade privada.",
     },
     react: {
       label: "Reagir",

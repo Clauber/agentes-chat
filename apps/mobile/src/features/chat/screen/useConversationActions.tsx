@@ -4,7 +4,6 @@ import {
   catchUpLatestTo,
   type Message,
   type MessagePin,
-  type ReplyRef,
   readThreadBackTo,
   type SearchHit,
   type useApi,
@@ -33,6 +32,7 @@ import { ConversationSwitcher } from "../ConversationSwitcher";
 import { ReactionPicker } from "../hold/ReactionPicker";
 import { mayBeCut, pinTarget, textOf } from "../logic";
 import { channelMembersHrefs } from "../members";
+import type { QuotedMessage } from "../OriginalCard";
 import { PinsSheet } from "../PinsSheet";
 import { ReturnsSheet } from "../Returns";
 import { SelectTextSheet } from "../SelectTextSheet";
@@ -96,7 +96,7 @@ export function useConversationActions({
   personDm: string | null;
   leavePlace: () => void;
   /** A passage into the field as a quote of the message it comes from (`useChatSend`'s `quoteText`). */
-  quoteText: (passage: string, messageId: string) => void;
+  quoteText: (passage: string, message: Message) => void;
   openNewMission: (goal?: string, homeThreadId?: string | null) => void;
   openRemind: (input?: { text?: string; message?: Message }) => void;
   follow: Pick<FollowEnd, "aimAt" | "letGo" | "listRef" | "movement" | "openedMessages" | "shownRows" | "toEnd">;
@@ -173,7 +173,7 @@ export function useConversationActions({
         message={m}
         look={{ style, text: text ?? textOf(style, DEFAULT_TEXT_SIZE) }}
         onClose={() => sheet.close()}
-        onQuote={canReply ? (passage) => sheet.close(() => quoteText(passage, m.id)) : undefined}
+        onQuote={canReply ? (passage) => sheet.close(() => quoteText(passage, m)) : undefined}
       />,
     ),
   );
@@ -302,7 +302,7 @@ export function useConversationActions({
     return () => clearTimeout(timer);
   }, [flashId]);
   const onQuote = useCallback(
-    (reply: ReplyRef) => {
+    (reply: QuotedMessage) => {
       // A thread's reply isn't a row of the conversation: it is on the thread's screen.
       if (!isThread && reply.threadId) {
         router.push(chatHref(channelId, reply.threadId, reply.messageId));
@@ -407,6 +407,7 @@ export function useConversationActions({
           kind: "conversation",
           channelId,
           agentId: dmAgentId,
+          personId: personDm,
           onPins: openPins,
           onMembers:
             channel && !dm
@@ -445,6 +446,7 @@ export function useConversationActions({
               )
             }
             agentId={dmAgentId}
+            personId={personDm}
             about={personDm ? <PersonStatusCard userId={personDm} /> : undefined}
             onPins={openPins}
             onMembers={options.onMembers}

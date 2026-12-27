@@ -3,6 +3,20 @@
     "failed": "Nie udało się. Spróbuj ponownie.",
     "send": "Wyślij"
   },
+  "aiSharing": {
+    "title": "Zezwolić na wysyłanie do AI?",
+    "text": "Aby agenci mogli odpowiadać, to, co wysyłasz tam, gdzie są, twoje imię i rozmowa wokół trafiają do firm AI.",
+    "who": "Zobacz, kto to otrzymuje i jak używa",
+    "allowSend": "Zezwól i wyślij",
+    "allow": "Zezwól",
+    "notNow": "Nie teraz",
+    "held": "Nie wysłano. AI nie ma jeszcze zgody.",
+    "review": "Sprawdź",
+    "viewOnly": "Agenci czytają ten plik. Aby edytować go tutaj, zezwól na wysyłanie do AI.",
+    "allowed": "Zezwól na wysyłanie do AI",
+    "allowedNote": "Bez zgody nie wysyłasz wiadomości tam, gdzie są agenci. Tego, co już wysłano, nie można cofnąć.",
+    "whoGets": "Kto to otrzymuje"
+  },
   "categories": {
     "up": "Przesuń w górę",
     "down": "Przesuń w dół",

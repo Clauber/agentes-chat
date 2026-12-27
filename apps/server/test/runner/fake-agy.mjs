@@ -22,6 +22,8 @@
 // first with no server, then with its name misspelt, each refused by the CLI (ACTIVE, then ERROR); "UNSAID": answered
 // (DONE) with no server named. $FAKE_AGY_RESULT_FIRST: a turn that can't start (that effort, or a `--conversation` it
 // doesn't know, which 1.6.4 refuses) also says so in a `result` line, with no init, as 1.5.14 and 1.6.4 do.
+// `--mode auto -p /config` (never in the log): the settings, with $FAKE_AGY_HELD as why Auto mode isn't available.
+// "REFUSED": the shell step is refused and the turn ends there, a success with no answer, as 1.6.4 does headless.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
@@ -39,6 +41,15 @@ const flag = (name) => {
   const i = args.indexOf(name);
   return i >= 0 ? args[i + 1] : undefined;
 };
+if (args.join(" ") === "--mode auto -p /config") {
+  if (env.FAKE_AGY_HELD) {
+    process.stderr.write(
+      `warning: --mode auto is not available: ${env.FAKE_AGY_HELD}; continuing in the default mode.\n`,
+    );
+  }
+  process.stdout.write("enableTerminalSandbox\ttrue\n");
+  process.exit(0);
+}
 if (env.FAKE_AGY_LOG) {
   appendFileSync(
     env.FAKE_AGY_LOG,
@@ -213,6 +224,23 @@ if (args[0] === "-p") {
   if (prompt.includes("SLOW")) await new Promise((resolve) => setTimeout(resolve, 120_000));
   if (prompt.includes("SUBAGENT")) {
     step({ step_index: 2, state: "ACTIVE", step_type: "agent_response", subagent_info: { subagents: [] } });
+  }
+  if (prompt.includes("REFUSED")) {
+    const info = { name: "run_command", parameters: { CommandLine: "bun test" } };
+    const error = { type: "TOOL_ERROR", message: 'permission check failed for unsandboxed "bun test"' };
+    const command = { step_index: 2, step_type: "tool", tool_name: "run_command" };
+    step({ ...command, state: "ACTIVE", tool_info: info });
+    step({ ...command, state: "ERROR", tool_info: { ...info, error } });
+    out({
+      event: "result",
+      result: {
+        conversation_id: conversation,
+        status: "SUCCESS",
+        response: "",
+        denied_actions: [{ action: "command", display_name: "Bash" }],
+      },
+    });
+    process.exit(0);
   }
   if (!/BRIDGE_ONLY|WORDS/.test(prompt)) {
     step({

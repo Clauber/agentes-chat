@@ -3,6 +3,20 @@
     "failed": "Olmadı. Tekrar deneyin.",
     "send": "Gönder"
   },
+  "aiSharing": {
+    "title": "Yapay zekaya göndermeye izin verilsin mi?",
+    "text": "Ajanların yanıt verebilmesi için onların bulunduğu yerde gönderdikleriniz, adınız ve çevresindeki konuşma yapay zeka şirketlerine gider.",
+    "who": "Kimin aldığını ve nasıl kullandığını görün",
+    "allowSend": "İzin ver ve gönder",
+    "allow": "İzin ver",
+    "notNow": "Şimdi değil",
+    "held": "Gönderilmedi. Yapay zekaya henüz izin verilmedi.",
+    "review": "İncele",
+    "viewOnly": "Ajanlar bu dosyayı okur. Burada düzenlemek için yapay zekaya göndermeye izin verin.",
+    "allowed": "Yapay zekaya göndermeye izin ver",
+    "allowedNote": "İzin vermezseniz ajanların olduğu yerlere mesaj gönderemezsiniz. Önceden gönderilenler geri gelmez.",
+    "whoGets": "Kim alır"
+  },
   "categories": {
     "up": "Yukarı taşı",
     "down": "Aşağı taşı",

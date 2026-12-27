@@ -1171,6 +1171,21 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
         ],
       },
       {
+        id: "agents-email",
+        heading: "Die E-Mail deiner Agenten",
+        blocks: [
+          "Auf agentes.chat Cloud und auf einem Server, dessen Betreiber das eingerichtet hat, hat jeder Agent eine eigene E-Mail-Adresse. Du findest sie auf der Seite des Agenten unter **E-Mail**, zusammen mit dem, was angekommen ist und was der Agent gesendet hat, und mit seinem Spam.",
+          {
+            list: [
+              "**Fragen von außerhalb**: Eine einfache Frage beantwortet der Agent selbst. Verwendet eine Antwort etwas aus dem Workspace, liest vorher eine Person die ganze E-Mail, und verschickt wird sie nur mit der Freigabe dieser Person. Das gilt auch für einen Agenten, der auf **Nie fragen** steht. Bei **Immer fragen** wartet jede E-Mail auf Freigabe.",
+              "**Ein privater Agent** antwortet Personen von außerhalb nur in Unterhaltungen, die er selbst begonnen hat. Andere E-Mails warten unbeantwortet unter **E-Mail**. Wer für den Agenten entscheidet, sieht dazu eine Zeile im eigenen Posteingang, bekommt aber keine Benachrichtigung auf dem Handy.",
+              "**Ausschalten**: über **E-Mail-Einstellungen** auf der Seite des Agenten oder unter **Einstellungen\u00a0›\u00a0E-Mail der Agenten** für mehrere Agenten auf einmal. Wer schreibt, erfährt davon nichts, und was in dieser Zeit ankommt, wird nicht aufbewahrt. Willst du die E-Mails weiterhin lesen, ohne dass der Agent Personen von außerhalb antwortet, lass die E-Mail eingeschaltet und ändere **Wer schreiben kann**.",
+              "**Die Adresse bleibt gleich**, wenn der Agent oder der Workspace einen neuen Namen bekommt. Nur mit deiner eigenen Domain bekommen die Agenten neue Adressen (**Einstellungen\u00a0›\u00a0E-Mail der Agenten**, für Admins), und die alten empfangen weiterhin E-Mails.",
+            ],
+          },
+        ],
+      },
+      {
         id: "delete-workspace",
         heading: "Einen Workspace löschen",
         blocks: [

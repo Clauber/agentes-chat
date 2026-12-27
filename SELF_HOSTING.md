@@ -1021,7 +1021,7 @@ ones a self-hosted instance usually touches:
 | `MODEL_FEEDS` | `on` | `off` stops reading the public model price lists (Optional services and what they receive). |
 | `FEEDBACK_RELAY` | `true` | The apps' feedback form sends what a person writes to the agentes.chat team. `false`: no form (Optional services and what they receive). |
 | `TYPESAFE_API_KEY` | | Your TypeSafe key for Jev, or an OpenRouter key (`sk-or-…`) to call the same Jev through OpenRouter (AI: plans and keys). Wins over the key added in Settings → AI and usage. |
-| `COMPOSIO_API_KEY`, `COMPOSIO_WEBHOOK_SECRET` | | Your Composio project: Gmail and Outlook mailboxes and the services connected through Composio (below). |
+| `COMPOSIO_API_KEY`, `COMPOSIO_WEBHOOK_SECRET` | | Your Composio project: Gmail and Outlook mailboxes by OAuth and the services connected through Composio (below). Without it, Gmail is still available with an app password, from its own **Gmail** entry in the app list. |
 | `COMPOSIO_AUTH_CONFIGS`, `COMPOSIO_CALLS_PER_MONTH` | `0` for the cap (none) | Auth configs of your own per toolkit (`googledrive=ac_…`), and the Composio calls a workspace may make per month. |
 
 **Model keys.** Each organization adds its own keys (Claude, OpenAI, Gemini, DeepSeek, Kimi, Z.ai,
@@ -1526,7 +1526,7 @@ party only when you turn that service on:
 | Voyage AI, DeepInfra, OpenAI or another embeddings server | `EMBEDDINGS_PROVIDER=voyage` with `VOYAGE_API_KEY`, or `EMBEDDINGS_PROVIDER=openai` with `EMBEDDINGS_URL` | The text of what `EMBEDDINGS_KINDS` lists (memory items by default) as it is indexed, up to 8,000 characters each, and search queries. With `EMBEDDINGS_FALLBACK_URL`, some search queries also go to that second server. The `embeddings` profile keeps them on this machine. Without one, search is full-text only. |
 | Web search for agents | Always on: DuckDuckGo's HTML page with no key, unless `BRAVE_SEARCH_API_KEY` (Brave Search) or `SEARXNG_URL` (your own SearXNG) is set; an agent with a browser on its computer searches there instead (Google, then Bing or DuckDuckGo) | The words an agent searches for (`web_search`). `web_fetch` opens the public pages an agent asks for, from this server: never an internal or private address. |
 | Websites' icons | Always on | Each website whose icon the apps show beside a link, a login or a browser: by its registrable domain alone (`example.com`, never the page), once and then about once a day while people look at it, its own front page and icon files, from this server. Only for a site a person typed or saved, one an agent's search found or its browser opened, or a well-known one (a list built in). For a well-known site that turns the server away, DuckDuckGo's icon service (`icons.duckduckgo.com`) gets its domain instead. The apps load the icons from this server only. Offline, the apps show the site's letter. |
-| Composio | `COMPOSIO_API_KEY` | Gmail and Outlook mailboxes for agents, and the services connected through it (Google Drive, Calendar, Sheets and Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Asana, Figma, Canva, Intercom, Dropbox, Square, Instagram, Facebook, LinkedIn, YouTube, Pinterest, Reddit and WhatsApp Business): Composio holds those connections, and what agents read or write there passes through it, files included. IMAP mailboxes and the other connectors connect directly. |
+| Composio | `COMPOSIO_API_KEY` | Gmail and Outlook mailboxes for agents by OAuth, and the services connected through it (Google Drive, Calendar, Sheets and Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Asana, Figma, Canva, Intercom, Dropbox, Square, Instagram, Facebook, LinkedIn, YouTube, Pinterest, Reddit and WhatsApp Business): Composio holds those connections, and what agents read or write there passes through it, files included. Without the key, Gmail connects directly over IMAP with an app password, like the other IMAP mailboxes; the other connectors connect directly too. |
 | MillionSend or Resend | `MILLIONSEND_API_KEY` | Each email the app sends: recipients, subject and body, links included. `SMTP_URL` uses your own mail server instead. |
 | MillionSend, for agents' own addresses | `AGENT_MAIL_API_KEY` with the other `AGENT_MAIL_*` | Each agent's address and name with its workspace's name, and every email the agent gets or sends: people outside write to that MillionSend, which keeps the email and its files and checks them, and this server reads them there. |
 | agentes.chat push relay | A phone signed in to the instance: an Android phone unless `FIREBASE_SERVICE_ACCOUNT` is set, an iPhone unless `APNS_KEY` is, neither when `PUSH_SENDER` is `direct` or `off` | Once, to register the instance: its version. Then, for each push to that phone: its push token (FCM's or Apple's; for an iPhone also the app's bundle id), a title (up to 80 characters), a line of text (up to 180) and what the notification opens (ids of the workspace, conversation or request), which the relay passes to Firebase Cloud Messaging or to Apple without keeping them. |
@@ -1588,7 +1588,9 @@ There are two ways to set the app up:
   app**, chooses **Create the app on GitHub**. GitHub creates the app under their GitHub account with everything
   filled in, and sends them back; the app's keys are kept sealed in the database (they open only with this
   `AGENTES_SECRET`). To own it under a GitHub organization, transfer it on GitHub afterwards. Only the server's
-  owner sees the card. The phone app's **Create in the browser** opens it on the web.
+  owner sees the card. The phone app's **Create in the browser** opens it on the web. A server GitHub can't reach
+  (localhost, a private network, no https) gets an app without a webhook or events, and reads GitHub every minute.
+  Once it is public, delete the app on GitHub, remove it here and create it again.
 - **With environment variables** (they win when set): register a GitHub App by hand and set `GITHUB_APP_ID`,
   `GITHUB_APP_PRIVATE_KEY` (the PEM, raw or base64), `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`,
   `GITHUB_APP_CLIENT_SECRET` and, with a webhook, `GITHUB_APP_WEBHOOK_SECRET`. Register it with:
@@ -1738,8 +1740,10 @@ computer, and `agentes-runner folders allow <path>` shares a folder besides the 
 On a Mac whose runner is a login service, a folder an agent asks for opens a window there to allow it or not.
 
 Ubuntu 24.04 and later block unprivileged user namespaces (`kernel.apparmor_restrict_unprivileged_userns = 1`),
-which the bubblewrap sandbox of Grok Build and of the Antigravity CLI's terminal needs. Allow them for `bwrap`
-alone, rather than turning AppArmor off:
+which the sandboxes of Grok Build (it uses bubblewrap) and of the Antigravity CLI's terminal (it makes its own) need.
+Without them Grok Build doesn't start, and Gemini's own commands don't run: its agents go through agentes.chat's
+instead, which takes longer, and the computer's page says so. Allow the programs you use, each by its own path, rather
+than turning AppArmor off. For Grok Build:
 
 ```sh
 sudo tee /etc/apparmor.d/bwrap >/dev/null <<'PROFILE'
@@ -1751,8 +1755,26 @@ profile bwrap /usr/bin/bwrap flags=(unconfined) {
   include if exists <local/bwrap>
 }
 PROFILE
-sudo systemctl reload apparmor
+sudo apparmor_parser -r /etc/apparmor.d/bwrap
 ```
+
+For Gemini, the computer's page (Settings, Devices, its tools) gives this command with the right path already in it.
+By hand, the path is the file itself, not a link to it (`readlink -f "$(command -v agy)"`); the copy the runner
+installs is `~/.agentes-runner/clis/antigravity-*/agy`, or `/opt/agentes-runner/clis/antigravity-*/agy` in system mode,
+the `*` written as it is so the next version is let through too:
+
+```sh
+sudo tee /etc/apparmor.d/agy >/dev/null <<'PROFILE'
+abi <abi/4.0>,
+
+profile agy "/home/YOU/.local/bin/agy" flags=(unconfined) {
+  userns,
+}
+PROFILE
+sudo apparmor_parser -r /etc/apparmor.d/agy
+```
+
+A computer that is itself a container needs its host to allow user namespaces in it.
 
 On a Linux server, the installer's `--system` option (below) installs Google Chrome from Google's apt
 repository (its signing key checked against its fingerprint) when the computer has none, with a
@@ -2446,8 +2468,10 @@ that restarts a stuck process.
 With two app processes or more behind such a proxy, restart them one at a time and set
 `SHUTDOWN_HANDOVER_MS` (5000 is enough for a few hundred computers) on all of them: a process that stops
 then closes its computers' links one by one over that time, and each is back on another process in about
-a second, its turns and commands still running. People's open apps move the same way, over
-`SHUTDOWN_RUN_DRAIN_MS`. The proxy must send every new WebSocket to the first
+a second, its turns and commands still running. People's open apps move one by one too, over
+`SHUTDOWN_RUN_DRAIN_MS`: each opens its connection to the next process before it leaves this one, so
+nobody sees it and nothing is read again (an app from before that reconnects and reads its screen
+again). The proxy must send every new WebSocket to the first
 healthy process (Caddy: `lb_policy first`), since an agent's live browser, desktop or terminal only shows
 on the process that holds its computer's link: one opened on another process asks for the link, at most
 once a minute for one computer and never while someone watches it there. Leave it at 0 with a single

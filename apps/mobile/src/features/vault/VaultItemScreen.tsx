@@ -10,18 +10,28 @@ import {
   type VaultScope,
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { canMoveVaultItem, ownKeyFirst } from "@agenteschat/client/lib/vault";
+import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { canMoveVaultItem, deleteWords, ownKeyFirst } from "@agenteschat/client/lib/vault";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList, useToast } from "@/ui";
+import {
+  GroupedField,
+  GroupedFooter,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  SkeletonList,
+  Text,
+  useToast,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note } from "../ai/parts";
 import { confirmAction, Gap, NEXT_FIELD, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useNow, useOrgId } from "../shared/hooks";
-import { goBack, successHaptic } from "../shared/parts";
+import { copyText, goBack, MONO, successHaptic } from "../shared/parts";
 import {
   agentsSummary,
   CONTACT_FIELDS,
@@ -147,7 +157,7 @@ function ItemPage({ item }: { item: VaultItemDetail }) {
       title: t("mobile.vault.item.deleteTitle", { title: item.title }),
       text: external
         ? t("mobile.vault.item.deleteExternal", { name: item.sourceName ?? "" })
-        : t("mobile.vault.item.deleteText"),
+        : deleteWords(t, t("mobile.vault.item.deleteText"), [item]),
       action: t("mobile.vault.item.delete"),
       cancel: t("mobile.common.cancel"),
       onConfirm: () =>
@@ -162,7 +172,7 @@ function ItemPage({ item }: { item: VaultItemDetail }) {
         }),
     });
 
-  const kindName = t(`mobile.vault.kind.${item.kind}`);
+  const kindName = t(`vault.kind.${item.kind}`);
   const scopeName = item.scope === "personal" ? t("mobile.vault.tab.personal") : t("mobile.vault.tab.team");
   const valueLabel = item.kind === "key" ? t("mobile.vault.field.value") : t("mobile.vault.field.password");
   const hasValue = item.kind === "login" || item.kind === "key";
@@ -191,6 +201,7 @@ function ItemPage({ item }: { item: VaultItemDetail }) {
           <Note icon="x">{t("mobile.vault.item.unreadable")}</Note>
         </View>
       ) : null}
+      {item.serverLine ? <ServerLine item={item} paste={item.serverLine.paste} /> : null}
       <Gap />
       <GroupedList>
         {/* Return walks the group's fields (an item's title always has one after it); its last one closes the keyboard. */}
@@ -228,7 +239,7 @@ function ItemPage({ item }: { item: VaultItemDetail }) {
             returnKeyType="done"
           />
         ) : null}
-        {item.kind === "key" ? (
+        {item.kind === "key" || item.kind === "server_key" ? (
           <InputField
             label={t("mobile.vault.field.keyName")}
             value={form.keyName}
@@ -392,6 +403,32 @@ function ItemPage({ item }: { item: VaultItemDetail }) {
   );
 }
 
+/** A server key's line to paste, whole, with Copy under it: public, so it shows (ADR 0144). */
+function ServerLine({ item, paste }: { item: VaultItemDetail; paste: string }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const names = useVaultNames();
+  const agent = item.createdByAgentId ? names.agent(item.createdByAgentId) : "";
+  return (
+    <>
+      <Gap />
+      <GroupedList>
+        <GroupedField label={t("vault.serverKey.line")} stacked>
+          <Text variant="footnote" selectable style={styles.line}>
+            {paste}
+          </Text>
+        </GroupedField>
+        <GroupedRow
+          icon="copy"
+          label={t("common.copy")}
+          onPress={() => void copyText(paste, { confirm: () => toast({ title: t("common.copied"), icon: "copy" }) })}
+        />
+      </GroupedList>
+      <GroupedFooter>{t("vault.serverKey.text", agentGrammar(agent))}</GroupedFooter>
+    </>
+  );
+}
+
 /** Where agents may type a login: only its exact address (the default), or anywhere on the same site. */
 export function MatchRows({
   match,
@@ -446,4 +483,5 @@ export function contactKeyboard(field: (typeof CONTACT_FIELDS)[number]) {
 
 const styles = StyleSheet.create({
   note: { paddingHorizontal: 4, paddingTop: 10 },
+  line: { fontFamily: MONO },
 });

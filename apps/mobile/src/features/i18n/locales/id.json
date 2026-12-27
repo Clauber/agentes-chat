@@ -3,6 +3,20 @@
     "failed": "Itu tidak berhasil. Coba lagi.",
     "send": "Kirim"
   },
+  "aiSharing": {
+    "title": "Izinkan pengiriman ke AI?",
+    "text": "Agar agen bisa menjawab, yang kamu kirim di tempat mereka berada, namamu, dan percakapan di sekitarnya dikirim ke perusahaan AI.",
+    "who": "Lihat siapa yang menerima dan cara memakainya",
+    "allowSend": "Izinkan dan kirim",
+    "allow": "Izinkan",
+    "notNow": "Jangan sekarang",
+    "held": "Belum terkirim. AI belum diizinkan.",
+    "review": "Tinjau",
+    "viewOnly": "Agen membaca file ini. Untuk mengeditnya di sini, izinkan pengiriman ke AI.",
+    "allowed": "Izinkan pengiriman ke AI",
+    "allowedNote": "Tanpa izin ini, kamu tidak bisa mengirim pesan di tempat yang ada agennya. Yang sudah terkirim tidak bisa ditarik.",
+    "whoGets": "Siapa yang menerima"
+  },
   "categories": {
     "up": "Naikkan",
     "down": "Turunkan",

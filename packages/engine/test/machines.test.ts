@@ -22,6 +22,7 @@ import {
   authenticateMachine,
   callCommandThroughDrops,
   callTurnThroughDrops,
+  callWhenBack,
   cancelRun,
   createAgent,
   createMachineHub,
@@ -39,6 +40,7 @@ import {
   ForbiddenError,
   getAgentComputer,
   grantScopes,
+  HELD_TURN_DROPS,
   helloRetryAfterSeconds,
   keysMayHaveRun,
   listAgentSecrets,
@@ -214,6 +216,36 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     expect(await within(turn, 300)).toBeInstanceOf(MachineOfflineError);
     const [rpc] = await f.db.select().from(schema.machineRpc);
     expect(rpc?.status).toBe("failed");
+  });
+
+  test("a call that finds the computer gone: its status says so at once, and what waits for it goes again when it is back", async () => {
+    f = await setup({ machines: true });
+    const hubB = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-b" });
+    hubs.push(hubB);
+    const paired = await pair();
+    const row = (patch: Partial<typeof schema.machines.$inferInsert>) =>
+      f.db.update(schema.machines).set(patch).where(eq(schema.machines.id, paired.machineId));
+    enableCaches();
+    try {
+      await row({ online: true, connectedReplica: "gone", lastSeenAt: new Date(), protocol: MACHINE_PROTOCOL_VERSION });
+      expect(await hubB.status(paired.machineId)).toMatchObject({ online: true });
+      // The process with its link stopped since: another one hears of it only by reading the row again.
+      await row({ online: false, connectedReplica: null });
+
+      const runner = fakeRunner(hubB);
+      runner.files.set("notes.txt", new TextEncoder().encode("hi"));
+      const back = setTimeout(() => void runner.hello(paired.token), 300);
+      let sends = 0;
+      const reply = await callWhenBack(hubB, paired.machineId, () => {
+        sends++;
+        return hubB.call(paired.machineId, { op: "read", path: "notes.txt", maxBytes: 100 });
+      }).catch((error: unknown) => error);
+      clearTimeout(back);
+      expect(reply).toMatchObject({ base64: btoa("hi") });
+      expect(sends).toBe(2);
+    } finally {
+      enableCaches(false);
+    }
   });
 
   test("a row a little stale while its replica still holds the socket: the turn goes on, never canceled", async () => {
@@ -3463,6 +3495,58 @@ describe("a command whose computer dropped mid-way (HELD_EXEC_PROTOCOL)", () => 
     await until(() => asks.length === 4, "the stop, heard");
     expect(asks).toEqual([undefined, "stop", "stop", "stop"]);
   }, 15_000);
+
+  test("a turn's ask that finds the computer away on a status still online is made again until the wait from the last drop ends", async () => {
+    const asks: (boolean | "stop" | undefined)[] = [];
+    let errors: Error[] = [];
+    const hub = {
+      status: async () => ({ online: true, protocol: HELD_TURN_PROTOCOL }) as never,
+      call: async (_id: string, request: Extract<MachineRequest, { op: "brain.turn" }>) => {
+        asks.push(request.reattach);
+        const error = errors.shift();
+        if (error) throw error;
+        return { runId: request.runId, final: { type: "done" } } as never;
+      },
+    } as unknown as Parameters<typeof callTurnThroughDrops>[0];
+    const { op: _, ...turn } = brainTurn();
+    const away = (n: number) => Array.from({ length: n }, () => new MachineOfflineError("box", null));
+    const ask = (first: Error[], options: Parameters<typeof callTurnThroughDrops>[3] = {}) => {
+      errors = first;
+      asks.length = 0;
+      return callTurnThroughDrops(hub, "m1", turn, options).catch((error: unknown) => error);
+    };
+    const stopped = () => new MachineDroppedError("box", { serverStop: true });
+
+    // Each ask that finds it away waits a second, so the last one goes out past `waitMs` from the first stop.
+    expect(await ask([stopped(), ...away(1), stopped(), ...away(1)], { waitMs: 1_900 })).toMatchObject({
+      final: { type: "done" },
+    });
+    expect(asks).toEqual([undefined, true, true, true, true]);
+    // Left by a worker that is gone: however many asks find it away, none is a drop.
+    expect(await ask(away(HELD_TURN_DROPS + 1), { reattach: true })).toMatchObject({ final: { type: "done" } });
+    expect(asks).toEqual(Array(HELD_TURN_DROPS + 2).fill(true));
+
+    // Never there: the wait ends with the drop, or with the turn not known to be over.
+    expect(await ask([stopped(), ...away(9)], { waitMs: 1_500 })).toMatchObject({ serverStop: true });
+    expect(await ask(away(9), { waitMs: 1_500, reattach: true })).toMatchObject({ name: "TurnGoneError", away: true });
+
+    // Given up on meanwhile: a person's cancel, or our own stop, which leaves the turn to the next server.
+    for (const [reason, name] of [
+      [new Error("run canceled"), "MachineRequestError"],
+      [SHUTDOWN_REASON, "TurnLeftError"],
+    ] as const) {
+      const stop = new AbortController();
+      setTimeout(() => stop.abort(reason), 100);
+      expect(await ask([stopped(), ...away(1)], { signal: stop.signal })).toMatchObject({ name, code: "canceled" });
+      expect(asks.slice(0, 2)).toEqual([undefined, true]);
+    }
+
+    // Away before anything of it ran there: no wait.
+    const from = Date.now();
+    expect(await ask(away(1))).toMatchObject({ name: "MachineOfflineError" });
+    expect(asks).toEqual([undefined]);
+    expect(Date.now() - from).toBeLessThan(500);
+  }, 30_000);
 
   test("a command left by a process that is gone, its computer away at the first ask: waited for, or stopped once given up", async () => {
     const asks: unknown[] = [];

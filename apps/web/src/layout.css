@@ -8511,7 +8511,7 @@ html:not([data-pointer]) .machine-page__agent:focus-visible {
     flex-basis: 100%;
   }
   .machine-page__agent-row > .machine-page__screen {
-    margin: -9px 0 3px calc(14px + 32px + var(--space-3) - var(--ghost-plate));
+    margin: -9px 0 10px calc(14px + 32px + var(--space-3) - var(--ghost-plate));
   }
 }
 .machine-page__agent:hover {

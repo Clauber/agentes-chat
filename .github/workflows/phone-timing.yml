@@ -36,6 +36,9 @@ concurrency:
   group: phone-timing-${{ github.ref }}
   cancel-in-progress: false
 
+# Nothing here is kept for other runs.
+cache-mode: none
+
 defaults:
   run:
     shell: bash

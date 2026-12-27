@@ -41,8 +41,12 @@ export interface ChannelActions {
   edit?: (message: MessageType) => void;
   /** Deletes a message, with Undo in a toast (`mayDelete` says which). Absent where the place takes no change. */
   remove?: (message: MessageType) => void;
+  /** Reports somebody's message to whoever runs the server (ADR 0347). Absent where nobody reads a report. */
+  report?: (message: MessageType) => void;
   /** What conversation this is, a thread's too: in a channel an administrator deletes anyone's message. */
   kind?: ThreadInfo["channelKind"];
+  /** Whose messages show as one line here: the people I blocked (`useFoldedPeople`, ADR 0347). */
+  folded?: ReadonlySet<string>;
   /** Whether this is a live, writable conversation. */
   canMoveWork?: boolean;
   /** Return to the main chat from its thread, including when opened directly. */
@@ -69,6 +73,12 @@ export interface ChannelActions {
 }
 export const ChannelActionsContext = createContext<ChannelActions | null>(null);
 export const useChannelActions = () => useContext(ChannelActionsContext);
+
+/** Whether the conversation on screen folds what this author wrote. */
+export function useFolds(author: { type: string; id?: string | null }): boolean {
+  const folded = useChannelActions()?.folded;
+  return author.type === "person" && Boolean(author.id && folded?.has(author.id));
+}
 
 const inlineButton = {
   background: "none",

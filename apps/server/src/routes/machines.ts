@@ -243,6 +243,17 @@ export const Machine = z
       description:
         "Windows: what holds Codex's commands there (`mxc`; `unelevated`, Codex's own sandbox where MXC is missing; `none`, nothing could). Null elsewhere, or until its runner knows.",
     }),
+    geminiHeld: z
+      .object({
+        program: z.string().nullable().openapi({
+          description: "The program an AppArmor profile has to let through, where AppArmor is what holds it.",
+        }),
+      })
+      .nullable()
+      .openapi({
+        description:
+          "Linux: the Antigravity CLI's terminal sandbox doesn't start there, so Gemini's own commands never run. Null where it does, or until its runner knows.",
+      }),
     remotePause: z.boolean().openapi({
       description:
         "Its app takes a pause from here (`POST …/pause`); `false`: update the app on it. Never the workspace's own computer.",
@@ -711,7 +722,7 @@ export function machineAppRoutes(deps: AppDeps) {
       security,
       summary: "Connected computers of the organization (every member)",
       description:
-        "A connected computer's `hostname`, `arch`, `model`, `runnerVersion`, `lastSeenAt`, `codexSandbox` and browser versions come empty or null unless you paired it or may configure the workspace (`canManage`).",
+        "A connected computer's `hostname`, `arch`, `model`, `runnerVersion`, `lastSeenAt`, `codexSandbox`, `geminiHeld` and browser versions come empty or null unless you paired it or may configure the workspace (`canManage`).",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ machines: z.array(Machine) })), ...errors },
     }),

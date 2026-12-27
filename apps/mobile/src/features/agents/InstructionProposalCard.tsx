@@ -29,7 +29,7 @@ import { type ComponentRef, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, Chip, DiffView, Icon, MESSAGE_CARD_X, RowAction, Text, useTheme } from "@/ui";
+import { Button, Chip, DiffView, Icon, LineIcon, MESSAGE_CARD_X, RowAction, Text, useTheme } from "@/ui";
 import { boldRuns } from "../chat/actions";
 import { AskStub, useDockedHere, useInDock } from "../chat/ask-dock-parts";
 import { type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore } from "../chat/asks";
@@ -94,6 +94,7 @@ export function ChangeInChat({ rows }: { rows: Proposal[] }) {
 function ChangeBubble({ rows }: { rows: Proposal[] }) {
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
+  const { colors } = useTheme();
   const dir = useDirectory();
   const meId = useMeId();
   const failed = useFailed();
@@ -112,6 +113,8 @@ function ChangeBubble({ rows }: { rows: Proposal[] }) {
     deleting,
     each,
     state,
+    outside,
+    outsideWaiting,
     rows: rowSaid,
   } = changeBubbleWords(t, i18n.language, rows, meId);
   const runs = boldRuns(changeSentence(t, i18n.language, rows, agentName, asking ? "ask" : made ? "made" : "proposed"));
@@ -169,6 +172,23 @@ function ChangeBubble({ rows }: { rows: Proposal[] }) {
         <Text variant="footnote" tone="muted" numberOfLines={2} style={words.gone ? styles.struck : undefined}>
           <Spans inline={parseInline(words.text)} />
         </Text>
+      ) : null}
+      {outside ? (
+        <View style={styles.note}>
+          <LineIcon
+            name="alert"
+            variant="footnote"
+            size={14}
+            color={outsideWaiting ? colors.attention : colors.muted}
+          />
+          <Text
+            variant="footnote"
+            tone={outsideWaiting ? undefined : "muted"}
+            style={[styles.noteText, outsideWaiting ? [styles.bold, { color: colors.attention }] : null]}
+          >
+            {outside}
+          </Text>
+        </View>
       ) : null}
       {deleting ? (
         <Text variant="footnote" tone="muted">
@@ -558,6 +578,8 @@ const styles = StyleSheet.create({
   bold: { fontWeight: "600" },
   /** The agent's bubble of a change: the message card's frame (`useMessageCardFrame`), so the bubbles' own shape. */
   bubble: { alignSelf: "flex-start", maxWidth: "100%", paddingVertical: 12, paddingHorizontal: MESSAGE_CARD_X },
+  note: { flexDirection: "row", alignItems: "flex-start", gap: 4, marginTop: 8 },
+  noteText: { flexShrink: 1 },
   /** The apps turned on and off stand clear of the sentence. */
   set: { marginTop: 8 },
   rows: { marginTop: 4 },

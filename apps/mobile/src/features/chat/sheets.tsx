@@ -67,6 +67,8 @@ import { setPinDraft } from "../dashboards/logic";
 import { setForwarding } from "../forward/draft";
 import { chatHref } from "../links/logic";
 import { messageTalkFile } from "../live-files/talk/hooks";
+import { useBlockRow } from "../moderation/BlockedHere";
+import { reportable, setReporting } from "../moderation/draft";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { type Directory, useColors, useDirectory, useOrgId } from "../shared/hooks";
@@ -127,6 +129,8 @@ export interface MessageActionHands {
   pin: ReturnType<typeof usePinMessage>["mutateAsync"];
   /** Resolves a comment on a picture, a video or a PDF, or opens it again (`useResolveComment`, ADR 0208). */
   resolve: ReturnType<typeof useResolveComment>["mutateAsync"];
+  /** Somebody reads the reports made on this server (`useTakesReports`, ADR 0347). */
+  reports?: boolean;
 }
 
 /**
@@ -153,7 +157,7 @@ export function messageActionsOf(
     onMoveWork,
     onReport,
   } = context;
-  const { t, orgId, meId, dir, toast, qc, toggle, pin, resolve } = hands;
+  const { t, orgId, meId, dir, toast, qc, toggle, pin, resolve, reports = false } = hands;
   const pinned = Boolean(m.pinned);
   const togglePin = () => {
     close();
@@ -388,6 +392,24 @@ export function messageActionsOf(
           },
         ]
       : []),
+    // Somebody else's, red and last (ADR 0347). `report` above is a routine's own.
+    ...(reports && !m.local && reportable(m, meId)
+      ? [
+          {
+            key: "denounce",
+            icon: "flag" as const,
+            symbol: "flag" as const,
+            label: t("moderation.report.action"),
+            danger: true,
+            // Its sheet opens once the menu is gone.
+            onPress: () =>
+              close(() => {
+                setReporting(m);
+                router.push("/report-message");
+              }),
+          },
+        ]
+      : []),
   ];
   const groups = [answer, keep, rest].filter((g) => g.length > 0);
   return { text, react, groups };
@@ -494,6 +516,8 @@ export interface OptionRow {
   /** A switch in the sheet, the system's checkmark in the menu. */
   checked?: boolean | undefined;
   disabled?: boolean | undefined;
+  /** In the danger color, as the systems' own: blocking a person. */
+  danger?: boolean | undefined;
   onPress: () => void;
 }
 
@@ -506,6 +530,7 @@ const sheetItem = (row: OptionRow): ActionItem => ({
   ...(row.trailing ? { trailing: row.trailing } : {}),
   ...(row.checked !== undefined ? { checked: row.checked } : {}),
   ...(row.disabled !== undefined ? { disabled: row.disabled } : {}),
+  ...(row.danger ? { danger: true } : {}),
   onPress: row.onPress,
 });
 
@@ -520,6 +545,7 @@ export const optionMenuItem = (row: OptionRow, section: string): HeaderMenuItem 
   ...(row.sub ? { sub: row.sub } : {}),
   ...(row.checked !== undefined ? { checked: row.checked } : {}),
   ...(row.disabled ? { disabled: true } : {}),
+  ...(row.danger ? { destructive: true } : {}),
   section,
   onPress: row.onPress,
 });
@@ -795,6 +821,8 @@ export interface ChannelOptionsOf {
   channelId: string;
   /** An agent's DM: "Profile". */
   agentId?: string | null | undefined;
+  /** A person's DM: blocking them, or undoing it (ADR 0347). */
+  personId?: string | null | undefined;
   onPins: () => void;
   /** A channel: who is in it (and, for admins, adding and removing). */
   onMembers?: (() => void) | undefined;
@@ -851,6 +879,7 @@ export function useChannelOptionRows(of: ChannelOptionsOf | null): OptionRow[] {
   const dm = useQuery({ ...dmsQuery(api, orgId), select: isDm, enabled: of !== null }).data === true;
   const ownWallpaper = conversationWallpaperOf(org?.chatPrefs, channelId);
   const nameOf = useWallpaperName();
+  const block = useBlockRow(of?.personId ?? null);
   if (!of) return [];
   const { agentId, onPins, onMembers, onSearch } = of;
   const section = sectionName ?? t("mobile.sections.none");
@@ -964,6 +993,17 @@ export function useChannelOptionRows(of: ChannelOptionsOf | null): OptionRow[] {
             onPress: () => {
               sheet.close();
               router.push(`/agent/${agentId}`);
+            },
+          },
+        ]
+      : []),
+    ...(block
+      ? [
+          {
+            ...block,
+            onPress: () => {
+              sheet.close();
+              block.onPress();
             },
           },
         ]

@@ -3,6 +3,20 @@
     "failed": "Non ha funzionato. Riprova.",
     "send": "Invia"
   },
+  "aiSharing": {
+    "title": "Consentire l'invio all'IA?",
+    "text": "Perché gli agenti rispondano, quello che invii dove ci sono loro, il tuo nome e la conversazione intorno vanno ad aziende di IA.",
+    "who": "Vedi chi lo riceve e come lo usa",
+    "allowSend": "Consenti e invia",
+    "allow": "Consenti",
+    "notNow": "Non ora",
+    "held": "Non inviato. Manca il consenso per l'IA.",
+    "review": "Rivedi",
+    "viewOnly": "Gli agenti leggono questo file. Per modificarlo qui, consenti l'invio all'IA.",
+    "allowed": "Consenti l'invio all'IA",
+    "allowedNote": "Senza consenso non invii messaggi dove ci sono agenti. Quello che è già stato inviato non torna indietro.",
+    "whoGets": "Chi lo riceve"
+  },
   "categories": {
     "up": "Sposta su",
     "down": "Sposta giù",

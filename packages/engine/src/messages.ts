@@ -24,6 +24,7 @@ import { plainLine } from "@agenteschat/ui/markdown";
 import { type AgentActionView, actionsFor } from "./agent-actions";
 import { currentHandles } from "./agents";
 import { accountNameColumns, publicAccountName } from "./ai-accounts/name";
+import { requireAiSharing, sharingAsked } from "./ai-sharing";
 import { askedByAppOf } from "./app-asker";
 import { type ArtifactDeps, fileFacts, withDeletedArtifacts } from "./artifacts";
 import { audienceSql, notifyBlocked } from "./audience";
@@ -76,6 +77,7 @@ import { fold } from "./names-in";
 import { agentOnlyNoticeSql, missedCallSql, missedCallText, quietNoticeSql, repliesCountSql } from "./notices";
 import { can } from "./organizations";
 import { maySql } from "./permissions";
+import { withoutBlockers } from "./person-blocks";
 import { welcomeReplied } from "./product-events";
 import { afterReplyAnswered } from "./questions";
 import { rightHandReaches } from "./right-hand";
@@ -1732,6 +1734,18 @@ export async function sentWithClientId(db: Executor, orgId: string, userId: stri
   return message;
 }
 
+/** Whether these words name an agent of the workspace by its handle. */
+async function namesAgent(db: Database, orgId: string, body: string) {
+  const handles = await currentHandles(db, orgId, parseMentionHandles(body));
+  if (handles.length === 0) return false;
+  const [named] = await db
+    .select({ id: schema.agents.id })
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, orgId), inArray(sql`lower(${schema.agents.handle})`, handles)))
+    .limit(1);
+  return Boolean(named);
+}
+
 /**
  * "Responder" opened this thread at this reply: its row says when (made here when the thread had
  * none); replies from then on leave the channel's timeline. True when it wasn't marked before, so
@@ -1896,6 +1910,15 @@ export async function postPersonMessage(
   // A resend found before the judge call (no cost again); a resend racing the first send is caught by the insert.
   const resent = clientId ? await sentWithClientId(deps.db, orgId, userId, clientId) : null;
   if (resent) return resendView(deps, orgId, resent);
+  // From a phone, the person's yes first (ADR 0346), once the agents this message names are in. Whoever is a member, it
+  // goes to an agent in a code session, and where it names one: the right hand hears its name in any channel.
+  if (sharingAsked()) {
+    const toAgent =
+      channel.kind === "code" ||
+      Boolean(input.askOnce?.length) ||
+      (channel.kind === "channel" && (await namesAgent(deps.db, orgId, input.body)));
+    await requireAiSharing(deps.db, userId, toAgent ? undefined : { orgId, channelId });
+  }
   const askOnce = input.askOnce?.length
     ? await agentsAskedOnce(deps.db, membership, userId, channel, {
         agentIds: input.askOnce,
@@ -2034,8 +2057,8 @@ export async function postPersonMessage(
   // One decision per message: the named agents' when there are several, else the mention of everyone's.
   const decision = addressees ?? (message.meta.mentionsEveryone === true ? everyone : null);
   if (decision) await recordAddressees(deps.db, message, decision);
-  // People mentioned by handle hear about it on their own topic (notifications).
-  for (const mentioned of message.mentionedUserIds) {
+  // People mentioned by handle hear about it on their own topic (notifications), but whoever blocked the author.
+  for (const mentioned of await withoutBlockers(deps.db, orgId, userId, message.mentionedUserIds)) {
     await publishUserEvent(deps.pubsub, orgId, mentioned, {
       type: "mention",
       channelId,

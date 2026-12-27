@@ -381,6 +381,20 @@ export function wordSetSimilarity(wa: Set<string>, wb: Set<string>) {
 
 export const SAME_ITEM_SIMILARITY = 0.8;
 
+/** The numbers among a text's words, as one key: of all its words, where `wordSet` stops at a length. */
+export const numbersIn = (text: string) =>
+  [...new Set(wordList(text))]
+    .filter((w) => /\p{N}/u.test(w))
+    .sort()
+    .join(" ");
+
+/**
+ * Whether two memories are the same one: nearly the same words, and the same numbers. In a long sentence a new port, price
+ * or date is one word of twenty, and merging would keep the old value and drop the new one.
+ */
+export const sameItem = (a: string, b: string) =>
+  similarity(a, b) >= SAME_ITEM_SIMILARITY && numbersIn(a) === numbersIn(b);
+
 /**
  * The same sentence give or take a few words: the shorter one's words, in order, inside the longer one. `similarity`
  * reads a swapped word or a new order as close, and in a sentence that is another one ("loja 3", "loja 4").
@@ -566,7 +580,7 @@ export interface MemoryJudging {
 /**
  * Adds a fact, decision, preference or lesson, consolidating with what
  * exists on the same subject in the same scope (same agent for lessons):
- * - near-identical content → merged (evidence united, recurrence +1, confidence max);
+ * - near-identical content (`sameItem`) → merged (evidence united, recurrence +1, confidence max);
  * - different content on the same subject → the new one supersedes the old
  *   (a contradiction keeps history; nothing is deleted silently);
  * - otherwise → created.
@@ -621,7 +635,7 @@ export async function consolidateItem(
     const old = existing[0];
     if (!old) return { action: "created", item: await insertContextItem(tx, input) };
 
-    if (similarity(old.content, input.content) >= SAME_ITEM_SIMILARITY) {
+    if (sameItem(old.content, input.content)) {
       return { action: "merged", item: await mergeInto(tx, old, input) };
     }
     if (judging.mayReplace && !judging.mayReplace(old)) return keepBeside(tx, old, input);
@@ -1200,12 +1214,7 @@ export async function makeTeamMemory(db: Database, actorId: string, orgId: strin
             sql`${contextItems.agentId} is not null`,
           ),
         )
-    ).filter(
-      (c) =>
-        c.id === item.id ||
-        c.subjectKey === item.subjectKey ||
-        similarity(c.content, item.content) >= SAME_ITEM_SIMILARITY,
-    );
+    ).filter((c) => c.id === item.id || c.subjectKey === item.subjectKey || sameItem(c.content, item.content));
     for (const c of copies) {
       await tx
         .update(contextItems)
