@@ -33,6 +33,7 @@ import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { Avatar, Button, filterPalette, Icon, Kbd, modKey, type PaletteItem } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useCalls } from "@/calls/CallProvider";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
@@ -89,7 +90,9 @@ export function CommandMenu({ focused = false }: { focused?: boolean }) {
   const input = useRef<HTMLInputElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   const [creatingChannel, setCreatingChannel] = useState(false);
-  const [open, setOpen] = useState(false);
+  const [layer, setLayer] = useState<"bar" | "sheet" | null>(null);
+  const open = layer !== null;
+  const setOpen = (show: boolean) => setLayer((current) => (show ? (current ?? "bar") : null));
   const catalog = useCommandCatalog(open, setCreatingChannel);
   useEffect(() => {
     now()?.setShown(open);
@@ -103,7 +106,12 @@ export function CommandMenu({ focused = false }: { focused?: boolean }) {
   useEffect(() => {
     const focus = () => {
       if (document.activeElement !== input.current) opener.current = document.activeElement as HTMLElement;
-      setOpen(true);
+      // A thread or member sheet makes the shell inert. Keep that sheet and its draft in place under search.
+      if (!drawer?.open && input.current?.closest("[inert]")) {
+        setLayer("sheet");
+        return;
+      }
+      setLayer((current) => current ?? "bar");
       if (drawer?.open && input.current) drawer.close({ restoreFocus: input.current });
       else input.current?.focus();
     };
@@ -252,7 +260,7 @@ export function CommandMenu({ focused = false }: { focused?: boolean }) {
         )}
     </div>
   );
-  return (
+  const bar = (
     <header
       className="workspace-search"
       data-open={open || undefined}
@@ -264,7 +272,7 @@ export function CommandMenu({ focused = false }: { focused?: boolean }) {
       <span className="workspace-search__label">{t("shell.searchWorkspace")}</span>
       <SearchBox
         className="workspace-search__box"
-        autoFocus={focused}
+        autoFocus={focused || layer === "sheet"}
         inputRef={input}
         placeholder={t(commands ? "palette.placeholder" : "searchPage.placeholder")}
         chips={commands ? [] : ws.chips}
@@ -297,6 +305,7 @@ export function CommandMenu({ focused = false }: { focused?: boolean }) {
       {creatingChannel && <NewChannelDialog open onOpenChange={setCreatingChannel} />}
     </header>
   );
+  return layer === "sheet" ? createPortal(bar, document.body) : bar;
 }
 
 function useCommandCatalog(open: boolean, setCreatingChannel: (open: boolean) => void): CommandCatalog {

@@ -266,6 +266,21 @@ describe("one workspace search", () => {
     expect(screen().getByRole("link", { name: /o login está devolvendo 401/ })).toBeTruthy();
   });
 
+  test("workspace search accepts typing over a thread and Escape returns focus to the thread", async () => {
+    const { router } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}?thread=m-1`, { api: createFakeApi(seedState()) });
+    await settle(8);
+    const opener = document.activeElement;
+    expect(opener?.closest(".thread-panel")).toBeTruthy();
+    await act(async () => fireEvent.keyDown(window, { key: "k", ctrlKey: true }));
+    await settle(4);
+    expect(document.activeElement === box()).toBe(true);
+    for (let node: HTMLElement | null = box(); node; node = node.parentElement) expect(node.inert).not.toBe(true);
+    await typeIn("login");
+    await key("Escape");
+    expect(document.activeElement === opener).toBe(true);
+    expect(router.state.location.search).toMatchObject({ thread: "m-1" });
+  });
+
   test("Escape restores the shortcut opener and workspace Find uses the same field", async () => {
     await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(seedState()) });
     await settle(6);

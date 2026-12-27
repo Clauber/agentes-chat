@@ -233,7 +233,7 @@ export const MentionMenu: StoryObj = screen(`/org/${ORG_ID}/c/${ENG_ID}`, {
     api.code.ownSessions = async () => ({ connected: true, sessions: own });
   },
   play: async () => {
-    const box = await find<HTMLTextAreaElement>(".composer textarea, [role=combobox]");
+    const box = await find<HTMLTextAreaElement>("textarea[role=combobox]");
     await userEvent.type(box, "Look at #c");
     await waitFor(() => {
       if (!document.body.textContent?.includes("Move the checkout")) throw new Error("Waiting for the sessions");

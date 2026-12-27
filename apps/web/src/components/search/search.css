@@ -221,6 +221,12 @@ html:not([data-pointer]) .search-box__x:focus-visible {
   min-width: 0;
   -webkit-app-region: no-drag;
 }
+body > .workspace-search {
+  position: fixed;
+  inset: var(--shell-top, 0px) 0 auto;
+  z-index: var(--z-dialog);
+  background: var(--raised);
+}
 .workspace-search__label {
   font-size: var(--text-sm);
   font-weight: 500;

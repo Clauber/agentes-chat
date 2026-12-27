@@ -1161,15 +1161,18 @@ html:not([data-pointer]) .code-tabs :is(.code-tabs__tab, .code-tabs__open):focus
   .code-gutter {
     display: none;
   }
-  /* Stacked, no tabs beside it to line up with: the title shows whole, who is in it beside a short one and under a
-     longer one, never squeezing its words. */
   .code-head {
-    flex-wrap: wrap;
     padding-inline: var(--space-4);
   }
-  .code-head__t {
-    flex-basis: auto;
-    -webkit-line-clamp: none;
+  /* Short screens need the two-line title to keep the composer below the workspace bar in view. */
+  @media (height > 600px) {
+    .code-head {
+      flex-wrap: wrap;
+    }
+    .code-head__t {
+      flex-basis: auto;
+      -webkit-line-clamp: none;
+    }
   }
 }
 .code-group__where {
