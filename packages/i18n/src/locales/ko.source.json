@@ -11119,7 +11119,7 @@
     "value": "We let {{domain}} go"
   },
   "agentEmail.domain.expired.letGoText": {
-    "value": "Its records were gone for 30 days. Your agents write from {{home}} again. Start again to get new records."
+    "value": "Its records were missing for 30 days. Your agents write from {{home}} again. Start again to get new records."
   },
   "agentEmail.domain.expired.again": {
     "value": "Start again"

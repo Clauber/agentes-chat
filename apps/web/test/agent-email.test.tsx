@@ -962,7 +962,7 @@ test("a domain says what really happened to it: broken, lost, never finished or 
     broken: "new email to this domain doesn't arrive",
     lost: "No record brings it back",
     expired: "weren't all found in 3 days",
-    letGo: "were gone for 30 days",
+    letGo: "were missing for 30 days",
   } as const;
   for (const [state, words] of Object.entries(said)) {
     await open("/settings/email", {

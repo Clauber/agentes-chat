@@ -5295,7 +5295,7 @@ export const en = {
         text: "Its records weren't all found in 3 days, so we stopped checking. Start again to get new ones.",
         letGoTitle: "We let {{domain}} go",
         letGoText:
-          "Its records were gone for 30 days. Your agents write from {{home}} again. Start again to get new records.",
+          "Its records were missing for 30 days. Your agents write from {{home}} again. Start again to get new records.",
         again: "Start again",
       },
       remove: "Remove domain",
