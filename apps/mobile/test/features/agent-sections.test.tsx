@@ -18,6 +18,7 @@ import {
   agentFilesFilters,
   agentRoutinesSplit,
   agentSkillsSplit,
+  applyChannelChanges,
   canEditInstructions,
   isRefused,
 } from "../../src/features/agents/sections";
@@ -686,6 +687,36 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
     expect(words()).toContain("eng");
   });
 
+  test("Channels save applies only toggled checkboxes to latest server list without restoring concurrently removed channel", async () => {
+    expect(applyChannelChanges([{ id: GENERAL_ID, autoReply: true }], new Map([["ch-reports", true]]))).toEqual([
+      { channelId: GENERAL_ID, autoReply: true },
+      { channelId: "ch-reports" },
+    ]);
+
+    const state = seedState();
+    const general = state.channels.find((c) => c.id === GENERAL_ID);
+    if (!general) throw new Error("missing general channel");
+    state.channels.push({
+      ...general,
+      id: "ch-reports",
+      name: "reports",
+    });
+    const setPayloads: unknown[] = [];
+    await show(<AgentSectionScreen id={ADA_ID} view="channels" />, {
+      state,
+      server: (api) => {
+        api.agents.channels = async () => [{ id: GENERAL_ID, name: "general", autoReply: true }];
+        api.agents.setChannels = async (_org, agentId, channels) => {
+          setPayloads.push([agentId, channels]);
+          return [];
+        };
+      },
+    });
+    await press("reports");
+    await press("Save");
+    expect(setPayloads).toEqual([[ADA_ID, [{ channelId: GENERAL_ID, autoReply: true }, { channelId: "ch-reports" }]]]);
+  });
+
   test("Owner picker on Profile and Edit lets admin change owner via agents.update, read-only for member", async () => {
     const state = seedState();
     await show(<AgentProfileScreen id={ADA_ID} />, { state });
@@ -717,28 +748,10 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
     expect(asked(withGroups, "agentGroups.move")).toEqual([[ORG_ID, ADA_ID, { groupId: "grp-eng" }]]);
   });
 
-  test("Databases rows show in Access only when workspace has databases; admin sets Read, member sees read-only", async () => {
+  test("Databases rows show read-only access levels in Access, wait for grants while loading, and never overwrite policies", async () => {
     await show(<AgentSectionScreen id={ADA_ID} view="access" />);
     expect(words()).not.toContain("Databases");
 
-    const withDb = (api: ApiClient) => {
-      fakeDatabasesOf.get(api)?.connections.push(sampleDb());
-    };
-    const { state } = await show(<AgentSectionScreen id={ADA_ID} view="access" />, { server: withDb });
-    expect(words()).toContain("Databases");
-    expect(words()).toContain("Production analytics");
-    await press("Production analytics");
-    await press("Read");
-    expect(asked(state, "databases.setAgent").map((a) => a.slice(1))).toEqual([
-      [ADA_ID, "db-1", expect.objectContaining({ level: "read" })],
-    ]);
-
-    await show(<AgentSectionScreen id={ADA_ID} view="access" />, { state: as(), server: withDb });
-    expect(words()).toContain("Production analytics");
-    expect(controls().find((c) => c.startsWith("Production analytics"))).toMatch(/\(off\)$/);
-  });
-
-  test("Databases waits for stored policy before enabling picker and preserves restricted policy on level change", async () => {
     const restricted: DatabasePolicy = {
       databases: ["reporting"],
       tables: ["public.orders"],
@@ -746,49 +759,28 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
       dailyQueryCap: 25,
       timeoutSeconds: 30,
     };
-    const tightened: DatabasePolicy = {
-      databases: ["reporting"],
-      tables: ["public.orders"],
-      hiddenColumns: ["public.orders.ssn", "public.orders.email"],
-      dailyQueryCap: 10,
-      timeoutSeconds: 15,
-    };
-    let currentRows: { connectionId: string; level: "read" | "none"; policy: DatabasePolicy }[] = [
-      { connectionId: "db-1", level: "none", policy: restricted },
-    ];
     let resolveGrants!: (rows: { connectionId: string; level: "read" | "none"; policy: DatabasePolicy }[]) => void;
     const grantsPromise = new Promise<{ connectionId: string; level: "read" | "none"; policy: DatabasePolicy }[]>(
       (resolve) => {
         resolveGrants = resolve;
       },
     );
-    let agentReads = 0;
-    const savedPayloads: unknown[] = [];
 
-    await show(<AgentSectionScreen id={ADA_ID} view="access" />, {
+    const { state } = await show(<AgentSectionScreen id={ADA_ID} view="access" />, {
       server: (api) => {
         fakeDatabasesOf.get(api)?.connections.push(sampleDb());
-        api.databases.agent = () => {
-          agentReads += 1;
-          return agentReads === 1 ? grantsPromise : Promise.resolve(currentRows);
-        };
-        api.databases.setAgent = async (_org, agentId, connectionId, input) => {
-          savedPayloads.push([agentId, connectionId, input]);
-          return { connectionId, level: input.level, policy: input.policy };
-        };
+        api.databases.agent = () => grantsPromise;
       },
     });
     expect(words()).toContain("Databases");
     expect(pressable("Production analytics")).toBeNull();
     expect(words()).not.toContain("No access");
 
-    await tell(() => resolveGrants(currentRows));
-    await until(() => expect(pressable("Production analytics")).not.toBeNull());
-    await press("Production analytics");
-    // Simulate another admin tightening the database policy while the picker is open.
-    currentRows = [{ connectionId: "db-1", level: "none", policy: tightened }];
-    await press("Read");
-    expect(savedPayloads).toEqual([[ADA_ID, "db-1", { level: "read", policy: tightened }]]);
+    await tell(() => resolveGrants([{ connectionId: "db-1", level: "read", policy: restricted }]));
+    await until(() => expect(words()).toContain("Production analytics"));
+    expect(words()).toContain("Read");
+    expect(pressable("Production analytics")).toBeNull();
+    expect(asked(state, "databases.setAgent")).toEqual([]);
   });
 
   test("Archive row shows on Edit and More for admins only and opens ArchiveAgentSheet", async () => {
@@ -892,23 +884,41 @@ describe("Denied, loading, error, empty states, and large text across pushed vie
     expect(words()).toContain("Ada has no instructions yet");
   });
 
-  test("403 refusal hides summary subtitles on parent Profile and Edit rows", async () => {
-    const refuse = () => Promise.reject(new ApiError(403, "forbidden", "Forbidden"));
-    await show(<AgentProfileScreen id={ADA_ID} />, {
+  test("403 refusal clears previously cached summary subtitles on parent Profile and Edit rows", async () => {
+    let deny = false;
+    const profileRender = await show(<AgentProfileScreen id={ADA_ID} />, {
       server: (api) => {
-        api.routines.list = refuse;
-        api.skills.forAgent = refuse;
+        api.routines.list = async () => {
+          if (deny) throw new ApiError(403, "forbidden", "Forbidden");
+          return [sampleRoutine({ id: "rt-live", agentId: ADA_ID, active: true, nextRunAt: "2026-12-28T09:00:00Z" })];
+        };
+        api.skills.forAgent = async () => {
+          if (deny) throw new ApiError(403, "forbidden", "Forbidden");
+          return [sampleSkill({ id: "sk-1", name: "SQL Tuning", enabled: true })];
+        };
       },
     });
-    expect(words()).not.toContain("next:");
-    expect(words()).not.toContain("0 on");
+    expect(words()).toContain("next:");
+    expect(words()).toContain("1 on");
+    deny = true;
+    await tell(() => void profileRender.client.invalidateQueries());
+    await until(() => expect(words()).not.toContain("next:"));
+    expect(words()).not.toContain("1 on");
 
-    await show(<AgentEditScreen id={ADA_ID} />, {
+    deny = false;
+    const editRender = await show(<AgentEditScreen id={ADA_ID} />, {
       server: (api) => {
-        api.agents.detail = refuse;
+        const origDetail = api.agents.detail;
+        api.agents.detail = async (...args) => {
+          if (deny) throw new ApiError(403, "forbidden", "Forbidden");
+          return origDetail(...args);
+        };
       },
     });
-    expect(words()).not.toContain("#eng");
+    expect(words()).toContain("#eng");
+    deny = true;
+    await tell(() => void editRender.client.invalidateQueries());
+    await until(() => expect(words()).not.toContain("#eng"));
   });
 
   test("AgentSectionScreen waits while directory is loading instead of showing missing", async () => {

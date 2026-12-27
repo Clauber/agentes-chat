@@ -124,3 +124,18 @@ export function canEditInstructions(agent: Agent | undefined, viewer: { owner: b
     rightHand: isRightHand(agent),
   }).has("instructions");
 }
+
+export function applyChannelChanges(
+  current: readonly { id: string; autoReply: boolean }[],
+  changes: ReadonlyMap<string, boolean>,
+): { channelId: string; autoReply?: boolean }[] {
+  const kept = current
+    .filter((c) => changes.get(c.id) !== false)
+    .map((c) => ({ channelId: c.id, autoReply: c.autoReply }));
+  const have = new Set(kept.map((c) => c.channelId));
+  const added: { channelId: string }[] = [];
+  for (const [channelId, on] of changes) {
+    if (on && !have.has(channelId)) added.push({ channelId });
+  }
+  return [...kept, ...added];
+}

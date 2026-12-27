@@ -17,7 +17,6 @@ import {
   useMachines,
   useModelLabel,
   useModels,
-  useSetAgentDatabase,
   useUpdateAgent,
 } from "@agenteschat/client";
 import { groupOf, NO_GROUP } from "@agenteschat/client/lib/agent-groups";
@@ -25,12 +24,11 @@ import { ownerPatchOf, ownerRoles, ownerValueOf, roleOwnerValue } from "@agentes
 import { managesAgent, seesDetails } from "@agenteschat/client/lib/audience";
 import { agentThinks } from "@agenteschat/client/lib/brain";
 import { computerName, computerNameOf } from "@agenteschat/client/lib/computer";
-import { defaultDatabasePolicy } from "@agenteschat/client/lib/databases";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -281,16 +279,10 @@ export function useAgentChannelsRowProps(agent: Agent): GroupedRowProps | null {
 
 export function AgentDatabasesRows({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
-  const api = useApi();
   const orgId = useOrgId();
-  const toast = useToast();
-  const failed = useFailed();
   const connections = useDatabases(orgId);
   const list = connections.data ?? [];
   const saved = useAgentDatabases(orgId, agent.id, list.length > 0);
-  const setDb = useSetAgentDatabase(orgId);
-  const [savingId, setSavingId] = useState<string | null>(null);
-  const editable = managesAgent(agent);
 
   if (list.length === 0) return null;
 
@@ -315,7 +307,6 @@ export function AgentDatabasesRows({ agent }: { agent: Agent }) {
   }
 
   const grantsReady = saved.isSuccess && Array.isArray(saved.data);
-  const busy = setDb.isPending || savingId !== null;
 
   return (
     <>
@@ -324,48 +315,6 @@ export function AgentDatabasesRows({ agent }: { agent: Agent }) {
         {list.map((connection) => {
           const existing = grantsReady ? (saved.data.find((d) => d.connectionId === connection.id) ?? null) : null;
           const level = existing?.level === "read" ? "read" : "none";
-          const pick = () => {
-            if (!grantsReady || busy) return;
-            void pickOne({
-              title: connection.label,
-              value: level,
-              options: [
-                {
-                  key: "read",
-                  label: t("access.level.read"),
-                  leading: { kind: "icon" as const, name: "eye" as const },
-                },
-                {
-                  key: "none",
-                  label: t("access.level.none"),
-                  leading: { kind: "icon" as const, name: "eyeoff" as const },
-                },
-              ],
-            }).then(async (picked) => {
-              if ((picked !== "read" && picked !== "none") || picked === level) return;
-              setSavingId(connection.id);
-              try {
-                const latest = await api.databases.agent(orgId, agent.id);
-                const latestRow = latest.find((d) => d.connectionId === connection.id) ?? null;
-                const latestLevel = latestRow?.level === "read" ? "read" : "none";
-                if (latestLevel === picked) return;
-                await setDb.mutateAsync({
-                  agentId: agent.id,
-                  connectionId: connection.id,
-                  input: {
-                    level: picked,
-                    policy: latestRow?.policy ?? existing?.policy ?? defaultDatabasePolicy(connection),
-                  },
-                });
-                successHaptic();
-                toast({ title: t("database.agent.saved", { name: agent.name }), agentId: agent.id });
-              } catch (e) {
-                failed(e);
-              } finally {
-                setSavingId(null);
-              }
-            });
-          };
           return (
             <GroupedRow
               key={connection.id}
@@ -373,7 +322,6 @@ export function AgentDatabasesRows({ agent }: { agent: Agent }) {
               label={connection.label}
               labelLines={0}
               {...(grantsReady ? { value: t(`access.level.${level}`) } : {})}
-              {...(editable && grantsReady ? { menu: true, disabled: busy, onPress: pick } : {})}
             />
           );
         })}

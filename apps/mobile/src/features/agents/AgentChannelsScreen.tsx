@@ -1,5 +1,4 @@
 import { type Agent, keys, useAgentDetail, useApi } from "@agenteschat/client";
-import { channelsAfter } from "@agenteschat/client/lib/agent-edit";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { addsAgentsTo } from "@agenteschat/client/lib/permissions";
@@ -16,7 +15,7 @@ import { useMeId, useOwnsAgent } from "../shared/hooks";
 import { goBack, successHaptic, tapHaptic } from "../shared/parts";
 import { useVisibleTeamChannels } from "./AgentAccessExtras";
 import { AgentIdentityBar } from "./AgentIdentityBar";
-import { isRefused } from "./sections";
+import { applyChannelChanges, isRefused } from "./sections";
 
 export function AgentChannelsScreen({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
@@ -30,7 +29,7 @@ export function AgentChannelsScreen({ agent }: { agent: Agent }) {
   const rightHand = isRightHand(agent);
   const detail = useAgentDetail(orgId, agent.id);
   const visible = useVisibleTeamChannels();
-  const [draft, setDraft] = useState<Set<string> | null>(null);
+  const [changes, setChanges] = useState<Map<string, boolean>>(() => new Map());
   const [saving, setSaving] = useState(false);
 
   const placeable = useMemo(() => visible.list.filter((ch) => addsAgentsTo(ch, meId, org)), [visible.list, meId, org]);
@@ -39,16 +38,15 @@ export function AgentChannelsScreen({ agent }: { agent: Agent }) {
     () => (detail.data?.channels ?? []).filter((ch) => visible.visibleIds.has(ch.id)),
     [detail.data?.channels, visible.visibleIds],
   );
-  const currentPlaceable = useMemo(
-    () => currentAll.filter((ch) => placeableIds.has(ch.id)).map((ch) => ch.id),
+  const currentPlaceableSet = useMemo(
+    () => new Set(currentAll.filter((ch) => placeableIds.has(ch.id)).map((ch) => ch.id)),
     [currentAll, placeableIds],
   );
   const fixed = useMemo(() => currentAll.filter((ch) => !placeableIds.has(ch.id)), [currentAll, placeableIds]);
 
   const editable = !rightHand && (managesAgent(agent) || owns(agent)) && placeable.length > 0;
-  const picked = draft ?? new Set(currentPlaceable);
-  const dirty =
-    draft !== null && (draft.size !== currentPlaceable.length || currentPlaceable.some((id) => !draft.has(id)));
+  const isChecked = (channelId: string) => changes.get(channelId) ?? currentPlaceableSet.has(channelId);
+  const dirty = changes.size > 0;
   const leave = useUnsavedGuard(dirty);
   const refused = (detail.isError && isRefused(detail.error)) || (visible.isError && isRefused(visible.error));
   const loadError = !refused && ((detail.isError && !detail.data) || (visible.isError && !visible.ready));
@@ -56,10 +54,14 @@ export function AgentChannelsScreen({ agent }: { agent: Agent }) {
 
   const toggle = (channelId: string) => {
     tapHaptic();
-    const next = new Set(picked);
-    if (next.has(channelId)) next.delete(channelId);
-    else next.add(channelId);
-    setDraft(next);
+    const savedOn = currentPlaceableSet.has(channelId);
+    const nextOn = !isChecked(channelId);
+    setChanges((prev) => {
+      const next = new Map(prev);
+      if (nextOn === savedOn) next.delete(channelId);
+      else next.set(channelId, nextOn);
+      return next;
+    });
   };
 
   const save = async () => {
@@ -67,11 +69,11 @@ export function AgentChannelsScreen({ agent }: { agent: Agent }) {
     setSaving(true);
     try {
       const now = await api.agents.channels(orgId, agent.id);
-      await api.agents.setChannels(orgId, agent.id, channelsAfter(now, currentPlaceable, [...picked]));
+      await api.agents.setChannels(orgId, agent.id, applyChannelChanges(now, changes));
       await qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, agent.id) });
       successHaptic();
       leave();
-      setDraft(null);
+      setChanges(new Map());
       toast({ title: t("mobile.agentEdit.saved"), agentId: agent.id });
       goBack();
     } catch (e) {
@@ -107,7 +109,7 @@ export function AgentChannelsScreen({ agent }: { agent: Agent }) {
                 label={ch.name}
                 labelLines={0}
                 {...(ch.topic ? { sub: ch.topic } : {})}
-                checked={picked.has(ch.id)}
+                checked={isChecked(ch.id)}
                 many
                 onPress={() => toggle(ch.id)}
               />
