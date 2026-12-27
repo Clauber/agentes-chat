@@ -2307,10 +2307,10 @@ async function rightHandBlock(
   deps: { ai?: Omit<AiStatusDeps, "db">; workspaceComputer?: WorkspaceComputer },
 ): Promise<string> {
   seat.catch(() => {});
-  // A webhook's run talks to nobody (`fedByWebhook`): it gets the nobody-behind block, not its creator's.
-  const talksTo = routineBriefOf(trigger.meta)?.webhook
-    ? null
-    : (trigger.authorUserId ?? (await rightHandPerson(db, agent, run)));
+  // A run that acts for nobody (`actsForNobody`) gets the nobody-behind block, not its creator's.
+  const brief = routineBriefOf(trigger.meta);
+  const talksTo =
+    brief?.webhook || brief?.widget?.mixed ? null : (trigger.authorUserId ?? (await rightHandPerson(db, agent, run)));
   const prompt = await rightHandPrompt(
     { db, ai: deps.ai, workspaceComputer: deps.workspaceComputer },
     {
@@ -2504,7 +2504,7 @@ async function routineContext(
   // handed over or failed (ADR 0317) follows it, as in a routine's.
   if (brief.widget) {
     const [widget, script] = await Promise.all([
-      widgetRunContext(db, run.orgId, brief.widget, current?.event ?? null, run.id),
+      widgetRunContext(db, run.orgId, brief, brief.widget, current?.event ?? null, run.id),
       scriptContext(db, { orgId: run.orgId, runId: run.id, brief }).catch(() => ""),
     ]);
     if (widget) {

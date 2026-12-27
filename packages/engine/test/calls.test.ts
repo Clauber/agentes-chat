@@ -1270,6 +1270,26 @@ test("the sweep ends empty calls, a lone silent person's at five minutes, and st
   expect(await state(pair.id)).toBe("stale");
 });
 
+test("silence with company never counts: whoever is left alone has five minutes from then", async () => {
+  const room = await channel("quiet-company");
+  const bia = await addMember(f.db, f.org.id, "member", "bia-quiet");
+  await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, userId: bia.id });
+  const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);
+  await startOrJoinCall(calls, bia.id, f.org.id, room.id);
+  await arrive(call.id, f.owner.id);
+  await arrive(call.id, bia.id);
+  later(IDLE_END_MS + 60_000);
+  await sweepCalls(calls);
+  // One drops after a long silence: the call is there for them to come back to.
+  await arrive(call.id, bia.id, false);
+  later(20_000);
+  await sweepCalls(calls);
+  expect((await callRow(call.id))?.state).toBe("live");
+  later(IDLE_END_MS);
+  await sweepCalls(calls);
+  expect((await callRow(call.id))?.endReason).toBe("idle");
+});
+
 test("a line cut short and a raised hand stay marked in the transcript, and read so in a model's transcript", async () => {
   const room = await channel("marks-room");
   const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);

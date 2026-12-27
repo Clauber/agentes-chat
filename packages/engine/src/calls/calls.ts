@@ -2146,8 +2146,8 @@ export async function callPresence(
 /**
  * The idle end's backstop (`call.sweep`, every minute): one query over live calls. People handed a join who never
  * arrived within `JOIN_GRACE_MS` left. A call ends with nobody in it (and `REJOIN_GRACE_MS` past its last person's
- * drop), with one person silent past `IDLE_END_MS`, and when nothing was heard past `STALE_END_MS` and the voice
- * service has no room for it. Two or more people stay connected in silence.
+ * drop), with one person alone and silent past `IDLE_END_MS`, and when nothing was heard past `STALE_END_MS` and the
+ * voice service has no room for it. Two or more people stay connected in silence.
  */
 export async function sweepCalls(deps: CallsDeps): Promise<number> {
   const at = nowOf(deps);
@@ -2196,6 +2196,9 @@ export async function sweepCalls(deps: CallsDeps): Promise<number> {
       // Only people who reached the room: a join that never arrived leaves nothing to rejoin.
       lastLeftAt: sql<string | null>`(select max(p.left_at) from call_participants p
         where p.call_id = calls.id and p.kind = 'person' and p.joined_at is not null)`,
+      // The same with a guest's Leave, which has no `left_at`: since when whoever is left has been alone.
+      aloneSince: sql<string | null>`(select max(coalesce(p.left_at, case when p.state = 'left' then p.updated_at end))
+        from call_participants p where p.call_id = calls.id and p.kind = 'person' and p.joined_at is not null)`,
     })
     .from(calls)
     .where(eq(calls.state, "live"));
@@ -2207,8 +2210,10 @@ export async function sweepCalls(deps: CallsDeps): Promise<number> {
     const quietMs = now - call.lastActivityAt.getTime();
     let reason: CallEndReason | null = null;
     const goneMs = row.lastLeftAt ? now - new Date(row.lastLeftAt).getTime() : Number.POSITIVE_INFINITY;
+    const aloneMs = row.aloneSince ? now - new Date(row.aloneSince).getTime() : Number.POSITIVE_INFINITY;
     if (people === 0 && !row.rings && quietMs > EMPTY_GRACE_MS && goneMs > REJOIN_GRACE_MS) reason = "empty";
-    else if (people === 1 && quietMs > IDLE_END_MS) reason = "idle";
+    // Silence with company never counts: one person's idle time starts no sooner than being left alone.
+    else if (people === 1 && Math.min(quietMs, aloneMs) > IDLE_END_MS) reason = "idle";
     else if (quietMs > STALE_END_MS && !(await deps.voice.hasCall(call.orgId, call.id).catch(() => true))) {
       reason = "stale";
     }
