@@ -94,5 +94,11 @@ export const OneAgent: StoryObj = screen(MAC_PAGE, {
     select.scrollIntoView({ block: "center" });
     await userEvent.click(select);
     await userEvent.click(await page.findByRole("option", { name: "Lia" }));
+    const ask = within(folders).getByRole("button", { name: "Allow a folder" });
+    ask.scrollIntoView({ block: "center" });
+    await userEvent.hover(ask);
+    await page.findByText(
+      "The agentes.chat app opens a folder picker on Sam's MacBook Pro, for whoever is there to choose.",
+    );
   },
 });

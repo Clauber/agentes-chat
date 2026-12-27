@@ -59,6 +59,7 @@ import {
   MoreMenu,
   ProviderLogo,
   Select,
+  Tip,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
@@ -762,36 +763,36 @@ function AskFolder({ machine: m, agentId }: { machine: Machine; agentId?: string
   const asked = askedAt !== null;
   return (
     <div className="row machine-grant__ask" style={{ gap: 12, alignItems: "center", flexWrap: "wrap" }}>
-      <p className="small" style={{ margin: 0, flex: 1, minWidth: 200 }}>
-        {asked ? (
+      {asked && (
+        <p className="small" style={{ margin: 0, flex: 1, minWidth: 200 }}>
           <span className="ac-iconline" role="status">
             <Icon name="spinner" size={14} />
             {t("machines.access.pickWaiting", { machine: m.name })}
           </span>
-        ) : (
-          t("machines.access.pickText", { machine: m.name })
-        )}
-      </p>
-      <Button
-        variant="primary"
-        icon="drive"
-        loading={ask.isPending}
-        disabled={Boolean(agentId && !m.agents.some((a) => a.id === agentId))}
-        onClick={() =>
-          ask.mutate(
-            { machineId: m.id, ...(agentId ? { agentId } : {}) },
-            {
-              onSuccess: () => {
-                setAskedAt(folders);
-                toast.show(t("machines.access.picked", { machine: m.name }));
+        </p>
+      )}
+      <Tip button tip={t("machines.access.pickText", { machine: m.name })} look="ac-msg__tip">
+        <Button
+          variant="primary"
+          icon="drive"
+          loading={ask.isPending}
+          disabled={Boolean(agentId && !m.agents.some((a) => a.id === agentId))}
+          onClick={() =>
+            ask.mutate(
+              { machineId: m.id, ...(agentId ? { agentId } : {}) },
+              {
+                onSuccess: () => {
+                  setAskedAt(folders);
+                  toast.show(t("machines.access.picked", { machine: m.name }));
+                },
+                onError: (err) => toast.show(errorText(t, err), "error"),
               },
-              onError: (err) => toast.show(errorText(t, err), "error"),
-            },
-          )
-        }
-      >
-        {t("machines.access.pick")}
-      </Button>
+            )
+          }
+        >
+          {t("machines.access.pick")}
+        </Button>
+      </Tip>
     </div>
   );
 }

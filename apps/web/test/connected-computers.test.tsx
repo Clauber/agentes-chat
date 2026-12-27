@@ -1160,7 +1160,24 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
   test("Liberar uma pasta: the app on the computer opens its folder picker there, and the card waits for the folder", async () => {
     const { state, m, machines, socket } = await open({ folderPick: true });
     const grant = screen().getByRole("region", { name: "Pastas liberadas" });
-    expect(grant.textContent).toContain("O app do agentes.chat abre a escolha de pasta no");
+    const guidance = `O app do agentes.chat abre a escolha de pasta no ${m.name}, para quem estiver lá escolher.`;
+    expect(grant.textContent).not.toContain(guidance);
+    const ask = within(grant).getByRole("button", { name: "Liberar uma pasta" });
+    expect(ask.getAttribute("aria-description")).toBe(guidance);
+    expect(document.querySelector(".ac-tip")).toBeNull();
+    await act(async () => fireEvent.pointerEnter(ask, { pointerType: "mouse" }));
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(document.querySelector(".ac-tip")?.textContent).toBe(guidance);
+    await key(ask, "Escape");
+    expect(document.querySelector(".ac-tip")).toBeNull();
+    await act(async () => {
+      fireEvent.pointerLeave(ask, { pointerType: "mouse" });
+      fireEvent.keyDown(document.body, { key: "Tab" });
+      ask.focus();
+    });
+    expect(document.querySelector(".ac-tip")?.textContent).toBe(guidance);
+    await act(async () => ask.blur());
+    expect(document.querySelector(".ac-tip")).toBeNull();
     // The command is for a computer without the app: none here.
     expect(grant.querySelector("details")).toBeNull();
     expect(grant.textContent).not.toContain("agentes-runner");
