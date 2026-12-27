@@ -263,11 +263,16 @@ export class Talker {
       throw new NotHandedOver(task === null);
     }
   }
-  /** Everything a person said since an agent last spoke: people pause in the middle of what they ask. */
+  /**
+   * The last a person said, whole, for people pause in the middle of what they ask: back to an agent's line. An agent
+   * that spoke after them is one that answered first.
+   */
   private lastWordsOf(speaker: string) {
     const lines = this.options.lines();
-    const since = lines.map((line) => line.speaker.startsWith("a:")).lastIndexOf(true);
-    const said = lines.slice(since + 1).filter((line) => line.speaker === speaker);
+    const speakers = lines.map((line) => line.speaker);
+    const last = speakers.lastIndexOf(speaker);
+    const since = speakers.map((s, i) => i < last && s.startsWith("a:")).lastIndexOf(true);
+    const said = lines.slice(since + 1, last + 1).filter((line) => line.speaker === speaker);
     return said
       .map((line) => line.text)
       .join(" ")

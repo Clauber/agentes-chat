@@ -69,6 +69,8 @@ const fault = (code: string, status = 409) => new VoiceServiceError(code, status
 const keyOf = (identity: string, name: TrackName) => `${identity}/${name}`;
 const local = (pc: RTCPeerConnection): Sdp => {
   if (!pc.localDescription) throw fault("media_gone", 404);
+  // With no port left the library says nothing, and the device would wait for a sound that can't come.
+  if (!/^a=candidate:/m.test(pc.localDescription.sdp)) throw fault("call_full");
   return { type: pc.localDescription.type as Sdp["type"], sdp: pc.localDescription.sdp };
 };
 

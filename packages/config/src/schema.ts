@@ -1637,8 +1637,8 @@ export const envVars = {
       .regex(/^\d{1,5}-\d{1,5}$/)
       .refine((v) => {
         const [first, last] = v.split("-").map(Number);
-        return first !== undefined && last !== undefined && first >= 1024 && last >= first && last <= 65535;
-      }, "must be an ordered UDP port range between 1024 and 65535")
+        return first !== undefined && last !== undefined && first >= 1024 && last > first && last <= 65535;
+      }, "must be a range of two or more UDP ports between 1024 and 65535")
       .default("47100-47199"),
     description: "UDP ports the voice process binds and compose publishes. One per connected device.",
     section: "Chat",

@@ -19,6 +19,7 @@ test("voice starts without database, application secret, or model keys", () => {
 test("voice refuses missing speech and invalid media configuration by variable name", () => {
   expect(() => loadVoiceConfig({ ...env, VOICE_TTS_URL: "" })).toThrow("VOICE_TTS_URL");
   expect(() => loadVoiceConfig({ ...env, LOCAL_SPEECH_URL: "" })).toThrow("SPEECH_ENGINES");
-  expect(() => loadVoiceConfig({ ...env, VOICE_MEDIA_PORTS: "5000-4000" })).toThrow("VOICE_MEDIA_PORTS");
+  for (const ports of ["5000-4000", "5000-5000"])
+    expect(() => loadVoiceConfig({ ...env, VOICE_MEDIA_PORTS: ports })).toThrow("VOICE_MEDIA_PORTS");
   expect(() => loadVoiceConfig({ ...env, VOICE_MEDIA_ADDRESS: "localhost" })).toThrow("VOICE_MEDIA_ADDRESS");
 });

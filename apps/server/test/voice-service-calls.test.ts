@@ -41,6 +41,8 @@ async function fixture() {
   let transcript = "Hello Ada";
   let reply = "Hello there. How can I help?";
   let words: Promise<void> | null = null;
+  const hearing = { fails: false };
+  const who = { fails: false };
   let context: { agentId: string; held: Promise<void> } | null = null;
   const fake = Bun.serve({
     hostname: "127.0.0.1",
@@ -66,12 +68,15 @@ async function fixture() {
           names: ["Ada", "Ben"],
           recentChat: [],
         });
+      if (path.endsWith("/who"))
+        return who.fails ? new Response("{}", { status: 500 }) : Response.json({ answer: [], reason: "nobody" });
       if (path.endsWith("/reply"))
         return new Response(`${JSON.stringify({ delta: reply })}\n${JSON.stringify({ done: true })}\n`, {
           headers: { "content-type": "application/x-ndjson" },
         });
       if (path.endsWith("/audio/transcriptions")) {
         await req.formData();
+        if (hearing.fails) return new Response("{}", { status: 503 });
         await words;
         return Response.json({ text: transcript });
       }
@@ -112,6 +117,8 @@ async function fixture() {
   return {
     host,
     adapter,
+    hearing,
+    who,
     events,
     requests,
     setText(text: string) {
@@ -243,6 +250,41 @@ test("an agent that never finishes joining holds up nobody, there or taken out",
     letIn();
   }
 }, 30000);
+
+test("words the hearing server fails on are asked for again, not at each failure", async () => {
+  const f = await fixture();
+  await f.adapter.addAgent(orgId, callId, join);
+  await until(() => f.events.some((e) => e.type === "agent_state"));
+  const d = await device(f.adapter);
+  f.hearing.fails = true;
+  f.setReply("Could you say that again?");
+  await d.frames(14);
+  await d.frames(40, true);
+  await until(() => f.events.some((e) => JSON.stringify(e).includes("say that again")));
+  const replies = () => f.requests.filter((r) => r.path.endsWith("/reply"));
+  expect(replies()[0]?.body).toMatchObject({ speaker: "u:ben", notes: expect.stringContaining("couldn't make out") });
+  const heard = () => f.requests.filter((r) => r.path.endsWith("/audio/transcriptions")).length;
+  const before = heard();
+  await d.frames(14);
+  await d.frames(40, true);
+  await until(() => heard() > before);
+  await Bun.sleep(300);
+  expect(replies().length).toBe(1);
+}, 20000);
+
+test("when core can't say who answers, the agent called by its name does", async () => {
+  const f = await fixture();
+  const other = "44444444-4444-4444-8444-444444444444";
+  await f.adapter.addAgent(orgId, callId, { ...join, agentId: other, name: "Bo" });
+  await f.adapter.addAgent(orgId, callId, join);
+  await until(() => f.events.filter((e) => e.type === "agent_state").length === 2);
+  const d = await device(f.adapter);
+  f.who.fails = true;
+  await d.frames(14);
+  await d.frames(40, true);
+  await until(() => f.requests.some((r) => r.path.endsWith("/reply")));
+  expect(f.requests.filter((r) => r.path.endsWith("/reply")).map((r) => r.body.agentId)).toEqual([agentId]);
+}, 20000);
 
 test("a call takes as many agents as core can choose among, and refuses the next", async () => {
   const f = await fixture();

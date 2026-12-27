@@ -23,6 +23,8 @@ type Call = {
   lastVoice: number;
   /** Counts what people said: an answer to anything but the last of it isn't started. */
   said: number;
+  /** When someone was last told that their words couldn't be made out. */
+  unheardAt: number;
   turns: Promise<void>;
   ending: boolean;
 };
@@ -30,6 +32,10 @@ type Call = {
 const JOIN_MS = 12 * 60 * 60_000;
 /** As many as core chooses among when it is asked who answers (`/who`). */
 const MAX_AGENTS = 12;
+/** While the hearing server is down, noise too comes back as words not made out: not at each of them. */
+const UNHEARD_EVERY_MS = 60_000;
+const UNHEARD =
+  "You couldn't make out what they just said: the server that turns speech into words failed. Say so in one short sentence and ask them to say it again. Hand nothing over.";
 const fail = (code: string, status: number) => new VoiceServiceError(code, status, code);
 
 /** The first of `names` said in `text`, whole or by its first word: the judge of who answers takes it as a hint. */
@@ -120,6 +126,7 @@ export class VoiceHost implements VoiceService {
       voices: new Set(),
       lastVoice: 0,
       said: 0,
+      unheardAt: Number.NEGATIVE_INFINITY,
       turns: Promise.resolve(),
       ending: false,
       room: new Room({
@@ -188,6 +195,12 @@ export class VoiceHost implements VoiceService {
       if (call.talkers.size) hearing.packet(packet.payload, packet.header.timestamp);
     });
   }
+  private idle(call: Call) {
+    return (
+      !call.voices.size &&
+      [...call.talkers.values()].every((t) => t.state.kind === "listening" || t.state.kind === "quiet")
+    );
+  }
   private line(call: Call, line: Line) {
     call.lines.push(line);
     if (call.lines.length > 100) call.lines.splice(0, call.lines.length - 100);
@@ -197,6 +210,7 @@ export class VoiceHost implements VoiceService {
     // What is said while agents are still joining waits for the first that is in, or until none is left.
     while (!call.ending && call.talkers.size && ![...call.talkers.values()].some((t) => t.context)) await Bun.sleep(50);
     const first = [...call.talkers.values()].find((t) => t.context);
+    let failed = false;
     const words =
       person && first && !call.ending
         ? await firstWords(
@@ -212,6 +226,7 @@ export class VoiceHost implements VoiceService {
             1200,
           ).catch(() => {
             this.log.warn("voice hearing failed", { callId: call.id, identity: speaker });
+            failed = true;
             return null;
           })
         : null;
@@ -219,7 +234,12 @@ export class VoiceHost implements VoiceService {
     call.voices.delete(turn.voice);
     // First, so that a line cut short is remembered before the words that cut it.
     for (const talker of call.talkers.values()) await talker.settle(speaker, Boolean(text));
-    if (!text || !person || !first || call.ending) return;
+    if (!person || !first || call.ending) return;
+    if (failed && this.clock() - call.unheardAt > UNHEARD_EVERY_MS && this.idle(call)) {
+      call.unheardAt = this.clock();
+      void first.respond(speaker, UNHEARD).catch(() => this.log.warn("voice answer failed", { callId: call.id }));
+    }
+    if (!text) return;
     const said = ++call.said;
     call.lastVoice = this.clock() - call.started;
     call.bridge.event({
@@ -240,23 +260,33 @@ export class VoiceHost implements VoiceService {
         text,
         [...call.talkers.values()].map((t) => t.join.name),
       );
-      const result = await call.bridge.who({
-        callId: call.id,
-        agentId: first.join.agentId,
-        speaker: person.name,
-        turn: text.slice(0, 2000),
-        recent: call.lines.slice(-9, -1).map((line) => ({ from: line.name, text: line.text.slice(0, 1000) })),
-        agents: [...call.talkers.values()].map((t) => ({
-          agentId: t.join.agentId,
-          name: t.join.name,
-          role: t.join.role.slice(0, 300),
-        })),
-        ...(heard ? { possiblySaid: heard } : {}),
-        people: [...call.room.sessions.values()]
-          .filter((s) => s.identity.startsWith("u:"))
-          .map((s) => s.name)
-          .slice(0, 50),
-      });
+      const result = await call.bridge
+        .who({
+          callId: call.id,
+          agentId: first.join.agentId,
+          speaker: person.name,
+          turn: text.slice(0, 2000),
+          recent: call.lines.slice(-9, -1).map((line) => ({ from: line.name, text: line.text.slice(0, 1000) })),
+          agents: [...call.talkers.values()].map((t) => ({
+            agentId: t.join.agentId,
+            name: t.join.name,
+            role: t.join.role.slice(0, 300),
+          })),
+          ...(heard ? { possiblySaid: heard } : {}),
+          people: [...call.room.sessions.values()]
+            .filter((s) => s.identity.startsWith("u:"))
+            .map((s) => s.name)
+            .slice(0, 50),
+        })
+        .catch(() => {
+          this.log.warn("voice who answers failed", { callId: call.id });
+          return {
+            answer: [...call.talkers]
+              .filter(([, t]) => t.join.name === heard)
+              .map(([id]) => id)
+              .slice(0, 1),
+          };
+        });
       answer = result.answer;
     }
     void (async () => {
@@ -304,9 +334,7 @@ export class VoiceHost implements VoiceService {
       lines: () => call.lines,
       line: (line) => this.line(call, line),
       talking: () => call.voices.size > 0,
-      idle: () =>
-        !call.voices.size &&
-        [...call.talkers.values()].every((t) => t.state.kind === "listening" || t.state.kind === "quiet"),
+      idle: () => this.idle(call),
       lastVoice: () => call.lastVoice,
       sleep: this.options.sleep,
     });

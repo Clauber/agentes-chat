@@ -468,6 +468,22 @@ test("a refusal for the speaker alone reaches nobody else, by sound, caption, tr
   }
 });
 
+test("an agent that answers after another one hands over the person's own words, and only their last ones", async () => {
+  const f = await fixture("[[work: Compare the quotes.]] On it.");
+  f.lines.push(
+    { speaker: "a:other", name: "Bo", text: "Good morning." },
+    { speaker: "u:ben", name: "Ben", text: "Compare the quotes." },
+    { speaker: "u:ben", name: "Ben", text: "Do not send either." },
+    { speaker: "a:other", name: "Bo", text: "Ada knows the quotes best." },
+  );
+  await f.until(f.talker.respond("u:ben"));
+  expect(f.requests.find((r) => r.path.endsWith("/handoff"))?.body.text).toBe(
+    "Compare the quotes. Do not send either.",
+  );
+  await f.talker.close();
+  await f.bridge.close();
+});
+
 test("an answer that asks for its work twice hands it over once, and may still stop other work first", async () => {
   const f = await fixture("[[stop]] [[work: Count the pipes.]] [[work: Count all the pipes.]] On it.");
   await f.until(f.talker.respond("u:ben"));

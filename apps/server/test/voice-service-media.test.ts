@@ -28,11 +28,11 @@ const peer = () => {
   peers.push(p);
   return p;
 };
-function room(now = () => Date.now(), capacity = 20) {
+function room(now = () => Date.now(), capacity = 20, ports: [number, number] = [51000, 51999]) {
   let held = 0;
   const participants: { identity: string; joined: boolean }[] = [];
   const r = new Room({
-    ports: [51000, 51999],
+    ports,
     now,
     reserve: () => {
       if (held >= capacity) return null;
@@ -245,6 +245,26 @@ test("a call takes no more people than its list can tell core of, and one alread
   await expect(open(88)).rejects.toMatchObject({ code: "call_full" });
   expect(await open(5)).toMatchObject({ op: "open" });
   expect(r.people()).toBe(88);
+}, 20000);
+
+test("with every port taken by something else a device is refused, never let in without a way to be heard", async () => {
+  const take = (port: number) => Bun.udpSocket({ hostname: "0.0.0.0", port, socket: { data() {} } });
+  const [one, next] = await (async () => {
+    for (;;) {
+      const socket = await take(0);
+      const neighbour = await take(socket.port + 1).catch(() => null);
+      if (neighbour) return [socket, neighbour];
+      socket.close();
+    }
+  })();
+  const { r } = room(() => Date.now(), 20, [one.port, next.port]);
+  try {
+    await expect(publish(r, "u:ada")).rejects.toMatchObject({ code: "call_full" });
+    expect(r.people()).toBe(0);
+  } finally {
+    one.close();
+    next.close();
+  }
 }, 20000);
 
 test("a viewer cannot publish a microphone even with a forged metadata list", async () => {
