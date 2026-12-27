@@ -52,6 +52,7 @@ import {
   ringTimedOut,
   STALE_END_MS,
   setCallMedia,
+  setNoticePref,
   spokenMessages,
   startOrJoinCall,
   sweepCalls,
@@ -912,7 +913,7 @@ test("a ring is said in every workspace the person has open, by one id, with all
     from: { kind: "person" as const, id: f.owner.id, name: f.owner.name, image: null },
     endsAt: new Date(clock.getTime() + RING_MS).toISOString(),
   };
-  expect(heard).toEqual([{ type: "call.ring", ...ring }]);
+  expect(heard).toEqual([{ type: "call.ring", ...ring, alert: true }]);
   expect(await callsRinging(calls, who.id)).toEqual({ rings: [ring], over: null });
   expect(await callsRinging(calls, who.id, ring.ringId)).toEqual({ rings: [ring], over: null });
   // Read in Activity it still rings; nobody else reads it, nor how it goes.
@@ -926,6 +927,13 @@ test("a ring is said in every workspace the person has open, by one id, with all
   clock = new Date(clock.getTime() - RING_MS);
   await f.db.delete(schema.organizationMembers).where(eq(schema.organizationMembers.userId, who.id));
   expect(await callsRinging(calls, who.id, ring.ringId)).toEqual({ rings: [], over: "ended" });
+});
+
+test("a ring says whether the person takes such notifications in its workspace: off, the app alone rings", async () => {
+  const { who, heard, call } = await rungPerson("iris");
+  await setNoticePref(f.db, f.org.id, who.id, "waiting", false);
+  await call();
+  expect(heard).toMatchObject([{ type: "call.ring", alert: false }]);
 });
 
 test("a ring's end is said once, with how: answered, declined, missed or the caller gone; each ring by its own id", async () => {
@@ -1260,6 +1268,26 @@ test("the sweep ends empty calls, a lone silent person's at five minutes, and st
   voice.rooms.delete(pair.id);
   await sweepCalls(calls);
   expect(await state(pair.id)).toBe("stale");
+});
+
+test("silence with company never counts: whoever is left alone has five minutes from then", async () => {
+  const room = await channel("quiet-company");
+  const bia = await addMember(f.db, f.org.id, "member", "bia-quiet");
+  await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, userId: bia.id });
+  const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);
+  await startOrJoinCall(calls, bia.id, f.org.id, room.id);
+  await arrive(call.id, f.owner.id);
+  await arrive(call.id, bia.id);
+  later(IDLE_END_MS + 60_000);
+  await sweepCalls(calls);
+  // One drops after a long silence: the call is there for them to come back to.
+  await arrive(call.id, bia.id, false);
+  later(20_000);
+  await sweepCalls(calls);
+  expect((await callRow(call.id))?.state).toBe("live");
+  later(IDLE_END_MS);
+  await sweepCalls(calls);
+  expect((await callRow(call.id))?.endReason).toBe("idle");
 });
 
 test("a line cut short and a raised hand stay marked in the transcript, and read so in a model's transcript", async () => {

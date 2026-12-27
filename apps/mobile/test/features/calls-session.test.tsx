@@ -1499,6 +1499,25 @@ test("alone and quiet with the app away, a notification with a sound asks; its t
   }
 });
 
+test("silence with company never counts: left alone, the quiet time starts then", async () => {
+  const usual = looksOften();
+  try {
+    await inCall();
+    act(() => room?.onMembers([there("u:me"), there("u:u-joao")]));
+    await later(6 * 60_000);
+    // The other one drops after a long silence: they have time to come back, and the asking comes four minutes later.
+    act(() => room?.onMembers([there("u:me")]));
+    await later(60_000);
+    expect(callNow()).toMatchObject({ status: "connected", idle: "awake" });
+    await later(3 * 60_000);
+    expect(callNow()?.idle).toBe("prompt");
+    await later(60_000);
+    expect(callNow()).toMatchObject({ status: "ended", end: "idle" });
+  } finally {
+    usual();
+  }
+});
+
 test("a call that couldn't reconnect ends by itself a minute later with the app away, and says so", async () => {
   notices.clear();
   const usual = looksOften();

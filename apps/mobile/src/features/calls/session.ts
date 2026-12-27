@@ -569,7 +569,13 @@ async function connectMedia(join: CallJoin, how: { speaker: boolean } | { again:
     onMembers: (members) => {
       if (!live() || !current) return;
       const mine = members.find((m) => m.identity === current?.me);
-      set({ members, mySpeech: mySpeechAfter(current.mySpeech, Boolean(mine?.speaking), Date.now()) });
+      // Left alone: silence with company never counts, so the quiet time starts here, as on the web (`call-idle.ts`).
+      const leftAlone = peopleIn(current.members) > 1 && peopleIn(members) <= 1;
+      set({
+        members,
+        mySpeech: mySpeechAfter(current.mySpeech, Boolean(mine?.speaking), Date.now()),
+        ...(leftAlone ? { lastActiveAt: Date.now() } : {}),
+      });
       // Someone who left and came back (or just came, while deafened) is a new participant, at full volume.
       for (const m of members)
         if (m.identity !== current.me && volumeOf(m.identity, current) === 0) room?.setVolume(m.identity, 0);
