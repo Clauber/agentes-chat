@@ -643,6 +643,8 @@ function AccountDialog({ logins, onClose }: { logins: readonly AiHubAccount[]; o
   const connectAi = useConnectAi();
   // Signed out, the account thinks for nobody: what it needs is the way back in, never its last limits.
   const signedOut = a.status !== "active";
+  const notShared = notSharedText(t, a);
+  const canRefresh = a.mine && !signedOut && notShared === null;
   const mayAgain = a.mine && logins.some(offersSignInAgain);
   // Who used it, from the usage views: the same split the Usage tab showed, now here with its account.
   const ai = useAiAccounts(org.id);
@@ -719,11 +721,11 @@ function AccountDialog({ logins, onClose }: { logins: readonly AiHubAccount[]; o
                 />
                 {!signedOut &&
                   (usage ? (
-                    <AccountLimits used={used} usage={usage} provider={a.provider} showAge={!a.mine} />
+                    <AccountLimits used={used} usage={usage} provider={a.provider} showAge={!canRefresh} />
                   ) : (
-                    <p className="plan-empty">{notSharedText(t, a) ?? t("aiHub.detail.noLimits")}</p>
+                    <p className="plan-empty">{notShared ?? t("aiHub.detail.noLimits")}</p>
                   ))}
-                {a.mine && !signedOut && (
+                {canRefresh && (
                   <>
                     <div className="aa-refresh" aria-busy={refresh.isPending}>
                       <Button

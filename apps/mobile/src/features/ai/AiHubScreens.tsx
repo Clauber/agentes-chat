@@ -164,6 +164,8 @@ export function AiAccountScreen({ accountId }: { accountId: string }) {
       : null;
   const plan = planOf(a.provider);
   const signedOut = a.status !== "active";
+  const notShared = notSharedText(t, a);
+  const canRefresh = a.mine && !signedOut && notShared === null;
   const agentIds = accountAgentIds(logins);
   // Its agents' parts of its windows: the usage views' row of this account, on a screen of its own.
   const used = groupUsageAccounts(
@@ -289,15 +291,15 @@ export function AiAccountScreen({ accountId }: { accountId: string }) {
           <GroupedList>
             <View style={styles.meter}>
               {usage ? (
-                <PlanMeter usage={usage} showAge={!a.mine} />
+                <PlanMeter usage={usage} showAge={!canRefresh} />
               ) : (
                 <Text variant="footnote" tone="muted">
-                  {notSharedText(t, a) ??
+                  {notShared ??
                     t("aiAccounts.usage.notShared", { maker: plan?.maker ?? t(`aiAccounts.connect.${a.kind}`) })}
                 </Text>
               )}
             </View>
-            {a.mine ? (
+            {canRefresh ? (
               <View style={styles.meter}>
                 <View style={styles.refresh} accessibilityState={{ busy: refresh.isPending }}>
                   <Button
