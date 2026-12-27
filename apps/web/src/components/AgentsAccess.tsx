@@ -220,7 +220,7 @@ function AgentAccessDialog({ agent, onClose }: { agent: Agent; onClose: () => vo
               {apps.map(row)}
             </ul>
           ) : (
-            <NoConnectors look={lookOf(agent) ?? true} />
+            <NoConnectors look={lookOf(agent) ?? true} agentId={agent.id} />
           ))}
         {builtins.length > 0 && (
           <Disclosure

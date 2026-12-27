@@ -227,7 +227,7 @@ export function AppsCard({ overview }: { overview?: boolean }) {
               (overview ? (
                 <p className="muted">{t("agentPage.overview.noAppsTitle", g)}</p>
               ) : nothingConnected ? (
-                <NoConnectors look={lookOf(agent) ?? true} />
+                <NoConnectors look={lookOf(agent) ?? true} agentId={agent.id} />
               ) : (
                 <EmptyState
                   size="panel"
@@ -386,6 +386,7 @@ function addableApp(t: TFunction, r: AccessResource, items: ReturnType<typeof us
 function AddApp({ free, primary }: { free: Addable[]; primary?: boolean }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const { agent } = useAgentEdit();
   const openStore = useOpenAppStore();
   const store = addsConnectors(org);
   if (free.length === 0 && !store) return null;
@@ -414,7 +415,11 @@ function AddApp({ free, primary }: { free: Addable[]; primary?: boolean }) {
       ))}
       {free.length > 0 && store && <MenuSeparator />}
       {store && (
-        <MenuItem icon="apps" description={t("agentPage.overview.opensStore")} onSelect={() => openStore()}>
+        <MenuItem
+          icon="apps"
+          description={t("agentPage.overview.opensStore")}
+          onSelect={() => openStore({ forAgentId: agent.id })}
+        >
           {t("connectors.add")}
         </MenuItem>
       )}

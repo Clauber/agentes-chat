@@ -300,7 +300,7 @@ export function PersonalTag() {
 }
 
 /** No connector in the workspace yet, on an agent's access: the way to it, or who has it. */
-export function NoConnectors({ look }: { look: AgentAppearance | true }) {
+export function NoConnectors({ look, agentId }: { look: AgentAppearance | true; agentId: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const admin = addsConnectors(org);
@@ -312,7 +312,7 @@ export function NoConnectors({ look }: { look: AgentAppearance | true }) {
       actions={
         admin && (
           <Button asChild variant="primary" icon="plus">
-            <AppStoreLink>{t("connectors.add")}</AppStoreLink>
+            <AppStoreLink forAgentId={agentId}>{t("connectors.add")}</AppStoreLink>
           </Button>
         )
       }

@@ -534,6 +534,74 @@ describe("agent page: quick edits on the overview", () => {
     expect(agentAppRow("GitHub")).toBeNull();
   });
 
+  test.each(["?tab=access", "?tab=overview"])("managing apps from %s filters until cleared", async (tab) => {
+    const state = seedState();
+    const github = state.connections[0];
+    if (!github) throw new Error("missing GitHub fixture");
+    state.connections.push({
+      ...github,
+      id: "conn-sentry",
+      connector: "sentry",
+      label: "Sentry",
+    });
+    const api = createFakeApi(state);
+    await api.access.set(ORG_ID, ADA_ID, {
+      all: false,
+      connectors: { "conn-gh": true },
+      scopes: [],
+      tools: { allow: [], deny: [] },
+    });
+    const { router } = await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}${tab}`, { api });
+    await settle(8);
+    const apps = screen().getByRole("region", { name: "Aplicativos" });
+    const add = within(apps).getByRole("button", { name: "Adicionar app" });
+    await act(async () => fireEvent.pointerDown(add, { button: 0, ctrlKey: false }));
+    await settle(2);
+    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: /Adicionar app/ }));
+    expect(screen().getByRole("heading", { name: "Loja de apps" })).toBeTruthy();
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/agents/${ADA_ID}`);
+    await click(screen().getByRole("link", { name: "Gerenciar aplicativos" }));
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/connectors`);
+    const clear = screen().getByRole("button", { name: "Limpar Ada" });
+    expect(screen().getByRole("button", { name: /^GitHub/ })).toBeTruthy();
+    expect(Boolean(screen().queryByRole("button", { name: /^Sentry/ }))).toBe(false);
+
+    await click(screen().getByRole("button", { name: /^GitHub/ }));
+    const githubDialog = screen().getByRole("dialog", { name: "GitHub MCP" });
+    await click(within(githubDialog).getByRole("button", { name: "Fechar" }));
+    expect(Boolean(screen().queryByRole("button", { name: /^Sentry/ }))).toBe(false);
+    await click(clear);
+    expect(screen().queryByRole("button", { name: "Limpar Ada" })).toBeNull();
+    expect(screen().getByRole("button", { name: /^GitHub/ })).toBeTruthy();
+    expect(screen().getByRole("button", { name: /^Sentry/ })).toBeTruthy();
+  });
+
+  test("managing apps from an empty agent opens a scoped list that can be cleared", async () => {
+    await go("?tab=access", seedState({ connections: [] }));
+    const apps = screen().getByRole("region", { name: "Aplicativos" });
+    await click(within(apps).getByRole("link", { name: "Adicionar app" }));
+    await click(screen().getByRole("link", { name: "Gerenciar aplicativos" }));
+    await click(screen().getByRole("button", { name: "Limpar Ada" }));
+    expect(Boolean(screen().queryByRole("button", { name: "Limpar Ada" }))).toBe(false);
+  });
+
+  test("coding app review opens the intended service and keeps the agent scope", async () => {
+    const api = createFakeApi(seedState());
+    const loadCoding = api.code.agentCoding;
+    api.code.agentCoding = async (...args) => ({
+      ...(await loadCoding(...args)),
+      connections: [{ id: "conn-gh", label: "GitHub" }],
+    });
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings&sec=computer`, { api });
+    await settle(8);
+    await click(screen().getByRole("button", { name: /^App de programação/ }));
+    const coding = screen().getByRole("dialog", { name: "App de programação" });
+    await click(within(coding).getByRole("link", { name: "Revisar acesso" }));
+    const github = screen().getByRole("dialog", { name: "GitHub MCP" });
+    await click(within(github).getByRole("button", { name: "Fechar" }));
+    expect(screen().getByRole("button", { name: "Limpar Ada" })).toBeTruthy();
+  });
+
   test("no app yet: one way in, Adicionar app, with the workspace's apps and then the store", async () => {
     const { state } = await go();
     const apps = screen().getByRole("region", { name: "Aplicativos" });

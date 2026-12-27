@@ -667,14 +667,12 @@ describe("the agent's email rules", () => {
   });
 
   test("a Gmail still connecting waits in Adicionar app; one to reconnect says so on its row, with the way out", async () => {
-    const { api, mail } = mailApi([
+    const { api } = mailApi([
       { provider: "gmail", via: "composio", preset: null, address: "", label: "", status: "pending" },
       { address: "ana@example.com", status: "needs_reconnect" },
+      { address: "another@example.com", status: "needs_reconnect" },
     ]);
-    mail.agentMail.set(
-      ADA_ID,
-      new Map([["mail-2", { accountId: "mail-2", level: "read", canDelete: false, policy: defaultPolicy() }]]),
-    );
+    await api.mail.setAgent(ORG_ID, ADA_ID, "mail-2", { level: "read", canDelete: false, policy: defaultPolicy() });
     await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=access`, { api });
     await settle(10);
     expect(agentAppRow("Gmail")).toBeNull();
@@ -691,10 +689,12 @@ describe("the agent's email rules", () => {
     expect(agentAppRow("ana@example.com")?.textContent).toBe("ana@example.comPrecisa reconectarLer");
     const reconnect = await openAgentApp("ana@example.com");
     expect(reconnect.textContent).toContain("Os agentes só usam depois de reconectar.");
-    expect(within(reconnect).getByRole("link", { name: "Abrir Aplicativos" }).getAttribute("href")).toBe(
-      `/org/${ORG_ID}/settings/connectors`,
-    );
     expect(within(reconnect).getByRole("radiogroup", { name: "Nível em ana@example.com" })).toBeTruthy();
+    await click(within(reconnect).getByRole("link", { name: "Abrir Aplicativos" }));
+    await settle(8);
+    expect(screen().getByRole("button", { name: "Limpar Ada" })).toBeTruthy();
+    expect(screen().getByRole("button", { name: "Reconectar ana@example.com" })).toBeTruthy();
+    expect(Boolean(screen().queryByRole("button", { name: "Reconectar another@example.com" }))).toBe(false);
   });
 
   test("a mailbox that sends says how many of its actions ask, unless its rules or the agent's level let them go", async () => {
