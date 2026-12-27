@@ -762,7 +762,10 @@ function AskFolder({ machine: m, agentId }: { machine: Machine; agentId?: string
   if (askedAt !== null && askedAt !== folders) setAskedAt(null);
   const asked = askedAt !== null;
   return (
-    <div className="row machine-grant__ask" style={{ gap: 12, alignItems: "center", flexWrap: "wrap" }}>
+    <div
+      className="row machine-grant__ask"
+      style={{ gap: 12, alignItems: "center", justifyContent: "flex-end", flexWrap: "wrap" }}
+    >
       {asked && (
         <p className="small" style={{ margin: 0, flex: 1, minWidth: 200 }}>
           <span className="ac-iconline" role="status">
