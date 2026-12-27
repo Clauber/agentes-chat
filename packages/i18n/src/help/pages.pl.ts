@@ -1161,6 +1161,21 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         ],
       },
       {
+        id: "agents-email",
+        heading: "E-mail twoich agentów",
+        blocks: [
+          "W agentes.chat Cloud oraz na serwerze, jeśli skonfigurowała to osoba, która go prowadzi, każdy agent ma własny adres e-mail. Znajdziesz go na stronie agenta, w sekcji **E-mail**, razem z wiadomościami, które przyszły, tymi, które agent wysłał, i jego spamem.",
+          {
+            list: [
+              "**Pytania z zewnątrz**: na proste pytanie agent odpowiada sam. Gdy odpowiedź korzysta z czegoś wewnętrznego z przestrzeni roboczej, człowiek najpierw czyta całą wiadomość, a ta wychodzi tylko wtedy, gdy on ją zatwierdzi. Dotyczy to także agenta z ustawieniem **Nigdy nie pytaj**. Przy **Zawsze pytaj** każdy e-mail czeka na zatwierdzenie.",
+              "**Prywatny agent** odpowiada osobom z zewnątrz tylko w rozmowach, które sam zaczął. Pozostałe e-maile czekają bez odpowiedzi w sekcji **E-mail**. Osoba, która decyduje za agenta, ma o tym wpis w swojej skrzynce odbiorczej, ale nie dostaje powiadomienia na telefon.",
+              "**Wyłączanie**: **Ustawienia e-maila** na stronie agenta albo **Ustawienia\u00a0›\u00a0E-mail agentów** dla kilku agentów naraz. Nadawcy nie są o tym informowani, a to, co przyjdzie, gdy e-mail jest wyłączony, nie jest zachowywane. Jeśli agent ma nie odpowiadać osobom z zewnątrz, a chcesz dalej czytać e-maile, zostaw e-mail włączony i zmień **Kto może na niego pisać**.",
+              "**Adres pozostaje ten sam**, gdy agent lub przestrzeń robocza dostaje nową nazwę. Agenci dostają nowe adresy tylko wtedy, gdy użyjesz własnej domeny (**Ustawienia\u00a0›\u00a0E-mail agentów**, dla administratorów), a stare nadal odbierają e-maile.",
+            ],
+          },
+        ],
+      },
+      {
         id: "delete-workspace",
         heading: "Usuwanie przestrzeni roboczej",
         blocks: [

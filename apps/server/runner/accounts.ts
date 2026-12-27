@@ -77,6 +77,7 @@ import {
   placeAgySignIn,
   writeAgySettings,
 } from "./agy-home";
+import type { AgySandboxState } from "./agy-sandbox";
 import { withGitBash } from "./cli-install";
 import { codexLoginStatusOf } from "./codex-sign-in";
 import { ConsoleDecoder } from "./console-text";
@@ -900,6 +901,8 @@ export interface AccountFolders {
   codexAuth?(id: string, auth: string): void;
   /** System mode, in a worker: a refreshed Grok Build sign-in root keeps goes back to root (`watchGrokAuth`). */
   grokAuth?(id: string, auth: string): void;
+  /** Linux: whether the Antigravity CLI's terminal sandbox starts here, as a turn's own CLI said (`AgySandbox`). */
+  agySandbox?(state: AgySandboxState): void;
 }
 
 /** What a CLI signs in with on an account: the folder that is its home, and what root handed over for it. */
@@ -1645,6 +1648,8 @@ export interface AccountManagerOptions {
   grokRoot?: string;
   /** System mode: whether Grok Build's sandbox starts for an agent's user above a folder (`grokSandboxFails`). */
   grokSandbox?: (dir: string) => string | null;
+  /** Whether the Antigravity CLI's terminal sandbox starts here, as a turn's CLI said. */
+  agySandbox?: (state: AgySandboxState) => void;
   /** Tests: the platform (the Antigravity CLI signs in on Linux and macOS here). */
   platform?: NodeJS.Platform;
   /**
@@ -1756,6 +1761,10 @@ export class AccountManager {
   constructor(private readonly opts: AccountManagerOptions) {
     this.log = opts.log ?? (() => {});
     if (opts.lending && opts.grokRoot) this.moveGrokFolders(opts.grokRoot);
+  }
+
+  agySandbox(state: AgySandboxState) {
+    this.opts.agySandbox?.(state);
   }
 
   /**

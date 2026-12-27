@@ -97,6 +97,22 @@ describe("landing on a card or a message", () => {
     }
   });
 
+  test("a second jump to the same message is looked after, though a gesture ended the first", async () => {
+    const list = box(100, 700);
+    const far = card(list, -2100);
+    let height = 4000;
+    Object.defineProperty(list, "scrollHeight", { get: () => height });
+    centerChatItem(list, far.item);
+    await painted();
+    list.dispatchEvent(new Event("wheel"));
+    centerChatItem(list, far.item);
+    await painted();
+    const landed = far.calls.length;
+    height += 600;
+    await painted();
+    expect(far.calls).toHaveLength(landed + 1);
+  });
+
   test("a later tap in this pane wins, while the other pane and reduced motion keep their destinations", async () => {
     const list = box(100, 700);
     const other = box(100, 700);

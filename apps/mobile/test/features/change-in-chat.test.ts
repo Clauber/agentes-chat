@@ -111,4 +111,50 @@ describe("how a change's bubble reads its rows", () => {
     );
     expect(undone).toMatchObject({ made: true, undone: true, state: t("mobile.proposals.undoneByYou") });
   });
+
+  test("outside content: the card carries its localized warning line, and none otherwise", async () => {
+    const en = await translator("en");
+    const pt = await translator("pt-BR");
+    const skill = { type: "skill" as const, agentId: "atlas", skillId: "sk-1", name: "email-tone" };
+    const outside = row({
+      status: "pending",
+      applicable: true,
+      target: skill,
+      whyCode: "outside",
+      why: "Proposed after reading outside content.",
+    });
+    expect(changeBubbleWords(en, "en", [outside], "me")).toMatchObject({
+      outside: "Proposed after reading outside content.",
+      outsideWaiting: true,
+    });
+    expect(changeBubbleWords(pt, "pt-BR", [outside], "me")).toMatchObject({
+      outside: "Proposto depois de ler conteúdo de fora.",
+      outsideWaiting: true,
+    });
+    expect(
+      changeBubbleWords(en, "en", [row({ status: "pending", target: skill, whyCode: "outside" })], "me"),
+    ).toMatchObject({
+      outside: "Proposed after reading outside content.",
+      outsideWaiting: true,
+    });
+    for (const patch of [
+      { status: "accepted" as const },
+      { status: "refused" as const },
+      { status: "undone" as const },
+      { status: "pending" as const, stale: true },
+    ]) {
+      expect(changeBubbleWords(en, "en", [row({ target: skill, whyCode: "outside", ...patch })], "me")).toMatchObject({
+        outside: "Proposed after reading outside content.",
+        outsideWaiting: false,
+      });
+    }
+    expect(
+      changeBubbleWords(
+        en,
+        "en",
+        [row({ status: "pending", applicable: true, target: skill, whyCode: "skill" })],
+        "me",
+      ),
+    ).toMatchObject({ outside: null, outsideWaiting: false });
+  });
 });

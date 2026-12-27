@@ -68,6 +68,7 @@ import { chatHref } from "../links/logic";
 import { useFailed } from "../routines/hooks";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
+import { onlyKept } from "../shared/queries";
 import { teamWeekControls } from "./logic";
 import { openRightHandSettings } from "./SettingsScreen";
 
@@ -145,6 +146,7 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
     state: teamWeekRowState(card, row, {
       proposals,
       approvals: approvals.data,
+      partial: onlyKept(orgId, approvals),
       waiting: waiting.data?.items.map((i) => i.id),
     }),
   }));
@@ -180,7 +182,8 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
                 : chatHref(place.channelId)) as never,
       );
     else if (row.kind === "approvals") {
-      const next = row.approvalIds.find((id) => approvals.data?.find((a) => a.id === id)?.status === "pending");
+      const status = (id: string) => approvals.data?.find((a) => a.id === id)?.status;
+      const next = row.approvalIds.find((id) => status(id) === "pending") ?? row.approvalIds.find((id) => !status(id));
       router.push(`/approval/${next ?? row.approvalIds[0]}` as never);
     } else
       await act.mutateAsync({

@@ -628,7 +628,7 @@ export function createSkillToolSource(
               requestedByUserId: person,
               proposalId: first,
               proposalIds: change.proposalIds,
-              canDecide: can(membership, "manage_agents"),
+              canDecide: Boolean(change.personal) || can(membership, "manage_agents"),
             });
           };
           if (change.action === "updated")
@@ -638,6 +638,8 @@ export function createSkillToolSource(
             change.why === "outside"
               ? "This turn read outside content (the web, mail or a connected app), so the change"
               : "The change";
+          if (change.personal)
+            return carded(`${why} waits for the skill's owner to confirm on its card. Use your fix in this turn.`);
           return carded(
             `${why} goes through a quick review that applies it in a moment if it makes sense; its card shows the outcome.${waits} Use your fix in this turn.`,
           );

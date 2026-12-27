@@ -1306,9 +1306,9 @@ export const BrainOption = z
     kind: BrainKind,
     available: z.boolean(),
     reason: BrainUnavailable.optional().openapi({ description: "Why it can't be chosen now (computer brains)." }),
-    sandbox: z.enum(["partial"]).optional().openapi({
+    sandbox: z.enum(["partial", "held", "blocked"]).optional().openapi({
       description:
-        "`partial`: Codex on a Windows computer without MXC, in Codex's own `unelevated` sandbox (writes held to the agent's folders, the internet only partly blocked).",
+        "`partial`: Codex on a Windows computer without MXC, in Codex's own `unelevated` sandbox (writes held to the agent's folders, the internet only partly blocked). `held`: Gemini on a Linux computer whose AppArmor keeps its own commands from running (the computer's `geminiHeld` says the program to let through). `blocked`: the same, for another reason.",
     }),
     models: z.array(
       z.object({

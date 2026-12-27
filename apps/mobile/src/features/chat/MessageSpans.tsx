@@ -131,7 +131,7 @@ export function Spans({
               >
                 {cited ? (
                   <View style={styles.cited}>
-                    <SiteIcon host={cited} size={CITED_ICON} />
+                    <SiteIcon host={cited} size={CITED_ICON} ink={ink} />
                   </View>
                 ) : null}
                 {s.words ? <Spans inline={s.words} ink={ink} /> : s.text}

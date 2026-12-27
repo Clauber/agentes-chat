@@ -33,7 +33,6 @@ import type { TFunction } from "i18next";
 import {
   accountActions,
   authAnswerOf,
-  brandOf,
   capabilityLines,
   catalogShelves,
   codingTiles,
@@ -574,8 +573,6 @@ test("icons only from our own path; brand colors only as #rrggbb; https addresse
   expect(ownMarkUri("https://app.agentes.chat", "/connectors/github.svg")).toBeNull();
   expect(ownMarkUri("https://app.agentes.chat", "/brands/../x.svg")).toBeNull();
   expect(ownMarkUri("https://app.agentes.chat", "https://evil.example/brands/x.svg")).toBeNull();
-  expect(brandOf("#1a2b3c")).toBe("#1a2b3c");
-  expect(brandOf("red")).toBeNull();
   expect(isHttpsUrl("https://mcp.acme.dev/sse")).toBe(true);
   expect(isHttpsUrl("http://mcp.acme.dev")).toBe(false);
   // A custom server's address may be http:// too: a self-hosted server reaches one on a host its operator listed.

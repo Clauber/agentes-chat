@@ -81,9 +81,10 @@ describe("one-off times", () => {
     expect(await read("amanhã")).toMatchObject({ ok: false, code: "when.time_missing" });
     expect(await read("quando der")).toMatchObject({ ok: false, code: "when.unreadable" });
     expect(await read("  ")).toMatchObject({ ok: false, code: "when.required" });
-    // Without a reader only ISO is read.
+    // Without a reader only ISO is read, and the agent is told so instead of to try other words.
     expect(await parseWhen(null, { orgId: "org", text: "amanhã às 9h", timezone: sp, now })).toMatchObject({
       code: "when.unreadable",
+      error: expect.stringContaining('"2026-10-16T09:00"'),
     });
   });
 

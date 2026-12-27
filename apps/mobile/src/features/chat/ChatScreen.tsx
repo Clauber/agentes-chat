@@ -416,6 +416,7 @@ function Chat({
     quoteText,
     replyAt,
     sendFromField,
+    holdFromField,
     talkable,
     voiceFromField,
     voiceOn,
@@ -1142,6 +1143,7 @@ function Chat({
               ) : null}
               {peeking ? null : (
                 <ChatDock
+                  onQuote={onQuote}
                   lift={lift}
                   peekAgentId={peekAgentId}
                   showList={showList}
@@ -1210,6 +1212,7 @@ function Chat({
                   capsuleRest={capsuleRest}
                   placeholder={placeholder}
                   sendFromField={sendFromField}
+                  holdFromField={holdFromField}
                   working={working}
                   attachFromPanel={attachFromPanel}
                   plusFromField={plusFromField}

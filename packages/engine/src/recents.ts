@@ -1,4 +1,4 @@
-import { type Database, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
+import { type Database, planOnce, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
 import { answersAppOf, answersAppSql } from "./app-answers";
 import { readableChannelIds } from "./channels";
 import { wordsOf } from "./confidential";
@@ -176,7 +176,8 @@ export async function listRecents(
     db.execute(sql`select channel_id, id, title from ${codeSessions}
       where org_id = ${orgId}::uuid and channel_id = any(${idList}::uuid[]) and archived_at is null`),
     // An answer to my own AI app is no news for me (`answersAppOf`): the one before it, since my visit, may be.
-    db.execute(sql`select p.channel_id, p.root_id, lm.*, nm.created_at as news_at, nm.author_user_id as news_user_id
+    db.execute(
+      planOnce(sql`select p.channel_id, p.root_id, lm.*, nm.created_at as news_at, nm.author_user_id as news_user_id
       from unnest(
         ${`{${places.map((p) => p.channel_id).join(",")}}`}::uuid[],
         ${`{${places.map((p) => p.root_id ?? "NULL").join(",")}}`}::uuid[],
@@ -186,6 +187,7 @@ export async function listRecents(
       cross join lateral (${newest(sql`true`)}) lm
       left join lateral (${newest(sql`${answersAppSql(sql`lm.meta`, userId)} and m.created_at > p.at
         and not ${answersAppSql(sql`m.meta`, userId)}`)}) nm on true`),
+    ),
   ]);
 
   const nameOf = new Map(rowsOf<{ id: string; name: string }>(named).map((r) => [r.id, r.name]));

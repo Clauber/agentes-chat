@@ -1,4 +1,5 @@
 import { chartData, parseChart } from "@agenteschat/client/lib/chart";
+import { passageOf } from "@agenteschat/client/lib/quotes";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import { memo, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -26,6 +27,7 @@ import {
 } from "./logic";
 import { chipLineOf, useRowLook, WordsSurfaceContext } from "./look";
 import { Spans } from "./MessageSpans";
+import { PassageCard, type QuotedMessage } from "./OriginalCard";
 import { TableCard } from "./TableCard";
 
 /**
@@ -44,6 +46,8 @@ export const MessageText = memo(function MessageText({
   card = false,
   rest = false,
   stamp,
+  quotes,
+  onQuote,
 }: {
   body: string;
   muted?: boolean;
@@ -77,6 +81,10 @@ export const MessageText = memo(function MessageText({
    * (with room for a receipt's mark when `marks`), so that line breaks before the time rather than under it.
    */
   stamp?: { time: string; marks: boolean };
+  /** The message's `meta.quotes`: the lines that are a passage of another message are its card (`passageOf`). */
+  quotes?: unknown;
+  /** A tap on one goes to its message. */
+  onQuote?: ((reply: QuotedMessage) => void) | undefined;
 }) {
   const c = useColors();
   const look = useRowLook();
@@ -188,7 +196,23 @@ export const MessageText = memo(function MessageText({
                 <Details summary={b.summary} body={b.body} muted={muted} accent={accent} channelRefs={channelRefs} />
               </View>
             );
-          case "quote":
+          case "quote": {
+            const passage = quotes && b.text ? passageOf({ quotes }, b.text) : null;
+            if (passage) {
+              const { text, edited, ...from } = passage;
+              return (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order
+                <View key={i} style={above}>
+                  <PassageCard
+                    source={{ kind: "message", ...from, editedSince: edited }}
+                    text={text}
+                    lines={3}
+                    ink={ink}
+                    {...(onQuote && !passage.deleted ? { onPress: () => onQuote(passage) } : {})}
+                  />
+                </View>
+              );
+            }
             return (
               // A quote reads on a plate a step off what is around it (on my solid bubble, its ink's), never a colored
               // bar at its left edge.
@@ -199,6 +223,7 @@ export const MessageText = memo(function MessageText({
                 </Text>
               </View>
             );
+          }
           default:
             return (
               // biome-ignore lint/suspicious/noArrayIndexKey: the blocks of one text, in order

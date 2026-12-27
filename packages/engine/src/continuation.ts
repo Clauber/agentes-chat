@@ -27,6 +27,7 @@ import { isPlatformCapError } from "./platform-cap";
 import { ANSWER_NUDGE } from "./reply-policy";
 import { personLocale } from "./requester";
 import { isMailRoomKey } from "./routine-brief";
+import { RUN_CODE_TOOL } from "./routine-keys";
 import { deliverNoticeToRun } from "./run-resume";
 import type { AgentRun } from "./runs";
 import { isSayNow } from "./say-now";
@@ -958,7 +959,13 @@ const LEARN_QUESTION_PERSONAL = {
   },
 };
 
-/** One tool call as the judge reads it: `name(argument) → outcome`, short. */
+/** The head of a result is all a line shows: an envelope's own tags there would take the place of what it says. */
+const ENVELOPE_TAG = /<\/?external_data[^<>]{0,120}>/g;
+
+/**
+ * One tool call as the judge reads it: `name(argument) → outcome`, short. A run of code shows its code and what it
+ * printed: with neither, a reply that gives the result reads as backed by nothing.
+ */
 export function callLine(name: string, input: unknown, result?: { content: string; isError?: boolean } | null) {
   const i = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   // `use_tool` runs another tool: the judge reads that one.
@@ -970,9 +977,11 @@ export function callLine(name: string, input: unknown, result?: { content: strin
     : [];
   const arg = ["query", "url", "command", "q", "prompt", "question", "message", "text", "path", "name"]
     .map((k) => i[k])
+    .concat(name === RUN_CODE_TOOL ? i.code : undefined)
     .concat(asked.join(" / "), Array.isArray(i.urls) ? i.urls.join(" ") : "")
     .find((v): v is string => typeof v === "string" && v.trim() !== "");
-  const outcome = !result ? "" : ` → ${result.isError ? "failed: " : ""}${oneLineCut(result.content, 90) || "(empty)"}`;
+  const said = result ? oneLineCut(result.content.slice(0, 600).replace(ENVELOPE_TAG, " "), 90) : "";
+  const outcome = !result ? "" : ` → ${result.isError ? "failed: " : ""}${said || "(empty)"}`;
   return `${name}${arg ? `(${oneLineCut(arg, 80)})` : ""}${outcome}`;
 }
 

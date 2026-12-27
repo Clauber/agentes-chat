@@ -72,7 +72,7 @@ describe("a bare address of a known service", () => {
     expect(site.getAttribute("target")).toBe("_blank");
     // By its registrable domain alone, never from the site itself.
     const img = site.querySelector("img") as HTMLImageElement;
-    expect(img.getAttribute("src")).toBe("/api/site-icons/example.com.webp");
+    expect(img.getAttribute("src")).toBe("/api/site-icons/example.com.webp?on=light");
     // None there: the globe, in the same place.
     await act(async () => {
       img.dispatchEvent(new Event("error"));

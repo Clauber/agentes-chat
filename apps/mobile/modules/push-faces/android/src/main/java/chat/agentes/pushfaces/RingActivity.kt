@@ -84,13 +84,19 @@ class RingActivity : Activity() {
     take(Intent().putExtras(CallRings.bundleOf(next)))
   }
 
+  /** Its time as this page last knew it is past: pushed again since, it goes on. */
+  private fun past() {
+    val left = CallRings.idOf(data)?.let { CallRings.left(this, it) } ?: 0
+    if (left > 0) handler.postDelayed(::past, left) else over()
+  }
+
   private fun take(intent: Intent) {
     data = CallRings.dataOf(intent.extras)
     val id = CallRings.idOf(data)
     val left = if (id == null) 0L else CallRings.left(this, id)
     if (left <= 0) return finishAndRemoveTask()
     handler.removeCallbacksAndMessages(null)
-    handler.postDelayed(::over, left)
+    handler.postDelayed(::past, left)
     if (intent.action == ANSWER) CallRings.answer(this, data)
     if (!isFinishing) draw()
   }

@@ -1036,7 +1036,8 @@ describe("routines", () => {
     expect(view?.recentRuns.map((r) => r.status)).toEqual(["queued"]);
     await resume();
     const next = await fire(f, routine.id, new Date(Date.now() + 60_000), "schedule");
-    expect(next).toMatchObject({ status: "skipped", code: "previous_waiting" });
+    // It waits for no person: resumed, it just hasn't gone on yet.
+    expect(next).toMatchObject({ status: "skipped", code: "previous_paused" });
     await drainAll();
     expect((await routineRunRow(f, first.id)).finishedAt).not.toBeNull();
   });

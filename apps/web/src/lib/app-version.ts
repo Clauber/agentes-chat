@@ -10,7 +10,7 @@ import { lastInputAt, onScreenKeyboard, onSight, recordingVoice, type Sight, sig
 import { boxes } from "./composer-files";
 import { STORAGE_KEYS, sessionStore } from "./storage";
 
-/** How often an open tab asks, besides on focus and after the realtime socket reconnects (a deploy). */
+/** How often an open tab asks, besides on focus and after the realtime socket reconnects or moves (a deploy). */
 export const VERSION_CHECK_MS = 5 * 60_000;
 
 /** The app's module script in a page's HTML, or null (a dev server, an unexpected page). */
@@ -38,7 +38,7 @@ export interface VersionWatch {
   /** Asks the server which version it serves; whether it answered with the app's page. */
   check(): Promise<boolean>;
   readonly stale: boolean;
-  /** New versions seen since this page loaded (each deploy restarts the socket, which asks). */
+  /** New versions seen since this page loaded (each deploy restarts or moves the socket, which asks). */
   readonly behind: number;
   /** Too many versions behind, or older than the oldest build the server's index.html still calls good. */
   readonly urgent: boolean;
@@ -128,7 +128,7 @@ export async function fetchIndexHtml(): Promise<string> {
 
 let current: VersionWatch | null = null;
 
-/** The app's watch (main.tsx); `checkAppVersion` asks it from anywhere (the realtime reconnect). */
+/** The app's watch (main.tsx); `checkAppVersion` asks it from anywhere (the realtime reconnect or move). */
 export function startVersionWatch(watch: VersionWatch) {
   current = watch;
   return watch;
@@ -229,16 +229,26 @@ const TEXT_FIELD =
 /** What opens over the page; one left open (a flow halfway, a dialog read) holds the tab. */
 const OPEN_DIALOG = '[role="dialog"], [role="alertdialog"], dialog[open]';
 const typed = new Set<Element>();
+/** The system's file picker is open over the page, which a phone calls out of sight. */
+let picking = false;
 
-/** Follows the fields the person types in (main.tsx), for `reloadWouldCut`. Returns the stop. */
+/** Follows the fields the person types in or chooses files with (main.tsx), for `reloadWouldCut`. Returns the stop. */
 export function watchTyping(doc: Document = document) {
   const typing = (e: Event) => {
     if (e.target instanceof Element && e.target.matches(TEXT_FIELD)) typed.add(e.target);
   };
+  // Any other press says the picker is gone, for a browser that doesn't send `cancel`.
+  const choosing = (e: Event) => {
+    picking = e.type === "click" && e.target instanceof HTMLInputElement && e.target.type === "file";
+  };
+  const CHOICE = ["click", "change", "cancel"];
   doc.addEventListener("input", typing, true);
+  for (const type of CHOICE) doc.addEventListener(type, choosing, true);
   return () => {
     doc.removeEventListener("input", typing, true);
+    for (const type of CHOICE) doc.removeEventListener(type, choosing, true);
     typed.clear();
+    picking = false;
   };
 }
 
@@ -247,11 +257,11 @@ const textOf = (field: Element) =>
 
 /**
  * A reload now would lose something: text the person typed and hasn't sent or cleared (a composer, a dialog's
- * field), files of any conversation's box that its draft doesn't have, an open dialog, a write on its way (a message, an
+ * field), a file being chosen, files of any conversation's box that its draft doesn't have, an open dialog, a write on its way (a message, an
  * upload), a voice note being recorded, or a hold.
  */
 export function reloadWouldCut(doc: Document = document): boolean {
-  if (holds > 0 || writesInFlight() > 0 || recordingVoice() || boxes.any((f) => !f.kept)) return true;
+  if (picking || holds > 0 || writesInFlight() > 0 || recordingVoice() || boxes.any((f) => !f.kept)) return true;
   for (const layer of doc.querySelectorAll(OPEN_DIALOG)) if (layer.checkVisibility?.() !== false) return true;
   for (const field of typed) {
     if (!field.isConnected) typed.delete(field);
@@ -301,7 +311,8 @@ const SLEPT_MS = 2 * 60_000;
 /**
  * Once stale, the tab moves to the new version by itself at a safe moment (`safeToReload`) after a wait of its own
  * (`MOVE_SPREAD_MS`), on the address it is on (the router keeps each page's scroll); until then the notice stays its
- * way. Returns the stop.
+ * way. A touch screen doesn't wait when its person leaves the page: a moment nobody shares, and a phone stops the
+ * timers of what is out of sight. Returns the stop.
  */
 export function reloadWhenSafe(watch: VersionWatch, now = () => Date.now(), random = Math.random) {
   let urgent = watch.urgent;
@@ -318,7 +329,7 @@ export function reloadWhenSafe(watch: VersionWatch, now = () => Date.now(), rand
       cuts: reloadWouldCut(),
       touch: onScreenKeyboard(),
     });
-  const attempt = () => {
+  const attempt = (left = false) => {
     const at = now();
     const slept = at - looked > SLEPT_MS;
     const waiting = due > looked;
@@ -333,7 +344,7 @@ export function reloadWhenSafe(watch: VersionWatch, now = () => Date.now(), rand
       redrawn = true;
       due = moment();
     }
-    if (at < due || !safe()) return;
+    if ((at < due && !left) || !safe()) return;
     // Minutes after it learned of the version the server may be restarting again, or the connection gone: a reload
     // then leaves the browser's own error page, which never comes back by itself.
     void watch.check().then((answered) => {
@@ -341,7 +352,7 @@ export function reloadWhenSafe(watch: VersionWatch, now = () => Date.now(), rand
     });
   };
   const timer = setInterval(attempt, SAFE_CHECK_MS);
-  const off = onSight(attempt);
+  const off = onSight((seen) => attempt(seen === "hidden" && onScreenKeyboard()));
   attempt();
   return () => {
     clearInterval(timer);

@@ -322,6 +322,16 @@
         }
       }
     },
+    "Not sent. Allow sending to AI on your iPhone first.": {
+      "localizations": {
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Não enviada. Permita o envio para a IA no iPhone antes."
+          }
+        }
+      }
+    },
     "Offline": {
       "localizations": {
         "pt-BR": {

@@ -1,5 +1,5 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, asc, type Database, desc, eq, gte, inArray, isNull, lt, schema, sql } from "@agenteschat/db";
+import { and, asc, type Database, desc, eq, gte, inArray, isNull, lt, planOnce, schema, sql } from "@agenteschat/db";
 import { MODEL_TIERS, type ModelTier, nanoUsdToUsd } from "@agenteschat/providers";
 import { othersPersonalTools } from "./agent-audit";
 import { renameInboxes } from "./agent-mail/addresses";
@@ -371,10 +371,12 @@ export async function orgOverview(db: Database, actorId: string, orgId: string, 
     // The agents the person's lists name (`listsAgentTo`, the ones they edit included), the right hand (ADR 0137)
     // included: the sidebar lists it under this count with the others.
     .where(
-      and(
-        eq(agents.orgId, orgId),
-        isNull(agents.archivedAt),
-        listsAgentSql("agents", sql`${actorId}::text`, membership),
+      planOnce(
+        and(
+          eq(agents.orgId, orgId),
+          isNull(agents.archivedAt),
+          listsAgentSql("agents", sql`${actorId}::text`, membership),
+        ),
       ),
     );
   const [pending] = await db

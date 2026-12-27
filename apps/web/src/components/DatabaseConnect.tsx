@@ -43,6 +43,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { DatabaseRulesPanel } from "@/components/DatabaseRules";
 import { FlowTitle } from "@/components/FlowTitle";
 import { ErrorState, LoadingList, useStepText } from "@/components/Loading";
@@ -63,14 +64,7 @@ import { useToast } from "@/lib/toast";
 const DB_LEVELS: Level[] = ["none", "read"];
 
 export function DatabaseIcon({ size = "md" }: { size?: "sm" | "md" | "lg" | "line" }) {
-  return (
-    <span
-      className={`connector-icon${size === "md" ? "" : ` connector-icon--${size}`} connector-icon--brand`}
-      aria-hidden="true"
-    >
-      <img className="connector-icon__img" src={POSTGRES_MARK} alt="" />
-    </span>
-  );
+  return <ConnectorIcon def={{ iconUrl: POSTGRES_MARK, brandColor: null }} label="PostgreSQL" size={size} />;
 }
 
 export type DatabaseFlowState =

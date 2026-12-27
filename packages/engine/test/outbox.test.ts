@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 import { type Database, eq, inArray, schema, sql, tracingLogger } from "@agenteschat/db";
-import { createTestDatabase } from "@agenteschat/db/testing";
+import { createTestDatabase, issuedBy } from "@agenteschat/db/testing";
 import {
   APP_JOB_KINDS,
   type Brake,
@@ -1327,17 +1327,48 @@ test("the prune takes no more than its batch, also when the planner expects a ne
   expect(batches).toHaveLength(5);
 });
 
+test("a look at the queue claims only from the lanes with a job due; an empty one costs one small statement", async () => {
+  const kinds = Object.keys(known);
+  const look = async (options: Partial<Parameters<typeof claimJobs>[1]> = {}) => {
+    let took: string[] = [];
+    const issued = await issuedBy(async () => {
+      took = (await claimJobs(db, { workerId: "w", kinds, ...options })).map((j) => j.kind);
+    });
+    return { took, statements: issued.length, claims: issued.filter((text) => text.startsWith("update")).length };
+  };
+  // Nothing for this process: one for later, one it has no handler for, one it leaves to the others.
+  await enqueue(db, job("message.posted", { runAt: at(60_000) }));
+  await enqueue(db, job("other.job"));
+  await enqueue(db, job("routine.run"));
+  expect(await look({ skipKinds: ["routine.run"] })).toEqual({ took: [], statements: 1, claims: 0 });
+  // A routine's firing: the long lane, where it isn't a person's, then its own.
+  expect(await look()).toEqual({ took: ["routine.run"], statements: 3, claims: 2 });
+  await enqueue(db, job("message.posted"));
+  expect(await look()).toEqual({ took: ["message.posted"], statements: 2, claims: 1 });
+  // A lease that ran out is due again.
+  expect(await look({ now: at(DEFAULT_LEASE_MS + 30_000) })).toMatchObject({ claims: 3 });
+});
+
 test("a claim reads what is due in the order of its indexes, which clears finished jobs' entries: never a bitmap", async () => {
   // As a queue fills: in time order, the last few still pending, some of them for later.
   await db.execute(sql`insert into outbox (id, kind, payload, status, next_attempt_at)
     select gen_random_uuid(), 'test.job', '{}', (case when i <= 30000 then 'done' else 'pending' end)::outbox_status,
       now() - (32000 - i) * interval '1 second' from generate_series(1, 33000) i`);
   await db.execute(sql`analyze outbox`);
-  const [claim] = await lockingStatements(() => claimJobs(db, { workerId: "w", batchSize: 5, kinds: ["test.job"] }));
+  const look = () => claimJobs(db, { workerId: "w", batchSize: 5, kinds: ["test.job"] });
+  const [claim] = await lockingStatements(look);
+  // The small one before it, which says what is due: its two times are the claim's.
+  const [due = ""] = await issuedBy(look);
+  const now = new Date().toISOString();
   const client = (db as unknown as { $client: { query(q: string, p: unknown[]): Promise<{ rows: object[] }> } })
     .$client;
-  const plan = JSON.stringify((await client.query(`explain ${claim?.query}`, claim?.params ?? [])).rows);
-  expect(plan).toContain("Index Scan using outbox_due_idx");
-  expect(plan).toContain("Index Scan using outbox_leased_idx");
-  expect(plan).not.toContain("Bitmap");
+  for (const [query, params] of [
+    [claim?.query, claim?.params ?? []],
+    [due, [now, now]],
+  ] as const) {
+    const plan = JSON.stringify((await client.query(`explain ${query}`, [...params])).rows);
+    expect(plan).toContain("Index Scan using outbox_due_idx");
+    expect(plan).toContain("Index Scan using outbox_leased_idx");
+    expect(plan).not.toContain("Bitmap");
+  }
 });

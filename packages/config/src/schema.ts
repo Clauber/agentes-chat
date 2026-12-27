@@ -238,7 +238,7 @@ export const envVars = {
     // At most 15 s: it is spent inside the runs' own time to finish, so the stop fits docker-compose's 40 s as before.
     schema: z.coerce.number().int().min(0).max(15_000).default(0),
     description:
-      "On SIGTERM, over how long this process closes its connected computers' links, one by one, so each dials again within a second and lands on another process; the apps' connections go one by one too, over `SHUTDOWN_RUN_DRAIN_MS`, since each app then reads what it shows again. Only for several app processes behind a reverse proxy that sends new connections to one its health check (`/api/health`, every second) finds healthy: with it on, a live view opened on a process that doesn't hold its computer's link also asks for that link, at most once a minute for one computer. At most 15000; 5000 is enough for a few hundred computers. How a whole stop adds up: `SHUTDOWN_DELAY_MS` (2 seconds at least with this on, 5 at most), then `SHUTDOWN_RUN_DRAIN_MS` (20 seconds at most, both times counted in it), then up to 9 seconds to store what is left: 34 seconds at most, inside docker-compose's 40-second stop grace. 0 (default), for a single process: links close together at the stop, and the computers come back spread over 30 seconds.",
+      "On SIGTERM, over how long this process closes its connected computers' links, one by one, so each dials again within a second and lands on another process; the apps' connections go one by one too, over `SHUTDOWN_RUN_DRAIN_MS`, each opening its next connection before it leaves this one, so it misses nothing (an app from before that reads what it shows again). Only for several app processes behind a reverse proxy that sends new connections to one its health check (`/api/health`, every second) finds healthy: with it on, a live view opened on a process that doesn't hold its computer's link also asks for that link, at most once a minute for one computer. At most 15000; 5000 is enough for a few hundred computers. How a whole stop adds up: `SHUTDOWN_DELAY_MS` (2 seconds at least with this on, 5 at most), then `SHUTDOWN_RUN_DRAIN_MS` (20 seconds at most, both times counted in it), then up to 9 seconds to store what is left: 34 seconds at most, inside docker-compose's 40-second stop grace. 0 (default), for a single process: links close together at the stop, and the computers come back spread over 30 seconds.",
     section: "Server",
   },
   SHUTDOWN_RUN_DRAIN_MS: {
@@ -310,7 +310,7 @@ export const envVars = {
         "must be a postgres:// or postgresql:// URL, or pglite:/// and an absolute folder",
       ),
     description:
-      "PostgreSQL connection string (PostgreSQL 15 or newer with the `vector` extension available). Add `?sslmode=require` for managed databases that require TLS. Native mode (`agentes-server`, no Docker) sets it to `pglite:///<folder>`: the database built into the server, in that folder, for one process.",
+      "PostgreSQL connection string (PostgreSQL 15 or newer with the `vector` extension available). Add `?sslmode=require` for managed databases that require TLS. Native mode (`agentes-server`, no Docker) sets it to `pglite:///<folder>`: the database built into the server, in that folder, for one process. Through a pooler that hands a connection to someone else between statements and can't follow prepared ones (PgBouncer before 1.21 in transaction mode), add `?prepare=false`.",
     section: "Database",
     example: "postgres://agenteschat:password@db.example.com:5432/agenteschat?sslmode=require",
     secret: true,
@@ -1233,7 +1233,7 @@ export const envVars = {
   COMPOSIO_API_KEY: {
     schema: z.string().optional(),
     description:
-      "Composio project API key: Gmail and Outlook mailboxes for agents (ADR 0038) and the connectors that go through Composio, Google Drive, Slack and more (ADR 0107). Without it, Gmail and Outlook don't appear among the email connectors and those services are unavailable; IMAP mailboxes still work.",
+      "Composio project API key: Gmail and Outlook mailboxes for agents (ADR 0038) and the connectors that go through Composio, Google Drive, Slack and more (ADR 0107). Without it, those OAuth connections don't appear; Gmail can still be connected with an app password, from its own Gmail entry in the app list, on a server with IMAP (ADR 0038 addendum of 2026-11-20).",
     section: "Composio",
     secret: true,
   },
@@ -1276,7 +1276,8 @@ export const envVars = {
   },
   MAIL_IMAP_ENABLED: {
     schema: z.stringbool().default(true),
-    description: "IMAP/SMTP mailboxes for agents (iCloud, hosting providers, any server). `false` hides them.",
+    description:
+      "IMAP/SMTP mailboxes for agents (Gmail with an app password when Composio is absent, iCloud, hosting providers, any server). `false` hides them.",
     section: "Email for agents",
   },
   MAIL_POLL_SECONDS: {

@@ -1059,6 +1059,14 @@ export function createMachineHub(deps: MachineHubDeps) {
   let rpcTroubledUntil = 0;
   // ponytail: per process; another replica's change to a computer shows here within STATUS_ROW_MS.
   const statusRows = new TtlCache<MachineRow | null>(STATUS_ROW_MS);
+  /** Who reads its status next, to wait for it (`callWhenBack`), never reads a row from before it was found away. */
+  const foundAway = (
+    machine: { id: string; name: string; kind?: string | null },
+    why?: ReturnType<typeof shownMaintenance>,
+  ) => {
+    statusRows.delete(machine.id);
+    return new MachineOfflineError(machine.name, machine.kind, why);
+  };
   const rpcWaiting = new Set<() => void>();
   pubsub.subscribe(listenResumedTopic, () => {
     rpcTroubledUntil = Date.now() + RPC_TROUBLED_MS;
@@ -2568,7 +2576,7 @@ export function createMachineHub(deps: MachineHubDeps) {
           const reply = row.reply as RpcReply | null;
           if (reply?.ok) return reply.data as MachineReplies[Op];
           const error = reply && !reply.ok ? reply.error : { code: "internal", message: "no reply" };
-          if (error.code === "offline") throw new MachineOfflineError(machine.name, machine.kind);
+          if (error.code === "offline") throw foundAway(machine);
           if (error.code === "dropped" || error.code === "server_stop") {
             throw new MachineDroppedError(machine.name, {
               serverStop: error.code === "server_stop",
@@ -2595,9 +2603,7 @@ export function createMachineHub(deps: MachineHubDeps) {
               // (`callTurnThroughDrops`, `callCommandThroughDrops`): a cancel would end what it is about to take back.
               if (!outlivesLink(request, now?.protocol ?? 0)) onAbort();
               // Already being served there when that replica went: it may have run.
-              throw row?.status === "running"
-                ? new MachineDroppedError(machine.name)
-                : new MachineOfflineError(machine.name, machine.kind);
+              throw row?.status === "running" ? new MachineDroppedError(machine.name) : foundAway(machine);
             }
             continue;
           }
@@ -2832,6 +2838,30 @@ export function createMachineHub(deps: MachineHubDeps) {
     }, heartbeatMs);
   }
 
+  /**
+   * A computer whose internet the workspace's agents use only (ADR 0237) was removed, which ends that, or came back,
+   * which holds it again: the borrowing computers on this replica hear which (one asleep or offline hears it in its
+   * next `welcome`), and the runs that waited for a removed one go on. Every way of removing a computer, and its
+   * coming back, publishes the `machine.revoke` that brings it here.
+   */
+  async function onlyLenderRevoked(machineId: string) {
+    const [lender] = await db
+      .select({ orgId: machines.orgId, deletedAt: machines.deletedAt })
+      .from(machines)
+      .where(and(eq(machines.id, machineId), eq(machines.egressShare, true), eq(machines.egressOnly, true)));
+    if (!lender) return;
+    const { tellBorrowersOnly } = await import("./egress-share");
+    // `hub.call` would wake one asleep for nothing.
+    const here: Pick<MachineCaller, "call"> = {
+      call: (id, request, options) =>
+        local.has(id) ? hub.call(id, request, options) : Promise.reject(new Error("not on this replica")),
+    };
+    await tellBorrowersOnly({ db, hub: here }, lender.orgId);
+    if (!lender.deletedAt) return;
+    const { resumeRunsWaitingForMachine } = await import("./run-resume");
+    await resumeRunsWaitingForMachine(db, machineId, { pubsub });
+  }
+
   /** `close`: how it closed (the first caller's word stands); none known: 1005, as a close without a code reads. */
   async function closeConn(conn: MachineConnection, close?: MachineClose) {
     if (conn.closed) return;
@@ -2972,7 +3002,14 @@ export function createMachineHub(deps: MachineHubDeps) {
         return;
       }
       if (event.type !== "machine.revoke" || typeof event.machineId !== "string") return;
-      const conn = local.get(event.machineId);
+      const { machineId } = event;
+      queueMicrotask(
+        () =>
+          void onlyLenderRevoked(machineId).catch((error) =>
+            deps.log?.warn("lent-only change failed", { machineId, error: String(error) }),
+          ),
+      );
+      const conn = local.get(machineId);
       if (!conn) return;
       // Outside the publisher's call stack (in-memory pub/sub delivers synchronously).
       queueMicrotask(() =>
@@ -3233,7 +3270,7 @@ export function createMachineHub(deps: MachineHubDeps) {
         // Asleep by design: whatever asks for it wakes it. Who waits for that does it once, outside: a run's tool
         // (`callWhenBack`), a person's request (`awakeForPerson`); a job fails now.
         if (inStandby(row)) void wantMachine(db, machineId, "call").catch(() => {});
-        throw new MachineOfflineError(row.name, row.kind, shownMaintenance(row));
+        throw foundAway(row, shownMaintenance(row));
       }
       if (phoneOp && row.protocol < phonesNeed) throw phonesTooOld(row.name);
       if (isNewWork(request)) {

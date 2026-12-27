@@ -677,7 +677,11 @@ export const BrowserCard = memo(function BrowserCard({
         />
         <View style={styles.top}>
           <View style={styles.site}>
-            {asTitle === "host" ? <SiteIcon host={host} /> : <Icon name="globe" size={16} color={FRAME_INK} />}
+            {asTitle === "host" ? (
+              <SiteIcon host={host} ink={FRAME_INK} />
+            ) : (
+              <Icon name="globe" size={16} color={FRAME_INK} />
+            )}
             <Text
               variant="footnote"
               numberOfLines={asTitle === "ask" ? 2 : 1}

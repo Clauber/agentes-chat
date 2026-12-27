@@ -739,6 +739,47 @@ html:not([data-pointer]) .rq__more:focus-visible {
     justify-content: flex-end;
   }
 }
+/*
+ * A note's one line and its decision (an `.ac-actline`): the buttons 8 from the card's edges, the words centred on them.
+ * Under the words, when they don't fit, they start at the words' edge, 12 below; on a phone they fill the card, as every
+ * decision does. After `.rq__foot`'s rules, some of which these turn back.
+ */
+.rq > .rq__line {
+  column-gap: var(--space-2);
+  margin-block: calc(var(--space-2) - var(--rq-y));
+  margin-inline: 0 calc(var(--space-2) - var(--rq-x));
+}
+.rq > .rq__line > :first-child {
+  margin: 0;
+  padding-inline-end: calc(var(--rq-x) - var(--space-2));
+  padding-block: var(--space-1);
+}
+.rq > .rq__line > .rq__foot {
+  margin: 0;
+}
+@media (max-width: 640px) {
+  .rq > .rq__line {
+    margin-inline-start: calc(var(--space-2) - var(--rq-x));
+  }
+  .rq > .rq__line > :first-child {
+    /* All the room beside the buttons, which grow only on a row of their own. */
+    flex-grow: 9999;
+    padding-inline-start: calc(var(--rq-x) - var(--space-2));
+  }
+  .rq > .rq__line > .rq__foot {
+    flex-grow: 1;
+  }
+}
+/*
+ * A note with no words is as wide as its button and the 8 around it, not a card's width of nothing beside it. A size
+ * container has no width of its own content. On a phone the button fills the card, as its siblings' do.
+ */
+@media (min-width: 641px) {
+  .rq--note:has(> .rq__foot:first-child) {
+    container-type: normal;
+    width: fit-content;
+  }
+}
 /* What an agent asks with no title of its own (a question, the browser it needs you in): its words are the title. */
 .rq__lead--title {
   font-size: var(--text-lg);

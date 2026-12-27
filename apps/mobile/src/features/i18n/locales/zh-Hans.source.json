@@ -5,6 +5,42 @@
   "app.send": {
     "value": "Send"
   },
+  "aiSharing.title": {
+    "value": "Allow sending to AI?"
+  },
+  "aiSharing.text": {
+    "value": "For agents to answer, what you send where they are, your name and the conversation around it go to AI companies."
+  },
+  "aiSharing.who": {
+    "value": "See who receives it and how they use it"
+  },
+  "aiSharing.allowSend": {
+    "value": "Allow and send"
+  },
+  "aiSharing.allow": {
+    "value": "Allow"
+  },
+  "aiSharing.notNow": {
+    "value": "Not now"
+  },
+  "aiSharing.held": {
+    "value": "Not sent. AI isn't allowed yet."
+  },
+  "aiSharing.review": {
+    "value": "Review"
+  },
+  "aiSharing.viewOnly": {
+    "value": "Agents read this file. To edit it here, allow sending to AI."
+  },
+  "aiSharing.allowed": {
+    "value": "Allow sending to AI"
+  },
+  "aiSharing.allowedNote": {
+    "value": "Without it, you don't send messages where there are agents. What was already sent doesn't come back."
+  },
+  "aiSharing.whoGets": {
+    "value": "Who receives it"
+  },
   "categories.up": {
     "value": "Move up"
   },

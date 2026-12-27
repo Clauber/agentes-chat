@@ -2249,9 +2249,6 @@
   "onboarding.flow.ai.title": {
     "value": "Now, the AI you already pay for"
   },
-  "onboarding.flow.ai.later": {
-    "value": "Connect later"
-  },
   "onboarding.flow.ai.skipTitle": {
     "value": "Continue without an AI?"
   },
@@ -2263,6 +2260,9 @@
   },
   "onboarding.flow.ai.connectNow": {
     "value": "Connect now"
+  },
+  "onboarding.flow.ai.later": {
+    "value": "Connect later"
   },
   "onboarding.flow.account": {
     "value": "Your account"
@@ -4557,6 +4557,9 @@
   "desktopNotice.dm": {
     "value": "New direct message"
   },
+  "desktopNotice.thread_reply": {
+    "value": "New reply in a thread"
+  },
   "desktopNotice.agent_reply": {
     "value": "An agent replied"
   },
@@ -5336,9 +5339,6 @@
   },
   "noticePrefs.phoneOn": {
     "value": "In the phone app, even with the phone locked"
-  },
-  "noticePrefs.mac": {
-    "value": "Mac app"
   },
   "noticePrefs.macHelp": {
     "value": "While the app is open, even in the background"
@@ -7071,9 +7071,6 @@
   "team.sectors.sameName": {
     "value": "Another department has this name."
   },
-  "team.sectors.none": {
-    "value": "None"
-  },
   "team.sectors.channels": {
     "value": "Channels"
   },
@@ -7103,6 +7100,9 @@
   },
   "team.sectors.emptyViewer": {
     "value": "Whoever manages the agents creates departments, and they show up here."
+  },
+  "team.sectors.none": {
+    "value": "None"
   },
   "team.reportsTo.label": {
     "value": "Reports to"
@@ -7155,9 +7155,6 @@
       "other": "{{names}} left {{count}} messages in this channel."
     }
   },
-  "sky.welcome.quiet": {
-    "value": "No agent has written here since then."
-  },
   "sky.welcome.approvals": {
     "value": {
       "one": "{{count}} approval is waiting for you.",
@@ -7172,6 +7169,9 @@
   },
   "sky.welcome.see": {
     "value": "See"
+  },
+  "sky.welcome.quiet": {
+    "value": "No agent has written here since then."
   },
   "sky.boot": {
     "value": "Opening your workspace"
@@ -7361,6 +7361,21 @@
   },
   "channel.quoteFull": {
     "value": "This message already has {{max}} quotes. Send it and continue in the next one."
+  },
+  "channel.draftQuote.title": {
+    "value": "Quote"
+  },
+  "channel.draftQuote.opening": {
+    "value": "Draft text"
+  },
+  "channel.draftQuote.comment": {
+    "value": "Comment"
+  },
+  "channel.draftQuote.remove": {
+    "value": "Remove quote"
+  },
+  "channel.draftQuote.source": {
+    "value": "Go to source message"
   },
   "channel.selectText": {
     "value": "Select text"
@@ -8711,6 +8726,12 @@
   },
   "rightHand.action.set_notifications_off": {
     "value": "Turn off your notifications for <b>{{category}}</b>"
+  },
+  "rightHand.action.set_notifications_calls_on": {
+    "value": "Let agents call you <b>when it's urgent</b>"
+  },
+  "rightHand.action.set_notifications_calls_off": {
+    "value": "Let agents call you <b>only when you ask</b>"
   },
   "rightHand.action.set_my_timezone": {
     "value": "Set your time zone to <b>{{timezone}}</b>"
@@ -11196,6 +11217,12 @@
   "brakes.otherProjects": {
     "value": "May call agents of other projects"
   },
+  "brakes.callPeople": {
+    "value": "Can call people when it's urgent"
+  },
+  "brakes.callPeopleHelp": {
+    "value": "Off: it calls someone only when asked to."
+  },
   "brakes.peopleNote": {
     "value": "These limits never hold what a person asks for."
   },
@@ -11963,6 +11990,12 @@
   },
   "agentActions.workspace.changed_set_notifications_off": {
     "value": "Turned off your notifications for <b>{{category}}</b>"
+  },
+  "agentActions.workspace.changed_set_notifications_calls_on": {
+    "value": "Agents can now call you <b>when it's urgent</b>"
+  },
+  "agentActions.workspace.changed_set_notifications_calls_off": {
+    "value": "Agents now call you <b>only when you ask</b>"
   },
   "agentActions.workspace.changed_set_my_timezone": {
     "value": "Set your time zone to <b>{{timezone}}</b>"
@@ -13301,6 +13334,9 @@
   "accountSwitch.not_shared": {
     "value": "Went on with the <to/> account because the <from/> account doesn't answer the person who asked"
   },
+  "accountSwitch.wentOn": {
+    "value": "Went on with <to></to>"
+  },
   "channelRefs.list": {
     "value": "Channels"
   },
@@ -13739,6 +13775,9 @@
   "vault.kind.certificate": {
     "value": "Certificate"
   },
+  "vault.kind.server_key": {
+    "value": "Server key"
+  },
   "vault.kind.contact": {
     "value": "Contact"
   },
@@ -13774,6 +13813,9 @@
   },
   "vault.kindPlural.certificateTitle": {
     "value": "Certificates"
+  },
+  "vault.kindPlural.server_keyTitle": {
+    "value": "Server keys"
   },
   "vault.kindPlural.contactTitle": {
     "value": "Contacts"
@@ -14005,6 +14047,21 @@
   },
   "vault.item.deleted": {
     "value": "{{title}} deleted from the Vault"
+  },
+  "vault.serverKey.title": {
+    "value": "{{name}}'s server key"
+  },
+  "vault.serverKey.line": {
+    "value": "Line to paste"
+  },
+  "vault.serverKey.text": {
+    "value": "Paste this line on each server {{name}} should work on. If you delete this key, also remove the line from those servers."
+  },
+  "vault.serverKey.removeLine": {
+    "value": "Also remove the line ending in “{{ending}}” from your servers."
+  },
+  "vault.serverKey.gone": {
+    "value": "{{name}} was deleted, and its server key with it."
   },
   "vault.use.title": {
     "value": "Recent uses"
@@ -15587,6 +15644,9 @@
   "approval.titles.vault_make_password": {
     "value": "Make a password"
   },
+  "approval.titles.vault_make_server_key": {
+    "value": "Make a server key"
+  },
   "approval.titles.answer_with_plan": {
     "value": "Answer {{person}} with {{owner}}'s plan"
   },
@@ -15905,14 +15965,8 @@
   "notifications.brief.title": {
     "value": "Today’s summary"
   },
-  "notifications.brief.attention": {
-    "value": "Needs your attention"
-  },
   "notifications.brief.follow": {
     "value": "For your information"
-  },
-  "notifications.brief.changed": {
-    "value": "What changed"
   },
   "notifications.brief.reply": {
     "value": "Reply"
@@ -15934,6 +15988,12 @@
   },
   "notifications.brief.review": {
     "value": "Review"
+  },
+  "notifications.brief.attention": {
+    "value": "Needs your attention"
+  },
+  "notifications.brief.changed": {
+    "value": "What changed"
   },
   "notifications.readAll": {
     "value": "Mark all as read"
@@ -16199,17 +16259,17 @@
   "notifications.what.planLent": {
     "value": "<b>{{name}}</b> connected your {{plan}} plan to <b>{{agent}}</b>"
   },
-  "notifications.what.planNearWeekly": {
-    "value": "<b>{{plan}}</b> used {{percent}}% of its weekly limit"
-  },
-  "notifications.what.planNearMonthly": {
-    "value": "<b>{{plan}}</b> used {{percent}}% of its monthly limit"
-  },
   "notifications.what.planServes": {
     "value": "Your {{plan}} now serves the whole workspace"
   },
   "notifications.what.planModelDropped": {
     "value": "{{model}} left {{plan}}. <b>{{name}}</b> is using {{runs}} until you choose another model."
+  },
+  "notifications.what.planNearWeekly": {
+    "value": "<b>{{plan}}</b> used {{percent}}% of its weekly limit"
+  },
+  "notifications.what.planNearMonthly": {
+    "value": "<b>{{plan}}</b> used {{percent}}% of its monthly limit"
   },
   "notifications.what.audienceNarrowed": {
     "value": "Only you can talk to <b>{{name}}</b> now: someone else's plan left it, and your own answers only you."
@@ -17706,6 +17766,9 @@
   "agentPage.work.brain.limit.waitsNow": {
     "value": "Waits for it to reset."
   },
+  "agentPage.work.brain.limit.otherMaker": {
+    "value": "{{account}} ({{maker}})"
+  },
   "agentPage.work.brain.limit.ownFirst": {
     "value": "Use this computer's account first"
   },
@@ -17846,12 +17909,6 @@
   },
   "agentPage.work.brain.advanced.contents.fixed": {
     "value": "Effort, context window and who it answers"
-  },
-  "agentPage.work.brain.advanced.contents.autoSpeed": {
-    "value": "Speed, context window and who it answers"
-  },
-  "agentPage.work.brain.advanced.contents.fixedSpeed": {
-    "value": "Effort, speed, context window and who it answers"
   },
   "agentPage.work.brain.advanced.allDefault": {
     "value": "All defaults"
@@ -19561,6 +19618,9 @@
   "agentPage.delete.stays": {
     "value": "Stays: the messages and threads, with the agent's name and face, and the usage in the reports."
   },
+  "agentPage.delete.serverKeys": {
+    "value": "{{name}}'s server keys are deleted too."
+  },
   "agentPage.delete.typeName": {
     "value": "Type {{name}} to confirm"
   },
@@ -19843,6 +19903,9 @@
   },
   "proposals.whyCode.skill": {
     "value": "It came from using this skill."
+  },
+  "proposals.whyCode.outside": {
+    "value": "Proposed after reading outside content."
   },
   "proposals.whyCode.asked": {
     "value": "Asked for in a conversation."
@@ -23130,7 +23193,7 @@
     "value": "Edit Vault contacts"
   },
   "scopes.vault_write.description": {
-    "value": "Save and update contact details in the Vault, change a saved login's username or a description, make passwords for accounts it creates, and delete what it saved."
+    "value": "Save and update contact details in the Vault, change a saved login's username or a description, make passwords for accounts it creates and its own key for a person's server, and delete what it saved."
   },
   "scopes.gitlab_git_read.label": {
     "value": "Clone repositories (git)"
@@ -23753,9 +23816,6 @@
   "issues.work.label": {
     "value": "{{name}}'s work"
   },
-  "issues.work.downstream": {
-    "value": "Delegated work"
-  },
   "issues.work.runningTitle": {
     "value": "{{name}} is working on it"
   },
@@ -23773,6 +23833,9 @@
   },
   "issues.work.stalledTitle": {
     "value": "{{name}} stopped {{when}}"
+  },
+  "issues.work.downstream": {
+    "value": "Delegated work"
   },
   "issues.work.stalledText": {
     "value": "The task is still with {{name}}, but no run is going."
@@ -25497,12 +25560,6 @@
   "routines.form.next": {
     "value": "Next"
   },
-  "routines.form.agent": {
-    "value": "Agent"
-  },
-  "routines.form.target": {
-    "value": "Where to deliver"
-  },
   "routines.form.what": {
     "value": "What to do"
   },
@@ -25613,6 +25670,12 @@
   },
   "routines.form.parseError.when_unreadable": {
     "value": "Couldn't tell when. Try “tomorrow at 9am”."
+  },
+  "routines.form.agent": {
+    "value": "Agent"
+  },
+  "routines.form.target": {
+    "value": "Where to deliver"
   },
   "routines.copyName": {
     "value": "{{name}} (copy)"
@@ -25812,6 +25875,15 @@
   },
   "routines.code.previous_waiting": {
     "value": "Skipped: the previous one was still waiting for someone"
+  },
+  "routines.code.previous_in_line": {
+    "value": "Skipped: the previous one was still waiting for room on the computer"
+  },
+  "routines.code.previous_paused": {
+    "value": "Skipped: the previous one hadn't resumed yet after the agents' pause"
+  },
+  "routines.code.previous_outage": {
+    "value": "Skipped: the previous one was still waiting for the AI to answer again"
   },
   "routines.code.waiting_computer": {
     "value": "Skipped: waiting for the agent's computer"
@@ -30218,9 +30290,6 @@
   "aiFlow.onKey": {
     "value": "For whoever has no AI of their own"
   },
-  "aiFlow.spare": {
-    "value": "Keep as backup"
-  },
   "aiFlow.spareSaved": {
     "value": "{{name}} is ready as backup."
   },
@@ -30281,6 +30350,9 @@
   "aiFlow.changeOf": {
     "value": "Change {{name}}'s AI, now {{ai}}"
   },
+  "aiFlow.spare": {
+    "value": "Keep as backup"
+  },
   "aiHub.accounts": {
     "value": "Accounts"
   },
@@ -30289,9 +30361,6 @@
   },
   "aiHub.of": {
     "value": "{{name}}'s"
-  },
-  "aiHub.moreSpeed": {
-    "value": "Speed and context window"
   },
   "aiHub.whoThinks": {
     "value": "Who thinks"
@@ -30334,6 +30403,12 @@
   },
   "aiHub.order.group": {
     "value": "{{maker}} · {{computer}}"
+  },
+  "aiHub.order.allMakers": {
+    "value": "All providers"
+  },
+  "aiHub.order.allMakersHint": {
+    "value": "At a limit, agents go on with the next account that has room, whatever its provider, and go back to the first when it resets. They never go from one Gemini account to another, because Google doesn't allow it."
   },
   "aiHub.order.signedOut": {
     "value": "Signed out · skipped"
@@ -33884,6 +33959,9 @@
   "orgAccent.suggested": {
     "value": "Suggested colors"
   },
+  "orgAccent.reset": {
+    "value": "Back to the default color."
+  },
   "orgAccent.sampleMention": {
     "value": "@Agent"
   },
@@ -33895,9 +33973,6 @@
   },
   "orgAccent.saved": {
     "value": "Accent color updated."
-  },
-  "orgAccent.reset": {
-    "value": "Back to the default color."
   },
   "look.previous": {
     "value": "Previous"
@@ -35722,6 +35797,18 @@
   },
   "brain.sandboxPartial": {
     "value": "On this Windows, Codex's commands write only in the agents' folders, but the internet is only partly blocked for them. Windows 11 24H2 or newer, with its latest updates, blocks it fully."
+  },
+  "brain.geminiHeld.hint": {
+    "value": "This computer's Linux blocks Gemini's own commands, so its agents take longer when they run code."
+  },
+  "brain.geminiHeld.onPage": {
+    "value": "The computer's page shows how to allow them."
+  },
+  "brain.geminiHeld.text": {
+    "value": "{{computer}}'s Linux blocks Gemini's own commands, so its agents take longer when they run code."
+  },
+  "brain.geminiHeld.run": {
+    "value": "To allow them, run this command there. It asks for the administrator password."
   },
   "brain.notAvailableNow": {
     "value": "Chosen, but unavailable right now."
@@ -42468,6 +42555,9 @@
   "toolNames.label.vault_make_password": {
     "value": "Make a password"
   },
+  "toolNames.label.vault_make_server_key": {
+    "value": "Make a server key"
+  },
   "toolNames.label.get_my_usage": {
     "value": "See my usage"
   },
@@ -42930,11 +43020,11 @@
   "connectorUse.nameFromServer": {
     "value": "Comes from the server when left empty."
   },
-  "connectorUse.forMe": {
-    "value": "Only me"
-  },
   "connectorUse.addAccountOf": {
     "value": "Add another {{name}} account"
+  },
+  "connectorUse.forMe": {
+    "value": "Only me"
   },
   "connectFlow.connectTitle": {
     "value": "Connect {{name}}"
@@ -43116,14 +43206,14 @@
   "connectFlow.computer.phone.text": {
     "value": "{{name}} only connects through an app on a computer. Open agentes.chat on your computer to connect."
   },
+  "connectFlow.computer.phone.share": {
+    "value": "Share"
+  },
   "connectFlow.computer.phone.copy": {
     "value": "Copy link"
   },
   "connectFlow.computer.phone.copied": {
     "value": "Link copied."
-  },
-  "connectFlow.computer.phone.share": {
-    "value": "Share"
   },
   "connectFlow.serverSaid": {
     "value": "The server answered: {{detail}}"
@@ -43893,6 +43983,9 @@
   "mail.imapText.icloud": {
     "value": "Agents sign in to your iCloud with an app password, never your Apple password."
   },
+  "mail.imapText.gmail": {
+    "value": "Agents sign in to your Gmail with an app password, never your Google password."
+  },
   "mail.imapText.other": {
     "value": "Agents sign in to your email with an app password (or the mailbox password if your provider has none)."
   },
@@ -43916,6 +44009,9 @@
   },
   "mail.password": {
     "value": "App password"
+  },
+  "mail.gmailAppPasswordNote": {
+    "value": "An app password needs 2-Step Verification turned on in your Google Account."
   },
   "mail.passwordInvalid": {
     "value": "Paste the app password."
@@ -44844,6 +44940,12 @@
   "files.nav.place": {
     "value": "{{index}} of {{count}}"
   },
+  "errors.aiSharing": {
+    "value": "Allow sending to AI first, in your account's settings on the phone app."
+  },
+  "errors.dmUnavailable": {
+    "value": "You can't reach this person here right now."
+  },
   "errors.planMove.notPayer": {
     "value": "Only the person who pays for the plan can move it."
   },
@@ -44870,6 +44972,9 @@
   },
   "errors.call.agentNotMember": {
     "value": "{{agentName}} isn't in this channel, and only its owner or an admin can add it. Ask one of them to add it first."
+  },
+  "errors.call.sharingHeld": {
+    "value": "Someone in the call hasn't allowed sending to AI on their phone yet. Until then, no agent can join."
   },
   "errors.call.removeForbidden": {
     "value": "Only owners and admins can take someone out of a call."
@@ -46559,6 +46664,9 @@
   },
   "machines.egress.stalled": {
     "value": "Agents have no internet: {{name}} isn't sharing its internet right now"
+  },
+  "machines.egress.onlyEnded": {
+    "value": "{{name}} was removed, so agents no longer use only its internet."
   },
   "machines.egress.lenderStalled": {
     "value": "Not sharing its internet right now. Agents have no internet."
@@ -51773,9 +51881,6 @@
   "settings.remove": {
     "value": "Delete"
   },
-  "settings.removeTitle": {
-    "value": "Delete {{label}}?"
-  },
   "settings.removeUnused": {
     "value": "The key is gone for good. No agent thinks with it."
   },
@@ -51964,6 +52069,9 @@
   },
   "settings.media.giphy.jevLink": {
     "value": "Set up Jev"
+  },
+  "settings.removeTitle": {
+    "value": "Delete {{label}}?"
   },
   "personalMode.toTeam.title": {
     "value": "Switch to a team workspace"
@@ -52378,6 +52486,102 @@
   },
   "usageOverview.empty": {
     "value": "No AI use in this period."
+  },
+  "moderation.report.action": {
+    "value": "Report"
+  },
+  "moderation.report.title": {
+    "value": "Report {{name}}'s message"
+  },
+  "moderation.report.reasons": {
+    "value": "Why you are reporting it"
+  },
+  "moderation.report.reason.harassment": {
+    "value": "Harassment or threat"
+  },
+  "moderation.report.reason.hate": {
+    "value": "Hate or discrimination"
+  },
+  "moderation.report.reason.sexual": {
+    "value": "Sexual content"
+  },
+  "moderation.report.reason.scam": {
+    "value": "Scam or lie"
+  },
+  "moderation.report.reason.illegal": {
+    "value": "Something illegal"
+  },
+  "moderation.report.reason.other": {
+    "value": "Something else"
+  },
+  "moderation.report.goesTeam": {
+    "value": "The message and your name go to the agentes.chat team. {{name}} isn't told."
+  },
+  "moderation.report.goesServer": {
+    "value": "The message and your name go to whoever runs this server. {{name}} isn't told."
+  },
+  "moderation.report.send": {
+    "value": "Send report"
+  },
+  "moderation.report.sent": {
+    "value": "Report sent"
+  },
+  "moderation.report.teamReads": {
+    "value": "The agentes.chat team will look into it. If they need anything else, the answer comes to {{email}}."
+  },
+  "moderation.report.serverReads": {
+    "value": "Whoever runs this server will look into it. If they need anything else, the answer comes to {{email}}."
+  },
+  "moderation.block.action": {
+    "value": "Block {{name}}"
+  },
+  "moderation.block.title": {
+    "value": "Block {{name}}?"
+  },
+  "moderation.block.noContact": {
+    "value": "No direct conversation and no calls"
+  },
+  "moderation.block.noContactNote": {
+    "value": "Both ways"
+  },
+  "moderation.block.noMentions": {
+    "value": "Mentions by {{name}} don't notify you"
+  },
+  "moderation.block.folded": {
+    "value": "In channels, what {{name}} writes stays folded"
+  },
+  "moderation.block.foldedNote": {
+    "value": "You show them one by one, if you want"
+  },
+  "moderation.block.stays": {
+    "value": "Channels, tasks and files you share go on. {{name}} isn't told."
+  },
+  "moderation.block.confirm": {
+    "value": "Block"
+  },
+  "moderation.block.blocked": {
+    "value": "You blocked {{name}}."
+  },
+  "moderation.block.undo": {
+    "value": "Unblock"
+  },
+  "moderation.block.undoName": {
+    "value": "Unblock {{name}}"
+  },
+  "moderation.block.foldedLine": {
+    "value": "Message from someone you blocked"
+  },
+  "moderation.block.show": {
+    "value": "Show"
+  },
+  "moderation.block.list": {
+    "value": "Blocked people"
+  },
+  "moderation.block.listNote": {
+    "value": "Only in {{workspace}}. To block someone, open your direct conversation with them."
+  },
+  "moderation.block.none": {
+    "value": "You haven't blocked anyone."
   },
   "forward.action": {
     "value": "Forward"
@@ -53021,9 +53225,6 @@
   "usageViews.agent.empty": {
     "value": "{{name}} hasn't used anything in {{month}} yet."
   },
-  "usageViews.agent.sentence": {
-    "value": "In {{month}}, {{name}} used {{tokens}} tokens: {{parts}}."
-  },
   "usageViews.agent.accountPart": {
     "value": "{{percent}} on the {{account}} account"
   },
@@ -53098,6 +53299,9 @@
   },
   "usageViews.agent.shareLabel": {
     "value": "{{source}}: {{percent}} of the month"
+  },
+  "usageViews.agent.sentence": {
+    "value": "In {{month}}, {{name}} used {{tokens}} tokens: {{parts}}."
   },
   "budget.warning": {
     "value": "{{name}} used {{percent}} of this month's budget."
@@ -55225,6 +55429,9 @@
   "chat.body.call_missed": {
     "value": "Missed call"
   },
+  "chat.body.call_answered": {
+    "value": "Answered call"
+  },
   "chat.body.routine_declined": {
     "value": "Ok, I won't run it this time. It runs again {{when}}."
   },
@@ -55773,6 +55980,12 @@
   },
   "builtinTools.vault_delete.description": {
     "value": "Deletes an item it saved."
+  },
+  "builtinTools.vault_make_server_key.label": {
+    "value": "Make a server key"
+  },
+  "builtinTools.vault_make_server_key.description": {
+    "value": "Makes its own key for a person's server and keeps it in the Vault, never seeing the private half."
   },
   "builtinTools.react.label": {
     "value": "React"
@@ -57271,9 +57484,6 @@
   "browser.inCard.chromeOutdated": {
     "value": "Google Chrome on {{computer}} is older than the one this browser last ran on. Update it there, then try again."
   },
-  "browser.inCard.backTitle": {
-    "value": "Hand back to {{name}}"
-  },
   "browser.inCard.backLabel": {
     "value": "Note for {{name}}"
   },
@@ -57294,6 +57504,9 @@
   },
   "browser.inCard.sendAnyway": {
     "value": "Send anyway"
+  },
+  "browser.inCard.backTitle": {
+    "value": "Hand back to {{name}}"
   },
   "browser.now.ready": {
     "value": "Ready on {{computer}}"
@@ -60221,36 +60434,6 @@
       "other": "{{count}} people"
     }
   },
-  "dashboards.edit.label": {
-    "value": "Who edits"
-  },
-  "dashboards.edit.viewers": {
-    "value": "Whoever sees it"
-  },
-  "dashboards.edit.owner": {
-    "value": "Only you and admins"
-  },
-  "dashboards.edit.roles": {
-    "value": "Or people with these roles"
-  },
-  "dashboards.edit.twoRoles": {
-    "value": "{{first}} and {{second}}"
-  },
-  "dashboards.edit.manyRoles": {
-    "value": {
-      "one": "{{count}} role",
-      "other": "{{count}} roles"
-    }
-  },
-  "dashboards.edit.cantSee": {
-    "value": "Doesn't see this dashboard"
-  },
-  "dashboards.edit.someRoles": {
-    "value": "Some roles"
-  },
-  "dashboards.edit.rolesNote": {
-    "value": "People with these roles edit it when they also see it. You and admins always do."
-  },
   "dashboards.meta.by": {
     "value": "Created by {{name}}"
   },
@@ -60269,24 +60452,6 @@
   "dashboards.share.action": {
     "value": "Share"
   },
-  "dashboards.share.access": {
-    "value": "Who has access"
-  },
-  "dashboards.share.you": {
-    "value": "{{name}} (you)"
-  },
-  "dashboards.share.owner": {
-    "value": "Workspace owner"
-  },
-  "dashboards.share.edits": {
-    "value": "Edits"
-  },
-  "dashboards.share.sees": {
-    "value": "Sees"
-  },
-  "dashboards.share.none": {
-    "value": "Doesn't see"
-  },
   "dashboards.share.addRole": {
     "value": "Add a role"
   },
@@ -60304,6 +60469,24 @@
   },
   "dashboards.share.nowRoles": {
     "value": "{{roles}} see “{{title}}”"
+  },
+  "dashboards.share.access": {
+    "value": "Who has access"
+  },
+  "dashboards.share.you": {
+    "value": "{{name}} (you)"
+  },
+  "dashboards.share.owner": {
+    "value": "Workspace owner"
+  },
+  "dashboards.share.edits": {
+    "value": "Edits"
+  },
+  "dashboards.share.sees": {
+    "value": "Sees"
+  },
+  "dashboards.share.none": {
+    "value": "Doesn't see"
   },
   "dashboards.proposal.title": {
     "value": "{{name}} built this dashboard for you"
@@ -60709,6 +60892,36 @@
   },
   "dashboards.errors.allowChanged": {
     "value": "What this widget needs has changed. Check it again."
+  },
+  "dashboards.edit.label": {
+    "value": "Who edits"
+  },
+  "dashboards.edit.viewers": {
+    "value": "Whoever sees it"
+  },
+  "dashboards.edit.owner": {
+    "value": "Only you and admins"
+  },
+  "dashboards.edit.roles": {
+    "value": "Or people with these roles"
+  },
+  "dashboards.edit.twoRoles": {
+    "value": "{{first}} and {{second}}"
+  },
+  "dashboards.edit.manyRoles": {
+    "value": {
+      "one": "{{count}} role",
+      "other": "{{count}} roles"
+    }
+  },
+  "dashboards.edit.cantSee": {
+    "value": "Doesn't see this dashboard"
+  },
+  "dashboards.edit.someRoles": {
+    "value": "Some roles"
+  },
+  "dashboards.edit.rolesNote": {
+    "value": "People with these roles edit it when they also see it. You and admins always do."
   },
   "teamPlan.start.templates": {
     "value": "See team templates"
@@ -61172,9 +61385,6 @@
   "publicLink.manualCopy": {
     "value": "Copy the selected link manually."
   },
-  "publicLink.workspace": {
-    "value": "Copy internal link"
-  },
   "publicLink.create": {
     "value": "Create public link"
   },
@@ -61291,6 +61501,9 @@
   },
   "publicLink.replace": {
     "value": "This replaces the current link."
+  },
+  "publicLink.workspace": {
+    "value": "Copy internal link"
   },
   "share.button": {
     "value": "Share"
@@ -62210,11 +62423,11 @@
   "arrival.welcome.routines.asks": {
     "value": "{{name}} asks for your OK"
   },
-  "arrival.welcome.routines.refuse": {
-    "value": "Refuse"
-  },
   "arrival.welcome.routines.approve": {
     "value": "Approve"
+  },
+  "arrival.welcome.routines.refuse": {
+    "value": "Refuse"
   },
   "arrival.welcome.ready.title": {
     "value": "All set to begin"
@@ -67533,6 +67746,24 @@
   "call.missed.callBack": {
     "value": "Call back"
   },
+  "call.missed.declined": {
+    "value": "Declined call"
+  },
+  "call.missed.why": {
+    "value": "{{said}}. {{reason}}"
+  },
+  "call.missed.asked": {
+    "value": "You asked: “{{words}}”"
+  },
+  "call.dontCall.ask": {
+    "value": "Don't call me for this"
+  },
+  "call.dontCall.done": {
+    "value": "No more calls about this"
+  },
+  "call.dontCall.undo": {
+    "value": "Undo"
+  },
   "call.problem.micBlocked": {
     "value": "Your microphone is blocked for this site. Allow it in the browser's site settings, then try again."
   },
@@ -68045,56 +68276,5 @@
   },
   "callRecap.handDown": {
     "value": "(lowered their hand)"
-  },
-  "rightHand.action.set_notifications_calls_on": {
-    "value": "Let agents call you <b>when it's urgent</b>"
-  },
-  "rightHand.action.set_notifications_calls_off": {
-    "value": "Let agents call you <b>only when you ask</b>"
-  },
-  "brakes.callPeople": {
-    "value": "Can call people when it's urgent"
-  },
-  "brakes.callPeopleHelp": {
-    "value": "Off: it calls someone only when asked to."
-  },
-  "agentActions.workspace.changed_set_notifications_calls_on": {
-    "value": "Agents can now call you <b>when it's urgent</b>"
-  },
-  "agentActions.workspace.changed_set_notifications_calls_off": {
-    "value": "Agents now call you <b>only when you ask</b>"
-  },
-  "call.missed.declined": {
-    "value": "Declined call"
-  },
-  "call.missed.why": {
-    "value": "{{said}}. {{reason}}"
-  },
-  "call.missed.asked": {
-    "value": "You asked: “{{words}}”"
-  },
-  "call.dontCall.ask": {
-    "value": "Don't call me for this"
-  },
-  "call.dontCall.done": {
-    "value": "No more calls about this"
-  },
-  "call.dontCall.undo": {
-    "value": "Undo"
-  },
-  "chat.body.call_answered": {
-    "value": "Answered call"
-  },
-  "aiHub.order.allMakers": {
-    "value": "All providers"
-  },
-  "aiHub.order.allMakersHint": {
-    "value": "At a limit, agents go on with the next account that has room, whatever its provider, and go back to the first when it resets. They never go from one Gemini account to another, because Google doesn't allow it."
-  },
-  "agentPage.work.brain.limit.otherMaker": {
-    "value": "{{account}} ({{maker}})"
-  },
-  "accountSwitch.wentOn": {
-    "value": "Went on with <to></to>"
   }
 }

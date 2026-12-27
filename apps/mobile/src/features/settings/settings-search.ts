@@ -57,6 +57,8 @@ export interface SettingsReach {
   feedback?: boolean;
   /** They have anything in Você's Linked accounts (`useLinksShown`). */
   links?: boolean;
+  /** The server knows the choice about AI and blocks (`useTakesBlocks`): their rows in Conta. */
+  takesBlocks?: boolean;
 }
 
 const ME = "mobile.me.title";
@@ -89,6 +91,22 @@ function mine(reach: SettingsReach): SettingEntry[] {
       path: [ME],
       href: "/me/account",
       words: `${WORDS}.account`,
+    },
+    reach.takesBlocks === true && {
+      id: "aiSharing",
+      scope: "me",
+      icon: "send",
+      label: "mobile.aiSharing.allowed",
+      path: [ME, ACCOUNT],
+      href: "/me/account",
+    },
+    reach.takesBlocks === true && {
+      id: "blockedPeople",
+      scope: "me",
+      icon: "hand",
+      label: "moderation.block.list",
+      path: [ME, ACCOUNT],
+      href: "/me/blocked",
     },
     {
       id: "deleteAccount",

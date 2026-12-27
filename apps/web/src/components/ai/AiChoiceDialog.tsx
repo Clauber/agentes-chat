@@ -21,7 +21,7 @@ export interface AiChoiceLink {
 
 /**
  * "Quem pensa" as one dialog for an agent's header and for Lodi: the agent under its sky with the AI's mark at the
- * trail's end, the title, the one picker (Conta, Modelo, Esforço; each change saved at once), a line or two that lead
+ * trail's end, the title, the one picker (Conta, Modelo, Esforço, Velocidade; each change saved at once), a line or two that lead
  * elsewhere, and who the choice is for in the footer. The account list's foot: "Adicionar IA" where the caller has a
  * way to add one (`onAdd`, after this dialog closes), and "Gerenciar contas" (Settings, IA e uso).
  * `list`, `extra`: `AiChoiceFields`' `open` and `extra`.

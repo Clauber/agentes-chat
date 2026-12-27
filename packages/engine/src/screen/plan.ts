@@ -12,6 +12,7 @@ import {
   type ScreenRegion,
   screenDigest,
   screenRef,
+  screenText,
 } from "./observation";
 import { looksLikeSelector, type PageAnswer, type PageMoves, type PageQuery, runPageScript } from "./script";
 import { actionCosts, locateOnImage, namedElements, resolveTarget, type TargetCache, type TargetUse } from "./targets";
@@ -328,7 +329,8 @@ export interface StepReport {
   found?: {
     question: string;
     text: string;
-    answered: "yes" | "partly" | "no";
+    /** `unsearched`: nobody could look, `text` is the screen's own. */
+    answered: "yes" | "partly" | "no" | "unsearched";
     searched?: { lines: number; of: number };
   };
   /** `script`: what it did, and what it returned or how it failed (both the page's words: untrusted). */
@@ -384,6 +386,8 @@ export const MAX_CODE_BOXES = 12;
 /** Longest a `wait` step waits. */
 export const MAX_WAIT_MS = 120_000;
 const POLL_MS = 700;
+/** The screen's own text a `read` brings when nobody can find its lines. */
+const UNSEARCHED_CHARS = 6000;
 /** A wait gives up after this many failed looks or judgments in a row. */
 const WAIT_FAILURES = 3;
 /**
@@ -739,8 +743,21 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
       report.note = `the ${noun}`;
       return;
     }
-    const found = await findInPage({ ...ids, question, observation: current });
     report.note = `"${question}"`;
+    const found = await findInPage({ ...ids, question, observation: current }).catch((error) => {
+      if (isPlatformCapError(error)) throw error;
+      return null;
+    });
+    // Nobody to find the lines (no judge here, or it failed): the text goes to the agent, which reads it itself, as
+    // `browser_read` does. A look has nothing to undo, so the plan goes on.
+    if (!found) {
+      report.found = {
+        question,
+        text: screenText(current, { words: question }, UNSEARCHED_CHARS).text,
+        answered: "unsearched",
+      };
+      return;
+    }
     report.found = {
       question,
       text: found.text,

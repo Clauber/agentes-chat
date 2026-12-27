@@ -294,6 +294,7 @@ import type {
   MessageCard,
   MessageCards,
   MessagePin,
+  MessageReportReason,
   MessageVersion,
   Mission,
   MissionBrain,
@@ -610,6 +611,8 @@ export interface ApiClient {
     updateMe(input: { locale: AppLocale; auto?: boolean }): Promise<void>;
     /** My own area, asked once during the onboarding, or `skipped` (`PUT /me/work-area`). */
     setWorkArea(area: WorkAreaAnswer): Promise<void>;
+    /** What I send from a phone where agents are may go to AI companies (`PUT /me/ai-sharing`), on every phone. */
+    setAiSharing(on: boolean): Promise<void>;
     /** Whether the server sends product analytics about me (`PUT /me/product-analytics`), on every device. */
     setProductAnalytics(on: boolean): Promise<void>;
     /**
@@ -2037,6 +2040,15 @@ export interface ApiClient {
     ): Promise<OwnOAuthClient>;
     /** Removes it; a 409 `connector.oauth_client_in_use` while accounts sign in with it. */
     removeOwnClient(orgId: string, issuer: string): Promise<void>;
+  };
+  /** Reporting a message and blocking a person (ADR 0347). */
+  moderation: {
+    /** To whoever runs the server: the server sends the words it keeps, never ones from here. */
+    report(orgId: string, messageId: string, reason: MessageReportReason): Promise<void>;
+    /** The people I blocked in this workspace, the latest first. Nobody else reads them. */
+    blocks(orgId: string): Promise<{ userIds: string[] }>;
+    block(orgId: string, userId: string): Promise<void>;
+    unblock(orgId: string, userId: string): Promise<void>;
   };
   dms: {
     /** My direct conversations, with unread counts. */

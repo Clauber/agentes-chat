@@ -878,6 +878,7 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
         }),
       updateMe: (input) => request<void>("/api/app/me", { method: "PATCH", json: input }),
       setWorkArea: (area) => request<void>("/api/app/me/work-area", { method: "PUT", json: { area } }),
+      setAiSharing: (on) => request<void>("/api/app/me/ai-sharing", { method: "PUT", json: { on } }),
       setProductAnalytics: (on) => request<void>("/api/app/me/product-analytics", { method: "PUT", json: { on } }),
       track: (call, body) => request<unknown>(`/api/app/t/${call}`, { json: body, keepalive: true }),
       phoneSignIn: () => request<PhoneSignIn>("/api/app/phone-sign-in", { json: {} }),
@@ -1711,6 +1712,13 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
           method: "PUT",
           json: { page, content },
         }),
+    },
+    moderation: {
+      report: (orgId, messageId, reason) =>
+        request<void>(`${org(orgId)}/messages/${enc(messageId)}/report`, { json: { reason } }),
+      blocks: (orgId) => request<{ userIds: string[] }>(`${org(orgId)}/me/blocks`),
+      block: (orgId, userId) => request<void>(`${org(orgId)}/me/blocks/${enc(userId)}`, { method: "PUT", json: {} }),
+      unblock: (orgId, userId) => request<void>(`${org(orgId)}/me/blocks/${enc(userId)}`, { method: "DELETE" }),
     },
     dms: {
       list: async (orgId) => (await request<{ dms: DirectMessage[] }>(`${org(orgId)}/dms`)).dms,

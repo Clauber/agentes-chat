@@ -41,7 +41,7 @@ export function declaredIcons(html: string, base: URL): string[] {
     if (!touch && !rel.includes("icon")) continue;
     const href = a.href?.trim() ? absolute(a.href.trim(), base) : undefined;
     if (!href?.startsWith("https://") || href.length > LINK_PREVIEW_LIMITS.urlMax) continue;
-    // An SVG is never read. One for dark tabs is drawn in white, and the apps' tile is white.
+    // An SVG is never read. One icon is kept per site, the one for light tabs: `iconOn` turns it where it would vanish.
     if (/svg/i.test(a.type ?? "") || /\.svg(?:[?#]|$)/i.test(href)) continue;
     if (/prefers-color-scheme\s*:\s*dark/i.test(a.media ?? "")) continue;
     const side = iconSide(a.sizes);

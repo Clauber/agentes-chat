@@ -1653,6 +1653,18 @@
           });
       }
     },
+    /** A card under my own bubble ends on the bubble's edge, whatever box holds it. */
+    ownedge(out) {
+      for (const bubble of document.querySelectorAll(".ac-msg--own > .ac-msg__body > .ac-msg__text")) {
+        if (!seen(bubble)) continue;
+        for (const card of bubble.parentElement.querySelectorAll(".ac-msgcard")) {
+          if (!seen(card) || bubble.contains(card) || card.parentElement.closest(".ac-msgcard")) continue;
+          const px = bubble.getBoundingClientRect().right - card.getBoundingClientRect().right;
+          if (Math.abs(px) > 0.5)
+            out.push({ rule: "ownedge", node: card, el: sig(card), box: sig(card.parentElement), px: +px.toFixed(1) });
+        }
+      }
+    },
     /**
      * A box that scrolls for a few px: margins, a border or rounding past its edge show a scrollbar (and let the wheel
      * nudge it) over content that, to the eye, fits. The check keeps one only if it stays in a taller window
@@ -4154,6 +4166,29 @@
         const px = Math.max(...CORNERS.map((c) => parseFloat(s[`border${c}Radius`]) || 0));
         if (!el.matches(".ac-msgcard") && (!hasSurface(s) || !(px > 0))) continue;
         if (Math.abs(px - want) > 0.5) out.push({ rule: "msgcard", node: el, el: sig(el), px, want });
+      }
+    },
+    /**
+     * A card in a message that holds only buttons is as wide as they are and its padding, or they fill it: never a
+     * card's width of nothing beside them.
+     */
+    emptycard(out) {
+      const PRESS = "button,a,[role=button]";
+      for (const card of document.querySelectorAll(".ac-msgcard")) {
+        if (!seen(card) || card.matches(PRESS)) continue;
+        const presses = [...card.querySelectorAll(PRESS)].filter(seen);
+        if (!presses.length) continue;
+        const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+        let more = [...card.querySelectorAll("img,svg,canvas,video,input,textarea")].some(
+          (el) => seen(el) && !el.closest(PRESS),
+        );
+        for (let n = walker.nextNode(); n && !more; n = walker.nextNode())
+          more = Boolean(n.textContent.trim()) && seen(n.parentElement) && !n.parentElement.closest(PRESS);
+        if (more) continue;
+        const boxes = presses.map((el) => el.getBoundingClientRect());
+        const held = Math.max(...boxes.map((r) => r.right)) - Math.min(...boxes.map((r) => r.left));
+        const px = card.getBoundingClientRect().width - held;
+        if (px > 48) out.push({ rule: "emptycard", node: card, el: sig(card), px: +px.toFixed(1) });
       }
     },
     /**

@@ -12,7 +12,6 @@ import {
   type Message,
   type MessageReceipt,
   messageLiveRef,
-  type ReplyRef,
   type RunConsultation,
   resolvedOf,
   type ScreenKind,
@@ -218,6 +217,7 @@ import {
 } from "./logic";
 import { liftedEdge, lookRows, RowPartContext, useRhythm, useRowLook, WordsSurfaceContext } from "./look";
 import { MessageText } from "./MessageText";
+import type { QuotedMessage } from "./OriginalCard";
 import { PageHead } from "./PageHead";
 import { aboveInset, QuoteAbove, QuoteLine, QuotePlate } from "./QuoteLine";
 import { ReachLines } from "./ReachLines";
@@ -227,6 +227,7 @@ import { answeredReport, keepReading, reportLineKey, reportOf, reportPartsOf } f
 import {
   useRowConsultsPart,
   useRowDirectory,
+  useRowFolds,
   useRowMeId,
   useRowMyHandle,
   useRowNamesComputers,
@@ -310,7 +311,7 @@ interface RowProps {
   /** "Apagar gravação" on a voice note that didn't go. */
   onDiscard?: (m: Message) => void;
   /** A tap on what it answers. */
-  onQuote?: (reply: ReplyRef) => void;
+  onQuote?: (reply: QuotedMessage) => void;
   /** The agents' receipt its mark shows: the latest person's message's, on it or on its turn's first row. */
   receipt?: MessageReceipt;
   /** A DM between people: who read this message, my latest. */
@@ -696,7 +697,16 @@ function RowBody({
   const asked = missedCall?.to?.id === meId ? missedCall?.words : undefined;
   // ponytail: a message from an outside surface shows the first post it replied to or quoted (`outsideQuotesOf`) in
   // the reply's place, the web all of them. Several lines here once a surface sends more than one.
-  const quote = asked ? t("call.missed.asked", { words: asked }) : (replyOf(meta) ?? outsideQuotesOf(meta)[0] ?? null);
+  const answers = replyOf(meta) ?? outsideQuotesOf(meta)[0] ?? null;
+  // Of somebody I blocked, the quote says only that, as their message does (`FoldedMessage`).
+  const quoteFolds = useRowFolds(answers?.author);
+  const quote = asked
+    ? t("call.missed.asked", { words: asked })
+    : quoteFolds
+      ? t("moderation.block.foldedLine")
+      : answers;
+  // Apart from the height an app that drew a quoted passage whole saved for it: taller, it would keep the words folded.
+  const quotesPart = meta?.quotes ? "quotes" : undefined;
   // The picture and caption meet at the speaker's side. Replies still lead with what they answer.
   const captioned =
     bubbled &&
@@ -978,7 +988,14 @@ function RowBody({
         <ThreadBubbleVeil corners={shape} />
         {quoted}
         {body ? (
-          <ClippedMessage id={m.id} behind={[myFill]} ink={solidInk} stamp={stampOf(true, solidInk)} lift={stampLift}>
+          <ClippedMessage
+            id={m.id}
+            part={quotesPart}
+            behind={[myFill]}
+            ink={solidInk}
+            stamp={stampOf(true, solidInk)}
+            lift={stampLift}
+          >
             <MentionedSessions meta={m.meta} readOnly={readOnly}>
               <MessageText
                 body={body}
@@ -986,6 +1003,8 @@ function RowBody({
                 accent={accent}
                 channelRefs={channelRefsOf(m.meta)}
                 everyone={m.meta?.mentionsEveryone === true}
+                quotes={m.meta?.quotes}
+                onQuote={onQuote}
                 {...(solidInk ? { ink: solidInk } : {})}
                 {...(stampWords ? { stamp: stampWords } : {})}
               />
@@ -1239,6 +1258,8 @@ function RowBody({
         accent={accent}
         channelRefs={channelRefs}
         everyone={everyone}
+        quotes={m.meta?.quotes}
+        onQuote={onQuote}
       />
     </MentionedSessions>
   );
@@ -1288,6 +1309,7 @@ function RowBody({
   ) : body ? (
     <ClippedMessage
       id={m.id}
+      part={quotesPart}
       behind={behindWords}
       lead={talk ? saying(talk.lead) : undefined}
       // In a bubble, where its words end keeps the bubble no taller than them (`useBubbleCap`).
@@ -1598,7 +1620,7 @@ function RowBody({
                         </>
                       ) : compact && !grouped ? (
                         <>
-                          <View style={styles.compactLine}>
+                          <View style={[styles.compactLine, meta?.quotes ? styles.compactCard : null]}>
                             {who()}
                             {!reportOpened && !opener ? words : null}
                           </View>
@@ -2402,6 +2424,8 @@ const styles = StyleSheet.create({
   // A row of actions on touch: 24 apart.
   unsentActs: { flexDirection: "row", flexWrap: "wrap", columnGap: 24, rowGap: 8 },
   compactLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "baseline", columnGap: 6 },
+  // A quoted passage's card goes under the name: on the name's baseline the row measured it shorter than it is.
+  compactCard: { flexDirection: "column", flexWrap: "nowrap", alignItems: "stretch", rowGap: SPACE[1] },
   name: { fontWeight: "600", fontSize: 14, lineHeight: 19, flexShrink: 1 },
   clock: { fontVariant: ["tabular-nums"] },
   me: { alignItems: "flex-end" },

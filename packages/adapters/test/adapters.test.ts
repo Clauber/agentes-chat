@@ -50,6 +50,21 @@ function contract(name: string, make: () => Promise<{ pubsub: PubSub; close: () 
       await tick();
       expect(got.map((e) => e.type)).toEqual(["one"]);
     });
+
+    test("an event's id is the same for every subscriber, and two that say the same have two", async () => {
+      const ctx = await make();
+      close = ctx.close;
+      const [a, b]: (string | undefined)[][] = [[], []];
+      ctx.pubsub.subscribe("t", (_, id) => a?.push(id));
+      ctx.pubsub.subscribe("t", (_, id) => b?.push(id));
+      await ctx.pubsub.publish("t", { type: "same" });
+      await tick();
+      await ctx.pubsub.publish("t", { type: "same" });
+      await tick();
+      expect(a).toEqual([expect.any(String), expect.any(String)]);
+      expect(new Set(a).size).toBe(2);
+      expect(b).toEqual(a as string[]);
+    });
   });
 }
 
@@ -124,7 +139,8 @@ test("postgres pub/sub: publish doesn't wait for the database; a tick's events g
   });
   const got: unknown[] = [];
   pubsub.subscribe("t", (e) => got.push(e.n));
-  for (const n of [1, 2, 3]) await pubsub.publish("t", { type: "x", n });
+  // Two equal ones in a tick are one, as in Postgres.
+  for (const n of [1, 2, 2, 3]) await pubsub.publish("t", { type: "x", n });
   expect(statements).toEqual([]); // nothing sent yet: publishing never waited
   await pubsub.close?.();
   expect(statements).toHaveLength(1);

@@ -34,6 +34,7 @@ export const KIND_ICON: Record<VaultItemKind, IconName> = {
   login: "globe",
   key: "key",
   certificate: "shield",
+  server_key: "computer",
   contact: "person",
 };
 

@@ -22,6 +22,7 @@ import { createDraftFiles } from "@agenteschat/client/lib/draft-files";
 import { errorText, sendFailureOf, sendNeedsEdit, sendWaits } from "@agenteschat/client/lib/errors";
 import { offersEveryone } from "@agenteschat/client/lib/everyone";
 import { formatBytes, MAX_UPLOAD_MB } from "@agenteschat/client/lib/files";
+import { mentionsHandle } from "@agenteschat/client/lib/markdown";
 import { isMediaAlone, mediaTabsOf, textOrMedia } from "@agenteschat/client/lib/media";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
@@ -30,11 +31,14 @@ import {
   forgetQuotes,
   insertQuote,
   MAX_QUOTES,
+  messageSource,
+  recallQuotes,
   rememberQuote,
 } from "@agenteschat/client/lib/quotes";
 import { localMeta } from "@agenteschat/client/lib/reply";
 import { retryAnswer } from "@agenteschat/client/lib/retry-answer";
 import { upsertMessage } from "@agenteschat/client/lib/timeline";
+import { appAuthor } from "@agenteschat/client/lib/via";
 import { micShown, voiceOf, voiceSetupAsk } from "@agenteschat/client/lib/voice";
 import { isIdHandle } from "@agenteschat/ui/names";
 import { useQueryClient } from "@tanstack/react-query";
@@ -50,6 +54,8 @@ import type { ComposerProps, SendHow, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { handKeyToConnectAi } from "../../ai/connect-flow";
 import { openConnectAi } from "../../ai/NoAiCard";
+import { askSharing, sharingAsks } from "../../ai-sharing/ask";
+import { HeldLine } from "../../ai-sharing/HeldLine";
 import { LOCAL_FILES, type LocalFile, localFilesOf, uploadMessageFiles, withSentFiles } from "../../files/local-files";
 import { canCancelUpload, cancelUpload, uploadEnded, uploadStarts } from "../../files/upload-progress";
 import { chatHref } from "../../links/logic";
@@ -229,7 +235,7 @@ export function useChatSend({
   const quoteKey = draftKeyOf(channelId, threadId);
   const [quoteInsert, setQuoteInsert] = useState<ComposerProps["insert"]>(null);
   const quoteText = useCallback(
-    (passage: string, messageId: string) => {
+    (passage: string, message: Message) => {
       // Once: a field mounted again (its conversation's rights changed) gets the same request and must not quote twice.
       let done = false;
       setQuoteInsert({
@@ -241,12 +247,13 @@ export function useChatSend({
             toast({ title: t("channel.quoteFull", { max: MAX_QUOTES }), icon: "x" });
             return null;
           }
-          rememberQuote(quoteKey, passage, { kind: "message", messageId });
+          const name = appAuthor(message.meta)?.name ?? dir.nameOf(message.author);
+          rememberQuote(quoteKey, passage, messageSource(message, name), draft);
           return insertQuote(draft, caret, passage);
         },
       });
     },
-    [quoteKey, toast, t],
+    [quoteKey, toast, t, dir],
   );
   const takeQuotes = (text: string): { quotes?: DraftQuote[] } => {
     const quotes = draftQuotes(quoteKey, text);
@@ -286,10 +293,11 @@ export function useChatSend({
       // Only a change to its text can make it go: it leaves the list and the text returns to the field.
       else if (sendNeedsEdit(m.sendFailure)) {
         qc.setQueryData<Message[]>(keys.messages(orgId, channelId), (list) => list?.filter((x) => x.id !== m.id));
+        recallQuotes(quoteKey, m);
         setCaptionBack({ text: m.body, at: Date.now(), join: true });
       } else retryRef.current(m);
     },
-    [qc, voiceRefused, orgId, channelId, behindFiles],
+    [qc, voiceRefused, orgId, channelId, behindFiles, quoteKey],
   );
   // "Try again" under a message no agent could answer: the agent answers that same message again; only when it
   // can't, the same words go again, here (the web's `resend`).
@@ -412,6 +420,25 @@ export function useChatSend({
     );
   };
 
+  // ── What goes to agents waits for my yes to AI companies (ADR 0346) ──
+  // Asked before the words leave the field, where an agent is here or the words name one. What this doesn't foresee is
+  // refused by the server and asked then (`settleSharing`).
+  const toAgents = (text: string) =>
+    Boolean(dmAgentId) || channelAgents.length > 0 || dir.agents.some((a) => mentionsHandle(text, a.handle));
+  // What "Agora não" kept from going: the line over the field, whose "Rever" asks again and sends it (`go`), or leaves
+  // it in the field (a take, what another app shared).
+  const [held, setHeld] = useState<{ go?: () => void } | null>(null);
+  /** Sends with `go` once I said yes; false when there is nothing to ask here. */
+  const holdForYes = (text: string, go: () => void, kept?: () => void): boolean => {
+    if (!sharingAsks(qc) || !toAgents(text)) return false;
+    void askSharing(true).then((allowed) => {
+      setHeld(allowed ? null : kept ? {} : { go });
+      if (allowed) go();
+      else kept?.();
+    });
+    return true;
+  };
+
   // Sending always goes to the end. While an agent works, "Parar e mandar" makes it read this one now.
   const onSend = (raw: string, how: SendHow = "join", keyChecked = false) => {
     const text = raw.trim();
@@ -510,6 +537,10 @@ export function useChatSend({
   // A take goes with the words typed beside it and the files waiting above the field, in one message. The files that
   // can't upload keep the take, paused, and the words in the field (the composer puts them back).
   const withVoice = async (typed: string) => {
+    if (sharingAsks(qc) && toAgents(typed) && !(await askSharing(true))) {
+      setHeld({});
+      return null;
+    }
     // A key typed beside the take: the take goes without the words, which wait on the key guard. Asked only once the
     // take goes: when the files can't upload, the composer keeps the words, key and all, and nothing was sent.
     const found = looksLikeApiKey(typed);
@@ -552,8 +583,11 @@ export function useChatSend({
     return () => clearInterval(timer);
   }, [uploading, sendTyping, threadId]);
   const sendMedia = (media: MessageMedia) => {
-    sendText("", { ...takeQuote(), media });
-    toEnd();
+    const go = () => {
+      sendText("", { ...takeQuote(), media });
+      toEnd();
+    };
+    if (!holdForYes("", go)) go();
     sheet.close();
   };
   // Over the "+" when it opens from there (a step back to it), on its own from the field's button.
@@ -729,6 +763,7 @@ export function useChatSend({
           return { ...file, id: `${Date.now()}-${i}-${f.uri}`, state: "waiting" };
         });
         setPending((now) => [...back, ...now].slice(0, MAX_PENDING));
+        recallQuotes(quoteKey, local);
         if (local.body) setCaptionBack({ text: local.body, at: Date.now(), join: true });
         return;
       }
@@ -771,15 +806,23 @@ export function useChatSend({
   useEffect(() => {
     if (!shareIn || !shareReady) return;
     takeShareHandoff(shareIn.at);
-    if (shareIn.files.length > 0) {
-      const files = shareIn.files.map(
-        (f, i): PendingFile => ({ ...f, id: `${shareIn.at}-${i}-${f.uri}`, state: "sending" }),
-      );
-      sendWithFiles(shareIn.text, "join", files);
-    } else if (shareIn.text) {
-      sendText(shareIn.text);
-      toEnd();
-    }
+    const files = shareIn.files.map(
+      (f, i): PendingFile => ({ ...f, id: `${shareIn.at}-${i}-${f.uri}`, state: "sending" }),
+    );
+    const go = () => {
+      if (files.length > 0) sendWithFiles(shareIn.text, "join", files);
+      else if (shareIn.text) {
+        sendText(shareIn.text);
+        toEnd();
+      }
+    };
+    // Not allowed: it waits in the field, words and files, as if I had put it there.
+    const asked = holdForYes(shareIn.text, go, () => {
+      if (files.length > 0)
+        setPending((now) => [...now, ...files.map((f) => ({ ...f, state: "waiting" as const }))].slice(0, MAX_PENDING));
+      if (shareIn.text) setCaptionBack({ text: shareIn.text, at: Date.now(), join: true });
+    });
+    if (!asked) go();
   }, [shareIn?.at, shareReady]);
   const pickedAsset = (a: ImagePicker.ImagePickerAsset) => ({
     uri: a.uri,
@@ -908,6 +951,7 @@ export function useChatSend({
   // to the next: an agent's work arrives here many times a second, and none of it redraws the field under the
   // person's typing. What it calls reads the conversation as it is at that moment (`useLatest`).
   const sendFromField = useLatest(onSend);
+  const holdFromField = useLatest((text: string, go: () => void) => holdForYes(text, go));
   const voiceFromField = useLatest(withVoice);
   const voiceAsk = useLatest(askVoice);
   const plusFromField = useLatest(openPlus);
@@ -934,6 +978,8 @@ export function useChatSend({
   const talks = can(org, "talk_to_agents");
   const onText = useCallback(
     (text: string) => {
+      // Erased: nothing waits any more.
+      if (!text.trim()) setHeld(null);
       const next = lockedIn(text, dir.agents, talks);
       setLocked((before) =>
         before.length === next.length && before.every((a, i) => a.id === next[i]?.id) ? before : next,
@@ -941,9 +987,23 @@ export function useChatSend({
     },
     [dir.agents, talks],
   );
+  const reviewHeld = useLatest(() => {
+    const go = held?.go;
+    void askSharing(Boolean(go)).then((allowed) => {
+      if (!allowed) return;
+      setHeld(null);
+      go?.();
+    });
+  });
   const composerBanner = useMemo(
-    () => (locked.length > 0 ? <TalkComposerHint agents={locked} /> : undefined),
-    [locked],
+    () =>
+      locked.length > 0 || held ? (
+        <>
+          {locked.length > 0 ? <TalkComposerHint agents={locked} /> : null}
+          {held ? <HeldLine onReview={reviewHeld} /> : null}
+        </>
+      ) : undefined,
+    [locked, held, reviewHeld],
   );
   // What the next message answers, the field's own first row.
   const composerQuote = useMemo(
@@ -996,6 +1056,7 @@ export function useChatSend({
     composerQuote,
     composerMedia,
     helloAgent,
+    holdFromField,
     longFromField,
     mentionCard,
     onRecording,

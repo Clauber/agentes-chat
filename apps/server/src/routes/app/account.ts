@@ -66,6 +66,7 @@ import {
   scheduleAccountDeletion,
   scheduleDeletion,
   sendDeletionCode,
+  setAiSharing,
   setAnalyticsAsk,
   setAvatar,
   setMyLocale,
@@ -214,6 +215,10 @@ const Me = z
         description:
           "The person's own area (`PUT /me/work-area`), asked once during the onboarding, or `skipped`; null until asked.",
       }),
+      aiSharing: z.boolean().nullable().openapi({
+        description:
+          "What they send from a phone where agents are may go to AI companies (`PUT /me/ai-sharing`): null until they choose. Without a yes the phone app sends nothing there (403 `ai.sharing`); the web doesn't ask.",
+      }),
       productAnalytics: z.boolean().openapi({
         description:
           "Their apps track product analytics where the server collects it (`auth-config`'s `analytics`): what they chose (`PUT /me/product-analytics`), else on, but off where the law asks first.",
@@ -313,6 +318,7 @@ export function accountRoutes(deps: AppDeps) {
         locale: account.locale,
         localeAuto: account.localeAuto,
         workArea: isWorkAreaAnswer(account.workArea) ? account.workArea : null,
+        aiSharing: account.aiSharing,
         productAnalytics: account.productAnalytics ?? !asks,
         productAnalyticsAsk: account.productAnalytics === null && asks,
         canCreateWorkspace: creates && !account.deletionDueAt,
@@ -395,6 +401,7 @@ export function accountRoutes(deps: AppDeps) {
     "/me/unread",
     "/me/password",
     "/me/work-area",
+    "/me/ai-sharing",
     "/me/product-analytics",
     "/me/sign-ins",
     "/me/sign-ins/*",
@@ -1036,6 +1043,24 @@ export function accountRoutes(deps: AppDeps) {
     }),
     async (c) => {
       await setMyWorkArea(db, c.get("user").id, c.req.valid("json").area);
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/me/ai-sharing",
+      tags,
+      security,
+      summary: "Allow, or stop allowing, what you send from a phone to go to AI companies",
+      description:
+        "Kept on the account, for every phone (ADR 0346). An app that sends `X-Agentes-Sharing: 1` asks for it, and is refused (403 `ai.sharing`) what would reach an agent without it. What was already sent stays.",
+      request: { body: body(z.object({ on: z.boolean() })) },
+      responses: { 204: noContent[204], ...errors },
+    }),
+    async (c) => {
+      await setAiSharing(db, c.get("user").id, c.req.valid("json").on);
       return c.body(null, 204);
     },
   );

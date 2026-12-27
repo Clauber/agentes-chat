@@ -283,6 +283,9 @@ describe("the server's reasons", () => {
     expect(proposalWhy(t, { why: "Remover", whyCode: "refused" })).toBe('proposals.whyCode.refused {"text":"Remover"}');
     expect(proposalWhy(t, { why: "", whyCode: "seen" })).toBe("proposals.whyCode.seen");
     expect(proposalWhy(t, { why: "", whyCode: "no_channel" })).toBe("proposals.whyCode.noChannel");
+    expect(proposalWhy(t, { why: "Proposed after reading outside content.", whyCode: "outside" })).toBe(
+      "proposals.whyCode.outside",
+    );
   });
   test("a lesson from a refusal says so", () => {
     expect(memoryLine(t, { text: "Remover", how: "refused" })).toBe('memory.fromRefusal {"text":"Remover"}');

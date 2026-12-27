@@ -25,3 +25,14 @@ With codex-cli 0.165.0 and 0.166.0 against a local fake provider, no account: `s
 ## Later
 
 Claude's fast mode, API keys and Ultrafast: a new value in `BRAIN_SPEEDS` and a new branch in `speedFits`.
+
+## Addendum (2026-12-27): the speed sits beside the model
+
+Fast mode was in "Mais opções", at the end of the agent's AI settings: whoever changed an agent to ChatGPT, or chose another of its models, never saw that the plan can answer faster.
+
+- **Where it is**: a "Velocidade" choice, Padrão or Rápida, under the model and the effort wherever one agent's model is picked: "Quem pensa", the agent's AI section on the web and the phone's AI screen. Choosing it says what it costs in the ⓘ (2.5× of the plan's limits). It left "Mais opções", so there is one place for it.
+- **It shows for the model being picked, before it is saved** (`choiceSpeedFits` in `packages/client/src/lib/brain-advanced.ts`, over `speedFits`): choose a ChatGPT model that has it and the row is there, choose one that doesn't and it goes. The value stays as it was, as before.
+- **Off by default, still**: no change of model turns it on. A pick carries a speed only when the person touched it (`AiChoice.speed`).
+- **Not for the right hand nor for a change to several agents at once**, as before: the first has no such setting, the second has no one speed to show.
+
+Measured on a real ChatGPT Pro plan the same day: sixteen everyday requests took 198 seconds at standard speed and 155 to 164 on Fast.

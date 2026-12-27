@@ -1,4 +1,4 @@
-import { type ArtifactRef, keys, type LiveRef, type Message, parseResponse } from "@agenteschat/client";
+import { ApiError, type ArtifactRef, keys, type LiveRef, type Message, parseResponse } from "@agenteschat/client";
 import { deviceFailure, noAnswer, type SendFailure, sendFailureOf } from "@agenteschat/client/lib/errors";
 import { upsertMessage } from "@agenteschat/client/lib/timeline";
 import type { QueryClient } from "@tanstack/react-query";
@@ -7,6 +7,7 @@ import { authedFetch } from "@/lib/auth";
 import { reportError } from "@/lib/error-reports";
 import { placeKey } from "@/lib/server";
 import { serverOf } from "@/lib/server-choice";
+import { settleSharing } from "../ai-sharing/ask";
 import { localVoiceMessage, retryDelayMs, uploadVerdict, voiceFields } from "./logic";
 
 /**
@@ -122,7 +123,7 @@ function forget(item: VoiceSend) {
   } catch {}
 }
 
-async function upload(item: VoiceSend) {
+async function upload(item: VoiceSend): Promise<ReturnType<typeof uploadVerdict> | "limit" | "plan"> {
   const form = new FormData();
   // The app's fetch is Expo's, whose FormData takes a part that has `bytes()` (its filename and type from `name` and
   // `type`) and refuses React Native's `{ uri }` part: with one, every upload threw "Unsupported FormDataPart
@@ -143,6 +144,8 @@ async function upload(item: VoiceSend) {
   );
   if (res.ok) return "done" as const;
   const error = await parseResponse(res).catch((e: unknown) => e);
+  // Held for the person's yes to AI companies (ADR 0346): said yes, the same take goes again.
+  if (error instanceof ApiError && (await settleSharing(place)(error))) return upload(item);
   const failure = sendFailureOf(error) ?? { status: res.status, code: `http_${res.status}`, message: "" };
   const verdict =
     failure.code === "voice_limit" || failure.code === "voice.limit"

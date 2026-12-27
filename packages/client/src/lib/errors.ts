@@ -58,6 +58,8 @@ const KNOWN = {
   "plan_move.same": "errors.planMove.same",
   "plan_move.target_has_plan": "errors.planMove.targetHasPlan",
   "plan_move.target_deleting": "errors.planMove.targetDeleting",
+  "ai.sharing": "errors.aiSharing",
+  "dm.unavailable": "errors.dmUnavailable",
   // Calls with agents (ADR 0298).
   "call.ended": "errors.call.ended",
   "call.unavailable": "errors.call.unavailable",
@@ -66,6 +68,7 @@ const KNOWN = {
   "call.agent_not_here": "errors.call.agentNotHere",
   "call.agent_not_member": "errors.call.agentNotMember",
   "call.agent_not_in_call": "errors.said.gone",
+  "call.sharing_held": "errors.call.sharingHeld",
   "call.remove_forbidden": "errors.call.removeForbidden",
   "call.remove_self": "errors.call.removeSelf",
   "call.mute_forbidden": "errors.call.muteForbidden",

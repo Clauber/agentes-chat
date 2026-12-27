@@ -201,6 +201,8 @@ export function proposalWhy(t: TFunction, p: Pick<Proposal, "why" | "whyCode">):
       return t("proposals.whyCode.seen");
     case "skill":
       return t("proposals.whyCode.skill");
+    case "outside":
+      return t("proposals.whyCode.outside");
     case "asked":
       return t("proposals.whyCode.asked");
     case "budget":

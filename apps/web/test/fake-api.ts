@@ -801,6 +801,10 @@ export interface FakeState {
    * `unread`: its count (0 when unset); the last message is the channel's latest in `messages`. `everRead: false`:
    * never read by me yet (`dms.markRead` sets it).
    */
+  /** Whom I blocked here (ADR 0347), the latest first. */
+  personBlocks?: string[];
+  /** What reporting a message answers with, in place of taking it. */
+  reportError?: ApiError;
   dms: {
     channelId: string;
     with: { type: "person" | "agent"; id: string; name: string; handle: string | null };
@@ -2269,6 +2273,10 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       setProductAnalytics: async (on) => {
         log("account.setProductAnalytics", on);
         if (state.me) Object.assign(state.me.user, { productAnalytics: on, productAnalyticsAsk: false });
+      },
+      setAiSharing: async (on) => {
+        log("account.setAiSharing", on);
+        if (state.me) state.me.user.aiSharing = on;
       },
       track: async (call, body) => {
         log("account.track", { call, body });
@@ -5397,6 +5405,21 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           [agentId]: { ...(state.notebooks?.[agentId] ?? NO_NOTEBOOK), [page]: saved },
         };
         return saved;
+      },
+    },
+    moderation: {
+      report: async (orgId, messageId, reason) => {
+        log("moderation.report", orgId, messageId, reason);
+        if (state.reportError) throw state.reportError;
+      },
+      blocks: async () => ({ userIds: [...(state.personBlocks ?? [])] }),
+      block: async (orgId, userId) => {
+        log("moderation.block", orgId, userId);
+        state.personBlocks = [userId, ...(state.personBlocks ?? []).filter((id) => id !== userId)];
+      },
+      unblock: async (orgId, userId) => {
+        log("moderation.unblock", orgId, userId);
+        state.personBlocks = (state.personBlocks ?? []).filter((id) => id !== userId);
       },
     },
     dms: {

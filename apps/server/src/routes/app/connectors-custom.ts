@@ -29,6 +29,7 @@ import {
   ValidationError,
   withComposio,
 } from "@agenteschat/engine";
+import { markSurface } from "@agenteschat/tokens/mark-surface";
 import { createRoute, z } from "@hono/zod-openapi";
 import { imageFile } from "../../http/image-file";
 import { trustedLoopbackOrigin } from "../../http/native-hosts";
@@ -268,6 +269,7 @@ export function customConnectorRoutes(deps: AppDeps) {
         c.req.param("orgId"),
         c.req.param("connectionId"),
         c.req.param("file"),
+        markSurface(c.req.query("on")),
       ),
     ),
   );

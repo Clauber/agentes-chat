@@ -1160,6 +1160,21 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         ],
       },
       {
+        id: "agents-email",
+        heading: "Your agents' email",
+        blocks: [
+          "On agentes.chat Cloud, and on a server whose operator set it up, each agent has an email address of their own. It's on the agent's page, under **Email**, with what came in, what the agent sent and their spam.",
+          {
+            list: [
+              "**Questions from outside**: the agent answers a simple one on their own. When an answer uses something from inside the workspace, a person reads the whole email first, and it leaves only with that person's approval. That holds for an agent set to **Never ask** too. With **Always ask**, every email waits for approval.",
+              "**A private agent** answers people outside only in conversations the agent started. Other email waits unanswered under **Email**, and a line in the inbox of whoever decides for the agent says so, with no alert on their phone.",
+              "**Turning it off**: **Email settings** on that page, or **Settings\u00a0›\u00a0Agents' email** for several agents at once. Whoever writes isn't told, and what arrives while it's off isn't kept. To go on reading it without the agent answering people outside, leave the email on and change **Who can write to it**.",
+              "**The address stays the same** when the agent or the workspace gets a new name. Only your own domain gives the agents new addresses (**Settings\u00a0›\u00a0Agents' email**, for admins), and the old ones go on receiving.",
+            ],
+          },
+        ],
+      },
+      {
         id: "delete-workspace",
         heading: "Deleting a workspace",
         blocks: [

@@ -1,5 +1,6 @@
 import { createMemoryRateLimiter, siteDomain } from "@agenteschat/adapters";
 import { createSiteIcons } from "@agenteschat/engine";
+import { markSurface } from "@agenteschat/tokens/mark-surface";
 import type { OpenAPIHono } from "@hono/zod-openapi";
 import { sessionUser } from "../auth";
 import { requestLimitIp } from "../http/client-ip";
@@ -10,7 +11,8 @@ import type { AppDeps } from "./app/context";
  * Websites' icons (ADR 0278 §9), the only place the apps load one from: `GET /api/site-icons/<registrable domain>.webp`.
  * The picture is the same for everyone and nothing of anyone's, so browsers, phones and a CDN keep it a day and show it
  * while they ask again. 404 when there is none (kept an hour) or nobody named the site yet (never kept). The extension
- * is one CDNs cache by default.
+ * is one CDNs cache by default. `?on=dark` or `?on=light` is the surface it is drawn on: the same picture, or a turned one
+ * for a mark that would vanish there (`iconOn`). Without it, the icon as the site has it.
  */
 
 const A_DAY = "public, max-age=86400, stale-while-revalidate=604800, stale-if-error=604800";
@@ -35,7 +37,7 @@ export function registerSiteIcons(api: OpenAPIHono, deps: AppDeps): void {
     const headers = c.req.raw.headers;
     const ip = requestLimitIp(headers, deps.config.TRUSTED_PROXIES);
     if (!(await pictures.consume(ip, PICTURES_PER_IP)).allowed) return apiError(c, 429, "rate_limited", "Slow down");
-    const icon = await icons.icon(domain);
+    const icon = await icons.icon(domain, markSurface(c.req.query("on")));
     // Only a well-known site is named by a view, and only a signed-in person's view starts one. Any other site's looks
     // never depend on views: a link an agent wrote would otherwise wake a site resting in the table, or keep it asked
     // daily, and so tell the site someone read the link. Those are named by what people do (`SiteIcons.name`).

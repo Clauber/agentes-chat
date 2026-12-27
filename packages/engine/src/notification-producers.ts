@@ -40,6 +40,7 @@ import {
   unaskedGroup,
 } from "./notifications";
 import { maySql, type RolePermission } from "./permissions";
+import { withoutBlockers } from "./person-blocks";
 import { routinePlanWaitGroup } from "./routine-plan-waits";
 import { replyThreadOf } from "./runs";
 import { secretLabelOf } from "./secrets";
@@ -256,12 +257,12 @@ async function notifyOf(
       : null;
   // The autonomy brakes' proposal card, digest and loop stop (ADR 0131) are for the person they name. One that names
   // nobody because a role answers for its agent is for whoever holds that role now (ADR 0085, addendum of 2026-11-21).
-  const named = behind ?? proposalCardOf(meta)?.forUserId ?? autonomyNoteFor(meta);
+  const told = behind ?? proposalCardOf(meta)?.forUserId ?? autonomyNoteFor(meta);
   const braked =
-    !named && message.authorAgentId && (proposalCardOf(meta) || meta.autonomyNote)
+    !told && message.authorAgentId && (proposalCardOf(meta) || meta.autonomyNote)
       ? await agentOwners(deps, message.authorAgentId)
       : [];
-  const askers = unasked ? [] : named ? [named] : braked;
+  const askers = unasked ? [] : told ? [told] : braked;
   // A long work's report (ADR 0121) is news of its own, never merged into the conversation's open reply.
   const workEnd = (meta.workEnd as { id?: unknown } | undefined)?.id;
   for (const asker of askers) {
@@ -314,10 +315,14 @@ async function notifyOf(
     return;
   }
 
+  const named = message.mentionedUserIds.filter((u) => !done.has(u));
+  // An agent naming someone for a person they blocked would carry it around the block (ADR 0347), a routine's too.
+  const speaksFor =
+    behind ?? (meta.viaRoutine && named.length > 0 ? await requesterOfRun(deps, orgId, message.agentRunId) : null);
   const mentioned = await inChannel(
     deps,
     message.channelId,
-    message.mentionedUserIds.filter((u) => !done.has(u)),
+    speaksFor ? await withoutBlockers(db, orgId, speaksFor, named) : named,
   );
   const thread = message.threadId && !file ? { label: await threadLabel(db, orgId, message.threadId) } : undefined;
   if (mentioned.length > 0) {

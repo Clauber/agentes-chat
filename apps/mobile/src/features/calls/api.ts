@@ -2,6 +2,7 @@ import { type ApiClient, createRequester } from "@agenteschat/client";
 import { authedFetch } from "@/lib/auth";
 import { placeKey } from "@/lib/server";
 import { serverOf } from "@/lib/server-choice";
+import { settleSharing } from "../ai-sharing/ask";
 import { phoneCallsShape } from "./logic";
 import { type CallsApi, callsOver } from "./routes";
 
@@ -21,5 +22,10 @@ export function callsApiOf(api: ApiClient): CallsApi {
 /** The calls of one place (a server, or one of its accounts), with its own sign-in, wherever the app itself is. */
 export function callsAt(place: string): CallsApi {
   const base = serverOf(place);
-  return callsOver(createRequester({ baseUrl: base, fetch: (url, init) => authedFetch(url, init, place) }), base);
+  const request = createRequester({
+    baseUrl: base,
+    fetch: (url, init) => authedFetch(url, init, place),
+    onRefused: settleSharing(place),
+  });
+  return callsOver(request, base);
 }

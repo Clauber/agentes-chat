@@ -12,6 +12,7 @@ import {
   soundsOffOf,
 } from "@agenteschat/client/lib/sounds";
 import { DEFAULT_SOUND_STYLE, isSoundStyle, renderSound, SAMPLE_RATE, type SoundStyle } from "@agenteschat/ui/sfx";
+import { inDesktopApp } from "./desktop";
 import { STORAGE_KEYS, sessionStore, storage } from "./storage";
 
 /**
@@ -79,7 +80,10 @@ let ctx: AudioContext | null = null;
 let out: GainNode | null = null;
 const buffers = new Map<string, AudioBuffer>();
 const lastPlayed = new Map<SoundName, number>();
-/** A click or a key switched audio on once: from then on the app turns it on by itself to play. */
+/**
+ * A click or a key switched audio on once (in the desktop app, from the start): from then on the app turns it on by
+ * itself to play.
+ */
 let unlocked = false;
 /**
  * Audio goes off this long after the last sound ends or the last press. Running, a context holds the output device and
@@ -122,6 +126,8 @@ function audio(): AudioContext | null {
   if (ctx) return ctx;
   if (typeof AudioContext === "undefined") return null;
   ctx = new AudioContext();
+  // A context can start running (the desktop app, or made by a press): its device wakes now too (`WAKE_MS`).
+  wokeAt = performance.now();
   out = ctx.createGain();
   out.gain.value = VOLUME * SOUND_VOLUME_GAIN[prefs.volume];
   out.connect(ctx.destination);
@@ -144,9 +150,9 @@ function play(name: SoundName) {
   if (choice === "off" || prefs.off.includes(soundGroupOf(name))) return;
   const c = audio();
   if (!c || !out) return;
-  // Before the first click or key the browser keeps audio off: nothing plays (late is worse than none). A ring tries
+  // Before the first click or key a browser keeps audio off: nothing plays (late is worse than none). A ring tries
   // anyway: a tab that reloaded in the background (an update) has had no click yet, and the browser still lets audio
-  // start for a site the person often hears sound from.
+  // start for a site the person often hears sound from. The desktop app has no such wait (`installSounds`).
   if (!unlocked && name !== "ring") return;
   const now = performance.now();
   if (now - (lastPlayed.get(name) ?? -Infinity) < REPEAT_MS) return;
@@ -184,13 +190,18 @@ export function notificationAudience(): { mine: boolean; background: boolean } {
 }
 
 /**
- * Once at start: the player for the shared code, and audio switched on by the person's first gesture. Later presses
- * (any click or key) switch it on again ahead of the sound they may bring, so the device is awake by the time the sound
- * plays. Any key, not just Enter: the send sound plays in Enter's own keydown, before a resume started there is done,
- * so typing has to keep the device awake.
+ * Once at start: the player for the shared code, and audio switched on by the person's first gesture (in the desktop
+ * app, at once). Later presses (any click or key) switch it on again ahead of the sound they may bring, so the device
+ * is awake by the time the sound plays. Any key, not just Enter: the send sound plays in Enter's own keydown, before a
+ * resume started there is done, so typing has to keep the device awake.
  */
 export function installSounds() {
   setSoundPlayer(play);
+  // The desktop app's web view lets audio start without a click (wry's autoplay, on by default: WebView2 runs with
+  // `--autoplay-policy=no-user-gesture-required`), as long as no web view of the app passes `additional_browser_args`
+  // (wry then drops its defaults). Its page reloads by itself while the window sits in the tray or behind other apps
+  // (an update, the server back), and waiting for a click there kept every sound but a ring off.
+  if (inDesktopApp()) unlocked = true;
   markActive();
   document.addEventListener("visibilitychange", markActive);
   window.addEventListener("focus", markActive);

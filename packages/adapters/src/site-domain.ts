@@ -17,5 +17,8 @@ export function siteDomain(host: string): string | null {
 /** Whether a host is `domain` or a name under it, both in lower case. */
 export const isUnderDomain = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`);
 
-/** Where this server answers a site's icon (`siteDomain`'s), for everyone alike. */
-export const siteIconPath = (domain: string) => `/api/site-icons/${domain}.webp`;
+/**
+ * Where this server answers a site's icon (`siteDomain`'s), for everyone alike, drawn to stand `on` a dark or a light
+ * surface. A server from before that ignores it.
+ */
+export const siteIconPath = (domain: string, on: "dark" | "light") => `/api/site-icons/${domain}.webp?on=${on}`;

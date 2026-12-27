@@ -6,6 +6,26 @@ export const featureKeysEn = {
     failed: "That didn't work. Try again.",
     send: "Send",
   },
+  /** What the person sends where agents are goes to AI companies (ADR 0346): asked once, before the first thing sent. */
+  aiSharing: {
+    title: "Allow sending to AI?",
+    text: "For agents to answer, what you send where they are, your name and the conversation around it go to AI companies.",
+    who: "See who receives it and how they use it",
+    /** The yes, which also sends what was waiting. */
+    allowSend: "Allow and send",
+    /** The yes where nothing waits to be sent (a call, a file to edit). */
+    allow: "Allow",
+    notNow: "Not now",
+    /** Over the message field, after a no. */
+    held: "Not sent. AI isn't allowed yet.",
+    review: "Review",
+    /** Over a file opened to edit. */
+    viewOnly: "Agents read this file. To edit it here, allow sending to AI.",
+    /** The switch in the account's settings. */
+    allowed: "Allow sending to AI",
+    allowedNote: "Without it, you don't send messages where there are agents. What was already sent doesn't come back.",
+    whoGets: "Who receives it",
+  },
   categories: {
     up: "Move up",
     down: "Move down",

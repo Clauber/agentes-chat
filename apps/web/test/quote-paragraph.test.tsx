@@ -79,16 +79,21 @@ const composer = (root?: HTMLElement) =>
   Array.from(document.querySelectorAll<HTMLTextAreaElement>("textarea[role='combobox']")).find((box) =>
     root ? root.contains(box) : !box.closest(".thread-panel"),
   ) as HTMLTextAreaElement;
-/** Presses Citar and gives the composer's words. */
+/** The passages quoted over a composer. */
+const cards = (root?: HTMLElement) => [
+  ...(composer(root).closest(".ac-composer")?.querySelectorAll<HTMLElement>(".draft-quotes .fwd") ?? []),
+];
+/** Presses Citar and gives the passage it quotes. */
 const quoteShown = async (root?: HTMLElement) => {
   await act(async () => fireEvent.click(citar() as HTMLElement));
   await settle(2);
-  return composer(root).value;
+  expect(cards(root)).toHaveLength(1);
+  return cards(root)[0]?.querySelector(".fwd__words")?.textContent;
 };
 /** Empties the main composer, as a person would before the next quote. */
 const clear = async () => {
-  await act(async () => fireEvent.change(composer(), { target: { value: "" } }));
-  composer().setSelectionRange(0, 0);
+  await act(async () => fireEvent.keyDown(cards()[0] as HTMLElement, { key: "Delete" }));
+  await settle(2);
 };
 
 // The time now sits inside the element that holds the words. The test DOM doesn't
@@ -115,18 +120,18 @@ describe("Citar on a whole paragraph, taken with a triple click", () => {
 
     await tripleClick(paragraph("g-1", 2));
     expect(citar()).toBeTruthy();
-    expect(await quoteShown()).toBe("> Último parágrafo, com a decisão.\n");
+    expect(await quoteShown()).toBe("Último parágrafo, com a decisão.");
 
     await clear();
     await tripleClick(paragraph("g-1", 1));
     expect(citar()).toBeTruthy();
-    expect(await quoteShown()).toBe("> Parágrafo do meio, com o prazo.\n");
+    expect(await quoteShown()).toBe("Parágrafo do meio, com o prazo.");
 
     // A message of one paragraph: its end lands past it too.
     await clear();
     await tripleClick(words("m-2"));
     expect(citar()).toBeTruthy();
-    expect(await quoteShown()).toBe("> Achei a causa: o refresh compara expires_at em segundos com milissegundos.\n");
+    expect(await quoteShown()).toBe("Achei a causa: o refresh compara expires_at em segundos com milissegundos.");
   });
 
   test("made from the bottom up, it is quoted too", async () => {
@@ -142,7 +147,7 @@ describe("Citar on a whole paragraph, taken with a triple click", () => {
     });
     await settle(2);
     expect(citar()).toBeTruthy();
-    expect(await quoteShown()).toBe("> Último parágrafo, com a decisão.\n");
+    expect(await quoteShown()).toBe("Último parágrafo, com a decisão.");
   });
 
   test("words of the next message still keep Citar away", async () => {
@@ -180,14 +185,14 @@ describe("Citar on a whole paragraph, taken with a triple click", () => {
 
       await select([textNode(paragraph("g-1", 2), ""), 0], nextWords("m-1"));
       expect(citar()).toBeTruthy();
-      expect(await quoteShown()).toBe("> Último parágrafo, com a decisão.\n");
+      expect(await quoteShown()).toBe("Último parágrafo, com a decisão.");
 
       // The one paragraph of a message, its end at the next one's words, past Ada's name and time.
       await clear();
       const only = words("m-1");
       await select([only.querySelector("p") ?? only, 0], nextWords("m-2"));
       expect(citar()).toBeTruthy();
-      expect(await quoteShown()).toBe("> @Ada o login está devolvendo 401 desde o deploy das 9h. Consegue olhar?\n");
+      expect(await quoteShown()).toBe("@Ada o login está devolvendo 401 desde o deploy das 9h. Consegue olhar?");
     });
 
     test("words of the next message still keep Citar away", async () => {
@@ -221,7 +226,7 @@ describe("Citar on a whole paragraph, taken with a triple click", () => {
       const last = words("t-1", panel).querySelectorAll("p")[1] as HTMLElement;
       await select([textNode(last, ""), 0], nextWords("t-2", panel));
       expect(citar()).toBeTruthy();
-      expect(await quoteShown(panel)).toBe("> Troquei o relógio do refresh.\n");
+      expect(await quoteShown(panel)).toBe("Troquei o relógio do refresh.");
       expect(composer().value).toBe("");
     });
   });

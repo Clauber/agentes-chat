@@ -229,6 +229,7 @@ export function formatPlanReport(r: PlanReport): FormattedReport {
     .map((s) => {
       const f = s.found as NonNullable<StepReport["found"]>;
       const part = f.searched ? ` (searched ${f.searched.lines} of the ${noun}'s ${f.searched.of} lines)` : "";
+      if (f.answered === "unsearched") return `The ${noun}'s text, to find "${f.question}" in:\n${f.text || "(empty)"}`;
       if (f.answered === "no" || !f.text) return `Nothing on the ${noun} answers "${f.question}"${part}.`;
       return `Where the ${noun} answers "${f.question}"${f.answered === "partly" ? " (maybe only in part)" : ""}${part}:\n${f.text}`;
     });

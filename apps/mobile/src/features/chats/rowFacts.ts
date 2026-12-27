@@ -49,6 +49,8 @@ export interface RowContext {
   callIn?: (channelId: string) => number;
   /** Whether I am in a channel: it has a row of its own in the list. */
   joined?: (channelId: string) => boolean;
+  /** The people I blocked: a channel's or a thread's row never says their words (ADR 0347). */
+  blocked?: ReadonlySet<string>;
 }
 
 /**
@@ -174,6 +176,8 @@ export function rowFacts(r: ConversationRow, state: RowState | undefined, ctx: R
 
   const lastText = (last: LastLine | null) => {
     if (!last) return { who: "", text: "" };
+    if (r.kind !== "dm" && last.author?.type === "person" && last.author.id && ctx.blocked?.has(last.author.id))
+      return { who: "", text: t("moderation.block.foldedLine") };
     const who = last.name || (last.author ? dir.nameOf(last.author) : "");
     return { who, text: previewBody(t, last.text, last.meta ?? null, last.mediaKind, last.threadId) };
   };
@@ -319,7 +323,8 @@ export function withOwnWords(
   const { line } = facts;
   if (!draft || line.kind === "wait" || (line.kind === "state" && line.tone === "you")) return facts;
   const lead = t("mobile.chats.draft");
-  const text = draft.replace(/\s+/g, " ").trim();
+  // Only what was written: a quoted message may be deleted, and this list isn't told.
+  const text = draft.replace(/^>.*$/gm, "").replace(/\s+/g, " ").trim() || t("channel.draftQuote.title");
   return { ...facts, line: { kind: "draft", lead, text }, label: `${lead} ${text}` };
 }
 

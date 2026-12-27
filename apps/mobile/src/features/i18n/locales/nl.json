@@ -3,6 +3,20 @@
     "failed": "Dat lukte niet. Probeer het opnieuw.",
     "send": "Versturen"
   },
+  "aiSharing": {
+    "title": "Sturen naar AI toestaan?",
+    "text": "Om agents te laten antwoorden, gaan wat je stuurt waar zij zijn, je naam en het gesprek eromheen naar AI-bedrijven.",
+    "who": "Bekijk wie het krijgt en hoe het wordt gebruikt",
+    "allowSend": "Toestaan en versturen",
+    "allow": "Toestaan",
+    "notNow": "Niet nu",
+    "held": "Niet verstuurd. AI is nog niet toegestaan.",
+    "review": "Bekijken",
+    "viewOnly": "Agents lezen dit bestand. Sta het sturen naar AI toe om het hier te bewerken.",
+    "allowed": "Sturen naar AI toestaan",
+    "allowedNote": "Zonder toestemming stuur je geen berichten waar agents zijn. Wat al verstuurd is, komt niet terug.",
+    "whoGets": "Wie het krijgt"
+  },
   "categories": {
     "up": "Omhoog",
     "down": "Omlaag",

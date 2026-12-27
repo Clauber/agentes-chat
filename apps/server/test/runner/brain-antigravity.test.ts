@@ -32,6 +32,7 @@ import {
   prepareAgyHome,
   writeAgySettings,
 } from "../../runner/agy-home";
+import { AgySandbox, type AgySandboxState, agySandboxSaid } from "../../runner/agy-sandbox";
 import {
   type AntigravityBrainContext,
   type AntigravityBrainTurnRequest,
@@ -63,6 +64,7 @@ afterEach(async () => {
   delete process.env.FAKE_AGY_CHECK;
   delete process.env.FAKE_AGY_NO_EFFORT;
   delete process.env.FAKE_AGY_RESULT_FIRST;
+  delete process.env.FAKE_AGY_HELD;
   removeDirs(dirs);
 });
 
@@ -835,6 +837,86 @@ test.skipIf(!posix)(
   },
   20_000,
 );
+
+test.skipIf(!posix)(
+  "a command the CLI refused doesn't end the turn: it goes on in the same conversation and answers",
+  async () => {
+    const root = tempDir("brain-agy-");
+    dirs.push(root);
+    const { ctx, accountDir } = turnContext(root);
+    signIn(accountDir);
+    const log = path.join(root, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+    const events = await run(ctx, turn({ prompt: "REFUSED run the tests" }));
+    expect(events.at(-1)).toMatchObject({ type: "done", text: "Let me check. All good." });
+    // Told as a call, the engine would take the command for work done: a turn cut off there would never run it.
+    expect(events.filter((e) => e.type === "tool_call" && e.executed?.isError)).toEqual([]);
+    const [first, next, ...more] = logOf(log);
+    expect(more).toEqual([]);
+    expect(first?.args).not.toContain("--conversation");
+    expect(next?.args.join(" ")).toContain(`--conversation ${FIRST}`);
+    expect(next?.args[1]).toContain("run_code");
+    expect(next?.args[1]).not.toContain("run the tests");
+  },
+);
+
+test.skipIf(process.platform !== "linux")(
+  "a computer where the CLI's sandbox doesn't start: a turn's CLI says so, the next turns are told before they try",
+  async () => {
+    const root = tempDir("brain-agy-");
+    dirs.push(root);
+    const { ctx, accountDir } = turnContext(root);
+    signIn(accountDir);
+    const log = path.join(root, "agy.log");
+    process.env.FAKE_AGY_LOG = log;
+    process.env.FAKE_AGY_HELD = "AppArmor restricts unprivileged user namespaces (fix: …)";
+    const said: AgySandboxState[] = [];
+    const accounts = { ...ctx.accounts, agySandbox: (state: AgySandboxState) => said.push(state) } as AccountFolders;
+    await run({ ...ctx, accounts }, turn());
+    await waitFor(() => said.length > 0);
+    expect(said).toMatchObject([{ starts: false }]);
+    await run({ ...ctx, accounts }, turn({ session: { id: SESSION, resume: true }, prompt: "and now?" }));
+    const [first, next] = logOf(log);
+    expect(first?.args[1]).not.toContain("run_code");
+    expect(next?.args[1]).toContain("run_code");
+    expect(next?.args[1]).toContain("and now?");
+    // Asked again only once the answer is old.
+    expect(said).toHaveLength(1);
+  },
+);
+
+test("what the CLI says of its sandbox: only the computer's own reasons count, any copy the runner fetches is meant", () => {
+  const said = (why?: string, status = 0) =>
+    agySandboxSaid(
+      status,
+      why ? `warning: --mode auto is not available: ${why}; continuing in the default mode.\n` : "",
+      "/home/ana/.agentes-runner/clis/antigravity-1.6.4/agy",
+    );
+  expect(said()).toEqual({ starts: true });
+  expect(said("AppArmor restricts unprivileged user namespaces")).toEqual({
+    starts: false,
+    profile: "/home/ana/.agentes-runner/clis/antigravity-*/agy",
+  });
+  expect(said("user namespaces are disabled (user.max_user_namespaces = 0)")).toEqual({ starts: false });
+  expect(said("admin controls did not finish loading")).toBeNull();
+  expect(said(undefined, 1)).toBeNull();
+});
+
+test("once the owner writes the profile the page gave them, the computer no longer reads as held", () => {
+  const root = tempDir("brain-agy-");
+  dirs.push(root);
+  const file = path.join(root, "agy-sandbox.json");
+  const profile = path.join(root, "apparmor-agy");
+  const held = { starts: false, profile: "/opt/agy/agy" };
+  new AgySandbox(file, () => Date.now() - 60_000, profile).keep(held);
+  const later = new AgySandbox(file, Date.now, profile);
+  expect(later.state).toMatchObject(held);
+  writeFileSync(profile, "profile agy");
+  expect(later.state).toBeNull();
+  // The profile was not enough: the next answer counts again.
+  new AgySandbox(file, () => Date.now() + 60_000, profile).keep(held);
+  expect(new AgySandbox(file, Date.now, profile).state).toMatchObject(held);
+});
 
 test.skipIf(!posix)("the CLI turned off on the computer refuses the turn", async () => {
   const root = tempDir("brain-agy-");

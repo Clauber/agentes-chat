@@ -17,6 +17,7 @@
     "./files": "./src/files.ts",
     "./handle-end": "./src/handle-end.ts",
     "./look": "./src/look.ts",
+    "./mark-surface": "./src/mark-surface.ts",
     "./message-links": "./src/message-links.ts",
     "./names": "./src/names.ts",
     "./routines": "./src/routines.ts",

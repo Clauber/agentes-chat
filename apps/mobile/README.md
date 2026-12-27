@@ -28,23 +28,27 @@ GitHub's standard runner (or `CI_RUNNER_XLARGE`), with extra swap and two Gradle
 `plugins/with-android-release-signing.js` signs the release with the upload key from the environment. Nothing goes
 through EAS.
 
-One time, in GitHub → Settings → Secrets and variables → Actions:
+One time, in GitHub → Settings: an environment named `release` (Environments) that takes only the refs a release runs
+from (`main`, `release/phone-*`, `release/desktop-*` and `v*` tags). The keys below are its secrets, never the
+repository's: a `preview` or an emulator run reads none.
 1. The upload key: make one once (`keytool -genkeypair -v -storetype PKCS12 -keystore upload.keystore -alias upload
    -keyalg RSA -keysize 2048 -validity 10000`) and keep it and its password somewhere safe; every update on the Play
    Store is signed with it (Play App Signing lets Google reset a lost one). Add `ANDROID_KEYSTORE_BASE64`
    (`base64 -i upload.keystore`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` (`upload`) and
-   `ANDROID_KEY_PASSWORD` (a PKCS12 keystore uses the same password for both). Without them the workflow stops at
-   its first step.
+   `ANDROID_KEY_PASSWORD` (a PKCS12 keystore uses the same password for both). Without them a `production` build
+   stops at its first step.
 2. Optional: `GOOGLE_SERVICES_JSON_BASE64`, Firebase's `google-services.json` in base64, for push on Android. The
-   file must list the variant's package (`chat.agentes.app`, `chat.agentes.app.preview`); otherwise that build is
-   made without push and the run says so. The server sends those pushes to Firebase itself, with a service account of
-   the same Firebase project (`FIREBASE_SERVICE_ACCOUNT`); other servers send through its push relay (ADR 0152).
-3. The variable `ANDROID_VERSION_CODE_BASE` (Variables tab, not Secrets), added to the run number: the last version
-   code on Play, or `0` before the first upload. A production build stops at once without it.
+   file must list the package `chat.agentes.app`; otherwise the build is made without push and the run says so. A
+   `preview` never gets push. The server sends those pushes to Firebase itself, with a service account of the same
+   Firebase project (`FIREBASE_SERVICE_ACCOUNT`); other servers send through its push relay (ADR 0152).
+3. The repository's variable `ANDROID_VERSION_CODE_BASE` (Secrets and variables → Actions → Variables), added
+   to the run number: the last version code on Play, or `0` before the first upload. A production build stops at once
+   without it.
 4. Optional: `PLAY_SERVICE_ACCOUNT_JSON` (a Play Console service account allowed to release; Play takes API uploads
    only after the app's first bundle was uploaded by hand).
 
-A preview APK installs over an earlier one only when both were signed with the same key.
+Every preview is signed with the same debug key, so one installs over another. Remove a copy of the app signed with
+another key first.
 
 ### A call's ring without a server
 
@@ -68,6 +72,15 @@ rings. `calls` in `tours` walks one with the app away, swiped away, on another w
 heartbeat or the way back is missing (`.github/scripts/android-calls.sh`). `call-sound` walks where one sounds: at the
 ear, with the network gone, through a phone call and once the server stops answering (`.github/scripts/android-call-sound.sh`).
 
+## Taking a build further in its store
+
+A release on main leaves its build with Google Play's internal track (as a draft) or in TestFlight. To take it further:
+1. Write its test notes and "What's new", with its version, in `.github/scripts/store-notes.json`, in a pull request.
+2. Run the same workflow on main with `distribution`, `build_run` (the id of the run that made the build) and `version`.
+   Only the account that started the build can. iOS: `external` gives it to TestFlight's public group and sends it to
+   Beta App Review. Android: `internal` rolls it out to the internal testers; `production` does that, then sends it to
+   production; both need the build's files, kept for 14 days. `inspect` only reads, on both.
+
 ## iOS on GitHub Actions
 
 Run **iOS build** (Actions → Run workflow): production only, sent to TestFlight (or, with "Send to TestFlight" off,
@@ -87,9 +100,9 @@ One time:
 1. In App Store Connect: the app exists for `chat.agentes.app` (an upload is refused before that), and an API key
    with the **Admin** role (Users and Access → Integrations → App Store Connect API); automatic signing takes no
    lesser role.
-2. In GitHub → Settings → Secrets and variables → Actions: `APPLE_TEAM_ID` (the team's id), `ASC_API_KEY_ID` (the
-   key's id), `ASC_API_ISSUER_ID` (the issuer id) and `ASC_API_KEY_P8` (the text of the `.p8` file). Without them
-   the workflow stops at its first step.
+2. In GitHub → Settings → Environments → `release` (see Android above), as its secrets: `APPLE_TEAM_ID` (the
+   team's id), `ASC_API_KEY_ID` (the key's id), `ASC_API_ISSUER_ID` (the issuer id) and `ASC_API_KEY_P8` (the text of
+   the `.p8` file). Without them the workflow stops at its first step.
 3. The development certificate the archive is signed with, kept so a run doesn't make a new one (every runner is a
    fresh machine, so each run made a certificate until the account hit Apple's limit): a key and a CSR
    (`openssl req -new -newkey rsa:2048 -nodes -keyout ci.key -out ci.csr -subj "/CN=CI"`), a DEVELOPMENT

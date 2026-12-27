@@ -107,6 +107,7 @@ export async function verifyRunToolToken(
       run: runColumns,
       // Mirrors `joinsPause` (run-tools `suspendRunForTool`): parked on a bridged call, not on its computer.
       joinable: sql<boolean>`(coalesce(jsonb_typeof(${agentRuns.transcript}->'waitingForBrain'), 'null') = 'null' and coalesce(jsonb_path_exists(${agentRuns.transcript}, '$.pending.calls[*] ? (@.bridged == true)'), false))`,
+      heldOn: sql<string | null>`${agentRuns.transcript}->'interruptedTurn'->>'held'`,
     })
     .from(runToolTokens)
     .leftJoin(machineTasks, eq(machineTasks.id, runToolTokens.taskId))
@@ -139,8 +140,12 @@ export async function verifyRunToolToken(
   if (!run || run.orgId !== row.orgId || run.agentId !== row.agentId) {
     return refuse("bridge.invalid_token", "Not allowed: unknown run.");
   }
-  // Parked while this computer's link was down: the turn the runner held goes on once the run is claimed again.
-  if (run.status === "waiting_input" && run.waitingMachineId === machineId) {
+  // Parked while this computer's link was down: the turn the runner held goes on once the run asks for it again, not
+  // as soon as the run is claimed (`Transcript.interruptedTurn.held`).
+  if (
+    (run.status === "waiting_input" && run.waitingMachineId === machineId) ||
+    (run.status === "running" && read.heldOn === machineId)
+  ) {
     return refuse(
       "bridge.reconnecting",
       "This computer is reconnecting to the server: wait a few seconds, then make the same call again.",

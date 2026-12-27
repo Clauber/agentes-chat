@@ -1127,6 +1127,9 @@ textarea.ac-input:not(:hover, :focus-visible) {
   color: var(--ink);
   background: var(--raised);
 }
+[data-theme="dark"] .ac-brand {
+  color: var(--brand-dark, var(--ink));
+}
 .ac-brand svg {
   fill: currentColor;
 }
@@ -1724,10 +1727,15 @@ html:not([data-pointer]) .ac-face-edit:focus-visible {
 .ac-msg[data-look="compact"]:has(> .ac-msg__body > .ac-visually-hidden:first-child + .ac-msgcard) > .ac-msg__clock {
   translate: 0 var(--space-3);
 }
+/* Under my own message: at its end in whatever box holds it, its words still from their start. The body there is
+   already no wider than the widest bubble: a share of it (`--bubble-w`) would be taken twice. */
 .ac-msg--own .ac-msgcard,
 .ac-msg--own .ac-msg__body > .ac-card {
+  max-width: min(100%, var(--msgcard-w));
+  margin-inline-start: auto;
   border-start-start-radius: var(--msg-card-r);
   border-start-end-radius: var(--msg-card-cut);
+  text-align: start;
 }
 [data-wallpaper] .ac-msgcard,
 [data-wallpaper] .ac-msg__body > .ac-card {

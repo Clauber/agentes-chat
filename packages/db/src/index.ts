@@ -32,6 +32,7 @@ export * from "./client";
 export * from "./fingerprint";
 export * from "./migration-guard";
 export * from "./pglite";
+export { planOnce } from "./plan-once";
 export * as schema from "./schema";
 export type { CaptchaAttemptState, CaptchaChallengeKind } from "./schema/captcha";
 export * from "./trace";

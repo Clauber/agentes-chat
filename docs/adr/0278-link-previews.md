@@ -109,6 +109,15 @@ Code: `packages/adapters/src/site-domain.ts` (`siteDomain`, `siteIconPath`), `pa
      first frame, BMP, an ICO's best picture, its bitmap kind drawn by hand) and drawn again as a WebP of at most
      64×64, 8 KB at most (about 1.8 KB on average). An SVG, HTML or anything else is no icon. Nothing the site sent
      reaches an app.
+   - **Drawn for the surface under it.** Many sites' icon is a black mark with no ground of its own, which vanishes on a
+     dark card; a white one vanishes on a light one. The apps ask `?on=dark` or `?on=light` (the theme, or a solid
+     surface's own shade: a colored bubble, the browser's frame), and `iconOn` (`turnedMark`,
+     `packages/tokens/src/mark-surface.ts`) measures the kept picture once: when under 5% of what it paints stands off
+     that surface, a gray mark is turned end for end into near white or near black and a colored one keeps its hue and
+     gets lighter or darker. Any other icon is the same file on both. No plate, ring or shadow behind it, no filter or
+     measuring in the apps, and nothing new in the table. A server's own icon (`/api/app/connector-icons/…`) takes the
+     same `on`. Our own one-color marks are measured the same way (`markTones`, and the AI
+     makers' in `ProviderLogo`), and lifted on dark only under 3:1.
    - **Kept in Postgres, for everyone.** `site_icons` has one row per domain: the picture, where it came from with its
      ETag and Last-Modified, the misses in a row, when it was last looked at, when it is due, and when it was last
      named. No `org_id`: it says nothing of who named it. At most 50,000 rows (about 125 MB), the latest named kept;

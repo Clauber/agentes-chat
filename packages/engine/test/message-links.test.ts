@@ -426,7 +426,13 @@ describe("read_conversation", () => {
       body: "o relatório de acessos do site fica pronto amanhã",
     });
     await indexSource(f.context, { orgId: f.org.id, kind: "message", sourceId: m.id });
-    const ctx = await runOn(f.general.id, m.id);
+    const ask = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "quando fica pronto?",
+    });
+    const ctx = await runOn(f.general.id, ask.id);
     const tools = await createContextToolSource(f.context).tools(ctx);
     const search = tools.find((t) => t.name === "search_context");
     const found = await search?.execute({ query: "relatório de acessos" }, ctx);

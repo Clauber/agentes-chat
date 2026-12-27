@@ -44,9 +44,41 @@ rings("a ring's push rings once; the same one again adds nothing, and the open a
   ]);
 });
 
-rings("a ring that doesn't say when it ends, and any other push, are shown as today", () => {
-  expect(story(ring("r1", "back", 0, "-"), `push dm n1 - - - back ${at(0)}`)).toEqual(["AS_TODAY", "AS_TODAY"]);
+rings("any other push is shown as today", () => {
+  expect(story(`push dm n1 - - - back ${at(0)}`)).toEqual(["AS_TODAY"]);
 });
+
+rings(
+  "pushed again and again with no end, it rings once, goes on from push to push, and stops 12 s after the last",
+  () => {
+    const again = (ms: number, where: "front" | "back" = "back", id = "r1") => ring(id, where, ms, "-");
+    const twice = [again(0), "shown r1 on", again(5000), "restart", again(10_000), `left r1 ${at(12_000)}`];
+    expect(story(...twice, `left r1 ${at(22_000)}`)).toEqual(["RING", "NOTHING", "NOTHING", "10000", "0"]);
+    // One that comes after all rings anew.
+    expect(story(again(0), "shown r1 on", "shown r1 off", again(13_000))).toEqual(["RING", "RING"]);
+    // Never past the 45 s a server rings.
+    const long = [0, 10_000, 20_000, 30_000, 40_000].map((ms) => again(ms));
+    expect(story(...long, `left r1 ${at(40_000)}`, again(46_000), `left r1 ${at(46_000)}`).slice(5)).toEqual([
+      "5000",
+      "RING",
+      "0",
+    ]);
+    // Declined or answered here, or over: never again.
+    expect(story(again(0), "shown r1 on", `end r1 ${at(1000)}`, again(5000), "restart", again(45_000))).toEqual([
+      "RING",
+      "true",
+      "NOTHING",
+      "NOTHING",
+    ]);
+    // The open app hears each, and the notification takes over as it leaves.
+    expect(story(again(0, "front"), again(5000, "front"), `goOn ${at(6000)}`, "shown r1 on", again(10_000))).toEqual([
+      "APP",
+      "APP",
+      "[r1]",
+      "NOTHING",
+    ]);
+  },
+);
 
 rings("it stops at its end by this phone's clock, kept within one ring's length when the clock is off", () => {
   expect(story(ring("r1", "back", 30_000), `left r1 ${at(30_000)}`, `left r1 ${at(45_000)}`)).toEqual([
@@ -96,6 +128,28 @@ rings("ended here, only the first press counts, also after the app's process wen
   ]);
 });
 
+rings("one silenced here stays silenced for as long as it rings, however its notification goes up again", () => {
+  const again = (ms: number) => ring("r1", "back", ms, "-");
+  const steps = [
+    again(0),
+    "shown r1 on",
+    "isSilenced r1",
+    "silenced r1",
+    // Swiped away: the next push finds no notification of it and rings it anew.
+    "shown r1 off",
+    again(5000),
+    "isSilenced r1",
+    // Also after the app's process went away, and after the pushes stopped for a while.
+    "restart",
+    again(30_000),
+    "isSilenced r1",
+    // Another call's ring is a ring of its own.
+    ring("r2", "back", 30_000),
+    "isSilenced r2",
+  ];
+  expect(story(...steps)).toEqual(["RING", "false", "RING", "true", "RING", "true", "RING", "false"]);
+});
+
 rings("between the app and the system a ring goes on in one place, and in none once it is over", () => {
   const steps = [
     ring("r1", "front"),
@@ -125,4 +179,54 @@ rings("Android's call style only where it doesn't throw", () => {
     "false",
     "false",
   ]);
+});
+
+rings("a ring with no full screen is a service's own where Android wants it, or where only the app can end it", () => {
+  expect(story("byService 37 not once", "byService 35 not once", "byService 34 not once")).toEqual([
+    "true",
+    "true",
+    "false",
+  ]);
+  expect(story("byService 31 not pushes", "byService 30 not pushes", "byService 36 asked pushes")).toEqual([
+    "true",
+    "false",
+    "false",
+  ]);
+});
+
+rings("it is an alarm where Android lowers what follows other notifications, but in Do Not Disturb a call", () => {
+  expect(story("asAlarm 35 not", "asAlarm 37 not", "asAlarm 36 hushed", "asAlarm 34 not")).toEqual([
+    "true",
+    "true",
+    "false",
+    "false",
+  ]);
+});
+
+rings("it waits out the second in which Android mutes what follows the app's last notification", () => {
+  expect(story("waits 0", "waits 400", "waits 1500", "waits 90000")).toEqual(["1500", "1100", "0", "0"]);
+});
+
+rings("with no call style a ring is a conversation's message, which Android 15 doesn't hush", () => {
+  expect(story("asConversation 36", "asConversation 35", "asConversation 34")).toEqual(["true", "true", "false"]);
+});
+
+rings("a call goes over the lock screen only where the app may ring there", () => {
+  expect(story("overLock 36 asked", "overLock 36 not", "overLock 29 not", "overLock 28 not")).toEqual([
+    "true",
+    "false",
+    "false",
+    "true",
+  ]);
+});
+
+rings("Answer opens the app on a phone seen unlocked for a second, and stops looking at one that stays locked", () => {
+  expect(story("look locked 0", "look 0 200", "look 900 4900", "look 1000 1200", "look 0 5200")).toEqual([
+    "AGAIN",
+    "AGAIN",
+    "AGAIN",
+    "OPEN",
+    "AGAIN",
+  ]);
+  expect(story("look locked 4900", "look locked 5000")).toEqual(["AGAIN", "LEAVE"]);
 });

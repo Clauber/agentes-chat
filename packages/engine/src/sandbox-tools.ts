@@ -945,8 +945,8 @@ export function createSandboxToolSource(
    * Vault keys for one command (ADR 0144): released for the person behind the run, then sealed, each bound to its
    * variable, to a one-use key the computer just made. The values are in this process only while they are sealed;
    * the runner opens them into that one command's environment and redacts them from what it prints. A certificate
-   * goes the same way, as a file it deletes when the command ends. A run a routine feeds gets only the keys that
-   * routine's creator listed for it (ADR 0144 §2; ADR 0053 §3: a command holding a key could send it anywhere, so no
+   * or a server key goes the same way, as a file it deletes when the command ends. A run a routine feeds gets only the
+   * keys that routine's creator listed for it (ADR 0144 §2; ADR 0053 §3: a command holding a key could send it anywhere, so no
    * other key goes where what woke the run may come from outside).
    */
   const vaultKeysFor = async (ctx: ToolContext, computer: ComputerHandle, names: string[], code: string) => {
@@ -988,7 +988,7 @@ export function createSandboxToolSource(
     const certificates = byCard ? (ctx.certificatesApproved ?? []) : true;
     const released = await releaseVaultKeys(vault, run, names, { approvedBy, byCard, certificates });
     if (released.some((k) => k.file) && status.protocol < CERTIFICATE_PROTOCOL)
-      throw new Error(vaultUpdateText(status, "use a certificate from the Vault"));
+      throw new Error(vaultUpdateText(status, "use a certificate or a server key from the Vault"));
     // The computer opens a value as who it takes the agent for: the right hand's seat there (ADR 0175).
     const scope = await machineScope(hub, ctx, computer.machineId);
     const key = await requestVaultKey(hub, computer.machineId, scope, "use Vault keys", ctx.signal);
@@ -1171,7 +1171,7 @@ export function createSandboxToolSource(
                   maxItems: MAX_RUN_KEYS,
                   items: { type: "string", maxLength: 64 },
                   description:
-                    "Vault keys and certificates this command uses, by variable name (`OPENAI_API_KEY`, as vault_list shows them): set in its environment only, never saved on the computer.",
+                    "Vault keys, certificates and server keys this command uses, by variable name (`OPENAI_API_KEY`, as vault_list shows them): set in its environment only, never saved on the computer.",
                 },
               }
             : {}),

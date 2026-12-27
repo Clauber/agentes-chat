@@ -1,6 +1,9 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { dark } from "@agenteschat/tokens";
+import { contrastRatio } from "@agenteschat/tokens/accent";
+import { markOnDark } from "@agenteschat/tokens/mark-surface";
 import {
   CONNECTOR_BRANDS,
   type ConnectorDeps,
@@ -293,6 +296,12 @@ describe("one-click MCP connectors", () => {
       .filter((e) => !e.iconUrl)
       .map((e) => e.id);
     expect(missing).toEqual([]);
+  });
+
+  test("every one-color logo in its brand's color reads on a dark tile", () => {
+    for (const [id, { color }] of Object.entries(CONNECTOR_BRANDS)) {
+      if (color) expect([id, contrastRatio(markOnDark(color), dark.raised) >= 3]).toEqual([id, true]);
+    }
   });
 
   test("a server without protected-resource metadata: OAuth at its own origin when it registers clients", async () => {

@@ -119,8 +119,11 @@ async function chosenColumn(deps: IssueDeps, ctx: ToolContext, input: Record<str
   return column.id;
 }
 
-const line = (i: IssueView, names: Map<string, string>, columns: IssueColumnView[]) =>
+/** `facets`: with its priority and labels, which a list filters by. */
+const line = (i: IssueView, names: Map<string, string>, columns: IssueColumnView[], facets = false) =>
   `#${i.number} [${i.status}] ${i.title}${i.project ? ` [project: ${i.project.name}]` : ""}${
+    facets ? ` [priority: ${i.priority}]${i.labels.length ? ` [labels: ${i.labels.join(", ")}]` : ""}` : ""
+  }${
     i.assignees.length
       ? ` (${i.assignees.length === 1 ? "assignee" : "assignees"}: ${i.assignees
           .map((a) => names.get(a.id) ?? `${a.type} ${a.id}`)
@@ -618,7 +621,7 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
     {
       name: "list_issues",
       description:
-        "Find tasks by words, number, status or exact board column (list_issue_columns). Pass issue for its details, link and comments.",
+        "Find tasks by words, number, status, priority, labels, due date or exact board column (list_issue_columns). Pass issue for its details, link and comments.",
       scope: "issues:read",
       everyMember: true,
       inputSchema: {
@@ -632,6 +635,19 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
             minimum: 0,
             maximum: 50_000,
             description: "Continue a long description with issue and the returned offset.",
+          },
+          priority: { enum: PRIORITIES },
+          labels: {
+            type: "array",
+            items: { type: "string", maxLength: 40 },
+            maxItems: 10,
+            description: "Only tasks with any of these labels",
+          },
+          due: {
+            type: "string",
+            maxLength: 10,
+            description:
+              '"overdue" for tasks past their due date and not done; or a day (YYYY-MM-DD) for tasks due on or before it',
           },
           project: {
             type: "string",
@@ -660,7 +676,7 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
               }),
             };
           const reader = await rightHandReader(ctx);
-          const { list, total, more } = await pageOfIssues(
+          const { list, total } = await pageOfIssues(
             deps.db,
             reader ? { type: "person", userId: reader } : actorOf(ctx),
             ctx.orgId,
@@ -668,6 +684,9 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
               q: str(input.query) || undefined,
               columnId: await chosenColumn(deps, ctx, input),
               status: (input.status as IssueStatus | undefined) ?? undefined,
+              priority: (input.priority as IssuePriority | undefined) ?? undefined,
+              labels: Array.isArray(input.labels) ? input.labels.map(String) : undefined,
+              due: str(input.due) || undefined,
               projectId:
                 projectOf(input).toLowerCase() === "none"
                   ? "none"
@@ -682,12 +701,11 @@ export function createIssueToolSource(deps: ArtifactDeps): ToolSource {
           const columns = await boardColumns(deps.db, ctx.orgId);
           if (list.length === 0) return { content: total ? `No more issues: ${total} in all.` : "No issues." };
           const next = offset + list.length;
-          const all = `${more ? "at least " : ""}${total}`;
           return {
             content: [
-              ...list.map((i) => line(i, names, columns)),
-              next < total || more
-                ? `Shown: ${offset + 1} to ${next} of ${all}. ${next < total ? `The rest: offset ${next}, or narrow down` : "Narrow down"} with status, column, project or query.`
+              ...list.map((i) => line(i, names, columns, true)),
+              next < total
+                ? `Shown: ${offset + 1} to ${next} of ${total}. The rest: offset ${next}, or narrow down with status, column, project, priority, labels, due or query.`
                 : "",
               `A task's link: ${appPageLink(ctx.orgId, "/issues/<number>")}`,
             ]

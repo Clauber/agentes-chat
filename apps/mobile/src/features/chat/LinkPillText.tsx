@@ -1,11 +1,13 @@
+import { markTones } from "@agenteschat/client/lib/brand-look";
 import { type LinkPill, linkPillLabel, linkPillText, type SitePill } from "@agenteschat/client/lib/link-pills";
 import { Image } from "expo-image";
 import { Text as RNText, StyleSheet } from "react-native";
 import { serverUrl } from "@/lib/server";
 import { Icon, type IconName } from "@/ui";
 import { os } from "@/ui/Text";
+import { useTheme } from "@/ui/theme";
 import { weightOn, weights } from "@/ui/type-scale";
-import { brandOf, iconUri } from "../connectors/logic";
+import { iconUri } from "../connectors/logic";
 import { openLink } from "../links/open-link";
 import { useColors } from "../shared/hooks";
 import { SiteIcon } from "../shared/SiteIcon";
@@ -32,7 +34,7 @@ const KIND_ICON: Record<NonNullable<LinkPill["kind"]>, IconName> = {
  */
 export function LinkPillText({ href, pill, ink }: { href: string; pill: LinkPill; ink?: string | undefined }) {
   const { t } = useRowEnv();
-  const c = useColors();
+  const { colors: c, scheme } = useTheme();
   const uri = iconUri(serverUrl(), pill.iconUrl);
   const look = usePillLook(ink);
   return (
@@ -46,7 +48,7 @@ export function LinkPillText({ href, pill, ink }: { href: string; pill: LinkPill
         <Image
           source={{ uri }}
           cachePolicy="memory-disk"
-          tintColor={ink ?? brandOf(pill.brandColor) ?? c.ink}
+          tintColor={ink ?? markTones(pill.brandColor)?.[scheme] ?? c.ink}
           contentFit="contain"
           style={styles.mark}
         />
@@ -79,7 +81,12 @@ export function SitePillText({ href, pill, ink }: { href: string; pill: SitePill
       onPress={() => openLink(href)}
       style={[styles.pill, styles.site, look.pill]}
     >
-      <SiteIcon host={new URL(href).hostname} size={14} fallback={<Icon name="globe" size={14} color={look.icon} />} />
+      <SiteIcon
+        host={new URL(href).hostname}
+        size={14}
+        ink={ink}
+        fallback={<Icon name="globe" size={14} color={look.icon} />}
+      />
       {MARK_GAP}
       <RNText style={look.words}>{pill.text}</RNText>
     </LinkWords>

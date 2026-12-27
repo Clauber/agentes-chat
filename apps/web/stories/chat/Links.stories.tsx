@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type FakeState, seedDm, withChatPrefs } from "../../test/fake-api";
-import { ATLAS_ID, ORG_ID, screen } from "../app";
+import { ATLAS_ID, ENG_ID, ORG_ID, screen } from "../app";
+import { linkCards } from "./link-cards";
 import { said } from "./said";
 
 const meta = {
@@ -8,7 +9,7 @@ const meta = {
   parameters: {
     covers: {
       route: "/org/$orgId/dm/agent/$agentId",
-      files: ["chat/LinkPill.tsx", "components/browser/SiteIcon.tsx"],
+      files: ["chat/LinkPill.tsx", "chat/LinkPreviews.tsx", "components/browser/SiteIcon.tsx"],
     },
   },
 } satisfies Meta;
@@ -65,4 +66,16 @@ export const InStrongBubbles: StoryObj = screen(DM, {
 /** Comfortable rows, no bubbles: an address keeps its plate. */
 export const InRows: StoryObj = screen(DM, {
   state: (s) => withChatPrefs(withLinks(s), { dmStyle: "comfortable" }),
+});
+
+const ENG = `/org/${ORG_ID}/c/${ENG_ID}`;
+
+/** The cards of a message's links: mine end where my bubble does, someone else's start where theirs does. */
+export const CardsInBubbles: StoryObj = screen(ENG, {
+  state: (s) => withChatPrefs(linkCards(s), { channelStyle: "bubbles" }),
+});
+
+/** The same in Comfortable, mine on the right. */
+export const CardsInRows: StoryObj = screen(ENG, {
+  state: (s) => withChatPrefs(linkCards(s), { channelStyle: "comfortable" }),
 });

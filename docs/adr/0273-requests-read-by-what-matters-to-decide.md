@@ -467,3 +467,18 @@ field's start, a box of its own with an empty half beside it.
    web and the phone, when it says the agent's own words.
 
 Code: web `components/request-dock.css`, `components/RequestCard.tsx`; phone `features/chat/asks.tsx`.
+
+## Addendum 2026-12-26: one line and its button share a row
+
+An offer to open a screen says one short step, and its button stood alone on a row under it: a card mostly empty.
+
+1. **A note that is one line** (an offer's reason, or a sentence, with no title over it) **ends that line with its
+   button**, the words centred on it, while both fit. When they don't, the button goes under the words: from their edge
+   on a wide screen, as wide as the card on a phone. The kit's action line, on the web and the phone.
+2. **A note with a title and a sentence, and every request to decide**, keep the row of actions under the words.
+3. **A note with no words** (an offer with no reason) **is as wide as its button** and the room around it, the one card
+   narrower than the others. On a phone the button fills the card, as in the cards over and under it. The geometry
+   check's `emptycard` holds this for every card in a message.
+
+Code: web `components/RequestCard.tsx` (`RequestNote`), `request-card.css` (`.rq__line`); phone
+`features/chat/asks.tsx` (`AskNote`), `ui/ActLine.ts` (`LONE_LINE`).

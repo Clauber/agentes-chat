@@ -245,6 +245,9 @@ function AppSheets() {
       <Sheet.Screen name="new" options={o.newMessage} />
       <Sheet.Screen name="share-to" options={o.shareTo} />
       <Sheet.Screen name="forward" options={o.full} />
+      {/* Reporting a message and blocking a person (ADR 0347), each sized to what it says. */}
+      <Sheet.Screen name="report-message" options={auto} />
+      <Sheet.Screen name="block-person" options={auto} />
       <Sheet.Screen name="switch-computer/[machineId]" options={o.switchComputer} />
       <Sheet.Screen name="computer-setup" options={o.computerSetup} />
       {/* The workspaces as a sheet, from a long press on the workspace's mark in the bar (ADR 0154). */}

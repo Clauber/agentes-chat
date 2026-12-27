@@ -1,7 +1,7 @@
 import {
   isPluginId,
   type PluginId,
-  pluginBusy,
+  resumesPlugin,
   useCatalog,
   useConnections,
   useCustomServers,
@@ -246,6 +246,7 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
       choices: mailChoices(mailProviders.data),
       connected: new Set(boxes.map(choiceOf)),
       onPick: (choice) => setMailFlow({ step: 0, choice }),
+      providers: mailProviders.data,
     },
     // Databases are the team's.
     database: admin
@@ -261,9 +262,7 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
   });
   // Back from a service's sign-in page (X): the install that waits for it, mine, picks up where it was.
   const resumable = app?.startsWith("plugin:")
-    ? (installs.data ?? []).find(
-        (p) => `plugin:${p.plugin}` === app && p.installedByUserId === me.user.id && pluginBusy(p),
-      )
+    ? (installs.data ?? []).find((p) => `plugin:${p.plugin}` === app && resumesPlugin(p, me.user.id))
     : undefined;
   useEffect(() => {
     if (!resumable) return;

@@ -11,6 +11,10 @@ afterEach(() => t?.close());
 
 const PNG = readFileSync(new URL("../../web/public/icon-512.png", import.meta.url));
 
+/** 16×16 on see-through ground. */
+const BLACK_DISC =
+  "iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAJklEQVR4nGNgGLbgPx5MkWaChhCjGa8howYMhjBgoFQzMYYMMgAAVf9slGGlqPEAAAAASUVORK5CYII=";
+
 function fakeWeb() {
   const asked: string[] = [];
   const http = (async (input: string | URL | Request) => {
@@ -30,8 +34,8 @@ test("GET /api/site-icons/<domain>.webp: a picture for everyone, a day in every 
     resolveHost: async () => ["93.184.216.34"],
   });
   const anyone = browser(t);
-  const icon = (b: typeof anyone, domain: string, headers: Record<string, string> = {}) =>
-    b(`/api/site-icons/${domain}.webp`, { headers });
+  const icon = (b: typeof anyone, domain: string, headers: Record<string, string> = {}, query = "") =>
+    b(`/api/site-icons/${domain}.webp${query}`, { headers });
 
   // Not a site's registrable domain: no picture, and no site is asked.
   for (const odd of ["docs.x.com", "10.0.0.1", "localhost", "printer.local", "com.br", "x.com%2fa"]) {
@@ -66,6 +70,9 @@ test("GET /api/site-icons/<domain>.webp: a picture for everyone, a day in every 
   // The same for anyone, signed in or not, and a tag that didn't change costs nothing.
   expect((await icon(anyone, "x.com")).status).toBe(200);
   expect((await icon(anyone, "x.com", { "if-none-match": `W/${etag}` })).status).toBe(304);
+  // Drawn for a surface: this icon has its own ground, so it is the same file; a surface nobody knows is ignored.
+  for (const query of ["?on=dark", "?on=light", "?on=blue"])
+    expect((await icon(anyone, "x.com", {}, query)).headers.get("etag")).toBe(etag);
   // Only x.com itself was ever asked, by its domain.
   expect(new Set(web.asked.map((u) => new URL(u).hostname))).toEqual(new Set(["x.com", "www.x.com"]));
 
@@ -82,4 +89,20 @@ test("GET /api/site-icons/<domain>.webp: a picture for everyone, a day in every 
   expect(web.asked).toHaveLength(asked);
   const [row] = await t.db.select().from(schema.siteIcons).where(eq(schema.siteIcons.domain, "resting-example.com"));
   expect([row?.dueAt, row?.wantedAt]).toEqual([null, long]);
+
+  // A black mark on see-through ground: turned for a dark surface, its own tag with it.
+  await t.db.insert(schema.siteIcons).values({
+    domain: "black-example.com",
+    image: BLACK_DISC,
+    checkedAt: long,
+    wantedAt: long,
+    dueAt: null,
+  });
+  const tags = await Promise.all(
+    ["", "?on=light", "?on=dark"].map(async (q) =>
+      (await icon(anyone, "black-example.com", {}, q)).headers.get("etag"),
+    ),
+  );
+  expect(tags[1]).toBe(tags[0] as string);
+  expect(tags[2]).not.toBe(tags[0] as string);
 });
