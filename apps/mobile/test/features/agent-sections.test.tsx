@@ -8,6 +8,7 @@ import {
   type ArtifactFilters,
   type DatabaseConnection,
   type DatabasePolicy,
+  keys,
   type Routine,
 } from "@agenteschat/client";
 import { fakeAgentEmailOf, fakeDatabasesOf, LODI_ID, withRightHand } from "../../../web/test/fake-api";
@@ -618,10 +619,21 @@ describe("AgentFilesView", () => {
 });
 
 describe("Access and Settings extras (Channels, Owner, Group, Computer, Databases, Archive, Audience)", () => {
-  test("Channels screen shows visible team channels read-only, opens channels, excludes DM slugs, and retries on 500", async () => {
+  test("Channels screen shows visible team channels read-only, refreshes on agentChannels invalidation, excludes DM slugs, and retries on 500", async () => {
     const state = seedState();
-    await show(<AgentSectionScreen id={ADA_ID} view="channels" />, { state });
+    let inEng = true;
+    const withDm = (api: ApiClient) => {
+      const origChannels = api.agents.channels;
+      api.agents.channels = async (...args) => {
+        const list = (await origChannels(...args)).filter((c) => inEng || c.id !== ENG_ID);
+        return [...list, { id: "dm-hidden-1", name: "dm-822810b219f795d2d4f8", autoReply: false }];
+      };
+    };
+
+    const { client } = await show(<AgentSectionScreen id={ADA_ID} view="channels" />, { state, server: withDm });
     expect(words()).toContain("Ada");
+    expect(words()).toContain("eng");
+    expect(words()).not.toContain("dm-822810b219f795d2d4f8");
     expect(pressable("Save")).toBeNull();
     await press("eng");
     expect(phone.opened.at(-1)).toBe(`/chat/${ENG_ID}`);
@@ -629,19 +641,12 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
     expect(asked(state, "chat.addMember")).toEqual([]);
     expect(asked(state, "chat.removeMember")).toEqual([]);
 
-    await show(<AgentEditScreen id={ADA_ID} />, {
-      state,
-      server: (api) => {
-        const origDetail = api.agents.detail;
-        api.agents.detail = async (...args) => {
-          const d = await origDetail(...args);
-          return {
-            ...d,
-            channels: [...d.channels, { id: "dm-hidden-1", name: "dm-822810b219f795d2d4f8", autoReply: false }],
-          };
-        };
-      },
-    });
+    inEng = false;
+    await tell(() => void client.invalidateQueries({ queryKey: keys.agentChannels(ORG_ID, ADA_ID) }));
+    await until(() => expect(words()).not.toContain("eng"));
+
+    inEng = true;
+    await show(<AgentEditScreen id={ADA_ID} />, { state, server: withDm });
     expect(words()).toContain("#eng");
     expect(words()).not.toContain("dm-822810b219f795d2d4f8");
 
@@ -665,8 +670,7 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
     await show(<AgentSectionScreen id={ADA_ID} view="channels" />, {
       state: emptyState,
       server: (api) => {
-        const origDetail = api.agents.detail;
-        api.agents.detail = async (...args) => ({ ...(await origDetail(...args)), channels: [] });
+        api.agents.channels = async () => [];
       },
     });
     expect(words()).toContain("No channels");
@@ -897,10 +901,10 @@ describe("Denied, loading, error, empty states, and large text across pushed vie
     deny = false;
     const editRender = await show(<AgentEditScreen id={ADA_ID} />, {
       server: (api) => {
-        const origDetail = api.agents.detail;
-        api.agents.detail = async (...args) => {
+        const origChannels = api.agents.channels;
+        api.agents.channels = async (...args) => {
           if (deny) throw new ApiError(403, "forbidden", "Forbidden");
-          return origDetail(...args);
+          return origChannels(...args);
         };
       },
     });

@@ -1,9 +1,9 @@
 import {
   type Agent,
+  keys,
   refusesComputer,
   routinesQuery,
   useAgentDatabases,
-  useAgentDetail,
   useAgentGroupAction,
   useAgentGroups,
   useAgentSkills,
@@ -249,23 +249,33 @@ export function useVisibleTeamChannels() {
   return { list, visibleIds, ready, isError, error, refetch };
 }
 
+export function useAgentChannelsQuery(agentId: string, enabled = true) {
+  const api = useApi();
+  const orgId = useOrgId();
+  return useQuery({
+    queryKey: keys.agentChannels(orgId, agentId),
+    queryFn: () => api.agents.channels(orgId, agentId),
+    enabled: enabled && Boolean(orgId && agentId),
+  });
+}
+
 export function useAgentChannelsRowProps(agent: Agent): GroupedRowProps | null {
   const { t } = useTranslation();
-  const orgId = useOrgId();
   const rightHand = isRightHand(agent);
-  const detail = useAgentDetail(orgId, agent.id);
+  const memberships = useAgentChannelsQuery(agent.id, !rightHand && seesDetails(agent));
   const visible = useVisibleTeamChannels();
   if (rightHand) return null;
 
-  const refused = (detail.isError && isRefused(detail.error)) || (visible.isError && isRefused(visible.error));
+  const refused =
+    (memberships.isError && isRefused(memberships.error)) || (visible.isError && isRefused(visible.error));
   const channels =
-    !refused && visible.ready ? (detail.data?.channels ?? []).filter((ch) => visible.visibleIds.has(ch.id)) : [];
+    !refused && visible.ready ? (memberships.data ?? []).filter((ch) => visible.visibleIds.has(ch.id)) : [];
   const sub =
     refused || !visible.ready
       ? undefined
       : channels.length > 0
         ? channels.map((ch) => `#${ch.name}`).join(", ")
-        : detail.isSuccess
+        : memberships.isSuccess
           ? t("agentPage.none")
           : undefined;
   return {

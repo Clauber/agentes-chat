@@ -1,32 +1,31 @@
-import { type Agent, useAgentDetail } from "@agenteschat/client";
+import type { Agent } from "@agenteschat/client";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { useOrg } from "@/providers/org";
 import { EmptyState, GroupedList, GroupedRow, SkeletonList } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
 import { SettingsPage } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
-import { useVisibleTeamChannels } from "./AgentAccessExtras";
+import { useAgentChannelsQuery, useVisibleTeamChannels } from "./AgentAccessExtras";
 import { AgentIdentityBar } from "./AgentIdentityBar";
 import { isRefused } from "./sections";
 
 export function AgentChannelsScreen({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
-  const { orgId } = useOrg();
-  const detail = useAgentDetail(orgId, agent.id);
+  const memberships = useAgentChannelsQuery(agent.id);
   const visible = useVisibleTeamChannels();
 
   const channelById = useMemo(() => new Map(visible.list.map((ch) => [ch.id, ch])), [visible.list]);
   const currentAll = useMemo(
-    () => (detail.data?.channels ?? []).filter((ch) => visible.visibleIds.has(ch.id)),
-    [detail.data?.channels, visible.visibleIds],
+    () => (memberships.data ?? []).filter((ch) => visible.visibleIds.has(ch.id)),
+    [memberships.data, visible.visibleIds],
   );
 
-  const refused = (detail.isError && isRefused(detail.error)) || (visible.isError && isRefused(visible.error));
-  const loadError = !refused && (detail.isError || visible.isError);
-  const loading = !refused && !loadError && (detail.isLoading || !visible.ready);
+  const refused =
+    (memberships.isError && isRefused(memberships.error)) || (visible.isError && isRefused(visible.error));
+  const loadError = !refused && (memberships.isError || visible.isError);
+  const loading = !refused && !loadError && (memberships.isLoading || !visible.ready);
 
   return (
     <SettingsPage title={t("newAgent.channels")} readOnly>
@@ -34,7 +33,7 @@ export function AgentChannelsScreen({ agent }: { agent: Agent }) {
       {refused ? (
         <EmptyState size="page" icon="lock" title={t("profile.detailsHidden", agentGrammar(agent.name))} />
       ) : loadError ? (
-        <LoadFailed onRetry={() => void Promise.all([detail.refetch(), visible.refetch()])} size="page" />
+        <LoadFailed onRetry={() => void Promise.all([memberships.refetch(), visible.refetch()])} size="page" />
       ) : loading ? (
         <SkeletonList rows={4} />
       ) : currentAll.length > 0 ? (
