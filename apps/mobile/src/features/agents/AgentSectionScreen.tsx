@@ -1,6 +1,10 @@
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { useTranslation } from "react-i18next";
+import { StyleSheet, View } from "react-native";
+import { SCREEN_X, SkeletonList } from "@/ui";
+import { SPACE } from "@/ui/rhythm";
 import { useColors, useDirectory } from "../shared/hooks";
+import { PushedHeader } from "../shared/parts";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { AgentGateScreen } from "./AgentAccessExtras";
 import { AgentChannelsScreen } from "./AgentChannelsScreen";
@@ -14,8 +18,19 @@ import { type AgentSectionView, agentAccessGate } from "./sections";
 export function AgentSectionScreen({ id, view }: { id: string; view: AgentSectionView }) {
   const { t } = useTranslation();
   const c = useColors();
-  const gate = agentAccessGate(useDirectory().anyAgent(id));
+  const dir = useDirectory();
+  const gate = agentAccessGate(dir.anyAgent(id));
 
+  if (gate.kind === "missing" && dir.loading) {
+    return (
+      <View style={[styles.screen, { backgroundColor: c.grouped }]}>
+        <PushedHeader title="" solid={false} />
+        <View style={styles.page}>
+          <SkeletonList rows={4} />
+        </View>
+      </View>
+    );
+  }
   if (gate.kind === "missing" || gate.kind === "hidden") {
     return <AgentGateScreen title="" icon="agent" message={t("agent.notFound")} bg={c.bg} />;
   }
@@ -54,3 +69,8 @@ export function AgentSectionScreen({ id, view }: { id: string; view: AgentSectio
     </SheetHostProvider>
   );
 }
+
+const styles = StyleSheet.create({
+  screen: { flex: 1 },
+  page: { paddingHorizontal: SCREEN_X, paddingTop: SPACE[2] },
+});

@@ -59,7 +59,7 @@ export function AgentSkillsView({ agent }: { agent: Agent }) {
   const enabledShown = useMemo(() => searchSkills(split.enabled, q), [split.enabled, q]);
   const availableShown = useMemo(() => searchSkills(split.available, q), [split.available, q]);
   const searchable = split.totalCount > SEARCH_FROM;
-  const refused = skills.isError && !skills.data && isRefused(skills.error);
+  const refused = (skills.isError && isRefused(skills.error)) || (learns.isError && isRefused(learns.error));
   const empty = split.enabled.length === 0 && (!editable || split.available.length === 0);
   const noMatch = q.trim().length > 0 && enabledShown.length === 0 && (!editable || availableShown.length === 0);
 
@@ -123,15 +123,17 @@ export function AgentSkillsView({ agent }: { agent: Agent }) {
     <PushedLargeTitle
       title={t("agentPage.tabs.skills")}
       grouped
-      keyboard={searchable}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+      keyboard={searchable && !refused}
+      {...(!refused
+        ? { refreshControl: <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} /> }
+        : {})}
     >
       <View style={styles.page}>
         <AgentIdentityBar agent={agent} />
-        {skills.isLoading ? (
-          <SkeletonList rows={4} />
-        ) : refused ? (
+        {refused ? (
           <EmptyState size="page" icon="lock" title={t("profile.detailsHidden", g)} />
+        ) : skills.isLoading ? (
+          <SkeletonList rows={4} />
         ) : skills.isError && !skills.data ? (
           <LoadFailed onRetry={() => void skills.refetch()} size="page" />
         ) : (

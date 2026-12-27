@@ -87,25 +87,27 @@ export function AgentRoutinesView({ agent }: { agent: Agent }) {
   const openNew = () => router.push({ pathname: "/routines/new", params: { agentId: agent.id } });
   const showSearch = mine.length >= SEARCH_FROM;
   const showFilters = (split.active.length > 0 && split.paused.length > 0) || mine.length >= 2;
-  const refused = routines.isError && !routines.data && isRefused(routines.error);
+  const refused = routines.isError && isRefused(routines.error);
 
   return (
     <PushedLargeTitle
       title={t("routines.title")}
       grouped
-      keyboard={showSearch}
+      keyboard={showSearch && !refused}
       {...(mayCreate && !refused
         ? { actions: [{ icon: "plus", sf: "plus", label: t("routines.new"), onPress: openNew }] }
         : {})}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+      {...(!refused
+        ? { refreshControl: <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} /> }
+        : {})}
     >
       <AgentIdentityBar agent={agent} inset />
-      {routines.isLoading ? (
+      {refused ? (
+        <EmptyState size="page" icon="lock" title={t("profile.detailsHidden", agentGrammar(agent.name))} />
+      ) : routines.isLoading ? (
         <View style={styles.page}>
           <SkeletonList rows={4} />
         </View>
-      ) : refused ? (
-        <EmptyState size="page" icon="lock" title={t("profile.detailsHidden", agentGrammar(agent.name))} />
       ) : routines.isError && !routines.data ? (
         <LoadFailed onRetry={() => void refetch()} size="page" />
       ) : mine.length === 0 ? (

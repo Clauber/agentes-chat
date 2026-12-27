@@ -30,6 +30,7 @@ import {
   GroupedHeader,
   GroupedList,
   GroupedRow,
+  SkeletonList,
   Text,
   useToast,
 } from "@/ui";
@@ -139,6 +140,13 @@ function AgentEditBody({ id }: { id: string }) {
   // Leaving with changes asks first (as writing a wiki page); a finished save leaves without asking.
   const leave = useUnsavedGuard(Boolean(changes));
 
+  if (gate.kind === "missing" && dir.loading) {
+    return (
+      <SettingsPage title={t("agent.edit")}>
+        <SkeletonList rows={4} />
+      </SettingsPage>
+    );
+  }
   if (gate.kind === "missing" || gate.kind === "hidden") {
     return (
       <SettingsPage title={t("agent.edit")}>

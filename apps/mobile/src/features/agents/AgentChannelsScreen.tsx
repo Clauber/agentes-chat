@@ -3,6 +3,7 @@ import { channelsAfter } from "@agenteschat/client/lib/agent-edit";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { addsAgentsTo } from "@agenteschat/client/lib/permissions";
+import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -11,7 +12,7 @@ import { EmptyState, GroupedFooter, GroupedList, GroupedRow, SkeletonList, useTo
 import { useFailed } from "../routines/hooks";
 import { Gap, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
-import { useMeId } from "../shared/hooks";
+import { useMeId, useOwnsAgent } from "../shared/hooks";
 import { goBack, successHaptic, tapHaptic } from "../shared/parts";
 import { AgentIdentityBar } from "./AgentIdentityBar";
 import { isRefused } from "./sections";
@@ -23,8 +24,10 @@ export function AgentChannelsScreen({ agent }: { agent: Agent }) {
   const api = useApi();
   const qc = useQueryClient();
   const meId = useMeId();
+  const owns = useOwnsAgent();
   const toast = useToast();
   const failed = useFailed();
+  const rightHand = isRightHand(agent);
   const detail = useAgentDetail(orgId, agent.id);
   const visible = useAgentChannels();
   const [draft, setDraft] = useState<Set<string> | null>(null);
@@ -39,12 +42,12 @@ export function AgentChannelsScreen({ agent }: { agent: Agent }) {
   );
   const fixed = useMemo(() => currentAll.filter((ch) => !placeableIds.has(ch.id)), [currentAll, placeableIds]);
 
-  const editable = managesAgent(agent) && placeable.length > 0;
+  const editable = !rightHand && (managesAgent(agent) || owns(agent)) && placeable.length > 0;
   const picked = draft ?? new Set(currentPlaceable);
   const dirty =
     draft !== null && (draft.size !== currentPlaceable.length || currentPlaceable.some((id) => !draft.has(id)));
   const leave = useUnsavedGuard(dirty);
-  const refused = detail.isError && !detail.data && isRefused(detail.error);
+  const refused = detail.isError && isRefused(detail.error);
   const loading = !detail.isError && (detail.isLoading || !visible.ready);
 
   const toggle = (channelId: string) => {
@@ -78,8 +81,8 @@ export function AgentChannelsScreen({ agent }: { agent: Agent }) {
     <SettingsPage
       title={t("newAgent.channels")}
       busy={saving}
-      readOnly={!loading && !detail.isError && !editable}
-      {...(editable && !loading && !detail.isError
+      readOnly={refused || (!loading && !detail.isError && !editable)}
+      {...(editable && !refused && !loading && !detail.isError
         ? { action: { label: t("common.save"), disabled: !dirty, onPress: () => void save() } }
         : {})}
     >

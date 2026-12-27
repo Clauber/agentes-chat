@@ -1,19 +1,20 @@
 import {
   type Agent,
   refusesComputer,
+  routinesQuery,
   useAgentDatabases,
   useAgentDetail,
   useAgentGroupAction,
   useAgentGroups,
   useAgentSkills,
   useAiStatus,
+  useApi,
   useComputer,
   useDatabases,
   useDesktopStatus,
   useMachines,
   useModelLabel,
   useModels,
-  useRoutines,
   useSetAgentDatabase,
   useUpdateAgent,
 } from "@agenteschat/client";
@@ -26,6 +27,7 @@ import { defaultDatabasePolicy } from "@agenteschat/client/lib/databases";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
+import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -38,6 +40,7 @@ import {
   type GroupedRowProps,
   ProviderLogo,
   RoleMark,
+  SkeletonList,
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -266,8 +269,9 @@ export function AgentDatabasesRows({ agent }: { agent: Agent }) {
 
   if (list.length === 0) return null;
 
+  if (saved.isError && isRefused(saved.error)) return null;
+
   if (saved.isError && !saved.data) {
-    if (isRefused(saved.error)) return null;
     return (
       <>
         <GroupedHeader>{t("database.rule.databases")}</GroupedHeader>
@@ -276,14 +280,26 @@ export function AgentDatabasesRows({ agent }: { agent: Agent }) {
     );
   }
 
+  if (saved.isLoading && !saved.data) {
+    return (
+      <>
+        <GroupedHeader>{t("database.rule.databases")}</GroupedHeader>
+        <SkeletonList rows={Math.min(list.length, 3)} />
+      </>
+    );
+  }
+
+  const grantsReady = saved.isSuccess && Array.isArray(saved.data);
+
   return (
     <>
       <GroupedHeader>{t("database.rule.databases")}</GroupedHeader>
       <GroupedList>
         {list.map((connection) => {
-          const existing = saved.data?.find((d) => d.connectionId === connection.id) ?? null;
+          const existing = grantsReady ? (saved.data.find((d) => d.connectionId === connection.id) ?? null) : null;
           const level = existing?.level === "read" ? "read" : "none";
           const pick = () => {
+            if (!grantsReady) return;
             void pickOne({
               title: connection.label,
               value: level,
@@ -323,8 +339,8 @@ export function AgentDatabasesRows({ agent }: { agent: Agent }) {
               icon="server"
               label={connection.label}
               labelLines={0}
-              value={t(`access.level.${level}`)}
-              {...(editable ? { menu: true, disabled: setDb.isPending, onPress: pick } : {})}
+              {...(grantsReady ? { value: t(`access.level.${level}`) } : {})}
+              {...(editable && grantsReady ? { menu: true, disabled: setDb.isPending, onPress: pick } : {})}
             />
           );
         })}
@@ -365,10 +381,11 @@ export function useAgentProfileSectionRows(
 ): AgentSectionRowItem[] {
   const { includeInstructions = true } = options;
   const { t, i18n } = useTranslation();
+  const api = useApi();
   const orgId = useOrgId();
-  const canRead = Boolean(agent && seesDetails(agent));
-  const routines = useRoutines(canRead ? orgId : "");
-  const skills = useAgentSkills(orgId, agent?.id ?? "", canRead);
+  const canRead = Boolean(agent && seesDetails(agent) && orgId);
+  const routines = useQuery({ ...routinesQuery(api, orgId), enabled: canRead });
+  const skills = useAgentSkills(orgId, agent?.id ?? "", canRead && Boolean(agent?.id));
 
   const split = useMemo(() => (agent ? agentRoutinesSplit(routines.data, agent.id) : null), [routines.data, agent]);
   const skillsSplit = useMemo(() => agentSkillsSplit(skills.data), [skills.data]);

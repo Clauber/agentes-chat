@@ -2,9 +2,10 @@ import { type Agent, useAgentDetail } from "@agenteschat/client";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { Button, EmptyState, GROUPED_ROW, GroupedFooter, GroupedList, SCREEN_X } from "@/ui";
+import { Button, EmptyState, GROUPED_ROW, GroupedFooter, GroupedList, SCREEN_X, SkeletonList } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
 import { MessageText } from "../chat/MessageText";
+import { LoadFailed } from "../shared/FirstUse";
 import { useOrgId, useOwnsAgent } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { openAgentEdit } from "./AgentEditScreen";
@@ -18,10 +19,11 @@ export function AgentInstructionsView({ agent }: { agent: Agent }) {
   const detail = useAgentDetail(orgId, agent.id);
   const g = agentGrammar(agent.name);
   const canEdit = canEditInstructions(agent, { owner: owns(agent) });
-  const body = (agent.instructions || detail.data?.instructions || "").trim();
+  const refused = detail.isError && isRefused(detail.error);
+  const body = (detail.data?.instructions ?? agent.instructions ?? "").trim();
   const edit = () => openAgentEdit(agent.id);
 
-  if (detail.isError && !body && isRefused(detail.error)) {
+  if (refused) {
     return (
       <PushedLargeTitle title={t("agentPage.tabs.instructions")} grouped>
         <View style={styles.page}>
@@ -40,7 +42,11 @@ export function AgentInstructionsView({ agent }: { agent: Agent }) {
     >
       <View style={styles.page}>
         <AgentIdentityBar agent={agent} />
-        {body ? (
+        {!body && detail.isLoading ? (
+          <SkeletonList rows={3} />
+        ) : !body && detail.isError ? (
+          <LoadFailed onRetry={() => void detail.refetch()} size="panel" />
+        ) : body ? (
           <GroupedList>
             <View style={styles.body}>
               <MessageText body={body} />
@@ -54,7 +60,9 @@ export function AgentInstructionsView({ agent }: { agent: Agent }) {
             {...(canEdit ? { action: <Button variant="primary" label={t("agent.edit")} onPress={edit} /> } : {})}
           />
         )}
-        {!canEdit ? <GroupedFooter>{t("mobile.agentEdit.adminsOnly")}</GroupedFooter> : null}
+        {!canEdit && (body || detail.isSuccess) ? (
+          <GroupedFooter>{t("mobile.agentEdit.adminsOnly")}</GroupedFooter>
+        ) : null}
       </View>
     </PushedLargeTitle>
   );

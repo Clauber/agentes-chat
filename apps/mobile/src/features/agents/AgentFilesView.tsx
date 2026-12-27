@@ -105,7 +105,7 @@ export function AgentFilesView({ agent }: { agent: Agent }) {
 
   const mayUpload = can(org, "upload_files");
   const fileMenu = useLatest((x: Artifact, open: () => void) => arrange.fileMenu(x, open, mayUpload));
-  const refused = list.isError && matches.length === 0 && isRefused(list.error);
+  const refused = list.isError && isRefused(list.error);
   const view = driveView({
     loading: list.isLoading,
     failed: list.isError && matches.length === 0 && !refused,
@@ -134,7 +134,9 @@ export function AgentFilesView({ agent }: { agent: Agent }) {
     <PushedLargeTitle
       title={t("agentPage.tabs.files")}
       keyboard={!bare}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+      {...(!refused
+        ? { refreshControl: <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} /> }
+        : {})}
       onScrollEnd={noteCardsScrolled}
     >
       <AgentIdentityBar agent={agent} inset />

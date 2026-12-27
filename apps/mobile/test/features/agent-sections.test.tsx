@@ -7,6 +7,7 @@ import {
   type Artifact,
   type ArtifactFilters,
   type DatabaseConnection,
+  type DatabasePolicy,
   type Routine,
 } from "@agenteschat/client";
 import { fakeAgentEmailOf, fakeDatabasesOf } from "../../../web/test/fake-api";
@@ -20,6 +21,7 @@ import {
   canEditInstructions,
   isRefused,
 } from "../../src/features/agents/sections";
+import { featureKeysEn } from "../../src/features/i18n/keys.en";
 import { back } from "../native";
 import {
   ADA_ID,
@@ -488,7 +490,7 @@ describe("AgentInstructionsView and single editor round-trip", () => {
     await show(<AgentSectionScreen id={ADA_ID} view="instructions" />, { state });
     expect(words()).toContain("Member readable guidance.");
     expect(pressable("Edit")).toBeNull();
-    expect(words()).toContain("Only whoever can edit this agent changes its role and instructions.");
+    expect(words()).toContain(featureKeysEn.agentEdit.adminsOnly);
 
     await show(<AgentEditScreen id={ADA_ID} />, { state });
     expect(pressable("Save")).toBeNull();
@@ -556,7 +558,7 @@ describe("AgentSkillsView", () => {
     expect(words()).toContain("SQL Tuning");
     expect(words()).not.toContain("Release Notes");
     expect(controls().find((c) => c.startsWith("Learns on its own"))).toMatch(/\(off\)$/);
-    expect(words()).toContain("Only whoever can edit this agent changes its role and instructions.");
+    expect(words()).toContain(featureKeysEn.agentEdit.adminsOnly);
 
     await press("SQL Tuning");
     expect(phone.opened.at(-1)).toBe("/settings/skills/sk-enabled");
@@ -624,6 +626,29 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
     await show(<AgentSectionScreen id={ADA_ID} view="channels" />, { state: as() });
     expect(pressable("Save")).toBeNull();
     expect(words()).toContain("Only admins change this");
+
+    const ownerState = as();
+    const myId = ownerState.me?.user.id ?? "";
+    adaIn(ownerState).ownerUserId = myId;
+    await show(<AgentSectionScreen id={ADA_ID} view="channels" />, { state: ownerState });
+    await press("eng");
+    await press("Save");
+    expect(asked(ownerState, "agents.setChannels")).toHaveLength(1);
+
+    const roleOwnerState = seedState();
+    meWithRole(roleOwnerState, ["post"]);
+    adaIn(roleOwnerState).ownerUserId = null;
+    adaIn(roleOwnerState).ownerRoleId = "role-makers";
+    await show(<AgentSectionScreen id={ADA_ID} view="channels" />, { state: roleOwnerState });
+    expect(pressable("eng")).not.toBeNull();
+    await press("eng");
+    await press("Save");
+    expect(asked(roleOwnerState, "agents.setChannels")).toHaveLength(1);
+
+    const rightHandState = seedState();
+    adaIn(rightHandState).builtin = "right_hand";
+    await show(<AgentSectionScreen id={ADA_ID} view="channels" />, { state: rightHandState });
+    expect(pressable("Save")).toBeNull();
   });
 
   test("Owner picker on Profile and Edit lets admin change owner via agents.update, read-only for member", async () => {
@@ -678,6 +703,43 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
     expect(controls().find((c) => c.startsWith("Production analytics"))).toMatch(/\(off\)$/);
   });
 
+  test("Databases waits for stored policy before enabling picker and preserves restricted policy on level change", async () => {
+    const restricted: DatabasePolicy = {
+      databases: ["reporting"],
+      tables: ["public.orders"],
+      hiddenColumns: ["public.orders.ssn"],
+      dailyQueryCap: 25,
+      timeoutSeconds: 30,
+    };
+    let resolveGrants!: (rows: { connectionId: string; level: "read" | "none"; policy: DatabasePolicy }[]) => void;
+    const grantsPromise = new Promise<{ connectionId: string; level: "read" | "none"; policy: DatabasePolicy }[]>(
+      (resolve) => {
+        resolveGrants = resolve;
+      },
+    );
+    const savedPayloads: unknown[] = [];
+
+    await show(<AgentSectionScreen id={ADA_ID} view="access" />, {
+      server: (api) => {
+        fakeDatabasesOf.get(api)?.connections.push(sampleDb());
+        api.databases.agent = () => grantsPromise;
+        api.databases.setAgent = async (_org, agentId, connectionId, input) => {
+          savedPayloads.push([agentId, connectionId, input]);
+          return { connectionId, level: input.level, policy: input.policy };
+        };
+      },
+    });
+    expect(words()).toContain("Databases");
+    expect(pressable("Production analytics")).toBeNull();
+    expect(words()).not.toContain("No access");
+
+    await tell(() => resolveGrants([{ connectionId: "db-1", level: "none", policy: restricted }]));
+    await until(() => expect(pressable("Production analytics")).not.toBeNull());
+    await press("Production analytics");
+    await press("Read");
+    expect(savedPayloads).toEqual([[ADA_ID, "db-1", { level: "read", policy: restricted }]]);
+  });
+
   test("Archive row shows on Edit and More for admins only and opens ArchiveAgentSheet", async () => {
     await show(<AgentEditScreen id={ADA_ID} />);
     expect(pressable("Archive Ada")).not.toBeNull();
@@ -723,6 +785,69 @@ describe("Denied, loading, error, empty states, and large text across pushed vie
       expect(words()).toContain("Only the people Ada answers");
       expect(pressable("Try again")).toBeNull();
     }
+
+    let routineCalls = 0;
+    let skillCalls = 0;
+    await show(<AgentProfileScreen id={ADA_ID} />, {
+      state: deniedState,
+      server: (api) => {
+        const origRoutines = api.routines.list;
+        api.routines.list = async (...args) => {
+          routineCalls += 1;
+          return origRoutines(...args);
+        };
+        const origSkills = api.skills.forAgent;
+        api.skills.forAgent = async (...args) => {
+          skillCalls += 1;
+          return origSkills(...args);
+        };
+      },
+    });
+    expect(routineCalls).toBe(0);
+    expect(skillCalls).toBe(0);
+  });
+
+  test("403 API refusal overrides populated instructions and removes Edit; 500 on empty instructions shows Retry", async () => {
+    const refuse = () => Promise.reject(new ApiError(403, "forbidden", "Forbidden"));
+    const state = seedState();
+    adaIn(state).instructions = "Cached instructions that must hide on refusal.";
+    await show(<AgentSectionScreen id={ADA_ID} view="instructions" />, {
+      state,
+      server: (api) => {
+        api.agents.detail = refuse;
+      },
+    });
+    expect(words()).toContain("Only the people Ada answers");
+    expect(words()).not.toContain("Cached instructions that must hide on refusal.");
+    expect(pressable("Edit")).toBeNull();
+    expect(pressable("Try again")).toBeNull();
+
+    const emptyState = seedState();
+    adaIn(emptyState).instructions = "";
+    let attempts = 0;
+    await show(<AgentSectionScreen id={ADA_ID} view="instructions" />, {
+      state: emptyState,
+      server: (api) => {
+        const orig = api.agents.detail;
+        api.agents.detail = async (...args) => {
+          attempts += 1;
+          if (attempts === 1) throw new ApiError(500, "internal", "Server error");
+          return orig(...args);
+        };
+      },
+    });
+    expect(pressable("Try again")).not.toBeNull();
+    await press("Try again");
+    expect(words()).toContain("Ada has no instructions yet");
+  });
+
+  test("AgentSectionScreen waits while directory is loading instead of showing missing", async () => {
+    await show(<AgentSectionScreen id="pending-agent-id" view="routines" />, {
+      server: (api) => {
+        api.agents.list = () => new Promise(() => {});
+      },
+    });
+    expect(words()).not.toContain("Agent not found");
   });
 
   test("403 API refusal shows denied state with NO Retry button; 500 error shows LoadFailed with working Retry", async () => {
