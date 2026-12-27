@@ -1028,7 +1028,7 @@ test("an online computer where agents can't run anything needs someone, not Read
   expect(shownStatus(computer({ workFailed, status: off }))).toEqual(off);
   expect(workFailedLines(t, workFailed, "Build PC")).toEqual({
     title: "2 agents can't run anything on Build PC",
-    next: "Their commands, tasks and browser don't start there. Restart the computer and, if it goes on, update agentes.chat on it.",
+    next: "Their commands, tasks and browser don't start there. Restart the computer and, if it keeps happening, update agentes.chat on it.",
     said: "What it said: Failed to listen at ::1",
   });
   const one = workFailedLines(t, { ...workFailed, agentIds: ["a"], error: null }, "Build PC");

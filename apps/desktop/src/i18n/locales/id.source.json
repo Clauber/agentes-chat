@@ -342,7 +342,7 @@
     "value": "Open agentes.chat"
   },
   "tray.thisMac": {
-    "value": "This {{device}} settings"
+    "value": "This {{device}}'s settings"
   },
   "tray.quit": {
     "value": "Quit agentes.chat"
@@ -534,7 +534,7 @@
     "value": "This {{device}}"
   },
   "tray.settings": {
-    "value": "This {{device}} settings"
+    "value": "This {{device}}'s settings"
   },
   "tray.essential.fix": {
     "value": "Fix it"
@@ -762,7 +762,7 @@
     "value": "Install Tailscale and sign in with the same account"
   },
   "first.run.phone2Text": {
-    "value": "It's what takes your phone to this {{device}}, from anywhere."
+    "value": "It connects your phone to this {{device}} from anywhere."
   },
   "first.run.phone3": {
     "value": "Point the camera at the code"
@@ -789,7 +789,7 @@
     "value": "Through Tailscale"
   },
   "reach.address": {
-    "value": "Through an address of mine"
+    "value": "Through my own address"
   },
   "reach.checking": {
     "value": "Checking Tailscale on this {{device}}…"
@@ -1017,7 +1017,7 @@
     "value": "Asking Tailscale to share it…"
   },
   "here.reachStage.approve": {
-    "value": "Tailscale asks for HTTPS to be turned on in your network. Turn it on in its page: the rest goes on by itself."
+    "value": "Tailscale asks for HTTPS to be turned on in your network. Turn it on there: the rest continues by itself."
   },
   "here.reachStage.restarting": {
     "value": "Restarting agentes.chat at its new address…"
@@ -1098,13 +1098,13 @@
     "value": "you stopped waiting for HTTPS to be turned on"
   },
   "here.reason.start": {
-    "value": "agentes.chat didn't answer again at its new address"
+    "value": "agentes.chat didn't come back at its new address"
   },
   "here.reason.notConnected": {
     "value": "Tailscale isn't connected on this {{device}}"
   },
   "here.reason.back": {
-    "value": "agentes.chat didn't answer again on this {{device}} after access from your devices was turned off."
+    "value": "agentes.chat didn't come back on this {{device}} after access from your devices was turned off."
   },
   "here.serveFix": {
     "value": "Install Tailscale from tailscale.com."
@@ -1164,7 +1164,7 @@
     "value": "It was installed from the terminal, in {{path}}. To start it, run this in the terminal, then try again:"
   },
   "here.running": {
-    "value": "agentes.chat already runs on this {{device}}"
+    "value": "agentes.chat is already running on this {{device}}"
   },
   "here.runningText": {
     "value": "This app runs it. Open it to sign in."
@@ -1179,7 +1179,7 @@
     "value": "Open the workspace you installed?"
   },
   "link.claimLead": {
-    "value": "You create its owner account now."
+    "value": "Next, create its owner account."
   },
   "link.leave": {
     "value": "You leave {{current}} in this app. Your account there stays."
@@ -1257,7 +1257,7 @@
     "value": "Agents of its workspaces stop working on this {{device}}."
   },
   "servers.removed": {
-    "value": "{{host}} left this app"
+    "value": "{{host}} removed from this app"
   },
   "servers.signedOut": {
     "value": "Not signed in"
@@ -1323,7 +1323,7 @@
     "value": "Data"
   },
   "server.phoneOff": {
-    "value": "Turn on reach first."
+    "value": "Turn on access first."
   },
   "server.showQr": {
     "value": "Show QR code"
@@ -2688,7 +2688,7 @@
     "value": "Back to defaults"
   },
   "prefs.advanced.defaultsDone": {
-    "value": "Defaults are back"
+    "value": "Defaults restored"
   },
   "prefs.advanced.longJobs": {
     "value": "Long jobs"
@@ -2817,7 +2817,7 @@
     "value": "Tailscale isn't connected on this {{device}}."
   },
   "settings.essentials.reachApprove": {
-    "value": "Tailscale waits for HTTPS to be turned on in your network."
+    "value": "Tailscale is waiting for HTTPS to be turned on in your network."
   },
   "settings.essentials.reachAddress": {
     "value": "Your address doesn't lead here now."
@@ -2874,7 +2874,7 @@
     "value": "Running, only on this {{device}}"
   },
   "settings.server.headStuck": {
-    "value": "Running, but nobody outside reaches it"
+    "value": "Running, but unreachable from outside"
   },
   "settings.server.localLine": {
     "value": "Turn on access to use it on your phone, on another computer and with your team."
@@ -3027,7 +3027,7 @@
     "value": "Apple Account in Xcode"
   },
   "iphone.checking": {
-    "value": "Looking at this {{device}}…"
+    "value": "Checking this {{device}}…"
   },
   "iphone.checkingStall": {
     "value": "This {{device}} isn't answering yet. Quit agentes.chat from its menu bar icon and open it again."

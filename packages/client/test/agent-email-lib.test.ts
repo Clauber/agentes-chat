@@ -456,7 +456,9 @@ test("the workspace's own domain broken, or let go, is a notice that names it an
     return t(workspaceHeadline(n) as string, { name: headlineName(n) });
   };
   expect(said("broken")).toBe("agents.example.org stopped working, so your agents' email waits");
-  expect(said("given_up")).toBe("The records of agents.example.org were gone for 30 days, so your agents left it");
+  expect(said("given_up")).toBe(
+    "agents.example.org's records were missing for 30 days, so your agents stopped using it",
+  );
 });
 
 test("email an agent left without an answer opens the one conversation, or its Email with several", () => {

@@ -259,9 +259,9 @@ export const en: PushStrings = {
   talkRequestTitle: (p, a) => `${p} wants to talk to ${a}`,
   talkRequestBody: "Let them talk this once, always, or not now.",
   deviceToolTitle: (a, d) => `${a} asks you to turn on a tool on your ${d}`,
-  deviceToolBody: "Tap to turn it on in one click.",
+  deviceToolBody: "Tap to turn it on.",
   deviceCliTitle: (a, d) => `${a} asks you to install a program on your ${d}`,
-  deviceCliBody: "Tap to install it in one click.",
+  deviceCliBody: "Tap to install it.",
   deviceFolderTitle: (a, f, d) => (f ? `${a} asks for ${f} on your ${d}` : `${a} asks for a folder on your ${d}`),
   deviceFolderBody: "Allow it in the app on that computer.",
   adminAskTitle: (a, what, l) =>

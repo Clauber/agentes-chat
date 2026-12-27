@@ -33,7 +33,9 @@ describe("a teammate's private agent", () => {
     expect(words()).toContain("Private · Ops");
     await show(<AgentProfileScreen id={ATLAS_ID} />, { state });
     expect(words()).toContain("Private");
-    expect(words()).toContain("Atlas's instructions, memory, tools, conversations, routines and files stay with João");
+    expect(words()).toContain(
+      "Atlas's instructions, memory, tools, conversations, routines and files are only for João",
+    );
     expect(offers("Who can talk, Only João")).toBe(true);
     expect(offers("Memory")).toBe(false);
     expect(offers("Apps")).toBe(false);

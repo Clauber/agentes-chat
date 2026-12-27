@@ -564,7 +564,7 @@ describe("a conversation", () => {
     expect(decodeURIComponent(phone.shared.at(-1) ?? "")).toEndWith("/quote 1042.pdf");
     if (mail) mail.refuse = new ApiError(410, "agent_mail.file_gone", "Gone");
     await press(FILE);
-    expect(words()).toContain("This file is no longer kept. Ask who sent it to send it again.");
+    expect(words()).toContain("This file is no longer kept. Ask the sender to send it again.");
     expect(phone.shared).toHaveLength(before + 1);
   });
 
@@ -871,7 +871,7 @@ describe("its settings", () => {
     await press("People in Acme");
     expect(saved()).toEqual({ writers: "team" });
     expect(words()).not.toContain("Answers to strangers");
-    await press("Only who I list");
+    await press("Only people I list");
     expect(words()).toContain("Nobody can write to Ada until you list someone.");
     await type("Email", "not an address");
     await submit("Email");
@@ -1194,7 +1194,7 @@ test("the workspace's own domain broken or given up: the notice names it and ope
   await show(<Title reason="broken" />);
   expect(words()).toContain("agents.example.org stopped working, so your agents' email waits");
   await show(<Title reason="given_up" />);
-  expect(words()).toContain("The records of agents.example.org were gone for 30 days, so your agents left it");
+  expect(words()).toContain("agents.example.org's records were missing for 30 days, so your agents stopped using it");
   expect(notificationHref(about("broken"))).toBe("/settings/email");
   expect(noticeIcon(about("broken"))).toBe("mail");
   // The title already names it.

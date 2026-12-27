@@ -410,7 +410,7 @@ describe("push delivery", () => {
     expect(sent(TOKEN_BIA_EN)).toEqual([
       [
         "Lodi",
-        "You just joined Acme. What do you look after here? Tell me and I set up your first agent with you.",
+        "You just joined Acme. What do you look after here? Tell me and I'll set up your first agent with you.",
         "dm",
       ],
     ]);

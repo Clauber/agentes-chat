@@ -760,7 +760,7 @@ describe("Settings › This computer › Server on this computer", () => {
       async (el) => {
         // What keeps people from it and its fix, in the head; choosing the way again stays beside it.
         expect(head(el)).toEqual({
-          title: "Running, but nobody outside reaches it",
+          title: "Running, but unreachable from outside",
           address: "agentes.example.com",
           line: "Your address doesn't lead here now. Change",
           actions: ["Check again"],
@@ -786,7 +786,7 @@ describe("Settings › This computer › Server on this computer", () => {
       <Settings section="server" />,
       (el) => warning(el),
       async (el) => {
-        expect(warning(el)).toBe("Tailscale waits for HTTPS to be turned on in your network.");
+        expect(warning(el)).toBe("Tailscale is waiting for HTTPS to be turned on in your network.");
         expect(head(el).actions).toEqual(["Open Tailscale's page"]);
         // Nothing that leads nowhere until then: no phone code, no invite.
         expect(cardUnder(el, "Use on another device")).toBeUndefined();
@@ -812,7 +812,7 @@ describe("Settings › This computer › Server on this computer", () => {
       (el) => warning(el),
       async (el) => {
         expect(head(el)).toEqual({
-          title: "Running, but nobody outside reaches it",
+          title: "Running, but unreachable from outside",
           address: "ana-mac.tail1234.ts.net",
           line: "Tailscale isn't connected on this Mac. Change",
           actions: ["Open Tailscale"],

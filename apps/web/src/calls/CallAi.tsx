@@ -17,7 +17,7 @@ import { usePlanShare } from "@/components/PlanOwnerOnly";
 import { HOVER_OPEN_MS } from "@/components/ProfileCard";
 import { useDirectory } from "@/hooks/useDirectory";
 
-/** The short words for why an agent's AI can't answer: "No AI", "Out of limit · back at 3:00 PM". */
+/** The short words for why an agent's AI can't answer: "No AI", "At limit · back at 3:00 PM". */
 export function useCallAiWords() {
   const { t, i18n } = useTranslation();
   return (ai: CallAgentAi) => callAiShort(t, ai, i18n.language);

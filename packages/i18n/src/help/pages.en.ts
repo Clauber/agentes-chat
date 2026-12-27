@@ -739,7 +739,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         heading: "One workspace per connection",
         blocks: [
           "Each connection covers the workspace picked when signing in. To use another workspace, connect the app again and pick the other one.",
-          "In **Settings\u00a0›\u00a0AI apps** you see the connected apps, when each was used, and disconnect any of them. People who manage members see the whole workspace's apps and can disconnect them too. Every message sent from an app shows in the Audit.",
+          "In **Settings\u00a0›\u00a0AI apps** you can see the connected apps and when each was used, and disconnect any of them. People who manage members see the whole workspace's apps and can disconnect them too. Every message sent from an app shows in the audit log.",
         ],
       },
       {
@@ -1121,7 +1121,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
               "**Settings\u00a0›\u00a0GIFs and stickers**: What can be sent in a conversation, and the agents' GIFs and stickers.",
               "**Settings\u00a0›\u00a0Voice**: Voice messages in conversations, and who turns voice into text.",
               "**Settings\u00a0›\u00a0Integrations**: Apps that post in channels as themselves, like a support bot.",
-              "**Settings\u00a0›\u00a0AI apps**: Ask the agents for tasks from Claude, Cursor and other apps.",
+              "**Settings\u00a0›\u00a0AI apps**: Give the agents tasks from Claude, Cursor and other apps.",
               "**Settings\u00a0›\u00a0Who approves for me**: Who decides for you when an agent asks for your approval.",
               "**Settings\u00a0›\u00a0About agentes.chat**: Who makes it, its license and where its source code is.",
             ],
