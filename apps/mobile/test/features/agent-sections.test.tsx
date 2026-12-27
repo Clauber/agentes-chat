@@ -10,7 +10,7 @@ import {
   type DatabasePolicy,
   type Routine,
 } from "@agenteschat/client";
-import { fakeAgentEmailOf, fakeDatabasesOf } from "../../../web/test/fake-api";
+import { fakeAgentEmailOf, fakeDatabasesOf, LODI_ID, withRightHand } from "../../../web/test/fake-api";
 import {
   AGENT_SECTION_VIEWS,
   agentAccessGate,
@@ -18,7 +18,6 @@ import {
   agentFilesFilters,
   agentRoutinesSplit,
   agentSkillsSplit,
-  applyChannelChanges,
   canEditInstructions,
   isRefused,
 } from "../../src/features/agents/sections";
@@ -613,16 +612,14 @@ describe("AgentFilesView", () => {
 });
 
 describe("Access and Settings extras (Channels, Owner, Group, Computer, Databases, Archive, Audience)", () => {
-  test("Channels screen lets admin edit and save via agents.setChannels, read-only for member", async () => {
+  test("Channels screen lets admin and owners add/remove per channel atomically, read-only for member and right-hand", async () => {
     const state = seedState();
     await show(<AgentSectionScreen id={ADA_ID} view="channels" />, { state });
     expect(words()).toContain("Ada");
     await press("eng");
     await press("Save");
-    expect(asked(state, "agents.setChannels")).toHaveLength(1);
-    const [orgId, agentId, nextChannels] = asked(state, "agents.setChannels")[0] as [string, string, string[]];
-    expect([orgId, agentId]).toEqual([ORG_ID, ADA_ID]);
-    expect(nextChannels).not.toContain(ENG_ID);
+    expect(asked(state, "agents.setChannels")).toEqual([]);
+    expect(asked(state, "chat.removeMember")).toEqual([[ORG_ID, ENG_ID, { agentId: ADA_ID }]]);
 
     await show(<AgentSectionScreen id={ADA_ID} view="channels" />, { state: as() });
     expect(pressable("Save")).toBeNull();
@@ -634,7 +631,7 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
     await show(<AgentSectionScreen id={ADA_ID} view="channels" />, { state: ownerState });
     await press("eng");
     await press("Save");
-    expect(asked(ownerState, "agents.setChannels")).toHaveLength(1);
+    expect(asked(ownerState, "chat.removeMember")).toEqual([[ORG_ID, ENG_ID, { agentId: ADA_ID }]]);
 
     const roleOwnerState = seedState();
     meWithRole(roleOwnerState, ["post"]);
@@ -644,7 +641,7 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
     expect(pressable("eng")).not.toBeNull();
     await press("eng");
     await press("Save");
-    expect(asked(roleOwnerState, "agents.setChannels")).toHaveLength(1);
+    expect(asked(roleOwnerState, "chat.removeMember")).toEqual([[ORG_ID, ENG_ID, { agentId: ADA_ID }]]);
 
     const rightHandState = seedState();
     adaIn(rightHandState).builtin = "right_hand";
@@ -687,12 +684,7 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
     expect(words()).toContain("eng");
   });
 
-  test("Channels save applies only toggled checkboxes to latest server list without restoring concurrently removed channel", async () => {
-    expect(applyChannelChanges([{ id: GENERAL_ID, autoReply: true }], new Map([["ch-reports", true]]))).toEqual([
-      { channelId: GENERAL_ID, autoReply: true },
-      { channelId: "ch-reports" },
-    ]);
-
+  test("Channels save calls only per-channel add/remove without replacing unrelated channels", async () => {
     const state = seedState();
     const general = state.channels.find((c) => c.id === GENERAL_ID);
     if (!general) throw new Error("missing general channel");
@@ -701,20 +693,29 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
       id: "ch-reports",
       name: "reports",
     });
-    const setPayloads: unknown[] = [];
+    const added: unknown[] = [];
+    const removed: unknown[] = [];
+    const replaced: unknown[] = [];
     await show(<AgentSectionScreen id={ADA_ID} view="channels" />, {
       state,
       server: (api) => {
-        api.agents.channels = async () => [{ id: GENERAL_ID, name: "general", autoReply: true }];
-        api.agents.setChannels = async (_org, agentId, channels) => {
-          setPayloads.push([agentId, channels]);
+        api.chat.addMember = async (_org, channelId, member) => {
+          added.push([channelId, member]);
+        };
+        api.chat.removeMember = async (_org, channelId, member) => {
+          removed.push([channelId, member]);
+        };
+        api.agents.setChannels = async (...args) => {
+          replaced.push(args);
           return [];
         };
       },
     });
     await press("reports");
     await press("Save");
-    expect(setPayloads).toEqual([[ADA_ID, [{ channelId: GENERAL_ID, autoReply: true }, { channelId: "ch-reports" }]]]);
+    expect(added).toEqual([["ch-reports", { agentId: ADA_ID }]]);
+    expect(removed).toEqual([]);
+    expect(replaced).toEqual([]);
   });
 
   test("Owner picker on Profile and Edit lets admin change owner via agents.update, read-only for member", async () => {
@@ -766,10 +767,19 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
       },
     );
 
-    const { state } = await show(<AgentSectionScreen id={ADA_ID} view="access" />, {
+    let failNext = false;
+    const { state, client } = await show(<AgentSectionScreen id={ADA_ID} view="access" />, {
       server: (api) => {
         fakeDatabasesOf.get(api)?.connections.push(sampleDb());
-        api.databases.agent = () => grantsPromise;
+        let first = true;
+        api.databases.agent = () => {
+          if (first) {
+            first = false;
+            return grantsPromise;
+          }
+          if (failNext) return Promise.reject(new ApiError(500, "internal", "DB refresh failed"));
+          return Promise.resolve([{ connectionId: "db-1", level: "read", policy: restricted }]);
+        };
       },
     });
     expect(words()).toContain("Databases");
@@ -781,6 +791,31 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
     expect(words()).toContain("Read");
     expect(pressable("Production analytics")).toBeNull();
     expect(asked(state, "databases.setAgent")).toEqual([]);
+
+    failNext = true;
+    await tell(() => void client.invalidateQueries());
+    await until(() => expect(pressable("Try again")).not.toBeNull());
+    failNext = false;
+    await press("Try again");
+    await until(() => expect(words()).toContain("Read"));
+  });
+
+  test("Right-hand profile reaches Routines, Skills, Files, and inline Access (Can use, Databases, Approvals)", async () => {
+    const state = withRightHand(seedState());
+    await show(<AgentProfileScreen id={LODI_ID} />, {
+      state,
+      server: (api) => {
+        fakeDatabasesOf.get(api)?.connections.push(sampleDb());
+        api.databases.agent = async () => [];
+      },
+    });
+    expect(words()).toContain("Routines");
+    expect(words()).toContain("Skills");
+    expect(words()).toContain("Files");
+    expect(words()).toContain("Can use");
+    expect(words()).toContain("Databases");
+    expect(words()).toContain("Production analytics");
+    expect(words()).toContain("Approvals");
   });
 
   test("Archive row shows on Edit and More for admins only and opens ArchiveAgentSheet", async () => {

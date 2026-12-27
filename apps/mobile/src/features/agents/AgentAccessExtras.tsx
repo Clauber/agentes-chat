@@ -288,7 +288,7 @@ export function AgentDatabasesRows({ agent }: { agent: Agent }) {
 
   if (saved.isError && isRefused(saved.error)) return null;
 
-  if (saved.isError && !saved.data) {
+  if (saved.isError) {
     return (
       <>
         <GroupedHeader>{t("database.rule.databases")}</GroupedHeader>

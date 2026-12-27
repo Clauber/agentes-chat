@@ -15,7 +15,7 @@ import { useMeId, useOwnsAgent } from "../shared/hooks";
 import { goBack, successHaptic, tapHaptic } from "../shared/parts";
 import { useVisibleTeamChannels } from "./AgentAccessExtras";
 import { AgentIdentityBar } from "./AgentIdentityBar";
-import { applyChannelChanges, isRefused } from "./sections";
+import { isRefused } from "./sections";
 
 export function AgentChannelsScreen({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
@@ -67,16 +67,36 @@ export function AgentChannelsScreen({ agent }: { agent: Agent }) {
   const save = async () => {
     if (!dirty || saving) return;
     setSaving(true);
+    const applied: string[] = [];
     try {
-      const now = await api.agents.channels(orgId, agent.id);
-      await api.agents.setChannels(orgId, agent.id, applyChannelChanges(now, changes));
-      await qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, agent.id) });
+      for (const [channelId, on] of changes) {
+        if (on) await api.chat.addMember(orgId, channelId, { agentId: agent.id });
+        else await api.chat.removeMember(orgId, channelId, { agentId: agent.id });
+        applied.push(channelId);
+      }
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, agent.id) }),
+        qc.invalidateQueries({ queryKey: keys.channels(orgId) }),
+        ...applied.map((channelId) => qc.invalidateQueries({ queryKey: keys.channelMembers(orgId, channelId) })),
+      ]);
       successHaptic();
       leave();
       setChanges(new Map());
       toast({ title: t("mobile.agentEdit.saved"), agentId: agent.id });
       goBack();
     } catch (e) {
+      if (applied.length > 0) {
+        setChanges((prev) => {
+          const next = new Map(prev);
+          for (const channelId of applied) next.delete(channelId);
+          return next;
+        });
+        void Promise.all([
+          qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, agent.id) }),
+          qc.invalidateQueries({ queryKey: keys.channels(orgId) }),
+          ...applied.map((channelId) => qc.invalidateQueries({ queryKey: keys.channelMembers(orgId, channelId) })),
+        ]);
+      }
       failed(e);
     } finally {
       setSaving(false);
