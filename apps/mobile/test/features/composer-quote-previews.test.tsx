@@ -98,6 +98,21 @@ test.each([
   expect(projectComposerQuotes(changes[0] ?? "", quotes).field).toBe(expectedField);
 });
 
+test.each([
+  ["> across\nFirst note\n\n> Quartz\nLast note", "First note\n\n> Quartz\nLast note"],
+  ["> across\r\n\r\nFirst note  \r\n\r\n> Quartz\r\n", "\r\nFirst note  \r\n\r\n> Quartz\r\n"],
+  ["> across\n\n> Quartz\n", "> Quartz\n"],
+])("removing the first quote preserves the following note and quote in %s", async (initial, expected) => {
+  const quotes = ["across", "Quartz"].map((text) => ({ ...quote, text }));
+  const changes: string[] = [];
+  await show(
+    <ComposerQuotes projection={projectComposerQuotes(initial, quotes)} onChange={(next) => changes.push(next)} />,
+  );
+  await press(/^Quote 1, across/);
+  await press("Remove quote");
+  expect(changes).toEqual([expected]);
+});
+
 test("removing an uncommented middle quote keeps the next quote separate without adding lines to the note", async () => {
   const quotes = ["across", "Connect", "work."].map((text) => ({ ...quote, text }));
   const initial = "> across\nFirst note\n\n> Connect\n\n> work.\n";

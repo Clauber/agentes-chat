@@ -24,6 +24,29 @@ test("typing after a restored quote keeps the passage on its own line", async ()
   }
 });
 
+test.each([
+  ["a note", "\n", "First note"],
+  ["CRLF", "\r\n", "First note"],
+  ["an intentional blank line", "\n", "\nFirst note"],
+  ["spaces and trailing paragraphs", "\n", "  First note  \n\nNext paragraph  \n"],
+  ["a whitespace-only note", "\n", "  \n"],
+  ["no note", "\n", ""],
+])("removing the sole quote preserves %s without its separator", async (_label, separator, note) => {
+  const key = draftKeyOf("remove-sole-quote");
+  rememberQuote(key, "Quartz", { kind: "message", messageId: "source" });
+  drafts.set(key, `> Quartz${separator}${note}`);
+  try {
+    await show(<Composer draftKey={key} placeholder="Message" onSend={() => {}} />);
+    expect(field("Message").value).toBe(note);
+    await press("Quote 1, Quartz");
+    await press("Remove quote");
+    expect(field("Message").value).toBe(note);
+  } finally {
+    drafts.set(key, "");
+    forgetQuotes(key);
+  }
+});
+
 test("selected quotes leave only the latest comment in the field and go out as Markdown", async () => {
   const draftKey = draftKeyOf("quote-test");
   const quotes = [
