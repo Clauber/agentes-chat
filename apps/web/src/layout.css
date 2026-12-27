@@ -12261,10 +12261,6 @@ html:not([data-pointer]) .sidebar__grip:focus-visible {
   padding-top: var(--space-2);
 }
 /*
- * A personal workspace's search (ADR 0159): the kit's search field, light on the sidebar (a soft plate, no line), its
- * glass and its word on the rows' icon and label lines. It is a button that opens Go to….
- */
-/*
  * A personal workspace's agents are its list (ADR 0159), with no header between them, so each row breathes as a
  * conversation's does: a team's face (`--sidebar-agent-face`), 8 above and below it, 4px between rows. Listed apart,
  * its sectors' parts follow it inside the same block, with the same rows, 16px over each title as between blocks
