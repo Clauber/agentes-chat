@@ -76,7 +76,7 @@ import { keysOfCall, RUN_CODE_TOOL, routineOwnsActions } from "./routine-keys";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import { accountInUse, pauseRefusal } from "./standing";
 import { fileConversationReaderSql, taskReaderSql } from "./task-access";
-import { shownInput } from "./tool-detail";
+import { redactCredentials, shownInput } from "./tool-detail";
 import { AHEAD_GRACE_MS, type Approval, isSensitive, readsSqlOnly, routineCall, unaskedAtNever } from "./tools/gateway";
 import { canonicalJson } from "./tools/json-schema";
 import { REQUEST_PERMISSION_TOOL } from "./tools/permission";
@@ -285,7 +285,8 @@ const TRAIL_TURNS = 12;
 
 /**
  * The narration of the latest `TRAIL_TURNS` turns before each approval's own step (or its run's last turns, when it has
- * none), oldest first. Read backwards from that step on the steps' `(run_id, seq)` key: never every step of a run.
+ * none), oldest first and without credentials. Read backwards from that step on the steps' `(run_id, seq)` key: never
+ * every step of a run.
  */
 async function approvalTrails(db: Database, ids: string[]) {
   const rows = rowsOf<{ approval_id: string; text: string; at: string | Date }>(
@@ -301,7 +302,7 @@ async function approvalTrails(db: Database, ids: string[]) {
   const out = new Map<string, ApprovalContext["trail"]>();
   for (const r of rows) {
     const trail = out.get(r.approval_id) ?? [];
-    trail.push({ text: r.text, at: new Date(r.at).toISOString() });
+    trail.push({ text: redactCredentials(r.text), at: new Date(r.at).toISOString() });
     out.set(r.approval_id, trail);
   }
   return out;

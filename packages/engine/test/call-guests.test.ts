@@ -27,6 +27,7 @@ import {
   endCall,
   forgetVoiceConfig,
   getCall,
+  IDLE_END_MS,
   insertMessage,
   inviteAgent,
   invitePerson,
@@ -615,6 +616,19 @@ test("someone taken out gets no seat from what the media server says late, and t
   };
   await expect(callToken(calls, guest.id, f.org.id, callId)).rejects.toMatchObject({ code: "call.not_found" });
   expect(await seatOf(callId, guest.id)).toMatchObject({ state: "left", guest: false });
+});
+
+test("a guest's Leave after a long silence leaves the other one five minutes, as anyone's does", async () => {
+  const { callId, guest } = await guestInCall("quiet-guest");
+  later(IDLE_END_MS + 60_000);
+  await leaveCall(calls, guest.id, f.org.id, callId);
+  const ended = async () => (await f.db.select().from(schema.calls).where(eq(schema.calls.id, callId)))[0]?.endReason;
+  later(20_000);
+  await sweepCalls(calls);
+  expect(await ended()).toBeNull();
+  later(IDLE_END_MS);
+  await sweepCalls(calls);
+  expect(await ended()).toBe("idle");
 });
 
 test("a guest who pressed Leave, or still rings, gets no seat from what the media server says late", async () => {

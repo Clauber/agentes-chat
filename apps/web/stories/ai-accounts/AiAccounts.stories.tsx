@@ -12,6 +12,7 @@ import {
   noPlans,
   openDialog,
   saveClaudeKey,
+  TEAM_ACCOUNTS,
   thinking,
   WORK,
   withAccounts,
@@ -61,6 +62,35 @@ const team = (over: Parameters<typeof screen>[1] = {}, path = PATH): StoryObj =>
 
 /** A team of twelve: the plan six agents use at its limit, with one press to move them to one that has room. */
 export const Team: StoryObj = team();
+
+/** Every kind of row at once: five agents, one, none, no limit to show, signed out. Each column keeps one edge. */
+export const EveryRow: StoryObj = team({
+  prepare: async (api) => {
+    await withTeamAccounts(api);
+    withAccounts([
+      ...TEAM_ACCOUNTS,
+      account("one", {
+        label: "Research",
+        email: null,
+        usedBy: ["Lodi"],
+        usage: {
+          ...(WORK.usage as NonNullable<typeof WORK.usage>),
+          windows: [{ kind: "seven_day", usedPercent: 4, resetsAt: "2026-10-18T14:00:00.000Z" }],
+        },
+      }),
+      account("grok", { kind: "grok", label: "Grok", email: null, plan: null }),
+      account("ana", {
+        label: "Claude",
+        email: "ana@example.com",
+        mine: false,
+        ownerId: "u-ana",
+        ownerName: "Ana",
+        status: "signed_out",
+        signedOut: { at: "2026-10-14T09:12:00.000Z", httpStatus: 401, said: null },
+      }),
+    ])(api);
+  },
+});
 
 const whoUses = async () => {
   // The free account's "Use", at its row's end.
