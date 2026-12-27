@@ -1,0 +1,136 @@
+import { type Agent, keys, useAgentDetail, useApi } from "@agenteschat/client";
+import { channelsAfter } from "@agenteschat/client/lib/agent-edit";
+import { managesAgent } from "@agenteschat/client/lib/audience";
+import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { addsAgentsTo } from "@agenteschat/client/lib/permissions";
+import { useQueryClient } from "@tanstack/react-query";
+import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { useOrg } from "@/providers/org";
+import { EmptyState, GroupedFooter, GroupedList, GroupedRow, SkeletonList, useToast } from "@/ui";
+import { useFailed } from "../routines/hooks";
+import { Gap, SettingsPage, useUnsavedGuard } from "../settings/parts";
+import { LoadFailed } from "../shared/FirstUse";
+import { useMeId } from "../shared/hooks";
+import { goBack, successHaptic, tapHaptic } from "../shared/parts";
+import { AgentIdentityBar } from "./AgentIdentityBar";
+import { isRefused } from "./sections";
+import { useAgentChannels } from "./setup/useAgentChannels";
+
+export function AgentChannelsScreen({ agent }: { agent: Agent }) {
+  const { t } = useTranslation();
+  const { orgId, org } = useOrg();
+  const api = useApi();
+  const qc = useQueryClient();
+  const meId = useMeId();
+  const toast = useToast();
+  const failed = useFailed();
+  const detail = useAgentDetail(orgId, agent.id);
+  const visible = useAgentChannels();
+  const [draft, setDraft] = useState<Set<string> | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const placeable = useMemo(() => visible.list.filter((ch) => addsAgentsTo(ch, meId, org)), [visible.list, meId, org]);
+  const placeableIds = useMemo(() => new Set(placeable.map((ch) => ch.id)), [placeable]);
+  const currentAll = detail.data?.channels ?? [];
+  const currentPlaceable = useMemo(
+    () => currentAll.filter((ch) => placeableIds.has(ch.id)).map((ch) => ch.id),
+    [currentAll, placeableIds],
+  );
+  const fixed = useMemo(() => currentAll.filter((ch) => !placeableIds.has(ch.id)), [currentAll, placeableIds]);
+
+  const editable = managesAgent(agent) && placeable.length > 0;
+  const picked = draft ?? new Set(currentPlaceable);
+  const dirty =
+    draft !== null && (draft.size !== currentPlaceable.length || currentPlaceable.some((id) => !draft.has(id)));
+  const leave = useUnsavedGuard(dirty);
+  const refused = detail.isError && !detail.data && isRefused(detail.error);
+  const loading = !detail.isError && (detail.isLoading || !visible.ready);
+
+  const toggle = (channelId: string) => {
+    tapHaptic();
+    const next = new Set(picked);
+    if (next.has(channelId)) next.delete(channelId);
+    else next.add(channelId);
+    setDraft(next);
+  };
+
+  const save = async () => {
+    if (!dirty || saving) return;
+    setSaving(true);
+    try {
+      const now = await api.agents.channels(orgId, agent.id);
+      await api.agents.setChannels(orgId, agent.id, channelsAfter(now, currentPlaceable, [...picked]));
+      await qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, agent.id) });
+      successHaptic();
+      leave();
+      setDraft(null);
+      toast({ title: t("mobile.agentEdit.saved"), agentId: agent.id });
+      goBack();
+    } catch (e) {
+      failed(e);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <SettingsPage
+      title={t("newAgent.channels")}
+      busy={saving}
+      readOnly={!loading && !detail.isError && !editable}
+      {...(editable && !loading && !detail.isError
+        ? { action: { label: t("common.save"), disabled: !dirty, onPress: () => void save() } }
+        : {})}
+    >
+      <AgentIdentityBar agent={agent} />
+      {refused ? (
+        <EmptyState size="page" icon="lock" title={t("profile.detailsHidden", agentGrammar(agent.name))} />
+      ) : detail.isError && !detail.data ? (
+        <LoadFailed onRetry={() => void detail.refetch()} size="page" />
+      ) : loading ? (
+        <SkeletonList rows={4} />
+      ) : editable ? (
+        <>
+          <GroupedList>
+            {placeable.map((ch) => (
+              <GroupedRow
+                key={ch.id}
+                icon={ch.visibility === "private" ? "lock" : "hash"}
+                label={ch.name}
+                labelLines={0}
+                {...(ch.topic ? { sub: ch.topic } : {})}
+                checked={picked.has(ch.id)}
+                many
+                onPress={() => toggle(ch.id)}
+              />
+            ))}
+          </GroupedList>
+          {fixed.length > 0 ? (
+            <>
+              <Gap />
+              <GroupedList>
+                {fixed.map((ch) => (
+                  <GroupedRow key={ch.id} icon="hash" label={ch.name} labelLines={0} />
+                ))}
+              </GroupedList>
+            </>
+          ) : null}
+        </>
+      ) : (
+        <>
+          {currentAll.length > 0 ? (
+            <GroupedList>
+              {currentAll.map((ch) => (
+                <GroupedRow key={ch.id} icon="hash" label={ch.name} labelLines={0} />
+              ))}
+            </GroupedList>
+          ) : (
+            <EmptyState size="panel" icon="hash" title={t("agentPage.overview.noChannels", { handle: agent.handle })} />
+          )}
+          <GroupedFooter>{t("agentPage.lock.admins")}</GroupedFooter>
+        </>
+      )}
+    </SettingsPage>
+  );
+}
