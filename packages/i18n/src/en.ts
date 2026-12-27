@@ -22833,7 +22833,7 @@ export const en = {
         agents: "Agents in the list",
         agentsHelp: "With the people in Direct messages, or apart: an Agents section and a section per department",
         agents_dms: "With people",
-        agents_sections: "Separate",
+        agents_sections: "Apart",
         sample: {
           ask: "How many are left?",
           answer: "14 left. Shall I tell them?",
