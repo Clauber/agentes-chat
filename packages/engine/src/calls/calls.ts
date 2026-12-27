@@ -37,6 +37,7 @@ import {
   publishUserEvent,
 } from "../events";
 import type { MachineCaller } from "../machine-hub";
+import { noticeOn, noticePrefsOf } from "../notice-prefs";
 import { callAskOf } from "../notices";
 import { notify, resolveNotifications } from "../notifications";
 import { can, getMembership, type Membership, requireActiveMembership } from "../organizations";
@@ -979,6 +980,7 @@ async function ringsOf(db: Executor, userId: string, where: SQL | undefined) {
       id: notifications.id,
       orgId: notifications.orgId,
       orgName: organizations.name,
+      prefs: organizationMembers.noticePrefs,
       source: notifications.source,
       reason: sql<CallRingEndedEvent["reason"] | null>`${notifications.latest}->>'reason'`,
       createdAt: notifications.createdAt,
@@ -1030,7 +1032,8 @@ async function ringsOf(db: Executor, userId: string, where: SQL | undefined) {
       ...(r.line ? { reason: r.line } : {}),
       endsAt: new Date(r.createdAt.getTime() + RING_MS).toISOString(),
     };
-    return { ring, live: r.live, reason: r.reason };
+    const alert = noticeOn(noticePrefsOf(r.prefs), { kind: "call_incoming", waiting: true });
+    return { ring, live: r.live, reason: r.reason, alert };
   });
 }
 
@@ -1111,7 +1114,8 @@ export async function ring(
     return stopRinging(deps, call, userId, "ended");
   }
   if (rung) {
-    await publishPersonEvent(deps.pubsub, userId, { type: "call.ring", ...rung.ring } satisfies CallRingEvent);
+    const { ring, alert } = rung;
+    await publishPersonEvent(deps.pubsub, userId, { type: "call.ring", ...ring, alert } satisfies CallRingEvent);
   }
   await publishUserEvent(deps.pubsub, call.orgId, userId, {
     type: "call.ringing",
@@ -2142,8 +2146,8 @@ export async function callPresence(
 /**
  * The idle end's backstop (`call.sweep`, every minute): one query over live calls. People handed a join who never
  * arrived within `JOIN_GRACE_MS` left. A call ends with nobody in it (and `REJOIN_GRACE_MS` past its last person's
- * drop), with one person silent past `IDLE_END_MS`, and when nothing was heard past `STALE_END_MS` and the voice
- * service has no room for it. Two or more people stay connected in silence.
+ * drop), with one person alone and silent past `IDLE_END_MS`, and when nothing was heard past `STALE_END_MS` and the
+ * voice service has no room for it. Two or more people stay connected in silence.
  */
 export async function sweepCalls(deps: CallsDeps): Promise<number> {
   const at = nowOf(deps);
@@ -2192,6 +2196,9 @@ export async function sweepCalls(deps: CallsDeps): Promise<number> {
       // Only people who reached the room: a join that never arrived leaves nothing to rejoin.
       lastLeftAt: sql<string | null>`(select max(p.left_at) from call_participants p
         where p.call_id = calls.id and p.kind = 'person' and p.joined_at is not null)`,
+      // The same with a guest's Leave, which has no `left_at`: since when whoever is left has been alone.
+      aloneSince: sql<string | null>`(select max(coalesce(p.left_at, case when p.state = 'left' then p.updated_at end))
+        from call_participants p where p.call_id = calls.id and p.kind = 'person' and p.joined_at is not null)`,
     })
     .from(calls)
     .where(eq(calls.state, "live"));
@@ -2203,8 +2210,10 @@ export async function sweepCalls(deps: CallsDeps): Promise<number> {
     const quietMs = now - call.lastActivityAt.getTime();
     let reason: CallEndReason | null = null;
     const goneMs = row.lastLeftAt ? now - new Date(row.lastLeftAt).getTime() : Number.POSITIVE_INFINITY;
+    const aloneMs = row.aloneSince ? now - new Date(row.aloneSince).getTime() : Number.POSITIVE_INFINITY;
     if (people === 0 && !row.rings && quietMs > EMPTY_GRACE_MS && goneMs > REJOIN_GRACE_MS) reason = "empty";
-    else if (people === 1 && quietMs > IDLE_END_MS) reason = "idle";
+    // Silence with company never counts: one person's idle time starts no sooner than being left alone.
+    else if (people === 1 && Math.min(quietMs, aloneMs) > IDLE_END_MS) reason = "idle";
     else if (quietMs > STALE_END_MS && !(await deps.voice.hasCall(call.orgId, call.id).catch(() => true))) {
       reason = "stale";
     }

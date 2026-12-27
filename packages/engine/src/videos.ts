@@ -403,6 +403,7 @@ export async function requestVideo(
       .where(eq(videoRequests.id, row.id));
     // The same model is also sold through OpenRouter. Only a definitive refusal before a job
     // exists is safe to resubmit. An explicit model pins its route, including on the second call.
+    // The server's own OpenRouter key never takes it: only one the workspace connected.
     const alternate = "openrouter:google/gemini-omni-1.2-flash";
     if (
       !input.model &&
@@ -413,7 +414,8 @@ export async function requestVideo(
       !error.partial &&
       !error.retryable &&
       !isVideoBlocked(error) &&
-      providerCause(error) === "invalid_key"
+      providerCause(error) === "invalid_key" &&
+      (await deps.gateway.hasOwnKey(ctx.orgId, "openrouter"))
     ) {
       return requestVideo(deps, ctx, { ...input, model: alternate });
     }

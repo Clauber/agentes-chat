@@ -81,8 +81,8 @@ import { oncePerContent, readersSee, withFileFacts } from "./artifacts";
 import { judgeAskKind, recordAskKind } from "./asks";
 import {
   accountablePerson,
+  actsForNobody,
   fedByRoutine,
-  fedByWebhook,
   fromApp,
   mailFed,
   noteRunTrigger,
@@ -3862,12 +3862,12 @@ async function executeRunInner(
       }),
       contextDeps && !appRun
         ? // A person's own message already names who is behind the run: no read for it. A routine's brief names its
-          // creator, whose preferences a webhook's calls never get (`fedByWebhook`).
+          // creator, whose preferences a run that acts for nobody never gets (`actsForNobody`).
           (trigger?.authorUserId && !run.background
             ? Promise.resolve({ personId: trigger.authorUserId, heardApart: false })
             : authority()
                 .then((a) => ({
-                  personId: fedByWebhook(a) ? null : (trigger?.authorUserId ?? a.personId),
+                  personId: actsForNobody(a) ? null : (trigger?.authorUserId ?? a.personId),
                   heardApart: a.kind === "person" && a.apart === true,
                 }))
                 // Nobody can be told: nothing of the conversation's either.
@@ -5259,6 +5259,8 @@ async function executeRunInner(
       t.executedCalls = (t.executedCalls ?? 0) + bridged.calls;
     }
     const posted = await db.transaction(async (tx) => {
+      // Held before the insert: the opening line, which takes the row whole, then sees this answer or goes before it.
+      await tx.select({ id: agentRuns.id }).from(agentRuns).where(eq(agentRuns.id, run.id)).for("key share");
       const m = await post(tx, replyThreadId, said, withFallback(t, takeMemoryUpdates(t)));
       await addRunStep(tx, run, "message", { messageId: m.id });
       return m;

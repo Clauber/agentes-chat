@@ -1026,3 +1026,21 @@ test("a quick DM answer cancels its pending opening", async () => {
   await Bun.sleep(180);
   expect(await agentSaid(dm.id)).toEqual([BUILT]);
 });
+
+test("the opening line is dropped once the run has posted, as an answer that went out while it was on its way", async () => {
+  f = await setup({ sayNow: true });
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const run = await runOver(dm.id);
+  await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: dm.id,
+    author: { type: "agent", agentId: f.agent.id, runId: run.id, hop: run.hop },
+    body: BUILT,
+  });
+  await tools().invoke(
+    { ...ctxOf(run), openingLine: true },
+    { toolUseId: `opening_${run.id}`, name: SAY_NOW_TOOL, input: { text: LINE } },
+  );
+  expect(await lines()).toEqual([]);
+  expect(await agentSaid(dm.id)).toEqual([BUILT]);
+});

@@ -40,6 +40,8 @@ let gateway: ModelGateway;
 let deps: VideoDeps;
 /** What the fake provider does with the next clips (each test may script it); absent: made on the first check. */
 let script: ((call: number) => FakeVideoReply | Error) | null;
+/** The providers the server has a key of its own for (none unless a test says so). */
+let serverKeys: string[];
 let provider: ReturnType<typeof createFakeProvider>;
 /** The source, made once the deps exist (the fixture's Tool Gateway reads it through `lazy`). */
 let source: ToolSource | null = null;
@@ -48,12 +50,15 @@ const lazy: ToolSource = { name: "live-files", tools: async (ctx) => (source ? s
 beforeEach(async () => {
   f = await setup({ budgetNanoUsd: 5_000_000_000, toolSources: [lazy] });
   script = null;
+  serverKeys = [];
   provider = createFakeProvider(undefined, { video: (_request, call) => script?.(call) ?? {} });
   gateway = createModelGateway({
     db: f.db,
     keyWrappers: [f.keyWrapper],
     providers: Object.fromEntries(PROVIDER_IDS.map((id) => [id, provider])),
-    platformCredentials: { resolve: async () => null },
+    platformCredentials: {
+      resolve: async (_orgId, name) => (serverKeys.includes(name) ? { apiKey: "server-owned" } : null),
+    },
   });
   deps = { db: f.db, artifacts: f.artifactDeps, gateway, pubsub: f.pubsub };
 });
@@ -263,6 +268,15 @@ describe("a clip from start to post", () => {
     expect(await requestRow(started.id)).toMatchObject({ status: "done", provider: "openrouter" });
     expect(await videoUsage()).toHaveLength(1);
     expect((await agentMessages()).map((m) => m.body)).toEqual(["Flight"]);
+  });
+
+  test("with only the server's OpenRouter key, a rejected Gemini key sends the clip nowhere else", async () => {
+    serverKeys = ["openrouter"];
+    await gemini();
+    script = () => new ProviderError("Unauthorized", false, 401);
+    await expect(requestVideo(deps, ctxOf(await runFor()), { prompt: "a kite" })).rejects.toThrow();
+    expect(provider.videoCalls).toHaveLength(1);
+    expect(await checkJobs()).toHaveLength(0);
   });
 
   test("a pinned route, an ambiguous timeout or a content refusal never sends the clip elsewhere", async () => {

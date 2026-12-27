@@ -283,6 +283,7 @@ separate acknowledgement is empty for greetings, unclear requests and quick answ
 
 If the first turn is still running after six seconds and the draft is ready, the executor sends it through
 `say_now`. That tool checks eligibility and holds the run lock. The draft may only open the conversation, never
-take a correction or post progress. The agent's own opening takes precedence if it arrived first. The task
-still owes its answer. A fast turn cancels the timer. With no small model or no usable draft the agent retains
-its usual ability to speak for itself. No fixed message is supplied in the agent's voice.
+take a correction, post progress or follow something the run already posted. The agent's own opening takes
+precedence if it arrived first. The task still owes its answer. A fast turn cancels the timer. With no small
+model or no usable draft the agent retains its usual ability to speak for itself. No fixed message is supplied in
+the agent's voice.
