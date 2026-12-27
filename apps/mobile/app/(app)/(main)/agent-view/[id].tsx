@@ -1,16 +1,15 @@
 import { useLocalSearchParams } from "expo-router";
-import { AgentProfileScreen, type ProfileView } from "@/features/agents/AgentProfileScreen";
+import { AgentSectionScreen } from "@/features/agents/AgentSectionScreen";
+import { isAgentSectionView } from "@/features/agents/sections";
 import { FocusLive } from "@/features/shared/parts";
 
-const VIEWS: readonly ProfileView[] = ["access", "memory", "did"];
-
-/** One part of an agent's profile on its own screen (`?v=access|memory|did`), pushed from the profile's Details. */
+/** One part of an agent's profile on its own screen (`?v=access|memory|did|instructions|routines|skills|files|channels`). */
 export default function AgentViewRoute() {
   const { id, v } = useLocalSearchParams<{ id: string; v?: string }>();
-  const view = VIEWS.find((x) => x === v) ?? "access";
+  const view = isAgentSectionView(v) ? v : "access";
   return (
     <FocusLive>
-      <AgentProfileScreen key={`${id}:${view}`} id={id} view={view} />
+      <AgentSectionScreen key={`${id}:${view}`} id={id} view={view} />
     </FocusLive>
   );
 }

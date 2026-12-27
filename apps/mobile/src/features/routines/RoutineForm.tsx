@@ -136,7 +136,13 @@ const zoneLabel = (zone: string, locale: string) =>
  * Name, instructions and their settings in one form. An existing routine shows its trigger in one line
  * until the person asks to adjust it. The native bar saves only what changed and guards a back swipe.
  */
-export function RoutineForm({ editId }: { editId: string | null }) {
+export function RoutineForm({
+  editId,
+  initialAgentId = null,
+}: {
+  editId: string | null;
+  initialAgentId?: string | null;
+}) {
   const { t } = useTranslation();
   const routines = useRoutines(useOrgId());
   const routine = editId ? routines.data?.find((r) => r.id === editId) : undefined;
@@ -149,10 +155,10 @@ export function RoutineForm({ editId }: { editId: string | null }) {
         gone={t("mobile.notFound.subtitle")}
       />
     );
-  return <Form key={routine?.id ?? "new"} routine={routine} />;
+  return <Form key={routine?.id ?? initialAgentId ?? "new"} routine={routine} initialAgentId={initialAgentId} />;
 }
 
-function Form({ routine }: { routine: Routine | undefined }) {
+function Form({ routine, initialAgentId = null }: { routine: Routine | undefined; initialAgentId?: string | null }) {
   const { t, i18n } = useTranslation();
   const c = useColors();
   const orgId = useOrgId();
@@ -189,7 +195,13 @@ function Form({ routine }: { routine: Routine | undefined }) {
   const adjusting = timing !== "initial";
   const whenOpen = timing === "open";
   const utc = adjusting && wasUtc(routine);
-  const [draft, setD] = useState<RoutineDraft>(() => draftOf(routine, savedZone || myZone));
+  const [draft, setD] = useState<RoutineDraft>(() => {
+    const base = draftOf(routine, savedZone || myZone);
+    if (!routine && initialAgentId && agents.some((a) => a.id === initialAgentId)) {
+      return { ...base, agentId: initialAgentId };
+    }
+    return base;
+  });
   const [phrase, setPhrase] = useState(phraseOf(routine));
   const [phraseTyped, setPhraseTyped] = useState(false);
   const [rulePicked, setRulePicked] = useState(false);
@@ -250,9 +262,9 @@ function Form({ routine }: { routine: Routine | undefined }) {
 
   // The first agent and channel until the person picks.
   useEffect(() => {
-    const first = agents[0];
+    const first = (initialAgentId ? agents.find((a) => a.id === initialAgentId) : undefined) ?? agents[0];
     if (!d.agentId && first) setD((x) => ({ ...x, agentId: first.id }));
-  }, [d.agentId, agents]);
+  }, [d.agentId, agents, initialAgentId]);
   useEffect(() => {
     const first = channels.data?.[0];
     if (!d.target && first) setD((x) => ({ ...x, target: first.id }));

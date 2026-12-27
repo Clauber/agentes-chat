@@ -7,6 +7,8 @@ import { useOrg } from "@/providers/org";
 import { EmptyState, GroupedList, GroupedRow } from "@/ui";
 import { Gap, SettingsPage } from "../settings/parts";
 import { useDirectory, useOwnsAgent } from "../shared/hooks";
+import { SheetHostProvider } from "../shared/SheetHost";
+import { AgentArchiveRow } from "./AgentAccessExtras";
 import { AlwaysApproved } from "./AgentProfileScreen";
 import { BrakesSection } from "./BrakesSection";
 import { openAgentDelete } from "./DeleteAgentScreen";
@@ -20,6 +22,14 @@ import { ReportsToSection } from "./ReportsToSection";
  * gray under it, the keyboard's room for the project's field.
  */
 export function AgentMoreScreen({ agentId }: { agentId: string }) {
+  return (
+    <SheetHostProvider>
+      <AgentMoreBody agentId={agentId} />
+    </SheetHostProvider>
+  );
+}
+
+function AgentMoreBody({ agentId }: { agentId: string }) {
   const { t } = useTranslation();
   const dir = useDirectory();
   const owns = useOwnsAgent();
@@ -50,6 +60,7 @@ export function AgentMoreScreen({ agentId }: { agentId: string }) {
       {/* Deleting for good asks for its name on a screen of its own (ADR 0082). */}
       {admin && !rightHand ? (
         <>
+          <AgentArchiveRow agent={agent} />
           <Gap />
           <GroupedList>
             <GroupedRow

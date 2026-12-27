@@ -32,6 +32,7 @@ import { approvalRuleServer, approvalRuleWords, approvalTitle } from "@agentesch
 import {
   audienceOf,
   audienceSummary,
+  canEditAudience,
   canTalk,
   editsAgent,
   managesAgent,
@@ -82,7 +83,6 @@ import {
   GroupedHeader,
   GroupedList,
   GroupedRow,
-  type GroupedRowProps,
   haptics,
   Icon,
   type IconName,
@@ -152,9 +152,18 @@ import { WaitingCard } from "../shared/WaitingCard";
 import { useAgentProfileStatus, usePresenceOf } from "../status/hooks";
 import { StatusCard } from "../status/StatusCard";
 import { openAgentUsage } from "../usage/parts";
+import {
+  AgentDatabasesRows,
+  AgentOwnerRow,
+  openAgentView,
+  useAgentChannelsRowProps,
+  useAgentComputerRowProps,
+  useAgentEmailRow,
+  useAgentProfileSectionRows,
+} from "./AgentAccessExtras";
 import { openAgentEdit } from "./AgentEditScreen";
-import { openAgentEmail, useCopyAddress } from "./AgentEmailScreen";
 import { AgentFacts } from "./AgentFacts";
+import { AgentIdentityBar } from "./AgentIdentityBar";
 import { useAgentMailboxes } from "./AgentMailSection";
 import { openAgentTools } from "./AgentToolServersScreen";
 import { useAppLevels } from "./AppLevels";
@@ -180,6 +189,7 @@ import { MergeReposSection } from "./MergeReposSection";
 import { MonthPixels } from "./MonthPixels";
 import { openAgentMore } from "./more-link";
 import { PerformanceSection } from "./PerformanceSection";
+import { openSetupStep } from "./setup/SetupStepScreen";
 import { useMemoryRowOrigin } from "./useMemoryOriginText";
 import { agoShort, workTitle, workWhere } from "./work";
 
@@ -206,31 +216,7 @@ const AREA_ICON: Record<string, IconName> = {
 /** The parts of the profile that open on a screen of their own: what it can reach, what it knows, what it did for you. */
 export type ProfileView = "access" | "memory" | "did";
 
-/** One part of an agent's profile on its own pushed screen (`agent-view/[id]?v=`), back to the profile. */
-export const openAgentView = (id: string, view: ProfileView) =>
-  router.push({ pathname: "/agent-view/[id]", params: { id, v: view } });
-
-/**
- * The row of the agent's own email address (ADR 0333), to copy; whoever edits the agent opens its email from it. One
- * that doesn't work says why in its address's place, to them alone: null to the rest.
- */
-function useAgentEmailRow(agent: Agent | undefined): GroupedRowProps | null {
-  const { t } = useTranslation();
-  const copy = useCopyAddress();
-  if (!agent?.email) return null;
-  const { address, state } = agent.email;
-  const works = state === "on";
-  const opens = editsAgent(agent);
-  if (!works && !opens) return null;
-  return {
-    icon: "mail",
-    label: t("agentPage.tabs.email"),
-    sub: works ? address : t(`agentEmail.state.${state}`),
-    subLines: 0,
-    ...(works ? { buttons: [{ icon: "copy", label: t("agentEmail.copy"), onPress: () => copy(address) }] } : {}),
-    ...(opens ? { chevron: true, onPress: () => openAgentEmail(agent.id) } : {}),
-  };
-}
+export { openAgentView };
 
 /**
  * An agent's profile as a teammate, the web's card as the screen (no views): its sky and living body (its presence on
@@ -367,6 +353,8 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
   const inCall = useInCallText("agent", id);
   // Its owner or who manages it (the server's `canManage`: "Editar qualquer agente" where it reaches).
   const decides = mine || managesAgent(agent);
+  const editsRightHand = rightHand && (decides || editsAgent(agent));
+  const sectionRows = useAgentProfileSectionRows(agent, { includeInstructions: !editsRightHand });
   // The request in the card above leaves the list, so it is said once.
   const did = didLines(forYou.data?.items).filter(
     (l) => !(waitingNow && l.href?.kind === "approval" && l.href.id === waitingNow.id),
@@ -839,6 +827,8 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
           {usesNote ? <GroupedFooter>{usesNote}</GroupedFooter> : null}
         </>
       ) : null}
+      {agent ? <AgentDatabasesRows agent={agent} /> : null}
+      {agent && !rightHand ? <AccessEnvironmentRows agent={agent} /> : null}
       {agent ? (
         <View style={styles.apart}>
           <ApprovalsLevelRow agent={agent} />
@@ -937,11 +927,20 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
 
   // One part of the profile on its own screen (`openAgentView`), with the large title of the app's pushed lists.
   if (view) {
+    if (!details) {
+      return (
+        <View style={[styles.screen, { backgroundColor: c.bg }]}>
+          <PushedHeader title={name} solid={false} />
+          <EmptyState size="page" icon="lock" title={t("profile.detailsHidden", agentGrammar(name))} />
+        </View>
+      );
+    }
     const viewTitle =
       view === "access" ? t("agentPage.tabs.access") : view === "memory" ? t("agentPage.tabs.memory") : didHead;
     return (
       <PushedLargeTitle title={viewTitle} grouped>
         <View style={[styles.page, styles.viewPage]}>
+          {agent ? <AgentIdentityBar agent={agent} /> : null}
           {view === "access" ? accessView : view === "memory" ? memoryView : didView}
         </View>
       </PushedLargeTitle>
@@ -1040,14 +1039,16 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
             <GroupedHeader>{t("rightHand.profile.how")}</GroupedHeader>
             <GroupedList>
               {/* Its instructions, as any agent's: on "Editar", for whoever may change them. */}
-              {decides || editsAgent(agent) ? (
+              {editsRightHand ? (
                 <GroupedRow
+                  key="does"
                   icon="doc"
                   label={t("agentPage.overview.does", agentGrammar(name))}
                   chevron
                   onPress={() => openAgentEdit(id)}
                 />
               ) : null}
+              {details ? sectionRows.map(({ key, ...row }) => <GroupedRow key={key} {...row} />) : null}
               {emailRow ? <GroupedRow {...emailRow} /> : null}
               <GroupedRow
                 icon="shield"
@@ -1087,22 +1088,18 @@ function Profile({ id, view }: { id: string; view?: ProfileView | undefined }) {
             <AgentComputerCard agentId={id} style={styles.computer} />
             <KeptRunningList agentId={id} />
             {agent ? <AudienceGroup agent={agent} /> : null}
-            {owner ? (
+            {agent && (owner || managesAgent(agent)) ? (
               <View style={styles.apart}>
                 <GroupedList>
-                  {/* A role that answers for it shows its mark (ADR 0085, addendum of 2026-11-21). */}
-                  <GroupedRow
-                    {...(ownerRole
-                      ? { leading: <RoleMark color={ownerRole.color} icon={ownerRole.icon} size={22} /> }
-                      : { icon: "person" as const })}
-                    label={t("mobile.agent.responsible")}
-                    value={owner}
-                  />
+                  <AgentOwnerRow agent={agent} />
                 </GroupedList>
               </View>
             ) : null}
             <GroupedHeader>{t("common.details")}</GroupedHeader>
             <GroupedList>
+              {sectionRows.map(({ key, ...row }) => (
+                <GroupedRow key={key} {...row} />
+              ))}
               {/* What it may use first, as the web's overview shows its apps before anything else. */}
               <GroupedRow
                 key="access"
@@ -1698,6 +1695,20 @@ export function MemoryFix({
   );
 }
 
+function AccessEnvironmentRows({ agent }: { agent: Agent }) {
+  const computerRow = useAgentComputerRowProps(agent);
+  const channelsRow = useAgentChannelsRowProps(agent);
+  if (!computerRow && !channelsRow) return null;
+  return (
+    <View style={styles.apart}>
+      <GroupedList>
+        {computerRow ? <GroupedRow key="computer" {...computerRow} /> : null}
+        {channelsRow ? <GroupedRow key="channels" {...channelsRow} /> : null}
+      </GroupedList>
+    </View>
+  );
+}
+
 /**
  * "Who can talk" as the web's card says it: everyone in the workspace or only who answers for it in one row, or its
  * roles and people one row each, with who answers for it (who always may) said under them.
@@ -1706,6 +1717,8 @@ function AudienceGroup({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
   const org = useOrg().org;
   const dir = useDirectory();
+  const meId = useMeId();
+  const myRoleIds = useMyRoleIds();
   const roles = useRoles(useOrgId()).data?.roles;
   const ownerRoles = useOwnerRoles();
   const a = audienceOf(agent);
@@ -1713,6 +1726,8 @@ function AudienceGroup({ agent }: { agent: Agent }) {
   const owner = ownerNameIn(agent, dir.memberById, ownerRoles);
   const nameOf = (userId: string) => dir.memberById.get(userId)?.name;
   const roleName = (roleId: string) => roles?.find((r) => r.id === roleId)?.name;
+  const editable = !isRightHand(agent) && canEditAudience(org ?? undefined, agent, meId ?? "", myRoleIds);
+  const editPress = editable ? { chevron: true, onPress: () => openSetupStep(agent.id, "who") } : {};
   const picked =
     a.mode === "people"
       ? [
@@ -1724,6 +1739,7 @@ function AudienceGroup({ agent }: { agent: Agent }) {
                     key={`role:${roleId}`}
                     leading={<RoleMark color={r.color} icon={r.icon} size={22} />}
                     label={r.name}
+                    {...editPress}
                   />,
                 ]
               : [];
@@ -1736,6 +1752,7 @@ function AudienceGroup({ agent }: { agent: Agent }) {
                     key={`person:${userId}`}
                     leading={<Face who={{ type: "person", id: userId }} size={26} live={false} />}
                     label={m.name}
+                    {...editPress}
                   />,
                 ]
               : [];
@@ -1761,6 +1778,7 @@ function AudienceGroup({ agent }: { agent: Agent }) {
                 icon="members"
                 label={audienceSummary(t, agent, nameOf, roleName, org ?? undefined)}
                 labelLines={2}
+                {...editPress}
               />,
             ]
           : picked}

@@ -4,6 +4,7 @@ import {
   agentsReach,
   audienceModeKey,
   audienceOf,
+  canEditAudience,
   consultableLocked,
   editsAgent,
   managesAgent,
@@ -38,9 +39,17 @@ import { useWidenAsk } from "../chat/ReachLines";
 import { useFailed } from "../routines/hooks";
 import { usePersonalView } from "../settings/hooks";
 import { Gap, NEXT_FIELD, SettingsPage, useUnsavedGuard } from "../settings/parts";
-import { useColors, useDirectory, useOrgId, useOwnsAgent } from "../shared/hooks";
+import { useColors, useDirectory, useMeId, useMyRoleIds, useOrgId, useOwnsAgent } from "../shared/hooks";
 import { FocusLive, successHaptic } from "../shared/parts";
+import { SheetHostProvider } from "../shared/SheetHost";
 import { overLimit, TextArea } from "../shared/TextArea";
+import {
+  AgentArchiveRow,
+  AgentEditSectionRows,
+  AgentGroupRow,
+  AgentOwnerRow,
+  useAgentEmailRow,
+} from "./AgentAccessExtras";
 import { BrakesSection } from "./BrakesSection";
 import { BudgetSection } from "./BudgetSection";
 import { openAgentDelete } from "./DeleteAgentScreen";
@@ -51,6 +60,7 @@ import { LookList } from "./LookPicker";
 import { openAgentMore } from "./more-link";
 import { ReportsToSection } from "./ReportsToSection";
 import { RoleInput } from "./RoleInput";
+import { agentAccessGate } from "./sections";
 import { openSetupStep } from "./setup/SetupStepScreen";
 
 const INSTRUCTIONS_LIMIT = { max: FIELD_LIMITS.instructions };
@@ -67,13 +77,25 @@ export const openAgentEdit = (id: string) => router.push({ pathname: "/agent-edi
  * its spinner while it saves, the page locked under it), in the same groups, headers and fields as "Create agent".
  */
 export function AgentEditScreen({ id }: { id: string }) {
+  return (
+    <SheetHostProvider>
+      <AgentEditBody id={id} />
+    </SheetHostProvider>
+  );
+}
+
+function AgentEditBody({ id }: { id: string }) {
   const { t } = useTranslation();
   const c = useColors();
   const toast = useToast();
   const failed = useFailed();
   const dir = useDirectory();
   const org = useOrg().org;
-  const agent = dir.agentById.get(id);
+  const meId = useMeId();
+  const myRoleIds = useMyRoleIds();
+  const gate = agentAccessGate(dir.anyAgent(id));
+  const agent = gate.kind === "allowed" ? gate.agent : undefined;
+  const emailRow = useAgentEmailRow(agent);
   const update = useUpdateAgent(useOrgId(), id);
   const ask = useWidenAsk(agent);
   // Who manages this agent (the server's `canManage`: "Editar qualquer agente" where it reaches).
@@ -85,7 +107,7 @@ export function AgentEditScreen({ id }: { id: string }) {
   // The right hand's name and @ are read where their fields would be.
   const fields = editableFields({ admin, editor: editsAgent(agent), owner, rightHand });
   const onPlan = engineOfBrain(agent?.brain?.kind) !== "agent";
-  const { personal, others } = usePersonalView();
+  const { personal, others, solo } = usePersonalView();
   const saved = useMemo<AgentDraft | null>(
     () =>
       agent
@@ -117,13 +139,35 @@ export function AgentEditScreen({ id }: { id: string }) {
   // Leaving with changes asks first (as writing a wiki page); a finished save leaves without asking.
   const leave = useUnsavedGuard(Boolean(changes));
 
-  if (!agent || !draft) {
+  if (gate.kind === "missing" || gate.kind === "hidden") {
     return (
       <SettingsPage title={t("agent.edit")}>
-        <EmptyState icon="agent" title={t("mobile.agentEdit.missing")} />
+        <EmptyState icon="agent" title={t("agent.notFound")} />
       </SettingsPage>
     );
   }
+  if (gate.kind === "former") {
+    return (
+      <SettingsPage title={gate.name}>
+        <EmptyState icon="agent" title={t("profile.former")} />
+      </SettingsPage>
+    );
+  }
+  if (gate.kind === "denied") {
+    return (
+      <SettingsPage title={gate.agent.name}>
+        <EmptyState icon="lock" title={t("profile.detailsHidden", agentGrammar(gate.agent.name))} />
+      </SettingsPage>
+    );
+  }
+  if (!agent || !draft) {
+    return (
+      <SettingsPage title={t("agent.edit")}>
+        <EmptyState icon="agent" title={t("agent.notFound")} />
+      </SettingsPage>
+    );
+  }
+  const canChangeAudience = !rightHand && canEditAudience(org ?? undefined, agent, meId ?? "", myRoleIds);
 
   const set = <K extends keyof AgentDraft>(key: K, value: AgentDraft[K]) => setEdits((e) => ({ ...e, [key]: value }));
   const instructions = (
@@ -190,12 +234,17 @@ export function AgentEditScreen({ id }: { id: string }) {
       busy={update.isPending}
       // Several fields, a number pad among them (the budget has no return key): the system's bar over the keyboard
       // walks them and closes it.
-      toolbar
-      action={{
-        label: t("common.save"),
-        onPress: () => void save(),
-        disabled: !changes || nameMissing || tooLong || Boolean(handleIssue),
-      }}
+      readOnly={fields.size === 0}
+      toolbar={fields.size > 0}
+      {...(fields.size > 0
+        ? {
+            action: {
+              label: t("common.save"),
+              onPress: () => void save(),
+              disabled: !changes || nameMissing || tooLong || Boolean(handleIssue),
+            },
+          }
+        : {})}
     >
       {/* The agent alive as it is edited; still while a screen opened from here is over it. */}
       <FocusLive>
@@ -272,7 +321,7 @@ export function AgentEditScreen({ id }: { id: string }) {
 
       {/* With family in a personal workspace (ADR 0159), who talks to it is a row here for whoever may change
               it, to its step's screen (otherwise only the setup card opens it). The same audience, one more way in. */}
-      {personal && (others ?? 0) > 0 && !rightHand && agent.setup && (admin || owner) ? (
+      {!rightHand && (!personal || (others ?? 0) > 0) ? (
         <>
           <Gap />
           <GroupedList>
@@ -280,12 +329,21 @@ export function AgentEditScreen({ id }: { id: string }) {
               icon="members"
               label={t("audience.title", agentGrammar(agent.name))}
               value={t(audienceModeKey(org, modeOf(agent)))}
-              chevron
-              onPress={() => openSetupStep(id, "who")}
+              {...(canChangeAudience ? { chevron: true, onPress: () => openSetupStep(id, "who") } : {})}
             />
           </GroupedList>
         </>
       ) : null}
+
+      {!rightHand && !(personal && solo) ? (
+        <>
+          <Gap />
+          <GroupedList>
+            <AgentOwnerRow agent={agent} />
+          </GroupedList>
+        </>
+      ) : null}
+      {!rightHand ? <AgentGroupRow agent={agent} /> : null}
 
       {/* Only an audience that leaves someone out has anyone to be consulted for, and says whether it holds for agents. */}
       {!rightHand && reach ? (
@@ -350,6 +408,8 @@ export function AgentEditScreen({ id }: { id: string }) {
         </>
       )}
 
+      <AgentEditSectionRows agent={agent} emailRow={emailRow} />
+
       {/* A personal workspace's Advanced (ADR 0159 §3): its brakes, who it reports to, its rules, deleting it. */}
       {personal && !rightHand ? (
         <>
@@ -363,6 +423,7 @@ export function AgentEditScreen({ id }: { id: string }) {
       {/* Deleting for good asks for its name on a screen of its own (ADR 0082). */}
       {admin && !rightHand && !personal ? (
         <>
+          <AgentArchiveRow agent={agent} />
           <Gap />
           <GroupedList>
             <GroupedRow
