@@ -14,7 +14,10 @@ import { createLogger } from "./logger";
 import { prepareDatabase, startServer } from "./start";
 import { printTelemetry } from "./telemetry";
 
-if (process.argv[2] === "setup") {
+if (process.argv[2] === "voice") {
+  const { startVoice } = await import("./voice-service/start");
+  await startVoice();
+} else if (process.argv[2] === "setup") {
   const { main } = await import("@agenteschat/setup/src/cli");
   const code = await main(process.argv.slice(3), { image: true });
   // Once stdout has drained: a piped `--json` result arrives whole.
@@ -57,4 +60,4 @@ if (process.argv[2] === "telemetry") {
   process.exit(0);
 }
 
-await startServer({ edition: "selfhost" });
+if (process.argv[2] !== "voice") await startServer({ edition: "selfhost" });

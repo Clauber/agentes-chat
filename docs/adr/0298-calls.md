@@ -790,6 +790,36 @@ audio, so there a ringing phone, an alarm or Siri holds the call too, for as lon
 where every subscriber passed the access check; rings on the callee's own topics; and the sidebar's lists hear an
 id-free `calls.changed`.
 
+## Addendum, 2026-12-26: a voice service in this repository
+
+A self-hosted server had no calls, as the project shipped no voice service. Now the app's image is one too: `main.ts
+voice` (`apps/server/src/voice-service/`), a separate process on the adapter and the bridge as they were, with nothing
+changed in core, the apps or the `sfu` join. It is off until the three `VOICE_*` settings and the compose profile are
+set.
+
+- **Media** (`sfu.ts`). One room per call, on `werift` (WebRTC in TypeScript): Opus and VP8, one peer connection and one
+  UDP port per device. A device and an agent write to the same kind of source, so a subscriber never tells them apart.
+  Within one connection a number means one thing: the server's offers use the header extension ids and payload types of
+  the device's own, for a second meaning ends Chromium's page. A camera's layer changes at a keyframe.
+- **Hearing** (`hearing.ts`). Voice is told from the room's own noise by its level; 0.2 seconds of it is someone talking,
+  0.6 seconds without it ends a turn. Turns go to the speech engines of ADR 0100.
+- **Speaking** (`speech.ts`, `talker.ts`). A server of the OpenAI format, streamed; each sentence's sound is asked for
+  before its turn, and sent by the clock. An agent is always in one state: listening, thinking, speaking, held or quiet.
+- **Talking over an agent** holds its voice at once and only then asks what was said. No words, a cough, and it goes on
+  where it stopped; words, and the rest is dropped, its model call with it. Someone who goes on after a pause is heard
+  out the same way: the answer to the first half is held, then dropped. What it had said of a cut sentence is estimated
+  from how much of its sound played; word timings from the speech server would make it exact.
+- **Work.** The agent's answer asks for it with a marker of its own (`[[work: …]]`, `[[stop]]`), which becomes `/handoff`
+  or `/control` and is never said nor shown. The run, its tools and its approvals are core's.
+- **A lost room.** The rooms live in memory. Asked for one it doesn't have, the service answers 404 and tells core the
+  room finished, so the call ends instead of the device trying for two minutes. Stopping, it says so for every call.
+- **Not there:** recording, outside meetings, guests, agents that call people, agents that see a shared screen, a TURN
+  relay, and voice usage (`speech` events). Its configuration says so, and the apps offer none of them.
+
+A media server in another language (LiveKit, Pion, mediasoup) would be faster per device and was set aside: the `sfu`
+join takes a device's own SDP, which LiveKit doesn't, and any of them is one more image to build, publish and keep in
+step with core. The room is one file behind the adapter, so a larger server can still take its place.
+
 ## Consequences
 
 - A server without a voice service shows nothing of calls, and every route about them refuses.
