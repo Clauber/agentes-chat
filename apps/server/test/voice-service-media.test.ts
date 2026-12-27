@@ -261,6 +261,11 @@ test("with every port taken by something else a device is refused, never let in 
   try {
     await expect(publish(r, "u:ada")).rejects.toMatchObject({ code: "call_full" });
     expect(r.people()).toBe(0);
+    r.addAgent("a:luma");
+    const opened = await r.step(input("u:ben", { op: "open" }));
+    if (opened.op !== "open") throw new Error("not open");
+    await expect(listen(r, opened.sessionId, "u:ben", "a:luma")).rejects.toMatchObject({ code: "call_full" });
+    expect(r.people()).toBe(0);
   } finally {
     one.close();
     next.close();

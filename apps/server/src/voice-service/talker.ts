@@ -106,6 +106,13 @@ export class Talker {
     return { callId: this.options.callId, agentId: this.join.agentId };
   }
 
+  /** It is in the call with nothing under way that a new answer would cut. */
+  get free() {
+    return (
+      Boolean(this.context) && (this.state.kind === "listening" || (this.state.kind === "quiet" && !this.state.play))
+    );
+  }
+
   async start() {
     const context = await this.options.bridge.context(this.at.callId, this.at.agentId);
     if (this.closed) return;
@@ -144,8 +151,9 @@ export class Talker {
     if (this.state.kind === "quiet") {
       play.silent = true;
       this.state = { kind: "quiet", play };
-      this.operation = this.write(play, notes).then(() => {
-        if (!play.abort.signal.aborted && !play.only) return this.postLater(play.text, speaker);
+      this.operation = this.write(play, notes).then(async () => {
+        if (!play.abort.signal.aborted && !play.only) await this.postLater(play.text, speaker);
+        if (this.state.kind === "quiet" && this.state.play === play) this.state = { kind: "quiet" };
       });
       return this.operation;
     }

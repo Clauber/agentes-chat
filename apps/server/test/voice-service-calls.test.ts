@@ -41,7 +41,8 @@ async function fixture() {
   let transcript = "Hello Ada";
   let reply = "Hello there. How can I help?";
   let words: Promise<void> | null = null;
-  const hearing = { fails: false };
+  const hearing: { fails: false | 503 | 422 } = { fails: false };
+  let held: Promise<void> | null = null;
   const who = { fails: false };
   let context: { agentId: string; held: Promise<void> } | null = null;
   const fake = Bun.serve({
@@ -70,13 +71,14 @@ async function fixture() {
         });
       if (path.endsWith("/who"))
         return who.fails ? new Response("{}", { status: 500 }) : Response.json({ answer: [], reason: "nobody" });
+      if (path.endsWith("/reply") && !body.notes) await held;
       if (path.endsWith("/reply"))
         return new Response(`${JSON.stringify({ delta: reply })}\n${JSON.stringify({ done: true })}\n`, {
           headers: { "content-type": "application/x-ndjson" },
         });
       if (path.endsWith("/audio/transcriptions")) {
         await req.formData();
-        if (hearing.fails) return new Response("{}", { status: 503 });
+        if (hearing.fails) return new Response("{}", { status: hearing.fails });
         await words;
         return Response.json({ text: transcript });
       }
@@ -135,6 +137,12 @@ async function fixture() {
       const held = Promise.withResolvers<void>();
       context = { agentId, held: held.promise };
       return () => held.resolve();
+    },
+    /** Answers to what people ask wait until the returned function is called. */
+    holdReply() {
+      const hold = Promise.withResolvers<void>();
+      held = hold.promise;
+      return () => hold.resolve();
     },
     setReply(text: string) {
       reply = text;
@@ -256,7 +264,7 @@ test("words the hearing server fails on are asked for again, not at each failure
   await f.adapter.addAgent(orgId, callId, join);
   await until(() => f.events.some((e) => e.type === "agent_state"));
   const d = await device(f.adapter);
-  f.hearing.fails = true;
+  f.hearing.fails = 503;
   f.setReply("Could you say that again?");
   await d.frames(14);
   await d.frames(40, true);
@@ -270,6 +278,52 @@ test("words the hearing server fails on are asked for again, not at each failure
   await until(() => heard() > before);
   await Bun.sleep(300);
   expect(replies().length).toBe(1);
+}, 20000);
+
+test("a sentence the hearing server doesn't know is asked for again, and a cough isn't", async () => {
+  const f = await fixture();
+  await f.adapter.addAgent(orgId, callId, join);
+  await until(() => f.events.some((e) => e.type === "agent_state"));
+  const d = await device(f.adapter);
+  f.hearing.fails = 422;
+  const heard = () => f.requests.filter((r) => r.path.endsWith("/audio/transcriptions")).length;
+  const replies = () => f.requests.filter((r) => r.path.endsWith("/reply")).length;
+  await d.frames(14);
+  await d.frames(40, true);
+  await until(() => heard() === 1);
+  await Bun.sleep(300);
+  expect(replies()).toBe(0);
+  await d.frames(100);
+  await d.frames(40, true);
+  await until(() => heard() === 2);
+  await until(() => replies() === 1);
+}, 20000);
+
+test("words not made out never cut the answer a quiet agent is writing", async () => {
+  const f = await fixture();
+  await f.adapter.addAgent(orgId, callId, join);
+  await until(() => f.events.some((e) => e.type === "agent_state"));
+  await f.adapter.quietAgent(orgId, callId, agentId, true);
+  const d = await device(f.adapter);
+  const letWrite = f.holdReply();
+  const posts = () => f.requests.filter((r) => r.path.endsWith("/chat")).map((r) => r.body.text);
+  await d.frames(14);
+  await d.frames(40, true);
+  await until(() => f.requests.some((r) => r.path.endsWith("/reply")));
+  f.hearing.fails = 503;
+  await d.frames(14);
+  await d.frames(40, true);
+  await until(() => f.requests.filter((r) => r.path.endsWith("/audio/transcriptions")).length === 2);
+  await Bun.sleep(300);
+  letWrite();
+  await until(() => posts().length > 0);
+  expect(posts()).toEqual(["Hello there. How can I help?"]);
+  // Done with it, it writes that it couldn't make out what came next.
+  f.setReply("Could you say that again?");
+  await d.frames(14);
+  await d.frames(40, true);
+  await until(() => posts().length > 1);
+  expect(posts()[1]).toBe("Could you say that again?");
 }, 20000);
 
 test("when core can't say who answers, the agent called by its name does", async () => {

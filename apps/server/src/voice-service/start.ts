@@ -34,8 +34,10 @@ const JOIN_MS = 12 * 60 * 60_000;
 const MAX_AGENTS = 12;
 /** While the hearing server is down, noise too comes back as words not made out: not at each of them. */
 const UNHEARD_EVERY_MS = 60_000;
+/** 1.5 s of a turn's sound, its pause included: a shorter one with no words is a cough or something that fell. */
+const COUGH_BYTES = 1.5 * 16_000 * 2;
 const UNHEARD =
-  "You couldn't make out what they just said: the server that turns speech into words failed. Say so in one short sentence and ask them to say it again. Hand nothing over.";
+  "You couldn't make out what they just said: the server that turns speech into words failed, or doesn't know the language. Say so in one short sentence and ask them to say it again. Hand nothing over.";
 const fail = (code: string, status: number) => new VoiceServiceError(code, status, code);
 
 /** The first of `names` said in `text`, whole or by its first word: the judge of who answers takes it as a hint. */
@@ -210,7 +212,6 @@ export class VoiceHost implements VoiceService {
     // What is said while agents are still joining waits for the first that is in, or until none is left.
     while (!call.ending && call.talkers.size && ![...call.talkers.values()].some((t) => t.context)) await Bun.sleep(50);
     const first = [...call.talkers.values()].find((t) => t.context);
-    let failed = false;
     const words =
       person && first && !call.ending
         ? await firstWords(
@@ -226,8 +227,7 @@ export class VoiceHost implements VoiceService {
             1200,
           ).catch(() => {
             this.log.warn("voice hearing failed", { callId: call.id, identity: speaker });
-            failed = true;
-            return null;
+            return undefined;
           })
         : null;
     const text = words?.text.trim().slice(0, 4000) ?? "";
@@ -235,9 +235,12 @@ export class VoiceHost implements VoiceService {
     // First, so that a line cut short is remembered before the words that cut it.
     for (const talker of call.talkers.values()) await talker.settle(speaker, Boolean(text));
     if (!person || !first || call.ending) return;
-    if (failed && this.clock() - call.unheardAt > UNHEARD_EVERY_MS && this.idle(call)) {
+    // Undefined: the hearing server failed. Null: it refused the sound, as a language it doesn't know or no words.
+    const unheard = words === undefined || (words === null && turn.pcm.length > COUGH_BYTES);
+    const free = [...call.talkers.values()].find((t) => t.free);
+    if (unheard && free && this.clock() - call.unheardAt > UNHEARD_EVERY_MS && this.idle(call)) {
       call.unheardAt = this.clock();
-      void first.respond(speaker, UNHEARD).catch(() => this.log.warn("voice answer failed", { callId: call.id }));
+      void free.respond(speaker, UNHEARD).catch(() => this.log.warn("voice answer failed", { callId: call.id }));
     }
     if (!text) return;
     const said = ++call.said;

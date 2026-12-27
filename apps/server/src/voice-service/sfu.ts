@@ -277,6 +277,15 @@ export class Room {
     session.free.push(sub.transceiver);
     session.subscriptions.delete(mid);
   }
+  /** What a device is answered or offered. One that got no way in is let go, for nothing more would come of it. */
+  private async described(session: Session) {
+    try {
+      return local(session.pc);
+    } catch (error) {
+      await this.drop(session);
+      throw error;
+    }
+  }
   private async publish(
     session: Session,
     offer: Sdp,
@@ -341,7 +350,7 @@ export class Room {
       this.setSource(source);
     }
     await session.pc.setLocalDescription(await session.pc.createAnswer());
-    return local(session.pc);
+    return this.described(session);
   }
   async step(input: MediaInput): Promise<MediaResponse> {
     const previous = this.steps.get(input.identity) ?? Promise.resolve();
@@ -481,12 +490,13 @@ export class Room {
         }
         if (!made.some((m) => m.sub)) return { op: "subscribe", offer: null, tracks: made };
         await session.pc.setLocalDescription(await session.pc.createOffer());
+        const offer = await this.described(session);
         for (const item of made)
           if (item.sub) {
             item.mid = item.sub.transceiver.mid;
             if (item.mid) session.subscriptions.set(item.mid, item.sub);
           }
-        return { op: "subscribe", offer: local(session.pc), tracks: made.map(({ sub: _sub, ...item }) => item) };
+        return { op: "subscribe", offer, tracks: made.map(({ sub: _sub, ...item }) => item) };
       }
       case "answer":
         await session.pc.setRemoteDescription(req.answer);
