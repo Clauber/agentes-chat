@@ -287,9 +287,9 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         const kinds = ctx.everyMember && !asked?.length ? EVERY_MEMBER_KINDS : asked;
         const limit = typeof input.limit === "number" ? input.limit : 8;
         const wordsOnly = ctx.confidential === true;
-        // Every word first; when nothing has them all (another inflection, a word the text doesn't use), any of them
-        // over the retrieval floor, so one different word doesn't end in "No results". That retry ranks by words
-        // alone: past the floor a vector only reorders, not worth a second embedding.
+        // Every word first; when nothing said before this request has them all (another inflection, a word the text
+        // doesn't use), any of them over the retrieval floor, so one different word doesn't end in "No results". That
+        // retry ranks by words alone: past the floor a vector only reorders, not worth a second embedding.
         const anyWords = withoutKindWords(str(input.query));
         const search = async (anyWord: boolean, limit: number) => {
           const words = anyWord
@@ -306,7 +306,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               });
         };
         const openTo = async (hits: SearchHit[]) => {
-          const pages = await wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), hits);
+          const before = await saidBeforeThis(ctx, hits);
+          const pages = await wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), before);
           const open = await fileHitsForAgent(ctx.db, ctx, pages);
           return ctx.everyMember ? hitsForEveryone(ctx, open, channels) : open;
         };
@@ -320,7 +321,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             : [],
         ]);
         const usual =
-          allWords.length === 0 && steps.length === 0 && handedHits.length === 0 && anyWords
+          allWords.length === 0 && handedHits.length === 0 && anyWords
             ? await openHits(limit, (most) => search(true, most), openTo)
             : allWords;
         const usualIds = new Set(usual.map((h) => h.sourceId));
@@ -1406,6 +1407,30 @@ const SEARCH_POOL = 20;
 
 /** The kinds a search of what every member reads looks in, unless it names some (`ToolContext.everyMember`). */
 const EVERY_MEMBER_KINDS: SearchKind[] = ["message", "context_item", "issue", "file", "wiki"];
+
+/**
+ * Without this request's own words: the message being answered, the ones that came while the run worked and what the
+ * run has said. The agent takes its query from them, so they match every word and would hide what was said before.
+ */
+async function saidBeforeThis(ctx: ToolContext, hits: SearchHit[]): Promise<SearchHit[]> {
+  const here = hits.filter((h) => h.kind === "message" && h.channelIds.includes(ctx.channelId));
+  if (here.length === 0) return hits;
+  const ids = here.map((h) => h.sourceId);
+  const said = UUID.test(ctx.runId)
+    ? await ctx.db
+        .select({ id: messages.id })
+        .from(messages)
+        .where(
+          and(
+            eq(messages.orgId, ctx.orgId),
+            inArray(messages.id, ids),
+            or(eq(messages.agentRunId, ctx.runId), sql`${messages.meta}->'steeredRunIds' ? ${ctx.runId}::text`),
+          ),
+        )
+    : [];
+  const own = new Set([ctx.triggerMessageId, ...said.map((m) => m.id)]);
+  return hits.filter((h) => !own.has(h.sourceId));
+}
 
 /**
  * Of a search's hits, those every member of the workspace may read, told by the rows: the index says which channels a

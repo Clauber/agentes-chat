@@ -1947,6 +1947,7 @@
   "desktopNotice": {
     "mention": "Te mencionaron",
     "dm": "Nuevo mensaje directo",
+    "thread_reply": "Nueva respuesta en un hilo",
     "agent_reply": "Un agente respondió",
     "agent_question": "Una pregunta para ti",
     "approval": "Hay una aprobación esperándote",
@@ -2243,7 +2244,6 @@
     "whatTitle": "Qué te notifica",
     "browser": "Este navegador",
     "phoneOn": "En la app del teléfono, incluso con el teléfono bloqueado",
-    "mac": "App de Mac",
     "macHelp": "Mientras la app está abierta, incluso en segundo plano",
     "failed": "No se pudo guardar. Inténtalo de nuevo.",
     "loadFailed": "No se pudieron cargar tus opciones ahora.",
@@ -3134,6 +3134,13 @@
     "original": "Original",
     "deleted": "Mensaje eliminado",
     "quoteFull": "Este mensaje ya tiene {{max}} citas. Envíalo y sigue en el siguiente.",
+    "draftQuote": {
+      "title": "Cita",
+      "opening": "Texto del borrador",
+      "comment": "Comentario",
+      "remove": "Quitar cita",
+      "source": "Ir al mensaje original"
+    },
     "selectText": "Seleccionar texto",
     "selectDone": "Listo",
     "cancelReply": "Cancelar respuesta",
@@ -5780,6 +5787,7 @@
       "login": "Inicio de sesión",
       "key": "Clave",
       "certificate": "Certificado",
+      "server_key": "Clave de servidor",
       "contact": "Contacto",
       "loginText": "El usuario y la contraseña de un sitio web",
       "keyText": "Una clave que tus agentes usan en un comando",
@@ -5794,6 +5802,7 @@
       "loginTitle": "Inicios de sesión",
       "keyTitle": "Claves",
       "certificateTitle": "Certificados",
+      "server_keyTitle": "Claves de servidor",
       "contactTitle": "Contactos"
     },
     "scope": {
@@ -5885,6 +5894,14 @@
       "deleteTitle": "¿Eliminar {{title}}?",
       "deleteText": "Tus agentes ya no podrán usarlo. No se puede deshacer.",
       "deleted": "{{title}} eliminado del Vault"
+    },
+    "serverKey": {
+      "title": "Clave de servidor de {{name}}",
+      "line": "Línea para pegar",
+      "text": "Pega esta línea en cada servidor donde {{name}} deba trabajar. Si eliminas esta clave, quita también la línea de esos servidores.",
+      "removeLine": "Quita también la línea que termina en “{{ending}}” de tus servidores.",
+      "gone": "{{name}} fue eliminado, y su clave de servidor también.",
+      "gone_female": "{{name}} fue eliminada, y su clave de servidor también."
     },
     "use": {
       "title": "Usos recientes",
@@ -6537,6 +6554,7 @@
       "restoreNamed": "Restaurar {{target}} de la papelera",
       "postInstagram": "Publicar en Instagram",
       "vault_make_password": "Crear una contraseña",
+      "vault_make_server_key": "Crear una clave de servidor",
       "answer_with_plan": "Responder a {{person}} con el plan de {{owner}}",
       "answer_with_plan_routine": "Ejecutar la rutina «{{routine}}» para {{person}} con el plan de {{owner}}",
       "pg_query": "Consultar {{target}}",
@@ -7466,9 +7484,7 @@
             "model": "Ventana de contexto",
             "modelFixed": "Esfuerzo y ventana de contexto",
             "auto": "Ventana de contexto y a quién responde",
-            "fixed": "Esfuerzo, ventana de contexto y a quién responde",
-            "autoSpeed": "Velocidad, ventana de contexto y a quién responde",
-            "fixedSpeed": "Esfuerzo, velocidad, ventana de contexto y a quién responde"
+            "fixed": "Esfuerzo, ventana de contexto y a quién responde"
           },
           "allDefault": "Todo predeterminado",
           "effort": "Esfuerzo: {{level}}",
@@ -8169,6 +8185,7 @@
       "title": "¿Eliminar a {{name}} para siempre?",
       "goes": "Se va ahora: instrucciones, memoria, rutinas, acceso, presupuesto, canales y su sesión en la computadora.",
       "stays": "Queda: sus mensajes e hilos, con su nombre y su cara, y su uso en los informes.",
+      "serverKeys": "Las claves de servidor de {{name}} también se eliminan.",
       "typeName": "Escribe {{name}} para confirmar",
       "done": "{{name}} fue eliminado."
     },
@@ -8294,6 +8311,7 @@
       "corrected": "Una persona corrigió: {{text}}",
       "seen": "El agente notó esto más de una vez.",
       "skill": "Surgió al usar esta skill.",
+      "outside": "Propuesto después de leer contenido de fuera.",
       "asked": "Pedido en una conversación.",
       "budget": "Se detuvo esta semana al llegar a su presupuesto mensual.",
       "noChannel": "No está en ningún canal."
@@ -9783,7 +9801,7 @@
     },
     "vault_write": {
       "label": "Editar contactos del Vault",
-      "description": "Guardar y actualizar datos de contacto en el Vault, cambiar el usuario de un inicio de sesión guardado o una descripción, crear contraseñas para las cuentas que abre, y eliminar lo que guardó."
+      "description": "Guardar y actualizar datos de contacto en el Vault, cambiar el usuario de un inicio de sesión guardado o una descripción, crear contraseñas para las cuentas que abre y su propia clave para el servidor de una persona, y eliminar lo que guardó."
     },
     "gitlab_git_read": {
       "label": "Clonar repositorios (git)",
@@ -10975,6 +10993,9 @@
     "code": {
       "previous_running": "Omitida: la anterior seguía ejecutándose",
       "previous_waiting": "Omitida: la anterior seguía esperando a alguien",
+      "previous_in_line": "Omitida: la anterior seguía esperando lugar en la computadora",
+      "previous_paused": "Omitida: la anterior aún no se había reanudado tras la pausa de los agentes",
+      "previous_outage": "Omitida: la anterior seguía esperando que la IA volviera a responder",
       "waiting_computer": "Omitida: esperando la computadora del agente",
       "waiting_ai": "Omitida: la IA del agente no pudo ejecutarse en la computadora",
       "waiting_plan": "Omitida: esperando el plan",
@@ -12872,7 +12893,6 @@
     "accounts": "Cuentas",
     "apiKey": "Clave de API",
     "of": "de {{name}}",
-    "moreSpeed": "Velocidad y ventana de contexto",
     "whoThinks": "Quién piensa",
     "bulk": {
       "sub": "Elige la IA y luego los agentes que la usarán."
@@ -15165,6 +15185,12 @@
       "no_computerCloud": "Listo en cuanto {{computer}} lo esté."
     },
     "sandboxPartial": "En este Windows, los comandos de Codex solo escriben en las carpetas de los agentes, pero internet solo está bloqueado en parte para ellos. Windows 11 24H2 o posterior, con sus últimas actualizaciones, lo bloquea por completo.",
+    "geminiHeld": {
+      "hint": "El Linux de este equipo bloquea los comandos propios de Gemini, así que sus agentes tardan más cuando ejecutan código.",
+      "onPage": "La página del equipo muestra cómo permitirlos.",
+      "text": "El Linux de {{computer}} bloquea los comandos propios de Gemini, así que sus agentes tardan más cuando ejecutan código.",
+      "run": "Para permitirlos, ejecuta este comando en ese equipo."
+    },
     "notAvailableNow": "Elegido, pero no disponible ahora.",
     "offline": "{{computer}} está desconectada ahora.",
     "modelLabel": "Modelo",
@@ -17926,6 +17952,7 @@
       "vault_list": "Listar contraseñas",
       "vault_delete": "Borrar contraseña",
       "vault_make_password": "Generar contraseña",
+      "vault_make_server_key": "Crear una clave de servidor",
       "get_my_usage": "Ver mi uso",
       "ignore_usage_limit": "Ignorar el límite de uso",
       "send_feedback": "Enviar feedback",
@@ -23367,6 +23394,10 @@
     "vault_delete": {
       "label": "Eliminar del Vault",
       "description": "Elimina un elemento que guardó."
+    },
+    "vault_make_server_key": {
+      "label": "Crear una clave de servidor",
+      "description": "Crea su propia clave para el servidor de una persona y la guarda en el Vault, sin ver la mitad privada."
     },
     "react": {
       "label": "Reaccionar",

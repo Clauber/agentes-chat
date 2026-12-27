@@ -715,7 +715,10 @@ describe("a turn whose computer dropped mid-way (HELD_TURN_PROTOCOL)", () => {
       const events = await collect(brain.run({ ...turn(), reattach: true }, io()));
       expect(events.at(-1)).toEqual(
         expect.objectContaining(
-          awayMs < 2_000 ? { type: "done", text: "Done." } : { type: "error", code: "turn_gone" },
+          awayMs < 2_000
+            ? { type: "done", text: "Done." }
+            : // Not said by the computer: it may hold the turn still.
+              { type: "error", code: "turn_gone", retryable: true },
         ),
       );
       expect(calls.every((r) => (r as { reattach?: unknown }).reattach === true)).toBe(true);

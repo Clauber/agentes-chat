@@ -770,10 +770,30 @@ describe("the card in the message", () => {
     }
   });
 
-  test("copy keys on the page put what it had selected in the person's clipboard, or offer it when the browser won't", async () => {
+  test("native copy stays local when the page lacks focus or the person selected text here", async () => {
+    const { page, frames, flushed } = await inControlOfPage("dialog");
+    await act(async () => page.blur());
+    await act(async () => void fireEvent.copy(page));
+    const pasteField = page.querySelector("textarea");
+    if (!pasteField) throw new Error("Missing paste field");
+    await act(async () => pasteField.focus());
+    await act(async () => void fireEvent.copy(pasteField));
+    await act(async () => page.focus());
+    const selection = window.getSelection();
+    const range = document.createRange();
+    range.selectNodeContents(document.body);
+    selection?.addRange(range);
+    await act(async () => void fireEvent.copy(page));
+    selection?.removeAllRanges();
+    await flushed();
+    expect(frames()).toEqual([]);
+  });
+
+  test("native copy without keydown and Ctrl+C copy the page selection or offer it if the browser refuses", async () => {
     const { page, socket, frames, flushed } = await inControlOfPage("dialog");
     const real = { clipboard: Object.getOwnPropertyDescriptor(navigator, "clipboard"), item: globalThis.ClipboardItem };
     const written: string[] = [];
+    let writes = 0;
     let refuses = false;
     class Item {
       constructor(readonly data: Record<string, Promise<Blob>>) {}
@@ -783,6 +803,7 @@ describe("the card in the message", () => {
       configurable: true,
       value: {
         write: async ([item]: Item[]) => {
+          writes++;
           if (refuses) throw new Error("NotAllowedError");
           const blob = await item?.data["text/plain"];
           written.push((await blob?.text()) ?? "");
@@ -791,14 +812,34 @@ describe("the card in the message", () => {
       },
     });
     try {
-      // Ctrl+C goes to the page as keys, and the write starts in the key's own event.
       await act(async () => page.focus());
-      await act(async () => void fireEvent.keyDown(page, { key: "c", code: "KeyC", ctrlKey: true }));
+      const nativeCopy = new Event("copy", { bubbles: true, cancelable: true });
+      await act(async () => {
+        fireEvent(page, nativeCopy);
+        expect(writes).toBe(1);
+      });
+      expect(nativeCopy.defaultPrevented).toBe(false);
       await flushed();
+      expect(frames()).toEqual([
+        [
+          { kind: "key", type: "keyDown", key: "c", code: "KeyC", modifiers: 2 },
+          { kind: "key", type: "keyUp", key: "c", code: "KeyC", modifiers: 2 },
+        ],
+      ]);
+      const selected = "Pedido 9012\n  Café e ação\t✓\n";
+      await act(async () => socket.push({ type: "browser.copied", agentId: ADA_ID, text: selected }));
+      await settle(2);
+      expect(written).toEqual([selected]);
+      // Ctrl+C goes to the page as keys, and the write starts in the key's own event.
+      await act(async () => {
+        expect(fireEvent.keyDown(page, { key: "c", code: "KeyC", ctrlKey: true })).toBe(false);
+      });
+      await flushed();
+      expect(frames()).toHaveLength(2);
       expect(frames().flat()).toContainEqual({ kind: "key", type: "keyDown", key: "c", code: "KeyC", modifiers: 2 });
       await act(async () => socket.push({ type: "browser.copied", agentId: ADA_ID, text: "Pedido 1234" }));
       await settle(2);
-      expect(written).toEqual(["Pedido 1234"]);
+      expect(written).toEqual([selected, "Pedido 1234"]);
       expect(toast()).toContain("Copiado do computador da Ada");
       // The browser kept the write out: the toast offers the text, and its Copiar writes it.
       refuses = true;
@@ -809,7 +850,7 @@ describe("the card in the message", () => {
       expect(offer.textContent).toContain("Pedido 5678");
       await act(async () => fireEvent.click(within(offer).getByRole("button", { name: "Copiar" })));
       await settle(2);
-      expect(written).toEqual(["Pedido 1234", "Pedido 5678"]);
+      expect(written).toEqual([selected, "Pedido 1234", "Pedido 5678"]);
     } finally {
       if (real.clipboard) Object.defineProperty(navigator, "clipboard", real.clipboard);
       else delete (navigator as { clipboard?: unknown }).clipboard;

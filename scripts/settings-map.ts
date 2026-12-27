@@ -134,6 +134,9 @@ const OUTSIDE = new Set([
   "pages/RoutinesPage.tsx",
 ]);
 
+/** `screen title` of a field a shared form draws on other screens alone: the team's right hand has no speed (ADR 0149). */
+const NOT_THERE = new Set(["right_hand agentPage.work.brain.speed"]);
+
 /** Buttons whose place is the sidebar, repeated where a list is empty. */
 const SIDEBAR_BUTTONS = new Set(["newChannel.title", "shell.createAgent"]);
 
@@ -618,6 +621,7 @@ export function settingsMap(edit = (_file: string, src: string) => src): {
   const listed = new Set<string>();
   const walked = new Set<string>();
   const add = (e: SettingsMapEntry) => {
+    if (NOT_THERE.has(`${e.screen} ${e.title}`)) return;
     // A button and the dialog it opens, of one name, are one place.
     const key = [e.screen, ...new Set([e.card, e.title])].filter(Boolean).join("|");
     if (!entries.has(key)) entries.set(key, e);

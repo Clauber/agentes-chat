@@ -182,3 +182,12 @@ The working rules and the notebook tool now direct the agent to apply a lasting 
 It calls `propose_instruction_change` with the exact old words in `replaces`, or `update_skill` for a skill.
 Existing checks on who can edit, trust, review and Undo apply. A one-off exception leaves the shared rule alone.
 This guidance affects future turns. It cannot identify or rewrite old conflicts automatically.
+
+## Addendum (2026-12-26): learning on plans-only workspaces and after `judge_error`
+
+- A turn ending with `judge_error` falls back to code-signal learning (`afterTurnDone` with `judged: false`) in the
+  same way as `no_judge`, so a missing or failing turn-end judge never blocks how-to reuse counting or code-signal
+  learning.
+- When a workspace has no summary-model API key, `context.learn` (`learnRun`) falls back to `answerOnPlan` using the
+  plan of the person behind the run (or the agent's owner / thinking agent). While plans are busy it retries for up to
+  20 minutes without consuming the daily cap.

@@ -125,7 +125,7 @@ export interface NotificationPages {
   pageParams: unknown[];
 }
 
-const findIn = (data: NotificationPages, id: string) => {
+export const findIn = (data: NotificationPages, id: string) => {
   for (const p of data.pages) {
     const hit = p.items.find((n) => n.id === id);
     if (hit) return hit;

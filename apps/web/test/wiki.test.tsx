@@ -38,7 +38,7 @@ import {
 } from "@/lib/obsidian";
 import { ADA_ID, ADMIN_ROLE_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { hintOf } from "./hint";
-import { renderApp, screen, settle } from "./render";
+import { onScreen, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -684,6 +684,54 @@ describe("the wiki", () => {
     expect(within(graph).getByRole("button", { name: "Nova página" })).toBeTruthy();
     expect(within(graph).getByRole("button", { name: "Importar" })).toBeTruthy();
     expect(graph.textContent).not.toContain("Quem edita a wiki");
+  });
+
+  test("a full wiki page opens with rendered Mermaid and keeps its source available", async () => {
+    const valid = "flowchart LR\n  PR --> Review";
+    const invalid = "sequenceDiagram\n  Ana-->>";
+    const manual = 'pie\n  "Review" : 1';
+    const below = "flowchart TB\n  Merge --> Deploy";
+    const asked: string[] = [];
+    const restore = onScreen(".wiki-page__body .code-card:not(:last-child)");
+    setMermaidRenderer(async (_id, source) => {
+      asked.push(source);
+      if (source === invalid) throw new Error("Invalid Mermaid");
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 50"></svg>';
+    }, false);
+    try {
+      const api = createFakeApi(seedState());
+      const glossary = await api.wiki.get(ORG_ID, "glossario");
+      await api.wiki.update(ORG_ID, "glossario", {
+        body: [valid, invalid, manual, below].map((source) => `\`\`\`mermaid\n${source}\n\`\`\``).join("\n\n"),
+        baseVersion: glossary.version,
+      });
+      await renderApp(`/org/${ORG_ID}/wiki/glossario`, { api });
+      await settle(8);
+      const body = document.querySelector(".wiki-page__body") as HTMLElement;
+      const [diagram, fallback, held, offscreen] = body.querySelectorAll<HTMLElement>(".code-card");
+      if (!diagram || !fallback || !held || !offscreen) throw new Error("Expected four diagram cards");
+      expect(asked).toEqual([valid, invalid]);
+      expect(within(diagram).getByRole("img", { name: "Diagrama" })).toBeTruthy();
+      expect(within(diagram).getByRole("button", { name: "Copiar" })).toBeTruthy();
+      const code = within(diagram).getByRole("button", { name: "Código" });
+      await click(code);
+      expect(diagram.querySelector(".code-card__code")?.textContent).toBe(valid);
+      await click(code);
+      expect(diagram.querySelector(".code-card__preview img")).toBeTruthy();
+      await click(within(diagram).getByRole("button", { name: "Tela cheia" }));
+      const viewer = within(document.querySelector(".code-viewer") as HTMLElement);
+      expect(viewer.getByRole("img", { name: "Diagrama" })).toBeTruthy();
+      await click(viewer.getByRole("button", { name: "Fechar" }));
+      expect(fallback.querySelector(".code-card__code")?.textContent).toBe(invalid);
+      expect(fallback.querySelector("img")).toBeNull();
+      expect(offscreen.querySelector("img")).toBeNull();
+      await click(within(held).getByRole("button", { name: "Ver diagrama" }));
+      await settle();
+      expect(asked).toEqual([valid, invalid, manual]);
+    } finally {
+      restore();
+      setMermaidRenderer(null);
+    }
   });
 
   test("a link's hover card shows a page's ```mermaid as code: it has only the page's first lines", async () => {

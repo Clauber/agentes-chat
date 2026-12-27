@@ -14,6 +14,7 @@ import {
   insertMessage,
   isAllowed,
   listUsableVault,
+  makeServerKey,
   openPersonAgentDm,
   RIGHT_HAND,
   type RoutineDeps,
@@ -252,6 +253,8 @@ describe("the Vault", () => {
     // His own key, held back only by the channel: he is told to ask in his DM, never to make it a team key.
     expect(key?.message).toContain("bruno's personal key");
     expect(key?.message).toContain("direct messages");
+    // Nor is a server key made for him there: the same way on, not "nobody asked".
+    expect((await refusal(makeServerKey(v.deps, channel)))?.message).toContain("direct messages");
     expect(await releaseVaultLogin(v.deps, channel, team.id, null)).toMatchObject({
       password: "fake-status-password-0002",
     });

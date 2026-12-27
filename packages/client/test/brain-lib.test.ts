@@ -175,12 +175,6 @@ describe("Velocidade (ADR 0149)", () => {
       "agentPage.work.brain.advanced.speed",
     ]);
     expect(advancedParts(t, "pt-BR", { kind: "codex", autoModel: false, now: ADVANCED_DEFAULTS })).toEqual([]);
-    expect(advancedContents(t, { kind: "codex", autoModel: false, speed: true })).toBe(
-      "agentPage.work.brain.advanced.contents.fixedSpeed",
-    );
-    expect(advancedContents(t, { kind: "codex", autoModel: true, speed: true })).toBe(
-      "agentPage.work.brain.advanced.contents.autoSpeed",
-    );
     expect(advancedContents(t, { kind: "codex", autoModel: false })).toBe(
       "agentPage.work.brain.advanced.contents.fixed",
     );

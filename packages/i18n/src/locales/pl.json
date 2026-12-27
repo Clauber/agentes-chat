@@ -2017,6 +2017,7 @@
   "desktopNotice": {
     "mention": "Ktoś cię wspomniał",
     "dm": "Nowa wiadomość bezpośrednia",
+    "thread_reply": "Nowa odpowiedź w wątku",
     "agent_reply": "Agent odpowiedział",
     "agent_question": "Pytanie do ciebie",
     "approval": "Czeka na ciebie zatwierdzenie",
@@ -2313,7 +2314,6 @@
     "whatTitle": "O czym cię powiadamiać",
     "browser": "Ta przeglądarka",
     "phoneOn": "W aplikacji na telefon, nawet przy zablokowanym ekranie",
-    "mac": "Aplikacja na Maca",
     "macHelp": "Gdy aplikacja jest otwarta, nawet w tle",
     "failed": "Nie udało się tego zapisać. Spróbuj ponownie.",
     "loadFailed": "Nie udało się teraz wczytać twoich wyborów.",
@@ -3250,6 +3250,13 @@
     "original": "Oryginał",
     "deleted": "Wiadomość usunięta",
     "quoteFull": "Ta wiadomość ma już {{max}} cytatów. Wyślij ją i kontynuuj w następnej.",
+    "draftQuote": {
+      "title": "Cytat",
+      "opening": "Tekst szkicu",
+      "comment": "Komentarz",
+      "remove": "Usuń cytat",
+      "source": "Przejdź do oryginalnej wiadomości"
+    },
     "selectText": "Zaznacz tekst",
     "selectDone": "Gotowe",
     "cancelReply": "Anuluj odpowiedź",
@@ -5977,6 +5984,7 @@
       "login": "Login",
       "key": "Klucz",
       "certificate": "Certyfikat",
+      "server_key": "Klucz serwera",
       "contact": "Kontakt",
       "loginText": "Nazwa użytkownika i hasło do strony internetowej",
       "keyText": "Klucz, którego twoi agenci używają w poleceniu",
@@ -5991,6 +5999,7 @@
       "loginTitle": "Loginy",
       "keyTitle": "Klucze",
       "certificateTitle": "Certyfikaty",
+      "server_keyTitle": "Klucze serwera",
       "contactTitle": "Kontakty"
     },
     "scope": {
@@ -6082,6 +6091,14 @@
       "deleteTitle": "Usunąć {{title}}?",
       "deleteText": "Twoi agenci nie będą mogli go już używać. Tego nie da się cofnąć.",
       "deleted": "Usunięto {{title}} z Vault"
+    },
+    "serverKey": {
+      "title": "Klucz serwera agenta {{name}}",
+      "line": "Linia do wklejenia",
+      "text": "Wklej tę linię na każdym serwerze, na którym ma pracować {{name}}. Jeśli usuniesz ten klucz, usuń też tę linię z tych serwerów.",
+      "removeLine": "Usuń też ze swoich serwerów linię kończącą się na „{{ending}}”.",
+      "gone": "{{name}} został usunięty, a jego klucz serwera razem z nim.",
+      "gone_female": "{{name}} została usunięta, a jej klucz serwera razem z nią."
     },
     "use": {
       "title": "Ostatnie użycia",
@@ -6786,6 +6803,7 @@
       "restoreNamed": "Przywróć {{target}} z kosza",
       "postInstagram": "Opublikuj na Instagramie",
       "vault_make_password": "Utwórz hasło",
+      "vault_make_server_key": "Utwórz klucz serwera",
       "answer_with_plan": "Odpowiedz {{person}} z planem należącym do {{owner}}",
       "answer_with_plan_routine": "Uruchom rutynę „{{routine}}” dla {{person}} z planem należącym do {{owner}}",
       "pg_query": "Odpytaj {{target}}",
@@ -7770,9 +7788,7 @@
             "model": "Okno kontekstu",
             "modelFixed": "Wysiłek i okno kontekstu",
             "auto": "Okno kontekstu i komu odpowiada",
-            "fixed": "Wysiłek, okno kontekstu i komu odpowiada",
-            "autoSpeed": "Szybkość, okno kontekstu i komu odpowiada",
-            "fixedSpeed": "Wysiłek, szybkość, okno kontekstu i komu odpowiada"
+            "fixed": "Wysiłek, okno kontekstu i komu odpowiada"
           },
           "allDefault": "Wszystko domyślne",
           "effort": "Wysiłek: {{level}}",
@@ -8524,6 +8540,7 @@
       "title_female": "Usunąć agentkę {{name}} na zawsze?",
       "goes": "Znika od razu: instrukcje, pamięć, rutyny, dostęp, budżet, kanały i logowanie na komputerze.",
       "stays": "Zostaje: wiadomości i wątki, z nazwą i twarzą, oraz użycie w raportach.",
+      "serverKeys": "Klucze serwera agenta {{name}} też zostaną usunięte.",
       "typeName": "Wpisz {{name}}, aby potwierdzić",
       "done": "{{name}} został usunięty.",
       "done_female": "{{name}} została usunięta."
@@ -8658,6 +8675,7 @@
       "corrected": "Ktoś poprawił: {{text}}",
       "seen": "Agent zauważył to więcej niż raz.",
       "skill": "Wynika to z używania tej umiejętności.",
+      "outside": "Zaproponowano po przeczytaniu treści z zewnątrz.",
       "asked": "Prośba z rozmowy.",
       "budget": "W tym tygodniu zatrzymał się na miesięcznym budżecie.",
       "noChannel": "Nie jest w żadnym kanale."
@@ -10174,7 +10192,7 @@
     },
     "vault_write": {
       "label": "Edycja kontaktów w Vault",
-      "description": "Zapisywanie i aktualizowanie danych kontaktowych w Vault, zmiana nazwy użytkownika zapisanego loginu lub opisu, tworzenie haseł do zakładanych przez siebie kont oraz usuwanie tego, co sam zapisał."
+      "description": "Zapisywanie i aktualizowanie danych kontaktowych w Vault, zmiana nazwy użytkownika zapisanego loginu lub opisu, tworzenie haseł do zakładanych przez siebie kont i własnego klucza do serwera danej osoby oraz usuwanie tego, co sam zapisał."
     },
     "gitlab_git_read": {
       "label": "Klonowanie repozytoriów (git)",
@@ -11384,6 +11402,9 @@
     "code": {
       "previous_running": "Pominięto: poprzednie uruchomienie wciąż trwało",
       "previous_waiting": "Pominięto: poprzednie uruchomienie wciąż czekało na kogoś",
+      "previous_in_line": "Pominięto: poprzednie uruchomienie wciąż czekało na miejsce na komputerze",
+      "previous_paused": "Pominięto: poprzednie uruchomienie nie zostało jeszcze wznowione po wstrzymaniu agentów",
+      "previous_outage": "Pominięto: poprzednie uruchomienie wciąż czekało, aż AI znów odpowie",
       "waiting_computer": "Pominięto: czeka na komputer agenta",
       "waiting_ai": "Pominięto: AI agenta nie mogło działać na komputerze",
       "waiting_plan": "Pominięto: czeka na plan",
@@ -13393,7 +13414,6 @@
     "accounts": "Konta",
     "apiKey": "Klucz API",
     "of": "należy do: {{name}}",
-    "moreSpeed": "Szybkość i okno kontekstu",
     "whoThinks": "Kto myśli",
     "bulk": {
       "sub": "Wybierz AI, a potem agentów, którzy mają jej używać."
@@ -15812,6 +15832,12 @@
       "no_computerCloud": "Gotowe, gdy tylko {{computer}} będzie gotowy."
     },
     "sandboxPartial": "W tym Windows polecenia Codex zapisują tylko w folderach agentów, ale internet jest dla nich zablokowany tylko częściowo. Windows 11 24H2 lub nowszy, z najnowszymi aktualizacjami, blokuje go całkowicie.",
+    "geminiHeld": {
+      "hint": "Linux na tym komputerze blokuje własne polecenia Gemini, więc jego agentom uruchamianie kodu zajmuje więcej czasu.",
+      "onPage": "Strona komputera pokazuje, jak na nie zezwolić.",
+      "text": "Linux na komputerze {{computer}} blokuje własne polecenia Gemini, więc jego agentom uruchamianie kodu zajmuje więcej czasu.",
+      "run": "Aby na nie zezwolić, uruchom tam to polecenie."
+    },
     "notAvailableNow": "Wybrane, ale teraz niedostępne.",
     "offline": "{{computer}} jest teraz offline.",
     "modelLabel": "Model",
@@ -18624,6 +18650,7 @@
       "vault_list": "Wyświetl hasła",
       "vault_delete": "Usuń hasło",
       "vault_make_password": "Utwórz hasło",
+      "vault_make_server_key": "Utwórz klucz serwera",
       "get_my_usage": "Zobacz moje zużycie",
       "ignore_usage_limit": "Ignoruj limit użycia",
       "send_feedback": "Wyślij opinię",
@@ -24184,6 +24211,10 @@
     "vault_delete": {
       "label": "Usuń z Vault",
       "description": "Usuwa element, który sam zapisał."
+    },
+    "vault_make_server_key": {
+      "label": "Utwórz klucz serwera",
+      "description": "Tworzy własny klucz do serwera danej osoby i trzyma go w Vault, nie widząc prywatnej połowy."
     },
     "react": {
       "label": "Zareaguj",

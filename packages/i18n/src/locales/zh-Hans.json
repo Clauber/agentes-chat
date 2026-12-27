@@ -1809,6 +1809,7 @@
   "desktopNotice": {
     "mention": "有人提及了你",
     "dm": "新私信",
+    "thread_reply": "话题中有新回复",
     "agent_reply": "智能体回复了",
     "agent_question": "有个问题要问你",
     "approval": "有一项审批在等你处理",
@@ -2105,7 +2106,6 @@
     "whatTitle": "哪些事通知你",
     "browser": "此浏览器",
     "phoneOn": "在手机应用中，锁屏时也会收到",
-    "mac": "Mac 应用",
     "macHelp": "应用打开时，即使在后台也会收到",
     "failed": "无法保存。请重试。",
     "loadFailed": "暂时无法加载你的选择。",
@@ -2908,6 +2908,13 @@
     "original": "原消息",
     "deleted": "消息已删除",
     "quoteFull": "这条消息已有 {{max}} 条引用。请先发送，再在下一条中继续。",
+    "draftQuote": {
+      "title": "引用",
+      "opening": "草稿文本",
+      "comment": "评论",
+      "remove": "移除引用",
+      "source": "前往原消息"
+    },
     "selectText": "选择文本",
     "selectDone": "完成",
     "cancelReply": "取消回复",
@@ -5391,6 +5398,7 @@
       "login": "登录信息",
       "key": "密钥",
       "certificate": "证书",
+      "server_key": "服务器密钥",
       "contact": "联系信息",
       "loginText": "网站的用户名和密码",
       "keyText": "你的智能体在命令中使用的密钥",
@@ -5405,6 +5413,7 @@
       "loginTitle": "登录信息",
       "keyTitle": "密钥",
       "certificateTitle": "证书",
+      "server_keyTitle": "服务器密钥",
       "contactTitle": "联系信息"
     },
     "scope": {
@@ -5496,6 +5505,13 @@
       "deleteTitle": "要删除 {{title}} 吗？",
       "deleteText": "你的智能体将无法再使用它。此操作无法撤销。",
       "deleted": "已从 Vault 删除 {{title}}"
+    },
+    "serverKey": {
+      "title": "{{name}} 的服务器密钥",
+      "line": "要粘贴的一行",
+      "text": "在每台需要 {{name}} 工作的服务器上粘贴这一行。如果删除此密钥，也请从这些服务器上删除这一行。",
+      "removeLine": "也请从你的服务器上删除以“{{ending}}”结尾的那一行。",
+      "gone": "{{name}} 已删除，它的服务器密钥也一并删除。"
     },
     "use": {
       "title": "最近使用",
@@ -6104,6 +6120,7 @@
       "restoreNamed": "从回收站恢复 {{target}}",
       "postInstagram": "发布到 Instagram",
       "vault_make_password": "创建密码",
+      "vault_make_server_key": "创建服务器密钥",
       "answer_with_plan": "用 {{owner}} 的套餐回复 {{person}}",
       "answer_with_plan_routine": "用 {{owner}} 的套餐为 {{person}} 运行例行工作“{{routine}}”",
       "pg_query": "查询 {{target}}",
@@ -6976,9 +6993,7 @@
             "model": "上下文窗口",
             "modelFixed": "投入程度和上下文窗口",
             "auto": "上下文窗口和回复对象",
-            "fixed": "投入程度、上下文窗口和回复对象",
-            "autoSpeed": "速度、上下文窗口和回复对象",
-            "fixedSpeed": "投入程度、速度、上下文窗口和回复对象"
+            "fixed": "投入程度、上下文窗口和回复对象"
           },
           "allDefault": "全部为默认",
           "effort": "投入程度：{{level}}",
@@ -7638,6 +7653,7 @@
       "title_female": "永久删除 {{name}}？",
       "goes": "立即删除：指令、记忆、例行工作、权限、预算、频道，以及它在电脑上的登录。",
       "stays": "保留：它的消息和话题（显示它的名称和头像），以及报表中的用量。",
+      "serverKeys": "{{name}} 的服务器密钥也会被删除。",
       "typeName": "输入 {{name}} 以确认",
       "done": "{{name}} 已删除。",
       "done_female": "{{name}} 已删除。"
@@ -7758,6 +7774,7 @@
       "corrected": "有人更正：{{text}}",
       "seen": "智能体多次注意到这一点。",
       "skill": "来自使用这个技能。",
+      "outside": "读取外部内容后提出。",
       "asked": "在对话中提出。",
       "budget": "本周已达到每月预算并停止。",
       "noChannel": "不在任何频道中。"
@@ -9174,7 +9191,7 @@
     },
     "vault_write": {
       "label": "编辑 Vault 联系信息",
-      "description": "在 Vault 中保存和更新联系信息，修改已保存登录信息的用户名或描述，为它创建的账号生成密码，并删除它自己保存的内容。"
+      "description": "在 Vault 中保存和更新联系信息，修改已保存登录信息的用户名或描述，为它创建的账号生成密码，为某人的服务器创建自己的密钥，并删除它自己保存的内容。"
     },
     "gitlab_git_read": {
       "label": "克隆仓库（git）",
@@ -10312,6 +10329,9 @@
     "code": {
       "previous_running": "已跳过：上一次仍在运行",
       "previous_waiting": "已跳过：上一次仍在等人回复",
+      "previous_in_line": "已跳过：上一次仍在等待电脑空出位置",
+      "previous_paused": "已跳过：智能体暂停后，上一次尚未恢复运行",
+      "previous_outage": "已跳过：上一次仍在等待 AI 恢复响应",
       "waiting_computer": "已跳过：正在等待智能体的电脑",
       "waiting_ai": "已跳过：智能体的 AI 无法在电脑上运行",
       "waiting_plan": "已跳过：正在等待套餐",
@@ -11988,7 +12008,6 @@
     "accounts": "账号",
     "apiKey": "API 密钥",
     "of": "{{name}} 的",
-    "moreSpeed": "速度和上下文窗口",
     "whoThinks": "由谁思考",
     "bulk": {
       "sub": "先选 AI，再选使用它的智能体。"
@@ -14166,6 +14185,12 @@
       "no_computerCloud": "{{computer}} 一就绪即可使用。"
     },
     "sandboxPartial": "在这个 Windows 上，Codex 的命令只能写入智能体的文件夹，但互联网只被部分屏蔽。装好最新更新的 Windows 11 24H2 或更高版本能完全屏蔽。",
+    "geminiHeld": {
+      "hint": "这台电脑的 Linux 屏蔽了 Gemini 自带的命令，所以它的智能体运行代码时会更慢。",
+      "onPage": "电脑页面上有允许它们的方法。",
+      "text": "{{computer}} 的 Linux 屏蔽了 Gemini 自带的命令，所以它的智能体运行代码时会更慢。",
+      "run": "要允许它们，请在那台电脑上运行这条命令。"
+    },
     "notAvailableNow": "已选择，但目前不可用。",
     "offline": "{{computer}} 当前离线。",
     "modelLabel": "模型",
@@ -16829,6 +16854,7 @@
       "vault_list": "列出密码",
       "vault_delete": "删除密码",
       "vault_make_password": "生成密码",
+      "vault_make_server_key": "创建服务器密钥",
       "get_my_usage": "查看我的用量",
       "ignore_usage_limit": "忽略用量上限",
       "send_feedback": "发送反馈",
@@ -22075,6 +22101,10 @@
     "vault_delete": {
       "label": "从 Vault 删除",
       "description": "删除它自己保存的项目。"
+    },
+    "vault_make_server_key": {
+      "label": "创建服务器密钥",
+      "description": "为某人的服务器创建自己的密钥并保存到 Vault，不会看到私钥部分。"
     },
     "react": {
       "label": "回应表情",

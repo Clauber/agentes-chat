@@ -6,7 +6,8 @@ name: Desktop
 # `desktop-v<version>` there; jobs build it (macOS universal, signed with our Developer ID and
 # notarized when the Apple secrets are set, ad-hoc signed without them; Windows NSIS and Linux AppImage and deb,
 # each for x64 and ARM64 on a runner of that architecture),
-# each with the updater bundle signed with the updater key;
+# each with the updater bundle signed with the updater key (the release jobs read their keys from the `release`
+# environment; a test build makes a key of its own);
 # one job publishes every file in the GitHub Release (the server reads those names, apps/server
 # routes/desktop.ts):
 #   macOS    agentes_<v>_universal.dmg (+ .sha256), agentes_<v>_universal.app.tar.gz (+ .sig)
@@ -64,9 +65,36 @@ concurrency:
 permissions:
   contents: read
 
+# What a release builds never comes from Actions' cache.
+cache-mode: none
+
 jobs:
-  version:
+  # A job that names the release environment never starts on a ref the environment refuses, so the reason is said here.
+  allowed-ref:
+    name: Where a release may run
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: This ref may use the release keys
+        if: ${{ inputs.release != 'none' }}
+        shell: bash
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/main | refs/heads/release/desktop-*) ;;
+            *)
+              echo "::error::The release keys are given only on main and on a release/desktop-* branch (this run is on $GITHUB_REF); pick release = none for a test build"
+              exit 1
+              ;;
+          esac
+
+  version:
+    needs: allowed-ref
+    runs-on: ubuntu-latest
+    # The release environment holds the keys and takes only the refs above. A test build names one with no key, never
+    # an empty name (which GitHub doesn't document).
+    environment: &environment
+      name: ${{ inputs.release != 'none' && 'release' || 'test-build' }}
+      deployment: false
     timeout-minutes: 10
     permissions:
       contents: write
@@ -79,7 +107,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 0
-          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+          ssh-key: ${{ inputs.release != 'none' && secrets.RELEASE_DEPLOY_KEY || '' }}
 
       # A profiling build is for a test Mac, never for people: it keeps its symbols and opens the web inspector.
       - name: A profiling build is never a release
@@ -104,11 +132,12 @@ jobs:
           BRANCH="${GITHUB_REF#refs/heads/}"
           case "$BRANCH" in
             main) ;;
-            # A release of an older commit of main, when main has gone on to what no server runs yet.
+            # A release of an older commit of main, when main has gone on to what no server runs yet. Main by its full
+            # name: git reads a tag called origin/main before the branch.
             release/desktop-*)
-              BASE=$(git merge-base HEAD origin/main) || { echo "::error::$BRANCH shares no commit with main"; exit 1; }
+              BASE=$(git merge-base HEAD refs/remotes/origin/main) || { echo "::error::$BRANCH shares no commit with main"; exit 1; }
               EXTRA=$(git diff --no-renames --name-only "$BASE" HEAD -- . ':(exclude).github/workflows/desktop.yml')
-              git diff --quiet HEAD origin/main -- .github/workflows/desktop.yml || EXTRA="$EXTRA .github/workflows/desktop.yml"
+              git diff --quiet HEAD refs/remotes/origin/main -- .github/workflows/desktop.yml || EXTRA="$EXTRA .github/workflows/desktop.yml"
               if [ -n "$EXTRA" ]; then
                 echo "::error::$BRANCH may hold a commit of main and main's own desktop.yml, nothing else. Not so:" $EXTRA
                 exit 1
@@ -151,9 +180,9 @@ jobs:
           # something the check above never saw, so its push is refused. Commit and tag go up together (--atomic),
           # so a rejected push never leaves a tag outside the branch.
           for attempt in 1 2 3; do
-            if [ "$BRANCH" = main ]; then git pull --rebase origin main; fi
+            if [ "$BRANCH" = main ]; then git pull --rebase origin refs/heads/main; fi
             git tag -f -a "$TAG" -m "$NOTES"
-            if git push --atomic origin "HEAD:$BRANCH" "refs/tags/$TAG"; then break; fi
+            if git push --atomic origin "HEAD:refs/heads/$BRANCH" "refs/tags/$TAG"; then break; fi
             if [ "$attempt" = 3 ]; then echo "::error::Couldn't push the version to $BRANCH"; exit 1; fi
           done
           echo "RELEASE_TAG=$TAG" >> "$GITHUB_ENV"
@@ -222,6 +251,7 @@ jobs:
     # which needs a desktop session. On a runner without one Finder's AppleEvents time out (-1712) and the .dmg
     # comes out with a plain window.
     runs-on: macos-15
+    environment: *environment
     timeout-minutes: 60
     env:
       BIN_DIR: apps/desktop/src-tauri/binaries
@@ -239,12 +269,9 @@ jobs:
         with:
           targets: aarch64-apple-darwin,x86_64-apple-darwin
 
-      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: apps/desktop/src-tauri -> target
-
       - run: bun install --frozen-lockfile
 
+      # A release's: a test build is ad-hoc signed.
       # The updater key is always required. Signing and notarization (Developer ID .p12 + App Store Connect API
       # key) are optional (ADR 0036 §10): with all six Apple secrets the app is signed and notarized; with none,
       # it is signed with our own certificate when MACOS_SELF_SIGNED_P12 and its password are set (not notarized,
@@ -253,6 +280,7 @@ jobs:
       # not all Apple secrets is a mistake.
       - name: Signing secrets
         id: signing
+        if: ${{ inputs.release != 'none' }}
         shell: bash
         env:
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
@@ -292,6 +320,16 @@ jobs:
           printf '%s' "$APPLE_API_KEY_P8" > "$KEY_PATH"
           echo "APPLE_API_KEY_PATH=$KEY_PATH" >> "$GITHUB_ENV"
           echo "apple=true" >> "$GITHUB_OUTPUT"
+
+      # The update bundles of a test build are signed with a key made here: no installed app takes them.
+      - &test-key
+        name: A test build's own updater key
+        if: ${{ inputs.release == 'none' }}
+        shell: bash
+        working-directory: apps/desktop
+        run: |
+          bun run tauri signer generate --ci -w "$RUNNER_TEMP/test-updater.key" > /dev/null
+          echo "TEST_UPDATER_KEY=$(cat "$RUNNER_TEMP/test-updater.key")" >> "$GITHUB_ENV"
 
       # The runner ships inside the app as a Tauri sidecar: `binaries/agentes-runner-<target triple>`.
       # A universal build needs both arch binaries (one per cargo build) and the lipo'd universal one.
@@ -371,12 +409,6 @@ jobs:
           bun run tauri icon app-icon.png
           bun scripts/dmg-art.ts
 
-      # The cached target may keep an older build's .app, .dmg and updater bundle (another name, another
-      # version): the steps below pick the first one they find, so only this build's may be there.
-      - name: Clear older bundles
-        shell: bash
-        run: rm -rf apps/desktop/src-tauri/target/universal-apple-darwin/release/bundle
-
       # Our own code-signing certificate (apps/desktop/scripts/self-signed-cert.sh), in a keychain of this job,
       # trusted for code signing so codesign takes it; the build names it as the signing identity. Nothing is
       # notarized, so no APPLE_* variables.
@@ -446,8 +478,8 @@ jobs:
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
           APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.release != 'none' && secrets.TAURI_SIGNING_PRIVATE_KEY || env.TEST_UPDATER_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.release != 'none' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           CARGO_PROFILE_RELEASE_STRIP: ${{ inputs.profiling && 'false' || 'true' }}
           CARGO_PROFILE_RELEASE_DEBUG: ${{ inputs.profiling && 'line-tables-only' || 'false' }}
         with:
@@ -463,8 +495,8 @@ jobs:
         if: ${{ steps.signing.outputs.apple != 'true' }}
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.release != 'none' && secrets.TAURI_SIGNING_PRIVATE_KEY || env.TEST_UPDATER_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.release != 'none' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           CARGO_PROFILE_RELEASE_STRIP: ${{ inputs.profiling && 'false' || 'true' }}
           CARGO_PROFILE_RELEASE_DEBUG: ${{ inputs.profiling && 'line-tables-only' || 'false' }}
         with:
@@ -567,6 +599,7 @@ jobs:
             bun: bun-windows-arm64
             browser: win32-x64
     runs-on: ${{ matrix.arch == 'arm64' && 'windows-11-arm' || 'windows-latest' }}
+    environment: *environment
     timeout-minutes: 60
     env:
       BIN_DIR: apps/desktop/src-tauri/binaries
@@ -582,11 +615,9 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
 
-      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: apps/desktop/src-tauri -> target
-
       - run: bun install --frozen-lockfile
+
+      - *test-key
 
       # Tauri's sidecar name: `<name>-<target triple>.exe`.
       - name: Compile the runner
@@ -643,17 +674,12 @@ jobs:
           bun run tauri icon app-icon-tile.png
           bun scripts/installer-art.ts
 
-      # The cached target may keep an older build's installer (another version): only this build's may be there.
-      - name: Clear older bundles
-        shell: bash
-        run: rm -rf apps/desktop/src-tauri/target/release/bundle
-
       # Unsigned for now: SmartScreen asks once ("More info › Run anyway") until a code-signing certificate.
       - name: Build the app (NSIS)
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.release != 'none' && secrets.TAURI_SIGNING_PRIVATE_KEY || env.TEST_UPDATER_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.release != 'none' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
         with:
           projectPath: apps/desktop
           tauriScript: bun run tauri
@@ -716,6 +742,7 @@ jobs:
             browser: linux-arm64
             pkg: arm64
     runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-22.04-arm' || 'ubuntu-22.04' }}
+    environment: *environment
     timeout-minutes: 60
     env:
       BIN_DIR: apps/desktop/src-tauri/binaries
@@ -738,11 +765,9 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable
 
-      - uses: swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: apps/desktop/src-tauri -> target
-
       - run: bun install --frozen-lockfile
+
+      - *test-key
 
       - name: Compile the runner
         shell: bash
@@ -796,8 +821,8 @@ jobs:
       - name: Build the app (AppImage, deb)
         uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
         env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ inputs.release != 'none' && secrets.TAURI_SIGNING_PRIVATE_KEY || env.TEST_UPDATER_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.release != 'none' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           # linuxdeploy's patchelf, except on the two sidecars: they keep their bytes in the AppImage too.
           PATCHELF: ${{ github.workspace }}/apps/desktop/scripts/patchelf-keep-sidecars.sh
         with:
@@ -914,6 +939,16 @@ jobs:
           path: out
           pattern: desktop-{macos,windows-x64,windows-arm64,linux-x64,linux-arm64}
           merge-multiple: true
+
+      # Installed apps and the installer take only what the key they carry signed; the key's id is in both.
+      - name: Signed with the key the apps carry
+        shell: bash
+        run: |
+          id() { base64 -d | sed -n 2p | base64 -d | head -c 10 | tail -c 8 | od -An -tx1; }
+          want=$(jq -r .plugins.updater.pubkey "$GITHUB_WORKSPACE/apps/desktop/src-tauri/tauri.conf.json" | id)
+          for sig in out/*.sig; do
+            [ "$(id < "$sig")" = "$want" ] || { echo "::error::$sig isn't signed with the key the apps carry (TAURI_SIGNING_PRIVATE_KEY)"; exit 1; }
+          done
 
       - name: Publish the release
         shell: bash

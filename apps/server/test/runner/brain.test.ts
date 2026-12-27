@@ -15,7 +15,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { INLINE_CODE_DENY_RULES, PUSH_ASK_RULES } from "@agenteschat/adapters/command-policy";
+import { PUSH_ASK_RULES } from "@agenteschat/adapters/command-policy";
 import {
   BRAIN_PROFILES_PROTOCOL,
   BRAIN_PROTOCOL,
@@ -1666,7 +1666,10 @@ test.if(posix)(
     expect(wsettings.permissions.deny).not.toContain("Edit");
     expect(wsettings.permissions.allow).not.toContain("Bash(cat *)");
     // Every push reaches the prompt tool, even past the owner's allow rules, which reads where it goes.
-    expect(wsettings.permissions.ask).toEqual([...PUSH_ASK_RULES, ...INLINE_CODE_DENY_RULES]);
+    expect(wsettings.permissions.ask).toEqual(expect.arrayContaining([...PUSH_ASK_RULES]));
+    // So does a merge, which it refuses with how to ask: a deny rule would win and only say "denied".
+    expect(wsettings.permissions.ask).toContain("Bash(gh pr merge *)");
+    expect(wsettings.permissions.deny).not.toContain("Bash(gh pr merge *)");
     const wconfig = JSON.parse(readFileSync(wargs[wargs.indexOf("--mcp-config") + 1] as string, "utf8")) as {
       mcpServers: { agentes: { env: Record<string, string> } };
     };

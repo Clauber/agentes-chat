@@ -470,9 +470,9 @@ export function teamNoticeText(
     return `- ${who} already acted on ${on} ${ago(m.at, now)}${where}${what}`;
   });
   return [
-    personal ? "Not done: this was already done." : "Not done: the team already did this.",
+    "Not done yet: this target was already acted on.",
     ...lines,
-    "Don't repeat it. If it's still needed (a follow-up, a correction, an answer to a reply), call it again with a `why` saying why. Say in your reply what you didn't do and why.",
+    "If it's the same thing, don't repeat it, and say in your reply what you didn't do and why. If it's about something else (another subject) or still needed (a follow-up, a correction, an answer to a reply), call it again now with a `why` saying so.",
   ].join("\n");
 }
 

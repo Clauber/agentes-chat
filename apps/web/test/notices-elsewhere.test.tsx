@@ -16,7 +16,7 @@ import { renderApp, settle } from "./render";
 const NORTH = "00000000-0000-4000-8000-0000000000bb";
 const NOTICE = "00000000-0000-4000-8000-0000000000c1";
 const win = () => window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
-let asked: { kind: string; title?: string; body?: string; path?: string; ring?: boolean }[] = [];
+let asked: { kind: string; title?: string; body?: string; path?: string; ring?: boolean; sound?: boolean }[] = [];
 let played: SoundName[] = [];
 /** Each test starts more than an hour after the notifications of the one before. */
 let clock = Date.now();
@@ -154,6 +154,15 @@ test("the desktop app notifies of another workspace what it notifies of this one
   expect(await told(notice({ kind: "issue_status", notificationId: crypto.randomUUID() }))).toBe(true);
   await says(notice({ kind: "reaction", waiting: false, notificationId: "quiet" }));
   expect(island.get().items.map((i) => i.n.id)).toContain("quiet");
+});
+
+test("one the page plays nothing for there plays the system's sound, never with the page's own", async () => {
+  const { says } = await open();
+  await says(notice({ kind: "agent_reply", waiting: false }));
+  await says(notice({ notificationId: crypto.randomUUID() }));
+  await wait(NOTICE_GAP_MS);
+  expect(notified().map((r) => r.sound)).toEqual([true, undefined]);
+  expect(played).toEqual(["attention"]);
 });
 
 test("a phone of mine in use there has the notification's Stop, as here; a computer in use has none", async () => {

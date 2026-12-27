@@ -103,6 +103,24 @@ test("a computer's loopback proxy goes through the chosen proxy, before a lent i
   expect({ lent, direct }).toEqual({ lent: 0, direct: 0 });
 });
 
+/** One SOCKS5 CONNECT to 1.1.1.1:443 on the guard's socket: its reply, then what "there" got back. */
+const asGuard = (socket: string) =>
+  new Promise<{ reply: number; echo: string }>((done) => {
+    const s = connect(socket);
+    let stage = 0;
+    let reply = -1;
+    s.on("data", (d) => {
+      if (stage++ === 0) return s.write(Buffer.from([5, 1, 0, 1, 1, 1, 1, 1, 1, 187]));
+      if (stage === 2) {
+        reply = d[1] as number;
+        if (reply === 0) return s.write("there");
+      }
+      done({ reply, echo: stage > 2 ? d.toString() : "" });
+      s.destroy();
+    });
+    s.write(Buffer.from([5, 1, 0]));
+  });
+
 test("the managed computer's guard socket answers SOCKS reply 5 when the chosen proxy fails, so the guard sends it nowhere else", async () => {
   const dir = home();
   const socket = path.join(dir, "egress-relay.sock");
@@ -119,18 +137,47 @@ test("the managed computer's guard socket answers SOCKS reply 5 when the chosen 
   });
   cleanup.push(() => relay.close());
   await Bun.sleep(20);
-  const reply = await new Promise<number>((done) => {
-    const s = connect(socket);
-    let stage = 0;
-    s.on("data", (d) => {
-      if (stage++ === 0) s.write(Buffer.from([5, 1, 0, 1, 1, 1, 1, 1, 1, 187]));
-      else {
-        done(d[1] as number);
-        s.destroy();
-      }
-    });
-    s.write(Buffer.from([5, 1, 0]));
-  });
+  const { reply } = await asGuard(socket);
   expect(reply).toBe(5);
   expect(lent).toBe(0);
+});
+
+test("the chosen proxy is reached through the guard's way out where there is one, and never around it", async () => {
+  const dir = home();
+  const wayOut = path.join(dir, "proxy-out.sock");
+  const asked: string[] = [];
+  const seen: string[] = [];
+  const port = await chosenProxy(seen);
+  let open = true;
+  await listen(
+    createServer((client) => {
+      client.once("data", () => {
+        client.write(Buffer.from([5, 0]));
+        client.once("data", (d: Buffer) => {
+          asked.push(`${[...d.subarray(4, 8)].join(".")}:${d.readUInt16BE(8)}`);
+          if (!open) return client.destroy();
+          client.write(Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
+          const up = connect(port, "127.0.0.1");
+          up.pipe(client);
+          client.pipe(up);
+        });
+      });
+    }),
+    wayOut,
+  );
+  const socket = path.join(dir, "egress-relay.sock");
+  const relay = startEgressRelay({
+    path: socket,
+    dial: () => Promise.reject(new Error("never lent")),
+    upstream: () => ({ scheme: "http", host: "127.0.0.1", port, username: "ana", password: "p@ss:w%rd/1" }),
+    wayOut,
+  });
+  cleanup.push(() => relay.close());
+  await Bun.sleep(20);
+  expect(await asGuard(socket)).toEqual({ reply: 0, echo: "hi there" });
+  expect({ asked, seen }).toEqual({ asked: [`127.0.0.1:${port}`], seen: ["1.1.1.1:443"] });
+
+  open = false;
+  expect((await asGuard(socket)).reply).toBe(5);
+  expect(seen).toHaveLength(1);
 });

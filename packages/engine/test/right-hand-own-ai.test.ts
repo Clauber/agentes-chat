@@ -72,8 +72,8 @@ const statusOf = (id: string): MachineStatus => ({
 });
 const machines = { status: async (id: string) => statusOf(id) };
 
-async function world() {
-  const fx = await setup({ rightHand: true });
+async function world(options: Parameters<typeof setup>[0] = {}) {
+  const fx = await setup({ rightHand: true, ...options });
   f = fx;
   const { machineId } = await pairMachine({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, {
     name: "Mac",
@@ -262,6 +262,45 @@ test("back from a ChatGPT plan to the workspace's AI goes through only where tha
   await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, { scope: "mine", brain: "model" });
   expect(await fx.db.select().from(schema.rightHandBrains)).toEqual([]);
   expect((await runIn(bia.id)).kind).toBe("model");
+});
+
+test("a DM with Lodi on the person's own ChatGPT has the everyday tools listed, though the workspace's AI is a key", async () => {
+  const { fx, deps, machineId, bia, lodi } = await world({ toolsOnDemand: true, issueTools: true, judge: () => 0 });
+  const GPT = "0193eeee-0000-4000-8000-0000000000b4";
+  const executors = { codex: { version: "codex-cli 0.172.0" }, detectedAt: new Date().toISOString() };
+  await fx.db.update(schema.machines).set({ executors }).where(eq(schema.machines.id, machineId));
+  await fx.db.insert(schema.machineAccounts).values({
+    id: GPT,
+    orgId: fx.org.id,
+    machineId,
+    kind: "codex",
+    label: GPT,
+    status: "active",
+    createdBy: bia.id,
+    shared: true,
+  });
+  await setAgentBrain(deps, bia.id, fx.org.id, lodi.id, { scope: "mine", brain: "codex", account: GPT });
+  const brain: Brain = {
+    kind: "codex",
+    async *run() {
+      yield { type: "done", text: "ok" };
+    },
+  };
+  const handlers = createJobHandlers({
+    ...fx.jobDeps,
+    brains: { codex: () => brain },
+    machines: { status: async (id) => ({ ...statusOf(id), executors }) },
+  });
+  const listedIn = async (userId: string) => {
+    const dm = await openPersonAgentDm(fx.db, fx.org.id, userId, lodi.id);
+    const m = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, userId, fx.org.id, dm.id, { body: "oi" });
+    await drainOutbox(fx.db, handlers);
+    const [run] = await fx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, m.id));
+    return [run?.brain, (run?.transcript as { toolGroups?: string[] } | null)?.toolGroups];
+  };
+  expect(await listedIn(bia.id)).toEqual(["codex", ["issues"]]);
+  // On the workspace's key, the judge's word stands: nothing is listed that it left out.
+  expect(await listedIn(fx.owner.id)).toEqual(["model", []]);
 });
 
 test("Lodi thinks with ChatGPT on a Windows computer where nothing holds Codex's commands: its turns run none", async () => {

@@ -60,7 +60,8 @@ next to a person's connection. GitHub's MCP tools, which do most of the writing,
    Fetch tokens stay read-only. No token is handed to `gh` (below).
 6. **The server's own app.** `GITHUB_APP_*` win. Without them the server's pinned owner, never on agentes.chat, creates
    the app from Settings with GitHub's manifest flow: a server page posts the manifest (agentes.chat's own app's
-   permissions, in the addendum below; its addresses from `PUBLIC_URL`; the webhook off without https) to GitHub,
+   permissions, in the addendum below; its addresses from `PUBLIC_URL`; no webhook and no events where GitHub can't
+   reach that address, `reachableFromInternet`, since GitHub refuses the app otherwise) to GitHub,
    which creates the app under their account and returns a code; `POST /app-manifests/{code}/conversions` gives its
    id, slug, client id and secret, private key and webhook secret, kept sealed in `instance_secrets` (`github_app`,
    AAD `instance-secret|github_app`, the slug as hint) and read again a minute after the last read. The flow is bound to the owner's session: a leaked

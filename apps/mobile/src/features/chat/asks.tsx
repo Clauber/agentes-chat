@@ -71,6 +71,7 @@ import {
   type IconName,
   InfoHint,
   LineIcon,
+  LONE_LINE,
   MESSAGE_CARD_X,
   motion,
   PRESS_DELAY,
@@ -1397,14 +1398,15 @@ export function AskResult({
 /**
  * A card that says one thing and offers its way out, with no request behind it (the web's `RequestNote`): the request
  * card's surface, a title with its detail behind the ⓘ beside it or the agent's own words leading
- * it (`lead`), one sentence, and its buttons (`AskFoot`).
+ * it (`lead`), one sentence, and its one button (`Button wide`). With one of the three alone the button ends its line
+ * while it fits beside it (`LONE_LINE`), else it goes under, as wide as the card. With none the button fills the card.
  */
 export function AskNote({
   title,
   lead,
   hint,
   text,
-  foot,
+  action,
 }: {
   agentId: string;
   /** In the app's words. */
@@ -1415,7 +1417,7 @@ export function AskNote({
   hint?: string;
   /** The one sentence. */
   text?: string;
-  foot?: ReactNode;
+  action?: ReactNode;
 }) {
   const ownTop = useCardTop(12);
   const { t } = useTranslation();
@@ -1425,34 +1427,49 @@ export function AskNote({
   // In a conversation, the person's text size for the agent's words, as its bubbles; elsewhere the body's.
   const said = useRowLook().text;
   const heading = title ? <Text variant="cardTitle">{title}</Text> : null;
+  const words = (
+    <>
+      {heading && hint ? (
+        <InfoHint name={t("common.about", { label: title })} text={hint} variant="body">
+          {heading}
+        </InfoHint>
+      ) : (
+        heading
+      )}
+      {lead ? (
+        <Text
+          variant="body"
+          tone="ink"
+          style={said ?? styles.said}
+          {...(said ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {})}
+        >
+          <Spans inline={parseInline(lead)} />
+        </Text>
+      ) : null}
+      {text ? (
+        <Text variant="subhead" tone="ink2">
+          {text}
+        </Text>
+      ) : null}
+    </>
+  );
+  const parts = [title, lead, text].filter(Boolean).length;
   return (
     <View style={ownTop}>
       {frame.face}
       <Animated.View entering={entering} style={[styles.card, frame.style]}>
         <View style={[styles.clip, cardCorners]}>
-          {heading && hint ? (
-            <InfoHint name={t("common.about", { label: title })} text={hint} variant="body">
-              {heading}
-            </InfoHint>
+          {action && parts === 1 ? (
+            <View style={[LONE_LINE.row, styles.noteLine]}>
+              <View style={LONE_LINE.text}>{words}</View>
+              <View style={LONE_LINE.action}>{action}</View>
+            </View>
           ) : (
-            heading
+            <>
+              {words}
+              {action && (parts ? <AskFoot>{action}</AskFoot> : action)}
+            </>
           )}
-          {lead ? (
-            <Text
-              variant="body"
-              tone="ink"
-              style={said ?? styles.said}
-              {...(said ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {})}
-            >
-              <Spans inline={parseInline(lead)} />
-            </Text>
-          ) : null}
-          {text ? (
-            <Text variant="subhead" tone="ink2">
-              {text}
-            </Text>
-          ) : null}
-          {foot}
         </View>
       </Animated.View>
     </View>
@@ -1888,6 +1905,8 @@ const styles = StyleSheet.create({
   exact: { gap: 10, paddingVertical: 12 },
   body: { gap: 8 },
   foot: { marginTop: 4, gap: 10 },
+  // A note's one line and its button.
+  noteLine: { alignItems: "center", columnGap: SPACE[4], rowGap: SPACE[3] },
   // The foot, one part that fades out as the card is decided.
   footSlot: { gap: 8 },
   // How it ended: its mark on the words' first line, the note and what can still be done under the words.

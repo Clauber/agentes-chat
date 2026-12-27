@@ -3,7 +3,8 @@
  * (§2); only agents' computers get one, sealed for them.
  */
 
-export type VaultItemKind = "login" | "key" | "certificate" | "contact";
+/** `server_key`: an SSH key an agent made for a person's servers. No form makes one. */
+export type VaultItemKind = "login" | "key" | "certificate" | "server_key" | "contact";
 export type VaultScope = "personal" | "team";
 export type VaultMatch = "exact" | "site";
 
@@ -53,10 +54,12 @@ export interface VaultItem {
   website: string | null;
   match: VaultMatch;
   username: string | null;
-  /** Key or certificate: the variable name. */
+  /** Key, certificate or server key: the variable name. */
   keyName: string | null;
-  /** Key: the last 4 characters, to tell keys apart. Certificate: its file's name. */
+  /** Key: the last 4 characters, to tell keys apart. Certificate: its file's name. Server key: its public half. */
   keyHint: string | null;
+  /** Server key: the line to paste on each server, and the words it ends with there (absent on an older server). */
+  serverLine?: { paste: string; ending: string } | null;
   /** Login, key or certificate: a value is saved. */
   hasSecret: boolean;
   /**
@@ -149,7 +152,7 @@ export interface VaultConnectField {
 export interface VaultSourceInfo {
   kind: string;
   name: string;
-  kinds: VaultItemKind[];
+  kinds: Exclude<VaultItemKind, "server_key">[];
   steps: string[];
   fields: VaultConnectField[];
   warning?: string;

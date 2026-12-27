@@ -4557,6 +4557,9 @@
   "desktopNotice.dm": {
     "value": "New direct message"
   },
+  "desktopNotice.thread_reply": {
+    "value": "New reply in a thread"
+  },
   "desktopNotice.agent_reply": {
     "value": "An agent replied"
   },
@@ -5336,9 +5339,6 @@
   },
   "noticePrefs.phoneOn": {
     "value": "In the phone app, even with the phone locked"
-  },
-  "noticePrefs.mac": {
-    "value": "Mac app"
   },
   "noticePrefs.macHelp": {
     "value": "While the app is open, even in the background"
@@ -7355,6 +7355,21 @@
   },
   "channel.quoteFull": {
     "value": "This message already has {{max}} quotes. Send it and continue in the next one."
+  },
+  "channel.draftQuote.title": {
+    "value": "Quote"
+  },
+  "channel.draftQuote.opening": {
+    "value": "Draft text"
+  },
+  "channel.draftQuote.comment": {
+    "value": "Comment"
+  },
+  "channel.draftQuote.remove": {
+    "value": "Remove quote"
+  },
+  "channel.draftQuote.source": {
+    "value": "Go to source message"
   },
   "channel.selectText": {
     "value": "Select text"
@@ -13733,6 +13748,9 @@
   "vault.kind.certificate": {
     "value": "Certificate"
   },
+  "vault.kind.server_key": {
+    "value": "Server key"
+  },
   "vault.kind.contact": {
     "value": "Contact"
   },
@@ -13768,6 +13786,9 @@
   },
   "vault.kindPlural.certificateTitle": {
     "value": "Certificates"
+  },
+  "vault.kindPlural.server_keyTitle": {
+    "value": "Server keys"
   },
   "vault.kindPlural.contactTitle": {
     "value": "Contacts"
@@ -13999,6 +14020,21 @@
   },
   "vault.item.deleted": {
     "value": "{{title}} deleted from the Vault"
+  },
+  "vault.serverKey.title": {
+    "value": "{{name}}'s server key"
+  },
+  "vault.serverKey.line": {
+    "value": "Line to paste"
+  },
+  "vault.serverKey.text": {
+    "value": "Paste this line on each server {{name}} should work on. If you delete this key, also remove the line from those servers."
+  },
+  "vault.serverKey.removeLine": {
+    "value": "Also remove the line ending in “{{ending}}” from your servers."
+  },
+  "vault.serverKey.gone": {
+    "value": "{{name}} was deleted, and its server key with it."
   },
   "vault.use.title": {
     "value": "Recent uses"
@@ -15580,6 +15616,9 @@
   },
   "approval.titles.vault_make_password": {
     "value": "Make a password"
+  },
+  "approval.titles.vault_make_server_key": {
+    "value": "Make a server key"
   },
   "approval.titles.answer_with_plan": {
     "value": "Answer {{person}} with {{owner}}'s plan"
@@ -17841,12 +17880,6 @@
   "agentPage.work.brain.advanced.contents.fixed": {
     "value": "Effort, context window and who it answers"
   },
-  "agentPage.work.brain.advanced.contents.autoSpeed": {
-    "value": "Speed, context window and who it answers"
-  },
-  "agentPage.work.brain.advanced.contents.fixedSpeed": {
-    "value": "Effort, speed, context window and who it answers"
-  },
   "agentPage.work.brain.advanced.allDefault": {
     "value": "All defaults"
   },
@@ -19555,6 +19588,9 @@
   "agentPage.delete.stays": {
     "value": "Stays: the messages and threads, with the agent's name and face, and the usage in the reports."
   },
+  "agentPage.delete.serverKeys": {
+    "value": "{{name}}'s server keys are deleted too."
+  },
   "agentPage.delete.typeName": {
     "value": "Type {{name}} to confirm"
   },
@@ -19837,6 +19873,9 @@
   },
   "proposals.whyCode.skill": {
     "value": "It came from using this skill."
+  },
+  "proposals.whyCode.outside": {
+    "value": "Proposed after reading outside content."
   },
   "proposals.whyCode.asked": {
     "value": "Asked for in a conversation."
@@ -23124,7 +23163,7 @@
     "value": "Edit Vault contacts"
   },
   "scopes.vault_write.description": {
-    "value": "Save and update contact details in the Vault, change a saved login's username or a description, make passwords for accounts it creates, and delete what it saved."
+    "value": "Save and update contact details in the Vault, change a saved login's username or a description, make passwords for accounts it creates and its own key for a person's server, and delete what it saved."
   },
   "scopes.gitlab_git_read.label": {
     "value": "Clone repositories (git)"
@@ -25806,6 +25845,15 @@
   },
   "routines.code.previous_waiting": {
     "value": "Skipped: the previous one was still waiting for someone"
+  },
+  "routines.code.previous_in_line": {
+    "value": "Skipped: the previous one was still waiting for room on the computer"
+  },
+  "routines.code.previous_paused": {
+    "value": "Skipped: the previous one hadn't resumed yet after the agents' pause"
+  },
+  "routines.code.previous_outage": {
+    "value": "Skipped: the previous one was still waiting for the AI to answer again"
   },
   "routines.code.waiting_computer": {
     "value": "Skipped: waiting for the agent's computer"
@@ -30285,9 +30333,6 @@
   },
   "aiHub.of": {
     "value": "{{name}}'s"
-  },
-  "aiHub.moreSpeed": {
-    "value": "Speed and context window"
   },
   "aiHub.whoThinks": {
     "value": "Who thinks"
@@ -35715,6 +35760,18 @@
   },
   "brain.sandboxPartial": {
     "value": "On this Windows, Codex's commands write only in the agents' folders, but the internet is only partly blocked for them. Windows 11 24H2 or newer, with its latest updates, blocks it fully."
+  },
+  "brain.geminiHeld.hint": {
+    "value": "This computer's Linux blocks Gemini's own commands, so its agents take longer when they run code."
+  },
+  "brain.geminiHeld.onPage": {
+    "value": "The computer's page shows how to allow them."
+  },
+  "brain.geminiHeld.text": {
+    "value": "{{computer}}'s Linux blocks Gemini's own commands, so its agents take longer when they run code."
+  },
+  "brain.geminiHeld.run": {
+    "value": "To allow them, run this command there."
   },
   "brain.notAvailableNow": {
     "value": "Chosen, but unavailable right now."
@@ -42460,6 +42517,9 @@
   },
   "toolNames.label.vault_make_password": {
     "value": "Make a password"
+  },
+  "toolNames.label.vault_make_server_key": {
+    "value": "Make a server key"
   },
   "toolNames.label.get_my_usage": {
     "value": "See my usage"
@@ -55763,6 +55823,12 @@
   },
   "builtinTools.vault_delete.description": {
     "value": "Deletes an item it saved."
+  },
+  "builtinTools.vault_make_server_key.label": {
+    "value": "Make a server key"
+  },
+  "builtinTools.vault_make_server_key.description": {
+    "value": "Makes its own key for a person's server and keeps it in the Vault, never seeing the private half."
   },
   "builtinTools.react.label": {
     "value": "React"

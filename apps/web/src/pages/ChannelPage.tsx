@@ -235,8 +235,16 @@ import {
   forgetQuotes,
   insertQuote,
   MAX_QUOTES,
+  messageSource,
+  onDraftQuotes,
+  openDraftQuotes,
   passageOf,
+  quotedDraft,
+  recallQuotes,
+  rememberedQuotes,
   rememberQuote,
+  withField,
+  writeInField,
 } from "@agenteschat/client/lib/quotes";
 import { reachOf } from "@agenteschat/client/lib/reach";
 import { localMeta, outsideQuotesOf, replyOf } from "@agenteschat/client/lib/reply";
@@ -335,6 +343,7 @@ import {
   memo,
   type ReactElement,
   type ReactNode,
+  type RefObject,
   Suspense,
   startTransition,
   useCallback,
@@ -369,6 +378,7 @@ import { tokenizeBody } from "@/chat/body";
 import { ChatMedia } from "@/chat/ChatMedia";
 import { ChatVoice, voicePlays } from "@/chat/ChatVoice";
 import { ClippedBody } from "@/chat/ClippedBody";
+import { DraftQuotes } from "@/chat/DraftQuotes";
 import { ForwardedBlock, ForwardedFrom } from "@/chat/Forwarded";
 import { LinkPreviews } from "@/chat/LinkPreviews";
 import { LongDraftNotice } from "@/chat/LongDraftNotice";
@@ -509,7 +519,7 @@ import {
 } from "@/components/missions/MissionCards";
 import { MissionCommandCard } from "@/components/missions/MissionCommandCard";
 import { NewMissionDialog } from "@/components/missions/MissionDialogs";
-import { NavToggle } from "@/components/NavDrawer";
+import { NavToggle, useSwipePanel } from "@/components/NavDrawer";
 import { ChannelAccessChoice, channelNameError, typedName } from "@/components/NewChannelDialog";
 import { FailedRunFix, KeyGuardDialog, NoAiBanner, NoAiCard, useNoAiAutoOpen } from "@/components/NoAi";
 import { NoInternetFoot } from "@/components/NoInternet";
@@ -802,12 +812,16 @@ function highlightMessage(scroller: HTMLElement | null, messageId: string) {
   return true;
 }
 
+const NO_QUOTES: readonly DraftQuote[] = [];
+
 /**
  * The composer with its text (`DraftStore`): a key typed draws this box and what depends on the text (the hint to
  * finish a handed task, the too-long notice, the send button's hold), never the conversation around it.
  */
 function DraftComposer({
   draft,
+  quoteKey,
+  quotedBefore,
   handed,
   uploading,
   finishingHint,
@@ -819,10 +833,17 @@ function DraftComposer({
   escAgain,
   edit,
   channels,
+  commands,
   onSend,
+  textareaRef,
   ...props
-}: Omit<ComposerProps, "value" | "onChange" | "sendBlocked" | "notice"> & {
+}: Omit<ComposerProps, "value" | "onChange" | "sendBlocked" | "notice" | "quotes" | "textareaRef"> & {
+  textareaRef: RefObject<HTMLTextAreaElement | null>;
   draft: DraftStore;
+  /** The draft its quotes are kept by (`rememberedQuotes`). */
+  quoteKey: string;
+  /** What a message being edited quotes. */
+  quotedBefore: readonly DraftQuote[];
   /** Text handed here to finish ("…para este cliente:"): `finishingHint` shows until the first key. */
   handed: string | undefined;
   uploading: boolean;
@@ -839,6 +860,12 @@ function DraftComposer({
   edit: Partial<ComposerProps> | null;
 }) {
   const text = useDraftText(draft);
+  const kept = useSyncExternalStore(onDraftQuotes, () => rememberedQuotes(quoteKey));
+  // The passages are cards over the field, which holds the words after the last one.
+  const { slices, prefix, field } = useMemo(
+    () => quotedDraft(text, [...quotedBefore, ...kept]),
+    [text, kept, quotedBefore],
+  );
   const untold = nobodyAnswersSeen.useFresh(silent ?? "") && silent !== undefined;
   const finishing = handed !== undefined && /:\s*$/.test(handed) && text === handed;
   const tooLong = tooLongToSend(text);
@@ -865,18 +892,24 @@ function DraftComposer({
           <NobodyAnswersHint />
         ) : undefined)
       }
-      onSend={(...sent) => {
+      onSend={(_, opts) => {
         if (saysSilent) nobodyAnswersSeen.mark(silent);
-        onSend(...sent);
+        onSend(draft.get().trim(), opts);
       }}
-      value={text}
-      onChange={(v) => {
+      value={field}
+      onChange={(words) => {
+        const v = withField(prefix, words);
         draft.set(v);
         if (!edit) onTyped(v);
       }}
+      quotes={prefix ? <DraftQuotes slices={slices} onChange={draft.set} field={textareaRef} /> : undefined}
       sendBlocked={uploading || tooLong}
       notice={tooLong ? longNotice(text) : undefined}
+      // A command starts the message: after a quote a "/" is a word.
+      commands={prefix ? undefined : commands}
       {...edit}
+      canSendEmpty={prefix !== "" || (edit ?? props).canSendEmpty}
+      textareaRef={textareaRef}
     />
   );
 }
@@ -1199,6 +1232,7 @@ function ChannelView({
   );
   const setDraft = draft.set;
   const quoteKey = draftKeyOf(channel.id, thread?.id);
+  useState(() => openDraftQuotes(quoteKey, draft.get()));
   // A first task handed with a blank at its end ("…para este cliente:"): a hint to finish it, gone at the first key.
   const [handed, setHanded] = useState(() => (draftKey ? peekDraft(draftKey) : undefined));
   // Stopping is immediate, nothing asked (what it did stays, "Continuar" picks it up): the composer's
@@ -1252,6 +1286,8 @@ function ChannelView({
   const cancelEdit = useRef(edit.cancel);
   cancelEdit.current = edit.cancel;
   const editing = edit.message !== null;
+  /** Whose passages the box keeps (`rememberedQuotes`): what I was writing never takes the ones of a message being edited. */
+  const boxKey = edit.message ? `edit:${edit.message.id}` : quoteKey;
   // Before the panel's Esc, whose close the bar holds back (`data-esc-layer`), and before the composer's, which stops
   // an agent: spent here, they see it taken.
   useEffect(() => {
@@ -1474,7 +1510,11 @@ function ChannelView({
     if (!prefill || !fileHere) return;
     const words = prefill.text;
     // What was typed stays after the agent's @; the same request twice doesn't write it twice.
-    setDraft((now) => (now.trim() ? (now.startsWith(words.trim()) ? now : `${words}${now}`) : words));
+    setDraft((now) =>
+      writeInField(now, rememberedQuotes(quoteKey), (typed) =>
+        typed.trim() ? (typed.startsWith(words.trim()) ? typed : `${words}${typed}`) : words,
+      ),
+    );
     fileHere.tookPrefill();
     requestAnimationFrame(() => {
       const box = composer.current;
@@ -1922,17 +1962,19 @@ function ChannelView({
   }, [thread, channelList, channelMessages.data, threadMessages.data, threadsView]);
   const loaded = (id: string) =>
     timeline.flatMap((i) => (i.kind === "message" && i.message.id === id ? [i.message] : []))[0];
+  const quotedBefore = ((edit.message && (loaded(edit.message.id) ?? edit.message))?.meta?.quotes ??
+    NO_QUOTES) as readonly DraftQuote[];
+  /** The passages known to the draft the box shows. */
+  const inBox = () => [...quotedBefore, ...rememberedQuotes(boxKey)];
   // The message being answered, with what it says now.
   const answered = quote && (loaded(quote.id) ?? quote);
   const answerMeta = (files: ArtifactRef[]) =>
     localMeta(answered, answered ? dir.authorName(answered.author, answered.meta) : "", files);
   const answering = replyOf(answerMeta([]));
   /** A passage's source with its author, as the server will write it: the card is whole before the server answers. */
-  const withAuthor = (q: DraftQuote) => {
-    const from = q.source.kind === "message" ? loaded(q.source.messageId) : undefined;
-    if (!from) return q;
-    const { author, threadId } = from;
-    return { ...q, source: { ...q.source, threadId, author, authorName: dir.authorName(author, from.meta) } };
+  const withAuthor = (source: DraftQuote["source"]): DraftQuote["source"] => {
+    const from = source?.kind === "message" ? loaded(source.messageId) : undefined;
+    return from ? { ...source, ...messageSource(from, dir.authorName(from.author, from.meta)) } : source;
   };
 
   const liveFileIds = useMemo(() => {
@@ -3064,7 +3106,7 @@ function ChannelView({
     setQuote(null);
     // "Citar": the passages still quoted in the words, each with where it came from.
     const quotes = draftQuotes(quoteKey, text);
-    if (quotes.length > 0) meta.quotes = quotes.map(withAuthor);
+    if (quotes.length > 0) meta.quotes = quotes.map((q) => ({ ...q, source: withAuthor(q.source) }));
     forgetQuotes(quoteKey);
     if (askOnce.length > 0) meta[ASK_ONCE] = askOnce;
     setAskOnce([]);
@@ -3396,25 +3438,28 @@ function ChannelView({
     kind,
     canMoveWork: canAttach,
     insertMention: (handle) => {
-      box.set((d) => `${d.trim() ? `${d.trim()} ` : ""}@${handle} `);
+      box.set((d) => writeInField(d, inBox(), (words) => `${words.trim() ? `${words.trim()} ` : ""}@${handle} `));
       composer.current?.focus();
     },
     quote: (passage, source) => {
       const field = composer.current;
       if (!field) return;
       const now = box.get();
-      if (draftQuotes(quoteKey, now).length >= MAX_QUOTES) {
+      if (draftQuotes(boxKey, now).length >= MAX_QUOTES) {
         toast.show(t("channel.quoteFull", { max: MAX_QUOTES }), "error");
         return;
       }
       // At the caret the box kept; a box never typed in (its caret at 0 with words) takes it at the end.
-      const caret = field.selectionEnd === 0 && now ? now.length : field.selectionEnd;
+      const over = now.length - field.value.length;
+      const caret = field.selectionEnd === 0 && now ? now.length : over + field.selectionEnd;
       const next = insertQuote(now, caret, passage);
-      rememberQuote(quoteKey, passage, source);
+      // A message being edited keeps only the sources it had: a passage added to it is saved as its words alone.
+      rememberQuote(boxKey, passage, editing ? null : withAuthor(source), now);
       box.set(next.text);
       requestAnimationFrame(() => {
         field.focus({ preventScroll: true });
-        field.setSelectionRange(next.caret, next.caret);
+        // The quote is a card over the field: the words left in it are the ones after it.
+        field.setSelectionRange(0, 0);
       });
     },
     retry: (local) => {
@@ -3442,6 +3487,7 @@ function ChannelView({
         list?.filter((m) => m.id !== local.id),
       );
       edit.stop();
+      recallQuotes(quoteKey, local);
       setDraft((now) => joinDrafts(local.body, now));
       composer.current?.focus();
     },
@@ -3595,6 +3641,8 @@ function ChannelView({
           toggle: () => toggleColumn(dmSidebar),
         }
       : null;
+  const channelSide = { open: !paneOpen && membersColumn.open, toggle: () => toggleColumn(membersColumn) };
+  useSwipePanel(chrome ? side : channelSide);
   // It takes over from the conversation's skeleton (`ChannelSkeleton`): no second entrance of the whole view.
   const [continues] = useState(skeletonOnScreen);
   // Beside the conversation: a DM's details, else a channel's members, unless a file docked there takes the room.
@@ -3680,8 +3728,8 @@ function ChannelView({
                     queueMachine={queueMachine}
                     people={channelPeople}
                     agents={channelAgents}
-                    columnOpen={!paneOpen && membersColumn.open}
-                    onColumn={() => toggleColumn(membersColumn)}
+                    columnOpen={channelSide.open}
+                    onColumn={channelSide.toggle}
                   />
                 )}
                 {/* Under the header: the conversation. */}
@@ -4085,6 +4133,8 @@ function ChannelView({
                                 <DraftComposer
                                   key={edit.message?.id ?? ""}
                                   draft={box}
+                                  quoteKey={boxKey}
+                                  quotedBefore={quotedBefore}
                                   edit={
                                     editing
                                       ? {

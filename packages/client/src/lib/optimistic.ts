@@ -1,4 +1,33 @@
-import type { DefaultError, Query, QueryClient, QueryKey } from "@tanstack/react-query";
+import {
+  type DefaultError,
+  hashKey,
+  type Query,
+  type QueryClient,
+  type QueryFilters,
+  type QueryKey,
+  type QueryState,
+} from "@tanstack/react-query";
+
+/** When a query was last read, and how that went. */
+type LastRead = Pick<QueryState, "dataUpdatedAt" | "isInvalidated" | "status" | "error">;
+
+/**
+ * Writes into a cached query without passing for a read of it: its age, the mark of one to be read again and the
+ * failure of its last read stay (`read`; as they stand, unless said). What an event or a tap changes in a list leaves
+ * the rest of it as old as it was, so it still reads again on its schedule, and one whose read gave up is asked for
+ * again, back on a network, only because it says it failed. `setQueryData` alone clears all three.
+ */
+export function writeInto<T>(
+  qc: QueryClient,
+  key: QueryKey,
+  update: T | undefined | ((data: T | undefined) => T | undefined),
+  read: LastRead | undefined = qc.getQueryState(key),
+) {
+  qc.setQueryData<T>(key, update, { updatedAt: read?.dataUpdatedAt });
+  const query = qc.getQueryCache().get(hashKey(key));
+  if (read?.status === "error") query?.setState({ status: "error", error: read.error });
+  if (read?.isInvalidated) query?.invalidate();
+}
 
 /**
  * One change to the cache made before the server answers: every cached query under `key` (a prefix, or the one query
@@ -12,8 +41,8 @@ export type CacheEdit = {
   update: (old: unknown) => unknown;
 };
 
-/** What the edited queries held before, to put back when the server refuses the write. */
-export type Before = Array<[QueryKey, unknown]>;
+/** What the edited queries held before, and how they stood, to put back when the server refuses the write. */
+export type Before = Array<[key: QueryKey, data: unknown, read: LastRead | undefined]>;
 
 /** A typed `CacheEdit`. `exact` defaults to true: a key names one query unless the caller says it is a prefix. */
 export function edit<T>(key: QueryKey, update: (old: T) => T, exact = true): CacheEdit {
@@ -33,16 +62,21 @@ export function editWhere<T>(prefix: QueryKey, where: (query: Query) => boolean,
 /** The filters that name an edit's queries. */
 const filtersOf = (e: CacheEdit) => ({ queryKey: e.key, exact: e.exact, predicate: e.where });
 
-/** Applies the edits now and returns what was there. */
-export function applyEdits(qc: QueryClient, edits: CacheEdit[]): Before {
+/**
+ * Applies the edits now and returns what was there. What an event changes leaves each query as old as it was
+ * (`writeInto`). A tap's own (`asRead`) passes for a read until the server answers it, so a screen opened meanwhile
+ * doesn't ask for what is there still without it: then it is read again, or put back as it stood.
+ */
+export function applyEdits(qc: QueryClient, edits: CacheEdit[], asRead = false): Before {
   const before: Before = [];
   for (const change of edits) {
     for (const [key, data] of qc.getQueriesData(filtersOf(change))) {
       if (data === undefined) continue;
       const next = change.update(data);
       if (next === data) continue;
-      before.push([key, data]);
-      qc.setQueryData(key, next);
+      before.push([key, data, qc.getQueryState(key)]);
+      if (asRead) qc.setQueryData(key, next);
+      else writeInto(qc, key, next);
     }
   }
   return before;
@@ -50,8 +84,20 @@ export function applyEdits(qc: QueryClient, edits: CacheEdit[]): Before {
 
 /** Puts back what `applyEdits` changed. */
 export function restoreEdits(qc: QueryClient, before: Before | undefined) {
-  for (const [key, data] of before ?? []) qc.setQueryData(key, data);
+  for (const [key, data, read] of before ?? []) writeInto(qc, key, data, read);
 }
+
+/**
+ * The reads in flight to stop before a change to the queries `filters` names: their older answer (or their
+ * cancellation, which restores the state from before they started) would undo it. Only of queries with data: a first
+ * read has nothing on screen to change, and cancelling it would leave its page loading. To be read again after.
+ */
+export const readsToStop = (qc: QueryClient, filters: QueryFilters): QueryKey[] =>
+  qc
+    .getQueryCache()
+    .findAll({ ...filters, fetchStatus: "fetching" })
+    .filter((q) => q.state.data !== undefined)
+    .map((q) => q.queryKey);
 
 /** What `onMutate` leaves for `onError`: the data to put back, and the reads it stopped to make its change. */
 export type OptimisticContext = { before: Before; stopped: QueryKey[] };
@@ -59,9 +105,7 @@ export type OptimisticContext = { before: Before; stopped: QueryKey[] };
 /**
  * `onMutate`/`onError` for a write the screen shows at once: the edits land in the same tick as the tap, and a refused
  * write puts back what was there (the mutation cache's toast says why). A read still in flight of a query it edits is
- * cancelled first, or its older answer (or its cancellation, which restores the state from before it started) would
- * undo the change; only then does `onMutate` wait, for that cancellation. Only queries with data are stopped: a first
- * read has nothing on screen to change, and cancelling it would leave its page loading. A refused write reads the
+ * cancelled first (`readsToStop`); only then does `onMutate` wait, for that cancellation. A refused write reads the
  * stopped queries again. Spread it into `useMutation` and keep the hook's own `onSuccess`/`onSettled` to read the truth
  * back in the background.
  */
@@ -69,16 +113,10 @@ export function optimistic<V>(qc: QueryClient, edits: (vars: V) => CacheEdit[]) 
   return {
     onMutate: (vars: V): OptimisticContext | Promise<OptimisticContext> => {
       const list = edits(vars);
-      const stopped = list.flatMap((e) =>
-        qc
-          .getQueryCache()
-          .findAll(filtersOf(e))
-          .filter((q) => q.state.fetchStatus === "fetching" && q.state.data !== undefined)
-          .map((q) => q.queryKey),
-      );
-      if (stopped.length === 0) return { before: applyEdits(qc, list), stopped };
+      const stopped = list.flatMap((e) => readsToStop(qc, filtersOf(e)));
+      if (stopped.length === 0) return { before: applyEdits(qc, list, true), stopped };
       return Promise.all(stopped.map((queryKey) => qc.cancelQueries({ queryKey, exact: true }))).then(() => ({
-        before: applyEdits(qc, list),
+        before: applyEdits(qc, list, true),
         stopped,
       }));
     },

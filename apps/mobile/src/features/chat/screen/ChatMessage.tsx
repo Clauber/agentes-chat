@@ -1,4 +1,4 @@
-import type { Message, MessageReceipt, ReplyRef, ThreadInfo } from "@agenteschat/client";
+import type { Message, MessageReceipt, ThreadInfo } from "@agenteschat/client";
 import { runPosition } from "@agenteschat/client/lib/chat";
 import type { WorkMove } from "@agenteschat/client/lib/long-work";
 import { routineReplyOf } from "@agenteschat/client/lib/routines";
@@ -19,6 +19,7 @@ import { keepOpen } from "../kept-sizes";
 import { isPage } from "../logic";
 import { useRowLook } from "../look";
 import { MessageRow } from "../MessageRow";
+import type { QuotedMessage } from "../OriginalCard";
 import { ReportRow } from "../RoutineReport";
 import { useRowDirectory } from "../row-data";
 import { SwipeReply } from "../SwipeReply";
@@ -38,7 +39,7 @@ export interface RowHands {
   onMoreReactions: (m: Message) => void;
   onRetry: (m: Message) => void;
   onDiscard: (m: Message) => void;
-  onQuote: (reply: ReplyRef) => void;
+  onQuote: (reply: QuotedMessage) => void;
   onResend: (m: Message) => Promise<unknown> | undefined;
   onOfferDone: () => void;
 }

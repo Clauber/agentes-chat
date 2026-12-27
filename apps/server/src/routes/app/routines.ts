@@ -231,6 +231,9 @@ const RoutineRun = z
       .optional()
       .openapi({ description: "Recent runs only: cost (tokens on a plan) as a share of the priciest recent run." }),
     brain: z.string().nullable().openapi({ description: "The brain that ran it: `model`, `claude_code` or `codex`." }),
+    models: z.array(z.string()).optional().openapi({
+      description: "Actual agent models recorded for this run, only with current model and record access.",
+    }),
     link: z
       .object({ channelId: z.uuid(), threadId: z.uuid().nullable(), messageId: z.uuid() })
       .nullable()

@@ -407,6 +407,11 @@ export const NOTIFICATION_KINDS = [
    * the kind, and none of it is the sender's. Inbox only.
    */
   "mail_unanswered",
+  /**
+   * An agent was deleted and the key it made for this person's servers with it (ADR 0144): the agent as actor,
+   * `latest.text` the whole of it in their language, with the line to take off those servers. Inbox only.
+   */
+  "server_key_gone",
 ] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 

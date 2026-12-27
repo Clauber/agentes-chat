@@ -25,7 +25,8 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { publishOrgEvent } from "./events";
 import { cutText, withoutEmbedded } from "./format";
 import { getMessage } from "./messages";
-import { can, type Membership, requireActiveMembership } from "./organizations";
+import { fold } from "./names-in";
+import { can, getMembership, type Membership, requireActiveMembership } from "./organizations";
 import { maySql } from "./permissions";
 import {
   enqueueIndex,
@@ -2775,10 +2776,23 @@ async function searchPages(
   const q = text.trim();
   if (!q) return [];
   if (deps.search) {
+    // Hidden pages, and trashed ones the index still has, stay out of the search itself: dropped only afterwards, they
+    // would take a visible one's place. A run's context (`minTextRank`) does without: it would be one wait more on the
+    // database before every model call.
+    const hidden =
+      minTextRank === undefined
+        ? await deps.db
+            .select({ id: wikiPages.id })
+            .from(wikiPages)
+            .where(
+              and(eq(wikiPages.orgId, orgId), sql`(${wikiPages.deletedAt} is not null or not (${visibleTo(actor)}))`),
+            )
+        : [];
     const hits = await searchVisible(deps.search, {
       orgId,
       text: q.slice(0, 500),
       visibleChannelIds: [],
+      hiddenSourceIds: hidden.map((p) => p.id),
       kinds: ["wiki"],
       limit,
       match: "any",
@@ -3057,6 +3071,40 @@ export async function wikiPageHeld(db: Database, actor: WikiActor, orgId: string
     !(await visibleIds(db, actor, [row.id])).has(row.id) &&
     (await visibleIds(db, withoutConversation(actor), [row.id])).has(row.id)
   );
+}
+
+/** How alike two titles are for one to be suggested for the other (pg_trgm's own default), and at most how many are. */
+const CLOSE_TITLE = 0.3;
+const CLOSE_TITLES = 5;
+
+/** A title's words in runs of three letters, as pg_trgm cuts them (it is optional, so the database can't be asked). */
+function trigrams(title: string) {
+  const words = fold(title.split("/").pop() || title).match(/[\p{L}\p{N}]+/gu) ?? [];
+  return new Set(words.flatMap((w) => Array.from({ length: w.length + 1 }, (_, i) => `  ${w} `.slice(i, i + 3))));
+}
+
+/**
+ * The pages with a title close to one that isn't there, the closest first. Only pages the run reads are compared, so
+ * neither the list nor its order tells of a hidden one. A run with no member of the workspace behind it gets none.
+ */
+export async function similarWikiPages(db: Database, actor: WikiActor, orgId: string, title: string) {
+  const userId = actor.type === "person" ? actor.userId : actor.requestedByUserId;
+  if (!userId || !(await getMembership(db, userId, orgId))) return [];
+  const pages = await db
+    .select({ title: wikiPages.title, slug: wikiPages.slug })
+    .from(wikiPages)
+    .where(and(eq(wikiPages.orgId, orgId), isNull(wikiPages.deletedAt), visibleTo(actor)))
+    .orderBy(asc(wikiPages.slug));
+  const asked = trigrams(title);
+  return pages
+    .map((page) => {
+      const own = trigrams(page.title);
+      const shared = [...own].filter((t) => asked.has(t)).length;
+      return { ...page, closeness: shared / (own.size + asked.size - shared || 1) };
+    })
+    .filter((page) => page.closeness >= CLOSE_TITLE)
+    .sort((a, b) => b.closeness - a.closeness)
+    .slice(0, CLOSE_TITLES);
 }
 
 /**

@@ -549,13 +549,18 @@ function backgroundRun(state: StreamsState, event: StreamEvent): StreamsState | 
   // The server flags a work run's end too (`run.finished`, `run.canceled`): that end still drops it aside.
   const ends = event.type === "run.finished" || event.type === "run.canceled";
   if (state.background?.[runId]) return ends ? aside(state, runId, event) : state;
-  // Long work moving there: its row goes, and what it was doing stays aside for its line.
+  const moved = toBackground(state, runId);
+  return ends ? aside(moved, runId, event) : moved;
+}
+
+/** Long work moving there: its row goes, and what it was doing stays aside for its line. */
+function toBackground(state: StreamsState, runId: string): StreamsState {
   const { [runId]: row, ...runs } = state.runs;
   return {
     ...state,
     runs,
     background: { ...state.background, [runId]: true },
-    ...(row && !ends ? { aside: { ...state.aside, [runId]: trimAside(row) } } : {}),
+    ...(row ? { aside: { ...state.aside, [runId]: trimAside(row) } } : {}),
   };
 }
 
@@ -1169,10 +1174,9 @@ export function reconcileRuns(
       ...(a.replyInThread !== undefined ? { replyInThread: a.replyInThread } : {}),
     });
   }
-  // Marked here too: its live events after a reload or a reconnect may not say so (`backgroundRun`).
-  const quiet = active.filter((a) => a.background && !s.background?.[a.runId]);
-  if (quiet.length)
-    s = { ...s, background: { ...s.background, ...Object.fromEntries(quiet.map((a) => [a.runId, true as const])) } };
+  // Marked here too: its live events after a reload or a reconnect may not say so (`backgroundRun`). One heard before
+  // this list answered had made a row, which its end would no longer reach.
+  for (const a of active) if (a.background && !s.background?.[a.runId]) s = toBackground(s, a.runId);
   return s;
 }
 

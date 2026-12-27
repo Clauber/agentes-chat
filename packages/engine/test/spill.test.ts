@@ -14,12 +14,14 @@ import {
   getAgent,
   insertMessage,
   installHelpClis,
+  issueRunToolToken,
   type MachineHub,
   type MachineStatus,
   postPersonMessage,
   resolveBrain,
   setDevicesHelp,
   updateComputerDevice,
+  verifyRunToolToken,
 } from "../src";
 import { SPILL_AFTER_MS } from "../src/spill";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -185,6 +187,48 @@ test("a full computer: the person's turn thinks on their own laptop, fresh there
   );
   expect(plan.session?.machineId).toBe(home);
   expect(plan.session?.id).not.toBe(run?.brainSessionId);
+});
+
+test("a turn dropped at home keeps its tool token while its run is in line there, and loses it as the run goes to the laptop", async () => {
+  f = await setup();
+  const home = await fullHome();
+  let token = "";
+  const check = async () => {
+    const read = await verifyRunToolToken(f.db, home, token);
+    return read.ok ? "ok" : read.error.code;
+  };
+  const turns: string[] = [];
+  const brain: Brain = {
+    kind: "claude_code",
+    async *run(turn) {
+      turns.push(`${turn.session?.machineId === home ? "home" : "laptop"}: ${await check()}`);
+      yield { type: "done", text: "Pronto." } as BrainEvent;
+    },
+  };
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  const id = (await ask()).run?.id ?? "";
+  token = await issueRunToolToken(f.db, { orgId: f.org.id, agentId: f.agent.id, machineId: home, runId: id });
+  const dropped = {
+    interruptedTurn: { prompt: "oi", executed: [], drops: 0, cause: "restart", held: home },
+    waitingForBrain: { kind: "claude_code", machineId: home, code: "machine_dropped", waitId: "dropped" },
+  };
+  await f.db
+    .update(schema.agentRuns)
+    .set({ transcript: sql`${schema.agentRuns.transcript} || ${JSON.stringify(dropped)}::jsonb` })
+    .where(eq(schema.agentRuns.id, id));
+  await enqueue(f.db, { orgId: f.org.id, kind: "agent_run.execute", payload: { runId: id, wait: "dropped" } });
+  await drainOutbox(f.db, handlers);
+  expect((await runOf(id))?.transcript).toMatchObject({ waitingForBrain: { code: "busy" } });
+  expect(await check()).toBe("bridge.reconnecting");
+
+  await pair(f.owner.id, "laptop");
+  await drainOutbox(f.db, handlers, { now: new Date(Date.now() + COMPUTER_BUSY_RETRY_MS + 1_000) });
+  expect((await runOf(id))?.status).toBe("done");
+  expect(turns).toEqual(["laptop: bridge.invalid_token"]);
 });
 
 test("no spill-over where its owner turned it off, nor to someone else's own computer: only to one marked the workspace's", async () => {

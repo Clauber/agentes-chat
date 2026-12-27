@@ -631,11 +631,18 @@ function renamed(input: Record<string, unknown>, from: string, to: string) {
   return typeof value !== "string" || !value.trim() || to in input ? input : { ...rest, [to]: value };
 }
 
+/** Where `create_artifact` keeps the text of each kind; a table and a diff are no text. */
+const ARTIFACT_TEXT: Record<string, string> = { document: "markdown", html: "html", diagram: "mermaid" };
+
 /**
  * The names models guess for a field of our tools when a computer brain's harness held the schema back. Only these:
- * a call that also has the real field stays as it is, and any other mistake is refused with what the tool takes.
+ * a call that also has the real field stays as it is, and any other mistake is refused with what the tool takes. A file's
+ * text is the dear one: refused, the model writes the whole document a second time.
  */
 const INPUT_ALIASES = new Map<string, (input: Record<string, unknown>) => Record<string, unknown>>([
+  ["create_artifact", (input) => renamed(input, "content", ARTIFACT_TEXT[String(input.kind)] ?? "content")],
+  ["read_artifact", (input) => renamed(input, "id", "artifact_id")],
+  ["create_routine", (input) => renamed(renamed(input, "name", "title"), "instructions", "prompt")],
   ["offer_connect_app", (input) => renamed(input, "reason", "why")],
   ["browser_ask_person", (input) => renamed(input, "message", "instructions")],
   [
@@ -649,6 +656,8 @@ const INPUT_ALIASES = new Map<string, (input: Record<string, unknown>) => Record
         : input,
   ],
 ]);
+
+const schemaFields = (tool: ToolDefinition | undefined) => (tool?.inputSchema.properties ?? {}) as object;
 
 /** Whether a call of this tool opens an approval card, by the policy's answer or the tool's own marks. */
 const needsApproval = (tool: ToolDefinition, decision: PolicyDecision) =>
@@ -2093,7 +2102,11 @@ export function createToolGateway(deps: {
         ctx.runId ? addRunStep(db, run, kind, data, tokenId) : Promise.resolve(true);
       let tool = unknownInDirectory ? undefined : (all.get(call.name) ?? directoryTool);
       const alias = tool && !tool.connectionId ? INPUT_ALIASES.get(tool.name) : undefined;
-      if (alias) call = { ...call, input: alias(call.input) };
+      // Models' arguments can parse to something else than an object: the schema refuses those below.
+      const read = call.input && typeof call.input === "object" ? alias?.(call.input) : undefined;
+      // Only into fields the tool has: a tool of the same name with fields of its own reads what was sent.
+      if (read && Object.keys(read).every((k) => k in call.input || k in schemaFields(tool)))
+        call = { ...call, input: read };
       // What the live chip shows (the short label of a built-in tool, never a connector's input; the app and its
       // service): the chat's line of this call says the same after the run. A permission check also keeps its
       // command, masked, to open.

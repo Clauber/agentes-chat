@@ -3,6 +3,7 @@ import { ATLAS_ID, asked, controls, ENG_ID, on, phone, press, pull, seedState, s
 import { approval, notification } from "./fixtures";
 
 const { ActivityScreen } = await import("../../src/features/activity/ActivityScreen");
+const { useNoticeTitle } = await import("../../src/features/activity/noticeTitle");
 
 const FILTERS = ["All", "Waiting for you", "Mentions", "Unread", "Decided requests", "Agent improvements", "Done"];
 
@@ -84,4 +85,33 @@ test("a routine whose agent's AI can't run on its computer says so, never that i
   await show(<ActivityScreen />, { state });
   expect(words().split("Routine waiting for the computer")).toHaveLength(2);
   expect(words().split("Waiting: the agent's AI can't run on the computer")).toHaveLength(2);
+});
+
+test("an agent proposing a change on itself says it proposes an improvement, while a person's ask stays a team change", async () => {
+  const selfNotice = notification({
+    id: "self",
+    kind: "change_request",
+    waiting: true,
+    actors: [{ type: "agent", id: ATLAS_ID }],
+    source: { proposalId: "p-self", agentId: ATLAS_ID },
+    latest: {},
+  });
+  const otherNotice = notification({
+    id: "other",
+    kind: "change_request",
+    waiting: true,
+    actors: [{ type: "user", id: "u-joao" }],
+    source: { proposalId: "p-other", agentId: ATLAS_ID, label: "Atlas" },
+    latest: {},
+  });
+  const state = seedState();
+  state.notifications = [selfNotice, otherNotice];
+  await show(<ActivityScreen />, { state });
+  expect(words()).toContain("Proposes an improvement");
+  expect(words()).not.toContain("AtlasOct 17Atlas");
+  const Title = ({ item }: { item: typeof selfNotice }) => useNoticeTitle(item).title;
+  await show(<Title item={selfNotice} />);
+  expect(words()).toContain("Atlas proposes an improvement");
+  await show(<Title item={otherNotice} />);
+  expect(words()).toContain("João asks for a change to the team");
 });

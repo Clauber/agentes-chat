@@ -1,5 +1,17 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, type Database, desc, type Executor, eq, inArray, isNull, ne, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  planOnce,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import type { Agent } from "./agents";
 import { answersAppSql } from "./app-answers";
 import { audienceError, canTalkTo, managesAgent, speakerOf } from "./audience";
@@ -449,7 +461,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
         authorType: newest.authorType,
         authorUserId: newest.authorUserId,
       })
-      .from(sql`unnest(${`{${ids.join(",")}}`}::uuid[]) as dm(id)`)
+      .from(planOnce(sql`unnest(${`{${ids.join(",")}}`}::uuid[]) as dm(id)`))
       .crossJoinLateral(newest),
     // Every DM's unread count in one query (each against my own read of it, or the beginning where I never read it),
     // not one query per DM: the list is read on every app load, and has a DM per agent and per person.

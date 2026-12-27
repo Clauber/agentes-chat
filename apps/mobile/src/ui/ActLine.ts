@@ -18,3 +18,14 @@ export const ACT_LINE = {
   row: { flexDirection: "row", flexWrap: "wrap", justifyContent: "flex-start" },
   text: { flexGrow: 1, flexShrink: 0, flexBasis: "auto", minWidth: 0, maxWidth: "100%" },
 } as const satisfies Record<string, ViewStyle>;
+
+/**
+ * The same line with a card's one main button (`Button wide` in a box with `action`): beside the words at its own
+ * width, on a row of its own under them as wide as the line. The words outgrow it beside them, so there it keeps to
+ * its label.
+ */
+export const LONE_LINE = {
+  row: ACT_LINE.row,
+  text: { ...ACT_LINE.text, flexGrow: 1_000_000 },
+  action: { flexGrow: 1, flexShrink: 0, maxWidth: "100%" },
+} as const satisfies Record<string, ViewStyle>;

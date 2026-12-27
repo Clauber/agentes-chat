@@ -34,6 +34,7 @@ import {
   callMeetingUpdateOf,
   callRecapUpdateOf,
   catchUpChannel,
+  changeMessage,
   consultSeeds,
   consultsIn,
   dismissRun,
@@ -62,6 +63,7 @@ import {
   reconcileConsults,
   reconcileRuns,
   refreshRepliedThread,
+  removeMessage,
   repliedThread,
   retargetProvisional,
   runsInChannel,
@@ -342,7 +344,15 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
       void qc.invalidateQueries({ queryKey: keys.consultations(orgId, channelId) });
       void qc.invalidateQueries({ queryKey: keys.channelThreads(orgId, channelId, "all") });
       break;
+    // Its writer changed it, brought it back or deleted it: so do the replies to it and the passages of it.
+    case "message.deleted":
+      removeMessage(qc, orgId, event);
+      break;
     case "message.created": {
+      if (event.changedMessage) {
+        changeMessage(qc, orgId, event.changedMessage);
+        break;
+      }
       if (event.message) cacheMessage(qc, orgId, event.message);
       // Too big for its event: the list it lands in reads again (its thread's, or the conversation's), not the
       // channel's members, roster, pins and the rest under its key.

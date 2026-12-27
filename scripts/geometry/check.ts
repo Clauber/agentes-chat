@@ -444,6 +444,7 @@ export const SELF_TESTED = [
   "bleed",
   "stampout",
   "msgcard",
+  "emptycard",
   "tailface",
   "stampover",
   "msgaside",

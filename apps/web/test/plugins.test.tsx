@@ -728,7 +728,7 @@ describe("the app store: plugins (ADR 0280)", () => {
 
     const flow = dialogNamed("X API na Ada");
     // The address the person's X app must allow, to copy.
-    expect(flow.querySelector<HTMLInputElement>(".plugin-copy input")?.value).toBe(X_CALLBACK);
+    expect(flow.querySelector<HTMLInputElement>(".copy-line input")?.value).toBe(X_CALLBACK);
     expect(flow.textContent).toContain("URI de redirecionamento");
     expect(flow.querySelector(".plugin-lock")?.textContent).toBe(
       "A chave fica no Cofre e vai para o computador da Ada como segredo: só o programa lê.",
@@ -872,7 +872,7 @@ describe("the app store: plugins (ADR 0280)", () => {
       expect(flow.querySelector<HTMLInputElement>(".file-field input")?.value).toBe("acme-play.json");
       expect(flow.textContent).not.toContain("Esse arquivo é grande demais");
       // The address to invite, as soon as the key is read: Play Console can take it meanwhile.
-      expect(flow.querySelector<HTMLInputElement>(".plugin-copy input")?.value).toBe(PLAY_EMAIL);
+      expect(flow.querySelector<HTMLInputElement>(".copy-line input")?.value).toBe(PLAY_EMAIL);
       expect(flow.textContent).toContain(
         "Em Usuários e permissões\u00a0›\u00a0Convidar novos usuários, com acesso aos apps de que a Ada vai cuidar.",
       );
@@ -889,7 +889,7 @@ describe("the app store: plugins (ADR 0280)", () => {
 
       // Waiting for the invitation: the address to copy, the agent checking by itself.
       flow = dialogNamed("Google Play Console na Ada");
-      expect(flow.querySelector<HTMLInputElement>(".plugin-copy input")?.value).toBe(PLAY_EMAIL);
+      expect(flow.querySelector<HTMLInputElement>(".copy-line input")?.value).toBe(PLAY_EMAIL);
       expect(within(flow).getByRole("status").textContent).toBe("Esperando o convite. Ada confere sozinha.");
       expect(noteOf(flow)).toBe("Segue sozinho quando o convite chegar.");
       await click(button(flow, "Copiar"));
@@ -904,7 +904,7 @@ describe("the app store: plugins (ADR 0280)", () => {
       );
       const open = within(flow).getByRole("link", { name: "Abrir no Google Cloud" });
       expect([open.getAttribute("href"), open.getAttribute("target")]).toEqual([PLAY_API, "_blank"]);
-      expect(flow.querySelector(".plugin-copy")).toBeNull();
+      expect(flow.querySelector(".copy-line")).toBeNull();
       expect(within(flow).getByRole("status").textContent).toBe("Esperando a API. Ada confere sozinha.");
       expect(noteOf(flow)).toBe("Segue sozinho quando a API estiver ligada.");
 
@@ -965,7 +965,7 @@ describe("the app store: plugins (ADR 0280)", () => {
       "O @acme_bot já fala com a Ada. Quem escrever para ele vira uma conversa aqui, e as respostas pedem você.",
     );
     expect(done.textContent).toContain("O link do bot");
-    expect(done.querySelector<HTMLInputElement>(".plugin-copy input")?.value).toBe("https://t.me/acme_bot");
+    expect(done.querySelector<HTMLInputElement>(".copy-line input")?.value).toBe("https://t.me/acme_bot");
   });
 
   test("HeyGen: the program, then a code to type on HeyGen's own page, never a terminal; a new code once it runs out; done in one line", async () => {

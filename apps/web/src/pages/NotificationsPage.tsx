@@ -629,7 +629,10 @@ function itemWords(t: TFunction, n: AppNotification, dir: Dir, channelName: (id:
           : widgetLine
             ? widgetLine
             : // What the right hand found is the headline itself: nothing under it says it again.
-              n.kind === "team_watch" || n.kind === "budget_paused" || n.kind === "mail_unanswered"
+              n.kind === "team_watch" ||
+                n.kind === "budget_paused" ||
+                n.kind === "mail_unanswered" ||
+                n.kind === "server_key_gone"
               ? null
               : // What an agent applied (ADR 0219): the newest change, in a line.
                 n.kind === "proposal_applied"

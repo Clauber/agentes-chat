@@ -128,13 +128,25 @@ export const viewSpeedFits = (view: Pick<AgentBrain, "brain" | "account" | "acco
     model: view.effectiveModel,
   });
 
+/** The same for a choice being made: a row's brain and sign-in on `model`, null being that brain's default. */
+export const choiceSpeedFits = (
+  row: { brain: BrainKind; account?: { provider?: string | null } | undefined },
+  model: string | null | undefined,
+  options: readonly Pick<BrainOption, "kind" | "defaultModel">[],
+) =>
+  speedFits({
+    kind: row.brain,
+    provider: row.account?.provider,
+    model: model ?? options.find((o) => o.kind === row.brain)?.defaultModel,
+  });
+
 export interface Advanced {
   /**
    * Null only on an API key with none chosen: high where the model takes an effort and its output limit is known
    * (`turnEffort`), else the provider's default.
    */
   effort: EffortLevel | null;
-  /** Always `standard` where Velocidade doesn't show (`viewSpeedFits`). */
+  /** `standard` where Velocidade means nothing (`viewSpeedFits`), and in "Mais opções", which leaves it to "Quem pensa". */
   speed: BrainSpeed;
   contextTokens: number | null;
   /** "Atende outras pessoas" off. */
@@ -167,13 +179,8 @@ export const isAdvancedDefault = (kind: BrainKind, now: Advanced) =>
 type AdvancedOf = { kind: BrainKind; autoModel: boolean; now: Advanced };
 
 /** The row's line: what the dialog holds ("Esforço, janela de contexto e quem atende"), the effort only with a fixed model. */
-export function advancedContents(
-  t: TFunction,
-  o: Pick<AdvancedOf, "kind" | "autoModel"> & { speed?: boolean },
-): string {
-  const line = o.autoModel ? "auto" : "fixed";
-  const which =
-    o.kind === "model" ? (o.autoModel ? "model" : "modelFixed") : o.speed ? (`${line}Speed` as const) : line;
+export function advancedContents(t: TFunction, o: Pick<AdvancedOf, "kind" | "autoModel">): string {
+  const which = o.kind === "model" ? (o.autoModel ? "model" : "modelFixed") : o.autoModel ? "auto" : "fixed";
   return t(`agentPage.work.brain.advanced.contents.${which}`);
 }
 

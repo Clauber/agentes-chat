@@ -1,7 +1,8 @@
-import { keys } from "@agenteschat/client";
+import { keys, useVault } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { matchesName } from "@agenteschat/client/lib/text";
+import { deleteWords, serverKeysOf } from "@agenteschat/client/lib/vault";
 import { Button, Dialog, DialogBody, DialogFooter, Field, Icon, Input, Locked } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -70,6 +71,7 @@ export function DeleteAgentDialog({
                 <Icon name="trash" size={16} />
                 <span>{t("agentPage.delete.goes")}</span>
               </li>
+              {agent && <ServerKeysLine agent={agent} />}
               <li className="ac-iconline">
                 <Icon name="message" size={16} />
                 <span>{t("agentPage.delete.stays")}</span>
@@ -100,6 +102,20 @@ export function DeleteAgentDialog({
         </DialogFooter>
       </form>
     </Dialog>
+  );
+}
+
+/** The keys it made for this person's servers go too, and leave a line there only they can remove (ADR 0144). */
+function ServerKeysLine({ agent }: { agent: { id: string; name: string } }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const serverKeys = serverKeysOf(useVault(org.id).data?.items, agent.id);
+  if (serverKeys.length === 0) return null;
+  return (
+    <li className="ac-iconline">
+      <Icon name="computer" size={16} />
+      <span>{deleteWords(t, t("agentPage.delete.serverKeys", agentGrammar(agent.name)), serverKeys)}</span>
+    </li>
   );
 }
 

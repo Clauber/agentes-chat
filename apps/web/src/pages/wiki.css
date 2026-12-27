@@ -837,6 +837,10 @@ html:not([data-pointer]) button.wiki-chip:focus-visible {
 }
 
 /* The text of a page */
+/* Keep Mermaid labels near their authored size. The shared code card scrolls on both axes. */
+.wiki-page__body .code-card__preview img {
+  min-width: calc(var(--w, 0px) * 0.875);
+}
 .wiki-prose .md {
   font-size: var(--text-lg);
   line-height: 1.72;

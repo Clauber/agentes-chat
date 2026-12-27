@@ -599,8 +599,9 @@ export async function stopRun(
     run = fresh;
   }
 
-  // A call of its turn still on its way here never starts (`addRunStep`); one that started is aborted below.
-  if (previous === "running") await revokeRunToolTokens(db, { runId: run.id }).catch(() => {});
+  // A call of its turn still on its way here never starts (`addRunStep`); one that started is aborted below. A run
+  // waiting for its computer may have a turn held there, its token good.
+  if (previous !== "queued") await revokeRunToolTokens(db, { runId: run.id }).catch(() => {});
   // The worker running it (here or on another instance) aborts and posts what was written (`stopCanceled`).
   abortLocalRun(run.id);
   if (deps.pubsub) await deps.pubsub.publish(RUN_CANCEL_TOPIC, { type: "run.cancel", runId: run.id }).catch(() => {});

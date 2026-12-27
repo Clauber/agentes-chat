@@ -10,6 +10,7 @@ import {
   isNull,
   ne,
   or,
+  planOnce,
   rowsOf,
   type SQL,
   schema,
@@ -468,7 +469,8 @@ export async function listChannels(db: Database, userId: string, orgId: string):
     -- Nor one more unread (ADR 0091): it is silent, as what my own AI app asked for and reads is for me (ADR 0071).
     and u.meta->>'mediaAfter' is null and not ${answersAppSql(sql`u.meta`, userId)}`;
   const rows = rowsOf<ChannelListRow>(
-    await db.execute(sql`select c.id, c.org_id, c.name, c.topic, c.visibility, c.audience_role_ids, c.created_by_user_id, c.created_at,
+    await db.execute(
+      planOnce(sql`select c.id, c.org_id, c.name, c.topic, c.visibility, c.audience_role_ids, c.created_by_user_id, c.created_at,
         c.group_id, c.position, c.reply_in_threads, c.voice, c.lead_agent_id,
         (cm.id is not null) as is_member,
         (cm.id is null and c.visibility <> 'public' and not ${channelAudienceSql("c", sql`${userId}`)}) as seen_as_admin,
@@ -530,6 +532,7 @@ export async function listChannels(db: Database, userId: string, orgId: string):
         and (c.visibility = 'public' or cm.id is not null or ${channelAudienceSql("c", sql`${userId}`)}
           or ${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator")})
       order by c.position asc, c.name asc`),
+    ),
   );
   return rows.map((r) => {
     const stored = r.last_meta;
@@ -819,7 +822,9 @@ export async function requireChannelAccess(db: Database, userId: string, orgId: 
             eq(channelMembers.userId, userId),
           ),
         )
-        .where(and(eq(organizationMembers.userId, userId), eq(organizationMembers.orgId, orgId), accountInUse));
+        .where(
+          planOnce(and(eq(organizationMembers.userId, userId), eq(organizationMembers.orgId, orgId), accountInUse)),
+        );
       if (!row) throw new ForbiddenError("You are not a member of this organization");
       const closed = readRefusal(row.standing);
       if (closed) throw closed;

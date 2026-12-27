@@ -617,7 +617,7 @@ export async function joinByInvitation(
   admin: Browser,
   orgId: string,
   email: string,
-  options: { role?: "member" | "admin"; as?: Browser } = {},
+  options: { role?: "member" | "admin"; as?: Browser; origin?: string } = {},
 ) {
   // `admin`: invited with the workspace's role that holds `administrator` (its "Admin", ADR 0085).
   let roleIds: string[] = [];
@@ -634,7 +634,7 @@ export async function joinByInvitation(
   });
   if (invited.status !== 201) throw new Error(`invite failed: ${invited.status} ${await invited.text()}`);
   const token = ((await invited.json()) as { url: string }).url.split("/invite/")[1] ?? "";
-  const b = options.as ?? browser(t);
+  const b = options.as ?? browser(t, options.origin);
   if (!options.as) await signUp(b, email);
   const accepted = await b(`/api/app/invitations/${token}/accept`, { json: {} });
   if (accepted.status !== 200) throw new Error(`accept failed: ${accepted.status} ${await accepted.text()}`);

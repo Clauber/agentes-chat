@@ -70,6 +70,7 @@ import {
   agentsBusy,
   type CallEnd,
   captionOf,
+  endedByFailure,
   endTellsServer,
   faceEventOf,
   type IdlePhase,
@@ -827,7 +828,16 @@ async function letGo(was: CallSession, reason: CallEnd) {
   const { orgId, callId, channelId } = was;
   const meId = parseCallIdentity(was.me)?.id ?? "";
   const seat =
-    reason === "moved" ? undefined : holdMySeat({ orgId, callId, channelId, meId, ended: reason === "ended" });
+    reason === "moved"
+      ? undefined
+      : holdMySeat({
+          orgId,
+          callId,
+          channelId,
+          meId,
+          ended: reason === "ended",
+          hungUp: endTellsServer(reason) && !endedByFailure(reason),
+        });
   if (!endTellsServer(reason)) seat?.();
   set({ status: "ended", end: reason, idle: "awake", droppedAt: null });
   const r = room;
@@ -858,7 +868,7 @@ async function letGo(was: CallSession, reason: CallEnd) {
         (call) => seatHeld(call, was.me),
         () => false,
       ));
-    if (!seatElsewhere) await calls.leave(orgId, callId, ago);
+    if (!seatElsewhere) await calls.leave(orgId, callId, ago, endedByFailure(reason));
   });
 }
 

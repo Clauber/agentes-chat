@@ -9,6 +9,7 @@
 - Amended 2026-12-08: §6, the card asks at once, takes a username, and shares what the person already keeps; §7, the
   Vault is a line of Settings of its own
 - Addendum, 2026-12-25: a new team item starts with every agent
+- Addendum, 2026-12-26: an agent's own key for a person's server (amends ADR 0082: deleting the agent deletes it)
 - Date: 2026-11-03
 - Amends: ADR 0027 (§7: a site's password is kept in the runner's memory only, never in `store.json`; a request may
   carry a username and ask for a code; the card can save the value to the Vault), ADR 0040 and 0054 (the browser
@@ -43,6 +44,7 @@ person (my own logins, used only when I ask), and which reads the password manag
   another's), username, password.
 - **Key**: a variable name (`SECRET_NAME`, never a reserved name), a description, the value.
 - **Certificate**: a `.pfx`, `.p12` or `.pem` file with its password (addendum of 2026-12-25 on certificates).
+- **Server key**: an SSH key an agent makes for a person's servers (addendum of 2026-12-26). Nobody types one.
 - **Contact**: name, company, tax id, email, phone and address. Not a secret: agents read the fields and type them.
   Still sealed at rest, as personal data.
 
@@ -538,3 +540,14 @@ Signing an installer or signing in to an API with a client certificate takes a f
 - **Each use asks.** A certificate signs as the company or the person it names. A command that takes one asks a person first at "Only what is risky" and "Always ask", under the title "Use the certificate NAME", with the command on the card (past 1,500 characters its start, marked as cut, and the whole of it under "Details") and no "Always approve": a saved rule for commands doesn't cover it either. Only the certificates that title names go: any other name finds none, whatever it would find by then, the approver's own certificate included. It is approved by itself, never with "Approve all". An agent that never asks doesn't ask (ADR 0173). A routine's own work uses one its creator listed for it without asking, as with keys, unless the agent always asks.
 - **What it doesn't protect against.** As with a key, a command can copy what it was handed, and a `.pfx` it prints in another form isn't recognised. The card shows the command for that reason, and where it can't be shown whole the request is only named: the watch sends the person to the iPhone, an outside chat to the app.
 - **Not here.** Signing in to a website with a certificate in the agent's browser: Chrome takes it from the system's own store, which is another build.
+
+## Addendum (2026-12-26): an agent's own key for a person's server
+
+A person who asks an agent to work on their own server had two ways, both poor: the agent made a key by hand, which stayed in its folder where it could read it and nobody saw it, or the person handed over their own. Now the agent makes one with `vault_make_server_key`, a fifth kind of item (`server_key`), and posts one line the person pastes on the server.
+
+- **Made here.** An ed25519 pair from the runtime's own crypto, written in OpenSSH's format (`packages/engine/src/vault/ssh-key.ts`: OpenSSH reads no ed25519 key in PKCS#8). The private half is sealed at once as a certificate's file is (`CertificateValue`, no password). No tool, screen, log or audit line carries it. The public half is kept in `key_hint`, so nothing changed in the database, and the apps get the line made from it (`serverLine`).
+- **The line** appends the public half to `~/.ssh/authorized_keys` of the user who pastes it (Linux or Mac). It starts with a line break, or a key file that doesn't end in one would lose its last key, and runs under `umask 077`, because SSH refuses a key file others may write to. It ends with `<handle>-agentes`, which is how a person finds it to take it off.
+- **Whose it is.** Personal to the person behind the run and shared with that agent alone, not with every agent as other personal items start (§2): with an open key, anyone who may talk to the agent would work on that server. So it goes in the runs that person asks for and in the routines they created that list it (`vault:NAME`), as with any key. A run with nobody behind it makes none, nor does the right hand where others read along (ADR 0137). As with any key, its owner may lend it to one command of somebody else's run, by approving that command's card. One per agent and person: asked again, the tool answers the same line. Its owner may share it later like any item.
+- **Used in one command**, as a file (`$NAME`, protocol 127), written and deleted as a certificate's is. **It doesn't ask each time**: pasting the line on the server is the permission. An agent that always asks still asks for the command. A copied file still opens the server, as with any key a command was handed, so taking it back for sure is removing the line.
+- **Its end.** It is deleted with the agent that made it, whoever holds it by then, and with its owner's membership. A duplicated agent gets none, and an agent moved to another computer keeps it, since the values are here. The line stays on the server, which nothing here can reach: the question before deleting the key or the agent says to remove it, and the deletion of the agent also leaves that in the inbox of the key's owner (`server_key_gone`), who may not be the one who deleted it.
+- **Not here.** A list of servers, Windows servers, a passphrase and limits on what the key may run there: the user the person picks on the server is the limit.

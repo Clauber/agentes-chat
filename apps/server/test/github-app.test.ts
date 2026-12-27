@@ -213,8 +213,10 @@ test("what happens on the items is queued once per delivery; the owner is told w
     String(input) === "https://api.github.com/app"
       ? Response.json({ slug: "agentes-chat", events: ["issues"], owner: { login: "acme", type: "Organization" } })
       : http(input, init)) as typeof fetch;
-  t = await createTestServer({ http: withApp, env });
-  const owner = browser(t);
+  // At a public address, where the app's webhook is what the server hears: the events matter.
+  const origin = "https://chat.example.com";
+  t = await createTestServer({ http: withApp, env: { ...env, PUBLIC_URL: origin } });
+  const owner = browser(t, origin);
   await signUp(owner, "owner@example.com");
   const { orgId } = await seedOrg(owner);
   const info = (await (await owner(`/api/app/organizations/${orgId}/github-app`)).json()) as {
@@ -511,6 +513,9 @@ test("the server's own app: its owner creates it on GitHub with the manifest, th
   expect(html).toContain(`action="https://github.com/settings/apps/new?state=${encodeURIComponent(state)}"`);
   expect(html).toContain("&#34;redirect_url&#34;:&#34;http://localhost:3000/api/app/github-app/manifest/callback&#34;");
   expect(html).not.toContain("<script>");
+  // GitHub can't reach localhost, and refuses an app that names a webhook there: none is asked.
+  expect(html).not.toContain("hook_attributes");
+  expect(html).not.toContain("default_events");
   // Someone else's browser with that state goes nowhere.
   expect((await other(start.pathname + start.search)).headers.get("location")).toBe(
     "http://localhost:3000/settings/connectors?github_app_error=other_account",

@@ -11,6 +11,7 @@ import { handedBackSince, markPageRead, requirePageRead, waitIfPersonInControl }
 import { agentFolderPath, MAX_PAGE_TEXT, MAX_PLAN_STEPS } from "../browser/tools";
 import { DESKTOP_SCOPE, DESKTOP_TOOL_INFO } from "../browser/types";
 import { ToolOffError } from "../errors";
+import { JevOffError } from "../jev-off";
 import type { Judge } from "../judge";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
 import { MachineOfflineError, MachinePausedError } from "../machines";
@@ -166,7 +167,7 @@ const opensWebPage = (s: ScreenStep) =>
 const NO_JUDGE: Judge = {
   name: "none",
   ask() {
-    return Promise.reject(new Error("name it by its number from desktop_read: this server can't match words"));
+    return Promise.reject(new JevOffError());
   },
 };
 

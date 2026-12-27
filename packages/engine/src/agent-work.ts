@@ -1,4 +1,4 @@
-import { type Executor, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
+import { type Executor, planOnce, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
 import { askedOfSql } from "./approvals";
 import { managesAgentSql, ownsAgentSql } from "./audience";
 import { caches } from "./cache";
@@ -195,7 +195,9 @@ export async function viewerFacts(
       cross join lateral (values ('owns', ${ownsAgentSql("g", viewer)}), ('manages', ${managesAgentSql("g", viewer)})) f(fact, yes)
       where g.org_id = ${orgId}::uuid and g.id = any(${uuids(agentIds)}) and f.yes`);
   if (parts.length === 0) return facts;
-  const rows = rowsOf<{ fact: keyof typeof facts; id: string }>(await db.execute(sql.join(parts, sql` union all `)));
+  const rows = rowsOf<{ fact: keyof typeof facts; id: string }>(
+    await db.execute(planOnce(sql.join(parts, sql` union all `))),
+  );
   for (const r of rows) facts[r.fact].add(r.id);
   return facts;
 }
@@ -314,7 +316,8 @@ export async function agentWorkFor(
 const orgWork = (db: Executor, orgId: string) =>
   caches.orgReads.getOrLoad(`${orgId}:work`, async () =>
     rowsOf<Row>(
-      await db.execute(sql`with ${anchorsSql(orgId)}
+      await db.execute(
+        planOnce(sql`with ${anchorsSql(orgId)}
         select r.id as run_id, r.agent_id, r.status, r.waiting_machine_id is not null as on_machine,
           ${outageIn("r")} as outage, coalesce(r.state, r.transcript)->'waitingForBrain'->>'code' as wait_code,
           coalesce(t.handed_at, r.started_at, r.created_at) as work_since, ${waitSinceIn("r")} as wait_since,
@@ -327,6 +330,7 @@ const orgWork = (db: Executor, orgId: string) =>
         join agents g on g.id = r.agent_id
         join agent_runs a on a.id = t.anchor_id
         join channels c on c.id = a.channel_id`),
+      ),
     ),
   ) as Promise<Row[]>;
 

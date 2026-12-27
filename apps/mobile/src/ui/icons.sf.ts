@@ -87,6 +87,7 @@ export const SF_SYMBOLS: Record<IconName, { sf: SFSymbolName; fill?: SFSymbolNam
   flag: { sf: "flag", fill: "flag.fill" },
   help: { sf: "questionmark.circle", fill: "questionmark.circle.fill" },
   info: { sf: "info.circle", fill: "info.circle.fill" },
+  alert: { sf: "exclamationmark.circle", fill: "exclamationmark.circle.fill" },
   compose: { sf: "square.and.pencil" },
   checkc: { sf: "checkmark.circle", fill: "checkmark.circle.fill" },
   share: { sf: "square.and.arrow.up", fill: "square.and.arrow.up.fill" },
@@ -213,6 +214,7 @@ export const TILE_TINTS: Partial<Record<IconName, TileTint>> = {
   calendar: "red",
   // What asks for attention or moves things along.
   flag: "orange",
+  alert: "orange",
   bolt: "orange",
   bulb: "orange",
   target: "orange",

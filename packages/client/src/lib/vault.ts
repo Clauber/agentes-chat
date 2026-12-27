@@ -1,3 +1,4 @@
+import type { TFunction } from "i18next";
 import type { VaultAccess, VaultItem, VaultKeysImportInput, VaultScope } from "../vault/types";
 import { MAX_SECRET_BYTES } from "./secret-box";
 
@@ -25,6 +26,20 @@ export const defaultAccess = (scope: VaultScope): VaultAccess => ({
   allAgents: true,
   agentIds: [],
 });
+
+/**
+ * What a question before deleting these items says: `text`, then for each server key among them the line it leaves on
+ * the person's servers, which only they can take off.
+ */
+export const deleteWords = (t: TFunction, text: string, items: readonly VaultItem[]) =>
+  [...new Set(items.flatMap((i) => i.serverLine?.ending ?? []))].reduce(
+    (a, ending) => t("common.joinSentences", { a, b: t("vault.serverKey.removeLine", { ending }) }),
+    text,
+  );
+
+/** The server keys this person sees that an agent made: they are deleted with it. */
+export const serverKeysOf = (items: readonly VaultItem[] | undefined, agentId: string) =>
+  (items ?? []).filter((i) => i.kind === "server_key" && i.createdByAgentId === agentId);
 
 /** No agent may use it: neither all of them nor any one picked. */
 export const vaultNoAgents = (access: Pick<VaultAccess, "allAgents" | "agentIds">) =>

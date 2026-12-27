@@ -77,7 +77,8 @@ export async function continueRun(
   const cutOff = !skipped && (stopped.status === "done" || stopped.error === INTERRUPTED_BY_RESTART);
   // Long work its AI provider cut off (ADR 0121): its end, posted home, is where it goes on from.
   const providerCut = stopped.status === "failed" && !cutOff;
-  if (!(byPerson || providerCut || skipped || cutOff) || !stopped.transcript) throw notContinuable();
+  if (!(byPerson || providerCut || skipped || cutOff)) throw notContinuable();
+  if (!stopped.transcript || stopped.transcript.pruned) throw notContinuable();
   const [work] = stopped.workId
     ? await db
         .select()

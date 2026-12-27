@@ -1809,6 +1809,7 @@
   "desktopNotice": {
     "mention": "メンションされました",
     "dm": "新しいダイレクトメッセージ",
+    "thread_reply": "スレッドに新しい返信",
     "agent_reply": "エージェントが返信しました",
     "agent_question": "あなたへの質問",
     "approval": "承認があなたを待っています",
@@ -2105,7 +2106,6 @@
     "whatTitle": "通知する内容",
     "browser": "このブラウザ",
     "phoneOn": "スマートフォンのアプリで。ロック中でも届きます",
-    "mac": "Macアプリ",
     "macHelp": "アプリが開いている間。バックグラウンドでも届きます",
     "failed": "保存できませんでした。もう一度お試しください。",
     "loadFailed": "今は設定を読み込めませんでした。",
@@ -2908,6 +2908,13 @@
     "original": "元のメッセージ",
     "deleted": "メッセージは削除されました",
     "quoteFull": "このメッセージにはすでに{{max}}件の引用があります。送信して次のメッセージで続けてください。",
+    "draftQuote": {
+      "title": "引用",
+      "opening": "下書きのテキスト",
+      "comment": "コメント",
+      "remove": "引用を削除",
+      "source": "元のメッセージへ移動"
+    },
     "selectText": "テキストを選択",
     "selectDone": "完了",
     "cancelReply": "返信をキャンセル",
@@ -5392,6 +5399,7 @@
       "login": "ログイン",
       "key": "キー",
       "certificate": "証明書",
+      "server_key": "サーバーキー",
       "contact": "連絡先",
       "loginText": "Webサイトのユーザー名とパスワード",
       "keyText": "エージェントがコマンドで使うキー",
@@ -5406,6 +5414,7 @@
       "loginTitle": "ログイン",
       "keyTitle": "キー",
       "certificateTitle": "証明書",
+      "server_keyTitle": "サーバーキー",
       "contactTitle": "連絡先"
     },
     "scope": {
@@ -5497,6 +5506,13 @@
       "deleteTitle": "{{title}}を削除しますか？",
       "deleteText": "エージェントはもう使えなくなります。元に戻せません。",
       "deleted": "{{title}}をVaultから削除しました"
+    },
+    "serverKey": {
+      "title": "{{name}}のサーバーキー",
+      "line": "貼り付ける行",
+      "text": "{{name}}に作業させたい各サーバーに、この行を貼り付けてください。このキーを削除したら、それらのサーバーからもこの行を削除してください。",
+      "removeLine": "サーバーから「{{ending}}」で終わる行も削除してください。",
+      "gone": "{{name}}を削除しました。サーバーキーも一緒に削除されました。"
     },
     "use": {
       "title": "最近の使用",
@@ -6105,6 +6121,7 @@
       "restoreNamed": "{{target}}をゴミ箱から復元",
       "postInstagram": "Instagramに投稿",
       "vault_make_password": "パスワードを作成",
+      "vault_make_server_key": "サーバーキーを作成",
       "answer_with_plan": "{{owner}}さんのプランで{{person}}さんに返信",
       "answer_with_plan_routine": "{{owner}}さんのプランで{{person}}さんのルーティン「{{routine}}」を実行",
       "pg_query": "{{target}}を照会",
@@ -6956,9 +6973,7 @@
             "model": "コンテキストウィンドウ",
             "modelFixed": "思考レベルとコンテキストウィンドウ",
             "auto": "コンテキストウィンドウと返信する相手",
-            "fixed": "思考レベル、コンテキストウィンドウ、返信する相手",
-            "autoSpeed": "速度、コンテキストウィンドウ、返信する相手",
-            "fixedSpeed": "思考レベル、速度、コンテキストウィンドウ、返信する相手"
+            "fixed": "思考レベル、コンテキストウィンドウ、返信する相手"
           },
           "allDefault": "すべてデフォルト",
           "effort": "思考レベル: {{level}}",
@@ -7601,6 +7616,7 @@
       "title": "{{name}}を完全に削除しますか？",
       "goes": "すぐに消えるもの: 指示、メモリ、ルーティン、アクセス、予算、チャンネル、コンピューター上のログイン情報。",
       "stays": "残るもの: 名前と顔つきのメッセージとスレッド、レポート内の使用量。",
+      "serverKeys": "{{name}}のサーバーキーも削除されます。",
       "typeName": "確認のため{{name}}と入力してください",
       "done": "{{name}}を削除しました。"
     },
@@ -7716,6 +7732,7 @@
       "corrected": "修正されました: {{text}}",
       "seen": "エージェントがこれを複数回確認しました。",
       "skill": "このスキルの利用から生まれました。",
+      "outside": "外部のコンテンツを読んだ後に提案されました。",
       "asked": "会話の中で依頼されました。",
       "budget": "今週、月間予算に達して停止しました。",
       "noChannel": "どのチャンネルにも入っていません。"
@@ -9139,7 +9156,7 @@
     },
     "vault_write": {
       "label": "Vaultの連絡先を編集",
-      "description": "Vaultの連絡先を保存・更新し、保存済みログインのユーザー名や説明を変更し、自分で作るアカウントのパスワードを作成し、自分が保存したものを削除します。"
+      "description": "Vaultの連絡先を保存・更新し、保存済みログインのユーザー名や説明を変更し、自分で作るアカウントのパスワードと、人のサーバー用の自分のキーを作成し、自分が保存したものを削除します。"
     },
     "gitlab_git_read": {
       "label": "リポジトリをクローン（git）",
@@ -10271,6 +10288,9 @@
     "code": {
       "previous_running": "スキップ: 前回の実行がまだ続いていました",
       "previous_waiting": "スキップ: 前回の実行がまだ回答を待っていました",
+      "previous_in_line": "スキップ: 前回の実行がまだコンピューターの空きを待っていました",
+      "previous_paused": "スキップ: エージェントの一時停止のあと、前回の実行がまだ再開していませんでした",
+      "previous_outage": "スキップ: 前回の実行がまだAIの応答の再開を待っていました",
       "waiting_computer": "スキップ: エージェントのコンピューターを待機中でした",
       "waiting_ai": "スキップ: エージェントのAIがコンピューターで動作できませんでした",
       "waiting_plan": "スキップ: プラン待ちでした",
@@ -11947,7 +11967,6 @@
     "accounts": "アカウント",
     "apiKey": "APIキー",
     "of": "{{name}}さんの",
-    "moreSpeed": "速度とコンテキストウィンドウ",
     "whoThinks": "考える担当",
     "bulk": {
       "sub": "AIを選び、次にそれを使うエージェントを選びます。"
@@ -14096,6 +14115,12 @@
       "no_computerCloud": "{{computer}}の準備ができ次第使えます。"
     },
     "sandboxPartial": "このWindowsでは、Codexのコマンドが書き込めるのはエージェントのフォルダーだけですが、インターネットは一部しかブロックされません。最新の更新プログラムを適用したWindows 11 24H2以降なら完全にブロックされます。",
+    "geminiHeld": {
+      "hint": "このコンピューターのLinuxがGemini自身のコマンドをブロックしているため、Geminiのエージェントはコードの実行に時間がかかります。",
+      "onPage": "許可する方法はコンピューターのページにあります。",
+      "text": "{{computer}}のLinuxがGemini自身のコマンドをブロックしているため、Geminiのエージェントはコードの実行に時間がかかります。",
+      "run": "許可するには、そのコンピューターで次のコマンドを実行してください。"
+    },
     "notAvailableNow": "選択済みですが、現在は利用できません。",
     "offline": "{{computer}}は現在オフラインです。",
     "modelLabel": "モデル",
@@ -16762,6 +16787,7 @@
       "vault_list": "パスワードを一覧表示",
       "vault_delete": "パスワードを削除",
       "vault_make_password": "パスワードを作成",
+      "vault_make_server_key": "サーバーキーを作成",
       "get_my_usage": "自分の使用量を表示",
       "ignore_usage_limit": "利用上限を無視",
       "send_feedback": "フィードバックを送信",
@@ -21999,6 +22025,10 @@
     "vault_delete": {
       "label": "Vaultから削除",
       "description": "自分が保存した項目を削除します。"
+    },
+    "vault_make_server_key": {
+      "label": "サーバーキーを作成",
+      "description": "人のサーバー用に自分のキーを作り、秘密の部分を見ることなくVaultに保管します。"
     },
     "react": {
       "label": "リアクション",

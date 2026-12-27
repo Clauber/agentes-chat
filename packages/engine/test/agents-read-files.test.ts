@@ -445,6 +445,11 @@ describe("its other tools", () => {
     );
     const made = await bridged(run, "create_artifact", { title: "Resumo", kind: "document", markdown: "# Resumo" });
     expect(made.isError).toBeUndefined();
+    // The names a model guesses with the schema held back: refused, it would write the whole document again.
+    const guessed = await bridged(run, "create_artifact", { title: "Plano", kind: "document", content: "# Plano" });
+    expect(guessed.isError).toBeUndefined();
+    const id = /artifact ([0-9a-f-]{36})/.exec(guessed.content)?.[1];
+    expect((await bridged(run, "read_artifact", { id })).content).toContain("Plano");
     // Its computer's scopes are its own from the start (ADR 0175): none is among what it could still be given.
     const missing = await missingPermissions({ db: f.db, orgId: f.org.id, agentId: lodi.id });
     for (const scope of ["sandbox:run", "browser:use", "desktop:use"])

@@ -1588,7 +1588,9 @@ There are two ways to set the app up:
   app**, chooses **Create the app on GitHub**. GitHub creates the app under their GitHub account with everything
   filled in, and sends them back; the app's keys are kept sealed in the database (they open only with this
   `AGENTES_SECRET`). To own it under a GitHub organization, transfer it on GitHub afterwards. Only the server's
-  owner sees the card. The phone app's **Create in the browser** opens it on the web.
+  owner sees the card. The phone app's **Create in the browser** opens it on the web. A server GitHub can't reach
+  (localhost, a private network, no https) gets an app without a webhook or events, and reads GitHub every minute.
+  Once it is public, delete the app on GitHub, remove it here and create it again.
 - **With environment variables** (they win when set): register a GitHub App by hand and set `GITHUB_APP_ID`,
   `GITHUB_APP_PRIVATE_KEY` (the PEM, raw or base64), `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`,
   `GITHUB_APP_CLIENT_SECRET` and, with a webhook, `GITHUB_APP_WEBHOOK_SECRET`. Register it with:
@@ -1738,8 +1740,10 @@ computer, and `agentes-runner folders allow <path>` shares a folder besides the 
 On a Mac whose runner is a login service, a folder an agent asks for opens a window there to allow it or not.
 
 Ubuntu 24.04 and later block unprivileged user namespaces (`kernel.apparmor_restrict_unprivileged_userns = 1`),
-which the bubblewrap sandbox of Grok Build and of the Antigravity CLI's terminal needs. Allow them for `bwrap`
-alone, rather than turning AppArmor off:
+which the sandboxes of Grok Build (it uses bubblewrap) and of the Antigravity CLI's terminal (it makes its own) need.
+Without them Grok Build doesn't start, and Gemini's own commands don't run: its agents go through agentes.chat's
+instead, which takes longer, and the computer's page says so. Allow the programs you use, each by its own path, rather
+than turning AppArmor off. For Grok Build:
 
 ```sh
 sudo tee /etc/apparmor.d/bwrap >/dev/null <<'PROFILE'
@@ -1751,8 +1755,26 @@ profile bwrap /usr/bin/bwrap flags=(unconfined) {
   include if exists <local/bwrap>
 }
 PROFILE
-sudo systemctl reload apparmor
+sudo apparmor_parser -r /etc/apparmor.d/bwrap
 ```
+
+For Gemini, the computer's page (Settings, Devices, its tools) gives this command with the right path already in it.
+By hand, the path is the file itself, not a link to it (`readlink -f "$(command -v agy)"`); the copy the runner
+installs is `~/.agentes-runner/clis/antigravity-*/agy`, or `/opt/agentes-runner/clis/antigravity-*/agy` in system mode,
+the `*` written as it is so the next version is let through too:
+
+```sh
+sudo tee /etc/apparmor.d/agy >/dev/null <<'PROFILE'
+abi <abi/4.0>,
+
+profile agy "/home/YOU/.local/bin/agy" flags=(unconfined) {
+  userns,
+}
+PROFILE
+sudo apparmor_parser -r /etc/apparmor.d/agy
+```
+
+A computer that is itself a container needs its host to allow user namespaces in it.
 
 On a Linux server, the installer's `--system` option (below) installs Google Chrome from Google's apt
 repository (its signing key checked against its fingerprint) when the computer has none, with a
@@ -2446,8 +2468,10 @@ that restarts a stuck process.
 With two app processes or more behind such a proxy, restart them one at a time and set
 `SHUTDOWN_HANDOVER_MS` (5000 is enough for a few hundred computers) on all of them: a process that stops
 then closes its computers' links one by one over that time, and each is back on another process in about
-a second, its turns and commands still running. People's open apps move the same way, over
-`SHUTDOWN_RUN_DRAIN_MS`. The proxy must send every new WebSocket to the first
+a second, its turns and commands still running. People's open apps move one by one too, over
+`SHUTDOWN_RUN_DRAIN_MS`: each opens its connection to the next process before it leaves this one, so
+nobody sees it and nothing is read again (an app from before that reconnects and reads its screen
+again). The proxy must send every new WebSocket to the first
 healthy process (Caddy: `lb_policy first`), since an agent's live browser, desktop or terminal only shows
 on the process that holds its computer's link: one opened on another process asks for the link, at most
 once a minute for one computer and never while someone watches it there. Leave it at 0 with a single
