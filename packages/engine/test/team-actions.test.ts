@@ -262,7 +262,8 @@ describe("team actions in the Tool Gateway", () => {
     const held = outputOf(await call(tools, mine, "open_pull_request", PR));
     expect(held.isError).toBe(true);
     expect(held.data).toEqual({ code: "team.action_seen" });
-    expect(held.content).toContain("Not done: the team already did this.");
+    expect(held.content).toContain("Not done yet: this target was already acted on.");
+    expect(held.content).toContain("If it's about something else (another subject)");
     expect(held.content).toContain("Dev already acted on acme/app@fix/login");
     expect(held.content).toContain("in #general");
     expect(held.content).toContain("GitHub · Corrige login com Google");
@@ -376,7 +377,6 @@ test("a personal workspace's notice speaks of one person's agents, never a team 
   });
   const names = { agents: new Map<string, string>(), channels: new Map<string, string>() };
   const personal = teamNoticeText([match(null), match("gone")], names, "self", at, true);
-  expect(personal).toContain("Not done: this was already done.");
   expect(personal).toContain("- Someone already acted on");
   expect(personal).toContain("- Another agent already acted on");
   expect(personal).not.toMatch(/team/i);

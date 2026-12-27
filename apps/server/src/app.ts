@@ -202,6 +202,9 @@ export interface AppOptions {
 const APP_CSP =
   "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; frame-src 'self' blob: data: https://challenges.cloudflare.com";
 
+/** A conversation's page, or a thread's. */
+const CONVERSATION_READ = /^\/api\/app\/organizations\/[^/]+\/channels\/[^/]+\/messages$/;
+
 export function createApp(options: AppOptions) {
   const log = options.log ?? createLogger("warn");
   const version = options.services?.config.APP_VERSION ?? options.version;
@@ -534,6 +537,7 @@ export function createApp(options: AppOptions) {
           return c.req.raw.signal.aborted ? new Response(null, { status: 499 }) : next();
         },
         () => trace?.count ?? 0,
+        CONVERSATION_READ.test(c.req.path),
       );
       return late ? busyResponse() : (answer ?? undefined);
     });

@@ -1948,6 +1948,7 @@
   "desktopNotice": {
     "mention": "Quelqu'un vous a mentionné",
     "dm": "Nouveau message direct",
+    "thread_reply": "Nouvelle réponse dans un fil",
     "agent_reply": "Un agent a répondu",
     "agent_question": "Une question pour vous",
     "approval": "Une approbation vous attend",
@@ -2244,7 +2245,6 @@
     "whatTitle": "Ce qui vous notifie",
     "browser": "Ce navigateur",
     "phoneOn": "Dans l'app mobile, même téléphone verrouillé",
-    "mac": "App Mac",
     "macHelp": "Tant que l'app est ouverte, même en arrière-plan",
     "failed": "Impossible d'enregistrer. Réessayez.",
     "loadFailed": "Impossible de charger vos choix pour le moment.",
@@ -3138,6 +3138,13 @@
     "original": "Original",
     "deleted": "Message supprimé",
     "quoteFull": "Ce message contient déjà {{max}} citations. Envoyez-le et continuez dans le suivant.",
+    "draftQuote": {
+      "title": "Citation",
+      "opening": "Texte du brouillon",
+      "comment": "Commentaire",
+      "remove": "Retirer la citation",
+      "source": "Aller au message d’origine"
+    },
     "selectText": "Sélectionner le texte",
     "selectDone": "Terminé",
     "cancelReply": "Annuler la réponse",
@@ -5787,6 +5794,7 @@
       "login": "Identifiant",
       "key": "Clé",
       "certificate": "Certificat",
+      "server_key": "Clé de serveur",
       "contact": "Coordonnées",
       "loginText": "Le nom d'utilisateur et le mot de passe d'un site web",
       "keyText": "Une clé que vos agents utilisent dans une commande",
@@ -5801,6 +5809,7 @@
       "loginTitle": "Identifiants",
       "keyTitle": "Clés",
       "certificateTitle": "Certificats",
+      "server_keyTitle": "Clés de serveur",
       "contactTitle": "Coordonnées"
     },
     "scope": {
@@ -5892,6 +5901,14 @@
       "deleteTitle": "Supprimer {{title}} ?",
       "deleteText": "Vos agents ne pourront plus l'utiliser. Cette action est définitive.",
       "deleted": "{{title}} supprimé du Vault"
+    },
+    "serverKey": {
+      "title": "Clé de serveur de {{name}}",
+      "line": "Ligne à coller",
+      "text": "Collez cette ligne sur chaque serveur où {{name}} doit travailler. Si vous supprimez cette clé, retirez aussi la ligne de ces serveurs.",
+      "removeLine": "Retirez aussi de vos serveurs la ligne qui se termine par « {{ending}} ».",
+      "gone": "{{name}} a été supprimé, et sa clé de serveur aussi.",
+      "gone_female": "{{name}} a été supprimée, et sa clé de serveur aussi."
     },
     "use": {
       "title": "Utilisations récentes",
@@ -6545,6 +6562,7 @@
       "restoreNamed": "Restaurer {{target}} depuis la corbeille",
       "postInstagram": "Publier sur Instagram",
       "vault_make_password": "Créer un mot de passe",
+      "vault_make_server_key": "Créer une clé de serveur",
       "answer_with_plan": "Répondre à {{person}} avec le forfait de {{owner}}",
       "answer_with_plan_routine": "Lancer la routine « {{routine}} » pour {{person}} avec le forfait de {{owner}}",
       "pg_query": "Interroger {{target}}",
@@ -8213,6 +8231,7 @@
       "title_female": "Supprimer {{name}} définitivement ?",
       "goes": "Part maintenant : instructions, mémoire, routines, accès, budget, canaux et sa connexion sur l'ordinateur.",
       "stays": "Reste : ses messages et fils, avec son nom et son visage, et son utilisation dans les rapports.",
+      "serverKeys": "Les clés de serveur de {{name}} sont aussi supprimées.",
       "typeName": "Saisissez {{name}} pour confirmer",
       "done": "{{name}} a été supprimé.",
       "done_female": "{{name}} a été supprimée."
@@ -9833,7 +9852,7 @@
     },
     "vault_write": {
       "label": "Modifier les coordonnées du Vault",
-      "description": "Enregistrer et mettre à jour des coordonnées dans le Vault, changer le nom d'utilisateur d'un identifiant enregistré ou une description, créer des mots de passe pour les comptes qu'il ouvre, et supprimer ce qu'il a enregistré."
+      "description": "Enregistrer et mettre à jour des coordonnées dans le Vault, changer le nom d'utilisateur d'un identifiant enregistré ou une description, créer des mots de passe pour les comptes qu'il ouvre et sa propre clé pour le serveur d'une personne, et supprimer ce qu'il a enregistré."
     },
     "gitlab_git_read": {
       "label": "Cloner des dépôts (git)",
@@ -18001,6 +18020,7 @@
       "vault_list": "Lister les mots de passe",
       "vault_delete": "Supprimer un mot de passe",
       "vault_make_password": "Générer un mot de passe",
+      "vault_make_server_key": "Créer une clé de serveur",
       "get_my_usage": "Voir mon utilisation",
       "ignore_usage_limit": "Ignorer la limite d'utilisation",
       "send_feedback": "Envoyer un retour",
@@ -19739,6 +19759,7 @@
       "viaHint": "Les sites voient l’emplacement de cet ordinateur. La personne qui l’a connecté peut couper ça sur sa page.",
       "offline": "Les agents n’ont pas d’internet : {{name}} est hors ligne",
       "stalled": "Les agents n’ont pas d’internet : {{name}} ne partage pas son internet en ce moment",
+      "onlyEnded": "{{name}} a été retiré : les agents n’utilisent plus seulement sa connexion internet.",
       "lenderStalled": "Ne partage pas son internet en ce moment. Les agents n’ont pas d’internet.",
       "own": "Pas d’internet sur cet ordinateur. Les agents attendent son retour."
     },
@@ -23458,6 +23479,10 @@
     "vault_delete": {
       "label": "Supprimer du Vault",
       "description": "Supprime un élément qu'il a enregistré."
+    },
+    "vault_make_server_key": {
+      "label": "Créer une clé de serveur",
+      "description": "Crée sa propre clé pour le serveur d'une personne et la garde dans le Vault, sans voir la moitié privée."
     },
     "react": {
       "label": "Réagir",

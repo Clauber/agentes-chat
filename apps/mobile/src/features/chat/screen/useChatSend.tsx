@@ -30,11 +30,14 @@ import {
   forgetQuotes,
   insertQuote,
   MAX_QUOTES,
+  messageSource,
+  recallQuotes,
   rememberQuote,
 } from "@agenteschat/client/lib/quotes";
 import { localMeta } from "@agenteschat/client/lib/reply";
 import { retryAnswer } from "@agenteschat/client/lib/retry-answer";
 import { upsertMessage } from "@agenteschat/client/lib/timeline";
+import { appAuthor } from "@agenteschat/client/lib/via";
 import { micShown, voiceOf, voiceSetupAsk } from "@agenteschat/client/lib/voice";
 import { isIdHandle } from "@agenteschat/ui/names";
 import { useQueryClient } from "@tanstack/react-query";
@@ -229,7 +232,7 @@ export function useChatSend({
   const quoteKey = draftKeyOf(channelId, threadId);
   const [quoteInsert, setQuoteInsert] = useState<ComposerProps["insert"]>(null);
   const quoteText = useCallback(
-    (passage: string, messageId: string) => {
+    (passage: string, message: Message) => {
       // Once: a field mounted again (its conversation's rights changed) gets the same request and must not quote twice.
       let done = false;
       setQuoteInsert({
@@ -241,12 +244,13 @@ export function useChatSend({
             toast({ title: t("channel.quoteFull", { max: MAX_QUOTES }), icon: "x" });
             return null;
           }
-          rememberQuote(quoteKey, passage, { kind: "message", messageId });
+          const name = appAuthor(message.meta)?.name ?? dir.nameOf(message.author);
+          rememberQuote(quoteKey, passage, messageSource(message, name), draft);
           return insertQuote(draft, caret, passage);
         },
       });
     },
-    [quoteKey, toast, t],
+    [quoteKey, toast, t, dir],
   );
   const takeQuotes = (text: string): { quotes?: DraftQuote[] } => {
     const quotes = draftQuotes(quoteKey, text);
@@ -286,10 +290,11 @@ export function useChatSend({
       // Only a change to its text can make it go: it leaves the list and the text returns to the field.
       else if (sendNeedsEdit(m.sendFailure)) {
         qc.setQueryData<Message[]>(keys.messages(orgId, channelId), (list) => list?.filter((x) => x.id !== m.id));
+        recallQuotes(quoteKey, m);
         setCaptionBack({ text: m.body, at: Date.now(), join: true });
       } else retryRef.current(m);
     },
-    [qc, voiceRefused, orgId, channelId, behindFiles],
+    [qc, voiceRefused, orgId, channelId, behindFiles, quoteKey],
   );
   // "Try again" under a message no agent could answer: the agent answers that same message again; only when it
   // can't, the same words go again, here (the web's `resend`).
@@ -729,6 +734,7 @@ export function useChatSend({
           return { ...file, id: `${Date.now()}-${i}-${f.uri}`, state: "waiting" };
         });
         setPending((now) => [...back, ...now].slice(0, MAX_PENDING));
+        recallQuotes(quoteKey, local);
         if (local.body) setCaptionBack({ text: local.body, at: Date.now(), join: true });
         return;
       }

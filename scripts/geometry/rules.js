@@ -4157,6 +4157,29 @@
       }
     },
     /**
+     * A card in a message that holds only buttons is as wide as they are and its padding, or they fill it: never a
+     * card's width of nothing beside them.
+     */
+    emptycard(out) {
+      const PRESS = "button,a,[role=button]";
+      for (const card of document.querySelectorAll(".ac-msgcard")) {
+        if (!seen(card) || card.matches(PRESS)) continue;
+        const presses = [...card.querySelectorAll(PRESS)].filter(seen);
+        if (!presses.length) continue;
+        const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT);
+        let more = [...card.querySelectorAll("img,svg,canvas,video,input,textarea")].some(
+          (el) => seen(el) && !el.closest(PRESS),
+        );
+        for (let n = walker.nextNode(); n && !more; n = walker.nextNode())
+          more = Boolean(n.textContent.trim()) && seen(n.parentElement) && !n.parentElement.closest(PRESS);
+        if (more) continue;
+        const boxes = presses.map((el) => el.getBoundingClientRect());
+        const held = Math.max(...boxes.map((r) => r.right)) - Math.min(...boxes.map((r) => r.left));
+        const px = card.getBoundingClientRect().width - held;
+        if (px > 48) out.push({ rule: "emptycard", node: card, el: sig(card), px: +px.toFixed(1) });
+      }
+    },
+    /**
      * The agent at work, a conversation's last row (`.working-tail`), stands on its look's face column: its face's
      * middle is the middle of the other rows' faces within 1px, in every look (a face beside a name, beside a last
      * bubble, a compact line's small one). Only where the conversation shows a face: a DM whose sides say who spoke has

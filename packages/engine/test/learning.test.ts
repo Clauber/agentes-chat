@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { createFakeErrorReporter } from "@agenteschat/adapters";
+import { createFakeErrorReporter, ROUTE_PROTOCOL } from "@agenteschat/adapters";
 import { and, eq, schema, sql } from "@agenteschat/db";
 import { ProviderError, systemText } from "@agenteschat/providers";
 import {
@@ -7,6 +7,7 @@ import {
   addRunStep,
   afterTurnDone,
   agentMadeSkills,
+  BusyJobError,
   consolidateOrg,
   createAgent,
   createNotebookToolSource,
@@ -21,6 +22,8 @@ import {
   learnRun,
   learnTrust,
   listAgentMemoryRows,
+  type MachineCaller,
+  type MachineStatus,
   memoriesFor,
   normalizeSubject,
   openPersonAgentDm,
@@ -39,6 +42,7 @@ import { learnTags, readsOutside, reportLearnFailure } from "../src/context/lear
 import { continuationVerdict, runCalls } from "../src/continuation";
 import { createLlmJudge, judgeCallOf, withJudgeCall, withJudgeFallback } from "../src/judge";
 import { addMember, setup as baseSetup, type Fixture } from "./fixtures";
+import { pairMachine } from "./machine-fixtures";
 
 let f: Fixture;
 afterEach(() => f?.close());
@@ -1958,5 +1962,132 @@ describe("quiet learning (ADR 0120 addendum)", () => {
       (await listAgentMemoryRows(f.db, userId, f.org.id, f.agent.id)).items.map((i) => i.kind).sort();
     expect(await seen(f.owner.id)).toEqual(["fact", "lesson"]);
     expect(await seen(bia.id)).toEqual(["fact"]);
+  });
+
+  test("judge_error at turn end still triggers code-signal learning", async () => {
+    let call = 0;
+    f = await setup({
+      judge: () => {
+        throw new Error("judge: no Jev key");
+      },
+      reply: () => {
+        call++;
+        if (call === 1)
+          return { chunks: [], toolUses: [{ name: "fetch_url", input: { url: "https://northwind.example/models" } }] };
+        if (call <= 6) return { chunks: [], toolUses: [{ name: "fetch_url", input: { url: MODELS_URL } }] };
+        return { chunks: ["ts-small, ts-large"] };
+      },
+    });
+    learnOutput = {
+      items: [
+        {
+          kind: "how_to",
+          scope: "own",
+          about_person: "",
+          title: "List the Northwind models",
+          key: "northwind list models",
+          content: `GET ${MODELS_URL}; /models returns 404.`,
+          link: "",
+          refs: ["s1", "s2"],
+        },
+      ],
+      skill_fixes: [],
+    };
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev pull the models from the Northwind API",
+    });
+    await drainOutbox(f.db, f.handlers);
+
+    const steps = await f.db
+      .select()
+      .from(schema.agentRunSteps)
+      .where(and(eq(schema.agentRunSteps.orgId, f.org.id), eq(schema.agentRunSteps.kind, "context")));
+    expect(steps.some((s) => (s.data.continuation as { rule?: string } | undefined)?.rule === "judge_error")).toBe(
+      true,
+    );
+    const [day] = await f.db.select().from(schema.agentLearningDays);
+    expect(day?.jobs).toBe(1);
+    expect((await items()).map((i) => i.content)).toEqual([`GET ${MODELS_URL}; /models returns 404.`]);
+  });
+
+  test("learnRun uses a plan on a plans-only server, retries on busy without burning the daily cap, and skips with no plan", async () => {
+    f = await setup();
+    await f.db.update(schema.providerCredentials).set({ revokedAt: new Date() });
+    const { run } = await personRun("@dev pull the Northwind models");
+    await step(run, "fetch_url", { url: MODELS_URL }, '["ts-small"]');
+
+    const errors = createFakeErrorReporter();
+    expect((await learnRun({ ...f.context, errors }, { orgId: f.org.id, runId: run.id })).skipped).toBe("no_model");
+    expect(errors.reports).toEqual([]);
+    await f.db.delete(schema.agentLearningDays);
+
+    const { machineId } = await pairMachine({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, { name: "MacBook" });
+    const accountId = crypto.randomUUID();
+    await f.db.insert(schema.machineAccounts).values({
+      id: accountId,
+      orgId: f.org.id,
+      machineId,
+      kind: "claude_code",
+      label: "Work",
+      status: "active",
+      createdBy: f.owner.id,
+      lastUsedAt: new Date(),
+    });
+    await f.db
+      .update(schema.agents)
+      .set({ brain: "claude_code", machineId, brainAccountId: accountId })
+      .where(eq(schema.agents.id, f.agent.id));
+
+    let mode: "busy" | "ok" = "busy";
+    const hub: Pick<MachineCaller, "call" | "status"> = {
+      status: async (id): Promise<MachineStatus> => ({
+        id,
+        orgId: f.org.id,
+        name: "MacBook",
+        online: true,
+        execAllowed: true,
+        os: "darwin",
+        protocol: ROUTE_PROTOCOL,
+        executors: {
+          claude: { version: "2.1.311", loggedIn: true, authMethod: "claude.ai", plan: "max" },
+          detectedAt: new Date().toISOString(),
+        },
+      }),
+      call: async () =>
+        mode === "busy"
+          ? ({ busy: true } as never)
+          : ({
+              json: {
+                items: [
+                  {
+                    kind: "how_to",
+                    scope: "own",
+                    about_person: "",
+                    title: "List the Northwind models",
+                    key: "northwind models",
+                    content: `GET ${MODELS_URL} works.`,
+                    link: "",
+                    refs: ["s1"],
+                  },
+                ],
+                skill_fixes: [],
+              },
+              model: "claude-haiku-5-5",
+              usage: { input: 500, output: 100, cacheRead: 0, cacheWrite: 0 },
+              durationMs: 1200,
+            } as never),
+    };
+
+    await expect(learnRun({ ...f.context, plans: hub }, { orgId: f.org.id, runId: run.id })).rejects.toBeInstanceOf(
+      BusyJobError,
+    );
+    const [afterBusy] = await f.db.select().from(schema.agentLearningDays);
+    expect(afterBusy?.jobs ?? 0).toBe(0);
+
+    mode = "ok";
+    const res = await learnRun({ ...f.context, plans: hub }, { orgId: f.org.id, runId: run.id });
+    expect(res.skipped).toBeUndefined();
+    expect(res.saved).toHaveLength(1);
+    expect((await items()).map((i) => i.content)).toEqual([`GET ${MODELS_URL} works.`]);
   });
 });

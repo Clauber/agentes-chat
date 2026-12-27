@@ -50,6 +50,8 @@ export interface SearchQuery {
   visibleIssueScopes?: string[];
   /** Files' documents the reader sees by their own id (`sourceId`), past their channels: shared with them (ADR 0157). */
   visibleFileScopes?: string[];
+  /** Documents the reader can't see though no channel says so (a wiki page's audience), by `sourceId`: never ranked. */
+  hiddenSourceIds?: string[];
   kinds?: SearchKind[];
   limit?: number;
   /**
@@ -369,6 +371,7 @@ export function createPostgresSearchResolver(
             eq(t.orgId, orgId),
             visible,
             kinds,
+            q.hiddenSourceIds?.length ? sql`${t.sourceId} <> all(${uuids(q.hiddenSourceIds)})` : undefined,
             q.after ? gte(t.sourceCreatedAt, q.after) : undefined,
             q.before ? lt(t.sourceCreatedAt, q.before) : undefined,
             // `messages` is partitioned on `created_at` (ADR 0009): bounding it prunes the probe to one partition.

@@ -117,7 +117,7 @@ test("a change reaches every open app of the workspace over its socket", async (
   const socket = new WebSocket(`ws://127.0.0.1:${server.port}/api/ws?orgId=${orgId}`, {
     headers: { origin: ORIGIN, cookie: member.cookie() },
   } as unknown as string[]);
-  const frames: { type?: string; scope?: string; event?: { type?: string } }[] = [];
+  const frames: { type?: string; id?: string; scope?: string; event?: { type?: string } }[] = [];
   try {
     await new Promise<void>((resolve, reject) => {
       socket.addEventListener("message", (event) => {
@@ -137,7 +137,12 @@ test("a change reaches every open app of the workspace over its socket", async (
       return null;
     };
     // A bare signal (NOTIFY payloads stay small): each app reads the groups again.
-    expect(await heard()).toEqual({ type: "event", scope: "org", event: { type: "agent.groups" } });
+    expect(await heard()).toEqual({
+      type: "event",
+      id: expect.any(String),
+      scope: "org",
+      event: { type: "agent.groups" },
+    });
   } finally {
     socket.close();
     await Promise.race([server.stop(true), Bun.sleep(500)]);

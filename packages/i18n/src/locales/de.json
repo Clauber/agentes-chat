@@ -1881,6 +1881,7 @@
   "desktopNotice": {
     "mention": "Du wurdest erwähnt",
     "dm": "Neue Direktnachricht",
+    "thread_reply": "Neue Antwort in einem Thread",
     "agent_reply": "Ein Agent hat geantwortet",
     "agent_question": "Eine Frage an dich",
     "approval": "Eine Freigabe wartet auf dich",
@@ -2177,7 +2178,6 @@
     "whatTitle": "Worüber du benachrichtigt wirst",
     "browser": "Dieser Browser",
     "phoneOn": "In der Handy-App, auch bei gesperrtem Handy",
-    "mac": "Mac-App",
     "macHelp": "Solange die App offen ist, auch im Hintergrund",
     "failed": "Das konnte nicht gespeichert werden. Versuch es noch einmal.",
     "loadFailed": "Deine Auswahl konnte gerade nicht geladen werden.",
@@ -3026,6 +3026,13 @@
     "original": "Ursprünglich",
     "deleted": "Nachricht gelöscht",
     "quoteFull": "Diese Nachricht hat schon {{max}} Zitate. Sende sie und mach in der nächsten weiter.",
+    "draftQuote": {
+      "title": "Zitat",
+      "opening": "Entwurfstext",
+      "comment": "Kommentar",
+      "remove": "Zitat entfernen",
+      "source": "Zur ursprünglichen Nachricht"
+    },
     "selectText": "Text auswählen",
     "selectDone": "Fertig",
     "cancelReply": "Antwort abbrechen",
@@ -5609,6 +5616,7 @@
       "login": "Login",
       "key": "Schlüssel",
       "certificate": "Zertifikat",
+      "server_key": "Serverschlüssel",
       "contact": "Kontakt",
       "loginText": "Benutzername und Passwort einer Website",
       "keyText": "Ein Schlüssel, den deine Agenten in einem Befehl verwenden",
@@ -5623,6 +5631,7 @@
       "loginTitle": "Logins",
       "keyTitle": "Schlüssel",
       "certificateTitle": "Zertifikate",
+      "server_keyTitle": "Serverschlüssel",
       "contactTitle": "Kontakte"
     },
     "scope": {
@@ -5714,6 +5723,13 @@
       "deleteTitle": "{{title}} löschen?",
       "deleteText": "Deine Agenten können ihn nicht mehr verwenden. Das lässt sich nicht rückgängig machen.",
       "deleted": "{{title}} aus dem Vault gelöscht"
+    },
+    "serverKey": {
+      "title": "Serverschlüssel von {{name}}",
+      "line": "Zeile zum Einfügen",
+      "text": "Füge diese Zeile auf jedem Server ein, auf dem {{name}} arbeiten soll. Wenn du diesen Schlüssel löschst, entferne auch die Zeile von diesen Servern.",
+      "removeLine": "Entferne auch die Zeile, die auf „{{ending}}“ endet, von deinen Servern.",
+      "gone": "{{name}} wurde gelöscht, der Serverschlüssel ebenfalls."
     },
     "use": {
       "title": "Letzte Verwendungen",
@@ -6354,6 +6370,7 @@
       "restoreNamed": "{{target}} aus dem Papierkorb wiederherstellen",
       "postInstagram": "Auf Instagram posten",
       "vault_make_password": "Ein Passwort erstellen",
+      "vault_make_server_key": "Einen Serverschlüssel erstellen",
       "answer_with_plan": "{{person}} mit dem Abo von {{owner}} antworten",
       "answer_with_plan_routine": "Routine „{{routine}}“ für {{person}} mit dem Abo von {{owner}} ausführen",
       "pg_query": "{{target}} abfragen",
@@ -7920,6 +7937,7 @@
       "title": "{{name}} endgültig löschen?",
       "goes": "Sofort weg: Anweisungen, Gedächtnis, Routinen, Zugriffe, Budget, Kanäle und seine Anmeldung auf dem Computer.",
       "stays": "Bleibt: seine Nachrichten und Threads, mit Namen und Gesicht, und seine Nutzung in den Berichten.",
+      "serverKeys": "Die Serverschlüssel von {{name}} werden ebenfalls gelöscht.",
       "typeName": "Gib {{name}} zur Bestätigung ein",
       "done": "{{name}} wurde gelöscht."
     },
@@ -9508,7 +9526,7 @@
     },
     "vault_write": {
       "label": "Vault-Kontakte bearbeiten",
-      "description": "Kontaktdaten im Vault speichern und aktualisieren, den Benutzernamen eines gespeicherten Logins oder eine Beschreibung ändern, Passwörter für selbst angelegte Konten erstellen und löschen, was er gespeichert hat."
+      "description": "Kontaktdaten im Vault speichern und aktualisieren, den Benutzernamen eines gespeicherten Logins oder eine Beschreibung ändern, Passwörter für selbst angelegte Konten und einen eigenen Schlüssel für den Server einer Person erstellen und löschen, was er gespeichert hat."
     },
     "gitlab_git_read": {
       "label": "Repositorys klonen (git)",
@@ -17412,6 +17430,7 @@
       "vault_list": "Passwörter auflisten",
       "vault_delete": "Passwort löschen",
       "vault_make_password": "Passwort erstellen",
+      "vault_make_server_key": "Einen Serverschlüssel erstellen",
       "get_my_usage": "Meine Nutzung anzeigen",
       "ignore_usage_limit": "Nutzungslimit ignorieren",
       "send_feedback": "Feedback senden",
@@ -19112,6 +19131,7 @@
       "viaHint": "Websites sehen den Standort dieses Computers. Wer ihn verbunden hat, kann das auf seiner Seite ausschalten.",
       "offline": "Agenten haben kein Internet: {{name}} ist offline",
       "stalled": "Agenten haben kein Internet: {{name}} teilt sein Internet gerade nicht",
+      "onlyEnded": "{{name}} wurde entfernt. Agenten nutzen nicht mehr nur seine Internetverbindung.",
       "lenderStalled": "Teilt sein Internet gerade nicht. Die Agenten haben kein Internet.",
       "own": "Kein Internet auf diesem Computer. Die Agenten warten, bis es zurück ist."
     },
@@ -22754,6 +22774,10 @@
     "vault_delete": {
       "label": "Aus dem Vault löschen",
       "description": "Löscht einen Eintrag, den er gespeichert hat."
+    },
+    "vault_make_server_key": {
+      "label": "Einen Serverschlüssel erstellen",
+      "description": "Erstellt seinen eigenen Schlüssel für den Server einer Person und bewahrt ihn im Vault auf, ohne die private Hälfte zu sehen."
     },
     "react": {
       "label": "Reagieren",

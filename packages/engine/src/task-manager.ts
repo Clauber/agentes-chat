@@ -1,4 +1,4 @@
-import { and, type Database, eq, inArray, rowsOf, schema, sql } from "@agenteschat/db";
+import { and, type Database, eq, inArray, planOnce, rowsOf, schema, sql } from "@agenteschat/db";
 import { planOf as codingPlan, PLAN_IDS, planModel } from "@agenteschat/providers/plans";
 import { CONSULT_SUBJECT_CHARS, consultSubject } from "@agenteschat/ui/agent-talk";
 import {
@@ -418,8 +418,7 @@ async function visibleRuns(
           where sm.org_id = r.org_id and sm.channel_id = r.channel_id and sm.created_at >= r.created_at
             and sm.meta->'stoppedRunIds' @> to_jsonb(r.id::text)))`;
   const limit = which.active ? TASK_MANAGER_MAX : TASK_MANAGER_ENDED_MAX;
-  return rowsOf<Row>(
-    await db.execute(sql`select r.id, r.agent_id, r.channel_id, ${shownStatusSql} as status, r.thread_root_id, r.trigger_message_id,
+  const read = sql`select r.id, r.agent_id, r.channel_id, ${shownStatusSql} as status, r.thread_root_id, r.trigger_message_id,
         r.reply_in_thread,
         r.started_at, r.created_at, r.finished_at, r.error, c.kind, c.name, c.dm_key, t.title,
         array_to_json(r.pending_message_ids || r.after_message_ids) as pending, r.background, r.brain,
@@ -487,8 +486,9 @@ async function visibleRuns(
       ) pause on ${which.active ? sql`coalesce(r.state, r.transcript)->'waitingForBrain'->>'code' = 'usage_pause'` : sql`false`}
       where r.org_id = ${orgId}::uuid and ${status} and ${seesSql(userId, orgId)}
       order by ${which.active ? sql`r.created_at desc` : sql`r.finished_at desc`}, r.id desc
-      limit ${limit}`),
-  );
+      limit ${limit}`;
+  // Only the tasks still on: those that ended are a range of time, whose plan depends on it.
+  return rowsOf<Row>(await db.execute(which.active ? planOnce(read) : read));
 }
 
 /** How many of the runs the caller sees ended done since `since`. */
@@ -508,7 +508,8 @@ async function doneSince(db: Database, userId: string, orgId: string, since: Dat
 /** The tasks still on that `visibleRuns` leaves out, as counts: the computers' rows count them all. */
 async function hiddenTasks(db: Database, userId: string, orgId: string): Promise<HiddenTasks> {
   const rows = rowsOf<{ agent_id: string; n: number | string; working: number | string }>(
-    await db.execute(sql`select r.agent_id, count(*) as n, count(*) filter (where ${shownStatusSql} = 'running') as working
+    await db.execute(
+      planOnce(sql`select r.agent_id, count(*) as n, count(*) filter (where ${shownStatusSql} = 'running') as working
       from ${agentRuns} r
       join ${channels} c on c.id = r.channel_id and c.org_id = ${orgId}::uuid
       join ${agents} a on a.id = r.agent_id and a.org_id = ${orgId}::uuid
@@ -516,6 +517,7 @@ async function hiddenTasks(db: Database, userId: string, orgId: string): Promise
         and (c.archived_at is not null or c.kind not in ('channel', 'dm')
           or not ${seesSql(userId, orgId)})
       group by r.agent_id`),
+    ),
   );
   return {
     total: rows.reduce((sum, r) => sum + Number(r.n), 0),
@@ -576,7 +578,8 @@ async function handedFrom(db: Database, userId: string, orgId: string, runIds: s
     reply_message_id: string | null;
     title: string | null;
   }>(
-    await db.execute(sql`with ${anchorsSql(orgId, runIds)}
+    await db.execute(
+      planOnce(sql`with ${anchorsSql(orgId, runIds)}
       select an.run_id, c.id as channel_id, c.kind, c.name, a.thread_root_id, a.trigger_message_id, a.reply_in_thread,
         a.reply_message_id,
         t.title
@@ -586,6 +589,7 @@ async function handedFrom(db: Database, userId: string, orgId: string, runIds: s
       left join ${threads} t on t.org_id = ${orgId}::uuid and t.root_message_id = a.thread_root_id
       where a.id <> an.run_id and not a.background and c.archived_at is null and not ${agentsOnlyIn("c")}
         and ${channelReaderSql(sql`c.id`, sql`${userId}::text`)}`),
+    ),
   );
   return new Map(
     rows.map((r) => [

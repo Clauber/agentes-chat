@@ -1034,7 +1034,9 @@ export function RequestOpen({
 /**
  * A card that says one thing and offers its way out, with no request behind it (a plan to pick, an AI to connect, a
  * screen to open): the request card's surface with a title and its detail behind the ⓘ beside it, or the agent's own
- * words leading it (`lead`), one sentence, and the footer's buttons, the main one first.
+ * words leading it (`lead`), one sentence, and the footer's buttons, the main one first. With one of the three alone
+ * the buttons end its line while they fit beside it, else they go under it (`.rq__line`). With none the card is as wide
+ * as its buttons.
  */
 export function RequestNote({
   title,
@@ -1061,9 +1063,8 @@ export function RequestNote({
   details?: ReactNode;
 }) {
   const { t } = useTranslation();
-  return (
-    // biome-ignore lint/a11y/useSemanticElements: a labelled group inside a message, not a fieldset
-    <div className="rq rq--note ac-msgcard" role="group" aria-label={label}>
+  const words = (
+    <>
       {title && (
         <p className="rq__title">
           <span className="ac-hintline">
@@ -1074,8 +1075,25 @@ export function RequestNote({
       )}
       {lead && <p className="rq__lead">{inlineWords(lead, "rq")}</p>}
       {children && <p className="rq__note">{children}</p>}
-      {details && <div className="rq__details">{details}</div>}
-      {actions && <RequestFoot>{actions}</RequestFoot>}
+    </>
+  );
+  const foot = actions && <RequestFoot>{actions}</RequestFoot>;
+  const oneLine = foot && !details && [title, lead, children].filter(Boolean).length === 1;
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a labelled group inside a message, not a fieldset
+    <div className="rq rq--note ac-msgcard" role="group" aria-label={label}>
+      {oneLine ? (
+        <div className="rq__line ac-actline ac-actline--middle">
+          {words}
+          {foot}
+        </div>
+      ) : (
+        <>
+          {words}
+          {details && <div className="rq__details">{details}</div>}
+          {foot}
+        </>
+      )}
     </div>
   );
 }

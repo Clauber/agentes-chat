@@ -49,6 +49,8 @@ test("close still flushes notifications already queued", async () => {
   });
   await pubsub.publish("work", { type: "done" });
   await pubsub.close?.();
-  expect(sent).toEqual([JSON.stringify({ t: "work", e: { type: "done" } })]);
+  expect(sent.map((payload) => JSON.parse(payload))).toEqual([
+    { t: "work", i: expect.any(String), e: { type: "done" } },
+  ]);
   expect(removed).toBe(true);
 });

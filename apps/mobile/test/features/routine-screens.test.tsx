@@ -161,6 +161,74 @@ test("a service's own signing secret is pasted hidden, and never shown back", as
   expect(words()).not.toContain("whsec-example");
 });
 
+test("a run's time expands only its recorded models and collapses them again", async () => {
+  const ran: RoutineRun = {
+    id: "recorded",
+    at: "2026-10-25T10:00:00Z",
+    status: "silent",
+    code: null,
+    summary: "",
+    brain: "model",
+    link: null,
+    finishedAt: "2026-10-25T10:01:00Z",
+    models: ["past-actual-model", "past-fallback-model"],
+  };
+  await show(<RoutineScreen id="rt" />, {
+    server: routineIs({}, () => ({
+      runs: async () => [
+        ran,
+        { ...ran, id: "other", at: "2026-10-24T10:00:00Z", models: ["other-recorded-model"] },
+        { ...ran, id: "missing", models: undefined, status: "skipped" },
+        { ...ran, id: "empty", models: [] },
+      ],
+    })),
+  });
+  expect(words()).not.toContain("past-actual-model");
+  expect(words()).not.toContain("other-recorded-model");
+  expect(on().getAllByRole("button", { name: /^Details, /, expanded: false })).toHaveLength(2);
+  const first = on().getByRole("button", { name: "Details, Oct 25" });
+  const second = on().getByRole("button", { name: "Details, Oct 24" });
+  await press(first);
+  expect(on().getAllByText("past-actual-model, past-fallback-model")).toHaveLength(1);
+  expect(words()).not.toContain("other-recorded-model");
+  expect(on().getAllByRole("button", { name: /^Details, /, expanded: true })).toEqual([first]);
+  await press(second);
+  expect(words()).toContain("other-recorded-model");
+  await press(first);
+  expect(words()).not.toContain("past-actual-model");
+  expect(words()).not.toContain("past-fallback-model");
+  expect(words()).toContain("other-recorded-model");
+  expect(on().getAllByRole("button", { name: /^Details, /, expanded: false })).toEqual([first]);
+});
+
+test("a run's time stays plain when its models are missing, empty or hidden", async () => {
+  const ran: RoutineRun = {
+    id: "recorded",
+    at: "2026-10-25T10:00:00Z",
+    status: "silent",
+    code: null,
+    summary: "",
+    brain: "model",
+    link: null,
+    finishedAt: "2026-10-25T10:01:00Z",
+  };
+  for (const canSeeDetails of [true, false]) {
+    await show(<RoutineScreen id="rt" />, {
+      server: routineIs({ canSeeDetails }, () => ({
+        runs: async () => [
+          ran,
+          { ...ran, id: "empty", models: [] },
+          ...(!canSeeDetails ? [{ ...ran, id: "hidden", models: ["past-actual-model", "past-fallback-model"] }] : []),
+        ],
+      })),
+    });
+    expect(on().getAllByText("Oct 25")).toHaveLength(canSeeDetails ? 2 : 3);
+    expect(on().queryAllByRole("button", { name: /^Details, / })).toEqual([]);
+    expect(words()).not.toContain("past-actual-model");
+    expect(words()).not.toContain("past-fallback-model");
+  }
+});
+
 test("a webhook run opens the calls it answered, for who changes the routine", async () => {
   const call = {
     n: 1,

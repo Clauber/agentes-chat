@@ -399,6 +399,7 @@ export async function createVaultItem(
   const { db } = deps;
   const viewer = await vaultViewer(db, userId, orgId);
   const kind = cleanKind(input.kind);
+  if (kind === "server_key") throw new ValidationError("Only an agent makes a server key", "vault.invalid");
   const scope = cleanScope(input.scope);
   if (scope === "team" && !viewer.manages) throw teamNeedsPermission();
   const ownerUserId = scope === "personal" ? userId : null;
@@ -512,8 +513,8 @@ export async function updateVaultItem(
     }
   }
   if (patch.keyName !== undefined) {
-    if (kind !== "key" && kind !== "certificate") throw wrongField("keyName");
-    const keyName = cleanKeyName(patch.keyName, kind);
+    if (kind === "login" || kind === "contact") throw wrongField("keyName");
+    const keyName = cleanKeyName(patch.keyName, kind === "key" ? "key" : "certificate");
     if (!external) await assertKeyNameFree(db, { ...item, keyName }, item.id);
     set.keyName = keyName;
     changed.push("keyName");

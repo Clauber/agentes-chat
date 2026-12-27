@@ -414,6 +414,16 @@ function WaitingRow({ item: n, divider }: { item: AppNotification; divider: bool
     card.kind === "approval" && request
       ? approvalDoingLine(t, name, approvalDoing(t, request, i18n.language), i18n.language)
       : null;
+  const selfProposal =
+    n.kind === "change_request" &&
+    Boolean(n.source.proposalId) &&
+    actor?.type === "agent" &&
+    (!n.source.agentId || actor.id === n.source.agentId);
+  const selfProposalText = selfProposal
+    ? notice.parts[0]?.trim()
+      ? notice.title
+      : upperFirst((notice.parts[1] ?? "").trim(), i18n.language)
+    : null;
   const title =
     card.kind === "approval" && request
       ? [wants?.action, onCard > 1 ? t("approval.all.waitingCount", { count: onCard }) : null]
@@ -425,7 +435,7 @@ function WaitingRow({ item: n, divider }: { item: AppNotification; divider: bool
           ? notice.title
           : card.kind === "approval"
             ? t("notifications.source.approval")
-            : (dash?.title ?? card.title);
+            : (dash?.title ?? (card.title || selfProposalText || ""));
   // A routine's trouble opens the routine; the computer being ready, Connect an AI while no agent has one.
   const ai = useAiStatus(orgId, n.kind === "computer_ready").data;
   // A question is answered on its own screen; a card of several requests opens where they are.

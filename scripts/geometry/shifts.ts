@@ -491,13 +491,16 @@ export function scoreOf(taken: Taken) {
 
 type Browser = Awaited<ReturnType<typeof launch>>;
 
-/** A tab with the measure installed, a slow network, and the size given. `quietMs`: see `QUIET_MS`. */
+/**
+ * A tab with the measure installed, a slow network, and the size given. `quietMs`: see `QUIET_MS`; `totalMs`: the most
+ * the whole check may take.
+ */
 export async function openTab(
   browser: Browser,
   size: (typeof SIZES)[number],
-  options: { cookies?: string; origin?: string; manualAnchor?: boolean; quietMs?: number },
+  options: { cookies?: string; origin?: string; manualAnchor?: boolean; quietMs?: number; totalMs?: number },
 ) {
-  const { quietMs = QUIET_MS } = options;
+  const { quietMs = QUIET_MS, totalMs = TOTAL_MAX_MS } = options;
   const { send } = browser;
   const { targetId } = await send<{ targetId: string }>("Target.createTarget", { url: "about:blank" });
   const { sessionId } = await send<{ sessionId: string }>("Target.attachToTarget", { targetId, flatten: true });
@@ -760,8 +763,8 @@ export async function openTab(
     const over =
       ran > step.most
         ? `still at it after ${Math.round(ran / 1000)} s`
-        : Date.now() - STARTED > TOTAL_MAX_MS
-          ? `the check ran out of its ${TOTAL_MAX_MS / 60_000} minutes (slowest: ${slowest.join(", ")})`
+        : Date.now() - STARTED > totalMs
+          ? `the check ran out of its ${totalMs / 60_000} minutes (slowest: ${slowest.join(", ")})`
           : null;
     if (!over) return;
     clearInterval(watchdog);

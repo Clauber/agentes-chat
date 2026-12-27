@@ -37,6 +37,7 @@ import {
   publishUserEvent,
 } from "../events";
 import type { MachineCaller } from "../machine-hub";
+import { noticeOn, noticePrefsOf } from "../notice-prefs";
 import { callAskOf } from "../notices";
 import { notify, resolveNotifications } from "../notifications";
 import { can, getMembership, type Membership, requireActiveMembership } from "../organizations";
@@ -979,6 +980,7 @@ async function ringsOf(db: Executor, userId: string, where: SQL | undefined) {
       id: notifications.id,
       orgId: notifications.orgId,
       orgName: organizations.name,
+      prefs: organizationMembers.noticePrefs,
       source: notifications.source,
       reason: sql<CallRingEndedEvent["reason"] | null>`${notifications.latest}->>'reason'`,
       createdAt: notifications.createdAt,
@@ -1030,7 +1032,8 @@ async function ringsOf(db: Executor, userId: string, where: SQL | undefined) {
       ...(r.line ? { reason: r.line } : {}),
       endsAt: new Date(r.createdAt.getTime() + RING_MS).toISOString(),
     };
-    return { ring, live: r.live, reason: r.reason };
+    const alert = noticeOn(noticePrefsOf(r.prefs), { kind: "call_incoming", waiting: true });
+    return { ring, live: r.live, reason: r.reason, alert };
   });
 }
 
@@ -1111,7 +1114,8 @@ export async function ring(
     return stopRinging(deps, call, userId, "ended");
   }
   if (rung) {
-    await publishPersonEvent(deps.pubsub, userId, { type: "call.ring", ...rung.ring } satisfies CallRingEvent);
+    const { ring, alert } = rung;
+    await publishPersonEvent(deps.pubsub, userId, { type: "call.ring", ...ring, alert } satisfies CallRingEvent);
   }
   await publishUserEvent(deps.pubsub, call.orgId, userId, {
     type: "call.ringing",
@@ -1215,18 +1219,27 @@ async function peopleIn(db: Executor, callId: string, now: Date, graceMs = JOIN_
 
 /**
  * `ago`: a leave told again as its first word had no answer, this many milliseconds after it. A seat taken since is
- * another device's of theirs, or this one's back: it stays, with its media.
+ * another device's of theirs, or this one's back: it stays, with its media. One only dropped since is still the one they
+ * left. `failed`: their app couldn't join or stay connected and gives the seat back; nobody hung up.
  */
-export async function leaveCall(deps: CallsDeps, userId: string, orgId: string, callId: string, ago?: number) {
+export async function leaveCall(
+  deps: CallsDeps,
+  userId: string,
+  orgId: string,
+  callId: string,
+  ago?: number,
+  failed = false,
+) {
   const { call } = await callHere(deps, userId, orgId, callId);
   if (call.state !== "live") return;
-  const seatedBy = ago === undefined ? undefined : new Date(nowOf(deps).getTime() - ago);
+  let seatedBy = ago === undefined ? undefined : new Date(nowOf(deps).getTime() - ago);
   if (seatedBy) {
     const [seat] = await deps.db
-      .select({ updatedAt: callParticipants.updatedAt })
+      .select({ dropped: callParticipants.dropped, updatedAt: callParticipants.updatedAt })
       .from(callParticipants)
       .where(and(eq(callParticipants.callId, call.id), eq(callParticipants.userId, userId)));
-    if (!seat || seat.updatedAt > seatedBy) return;
+    if (!seat || (seat.updatedAt > seatedBy && !seat.dropped)) return;
+    if (seat.updatedAt > seatedBy) seatedBy = seat.updatedAt;
   }
   // Their devices leave the media server too (`sfu` calls), named: it refuses a person with no name. Not awaited: the
   // leave never waits on the voice service, and the call's end or the service's 30 s presence window closes the session
@@ -1240,19 +1253,19 @@ export async function leaveCall(deps: CallsDeps, userId: string, orgId: string, 
       request: { op: "close" },
     })
     .catch(() => null);
-  await personLeft(deps, call, userId, "left", seatedBy);
+  await personLeft(deps, call, userId, failed ? "left" : "hung_up", seatedBy);
 }
 
 /**
  * A person left (their app, or the voice service saw them go): the call ends with its last person, unless they only
- * dropped; then the sweep ends it once `REJOIN_GRACE_MS` passes with nobody back. `seatedBy`: only if they took no
- * seat after it.
+ * dropped; then the sweep ends it once `REJOIN_GRACE_MS` passes with nobody back. `hung_up`, by their own choice: a
+ * direct call then ends for whoever is left alone in it too. `seatedBy`: only if they took no seat after it.
  */
 export async function personLeft(
   deps: CallsDeps,
   call: CallRow,
   userId: string,
-  how: "left" | "dropped" = "left",
+  how: "hung_up" | "left" | "dropped" = "left",
   seatedBy?: Date,
 ) {
   const now = nowOf(deps);
@@ -1261,7 +1274,7 @@ export async function personLeft(
     .set({
       state: "left",
       leftAt:
-        how === "left" ? unlessGuest(sql`true`, now) : unlessGuest(sql`${callParticipants.state} = 'joining'`, now),
+        how === "dropped" ? unlessGuest(sql`${callParticipants.state} = 'joining'`, now) : unlessGuest(sql`true`, now),
       // The media server's word that comes after a Leave or a removal makes neither a drop.
       dropped: how === "dropped" && sql`(${callParticipants.dropped} or ${callParticipants.state} <> 'left')`,
       updatedAt: now,
@@ -1273,17 +1286,23 @@ export async function personLeft(
         eq(callParticipants.userId, userId),
         // Left already, by a removal under way or a drop: the stamp keeps `letGo` from putting them back, and a guest's
         // Leave makes theirs no drop. The media server's word that comes after a Leave changes nothing.
-        how === "left"
-          ? inArray(callParticipants.state, ["in", "joining", "left"])
-          : sql`(${callParticipants.state} in ('in', 'joining') or (${callParticipants.state} = 'left' and ${callParticipants.leftAt} is not null))`,
+        how === "dropped"
+          ? sql`(${callParticipants.state} in ('in', 'joining') or (${callParticipants.state} = 'left' and ${callParticipants.leftAt} is not null))`
+          : inArray(callParticipants.state, ["in", "joining", "left"]),
         seatedBy ? sql`${callParticipants.updatedAt} <= ${seatedBy.toISOString()}::timestamptz` : undefined,
       ),
     )
     .returning({ id: callParticipants.id });
   if (seatedBy && left.length === 0) return;
-  if (how === "left") await handBack(deps, call.id, { userId });
-  if (how === "left" && ((await peopleIn(deps.db, call.id, now)) === 0 || (await nobodyArriving(deps, call, now))))
-    await endEmpty(deps, call);
+  if (how === "dropped") return publishCall(deps, call, "call.updated");
+  await handBack(deps, call.id, { userId });
+  if ((await peopleIn(deps.db, call.id, now)) === 0 || (await nobodyArriving(deps, call, now)))
+    return endEmpty(deps, call);
+  const [channel] =
+    how === "hung_up" && left.length > 0
+      ? await deps.db.select({ kind: channels.kind }).from(channels).where(eq(channels.id, call.channelId))
+      : [];
+  if (channel) await endIfNobodyLeftToAnswer(deps, call, channel, true);
   else await publishCall(deps, call, "call.updated");
 }
 
@@ -1323,21 +1342,38 @@ export async function declineCall(deps: CallsDeps, userId: string, orgId: string
 }
 
 /**
- * A direct call whose other side said no or never answered: nobody is left to talk to, nor an agent brought in. One an
- * agent started is its people's alone: the agent never waits in it by itself.
+ * A direct call whose other side said no, never answered or `hungUp`: nobody is left to talk to, nor an agent brought in.
+ * One an agent started is its people's alone: the agent never waits in it by itself. After a hang-up someone is still
+ * there, whom that agent keeps company as any other does; so does a person who only dropped, and may be back.
  */
-async function endIfNobodyLeftToAnswer(deps: CallsDeps, call: CallRow, channel: Pick<ChannelRow, "kind">) {
+async function endIfNobodyLeftToAnswer(
+  deps: CallsDeps,
+  call: CallRow,
+  channel: Pick<ChannelRow, "kind">,
+  hungUp = false,
+) {
   if (channel.kind !== "dm") return publishCall(deps, call, "call.updated");
-  const byAgent = call.startedByAgentId !== null;
+  const byAgent = call.startedByAgentId !== null && !hungUp;
+  const lately = new Date(nowOf(deps).getTime() - REJOIN_GRACE_MS);
   const waiting = await deps.db
     .select({ id: callParticipants.id })
     .from(callParticipants)
     .where(
       and(
         eq(callParticipants.callId, call.id),
-        byAgent
-          ? eq(callParticipants.state, "ringing")
-          : sql`(${callParticipants.state} = 'ringing' or (${callParticipants.kind} = 'agent' and ${callParticipants.state} in ('joining', 'in')))`,
+        or(
+          eq(callParticipants.state, "ringing"),
+          byAgent
+            ? undefined
+            : and(eq(callParticipants.kind, "agent"), inArray(callParticipants.state, ["joining", "in"])),
+          hungUp
+            ? and(
+                eq(callParticipants.state, "left"),
+                eq(callParticipants.dropped, true),
+                gt(callParticipants.updatedAt, lately),
+              )
+            : undefined,
+        ),
       ),
     );
   if (waiting.length === 0 && (await peopleIn(deps.db, call.id, nowOf(deps))) <= (byAgent ? 0 : 1))
@@ -2142,8 +2178,8 @@ export async function callPresence(
 /**
  * The idle end's backstop (`call.sweep`, every minute): one query over live calls. People handed a join who never
  * arrived within `JOIN_GRACE_MS` left. A call ends with nobody in it (and `REJOIN_GRACE_MS` past its last person's
- * drop), with one person silent past `IDLE_END_MS`, and when nothing was heard past `STALE_END_MS` and the voice
- * service has no room for it. Two or more people stay connected in silence.
+ * drop), with one person alone and silent past `IDLE_END_MS`, and when nothing was heard past `STALE_END_MS` and the
+ * voice service has no room for it. Two or more people stay connected in silence.
  */
 export async function sweepCalls(deps: CallsDeps): Promise<number> {
   const at = nowOf(deps);
@@ -2192,6 +2228,9 @@ export async function sweepCalls(deps: CallsDeps): Promise<number> {
       // Only people who reached the room: a join that never arrived leaves nothing to rejoin.
       lastLeftAt: sql<string | null>`(select max(p.left_at) from call_participants p
         where p.call_id = calls.id and p.kind = 'person' and p.joined_at is not null)`,
+      // The same with a guest's Leave, which has no `left_at`: since when whoever is left has been alone.
+      aloneSince: sql<string | null>`(select max(coalesce(p.left_at, case when p.state = 'left' then p.updated_at end))
+        from call_participants p where p.call_id = calls.id and p.kind = 'person' and p.joined_at is not null)`,
     })
     .from(calls)
     .where(eq(calls.state, "live"));
@@ -2203,8 +2242,10 @@ export async function sweepCalls(deps: CallsDeps): Promise<number> {
     const quietMs = now - call.lastActivityAt.getTime();
     let reason: CallEndReason | null = null;
     const goneMs = row.lastLeftAt ? now - new Date(row.lastLeftAt).getTime() : Number.POSITIVE_INFINITY;
+    const aloneMs = row.aloneSince ? now - new Date(row.aloneSince).getTime() : Number.POSITIVE_INFINITY;
     if (people === 0 && !row.rings && quietMs > EMPTY_GRACE_MS && goneMs > REJOIN_GRACE_MS) reason = "empty";
-    else if (people === 1 && quietMs > IDLE_END_MS) reason = "idle";
+    // Silence with company never counts: one person's idle time starts no sooner than being left alone.
+    else if (people === 1 && Math.min(quietMs, aloneMs) > IDLE_END_MS) reason = "idle";
     else if (quietMs > STALE_END_MS && !(await deps.voice.hasCall(call.orgId, call.id).catch(() => true))) {
       reason = "stale";
     }

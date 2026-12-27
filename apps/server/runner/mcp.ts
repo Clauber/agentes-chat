@@ -34,6 +34,8 @@ import {
   PUSH_ASK_RULES,
   SECRET_BASH_DENY_RULES,
   SECRET_READ_DENY_RULES,
+  SENSITIVE_ASK_RULES,
+  TOKEN_DENY_RULES,
   unaskedMessage,
 } from "@agenteschat/adapters/command-policy";
 import {
@@ -1409,8 +1411,8 @@ type McpContext = PromptContext & {
 
 /**
  * Claude Code asks (`--permission-prompt-tool mcp__agentes__permission_prompt`)
- * when a command isn't on the task's allow list (every push does: `ask`), and
- * the runner asks the same for each of Codex's command and file approvals (ADR
+ * when a command isn't on the task's allow list (every push, merge and deploy
+ * does: `ask`), and the runner asks the same for each of Codex's command and file approvals (ADR
  * 0053 §3): one decision for both. First what the computer decides by itself
  * (`localVerdict`): deny-list commands and secrets are refused at once (never
  * shown to anyone; the server is told, for the run's steps); plain reads (`ls` of any folder, read-only git, a GET with
@@ -2044,7 +2046,7 @@ export const withHiddenTools = <T extends { permissions: { deny: string[] } }>(
     : settings;
 
 /**
- * Denied in every profile (Claude Code checks deny rules before allow rules):
+ * Denied in every profile but `work` (Claude Code checks deny rules before allow rules):
  * the deny list and credential stores (shell and read tools) (ADR 0053 §3).
  */
 export const ALWAYS_DENY_RULES: readonly string[] = [
@@ -2054,11 +2056,14 @@ export const ALWAYS_DENY_RULES: readonly string[] = [
 ];
 
 /**
- * A `work` turn's `ask` rules, which outrank allow rules: every push, and code given inline to an interpreter, which
- * `Bash(node *)`, `Bash(python3 *)` would otherwise allow. Both reach our prompt tool, so the server decides (a
- * mission's card; outside one, ordinary work).
+ * A `work` turn's `ask` rules, which outrank allow rules: every push, code given inline to an interpreter, which
+ * `Bash(node *)`, `Bash(python3 *)` would otherwise allow, and what a person approves first (merges, deploys,
+ * publishing). All reach our prompt tool: the server decides inline code (a mission's card; outside one, ordinary
+ * work), and the last are refused there with how to ask.
  */
-const WORK_ASK_RULES: readonly string[] = [...PUSH_ASK_RULES, ...INLINE_CODE_DENY_RULES];
+const WORK_ASK_RULES: readonly string[] = [...PUSH_ASK_RULES, ...INLINE_CODE_DENY_RULES, ...SENSITIVE_ASK_RULES];
+/** What a `work` turn denies: printed tokens and credential stores. */
+const WORK_DENY_RULES: readonly string[] = [...TOKEN_DENY_RULES, ...SECRET_BASH_DENY_RULES, ...SECRET_READ_DENY_RULES];
 
 /** What a `plan` turn never gets: edits. Reading the web is a read (ADR 0109). */
 const PLAN_DENY = ["Edit", "Write", "NotebookEdit"];
@@ -2070,9 +2075,9 @@ const PLAN_DENY = ["Edit", "Write", "NotebookEdit"];
  * `WebFetch`) and read-only shell commands (`ls`, `cat`, `head`, `git status`,
  * also `git -C <path> …`; Claude Code checks each part of a pipeline). `work`: edits (`acceptEdits`), the same
  * read-only commands, plain file work, git work, pull requests, tests and
- * builds. Merges, deploys and publishing are denied (deny rules win over
- * allow rules); every push and inline code is `ask` (`WORK_ASK_RULES`, which outrank allow
- * rules), so the prompt tool reads where it goes; `plan` and `chat` deny inline code.
+ * builds. Every push, inline code and what a person approves first (merges, deploys, publishing) is `ask`
+ * (`WORK_ASK_RULES`, which outrank allow rules), so the prompt tool reads where a push goes and says how to ask for
+ * the rest; `plan`, `chat` and `files` deny inline code, merges, deploys and publishing.
  */
 export function claudePermissionSettings(
   mode: "plan" | "work" | "chat" | "files",
@@ -2148,7 +2153,7 @@ export function claudePermissionSettings(
       permissions: {
         allow: ["mcp__agentes", ...shellReads, ...missionFolderRules(missionFolder, ["Read"])],
         ask: [...WORK_ASK_RULES],
-        deny: [...ALWAYS_DENY_RULES, ...homeDeny],
+        deny: [...WORK_DENY_RULES, ...homeDeny],
       },
     };
   }
@@ -2172,7 +2177,7 @@ export function claudePermissionSettings(
         ...missionAllow.filter(isSafeRule).slice(0, 100),
       ],
       ask: [...WORK_ASK_RULES],
-      deny: [...ALWAYS_DENY_RULES, ...homeDeny],
+      deny: [...WORK_DENY_RULES, ...homeDeny],
     },
   };
 }

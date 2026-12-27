@@ -1142,6 +1142,7 @@ function Chat({
               ) : null}
               {peeking ? null : (
                 <ChatDock
+                  onQuote={onQuote}
                   lift={lift}
                   peekAgentId={peekAgentId}
                   showList={showList}

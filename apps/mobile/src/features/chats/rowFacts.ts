@@ -319,7 +319,8 @@ export function withOwnWords(
   const { line } = facts;
   if (!draft || line.kind === "wait" || (line.kind === "state" && line.tone === "you")) return facts;
   const lead = t("mobile.chats.draft");
-  const text = draft.replace(/\s+/g, " ").trim();
+  // Only what was written: a quoted message may be deleted, and this list isn't told.
+  const text = draft.replace(/^>.*$/gm, "").replace(/\s+/g, " ").trim() || t("channel.draftQuote.title");
   return { ...facts, line: { kind: "draft", lead, text }, label: `${lead} ${text}` };
 }
 

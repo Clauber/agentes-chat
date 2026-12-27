@@ -1878,6 +1878,7 @@
   "desktopNotice": {
     "mention": "Je bent vermeld",
     "dm": "Nieuw direct bericht",
+    "thread_reply": "Nieuw antwoord in een thread",
     "agent_reply": "Een agent heeft geantwoord",
     "agent_question": "Een vraag voor jou",
     "approval": "Er wacht een goedkeuring op jou",
@@ -2174,7 +2175,6 @@
     "whatTitle": "Waarover je meldingen krijgt",
     "browser": "Deze browser",
     "phoneOn": "In de telefoonapp, ook als je telefoon vergrendeld is",
-    "mac": "Mac-app",
     "macHelp": "Zolang de app open is, ook op de achtergrond",
     "failed": "Kon dat niet opslaan. Probeer het opnieuw.",
     "loadFailed": "Kon je keuzes nu niet laden.",
@@ -3023,6 +3023,13 @@
     "original": "Origineel",
     "deleted": "Bericht verwijderd",
     "quoteFull": "Dit bericht heeft al {{max}} citaten. Verstuur het en ga verder in het volgende.",
+    "draftQuote": {
+      "title": "Citaat",
+      "opening": "Concepttekst",
+      "comment": "Opmerking",
+      "remove": "Citaat verwijderen",
+      "source": "Ga naar het oorspronkelijke bericht"
+    },
     "selectText": "Tekst selecteren",
     "selectDone": "Klaar",
     "cancelReply": "Antwoord annuleren",
@@ -5605,6 +5612,7 @@
       "login": "Login",
       "key": "Sleutel",
       "certificate": "Certificaat",
+      "server_key": "Serversleutel",
       "contact": "Contact",
       "loginText": "De gebruikersnaam en het wachtwoord van een website",
       "keyText": "Een sleutel die je agenten in een opdracht gebruiken",
@@ -5619,6 +5627,7 @@
       "loginTitle": "Logins",
       "keyTitle": "Sleutels",
       "certificateTitle": "Certificaten",
+      "server_keyTitle": "Serversleutels",
       "contactTitle": "Contacten"
     },
     "scope": {
@@ -5710,6 +5719,13 @@
       "deleteTitle": "{{title}} verwijderen?",
       "deleteText": "Je agenten kunnen het niet meer gebruiken. Dit kan niet ongedaan worden gemaakt.",
       "deleted": "{{title}} verwijderd uit de Vault"
+    },
+    "serverKey": {
+      "title": "Serversleutel van {{name}}",
+      "line": "Regel om te plakken",
+      "text": "Plak deze regel op elke server waarop {{name}} moet werken. Als je deze sleutel verwijdert, haal dan ook de regel van die servers.",
+      "removeLine": "Haal ook de regel die eindigt op “{{ending}}” van je servers.",
+      "gone": "{{name}} is verwijderd, en de serversleutel ook."
     },
     "use": {
       "title": "Recent gebruik",
@@ -6350,6 +6366,7 @@
       "restoreNamed": "{{target}} uit de prullenbak terugzetten",
       "postInstagram": "Op Instagram posten",
       "vault_make_password": "Een wachtwoord maken",
+      "vault_make_server_key": "Een serversleutel maken",
       "answer_with_plan": "{{person}} antwoorden met het abonnement van {{owner}}",
       "answer_with_plan_routine": "Routine “{{routine}}” voor {{person}} uitvoeren met het abonnement van {{owner}}",
       "pg_query": "{{target}} bevragen",
@@ -7954,6 +7971,7 @@
       "title_female": "{{name}} definitief verwijderen?",
       "goes": "Verdwijnt nu: instructies, geheugen, routines, toegang, budget, kanalen en de login op de computer.",
       "stays": "Blijft: de berichten en threads, met naam en gezicht, en het gebruik in de rapporten.",
+      "serverKeys": "De serversleutels van {{name}} worden ook verwijderd.",
       "typeName": "Typ {{name}} om te bevestigen",
       "done": "{{name}} is verwijderd.",
       "done_female": "{{name}} is verwijderd."
@@ -9541,7 +9559,7 @@
     },
     "vault_write": {
       "label": "Contacten in de Vault bewerken",
-      "description": "Contactgegevens in de Vault opslaan en bijwerken, de gebruikersnaam van een opgeslagen login of een beschrijving wijzigen, wachtwoorden maken voor accounts die hij aanmaakt, en verwijderen wat hij heeft opgeslagen."
+      "description": "Contactgegevens in de Vault opslaan en bijwerken, de gebruikersnaam van een opgeslagen login of een beschrijving wijzigen, wachtwoorden maken voor accounts die hij aanmaakt en een eigen sleutel voor de server van een persoon, en verwijderen wat hij heeft opgeslagen."
     },
     "gitlab_git_read": {
       "label": "Repositories klonen (git)",
@@ -17475,6 +17493,7 @@
       "vault_list": "Wachtwoorden weergeven",
       "vault_delete": "Wachtwoord verwijderen",
       "vault_make_password": "Wachtwoord maken",
+      "vault_make_server_key": "Een serversleutel maken",
       "get_my_usage": "Mijn gebruik bekijken",
       "ignore_usage_limit": "Gebruikslimiet negeren",
       "send_feedback": "Feedback sturen",
@@ -19175,6 +19194,7 @@
       "viaHint": "Websites zien de locatie van die computer. Wie hem heeft verbonden, kan het op zijn pagina uitzetten.",
       "offline": "Agents hebben geen internet: {{name}} is offline",
       "stalled": "Agents hebben geen internet: {{name}} deelt zijn internet nu niet",
+      "onlyEnded": "{{name}} is verwijderd, dus agents gebruiken niet langer alleen dat internet.",
       "lenderStalled": "Deelt zijn internet nu niet. De agents hebben geen internet.",
       "own": "Geen internet op deze computer. De agents wachten tot het terug is."
     },
@@ -22826,6 +22846,10 @@
     "vault_delete": {
       "label": "Verwijderen uit de Vault",
       "description": "Verwijdert een item dat hij heeft opgeslagen."
+    },
+    "vault_make_server_key": {
+      "label": "Een serversleutel maken",
+      "description": "Maakt zijn eigen sleutel voor de server van een persoon en bewaart die in de Vault, zonder de privéhelft te zien."
     },
     "react": {
       "label": "Reageren",

@@ -430,7 +430,7 @@ test("a call rings on the person's other workspace too, and what rings them is a
   expect(ring).toMatchObject({ callId: call.id, orgId, orgName: "Acme", channelId: dmId, kind: "dm" });
   expect(said("call.ringing")).toEqual([]);
   const ringId = ring?.ringId as string;
-  const { type: _, ...drawn } = ring as Record<string, unknown>;
+  const { type: _, alert: __, ...drawn } = ring as Record<string, unknown>;
   expect(await ringing(ringId)).toEqual({ rings: [drawn as never], over: null });
 
   await owner(`/api/app/organizations/${orgId}/calls/${call.id}/leave`, { json: {} });
@@ -445,6 +445,23 @@ test("a call rings on the person's other workspace too, and what rings them is a
   // Asked every second by a device as it rings: past what the calls' other reads allow, and using up none of it.
   for (let i = 0; i < 125; i++) expect((await ana("/api/app/calls/ringing")).status).toBe(200);
   expect((await ana(`/api/app/organizations/${orgId}/calls/live`)).status).toBe(200);
+});
+
+test("a direct call ends for both as one leaves it, not as their app gives up a seat it couldn't use", async () => {
+  const { server, owner, orgId } = await start();
+  const ana = await joinByInvitation(server, owner, orgId, "ana@example.com");
+  const { user } = (await (await ana("/api/auth/get-session")).json()) as { user: { id: string } };
+  const dm = await owner(`/api/app/organizations/${orgId}/dms`, { json: { userId: user.id } });
+  const { channelId: dmId } = (await dm.json()) as { channelId: string };
+  const { call } = (await (await callIn(owner, orgId, dmId)).json()) as { call: { id: string } };
+  const path = `/api/app/organizations/${orgId}/calls/${call.id}`;
+  const state = async () => ((await (await owner(path)).json()) as { state: string }).state;
+  expect((await ana(`${path}/token`, { json: {} })).status).toBe(200);
+  expect((await ana(`${path}/leave?failed=true`, { json: {} })).status).toBe(204);
+  expect(await state()).toBe("live");
+  expect((await ana(`${path}/token`, { json: {} })).status).toBe(200);
+  expect((await ana(`${path}/leave`, { json: {} })).status).toBe(204);
+  expect(await state()).toBe("ended");
 });
 
 test("a voice service that doesn't answer is a 503 with its own code, never our paths", async () => {

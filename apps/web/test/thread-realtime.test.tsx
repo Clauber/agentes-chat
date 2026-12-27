@@ -168,7 +168,9 @@ describe.each(["panel", "link"] as const)("%s", (surface) => {
     const { socket, sockets, view } = await open(surface, state);
     await act(async () => socket.drop());
     state.messages.push(reply("r-1", "enquanto caiu"));
-    await act(() => new Promise((r) => setTimeout(r, 650)));
+    // Waits for the next socket rather than a set time: the link's app connects while `waitFor` waits for the panel,
+    // outside `act`, so it retries with the browser's backoff (up to 1 s), not the tests' half second.
+    await waitFor(() => expect(sockets.last()).not.toBe(socket), { timeout: 3000 });
     const next = sockets.last();
     await act(async () => next.open());
     await act(async () => next.push({ type: "subscribed", channelId: ENG_ID }));

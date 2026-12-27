@@ -1809,6 +1809,7 @@
   "desktopNotice": {
     "mention": "メンションされました",
     "dm": "新しいダイレクトメッセージ",
+    "thread_reply": "スレッドに新しい返信",
     "agent_reply": "エージェントが返信しました",
     "agent_question": "あなたへの質問",
     "approval": "承認があなたを待っています",
@@ -2105,7 +2106,6 @@
     "whatTitle": "通知する内容",
     "browser": "このブラウザ",
     "phoneOn": "スマートフォンのアプリで。ロック中でも届きます",
-    "mac": "Macアプリ",
     "macHelp": "アプリが開いている間。バックグラウンドでも届きます",
     "failed": "保存できませんでした。もう一度お試しください。",
     "loadFailed": "今は設定を読み込めませんでした。",
@@ -2910,6 +2910,13 @@
     "original": "元のメッセージ",
     "deleted": "メッセージは削除されました",
     "quoteFull": "このメッセージにはすでに{{max}}件の引用があります。送信して次のメッセージで続けてください。",
+    "draftQuote": {
+      "title": "引用",
+      "opening": "下書きのテキスト",
+      "comment": "コメント",
+      "remove": "引用を削除",
+      "source": "元のメッセージへ移動"
+    },
     "selectText": "テキストを選択",
     "selectDone": "完了",
     "cancelReply": "返信をキャンセル",
@@ -5394,6 +5401,7 @@
       "login": "ログイン",
       "key": "キー",
       "certificate": "証明書",
+      "server_key": "サーバーキー",
       "contact": "連絡先",
       "loginText": "Webサイトのユーザー名とパスワード",
       "keyText": "エージェントがコマンドで使うキー",
@@ -5408,6 +5416,7 @@
       "loginTitle": "ログイン",
       "keyTitle": "キー",
       "certificateTitle": "証明書",
+      "server_keyTitle": "サーバーキー",
       "contactTitle": "連絡先"
     },
     "scope": {
@@ -5499,6 +5508,13 @@
       "deleteTitle": "{{title}}を削除しますか？",
       "deleteText": "エージェントはもう使えなくなります。元に戻せません。",
       "deleted": "{{title}}をVaultから削除しました"
+    },
+    "serverKey": {
+      "title": "{{name}}のサーバーキー",
+      "line": "貼り付ける行",
+      "text": "{{name}}に作業させたい各サーバーに、この行を貼り付けてください。このキーを削除したら、それらのサーバーからもこの行を削除してください。",
+      "removeLine": "サーバーから「{{ending}}」で終わる行も削除してください。",
+      "gone": "{{name}}を削除しました。サーバーキーも一緒に削除されました。"
     },
     "use": {
       "title": "最近の使用",
@@ -6107,6 +6123,7 @@
       "restoreNamed": "{{target}}をゴミ箱から復元",
       "postInstagram": "Instagramに投稿",
       "vault_make_password": "パスワードを作成",
+      "vault_make_server_key": "サーバーキーを作成",
       "answer_with_plan": "{{owner}}さんのプランで{{person}}さんに返信",
       "answer_with_plan_routine": "{{owner}}さんのプランで{{person}}さんのルーティン「{{routine}}」を実行",
       "pg_query": "{{target}}を照会",
@@ -7603,6 +7620,7 @@
       "title": "{{name}}を完全に削除しますか？",
       "goes": "すぐに消えるもの: 指示、メモリ、ルーティン、アクセス、予算、チャンネル、コンピューター上のログイン情報。",
       "stays": "残るもの: 名前と顔つきのメッセージとスレッド、レポート内の使用量。",
+      "serverKeys": "{{name}}のサーバーキーも削除されます。",
       "typeName": "確認のため{{name}}と入力してください",
       "done": "{{name}}を削除しました。"
     },
@@ -9141,7 +9159,7 @@
     },
     "vault_write": {
       "label": "Vaultの連絡先を編集",
-      "description": "Vaultの連絡先を保存・更新し、保存済みログインのユーザー名や説明を変更し、自分で作るアカウントのパスワードを作成し、自分が保存したものを削除します。"
+      "description": "Vaultの連絡先を保存・更新し、保存済みログインのユーザー名や説明を変更し、自分で作るアカウントのパスワードと、人のサーバー用の自分のキーを作成し、自分が保存したものを削除します。"
     },
     "gitlab_git_read": {
       "label": "リポジトリをクローン（git）",
@@ -16763,6 +16781,7 @@
       "vault_list": "パスワードを一覧表示",
       "vault_delete": "パスワードを削除",
       "vault_make_password": "パスワードを作成",
+      "vault_make_server_key": "サーバーキーを作成",
       "get_my_usage": "自分の使用量を表示",
       "ignore_usage_limit": "利用上限を無視",
       "send_feedback": "フィードバックを送信",
@@ -18423,6 +18442,7 @@
       "viaHint": "サイトからはそのコンピューターの場所が見えます。接続した人はそのページでオフにできます。",
       "offline": "エージェントはインターネットを使えません。{{name}} がオフラインです",
       "stalled": "エージェントはインターネットを使えません。{{name}} が今はインターネットを共有していません",
+      "onlyEnded": "{{name}} は削除されました。エージェントはそのインターネットだけを使う設定ではなくなりました。",
       "lenderStalled": "今はインターネットを共有していません。エージェントはインターネットを使えません。",
       "own": "このコンピューターはインターネットに接続できません。戻るまでエージェントは待機します。"
     },
@@ -22001,6 +22021,10 @@
     "vault_delete": {
       "label": "Vaultから削除",
       "description": "自分が保存した項目を削除します。"
+    },
+    "vault_make_server_key": {
+      "label": "サーバーキーを作成",
+      "description": "人のサーバー用に自分のキーを作り、秘密の部分を見ることなくVaultに保管します。"
     },
     "react": {
       "label": "リアクション",

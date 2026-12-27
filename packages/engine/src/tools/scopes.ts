@@ -204,7 +204,7 @@ export const BUILTIN_SCOPES: Record<string, { label: string; description: string
   "vault:write": {
     label: "Edit Vault contacts",
     description:
-      "Save and update contact details in the Vault, change a saved login's username or a description, make passwords for accounts it creates, and delete what it saved.",
+      "Save and update contact details in the Vault, change a saved login's username or a description, make passwords for accounts it creates and its own key for a person's server, and delete what it saved.",
   },
 };
 

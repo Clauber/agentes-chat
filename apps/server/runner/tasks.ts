@@ -19,7 +19,7 @@ import {
 } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { ASK_AGAIN, MISSION_DENY_RULES, PUSH_ASK_RULES } from "@agenteschat/adapters/command-policy";
+import { ASK_AGAIN, PUSH_ASK_RULES, SENSITIVE_ASK_RULES, TOKEN_DENY_RULES } from "@agenteschat/adapters/command-policy";
 import {
   type AccountKind,
   type AgentScope,
@@ -1381,9 +1381,9 @@ export class TaskManager {
         resumed: Boolean(codexThread),
       });
     } else if (executor === "claude" && this.opts.mcp) {
-      // Outside a mission, Claude Code keeps the computer owner's own settings, plus the deny list, and every
-      // push asks our prompt tool, which answers on this computer alone (ADR 0053 §3). With the server's token it
-      // also gets the agent's own tools through the bridge.
+      // Outside a mission, Claude Code keeps the computer owner's own settings, plus the token rules; every push and
+      // what a person approves first ask our prompt tool, which answers on this computer alone (ADR 0053 §3). With the
+      // server's token it also gets the agent's own tools through the bridge.
       if (agentTools) {
         mcpToken = newMcpToken();
         writeFileSync(path.join(dir, MCP_TOKEN_FILE), mcpToken, { mode: 0o600 });
@@ -1405,7 +1405,7 @@ export class TaskManager {
       writeFileSync(
         settingsFile,
         JSON.stringify({
-          permissions: { ask: [...PUSH_ASK_RULES], deny: [...MISSION_DENY_RULES] },
+          permissions: { ask: [...PUSH_ASK_RULES, ...SENSITIVE_ASK_RULES], deny: [...TOKEN_DENY_RULES] },
           ...accountSettings,
         }),
         { mode: 0o600 },

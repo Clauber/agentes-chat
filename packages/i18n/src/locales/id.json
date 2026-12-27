@@ -1809,6 +1809,7 @@
   "desktopNotice": {
     "mention": "Kamu disebut",
     "dm": "Pesan langsung baru",
+    "thread_reply": "Balasan baru di utas",
     "agent_reply": "Agen membalas",
     "agent_question": "Ada pertanyaan untukmu",
     "approval": "Ada persetujuan yang menunggumu",
@@ -2105,7 +2106,6 @@
     "whatTitle": "Apa yang memberimu notifikasi",
     "browser": "Browser ini",
     "phoneOn": "Di aplikasi ponsel, bahkan saat ponsel terkunci",
-    "mac": "Aplikasi Mac",
     "macHelp": "Selama aplikasi terbuka, bahkan di latar belakang",
     "failed": "Tidak bisa menyimpan. Coba lagi.",
     "loadFailed": "Tidak bisa memuat pilihanmu saat ini.",
@@ -2910,6 +2910,13 @@
     "original": "Asli",
     "deleted": "Pesan dihapus",
     "quoteFull": "Pesan ini sudah berisi {{max}} kutipan. Kirim dulu, lalu lanjutkan di pesan berikutnya.",
+    "draftQuote": {
+      "title": "Kutipan",
+      "opening": "Teks draf",
+      "comment": "Komentar",
+      "remove": "Hapus kutipan",
+      "source": "Buka pesan asli"
+    },
     "selectText": "Pilih teks",
     "selectDone": "Selesai",
     "cancelReply": "Batalkan balasan",
@@ -5411,6 +5418,7 @@
       "login": "Login",
       "key": "Kunci",
       "certificate": "Sertifikat",
+      "server_key": "Kunci server",
       "contact": "Kontak",
       "loginText": "Nama pengguna dan kata sandi sebuah situs web",
       "keyText": "Kunci yang dipakai agenmu dalam perintah",
@@ -5425,6 +5433,7 @@
       "loginTitle": "Login",
       "keyTitle": "Kunci",
       "certificateTitle": "Sertifikat",
+      "server_keyTitle": "Kunci server",
       "contactTitle": "Kontak"
     },
     "scope": {
@@ -5516,6 +5525,13 @@
       "deleteTitle": "Hapus {{title}}?",
       "deleteText": "Agenmu tidak bisa menggunakannya lagi. Ini tidak bisa diurungkan.",
       "deleted": "{{title}} dihapus dari Vault"
+    },
+    "serverKey": {
+      "title": "Kunci server {{name}}",
+      "line": "Baris untuk ditempel",
+      "text": "Tempel baris ini di setiap server tempat {{name}} harus bekerja. Jika kamu menghapus kunci ini, hapus juga baris itu dari server tersebut.",
+      "removeLine": "Hapus juga baris yang diakhiri “{{ending}}” dari servermu.",
+      "gone": "{{name}} sudah dihapus, begitu juga kunci servernya."
     },
     "use": {
       "title": "Penggunaan terbaru",
@@ -6124,6 +6140,7 @@
       "restoreNamed": "Pulihkan {{target}} dari sampah",
       "postInstagram": "Posting ke Instagram",
       "vault_make_password": "Buat kata sandi",
+      "vault_make_server_key": "Buat kunci server",
       "answer_with_plan": "Menjawab {{person}} dengan paket milik {{owner}}",
       "answer_with_plan_routine": "Menjalankan rutinitas “{{routine}}” untuk {{person}} dengan paket milik {{owner}}",
       "pg_query": "Kueri {{target}}",
@@ -7624,6 +7641,7 @@
       "title": "Hapus {{name}} selamanya?",
       "goes": "Hilang sekarang: instruksi, memori, rutinitas, akses, anggaran, kanal, dan login-nya di komputer.",
       "stays": "Tetap ada: pesan dan utasnya, dengan nama dan wajahnya, serta pemakaiannya di laporan.",
+      "serverKeys": "Kunci server {{name}} juga dihapus.",
       "typeName": "Ketik {{name}} untuk mengonfirmasi",
       "done": "{{name}} sudah dihapus."
     },
@@ -9173,7 +9191,7 @@
     },
     "vault_write": {
       "label": "Mengedit kontak Vault",
-      "description": "Menyimpan dan memperbarui kontak di Vault, mengubah nama pengguna login tersimpan atau deskripsi, membuat kata sandi untuk akun yang ia buat, dan menghapus yang ia simpan."
+      "description": "Menyimpan dan memperbarui kontak di Vault, mengubah nama pengguna login tersimpan atau deskripsi, membuat kata sandi untuk akun yang ia buat dan kuncinya sendiri untuk server seseorang, dan menghapus yang ia simpan."
     },
     "gitlab_git_read": {
       "label": "Kloning repositori (git)",
@@ -16818,6 +16836,7 @@
       "vault_list": "Daftar kata sandi",
       "vault_delete": "Hapus kata sandi",
       "vault_make_password": "Buat kata sandi",
+      "vault_make_server_key": "Buat kunci server",
       "get_my_usage": "Lihat pemakaian saya",
       "ignore_usage_limit": "Abaikan batas penggunaan",
       "send_feedback": "Kirim masukan",
@@ -18478,6 +18497,7 @@
       "viaHint": "Situs melihat lokasi komputer itu. Orang yang menghubungkannya bisa mematikannya di halamannya.",
       "offline": "Agen tidak punya internet: {{name}} sedang offline",
       "stalled": "Agen tidak punya internet: {{name}} sedang tidak membagikan internetnya",
+      "onlyEnded": "{{name}} sudah dihapus, jadi agen tidak lagi hanya memakai internetnya.",
       "lenderStalled": "Sedang tidak membagikan internetnya. Agen tidak punya internet.",
       "own": "Komputer ini tidak punya internet. Agen menunggu sampai kembali."
     },
@@ -22056,6 +22076,10 @@
     "vault_delete": {
       "label": "Hapus dari Vault",
       "description": "Menghapus item yang ia simpan."
+    },
+    "vault_make_server_key": {
+      "label": "Buat kunci server",
+      "description": "Membuat kuncinya sendiri untuk server seseorang dan menyimpannya di Vault, tanpa melihat bagian privatnya."
     },
     "react": {
       "label": "Beri reaksi",

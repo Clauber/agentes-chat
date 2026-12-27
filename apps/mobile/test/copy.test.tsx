@@ -149,6 +149,7 @@ const PLAIN = [
   "features/settings/MachineScreen.tsx: grant",
   "features/settings/parts.tsx: command",
   "features/shared/ScreenError.tsx: text",
+  "features/vault/VaultItemScreen.tsx: paste",
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the copied expression, as written
   "features/wiki/WikiScreen.tsx: `[[${p.title}]]`",
 ];

@@ -1877,6 +1877,7 @@
   "desktopNotice": {
     "mention": "Sizden bahsedildi",
     "dm": "Yeni doğrudan mesaj",
+    "thread_reply": "Bir ileti dizisinde yeni yanıt",
     "agent_reply": "Bir ajan yanıt verdi",
     "agent_question": "Size bir soru var",
     "approval": "Sizi bekleyen bir onay var",
@@ -2173,7 +2174,6 @@
     "whatTitle": "Neler bildirim gönderir",
     "browser": "Bu tarayıcı",
     "phoneOn": "Telefon uygulamasında, telefon kilitliyken bile",
-    "mac": "Mac uygulaması",
     "macHelp": "Uygulama açıkken, arka planda bile",
     "failed": "Kaydedilemedi. Tekrar deneyin.",
     "loadFailed": "Seçimleriniz şu an yüklenemedi.",
@@ -3022,6 +3022,13 @@
     "original": "Orijinal",
     "deleted": "Mesaj silindi",
     "quoteFull": "Bu mesajda zaten {{max}} alıntı var. Gönderin ve bir sonrakinde devam edin.",
+    "draftQuote": {
+      "title": "Alıntı",
+      "opening": "Taslak metni",
+      "comment": "Yorum",
+      "remove": "Alıntıyı kaldır",
+      "source": "Kaynak mesaja git"
+    },
     "selectText": "Metni seç",
     "selectDone": "Bitti",
     "cancelReply": "Yanıtı iptal et",
@@ -5581,6 +5588,7 @@
       "login": "Giriş bilgisi",
       "key": "Anahtar",
       "certificate": "Sertifika",
+      "server_key": "Sunucu anahtarı",
       "contact": "İletişim",
       "loginText": "Bir web sitesinin kullanıcı adı ve şifresi",
       "keyText": "Ajanlarınızın bir komutta kullandığı anahtar",
@@ -5595,6 +5603,7 @@
       "loginTitle": "Giriş bilgileri",
       "keyTitle": "Anahtarlar",
       "certificateTitle": "Sertifikalar",
+      "server_keyTitle": "Sunucu anahtarları",
       "contactTitle": "İletişim bilgileri"
     },
     "scope": {
@@ -5686,6 +5695,13 @@
       "deleteTitle": "{{title}} silinsin mi?",
       "deleteText": "Ajanlarınız artık onu kullanamaz. Bu işlem geri alınamaz.",
       "deleted": "{{title}} Vault'tan silindi"
+    },
+    "serverKey": {
+      "title": "{{name}} için sunucu anahtarı",
+      "line": "Yapıştırılacak satır",
+      "text": "Bu satırı {{name}} adlı ajanın çalışacağı her sunucuya yapıştırın. Bu anahtarı silerseniz satırı o sunuculardan da kaldırın.",
+      "removeLine": "“{{ending}}” ile biten satırı sunucularınızdan da kaldırın.",
+      "gone": "{{name}} silindi, sunucu anahtarı da onunla birlikte silindi."
     },
     "use": {
       "title": "Son kullanımlar",
@@ -6325,6 +6341,7 @@
       "restoreNamed": "{{target}} öğesini çöp kutusundan geri yükle",
       "postInstagram": "Instagram'da paylaş",
       "vault_make_password": "Parola oluştur",
+      "vault_make_server_key": "Sunucu anahtarı oluştur",
       "answer_with_plan": "{{owner}} adlı kişinin planıyla {{person}} adlı kişiye yanıt ver",
       "answer_with_plan_routine": "“{{routine}}” rutinini {{person}} için {{owner}} adlı kişinin planıyla çalıştır",
       "pg_query": "{{target}} sorgula",
@@ -7887,6 +7904,7 @@
       "title": "{{name}} kalıcı olarak silinsin mi?",
       "goes": "Hemen silinenler: talimatlar, bellek, rutinler, erişim, bütçe, kanallar ve bilgisayardaki oturumu.",
       "stays": "Kalanlar: adı ve yüzüyle birlikte mesajları ve ileti dizileri, raporlardaki kullanımı.",
+      "serverKeys": "{{name}} için oluşturulan sunucu anahtarları da silinir.",
       "typeName": "Onaylamak için {{name}} yazın",
       "done": "{{name}} silindi."
     },
@@ -9455,7 +9473,7 @@
     },
     "vault_write": {
       "label": "Vault iletişim bilgilerini düzenleme",
-      "description": "Vault'ta iletişim bilgilerini kaydetme ve güncelleme, kayıtlı bir girişin kullanıcı adını ya da bir açıklamayı değiştirme, açtığı hesaplar için şifre oluşturma ve kendi kaydettiklerini silme."
+      "description": "Vault'ta iletişim bilgilerini kaydetme ve güncelleme, kayıtlı bir girişin kullanıcı adını ya da bir açıklamayı değiştirme, açtığı hesaplar için şifre, bir kişinin sunucusu için de kendi anahtarını oluşturma ve kendi kaydettiklerini silme."
     },
     "gitlab_git_read": {
       "label": "Depo klonlama (git)",
@@ -17337,6 +17355,7 @@
       "vault_list": "Şifreleri listele",
       "vault_delete": "Şifreyi sil",
       "vault_make_password": "Şifre oluştur",
+      "vault_make_server_key": "Sunucu anahtarı oluştur",
       "get_my_usage": "Kullanımımı görüntüle",
       "ignore_usage_limit": "Kullanım sınırını yok say",
       "send_feedback": "Geri bildirim gönder",
@@ -19037,6 +19056,7 @@
       "viaHint": "Siteler o bilgisayarın konumunu görür. Onu bağlayan kişi bunu sayfasından kapatabilir.",
       "offline": "Ajanların interneti yok: {{name}} çevrimdışı",
       "stalled": "Ajanların interneti yok: {{name}} şu anda internetini paylaşmıyor",
+      "onlyEnded": "{{name}} kaldırıldı, bu yüzden ajanlar artık yalnızca onun internetini kullanmıyor.",
       "lenderStalled": "Şu anda internetini paylaşmıyor. Ajanların interneti yok.",
       "own": "Bu bilgisayarda internet yok. Ajanlar geri gelene kadar bekler."
     },
@@ -22673,6 +22693,10 @@
     "vault_delete": {
       "label": "Vault'tan sil",
       "description": "Kendi kaydettiği bir öğeyi siler."
+    },
+    "vault_make_server_key": {
+      "label": "Sunucu anahtarı oluştur",
+      "description": "Bir kişinin sunucusu için kendi anahtarını oluşturur ve gizli yarısını görmeden Vault'ta saklar."
     },
     "react": {
       "label": "Tepki ver",

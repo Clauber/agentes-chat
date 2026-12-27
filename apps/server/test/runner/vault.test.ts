@@ -22,6 +22,7 @@ import {
   secretAad,
   vaultAad,
 } from "@agenteschat/adapters/secret-box";
+import { makeSshKeyPair } from "../../../../packages/engine/src/vault/ssh-key";
 import { describeRequest, handleRequest, NEW_WORK_OPS, OP_ROUTES, type RequestScope } from "../../runner/handlers";
 import { bootId } from "../../runner/lock";
 import { agentSecrets, handleSecret, secretValue } from "../../runner/secrets";
@@ -733,6 +734,19 @@ test.if(posix)("a .pem's lines never leave in a command's output", async () => {
     "-----BEGIN FAKE-----\n[secret:ACME_SIGNING]\n[secret:ACME_SIGNING]\n-----END FAKE-----\n",
   );
 });
+
+test.if(posix && Bun.which("ssh-keygen") !== null)(
+  "a command signs in with an agent's server key, and nothing it prints of the key leaves",
+  async () => {
+    const pair = makeSshKeyPair("ada-agentes");
+    const { exec } = await sealCertificate("pem", pair.privateKey, "");
+    const ran = await exec('ssh-keygen -y -P "" -f "$ACME_SIGNING"; cat "$ACME_SIGNING"');
+    const [publicHalf, ...printed] = ran.stdout.trim().split("\n");
+    expect(publicHalf).toBe(pair.publicKey);
+    expect(printed).toHaveLength(pair.privateKey.trim().split("\n").length);
+    expect(new Set(printed.slice(1, -1))).toEqual(new Set(["[secret:ACME_SIGNING]"]));
+  },
+);
 
 test.if(posix)("a certificate sealed as a plain key doesn't open, and nothing runs", async () => {
   const { exec, out } = await sealCertificate("pfx", "fake", "fake-cert-password", "env");

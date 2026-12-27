@@ -1809,6 +1809,7 @@
   "desktopNotice": {
     "mention": "나를 멘션했어요",
     "dm": "새 다이렉트 메시지",
+    "thread_reply": "스레드에 새 답장",
     "agent_reply": "에이전트가 답장했어요",
     "agent_question": "나에게 온 질문",
     "approval": "승인을 기다리고 있어요",
@@ -2105,7 +2106,6 @@
     "whatTitle": "알림 받을 항목",
     "browser": "이 브라우저",
     "phoneOn": "휴대폰 앱에서, 휴대폰이 잠겨 있어도",
-    "mac": "Mac 앱",
     "macHelp": "앱이 열려 있는 동안, 백그라운드에서도",
     "failed": "저장하지 못했어요. 다시 시도하세요.",
     "loadFailed": "지금은 설정을 불러올 수 없어요.",
@@ -2910,6 +2910,13 @@
     "original": "원본",
     "deleted": "메시지가 삭제되었습니다",
     "quoteFull": "이 메시지에는 이미 인용이 {{max}}개 있습니다. 보낸 뒤 다음 메시지에서 이어서 작성하세요.",
+    "draftQuote": {
+      "title": "인용",
+      "opening": "초안 텍스트",
+      "comment": "댓글",
+      "remove": "인용 삭제",
+      "source": "원본 메시지로 이동"
+    },
     "selectText": "텍스트 선택",
     "selectDone": "완료",
     "cancelReply": "답장 취소",
@@ -5392,6 +5399,7 @@
       "login": "로그인",
       "key": "키",
       "certificate": "인증서",
+      "server_key": "서버 키",
       "contact": "연락처",
       "loginText": "웹사이트의 사용자 이름과 비밀번호",
       "keyText": "에이전트가 명령어에서 쓰는 키",
@@ -5406,6 +5414,7 @@
       "loginTitle": "로그인",
       "keyTitle": "키",
       "certificateTitle": "인증서",
+      "server_keyTitle": "서버 키",
       "contactTitle": "연락처"
     },
     "scope": {
@@ -5497,6 +5506,13 @@
       "deleteTitle": "{{title}} 항목을 삭제할까요?",
       "deleteText": "에이전트가 더 이상 쓸 수 없어요. 되돌릴 수 없어요.",
       "deleted": "{{title}} 항목을 Vault에서 삭제했어요"
+    },
+    "serverKey": {
+      "title": "{{name}}의 서버 키",
+      "line": "붙여 넣을 줄",
+      "text": "{{name}}이(가) 작업할 각 서버에 이 줄을 붙여 넣으세요. 이 키를 삭제하면 그 서버에서도 이 줄을 지우세요.",
+      "removeLine": "서버에서 “{{ending}}”(으)로 끝나는 줄도 지우세요.",
+      "gone": "{{name}}을(를) 삭제했고, 서버 키도 함께 삭제했어요."
     },
     "use": {
       "title": "최근 사용",
@@ -6105,6 +6121,7 @@
       "restoreNamed": "휴지통에서 {{target}} 복원",
       "postInstagram": "Instagram에 게시",
       "vault_make_password": "비밀번호 만들기",
+      "vault_make_server_key": "서버 키 만들기",
       "answer_with_plan": "{{owner}}님의 플랜으로 {{person}}님에게 답하기",
       "answer_with_plan_routine": "{{owner}}님의 플랜으로 {{person}}님의 루틴 “{{routine}}” 실행하기",
       "pg_query": "{{target}} 조회",
@@ -7601,6 +7618,7 @@
       "title": "{{name}}을(를) 영구 삭제할까요?",
       "goes": "지금 삭제되는 것: 지침, 메모리, 루틴, 접근 권한, 예산, 채널, 컴퓨터의 로그인.",
       "stays": "남는 것: 메시지와 스레드(이름과 얼굴 포함), 보고서의 사용량.",
+      "serverKeys": "{{name}}의 서버 키도 삭제돼요.",
       "typeName": "확인하려면 {{name}}을(를) 입력하세요",
       "done": "{{name}}을(를) 삭제했어요."
     },
@@ -9138,7 +9156,7 @@
     },
     "vault_write": {
       "label": "Vault 연락처 편집",
-      "description": "Vault에 연락처를 저장하고 업데이트하며, 저장된 로그인의 사용자 이름이나 설명을 바꾸고, 직접 만드는 계정의 비밀번호를 만들고, 자신이 저장한 것을 삭제해요."
+      "description": "Vault에 연락처를 저장하고 업데이트하며, 저장된 로그인의 사용자 이름이나 설명을 바꾸고, 직접 만드는 계정의 비밀번호와 사람의 서버에 쓸 자기 키를 만들고, 자신이 저장한 것을 삭제해요."
     },
     "gitlab_git_read": {
       "label": "저장소 클론(git)",
@@ -16757,6 +16775,7 @@
       "vault_list": "비밀번호 목록 조회",
       "vault_delete": "비밀번호 삭제",
       "vault_make_password": "비밀번호 생성",
+      "vault_make_server_key": "서버 키 만들기",
       "get_my_usage": "내 사용량 조회",
       "ignore_usage_limit": "사용 한도 무시",
       "send_feedback": "피드백 보내기",
@@ -18417,6 +18436,7 @@
       "viaHint": "사이트에는 그 컴퓨터의 위치가 보여요. 연결한 사람이 그 컴퓨터 페이지에서 끌 수 있어요.",
       "offline": "에이전트 인터넷 없음: {{name}} 오프라인",
       "stalled": "에이전트 인터넷 없음: {{name}}이(가) 지금 인터넷을 공유하지 않아요",
+      "onlyEnded": "{{name}}이(가) 제거되어 에이전트가 더 이상 그 인터넷만 쓰지 않아요.",
       "lenderStalled": "지금 인터넷을 공유하지 않아요. 에이전트에 인터넷이 없어요.",
       "own": "이 컴퓨터에 인터넷이 없어요. 다시 연결될 때까지 에이전트가 기다려요."
     },
@@ -21993,6 +22013,10 @@
     "vault_delete": {
       "label": "Vault에서 삭제",
       "description": "자신이 저장한 항목을 삭제해요."
+    },
+    "vault_make_server_key": {
+      "label": "서버 키 만들기",
+      "description": "사람의 서버에 쓸 자기 키를 만들어, 비공개 부분을 보지 않고 Vault에 보관해요."
     },
     "react": {
       "label": "반응",

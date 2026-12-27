@@ -11,7 +11,8 @@ name: iOS build
 # desktop app's release does; the Android build raises its own. A branch builds the current version.
 # Runs only by hand (Actions → Run workflow). See apps/mobile/README.md, "iOS on GitHub Actions".
 #
-# Secrets (repository settings, never in the repo):
+# Secrets, read from the `release` environment, on main or a release/phone-* branch (never in the repo); a Simulator
+# build uses none:
 #   APPLE_TEAM_ID: the Apple Developer team that owns the app's bundle id
 #   ASC_API_KEY_ID, ASC_API_ISSUER_ID, ASC_API_KEY_P8: an App Store Connect API key (its id, the issuer id and the
 #     .p8 file's text) with the Admin role, which automatic signing needs
@@ -64,6 +65,19 @@ on:
         description: "Pictures of the Apple Watch app instead of a build: built for the watchOS Simulator and opened on its sample screens (`-demo`, watch/AgentesWatch/Demo.swift). Nothing goes to TestFlight"
         type: boolean
         default: false
+      distribution:
+        description: "Instead of a build, a store step for one a release on main uploaded: inspect only reads; external = TestFlight's public group and Beta App Review"
+        type: choice
+        options: [none, inspect, external]
+        default: none
+      build_run:
+        description: "With `distribution`: the id of the release run of this workflow on main that uploaded the build"
+        type: string
+        required: false
+      version:
+        description: "With `distribution`: the version that run released, such as 0.1.28; .github/scripts/store-notes.json has its texts"
+        type: string
+        required: false
 
 # Empty when the variable isn't set, which app.config.ts reads as the default.
 env:
@@ -73,18 +87,51 @@ permissions:
   contents: read
 
 concurrency:
-  # Pictures and builds don't cancel each other.
-  group: ios-${{ github.ref }}${{ inputs.screens && '-screens' || '' }}${{ inputs.watch && '-watch' || '' }}${{ inputs.status_build && '-status' || '' }}
-  cancel-in-progress: true
+  # Pictures, builds, store steps and the status checks of two builds don't cancel each other. Store steps wait for one
+  # another: one cut in the middle leaves the store half done.
+  group: ios-${{ github.ref }}${{ inputs.distribution != 'none' && '-store' || format('{0}{1}{2}', inputs.screens && '-screens' || '', inputs.watch && '-watch' || '', inputs.status_build && format('-status-{0}', inputs.status_build) || '') }}
+  cancel-in-progress: ${{ inputs.distribution == 'none' }}
+
+# What a release builds never comes from Actions' cache.
+cache-mode: none
 
 defaults:
   run:
     shell: bash
 
 jobs:
-  status:
-    if: ${{ inputs.status_build }}
+  # A job that names the release environment never starts on a ref the environment refuses, so the reason is said here.
+  allowed-ref:
+    name: Where a release may run
+    if: ${{ inputs.distribution != 'none' || inputs.build_run || inputs.version || inputs.status_build || (!inputs.screens && !inputs.watch) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: This ref may use the release keys
+        if: ${{ inputs.distribution != 'none' || inputs.status_build || !inputs.simulator }}
+        shell: bash
+        run: |
+          case "$GITHUB_REF" in
+            refs/heads/main | refs/heads/release/phone-*) ;;
+            *)
+              echo "::error::The release keys are given only on main and on a release/phone-* branch (this run is on $GITHUB_REF): check a build's status or take a store step from main, push what goes to TestFlight to a release/phone-* branch, or pick simulator for a test build"
+              exit 1
+              ;;
+          esac
+      # Asked for a store step without saying which, a run would release a new version instead.
+      - name: A build takes no build_run
+        if: ${{ inputs.distribution == 'none' && (inputs.build_run || inputs.version) }}
+        run: |
+          echo "::error::build_run and version go with a store step: choose one in distribution, or leave both empty for a build"
+          exit 1
+
+  status:
+    needs: allowed-ref
+    if: ${{ inputs.distribution == 'none' && inputs.status_build }}
+    runs-on: ubuntu-latest
+    environment:
+      name: release
+      deployment: false
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -106,8 +153,14 @@ jobs:
   # goes up (apps/mobile/versions.json's ios, the other store's untouched), committed and tagged ios-v<version>
   # on main, as the desktop app's (desktop.yml); elsewhere, with none, or a build kept as an artifact (no upload), the build carries the current version.
   version:
-    if: ${{ !inputs.screens && !inputs.watch && !inputs.status_build }}
+    needs: allowed-ref
+    if: ${{ inputs.distribution == 'none' && !inputs.screens && !inputs.watch && !inputs.status_build }}
     runs-on: ubuntu-latest
+    # The release environment holds the keys and takes only the refs above. A test build names one with no key, never
+    # an empty name (which GitHub doesn't document).
+    environment: &environment
+      name: ${{ !inputs.simulator && 'release' || 'test-build' }}
+      deployment: false
     timeout-minutes: 10
     permissions:
       contents: write
@@ -119,7 +172,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+          ssh-key: ${{ !inputs.simulator && secrets.RELEASE_DEPLOY_KEY || '' }}
       - id: version
         uses: ./.github/actions/mobile-version
         with:
@@ -133,6 +186,7 @@ jobs:
     # The App Store takes only builds made with a current Xcode, and the
     # iPhone Duo's layout (the fold's reserved region, its side controls) needs the iOS 27.1 SDK: Xcode 27 (ADR 0212).
     runs-on: xcode-27
+    environment: *environment
     timeout-minutes: 90
     env:
       APP_VARIANT: production
@@ -143,6 +197,7 @@ jobs:
     steps:
       # Fails in seconds, before anything is installed, when the key isn't there.
       - name: Apple secrets are set
+        if: ${{ !inputs.simulator }}
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
@@ -181,7 +236,7 @@ jobs:
       - name: Native project
         working-directory: apps/mobile
         env:
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_TEAM_ID: ${{ !inputs.simulator && secrets.APPLE_TEAM_ID || '' }}
         run: |
           bunx expo prebuild --platform ios --clean --no-install
           cd ios
@@ -352,13 +407,68 @@ jobs:
           rm -f "$RUNNER_TEMP/AuthKey.p8" "$RUNNER_TEMP/ExportOptions.plist" "$RUNNER_TEMP/dev.p12"
           security delete-keychain "$RUNNER_TEMP/signing.keychain-db" 2> /dev/null || true
 
+  # Instead of a build: after a release run on main uploaded one, its external testers. The internal
+  # group gets every build by itself; this waits for Apple to process the build, then gives it the test notes
+  # (.github/scripts/store-notes.json), the public-link group and Beta App Review (.github/scripts/release-testflight.mjs).
+  distribution:
+    needs: allowed-ref
+    name: TestFlight / ${{ inputs.distribution }}
+    if: ${{ inputs.distribution != 'none' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: release
+      deployment: false
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      actions: read
+    env:
+      MODE: ${{ inputs.distribution }}
+      RUN: ${{ inputs.build_run }}
+      VERSION: ${{ inputs.version }}
+      IOS_VERSION: ${{ inputs.version }}
+    steps:
+      # The build must come from a release run of this workflow on main, dispatched by whoever dispatches this.
+      - name: The build run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ vars.IOS_BUILD_NUMBER_BASE }}
+        run: |
+          if ! [[ "$RUN" =~ ^[0-9]+$ ]]; then echo "::error::build_run is the id of the build's run"; exit 1; fi
+          if ! [[ "$VERSION" =~ ^[0-9]+[.][0-9]+[.][0-9]+$ ]]; then echo "::error::version is like 0.1.28"; exit 1; fi
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" > "$RUNNER_TEMP/run.json"
+          if ! jq -e --arg actor "$GITHUB_ACTOR" --arg mode "$MODE" '
+            .event == "workflow_dispatch" and .head_branch == "main" and
+            .path == ".github/workflows/ios.yml" and .actor.login == $actor and
+            ($mode == "inspect" or .conclusion == "success")' "$RUNNER_TEMP/run.json" > /dev/null; then
+            echo "::error::Run $RUN isn't a finished ios.yml run on main dispatched by $GITHUB_ACTOR"
+            exit 1
+          fi
+          test "$GITHUB_ACTOR" = "$GITHUB_TRIGGERING_ACTOR"
+          number=$(jq -er .run_number "$RUNNER_TEMP/run.json")
+          echo "IOS_BUILD=$(( ${BASE:-0} + number ))" >> "$GITHUB_ENV"
+          echo "IOS_BUILD $(( ${BASE:-0} + number ))"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: TestFlight
+        env:
+          ASC_API_KEY_ID: ${{ secrets.ASC_API_KEY_ID }}
+          ASC_API_ISSUER_ID: ${{ secrets.ASC_API_ISSUER_ID }}
+          ASC_API_KEY_P8: ${{ secrets.ASC_API_KEY_P8 }}
+        run: node .github/scripts/release-testflight.mjs
+
   # The preview screens (apps/mobile/app/preview) on the Simulator, with nobody at the screen: a look at what a change
   # draws on a real system before a build reaches anyone. The app is a Simulator build of an earlier run (`screens`:
   # its number), with this commit's JavaScript put in its place: only the JavaScript may have changed since. Each
   # preview link is opened at launch (`-perfOpen`, src/lib/perf-bench.ts) and walks itself, saying each step in the
   # device log; a picture is taken after each. The pictures are the run's artifact.
   screens:
-    if: ${{ inputs.screens && !inputs.status_build }}
+    if: ${{ inputs.distribution == 'none' && inputs.screens && !inputs.status_build }}
     runs-on: xcode-27
     # Each picture waits for the Simulator (20 to 60 s on this runner), and the walk for it.
     timeout-minutes: 120
@@ -464,7 +574,7 @@ jobs:
   # large and a small watch. Only the watch's two targets build (no CocoaPods: they use none). The pictures are the
   # run's artifact.
   watch:
-    if: ${{ inputs.watch && !inputs.status_build }}
+    if: ${{ inputs.distribution == 'none' && inputs.watch && !inputs.status_build }}
     runs-on: xcode-27
     timeout-minutes: 60
     permissions:

@@ -15,6 +15,8 @@ export interface SeatMove {
   callId?: string;
   /** It ended: a list that still has it is from before. */
   ended?: boolean;
+  /** I hung up, not a join or a connection that failed: a direct call ends with me, unless two others are still in it. */
+  hungUp?: boolean;
 }
 
 /**
@@ -26,7 +28,7 @@ export const SEAT_HELD_MS = 120_000;
 /** How long a leave may go unanswered before it is sent again. */
 const LEAVE_LIMIT_MS = 10_000;
 
-type Call = Pick<CallView, "channelId" | "participants" | "meetingId">;
+type Call = Pick<CallView, "channelId" | "kind" | "participants" | "meetingId">;
 type Held = SeatMove & { over: number | null; release: () => void };
 
 /** The last move in each conversation, kept once over for the answers asked for before that. */
@@ -87,7 +89,7 @@ export function seatAsked(
   { orgId, channelId, meId }: SeatMove,
   calls: {
     live(orgId: string): Promise<CallView[]>;
-    leave(orgId: string, callId: string, ago?: number): Promise<unknown>;
+    leave(orgId: string, callId: string, ago?: number, failed?: boolean): Promise<unknown>;
   },
   failed?: unknown,
 ): void {
@@ -101,7 +103,7 @@ export function seatAsked(
           c.channelId === channelId &&
           c.participants.some((p) => p.kind === "person" && p.id === meId && p.state === "joining"),
       );
-      if (call) await calls.leave(orgId, call.id, ago);
+      if (call) await calls.leave(orgId, call.id, ago, true);
     });
 }
 
@@ -121,13 +123,21 @@ const seatLeft = <C extends Call>(call: C, asked: number): C => {
 export const withoutMySeat = <C extends Call & Pick<CallView, "id">>(call: C, asked = clock): C =>
   moves.get(call.channelId)?.callId === call.id ? seatLeft(call, asked) : call;
 
-/** The live calls, my held seats left; without the call that ends with it, as an outside meeting alone doesn't. */
+/** Whether a call goes on without me, as the server decides it when I hang up (`leaveCall` in the engine) or drop. */
+const goesOn = (call: Call, hungUp = false) => {
+  if (call.meetingId) return true;
+  if (!call.participants.some(isIn)) return false;
+  const there = call.participants.filter((p) => p.state === "in" || p.state === "joining" || p.state === "ringing");
+  return !hungUp || call.kind !== "dm" || there.length > 1;
+};
+
+/** The live calls, my held seats left; without the call that ends with it. */
 export const callsWithoutMySeat = <C extends Call>(calls: readonly C[], asked = clock): C[] =>
   calls.flatMap((call) => {
     const move = moves.get(call.channelId);
     if (holds(move, asked) && move.ended) return [];
     const seen = seatLeft(call, asked);
-    return seen === call || call.meetingId || seen.participants.some(isIn) ? [seen] : [];
+    return seen === call || goesOn(seen, move?.hungUp) ? [seen] : [];
   });
 
 /** Who is in a call now, without me where my seat is held. A direct call has no conversation there. */

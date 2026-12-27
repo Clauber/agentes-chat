@@ -11,6 +11,17 @@ use tauri_plugin_notification::{Action, ActionType, NotificationExt};
 const STOP: &str = "stop";
 const STOP_KIND: &str = "device-stop";
 
+/// The system's notification sound, by the name the notification plugin hands on: Windows' `Default` (a toast that
+/// isn't marked silent), macOS's `NSUserNotificationDefaultSoundName` (a development build alone: the app's bundle has
+/// its own path, `mac`), and elsewhere the freedesktop name for a new message, which a notification server plays if it
+/// plays sounds at all.
+#[cfg(windows)]
+const SYSTEM_SOUND: &str = "Default";
+#[cfg(target_os = "macos")]
+const SYSTEM_SOUND: &str = "NSUserNotificationDefaultSoundName";
+#[cfg(all(unix, not(target_os = "macos")))]
+const SYSTEM_SOUND: &str = "message-new-instant";
+
 pub struct Notice {
     title: String,
     body: String,
@@ -19,16 +30,24 @@ pub struct Notice {
     carries: Value,
     /// The Stop button's label; none, no button.
     stop: Option<String>,
+    /// It plays the system's notification sound.
+    sound: bool,
 }
 
 impl Notice {
     pub fn new(title: impl Into<String>, body: impl Into<String>) -> Self {
-        Notice { title: title.into(), body: body.into(), carries: json!({}), stop: None }
+        Notice { title: title.into(), body: body.into(), carries: json!({}), stop: None, sound: false }
     }
 
     /// The page its click opens.
     pub fn opens(mut self, url: &Url) -> Self {
         self.carries["url"] = json!(url.as_str());
+        self
+    }
+
+    /// With the system's notification sound: for what nothing else makes heard (ADR 0070).
+    pub fn sounds(mut self) -> Self {
+        self.sound = true;
         self
     }
 
@@ -40,7 +59,7 @@ impl Notice {
     }
 }
 
-/// Shows it, silent, from any thread; nothing waits for the system.
+/// Shows it, silent unless it `sounds`, from any thread; nothing waits for the system.
 pub fn show(app: &AppHandle, notice: Notice) {
     #[cfg(target_os = "macos")]
     if mac::show(app, &notice) {
@@ -51,6 +70,9 @@ pub fn show(app: &AppHandle, notice: Notice) {
         let kind = ActionType::builder(STOP_KIND).actions(vec![Action::builder(STOP, label).build()]).build();
         let _ = app.notification().register_action_types(vec![kind]);
         builder = builder.action_type_id(STOP_KIND);
+    }
+    if notice.sound {
+        builder = builder.sound(SYSTEM_SOUND);
     }
     for (key, value) in notice.carries.as_object().into_iter().flatten() {
         builder = builder.extra(key.as_str(), value);
@@ -92,8 +114,9 @@ mod mac {
 
     /// `UNNotificationDefaultActionIdentifier`: the click on the notification itself.
     const CLICK: &str = "com.apple.UNNotificationDefaultActionIdentifier";
-    /// `UNNotificationPresentationOptionList | Banner`: on screen while the app is in front too, with no sound.
-    const PRESENT: usize = 1 << 3 | 1 << 4;
+    /// `UNNotificationPresentationOptionSound | List | Banner`: on screen while the app is in front too. It sounds only
+    /// when its content has a sound.
+    const PRESENT: usize = 1 << 1 | 1 << 3 | 1 << 4;
     /// The one key of a notification's `userInfo`: what it carries, as JSON.
     const CARRIES: &str = "carries";
     /// macOS's question stays on screen until it is answered: what waited longer for it is no news (a call that rang).
@@ -270,6 +293,10 @@ mod mac {
                 let info: *mut AnyObject =
                     msg_send![class!(NSDictionary), dictionaryWithObject: carries, forKey: ns(CARRIES)];
                 let _: () = msg_send![&*content, setUserInfo: info];
+                if notice.sound {
+                    let sound: *mut AnyObject = msg_send![class!(UNNotificationSound), defaultSound];
+                    let _: () = msg_send![&*content, setSound: sound];
+                }
                 if let Some(label) = &notice.stop {
                     stop_button(center, label);
                     let _: () = msg_send![&*content, setCategoryIdentifier: ns(STOP_KIND)];
@@ -315,6 +342,9 @@ mod tests {
         assert_eq!((notice.stop.as_deref(), &notice.carries["stop"]), (Some("Stop"), &what));
         // The app's own words alone: its click only brings the app.
         assert_eq!(Notice::new("agentes.chat", "Still running").carries, json!({}));
+        // Silent unless asked.
+        assert!(!Notice::new("Ana", "oi").sound);
+        assert!(Notice::new("Ana", "oi").sounds().sound);
     }
 
     #[test]

@@ -372,6 +372,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   vault_save: "usingVault",
   vault_delete: "usingVault",
   vault_make_password: "makingPassword",
+  vault_make_server_key: "usingVault",
   work_in_background: "startingWork",
   steer_work: "updatingWork",
   stop_work: "updatingWork",

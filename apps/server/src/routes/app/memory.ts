@@ -495,9 +495,24 @@ async function proposalViews(
     ? await db.select().from(schema.agents).where(inArray(schema.agents.id, agentIds))
     : [];
   const agentById = new Map(agents.map((a) => [a.id, a]));
+  const skillIds = [
+    ...new Set(rows.flatMap((r) => (r.target === "skill" && r.access?.[0]?.id ? [r.access[0].id] : []))),
+  ];
+  const skillOwners = new Map(
+    (skillIds.length
+      ? await db
+          .select({ id: schema.skills.id, ownerUserId: schema.skills.ownerUserId })
+          .from(schema.skills)
+          .where(inArray(schema.skills.id, skillIds))
+      : []
+    )
+      .filter((s): s is { id: string; ownerUserId: string } => !!s.ownerUserId)
+      .map((s) => [s.id, s.ownerUserId]),
+  );
   const userIds = [
     ...new Set([
       ...agents.flatMap((a) => (a.ownerUserId ? [a.ownerUserId] : [])),
+      ...skillOwners.values(),
       ...rows.flatMap((r) => (r.decidedByUserId ? [r.decidedByUserId] : [])),
       ...rows.flatMap((r) => (r.undoneByUserId ? [r.undoneByUserId] : [])),
       ...rows.flatMap((r) => (r.requestedByUserId ? [r.requestedByUserId] : [])),
@@ -540,7 +555,8 @@ async function proposalViews(
   return rows.map((r) => {
     const agent = r.agentId ? agentById.get(r.agentId) : undefined;
     const owner = agent?.ownerUserId;
-    const person = r.target === "agent_settings" ? settingsPerson(r) : null;
+    const skillOwner = r.target === "skill" && r.access?.[0]?.id ? (skillOwners.get(r.access[0].id) ?? null) : null;
+    const person = r.target === "agent_settings" ? settingsPerson(r) : skillOwner;
     const sourceItems = r.itemIds.flatMap((id) => (itemById.get(id) ? [itemById.get(id) as ContextItem] : []));
     const name = agent?.name ?? "the agent";
     return {

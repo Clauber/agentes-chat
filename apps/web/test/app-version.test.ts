@@ -302,6 +302,20 @@ describe("an old tab moves to the new version at a safe moment", () => {
     expect(reloadWouldCut()).toBe(false);
     forgetComposerFiles();
 
+    // The system's picker covers the page, which a phone calls out of sight.
+    document.body.innerHTML = '<input type="file" id="photo"><button id="other"></button>';
+    const press = (id: string) => document.getElementById(id)?.click();
+    for (const over of [
+      () => document.getElementById("photo")?.dispatchEvent(new Event("change", { bubbles: true })),
+      () => document.getElementById("photo")?.dispatchEvent(new Event("cancel", { bubbles: true })),
+      () => press("other"),
+    ]) {
+      press("photo");
+      expect(reloadWouldCut()).toBe(true);
+      over();
+      expect(reloadWouldCut()).toBe(false);
+    }
+
     const release = holdReload();
     expect(reloadWouldCut()).toBe(true);
     release();

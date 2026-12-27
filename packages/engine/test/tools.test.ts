@@ -901,6 +901,14 @@ describe("approval flow (end to end)", () => {
     // The turns before its step, never the one after it.
     const detail = await getApproval(f.db, f.owner.id, f.org.id, ran?.id ?? "");
     expect(detail.trail?.map((s) => s.text)).toEqual(["Let me look at the PR.", "Tests pass, merging."]);
+    // A credential it quoted in a turn isn't shown there; the step keeps what was written.
+    const key = `sk-ant-${"a1B2".repeat(8)}`;
+    await f.db
+      .update(schema.agentRunSteps)
+      .set({ data: { turn: 1, narration: `Merging with ${key}.` } })
+      .where(sql`${schema.agentRunSteps.data}->>'narration' = 'Tests pass, merging.'`);
+    const quoted = await getApproval(f.db, f.owner.id, f.org.id, ran?.id ?? "");
+    expect(quoted.trail?.map((s) => s.text)).toEqual(["Let me look at the PR.", "Merging with ••••."]);
     // The message its run answers, to open in its conversation; a list reads no messages for it.
     expect(detail.trigger).toMatchObject({
       channelId: f.general.id,

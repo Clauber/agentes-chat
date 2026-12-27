@@ -2017,6 +2017,7 @@
   "desktopNotice": {
     "mention": "Ktoś cię wspomniał",
     "dm": "Nowa wiadomość bezpośrednia",
+    "thread_reply": "Nowa odpowiedź w wątku",
     "agent_reply": "Agent odpowiedział",
     "agent_question": "Pytanie do ciebie",
     "approval": "Czeka na ciebie zatwierdzenie",
@@ -2313,7 +2314,6 @@
     "whatTitle": "O czym cię powiadamiać",
     "browser": "Ta przeglądarka",
     "phoneOn": "W aplikacji na telefon, nawet przy zablokowanym ekranie",
-    "mac": "Aplikacja na Maca",
     "macHelp": "Gdy aplikacja jest otwarta, nawet w tle",
     "failed": "Nie udało się tego zapisać. Spróbuj ponownie.",
     "loadFailed": "Nie udało się teraz wczytać twoich wyborów.",
@@ -3252,6 +3252,13 @@
     "original": "Oryginał",
     "deleted": "Wiadomość usunięta",
     "quoteFull": "Ta wiadomość ma już {{max}} cytatów. Wyślij ją i kontynuuj w następnej.",
+    "draftQuote": {
+      "title": "Cytat",
+      "opening": "Tekst szkicu",
+      "comment": "Komentarz",
+      "remove": "Usuń cytat",
+      "source": "Przejdź do oryginalnej wiadomości"
+    },
     "selectText": "Zaznacz tekst",
     "selectDone": "Gotowe",
     "cancelReply": "Anuluj odpowiedź",
@@ -5979,6 +5986,7 @@
       "login": "Login",
       "key": "Klucz",
       "certificate": "Certyfikat",
+      "server_key": "Klucz serwera",
       "contact": "Kontakt",
       "loginText": "Nazwa użytkownika i hasło do strony internetowej",
       "keyText": "Klucz, którego twoi agenci używają w poleceniu",
@@ -5993,6 +6001,7 @@
       "loginTitle": "Loginy",
       "keyTitle": "Klucze",
       "certificateTitle": "Certyfikaty",
+      "server_keyTitle": "Klucze serwera",
       "contactTitle": "Kontakty"
     },
     "scope": {
@@ -6084,6 +6093,14 @@
       "deleteTitle": "Usunąć {{title}}?",
       "deleteText": "Twoi agenci nie będą mogli go już używać. Tego nie da się cofnąć.",
       "deleted": "Usunięto {{title}} z Vault"
+    },
+    "serverKey": {
+      "title": "Klucz serwera agenta {{name}}",
+      "line": "Linia do wklejenia",
+      "text": "Wklej tę linię na każdym serwerze, na którym ma pracować {{name}}. Jeśli usuniesz ten klucz, usuń też tę linię z tych serwerów.",
+      "removeLine": "Usuń też ze swoich serwerów linię kończącą się na „{{ending}}”.",
+      "gone": "{{name}} został usunięty, a jego klucz serwera razem z nim.",
+      "gone_female": "{{name}} została usunięta, a jej klucz serwera razem z nią."
     },
     "use": {
       "title": "Ostatnie użycia",
@@ -6788,6 +6805,7 @@
       "restoreNamed": "Przywróć {{target}} z kosza",
       "postInstagram": "Opublikuj na Instagramie",
       "vault_make_password": "Utwórz hasło",
+      "vault_make_server_key": "Utwórz klucz serwera",
       "answer_with_plan": "Odpowiedz {{person}} z planem należącym do {{owner}}",
       "answer_with_plan_routine": "Uruchom rutynę „{{routine}}” dla {{person}} z planem należącym do {{owner}}",
       "pg_query": "Odpytaj {{target}}",
@@ -8526,6 +8544,7 @@
       "title_female": "Usunąć agentkę {{name}} na zawsze?",
       "goes": "Znika od razu: instrukcje, pamięć, rutyny, dostęp, budżet, kanały i logowanie na komputerze.",
       "stays": "Zostaje: wiadomości i wątki, z nazwą i twarzą, oraz użycie w raportach.",
+      "serverKeys": "Klucze serwera agenta {{name}} też zostaną usunięte.",
       "typeName": "Wpisz {{name}}, aby potwierdzić",
       "done": "{{name}} został usunięty.",
       "done_female": "{{name}} została usunięta."
@@ -10176,7 +10195,7 @@
     },
     "vault_write": {
       "label": "Edycja kontaktów w Vault",
-      "description": "Zapisywanie i aktualizowanie danych kontaktowych w Vault, zmiana nazwy użytkownika zapisanego loginu lub opisu, tworzenie haseł do zakładanych przez siebie kont oraz usuwanie tego, co sam zapisał."
+      "description": "Zapisywanie i aktualizowanie danych kontaktowych w Vault, zmiana nazwy użytkownika zapisanego loginu lub opisu, tworzenie haseł do zakładanych przez siebie kont i własnego klucza do serwera danej osoby oraz usuwanie tego, co sam zapisał."
     },
     "gitlab_git_read": {
       "label": "Klonowanie repozytoriów (git)",
@@ -18625,6 +18644,7 @@
       "vault_list": "Wyświetl hasła",
       "vault_delete": "Usuń hasło",
       "vault_make_password": "Utwórz hasło",
+      "vault_make_server_key": "Utwórz klucz serwera",
       "get_my_usage": "Zobacz moje zużycie",
       "ignore_usage_limit": "Ignoruj limit użycia",
       "send_feedback": "Wyślij opinię",
@@ -20405,6 +20425,7 @@
       "viaHint": "Strony widzą lokalizację tego komputera. Osoba, która go podłączyła, może to wyłączyć na jego stronie.",
       "offline": "Agenci nie mają internetu: {{name}} jest offline",
       "stalled": "Agenci nie mają internetu: {{name}} teraz nie udostępnia internetu",
+      "onlyEnded": "Komputer {{name}} został usunięty, więc agenci nie korzystają już tylko z jego internetu.",
       "lenderStalled": "Teraz nie udostępnia internetu. Agenci nie mają internetu.",
       "own": "Ten komputer nie ma internetu. Agenci czekają, aż wróci."
     },
@@ -24186,6 +24207,10 @@
     "vault_delete": {
       "label": "Usuń z Vault",
       "description": "Usuwa element, który sam zapisał."
+    },
+    "vault_make_server_key": {
+      "label": "Utwórz klucz serwera",
+      "description": "Tworzy własny klucz do serwera danej osoby i trzyma go w Vault, nie widząc prywatnej połowy."
     },
     "react": {
       "label": "Zareaguj",

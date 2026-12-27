@@ -81,8 +81,8 @@ import { oncePerContent, readersSee, withFileFacts } from "./artifacts";
 import { judgeAskKind, recordAskKind } from "./asks";
 import {
   accountablePerson,
+  actsForNobody,
   fedByRoutine,
-  fedByWebhook,
   fromApp,
   mailFed,
   noteRunTrigger,
@@ -758,6 +758,7 @@ export interface EngineDeps {
   /** Active time before the call count may move it: a quick run of many fast calls stays in the conversation. */
   workAutoMinMs?: number;
   workTickMs?: number;
+  openingLineMs?: number;
   /**
    * A run started on a person's message holds its first model call while they are typing here, at most
    * `BURST_MAX_WINDOWS` of this (`waitWhileTyping`, `ROUTER_QUIET_MS` on a server); absent: never held.
@@ -1194,7 +1195,9 @@ export interface Transcript {
    * did something; `early`: cut before that, with nothing to redo (`MAX_EARLY_COMPUTER_DROPS`); `cause`: `restart`
    * when our server stopped in the middle of the turn, not the computer; `pause` when an admin paused every agent;
    * `plan_limit` when the plan refused the rest of the turn, `crash` when its CLI stopped halfway (none of them one of
-   * the computer's drops).
+   * the computer's drops). `held`: the computer whose runner may hold that turn still, until the run's next turn goes
+   * out: the turn's tokens stay good, and its calls are told to wait (`verifyRunToolToken`), since one made while the
+   * run is only looked at (for room, its plan) would be named to no turn sent later.
    */
   interruptedTurn?: {
     prompt: string;
@@ -1202,6 +1205,7 @@ export interface Transcript {
     drops: number;
     early?: number;
     cause?: "restart" | "pause" | "plan_limit" | "crash";
+    held?: string;
   };
   /**
    * The run's one try to go on by itself is spent: its computer turn stopped with an error after tools ran and was sent
@@ -2180,14 +2184,11 @@ async function executeRunInner(
     }
     // The turn's bridge tokens die with it (a resumed turn gets a new one). Not on a dropped computer: the runner
     // holds that turn and takes it over when the run is claimed again, still calling with the token it started with.
-    if (
-      brainPlan &&
-      brainPlan.kind !== "model" &&
-      computer !== "away" &&
-      transcript?.waitingForBrain?.code !== "machine_dropped"
-    ) {
-      await revokeRunToolTokens(db, { runId: run.id }).catch(() => {});
-    }
+    // Whatever the run waits for since then (room there, its plan).
+    const over = isTerminal(status);
+    const mayBeHeld = !over && (computer === "away" || transcript?.interruptedTurn?.held);
+    const brainKind = brainPlan?.kind ?? (over ? run.brain : null);
+    if (isComputerBrain(brainKind) && !mayBeHeld) await revokeRunToolTokens(db, { runId: run.id }).catch(() => {});
     if (status === "done" || status === "failed" || status === "canceled") {
       await deps.releaseRunPhones?.(run).catch(() => {});
     }
@@ -2375,7 +2376,7 @@ async function executeRunInner(
   const learnLater = (d: TurnEndDecision) => {
     const context = deps.context;
     const correction = learned === "correction";
-    if (!context || (d.verdict !== "done" && d.rule !== "no_judge" && !correction)) return;
+    if (!context || (d.verdict !== "done" && d.rule !== "no_judge" && d.rule !== "judge_error" && !correction)) return;
     const judged = d.verdict === "done" || correction;
     const signal = learned;
     later(() => afterTurnDone(context, run, { judged, signal }));
@@ -3246,6 +3247,9 @@ async function executeRunInner(
   }
   // What it is about to do, on the bar a second or two in, while its first turn still thinks (ADR 0207 addendum).
   const intents = deps.context?.intents;
+  let openingLine: string | undefined;
+  const directOpening =
+    fresh && needsContext && run.trigger === "dm" && tools.some((t) => t.name === SAY_NOW_TOOL && !t.connectionId);
   if (
     intents &&
     fresh &&
@@ -3260,6 +3264,13 @@ async function executeRunInner(
       agent: { name: agent.name, role: agent.role },
       message: triggerMessage,
       threadId: replyThreadId,
+      ...(directOpening
+        ? {
+            onAcknowledgement: (text: string) => {
+              openingLine = text;
+            },
+          }
+        : {}),
     }).catch(() => {});
   }
   // The routine that called it (`viaRoutine`) and whether the router brought it in after another agent
@@ -3851,12 +3862,12 @@ async function executeRunInner(
       }),
       contextDeps && !appRun
         ? // A person's own message already names who is behind the run: no read for it. A routine's brief names its
-          // creator, whose preferences a webhook's calls never get (`fedByWebhook`).
+          // creator, whose preferences a run that acts for nobody never gets (`actsForNobody`).
           (trigger?.authorUserId && !run.background
             ? Promise.resolve({ personId: trigger.authorUserId, heardApart: false })
             : authority()
                 .then((a) => ({
-                  personId: fedByWebhook(a) ? null : (trigger?.authorUserId ?? a.personId),
+                  personId: actsForNobody(a) ? null : (trigger?.authorUserId ?? a.personId),
                   heardApart: a.kind === "person" && a.apart === true,
                 }))
                 // Nobody can be told: nothing of the conversation's either.
@@ -5056,10 +5067,11 @@ async function executeRunInner(
   /**
    * A computer's turn is over and the work may go on without it: its tokens die before its calls are read, so one still
    * on its way here is on record or refused (`addRunStep`). Not when the computer dropped: its runner may hold the turn
-   * still, and hands it over calling with the token it has.
+   * still, and hands it over calling with the token it has. Nor when it had no room (`busy`): no turn started, so none
+   * is over, one from before a drop included.
    */
   const endTurnCalls = async (error: unknown) => {
-    if (error instanceof BrainFailure && error.code === "machine_offline") return;
+    if (error instanceof BrainFailure && (error.code === "machine_offline" || error.code === "busy")) return;
     await revokeRunToolTokens(db, { runId: run.id });
   };
   /** The calls since `fromSeq` nobody recorded an end of, with the CLI's own (`own`), which no step names. */
@@ -5248,6 +5260,8 @@ async function executeRunInner(
       t.executedCalls = (t.executedCalls ?? 0) + bridged.calls;
     }
     const posted = await db.transaction(async (tx) => {
+      // Held before the insert: the opening line, which takes the row whole, then sees this answer or goes before it.
+      await tx.select({ id: agentRuns.id }).from(agentRuns).where(eq(agentRuns.id, run.id)).for("key share");
       const m = await post(tx, replyThreadId, said, withFallback(t, takeMemoryUpdates(t)));
       await addRunStep(tx, run, "message", { messageId: m.id });
       return m;
@@ -6699,7 +6713,7 @@ async function executeRunInner(
    * the next attempt finds it unavailable and says so ("I'll answer when it's back"). A drop caused by
    * our own server stopping (`serverStop`) isn't one of the computer's: it never counts toward the limit,
    * and the turn sent again reads that the server restarted. One before the turn said or did anything (`early`)
-   * counts toward its own, larger limit only.
+   * counts toward its own, larger limit only. `open`: its calls nobody recorded an end of.
    */
   const waitForDroppedComputer = async (
     from: BrainKind,
@@ -6709,18 +6723,21 @@ async function executeRunInner(
     serverStop: boolean,
     early: boolean,
     recoveringNow = false,
+    open: string[] = [],
   ) => {
     if (await endScriptAnswer("computer")) return;
     await deferred;
     const t = transcript as Transcript;
     const prev = t.interruptedTurn;
+    const asked = prev?.prompt ?? prompt;
     const earlyDrops = (prev?.early ?? 0) + (early && !serverStop ? 1 : 0);
     t.interruptedTurn = {
-      prompt: prev?.prompt ?? prompt,
+      prompt: open.length > 0 ? `${asked}\n\n${outcomeUnknown(open)}` : asked,
       executed: [...new Set([...(prev?.executed ?? []), ...executed])],
       drops: (prev?.drops ?? 0) + (serverStop || early ? 0 : 1),
       ...(earlyDrops > 0 ? { early: earlyDrops } : {}),
       ...(serverStop ? { cause: "restart" as const } : {}),
+      held: machineId,
     };
     const waitId = Bun.randomUUIDv7();
     t.waitingForBrain = {
@@ -7504,6 +7521,7 @@ async function executeRunInner(
         delete transcript.usagePause?.cardId;
         await usageCardResumed({ db, pubsub: deps.pubsub }, run.orgId, card).catch(() => {});
       }
+      const openingTurn = firstTurn && directOpening && intents;
       const turnTools = firstTurn ? tools : await listRunTools(deps, ctx);
       firstTurn = false;
       const toolScope: RunToolScope | null = deps.tools
@@ -7644,6 +7662,14 @@ async function executeRunInner(
         },
       };
       const prompt = plan.kind === "model" ? triggerText : (nextPrompt ?? triggerText);
+      // Sent to the computer that may hold the dropped turn, this one takes it over, and its calls count again. Sent
+      // anywhere else, that turn calls nothing beside it.
+      const heldOn = transcript.interruptedTurn?.held;
+      if (heldOn) {
+        if (plan.kind === "model" || plan.session?.machineId !== heldOn)
+          await revokeRunToolTokens(db, { runId: run.id });
+        delete transcript.interruptedTurn?.held;
+      }
       // A computer brain's turn: the transcript is saved (the bridge's pauses join it), and the turn's
       // tool token goes in `brain.turn.mcp.token` so the runner bridge maps its calls to this run.
       if (plan.kind !== "model") {
@@ -7833,6 +7859,38 @@ async function executeRunInner(
         // A plan brain's turn costs nothing through the gateway: its person's limit is checked here.
         if (personId && turnPlan.kind !== "model") await assertPersonUnderLimit(db, run.orgId, personId);
         trace = turnRecorder(brain.kind, prof.startedAt);
+        // The first turn can take minutes before its first tool call. Give it a head start, then
+        // let the existing intent call speak once through say_now, with its normal lock and checks.
+        let posting: Promise<void> | undefined;
+        const openingTimer = openingTurn
+          ? setTimeout(() => {
+              if (
+                !openingLine ||
+                !deps.tools ||
+                signal.aborted ||
+                run.workId ||
+                transcript.postedCount ||
+                transcript.saidNow?.length
+              )
+                return;
+              posting = deps.tools
+                .invoke(
+                  { ...ctx, openingLine: true },
+                  {
+                    toolUseId: `opening_${run.id}`,
+                    name: SAY_NOW_TOOL,
+                    input: { text: openingLine },
+                  },
+                )
+                .then((outcome) => {
+                  if (outcome.type === "result" && outcome.output.data?.saidNow) {
+                    absorbToolData(transcript, outcome.output.data);
+                    heardSaidNow(transcript, 0);
+                  }
+                })
+                .catch(() => {});
+            }, deps.openingLineMs ?? 6_000)
+          : null;
         result = await thinkOnce(
           brain,
           // Memory and wiki once per run: its first turn, or a session started afresh.
@@ -8018,9 +8076,11 @@ async function executeRunInner(
           },
           // Before anything reads the inbox again (the next step, a failure's redispatch): what the turn
           // was handed and never confirmed reading goes back there.
-        ).finally(() => {
+        ).finally(async () => {
+          if (openingTimer) clearTimeout(openingTimer);
           live.endTurn();
           flushBackground();
+          if (posting) await posting;
         });
         traceEnd = "done";
         const ownExecuted = turnPlan.kind === "model" ? result.executedCount : ownExecutedNow();
@@ -8126,6 +8186,7 @@ async function executeRunInner(
         }
         // Anything but "no room" means the computer took the turn: that wait for room is over.
         refused = error instanceof BrainFailure && error.code === "busy";
+        if (refused && heldOn && transcript.interruptedTurn) transcript.interruptedTurn.held = heldOn;
         // Dropped before the computer said or did anything (a deploy as the turn went out): still in line.
         const unsent =
           error instanceof BrainFailure &&
@@ -8166,8 +8227,12 @@ async function executeRunInner(
           if (!callsCounted) transcript.executedCalls = (transcript.executedCalls ?? 0) + ownExecutedNow();
           transcript.executedCalls = (transcript.executedCalls ?? 0) + bridged.calls;
           if (await pausedByBridge()) return;
-          if (taking && error instanceof BrainFailure && error.code === "turn_gone") return turnGone();
+          if (taking && error instanceof BrainFailure && error.code === "turn_gone" && !error.retryable)
+            return turnGone();
         }
+        // Its computer isn't back to say whether it has the turn still (`TurnGoneError.away`): waited for as after a
+        // drop, the turn's tokens good for when it is taken over.
+        const notBack = taking && error instanceof BrainFailure && error.code === "turn_gone";
         // Taken over, then it failed as any turn does: whatever comes next starts a turn of its own.
         delete transcript.reattach;
         taking = false;
@@ -8200,7 +8265,11 @@ async function executeRunInner(
             (sharedLoginStarting(error.code, error.message) ||
               (row !== null && reconnectedWithin(row, SHARED_LOGIN_SETTLE_MS)));
           const recoveringNow = platform || settling;
-          if (machineId && error instanceof BrainFailure && (error.code === "machine_offline" || recoveringNow)) {
+          if (
+            machineId &&
+            error instanceof BrainFailure &&
+            (error.code === "machine_offline" || notBack || recoveringNow)
+          ) {
             const early = executed.length === 0 && !deltas.text();
             const cut = transcript.interruptedTurn;
             if (
@@ -8208,6 +8277,8 @@ async function executeRunInner(
               (early ? (cut?.early ?? 0) < MAX_EARLY_COMPUTER_DROPS : (cut?.drops ?? 0) < MAX_COMPUTER_DROPS)
             ) {
               const labels = executed.map((c) => c.label);
+              // Only the worker that is gone was told of these.
+              const open = notBack ? await openSince(turnStepSeq, ownOpen.values()) : [];
               return waitForDroppedComputer(
                 turnPlan.kind,
                 machineId,
@@ -8216,6 +8287,7 @@ async function executeRunInner(
                 error.serverStop,
                 early,
                 recoveringNow,
+                open,
               );
             }
             if (platform) return fail(COMPUTER_RECOVERING);

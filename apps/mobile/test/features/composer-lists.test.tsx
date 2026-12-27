@@ -1,4 +1,6 @@
 import { expect, mock, test } from "bun:test";
+import { draftKeyOf } from "@agenteschat/client/lib/composer-drafts";
+import { forgetQuotes, rememberQuote } from "@agenteschat/client/lib/quotes";
 import type { TextInputProps } from "react-native";
 import { field, press, show, tell, type } from "../render";
 
@@ -133,6 +135,36 @@ test("a multiline paste stays verbatim", async () => {
   await select(8);
   await change("1. First\npasted\nlines");
   expect(field("Message").value).toBe("1. First\npasted\nlines");
+});
+
+test("Return continues a list below a quote card and sends the quote once", async () => {
+  const { ComposerQuotes } = await import("../../src/features/chat/ComposerQuotes");
+  const { drafts } = await import("../../src/lib/drafts");
+  const draftKey = draftKeyOf("quoted-list");
+  const sent: string[] = [];
+  rememberQuote(draftKey, "Quartz", { kind: "message", messageId: "first" });
+  drafts.set(draftKey, "> Quartz");
+  try {
+    await show(
+      <Composer
+        draftKey={draftKey}
+        placeholder="Message"
+        quotes={(draft) => <ComposerQuotes {...draft} />}
+        onSend={(text) => sent.push(text)}
+      />,
+    );
+    await enter("1. First");
+    expect(field("Message").value).toBe("1. First\n2. ");
+    expect(input.selection).toEqual({ start: 12, end: 12 });
+    await key("S");
+    await change("1. First\n2. Second");
+    await press("Send");
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(sent).toEqual(["> Quartz\n1. First\n2. Second"]);
+  } finally {
+    drafts.set(draftKey, "");
+    await tell(() => forgetQuotes(draftKey));
+  }
 });
 
 test("sending keeps the continued numbers and empties the composer", async () => {

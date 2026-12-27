@@ -33,11 +33,14 @@ company's egress), as they can lend their own computer's internet (ADR 0237).
    instead of going its usual way). Elsewhere the borrowing computer's loopback proxy (ADR 0237 amendment §4) runs on
    any computer with a proxy set, and dials it before anything else. What the loopback proxy keeps direct
    (`NO_PROXY`: the AI CLIs' model and sign-in services, this server) stays direct. Self-hosted servers need nothing
-   more.
+   more. Where the guard serves a way out of its own (`GUARD_WAY_OUT`, a SOCKS5 socket for root), the runner reaches
+   the proxy through it: a cloud computer's own connections may not leave on every port, and a proxy listens on any. The proxy then sees the computer's usual address. The runner also tells the guard a proxy is
+   chosen (`proxy` in `egress-relay.json`), so nothing leaves the usual way before the runner is up after a start.
 5. **Test.** "Test" asks this server to make one request through the proxy to Cloudflare's trace and shows the address
    and country agents come out at (30 tests an hour per person). The proxy is dialled at the address its check just
    resolved, never by its name again. The proxy is tested from the server, not from the
-   computer.
+   computer. The web also tests a saved proxy once as its card opens, for who may change it, and says so when it
+   fails; Devices names every computer with a proxy of its own.
 6. **From the chat.** "Use the proxy socks5://user:pass@host:1080 for the browser" makes the agent call `offer_proxy`
    with the host only; the card carries the address without its password and points to the person's message. Saving
    reads it from that message again, then hides the password (`user:•••@`) there and in every copy since an hour
@@ -47,7 +50,6 @@ company's egress), as they can lend their own computer's internet (ADR 0237).
 ## Consequences
 
 - A proxy that is down stops its agents' websites until it is back or removed: the page says so.
-- On the Cloud, the guard sends only ports 80 and 443 to the socket, so those go through the proxy; the rest keep
-  their way. A proxy set while the guard is skipping the socket (a minute after "nothing lent") starts at its next ask.
+- A proxy set while the guard is skipping the socket (a minute after "nothing lent") starts at its next ask.
 - The model provider read the person's message before it was hidden; only stored copies are cleaned. A run still
   going when it is saved writes its transcript back from memory, password included.

@@ -2108,6 +2108,7 @@ export const en = {
   desktopNotice: {
     mention: "You were mentioned",
     dm: "New direct message",
+    thread_reply: "New reply in a thread",
     agent_reply: "An agent replied",
     agent_question: "A question for you",
     approval: "An approval is waiting for you",
@@ -2433,7 +2434,6 @@ export const en = {
     whatTitle: "What notifies you",
     browser: "This browser",
     phoneOn: "In the phone app, even with the phone locked",
-    mac: "Mac app",
     macHelp: "While the app is open, even in the background",
     failed: "Couldn't save that. Try again.",
     loadFailed: "Couldn't load your choices right now.",
@@ -3458,6 +3458,15 @@ export const en = {
     deleted: "Message deleted",
     /** "Quote" refused: one message holds at most {{max}} quotes. */
     quoteFull: "This message already has {{max}} quotes. Send it and continue in the next one.",
+    /** A passage quoted in the message box, opened from its card: its title and what can be done there. */
+    draftQuote: {
+      title: "Quote",
+      /** The words a draft starts with, before its first quote. */
+      opening: "Draft text",
+      comment: "Comment",
+      remove: "Remove quote",
+      source: "Go to source message",
+    },
     /** Phone: a message's menu opens its words in place, to select a passage and copy or quote it. */
     selectText: "Select text",
     /** Phone: ends selecting a message's words in place (the bar over the field). */
@@ -6465,6 +6474,7 @@ export const en = {
       login: "Login",
       key: "Key",
       certificate: "Certificate",
+      server_key: "Server key",
       contact: "Contact",
       loginText: "A website's username and password",
       keyText: "A key your agents use in a command",
@@ -6480,6 +6490,7 @@ export const en = {
       loginTitle: "Logins",
       keyTitle: "Keys",
       certificateTitle: "Certificates",
+      server_keyTitle: "Server keys",
       contactTitle: "Contacts",
     },
     scope: {
@@ -6577,6 +6588,15 @@ export const en = {
       deleteTitle: "Delete {{title}}?",
       deleteText: "Your agents can no longer use it. This can't be undone.",
       deleted: "{{title}} deleted from the Vault",
+    },
+    /** The SSH key an agent makes for itself, to sign in to a person's server. {{name}}: the agent's. */
+    serverKey: {
+      title: "{{name}}'s server key",
+      line: "Line to paste",
+      text: "Paste this line on each server {{name}} should work on. If you delete this key, also remove the line from those servers.",
+      /** After "Delete …?" and after an agent was deleted. {{ending}}: how the pasted line ends (`ada-agentes`). */
+      removeLine: "Also remove the line ending in “{{ending}}” from your servers.",
+      gone: "{{name}} was deleted, and its server key with it.",
     },
     use: {
       title: "Recent uses",
@@ -7310,6 +7330,7 @@ export const en = {
       /** A post waiting for its yes. Also said after "Ada wants to …". */
       postInstagram: "Post to Instagram",
       vault_make_password: "Make a password",
+      vault_make_server_key: "Make a server key",
       /** A plan ask (`answer_with_plan`): the agent's plan doesn't answer `person` yet; `owner`: the plan's owner. */
       answer_with_plan: "Answer {{person}} with {{owner}}'s plan",
       /** The same ask for a routine's run (`origin` names it): `person` is its creator. */
@@ -9103,6 +9124,7 @@ export const en = {
       title: "Delete {{name}} for good?",
       goes: "Goes now: instructions, memory, routines, access, budget, channels and its sign-in on the computer.",
       stays: "Stays: the messages and threads, with the agent's name and face, and the usage in the reports.",
+      serverKeys: "{{name}}'s server keys are deleted too.",
       typeName: "Type {{name}} to confirm",
       done: "{{name}} was deleted.",
     },
@@ -10714,7 +10736,7 @@ export const en = {
     vault_write: {
       label: "Edit Vault contacts",
       description:
-        "Save and update contact details in the Vault, change a saved login's username or a description, make passwords for accounts it creates, and delete what it saved.",
+        "Save and update contact details in the Vault, change a saved login's username or a description, make passwords for accounts it creates and its own key for a person's server, and delete what it saved.",
     },
     gitlab_git_read: {
       label: "Clone repositories (git)",
@@ -18778,6 +18800,7 @@ export const en = {
       vault_list: "List passwords",
       vault_delete: "Delete password",
       vault_make_password: "Make a password",
+      vault_make_server_key: "Make a server key",
       get_my_usage: "See my usage",
       ignore_usage_limit: "Ignore the usage limit",
       send_feedback: "Send feedback",
@@ -20629,6 +20652,8 @@ export const en = {
       offline: "Agents have no internet: {{name}} is offline",
       /** The same, while that computer is online but its lent connections fail (it passes nothing on). */
       stalled: "Agents have no internet: {{name}} isn't sharing its internet right now",
+      /** The computer they used only the internet of was removed, which ended it. */
+      onlyEnded: "{{name}} was removed, so agents no longer use only its internet.",
       /** On the lending computer's own page, beside "use only", while it carries nothing. */
       lenderStalled: "Not sharing its internet right now. Agents have no internet.",
       /** A person's computer or a server whose own connection is down (`agentsReach` `own`). */
@@ -24838,6 +24863,10 @@ export const en = {
     vault_delete: {
       label: "Delete from the Vault",
       description: "Deletes an item it saved.",
+    },
+    vault_make_server_key: {
+      label: "Make a server key",
+      description: "Makes its own key for a person's server and keeps it in the Vault, never seeing the private half.",
     },
     react: {
       label: "React",
