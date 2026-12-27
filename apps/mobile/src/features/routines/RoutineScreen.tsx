@@ -803,10 +803,10 @@ function RunItem({ run: x, routine: r, last }: { run: RoutineRun; routine: Routi
           hitSlop={12}
           style={({ pressed }) => [styles.when, styles.runTime, pressed ? styles.pressed : null]}
         >
+          <Icon name={open ? "chev" : "right"} size={12} color={c.faint} />
           <Text variant="caption" tone="faint">
             {when}
           </Text>
-          <Icon name={open ? "chev" : "right"} size={12} color={c.faint} />
         </Pressable>
       ) : (
         <Text variant="caption" tone="faint" style={styles.when}>

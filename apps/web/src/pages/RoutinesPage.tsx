@@ -1949,7 +1949,9 @@ function RunItem({ run: x, routine: r }: { run: RoutineRun; routine: Routine }) 
       </div>
       {models ? (
         <Tip tip={models} look="ac-msg__tip" align="end" tabIndex={0} aria-description={models}>
-          <time dateTime={x.at}>{whenAt(t, i18n.language, x.at)}</time>
+          <time className="routine-runs__model-time" dateTime={x.at}>
+            {whenAt(t, i18n.language, x.at)}
+          </time>
         </Tip>
       ) : (
         <time dateTime={x.at}>{whenAt(t, i18n.language, x.at)}</time>
