@@ -651,6 +651,41 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
     expect(pressable("Save")).toBeNull();
   });
 
+  test("Channels excludes DM slugs from summary row and Channels screen, and offers Retry when channel list fails", async () => {
+    const state = seedState();
+    await show(<AgentEditScreen id={ADA_ID} />, {
+      state,
+      server: (api) => {
+        const origDetail = api.agents.detail;
+        api.agents.detail = async (...args) => {
+          const d = await origDetail(...args);
+          return {
+            ...d,
+            channels: [...d.channels, { id: "dm-hidden-1", name: "dm-822810b219f795d2d4f8", autoReply: false }],
+          };
+        };
+      },
+    });
+    expect(words()).toContain("#eng");
+    expect(words()).not.toContain("dm-822810b219f795d2d4f8");
+
+    let attempts = 0;
+    await show(<AgentSectionScreen id={ADA_ID} view="channels" />, {
+      state,
+      server: (api) => {
+        const origList = api.chat.channels;
+        api.chat.channels = async (...args) => {
+          attempts += 1;
+          if (attempts === 1) throw new ApiError(500, "internal", "Channel list error");
+          return origList(...args);
+        };
+      },
+    });
+    expect(pressable("Try again")).not.toBeNull();
+    await press("Try again");
+    expect(words()).toContain("eng");
+  });
+
   test("Owner picker on Profile and Edit lets admin change owner via agents.update, read-only for member", async () => {
     const state = seedState();
     await show(<AgentProfileScreen id={ADA_ID} />, { state });
@@ -711,18 +746,32 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
       dailyQueryCap: 25,
       timeoutSeconds: 30,
     };
+    const tightened: DatabasePolicy = {
+      databases: ["reporting"],
+      tables: ["public.orders"],
+      hiddenColumns: ["public.orders.ssn", "public.orders.email"],
+      dailyQueryCap: 10,
+      timeoutSeconds: 15,
+    };
+    let currentRows: { connectionId: string; level: "read" | "none"; policy: DatabasePolicy }[] = [
+      { connectionId: "db-1", level: "none", policy: restricted },
+    ];
     let resolveGrants!: (rows: { connectionId: string; level: "read" | "none"; policy: DatabasePolicy }[]) => void;
     const grantsPromise = new Promise<{ connectionId: string; level: "read" | "none"; policy: DatabasePolicy }[]>(
       (resolve) => {
         resolveGrants = resolve;
       },
     );
+    let agentReads = 0;
     const savedPayloads: unknown[] = [];
 
     await show(<AgentSectionScreen id={ADA_ID} view="access" />, {
       server: (api) => {
         fakeDatabasesOf.get(api)?.connections.push(sampleDb());
-        api.databases.agent = () => grantsPromise;
+        api.databases.agent = () => {
+          agentReads += 1;
+          return agentReads === 1 ? grantsPromise : Promise.resolve(currentRows);
+        };
         api.databases.setAgent = async (_org, agentId, connectionId, input) => {
           savedPayloads.push([agentId, connectionId, input]);
           return { connectionId, level: input.level, policy: input.policy };
@@ -733,11 +782,13 @@ describe("Access and Settings extras (Channels, Owner, Group, Computer, Database
     expect(pressable("Production analytics")).toBeNull();
     expect(words()).not.toContain("No access");
 
-    await tell(() => resolveGrants([{ connectionId: "db-1", level: "none", policy: restricted }]));
+    await tell(() => resolveGrants(currentRows));
     await until(() => expect(pressable("Production analytics")).not.toBeNull());
     await press("Production analytics");
+    // Simulate another admin tightening the database policy while the picker is open.
+    currentRows = [{ connectionId: "db-1", level: "none", policy: tightened }];
     await press("Read");
-    expect(savedPayloads).toEqual([[ADA_ID, "db-1", { level: "read", policy: restricted }]]);
+    expect(savedPayloads).toEqual([[ADA_ID, "db-1", { level: "read", policy: tightened }]]);
   });
 
   test("Archive row shows on Edit and More for admins only and opens ArchiveAgentSheet", async () => {
@@ -839,6 +890,25 @@ describe("Denied, loading, error, empty states, and large text across pushed vie
     expect(pressable("Try again")).not.toBeNull();
     await press("Try again");
     expect(words()).toContain("Ada has no instructions yet");
+  });
+
+  test("403 refusal hides summary subtitles on parent Profile and Edit rows", async () => {
+    const refuse = () => Promise.reject(new ApiError(403, "forbidden", "Forbidden"));
+    await show(<AgentProfileScreen id={ADA_ID} />, {
+      server: (api) => {
+        api.routines.list = refuse;
+        api.skills.forAgent = refuse;
+      },
+    });
+    expect(words()).not.toContain("next:");
+    expect(words()).not.toContain("0 on");
+
+    await show(<AgentEditScreen id={ADA_ID} />, {
+      server: (api) => {
+        api.agents.detail = refuse;
+      },
+    });
+    expect(words()).not.toContain("#eng");
   });
 
   test("AgentSectionScreen waits while directory is loading instead of showing missing", async () => {

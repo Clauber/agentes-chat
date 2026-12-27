@@ -14,9 +14,9 @@ import { Gap, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useMeId, useOwnsAgent } from "../shared/hooks";
 import { goBack, successHaptic, tapHaptic } from "../shared/parts";
+import { useVisibleTeamChannels } from "./AgentAccessExtras";
 import { AgentIdentityBar } from "./AgentIdentityBar";
 import { isRefused } from "./sections";
-import { useAgentChannels } from "./setup/useAgentChannels";
 
 export function AgentChannelsScreen({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
@@ -29,13 +29,16 @@ export function AgentChannelsScreen({ agent }: { agent: Agent }) {
   const failed = useFailed();
   const rightHand = isRightHand(agent);
   const detail = useAgentDetail(orgId, agent.id);
-  const visible = useAgentChannels();
+  const visible = useVisibleTeamChannels();
   const [draft, setDraft] = useState<Set<string> | null>(null);
   const [saving, setSaving] = useState(false);
 
   const placeable = useMemo(() => visible.list.filter((ch) => addsAgentsTo(ch, meId, org)), [visible.list, meId, org]);
   const placeableIds = useMemo(() => new Set(placeable.map((ch) => ch.id)), [placeable]);
-  const currentAll = detail.data?.channels ?? [];
+  const currentAll = useMemo(
+    () => (detail.data?.channels ?? []).filter((ch) => visible.visibleIds.has(ch.id)),
+    [detail.data?.channels, visible.visibleIds],
+  );
   const currentPlaceable = useMemo(
     () => currentAll.filter((ch) => placeableIds.has(ch.id)).map((ch) => ch.id),
     [currentAll, placeableIds],
@@ -47,8 +50,9 @@ export function AgentChannelsScreen({ agent }: { agent: Agent }) {
   const dirty =
     draft !== null && (draft.size !== currentPlaceable.length || currentPlaceable.some((id) => !draft.has(id)));
   const leave = useUnsavedGuard(dirty);
-  const refused = detail.isError && isRefused(detail.error);
-  const loading = !detail.isError && (detail.isLoading || !visible.ready);
+  const refused = (detail.isError && isRefused(detail.error)) || (visible.isError && isRefused(visible.error));
+  const loadError = !refused && ((detail.isError && !detail.data) || (visible.isError && !visible.ready));
+  const loading = !refused && !loadError && (detail.isLoading || !visible.ready);
 
   const toggle = (channelId: string) => {
     tapHaptic();
@@ -81,16 +85,16 @@ export function AgentChannelsScreen({ agent }: { agent: Agent }) {
     <SettingsPage
       title={t("newAgent.channels")}
       busy={saving}
-      readOnly={refused || (!loading && !detail.isError && !editable)}
-      {...(editable && !refused && !loading && !detail.isError
+      readOnly={refused || (!loading && !loadError && !editable)}
+      {...(editable && !refused && !loading && !loadError
         ? { action: { label: t("common.save"), disabled: !dirty, onPress: () => void save() } }
         : {})}
     >
       <AgentIdentityBar agent={agent} />
       {refused ? (
         <EmptyState size="page" icon="lock" title={t("profile.detailsHidden", agentGrammar(agent.name))} />
-      ) : detail.isError && !detail.data ? (
-        <LoadFailed onRetry={() => void detail.refetch()} size="page" />
+      ) : loadError ? (
+        <LoadFailed onRetry={() => void Promise.all([detail.refetch(), visible.refetch()])} size="page" />
       ) : loading ? (
         <SkeletonList rows={4} />
       ) : editable ? (

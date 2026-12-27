@@ -9,9 +9,11 @@ import {
   useAgentSkills,
   useAiStatus,
   useApi,
+  useChannels,
   useComputer,
   useDatabases,
   useDesktopStatus,
+  useDms,
   useMachines,
   useModelLabel,
   useModels,
@@ -28,7 +30,7 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -233,20 +235,41 @@ export function useAgentComputerRowProps(agent: Agent): GroupedRowProps | null {
   };
 }
 
+export function useVisibleTeamChannels() {
+  const orgId = useOrgId();
+  const channels = useChannels(orgId);
+  const dms = useDms(orgId);
+  const list = useMemo(() => {
+    const dmIds = new Set((dms.data ?? []).map((d) => d.channelId));
+    return (channels.data ?? []).filter((ch) => !dmIds.has(ch.id));
+  }, [channels.data, dms.data]);
+  const visibleIds = useMemo(() => new Set(list.map((ch) => ch.id)), [list]);
+  const isError = channels.isError || dms.isError;
+  const error = channels.error ?? dms.error;
+  const ready = channels.isSuccess && !dms.isPending && !dms.isError;
+  const refetch = () => Promise.all([channels.refetch(), dms.refetch()]);
+  return { list, visibleIds, ready, isError, error, refetch };
+}
+
 export function useAgentChannelsRowProps(agent: Agent): GroupedRowProps | null {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const rightHand = isRightHand(agent);
   const detail = useAgentDetail(orgId, agent.id);
+  const visible = useVisibleTeamChannels();
   if (rightHand) return null;
 
-  const channels = detail.data?.channels ?? [];
+  const refused = (detail.isError && isRefused(detail.error)) || (visible.isError && isRefused(visible.error));
+  const channels =
+    !refused && visible.ready ? (detail.data?.channels ?? []).filter((ch) => visible.visibleIds.has(ch.id)) : [];
   const sub =
-    channels.length > 0
-      ? channels.map((ch) => `#${ch.name}`).join(", ")
-      : detail.isSuccess
-        ? t("agentPage.none")
-        : undefined;
+    refused || !visible.ready
+      ? undefined
+      : channels.length > 0
+        ? channels.map((ch) => `#${ch.name}`).join(", ")
+        : detail.isSuccess
+          ? t("agentPage.none")
+          : undefined;
   return {
     icon: "hash",
     label: t("newAgent.channels"),
@@ -258,6 +281,7 @@ export function useAgentChannelsRowProps(agent: Agent): GroupedRowProps | null {
 
 export function AgentDatabasesRows({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
+  const api = useApi();
   const orgId = useOrgId();
   const toast = useToast();
   const failed = useFailed();
@@ -265,6 +289,7 @@ export function AgentDatabasesRows({ agent }: { agent: Agent }) {
   const list = connections.data ?? [];
   const saved = useAgentDatabases(orgId, agent.id, list.length > 0);
   const setDb = useSetAgentDatabase(orgId);
+  const [savingId, setSavingId] = useState<string | null>(null);
   const editable = managesAgent(agent);
 
   if (list.length === 0) return null;
@@ -290,6 +315,7 @@ export function AgentDatabasesRows({ agent }: { agent: Agent }) {
   }
 
   const grantsReady = saved.isSuccess && Array.isArray(saved.data);
+  const busy = setDb.isPending || savingId !== null;
 
   return (
     <>
@@ -299,7 +325,7 @@ export function AgentDatabasesRows({ agent }: { agent: Agent }) {
           const existing = grantsReady ? (saved.data.find((d) => d.connectionId === connection.id) ?? null) : null;
           const level = existing?.level === "read" ? "read" : "none";
           const pick = () => {
-            if (!grantsReady) return;
+            if (!grantsReady || busy) return;
             void pickOne({
               title: connection.label,
               value: level,
@@ -315,22 +341,29 @@ export function AgentDatabasesRows({ agent }: { agent: Agent }) {
                   leading: { kind: "icon" as const, name: "eyeoff" as const },
                 },
               ],
-            }).then((picked) => {
+            }).then(async (picked) => {
               if ((picked !== "read" && picked !== "none") || picked === level) return;
-              setDb.mutate(
-                {
+              setSavingId(connection.id);
+              try {
+                const latest = await api.databases.agent(orgId, agent.id);
+                const latestRow = latest.find((d) => d.connectionId === connection.id) ?? null;
+                const latestLevel = latestRow?.level === "read" ? "read" : "none";
+                if (latestLevel === picked) return;
+                await setDb.mutateAsync({
                   agentId: agent.id,
                   connectionId: connection.id,
-                  input: { level: picked, policy: existing?.policy ?? defaultDatabasePolicy(connection) },
-                },
-                {
-                  onSuccess: () => {
-                    successHaptic();
-                    toast({ title: t("database.agent.saved", { name: agent.name }), agentId: agent.id });
+                  input: {
+                    level: picked,
+                    policy: latestRow?.policy ?? existing?.policy ?? defaultDatabasePolicy(connection),
                   },
-                  onError: failed,
-                },
-              );
+                });
+                successHaptic();
+                toast({ title: t("database.agent.saved", { name: agent.name }), agentId: agent.id });
+              } catch (e) {
+                failed(e);
+              } finally {
+                setSavingId(null);
+              }
             });
           };
           return (
@@ -340,7 +373,7 @@ export function AgentDatabasesRows({ agent }: { agent: Agent }) {
               label={connection.label}
               labelLines={0}
               {...(grantsReady ? { value: t(`access.level.${level}`) } : {})}
-              {...(editable && grantsReady ? { menu: true, disabled: setDb.isPending, onPress: pick } : {})}
+              {...(editable && grantsReady ? { menu: true, disabled: busy, onPress: pick } : {})}
             />
           );
         })}
@@ -391,10 +424,13 @@ export function useAgentProfileSectionRows(
   const skillsSplit = useMemo(() => agentSkillsSplit(skills.data), [skills.data]);
 
   if (!agent) return [];
-  const activeAndPaused = split ? split.active.length + split.paused.length : 0;
-  const nextRunSub = split?.nextRun
-    ? t("agentPage.overview.nextRun", { when: nextLabel(i18n.language, split.nextRun.at, split.nextRun.zone) })
-    : undefined;
+  const routinesRefused = routines.isError && isRefused(routines.error);
+  const skillsRefused = skills.isError && isRefused(skills.error);
+  const activeAndPaused = !routinesRefused && split ? split.active.length + split.paused.length : 0;
+  const nextRunSub =
+    !routinesRefused && split?.nextRun
+      ? t("agentPage.overview.nextRun", { when: nextLabel(i18n.language, split.nextRun.at, split.nextRun.zone) })
+      : undefined;
   const excerpt = plainRole(agent.instructions);
 
   return [
@@ -424,7 +460,9 @@ export function useAgentProfileSectionRows(
       key: "skills",
       icon: "book",
       label: t("agentPage.tabs.skills"),
-      ...(skills.isSuccess ? { value: t("agentPage.skillsOn", { count: skillsSplit.enabledCount }) } : {}),
+      ...(skills.isSuccess && !skillsRefused
+        ? { value: t("agentPage.skillsOn", { count: skillsSplit.enabledCount }) }
+        : {}),
       chevron: true,
       onPress: () => openAgentView(agent.id, "skills"),
     },
