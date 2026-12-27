@@ -437,6 +437,28 @@ describe("routine notifications in the person's words", () => {
       values: {},
       fallback: "routines.outcome.failed",
     });
+    expect(
+      routineNotificationWords({
+        kind: "routine_failed",
+        latest: {
+          reason: "provider_error",
+          failure: { code: "provider_down", params: { provider: "Claude", detail: "The service is overloaded." } },
+        },
+      }),
+    ).toEqual({
+      key: "agentPage.activity.errors.provider_down",
+      values: { provider: "Claude", detail: "The service is overloaded." },
+      fallback: "routines.outcome.failed",
+    });
+    expect(
+      routineNotificationWords({
+        kind: "routine_failed",
+        latest: {
+          reason: "cli_failed",
+          failure: { code: "cli_failed", params: { brain: "Codex", detail: "Process exited", error: "cli_failed" } },
+        },
+      })?.values,
+    ).toMatchObject({ brain: "Codex", detail: "Process exited" });
     expect(routineNotificationWords(n("routine_failed", "brand_new"))?.key).toBe("routines.outcome.failed");
     expect(routineNotificationWords(n("routine_failed"))?.key).toBe("routines.outcome.failed");
     expect(routineNotificationWords(n("routine_paused", "agent_not_in_channel"))).toEqual({

@@ -2309,6 +2309,8 @@ export interface ApiClient {
     create(orgId: string, input: RoutineInput): Promise<Routine>;
     setActive(orgId: string, id: string, active: boolean): Promise<Routine>;
     runNow(orgId: string, id: string): Promise<Routine>;
+    /** Run now on a failed run's notice: once per failed run, whoever presses and however many times. */
+    runAgain(orgId: string, id: string, runId: string): Promise<Routine>;
     /** Stops the run in progress quietly (it ends `canceled`, `stopped` by me). */
     stop(orgId: string, id: string): Promise<Routine>;
     /** An admin or the agent's owner becomes its creator (a routine paused because its creator left). */

@@ -20,6 +20,7 @@ import {
   useNotificationReply,
   useNotifications,
   useProposals,
+  useRoutineAction,
   useTaskConversation,
   useThreadMessages,
 } from "@agenteschat/client";
@@ -29,7 +30,7 @@ import { appCreatedLine } from "@agenteschat/client/lib/apps";
 import { computerOutageLine, isComputerOutage } from "@agenteschat/client/lib/computer-outage";
 import { deviceNoticeOf } from "@agenteschat/client/lib/devices";
 import { errorText, restrictionLine } from "@agenteschat/client/lib/errors";
-import { daysBetween, formatShortDate, formatTime, namesText } from "@agenteschat/client/lib/format";
+import { daysBetween, formatShortDate, formatTime, namesText, nextLabel } from "@agenteschat/client/lib/format";
 import { agentGrammar, isFeminineName } from "@agenteschat/client/lib/grammar";
 import { briefQuestion, inboxBrief, messageSubject, waitingBadge } from "@agenteschat/client/lib/inbox-brief";
 import { plainLine } from "@agenteschat/client/lib/markdown";
@@ -526,6 +527,30 @@ function UnreachedAllow({ agentId, userId }: { agentId: string; userId: string }
   );
 }
 
+/** `routine_failed`: does that failed run's work now, once however many times it is pressed (the server's own rule). */
+function RunRoutineAgain({ routineId, runId }: { routineId: string; runId: string }) {
+  const { t, i18n } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const action = useRoutineAction(org.id);
+  return (
+    <Button
+      variant="primary"
+      icon="play"
+      loading={action.isPending}
+      onClick={() =>
+        // By its promise: the notice leaves, and this button with it, before the answer comes.
+        action.mutateAsync({ type: "runAgain", id: routineId, runId }).then(
+          () => toast.show(t("routines.runningNow")),
+          (e) => toast.show(errorText(t, e, i18n.language), "error"),
+        )
+      }
+    >
+      {t("routines.runNow")}
+    </Button>
+  );
+}
+
 /** "Mudar para Só eu" on `plan_serves`: the person's plan serves only them again (ADR 0059 §3). */
 function PlanOnlyMe({ n }: { n: AppNotification }) {
   const { t } = useTranslation();
@@ -606,7 +631,9 @@ function itemWords(t: TFunction, n: AppNotification, dir: Dir, channelName: (id:
             n.kind.startsWith("routine_") ||
             n.kind === "agent_unreached") &&
           n.source.label
-        ? n.source.label
+        ? [n.source.label, n.kind === "routine_failed" && l.ranAt ? nextLabel(locale, l.ranAt) : ""]
+            .filter(Boolean)
+            .join(" · ")
         : origin
           ? sayWords(t, origin)
           : null;
@@ -1023,6 +1050,7 @@ function InboxRead({
     : "";
   const speaker = n.count > 1 && (n.kind === "thread_reply" || n.kind === "issue_comment") ? name : null;
   const canReply = Boolean(replyTarget(n));
+  const again = !n.doneAt && n.kind === "routine_failed" && n.source.routineRunId;
   let body: ReactNode;
   if (approvalId) {
     body = (
@@ -1198,6 +1226,7 @@ function InboxRead({
           />
         ) : (
           <div className="ib-decide">
+            {again && n.source.routineId && <RunRoutineAgain routineId={n.source.routineId} runId={again} />}
             {canReply && (
               <Button variant="primary" icon="reply" onClick={() => h.onReply(n)}>
                 {t("notifications.reply")}
@@ -1205,7 +1234,7 @@ function InboxRead({
             )}
             {/* What the right hand found names its way out on the button; anything else only opens. */}
             <Button
-              variant={canReply ? "default" : "primary"}
+              variant={canReply || again ? "default" : "primary"}
               title={t("notifications.openTip")}
               onClick={() => h.onOpen(n)}
             >

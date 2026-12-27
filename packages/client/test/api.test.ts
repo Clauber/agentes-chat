@@ -574,6 +574,7 @@ describe("HTTP client: drive, storage, issues, routines, calendar, custom MCP, i
       [`${org}/routines`]: { status: 200, body: { routines: [] } },
       [`PATCH ${org}/routines/r1`]: { status: 200, body: { id: "r1" } },
       [`POST ${org}/routines/r1/run`]: { status: 200, body: { id: "r1" } },
+      [`POST ${org}/routines/r1/runs/failed%2Frun/again`]: { status: 200, body: { id: "r1" } },
       [`POST ${org}/routines/r1/stop`]: { status: 200, body: { id: "r1" } },
       [`POST ${org}/routines/r1/take-over`]: { status: 200, body: { id: "r1" } },
       [`${org}/routines/r1/runs`]: { status: 200, body: { runs: [{ id: "run" }] } },
@@ -591,6 +592,7 @@ describe("HTTP client: drive, storage, issues, routines, calendar, custom MCP, i
     expect(await api.routines.list("o1")).toEqual([]);
     await api.routines.setActive("o1", "r1", false);
     await api.routines.runNow("o1", "r1");
+    expect(await api.routines.runAgain("o1", "r1", "failed/run")).toMatchObject({ id: "r1" });
     // ADR 0053: Parar, and "Assumir rotina".
     await api.routines.stop("o1", "r1");
     await api.routines.takeOver("o1", "r1");
@@ -605,7 +607,9 @@ describe("HTTP client: drive, storage, issues, routines, calendar, custom MCP, i
       "{}",
       "{}",
       "{}",
+      "{}",
     ]);
+    expect(calls.find((c) => c.url.endsWith("/again"))?.init.method).toBe("POST");
     expect(calls.map((c) => c.url).filter((u) => /stop|take-over/.test(u))).toEqual([
       `${org}/routines/r1/stop`,
       `${org}/routines/r1/take-over`,

@@ -34,6 +34,7 @@ import {
   routineTimezone,
   ruleOccurrences,
   ruleToCron,
+  runFailedRoutineAgain,
   runRoutineNow,
   type ScheduleRule,
   schedulesOf,
@@ -980,6 +981,26 @@ export function routineRoutes(deps: AppDeps) {
       const { orgId, routineId } = c.req.valid("param");
       const actor = c.get("user").id;
       const routine = await runRoutineNow(routines, actor, orgId, routineId);
+      deps.wakeWorkers?.();
+      return c.json(routine, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/routines/{routineId}/runs/{runId}/again",
+      tags,
+      security,
+      summary: "Run now, for a run that failed",
+      description:
+        "Once per failed run: pressed again, also after that run ended, it starts nothing and answers the routine. An event's run can't be run again.",
+      request: { params: RoutineParams.extend({ runId: z.uuid().openapi({ param: { name: "runId", in: "path" } }) }) },
+      responses: { 200: json(Routine), ...errors },
+    }),
+    async (c) => {
+      const { orgId, routineId, runId } = c.req.valid("param");
+      const routine = await runFailedRoutineAgain(routines, c.get("user").id, orgId, routineId, runId);
       deps.wakeWorkers?.();
       return c.json(routine, 200);
     },

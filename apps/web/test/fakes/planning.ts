@@ -1048,6 +1048,12 @@ export function createMockPlanning(
         r.state = "running";
         return clone(r);
       },
+      runAgain: async (orgId, id, runId) => {
+        record("routines.runAgain", orgId, id, runId);
+        const r = await findRoutine(orgId, id);
+        r.state = "running";
+        return clone(r);
+      },
       stop: async (orgId, id) => {
         record("routines.stop", id);
         const r = await findRoutine(orgId, id);

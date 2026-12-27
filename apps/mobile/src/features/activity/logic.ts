@@ -1,6 +1,6 @@
 import type { AppNotification, MediaKind, NotificationActor, Proposal, Routine } from "@agenteschat/client";
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
-import { daysBetween, namesText, upperFirst } from "@agenteschat/client/lib/format";
+import { daysBetween, namesText, nextLabel, upperFirst } from "@agenteschat/client/lib/format";
 import { upcomingRoutines } from "@agenteschat/client/lib/home";
 import { briefQuestion, waitingBadge } from "@agenteschat/client/lib/inbox-brief";
 import { mediaKindOf } from "@agenteschat/client/lib/media";
@@ -125,6 +125,7 @@ export function subtitleOf(
   mediaWord?: (kind: MediaKind) => string,
   /** A message's words in the person's language (`latestText`). */
   written: (l: AppNotification["latest"]) => string | undefined = (l) => l.text,
+  locale?: string,
 ): string {
   const l = n.latest;
   const media = mediaKindOf(l.media);
@@ -137,7 +138,13 @@ export function subtitleOf(
   // Its title is the whole of it: `latest.text` says the same to an older app.
   if (n.kind === "mail_unanswered" || n.kind === "server_key_gone") return "";
   const reason = routineNotificationWords(n);
-  if (reason) return say(reason, l.text ?? "");
+  if (reason)
+    return [
+      n.kind === "routine_failed" && l.ranAt && locale ? nextLabel(locale, l.ranAt) : "",
+      say(reason, l.text ?? ""),
+    ]
+      .filter(Boolean)
+      .join(" · ");
   if (n.kind === "approval") {
     const origin = approvalOriginWords({ origin: l.origin });
     // The agent's why in its own words before the server's English title ("Run bash code"), which only stands in

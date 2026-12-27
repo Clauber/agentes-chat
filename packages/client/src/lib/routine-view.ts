@@ -225,7 +225,12 @@ export function runMessageLink(run: Pick<RoutineRun, "link">) {
  * other notifications, and for a pause without a reason (its text says it).
  */
 export function routineNotificationWords(n: Pick<AppNotification, "kind" | "latest">): Words | null {
-  if (n.kind === "routine_failed") return runOutcome({ status: "failed", code: n.latest.reason ?? null });
+  if (n.kind === "routine_failed")
+    return runOutcome({
+      status: "failed",
+      code: n.latest.failure?.code ?? n.latest.reason ?? null,
+      codeParams: n.latest.failure?.params,
+    });
   if (n.kind === "routine_paused" && n.latest.reason)
     return { key: `routines.pausedReason.${n.latest.reason}`, values: {} };
   return null;

@@ -29,9 +29,13 @@ afterEach(async () => {
 
 const ledger = () => ({ db: f.db, pubsub: f.pubsub });
 
-test("fatigue: the first failure after a good run notifies once, the fifth in a row pauses; a good run resets", async () => {
+test("fatigue: each final scheduled failure notifies, the fifth in a row pauses; a good run resets", async () => {
   f = await setup();
   const routine = await channelRoutine(f);
+  await f.db
+    .update(schema.routines)
+    .set({ nextRunAt: minutesFromNow(300) })
+    .where(eq(schema.routines.id, routine.id));
   const failOnce = async (minutesAgo: number) => {
     const rr = await fire(f, routine.id, minutesFromNow(-minutesAgo), "schedule");
     const run = await agentRunRow(f, rr.agentRunId);
@@ -50,11 +54,11 @@ test("fatigue: the first failure after a good run notifies once, the fifth in a 
   expect(failed).toHaveLength(1);
   expect(failed[0]).toMatchObject({ userId: f.owner.id, source: { routineId: routine.id } });
   // The coded reason for the app to say in the person's language; never the server's English.
-  expect(failed[0]?.latest).toEqual({ title: "Avaliações", reason: "provider_error" });
+  expect(failed[0]?.latest).toMatchObject({ title: "Avaliações", reason: "provider_error", ranAt: expect.any(String) });
 
   for (const minutesAgo of [50, 40, 30]) await failOnce(minutesAgo);
   expect(await routineRow(f, routine.id)).toMatchObject({ failuresInRow: 4, active: true, pausedReason: null });
-  expect(await notificationsOf(f, "routine_failed")).toHaveLength(1);
+  expect(await notificationsOf(f, "routine_failed")).toHaveLength(4);
 
   await failOnce(20);
   expect(await routineRow(f, routine.id)).toMatchObject({

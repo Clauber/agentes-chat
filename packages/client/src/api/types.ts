@@ -9367,6 +9367,8 @@ export interface NotificationSource {
   questionId?: string;
   missionId?: string;
   routineId?: string;
+  /** `routine_failed`: the run that failed, which Run now does again once (`routines.runAgain`). Absent: no Run now. */
+  routineRunId?: string;
   /** `skill_update`: the skill. */
   skillId?: string;
   /** `plan_lent`, `plan_near_limit`: the plan's account. */
@@ -9434,6 +9436,10 @@ export interface NotificationLatest {
    * Both said in the person's language.
    */
   reason?: string;
+  /** `routine_failed`: what stopped it, finer than `reason`: a run's `code` and `codeParams`, as its history says it. */
+  failure?: { code: string; params: Record<string, string> };
+  /** `routine_failed`: the failed run's slot (ISO). */
+  ranAt?: string;
   /** `widget_failed` with `missing_credential`: why its agent has no AI, coded (`widgetFailureKey`'s `detail`). */
   detail?: string;
   /** `approval`: asked while nobody watched, by a routine or an unattended run (ADR 0053 §8). */

@@ -2415,6 +2415,8 @@ export function createHttpApi(options: TransportOptions = {}): HttpApi {
       setActive: (orgId, id, active) =>
         request<Routine>(`${org(orgId)}/routines/${enc(id)}`, { method: "PATCH", json: { active } }),
       runNow: (orgId, id) => request<Routine>(`${org(orgId)}/routines/${enc(id)}/run`, { json: {} }),
+      runAgain: (orgId, id, runId) =>
+        request<Routine>(`${org(orgId)}/routines/${enc(id)}/runs/${enc(runId)}/again`, { json: {} }),
       stop: (orgId, id) => request<Routine>(`${org(orgId)}/routines/${enc(id)}/stop`, { json: {} }),
       takeOver: (orgId, id) => request<Routine>(`${org(orgId)}/routines/${enc(id)}/take-over`, { json: {} }),
       continueUsage: (orgId, id) => request<Routine>(`${org(orgId)}/routines/${enc(id)}/continue`, { json: {} }),

@@ -3,7 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import { type AgentQuestion, ApiError, type AppNotification } from "@agenteschat/client";
+import { type AgentQuestion, ApiError, type AppNotification, createHttpApi } from "@agenteschat/client";
 import { type SoundName, setSoundPlayer } from "@agenteschat/client/lib/sounds";
 import { applyStyles, seen } from "@agenteschat/ui/testing";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
@@ -191,6 +191,78 @@ const go = async (state: FakeState = seed(inbox())) => {
   await settle(8);
   return { ...r, state, api };
 };
+
+test("a failed routine says its cause and slot, and Run now posts once before leaving the inbox", async () => {
+  const n = notification({
+    id: "failed-slot",
+    kind: "routine_failed",
+    actors: [{ type: "agent", id: ADA_ID }],
+    source: { routineId: "routine", routineRunId: "failed-run", label: "Weekly digest" },
+    latest: {
+      reason: "provider_error",
+      ranAt: "2026-12-20T09:30:00.000Z",
+      failure: { code: "provider_said", params: { provider: "Claude", detail: "The provider refused this model." } },
+    },
+  });
+  const state = seed([n]);
+  const api = createFakeApi(state);
+  const calls: { url: string; method?: string }[] = [];
+  let finish = () => {};
+  api.routines.runAgain = createHttpApi({
+    fetch: async (url, init) => {
+      calls.push({ url, method: init.method });
+      return new Promise<Response>((resolve) => {
+        finish = () => {
+          n.doneAt = new Date().toISOString();
+          resolve(new Response(JSON.stringify({ id: "routine", state: "running" }), { status: 200 }));
+        };
+      });
+    },
+  }).routines.runAgain;
+  const { sockets } = await renderApp(`/org/${ORG_ID}/notifications`, { api });
+  const socket = sockets.last();
+  await act(async () => socket.open());
+  await settle(8);
+  await open(n.id);
+  expect(read().textContent).toContain("The provider refused this model.");
+  expect(read().textContent).toContain("20 dez");
+  const button = within(read()).getByRole("button", { name: "Rodar agora" });
+  await click(button);
+  await click(button);
+  expect(calls).toEqual([
+    { url: `/api/app/organizations/${ORG_ID}/routines/routine/runs/failed-run/again`, method: "POST" },
+  ]);
+  expect((button as HTMLButtonElement).disabled).toBe(true);
+  // The server ends the notice before it answers: the button is gone by then, and the person is still told.
+  await act(async () =>
+    socket.push({ type: "event", scope: "user", event: { type: "notification.removed", id: n.id } }),
+  );
+  await settle(8);
+  await act(async () => finish());
+  await settle(8);
+  expect(row(n.id)).toBeNull();
+  expect(screen().queryByRole("button", { name: "Rodar agora" })).toBeNull();
+  expect(document.body.textContent).toContain("Rodando agora");
+});
+
+test("a refused Run now keeps the failure and shows the translated error", async () => {
+  const n = notification({
+    id: "refused-slot",
+    kind: "routine_failed",
+    source: { routineId: "routine", routineRunId: "failed-run", label: "Weekly digest" },
+    latest: { reason: "error" },
+  });
+  const { api } = await go(seed([n]));
+  api.routines.runAgain = async () => {
+    throw new ApiError(403, "forbidden", "private provider words");
+  };
+  await open(n.id);
+  await click(within(read()).getByRole("button", { name: "Rodar agora" }));
+  await settle(6);
+  expect(document.querySelector(".ac-toast--error")).not.toBeNull();
+  expect(document.querySelector(".ac-toast--error")?.textContent).not.toContain("private provider words");
+  expect(within(read()).getByRole("button", { name: "Rodar agora" })).toBeTruthy();
+});
 
 describe("Notificações", () => {
   test("how many are unread is under the title from the first paint, before the list arrives", async () => {

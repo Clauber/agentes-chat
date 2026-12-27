@@ -40,6 +40,10 @@ export const NotificationSource = z.object({
   questionId: z.string().optional(),
   missionId: z.string().optional(),
   routineId: z.string().optional(),
+  routineRunId: z
+    .string()
+    .optional()
+    .openapi({ description: "`routine_failed`: the run Run now does again (`POST …/runs/{runId}/again`)." }),
   machineId: z.string().optional(),
   handoffId: z.string().optional(),
   proposalId: z
@@ -116,6 +120,11 @@ const Notification = z
         description:
           "`routine_paused`: why it paused; `routine_failed`: its run's code; `routine_stalled`: `waiting_ai` when the agent's AI can't run on its computer (all coded).",
       }),
+      failure: z
+        .object({ code: z.string(), params: z.record(z.string(), z.string()) })
+        .optional()
+        .openapi({ description: "`routine_failed`: what stopped it, as the run's `code` and `codeParams` say it." }),
+      ranAt: z.iso.datetime().optional().openapi({ description: "`routine_failed`: the failed run's slot." }),
       detail: z.string().optional().openapi({
         description:
           "`widget_failed` with `missing_credential`: why its agent has no AI (`no_key`, `not_signed_in`, `plan_not_shared`…, coded).",

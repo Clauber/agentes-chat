@@ -27,6 +27,7 @@ import {
   joinRunFailure,
   type NotificationActor,
   type NotificationDeps,
+  type NotificationLatest,
   type NotificationSource,
   notificationSnippet,
   notify,
@@ -1132,14 +1133,20 @@ async function routineAudience(deps: Pick<NotificationDeps, "db">, orgId: string
 }
 
 /**
- * A routine's run failed after a good one (§6.6): its creator (else the agent's owner) hears it
- * once per failure streak (`streakKey`: the streak's first failed run), with the run's coded reason
- * (`latest.reason`: the app says it in the person's language). Resolved by the next good run. An action approved
- * ahead that its time passed by is told the same way (`ahead_lapsed`, `expireApprovals`).
+ * A routine's run failed and the ledger tells it (§6.6, `tellsRoutineFailure`): its creator (else the agent's owner)
+ * hears it once (`streakKey`: that run), with the run's coded reason (`latest.reason`: the app says it in the person's
+ * language) and what the ledger knows of the run (`tellRoutineFailed`). Resolved by the next good run, or by its Run now. An
+ * action approved ahead that its time passed by is told the same way (`ahead_lapsed`, `expireApprovals`), with no run.
  */
 export async function notifyRoutineFailed(
   deps: NotificationDeps,
-  input: { orgId: string; routineId: string; streakKey: string; reason?: string | null },
+  input: {
+    orgId: string;
+    routineId: string;
+    streakKey: string;
+    reason?: string | null;
+    routineRunId?: string;
+  } & Pick<NotificationLatest, "failure" | "ranAt">,
 ) {
   const r = await routineAudience(deps, input.orgId, input.routineId);
   if (!r) return;
@@ -1149,8 +1156,8 @@ export async function notifyRoutineFailed(
     kind: "routine_failed",
     groupKey: `routine_failed:${input.routineId}:${input.streakKey}`,
     actor: agent(r.agentId),
-    source: { routineId: input.routineId, label: r.name },
-    latest: { title: r.name, reason: input.reason ?? undefined },
+    source: { routineId: input.routineId, routineRunId: input.routineRunId, label: r.name },
+    latest: { title: r.name, reason: input.reason ?? undefined, failure: input.failure, ranAt: input.ranAt },
   });
 }
 

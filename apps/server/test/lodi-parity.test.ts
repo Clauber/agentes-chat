@@ -683,6 +683,8 @@ const LODI: Record<string, string> = {
   "PATCH /routines/:routineId": "update_routine",
   "DELETE /routines/:routineId": "delete_routine",
   "POST /routines/:routineId/run": "run_routine_now",
+  // The same, once for the failed run whose notice was pressed.
+  "POST /routines/:routineId/runs/:runId/again": "run_routine_now",
   "POST /routines/:routineId/duplicate": `${ACTION}routine_run`,
   "POST /routines/:routineId/stop": `${ACTION}routine_run`,
   "POST /routines/:routineId/continue": `${ACTION}routine_run`,

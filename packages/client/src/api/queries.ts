@@ -8238,6 +8238,7 @@ type RoutineChange =
   | { type: "create"; input: RoutineInput }
   | { type: "active"; id: string; active: boolean }
   | { type: "run"; id: string }
+  | { type: "runAgain"; id: string; runId: string }
   | { type: "stop"; id: string }
   /** Continuar agora on a run paused near its plan's or budget's limit. */
   | { type: "continueUsage"; id: string }
@@ -8266,6 +8267,7 @@ export function useRoutineAction(orgId: string) {
       if (action.type === "duplicate") return api.routines.duplicate(orgId, action.id, action.name);
       if (action.type === "active") return api.routines.setActive(orgId, action.id, action.active);
       if (action.type === "stop") return api.routines.stop(orgId, action.id);
+      if (action.type === "runAgain") return api.routines.runAgain(orgId, action.id, action.runId);
       if (action.type === "continueUsage") return api.routines.continueUsage(orgId, action.id);
       if (action.type === "undoScript") return api.routines.undoScript(orgId, action.id);
       if (action.type === "takeOver") {
@@ -8310,9 +8312,13 @@ export function useRoutineAction(orgId: string) {
           : list && [...list, routine],
       );
     },
-    onSettled: () => {
+    onSettled: (_saved, _error, action) => {
       void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
       void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
+      if (action.type === "runAgain") {
+        void qc.invalidateQueries({ queryKey: keys.notifications(orgId) });
+        void qc.invalidateQueries({ queryKey: keys.notificationCount(orgId) });
+      }
     },
   });
 }

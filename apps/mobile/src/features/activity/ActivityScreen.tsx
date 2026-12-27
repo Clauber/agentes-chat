@@ -11,6 +11,7 @@ import {
   useNotificationBulkPending,
   useNotifications,
   useProposals,
+  useRoutineAction,
   useRoutines,
 } from "@agenteschat/client";
 import { approvalLines } from "@agenteschat/client/lib/approval-card";
@@ -740,6 +741,7 @@ export const ActivityRow = memo(function ActivityRow({
         say,
         (kind) => mediaWord(t, kind),
         (l) => latestText(t, l),
+        i18n.language,
       );
   const sub = restriction
     ? restrictionLine(t, restriction.code, restriction.facts)
@@ -860,6 +862,12 @@ export const ActivityRow = memo(function ActivityRow({
           <ChangeRequestCard n={n} />
         </View>
       ) : null}
+      {/* A routine's run failed for good: done now, from here. */}
+      {n.kind === "routine_failed" && n.source.routineId && n.source.routineRunId && !n.doneAt ? (
+        <View style={styles.change}>
+          <RunRoutineAgain routineId={n.source.routineId} runId={n.source.routineRunId} />
+        </View>
+      ) : null}
       {/* The agent's model left its plan's list: another one chosen from here. */}
       {n.kind === "plan_model_dropped" && href && !n.doneAt ? (
         <View style={styles.change}>
@@ -897,6 +905,28 @@ export const ActivityRow = memo(function ActivityRow({
 
 /** A notification's read, done and their undo, as the screen hands it to its rows. */
 type NotificationAct = ReturnType<typeof useNotificationAction>["mutate"];
+
+/** Under a routine's failure: does that failed run's work now, once however many times it is pressed. */
+function RunRoutineAgain({ routineId, runId }: { routineId: string; runId: string }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const action = useRoutineAction(useOrgId());
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      label={t("routines.runNow")}
+      loading={action.isPending}
+      onPress={() =>
+        // By its promise: the notice leaves, and this button with it, before the answer comes.
+        action.mutateAsync({ type: "runAgain", id: routineId, runId }).then(
+          () => toast({ title: t("routines.runningNow"), icon: "check" }),
+          (e) => toast({ title: errorText(t, e), icon: "x" }),
+        )
+      }
+    />
+  );
+}
 
 /** Whether a device notice still has its button under the row (`DeviceNoticeActions` draws it only then). */
 function deviceActionable(n: AppNotification): boolean {

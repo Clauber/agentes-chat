@@ -30,6 +30,40 @@ function inbox() {
   return state;
 }
 
+test("a failed routine shows its real cause and slot with Run now, and Done has no action", async () => {
+  const state = seedState();
+  const failed = notification({
+    id: "failed-slot",
+    kind: "routine_failed",
+    actors: [{ type: "agent", id: ATLAS_ID }],
+    source: { routineId: "routine", routineRunId: "failed-run", label: "Weekly digest" },
+    latest: {
+      reason: "provider_error",
+      ranAt: "2026-12-20T09:30:00.000Z",
+      failure: { code: "provider_said", params: { provider: "Claude", detail: "The provider refused this model." } },
+    },
+  });
+  state.notifications = [failed];
+  await show(<ActivityScreen />, {
+    state,
+    server: (api) => {
+      api.routines.runAgain = async (orgId, id, runId) => {
+        state.calls.push({ method: "routines.runAgain", args: [orgId, id, runId] });
+        failed.doneAt = new Date().toISOString();
+        return { id, state: "running" } as Awaited<ReturnType<typeof api.routines.runAgain>>;
+      };
+    },
+  });
+  expect(words()).toContain("The provider refused this model.");
+  expect(words()).toContain("Dec 20");
+  await press("Run now");
+  expect(asked(state, "routines.runAgain")).toHaveLength(1);
+  expect(asked(state, "routines.runAgain")[0]?.slice(1)).toEqual(["routine", "failed-run"]);
+  expect(controls()).not.toContain("Run now");
+  await show(<ActivityScreen />, { state, params: { filter: "done" } });
+  expect(controls()).not.toContain("Run now");
+});
+
 test("the filters are the bar's menu, none left out, with what acts on the whole list under them", async () => {
   const state = inbox();
   await show(<ActivityScreen />, { state });

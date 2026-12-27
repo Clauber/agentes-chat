@@ -1046,9 +1046,9 @@ describe("what it fixes", () => {
     await executeRoutineRun(routineDeps(f), retry?.id ?? "");
     await failRun(retry?.id ?? "", DOWN);
     expect(await notificationsOf(f, "routine_failed")).toHaveLength(1);
-    // Once between two good runs: the next failures queue nothing and tell nothing more.
+    // No second automatic retry between good runs; each later final slot has its own notice.
     await failOnce(routine.id, 20, DOWN);
-    expect(await notificationsOf(f, "routine_failed")).toHaveLength(1);
+    expect(await notificationsOf(f, "routine_failed")).toHaveLength(2);
     expect((await f.db.select().from(schema.routineRuns)).filter((r) => r.status === "queued")).toHaveLength(0);
     expect(f.provider.calls).toHaveLength(0);
   });
@@ -1062,9 +1062,9 @@ describe("what it fixes", () => {
       expect(await notificationsOf(f, "routine_failed")).toHaveLength(told);
     }
     expect((await f.db.select().from(schema.routineRuns)).filter((r) => r.status === "queued")).toHaveLength(0);
-    // On its schedule the same streak stays told once.
+    // A later final scheduled slot is told too, without an automatic retry.
     await failOnce(routine.id, 10, DOWN);
-    expect(await notificationsOf(f, "routine_failed")).toHaveLength(2);
+    expect(await notificationsOf(f, "routine_failed")).toHaveLength(3);
   });
 
   test("a failure of the routine's own, a close slot or the switch off is told at once, with no retry", async () => {
@@ -1143,7 +1143,7 @@ describe("what it fixes", () => {
     expect(await notificationsOf(f, "routine_failed")).toHaveLength(3);
   });
 
-  test("a failure held for a retry that never ran is told at the streak's next failure, once", async () => {
+  test("a held failure whose retry never ran is told at the next failure, and later final slots are told too", async () => {
     f = await setup({ rightHand: true });
     const routine = await channelRoutine(f);
     await farSlot(routine.id);
@@ -1161,7 +1161,7 @@ describe("what it fixes", () => {
     await failOnce(routine.id, 5, DOWN);
     expect(await notificationsOf(f, "routine_failed")).toHaveLength(1);
     await failOnce(routine.id, 4, DOWN);
-    expect(await notificationsOf(f, "routine_failed")).toHaveLength(1);
+    expect(await notificationsOf(f, "routine_failed")).toHaveLength(2);
   });
 
   test("Rodar agora while a retry waits runs now, the retry gives way, and its failure tells the held one", async () => {

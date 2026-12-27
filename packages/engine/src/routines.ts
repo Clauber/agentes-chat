@@ -81,6 +81,7 @@ import {
 import { getOrgSettings } from "./management";
 import { getMessage, insertMessageWithRuns, messageView, replyExcerpt, threadRoot } from "./messages";
 import { resolveRoutinePaused } from "./notification-producers";
+import { resolveNotifications } from "./notifications";
 import { can, getMembership, requirePermission } from "./organizations";
 import { PermanentJobError } from "./outbox";
 import { maySql } from "./permissions";
@@ -146,7 +147,7 @@ import {
   type ScheduleRule,
 } from "./rrule";
 import { AGENTS_PAUSED_WAIT, runState } from "./run-state";
-import { providerFailure, runErrorDetail, waitsForComputer } from "./runs";
+import { routineFailureView, waitsForComputer } from "./runs";
 import { describeWhen, parseSchedule, readSchedule, type ScheduleParse } from "./schedule";
 import { localDateTimeOf, splitLocalDateTime } from "./schedule-reader";
 import {
@@ -848,12 +849,7 @@ function runView(run: RunRow, details: RunDetails, detailed: boolean, readsModel
   const by = stopper ? details.names.get(stopper) : undefined;
   const link = detailed && run.messageId ? details.links.get(run.messageId) : undefined;
   const approvalId = detailed && run.agentRunId ? (details.approvals.get(run.agentRunId) ?? null) : null;
-  // A provider's failure says its cause and its words, for who reads the records: the code alone says only "an error".
-  const failure = detailed && status === "failed" ? providerFailure(agentRun?.error) : null;
-  const cause = failure?.errorParams?.provider ? failure : null;
-  // A CLI's failure keeps the one code every app words; which failure, whose CLI and what it said go beside it.
-  const ended = detailed && status === "failed" ? runErrorDetail(agentRun?.error) : null;
-  const cli = ended?.errorCode.startsWith("run.cli_") ? ended : null;
+  const failure = detailed && status === "failed" ? routineFailureView(agentRun?.error) : null;
   const calls = callCountOf(run.event);
   // In line behind another routine of its agent (`queueBehindAgentRoutine`): which one. Or until its AI is back.
   const behind = status === "queued" && typeof run.event?.waitingFor === "string" ? run.event.waitingFor : null;
@@ -873,28 +869,20 @@ function runView(run: RunRow, details: RunDetails, detailed: boolean, readsModel
     at: run.at.toISOString(),
     status,
     // Waiting for its computer, not for a person: the app says which.
-    code: cause
-      ? cause.errorCode.replace(/^run\./, "")
-      : cli
-        ? "cli_failed"
-        : status !== "waiting"
-          ? run.code
-          : agentAway(agentRun)
-            ? waitsForComputer(agentRun?.waitingCode)
-              ? "waiting_computer"
-              : "waiting_ai"
-            : usageWaiting(agentRun)
-              ? agentRun?.waitingCode === "budget" || agentRun?.waitSource === "budget"
-                ? "waiting_budget"
-                : "waiting_plan"
-              : run.code,
-    ...(by
-      ? { codeParams: { by } }
-      : cause
-        ? { codeParams: cause.errorParams }
-        : cli
-          ? { codeParams: { ...cli.errorParams, error: cli.errorCode.replace(/^run\./, "") } }
-          : {}),
+    code: failure
+      ? failure.code
+      : status !== "waiting"
+        ? run.code
+        : agentAway(agentRun)
+          ? waitsForComputer(agentRun?.waitingCode)
+            ? "waiting_computer"
+            : "waiting_ai"
+          : usageWaiting(agentRun)
+            ? agentRun?.waitingCode === "budget" || agentRun?.waitSource === "budget"
+              ? "waiting_budget"
+              : "waiting_plan"
+            : run.code,
+    ...(by ? { codeParams: { by } } : failure ? { codeParams: failure.params } : {}),
     summary: detailed && run.status !== "canceled" ? run.summary : "",
     brain: run.brain,
     ...(models?.length ? { models } : {}),
@@ -2797,11 +2785,13 @@ export async function queueRoutineRun(
   routine: RoutineRow,
   at: Date,
   trigger: "schedule" | "manual",
+  /** What it is for: queued once ever for the same key. */
+  dedupeKey?: string,
 ) {
   return deps.db.transaction(async (tx) => {
     const [run] = await tx
       .insert(routineRuns)
-      .values({ orgId: routine.orgId, routineId: routine.id, at, trigger })
+      .values({ orgId: routine.orgId, routineId: routine.id, at, trigger, dedupeKey })
       .onConflictDoNothing()
       .returning();
     if (!run) return null;
@@ -2815,15 +2805,68 @@ export async function runRoutineNow(deps: RoutineDeps, actorId: string, orgId: s
   return (await startRoutineNow(deps, actorId, orgId, id)).view;
 }
 
+const AGAIN = "again:";
+/** What a run started from a failed run's notice is queued under (`routine_runs.dedupe_key`). */
+const againKey = (failedRunId: string) => `${AGAIN}${failedRunId}`;
+
+/** A run started from a failed run's notice: that notice is done, for everyone told. */
+async function endAgainNotice(deps: RoutineDeps, run: RunRow) {
+  if (!run.dedupeKey?.startsWith(AGAIN)) return;
+  const groupKey = `routine_failed:${run.routineId}:${run.dedupeKey.slice(AGAIN.length)}`;
+  await resolveNotifications(deps, run.orgId, { groupKey }).catch(() => {});
+}
+
 /**
- * "Run now", with the run it queued (`runId`, null only if that moment's run was already there): an agent that
- * starts it from a conversation puts that run on its reply, whose card follows it there (`meta.routineRuns`).
+ * "Run now" on a failed run's notice: the routine runs once for that failure, however many times and by however many
+ * people it is pressed, also after that run ended (`routine_runs.dedupe_key`). The notice is done once it starts
+ * (`endAgainNotice`): one skipped because the routine was at work gives its press back.
+ */
+export async function runFailedRoutineAgain(
+  deps: RoutineDeps,
+  actorId: string,
+  orgId: string,
+  id: string,
+  failedRunId: string,
+): Promise<RoutineView> {
+  const { db } = deps;
+  const routine = await loadRoutine(db, orgId, id);
+  await requireManagedRoutine(db, actorId, orgId, routine);
+  const dedupeKey = againKey(failedRunId);
+  const [failed] = await db
+    .select({
+      pressed: sql<boolean>`exists (select 1 from routine_runs r where r.routine_id = ${id} and r.dedupe_key = ${dedupeKey} and r.status <> 'skipped')`,
+    })
+    .from(routineRuns)
+    .where(
+      and(
+        eq(routineRuns.id, failedRunId),
+        eq(routineRuns.routineId, id),
+        inArray(routineRuns.status, ["failed", "missed"]),
+        // An event's run would start without its event.
+        ne(routineRuns.trigger, "event"),
+      ),
+    );
+  if (!failed) throw new NotFoundError("Routine run not found");
+  await db
+    .update(routineRuns)
+    .set({ dedupeKey: null })
+    .where(and(eq(routineRuns.routineId, id), eq(routineRuns.dedupeKey, dedupeKey), eq(routineRuns.status, "skipped")));
+  // Looked at first, so a later press doesn't end a retry queued since. Two at once are settled by the key.
+  if (!failed.pressed) await startRoutineNow(deps, actorId, orgId, id, dedupeKey);
+  return getRoutineView(db, actorId, orgId, id, deps.hooks);
+}
+
+/**
+ * "Run now", with the run it queued (`runId`, null only if that moment's run was already there, or the one for
+ * `dedupeKey`): an agent that starts it from a conversation puts that run on its reply, whose card follows it there
+ * (`meta.routineRuns`).
  */
 export async function startRoutineNow(
   deps: RoutineDeps,
   actorId: string,
   orgId: string,
   id: string,
+  dedupeKey?: string,
 ): Promise<{ view: RoutineView; runId: string | null }> {
   const routine = await loadRoutine(deps.db, orgId, id);
   await requireManagedRoutine(deps.db, actorId, orgId, routine);
@@ -2849,7 +2892,7 @@ export async function startRoutineNow(
       { orgId, routineId: routine.id, routineRunId: r.id },
       { status: "superseded", code: "superseded" },
     );
-  const run = await queueRoutineRun(deps, routine, new Date(), "manual");
+  const run = await queueRoutineRun(deps, routine, new Date(), "manual", dedupeKey);
   await publishRoutineRuns(deps.pubsub, orgId, routine.id);
   const [view] = await views(deps.db, [routine], actorId, deps.hooks);
   return { view: view as RoutineView, runId: run?.id ?? null };
@@ -3021,6 +3064,7 @@ export async function executeRoutineRun(deps: RoutineDeps, routineRunId: string)
       await unclaimRoutineRun(db, run.id).catch(() => {});
       throw error;
     }
+    await endAgainNotice(deps, run);
     const [row] = await db
       .select({ agentRunId: routineRuns.agentRunId })
       .from(routineRuns)
@@ -3090,6 +3134,7 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
   const once = routine.triggerType === "once";
   // It ran: a one-off is done (it stays listed, inactive).
   const ran = async () => {
+    await endAgainNotice(deps, run);
     await db
       .update(routines)
       .set({ lastRunAt: new Date(), updatedAt: new Date(), ...(once ? { active: false, nextRunAt: null } : {}) })

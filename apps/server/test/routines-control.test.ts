@@ -29,6 +29,39 @@ async function withRoutine(extra: Record<string, unknown> = {}) {
   return { api, routine, orgId, owner };
 }
 
+test("a failed firing runs again once, with manager rights and private refusals", async () => {
+  const { api, routine, orgId, owner } = await withRoutine({ name: "Private digest", prompt: "Private instructions" });
+  const [failed] = await t.db
+    .insert(schema.routineRuns)
+    .values({
+      orgId,
+      routineId: routine.id,
+      at: new Date(Date.now() - 3600_000),
+      trigger: "schedule",
+      status: "failed",
+      code: "provider_error",
+      summary: "private provider words",
+    })
+    .returning();
+  if (!failed) throw new Error("no failed firing");
+  const path = `/routines/${routine.id}/runs/${failed.id}/again`;
+  const viewer = await joinByInvitation(t, owner, orgId, "viewer@example.com");
+  await t.db
+    .update(schema.orgRoles)
+    .set({ permissions: ["read"] })
+    .where(eq(schema.orgRoles.kind, "everyone"));
+  const refused = await viewer(`/api/app/organizations/${orgId}${path}`, { json: {} });
+  expect(refused.status).toBe(403);
+  const refusal = await refused.text();
+  for (const privateWord of ["Private digest", "Private instructions", "private provider words"])
+    expect(refusal).not.toContain(privateWord);
+  expect((await api(`/routines/${routine.id}/runs/${crypto.randomUUID()}/again`, { json: {} })).status).toBe(404);
+  expect((await api(path, { json: {} })).status).toBe(200);
+  expect((await api(path, { json: {} })).status).toBe(200);
+  const runs = await t.db.select().from(schema.routineRuns).where(eq(schema.routineRuns.routineId, routine.id));
+  expect(runs.filter((r) => r.trigger === "manual")).toHaveLength(1);
+});
+
 test("create and edit the report, every routine acting; resuming clears the pause reason and the failure streak", async () => {
   const { api, routine } = await withRoutine({ access: "act", report: "always" });
   expect(routine).toMatchObject({

@@ -437,6 +437,8 @@ export interface NotificationSource {
   questionId?: string;
   missionId?: string;
   routineId?: string;
+  /** `routine_failed`: the run that failed, which Run now does again once (`runFailedRoutineAgain`). Absent: no Run now. */
+  routineRunId?: string;
   /** A computer connected to the organization (ADR 0036). */
   machineId?: string;
   /** An agent's browser handoff (ADR 0040). */
@@ -513,6 +515,10 @@ export interface NotificationLatest {
    * `call_incoming`: how its ring ended (`CallRingEndedEvent.reason`), for `callsRinging`.
    */
   reason?: string;
+  /** `routine_failed`: what stopped it, finer than `reason`, as its history says it (`routineFailureView`). */
+  failure?: { code: string; params: Record<string, string> };
+  /** `routine_failed`: the failed run's slot (ISO). */
+  ranAt?: string;
   /**
    * `widget_failed` with `missing_credential`: why its agent has no AI (`AgentAi.reason`, coded), kept apart from
    * `text`, which the island, the push and the phone show as it is.

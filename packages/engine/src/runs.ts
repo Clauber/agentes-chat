@@ -674,6 +674,22 @@ export function providerFailure(error: string | null | undefined) {
   return provider ? detail : null;
 }
 
+/**
+ * What stopped a failed routine run, finer than its own code, for who may read its records (its history, its notice): a
+ * provider's failure by its cause and its words, or a CLI's, which keeps the one code every app words with which failure,
+ * whose CLI and what it said beside it. Null when the code already says it all.
+ */
+export function routineFailureView(
+  error: string | null | undefined,
+): { code: string; params: Record<string, string> } | null {
+  const cause = providerFailure(error);
+  if (cause?.errorParams?.provider) return { code: cause.errorCode.replace(/^run\./, ""), params: cause.errorParams };
+  const ended = runErrorDetail(error);
+  return ended?.errorCode.startsWith("run.cli_")
+    ? { code: "cli_failed", params: { ...ended.errorParams, error: ended.errorCode.replace(/^run\./, "") } }
+    : null;
+}
+
 const CANCELED_BY = "canceled_by:";
 
 /**

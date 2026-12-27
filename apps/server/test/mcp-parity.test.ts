@@ -305,6 +305,8 @@ const COVERED: Record<string, string> = {
   "POST /routines/:routineId/duplicate": "update_routine.duplicate",
   "PATCH /routines/:routineId": "update_routine.edit",
   "POST /routines/:routineId/run": "update_routine.run_now",
+  // The same, once for the failed run whose notice was pressed.
+  "POST /routines/:routineId/runs/:runId/again": "update_routine.run_now",
   "POST /routines/:routineId/stop": "update_routine.stop",
   "POST /routines/:routineId/take-over": "update_routine.take_over",
   // update_skill
