@@ -287,6 +287,13 @@ const store = async (api: ApiClient, plugin: string) => {
 };
 
 describe("Settings › Connectors: the Plugins group (ADR 0280)", () => {
+  test("nothing installed: no Plugins group", async () => {
+    const { api } = withPlugins();
+    await settings(api);
+    expect(screen().getByRole("heading", { name: "Conectados" })).toBeTruthy();
+    expect(screen().queryByRole("region", { name: "Plugins" })).toBeNull();
+  });
+
   test("an agent with only a plugin sees its plugin instead of the empty list", async () => {
     const { api } = withPlugins([
       installOf({ id: "pi-wa", plugin: "whatsapp", agentId: ATLAS_ID }),
@@ -297,13 +304,6 @@ describe("Settings › Connectors: the Plugins group (ADR 0280)", () => {
     expect(pluginsGroup().textContent).toContain("WhatsApp");
     expect(pluginsGroup().querySelectorAll(".store-item")).toHaveLength(1);
     expect(screen().queryAllByText("Nada com esse filtro.")).toHaveLength(0);
-  });
-
-  test("nothing installed: no Plugins group", async () => {
-    const { api } = withPlugins();
-    await settings(api);
-    expect(screen().getByRole("heading", { name: "Conectados" })).toBeTruthy();
-    expect(screen().queryByRole("region", { name: "Plugins" })).toBeNull();
   });
 
   test("a line per install with its account and state in words, then its agent or what the person does next; Remove asks first", async () => {
