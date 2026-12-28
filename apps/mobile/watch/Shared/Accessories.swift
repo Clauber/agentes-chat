@@ -44,11 +44,13 @@ enum AccessoryArt {
     "J": "#1d1d1b",
   ]
 
-  /// The letters that change on a dark ground (`accessoryInk`), the watch's always: the headset's band and cup edge,
-  /// near black there, would vanish.
+  /// The letters that change on a dark ground (`accessoryInk`), the watch's always: near black there, they would vanish.
   static let dark: [Character: String] = [
     "H": "#c9ced6",
     "J": "#c9ced6",
+    "K": "#646b78",
+    "k": "#949ba8",
+    "G": "#5b657a",
   ]
 
   /// A letter here is a 2-tone checker (dither) of two palette colors (`ACCESSORY_CHECK`).

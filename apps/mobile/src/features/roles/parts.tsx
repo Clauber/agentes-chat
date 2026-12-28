@@ -2,24 +2,15 @@ import type { OrgRole, Person } from "@agenteschat/client";
 import { ApiError, useApi, usePeople, useRoles, useSetMemberRoles } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { everyoneOf } from "@agenteschat/client/lib/roles";
+import i18n from "i18next";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, StyleSheet, View } from "react-native";
-import Animated from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import {
-  GROUPED_ROW,
-  GroupedHeader,
-  GroupedList,
-  GroupedRow,
-  RoleMark,
-  Text,
-  usePulse,
-  useTheme,
-  useToast,
-} from "@/ui";
+import { GroupedHeader, GroupedList, ROLE_MARK, RoleMark, RowBones, useToast } from "@/ui";
 import { Note } from "../ai/parts";
 import { SettingsPage } from "../settings/parts";
+import { LoadFailed } from "../shared/FirstUse";
 import { useMeId } from "../shared/hooks";
 import { errorHaptic } from "../shared/parts";
 import { mailLossQuestion, OWNER_MARK, OWNER_ROLE, type Viewer } from "./logic";
@@ -83,14 +74,14 @@ export function useFail() {
   };
 }
 
-/** The system's alert as a question: true on `action`, false on `cancel` or when it is dismissed. */
-export function ask(question: { title: string; text?: string }, cancel: string, action: string, destructive = false) {
+/** The system's alert as a question: true on `action`, false on Cancel or when it is dismissed. */
+export function ask(question: { title: string; text?: string }, action: string, destructive = false) {
   return new Promise<boolean>((answer) =>
     Alert.alert(
       question.title,
       question.text,
       [
-        { text: cancel, style: "cancel", onPress: () => answer(false) },
+        { text: i18n.t("common.cancel"), style: "cancel", onPress: () => answer(false) },
         { text: action, style: destructive ? "destructive" : "default", onPress: () => answer(true) },
       ],
       { cancelable: true, onDismiss: () => answer(false) },
@@ -114,7 +105,7 @@ export function useMailLossAsk() {
       throw e;
     });
     if (losses.length === 0) return [];
-    return (await ask(mailLossQuestion(t, losses), t("common.back"), anyway)) ? losses.map((l) => l.accountId) : null;
+    return (await ask(mailLossQuestion(t, losses), anyway)) ? losses.map((l) => l.accountId) : null;
   };
 }
 
@@ -156,7 +147,13 @@ export function useSetCargo() {
 }
 
 /** A cargo's mark: its color and icon (Todos' are its own), the owners' violet. */
-export function CargoMark({ role, size }: { role: Pick<OrgRole, "color" | "icon"> | "owner"; size: number }) {
+export function CargoMark({
+  role,
+  size = ROLE_MARK,
+}: {
+  role: Pick<OrgRole, "color" | "icon"> | "owner";
+  size?: number;
+}) {
   const look = role === OWNER_ROLE ? OWNER_MARK : role;
   return <RoleMark color={look.color} icon={look.icon} size={size} />;
 }
@@ -176,18 +173,11 @@ export function Waiting({
   error?: unknown;
   retry: () => void;
 }) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   return (
     <SettingsPage title={title}>
       {failed ? (
-        <>
-          <View style={styles.note}>
-            <Note icon="x">{t("mobile.roles.loadFailed", { cause: errorText(t, error, i18n.language) })}</Note>
-          </View>
-          <GroupedList>
-            <GroupedRow icon="replay" label={t("common.retry")} onPress={retry} />
-          </GroupedList>
-        </>
+        <LoadFailed error={error} onRetry={retry} size="page" />
       ) : (
         <>
           <GroupedHeader>{t("rolesPage.base")}</GroupedHeader>
@@ -203,44 +193,6 @@ export function Waiting({
         </>
       )}
     </SettingsPage>
-  );
-}
-
-/** A cargo row's shape while it loads: the mark's circle, the name and the reach line, pulsing. */
-export function RowBones({ name = 44 }: { name?: number }) {
-  const { colors } = useTheme();
-  const pulse = usePulse();
-  const bone = { backgroundColor: colors.sunken };
-  return (
-    <Animated.View
-      style={[styles.bones, pulse]}
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-    >
-      <View style={styles.lead}>
-        <View style={[styles.circle, bone]} />
-      </View>
-      <View style={styles.grow}>
-        <View style={[styles.bar, bone, { width: `${name}%` }]} />
-        <View style={[styles.bar, styles.small, bone, { width: "72%" }]} />
-      </View>
-    </Animated.View>
-  );
-}
-
-/**
- * A cargo's head on its page, under the bar that names it: its mark and how many people hold it, as the owners' page
- * shows their mark. The name is the bar's title, and the rows under it count the rest.
- */
-export function CargoHead({ role, people }: { role: OrgRole; people: number }) {
-  const { t } = useTranslation();
-  return (
-    <View style={styles.head}>
-      <CargoMark role={role} size={56} />
-      <Text variant="footnote" tone="muted" style={styles.center}>
-        {people > 0 ? t("rolesPage.people", { count: people }) : t("mobile.roles.nobody")}
-      </Text>
-    </View>
   );
 }
 
@@ -261,19 +213,4 @@ export function Gone({ title }: { title: string }) {
 
 const styles = StyleSheet.create({
   note: { paddingHorizontal: 4, paddingVertical: 10 },
-  bones: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: GROUPED_ROW.minHeight,
-    paddingHorizontal: GROUPED_ROW.padX,
-    paddingVertical: GROUPED_ROW.padY,
-  },
-  lead: { width: 36, alignItems: "center" },
-  circle: { width: 30, height: 30, borderRadius: 15 },
-  grow: { flex: 1, gap: 6 },
-  bar: { height: 12, borderRadius: 6 },
-  small: { height: 10 },
-  head: { alignItems: "center", gap: 6, paddingTop: 12, paddingBottom: 8, paddingHorizontal: 16 },
-  center: { textAlign: "center" },
 });

@@ -2,15 +2,7 @@ import { type AgentColorName, gradientOf } from "@agenteschat/ui/agent/engine";
 import { Canvas, Path, Skia } from "@shopify/react-native-skia";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  type LayoutChangeEvent,
-  Pressable,
-  Text as RNText,
-  type StyleProp,
-  StyleSheet,
-  View,
-  type ViewStyle,
-} from "react-native";
+import { type LayoutChangeEvent, Pressable, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
@@ -129,13 +121,14 @@ function StarSpot({
           ]}
           pointerEvents="none"
         >
-          <RNText
+          <Text
+            variant="caption"
             numberOfLines={2}
             maxFontSizeMultiplier={1.2}
             style={[styles.nameText, (agent || selected) && styles.nameStrong]}
           >
             {star.title}
-          </RNText>
+          </Text>
         </View>
       ) : null}
     </Pressable>
@@ -470,8 +463,6 @@ const styles = StyleSheet.create({
   },
   nameText: {
     color: "rgba(255,255,255,0.84)",
-    fontSize: 12,
-    lineHeight: 15,
     fontWeight: "500",
     textAlign: "center",
     backgroundColor: "rgba(7,11,20,0.62)",

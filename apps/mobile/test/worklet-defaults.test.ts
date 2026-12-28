@@ -24,8 +24,9 @@ test("no worklet's default parameter names a value: it would be read on the UI t
       for (const param of (m[1] ?? "").split(",")) {
         const at = param.indexOf("=");
         if (at < 0) continue;
-        const value = param.slice(at + 1).trim();
-        if (!LITERAL.test(value)) named.push(`${relative(ROOT, file)}: ${param.trim()}`);
+        // The last one of a parameter taken apart ends where its braces close.
+        const [value = ""] = param.slice(at + 1).split("}");
+        if (!LITERAL.test(value.trim())) named.push(`${relative(ROOT, file)}: ${param.trim()}`);
       }
     }
   }

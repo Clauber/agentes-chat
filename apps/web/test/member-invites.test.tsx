@@ -198,7 +198,7 @@ describe("the invite dialog, one screen", () => {
     const invite = await openInvite();
     expect(note(invite)?.classList.contains("ac-notice--danger")).toBe(false);
     expect(invite.textContent).toContain(
-      "ligue Acessar pelo celular e pela equipe em Configurações\u00a0›\u00a0Servidor neste Mac",
+      "ligue Acesso de outros aparelhos em Configurações\u00a0›\u00a0Servidor neste Mac",
     );
     cleanup();
     await members(state, "invites");

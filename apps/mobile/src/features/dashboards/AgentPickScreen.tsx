@@ -3,13 +3,14 @@ import { levelOf, resourcesOf } from "@agenteschat/client/lib/access-levels";
 import { canTalk } from "@agenteschat/client/lib/audience";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { GROUPED_ROW, GroupedFooter, GroupedList, GroupedRow, SearchField, Text, useTheme } from "@/ui";
+import { StyleSheet, View } from "react-native";
+import { GROUPED_ROW, GroupedFooter, GroupedList, GroupedRow, SearchField, Text } from "@/ui";
+import { Gap } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
-import { NoResults } from "../shared/FirstUse";
+import { NoMatch } from "../shared/FirstUse";
 import { useDirectory, useOrgId } from "../shared/hooks";
-import { goBack, PushedHeader } from "../shared/parts";
+import { PaperScreen } from "../shared/PaperScreen";
+import { goBack } from "../shared/parts";
 import { chooseAgent, useAgentPick } from "./agent-pick";
 import { AGENT_SEARCH_FROM, agentsMatching } from "./logic";
 
@@ -22,8 +23,6 @@ import { AGENT_SEARCH_FROM, agentsMatching } from "./logic";
  */
 export function AgentPickScreen() {
   const { t } = useTranslation();
-  const { colors: c } = useTheme();
-  const insets = useSafeAreaInsets();
   const dir = useDirectory();
   const pick = useAgentPick();
   const [query, setQuery] = useState("");
@@ -44,14 +43,8 @@ export function AgentPickScreen() {
     goBack();
   };
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader title={pick?.title ?? t("dashboards.newWidget.who")} solid={false} grouped />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={[styles.in, { paddingBottom: 24 + insets.bottom }]}
-      >
+    <PaperScreen title={pick?.title ?? t("dashboards.newWidget.who")}>
+      <View style={styles.in}>
         {agents.length >= AGENT_SEARCH_FROM ? (
           <View style={styles.search}>
             <SearchField
@@ -61,7 +54,9 @@ export function AgentPickScreen() {
               accessibilityLabel={t("mobile.dashboards.agentPick.search")}
             />
           </View>
-        ) : null}
+        ) : (
+          <Gap />
+        )}
         {pick && shown.length > 0 ? (
           <GroupedList>
             {shown.map((a) => (
@@ -75,16 +70,12 @@ export function AgentPickScreen() {
               {t("dashboards.newWidget.noAgents")}
             </Text>
           ) : (
-            <NoResults
-              title={t("common.noMatch", { q: query.trim() })}
-              label={t("filters.clearSearch")}
-              onPress={() => setQuery("")}
-            />
+            <NoMatch q={query} onClear={() => setQuery("")} />
           )
         ) : null}
         {pick && shown.length > 0 && note ? <GroupedFooter>{note}</GroupedFooter> : null}
-      </ScrollView>
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
@@ -95,8 +86,9 @@ export function AgentPickScreen() {
 function AgentRow({ agent, checked, onPress }: { agent: Agent; checked: boolean; onPress: () => void }) {
   const { t } = useTranslation();
   const apps = useAgentApps(agent.id);
-  const reads =
-    apps.length > 0
+  const reads = !apps
+    ? ""
+    : apps.length > 0
       ? t("mobile.dashboards.agentPick.reads", { apps: apps.map((a) => a.label).join(", ") })
       : t("mobile.dashboards.agentPick.noApps");
   return (
@@ -111,12 +103,15 @@ function AgentRow({ agent, checked, onPress }: { agent: Agent; checked: boolean;
   );
 }
 
-/** The connected apps an agent may use (its connector grants), as the agent's page lists them. */
+/**
+ * The connected apps an agent may use (its connector grants), as the agent's page lists them. Undefined until they are
+ * read: "no apps" is only said once it is known.
+ */
 function useAgentApps(agentId: string) {
   const orgId = useOrgId();
   const access = useAgentAccess(orgId, agentId);
   return useMemo(() => {
-    if (!access.data) return [];
+    if (!access.data) return undefined;
     return resourcesOf(access.data)
       .filter((r) => r.kind === "connector" && levelOf(r) !== "none")
       .map((r) => ({ key: r.id, label: r.label }));
@@ -124,8 +119,7 @@ function useAgentApps(agentId: string) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  in: { paddingHorizontal: 16, paddingTop: 4 },
+  in: { paddingHorizontal: 16 },
   search: { paddingBottom: 12 },
   empty: { textAlign: "center", paddingVertical: 24 },
 });

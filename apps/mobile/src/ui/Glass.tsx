@@ -36,6 +36,13 @@ export function useShown(on: boolean, there = false): boolean {
   return shown;
 }
 
+/** The Liquid Glass's look as it comes or goes by its own transition, at once with Reduce Motion. */
+export const comingGlass = (shown: boolean, reducedMotion: boolean) => ({
+  style: shown ? ("regular" as const) : ("none" as const),
+  animate: !reducedMotion,
+  animationDuration: motion.base / 1000,
+});
+
 /** Read once: the system doesn't gain or lose Liquid Glass while the app runs. */
 export const liquidHere = Platform.OS === "ios" && isLiquidGlassAvailable();
 
@@ -61,11 +68,7 @@ export function Glass({
   if (liquid && liquidHere)
     return (
       <GlassView
-        glassEffectStyle={
-          on === undefined
-            ? "regular"
-            : { style: shown ? "regular" : "none", animate: !reducedMotion, animationDuration: motion.base / 1000 }
-        }
+        glassEffectStyle={on === undefined ? "regular" : comingGlass(shown, reducedMotion)}
         isInteractive={interactive}
         {...(tint ? { tintColor: tint } : {})}
         colorScheme={scheme}

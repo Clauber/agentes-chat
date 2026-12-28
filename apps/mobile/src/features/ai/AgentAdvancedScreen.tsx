@@ -14,16 +14,15 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { planModel, planOf } from "@agenteschat/client/lib/plans";
 import { isAuto } from "@agenteschat/client/lib/providers";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { GroupedHeader, GroupedList, GroupedRow, SkeletonList } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useWidenAsk } from "../chat/ReachLines";
 import { Gap, moreAction } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
-import { useColors, useDirectory } from "../shared/hooks";
-import { PushedHeader } from "../shared/parts";
+import { useDirectory } from "../shared/hooks";
+import { PaperScreen } from "../shared/PaperScreen";
 import { EffortRow, useEffortChoice } from "./EffortRow";
 import { accountKindOf, advancedResetInput, agentAccounts, agentChain } from "./logic";
 import { PlanReplies, usePlanHold } from "./parts";
@@ -70,8 +69,6 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
   const hold = usePlanHold(orgId, org);
-  const c = useColors();
-  const insets = useSafeAreaInsets();
   const dir = useDirectory();
   const agent = dir.agentById.get(agentId);
   const ask = useWidenAsk(agent);
@@ -171,21 +168,12 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
   );
 
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader
-        title={t("agentPage.work.brain.v2.more")}
-        solid={false}
-        grouped
-        {...(more ? { actions: [more] } : {})}
-      />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
-      >
+    <PaperScreen title={t("agentPage.work.brain.v2.more")} {...(more ? { actions: [more] } : {})}>
+      <View style={styles.in}>
         {brain.isPending ? (
           <SkeletonList rows={4} />
         ) : !view || !now || !shown ? (
-          <LoadFailed onRetry={() => void brain.refetch()} />
+          <LoadFailed error={brain.error} onRetry={() => void brain.refetch()} />
         ) : (
           <>
             {kind || view.brain === "model" ? (
@@ -317,13 +305,12 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
             ) : null}
           </>
         )}
-      </ScrollView>
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  in: { paddingHorizontal: 16, paddingTop: 8 },
+  in: { paddingHorizontal: 16 },
   // On a grouped row's edges, as the rows around it.
 });

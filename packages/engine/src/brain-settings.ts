@@ -994,7 +994,7 @@ async function agentBrainAccess(db: Database, userId: string, orgId: string, age
   const admin = managesAgent(agent, userId, membership);
   const which: BrainScope | undefined = isRightHand(agent) ? (scope === "mine" ? "mine" : "workspace") : undefined;
   if (which !== "mine" && !admin && !ownsAgent(agent, userId, membership.roleIds)) {
-    throw new ForbiddenError("Only an admin or the agent's owner can see who thinks for it", "agent.not_owner");
+    throw new ForbiddenError("Only an admin or the agent's owner can see who thinks for the agent", "agent.not_owner");
   }
   return { agent, admin, membership, scope: which };
 }

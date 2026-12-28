@@ -3,12 +3,13 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { formatShortDate } from "@agenteschat/client/lib/format";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { EmptyState, GroupedList, GroupedRow, RefreshControl, SkeletonList, useToast } from "@/ui";
+import { EmptyState, GroupedList, GroupedRow, SCREEN_X, SkeletonList, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
+import { SPACE } from "@/ui/rhythm";
 import { chatHref } from "../links/logic";
 import { LoadFailed } from "../shared/FirstUse";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
+import { PaperScreen } from "../shared/PaperScreen";
 import { successHaptic } from "../shared/parts";
 
 /**
@@ -33,14 +34,12 @@ export function ArchivedChannelsScreen() {
       onError: (error) => toast({ title: errorText(t, error, i18n.language), icon: "x" }),
     });
   return (
-    <PushedLargeTitle
-      title={t("channel.archivedTitle")}
-      grouped
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-    >
+    <PaperScreen title={t("channel.archivedTitle")} pull={pull}>
       {/* Loading: the rows' own shape; failed: what happened and the way to ask again; empty: says so. */}
       {list.isLoading ? <SkeletonList rows={3} /> : null}
-      {list.isError && !list.data ? <LoadFailed onRetry={() => void list.refetch()} size="page" /> : null}
+      {list.isError && !list.data ? (
+        <LoadFailed error={list.error} onRetry={() => void list.refetch()} size="page" />
+      ) : null}
       {list.isSuccess && channels.length === 0 ? (
         <EmptyState size="panel" icon="archive" title={t("channel.archivedNone")} />
       ) : null}
@@ -67,11 +66,11 @@ export function ArchivedChannelsScreen() {
           </GroupedList>
         </View>
       ) : null}
-    </PushedLargeTitle>
+    </PaperScreen>
   );
 }
 
 const styles = StyleSheet.create({
   // The grouped card on the screen's 16 margin, as every grouped page's.
-  in: { paddingHorizontal: 16, paddingTop: 4 },
+  in: { paddingHorizontal: SCREEN_X, paddingTop: SPACE[4] },
 });

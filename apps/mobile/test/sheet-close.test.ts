@@ -4,17 +4,8 @@ import { join } from "node:path";
 // React Native as the tests run it (iOS), mocked before the rhythm loads.
 import "./app-state";
 
-const {
-  BAR_BEFORE_26,
-  BAR_BUTTON,
-  BAR_GLASS_TINT_26,
-  BAR_SYMBOL_INK,
-  barGlassTint,
-  barSymbolInk,
-  barSymbolOf,
-  glassBars,
-} = await import("../src/ui/bar-button");
-const { SHEET_BAR_OF, SHEET_X } = await import("../src/ui/rhythm");
+const { BAR_BEFORE_26, BAR_BUTTON, BAR_GLASS_TINT_26, BAR_SYMBOL_INK, barGlassTint, barSymbolInk, barSymbolOf } =
+  await import("../src/ui/bar-button");
 const { SF_SYMBOLS } = await import("../src/ui/icons.sf");
 
 const src = (path: string) => readFileSync(join(import.meta.dir, "../src", path), "utf8");
@@ -32,11 +23,6 @@ describe("a sheet's close is the system's bar button, wherever the bar is drawn"
     expect(barSymbolOf("x")).toBe(BAR_BUTTON.symbol);
     expect(barSymbolOf("plus")).toBe(BAR_BUTTON.symbol);
     expect(barSymbolOf("back")).toBe(BAR_BUTTON.back);
-    // A task sheet's bar is that row: the circle's top 16 under the sheet's edge, its side the sheet's 16.
-    expect(SHEET_BAR_OF.glass).toEqual({ height: BAR_BUTTON.size, top: BAR_BUTTON.edge });
-    expect(SHEET_X).toBe(BAR_BUTTON.edge);
-    expect(glassBars("ios", "26.0")).toBe(true);
-    expect(glassBars("ios", "27.2")).toBe(true);
     // The same symbols as the native bar's close and back.
     expect(SF_SYMBOLS.x?.sf).toBe("xmark");
     expect(SF_SYMBOLS.back?.sf).toBe("chevron.left");
@@ -46,16 +32,9 @@ describe("a sheet's close is the system's bar button, wherever the bar is drawn"
     // Measured in the Simulator (iPhone 16, iOS 18.6) on a native bar's close in a sheet: 17 by 17, strokes 1.62 wide, its
     // middle 28 under the sheet's top edge; ours (the leading edge at the bar's 16) stood at the same 27.2 from the side.
     expect(BAR_BEFORE_26).toEqual({ row: 56, symbol: { size: 17, scale: "large", weight: "regular" } });
-    expect(SHEET_BAR_OF.before26).toEqual({ height: BAR_BEFORE_26.row, top: 0 });
-    expect(SHEET_BAR_OF.before26.top + SHEET_BAR_OF.before26.height / 2).toBe(28);
     expect(barSymbolOf("x", false)).toBe(BAR_BEFORE_26.symbol);
     expect(barSymbolOf("back", false)).toBe(BAR_BUTTON.back);
-    for (const version of ["16.4", "17.5", "18.6", undefined]) expect(glassBars("ios", version)).toBe(false);
-    expect(glassBars("android", 36)).toBe(false);
-    // The running system's row is picked by the same rule, and a bar takes its symbol by the glass the button draws.
-    expect(src("ui/rhythm.ts")).toContain(
-      "export const SHEET_BAR = glassBars(Platform.OS, Platform.Version) ? SHEET_BAR_OF.glass : SHEET_BAR_OF.before26;",
-    );
+    // A bar takes its symbol by the glass the button draws.
     expect(src("ui/BarButton.tsx")).toContain("const symbol = barSymbolOf(icon, liquidHere);");
   });
 

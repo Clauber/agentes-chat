@@ -14,8 +14,8 @@ import { useBlocks } from "./hooks";
 
 const FACE = 32;
 
-/** Conta's way to them, with how many there are. */
-export function BlockedPeopleRow() {
+/** Conta's way to them, with how many there are. Null (no row at all) on a server that takes no blocks. */
+export function useBlockedPeopleRow() {
   const { t, i18n } = useTranslation();
   const takes = useTakesBlocks();
   const count = usePersonBlocks(useOrgId()).data?.userIds.length ?? 0;

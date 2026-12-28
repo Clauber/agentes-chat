@@ -927,8 +927,7 @@
         "skipTitle": "Doorgaan zonder AI?",
         "skipText": "Zonder AI antwoordt {{name}} niet en maakt de eerste levering niet.",
         "skipGo": "Doorgaan zonder AI",
-        "connectNow": "Nu koppelen",
-        "later": "Later koppelen"
+        "connectNow": "Nu koppelen"
       },
       "account": "Je account",
       "usage": {
@@ -2544,7 +2543,7 @@
     "tooMany_one": "Te veel inlogcodes in het afgelopen uur. Over {{count}} minuut kun je een nieuwe maken.",
     "tooMany_other": "Te veel inlogcodes in het afgelopen uur. Over {{count}} minuten kun je een nieuwe maken.",
     "localOnly": "Deze server opent alleen op de computer waarop hij draait, dus je telefoon kan hem niet bereiken.",
-    "localOnlyHow": "Zet in de agentes.chat-app op die computer Bereik het vanaf je telefoon en je teamgenoten aan bij Instellingen › Server op deze {{device}}. Kom daarna hier terug.",
+    "localOnlyHow": "Zet in de agentes.chat-app op die computer Toegang vanaf andere apparaten aan bij Instellingen › Server op deze {{device}}. Kom daarna hier terug.",
     "title": "Op een ander apparaat openen",
     "tabPhone": "Telefoon",
     "tabComputer": "Computer",
@@ -2898,8 +2897,7 @@
       "emptyTitle": "Deel het team in per gebied",
       "empty": "Elke afdeling heeft een hoofd, zodat iedereen ziet wie waarvoor zorgt.",
       "emptyViewerTitle": "Zie wie waarvoor zorgt",
-      "emptyViewer": "Wie de agenten beheert, maakt de afdelingen. Ze verschijnen dan hier.",
-      "none": "Geen"
+      "emptyViewer": "Wie de agenten beheert, maakt de afdelingen. Ze verschijnen dan hier."
     },
     "reportsTo": {
       "label": "Rapporteert aan",
@@ -2929,8 +2927,7 @@
       "approvals_other": "{{count}} goedkeuringen wachten op jou.",
       "dismiss": "Samenvatting sluiten",
       "read": "Lezen",
-      "see": "Bekijken",
-      "quiet": "Sindsdien heeft geen agent hier geschreven."
+      "see": "Bekijken"
     },
     "boot": "Je werkruimte openen",
     "busy": {
@@ -3999,8 +3996,7 @@
       "onlyOwner_one": "Nog {{count}} account dat alleen {{name}} kan geven.",
       "onlyOwner_other": "Nog {{count}} accounts die alleen {{name}} kan geven.",
       "moreAgents_one": "en nog {{count}} agent",
-      "moreAgents_other": "en nog {{count}} agents",
-      "plenty": "Ruim genoeg"
+      "moreAgents_other": "en nog {{count}} agents"
     },
     "chat": {
       "mine": "Van jou",
@@ -6524,9 +6520,7 @@
       "workspace": "Toegang tot de werkruimte",
       "updates_one": "{{count}} wijziging",
       "updates_other": "{{count}} wijzigingen",
-      "review": "Bekijken",
-      "attention": "Vraagt je aandacht",
-      "changed": "Wat er is veranderd"
+      "review": "Bekijken"
     },
     "readAll": "Alles als gelezen markeren",
     "doneAll": "Alles afronden",
@@ -6630,10 +6624,10 @@
       "browserProfileRequest": "<b>{{name}}</b> vraagt om nog een browserprofiel voor <b>{{agent}}</b>",
       "desktopTaken": "<b>{{name}}</b> heeft het scherm van de computer van <b>{{agent}}</b> overgenomen",
       "planLent": "<b>{{name}}</b> heeft je {{plan}}-abonnement aan <b>{{agent}}</b> gekoppeld",
-      "planServes": "Je {{plan}} bedient nu de hele workspace",
-      "planModelDropped": "{{model}} is uit {{plan}} gehaald. <b>{{name}}</b> gebruikt {{runs}} tot je een ander model kiest.",
       "planNearWeekly": "<b>{{plan}}</b> heeft {{percent}}% van de weeklimiet gebruikt",
       "planNearMonthly": "<b>{{plan}}</b> heeft {{percent}}% van de maandlimiet gebruikt",
+      "planServes": "Je {{plan}} bedient nu de hele workspace",
+      "planModelDropped": "{{model}} is uit {{plan}} gehaald. <b>{{name}}</b> gebruikt {{runs}} tot je een ander model kiest.",
       "audienceNarrowed": "Alleen jij kunt nu met <b>{{name}}</b> praten: het abonnement van iemand anders is weg, en dat van jou antwoordt alleen jou.",
       "routineWaitingPlan": "<b>{{name}}</b> wacht tot zijn abonnement wordt gereset om een routine uit te voeren",
       "routineWaitingPlanAt_one": "{{count}} routine wacht tot {{plan}} {{when}} terug is",
@@ -7215,8 +7209,8 @@
           "waits": "Bij de limiet wacht het tot het account is gereset.",
           "now": "Gaat intussen verder met {{account}}.",
           "waitsNow": "Wacht tot het account is gereset.",
-          "otherMaker": "{{account}} ({{maker}})",
-          "ownFirst": "Eerst het account van deze computer gebruiken"
+          "ownFirst": "Eerst het account van deze computer gebruiken",
+          "otherMaker": "{{account}} ({{maker}})"
         },
         "pinned": "Alleen dit account",
         "pinnedHint": "Wacht bij een limiet tot dit account is gereset, in plaats van naar het volgende te gaan.",
@@ -9305,7 +9299,7 @@
     "linkEmpty": "Maak de link om hem te kopiëren",
     "linkFailed": "De link kon niet worden gemaakt. {{cause}}",
     "localOnly": "Deze server opent alleen op de computer waarop hij draait, dus de mensen die je uitnodigt kunnen hun uitnodiging niet openen.",
-    "localOnlyHow": "Zet in de agentes.chat-app op die computer Bereik het vanaf je telefoon en je teamgenoten aan bij Instellingen › Server op deze {{device}}, of draai agentes.chat op een server die zij kunnen openen. Nodig ze daarna uit.",
+    "localOnlyHow": "Zet in de agentes.chat-app op die computer Toegang vanaf andere apparaten aan bij Instellingen › Server op deze {{device}}, of draai agentes.chat op een server die zij kunnen openen. Nodig ze daarna uit.",
     "never": "Verloopt nooit",
     "untilDate": "Tot {{date}}",
     "validFor": "Werkt {{ttl}} na het maken.",
@@ -9843,6 +9837,7 @@
     "work": {
       "label": "Werk van {{name}}",
       "label_female": "Werk van {{name}}",
+      "downstream": "Gedelegeerd werk",
       "runningTitle": "{{name}} werkt eraan",
       "runningTitle_female": "{{name}} werkt eraan",
       "waitingTitle": "{{name}} wacht op jou",
@@ -9852,7 +9847,6 @@
       "answer": "Antwoorden",
       "stalledTitle": "{{name}} is gestopt {{when}}",
       "stalledTitle_female": "{{name}} is gestopt {{when}}",
-      "downstream": "Gedelegeerd werk",
       "stalledText": "De taak ligt nog bij {{name}}, maar er loopt geen run.",
       "stalledText_female": "De taak ligt nog bij {{name}}, maar er loopt geen run.",
       "started": "begonnen {{when}}",
@@ -10632,9 +10626,7 @@
         "when_past": "Dat moment is al voorbij.",
         "when_nonexistent": "Dat tijdstip bestaat niet in deze tijdzone (zomertijd).",
         "when_unreadable": "Kon niet bepalen wanneer. Probeer “morgen om 9:00”."
-      },
-      "agent": "Agent",
-      "target": "Waar leveren"
+      }
     },
     "copyName": "{{name}} (kopie)",
     "state": {
@@ -12505,8 +12497,7 @@
       "usage": "Gebruik"
     },
     "limit": {
-      "title": "Als een account de limiet bereikt",
-      "next": "Doorgaan met het volgende account"
+      "title": "Als een account de limiet bereikt"
     },
     "pass_one": "{{count}} agent overzetten naar {{name}}",
     "pass_other": "{{count}} agents overzetten naar {{name}}",
@@ -12514,8 +12505,7 @@
     "move_one": "{{count}} agent overzetten",
     "move_other": "{{count}} agents overzetten",
     "eachOwner": "Met deze AI antwoordt elke agent alleen de eigen eigenaar.",
-    "changeOf": "AI van {{name}} wijzigen, nu {{ai}}",
-    "spare": "Als reserve houden"
+    "changeOf": "AI van {{name}} wijzigen, nu {{ai}}"
   },
   "aiHub": {
     "accounts": "Accounts",
@@ -12542,13 +12532,14 @@
       "title": "Gebruiksvolgorde",
       "sub": "Bij een limiet gaan agents door naar het volgende account.",
       "group": "{{maker}} · {{computer}}",
-      "allMakers": "Alle aanbieders",
-      "allMakersHint": "Bij een limiet gaan agents verder met het volgende account dat nog ruimte heeft, van welke aanbieder ook, en keren ze terug naar het eerste zodra dat is gereset. Ze gaan nooit van het ene Gemini-account naar een ander, omdat Google dat niet toestaat.",
       "signedOut": "Uitgelogd · overgeslagen",
       "held": "Geblokkeerd · overgeslagen",
       "oneAgents": "Maar één agent gebruikt het · overgeslagen",
+      "none": "Met twee accounts op één computer verschijnt hun volgorde hier.",
       "fallback": "Doorgaan met de API-sleutel als alle abonnementen hun limiet bereiken",
-      "fallbackHint": "Uit: agents wachten tot het eerste abonnement vernieuwt. Aan: ze gaan door met de API-sleutel van de werkruimte, die per gebruik wordt betaald. Een missie nooit."
+      "fallbackHint": "Uit: agents wachten tot het eerste abonnement vernieuwt. Aan: ze gaan door met de API-sleutel van de werkruimte, die per gebruik wordt betaald. Een missie nooit.",
+      "allMakers": "Alle aanbieders",
+      "allMakersHint": "Bij een limiet gaan agents verder met het volgende account dat nog ruimte heeft, van welke aanbieder ook, en keren ze terug naar het eerste zodra dat is gereset. Ze gaan nooit van het ene Gemini-account naar een ander, omdat Google dat niet toestaat."
     },
     "credits": {
       "label": "ChatGPT-tegoed gebruiken na de limiet",
@@ -14020,11 +14011,9 @@
     "change": "Kleur wijzigen",
     "useDefault": "Standaard gebruiken",
     "suggested": "Voorgestelde kleuren",
-    "reset": "Terug naar de standaardkleur.",
     "sampleMention": "@Agent",
     "sampleLink": "Een link",
-    "save": "Kleur opslaan",
-    "saved": "Accentkleur bijgewerkt."
+    "reset": "Terug naar de standaardkleur."
   },
   "look": {
     "previous": "Vorige",
@@ -16341,6 +16330,10 @@
         "1": "Video's en afbeeldingen genereren en bewerken",
         "ask": "Elke generatie vraagt om jouw goedkeuring"
       },
+      "kling": {
+        "1": "Video's en afbeeldingen genereren en bewerken",
+        "ask": "Elke generatie vraagt om jouw goedkeuring"
+      },
       "huggingface": {
         "1": "Modellen, datasets en papers zoeken"
       },
@@ -16603,6 +16596,7 @@
       "tiktok": "Je TikTok-profiel en video's, en video's naar je concepten.",
       "descript": "Video- en podcastprojecten, bewerkt via hun transcriptie.",
       "runway": "Video-, beeld- en audiogeneratie.",
+      "kling": "Video- en beeldgeneratie.",
       "huggingface": "Modellen, datasets, Spaces en papers.",
       "apollo": "Personen en bedrijven zoeken en verrijken, contacten en sequenties.",
       "mailchimp": "Doelgroepen, campagnes en rapporten.",
@@ -17685,8 +17679,7 @@
     },
     "asksKey": "{{host}} vraagt om een API-sleutel.",
     "nameFromServer": "Komt van de server als je het leeg laat.",
-    "addAccountOf": "Nog een {{name}}-account toevoegen",
-    "forMe": "Alleen ik"
+    "addAccountOf": "Nog een {{name}}-account toevoegen"
   },
   "connectFlow": {
     "connectTitle": "{{name}} koppelen",
@@ -17759,9 +17752,7 @@
       },
       "phone": {
         "text": "{{name}} maakt alleen verbinding via een app op een computer. Open agentes.chat op je computer om te verbinden.",
-        "share": "Delen",
-        "copy": "Link kopiëren",
-        "copied": "Link gekopieerd."
+        "share": "Delen"
       }
     },
     "serverSaid": "De server antwoordde: {{detail}}",
@@ -21349,8 +21340,7 @@
         "jev": "Agents sturen alleen zelf stickers met Jev.",
         "jevLink": "Jev instellen"
       }
-    },
-    "removeTitle": "{{label}} verwijderen?"
+    }
   },
   "personalMode": {
     "toTeam": {
@@ -21870,8 +21860,7 @@
       "old": "{{brand}}, van voor de accounts",
       "oldSub": "Gebruik van voordat het account werd vastgelegd",
       "ofMonth": "{{percent}} van de maand",
-      "shareLabel": "{{source}}: {{percent}} van de maand",
-      "sentence": "In {{month}} gebruikte {{name}} {{tokens}} tokens: {{parts}}."
+      "shareLabel": "{{source}}: {{percent}} van de maand"
     }
   },
   "budget": {
@@ -22501,6 +22490,11 @@
       "reading_other": "{{count}} sites aan het lezen",
       "more": "nog {{count}}",
       "label": "Bekeken sites"
+    },
+    "behind": {
+      "other": "aan een ander verzoek",
+      "next_one": "leest het bij de volgende pauze",
+      "next_other": "lezen het bij de volgende pauze"
     },
     "activity": {
       "schedulingReminder": "een herinnering aan het plannen",
@@ -23708,9 +23702,7 @@
       "typeHint": "Codes en wachtwoorden typ je direct in het veld van de pagina.",
       "noteSecret": "Dit lijkt een code of wachtwoord. Een notitie komt niet in het veld: typ het daar direct in.",
       "typeInPage": "Typen op de pagina",
-      "sendAnyway": "Toch versturen",
-      "backTitle": "Teruggeven aan {{name}}",
-      "backTitle_female": "Teruggeven aan {{name}}"
+      "sendAnyway": "Toch versturen"
     },
     "now": {
       "ready": "Klaar op {{computer}}",
@@ -25051,13 +25043,7 @@
       "save": "Opslaan",
       "nowWorkspace": "“{{title}}” is nu van de werkruimte",
       "nowPrivate": "Alleen jij ziet “{{title}}”",
-      "nowRoles": "{{roles}} zien “{{title}}”",
-      "access": "Wie toegang heeft",
-      "you": "{{name}} (jij)",
-      "owner": "Eigenaar van de werkruimte",
-      "edits": "Bewerkt",
-      "sees": "Ziet",
-      "none": "Ziet niet"
+      "nowRoles": "{{roles}} zien “{{title}}”"
     },
     "proposal": {
       "title": "{{name}} heeft dit dashboard voor je gemaakt",
@@ -25213,18 +25199,6 @@
       "pressInvalid": "Deze widget is intussen veranderd. Probeer het opnieuw.",
       "pressNotReady": "Wacht tot de widget klaar is en druk dan opnieuw.",
       "allowChanged": "Wat deze widget nodig heeft, is veranderd. Bekijk het opnieuw."
-    },
-    "edit": {
-      "label": "Wie bewerkt",
-      "viewers": "Wie het ziet",
-      "owner": "Alleen jij en beheerders",
-      "roles": "Of mensen met deze rollen",
-      "twoRoles": "{{first}} en {{second}}",
-      "manyRoles_one": "{{count}} rol",
-      "manyRoles_other": "{{count}} rollen",
-      "cantSee": "Ziet dit dashboard niet",
-      "someRoles": "Enkele rollen",
-      "rolesNote": "Mensen met deze rollen bewerken het als ze het ook zien. Jij en beheerders altijd."
     }
   },
   "teamPlan": {
@@ -25446,8 +25420,7 @@
     "permissionPeriod": "{{duration}} · Iedereen kan ‘{{name}}’ zonder inloggen openen. Inbegrepen bestanden · {{total}}",
     "permissionOne": "Iedereen kan ‘{{name}}’ {{minutes}} min. zonder inloggen openen.",
     "permissionPeriodOne": "{{duration}} · Iedereen kan ‘{{name}}’ zonder inloggen openen.",
-    "replace": "Dit vervangt de huidige link.",
-    "workspace": "Interne link kopiëren"
+    "replace": "Dit vervangt de huidige link."
   },
   "share": {
     "button": "Delen",
@@ -25912,8 +25885,7 @@
         "routineTextPersonal": "3 e-mails wachten op antwoord, 1 rekening moet vandaag betaald",
         "askPersonal": "De stroomrekening van € 89 betalen?",
         "asks": "{{name}} vraagt om je akkoord",
-        "approve": "Goedkeuren",
-        "refuse": "Weigeren"
+        "approve": "Goedkeuren"
       },
       "ready": {
         "title": "Alles klaar om te beginnen",

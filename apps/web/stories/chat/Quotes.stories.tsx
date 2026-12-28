@@ -46,7 +46,7 @@ export const DirectMessage: StoryObj = screen(`/org/${ORG_ID}/dm/person/u-joao`,
   play: shown,
 });
 
-/** In a thread's narrow panel, answering one of its messages: it stands on one line over the field. */
+/** In a thread's narrow panel, answering one of its messages: the message's card stands over the field. */
 export const Answering: StoryObj = {
   ...screen(`${ENG}?thread=${ORIGINAL}`, {
     state: (s) => {

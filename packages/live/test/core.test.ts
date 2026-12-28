@@ -1,6 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { fromBase64, toBase64 } from "../src/base64";
-import { contrastRatio, fnv1a, hexRgb, PEER_COLORS, peerColor, readableOn, relativeLuminance } from "../src/colors";
+import {
+  colorChannels,
+  contrastRatio,
+  fnv1a,
+  hexRgb,
+  PEER_COLORS,
+  peerColor,
+  readableOn,
+  relativeLuminance,
+} from "../src/colors";
 import { compareStack, isOrderKey, keyBetween, keysBetween, renumber, restack } from "../src/fractional";
 import { isNewId, newId } from "../src/ids";
 import { isLiveKind, LIVE_KINDS, LIVE_LIMITS } from "../src/limits";
@@ -150,6 +159,11 @@ describe("colors", () => {
     expect(relativeLuminance("nope")).toBeNull();
     expect(hexRgb("#0a0b0c")).toEqual([10, 11, 12]);
     expect(hexRgb("#abc")).toEqual([170, 187, 204]);
+    expect(colorChannels("#abc")).toEqual([170, 187, 204, 1]);
+    expect(colorChannels("rgba(10, 20, 30, 0.5)")).toEqual([10, 20, 30, 0.5]);
+    expect(colorChannels("rgb(10 20 30 / 25%)")).toEqual([10, 20, 30, 0.25]);
+    expect(colorChannels("nope")).toBeNull();
+    expect(contrastRatio("rgb(0, 0, 0)", "#ffffff")).toBeCloseTo(21, 5);
     expect(readableOn("#0063d1", ["#0e1a2b", "#ffffff"])).toBe("#ffffff");
   });
 

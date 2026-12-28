@@ -259,14 +259,14 @@ test("an agent's week far off its usual: one row under its face, in every langua
   const [redo] = rows as [TeamWeekRow];
   const en = tOf("en");
   expect(teamWeekRowText(en, "en", rows[0] as never, names)).toEqual({
-    title: "Asked to redo its work 7 times this week",
-    line: "Usually 1 a week. Applying asks for a change to its instructions.",
+    title: "Asked to redo their work 7 times this week",
+    line: "Usually 1 a week. Applying asks for a change to their instructions.",
     action: "Propose a change",
   });
   expect(teamWeekRowText(en, "en", rows[1] as never, names).title).toBe("Took 12 min for a typical run this week");
   expect(teamWeekRowText(en, "en", rows[2] as never, names).line).toContain("$1.00");
   expect(teamWeekRowMessage(en, rows[0] as never, names, "en")).toBe(
-    "Ada: Asked to redo its work 7 times this week. Usually 1 a week. Look into why and propose a change to its instructions.",
+    "Ada: Asked to redo their work 7 times this week. Usually 1 a week. Look into why and propose a change to their instructions.",
   );
   const pt = tOf("pt-BR");
   expect(teamWeekRowText(pt, "pt-BR", rows[0] as never, names).title).toBe(

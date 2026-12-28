@@ -481,6 +481,26 @@ describe("the file's conversation", () => {
     expect(seen.selection?.block).toBe("p3aaaaaaaa");
   });
 
+  test("a selection over several blocks names the first and the last it has words of", async () => {
+    const { view, seen } = await setup();
+    act(() => select(view(), 10, 41));
+    expect(seen.selection).toEqual({
+      label: "Trecho selecionado",
+      text: "Pessoas de 25 a 40 anos Banner",
+      block: "p1aaaaaaaa",
+      toBlock: "p2aaaaaaaa",
+    });
+    // Up to where the next one starts, it has none of that one's.
+    act(() => select(view(), 10, 35));
+    expect(seen.selection).toEqual({
+      label: "Trecho selecionado",
+      text: "Pessoas de 25 a 40 anos",
+      block: "p1aaaaaaaa",
+    });
+    act(() => select(view(), 1, 35));
+    expect(seen.selection).toMatchObject({ block: "h1aaaaaaaa", toBlock: "p1aaaaaaaa" });
+  });
+
   test("Ask Atlas floats over a selection and asks in the conversation", async () => {
     const { view, seen } = await setup({ ask: true });
     act(() => {
@@ -560,6 +580,16 @@ describe("the file's conversation", () => {
     // A block named alone (a picture, a table): the whole block.
     act(() => seen.reveal({ selection: { label: "Trecho selecionado", block: "h1aaaaaaaa" }, key: 2 }));
     await waitFor(() => expect(document.querySelector(".lf-doc__reveal")?.textContent).toBe("Público"));
+    // Several: every one of them.
+    const several = {
+      label: "Trecho selecionado",
+      text: "Público Pessoas",
+      block: "h1aaaaaaaa",
+      toBlock: "p1aaaaaaaa",
+    };
+    act(() => seen.reveal({ selection: several, key: 3 }));
+    const lit = () => [...document.querySelectorAll(".lf-doc__reveal")].map((el) => el.textContent);
+    await waitFor(() => expect(lit()).toEqual(["Público", "Pessoas de 25 a 40 anos"]));
   });
 });
 

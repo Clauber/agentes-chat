@@ -2,12 +2,12 @@ import type { ArtifactDetail } from "@agenteschat/client";
 import { type ReactNode, useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useScreenReaderOn } from "@/lib/screen-reader";
-import type { IconName } from "@/ui";
-import { HAS_SYSTEM_MENU, type MenuItem, SystemMenu, SystemMenuActions, useMenuClose } from "@/ui/SystemMenu";
+import { sfSymbolOf } from "@/ui/icons.sf";
+import { HAS_SYSTEM_MENU, SystemMenu, SystemMenuActions, useMenuClose } from "@/ui/SystemMenu";
 import { useHoldParts } from "../chat/hold/store";
 import { chooseAction } from "../settings/parts";
 import { useFileActions } from "./actions";
-import { type FileHoldKey, type FileRef, fileHoldKeys, fileInfo } from "./logic";
+import { type FileRef, fileInfo, fileMenuOf } from "./logic";
 import { openFile } from "./open";
 
 interface HeldFile {
@@ -18,41 +18,18 @@ interface HeldFile {
 }
 
 type HoldProps = HeldFile & { children: (onHold: (() => void) | undefined) => ReactNode };
-type FileChoice = MenuItem & { glyph: IconName };
 
-function useFileChoices({ file, detail, onOpen }: HeldFile): FileChoice[] {
+function useFileChoices({ file, detail, onOpen }: HeldFile) {
   const { t } = useTranslation();
   const actions = useFileActions(detail);
-  const choice: Record<FileHoldKey, Omit<FileChoice, "key">> = {
-    open: {
-      label: t("contextMenu.open"),
-      icon: "eye",
-      glyph: "eye",
-      onPress: onOpen ?? (() => openFile({ ...file, detail })),
-    },
-    download: {
-      label: t("artifacts.download"),
-      icon: "arrow.down.to.line",
-      glyph: "down",
-      onPress: () => void actions.download(file),
-    },
-    copy: {
-      label: t("mobile.files.sendCopy"),
-      icon: "square.and.arrow.up",
-      glyph: "share",
-      onPress: () => void actions.share(),
-    },
-    photos: {
-      label: t("mobile.files.savePhotos"),
-      icon: "photo.on.rectangle",
-      glyph: "photos",
-      onPress: () => void actions.savePhotos(),
-    },
-    share: { label: t("share.button"), icon: "person.badge.plus", glyph: "person", onPress: actions.shareSheet },
-    drive: { label: t("mobile.files.drive"), icon: "folder", glyph: "drive", onPress: actions.drive },
-  };
-  const keys = fileHoldKeys(detail ? fileInfo(detail).view : null, detail?.inDrive !== false);
-  return keys.map((key) => ({ key, ...choice[key] }));
+  return fileMenuOf(detail ? fileInfo(detail).view : null, detail?.inDrive !== false, {
+    open: onOpen ?? (() => openFile({ ...file, detail })),
+    photos: () => void actions.savePhotos(),
+    download: () => void actions.download(file),
+    sendCopy: () => void actions.share(),
+    drive: actions.drive,
+    share: actions.shareSheet,
+  }).map((c) => ({ ...c, label: t(c.label) }));
 }
 
 /**
@@ -85,7 +62,11 @@ function FileMenu({ children, ...held }: HoldProps) {
 }
 
 function FileMenuActions({ held, after }: { held: HeldFile; after: (action: () => void) => void }) {
-  const choices = useFileChoices(held).map((choice) => ({ ...choice, onPress: () => after(choice.onPress) }));
+  const choices = useFileChoices(held).map((c) => ({
+    ...c,
+    icon: sfSymbolOf(c.icon) ?? undefined,
+    onPress: () => after(c.onPress),
+  }));
   return <SystemMenuActions groups={[choices.slice(0, 1), choices.slice(1)]} />;
 }
 
@@ -93,11 +74,7 @@ function FileList({ children, ...held }: HoldProps) {
   const { t } = useTranslation();
   const choices = useFileChoices(held);
   const hold = () => {
-    chooseAction(
-      held.detail?.title || held.file.title,
-      choices.map((c) => ({ label: c.label, icon: c.glyph, onPress: c.onPress })),
-      t("mobile.common.cancel"),
-    );
+    chooseAction(held.detail?.title || held.file.title, choices, t("mobile.common.cancel"));
   };
   return <>{children(hold)}</>;
 }

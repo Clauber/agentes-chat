@@ -13,7 +13,6 @@ const PERSONAL = [
   "new.channelFine",
   "chat.intent.roleIntro",
   "chat.intent.helloRole",
-  "agents.teamSection",
   "connectors.adminsOnly",
 ] as const;
 

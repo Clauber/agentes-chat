@@ -1,32 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import { ApiError, type InviteLink } from "@agenteschat/client";
 import { INVITE_LINK_DEFAULTS } from "@agenteschat/client/lib/invite-start";
-import {
-  asked,
-  controls,
-  ORG_ID,
-  phone,
-  press,
-  pressAction,
-  pressable,
-  seedState,
-  settle,
-  show,
-  type,
-  words,
-} from "../render";
+import { asked, controls, ORG_ID, phone, press, pressable, seedState, settle, show, type, words } from "../render";
 
 const { InvitePeopleScreen } = await import("../../src/features/members/InvitePeople");
-const { MembersPage } = await import("../../src/features/members/MembersPage");
 const { RoleScreen } = await import("../../src/features/roles/RoleScreen");
 
-test("a person's roles open from their row, and a role's menu invites people with it", async () => {
-  await show(<MembersPage />);
-  await pressAction("João", "Roles");
-  expect(phone.opened).toHaveLength(1);
-  expect(JSON.stringify(phone.opened)).toContain("u-joao");
+test("a role's menu invites people with it", async () => {
   await show(<RoleScreen roleId="role-admin" />);
-  await press("Admin");
+  await press("More options");
   await press("Invite with this role");
   expect(phone.opened).toEqual([{ pathname: "/invite-people", params: { role: "role-admin" } }]);
 });

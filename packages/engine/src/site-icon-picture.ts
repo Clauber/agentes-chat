@@ -1,4 +1,6 @@
 import { crc32, deflateSync } from "node:zlib";
+import { type MarkSurface, turnedMark } from "@agenteschat/tokens/mark-surface";
+import { decodePng } from "./office/pdf-images";
 
 /** An icon as it is kept: at most this wide and high (a 16 to 21 px tile on a high-density screen). */
 export const SITE_ICON_SIDE = 64;
@@ -25,11 +27,43 @@ export async function siteIconPicture(file: Uint8Array): Promise<{ image: Uint8A
     const side = Math.min(width, height);
     if (!FORMATS.has(format) || side < MIN_SIDE) return null;
     const small = picture.resize(SITE_ICON_SIDE, SITE_ICON_SIDE, { fit: "inside", withoutEnlargement: true });
-    const exact = await small.webp({ lossless: true }).bytes();
-    const image = exact.byteLength <= SITE_ICON_MAX_BYTES / 2 ? exact : await small.webp({ quality: 85 }).bytes();
+    const image = await smallWebp(small);
     return image.byteLength <= SITE_ICON_MAX_BYTES ? { image, side } : null;
   } catch {
     // Not a picture after all, a broken one, or too many pixels.
+    return null;
+  }
+}
+
+/** Exact while it is light, else at a quality no one tells apart at an icon's size. */
+async function smallWebp(picture: Bun.Image): Promise<Uint8Array> {
+  const exact = await picture.webp({ lossless: true }).bytes();
+  return exact.byteLength <= SITE_ICON_MAX_BYTES / 2 ? exact : await picture.webp({ quality: 85 }).bytes();
+}
+
+/** The largest a server's own icon is drawn, on a high-density screen. */
+const TURNED_SIDE = 128;
+
+/**
+ * A kept icon as a small WebP for a surface it would vanish on (`turnedMark`); null when it stands there as it is, has
+ * a ground of its own (no see-through pixel) or can't be read. A millisecond or two for a site's icon.
+ */
+export async function iconOn(icon: Uint8Array, on: MarkSurface): Promise<Uint8Array | null> {
+  try {
+    const small = new Bun.Image(icon, { maxPixels: MAX_PIXELS }).resize(TURNED_SIDE, TURNED_SIDE, {
+      fit: "inside",
+      withoutEnlargement: true,
+    });
+    const png = decodePng(await small.png().bytes());
+    const rgb = png?.transparent ? turnedMark(png.rgb, png.alpha, png.width, on) : null;
+    if (!png || !rgb) return null;
+    const rgba = new Uint8Array(png.alpha.length * 4);
+    for (let i = 0; i < png.alpha.length; i++) {
+      rgba.set(rgb.subarray(i * 3, i * 3 + 3), i * 4);
+      rgba[i * 4 + 3] = png.alpha[i] as number;
+    }
+    return await smallWebp(new Bun.Image(rgbaPng(rgba, png.width, png.height)));
+  } catch {
     return null;
   }
 }

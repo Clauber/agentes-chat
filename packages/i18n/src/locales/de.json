@@ -927,8 +927,7 @@
         "skipTitle": "Ohne KI weitermachen?",
         "skipText": "Ohne KI antwortet {{name}} nicht und macht keine erste Lieferung.",
         "skipGo": "Ohne KI weitermachen",
-        "connectNow": "Jetzt verbinden",
-        "later": "Später verbinden"
+        "connectNow": "Jetzt verbinden"
       },
       "account": "Dein Konto",
       "usage": {
@@ -2547,7 +2546,7 @@
     "tooMany_one": "Zu viele Anmeldecodes in der letzten Stunde. In {{count}} Minute kannst du einen neuen erstellen.",
     "tooMany_other": "Zu viele Anmeldecodes in der letzten Stunde. In {{count}} Minuten kannst du einen neuen erstellen.",
     "localOnly": "Dieser Server öffnet sich nur auf dem Computer, auf dem er läuft, deshalb erreicht dein Handy ihn nicht.",
-    "localOnlyHow": "Schalte in der agentes.chat-App auf diesem Computer unter Einstellungen › Server auf diesem {{device}} die Option Von deinem Handy und deinem Team erreichbar ein. Komm dann hierher zurück.",
+    "localOnlyHow": "Schalte in der agentes.chat-App auf diesem Computer unter Einstellungen › Server auf diesem {{device}} die Option Zugriff von anderen Geräten ein. Komm dann hierher zurück.",
     "title": "Auf einem anderen Gerät öffnen",
     "tabPhone": "Handy",
     "tabComputer": "Computer",
@@ -2901,8 +2900,7 @@
       "emptyTitle": "Ordne das Team nach Bereichen",
       "empty": "Jede Abteilung hat eine Leitung, so sehen alle, wer sich um was kümmert.",
       "emptyViewerTitle": "Sieh, wer sich um was kümmert",
-      "emptyViewer": "Wer die Agenten verwaltet, erstellt die Abteilungen. Sie erscheinen dann hier.",
-      "none": "Keine"
+      "emptyViewer": "Wer die Agenten verwaltet, erstellt die Abteilungen. Sie erscheinen dann hier."
     },
     "reportsTo": {
       "label": "Berichtet an",
@@ -2932,8 +2930,7 @@
       "approvals_other": "{{count}} Freigaben warten auf dich.",
       "dismiss": "Zusammenfassung schließen",
       "read": "Lesen",
-      "see": "Ansehen",
-      "quiet": "Seitdem hat hier kein Agent geschrieben."
+      "see": "Ansehen"
     },
     "boot": "Dein Workspace wird geöffnet",
     "busy": {
@@ -4002,8 +3999,7 @@
       "onlyOwner_one": "Noch {{count}} Konto, das nur {{name}} vergeben kann.",
       "onlyOwner_other": "Noch {{count}} Konten, die nur {{name}} vergeben kann.",
       "moreAgents_one": "und {{count}} weiterer Agent",
-      "moreAgents_other": "und {{count}} weitere Agenten",
-      "plenty": "Noch viel Luft"
+      "moreAgents_other": "und {{count}} weitere Agenten"
     },
     "chat": {
       "mine": "Deine",
@@ -6526,9 +6522,7 @@
       "workspace": "Zugang zum Workspace",
       "updates_one": "{{count}} Neuigkeit",
       "updates_other": "{{count}} Neuigkeiten",
-      "review": "Prüfen",
-      "attention": "Braucht deine Aufmerksamkeit",
-      "changed": "Was sich geändert hat"
+      "review": "Prüfen"
     },
     "readAll": "Alle als gelesen markieren",
     "doneAll": "Alle erledigen",
@@ -6632,10 +6626,10 @@
       "browserProfileRequest": "<b>{{name}}</b> bittet um ein weiteres Browserprofil für <b>{{agent}}</b>",
       "desktopTaken": "<b>{{name}}</b> hat den Bildschirm des Computers von <b>{{agent}}</b> übernommen",
       "planLent": "<b>{{name}}</b> hat dein {{plan}}-Abo mit <b>{{agent}}</b> verbunden",
-      "planServes": "Dein {{plan}} dient jetzt dem ganzen Workspace",
-      "planModelDropped": "{{model}} ist nicht mehr bei {{plan}}. <b>{{name}}</b> nutzt {{runs}}, bis du ein anderes Modell wählst.",
       "planNearWeekly": "<b>{{plan}}</b> hat {{percent}} % des Wochenlimits verbraucht",
       "planNearMonthly": "<b>{{plan}}</b> hat {{percent}} % des Monatslimits verbraucht",
+      "planServes": "Dein {{plan}} dient jetzt dem ganzen Workspace",
+      "planModelDropped": "{{model}} ist nicht mehr bei {{plan}}. <b>{{name}}</b> nutzt {{runs}}, bis du ein anderes Modell wählst.",
       "audienceNarrowed": "Nur du kannst jetzt mit <b>{{name}}</b> sprechen: Der Tarif einer anderen Person ist weg, und dein eigener antwortet nur dir.",
       "routineWaitingPlan": "<b>{{name}}</b> wartet, bis sein Abo zurückgesetzt wird, um eine Routine auszuführen",
       "routineWaitingPlanAt_one": "{{count}} Routine wartet, bis {{plan}} {{when}} wieder verfügbar ist",
@@ -7198,8 +7192,8 @@
           "waits": "Am Limit wird gewartet, bis sich das Konto zurücksetzt.",
           "now": "Bis dahin geht es mit {{account}} weiter.",
           "waitsNow": "Wartet, bis sich das Konto zurücksetzt.",
-          "otherMaker": "{{account}} ({{maker}})",
-          "ownFirst": "Zuerst das Konto dieses Computers nutzen"
+          "ownFirst": "Zuerst das Konto dieses Computers nutzen",
+          "otherMaker": "{{account}} ({{maker}})"
         },
         "pinned": "Nur dieses Konto",
         "pinnedHint": "Wartet am Limit, bis sich dieses Konto zurücksetzt, statt zum nächsten zu wechseln.",
@@ -9272,7 +9266,7 @@
     "linkEmpty": "Erstelle den Link, um ihn zu kopieren",
     "linkFailed": "Der Link konnte nicht erstellt werden. {{cause}}",
     "localOnly": "Dieser Server öffnet sich nur auf dem Computer, auf dem er läuft, deshalb können die Eingeladenen ihre Einladung nicht öffnen.",
-    "localOnlyHow": "Schalte in der agentes.chat-App auf diesem Computer unter Einstellungen › Server auf diesem {{device}} die Option Von deinem Handy und deinem Team erreichbar ein, oder betreibe agentes.chat auf einem Server, den sie öffnen können. Lade sie dann ein.",
+    "localOnlyHow": "Schalte in der agentes.chat-App auf diesem Computer unter Einstellungen › Server auf diesem {{device}} die Option Zugriff von anderen Geräten ein, oder betreibe agentes.chat auf einem Server, den sie öffnen können. Lade sie dann ein.",
     "never": "Läuft nie ab",
     "untilDate": "Bis {{date}}",
     "validFor": "Gilt {{ttl}} ab dem Erstellen.",
@@ -9809,13 +9803,13 @@
     },
     "work": {
       "label": "Arbeit von {{name}}",
+      "downstream": "Delegierte Arbeit",
       "runningTitle": "{{name}} arbeitet daran",
       "waitingTitle": "{{name}} wartet auf dich",
       "finishedTitle": "{{name}} hat es erledigt",
       "finishedMeta": "{{when}} · übergeben von {{name}}",
       "answer": "Antworten",
       "stalledTitle": "{{name}} hat {{when}} aufgehört",
-      "downstream": "Delegierte Arbeit",
       "stalledText": "Die Aufgabe liegt noch bei {{name}}, aber gerade läuft keine Ausführung.",
       "started": "begonnen {{when}}",
       "starting": "Startet…",
@@ -10593,9 +10587,7 @@
         "when_past": "Dieser Zeitpunkt ist schon vorbei.",
         "when_nonexistent": "Diese Uhrzeit gibt es in dieser Zeitzone nicht (Zeitumstellung).",
         "when_unreadable": "Unklar, wann. Versuch „morgen um 9 Uhr“."
-      },
-      "agent": "Agent",
-      "target": "Wohin liefern"
+      }
     },
     "copyName": "{{name}} (Kopie)",
     "state": {
@@ -12466,8 +12458,7 @@
       "usage": "Verbrauch"
     },
     "limit": {
-      "title": "Wenn ein Konto sein Limit erreicht",
-      "next": "Zum nächsten Konto wechseln"
+      "title": "Wenn ein Konto sein Limit erreicht"
     },
     "pass_one": "{{count}} Agenten auf {{name}} umstellen",
     "pass_other": "{{count}} Agenten auf {{name}} umstellen",
@@ -12475,8 +12466,7 @@
     "move_one": "{{count}} Agenten umstellen",
     "move_other": "{{count}} Agenten umstellen",
     "eachOwner": "Mit dieser KI antwortet jeder nur dem eigenen Inhaber.",
-    "changeOf": "KI von {{name}} ändern, jetzt {{ai}}",
-    "spare": "Als Reserve behalten"
+    "changeOf": "KI von {{name}} ändern, jetzt {{ai}}"
   },
   "aiHub": {
     "accounts": "Konten",
@@ -12503,13 +12493,14 @@
       "title": "Nutzungsreihenfolge",
       "sub": "Am Limit wechseln die Agenten zum nächsten Konto.",
       "group": "{{maker}} · {{computer}}",
-      "allMakers": "Alle Anbieter",
-      "allMakersHint": "Am Limit machen die Agenten mit dem nächsten Konto weiter, das noch Spielraum hat, egal von welchem Anbieter, und kehren zum ersten zurück, wenn es sich zurücksetzt. Von einem Gemini-Konto wechseln sie nie zu einem anderen, weil Google das nicht erlaubt.",
       "signedOut": "Abgemeldet · übersprungen",
       "held": "Gesperrt · übersprungen",
       "oneAgents": "Nur ein Agent nutzt es · übersprungen",
+      "none": "Mit zwei Konten auf einem Computer erscheint ihre Reihenfolge hier.",
       "fallback": "Mit dem API-Schlüssel weitermachen, wenn alle Abos am Limit sind",
-      "fallbackHint": "Aus: Die Agenten warten, bis sich das erste Abo erneuert. An: Sie machen mit dem API-Schlüssel des Workspace weiter, der pro Nutzung bezahlt wird. Eine Mission nie."
+      "fallbackHint": "Aus: Die Agenten warten, bis sich das erste Abo erneuert. An: Sie machen mit dem API-Schlüssel des Workspace weiter, der pro Nutzung bezahlt wird. Eine Mission nie.",
+      "allMakers": "Alle Anbieter",
+      "allMakersHint": "Am Limit machen die Agenten mit dem nächsten Konto weiter, das noch Spielraum hat, egal von welchem Anbieter, und kehren zum ersten zurück, wenn es sich zurücksetzt. Von einem Gemini-Konto wechseln sie nie zu einem anderen, weil Google das nicht erlaubt."
     },
     "credits": {
       "label": "ChatGPT-Guthaben nach dem Limit nutzen",
@@ -13954,11 +13945,9 @@
     "change": "Farbe ändern",
     "useDefault": "Standard verwenden",
     "suggested": "Vorgeschlagene Farben",
-    "reset": "Wieder die Standardfarbe.",
     "sampleMention": "@Agent",
     "sampleLink": "Ein Link",
-    "save": "Farbe speichern",
-    "saved": "Akzentfarbe aktualisiert."
+    "reset": "Wieder die Standardfarbe."
   },
   "look": {
     "previous": "Zurück",
@@ -16278,6 +16267,10 @@
         "1": "Videos und Bilder erzeugen und bearbeiten",
         "ask": "Jede Erzeugung fragt nach deiner Freigabe"
       },
+      "kling": {
+        "1": "Videos und Bilder erzeugen und bearbeiten",
+        "ask": "Jede Erzeugung fragt nach deiner Freigabe"
+      },
       "huggingface": {
         "1": "Modelle, Datensätze und Paper suchen"
       },
@@ -16540,6 +16533,7 @@
       "tiktok": "Dein TikTok-Profil und deine Videos, und Videos in deinen Entwürfen.",
       "descript": "Video- und Podcast-Projekte, bearbeitet über ihr Transkript.",
       "runway": "Video-, Bild- und Audioerzeugung.",
+      "kling": "Video- und Bilderzeugung.",
       "huggingface": "Modelle, Datensätze, Spaces und Paper.",
       "apollo": "Personen- und Firmensuche, Anreicherung, Kontakte und Sequenzen.",
       "mailchimp": "Zielgruppen, Kampagnen und Berichte.",
@@ -17622,8 +17616,7 @@
     },
     "asksKey": "{{host}} verlangt einen API-Schlüssel.",
     "nameFromServer": "Kommt vom Server, wenn du es leer lässt.",
-    "addAccountOf": "Weiteres {{name}}-Konto hinzufügen",
-    "forMe": "Nur ich"
+    "addAccountOf": "Weiteres {{name}}-Konto hinzufügen"
   },
   "connectFlow": {
     "connectTitle": "{{name}} verbinden",
@@ -17696,9 +17689,7 @@
       },
       "phone": {
         "text": "{{name}} verbindet sich nur über eine App auf einem Computer. Öffne agentes.chat auf deinem Computer, um zu verbinden.",
-        "share": "Teilen",
-        "copy": "Link kopieren",
-        "copied": "Link kopiert."
+        "share": "Teilen"
       }
     },
     "serverSaid": "Der Server hat geantwortet: {{detail}}",
@@ -21286,8 +21277,7 @@
         "jev": "Agenten senden nur mit Jev von selbst Sticker.",
         "jevLink": "Jev einrichten"
       }
-    },
-    "removeTitle": "{{label}} löschen?"
+    }
   },
   "personalMode": {
     "toTeam": {
@@ -21812,9 +21802,7 @@
       "old": "{{brand}}, aus der Zeit vor den Konten",
       "oldSub": "Verbrauch von vor der Erfassung des Kontos",
       "ofMonth": "{{percent}} des Monats",
-      "shareLabel": "{{source}}: {{percent}} des Monats",
-      "sentence": "Im {{month}} hat {{name}} {{tokens}} Tokens verbraucht: {{parts}}.",
-      "sentence_female": "Im {{month}} hat {{name}} {{tokens}} Tokens verbraucht: {{parts}}."
+      "shareLabel": "{{source}}: {{percent}} des Monats"
     }
   },
   "budget": {
@@ -22430,6 +22418,11 @@
       "reading_other": "liest {{count}} Websites",
       "more": "{{count}} weitere",
       "label": "Angesehene Websites"
+    },
+    "behind": {
+      "other": "an anderer Anfrage",
+      "next_one": "liest es bei der nächsten Pause",
+      "next_other": "lesen es bei der nächsten Pause"
     },
     "activity": {
       "schedulingReminder": "Planen einer Erinnerung",
@@ -23593,8 +23586,7 @@
       "typeHint": "Codes und Passwörter gehören direkt in das Feld der Seite.",
       "noteSecret": "Das sieht nach einem Code oder Passwort aus. Eine Notiz landet nicht im Feld: Gib es direkt dort ein.",
       "typeInPage": "Auf der Seite eingeben",
-      "sendAnyway": "Trotzdem senden",
-      "backTitle": "An {{name}} zurückgeben"
+      "sendAnyway": "Trotzdem senden"
     },
     "now": {
       "ready": "Bereit auf {{computer}}",
@@ -24873,13 +24865,7 @@
       "save": "Speichern",
       "nowWorkspace": "„{{title}}“ gehört jetzt dem Workspace",
       "nowPrivate": "Nur du siehst „{{title}}“",
-      "nowRoles": "{{roles}} sehen „{{title}}“",
-      "access": "Wer Zugriff hat",
-      "you": "{{name}} (du)",
-      "owner": "Inhaber des Workspace",
-      "edits": "Bearbeitet",
-      "sees": "Sieht",
-      "none": "Sieht nicht"
+      "nowRoles": "{{roles}} sehen „{{title}}“"
     },
     "proposal": {
       "title": "{{name}} hat dieses Dashboard für dich gebaut",
@@ -25035,18 +25021,6 @@
       "pressInvalid": "Dieses Widget hat sich inzwischen geändert. Versuch es noch einmal.",
       "pressNotReady": "Warte, bis das Widget fertig ist, und drück dann noch einmal.",
       "allowChanged": "Was dieses Widget braucht, hat sich geändert. Sieh noch einmal nach."
-    },
-    "edit": {
-      "label": "Wer bearbeitet",
-      "viewers": "Wer es sieht",
-      "owner": "Nur du und Admins",
-      "roles": "Oder Personen mit diesen Rollen",
-      "twoRoles": "{{first}} und {{second}}",
-      "manyRoles_one": "{{count}} Rolle",
-      "manyRoles_other": "{{count}} Rollen",
-      "cantSee": "Sieht dieses Dashboard nicht",
-      "someRoles": "Einige Rollen",
-      "rolesNote": "Personen mit diesen Rollen bearbeiten es, wenn sie es auch sehen. Du und Admins immer."
     }
   },
   "teamPlan": {
@@ -25268,8 +25242,7 @@
     "permissionPeriod": "{{duration}} · Alle können „{{name}}“ ohne Anmeldung öffnen. Enthaltene Dateien · {{total}}",
     "permissionOne": "Alle können „{{name}}“ für {{minutes}} Min. ohne Anmeldung öffnen.",
     "permissionPeriodOne": "{{duration}} · Alle können „{{name}}“ ohne Anmeldung öffnen.",
-    "replace": "Der aktuelle Link wird ersetzt.",
-    "workspace": "Internen Link kopieren"
+    "replace": "Der aktuelle Link wird ersetzt."
   },
   "share": {
     "button": "Teilen",
@@ -25734,8 +25707,7 @@
         "routineTextPersonal": "3 E-Mails brauchen eine Antwort, 1 Rechnung ist heute fällig",
         "askPersonal": "Die Stromrechnung über 89 € bezahlen?",
         "asks": "{{name}} bittet um dein Okay",
-        "approve": "Freigeben",
-        "refuse": "Ablehnen"
+        "approve": "Freigeben"
       },
       "ready": {
         "title": "Alles bereit zum Start",

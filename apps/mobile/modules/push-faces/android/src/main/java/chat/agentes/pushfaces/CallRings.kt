@@ -15,6 +15,7 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.drawable.Icon
 import android.media.AudioAttributes
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -47,10 +48,10 @@ import expo.modules.notifications.notifications.model.Notification as ExpoNotifi
  * A call that rings this phone with the app away (ADR 0298, "An Android phone rings by itself"): `RingBook` decides,
  * this does it. The ring is one notification that Android itself keeps sounding (`FLAG_INSISTENT`, on a channel whose
  * sound is the phone's ringtone), so silent mode, Do Not Disturb, a normal phone call and the volume are Android's to
- * follow, and it is Android that stops it at its time (`setTimeoutAfter`), also with the app's process gone. Android 7
- * can't stop it by itself, so there it sounds once. Where that isn't enough to be heard, the notification is a
- * foreground service's (`RingBook.byService`). A server that says no end pushes the ring again and again: nothing is
- * posted anew then, and the ring stops once they do.
+ * follow, and with the app's process gone it is Android that stops it (`setTimeoutAfter`). Android 7 can't, so there it
+ * sounds once. Where that isn't enough to be heard, the notification is a foreground service's (`RingBook.byService`),
+ * to which Android gives no time: `RingService` stops it. A server that says no end pushes the ring again and again:
+ * nothing is posted anew then, and the ring stops once they do.
  *
  * A ring is handed around as its push's data (strings alone): it crosses to a `PendingIntent` and back whole, where
  * some versions of Android lose any class of the app's own.
@@ -68,6 +69,9 @@ internal object CallRings {
   /** Android says the process has left the screen this long after its last activity did, and a bit more. */
   private const val COVER_MS = 1_000L
   private const val LOOK_MS = 200L
+
+  /** Android shows a posted notification within this long, its word on the service included. */
+  private const val COMES_MS = 10_000L
   /** From Android 16 an update of a ring that says it already alerted stops its vibration as well as its sound. */
   private const val UPDATE_STOPS_BOTH = 36
   private const val KEPT_IN = "chat.agentes.call_rings"
@@ -77,15 +81,13 @@ internal object CallRings {
   private val ID = Regex("^[A-Za-z0-9_-]{1,64}$")
   private val VIBRATION = longArrayOf(0, 1000, 1000)
 
-  private class Posted(val built: Notification, val data: Map<String, String>, val from: Sender, var silenced: Boolean) {
+  /** `anew`: posted again only to be quiet, it comes up over nothing. */
+  private class Posted(val built: Notification, val data: Map<String, String>, val from: Sender, var anew: Boolean) {
     /** Up as the service's own notification (`numberOf`), not under the ring's id. */
     var served = false
 
-    /** Posted anew only to be quiet: it comes up over nothing again. */
-    var anew = silenced
-
     /** When it last went up (`elapsedRealtime`). */
-    var at = 0L
+    var at = SystemClock.elapsedRealtime()
   }
 
   private var book: RingBook? = null
@@ -138,8 +140,9 @@ internal object CallRings {
     val act = synchronized(this) {
       val id = body.id("notificationId")
       keep(context) {
-        // Pushed again, one whose notification went with the app's process rings on.
-        if (id != null && goesByPushes(id) && !CallRings.isUp(context, id)) shown(id, false)
+        // Pushed again, one whose notification went with the app's process rings on. Not one that is on its way still.
+        val comes = posted[id]?.let { SystemClock.elapsedRealtime() - it.at < COMES_MS } ?: false
+        if (id != null && goesByPushes(id) && !comes && !CallRings.isUp(context, id)) gone(id)
         push(kind, id, body.optString("endsAt"), body.id("line"), body.id("ringId"), inFront(), now())
       }.also { if (id != null && (it == RingBook.Act.APP || it == RingBook.Act.RING)) heard[id] = data }
     }
@@ -193,12 +196,11 @@ internal object CallRings {
     ensureChannel(context)
     SystemClock.sleep(RingBook.waits(SystemClock.elapsedRealtime() - saidAt))
     synchronized(this) {
-      if (!bookOf(context).isUp(id, now())) return
+      if (!keep(context) { goesUp(id, now()) }) return
       heard[id] = data
-      // One silenced here goes up quiet, also after its notification or the app's process went.
-      posted[id] = Posted(built, data, from, quiet || bookOf(context).isSilenced(id))
+      if (quiet) keep(context) { silenced(id) }
+      posted[id] = Posted(built, data, from, anew = bookOf(context).isSilenced(id))
       show(context, id)
-      keep(context) { shown(id, true) }
     }
     RingService.start(context)
   }
@@ -210,8 +212,7 @@ internal object CallRings {
   @Synchronized
   fun silence(context: Context) {
     for ((id, it) in posted) {
-      if (it.silenced || !isUp(context, id)) continue
-      it.silenced = true
+      if (bookOf(context).isSilenced(id) || !isUp(context, id)) continue
       keep(context) { silenced(id) }
       // Before Android 16 an update stops the sound alone, never the vibration: only its going does both.
       it.anew = it.served || Build.VERSION.SDK_INT < UPDATE_STOPS_BOTH
@@ -221,12 +222,34 @@ internal object CallRings {
   }
 
   /**
-   * Posts anew what rings since before `then`: another sound ended its own (`RingService.cut`), or kept it from starting
-   * (`end`). Never sooner than `HUSH_MS` after it went up: Android would silence it for good.
+   * Posts anew what went up from `since` on, before `then`: another sound ended its own (`RingService.cut`), or kept it
+   * from starting (`putAway`). Never sooner than `HUSH_MS` after it went up: Android would silence it for good.
    */
   @Synchronized
-  fun again(context: Context, then: Long) {
-    for ((id, it) in posted) if (!it.silenced && it.at < then && isUp(context, id)) show(context, id)
+  fun again(context: Context, then: Long, since: Long = 0) {
+    for ((id, it) in posted) {
+      if (it.at in since until then && !bookOf(context).isSilenced(id) && isUp(context, id)) show(context, id)
+    }
+  }
+
+  /** A ringtone sounds on this phone. */
+  @RequiresApi(Build.VERSION_CODES.O)
+  fun sounds(audio: AudioManager) =
+    audio.activePlaybackConfigurations.any { it.audioAttributes.usage == AudioAttributes.USAGE_NOTIFICATION_RINGTONE }
+
+  /**
+   * These rings are over: their notifications go. Android kept mute what rang after them, and decides again only as it
+   * is posted. Not what rang before: that had its sound, and Android doesn't tell of a volume key that ended it.
+   */
+  private fun putAway(context: Context, ids: List<String>) {
+    val since = ids.minOfOrNull { posted.remove(it)?.at ?: 0 } ?: return
+    for (id in ids) takeDown(context, id)
+    if (posted.isEmpty()) return
+    val then = SystemClock.elapsedRealtime()
+    val audio = context.getSystemService(AudioManager::class.java)
+    Handler(Looper.getMainLooper()).postDelayed({
+      if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !sounds(audio)) again(context, then, since)
+    }, RingBook.HUSH_MS)
   }
 
   /** Its notification is there still: one the person swiped away never comes back. */
@@ -253,7 +276,7 @@ internal object CallRings {
   fun here(context: Context, id: String) {
     posted.remove(id)
     if (id in bookOf(context).showing(now())) takeDown(context, id)
-    keep(context) { shown(id, false) }
+    keep(context) { gone(id) }
     RingService.check(context)
   }
 
@@ -263,12 +286,7 @@ internal object CallRings {
       val was = keep(context) { end(id, now()) }
       heard.remove(id)
       // Never one that was over already: its missed call may be up in its place.
-      if (posted.remove(id) != null || was) takeDown(context, id)
-      // Android kept any other ring mute while this one sounded, and decides again only as it is posted.
-      val then = SystemClock.elapsedRealtime()
-      if (was && posted.isNotEmpty()) {
-        Handler(Looper.getMainLooper()).postDelayed({ again(context, then) }, RingBook.HUSH_MS)
-      }
+      if (was || id in posted) putAway(context, listOf(id))
       was
     }
     for (hear in ended) hear(id)
@@ -280,10 +298,7 @@ internal object CallRings {
   fun lapse(context: Context): Long {
     val (gone, left) = synchronized(this) {
       val gone = posted.keys.filter { !bookOf(context).isUp(it, now()) }
-      for (id in gone) {
-        posted.remove(id)
-        takeDown(context, id)
-      }
+      putAway(context, gone)
       gone to (bookOf(context).showing(now()).minOfOrNull { bookOf(context).left(it, now()) } ?: 0L)
     }
     for (id in gone) for (hear in ended) hear(id)
@@ -298,8 +313,16 @@ internal object CallRings {
   fun left(context: Context, id: String): Long = bookOf(context).left(id, now())
 
   private fun show(context: Context, id: String) {
-    val byService = RingBook.byService(Build.VERSION.SDK_INT, asksFullScreen(context), bookOf(context).goesByPushes(id))
-    if (!byService || posted[id]?.silenced != false || !RingService.start(context, id)) post(context, id)
+    val byService =
+      RingBook.byService(Build.VERSION.SDK_INT, asksFullScreen(context), bookOf(context).goesByPushes(id)) && wanted(context)
+    if (!byService || bookOf(context).isSilenced(id) || !RingService.start(context, id)) post(context, id)
+  }
+
+  /** The person lets calls show. Android takes a service's notification for more than they do, and turns the channel up. */
+  @RequiresApi(Build.VERSION_CODES.O)
+  private fun wanted(context: Context): Boolean {
+    val channel = notices(context).getNotificationChannel(CHANNEL) ?: return false
+    return notices(context).areNotificationsEnabled() && channel.importance > NotificationManager.IMPORTANCE_MIN
   }
 
   /** `RingService` runs: the ring goes up as its own, or by itself where Android refuses. */
@@ -344,6 +367,7 @@ internal object CallRings {
   }
 
   private fun dress(context: Context, id: String, it: Posted, plain: Boolean, served: Boolean = false): Notification {
+    val silenced = bookOf(context).isSilenced(id)
     val hidden = hiddenWhenLocked(context)
     val full = hidden == null && !it.anew && mayRingOverLock(context)
     val hushed = notices(context).currentInterruptionFilter != NotificationManager.INTERRUPTION_FILTER_ALL
@@ -362,16 +386,16 @@ internal object CallRings {
       // A tap opens the app, whose ring screen puts this away once it sounds (`here`).
       .setAutoCancel(false)
       // On an update with this and FLAG_INSISTENT, Android stops what it was playing.
-      .setOnlyAlertOnce(it.silenced)
+      .setOnlyAlertOnce(silenced)
       // A group of its own: Android folds an app's ungrouped ones together, and two calls would show as one.
       .setGroup(id)
     if (full) builder.setFullScreenIntent(RingActivity.pending(context, id, it.data, RingActivity.SHOW), true)
     if (rings) {
       // Posted anew, only a group that leaves the sound to a summary, which it doesn't have, keeps it quiet.
       builder.setChannelId(CHANNEL)
-        .setTimeoutAfter(bookOf(context).lasts(id, now()))
+        .setTimeoutAfter(if (served) 0 else bookOf(context).lasts(id, now()))
         .setGroupAlertBehavior(if (it.anew) Notification.GROUP_ALERT_SUMMARY else Notification.GROUP_ALERT_ALL)
-    } else if (it.silenced) {
+    } else if (silenced) {
       // Android 7 has no channels: each notification says how it sounds, and this one says not at all.
       @Suppress("DEPRECATION")
       builder.setDefaults(0).setSound(null).setVibrate(null).setPriority(Notification.PRIORITY_MAX)

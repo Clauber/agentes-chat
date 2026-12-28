@@ -7,6 +7,7 @@ import {
   handoffScreen,
   useBrowserHandoff,
   useBrowserHandoffActions,
+  useBrowserStuck,
   useDesktopStatus,
 } from "@agenteschat/client";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -14,20 +15,19 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, LineIcon, PressScale, Text, useToast } from "@/ui";
+import { Button, LineIcon, PressScale, Text } from "@/ui";
 import { AskButtons, AskCard, AskFoot, useAskStore } from "../chat/asks";
 import { useCardWell, useMessageCardFrame } from "../chat/look";
-import { openComputer } from "../computer/AgentComputerRow";
+import { openComputer } from "../computer/open";
 import { IconTile } from "../connectors/ConnectorIcon";
-import { useColors, useDirectory, useMeId, useOrgId, useWhen } from "../shared/hooks";
+import { useColors, useDirectory, useEdition, useErrorToast, useMeId, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook, genderOf } from "../shared/logic";
 import { ownsIn } from "../shared/owner";
-import { PromptForm } from "../shared/PromptForm";
-import { useSheet } from "../shared/SheetHost";
 import { BrowserCard } from "./BrowserCard";
-import { cardStateOf, NOTE_LIMIT } from "./logic";
+import { cardStateOf, isShut, pageGapKey, pageNoteOf, waitsForPage } from "./logic";
 import { useOpenHandoffId } from "./open";
 import { FrameView, useLiveConnection } from "./parts";
+import { useFinishHandoff } from "./useFinishHandoff";
 
 /**
  * An agent's request for help in its browser, in the conversation, as on the web (`BrowserHandoffCard`). While nobody
@@ -162,8 +162,7 @@ export function HandoffCard({ handoff: fromMessage }: { handoff: BrowserHandoff 
                 primary={
                   <Button
                     variant="secondary"
-                    size="card"
-                    wide
+                    size="ask"
                     label={t("browser.card.watch")}
                     onPress={() => setWatching(true)}
                   />
@@ -195,7 +194,7 @@ function HandoffAsk({
   const { orgId, org } = useOrg();
   const meId = useMeId();
   const dir = useDirectory();
-  const toast = useToast();
+  const failedToast = useErrorToast();
   const asks = useAskStore();
   const actions = useBrowserHandoffActions(orgId);
   const agent = dir.agentById.get(h.agentId);
@@ -208,7 +207,7 @@ function HandoffAsk({
   const asked = h.requestedForUserId ? dir.memberById.get(h.requestedForUserId)?.name : undefined;
   // It ended meanwhile: the card settles on its own (`useBrowserHandoffMutations`), with nothing to tell.
   const failed = (err: unknown) => {
-    if ((err as { code?: string }).code !== HANDOFF_OVER) toast({ title: t("mobile.app.failed"), icon: "x" });
+    if ((err as { code?: string }).code !== HANDOFF_OVER) failedToast(err);
   };
 
   // `Button` gives the press's haptic: none more here, or a press taps twice.
@@ -265,7 +264,6 @@ function HandoffAsk({
         <AskFoot>
           {mine ? (
             <AskButtons
-              request
               primary={<Button variant="primary" size="ask" label={t("mobile.browser.card.open")} onPress={take} />}
               secondary={<Button variant="ghost" size="ask" muted label={t("approval.notNow")} onPress={notNow} />}
             />
@@ -276,13 +274,21 @@ function HandoffAsk({
   );
 }
 
-/** The agent's page as it is now, with its pointer, to look at before taking it (watching only: taps do nothing). */
+/**
+ * The agent's page as it is now, with its pointer, to look at before taking it (watching only: taps do nothing). With
+ * no page to show, why, in the browser card's words, and Try again where waiting didn't bring it.
+ */
 function ScreenPeek({ agentId, name, color }: { agentId: string; name: string; color: string | undefined }) {
   const c = useColors();
   // A small look before taking it: a frame a second is enough (ADR 0040 §7.1).
   const live = useLiveConnection(agentId, true, BROWSER_FPS.preview);
   // Until its first frame, a well of the card it sits on.
   const well = useCardWell();
+  const { t } = useTranslation();
+  const cloud = useEdition() === "cloud";
+  const [attempt, setAttempt] = useState(0);
+  const waits = !live.frame && live.online && !live.hidden && waitsForPage(live.unavailable);
+  const { say, spin } = pageNoteOf(live.unavailable, live.hidden, false, useBrowserStuck(waits, attempt));
   return (
     <View style={[styles.peek, { backgroundColor: well }]}>
       {live.frame ? (
@@ -300,7 +306,27 @@ function ScreenPeek({ agentId, name, color }: { agentId: string; name: string; c
         />
       ) : (
         <View style={styles.center}>
-          <ActivityIndicator color={c.muted} />
+          {spin ? <ActivityIndicator color={c.muted} /> : null}
+          {say === "starting" ? null : (
+            <Text variant="footnote" tone="muted" style={styles.why}>
+              {say === "hidden"
+                ? t("browser.inCard.hiddenHelp", agentGrammar(name))
+                : isShut(say) || say === "blocked"
+                  ? t("browser.live.ended", agentGrammar(name))
+                  : t(pageGapKey(say, genderOf(name), cloud), { name })}
+            </Text>
+          )}
+          {say === "stuck" ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              label={t("mobile.common.retry")}
+              onPress={() => {
+                setAttempt((n) => n + 1);
+                live.retry();
+              }}
+            />
+          ) : null}
         </View>
       )}
     </View>
@@ -313,47 +339,16 @@ const styles = StyleSheet.create({
   // A line that wraps keeps its icon on the first.
   done: { flexDirection: "row", alignItems: "flex-start", gap: 10, paddingHorizontal: 14, paddingVertical: 12 },
   peek: { aspectRatio: 16 / 10, borderRadius: 12, overflow: "hidden" },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 8, padding: 16 },
+  why: { textAlign: "center" },
 });
 
 /**
- * "Agora não" on a request for help: the agent hears it couldn't be done now, with the reason if one is given. The
- * chat's card and the agent's computer ask it the same way.
+ * "Not now" on a request for help: the agent hears it couldn't be done, with the reason if one is given. The chat's
+ * card and the agent's computer ask it with the same sheet as who already has the control.
  */
 export function useNotNow(h: BrowserHandoff | null, onDone?: () => void) {
-  const { t } = useTranslation();
-  const { orgId } = useOrg();
   const dir = useDirectory();
-  const toast = useToast();
-  const sheet = useSheet();
-  const actions = useBrowserHandoffActions(orgId);
   const name = (h && dir.agentById.get(h.agentId)?.name) ?? "";
-  const g = genderOf(name);
-  // Pressed through a `Button`, which gives the press's haptic.
-  return () => {
-    if (!h) return;
-    sheet.open(
-      <PromptForm
-        title={t("mobile.browser.failed.title")}
-        intro={t(`mobile.browser.failed.intro${g}`, { name })}
-        placeholder={t("mobile.browser.failed.placeholder")}
-        submitLabel={t("mobile.browser.failed.send")}
-        keep={`handoff-failed:${h.id}`}
-        allowEmpty
-        limit={NOTE_LIMIT}
-        onSubmit={async (text) => {
-          sheet.close();
-          try {
-            await actions.failed(h.id, text.trim() || undefined);
-            onDone?.();
-          } catch (err) {
-            // It ended meanwhile: the card settles on its own (`useBrowserHandoffMutations`), with nothing to tell.
-            if ((err as { code?: string }).code === HANDOFF_OVER) return;
-            toast({ title: t("mobile.app.failed"), icon: "x" });
-            return false;
-          }
-        }}
-      />,
-    );
-  };
+  return useFinishHandoff(h, name, "", async () => onDone?.()).couldnt;
 }

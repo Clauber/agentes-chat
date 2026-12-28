@@ -903,6 +903,10 @@ export function accountRoutes(deps: AppDeps) {
                 unread: z.array(z.object({ orgId: z.string(), unread: z.number().int(), waiting: z.number().int() })),
               }),
             ),
+            at: z.string().openapi({
+              description:
+                "This server's clock once everything above was read: where `GET /api/notices` may go on from.",
+            }),
           }),
         ),
       },
@@ -921,7 +925,7 @@ export function accountRoutes(deps: AppDeps) {
         }),
       );
       for (const cookie of cookies) c.header("set-cookie", cookie, { append: true });
-      return c.json({ accounts: listed.filter((a) => a !== null) }, 200);
+      return c.json({ accounts: listed.filter((a) => a !== null), at: new Date().toISOString() }, 200);
     },
   );
 

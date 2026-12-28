@@ -1185,7 +1185,7 @@ describe("meeting the first agent and connecting its apps (ADR 0264, ADR 0242)",
     expect(heading()).toBe(OTHER);
     expect(eyebrow()).toBe("Passo 4 de 4 · O seu primeiro agente");
     expect(continueOff()).toBe(true);
-    // Under "Apps it uses": no list to scroll past, only Search apps, led by a few apps' marks. It waits for the agent's
+    // Under "Apps they use": no list to scroll past, only Search apps, led by a few apps' marks. It waits for the agent's
     // name and work.
     const apps = box().querySelector(".onb-form .onb-apps") as HTMLElement;
     expect(apps.closest(".ac-field")?.textContent).toContain("Apps que ele usa");

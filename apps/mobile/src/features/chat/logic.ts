@@ -16,7 +16,14 @@ import type {
 } from "@agenteschat/client";
 import { codingAcknowledged, codingTaskId, codingUpdateLabel } from "@agenteschat/client";
 import { actionCardOf, agentProposalOf, costlyProposalOf } from "@agenteschat/client/lib/action-cards";
-import { type ActivityEntry, barEntries, type barWords, markedPieces, markInk } from "@agenteschat/client/lib/activity";
+import {
+  type ActivityEntry,
+  barEntries,
+  type barWords,
+  markedPieces,
+  markInk,
+  turnAtWork,
+} from "@agenteschat/client/lib/activity";
 import { splitChannelRefs } from "@agenteschat/client/lib/channel-refs";
 import { type RunPosition, runPosition } from "@agenteschat/client/lib/chat";
 import { CHAT_RHYTHM, type ChatStyle, type ChatTextSize, type ChatTone } from "@agenteschat/client/lib/chat-look";
@@ -914,12 +921,17 @@ export function questionOf(meta: Message["meta"]): AgentQuestion | null {
 }
 
 /**
- * An Open card or a rule card says it all itself, as on the web (an Open card with no line of its own leads with its
- * message's words): its message's text is the fallback for pushes.
+ * An Open card, a rule card or Lodi's week says it all itself, as on the web (an Open card with no line of its own and
+ * the week lead with the message's words): its message's text is the fallback for pushes.
  */
 function cardSaysItAll(meta: Message["meta"]): boolean {
   const card = actionCardOf(meta);
-  return card?.kind === "agent_package" || card?.kind === "open_page" || card?.kind === "rule_choice";
+  return (
+    card?.kind === "agent_package" ||
+    card?.kind === "open_page" ||
+    card?.kind === "rule_choice" ||
+    card?.kind === "team_week"
+  );
 }
 
 /** A card posted while the agent works never keeps the run's tools. It stands alone only without words or media. */
@@ -997,7 +1009,7 @@ export function lineStops(entries: ActivityEntry[], runs: LiveRun[], canStop: (r
 export function awayRun(entries: ActivityEntry[], runs: LiveRun[]): LiveRun | undefined {
   const agents = entries.filter((e) => e.type === "agent");
   const solo = agents.length === 1 ? agents[0] : undefined;
-  return solo ? runs.find((r) => r.agentId === solo.id) : undefined;
+  return solo ? turnAtWork(runs, solo.id) : undefined;
 }
 
 /**

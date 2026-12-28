@@ -7,7 +7,7 @@ import { GroupedField, GroupedHeader, GroupedList, useFieldText } from "@/ui";
 import { router } from "@/ui/navigation";
 import { pickStore } from "../agents/pick-store";
 import { useFailed } from "../routines/hooks";
-import { NEXT_FIELD, SettingsPage, useUnsavedGuard } from "../settings/parts";
+import { Gap, NEXT_FIELD, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { useColors } from "../shared/hooks";
 import { goBack, successHaptic } from "../shared/parts";
 import { overLimit, TextArea } from "../shared/TextArea";
@@ -112,6 +112,7 @@ function AdjustForm({ pick }: { pick: TeamAdjust }) {
       // Six fields, two of them long: the system's bar over the keyboard walks them and closes it.
       toolbar
     >
+      <Gap />
       <GroupedList>
         {input("name", t("teamPlan.adjust.name"), 80)}
         {input("role", t("teamPlan.adjust.role"), 200)}

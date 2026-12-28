@@ -8,6 +8,7 @@ const { Platform } = await import("react-native");
 const { CommandBlock } = await import("../src/features/settings/parts");
 const { ConnectScreen } = await import("../src/features/devices/ConnectScreen");
 const { WebhookCard } = await import("../src/features/routines/WebhookCard");
+const { SheetHostProvider } = await import("../src/features/shared/SheetHost");
 
 test.each([
   ["ios", "26.0", true],
@@ -62,7 +63,12 @@ test("a webhook's address, which starts its agent, is a secret to copy, and so i
     );
     return phone.copied.at(-1);
   };
-  await show(<WebhookCard routine={routine} runs={[]} />, {
+  const card = (
+    <SheetHostProvider>
+      <WebhookCard routine={routine} runs={[]} />
+    </SheetHostProvider>
+  );
+  await show(card, {
     state,
     server: (server) => {
       const { newHookSecret } = api.routines;
@@ -74,6 +80,7 @@ test("a webhook's address, which starts its agent, is a secret to copy, and so i
     },
   });
   expect(await copyAt(0)).toEqual({ secret: expect.stringMatching(/^https:/) });
+  await press("More options");
   expect(await copyAt(-1)).toEqual({ secret: expect.stringMatching(/^curl /) });
   await press("Require a signature");
   expect(await copyAt(-1)).toEqual({ secret: expect.stringContaining("SECRET='made-up-secret'") });
@@ -109,36 +116,35 @@ const PLAIN = [
   "features/agents/CodingSettings.tsx: example",
   "features/agents/ImportAgents.tsx: text",
   "features/agents/ImportAgents.tsx: EXPORT_PROMPT",
+  // biome-ignore lint/suspicious/noTemplateCurlyInString: the copied expression, as written
+  "features/agents/page/useAgentPageMenu.tsx: `${serverUrl()}/org/${orgId}/agents/${id}`",
   "features/ai/ConnectAiSteps.tsx: way.command",
   "features/browser/BrowserCard.tsx: text",
   "features/calls/MeetingCard.tsx: TEAMS_BOTS_SETTING",
   "features/chat/CodeCard.tsx: text",
   "features/chat/TableCard.tsx: tsvOf(table)",
   "features/chat/sheets.tsx: text",
-  "features/connectors/ComputerHandoff.tsx: link",
   "features/connectors/GitHubApp.tsx: url",
   "features/connectors/OwnClient.tsx: redirectUri",
   "features/connectors/PluginFlow.tsx: value",
   "features/devices/BrowserScreen.tsx: BROWSER_EXTENSION_STORE_URL",
   "features/files/DocumentViewer.tsx: text.data",
-  "features/files/PublicLink.tsx: publicUrl",
-  // biome-ignore lint/suspicious/noTemplateCurlyInString: the copied expression, as written
-  'features/files/ShareSheet.tsx: `${serverUrl().replace(/\\/+$/, "")}${filePath(orgId, a.id)}`',
-  "features/live-files/spreadsheet/SpreadsheetScreen.tsx: clip.tsv",
-  "features/members/InviteEdit.tsx: url",
-  "features/members/InvitePeople.tsx: shown.url",
+  "features/files/ShareSheet.tsx: address",
+  "features/live-files/canvas/useCanvasActs.ts: saysOf(t, first)",
+  "features/live-files/document/DocumentScreen.tsx: choiceText(of, numbers)",
+  "features/live-files/slides/SlidePage.tsx: words",
+  "features/live-files/spreadsheet/useCellActs.ts: tsv",
+  "features/members/InviteLinkList.tsx: url",
   "features/members/InviteSheets.tsx: url",
   "features/members/InvitesScreen.tsx: link.url",
-  "features/members/InvitesScreen.tsx: url",
   "features/onboarding/AskSheet.tsx: text",
   "features/onboarding/AskSheet.tsx: prompt",
   "features/report/ReportProblemSheet.tsx: text",
-  "features/routines/RoutineScreen.tsx: text",
+  "features/routines/RoutineRuns.tsx: text",
   "features/settings/AppsScreen.tsx: data.serverUrl",
   "features/settings/AuditScreen.tsx: row.id",
   "features/settings/EmailDomainScreen.tsx: text",
   "features/settings/IntegrationsScreen.tsx: addresses.api",
-  "features/settings/IntegrationsScreen.tsx: addresses.mcp",
   "features/settings/MachineScreen.tsx: RUNNER_UPDATE_COMMAND",
   "features/settings/MachineScreen.tsx: pairCommand(serverUrl())",
   "features/settings/MachineScreen.tsx: RUNNER_DOCTOR_COMMAND",

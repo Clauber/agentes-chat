@@ -90,7 +90,7 @@ describe("why an agent's AI can't answer in a call", () => {
     const words = (code: CallAiCode, tt = t, locale = "en") =>
       callAiShort(tt, { code, ...(code === "limit" ? { resetsAt: back } : {}) }, locale, { now });
     expect(words("no_ai")).toBe("No AI");
-    expect(words("limit").replace(/\s/g, " ")).toBe("Out of limit · back at 3:00 PM");
+    expect(words("limit").replace(/\s/g, " ")).toBe("At limit · back at 3:00 PM");
     expect(words("budget")).toBe("Out of budget");
     expect(words("not_yours")).toBe("Can't answer you");
     expect(words("getting_ready")).toBe("Getting ready");
@@ -99,18 +99,18 @@ describe("why an agent's AI can't answer in a call", () => {
     expect(words("limit", say("pt-BR"), "pt-BR")).toBe("Sem limite · volta às 15:00");
     expect(words("failing", say("pt-BR"), "pt-BR")).toBe("IA sem resposta");
     // Its time unknown, or where there is no room for it.
-    expect(callAiShort(t, { code: "limit" }, "en", { now })).toBe("Out of limit");
-    expect(callAiShort(t, { code: "limit", resetsAt: back }, "en", { now, when: false })).toBe("Out of limit");
+    expect(callAiShort(t, { code: "limit" }, "en", { now })).toBe("At limit");
+    expect(callAiShort(t, { code: "limit", resetsAt: back }, "en", { now, when: false })).toBe("At limit");
   });
 
   test("one sentence per cause, the reason choosing it, never one with a hole in it", () => {
     const line = (ai: CallAgentAi, agent = ada) => callAiLine(t, ai, agent, nameOf).replace(/\s/g, " ");
-    expect(line({ code: "no_ai" })).toBe("Ada won't reply because she has no AI connected.");
-    expect(line({ code: "no_ai", reason: "not_signed_in" })).toBe("Ada won't reply because her AI is signed out.");
+    expect(line({ code: "no_ai" })).toBe("Ada won't reply because they have no AI connected.");
+    expect(line({ code: "no_ai", reason: "not_signed_in" })).toBe("Ada won't reply because their AI is signed out.");
     expect(line({ code: "no_ai", reason: "cli_missing" })).toContain("isn't installed on the computer");
     expect(line({ code: "no_ai", reason: "commands_off" })).toContain("commands are turned off");
     // Names a model the call doesn't say.
-    expect(line({ code: "no_ai", reason: "model_off" })).toBe("Ada won't reply because she has no AI connected.");
+    expect(line({ code: "no_ai", reason: "model_off" })).toBe("Ada won't reply because they have no AI connected.");
     expect(line({ code: "limit" })).toBe("Ada can't answer now: the plan reached its limit.");
     expect(line({ code: "budget" })).toBe("Ada is out of budget.");
     expect(line({ code: "budget", people: ["bo"] })).toBe("You reached your AI usage limit for this month.");

@@ -859,10 +859,12 @@ body[data-window="popover"] {
 .dk-honest .dk-fr__cmd {
   margin-top: 6px;
 }
-/* A short command inside a line of text, with its copy button. */
+/* A short command inside a line of text, with its copy button: its middle on the line's capitals' (its foot is its
+   baseline, not its command's). */
 .dk-fr__cmd--inline {
   display: inline-flex;
-  vertical-align: middle;
+  contain: layout;
+  vertical-align: calc(var(--cap-top) - var(--cap-mid) - 12px);
   gap: var(--space-1);
   padding: 0 0 0 var(--space-2);
   border-radius: 8px;

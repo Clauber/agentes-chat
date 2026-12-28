@@ -1,12 +1,10 @@
-import { type Agent, useSettings, useUpdateAgent } from "@agenteschat/client";
+import { type Agent, useSettings } from "@agenteschat/client";
 import { usdSign } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { readBudget, workspaceBudgetText } from "@agenteschat/client/lib/new-agent";
-import { useState } from "react";
+import { workspaceBudgetText } from "@agenteschat/client/lib/new-agent";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, View } from "react-native";
-import { fieldText, GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, Text, useToast } from "@/ui";
-import { useFailed } from "../routines/hooks";
+import { fieldText, GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, Text } from "@/ui";
 import { useColors, useOrgId } from "../shared/hooks";
 
 /**
@@ -57,34 +55,26 @@ export function BudgetField({
 }
 
 /**
- * The web's Orçamento mensal, where a spent budget's "Aumentar orçamento" lands: saved by who manages agents as the
- * field is left, with a toast, a group of the form as every other (its header, the field, the note under it).
+ * The web's Orçamento mensal, where a spent budget's "Aumentar orçamento" lands: a group of the agent's form as every
+ * other (its header, the field, the note under it), saved with it.
  */
-export function BudgetSection({ agent }: { agent: Agent }) {
+export function BudgetSection({
+  agent,
+  value,
+  onChangeText,
+}: {
+  agent: Agent;
+  value: string;
+  onChangeText: (value: string) => void;
+}) {
   const { t, i18n } = useTranslation();
-  const toast = useToast();
-  const failed = useFailed();
-  const orgId = useOrgId();
-  const update = useUpdateAgent(orgId, agent.id);
-  const defaultBudget = useSettings(orgId).data?.defaultAgentBudgetUsd;
-  const [typed, setTyped] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
-  const save = () => {
-    const { amount, invalid } = readBudget(typed);
-    if (invalid) return toast({ title: t("agent.budgetInvalid"), icon: "x" });
-    // Saved as the field is left, apart from the form's Salvar: the toast says it went.
-    if (amount !== (agent.monthlyBudgetUsd ?? null))
-      update.mutate(
-        { monthlyBudgetUsd: amount },
-        { onSuccess: () => toast({ title: t("mobile.agentEdit.saved"), agentId: agent.id }), onError: failed },
-      );
-  };
+  const defaultBudget = useSettings(useOrgId()).data?.defaultAgentBudgetUsd;
   return (
     <>
       <GroupedHeader>{t("rightHand.settings.budget")}</GroupedHeader>
       <BudgetField
-        value={typed}
-        onChangeText={setTyped}
-        onEndEditing={save}
+        value={value}
+        onChangeText={onChangeText}
         label={t("rightHand.settings.budget")}
         placeholder={workspaceBudgetText(t, i18n.language, defaultBudget)}
       />

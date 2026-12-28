@@ -87,7 +87,7 @@ describe("where the flow stands", () => {
       "Passo 3 de 3 · Personalizar",
     ]);
     const en = await translator("en");
-    expect(newAgentStepLine(en, "card")).toBe("Step 3 of 3 · Make it yours");
+    expect(newAgentStepLine(en, "card")).toBe("Step 3 of 3 · Personalize");
   });
 });
 

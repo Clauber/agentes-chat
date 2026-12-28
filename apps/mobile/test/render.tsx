@@ -26,8 +26,10 @@ import {
   pullDown,
   resetPhone,
   ScreenBar,
+  ScreenFoot,
   Stacked,
   SystemAlerts,
+  SystemMenu,
   session,
   spokenActions,
 } from "./native";
@@ -187,6 +189,7 @@ export async function show(
                       <InWorkspace>
                         <ScreenBar />
                         {ui}
+                        <ScreenFoot />
                       </InWorkspace>
                       <PickerHost />
                       <AiSharingHost />
@@ -198,6 +201,7 @@ export async function show(
           </ApiProvider>
         </QueryClientProvider>
       </I18nextProvider>
+      <SystemMenu />
       <SystemAlerts />
     </ThemeProvider>,
   );
@@ -227,14 +231,15 @@ export function silent(api: ApiClient) {
 /** What is on screen, by role, name or text (Testing Library's queries). */
 export const on = (part: HTMLElement = document.body) => within(part);
 
-const PRESSED = ["button", "radio", "checkbox", "switch", "menuitem", "tab", "link"];
+const PRESSED = ["button", "radio", "checkbox", "switch", "menuitem", "menuitemradio", "tab", "link"];
 /** A row is named by its label, then what it says ("Approvals, Only what is risky"): the label alone finds it. */
 const named = (name: string | RegExp) => (said: string) =>
   typeof name === "string" ? said === name || said.startsWith(`${name}, `) : name.test(said);
 
-/** What a finger reaches: the alert or the sheet on top when one is up, else the screen. */
+/** What a finger reaches: the alert, the menu or the sheet on top when one is up, else the screen. */
 const inFront = () =>
   (document.querySelector("[role=alertdialog]") ??
+    document.querySelector("[role=menu]") ??
     [...document.querySelectorAll("[role=dialog]")].at(-1) ??
     document.body) as HTMLElement;
 

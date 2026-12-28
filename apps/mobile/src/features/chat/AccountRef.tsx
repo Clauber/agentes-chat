@@ -8,10 +8,10 @@ import {
 } from "@agenteschat/client/lib/ai-accounts";
 import { Trans, useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native";
-import { ProviderLogo, Text } from "@/ui";
+import { ProviderLogo, SheetTitle, Text } from "@/ui";
 import { TapText } from "@/ui/TapText";
+import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useOrgId } from "../shared/hooks";
-import { SheetTitle } from "../shared/PromptForm";
 import { useSheetIfAny } from "../shared/SheetHost";
 import { PlanMeter } from "../usage/parts";
 
@@ -53,13 +53,20 @@ function AccountCardSheet({ account }: { account: RunAccount }) {
   const found = accountInOrder(order.data?.groups, account.id);
   const name = runAccountName(t, account, found);
   if (!found) {
+    if (order.isError && !order.data)
+      return (
+        <>
+          <SheetTitle title={name} />
+          <LoadFailed error={order.error} onRetry={() => void order.refetch()} />
+        </>
+      );
     return <SheetTitle title={name} subtitle={order.isPending ? t("channelRefs.loading") : t("accountRef.gone")} />;
   }
   const a = found.account;
   return (
     <>
       <SheetTitle
-        leading={<ProviderLogo id={accountMark(a)} size="sm" />}
+        leading={<ProviderLogo id={accountMark(a)} size="head" />}
         title={name}
         subtitle={accountCardFacts(t, a, found.computer, name).join(" · ")}
       />

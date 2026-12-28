@@ -388,7 +388,7 @@ describe("who can talk to the agent", () => {
     const set = (consultable: boolean) =>
       setAgentAudience(f.db, f.owner.id, f.org.id, f.agent.id, { mode: "owner", userIds: [], consultable });
     await f.db.update(schema.agents).set({ ownerUserId: null }).where(eq(schema.agents.id, f.agent.id));
-    await expect(set(true)).rejects.toThrow("Only an agent with an owner can answer only its owner");
+    await expect(set(true)).rejects.toThrow("Only an agent with an owner can answer only their owner");
     await f.db.update(schema.agents).set({ audienceMode: "owner" }).where(eq(schema.agents.id, f.agent.id));
     expect(await set(false)).toMatchObject({ audienceMode: "owner", consultable: false });
   });

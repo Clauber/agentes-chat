@@ -1,9 +1,10 @@
 import { isDarkSurface, type SkyHour } from "@agenteschat/ui/sky/workspace";
 import { memo, useMemo } from "react";
-import { PixelRatio, type StyleProp, StyleSheet, type ViewStyle } from "react-native";
+import { PixelRatio, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import { useLivePaused } from "@/agent/live";
 import { ditherPixels, hasPixels, keepPixels, type PixelPictureProps, PixelPictureView } from "@/lib/app-perf";
 import { useReducedMotion, useTheme } from "@/ui/theme";
+import { LIGHT_CELLS, lightCells, type SkyLightName } from "./clear-sky";
 import {
   CLOUD_ART,
   type CloudShape,
@@ -34,7 +35,12 @@ export interface SkyLook {
   hour: SkyHour;
   surface: string;
   dark: boolean;
+  /** The deepest of its tones where it isn't the workspace's own: an agent's, over its page. */
+  deepest?: string;
 }
+
+/** What tells one sky's drawings from another's. */
+const skyName = ({ hour, deepest }: SkyLook) => deepest ?? hour;
 
 /** The current workspace's sky over the page. */
 export function useSkyLook(): SkyLook {
@@ -81,12 +87,12 @@ export const SkyField = memo(function SkyField({
   const rows = skyRows(height, SKY_CELL);
   const picture = useMemo(
     () =>
-      kept(`sky ${look.hour} ${look.surface} ${columns} ${rows} ${melt} ${lift}`, (key) =>
+      kept(`sky ${skyName(look)} ${look.surface} ${columns} ${rows} ${melt} ${lift}`, (key) =>
         ditherPixels(
           key,
           columns,
           fieldLines({ rows, cell: SKY_CELL, dark: look.dark, melt, lift }),
-          toneBytes(skyTones(look.hour, look.surface)),
+          toneBytes(skyTones(look.hour, look.surface, look.deepest)),
           SKY_WAVE,
         ),
       ),
@@ -109,14 +115,14 @@ export const cloudSize = (shape: CloudShape) => ({
 });
 
 /** A cloud's picture, by its shape and how far it is. */
-export const useCloudPicture = (shape: CloudShape, depth: Depth, { hour, dark }: SkyLook) =>
+export const useCloudPicture = (shape: CloudShape, depth: Depth, look: SkyLook) =>
   useMemo(
     () =>
-      kept(`cloud ${shape} ${depth} ${hour} ${dark}`, (key) => {
-        const { columns, cells } = cloudCells(shape, depth, hour, dark);
+      kept(`cloud ${shape} ${depth} ${skyName(look)} ${look.dark}`, (key) => {
+        const { columns, cells } = cloudCells(shape, depth, look.hour, look.dark, look.deepest);
         keepPixels(key, columns, cells);
       }),
-    [shape, depth, hour, dark],
+    [shape, depth, look],
   );
 
 /** One cloud going by across a sky `width` wide, its top at `top`. `rise`: how it comes in the first time. */
@@ -180,6 +186,41 @@ export const SkyStars = memo(function SkyStars({
       {...(rise ? { rise } : {})}
       style={[styles.drawing, styles.foot, { width: columns * SKY_CELL, height: rows * SKY_CELL }]}
     />
+  );
+});
+
+/**
+ * What lights a clear sky, standing still over a line of words: the sun on a light page, the moon on a dark one. `rise`:
+ * how it comes up the first time.
+ */
+export const SkyLight = memo(function SkyLight({ rise }: { rise?: PixelPictureProps["rise"] }) {
+  return <SkyLightPicture name={isDarkSurface(useTheme().colors.bg) ? "moon" : "sun"} rise={rise} />;
+});
+
+/** The sun or the moon by its name, its cells `cell` points each. */
+export const SkyLightPicture = memo(function SkyLightPicture({
+  name,
+  cell = SKY_CELL,
+  rise,
+}: {
+  name: SkyLightName;
+  cell?: number;
+  rise?: PixelPictureProps["rise"] | undefined;
+}) {
+  const picture = useMemo(
+    () =>
+      kept(`light ${name}`, (key) => {
+        const { columns, cells } = lightCells(name);
+        keepPixels(key, columns, cells);
+      }),
+    [name],
+  );
+  return (
+    <View style={{ width: LIGHT_CELLS.columns * cell, height: LIGHT_CELLS.rows * cell }}>
+      {PixelPictureView ? (
+        <PixelPictureView picture={picture} {...(rise ? { rise } : {})} style={StyleSheet.absoluteFill} />
+      ) : null}
+    </View>
   );
 });
 

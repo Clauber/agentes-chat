@@ -240,7 +240,7 @@ describe("one level per agent and connection", () => {
 
   test("a built-in scope without tools shows no level, and saving another level keeps its grant", () => {
     const access = tree((a) => {
-      a.builtins.push({ scope: "desktop:use", label: "Use its desktop", state: "granted", tools: [] });
+      a.builtins.push({ scope: "desktop:use", label: "Use the desktop", state: "granted", tools: [] });
     });
     expect(resourcesOf(access).some((r) => r.area === "desktop")).toBe(false);
     expect(inputWithLevels(access, [], { "connector:conn-gh": "read" }).scopes).toContainEqual({

@@ -2,32 +2,23 @@ import type { UsageOverviewPeriod } from "@agenteschat/client";
 import { useApi } from "@agenteschat/client";
 import { can } from "@agenteschat/client/lib/permissions";
 import { useQueryClient } from "@tanstack/react-query";
-import { HeaderHeightContext } from "expo-router/react-navigation";
-import { useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, StyleSheet, View } from "react-native";
-import {
-  KeyboardAwareScrollView,
-  type KeyboardAwareScrollViewRef,
-  KeyboardStickyView,
-} from "react-native-keyboard-controller";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
+import type { KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useOrg } from "@/providers/org";
-import { Button, type HeaderAction, RefreshControl, Segmented, useTheme } from "@/ui";
-import { DRAG_DISMISS, KeyboardBar, TOOLBAR_HEIGHT } from "@/ui/auth/AuthScaffold";
-import { NavBarScrim, useScrolledBar } from "@/ui/navigation";
-import { usePane } from "@/ui/pane";
+import { DOCK, Dock, type HeaderAction, Segmented, useTheme } from "@/ui";
 import { SCREEN_X, SPACE } from "@/ui/rhythm";
-import { ToastKeyboardLift } from "@/ui/Toast";
 import { AccountsTab, useAddsAi } from "../ai/AccountsTab";
 import { AgentsAiTab, useAgentPicks } from "../ai/AgentsAiTab";
 import { openConnectAi } from "../ai/NoAiCard";
 import { useAiAccountsOnScreen } from "../island/island";
 import { usePersonalView } from "../settings/hooks";
-import { useColors, useMeId, usePullRefresh } from "../shared/hooks";
-import { BottomBar, PushedHeader } from "../shared/parts";
+import { useMeId, usePullRefresh } from "../shared/hooks";
+import { PaperScreen } from "../shared/PaperScreen";
+import { picksShape } from "../shared/PicksGlass";
 import { SheetHostProvider } from "../shared/SheetHost";
-import { type AiUsageTab, restOffset, tabKeys } from "./logic";
+import { type AiUsageTab, tabKeys } from "./logic";
 import { MyUsageCard, PeopleList } from "./people";
 import { UsageTab } from "./UsageTab";
 
@@ -51,8 +42,6 @@ function AiAndUsage({ opens }: { opens: AiUsageTab }) {
   const meId = useMeId();
   const qc = useQueryClient();
   const api = useApi();
-  const c = useColors();
-  const insets = useSafeAreaInsets();
   const seesMoney = can(org, "view_usage");
   useAiAccountsOnScreen();
   // Looking at the plans: their usage is looked up again (it comes back as `machine.updated`).
@@ -66,16 +55,14 @@ function AiAndUsage({ opens }: { opens: AiUsageTab }) {
   const [period, setPeriod] = useState<UsageOverviewPeriod>("month");
   const [account, setAccount] = useState<string | null>(null);
   const scroll = useRef<KeyboardAwareScrollViewRef>(null);
-  const pane = usePane() !== null;
-  // Where the page rests at its top: picked from its row down the page, an account's view shows from its start.
-  const rest = restOffset(Platform.OS === "ios", pane, useContext(HeaderHeightContext) ?? 0);
   const { reducedMotion } = useTheme();
   const pickAccount = useCallback(
     (key: string | null, top?: boolean) => {
       setAccount(key);
-      if (top) scroll.current?.scrollTo({ y: rest, animated: !reducedMotion });
+      // Picked from its row down the page, an account's view shows from its start.
+      if (top) scroll.current?.scrollTo({ y: 0, animated: !reducedMotion });
     },
-    [rest, reducedMotion],
+    [reducedMotion],
   );
   // A pull reads what the tab in view shows.
   const pull = usePullRefresh(() => {
@@ -84,8 +71,6 @@ function AiAndUsage({ opens }: { opens: AiUsageTab }) {
       tabKeys(tab, orgId, meId ?? "").map((queryKey) => qc.refetchQueries({ queryKey, type: "active" })),
     );
   });
-  // Android's bar takes the bars' tone once the page scrolls under it; in a pane (ADR 0212) the bar is the pane's.
-  const onScroll = useScrolledBar(usePane() === null);
   const actions: HeaderAction[] = [
     ...(tab === "agents" && picks.free.length > 1
       ? [
@@ -110,30 +95,31 @@ function AiAndUsage({ opens }: { opens: AiUsageTab }) {
   ];
   const count = picks.chosen.length;
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader
-        title={t("settings.section.usage")}
-        {...(picks.picking ? { action: { label: t("common.cancel"), onPress: picks.stop } } : { actions })}
-        solid={false}
-        grouped
-      />
-      {/* The default budget's field: Salvar takes the first tap, and the field scrolls clear of the keyboard and its
-          bar on both systems (with the keyboard library's provider on, Android no longer resizes the window). */}
-      <KeyboardAwareScrollView
-        ref={scroll}
-        style={styles.screen}
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        // A drag down the page takes the number pad with it, as every page with a field (as the drag starts on
-        // Android, which has no "interactive").
-        keyboardDismissMode={DRAG_DISMISS}
-        bottomOffset={TOOLBAR_HEIGHT + 24}
-        extraKeyboardSpace={TOOLBAR_HEIGHT}
-        {...(onScroll ? { onScroll } : {})}
-        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-        // The docked button holds the home indicator's room itself.
-        contentContainerStyle={[styles.in, { paddingBottom: (picks.picking ? 0 : insets.bottom) + SPACE[6] }]}
-      >
+    <PaperScreen
+      title={t("settings.section.usage")}
+      {...(picks.picking ? {} : { actions })}
+      pull={pull}
+      scroll={scroll}
+      // The default budget's field: iOS's number pad has no return key, and Done over it closes it. Android's has its own.
+      toolbar={tab === "usage" ? "done" : false}
+      dock={
+        <Dock
+          shape={
+            picks.picking
+              ? picksShape({
+                  count,
+                  said: t("newChannel.selected", { count }),
+                  hint: t("team.list.bulk.select"),
+                  act: { label: t("team.list.bulk.ai"), onPress: picks.change },
+                  onClose: picks.stop,
+                })
+              : null
+          }
+        />
+      }
+      dockHeight={picks.picking ? DOCK.height : 0}
+    >
+      <View style={styles.in}>
         <Segmented
           wide="fit"
           size="page"
@@ -163,31 +149,11 @@ function AiAndUsage({ opens }: { opens: AiUsageTab }) {
         ) : (
           <MyUsageCard />
         )}
-      </KeyboardAwareScrollView>
-      {picks.picking ? (
-        <KeyboardStickyView offset={{ opened: insets.bottom }}>
-          <ToastKeyboardLift lift={insets.bottom}>
-            <BottomBar bottom={insets.bottom} ridesKeyboard>
-              <Button
-                variant="primary"
-                wide
-                label={count > 0 ? t("agentsBulk.aiFor", { count }) : t("team.list.bulk.ai")}
-                disabled={count === 0}
-                onPress={picks.change}
-              />
-            </BottomBar>
-          </ToastKeyboardLift>
-        </KeyboardStickyView>
-      ) : (
-        <NavBarScrim color={c.grouped} />
-      )}
-      {/* iOS's number pad has no return key: Done over it closes it. Android's has its own done key. */}
-      {tab === "usage" ? <KeyboardBar arrows={false} /> : null}
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
   in: { paddingHorizontal: SCREEN_X, paddingTop: SPACE[2], gap: SPACE[4] },
 });

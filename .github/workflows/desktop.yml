@@ -758,6 +758,11 @@ jobs:
           # libfuse2: the AppImage bundler's own tool is an AppImage.
           sudo apt-get install -y -qq libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev \
             libxdo-dev libssl-dev patchelf file libfuse2
+          # What plays voice messages and clips: the AppImage carries it (scripts/gst-plugins.sh). Without it the page's
+          # process ends at the first one on screen.
+          sudo apt-get install -y -qq gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad \
+            gstreamer1.0-libav gstreamer1.0-alsa gstreamer1.0-pulseaudio gstreamer1.0-gl
+          bash apps/desktop/scripts/gst-plugins.sh "$RUNNER_TEMP/gst-plugins"
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
@@ -825,6 +830,7 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ inputs.release != 'none' && secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD || '' }}
           # linuxdeploy's patchelf, except on the two sidecars: they keep their bytes in the AppImage too.
           PATCHELF: ${{ github.workspace }}/apps/desktop/scripts/patchelf-keep-sidecars.sh
+          GSTREAMER_PLUGINS_DIR: ${{ runner.temp }}/gst-plugins
         with:
           projectPath: apps/desktop
           tauriScript: bun run tauri
@@ -871,6 +877,10 @@ jobs:
               || { echo "::error::The AppImage's $name isn't the one built"; exit 1; }
           done
           "$dir/squashfs-root/usr/bin/agentes-runner" --version
+          for plugin in app autodetect isomp4 libav playback pulseaudio; do
+            [ -n "$(find "$dir/squashfs-root/usr/lib" -path '*gstreamer-1.0/*' -name "libgst$plugin.so")" ] \
+              || { echo "::error::The AppImage has no GStreamer $plugin plugin: voice messages and clips would end its page"; exit 1; }
+          done
           echo '{"text":"git push origin main","how":"ask","code":false}' \
             | "$dir/squashfs-root/usr/bin/agentes-runner" script-check | grep -q '"pushes":\['
 
@@ -910,6 +920,18 @@ jobs:
           }
           look first
           look cloud
+
+      # The app's sounds, a clip and voice messages, heard on a sound server with no sound card.
+      - name: Play sounds and clips
+        shell: bash
+        run: |
+          sudo apt-get install -y -qq pulseaudio pulseaudio-utils ffmpeg
+          export XDG_RUNTIME_DIR="$RUNNER_TEMP/run"
+          mkdir -m 700 "$XDG_RUNTIME_DIR"
+          pulseaudio --start --exit-idle-time=-1
+          pactl load-module module-null-sink sink_name=out
+          pactl set-default-sink out
+          bun apps/desktop/scripts/linux-media.ts "out/agentes_${VERSION}_${{ matrix.pkg }}.AppImage" "$RUNNER_TEMP/media"
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         if: always()

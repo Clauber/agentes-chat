@@ -23,7 +23,8 @@ const HASHED_MARK = /^(.*)--[a-zA-Z0-9+/=]{8}$/;
 
 const markName = (attribute: string) => HASHED_MARK.exec(attribute)?.[1] ?? attribute;
 
-function runOf(text: string, attributes: Attrs | undefined): DocRun {
+/** A stored text's words with the marks its attributes say, as they are stored (`docRunMarks` checks them). */
+export function docRunOf(text: string, attributes: Attrs | undefined): DocRun {
   const run: DocRun = { text };
   if (!attributes) return run;
   for (const [attribute, value] of Object.entries(attributes)) {
@@ -64,7 +65,7 @@ function runOf(text: string, attributes: Attrs | undefined): DocRun {
 function textRuns(text: Y.XmlText): DocRun[] {
   const runs: DocRun[] = [];
   for (const op of text.toDelta() as { insert?: unknown; attributes?: Attrs }[]) {
-    if (typeof op.insert === "string" && op.insert) runs.push(runOf(op.insert, op.attributes));
+    if (typeof op.insert === "string" && op.insert) runs.push(docRunOf(op.insert, op.attributes));
   }
   return runs;
 }
@@ -168,7 +169,8 @@ export function readBlocks(fragment: Y.XmlFragment): DocBlock[] {
   return out;
 }
 
-function markAttributes(run: DocRun): Attrs {
+/** A run's marks as the attributes its text is stored with: every one of them, the other half of `docRunOf`. */
+export function docRunAttributes(run: DocRun): Attrs {
   const attributes: Attrs = {};
   if (run.bold) attributes.bold = {};
   if (run.italic) attributes.italic = {};
@@ -198,7 +200,7 @@ function inlineNodes(runs: readonly DocRun[]): (Y.XmlText | Y.XmlElement)[] {
         flush();
         nodes.push(new Y.XmlElement("hard_break"));
       }
-      if (part) pending.push({ insert: part, attributes: markAttributes(run) });
+      if (part) pending.push({ insert: part, attributes: docRunAttributes(run) });
     });
   }
   flush();

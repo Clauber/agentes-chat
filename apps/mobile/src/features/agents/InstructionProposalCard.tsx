@@ -170,7 +170,7 @@ function ChangeBubble({ rows }: { rows: Proposal[] }) {
     <>
       {words ? (
         <Text variant="footnote" tone="muted" numberOfLines={2} style={words.gone ? styles.struck : undefined}>
-          <Spans inline={parseInline(words.text)} />
+          <Spans inline={parseInline(words.text)} line="footnote" />
         </Text>
       ) : null}
       {outside ? (
@@ -264,7 +264,6 @@ function ChangeBubble({ rows }: { rows: Proposal[] }) {
         foot={
           <AskFoot>
             <AskButtons
-              request
               primary={
                 <Button
                   variant="primary"

@@ -32,6 +32,7 @@ import Animated, { FadeIn } from "react-native-reanimated";
 import {
   Button,
   fieldText,
+  GROUPED_ROW,
   GroupedField,
   GroupedFooter,
   GroupedList,
@@ -49,8 +50,9 @@ import {
 import { router } from "@/ui/navigation";
 import { boardHref } from "../links/logic";
 import { useFailed } from "../routines/hooks";
-import { SettingsPage, useUnsavedGuard } from "../settings/parts";
+import { Gap, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
+import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useNow, useOrgId } from "../shared/hooks";
 import { goBack, successHaptic } from "../shared/parts";
 import { closeAgentPick, openAgentPick } from "./agent-pick";
@@ -525,6 +527,7 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
 
   return (
     <SettingsPage title={t("dashboards.newWidget.title")} bottom={bottom}>
+      <Gap />
       <WidgetCard
         big={isTall(layout.h)}
         widget={{
@@ -559,7 +562,7 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
         <GroupedList>
           <GroupedRow
             key="who"
-            {...(agentId ? { leading: <AgentFace agentId={agentId} size={30} live={false} /> } : {})}
+            {...(agentId ? { leading: <AgentFace agentId={agentId} size={GROUPED_ROW.lead} live={false} /> } : {})}
             label={t("dashboards.newWidget.who")}
             value={look.name || t("dashboards.newWidget.theAgent")}
             chevron
@@ -582,13 +585,7 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
             menu
             onPress={openSchedules}
           />
-          <GroupedRow
-            key="alert"
-            label={t("widgets.alert.label")}
-            labelLines={2}
-            toggle={alert}
-            onPress={() => setAlert((v) => !v)}
-          />
+          <GroupedRow key="alert" label={t("widgets.alert.label")} toggle={alert} onPress={() => setAlert((v) => !v)} />
           {alert ? (
             <GroupedField key="condition" label={t("widgets.alert.condition")}>
               <TextInput
@@ -615,6 +612,8 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
             />
           ) : null}
         </GroupedList>
+        {/* Without the boards there is nowhere to add it. */}
+        {list.isError && !list.data ? <LoadFailed error={list.error} onRetry={() => void list.refetch()} /> : null}
       </Locked>
     </SettingsPage>
   );

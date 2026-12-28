@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { SHEET_GAP, SHEET_SKY_OVERLAP, SHEET_X, Sky } from "@/ui";
-import { SHEET_TOP } from "@/ui/Sheet";
+import { SHEET_TOP } from "@/ui/rhythm";
 
 /**
  * A page of a welcome's sheet sized to what it holds (the system's questions, the tour): the sky from the sheet's very

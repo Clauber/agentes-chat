@@ -18,6 +18,7 @@ import {
   withoutModel,
   withTypedModel,
 } from "@agenteschat/client/lib/endpoints";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -92,7 +93,7 @@ export function EndpointForm({
       setDraft((d) => ({ ...withListedModels(d, r.models), baseURL: r.baseURL }));
       setListError(r.error ?? null);
     } catch (error) {
-      setListError(error instanceof Error ? error.message : String(error));
+      setListError(errorText(t, error));
     } finally {
       setListing(false);
     }
@@ -283,7 +284,6 @@ export function EndpointForm({
                 onChangeText={search}
                 placeholder={t("endpoint.search")}
                 accessibilityLabel={t("endpoint.search")}
-                raised
               />
             ) : null}
             {shown.length === 0 ? (

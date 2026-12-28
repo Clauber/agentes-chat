@@ -7,30 +7,28 @@ import {
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { relativeTime } from "@agenteschat/client/lib/format";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View } from "react-native";
 import {
-  GROUPED_ROW,
+  EmptyState,
   GroupedFooter,
   GroupedHeader,
   GroupedList,
   GroupedRow,
   type HeaderAction,
   Notice,
-  RefreshControl,
   SCREEN_X,
   SearchField,
   Segmented,
   SkeletonList,
   Text,
-  useTheme,
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { LoadFailed } from "../shared/FirstUse";
+import { LoadFailed, NoResults } from "../shared/FirstUse";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
-import { PushedHeader } from "../shared/parts";
+import { PaperScreen } from "../shared/PaperScreen";
 import {
   folderEntries,
   sessionBranch,
@@ -47,7 +45,7 @@ type Pane = "git" | "files";
 
 /**
  * A session's code (ADR 0215), pushed from its conversation's bar: the web panel's Git and Files as the two views of
- * one screen (the app's segmented control), its name and branch in the bar. Git: the whole change since the base,
+ * one screen (the app's segmented control), under its name and branch. Git: the whole change since the base,
  * what isn't committed (as `git status` lists it) and the branch's commits, each opening its diff; Files: the
  * worktree's folders and files, a search over every path, each opening read-only. The next git step leads the Git view
  * (the web header's button); its "…" holds the rest of what the web's header holds: every git step (each asked of the
@@ -56,7 +54,6 @@ type Pane = "git" | "files";
  */
 export function SessionCodeScreen({ sessionId }: { sessionId: string }) {
   const { t } = useTranslation();
-  const c = useTheme().colors;
   const orgId = useOrgId();
   const session = useCodeSession(orgId, sessionId);
   const s = session.data;
@@ -74,42 +71,31 @@ export function SessionCodeScreen({ sessionId }: { sessionId: string }) {
         }
       : null;
   const actions = [terminal, more].filter((a): a is HeaderAction => a !== null);
-  return (
-    <>
-      <PushedHeader
-        title={s?.title ?? t("codeSessions.title")}
-        {...(branch ? { subtitle: branch } : {})}
-        grouped
-        {...(actions.length > 0 ? { actions } : {})}
-      />
-      {session.isLoading ? (
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.grouped }}>
-          <SkeletonList rows={5} />
-        </ScrollView>
-      ) : !s ? (
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.grouped }}>
-          {session.isError ? (
-            <LoadFailed onRetry={() => void session.refetch()} />
-          ) : (
-            <Text variant="callout" tone="muted" style={styles.note}>
-              {t("codeSessions.view.gone")}
-            </Text>
-          )}
-        </ScrollView>
-      ) : s.worktree.state !== "ready" ? (
-        <ScrollView contentInsetAdjustmentBehavior="automatic" style={{ backgroundColor: c.grouped }}>
-          {s.worktree.state === "failed" ? (
-            <WorktreeFailed session={s} />
-          ) : (
-            <Text variant="callout" tone="muted" style={styles.note}>
-              {t("codeSessions.panel.notReady")}
-            </Text>
-          )}
-        </ScrollView>
+  const page = (children: ReactNode, pull?: ReturnType<typeof usePullRefresh>) => (
+    <PaperScreen
+      title={s?.title ?? t("codeSessions.title")}
+      subtitle={branch ?? undefined}
+      actions={actions}
+      pull={pull}
+    >
+      {children}
+    </PaperScreen>
+  );
+  if (s?.worktree.state === "ready") return <SessionPanes session={s} pane={pane} onPane={setPane} page={page} />;
+  return page(
+    session.isLoading ? (
+      <SkeletonList rows={5} />
+    ) : s ? (
+      s.worktree.state === "failed" ? (
+        <WorktreeFailed session={s} />
       ) : (
-        <SessionPanes session={s} pane={pane} onPane={setPane} />
-      )}
-    </>
+        <EmptyState size="page" icon="clock" title={t("codeSessions.panel.notReady")} />
+      )
+    ) : session.isError ? (
+      <LoadFailed error={session.error} onRetry={() => void session.refetch()} />
+    ) : (
+      <EmptyState size="page" icon="code" title={t("codeSessions.view.gone")} />
+    ),
   );
 }
 
@@ -136,23 +122,26 @@ export function WorktreeFailed({ session }: { session: CodeSession }) {
   );
 }
 
-/** The two views under the segmented control, the screen scrolling as one. */
-function SessionPanes({ session, pane, onPane }: { session: CodeSession; pane: Pane; onPane: (p: Pane) => void }) {
+/** The two views under the segmented control, the screen scrolling as one. `page`: that screen, around them. */
+function SessionPanes({
+  session,
+  pane,
+  onPane,
+  page,
+}: {
+  session: CodeSession;
+  pane: Pane;
+  onPane: (p: Pane) => void;
+  page: (children: ReactNode, pull: ReturnType<typeof usePullRefresh>) => ReactNode;
+}) {
   const { t } = useTranslation();
-  const c = useTheme().colors;
   const orgId = useOrgId();
   const working = session.work === "working";
   const log = useCodeGitLog(orgId, session.id, pane === "git", working);
   const files = useCodeFiles(orgId, session.id, pane === "files", working);
   const pull = usePullRefresh(pane === "git" ? log.refetch : files.refetch);
-  return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      keyboardShouldPersistTaps="handled"
-      style={{ backgroundColor: c.grouped }}
-      contentContainerStyle={styles.body}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-    >
+  return page(
+    <View style={styles.body}>
       <View style={styles.views}>
         <Segmented
           wide
@@ -166,7 +155,8 @@ function SessionPanes({ session, pane, onPane }: { session: CodeSession; pane: P
         />
       </View>
       {pane === "git" ? <GitPane session={session} log={log} /> : <FilesPane session={session} files={files} dir="" />}
-    </ScrollView>
+    </View>,
+    pull,
   );
 }
 
@@ -175,7 +165,7 @@ function GitPane({ session, log }: { session: CodeSession; log: ReturnType<typeo
   const { t, i18n } = useTranslation();
   const base = session.baseBranch ?? "main";
   if (log.isLoading) return <SkeletonList rows={4} />;
-  if (log.isError || !log.data) return <LoadFailed onRetry={() => void log.refetch()} />;
+  if (log.isError || !log.data) return <LoadFailed error={log.error} onRetry={() => void log.refetch()} />;
   const data = log.data;
   const all = session.stat.at ? `+${session.stat.added} −${session.stat.removed}` : null;
   return (
@@ -229,7 +219,6 @@ function GitPane({ session, log }: { session: CodeSession; log: ReturnType<typeo
               key={cm.sha}
               icon="gitPull"
               label={cm.subject}
-              labelLines={2}
               sub={`${cm.short} · ${relativeTime(t, i18n.language, cm.at)}`}
               value={`+${cm.added} −${cm.removed}`}
               chevron
@@ -259,7 +248,7 @@ export function FilesPane({
   const { t } = useTranslation();
   const [q, setQ] = useState("");
   if (files.isLoading) return <SkeletonList rows={6} />;
-  if (files.isError || !files.data) return <LoadFailed onRetry={() => void files.refetch()} />;
+  if (files.isError || !files.data) return <LoadFailed error={files.error} onRetry={() => void files.refetch()} />;
   const changed = new Map(files.data.changes.map((ch) => [ch.path, ch.status]));
   const query = q.trim().toLowerCase();
   const found = query ? files.data.paths.filter((p) => p.toLowerCase().includes(query)).slice(0, 200) : null;
@@ -293,16 +282,16 @@ export function FilesPane({
       </View>
       {found ? (
         found.length === 0 ? (
-          <Text variant="callout" tone="muted" style={styles.note}>
-            {t("common.noMatch", { q: q.trim() })}
-          </Text>
+          <NoResults
+            title={t("common.noMatch", { q: q.trim() })}
+            label={t("filters.clearSearch")}
+            onPress={() => setQ("")}
+          />
         ) : (
           <GroupedList>{found.map((p) => fileRow(p, true))}</GroupedList>
         )
       ) : here.folders.length + here.files.length === 0 ? (
-        <Text variant="callout" tone="muted" style={styles.note}>
-          {t("codeSessions.files.empty")}
-        </Text>
+        <EmptyState size="panel" icon="file" title={t("codeSessions.files.empty")} />
       ) : (
         <GroupedList>
           {here.folders.map((f) => (
@@ -332,10 +321,9 @@ export function FilesPane({
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: SCREEN_X, paddingTop: 8, paddingBottom: 40 },
+  body: { paddingHorizontal: SCREEN_X, paddingTop: 8 },
   views: { paddingBottom: 12 },
   search: { paddingBottom: 12 },
-  note: { paddingHorizontal: GROUPED_ROW.padX, paddingTop: 16 },
   failed: { marginHorizontal: SCREEN_X, marginTop: 8 },
   strong: { fontWeight: "600" },
   // The step's button and its words, on the grouped gray above the first group, at the groups' inset.

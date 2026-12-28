@@ -9,6 +9,7 @@ import {
 import { isEveryone, sortRoles } from "@agenteschat/client/lib/roles";
 import {
   OPEN_WIKI_ACCESS,
+  sameWikiAccess,
   type WikiAccess,
   type WikiAccessDraft,
   type WikiLevel,
@@ -20,11 +21,10 @@ import {
 } from "@agenteschat/client/lib/wiki";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
-import { GroupedFooter, GroupedList, GroupedRow, RoleMark, SkeletonList, useToast } from "@/ui";
+import { GROUPED_ROW, GroupedFooter, GroupedList, GroupedRow, RoleMark, SkeletonList, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useFailed } from "../routines/hooks";
-import { Gap, SettingsPage } from "../settings/parts";
+import { Gap, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { AccessList, type AccessListRow } from "../shared/AccessList";
 import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
@@ -43,11 +43,11 @@ export function WikiAudienceScreen({ slug, folder }: { slug?: string; folder?: s
   const info = useWikiFolderAudience(orgId, folder ?? "", folder !== undefined);
   const p = slug ? page.data : undefined;
   if (folder !== undefined) {
-    if (!info.data) return <Waiting folder={folder} failed={info.isError} retry={() => void info.refetch()} />;
+    if (!info.data) return <Waiting folder={folder} error={info.error} retry={() => void info.refetch()} />;
     const { own, above } = info.data;
     return <Form key={folder} folder={folder} initial={own ?? above ?? OPEN_WIKI_ACCESS} above={above} />;
   }
-  if (!p) return <Waiting failed={page.isError} retry={() => void page.refetch()} />;
+  if (!p) return <Waiting error={page.error} retry={() => void page.refetch()} />;
   return (
     <Form
       key={p.id}
@@ -68,11 +68,11 @@ export function WikiAudienceScreen({ slug, folder }: { slug?: string; folder?: s
  * The screen while what it edits loads: its bar and title from the first frame, the rows' shape under them, or what
  * went wrong and the way to ask again.
  */
-function Waiting({ folder, failed, retry }: { folder?: string; failed: boolean; retry: () => void }) {
+function Waiting({ folder, error, retry }: { folder?: string; error: unknown; retry: () => void }) {
   const { t } = useTranslation();
   return (
     <SettingsPage title={folder === "" ? t("wiki.audienceRootTitle") : t("wiki.audience")}>
-      {failed ? <LoadFailed onRetry={retry} /> : <SkeletonList rows={4} />}
+      {error ? <LoadFailed error={error} onRetry={retry} /> : <SkeletonList rows={4} />}
     </SettingsPage>
   );
 }
@@ -103,10 +103,13 @@ function Form({
   const action = useWikiAction(orgId);
   const saveFolder = useSetWikiFolderAudience(orgId);
   const [draft, setDraft] = useState<WikiAccessDraft>(() => wikiAccessDraft(initial));
+  const dirty = !sameWikiAccess(draft, wikiAccessDraft(initial));
+  const leave = useUnsavedGuard(dirty);
   const cap = useMemo(() => wikiAccessDraft(above ?? OPEN_WIKI_ACCESS), [above]);
   const done = (title: string) => {
     successHaptic();
     toast({ title });
+    leave();
     router.back();
   };
   const save = () => {
@@ -190,7 +193,7 @@ function Form({
     // Who sees and edits, as every access screen: groups on the grouped gray, Salvar in the bar.
     <SettingsPage
       title={folder === "" ? t("wiki.audienceRootTitle") : t("wiki.audience")}
-      action={{ label: t("common.save"), onPress: save, disabled: pending }}
+      action={{ label: t("common.save"), onPress: save, disabled: pending || !dirty }}
       busy={pending}
     >
       {/* A folder's reach is said (it covers the pages under it); a page's screen needs no words over its lists. */}
@@ -203,41 +206,39 @@ function Form({
         </GroupedFooter>
       ) : null}
       <Gap />
-      {/* The access lists keep their own 16 at the sides, as on Vault's access: out of the page's padding. */}
-      <View style={styles.bleed}>
-        <AccessList
-          levelName={levelName}
-          rows={[
-            base("people", t("wiki.audienceEveryone"), "person"),
-            base("agents", t("wiki.audienceAgentsAll"), "person"),
-          ]}
-        />
-        <AccessList
-          title={t("wiki.audienceRoles")}
-          levelName={levelName}
-          rows={roleList.map((r) => ({
-            ...row("roles", draft.people, wikiRowCap(cap.people, cap.roles[r.id]), r.id, "shield", r.name),
-            leading: <RoleMark color={r.color} icon={r.icon} size={24} />,
-          }))}
-        />
-        <AccessList
-          title={t("wiki.audiencePeople")}
-          levelName={levelName}
-          // Each with its face, as the file's Share: the same person glyph on every row named no one.
-          rows={[...dir.memberById.values()].map((m) => ({
-            ...row("users", draft.people, "edit", m.userId, "person", m.name, m.email),
-            leading: <Face who={{ type: "person", id: m.userId }} size={26} live={false} />,
-          }))}
-        />
-        <AccessList
-          title={t("wiki.audienceAgents")}
-          levelName={levelName}
-          rows={agents.map((a) => ({
-            ...row("agentRows", draft.agents, wikiRowCap(cap.agents, cap.agentRows[a.id]), a.id, "person", a.name),
-            leading: <Face who={{ type: "agent", id: a.id }} size={26} live={false} />,
-          }))}
-        />
-      </View>
+      <AccessList
+        levelName={levelName}
+        rows={[
+          base("people", t("wiki.audienceEveryone"), "person"),
+          base("agents", t("wiki.audienceAgentsAll"), "person"),
+        ]}
+      />
+      <AccessList
+        title={t("wiki.audienceRoles")}
+        levelName={levelName}
+        rows={roleList.map((r) => ({
+          ...row("roles", draft.people, wikiRowCap(cap.people, cap.roles[r.id]), r.id, "shield", r.name),
+          leading: <RoleMark color={r.color} icon={r.icon} />,
+        }))}
+      />
+      {roles.isError && !roles.data ? <LoadFailed error={roles.error} onRetry={() => void roles.refetch()} /> : null}
+      <AccessList
+        title={t("wiki.audiencePeople")}
+        levelName={levelName}
+        // Each with its face, as the file's Share: the same person glyph on every row named no one.
+        rows={[...dir.memberById.values()].map((m) => ({
+          ...row("users", draft.people, "edit", m.userId, "person", m.name, m.email),
+          leading: <Face who={{ type: "person", id: m.userId }} size={GROUPED_ROW.lead} live={false} />,
+        }))}
+      />
+      <AccessList
+        title={t("wiki.audienceAgents")}
+        levelName={levelName}
+        rows={agents.map((a) => ({
+          ...row("agentRows", draft.agents, wikiRowCap(cap.agents, cap.agentRows[a.id]), a.id, "person", a.name),
+          leading: <Face who={{ type: "agent", id: a.id }} size={GROUPED_ROW.lead} live={false} />,
+        }))}
+      />
       <GroupedFooter>{t("wiki.audienceEditNote")}</GroupedFooter>
       {inFolder ? (
         <>
@@ -255,7 +256,3 @@ function Form({
     </SettingsPage>
   );
 }
-
-const styles = StyleSheet.create({
-  bleed: { marginHorizontal: -16 },
-});

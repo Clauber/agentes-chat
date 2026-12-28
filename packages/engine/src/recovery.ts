@@ -17,6 +17,7 @@ import {
 import { textOf } from "@agenteschat/providers";
 import { announceAgentStatus } from "./agent-status";
 import { publishApproval } from "./approvals";
+import { askerHere } from "./authority";
 import { executesHere, RUN_STALE_MS } from "./cancel";
 import { answersAnotherAgent, onConsultedRunFinished } from "./consultations";
 import { reportRunFailure } from "./continuation";
@@ -603,13 +604,20 @@ export async function activeRunsIn(db: Database, orgId: string, channelId: strin
   );
   const iso = (v: string | Date | null) => (v === null ? null : new Date(v).toISOString());
   const now = Date.now();
-  return rows.map((r) => ({
+  const askers = await Promise.all(
+    rows.map((r) => {
+      const background = r.background === true || r.background === "t";
+      return askerHere(db, { orgId, channelId, triggerMessageId: r.trigger_message_id, background });
+    }),
+  );
+  return rows.map((r, i) => ({
     runId: r.id,
     agentId: r.agent_id,
     channelId,
     status: r.status,
     threadId: r.kind === "dm" && r.thread_root_id === r.trigger_message_id ? null : r.thread_root_id,
     triggerMessageId: r.trigger_message_id,
+    askedById: askers[i] ?? null,
     startedAt: iso(r.started_at),
     heartbeatAt: iso(r.heartbeat_at),
     createdAt: iso(r.created_at) as string,

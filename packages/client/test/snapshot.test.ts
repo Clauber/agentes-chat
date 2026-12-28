@@ -13,6 +13,7 @@ import {
   SNAPSHOT_MAX_AGE_MS,
   SNAPSHOT_VERSION,
 } from "../src/index";
+import { DRIVE_LATEST } from "../src/lib/drive";
 import { recentConversations } from "../src/lib/recent";
 
 const memory = () => {
@@ -889,8 +890,14 @@ function withTabs(updatedAt = Date.now()) {
     pages: [{ artifacts: [file("f1", 11), file("f2", 12)], nextCursor: null }],
     pageParams: [null],
   });
+  // The strip over the Drive has files of its folders too.
+  put(keys.artifactList("o1", DRIVE_LATEST), {
+    pages: [{ artifacts: [file("f3", 13), file("f1", 11)], nextCursor: null }],
+    pageParams: [null],
+  });
   put(keys.artifact("o1", "f1", 2), { id: "f1", content: "short" });
   put(keys.artifact("o1", "f2", 2), { id: "f2", content: long });
+  put(keys.artifact("o1", "f3", 2), { id: "f3", content: "in a folder" });
   return qc;
 }
 
@@ -919,6 +926,9 @@ test("a tab opens on the first page it showed last, without what is too long to 
   expect(snapshot.hydrateTab("o1", "drive")).toBe(true);
   expect(qc.getQueryData<object>(keys.artifact("o1", "f1", 2))).toEqual({ id: "f1", content: "short" });
   expect(qc.getQueryData(keys.artifact("o1", "f2", 2))).toBeUndefined();
+  // The strip opens on what it showed as well: its files, each as its own page.
+  expect(qc.getQueryData(keys.artifactList("o1", DRIVE_LATEST))).toBeDefined();
+  expect(qc.getQueryData<object>(keys.artifact("o1", "f3", 2))).toEqual({ id: "f3", content: "in a folder" });
 });
 
 test("of the requests, those that wait are kept and those a kept conversation shows the end of, never a tool's answer", async () => {

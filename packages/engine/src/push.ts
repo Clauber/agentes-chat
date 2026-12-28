@@ -38,7 +38,14 @@ import { type NoticeElsewhereEvent, publishPersonEvent } from "./events";
 import { machineNameIn } from "./machine-names";
 import { mediaOf } from "./media";
 import { voiceOf } from "./message-preview";
-import { type NoticeCategory, type NoticePrefs, noticeCategoryOf, noticeOn, readNoticePrefs } from "./notice-prefs";
+import {
+  type NoticeCategory,
+  type NoticePrefs,
+  noticeCategoryOf,
+  noticeOn,
+  noticePrefsOf,
+  readNoticePrefs,
+} from "./notice-prefs";
 import type { NotificationActor, NotificationLatest, NotificationSource } from "./notifications";
 import { enqueue } from "./outbox";
 import { type PushLocale, type PushTextInput, pushLocale, renderPush } from "./push-messages";
@@ -915,18 +922,8 @@ export async function deliverPush(
   const words = first && deps.pubsub && workspace.several ? await pushWords(db, row, stalled) : null;
   if (words) {
     const devices = [...targets.phones, ...targets.browsers].map((d) => d.locale);
-    const { phoneId } = row.source as NotificationSource;
-    await publishPersonEvent(deps.pubsub, row.userId, {
-      type: "notice.elsewhere",
-      orgId: row.orgId,
-      orgName: workspace.name ?? "",
-      notificationId: row.id,
-      at: options.at ?? row.updatedAt.toISOString(),
-      kind: row.kind,
-      waiting: row.waiting,
-      ...renderPush(pushLocale(workspace.locale, ...devices), words.text),
-      ...(phoneId ? { phoneId } : {}),
-    } satisfies NoticeElsewhereEvent);
+    const at = options.at ?? row.updatedAt.toISOString();
+    await publishPersonEvent(deps.pubsub, row.userId, elsewhereEvent(row, workspace, words.text, devices, at));
   }
 
   // A ring on a phone too old to join the call would open a call it can't answer: its other devices ring instead.
@@ -1101,6 +1098,112 @@ export async function deliverPush(
     }
   }
   return { sent, removed: gone.length, failed: failures.length };
+}
+
+/** A notification in the words of its push, named after its workspace. */
+function elsewhereEvent(
+  row: NotificationRow,
+  workspace: { name: string | null; locale: string | null },
+  text: PushTextInput,
+  devices: readonly string[],
+  at: string,
+): NoticeElsewhereEvent {
+  const { phoneId } = row.source as NotificationSource;
+  return {
+    type: "notice.elsewhere",
+    orgId: row.orgId,
+    orgName: workspace.name ?? "",
+    notificationId: row.id,
+    at,
+    kind: row.kind,
+    waiting: row.waiting,
+    ...renderPush(pushLocale(workspace.locale, ...devices), text),
+    ...(phoneId ? { phoneId } : {}),
+  };
+}
+
+const rangOut = (row: NotificationRow, now: Date) =>
+  row.kind === "call_incoming" && now.getTime() >= row.createdAt.getTime() + RING_MS;
+
+/**
+ * One notification as its person's devices would be told of it now, for the desktop app that has another server or
+ * account open (`GET /api/notices`, ADR 0154): null once it is read, done, snoozed or turned off, or its person can't
+ * read the workspace any more, or a call stopped ringing. `ring`: what a computer says of a call in its own words, where a
+ * push says to tap.
+ */
+export async function noticeInWords(
+  db: Database,
+  notificationId: string,
+  now = new Date(),
+): Promise<{ notice: NoticeElsewhereEvent; ring?: { locale: PushLocale; from: string; why: string } } | null> {
+  const [row] = await db.select().from(notifications).where(eq(notifications.id, notificationId));
+  if (!row || !pushWorthy(row, now, await readNoticePrefs(db, row.orgId, row.userId))) return null;
+  if (rangOut(row, now)) return null;
+  const stalled = row.kind === "routine_stalled" ? await stalledRoutines(db, row) : null;
+  if (stalled?.quiet) return null;
+  const workspace = await workspaceOf(db, row.orgId, row.userId);
+  if (!workspace) return null;
+  const { text } = await pushWords(db, row, stalled);
+  // Not `updatedAt`: what merged into it meanwhile would make it another one.
+  const notice = elsewhereEvent(row, workspace, text, [], (row.alertedAt ?? row.updatedAt).toISOString());
+  if (row.kind !== "call_incoming") return { notice };
+  return { notice, ring: { locale: pushLocale(workspace.locale), from: text.actorName ?? "", why: text.text ?? "" } };
+}
+
+/** Rows `noticesSince` reads at most: past a few, only how many matters. */
+const NOTICES_SINCE_MAX = 200;
+
+/**
+ * What was news to this person's devices after `since` and is still to be told (as `noticeInWords` has it), oldest
+ * first: what a desktop app missed while its connection was down.
+ */
+export async function noticesSince(db: Database, userId: string, since: Date, now = new Date()) {
+  const rows = await db
+    .select({
+      row: notifications,
+      orgName: organizations.name,
+      standing: STANDING_COLUMNS,
+      prefs: organizationMembers.noticePrefs,
+    })
+    .from(organizationMembers)
+    .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .innerJoin(
+      notifications,
+      and(eq(notifications.orgId, organizationMembers.orgId), eq(notifications.userId, organizationMembers.userId)),
+    )
+    .where(
+      and(
+        eq(organizationMembers.userId, userId),
+        accountInUse,
+        isNull(notifications.doneAt),
+        isNull(notifications.readAt),
+        // The index's own column: a row changed last when it was news, or later.
+        gte(notifications.updatedAt, since),
+        gte(notifications.alertedAt, since),
+      ),
+    )
+    .orderBy(desc(notifications.alertedAt))
+    .limit(NOTICES_SINCE_MAX);
+  return rows
+    .filter(
+      ({ row, prefs, standing }) =>
+        !readRefusal(standing) &&
+        // As the app names a moment, to the millisecond: the last one it heard isn't new.
+        (row.alertedAt?.getTime() ?? 0) > since.getTime() &&
+        pushWorthy(row, now, noticePrefsOf(prefs)) &&
+        !planResetAhead(row, now) &&
+        !rangOut(row, now),
+    )
+    .map(({ row, orgName }) => ({
+      id: row.id,
+      orgId: row.orgId,
+      orgName,
+      kind: row.kind,
+      waiting: row.waiting,
+      phoneId: (row.source as NotificationSource).phoneId,
+    }))
+    .reverse();
 }
 
 /**

@@ -9,10 +9,15 @@ const { router } = await import("expo-router");
 const { SheetHostProvider, useSheet } = await import("../../src/features/shared/SheetHost");
 const { Sheet } = await import("../../src/ui");
 
+/** What each sheet on screen shows: its page in view, not those it covers. */
 const sheets = () =>
   on()
     .queryAllByRole("dialog")
-    .map((el) => el.textContent);
+    .map((el) => {
+      const seen = el.cloneNode(true) as HTMLElement;
+      for (const covered of seen.querySelectorAll("[aria-hidden]")) covered.remove();
+      return seen.textContent;
+    });
 
 test("another conversation picked: once the sheet is gone, with nothing of the one before in its address", async () => {
   const sheetsThen: number[] = [];
@@ -81,7 +86,7 @@ describe("a screen's sheets", () => {
         () => host.open("second"),
       ),
     ).toEqual(["second"]);
-    expect(await after(() => host.push("over it"))).toEqual(["second", "over it"]);
+    expect(await after(() => host.push("over it"))).toEqual(["over it"]);
     expect(await after(() => host.back())).toEqual(["second"]);
     expect(await after(() => host.close())).toEqual([]);
   });

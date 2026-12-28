@@ -2,6 +2,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reanimated";
 import { Text, useTheme } from "@/ui";
+import { flat } from "@/ui/flat";
 import { Face } from "../../shared/Face";
 import { useDirectory } from "../../shared/hooks";
 import { DRAFT_PIN, MEDIA_PIN_H, type MediaPin, pinAnchor } from "./logic";
@@ -46,7 +47,7 @@ function PicturePin({
   const { colors: c, shadows } = useTheme();
   const name = useDirectory().nameOf(pin.author);
   // Its corner stays on its spot while the picture grows around it.
-  const steady = useAnimatedStyle(() => ({ transform: [{ scale: 1 / Math.max(zoom.value, 0.01) }] }));
+  const steady = useAnimatedStyle(() => ({ transform: flat(1 / Math.max(zoom.value, 0.01)) }));
   const mark = pin.selection.mark;
   if (!mark) return null;
   const at = pinAnchor(mark);

@@ -135,7 +135,7 @@ test("the first page shows nothing that deletes: its Sign out offers it after si
   await show(<FirstPage />, { params: { root: "1" } });
   expect(pressable("Delete account")).toBeNull();
   await press("Sign out");
-  expect(controls()).toEqual(["Sign out", "Delete account"]);
+  expect(controls()).toEqual(["Close", "Sign out", "Delete account"]);
   await press("Delete account");
   expect(phone.links).toEqual([expect.stringMatching(/\/onboarding\?account=delete$/)]);
 });

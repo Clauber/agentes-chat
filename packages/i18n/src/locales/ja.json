@@ -910,8 +910,7 @@
         "skipTitle": "AIなしで続けますか？",
         "skipText": "AIがないと、{{name}}は返信せず、最初の成果物も作りません。",
         "skipGo": "AIなしで続ける",
-        "connectNow": "今すぐ接続",
-        "later": "あとで接続"
+        "connectNow": "今すぐ接続"
       },
       "account": "あなたのアカウント",
       "usage": {
@@ -2458,7 +2457,7 @@
     "failed": "コードを作成できませんでした。",
     "tooMany_other": "この1時間に作成したサインインコードが多すぎます。{{count}}分後に新しいコードを作成できます。",
     "localOnly": "このサーバーは動いているコンピューターでしか開けないため、スマートフォンからは届きません。",
-    "localOnlyHow": "そのコンピューターのagentes.chatアプリで、設定 › この{{device}}のサーバーの「スマートフォンやチームメイトからアクセスする」をオンにしてから、ここに戻ってください。",
+    "localOnlyHow": "そのコンピューターのagentes.chatアプリで、設定 › この{{device}}のサーバーの「他のデバイスからのアクセス」をオンにしてから、ここに戻ってください。",
     "title": "別のデバイスで開く",
     "tabPhone": "スマートフォン",
     "tabComputer": "コンピューター",
@@ -2790,8 +2789,7 @@
       "emptyTitle": "チームを分野ごとに整理しましょう",
       "empty": "部署ごとに担当者がいるので、誰が何を見ているかが全員にわかります。",
       "emptyViewerTitle": "誰が何を担当しているかを確認",
-      "emptyViewer": "部署はエージェントを管理する人が作成します。作成するとここに表示されます。",
-      "none": "なし"
+      "emptyViewer": "部署はエージェントを管理する人が作成します。作成するとここに表示されます。"
     },
     "reportsTo": {
       "label": "報告先",
@@ -2818,8 +2816,7 @@
       "approvals_other": "{{count}}件の承認があなたを待っています。",
       "dismiss": "まとめを閉じる",
       "read": "読む",
-      "see": "見る",
-      "quiet": "それ以降、ここに書き込んだエージェントはいません。"
+      "see": "見る"
     },
     "boot": "ワークスペースを開いています",
     "busy": {
@@ -3825,8 +3822,7 @@
       "title": "接続済み",
       "other": "または別のものを接続",
       "onlyOwner_other": "{{name}}だけが渡せるアカウントがあと{{count}}件あります。",
-      "moreAgents_other": "ほか{{count}}体のエージェント",
-      "plenty": "余裕あり"
+      "moreAgents_other": "ほか{{count}}体のエージェント"
     },
     "chat": {
       "mine": "あなたのアカウント",
@@ -6262,9 +6258,7 @@
       "check": "確認",
       "workspace": "ワークスペースへのアクセス",
       "updates_other": "更新 {{count}} 件",
-      "review": "確認する",
-      "attention": "対応が必要な項目",
-      "changed": "変更点"
+      "review": "確認する"
     },
     "readAll": "すべて既読にする",
     "doneAll": "すべて完了にする",
@@ -6360,10 +6354,10 @@
       "browserProfileRequest": "<b>{{name}}</b>が<b>{{agent}}</b>用のブラウザプロファイルの追加を求めています",
       "desktopTaken": "<b>{{name}}</b>が<b>{{agent}}</b>のコンピューターの画面の操作を引き継ぎました",
       "planLent": "<b>{{name}}</b>さんがあなたの {{plan}} プランを<b>{{agent}}</b>に接続しました",
-      "planServes": "あなたの{{plan}}は workspace 全体で使えるようになりました",
-      "planModelDropped": "{{model}}が{{plan}}から外れました。別のモデルを選ぶまで、<b>{{name}}</b>は{{runs}}を使います。",
       "planNearWeekly": "<b>{{plan}}</b>が週の上限の{{percent}}%を使いました",
       "planNearMonthly": "<b>{{plan}}</b>が月の上限の{{percent}}%を使いました",
+      "planServes": "あなたの{{plan}}は workspace 全体で使えるようになりました",
+      "planModelDropped": "{{model}}が{{plan}}から外れました。別のモデルを選ぶまで、<b>{{name}}</b>は{{runs}}を使います。",
       "audienceNarrowed": "<b>{{name}}</b> と話せるのは今はあなただけです。ほかの人のプランが外れ、あなた自身のプランはあなたにだけ応答します。",
       "routineWaitingPlan": "<b>{{name}}</b>はルーティンを実行するため、プランのリセットを待っています",
       "routineWaitingPlanAt_other": "{{count}}件のルーティンが{{plan}}の再開（{{when}}）を待っています",
@@ -6911,8 +6905,8 @@
           "waits": "上限に達したら、リセットされるまで待ちます。",
           "now": "その間は{{account}}で続けます。",
           "waitsNow": "リセットされるまで待ちます。",
-          "otherMaker": "{{account}}（{{maker}}）",
-          "ownFirst": "このコンピューターのアカウントを先に使う"
+          "ownFirst": "このコンピューターのアカウントを先に使う",
+          "otherMaker": "{{account}}（{{maker}}）"
         },
         "pinned": "このアカウントのみ",
         "pinnedHint": "上限に達したら、次のアカウントに移らず、このアカウントのリセットを待ちます。",
@@ -8911,7 +8905,7 @@
     "linkEmpty": "リンクを作成するとコピーできます",
     "linkFailed": "リンクを作成できませんでした。{{cause}}",
     "localOnly": "このサーバーは動いているコンピューターでしか開けないため、招待した人は招待を開けません。",
-    "localOnlyHow": "そのコンピューターのagentes.chatアプリで、設定 › この{{device}}のサーバーの「スマートフォンやチームメイトからアクセスする」をオンにするか、招待する人が開けるサーバーでagentes.chatを動かしてください。そのあとで招待してください。",
+    "localOnlyHow": "そのコンピューターのagentes.chatアプリで、設定 › この{{device}}のサーバーの「他のデバイスからのアクセス」をオンにするか、招待する人が開けるサーバーでagentes.chatを動かしてください。そのあとで招待してください。",
     "never": "無期限",
     "untilDate": "{{date}}まで",
     "validFor": "作成から{{ttl}}有効です。",
@@ -9436,13 +9430,13 @@
     },
     "work": {
       "label": "{{name}}の作業",
+      "downstream": "委任した作業",
       "runningTitle": "{{name}}が作業中です",
       "waitingTitle": "{{name}}があなたを待っています",
       "finishedTitle": "{{name}}が完了しました",
       "finishedMeta": "{{when}} · {{name}}から引き継ぎ",
       "answer": "回答する",
       "stalledTitle": "{{name}}は{{when}}に停止しました",
-      "downstream": "委任した作業",
       "stalledText": "タスクはまだ{{name}}が担当していますが、実行中の処理はありません。",
       "started": "{{when}}に開始",
       "starting": "開始中…",
@@ -10206,9 +10200,7 @@
         "when_past": "その日時はすでに過ぎています。",
         "when_nonexistent": "その時刻はこのタイムゾーンには存在しません（夏時間）。",
         "when_unreadable": "日時を読み取れませんでした。「明日の9時」のように入力してみてください。"
-      },
-      "agent": "エージェント",
-      "target": "送信先"
+      }
     },
     "copyName": "{{name}}（コピー）",
     "state": {
@@ -11953,15 +11945,13 @@
       "usage": "使用量"
     },
     "limit": {
-      "title": "アカウントが上限に達したとき",
-      "next": "次のアカウントに移る"
+      "title": "アカウントが上限に達したとき"
     },
     "pass_other": "{{count}}体のエージェントを{{name}}に移す",
     "noAgents": "エージェントはまだいません。",
     "move_other": "{{count}}体のエージェントを移す",
     "eachOwner": "このAIでは、それぞれが自分のオーナーにだけ返信します。",
-    "changeOf": "{{name}}のAIを変更、現在は{{ai}}",
-    "spare": "予備にする"
+    "changeOf": "{{name}}のAIを変更、現在は{{ai}}"
   },
   "aiHub": {
     "accounts": "アカウント",
@@ -11988,13 +11978,14 @@
       "title": "使用順",
       "sub": "上限に達すると、エージェントは次のアカウントに移ります。",
       "group": "{{maker}} · {{computer}}",
-      "allMakers": "すべてのプロバイダー",
-      "allMakersHint": "上限に達すると、エージェントはプロバイダーを問わず余裕のある次のアカウントで続け、最初のアカウントがリセットされたら戻ります。Googleが認めていないため、Geminiのアカウントから別のGeminiアカウントへ移ることはありません。",
       "signedOut": "ログアウト済み · スキップ",
       "held": "保留中 · スキップ",
       "oneAgents": "1体のエージェント専用 · スキップ",
+      "none": "1台のコンピューターにアカウントが2つあると、その順番がここに表示されます。",
       "fallback": "すべてのプランが上限に達したらAPIキーで続ける",
-      "fallbackHint": "オフ: エージェントは最初のプランの更新を待ちます。オン: 従量課金のワークスペースのAPIキーで続けます。ミッションでは続けません。"
+      "fallbackHint": "オフ: エージェントは最初のプランの更新を待ちます。オン: 従量課金のワークスペースのAPIキーで続けます。ミッションでは続けません。",
+      "allMakers": "すべてのプロバイダー",
+      "allMakersHint": "上限に達すると、エージェントはプロバイダーを問わず余裕のある次のアカウントで続け、最初のアカウントがリセットされたら戻ります。Googleが認めていないため、Geminiのアカウントから別のGeminiアカウントへ移ることはありません。"
     },
     "credits": {
       "label": "上限後にChatGPTクレジットを使う",
@@ -13403,11 +13394,9 @@
     "change": "色を変更",
     "useDefault": "デフォルトに戻す",
     "suggested": "おすすめの色",
-    "reset": "デフォルトの色に戻しました。",
     "sampleMention": "@エージェント",
     "sampleLink": "リンク",
-    "save": "色を保存",
-    "saved": "アクセントカラーを更新しました。"
+    "reset": "デフォルトの色に戻しました。"
   },
   "look": {
     "previous": "前へ",
@@ -15633,6 +15622,10 @@
         "1": "動画と画像を生成・編集",
         "ask": "生成のたびにあなたの承認を求めます"
       },
+      "kling": {
+        "1": "動画と画像を生成・編集",
+        "ask": "生成のたびにあなたの承認を求めます"
+      },
       "huggingface": {
         "1": "モデル、データセット、論文を検索"
       },
@@ -15891,6 +15884,7 @@
       "tiktok": "TikTokのプロフィールと動画、下書きに送られた動画。",
       "descript": "文字起こしから編集する動画とポッドキャストのプロジェクト。",
       "runway": "動画・画像・音声の生成。",
+      "kling": "動画・画像の生成。",
       "huggingface": "モデル、データセット、Spaces、論文。",
       "apollo": "人と企業の検索・エンリッチメント、連絡先、シーケンス。",
       "mailchimp": "オーディエンス、キャンペーン、レポート。",
@@ -16957,8 +16951,7 @@
     },
     "asksKey": "{{host}}がAPIキーを求めています。",
     "nameFromServer": "空欄ならサーバーから取得します。",
-    "addAccountOf": "別の{{name}}アカウントを追加",
-    "forMe": "自分だけ"
+    "addAccountOf": "別の{{name}}アカウントを追加"
   },
   "connectFlow": {
     "connectTitle": "{{name}}を接続",
@@ -17031,9 +17024,7 @@
       },
       "phone": {
         "text": "{{name}} はコンピューター上のアプリからしか接続できません。コンピューターで agentes.chat を開いて接続してください。",
-        "share": "共有",
-        "copy": "リンクをコピー",
-        "copied": "リンクをコピーしました。"
+        "share": "共有"
       }
     },
     "serverSaid": "サーバーの応答: {{detail}}",
@@ -20562,8 +20553,7 @@
         "jev": "エージェントが自分からステッカーを送るのは、Jevを使っている場合だけです。",
         "jevLink": "Jevを設定"
       }
-    },
-    "removeTitle": "{{label}}を削除しますか？"
+    }
   },
   "personalMode": {
     "toTeam": {
@@ -21074,9 +21064,7 @@
       "old": "{{brand}}（アカウント導入前）",
       "oldSub": "アカウントが記録される前の使用量",
       "ofMonth": "月の{{percent}}",
-      "shareLabel": "{{source}}: 月の{{percent}}",
-      "sentence": "{{month}}、{{name}}は{{tokens}}トークンを使いました: {{parts}}。",
-      "sentence_female": "{{month}}、{{name}}は{{tokens}}トークンを使いました: {{parts}}。"
+      "shareLabel": "{{source}}: 月の{{percent}}"
     }
   },
   "budget": {
@@ -21160,8 +21148,8 @@
     "moveFailed": "現在、このタスクは移動できません。",
     "viewQuestion": "質問を見る",
     "viewApproval": "リクエストを見る",
-    "lastSaid": "最後のメッセージ · {{time}}",
     "openConversation": "会話を開く",
+    "lastSaid": "最後のメッセージ · {{time}}",
     "plan": "エージェントの計画",
     "planProgress": "{{total}}件中{{done}}件",
     "lastUpdate": "最終更新",
@@ -21680,6 +21668,10 @@
       "reading_other": "{{count}}件のサイトを読み中",
       "more": "ほか{{count}}件",
       "label": "見たサイト"
+    },
+    "behind": {
+      "other": "別の依頼に対応中",
+      "next_other": "次の区切りで読みます"
     },
     "activity": {
       "schedulingReminder": "リマインダーを設定中",
@@ -22836,8 +22828,7 @@
       "typeHint": "コードやパスワードはページの入力欄に直接入力してください。",
       "noteSecret": "コードかパスワードのようです。メモは入力欄に入りません。入力欄に直接入力してください。",
       "typeInPage": "ページに入力",
-      "sendAnyway": "このまま送信",
-      "backTitle": "{{name}}に返す"
+      "sendAnyway": "このまま送信"
     },
     "now": {
       "ready": "{{computer}}で準備完了",
@@ -24082,13 +24073,7 @@
       "save": "保存",
       "nowWorkspace": "「{{title}}」はワークスペースのものになりました",
       "nowPrivate": "「{{title}}」はあなただけが見られます",
-      "nowRoles": "{{roles}}が「{{title}}」を見られます",
-      "access": "アクセスできる人",
-      "you": "{{name}}（あなた）",
-      "owner": "ワークスペースのオーナー",
-      "edits": "編集できる",
-      "sees": "閲覧できる",
-      "none": "閲覧不可"
+      "nowRoles": "{{roles}}が「{{title}}」を見られます"
     },
     "proposal": {
       "title": "{{name}}があなたのためにこのダッシュボードを作りました",
@@ -24244,17 +24229,6 @@
       "pressInvalid": "このウィジェットはその間に変わりました。もう一度お試しください。",
       "pressNotReady": "ウィジェットの準備ができてから、もう一度押してください。",
       "allowChanged": "このウィジェットに必要なものが変わりました。もう一度確認してください。"
-    },
-    "edit": {
-      "label": "編集できる人",
-      "viewers": "見られる人",
-      "owner": "あなたと管理者だけ",
-      "roles": "またはこれらのロールを持つ人",
-      "twoRoles": "{{first}}と{{second}}",
-      "manyRoles_other": "{{count}}個のロール",
-      "cantSee": "このダッシュボードを見られません",
-      "someRoles": "一部のロール",
-      "rolesNote": "これらのロールを持つ人は、ダッシュボードを見られる場合に編集できます。あなたと管理者はいつでも編集できます。"
     }
   },
   "teamPlan": {
@@ -24472,8 +24446,7 @@
     "permissionPeriod": "{{duration}} · 誰でもログインせずに「{{name}}」を開けます。対象ファイル · {{total}} 件",
     "permissionOne": "誰でも {{minutes}} 分間ログインせずに「{{name}}」を開けます。",
     "permissionPeriodOne": "{{duration}} · 誰でもログインせずに「{{name}}」を開けます。",
-    "replace": "現在のリンクは置き換えられます。",
-    "workspace": "内部リンクをコピー"
+    "replace": "現在のリンクは置き換えられます。"
   },
   "share": {
     "button": "共有",
@@ -24936,8 +24909,7 @@
         "routineTextPersonal": "返信待ちのメール3通、今日が期限の支払い1件",
         "askPersonal": "電気代 ¥8,900 を支払いますか？",
         "asks": "{{name}}があなたのOKを待っています",
-        "approve": "承認",
-        "refuse": "却下"
+        "approve": "承認"
       },
       "ready": {
         "title": "はじめる準備ができました",

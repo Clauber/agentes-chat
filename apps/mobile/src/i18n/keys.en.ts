@@ -166,7 +166,7 @@ export const mobileEn = {
       minutes: "{{n}} min",
       approval: { title: "{{name}} needs your ok", body: "Can I go ahead with what you asked?" },
       finished: { title: "{{name}} is done", body: "What you asked for is ready." },
-      mention: { title: "{{name}} called you", body: "Can you take a look when you have a minute?" },
+      mention: { title: "{{name}} mentioned you", body: "Can you take a look when you have a minute?" },
     },
   },
   a11y: {

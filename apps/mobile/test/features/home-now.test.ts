@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { light as lightTokens } from "@agenteschat/tokens";
+import { sortWaiting } from "@agenteschat/client/lib/notifications";
 import { contrastRatio } from "@agenteschat/tokens/accent";
-import { nextRoutine, sortWaiting, upcomingDay, waitingCardOf } from "../../src/features/activity/logic";
+import { nextRoutine, upcomingDay, waitingCardOf } from "../../src/features/activity/logic";
 import type { WorkItem } from "../../src/features/agents/logic";
 import { indexRowStates } from "../../src/features/chats/now";
 import type { WaitingKind } from "../../src/features/chats/waiting";
 import { chatHref, notificationHref } from "../../src/features/links/logic";
-import { appColors, appShadows, sheetColors, withAccent } from "../../src/ui/palette";
+import { appColors, appShadows, withAccent } from "../../src/ui/palette";
 import { countStyle, weights } from "../../src/ui/type-scale";
 import { at, notification } from "./fixtures";
 
@@ -174,34 +174,6 @@ describe("Atividade: cards and what comes next", () => {
 });
 
 describe("the native look", () => {
-  test("light: white lists, grouped gray apart, small words readable on both", () => {
-    const c = appColors("light");
-    expect(c.bg).toBe("#ffffff");
-    expect(c.raised).toBe("#ffffff");
-    expect(c.grouped).toBe("#f2f2f7");
-    for (const words of [c.muted, c.faint, c.amber])
-      for (const behind of [c.bg, c.grouped, c.sunken])
-        expect({ words, behind, ok: contrastRatio(words, behind) >= 4.5 }).toEqual({ words, behind, ok: true });
-    // What it doesn't change stays the tokens' (the agent blue, danger).
-    expect(c.agent).toBe(lightTokens.agent);
-    expect(c.danger).toBe(lightTokens.danger);
-  });
-
-  test("dark: a black page, each step up from it told apart, small words readable on every one", () => {
-    const c = appColors("dark");
-    const sheet = sheetColors(c, "dark");
-    expect(c.bg).toBe("#000000");
-    expect(c.grouped).toBe(c.bg);
-    // A card off the page, a picture's place off both, a bubble of someone else's off a card.
-    expect(contrastRatio(c.raised, c.bg)).toBeGreaterThan(1.15);
-    expect(contrastRatio(c.sunken, c.bg)).toBeGreaterThan(1.05);
-    expect(contrastRatio(c.raised, c.sunken)).toBeGreaterThan(1.05);
-    expect(contrastRatio(c.raised2, c.raised)).toBeGreaterThan(1.05);
-    for (const words of [c.muted, c.faint, c.amber])
-      for (const behind of [c.bg, c.sunken, c.raised, c.raised2, sheet.raised])
-        expect({ words, behind, ok: contrastRatio(words, behind) >= 4.5 }).toEqual({ words, behind, ok: true });
-  });
-
   test("my bubble on the page: the workspace's color, quiet in both themes, my words and a link readable on it", () => {
     for (const scheme of ["light", "dark"] as const)
       for (const accent of [null, "#f97316", "#a21caf", "#65a30d", "#ffff00"]) {

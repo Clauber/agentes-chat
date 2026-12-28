@@ -118,8 +118,8 @@ export function useOpenOriginal({ messageId, threadId }: { messageId: string; th
   };
 }
 
-/** What a message answers. */
-export function ReplyCard({ reply, own }: { reply: ReplyRef; own: boolean }) {
+/** What a message answers; `answering`: over the field, what the one being written answers. */
+export function ReplyCard({ reply, own, answering = false }: { reply: ReplyRef; own: boolean; answering?: boolean }) {
   const { t } = useTranslation();
   const open = useOpenOriginal(reply);
   const name = useAuthorName(reply.author, reply.authorName);
@@ -134,8 +134,11 @@ export function ReplyCard({ reply, own }: { reply: ReplyRef; own: boolean }) {
       </OriginalCard>
     );
   const excerpt = quoteText(t, reply);
+  const label = answering
+    ? [t("channel.replyingTo", { name }), excerpt].filter(Boolean).join(". ")
+    : t("channel.quoteOf", { name, excerpt });
   return (
-    <OriginalCard size="reply" own={own} onOpen={open} label={t("channel.quoteOf", { name, excerpt })}>
+    <OriginalCard size="reply" own={own} onOpen={open} label={label}>
       <span className="fwd-from">
         <OriginalAuthor author={reply.author} saved={reply.authorName} />
         <OriginalTime at={postedIso(reply.messageId)} />
@@ -199,25 +202,5 @@ export function PassageCard({ passage, own }: { passage: QuotedPassage; own: boo
       <PassageFrom source={{ kind: "message", ...from, editedSince: edited }} />
       <Words>{text}</Words>
     </OriginalCard>
-  );
-}
-
-/** The message the composer answers, on the one line of the bar over the field. */
-export function AnsweredLine({ reply }: { reply: ReplyRef }) {
-  const { t } = useTranslation();
-  const name = useAuthorName(reply.author, reply.authorName);
-  if (reply.deleted)
-    return (
-      <>
-        <Icon name="reply" size={16} />
-        <Words>{t("channel.quoteGone")}</Words>
-      </>
-    );
-  return (
-    <>
-      <Icon name="reply" size={16} label={t("channel.replyingTo", { name })} />
-      <OriginalAuthor author={reply.author} saved={reply.authorName} />
-      <Words>{quoteText(t, reply)}</Words>
-    </>
   );
 }

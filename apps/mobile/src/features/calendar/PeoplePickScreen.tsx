@@ -10,8 +10,6 @@ import { Face } from "../shared/Face";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { sameActor, setPicked, usePeoplePick } from "./people-pick";
 
-/** A face filling the rows' leading column (36 on iOS, Android's 40), as the other pickers'. */
-const FACE = GROUPED_ROW.lead;
 /** From this many people and agents together, a search over the list. */
 const SEARCH_FROM = 8;
 
@@ -53,7 +51,7 @@ export function PeoplePickScreen() {
   const row = (who: Actor, label: string, sub: string | null | undefined) => (
     <GroupedRow
       key={`${who.type}:${who.id}`}
-      leading={<Face who={who} size={FACE} live={false} />}
+      leading={<Face who={who} size={GROUPED_ROW.lead} live={false} />}
       label={label}
       {...(sub ? { sub } : {})}
       checked={picked.some((p) => sameActor(p, who))}

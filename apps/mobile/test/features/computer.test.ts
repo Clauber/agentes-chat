@@ -28,8 +28,8 @@ import { pageGapKey, stepText } from "../../src/features/browser/logic";
 import {
   coverFrame,
   offersSwitch,
-  phoneEntryButton,
   phoneStage,
+  pictureIn,
   setupNoticeLine,
   setupSub,
 } from "../../src/features/computer/logic";
@@ -281,18 +281,6 @@ describe("the agent's computer full screen on the phone: what its stage shows", 
 });
 
 describe("the profile's Computador entry on the phone", () => {
-  test("Help for a request of this person's, in the agent's browser or on its screen", () => {
-    expect(phoneEntryButton(entryState(facts({ handoff: request() }), NOW))).toBe("help");
-    const screenAsk = entryState(facts({ handoff: request({ screen: "desktop" }) }), NOW);
-    expect(screenAsk.kind).toBe("needsYou");
-    expect(phoneEntryButton(screenAsk)).toBe("help");
-    // A request for someone else, and no computer (the phone has no picker): Open.
-    expect(phoneEntryButton(entryState(facts({ handoff: request({ requestedForUserId: "ana" }) }), NOW))).toBe("open");
-    const none = entryState(facts({ edition: "selfhost", machine: null, desktop: null, browser: false }), NOW);
-    expect(none.kind).toBe("noComputer");
-    expect(phoneEntryButton(none)).toBe("open");
-  });
-
   test("the web's status line, in each edition's words", async () => {
     const t = await translator("pt-BR");
     const words: EntryWords = {
@@ -346,6 +334,38 @@ describe("the profile's Computador entry on the phone", () => {
     // Only for who manages the agents, and only for a computer that went offline with them waiting.
     expect(offersSwitch({ edition: "selfhost" }, false, true)).toBe(false);
     expect(offersSwitch({ edition: "selfhost" }, true, false)).toBe(false);
+  });
+});
+
+describe("a small picture of an agent's screen", () => {
+  const desktop = { width: 1280, height: 900 };
+  /** A card's window, the page's on a phone, and one so flat or so tall that only one of its sides fits. */
+  const boxes = [
+    { width: 204, height: 86 },
+    { width: 346, height: 176 },
+    { width: 240, height: 176 },
+    { width: 600, height: 60 },
+  ];
+
+  test("covers its whole box in the screen's own shape, whatever the box's", () => {
+    for (const picture of [desktop, { ...desktop, kept: true as const }, { width: 900, height: 1400 }])
+      for (const box of boxes) {
+        const at = pictureIn(box, picture);
+        expect(at.width / at.height).toBeCloseTo(picture.width / picture.height, 5);
+        expect(at.left).toBeLessThanOrEqual(0);
+        expect(at.top).toBeLessThanOrEqual(0);
+        expect(at.left + at.width).toBeGreaterThanOrEqual(box.width - 0.001);
+        expect(at.top + at.height).toBeGreaterThanOrEqual(box.height - 0.001);
+      }
+  });
+
+  test("starts at the page, under the browser's own bar; one kept of the page alone starts at its top", () => {
+    for (const box of boxes) {
+      const at = pictureIn(box, desktop);
+      // The tabs and the address take the screen's first 88 lines of 900.
+      expect(-at.top / (at.height / desktop.height)).toBeCloseTo(88, 5);
+      expect(pictureIn(box, { ...desktop, kept: true }).top).toBe(0);
+    }
   });
 });
 

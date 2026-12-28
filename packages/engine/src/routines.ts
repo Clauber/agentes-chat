@@ -1801,7 +1801,7 @@ export function ownActionsOf(list: readonly string[]): string[] {
 async function requireActionApprover(db: Database, actorId: string, orgId: string, owner: AgentOwnerFields) {
   if (await decidesAgentApprovals(db, orgId, actorId, owner)) return;
   throw new ForbiddenError(
-    "Only the agent's owner or someone who approves its actions can let a routine act on its own",
+    "Only the agent's owner or someone who approves the agent's actions can let a routine act on its own",
     "routine.actions_need_approver",
   );
 }

@@ -285,3 +285,33 @@ test("what was selected in a file goes only from that file's conversation, and n
   expect(await errorCode(notFile)).toBe("message.live_ref");
   expect(await server.db.select().from(schema.voiceClips)).toHaveLength(0);
 });
+
+test("the passages quoted beside a take go with their sources, and a request without them still sends", async () => {
+  const { server, owner, orgId, channelId } = await start();
+  const plan = (await (
+    await owner(`/api/app/organizations/${orgId}/channels/${channelId}/messages`, {
+      json: { body: "Ship it on Friday." },
+    })
+  ).json()) as { id: string };
+  const text = "> Ship it on Friday.";
+  const quotes = JSON.stringify([{ text: "Ship it on Friday.", messageId: plan.id }]);
+  expect((await send(owner, orgId, channelId, { text, quotes })).status).toBe(202);
+  expect((await send(owner, orgId, channelId, { text })).status).toBe(202);
+  await server.drain();
+  const posted = await server.db.select().from(schema.messages).where(eq(schema.messages.channelId, channelId));
+  const sources = posted.filter((m) => m.meta.voice).map((m) => (m.meta.quotes as unknown[] | undefined)?.length ?? 0);
+  expect(sources.sort()).toEqual([0, 1]);
+});
+
+test("quotes that aren't a typed message's are refused, and nothing is stored", async () => {
+  const { server, owner, orgId, channelId } = await start();
+  const passage = { text: "x", messageId: crypto.randomUUID() };
+  for (const quotes of [
+    "not json",
+    "{}",
+    JSON.stringify([{ text: "x", messageId: "../x" }]),
+    JSON.stringify(Array(21).fill(passage)),
+  ])
+    expect((await send(owner, orgId, channelId, { text: "> x", quotes })).status).toBe(400);
+  expect(await server.db.select().from(schema.voiceClips)).toHaveLength(0);
+});

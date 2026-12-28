@@ -1,4 +1,5 @@
 import { useWidget, type WidgetDetail, widgetNeedsAi } from "@agenteschat/client";
+import { isGone, isRefused } from "@agenteschat/client/lib/errors";
 import { replyWidgetsOf } from "@agenteschat/client/lib/reply-widgets";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,6 +9,7 @@ import { usePulse, useReducedMotion, useTheme } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useCardTop } from "../chat/look";
 import { widgetHref } from "../links/logic";
+import { LoadFailed } from "../shared/FirstUse";
 import { useOrgId } from "../shared/hooks";
 import { useCustomHandlers } from "./custom-actions";
 import { WIDGET_CORNERS, WidgetCard, type WidgetCardData } from "./WidgetView";
@@ -18,7 +20,8 @@ const REPLY_MIN = 156;
 /**
  * The widgets an agent made in its reply (ADR 0324 §6), as the web shows them: each as it is now and in its look, as
  * wide as the message's cards, for whoever sees its board. One this person can't see (another's board, a widget since
- * removed) isn't drawn. A tap opens its screen, where it is pressed, changed or updated; its buttons work here too.
+ * removed) isn't drawn; one that didn't load says so. A tap opens its screen, where it is pressed, changed or updated;
+ * its buttons work here too.
  */
 export function ReplyWidgets({ meta }: { meta: Record<string, unknown> | null | undefined }) {
   const top = useCardTop();
@@ -37,7 +40,10 @@ function ReplyWidget({ widgetId }: { widgetId: string }) {
   const orgId = useOrgId();
   const widget = useWidget(orgId, widgetId);
   if (widget.isPending) return <ReplyBone />;
-  return widget.data ? <ReplyWidgetCard widget={widget.data} /> : null;
+  if (widget.data) return <ReplyWidgetCard widget={widget.data} />;
+  return isGone(widget.error) || isRefused(widget.error) ? null : (
+    <LoadFailed error={widget.error} onRetry={() => void widget.refetch()} />
+  );
 }
 
 /** While it loads: the card's shape, pulsing as the app's lists do, never a spinner. */

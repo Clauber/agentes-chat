@@ -145,7 +145,7 @@ export function emptyHint(text: () => string | undefined): Plugin {
 
 export const revealKey = new PluginKey<DecorationSet>("docReveal");
 
-/** What `revealKey`'s meta says: light up a span (or a whole block), or put the light out. */
+/** What `revealKey`'s meta says: light up a span (or whole blocks), or put the light out. */
 export type RevealMeta = { from: number; to: number; block: boolean } | null;
 
 /** The part of the document a message pointed at, lit until the next `null` (the editor puts it out after a while). */
@@ -158,10 +158,13 @@ export function revealLight(): Plugin<DecorationSet> {
         const meta = tr.getMeta(revealKey) as RevealMeta | undefined;
         if (meta === undefined) return old.map(tr.mapping, tr.doc);
         if (meta === null) return DecorationSet.empty;
-        const deco = meta.block
-          ? Decoration.node(meta.from, meta.to, { class: "lf-doc__reveal" })
-          : Decoration.inline(meta.from, meta.to, { class: "lf-doc__reveal" });
-        return DecorationSet.create(tr.doc, [deco]);
+        const lit = { class: "lf-doc__reveal" };
+        if (!meta.block) return DecorationSet.create(tr.doc, [Decoration.inline(meta.from, meta.to, lit)]);
+        const blocks: Decoration[] = [];
+        tr.doc.forEach((node, at) => {
+          if (at >= meta.from && at < meta.to) blocks.push(Decoration.node(at, at + node.nodeSize, lit));
+        });
+        return DecorationSet.create(tr.doc, blocks);
       },
     },
     props: { decorations: (state) => revealKey.getState(state) },

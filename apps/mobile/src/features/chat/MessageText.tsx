@@ -314,6 +314,7 @@ function Details({
 }) {
   const c = useColors();
   const sized = useRowLook().text;
+  const line = chipLineOf(sized, "body", styles.line.lineHeight, useTextScale());
   // Opened, it comes back open when its row comes back into view (`keptOpen`), as the person left it.
   const keep = `details:${body}`;
   const [open, setOpen] = useState(() => keptOpen(keep));
@@ -338,7 +339,7 @@ function Details({
           style={[sized ?? styles.line, styles.item]}
           {...(sized ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {})}
         >
-          {summary.length > 0 ? <Spans inline={summary} channelRefs={channelRefs} /> : "…"}
+          {summary.length > 0 ? <Spans inline={summary} channelRefs={channelRefs} line={line} /> : "…"}
         </Text>
         <View style={[styles.chev, open ? styles.flip : undefined]}>
           <Icon name="chev" size={15} color={c.muted} />

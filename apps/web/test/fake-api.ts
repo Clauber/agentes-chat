@@ -3779,7 +3779,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             approvalsLevelOwn: approvalsLevel !== null,
           });
         if (mailLossSeen && (state.mailLoss?.[agentId] ?? []).some((m) => !mailLossSeen.includes(m.accountId))) {
-          throw new ApiError(409, "agent.mail_loss_changed", "It holds a mailbox you weren't asked about");
+          throw new ApiError(409, "agent.mail_loss_changed", "The agent holds a mailbox you weren't asked about");
         }
         Object.assign(agent, fields);
         // "Who can edit" (ADR 0085 addendum of 2026-11-17): the whole lists, after the owner it has now.
@@ -4968,6 +4968,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           if (passed.meta?.media) meta.media = structuredClone(passed.meta.media);
         }
         if (input.attachments?.length) meta.artifacts = input.attachments.map((a) => ({ id: a, version: 1 }));
+        // Like the server (ADR 0199): the part of the file it is about, with the file's kind and title.
+        if (input.liveRef) {
+          const { artifactId, selection } = input.liveRef;
+          const file = await state.drive?.get(orgId, artifactId).catch(() => null);
+          if (file)
+            meta.liveRef = { artifactId, kind: file.kind, title: file.title, ...(selection ? { selection } : {}) };
+        }
         if (input.untyped) meta.untyped = true;
         // Like the server (ADR 0091): a GIF looked up again (its size and title are the provider's), a sticker as sent.
         const media = input.media;

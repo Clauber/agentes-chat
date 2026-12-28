@@ -1326,8 +1326,10 @@ export async function createIssue(
   }
   // Routines on `issue.created` (ADR 0053 §6.5): never for an issue a routine or an unattended run created
   // (a routine would trigger itself), only for routines whose creator can see the issue, and with its id,
-  // not its title (the run reads it with its own tools).
-  const origin = (await changeOrigin(db, orgId, actor)).kind;
+  // not its title (the run reads it with its own tools). Nor for the card of an agent's background work
+  // (`linkIssueToWork`): nobody asked for a task, and the agent is already on it.
+  const workCard = source.type === "agent" && Boolean(source.workId);
+  const origin = workCard ? null : (await changeOrigin(db, orgId, actor)).kind;
   if (origin === "person") {
     await fireRoutineEvent(
       deps,

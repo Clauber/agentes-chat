@@ -113,6 +113,24 @@ describe("live files in the Drive", () => {
     expect([field.selectionStart, field.selectionEnd]).toEqual([0, field.value.length]);
   });
 
+  test("New in a folder makes the file in it, empty or not", async () => {
+    const { api } = setup();
+    const folder = await api.artifacts.createFolder(ORG_ID, { name: "Clientes", parentId: null });
+    const inFolder = async () => (await api.artifacts.list(ORG_ID, { folderId: folder.id })).map((a) => a.title);
+    const make = async (kind: string) => {
+      await renderApp(`/org/${ORG_ID}/drive?folder=${folder.id}`, { api });
+      const menu = await openMenu(await waitFor(() => screen().getByRole("button", { name: "Novo" })));
+      await click(menu.getByRole("menuitem", { name: kind }));
+      await settle(8);
+      cleanup();
+    };
+    // From the empty folder's own "Novo", then from the page's head.
+    await make("Planilha");
+    expect(await inFolder()).toEqual(["Planilha sem título"]);
+    await make("Quadro");
+    expect((await inFolder()).sort()).toEqual(["Planilha sem título", "Quadro sem título"]);
+  });
+
   test("an empty Drive offers New beside Upload", async () => {
     const { api } = setup();
     const page = await api.artifacts.list(ORG_ID);

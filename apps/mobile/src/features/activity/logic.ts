@@ -2,9 +2,14 @@ import type { AppNotification, MediaKind, NotificationActor, Proposal, Routine }
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
 import { daysBetween, namesText, upperFirst } from "@agenteschat/client/lib/format";
 import { upcomingRoutines } from "@agenteschat/client/lib/home";
-import { briefQuestion, waitingBadge } from "@agenteschat/client/lib/inbox-brief";
 import { mediaKindOf } from "@agenteschat/client/lib/media";
-import { askersOf, type InboxFilter, runFailedGroupOf } from "@agenteschat/client/lib/notifications";
+import {
+  askersOf,
+  type InboxFilter,
+  isCardAsk,
+  runFailedGroupOf,
+  sortWaiting,
+} from "@agenteschat/client/lib/notifications";
 import { routineNotificationWords, type Words } from "@agenteschat/client/lib/routine-view";
 import type { TFunction } from "i18next";
 import { latestFirst } from "../chats/logic";
@@ -37,21 +42,8 @@ const lastAt = (p: Proposal) => p.undoneAt ?? p.decidedAt ?? p.createdAt;
 export const improvementHistory = (rows: readonly Proposal[]) =>
   rows.filter((p) => !p.stale).sort((a, b) => latestFirst(lastAt(a), lastAt(b)));
 
-/**
- * Waiting ones in this order: an agent stuck in its browser or waiting for a secret (both expire in minutes), an
- * agent's question, my turn at the table, an approval, then someone asking to join (nobody's work waits on it);
- * newest first within a kind.
- */
-const WAITING_ORDER: string[] = ["browser_handoff", "secret_request", "agent_question", "approval", "join_request"];
-
 export const isVisible = (n: Pick<AppNotification, "doneAt" | "snoozedUntil">, now = Date.now()) =>
   !n.doneAt && !(n.snoozedUntil && new Date(n.snoozedUntil).getTime() > now);
-
-export function sortWaiting(list: AppNotification[]) {
-  return [...list].sort(
-    (a, b) => WAITING_ORDER.indexOf(a.kind) - WAITING_ORDER.indexOf(b.kind) || latestFirst(a.updatedAt, b.updatedAt),
-  );
-}
 
 export type DayGroup = "today" | "yesterday" | "week" | "older";
 const DAY_GROUPS: DayGroup[] = ["today", "yesterday", "week", "older"];
@@ -91,6 +83,18 @@ function byDay(list: AppNotification[], at: (n: AppNotification) => string, now:
   const groups = new Map<DayGroup, AppNotification[]>(DAY_GROUPS.map((g) => [g, []]));
   for (const n of [...list].sort((a, b) => latestFirst(at(a), at(b)))) groups.get(dayGroupOf(at(n), now))?.push(n);
   return [...groups].filter(([, l]) => l.length > 0);
+}
+
+/** The first `most` items of a list in groups, in their groups: the rest come as its end does. */
+export function firstOf<G, T>(groups: readonly (readonly [G, readonly T[]])[], most: number): [G, readonly T[]][] {
+  const first: [G, readonly T[]][] = [];
+  let left = most;
+  for (const [group, items] of groups) {
+    if (left <= 0) break;
+    first.push([group, items.slice(0, left)]);
+    left -= items.length;
+  }
+  return first;
 }
 
 /** Who did it, said short: the first one or two names and how many more. */
@@ -152,6 +156,14 @@ export function subtitleOf(
   return written(l) || word || (l.text ?? l.title ?? "");
 }
 
+/**
+ * What a sentence that opens with a name says after it, for the line under that name: "Ada" over "Wants to merge PR
+ * #42". Nothing where it opens with something else, nor where the language joins its words to the name ("Adaが…"): cut
+ * there, it would open with half a word.
+ */
+export const afterName = (before: string, after: string, locale: string): string =>
+  before.trim() === "" && /^\s+\S/.test(after) ? upperFirst(after.trim(), locale) : "";
+
 /** Stands in for the name in an approval's sentence, so the row can set it on a line of its own. */
 const NAME = "\u2063name\u2063";
 
@@ -175,35 +187,20 @@ export function approvalDoingLine(
     interpolation: { escapeValue: false },
   }).replace(/<\/?b>/g, "");
   const [before = "", after = ""] = sentence.split(NAME);
-  const whole = sentence.split(NAME).join(name);
-  if (name && before.trim() === "") return { title: name, action: upperFirst(after.trim(), locale), whole };
-  return { title: whole, action: "", whole };
+  const whole = name ? sentence.split(NAME).join(name) : upperFirst(sentence.replace(NAME, "").trim(), locale);
+  const action = name ? afterName(before, after, locale) : "";
+  return { title: action ? name : whole, action, whole };
 }
 
 /** What a notice the workspace itself tells is about: the agents' email, else a bell. */
 export const noticeIcon = (n: Pick<AppNotification, "kind">) =>
   n.kind === "mail_paused" || n.kind === "mail_domain" ? "mail" : "bell";
 
-/** Where it happened ("#produto", the thread's title, the mission's name); a device's notice names it already. */
-export const placeOf = (n: AppNotification) => (isDeviceNotice(n.kind) ? "" : (n.source.label ?? ""));
-
-/** The subject of a question leads the row. An approval keeps its localized action, even when it has no actor. */
-export function waitingRowWords(
-  t: TFunction,
-  n: AppNotification,
-  locale: string,
-  name: string,
-  text: string,
-  wants: ReturnType<typeof approvalDoingLine> | null,
-) {
-  const question = briefQuestion(n, locale);
-  const title = question?.title || wants?.title || name || text;
-  const detail = question ? name : name ? text : "";
-  const sub = [detail, placeOf(n)].filter(Boolean).join(" · ");
-  const badge = t(waitingBadge(n.kind));
-  const label = [wants?.whole || title, wants ? placeOf(n) : sub, badge].filter(Boolean).join(", ");
-  return { title, sub, badge, label };
-}
+/**
+ * Where it happened ("#produto", the thread's title, the mission's name). A device's notice names it already, and a card
+ * that waits for an answer has the app or the skill it asks for there, which its sentence says.
+ */
+export const placeOf = (n: AppNotification) => (isDeviceNotice(n.kind) || isCardAsk(n) ? "" : (n.source.label ?? ""));
 
 /** Emojis a reaction card shows (at most 5, from the server). */
 export const emojisOf = (n: AppNotification) => (n.kind === "reaction" ? (n.latest.emojis ?? []).slice(0, 5) : []);
@@ -214,28 +211,30 @@ export { type WaitingCard, type WaitingCardKind, waitingCardOf } from "@agentesc
 
 /**
  * Who asks to join, as the card's line: "Ana asks to join", "Ana and Bruno ask to join", "Ana, Bruno and 2 more ask
- * to join"; and the faces to lead it (the names shown, as they aren't members yet: their initials).
+ * to join"; their names alone (`who`); and the faces to lead it (the names shown, as they aren't members yet: their
+ * initials).
  */
 export function joinRequestLine(
   t: TFunction,
   n: Pick<AppNotification, "count" | "latest">,
-): { text: string; faces: string[] } {
+): { text: string; who: string; faces: string[] } {
   const asked = askersOf(n);
+  const who = asked.total > 1 ? namesText(t, asked.names, 2, asked.total) : (asked.names[0] ?? "");
   // A suggestion says who suggested it (ADR 0090); an outside collaborator's request, who they work for (ADR 0191).
   const text =
     asked.total > 1
-      ? t("notifications.wait.joinRequestNames", { names: namesText(t, asked.names, 2, asked.total) })
+      ? t("notifications.wait.joinRequestNames", { names: who })
       : n.latest.suggestedBy
         ? t("notifications.wait.joinSuggestion", { by: n.latest.suggestedBy, name: asked.names[0] })
         : n.latest.outsideOf
           ? t("notifications.wait.joinOutside", { name: asked.names[0], outsideOf: n.latest.outsideOf })
           : t("notifications.wait.joinRequest", { count: 1, name: asked.names[0] });
-  return { text, faces: asked.names.slice(0, 2) };
+  return { text, who, faces: asked.names.slice(0, 2) };
 }
 
 /**
  * A row standing for several agents that failed for one cause close together: "15 agents couldn't go on: the Claude
- * account was disconnected" over who they are ("Ada, Atlas and 13 more"). Null for any other row.
+ * account was signed out" over who they are ("Ada, Atlas and 13 more"). Null for any other row.
  */
 export function runFailedLines(
   t: TFunction,

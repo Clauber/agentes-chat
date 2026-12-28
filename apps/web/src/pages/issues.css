@@ -1363,10 +1363,12 @@ html:not([data-pointer]) .issues-dest:focus-visible {
   line-height: 28px;
   letter-spacing: -0.01em;
 }
-/* "Saved" on the title's last line, hung from its top, so the empty slot never moves the line. */
+/* "Saved" on the title's last line, hung from its top, so the empty slot never moves the line; the title's capitals, in
+   type about twice its own, stand that much higher over the line's middle. */
 .issue-bartitle__saved {
   height: 28px;
   vertical-align: top;
+  translate: 0 calc(-1 * var(--cap-mid));
 }
 /* "✓ Salvo" (SavedNote) at the end of the source line. */
 .issue-details__saved {
@@ -2313,7 +2315,9 @@ html:not([data-pointer]) .issue-files__open:focus-visible {
 .issue-list__from > .ac-avatar {
   flex: none;
   margin-inline: 2px;
-  vertical-align: -3px;
+  /* The line's size, not the face's own 9px, for its capitals. */
+  font-size: inherit;
+  vertical-align: calc(var(--cap-top) - var(--cap-mid) - 9px);
 }
 .issue-list__title > .issue-list__from {
   margin-inline-start: var(--space-2);

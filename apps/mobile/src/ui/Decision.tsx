@@ -19,7 +19,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { BUTTON_SIZES, buttonLabel, primaryLook } from "./Button";
-import { evenHalves } from "./button-sizes";
+import { type ButtonSize, evenHalves } from "./button-sizes";
 import { DecisionEdges, DecisionKeys, DecisionMade, type DecisionOutcome } from "./decision-context";
 import { HoldButton, heldFill } from "./HoldButton";
 import { Icon } from "./Icon";
@@ -29,9 +29,9 @@ import { useReducedMotion, useTheme } from "./theme";
 import { CHROME_MAX_SCALE } from "./type-scale";
 
 /**
- * A request's decision in the conversation (ADR 0273, addendum of 2026-12-22), the same on every request card: its main
- * action the kit's own ink, the card's one strong button, at the end (on the right, as an alert ends), and its other
- * choice a key of the card beside it, both 8 from the card's edges, whose corner is theirs and those 8. Always side by
+ * A request's decision (ADR 0273, addendum of 2026-12-22), the same on every request card and at a request's sheet's
+ * foot: its main action the kit's own ink, the one strong button, at the end (on the right, as an alert ends), and its
+ * other choice beside it. On a card both stand 8 from its edges, whose corner is theirs and those 8. Always side by
  * side: even halves while their words fit in half, else each as wide as its words. Only when the two don't fit one row
  * (a very narrow phone, the largest text) does each take a line of its own, the main one on top, as a phone's alert
  * stacks its buttons: never a label cut or broken.
@@ -69,6 +69,9 @@ export function useDecisionMade(outcome: DecisionOutcome | null, toTheEnd = fals
 /** A key's words, as its button says them (`label`); undefined for a part that draws a button of its own. */
 const wordsOf = (key: ReactNode) =>
   isValidElement<{ label?: unknown }>(key) && typeof key.props.label === "string" ? key.props.label : undefined;
+
+/** The size its button says it has: a card's own (`ask`) unless it says another. */
+const sizeOf = (key: ReactNode): ButtonSize => (isValidElement<{ size?: ButtonSize }>(key) && key.props.size) || "ask";
 
 /** Where a key stands in its row. */
 interface KeyFrame {
@@ -133,6 +136,7 @@ export function DecisionRow({ main, other }: { main?: ReactNode; other?: ReactNo
           from={from}
           width={width.current}
           said={wordsOf(key) ?? ""}
+          size={sizeOf(key)}
           held={isValidElement(key) && key.type === HoldButton}
         />
       ) : null}
@@ -149,6 +153,7 @@ function MadeKey({
   from,
   width,
   said,
+  size: named,
   held,
 }: {
   made: DecisionOutcome;
@@ -156,12 +161,13 @@ function MadeKey({
   width: number;
   /** What the key said until now. */
   said: string;
+  size: ButtonSize;
   /** A finger held it until it was full. */
   held: boolean;
 }) {
   const theme = useTheme();
   const keys = useContext(DecisionKeys);
-  const size = BUTTON_SIZES.ask;
+  const size = BUTTON_SIZES[named];
   const label = buttonLabel(size);
   const ink = made.done ? primaryLook(theme).text : theme.colors.ink;
   const fill = made.done ? theme.colors.ink : (keys?.fill ?? theme.colors.tonal);

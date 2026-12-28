@@ -2,6 +2,8 @@
 
 - Status: Proposed
 - Date: 2026-12-08
+- Amended by: 0339 (§11: on the phone a plugin stands on its shelf as a mark and a name, its kind said in the search, on
+  its category's page and on its own)
 - Code: `packages/engine/src/plugins/*` (`catalog.ts` recipes, `scripts.ts` the computer's scripts, `installs.ts` the
   driver, `context.ts` what the agent is taught), `packages/db/src/schema/plugins.ts` (`agent_plugins`, migration
   0411), `apps/server/src/routes/app/plugins.ts` (`/api/app/organizations/{orgId}/plugins*`,

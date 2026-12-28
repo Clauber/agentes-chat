@@ -154,6 +154,7 @@ export function createFakeLive(
     const made = await artifacts.create(orgId, {
       title: input.title,
       channelId: input.channelId ?? null,
+      folderId: input.folderId ?? null,
       content: contentOf(input.kind, doc),
     });
     const state = Y.encodeStateAsUpdate(doc);

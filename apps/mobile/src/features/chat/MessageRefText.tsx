@@ -3,7 +3,7 @@ import { type MessageLink, messageRefLabel } from "@agenteschat/client/lib/messa
 import type { Href } from "expo-router";
 import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
-import { type ChipLine, Icon, InlineChip } from "@/ui";
+import { type ChipLine, Icon, InlineChip, type TextVariant } from "@/ui";
 import { router } from "@/ui/navigation";
 import { messageRefHref } from "../links/app-links";
 import { useColors } from "../shared/hooks";
@@ -23,7 +23,7 @@ export function MessageRefText({
   ink,
 }: {
   link: MessageLink;
-  line?: ChipLine | undefined;
+  line: ChipLine | TextVariant;
   ink?: string | undefined;
 }) {
   const { t } = useRowEnv();
@@ -46,7 +46,7 @@ export function MessageRefText({
     );
   }
   const m = card.data;
-  if (!m) return <UnreachableRef label={messageRefLabel(t, null)} ink={ink} />;
+  if (!m) return <UnreachableRef label={messageRefLabel(t, null)} line={line} ink={ink} />;
   return (
     <InlineChip
       line={chipLine}

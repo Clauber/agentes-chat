@@ -1,3 +1,4 @@
+import { type MarkSurface, markQuery } from "@agenteschat/tokens/mark-surface";
 import type { TFunction } from "i18next";
 import type { Connection, ConnectOutcome, ConnectorDef, CustomServer } from "../api/types";
 import { exposedTools, sameServer, toolsToReview } from "./custom-tools";
@@ -14,6 +15,10 @@ export const OWN_MARK = /^\/brands\/(?:[a-z0-9-]+\.svg|(?:executor|maestri)\.png
 export const GITHUB_APP_AUTH = "github_app";
 /** A server's own icon, as the backend keeps and serves it behind the session (never the server's URL). */
 export const SERVER_ICON = /^\/api\/app\/connector-icons\/[0-9a-f-]+\/[0-9a-f-]+\/[0-9a-f]{16}\.(jpg|png|webp)$/;
+
+/** Its address, drawn to stand `on` a dark or a light surface; null for anything else. */
+export const serverIconPath = (image: string | null | undefined, on: MarkSurface): string | null =>
+  image && SERVER_ICON.test(image) ? `${image}?${markQuery(on)}` : null;
 
 /**
  * One row of "Conectados", whatever the kind: a catalog connection (GitHub

@@ -319,7 +319,11 @@ export async function requireActiveMembership(db: Database, userId: string, orgI
  * workspace. Returns the membership.
  */
 export async function requirePermission(db: Database, userId: string, orgId: string, permission: Permission) {
-  const membership = await requireActiveMembership(db, userId, orgId);
+  return requireKey(await requireActiveMembership(db, userId, orgId), permission);
+}
+
+/** `requirePermission` of a membership read already. */
+export function requireKey(membership: Membership, permission: Permission): Membership {
   if (!can(membership, permission)) throw new ForbiddenError();
   return membership;
 }

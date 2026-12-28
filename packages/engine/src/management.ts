@@ -524,7 +524,7 @@ export async function setAgentChannels(
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   const admin = managesAgent(agent, actorId, membership);
   if (!admin && !ownsAgent(agent, actorId, membership.roleIds)) {
-    throw new ForbiddenError("Only an admin or the agent's owner can change where it works");
+    throw new ForbiddenError("Only an admin or the agent's owner can change where the agent works");
   }
   if (input.length > 0 && isRightHand(agent)) throw rightHandPermanent("added to a channel");
   const wanted = new Map(input.map((c) => [c.channelId, c.autoReply]));
@@ -560,14 +560,14 @@ export async function setAgentChannels(
   // An agent joins a live file's conversation only when it may work on the file (`admitFileAgents`, ADR 0199 §2).
   if (adding.some((c) => c.kind === "file")) {
     throw new ValidationError(
-      "An agent joins a file's conversation when someone there names it",
+      "An agent joins a file's conversation when someone there names them",
       "channel.file_conversation",
     );
   }
   // And a task's only through a mention there (ADR 0145, `admitTaskAgents`).
   if (adding.some((c) => c.kind === "task")) {
     throw new ValidationError(
-      "An agent joins a task's conversation when someone there names it",
+      "An agent joins a task's conversation when someone there names them",
       "channel.task_conversation",
     );
   }

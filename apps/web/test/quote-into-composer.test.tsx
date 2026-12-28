@@ -5,6 +5,7 @@ setupDom();
 
 import type { Message } from "@agenteschat/client";
 import { draftKeyOf } from "@agenteschat/client/lib/composer-drafts";
+import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
 import { forgetQuotes, messageSource, rememberQuote } from "@agenteschat/client/lib/quotes";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
@@ -143,6 +144,18 @@ describe("the cards over the field", () => {
     await settle(4);
     expect(composer().value).toBe("Segunda.");
     expect(await sent(state)).toBe(BOTH.replace("Primeira.", "Mudei."));
+  });
+
+  test("a draft past the limit goes as a file, and what it quotes stays a card and goes with it", async () => {
+    const { state } = await open(`> ${A}\n${"a".repeat(MAX_MESSAGE_LENGTH)}`);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Enviar como arquivo" })));
+    await settle(6);
+    expect(document.querySelector(".ac-composer__file")?.textContent).toContain(".txt");
+    expect(composer().value).toBe("");
+    expect(cards()).toHaveLength(1);
+    expect(await sent(state)).toBe(`> ${A}`);
+    const post = state.calls.find((c) => c.method === "chat.post")?.args[2];
+    expect(post).toMatchObject({ quotes: [{ text: A, messageId: PLAN_ID }], attachments: [expect.any(String)] });
   });
 
   test("Delete takes a card out and keeps what was said, the focus on the next one and then on the field", async () => {

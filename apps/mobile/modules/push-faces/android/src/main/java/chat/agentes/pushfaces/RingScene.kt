@@ -38,16 +38,16 @@ import kotlin.math.sin
 
 /** The app's own colors on a sheet, where its ring screen stands (`sheetColors`, src/ui/palette.ts). */
 internal class RingColors(val night: Boolean) {
-  val ground = if (night) 0xFF18181B.toInt() else 0xFFF2F2F7.toInt()
+  val ground = if (night) 0xFF1E1E21.toInt() else 0xFFFFFFFF.toInt()
   val ink = if (night) 0xFFF1F1F3.toInt() else 0xFF0D0D0F.toInt()
-  val muted = if (night) 0xFF9D9DA4.toInt() else 0xFF64646B.toInt()
+  val muted = if (night) 0xFFA6A6AD.toInt() else 0xFF64646B.toInt()
   val danger = if (night) 0xFFF08A80.toInt() else 0xFFB42A20.toInt()
 
   /** The rings going out from the face (`RingPage`). */
   val ring = if (night) ink else muted
 
   /** A mark on `ink` or on `danger`. */
-  val mark = if (night) 0xFF18181B.toInt() else 0xFFFFFFFF.toInt()
+  val mark = if (night) 0xFF1E1E21.toInt() else 0xFFFFFFFF.toInt()
 }
 
 /**

@@ -73,6 +73,7 @@ import {
   agentGradient,
   Button,
   Chip,
+  DarkSurface,
   FilterToggle,
   focusIdle,
   Icon,
@@ -1417,7 +1418,14 @@ export function BrowserCard({
         <div className="brw-mf__top ac-on-dark">
           <span className="brw-mf__site">
             {profile && <Chip>{profile.name}</Chip>}
-            {asTitle === "host" ? <SiteIcon host={host} /> : <Icon name="globe" size={14} />}
+            {asTitle === "host" ? (
+              // The frame is deep in both themes.
+              <DarkSurface.Provider value={true}>
+                <SiteIcon host={host} />
+              </DarkSurface.Provider>
+            ) : (
+              <Icon name="globe" size={14} />
+            )}
             {titleText}
           </span>
           <span className="brw-grow" />

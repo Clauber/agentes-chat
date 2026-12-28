@@ -11,9 +11,8 @@ import {
 } from "@agenteschat/client";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 import { useOrg } from "@/providers/org";
-import { type HeaderAction, type HeaderMenuItem, type SFSymbolName, useToast } from "@/ui";
+import { confirmAction, type HeaderAction, type HeaderMenuItem, type SFSymbolName, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useFailed } from "../routines/hooks";
 import { chooseAction } from "../settings/parts";
@@ -53,20 +52,20 @@ export function useDefaultDashboardAction(
     label,
     onPress: () => {
       if (save.isPending) return;
-      Alert.alert(board.title, t(clear ? "dashboards.clearDefaultHint" : "dashboards.defaultHint"), [
-        { text: t("mobile.common.cancel"), style: "cancel" },
-        {
-          text: label,
-          onPress: () =>
-            save.mutate(clear ? null : board.id, {
-              onSuccess: () => {
-                successHaptic();
-                toast({ title: t("common.saved") });
-              },
-              onError: failed,
-            }),
-        },
-      ]);
+      confirmAction({
+        title: board.title,
+        text: t(clear ? "dashboards.clearDefaultHint" : "dashboards.defaultHint"),
+        action: label,
+        destructive: false,
+        onConfirm: () =>
+          save.mutate(clear ? null : board.id, {
+            onSuccess: () => {
+              successHaptic();
+              toast({ title: t("common.saved") });
+            },
+            onError: failed,
+          }),
+      });
     },
   };
 }
@@ -112,26 +111,20 @@ export function useBoardMenu(board: Dashboard | undefined): HeaderAction | null 
       },
     );
   const confirmDelete = () =>
-    Alert.alert(
-      t("dashboards.delete.title", { title }),
-      t("common.joinSentences", { a: t("dashboards.delete.text"), b: t("common.cantUndo") }),
-      [
-        { text: t("mobile.common.cancel"), style: "cancel" },
-        {
-          text: t("dashboards.delete.confirm"),
-          style: "destructive",
-          onPress: () =>
-            remove.mutate(board.id, {
-              onSuccess: () => {
-                successHaptic();
-                toast({ title: t("dashboards.delete.done", { title }) });
-                goBack();
-              },
-              onError: failed,
-            }),
-        },
-      ],
-    );
+    confirmAction({
+      title: t("dashboards.delete.title", { title }),
+      text: t("common.joinSentences", { a: t("dashboards.delete.text"), b: t("common.cantUndo") }),
+      action: t("dashboards.delete.confirm"),
+      onConfirm: () =>
+        remove.mutate(board.id, {
+          onSuccess: () => {
+            successHaptic();
+            toast({ title: t("dashboards.delete.done", { title }) });
+            goBack();
+          },
+          onError: failed,
+        }),
+    });
   const all: Record<BoardMenuKey, Omit<HeaderMenuItem, "sf">> = {
     home: { icon: "home", label: t("dashboards.useOnHome"), onPress: () => showOnHome(home ? null : board.id) },
     unhome: { icon: "home", label: t("dashboards.stopOnHome"), onPress: () => showOnHome(null) },

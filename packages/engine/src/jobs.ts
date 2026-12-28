@@ -147,7 +147,7 @@ import {
 import { WAKE_OVERDUE_JOB, wakeOverdue } from "./machine-wake";
 import { isMediaAfterReply, isMediaOnly } from "./media";
 import { MESSAGE_COPIES_JOB, rewriteAllCopies } from "./message-changes";
-import { getMessage, type Message, referencedOf } from "./messages";
+import { getMessage, type Message, type QuoteInput, referencedOf } from "./messages";
 import { checkMissionDone } from "./mission-delivery";
 import { onMissionTaskEnded, syncMissionFiles } from "./mission-sync";
 import { afterMachineTaskEnded, afterMissionRunEnded, startQueuedMissionTasks } from "./mission-worktree";
@@ -1235,7 +1235,10 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     },
     [VOICE_JOB]: async (job, ctx) => {
       if (!deps.voice) throw new PermanentJobError("no voice engine configured");
-      await transcribeVoiceClip(deps.voice, String(job.payload.clipId), { finalAttempt: ctx.finalAttempt });
+      await transcribeVoiceClip(deps.voice, String(job.payload.clipId), {
+        finalAttempt: ctx.finalAttempt,
+        quotes: job.payload.quotes as QuoteInput[] | undefined,
+      });
     },
     [FILE_HASH_JOB]: async (job) => {
       if (!deps.artifacts) throw new PermanentJobError("no file storage configured");

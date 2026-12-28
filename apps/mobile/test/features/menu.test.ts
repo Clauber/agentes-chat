@@ -1,19 +1,21 @@
 import { describe, expect, test } from "bun:test";
-import type { OrgSummary } from "@agenteschat/client";
+import type { CalendarRange, OrgSummary } from "@agenteschat/client";
 import { CLOUD_SERVER } from "@agenteschat/client/lib/server";
 import { en } from "@agenteschat/i18n/en";
 import { featureKeysEn } from "../../src/features/i18n/keys.en";
-import { type WorkRow, workRows } from "../../src/features/me/logic";
 import { type ServerWorkspaces, workspacesOf } from "../../src/features/me/workspaces-logic";
 import {
   ARM,
   armedAt,
+  factRoom,
   follow,
   goesThrough,
   lift,
   menuPlaces,
   menuWidth,
   menuWorkspaces,
+  myTasks,
+  nextToday,
   PLACES,
   placeName,
   progress,
@@ -25,10 +27,10 @@ import {
   TITLE,
   titleScale,
   UNARM,
+  type WorkRow,
 } from "../../src/features/menu/logic";
 import { BAR_TABS, barHref } from "../../src/features/tabs/bar";
 
-const NONE: ReadonlySet<WorkRow> = new Set();
 const all = Object.keys(PLACES) as WorkRow[];
 
 const org = (id: string, over: Partial<OrgSummary> = {}) =>
@@ -118,40 +120,29 @@ describe("the home sliding off the menu", () => {
 });
 
 describe("what the menu lists", () => {
-  const everything = (at: Parameters<typeof menuPlaces>[0]) => {
-    const { first, more } = menuPlaces(at);
-    return [...first, ...more];
-  };
-
-  test("the places the bar at the foot of the tabs doesn't have, the most opened in sight", () => {
-    expect(menuPlaces({ personal: false, gone: NONE }).first).toEqual([
-      "issues",
-      "threads",
-      "calendar",
-      "dashboards",
-      "store",
-      "members",
-    ]);
+  test("the places the bar at the foot of the tabs doesn't have: what is going on, then what the workspace keeps", () => {
+    const [now, kept] = menuPlaces(false);
+    expect(now).toEqual(["issues", "threads", "calendar", "dashboards"]);
+    // What some people have nothing in stands last: the others never move when it comes.
+    expect(kept).toEqual(["wiki", "memory", "skills", "store", "members", "code", "archived"]);
     const inBar = new Set(BAR_TABS.map((tab) => barHref(tab)));
     for (const place of all) expect({ place, inBar: inBar.has(PLACES[place].href) }).toEqual({ place, inBar: false });
   });
 
-  test("everything Você's work has is here once, in sight or under More", () => {
+  test("everything there is to open in a workspace is here once", () => {
     for (const personal of [true, false]) {
-      const listed = everything({ personal, gone: NONE });
+      const listed = menuPlaces(personal).flat();
       expect(new Set(listed).size).toBe(listed.length);
-      expect(new Set(listed)).toEqual(new Set(workRows(personal)));
+      expect(Object.keys(PLACES).filter((place) => !listed.includes(place as WorkRow))).toEqual([
+        personal ? "members" : "team",
+      ]);
     }
   });
 
-  test("a personal workspace has its team in place of the members", () => {
-    expect(everything({ personal: true, gone: NONE })).not.toContain("members");
-    expect(menuPlaces({ personal: true, gone: NONE }).first).toContain("team");
-  });
-
-  test("a place with nothing in it isn't listed", () => {
-    const gone = new Set<WorkRow>(["archived", "code", "skills"]);
-    for (const place of gone) expect(everything({ personal: false, gone })).not.toContain(place);
+  test("a personal workspace has its team where a team has its members", () => {
+    const [team, own] = [menuPlaces(false).flat(), menuPlaces(true).flat()];
+    expect(own.indexOf("team")).toBe(team.indexOf("members"));
+    expect(own).not.toContain("members");
   });
 
   test("each says the word it has elsewhere in the app", () => {
@@ -163,6 +154,65 @@ describe("what the menu lists", () => {
     // No two rows read the same.
     const labels = all.map((place) => said(PLACES[place].label));
     expect(new Set(labels).size).toBe(labels.length);
+  });
+});
+
+describe("what a place says at its row's end", () => {
+  const task = (over: Partial<{ status: string; dueDate: string | null; who: string }> = {}) => {
+    const { who = "u-1", ...rest } = over;
+    return { status: "todo", dueDate: null, assignees: [{ type: "person", id: who }], ...rest };
+  };
+
+  test("my tasks: the ones due by today, the late ones with them, and all of them when none is", () => {
+    const tasks = [
+      task(),
+      task({ dueDate: "2026-10-14" }),
+      task({ dueDate: "2026-10-09" }),
+      task({ dueDate: "2026-10-15" }),
+      task({ dueDate: "2026-10-14", status: "done" }),
+      task({ dueDate: "2026-10-14", who: "u-2" }),
+    ];
+    expect(myTasks(tasks, "u-1", "2026-10-14")).toEqual({ today: 2, all: 4 });
+    expect(myTasks(tasks, "u-3", "2026-10-14")).toEqual({ today: 0, all: 0 });
+    expect(myTasks(undefined, "u-1", "2026-10-14")).toEqual({ today: 0, all: 0 });
+  });
+
+  const at = (hour: number, minute = 0, day = 14) => new Date(2026, 9, day, hour, minute);
+  const event = (title: string, start: Date, over: Record<string, unknown> = {}) => ({
+    id: title,
+    title,
+    start: start.toISOString(),
+    end: new Date(start.getTime() + 3_600_000).toISOString(),
+    allDay: false,
+    recurrence: "none",
+    participants: [],
+    createdBy: { type: "person", id: "u-1" },
+    ...over,
+  });
+  const range = (...events: ReturnType<typeof event>[]) =>
+    ({ events, reminders: [], deadlines: [], proposals: [], routines: [] }) as unknown as CalendarRange;
+
+  test("the calendar: what starts next today, never what is over, on for the whole day or another day's", () => {
+    const now = at(13);
+    const days = range(
+      event("Tomorrow", at(9, 0, 15)),
+      event("Campaign", at(15)),
+      event("Standup", at(9)),
+      event("Review", at(17)),
+      event("Offsite", at(0), { allDay: true, startDate: "2026-10-14", endDate: "2026-10-14" }),
+    );
+    expect(nextToday(days, now, "pt-BR", 18)).toBe("15:00 Campaign");
+    expect(nextToday(days, at(18), "pt-BR", 18)).toBeNull();
+    expect(nextToday(undefined, now, "pt-BR", 18)).toBeNull();
+  });
+
+  test("its name is said whole or not at all", () => {
+    const days = range(event("Quarterly planning with the studio", at(15)));
+    expect(nextToday(days, at(13), "pt-BR", 18)).toBe("15:00");
+    // Beside the longest place's name there is room for a short name on a phone, for the time alone once letters grow.
+    expect(factRoom(324, 1)).toBeGreaterThanOrEqual("15:00 Campanha".length);
+    expect(factRoom(324, 1.3)).toBeLessThan("15:00 Campanha".length);
+    expect(factRoom(282, 1)).toBeGreaterThanOrEqual("3:00 PM".length);
   });
 });
 

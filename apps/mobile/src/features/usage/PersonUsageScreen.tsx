@@ -32,7 +32,7 @@ export function PersonUsageScreen({ userId }: { userId: string }) {
       ) : usage.isLoading ? (
         <SkeletonList rows={3} />
       ) : !data ? (
-        <LoadFailed onRetry={() => void usage.refetch()} />
+        <LoadFailed error={usage.error} onRetry={() => void usage.refetch()} />
       ) : (
         <UsageCard
           icon="person"

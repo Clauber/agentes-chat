@@ -45,7 +45,7 @@ import { isOpenMission } from "../missions/logic";
 import { RightHandIntro } from "../right-hand/Intro";
 import { TeamFlight } from "../right-hand/TeamFlight";
 import { FirstUse } from "../shared/FirstUse";
-import { useColors, useDirectory, useMeId, useMyHandle, useOrgId, useWhen } from "../shared/hooks";
+import { useColors, useDirectory, useErrorToast, useMeId, useMyHandle, useOrgId, useWhen } from "../shared/hooks";
 import { FocusLive } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { useUnanswered } from "../shared/unanswered";
@@ -209,6 +209,7 @@ function Chat({
   const dir = useDirectory();
   const c = useColors();
   const toast = useToast();
+  const failed = useErrorToast();
   const sheet = useSheet();
   const insets = useSafeAreaInsets();
   // Where the keyboard is, as the keyboard library says: the composer rides it, and nothing else writes it.
@@ -411,7 +412,7 @@ function Chat({
     pickFromPanel,
     plusAnchor,
     plusFromField,
-    quote,
+    answers,
     quoteInsert,
     quoteText,
     replyAt,
@@ -442,9 +443,9 @@ function Chat({
     (m: Message) => {
       const file = replyTalkFile(isThread, m, () => messageTalkFile(qc, orgId, m));
       if (!file) return quoteReply(m);
-      openFileTalkOf(api, qc, orgId, file).catch(() => toast({ title: t("mobile.app.failed"), icon: "x" }));
+      openFileTalkOf(api, qc, orgId, file).catch(failed);
     },
-    [isThread, qc, orgId, api, quoteReply, toast, t],
+    [isThread, qc, orgId, api, quoteReply, failed],
   );
   // A call on in this DM or voice channel (ADR 0297): over the composer, who is in it and Join.
   const callStrip = useCallStrip(
@@ -737,6 +738,8 @@ function Chat({
         ? {
             runs,
             works,
+            messages: shownMessages,
+            meId,
             onSeeWork: jumpToMessage,
             consults: lineBase,
             consultData,
@@ -753,6 +756,8 @@ function Chat({
       showList,
       runs,
       works,
+      shownMessages,
+      meId,
       jumpToMessage,
       lineBase,
       consultData,
@@ -1244,7 +1249,7 @@ function Chat({
                   onFocusField={onFocusField}
                   orgId={orgId}
                   dmAgentId={dmAgentId}
-                  quote={quote}
+                  answers={answers}
                   voiceOn={voiceOn}
                   afterVoice={afterVoice}
                   voiceFromField={voiceFromField}

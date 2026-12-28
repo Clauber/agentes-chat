@@ -13,7 +13,7 @@ import {
   View,
   type ViewProps,
 } from "react-native";
-import { SheetBar, Text } from "@/ui";
+import { SheetTitle, Text } from "@/ui";
 import { AppMark } from "@/ui/AppMark";
 import { SPACE } from "@/ui/rhythm";
 import { useSavedWhen } from "../files/actions";
@@ -55,13 +55,11 @@ export function SelectTextSheet({
   message,
   look,
   onQuote,
-  onClose,
 }: {
   message: Message;
   /** The conversation's look: its words are set here as they are there. */
   look: { style: RowLook["style"]; text: ChatText };
   onQuote: ((passage: string) => void) | undefined;
-  onClose: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
@@ -76,7 +74,7 @@ export function SelectTextSheet({
   }, [message, t, i18n.language]);
   return (
     <>
-      <SheetBar inset title={t("channel.selectText")} onClose={onClose} />
+      <SheetTitle title={t("channel.selectText")} />
       <View style={styles.author}>
         {app ? (
           <AppMark color={app.color} name={app.name} size={FACE} />
@@ -164,7 +162,7 @@ function Words({
 }
 
 const styles = StyleSheet.create({
-  author: { flexDirection: "row", alignItems: "center", gap: SPACE[3], marginTop: SPACE[4] },
+  author: { flexDirection: "row", alignItems: "center", gap: SPACE[3] },
   who: { flexShrink: 1 },
-  words: { marginTop: SPACE[4] },
+  words: { marginTop: SPACE[1] },
 });

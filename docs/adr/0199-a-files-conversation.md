@@ -5,7 +5,9 @@
 - Extends: 0145 (a task's conversation is a chat thread of its own), 0196 (live files), 0157 (who sees a file), 0029
   (threads), 0071 (agent replies notify)
 - Amends: 0196 §6 ("Ask an agent" posts in the file's own conversation)
-- Amended by: 0208 (pictures, videos and PDFs have one too, with comments pinned on a place)
+- Amended by: 0208 (pictures, videos and PDFs have one too, with comments pinned on a place), 0339 (§3 a document's
+  selection over several blocks says the last one too, `toBlock`; §9 on the phone the line is a glass where one asks
+  the file's agent without leaving the file)
 - Code: engine `packages/engine/src/live/conversation.ts` (`ensureFileConversation`, `openFileConversation`,
   `admitFileAgents`, `fileConversationSummaries`, `fileConversationBrief`, `fileConversationOf`, `cleanSelection`,
   `liveRefFor`, `liveRefOf`, `liveRefLine`, `conversationFileId`), `task-access.ts` (`fileConversationReaderSql`,
@@ -184,8 +186,7 @@ blocks between lines of text is a later step.
   (`quotesLine`). A message quoting only one agent's words is for that agent, as a quote reply is.
 - In a document, "Citar" sits beside "Ask the agent" over the selection and goes into the file's conversation's
   composer, and the selection's bar over that composer ("Sobre …") goes, since the quote says it.
-- Not yet: the sent message's quotes don't show their source line or open the original, a voice message doesn't carry
-  `quotes`, the phone's live documents have no "Citar", and a passage of a file isn't checked against the file's words.
+- Not yet: the phone's live documents have no "Citar", and a passage of a file isn't checked against the file's words.
 
 ## Addendum (2026-12-14): a message of one picture, video, PDF or page talks in its comments
 
@@ -230,3 +231,5 @@ comment to change, the way to its message, and Remove quote; on the web Delete o
   applies a message's edit and delete live, as the web does. The post still carries the words, and
   the server still leaves out the source of a deleted message.
 - On the phone a passage in a sent message is that card too (`PassageCard`).
+- What the message being written answers stands over the field as that card too, on the web and the phone (`ReplyCard`
+  with `answering`), with the way to the original and its × beside it.

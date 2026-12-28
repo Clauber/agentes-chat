@@ -32,12 +32,11 @@ import { useDirectory, useOrgId } from "../shared/hooks";
 import { PushedHeader } from "../shared/parts";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { BrandArt } from "./BrandArt";
-import { ConnectorIcon } from "./ConnectorIcon";
+import { ConnectorIcon, MARK_SHADOW } from "./ConnectorIcon";
 import { openService, useGallery } from "./ConnectorsScreen";
 import { KindTag } from "./KindTag";
 import { noticeIcon, PluginSheet } from "./PluginFlow";
 import { defaultPluginAgent, type PluginTile, pluginAgents } from "./plugins";
-import { MARK_SHADOW } from "./ServicePage";
 
 /** The page's brand art, behind the bar and the mark, going into the page under it (a service page's). */
 const SKY = 300;
@@ -76,7 +75,7 @@ function Plugin({ id }: { id: string }) {
         ) : g.pluginCatalog.isLoading || g.installs.isLoading ? (
           <SkeletonList rows={4} />
         ) : g.pluginCatalog.isError ? (
-          <LoadFailed onRetry={() => void g.pluginCatalog.refetch()} />
+          <LoadFailed error={g.pluginCatalog.error} onRetry={() => void g.pluginCatalog.refetch()} />
         ) : (
           <EmptyState size="inline" title={t("plugins.error.not_found")} />
         )}
@@ -197,7 +196,7 @@ function Page({ plugin, g }: { plugin: PluginTile; g: ReturnType<typeof useGalle
               />
               {other ? (
                 <GroupedRow
-                  leading={<ConnectorIcon def={other} label="" size={30} />}
+                  logo={<ConnectorIcon def={other} label="" size="row" />}
                   label={t(`plugins.${words}.notice.other`)}
                   labelLines={0}
                   chevron

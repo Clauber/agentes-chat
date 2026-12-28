@@ -16,6 +16,7 @@ import {
   type RefObject,
   useCallback,
   useEffect,
+  useImperativeHandle,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -104,6 +105,12 @@ export interface ComposerMentionState {
  */
 export type SendHow = "join" | "now";
 
+/** The field's words, quotes included, from outside it: taken out to go, and given back when they didn't. */
+export interface ComposerWords {
+  take: () => string;
+  giveBack: (words: string) => void;
+}
+
 /**
  * An agent at work in the conversation: with text, the choice shows (to anyone who writes there); the empty
  * field's button stops it, only for who may stop it (`stop` is left out otherwise).
@@ -191,11 +198,13 @@ export interface ComposerProps {
   attachments?: ReactNode;
   /** Something waits above the field to go with the message (photos, files): send shows and sends with no words. */
   sendEmpty?: boolean;
+  /** The words in the field, for what sends them by another way than its button (a take, as the finger lifts). */
+  words?: RefObject<ComposerWords | null>;
   /**
    * The words are past the length limit (said above the field, the send held): this takes them as a text file
    * instead ("Enviar como arquivo"), and the field empties. Absent where no more files fit: the words say it.
    */
-  onLongAsFile?: (text: string) => void;
+  onLongAsFile?: (text: string) => string;
   /** Pictures pasted in the field (iOS), to wait with the message's files. */
   onPasteImages?: ((images: PastedImage[]) => void) | undefined;
   /** Each change that leaves text in the field ("está digitando…" for the others; the screen throttles it). */
@@ -463,6 +472,7 @@ export function Composer({
   quotes,
   attachments,
   sendEmpty = false,
+  words,
   onLongAsFile,
   onPasteImages,
   onType,
@@ -563,12 +573,13 @@ export function Composer({
   const stopMode = Boolean(working?.stop) && !has && !voice?.active;
   const button = has || stopMode;
   const mediaButton = media && !has ? media : null;
-  // Files waiting don't take it away: a take started then goes with them.
-  const mic = voice && !typed ? voice.mic : null;
+  // Files and quotes waiting don't take it away: a take started then goes with them.
+  const worded = field.trim().length > 0;
+  const mic = voice && !worded ? voice.mic : null;
   // The mic that comes back for the send button (the words sent or erased) comes in as the button does; the one the
   // field opens with is just there.
   const micReturns = useRef(false);
-  if (typed) micReturns.current = true;
+  if (worded) micReturns.current = true;
   // A take too short to send: the field shakes once, as a refused entry does (with the haptic and the line saying so).
   const shakeStyle = useShake(voice?.nope ?? 0, reducedMotion);
 
@@ -603,6 +614,15 @@ export function Composer({
   const giveBack = (value: string) => {
     if (value) put(joinDrafts(value, textRef.current));
   };
+
+  useImperativeHandle(words, () => ({
+    take: () => {
+      const value = textRef.current.trim();
+      if (value) clear();
+      return value;
+    },
+    giveBack,
+  }));
 
   const send = (how: SendHow, asked = false) => {
     const value = textRef.current.trim();
@@ -773,8 +793,7 @@ export function Composer({
               android_ripple={rippleOf(colors.ripple)}
               style={ANDROID ? styles.asFile : undefined}
               onPress={() => {
-                onLongAsFile(textRef.current.trim());
-                clear();
+                put(onLongAsFile(textRef.current.trim()));
               }}
             >
               <RNText
@@ -1267,7 +1286,7 @@ function HoldSendButton({
 const body = systemText("body");
 /** The field's padding over and under its words on iOS: one line of them (about 21) in the round buttons' 36. */
 const IOS_PAD_V = 7;
-const inputText: TextStyle = {
+export const inputText: TextStyle = {
   flex: 1,
   minWidth: 0,
   minHeight: SEND,
@@ -1293,7 +1312,7 @@ const inputText: TextStyle = {
  * One line of the field on iOS at the system's text size: the body's line (the font's size and a fifth, as SF draws
  * it) and the padding over and under it, never under the send button's height.
  */
-const oneLineIos = (fontScale: number) =>
+export const oneLineIos = (fontScale: number) =>
   Math.max(SEND, Math.ceil((body.fontSize ?? 17) * fontScale * 1.2) + IOS_PAD_V * 2);
 
 /**
@@ -1347,7 +1366,7 @@ function FieldHint({
 }
 
 /** The placeholder's words, as the field's own text sits on its first line. */
-const placeholderText: TextStyle = {
+export const placeholderText: TextStyle = {
   fontSize: body.fontSize,
   fontWeight: body.fontWeight,
   letterSpacing: body.letterSpacing,

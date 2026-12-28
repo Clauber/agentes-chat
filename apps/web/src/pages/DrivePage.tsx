@@ -565,7 +565,7 @@ export function DrivePage({
                 {uploads && !(list.isSuccess && rows.length === 0 && subfolders.length === 0 && !filtered) && (
                   <>
                     {/* A folder or a live file (ADR 0196 §9); Upload stays the one primary. */}
-                    <NewFileMenu iconOnly={phone} onNewFolder={newFolderHere} />
+                    <NewFileMenu iconOnly={phone} folderId={folder} onNewFolder={newFolderHere} />
                     <UploadButton
                       size="md"
                       label={t("files.upload")}
@@ -693,7 +693,7 @@ export function DrivePage({
                           multiple
                           onFiles={upload}
                         />
-                        <NewFileMenu align="start" onNewFolder={newFolderHere} />
+                        <NewFileMenu align="start" folderId={folder} onNewFolder={newFolderHere} />
                       </>
                     )
                   }

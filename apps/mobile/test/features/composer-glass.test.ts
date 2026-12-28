@@ -5,11 +5,12 @@ import {
   composerContent,
   composerGlass,
   composerSurface,
+  dockVeil,
   fieldEdges,
   liftedSurface,
   voiceSurface,
 } from "../../src/ui/field-surface";
-import { appColors, sheetColors } from "../../src/ui/palette";
+import { appColors, sheetColors, solidOver } from "../../src/ui/palette";
 
 describe("the message field is one raised capsule on both systems", () => {
   test("light keeps the iOS hairline and the Android outline", () => {
@@ -81,6 +82,22 @@ describe("the message field is one raised capsule on both systems", () => {
     expect(composerGlass(false, standard)).toBe(false);
     expect(composerGlass(true, { ...standard, reducedTransparency: true })).toBe(false);
     expect(composerGlass(true, { ...standard, moreContrast: true })).toBe(false);
+  });
+
+  test("what floats over a drawing is read whatever is under it: bright paper in the dark, a black picture in the light", () => {
+    // What the system's own glass was seen to show there on an iPhone: over white in the dark theme, over black in the light.
+    for (const [scheme, seen] of [
+      ["dark", "#bfbfbf"],
+      ["light", "#98979a"],
+    ] as const) {
+      const colors = appColors(scheme);
+      const veil = dockVeil(colors, fieldEdges(scheme));
+      const [r, g, b, a] = [1, 3, 5, 7].map((i) => Number.parseInt(veil.slice(i, i + 2), 16));
+      const ground = solidOver(`rgba(${r}, ${g}, ${b}, ${(a ?? 255) / 255})`, seen);
+      expect([scheme, contrastRatio(ground, colors.muted) >= 4.5]).toEqual([scheme, true]);
+      // And it is glass still: some of what is under it comes through.
+      expect(ground).not.toBe(solidOver(`rgba(${r}, ${g}, ${b}, ${(a ?? 255) / 255})`, colors.bg));
+    }
   });
 
   test("a recording keeps an opaque fill only with a solid field", () => {

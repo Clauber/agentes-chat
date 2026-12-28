@@ -1,25 +1,16 @@
 import { bodyTones } from "@agenteschat/ui/agent/engine";
-import { Platform, StyleSheet, View } from "react-native";
+import { useContext } from "react";
+import { StyleSheet, View } from "react-native";
 import Svg, { Path, Rect } from "react-native-svg";
 import { Icon, type IconName } from "./Icon";
 import { TILE_TINTS, type TileTint } from "./icons.sf";
 import { MarkIcon } from "./MarkIcon";
+import { OnCard } from "./on-card";
 import { ditherPaths, roleMarkFit } from "./role-mark";
+import { useTheme } from "./theme";
 
-const ANDROID = Platform.OS === "android";
-
-/**
- * A list row's tile: the system Settings' 30 points on iOS; on Android Material 3's leading avatar, 40dp, cornered 12
- * (30% of it, as every tile).
- */
-export const ROW_TILE = ANDROID ? 40 : 30;
-/**
- * A face or a mark leading a list row: on Android as wide as the row's tile (Material 3's 40dp avatar), so faces and
- * tiles in one list share one column and one left edge; on iOS the size the list gives (`ios`).
- */
-export const rowFace = (ios: number) => (ANDROID ? ROW_TILE : ios);
-/** The icon in a row's tile on Android: a Material 3 list item's 24dp icon (the dither's own fit stops at 20). */
-const ROW_GLYPH = 24;
+/** A mark or a small face leading a list row, in the row's 36 column (`GROUPED_ROW.lead`). */
+export const ROW_TILE = 30;
 
 const ON_TILE = "#ffffff";
 /** The glyph's one-point shadow, as a role's mark has it (`RoleMark`): white reads on the dither's light cells too. */
@@ -47,18 +38,40 @@ const TILE_COLORS: Record<TileTint, string> = {
 };
 
 /**
- * An icon's tile in our own look, on both platforms: the subject's color (`TILE_TINTS`, graphite where it has none,
- * red for a destructive row) in the agents' body dither, as a role's mark draws it (`RoleMark`, `ditherPaths`), cornered
- * like a face (30%), with our line icon in white over its one-point shadow. The system's symbols on flat system colors
- * read as any app's settings; this reads as ours.
+ * An icon in a rounded square. On a screen's paper (ADR 0339) color belongs to people, agents and files, so it is the
+ * line icon in ink on a soft plate. In a conversation it is the subject's color (`TILE_TINTS`, graphite where it has
+ * none, red for a destructive row) in the agents' body dither, as a role's mark draws it (`RoleMark`, `ditherPaths`),
+ * cornered like a face (30%), with our line icon in white over its one-point shadow.
  */
-export function IconTile({
-  icon,
-  size = ROW_TILE,
-  danger = false,
-  mark = null,
-  tint,
-}: {
+export function IconTile(props: IconTileProps) {
+  return useTheme().paper ? <PlainTile {...props} /> : <DitheredTile {...props} />;
+}
+
+function PlainTile({ icon, size = ROW_TILE, danger = false, mark = null }: IconTileProps) {
+  const { colors } = useTheme();
+  const ground = useContext(OnCard) ? colors.sunken : colors.raised;
+  const color = danger ? colors.danger : colors.ink2;
+  const glyph = Math.round(size * 0.58);
+  return (
+    <View
+      style={[
+        styles.tile,
+        styles.center,
+        { width: size, height: size, borderRadius: Math.round(size * 0.3), backgroundColor: ground },
+      ]}
+      accessibilityElementsHidden
+      importantForAccessibility="no-hide-descendants"
+    >
+      {mark ? (
+        <MarkIcon uri={mark} fallback={icon} size={glyph} color={color} />
+      ) : (
+        <Icon name={icon} size={glyph} color={color} />
+      )}
+    </View>
+  );
+}
+
+interface IconTileProps {
   icon: IconName;
   size?: number;
   danger?: boolean;
@@ -66,10 +79,11 @@ export function IconTile({
   tint?: TileTint;
   /** A one-color brand logo's address, drawn in the symbol's box and color: `icon` while it has none or fails to load. */
   mark?: string | null;
-}) {
+}
+
+function DitheredTile({ icon, size = ROW_TILE, danger = false, mark = null, tint }: IconTileProps) {
   const color = TILE_COLORS[danger ? "red" : (tint ?? TILE_TINTS[icon] ?? "gray")];
-  const { cells, icon: fitted } = roleMarkFit(size);
-  const glyph = ANDROID && size === ROW_TILE ? ROW_GLYPH : fitted;
+  const { cells, icon: glyph } = roleMarkFit(size);
   const tones = bodyTones(color);
   const drawn = (ink: string) =>
     mark ? (

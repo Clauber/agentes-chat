@@ -96,12 +96,12 @@ export function OfferApprovals({ card }: { card: ApprovalsCard }) {
                     <Text variant="footnote">{row.count > 1 ? `${row.title} × ${row.count}` : row.title}</Text>
                     {under ? (
                       <Text variant="footnote" tone="muted">
-                        <Spans inline={parseInline(under)} />
+                        <Spans inline={parseInline(under)} line="footnote" />
                       </Text>
                     ) : null}
                     {row.why ? (
                       <Text variant="footnote" tone="muted">
-                        <Spans inline={parseInline(row.why)} />
+                        <Spans inline={parseInline(row.why)} line="footnote" />
                       </Text>
                     ) : null}
                   </View>

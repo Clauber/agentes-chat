@@ -1,5 +1,14 @@
-import { ApiError, type ArtifactRef, keys, type LiveRef, type Message, parseResponse } from "@agenteschat/client";
+import {
+  ApiError,
+  type ArtifactRef,
+  keys,
+  type LiveRef,
+  type Message,
+  parseResponse,
+  type ReplyRef,
+} from "@agenteschat/client";
 import { deviceFailure, noAnswer, type SendFailure, sendFailureOf } from "@agenteschat/client/lib/errors";
+import type { DraftQuote } from "@agenteschat/client/lib/quotes";
 import { upsertMessage } from "@agenteschat/client/lib/timeline";
 import type { QueryClient } from "@tanstack/react-query";
 import { Directory, File, Paths } from "expo-file-system";
@@ -21,6 +30,8 @@ export interface VoiceSend {
   channelId: string;
   threadId: string | null;
   replyTo: string | null;
+  /** The message `replyTo` names, for its card until the server's copy comes. */
+  answers?: ReplyRef;
   authorId: string;
   /** File name in the folder (a path would go stale: iOS moves the app's container on updates). */
   file: string;
@@ -33,6 +44,8 @@ export interface VoiceSend {
   artifacts?: ArtifactRef[];
   /** In a live file's conversation (ADR 0199): what was selected in the file, the message's `meta.liveRef`. */
   liveRef?: LiveRef;
+  /** The passages quoted in `text`, each with where it is from: the message's `meta.quotes`. */
+  quotes?: DraftQuote[];
   createdAt: string;
   /** The server it was recorded on: it goes there, with that server's session, whichever is open (ADR 0154). */
   server?: string;

@@ -1,6 +1,7 @@
 import type { Agent, Credential, MachineAccount } from "@agenteschat/client";
 import { keys, useAgentBrain, useApi } from "@agenteschat/client";
 import { accountInLine, ownSignInLower } from "@agenteschat/client/lib/ai-accounts";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { FREE_PLAN, kindOf, maySetAgentAi, type PlanChoice, planLabel } from "@agenteschat/client/lib/no-ai";
 import { geminiPersonal, planOf, planReplies } from "@agenteschat/client/lib/plans";
@@ -161,8 +162,8 @@ function AgentAnswers({
       void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
       // The server keeps "Only some people" with nobody picked as it is.
       if (!on && saved.onlyOwner) toast({ title: t("aiAccounts.share.pickPeople", g), icon: "info" });
-    } catch {
-      toast({ title: t("agentPage.work.failed"), icon: "x" });
+    } catch (error) {
+      toast({ title: errorText(t, error), icon: "x" });
     } finally {
       setBusy(false);
     }

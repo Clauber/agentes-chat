@@ -1096,7 +1096,8 @@ a.wiki-embed:hover {
   border-radius: 10px;
   color: var(--ink2);
   text-decoration: none;
-  line-height: 1.4;
+  /* A length: its face takes the row's line (`.ac-iconline`). */
+  line-height: 1.4em;
 }
 .wiki-ref:hover {
   background: var(--plate);
@@ -1122,6 +1123,7 @@ html:not([data-pointer]) .wiki-ref:focus-visible {
   overflow: hidden;
   color: var(--faint);
   font-size: var(--text-sm);
+  line-height: 1.4;
 }
 /* The open page's outline, under its row in the tree. */
 .wiki-toc {

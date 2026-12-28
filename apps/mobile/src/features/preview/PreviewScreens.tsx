@@ -6,12 +6,12 @@ import type Animated from "react-native-reanimated";
 import { type AnimatedRef, useScrollOffset } from "react-native-reanimated";
 import { WorkspaceRowData } from "@/features/chat/row-data";
 import { Greeting } from "@/features/chats/Greeting";
-import { HomeSky, HomeSkyBar } from "@/features/chats/HomeSky";
 import { TeamPeek } from "@/features/chats/TeamPeek";
 import { TEAM_PEEK_MAX } from "@/features/chats/team-peek";
 import { usePullRefresh } from "@/features/shared/hooks";
 import type { BarTab } from "@/features/tabs/bar";
 import { useBarTab, useSearchLanding } from "@/features/tabs/use-bar";
+import { PlaceSky, PlaceSkyBar } from "@/sky/PlaceSky";
 import { LargeTitleScreen, SCREEN_X, Text } from "@/ui";
 import { useTheme } from "@/ui/theme";
 import { meStandInCache, STAND_IN_AGENT_IDS, silentApi } from "./me-stand-in";
@@ -69,8 +69,8 @@ export function PreviewRows({
             // for the right hand's field (empty here, as before one is pinned), its scroll view handed over, and its
             // team past the end.
             drawnTitle: true,
-            backdrop: (at) => <HomeSky at={at} />,
-            barGround: (at) => <HomeSkyBar at={at} />,
+            backdrop: (at) => <PlaceSky at={at} />,
+            barGround: (at) => <PlaceSkyBar at={at} />,
             below: <Greeting room />,
             pastEnd: (scroll) => {
               stage.scroll = scroll as never;

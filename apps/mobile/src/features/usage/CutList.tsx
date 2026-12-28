@@ -14,7 +14,7 @@ import {
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { Button, ProviderLogo, RowPressable, SearchField, SHEET_X, Sheet, SheetBar, Text, TOUCH } from "@/ui";
+import { Button, ProviderLogo, RowPressable, SearchField, Sheet, SheetTitle, Text, TOUCH } from "@/ui";
 import { AgentFace } from "../shared/Face";
 import { NoResults } from "../shared/FirstUse";
 import { AccountRows, LimitLine, SourceLogo } from "./AccountRows";
@@ -162,14 +162,16 @@ function CutRow({
 /** The button under a list and the sheet with all of it, which lives only while it is on screen. */
 function MoreSheet({
   title,
-  intro,
+  note,
+  search,
   tall = false,
   onGone,
   children,
 }: {
   title: string;
-  /** Pinned under the bar. */
-  intro?: ReactNode;
+  /** One line under the title, and the field that searches the list. */
+  note?: string;
+  search?: ReactNode;
   tall?: boolean;
   onGone?: () => void;
   children: (close: () => void) => ReactNode;
@@ -199,13 +201,8 @@ function MoreSheet({
             onGone?.();
           }}
           {...(tall ? { detents: [0.8, 1] } : {})}
-          header={
-            <View>
-              <SheetBar title={title} onClose={close} />
-              {intro ? <View style={styles.intro}>{intro}</View> : null}
-            </View>
-          }
         >
+          <SheetTitle title={title} subtitle={note} under={search} />
           {children(close)}
         </Sheet>
       ) : null}
@@ -225,21 +222,17 @@ function EveryCut({ view, cuts }: { view: UsageOverview; cuts: UsageCuts }) {
       title={t(LIST_TITLE[cuts.by])}
       tall={searchable}
       onGone={() => setQuery("")}
-      intro={
-        <>
-          <Text variant="footnote" tone="muted">
-            {`${periodTitle(t, locale, view)}: ${formatTokensShort(t, locale, view.tokens)} ${tokensIn(t, locale, view.responses)}`}
-          </Text>
-          {searchable ? (
-            <SearchField
-              value={query}
-              onChangeText={setQuery}
-              placeholder={search}
-              accessibilityLabel={search}
-              returnKeyType="search"
-            />
-          ) : null}
-        </>
+      note={`${periodTitle(t, locale, view)}: ${formatTokensShort(t, locale, view.tokens)} ${tokensIn(t, locale, view.responses)}`}
+      search={
+        searchable ? (
+          <SearchField
+            value={query}
+            onChangeText={setQuery}
+            placeholder={search}
+            accessibilityLabel={search}
+            returnKeyType="search"
+          />
+        ) : null
       }
     >
       {() =>
@@ -304,5 +297,4 @@ const styles = StyleSheet.create({
   words: { flex: 1, minWidth: 0 },
   line: { flexDirection: "row", alignItems: "baseline", gap: 12 },
   share: { flexDirection: "row", alignItems: "center", gap: 8 },
-  intro: { paddingHorizontal: SHEET_X, gap: 12, paddingBottom: 8 },
 });

@@ -252,7 +252,7 @@ describe("a failed request in the person's words (errorText)", () => {
   });
 
   test("a budget or a missing key in the person's words, naming the provider when the server does", () => {
-    expect(errorText(pt, new ApiError(402, "budget_exceeded", "This agent has used its monthly budget"))).toBe(
+    expect(errorText(pt, new ApiError(402, "budget_exceeded", "This agent has used their monthly budget"))).toBe(
       "agentPage.activity.errors.budget_exceeded",
     );
     const missing = "Add an API key for OpenAI in the workspace settings";

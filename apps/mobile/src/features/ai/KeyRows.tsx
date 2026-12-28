@@ -8,12 +8,10 @@ import { keyDetails, keyFacts, keyName, shownKeys } from "@agenteschat/client/li
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactElement, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, GroupedRow, Locked, ProviderLogo, Text, useToast } from "@/ui";
+import { Button, confirmAction, GroupedRow, Locked, ProviderLogo, SheetFoot, SheetTitle, Text, useToast } from "@/ui";
 import { chooseAction } from "../settings/parts";
 import { useDirectory } from "../shared/hooks";
-import { SheetTitle } from "../shared/PromptForm";
 import { errorHaptic, successHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { alertKeyRefused, PasteField, usePlanHold } from "./parts";
@@ -58,7 +56,7 @@ export function useKeyRows({ theirs, uses }: { theirs: readonly AiHubKey[]; uses
     const rows = theirs.map((k) => (
       <GroupedRow
         key={k.id}
-        leading={<ProviderLogo id={k.provider} size="row" />}
+        logo={<ProviderLogo id={k.provider} size="row" />}
         label={k.label}
         labelLines={0}
         sub={keyFacts(t, k, k.isDefault)}
@@ -109,37 +107,31 @@ export function useKeyRows({ theirs, uses }: { theirs: readonly AiHubKey[]; uses
       />,
     );
   const remove = (k: Credential) =>
-    Alert.alert(
-      t("settings.removeTitle", { label: k.label }),
-      keyRemovalText(t, { ...k, usedBy: usersOf(k) }, all, platform.data === true),
-      [
-        { text: t("common.cancel"), style: "cancel" },
-        {
-          text: t("settings.remove"),
-          style: "destructive",
-          onPress: () =>
-            api.agents.removeCredential(orgId, k.id, true, true).then(() => {
-              successHaptic();
-              refetch();
-              refetchAgents();
-            }, failed),
-        },
-      ],
-    );
+    confirmAction({
+      title: t("aiAccounts.page.disconnectTitle", { label: k.label }),
+      text: keyRemovalText(t, { ...k, usedBy: usersOf(k) }, all, platform.data === true),
+      action: t("aiAccounts.page.disconnect"),
+      onConfirm: () =>
+        api.agents.removeCredential(orgId, k.id, true, true).then(() => {
+          successHaptic();
+          refetch();
+          refetchAgents();
+        }, failed),
+    });
   const removeCopies = (k: Credential) =>
-    Alert.alert(t("settings.removeCopiesTitle", { label: k.label }), t("settings.removeCopiesText"), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("settings.removeCopies"),
-        onPress: () =>
-          api.agents.removeCredentialCopies(orgId, k.id).then(({ removed }) => {
-            successHaptic();
-            toast({ title: t("settings.copiesRemoved", { count: removed }), icon: "check" });
-            refetch();
-            refetchAgents();
-          }, failed),
-      },
-    ]);
+    confirmAction({
+      title: t("settings.removeCopiesTitle", { label: k.label }),
+      text: t("settings.removeCopiesText"),
+      action: t("settings.removeCopies"),
+      destructive: false,
+      onConfirm: () =>
+        api.agents.removeCredentialCopies(orgId, k.id).then(({ removed }) => {
+          successHaptic();
+          toast({ title: t("settings.copiesRemoved", { count: removed }), icon: "check" });
+          refetch();
+          refetchAgents();
+        }, failed),
+    });
   const actions = (k: Credential, isDefault: boolean) =>
     chooseAction(
       k.label,
@@ -156,7 +148,7 @@ export function useKeyRows({ theirs, uses }: { theirs: readonly AiHubKey[]; uses
             ]),
         ...(held ? [] : [{ label: t("settings.rotate"), onPress: () => rotate(k) }]),
         ...(k.copies ? [{ label: t("settings.removeCopies"), onPress: () => removeCopies(k) }] : []),
-        { label: t("settings.remove"), destructive: true, onPress: () => remove(k) },
+        { label: t("aiAccounts.page.disconnect"), destructive: true, onPress: () => remove(k) },
       ],
       t("common.cancel"),
     );
@@ -166,7 +158,7 @@ export function useKeyRows({ theirs, uses }: { theirs: readonly AiHubKey[]; uses
     return (
       <GroupedRow
         key={k.id}
-        leading={<ProviderLogo id={k.provider} size="row" />}
+        logo={<ProviderLogo id={k.provider} size="row" />}
         label={k.label}
         labelLines={0}
         // Beside the button there is room for what it is; the rest runs on under both.
@@ -185,7 +177,7 @@ export function useKeyRows({ theirs, uses }: { theirs: readonly AiHubKey[]; uses
 
 /**
  * One key asked in a sheet, as `PromptForm` asks one text: the title, a line of help, the key (hidden, with Paste while
- * the field is empty) and one button that waits for the save. Anything shorter than a key never goes.
+ * the field is empty) and one button at the foot that waits for the save. Anything shorter than a key never goes.
  */
 function KeyPrompt({
   title,
@@ -213,7 +205,7 @@ function KeyPrompt({
   return (
     <>
       <SheetTitle title={title} />
-      <Text variant="body" tone="muted">
+      <Text variant="body" tone="ink2">
         {intro}
       </Text>
       <Locked when={busy}>
@@ -226,14 +218,16 @@ function KeyPrompt({
           onSubmit={() => void submit()}
         />
       </Locked>
-      <Button
-        variant="primary"
-        wide
-        label={submitLabel}
-        loading={busy}
-        disabled={!ready}
-        onPress={() => void submit()}
-      />
+      <SheetFoot>
+        <Button
+          variant="primary"
+          wide
+          label={submitLabel}
+          loading={busy}
+          disabled={!ready}
+          onPress={() => void submit()}
+        />
+      </SheetFoot>
     </>
   );
 }

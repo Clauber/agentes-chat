@@ -910,8 +910,7 @@
         "skipTitle": "不连接 AI，继续吗？",
         "skipText": "没有 AI，{{name}} 不会回复，也不会做第一项成果。",
         "skipGo": "不连接 AI，继续",
-        "connectNow": "立即连接",
-        "later": "稍后连接"
+        "connectNow": "立即连接"
       },
       "account": "你的账号",
       "usage": {
@@ -2458,7 +2457,7 @@
     "failed": "无法生成二维码。",
     "tooMany_other": "过去一小时内创建的登录码过多。{{count}} 分钟后可以创建新的登录码。",
     "localOnly": "这台服务器只能在运行它的电脑上打开，所以你的手机无法访问它。",
-    "localOnlyHow": "在那台电脑的 agentes.chat 应用中，打开设置 › 这台 {{device}} 上的服务器里的“从你的手机和队友那里访问”，然后回到这里。",
+    "localOnlyHow": "在那台电脑的 agentes.chat 应用中，打开设置 › 这台 {{device}} 上的服务器里的“其他设备的访问”，然后回到这里。",
     "title": "在其他设备上打开",
     "tabPhone": "手机",
     "tabComputer": "电脑",
@@ -2790,8 +2789,7 @@
       "emptyTitle": "按领域整理团队",
       "empty": "每个部门都有负责人，大家都能看到谁负责什么。",
       "emptyViewerTitle": "看看谁负责什么",
-      "emptyViewer": "管理智能体的人创建部门后，部门会显示在这里。",
-      "none": "无"
+      "emptyViewer": "管理智能体的人创建部门后，部门会显示在这里。"
     },
     "reportsTo": {
       "label": "汇报对象",
@@ -2818,8 +2816,7 @@
       "approvals_other": "有 {{count}} 个审批在等你处理。",
       "dismiss": "关闭摘要",
       "read": "阅读",
-      "see": "查看",
-      "quiet": "从那以后，没有智能体在这里发过消息。"
+      "see": "查看"
     },
     "boot": "正在打开你的工作区",
     "busy": {
@@ -3825,8 +3822,7 @@
       "title": "已连接",
       "other": "或连接其他",
       "onlyOwner_other": "还有 {{count}} 个账号，只有 {{name}} 能提供。",
-      "moreAgents_other": "以及另外 {{count}} 个智能体",
-      "plenty": "余量充足"
+      "moreAgents_other": "以及另外 {{count}} 个智能体"
     },
     "chat": {
       "mine": "你的账号",
@@ -6263,9 +6259,7 @@
       "check": "审核",
       "workspace": "工作区访问权限",
       "updates_other": "{{count}} 条更新",
-      "review": "查看",
-      "attention": "需要你处理",
-      "changed": "最新变化"
+      "review": "查看"
     },
     "readAll": "全部标为已读",
     "doneAll": "全部完成",
@@ -6361,10 +6355,10 @@
       "browserProfileRequest": "<b>{{name}}</b> 申请为 <b>{{agent}}</b> 再添加一个浏览器配置文件",
       "desktopTaken": "<b>{{name}}</b> 接管了 <b>{{agent}}</b> 的电脑屏幕",
       "planLent": "<b>{{name}}</b> 把你的 {{plan}} 套餐连接到了 <b>{{agent}}</b>",
-      "planServes": "你的 {{plan}} 现在服务整个 workspace",
-      "planModelDropped": "{{model}} 已从 {{plan}} 下架。在你选择其他模型之前，<b>{{name}}</b> 会使用 {{runs}}。",
       "planNearWeekly": "<b>{{plan}}</b> 已用掉每周额度的 {{percent}}%",
       "planNearMonthly": "<b>{{plan}}</b> 已用掉每月额度的 {{percent}}%",
+      "planServes": "你的 {{plan}} 现在服务整个 workspace",
+      "planModelDropped": "{{model}} 已从 {{plan}} 下架。在你选择其他模型之前，<b>{{name}}</b> 会使用 {{runs}}。",
       "audienceNarrowed": "现在只有你能和 <b>{{name}}</b> 对话：其他人的套餐已移除，你自己的套餐只回应你。",
       "routineWaitingPlan": "<b>{{name}}</b> 正在等待套餐额度重置后运行例行工作",
       "routineWaitingPlanAt_other": "{{count}} 项例行工作在等 {{plan}} {{when}} 恢复",
@@ -6931,8 +6925,8 @@
           "waits": "达到限额时，等账号重置。",
           "now": "在此期间改用 {{account}} 继续。",
           "waitsNow": "等账号重置。",
-          "otherMaker": "{{account}}（{{maker}}）",
-          "ownFirst": "先用此电脑的账号"
+          "ownFirst": "先用此电脑的账号",
+          "otherMaker": "{{account}}（{{maker}}）"
         },
         "pinned": "仅此账号",
         "pinnedHint": "达到限额时，等这个账号重置，而不是改用下一个。",
@@ -8946,7 +8940,7 @@
     "linkEmpty": "创建链接后即可复制",
     "linkFailed": "无法创建链接。{{cause}}",
     "localOnly": "这台服务器只能在运行它的电脑上打开，所以你邀请的人打不开邀请。",
-    "localOnlyHow": "在那台电脑的 agentes.chat 应用中，打开设置 › 这台 {{device}} 上的服务器里的“从你的手机和队友那里访问”，或者在他们能打开的服务器上运行 agentes.chat。然后再邀请他们。",
+    "localOnlyHow": "在那台电脑的 agentes.chat 应用中，打开设置 › 这台 {{device}} 上的服务器里的“其他设备的访问”，或者在他们能打开的服务器上运行 agentes.chat。然后再邀请他们。",
     "never": "永不过期",
     "untilDate": "至 {{date}}",
     "validFor": "创建后 {{ttl}}内有效。",
@@ -9472,6 +9466,7 @@
     "work": {
       "label": "{{name}} 的工作",
       "label_female": "{{name}} 的工作",
+      "downstream": "已委派的工作",
       "runningTitle": "{{name}} 正在处理",
       "runningTitle_female": "{{name}} 正在处理",
       "waitingTitle": "{{name}} 在等你",
@@ -9481,7 +9476,6 @@
       "answer": "回答",
       "stalledTitle": "{{name}} 于 {{when}} 停止",
       "stalledTitle_female": "{{name}} 于 {{when}} 停止",
-      "downstream": "已委派的工作",
       "stalledText": "任务仍由 {{name}} 负责，但目前没有运行。",
       "stalledText_female": "任务仍由 {{name}} 负责，但目前没有运行。",
       "started": "开始于 {{when}}",
@@ -10247,9 +10241,7 @@
         "when_past": "这个时间已经过去了。",
         "when_nonexistent": "这个时间在此时区中不存在（夏令时）。",
         "when_unreadable": "无法确定时间。试试“明天上午 9 点”。"
-      },
-      "agent": "智能体",
-      "target": "发送到哪里"
+      }
     },
     "copyName": "{{name}}（副本）",
     "state": {
@@ -11994,15 +11986,13 @@
       "usage": "用量"
     },
     "limit": {
-      "title": "当账号达到上限时",
-      "next": "换到下一个账号"
+      "title": "当账号达到上限时"
     },
     "pass_other": "把 {{count}} 个智能体换到 {{name}}",
     "noAgents": "还没有智能体。",
     "move_other": "转移 {{count}} 个智能体",
     "eachOwner": "使用此 AI 时，每个智能体只回复自己的所有者。",
-    "changeOf": "更换 {{name}} 的 AI，目前为 {{ai}}",
-    "spare": "留作后备"
+    "changeOf": "更换 {{name}} 的 AI，目前为 {{ai}}"
   },
   "aiHub": {
     "accounts": "账号",
@@ -12029,13 +12019,14 @@
       "title": "使用顺序",
       "sub": "达到上限时，智能体会换到下一个账号。",
       "group": "{{maker}} · {{computer}}",
-      "allMakers": "所有提供商",
-      "allMakersHint": "达到限额时，智能体会改用下一个还有余量的账号，不论是哪个提供商，第一个账号重置后再换回来。智能体绝不会从一个 Gemini 账号换到另一个，因为 Google 不允许。",
       "signedOut": "已退出登录 · 跳过",
       "held": "已暂停 · 跳过",
       "oneAgents": "仅一个智能体使用 · 跳过",
+      "none": "一台电脑上有两个账号时，它们的顺序会显示在这里。",
       "fallback": "所有套餐都达到上限时继续使用 API 密钥",
-      "fallbackHint": "关闭：智能体等待第一个套餐恢复。开启：它们继续使用工作区按用量付费的 API 密钥。任务从不继续。"
+      "fallbackHint": "关闭：智能体等待第一个套餐恢复。开启：它们继续使用工作区按用量付费的 API 密钥。任务从不继续。",
+      "allMakers": "所有提供商",
+      "allMakersHint": "达到限额时，智能体会改用下一个还有余量的账号，不论是哪个提供商，第一个账号重置后再换回来。智能体绝不会从一个 Gemini 账号换到另一个，因为 Google 不允许。"
     },
     "credits": {
       "label": "达到上限后使用 ChatGPT 额度",
@@ -13473,11 +13464,9 @@
     "change": "更改颜色",
     "useDefault": "使用默认颜色",
     "suggested": "推荐颜色",
-    "reset": "已恢复默认颜色。",
     "sampleMention": "@智能体",
     "sampleLink": "一个链接",
-    "save": "保存颜色",
-    "saved": "强调色已更新。"
+    "reset": "已恢复默认颜色。"
   },
   "look": {
     "previous": "上一个",
@@ -15700,6 +15689,10 @@
         "1": "生成和编辑视频与图片",
         "ask": "每次生成都需要你的审批"
       },
+      "kling": {
+        "1": "生成和编辑视频与图片",
+        "ask": "每次生成都需要你的审批"
+      },
       "huggingface": {
         "1": "搜索模型、数据集和论文"
       },
@@ -15958,6 +15951,7 @@
       "tiktok": "你的 TikTok 资料和视频，以及发到草稿的视频。",
       "descript": "通过文字稿编辑的视频和播客项目。",
       "runway": "视频、图像和音频生成。",
+      "kling": "视频和图像生成。",
       "huggingface": "模型、数据集、Spaces 和论文。",
       "apollo": "人员和公司搜索、数据补全、联系人和序列。",
       "mailchimp": "受众、营销活动和报告。",
@@ -17024,8 +17018,7 @@
     },
     "asksKey": "{{host}}需要 API 密钥。",
     "nameFromServer": "留空时由服务器提供。",
-    "addAccountOf": "添加另一个{{name}}账号",
-    "forMe": "仅我自己"
+    "addAccountOf": "添加另一个{{name}}账号"
   },
   "connectFlow": {
     "connectTitle": "连接 {{name}}",
@@ -17098,9 +17091,7 @@
       },
       "phone": {
         "text": "{{name}} 只能通过电脑上的应用连接。请在你的电脑上打开 agentes.chat 来连接。",
-        "share": "分享",
-        "copy": "复制链接",
-        "copied": "链接已复制。"
+        "share": "分享"
       }
     },
     "serverSaid": "服务器返回：{{detail}}",
@@ -20629,8 +20620,7 @@
         "jev": "只有使用 Jev 时，智能体才会主动发送贴纸。",
         "jevLink": "设置 Jev"
       }
-    },
-    "removeTitle": "删除 {{label}}？"
+    }
   },
   "personalMode": {
     "toTeam": {
@@ -21136,8 +21126,7 @@
       "old": "{{brand}}，在启用账号之前",
       "oldSub": "记录账号之前的用量",
       "ofMonth": "本月的 {{percent}}",
-      "shareLabel": "{{source}}：本月的 {{percent}}",
-      "sentence": "{{name}} 在{{month}}使用了 {{tokens}} 个 token：{{parts}}。"
+      "shareLabel": "{{source}}：本月的 {{percent}}"
     }
   },
   "budget": {
@@ -21221,8 +21210,8 @@
     "moveFailed": "暂时无法移动此任务。",
     "viewQuestion": "查看问题",
     "viewApproval": "查看请求",
-    "lastSaid": "最后一条消息 · {{time}}",
     "openConversation": "打开对话",
+    "lastSaid": "最后一条消息 · {{time}}",
     "plan": "智能体的计划",
     "planProgress": "{{done}}/{{total}}",
     "lastUpdate": "最近更新",
@@ -21755,6 +21744,10 @@
       "reading_other": "正在阅读 {{count}} 个网站",
       "more": "另外 {{count}} 个",
       "label": "看过的网站"
+    },
+    "behind": {
+      "other": "正在处理其他请求",
+      "next_other": "会在下次暂停时阅读"
     },
     "activity": {
       "schedulingReminder": "设置提醒",
@@ -22955,9 +22948,7 @@
       "typeHint": "验证码和密码请直接输入到页面的输入框里。",
       "noteSecret": "这看起来像验证码或密码。留言不会填进输入框，请直接在输入框里输入。",
       "typeInPage": "输入到页面",
-      "sendAnyway": "仍然发送",
-      "backTitle": "交还给 {{name}}",
-      "backTitle_female": "交还给 {{name}}"
+      "sendAnyway": "仍然发送"
     },
     "now": {
       "ready": "已在 {{computer}} 上就绪",
@@ -24264,13 +24255,7 @@
       "save": "保存",
       "nowWorkspace": "“{{title}}”现在属于工作区",
       "nowPrivate": "现在只有你能看到“{{title}}”",
-      "nowRoles": "{{roles}}现在能看到“{{title}}”",
-      "access": "谁有访问权限",
-      "you": "{{name}}（你）",
-      "owner": "工作区所有者",
-      "edits": "可编辑",
-      "sees": "可查看",
-      "none": "不可查看"
+      "nowRoles": "{{roles}}现在能看到“{{title}}”"
     },
     "proposal": {
       "title": "{{name}} 为你创建了这个仪表盘",
@@ -24426,17 +24411,6 @@
       "pressInvalid": "这个小组件刚刚变了。请重试。",
       "pressNotReady": "请等小组件准备好后再按一次。",
       "allowChanged": "这个小组件需要的内容已有变化。请重新查看。"
-    },
-    "edit": {
-      "label": "谁能编辑",
-      "viewers": "能看到的人",
-      "owner": "仅你和管理员",
-      "roles": "或拥有这些角色的人",
-      "twoRoles": "{{first}}和{{second}}",
-      "manyRoles_other": "{{count}} 个角色",
-      "cantSee": "看不到这个仪表盘",
-      "someRoles": "部分角色",
-      "rolesNote": "拥有这些角色的人在也能看到仪表盘时可以编辑。你和管理员始终可以编辑。"
     }
   },
   "teamPlan": {
@@ -24654,8 +24628,7 @@
     "permissionPeriod": "{{duration}} · 任何人均可免登录打开“{{name}}”。包含文件 · {{total}} 个",
     "permissionOne": "任何人均可在 {{minutes}} 分钟内免登录打开“{{name}}”。",
     "permissionPeriodOne": "{{duration}} · 任何人均可免登录打开“{{name}}”。",
-    "replace": "这会替换现有链接。",
-    "workspace": "复制内部链接"
+    "replace": "这会替换现有链接。"
   },
   "share": {
     "button": "共享",
@@ -25118,8 +25091,7 @@
         "routineTextPersonal": "3 封邮件待回复，1 笔账单今天到期",
         "askPersonal": "支付 ¥189 的电费？",
         "asks": "{{name}} 请你确认",
-        "approve": "批准",
-        "refuse": "拒绝"
+        "approve": "批准"
       },
       "ready": {
         "title": "一切就绪，可以开始了",

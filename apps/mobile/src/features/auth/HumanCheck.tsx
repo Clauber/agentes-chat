@@ -21,7 +21,8 @@ import { useServer } from "@/lib/server";
 import { CENTER } from "@/ui/auth/AuthScaffold";
 import { Button } from "@/ui/Button";
 import { sheetColors, withAlpha } from "@/ui/palette";
-import { ANDROID_SHEET, SHEET_TOP } from "@/ui/Sheet";
+import { SHEET_TOP } from "@/ui/rhythm";
+import { ANDROID_SHEET } from "@/ui/Sheet";
 import { Text } from "@/ui/Text";
 import { useTheme } from "@/ui/theme";
 import {

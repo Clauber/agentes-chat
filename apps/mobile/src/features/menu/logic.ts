@@ -1,13 +1,16 @@
+import type { CalendarRange } from "@agenteschat/client";
+import { sameDay, toItems } from "@agenteschat/client/lib/calendar";
+import { formatTime } from "@agenteschat/client/lib/format";
 import { CLOUD_SERVER } from "@agenteschat/client/lib/server";
 import type { IconName } from "@/ui";
 import { rubberband } from "../chat/pull";
-import { type WorkRow, workRows } from "../me/logic";
 import type { ServerWorkspaces } from "../me/workspaces-logic";
 
 /**
- * The menu under Conversas (ADR 0035, addendum of 2026-12-22): its numbers, the math of the finger that uncovers it
- * (worklets, run on the UI thread) and what it lists, tested without a phone. The home lies over the menu and slides off
- * to the right with the finger, point for point; what is in the menu follows it, each row a little behind the one above.
+ * The menu under the app's places (ADR 0035, addendum of 2026-12-22): its numbers, the math of the finger that uncovers
+ * it (worklets, run on the UI thread) and what it lists, tested without a phone. The home lies over the menu and slides
+ * off to the right with the finger, point for point; what is in the menu follows it, each row a little behind the one
+ * above.
  */
 
 /**
@@ -103,7 +106,7 @@ export function lift(x: number): number {
 }
 
 /**
- * The workspace's name over Conversas: its size beside a large title's (28), and how much of it is left once the list
+ * A place's name in its bar (`BarTitle`): its size beside a large title's (28), and how much of it is left once the list
  * has scrolled `TITLE_FOLD` under the bar.
  */
 export const TITLE = { size: 0.9, folded: 0.76 } as const;
@@ -114,14 +117,29 @@ export function titleScale(y: number): number {
   return 1 + (TITLE.folded - 1) * p;
 }
 
-/** Each place the menu opens, a screen pushed over the tabs, with the words and the icon it has in Você. */
+/** A place the bar at the foot of the tabs doesn't have. */
+export type WorkRow =
+  | "issues"
+  | "threads"
+  | "calendar"
+  | "dashboards"
+  | "store"
+  | "members"
+  | "team"
+  | "skills"
+  | "code"
+  | "wiki"
+  | "memory"
+  | "archived";
+
+/** Each of them: a screen pushed over the tabs, with its words and its icon. */
 export const PLACES: Record<WorkRow, { label: string; icon: IconName; href: string }> = {
   issues: { label: "mobile.me.issues", icon: "checkc", href: "/issues" },
   threads: { label: "mobile.threads.title", icon: "reply", href: "/conversations/threads" },
   calendar: { label: "calendar.title", icon: "calendar", href: "/calendar" },
   dashboards: { label: "mobile.me.dashboards", icon: "chart", href: "/dashboards" },
   store: { label: "appStore.title", icon: "apps", href: "/connectors/store" },
-  members: { label: "members.title", icon: "members", href: "/me/members" },
+  members: { label: "settings.section.membersPersonal", icon: "members", href: "/me/members" },
   team: { label: "team.title", icon: "members", href: "/team" },
   skills: { label: "skills.title", icon: "sparkle", href: "/settings/skills" },
   code: { label: "shell.code", icon: "code", href: "/coding" },
@@ -130,21 +148,54 @@ export const PLACES: Record<WorkRow, { label: string; icon: IconName; href: stri
   archived: { label: "channel.archivedTitle", icon: "archive", href: "/archived-channels" },
 };
 
-/** What the menu lists in sight, the most opened first: what the bar at the foot of the tabs doesn't have. */
-const IN_SIGHT: readonly WorkRow[] = ["issues", "threads", "calendar", "dashboards", "store", "members"];
+/** What is going on in the workspace: what moves by the hour. */
+const GOING_ON: readonly WorkRow[] = ["issues", "threads", "calendar", "dashboards"];
+/** What it keeps. The last two are there only for who has something in them, so no other row moves when they come. */
+const KEPT: readonly WorkRow[] = ["wiki", "memory", "skills", "store", "members", "code", "archived"];
 
 /**
- * The menu's places, those in sight and the rest under "More": Você's work rows, whole, so everything is one pull and a
- * tap away. A personal workspace has its people in Settings and its team here (ADR 0159). `gone`: the ones there is
- * nothing in for this person now (no archived channel, no code session).
+ * The menu's places (what the bar at the foot of the tabs doesn't have), in two groups that never move (ADR 0339): a
+ * thumb learns where each one is, and none of them waits behind a "More". A personal workspace has its people in
+ * Settings and its team here (ADR 0159).
  */
-export function menuPlaces({ personal, gone }: { personal: boolean; gone: ReadonlySet<WorkRow> }): {
-  first: WorkRow[];
-  more: WorkRow[];
-} {
-  const shown = (place: WorkRow) => !gone.has(place);
-  const first = IN_SIGHT.map((place) => (place === "members" && personal ? "team" : place)).filter(shown);
-  return { first, more: workRows(personal).filter((place) => shown(place) && !first.includes(place)) };
+export const menuPlaces = (personal: boolean): readonly (readonly WorkRow[])[] => [
+  GOING_ON,
+  personal ? KEPT.map((place) => (place === "members" ? "team" : place)) : KEPT,
+];
+
+/** My open tasks, as their row says them: how many are due by today, the late ones too, and how many there are. */
+export function myTasks(
+  issues:
+    | readonly { status: string; dueDate: string | null; assignees: readonly { type: string; id: string }[] }[]
+    | undefined,
+  meId: string | null,
+  today: string,
+): { today: number; all: number } {
+  const mine = (issues ?? []).filter(
+    (i) =>
+      i.status !== "done" && i.status !== "canceled" && i.assignees.some((a) => a.type === "person" && a.id === meId),
+  );
+  return { today: mine.filter((i) => i.dueDate !== null && i.dueDate <= today).length, all: mine.length };
+}
+
+/** How many letters of a fact stand at a row's end beside the longest place's name, at 13 points. */
+export function factRoom(width: number, scale: number): number {
+  const beside = 74 + (92 + 12) * scale;
+  return Math.max(0, Math.floor((width - 24 - beside) / (6.6 * scale)));
+}
+
+/**
+ * What today still has, on the calendar's row: when the next thing starts and what it is ("15:00 Campanha"), or the time
+ * alone where its name would have to be cut (`room`, in letters).
+ */
+export function nextToday(range: CalendarRange | undefined, now: Date, locale: string, room: number): string | null {
+  const [next] = toItems(range)
+    .filter((it) => !it.allDay && it.start > now && sameDay(it.start, now))
+    .sort((a, b) => a.start.getTime() - b.start.getTime());
+  if (!next) return null;
+  const time = formatTime(locale, next.start.toISOString());
+  const whole = `${time} ${next.title.trim()}`;
+  return whole.length <= room ? whole : time;
 }
 
 /** Workspaces in the menu before the rest go under "See all", which would otherwise push the places out of sight. */

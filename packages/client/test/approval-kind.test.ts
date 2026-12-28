@@ -830,7 +830,7 @@ describe('"Sempre nesta rotina" on a routine\'s card', () => {
     );
     const en = await routine("en");
     expect(approveAlwaysLabel(en, card)).toBe("Always in this routine");
-    expect(approveAlwaysHint(en, card, "Ada")).toContain("Outside this routine it still asks.");
+    expect(approveAlwaysHint(en, card, "Ada")).toContain("Outside this routine, the agent still asks.");
   });
 
   test("a routine's name that isn't known reads as this routine; any other card has none", async () => {

@@ -42,7 +42,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Openen bij inloggen** gaat na de installatie vanzelf aan.",
               "Zet op een Mac **Automatisch inloggen** aan in **Systeeminstellingen › Gebruikers en groepen**, zodat de app na een herstart opent. FileVault zet automatisch inloggen uit.",
               "Zet op een Mac **Start automatisch op na een stroomstoring** aan in **Systeeminstellingen › Energie**.",
-              "Een Mac blijft wakker zolang de server draait en **Bereik het vanaf je telefoon en je teamgenoten** aanstaat. Zet op Windows en Linux de slaapstand uit in de energie-instellingen van het systeem.",
+              "Een Mac blijft wakker zolang de server draait en **Toegang vanaf andere apparaten** aanstaat. Zet op Windows en Linux de slaapstand uit in de energie-instellingen van het systeem.",
             ],
           },
         ],
@@ -67,7 +67,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "reach",
         heading: "Vanaf je telefoon en voor je team",
         blocks: [
-          "**Bereik het vanaf je telefoon en je teamgenoten** zet agentes.chat op Tailscale, een privénetwerk voor je apparaten: je telefoon en de mensen die je uitnodigt doen mee, en verder kan niemand agentes.chat bereiken. Tailscale is gratis: https://tailscale.com/download. Staat het uit, dan werkt agentes.chat alleen op deze computer.",
+          "**Toegang vanaf andere apparaten** zet agentes.chat op Tailscale, een privénetwerk voor je apparaten: je telefoon en de mensen die je uitnodigt doen mee, en verder kan niemand agentes.chat bereiken. Tailscale is gratis: https://tailscale.com/download. Staat het uit, dan werkt agentes.chat alleen op deze computer.",
           "Deelt deze computer al iets anders op poort 443 van Tailscale, dan neemt agentes.chat 8443, en eindigt het adres op `:8443`.",
         ],
       },
@@ -75,7 +75,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "password",
         heading: "Inloggen vanaf andere apparaten",
         blocks: [
-          "De eigenaar begint zonder wachtwoord: de app logt je in op deze computer. Om in te loggen vanuit een browser op een andere computer, stel je er een in bij **Instellingen\u00a0›\u00a0Je account**. Tot je dat doet, meldt **Instellingen\u00a0›\u00a0Deze computer\u00a0›\u00a0Server op deze computer** het, en **Wachtwoord toevoegen** opent die pagina. De telefoonapp maakt verbinding als je de QR-code scant onder **Op je telefoon**, in **Instellingen\u00a0›\u00a0Deze computer\u00a0›\u00a0Server op deze computer**. Daarvoor moet **Bereik het vanaf je telefoon en je teamgenoten** aan staan.",
+          "De eigenaar begint zonder wachtwoord: de app logt je in op deze computer. Om in te loggen vanuit een browser op een andere computer, stel je er een in bij **Instellingen\u00a0›\u00a0Je account**. Tot je dat doet, meldt **Instellingen\u00a0›\u00a0Deze computer\u00a0›\u00a0Server op deze computer** het, en **Wachtwoord toevoegen** opent die pagina. De telefoonapp maakt verbinding als je de QR-code scant onder **Op je telefoon**, in **Instellingen\u00a0›\u00a0Deze computer\u00a0›\u00a0Server op deze computer**. Daarvoor moet **Toegang vanaf andere apparaten** aan staan.",
           "Als de eigenaar zijn account verwijdert, bij **Instellingen\u00a0›\u00a0Je account**, is het 7 dagen later voorgoed weg, en de werkruimtes waar alleen hij in zat gaan mee. Tot dan log je in en druk je op **Account herstellen** om het terug te halen. Is het weg en is er geen account meer over, dan opent de app het welkomstvenster om een nieuwe eigenaar aan te maken. Hebben anderen nog een account, dan logt ieder in met zijn eigen e-mailadres.",
         ],
       },

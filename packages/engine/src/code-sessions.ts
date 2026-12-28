@@ -888,7 +888,7 @@ export async function createCodeSession(
   if (!agent.machineId)
     throw new ValidationError("This agent has no computer", "code_session.no_computer", { agent: agent.name });
   if (!(await worksInSessions(deps.db, agent)))
-    throw new ValidationError("This agent can't code on its computer", "code_session.cannot_code", {
+    throw new ValidationError("This agent can't code on their computer", "code_session.cannot_code", {
       agent: agent.name,
     });
   if (parsed && !refInList(await agentRepositoryList(deps.db, orgId, agent.id), repo))

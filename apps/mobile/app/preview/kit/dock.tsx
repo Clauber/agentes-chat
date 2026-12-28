@@ -262,7 +262,18 @@ function Dock({ dm, step: stepMs, only }: { dm: boolean; step: number; only: str
     ...(s === "reply"
       ? {
           quote: (
-            <ReplyQuote name={dm ? PREVIEW_AGENT_ROW.name : PREVIEW_OTHER_MEMBER.name} words={TYPED} onCancel={noop} />
+            <ReplyQuote
+              reply={{
+                messageId: "019a0000-0000-7000-8000-000000000001",
+                threadId: null,
+                author: dm
+                  ? { type: "agent", id: PREVIEW_AGENT_ROW.id }
+                  : { type: "person", id: PREVIEW_OTHER_MEMBER.userId },
+                authorName: dm ? PREVIEW_AGENT_ROW.name : PREVIEW_OTHER_MEMBER.name,
+                excerpt: TYPED,
+              }}
+              onCancel={noop}
+            />
           ),
           attachments: <AttachmentStrip files={WAITING} onRemove={noop} />,
           sendEmpty: true,

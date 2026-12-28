@@ -19,27 +19,17 @@ import { gradientOf } from "@agenteschat/ui/agent/engine";
 import { planState } from "@agenteschat/ui/plan-state";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import {
-  GROUPED_ROW,
-  GroupedFooter,
-  GroupedHeader,
-  GroupedList,
-  GroupedRow,
-  RefreshControl,
-  SkeletonList,
-  Text,
-} from "@/ui";
+import { GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList, Text } from "@/ui";
 import { router } from "@/ui/navigation";
 import { CreditsRow } from "../ai/parts";
 import { useOpenDm } from "../new/useOpenDm";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
-import { useColors, useDirectory, usePullRefresh } from "../shared/hooks";
+import { useDirectory, usePullRefresh } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { PushedHeader } from "../shared/parts";
+import { PaperScreen } from "../shared/PaperScreen";
 import { PlanMeter, PlanModels } from "./parts";
 
 /*
@@ -55,8 +45,6 @@ export const openUsageAccount = (key: string) => router.push(`/usage-account?key
 export function UsageAccountScreen({ accountKey }: { accountKey: string }) {
   const { t } = useTranslation();
   const { orgId } = useOrg();
-  const c = useColors();
-  const insets = useSafeAreaInsets();
   const api = useApi();
   const usage = usePlanUsage(orgId);
   const mine = useAiAccounts(orgId);
@@ -76,27 +64,21 @@ export function UsageAccountScreen({ accountKey }: { accountKey: string }) {
     .filter(Boolean)
     .join(" · ");
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader
-        title={account ? accountName(t, account) : t("settings.section.usage")}
-        subtitle={subtitle || undefined}
-        solid={false}
-        grouped
-      />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-        contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
-      >
+    <PaperScreen
+      title={account ? accountName(t, account) : t("settings.section.usage")}
+      subtitle={subtitle || undefined}
+      pull={pull}
+    >
+      <View style={styles.in}>
         {usage.isLoading ? (
           <SkeletonList rows={3} />
         ) : !account ? (
-          <LoadFailed onRetry={() => void usage.refetch()} />
+          <LoadFailed error={usage.error} onRetry={() => void usage.refetch()} />
         ) : (
           <Detail account={account} money={usage.data?.money === true} several={several} />
         )}
-      </ScrollView>
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
@@ -264,8 +246,7 @@ function HandoffNudge({ account }: { account: PlanAccountUsage }) {
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  in: { paddingHorizontal: 16, paddingTop: 8 },
+  in: { paddingHorizontal: 16 },
   // The bars in a grouped row, on its edges.
   meter: { paddingHorizontal: GROUPED_ROW.padX, paddingVertical: 12, gap: 10 },
   // A list without a header: the room of one above it.

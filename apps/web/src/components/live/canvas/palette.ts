@@ -1,5 +1,5 @@
 import { readableOn } from "@agenteschat/live";
-import type { NoteColor } from "@agenteschat/live/canvas";
+import { type NoteColor, SOFT_FILLS } from "@agenteschat/live/canvas";
 import type { CSSProperties } from "react";
 
 /**
@@ -9,12 +9,12 @@ import type { CSSProperties } from "react";
  * ink reads on it.
  */
 export const SOFT: Record<NoteColor, { light: string; dark: string }> = {
-  yellow: { light: "#fdf0b0", dark: "#4a4020" },
-  pink: { light: "#fbd8e3", dark: "#4d2633" },
-  blue: { light: "#d5e7fb", dark: "#1e3449" },
-  green: { light: "#d4efd7", dark: "#1f3d27" },
-  purple: { light: "#e5dbfa", dark: "#33294d" },
-  gray: { light: "#ebebe8", dark: "#2e2e2c" },
+  yellow: { light: SOFT_FILLS.yellow, dark: "#4a4020" },
+  pink: { light: SOFT_FILLS.pink, dark: "#4d2633" },
+  blue: { light: SOFT_FILLS.blue, dark: "#1e3449" },
+  green: { light: SOFT_FILLS.green, dark: "#1f3d27" },
+  purple: { light: SOFT_FILLS.purple, dark: "#33294d" },
+  gray: { light: SOFT_FILLS.gray, dark: "#2e2e2c" },
 };
 
 const DARK_OF = new Map(Object.values(SOFT).map((c) => [c.light.toLowerCase(), c.dark]));

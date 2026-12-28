@@ -11,6 +11,7 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { CHROME_MAX_SCALE, Glass, Icon, type IconName, PressScale, Text, TOOL_H, TOUCH, useFontScale } from "@/ui";
+import { flat } from "@/ui/flat";
 import { useColors } from "../shared/hooks";
 import { videoClock } from "./logic";
 import {
@@ -280,7 +281,7 @@ function Timeline({
   const knob = useAnimatedStyle(() => ({
     transform: [
       { translateX: knobAt(scrubbing.value ? scrub.value : progress.value, track.value, KNOB) },
-      { scale: 1 + 0.3 * grip.value },
+      ...flat(1 + 0.3 * grip.value),
     ],
   }));
   return (

@@ -121,10 +121,30 @@ const DEEPEST: Record<SkyHour, Record<"light" | "dark", string>> = {
 /** How far each tone is from the page to the deepest: so near one another that the dither is a grain, never a mesh. */
 const STEPS = [0, 0.1, 0.2, 0.32, 0.44, 0.59, 0.78, 1];
 
-/** The field's tones over a surface, from the bare one up. */
-export function skyTones(hour: SkyHour, surface: string): string[] {
-  const deepest = DEEPEST[hour][isDarkSurface(surface) ? "dark" : "light"];
+/** The field's tones over a surface, from the bare one up. `deepest`: another sky's than the workspace's own. */
+export function skyTones(
+  hour: SkyHour,
+  surface: string,
+  deepest: string = DEEPEST[hour][isDarkSurface(surface) ? "dark" : "light"],
+): string[] {
   return STEPS.map((far) => mixHex(surface, deepest, far));
+}
+
+/** An agent's own sky: the deepest of its tones, from its color's two. Never so deep that ink stops reading on it. */
+export function agentDeepest([light, deep]: readonly [string, string], dark: boolean): string {
+  return dark ? mixHex(deep, "#05060a", 0.42) : mixHex(light, "#ffffff", 0.04);
+}
+
+/** How much of a sky's own color its clouds take, the lit one first, and how much of that each depth does. */
+const TINTED = { light: [0, 0.03, 0.12, 0.23], dark: [0.58, 0.46, 0.34, 0.24] } as const;
+const TINT: Record<Depth, number> = { hero: 1, near: 1, mid: 0.8, far: 0.62 };
+/** A cloud's tones in a sky whose deepest is `deepest`: white paper with its light on a light page, a lit night's else. */
+function tintedShades(deepest: string, depth: Depth, dark: boolean): Shades {
+  const own = dark ? mixHex(deepest, "#ffffff", 0.12) : deepest;
+  const of = (k: number) =>
+    dark ? mixHex("#000000", own, k * (0.55 + 0.45 * TINT[depth])) : mixHex("#ffffff", own, k * TINT[depth]);
+  const [lit, soft, body, shade] = TINTED[dark ? "dark" : "light"];
+  return [of(lit), of(soft), of(body), of(shade)];
 }
 
 const clamp01 = (x: number) => {
@@ -191,7 +211,8 @@ export interface Cells {
   cells: Uint8Array;
 }
 
-function put(cells: Uint8Array, at: number, color: string, alpha = 1) {
+/** Colors one cell of a drawing. */
+export function put(cells: Uint8Array, at: number, color: string, alpha = 1) {
   const [r, g, b] = rgbOf(color);
   cells[at * 4] = Math.round(r * alpha);
   cells[at * 4 + 1] = Math.round(g * alpha);
@@ -199,11 +220,12 @@ function put(cells: Uint8Array, at: number, color: string, alpha = 1) {
   cells[at * 4 + 3] = Math.round(255 * alpha);
 }
 
-export function cloudCells(shape: CloudShape, depth: Depth, hour: SkyHour, dark: boolean): Cells {
+/** `deepest`: the cloud of another sky than the workspace's own, in that sky's color. */
+export function cloudCells(shape: CloudShape, depth: Depth, hour: SkyHour, dark: boolean, deepest?: string): Cells {
   const art: readonly string[] = CLOUD_ART[shape];
   const theme = dark ? "dark" : "light";
   const wind = shape === "gust" || shape === "breeze" ? WIND[theme] : null;
-  const shades = CLOUD_TONES[hour][theme][depth];
+  const shades = deepest ? tintedShades(deepest, depth, dark) : CLOUD_TONES[hour][theme][depth];
   const columns = art[0]?.length ?? 0;
   const cells = new Uint8Array(columns * art.length * 4);
   art.forEach((row, y) => {

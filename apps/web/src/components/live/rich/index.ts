@@ -5,7 +5,6 @@
  */
 export {
   NO_FORMAT,
-  normalizeHref,
   type RichFormat,
   type RichMarkKey,
   type RichTypeMark,

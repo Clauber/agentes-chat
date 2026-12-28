@@ -2,6 +2,7 @@ import { type DehydratedState, dehydrate, hashKey, hydrate, type Query, type Que
 import type { DashboardList } from "../dashboards/types";
 import { actionCardOf } from "../lib/action-cards";
 import { artifactRefs, isCardKind } from "../lib/artifacts";
+import { DRIVE_LATEST } from "../lib/drive";
 import { markSaved } from "../lib/timeline";
 import { ApiError } from "./http";
 import { keys, ME_HASH } from "./keys";
@@ -281,7 +282,10 @@ const TABS: Record<
       keys.aiStatus(orgId),
     ],
   }),
-  drive: (orgId) => ({ list: keys.artifactList(orgId, { folderId: null }), beside: [keys.driveFolders(orgId)] }),
+  drive: (orgId) => ({
+    list: keys.artifactList(orgId, { folderId: null }),
+    beside: [keys.artifactList(orgId, DRIVE_LATEST), keys.driveFolders(orgId)],
+  }),
 };
 const TAB_NAMES = Object.keys(TABS) as SnapshotTab[];
 /** The lists the tabs draw from, a file's preview among the files: a change in one is worth the next save. */
@@ -299,8 +303,13 @@ function pageOf(key: readonly unknown[]): string | null {
   const chat = chatPart(key);
   return chat?.part === "messages" ? chat.chat : tabOf(key);
 }
-/** The files at the Drive's top whose previews are kept with it: about what a phone shows as it opens. */
+/** The files of each of the Drive's lists whose previews are kept with it: about what a phone shows as it opens. */
 const TAB_PREVIEWS = 8;
+/** The first of a list's files, the latest first. */
+const filesShown = (list: Query): Artifact[] =>
+  [...((list.state.data as { pages: ArtifactPage[] }).pages[0]?.artifacts ?? [])]
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, TAB_PREVIEWS);
 /** The longest preview or request kept, in characters: a whole long document comes with the server's answer. */
 const TAB_ITEM_CHARS = 12_000;
 /** Whether a file's content or a request is short enough to keep: counted until it isn't, never written out whole. */
@@ -323,14 +332,15 @@ function tabsIn(loaded: Query[]): Map<string, [Query, ...Query[]]> {
       const { list, beside } = TABS[tab](orgId);
       const own = byHash.get(hashKey(list));
       if (!own) continue;
-      const files = tab === "drive" ? ((own.state.data as { pages: ArtifactPage[] }).pages[0]?.artifacts ?? []) : [];
-      const shown = [...files].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, TAB_PREVIEWS);
+      // The Drive's last files stand over its list, and most of them are in it too: each preview once.
+      const lists = tab === "drive" ? [found(keys.artifactList(orgId, DRIVE_LATEST)), own].flat() : [];
+      const previews = new Set(
+        lists.flatMap(filesShown).flatMap((file) => found(keys.artifact(orgId, file.id, file.version))),
+      );
       tabs.set(`${orgId}/${tab}`, [
         own,
         ...beside.flatMap(found),
-        ...shown
-          .flatMap((file) => found(keys.artifact(orgId, file.id, file.version)))
-          .filter((q) => isShort(q.state.data)),
+        ...[...previews].filter((q) => isShort(q.state.data)),
       ]);
     }
   }

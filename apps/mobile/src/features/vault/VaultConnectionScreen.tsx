@@ -3,6 +3,7 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import {
+  confirmAction,
   GroupedHeader,
   GroupedList,
   GroupedRow,
@@ -13,7 +14,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note } from "../ai/parts";
-import { chooseAction, confirmAction, Gap, SettingsPage } from "../settings/parts";
+import { chooseAction, Gap, SettingsPage } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useNow, useOrgId } from "../shared/hooks";
 import { goBack, successHaptic } from "../shared/parts";
@@ -39,7 +40,7 @@ export function VaultConnectionScreen({ id }: { id: string }) {
     return (
       <SettingsPage title={t("settings.section.vault")}>
         {vault.isError ? (
-          <LoadFailed onRetry={() => void vault.refetch()} />
+          <LoadFailed error={vault.error} onRetry={() => void vault.refetch()} />
         ) : vault.isSuccess && !vault.isFetching ? (
           // Gone only once the Vault is read again: a connection just made opens here while the Vault refetches.
           <View style={styles.note}>
@@ -62,7 +63,6 @@ export function VaultConnectionScreen({ id }: { id: string }) {
       title: t("mobile.vault.connection.disconnectTitle", { name: conn.name }),
       text: t("mobile.vault.connection.disconnectText", { name: conn.name, count: conn.itemCount }),
       action: t("mobile.vault.connection.disconnect"),
-      cancel: t("mobile.common.cancel"),
       onConfirm: () =>
         remove.mutate(conn.id, {
           onSuccess: () => {
@@ -119,7 +119,7 @@ export function VaultConnectionScreen({ id }: { id: string }) {
   const more: HeaderAction = {
     icon: "more",
     sf: "ellipsis",
-    label: conn.name,
+    label: t("common.more"),
     disabled: remove.isPending,
     onPress: () => chooseAction(conn.name, choices, t("common.cancel")),
     menu: choices,

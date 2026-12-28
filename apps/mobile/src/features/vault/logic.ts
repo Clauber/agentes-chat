@@ -149,16 +149,6 @@ export function forScope(access: VaultAccess, scope: VaultScope): VaultAccess {
   return scope === "personal" ? { ...access, everyone: false, roleIds: [], userIds: [] } : access;
 }
 
-/** Turns one agent on or off (with "All agents" on, the list underneath is kept for when it goes off). */
-export function toggleAgent(access: VaultAccess, agentId: string): VaultAccess {
-  const on = access.agentIds.includes(agentId);
-  return { ...access, agentIds: on ? access.agentIds.filter((id) => id !== agentId) : [...access.agentIds, agentId] };
-}
-
-/** Whether an agent may use it, as the switches show. */
-export const agentOn = (access: Pick<VaultAccess, "allAgents" | "agentIds">, agentId: string) =>
-  access.allAgents || access.agentIds.includes(agentId);
-
 /** Whether two accesses say the same (the access screen saves only a change). */
 export function sameAccess(a: VaultAccess, b: VaultAccess): boolean {
   const set = (x: readonly string[]) => [...x].sort().join(",");
@@ -608,7 +598,7 @@ export const vaultHref = {
   envReview: "/settings/vault-env-review",
   itemAccess: (id: string) => `/settings/vault-access?${param("id", id)}`,
   connectionAccess: (id: string) => `/settings/vault-access?${param("connection", id)}`,
-  /** One access for the items chosen on the list (the ids reach it in `openBulkAccess`, never in the link). */
+  /** One access for the items chosen on the list (the ids reach it in `openDraftAccess`, never in the link). */
   bulkAccess: "/settings/vault-access?bulk=1",
   connect: (kind: string) => `/settings/vault-connect?${param("kind", kind)}`,
   reconnect: (kind: string, connectionId: string) =>

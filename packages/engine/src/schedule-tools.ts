@@ -246,7 +246,7 @@ const EVENT_WORDS: Record<RoutineEvent, string> = {
   "github.pr_updated": "new commits are pushed to a pull request on GitHub",
   "github.pr_comment": "someone comments on a pull request on GitHub",
   "github.pr_closed": "a pull request is merged or closed on GitHub",
-  "issue.created": "a task is created here",
+  "issue.created": "a task is created here (not the card an agent's own background work gets)",
   "issue.updated": "a task here is changed (its description, status, assignees…) by a person or another routine",
   "deploy.succeeded": "a deploy succeeds",
   "email.received": "new mail arrives",

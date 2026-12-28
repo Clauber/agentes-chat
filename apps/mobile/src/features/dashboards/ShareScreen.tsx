@@ -1,36 +1,36 @@
 import {
+  type AccessLevel,
+  type BoardShare,
+  boardAudienceOf,
+  boardShareOf,
   type Dashboard,
-  dashboardAccessOf,
+  roleShareLevel,
   useDashboard,
-  useMembers,
   useRoles,
   useShareDashboard,
+  withRoleShare,
 } from "@agenteschat/client";
-import { useMemo, useState } from "react";
+import { modeKey } from "@agenteschat/client/lib/workspace-mode";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { GroupedHeader, GroupedList, GroupedRow, Locked, Text, useTheme, useToast } from "@/ui";
+import { StyleSheet, View } from "react-native";
+import { useOrg } from "@/providers/org";
+import { GROUPED_ROW, GroupedFooter, Locked, RoleMark, SCREEN_X, useToast } from "@/ui";
 import { useFailed } from "../routines/hooks";
-import { useUnsavedGuard } from "../settings/parts";
+import { Gap, Lead, useUnsavedGuard } from "../settings/parts";
+import { AccessList, type AccessListRow } from "../shared/AccessList";
 import { Face } from "../shared/Face";
+import { LoadFailed } from "../shared/FirstUse";
 import { useMeId, useOrgId } from "../shared/hooks";
-import { goBack, PushedHeader, successHaptic } from "../shared/parts";
-import {
-  type AudienceDraft,
-  accessPerson,
-  audienceChanged,
-  audienceDraftOf,
-  audienceReady,
-  roleNamesOf,
-  shareInputOf,
-} from "./logic";
-import { AudienceFields, MissingScreen } from "./parts";
+import { PaperScreen } from "../shared/PaperScreen";
+import { goBack, successHaptic } from "../shared/parts";
+import { useCustomRoles } from "./hooks";
+import { roleNamesOf } from "./logic";
+import { MissingScreen } from "./parts";
 
 /**
- * Share a dashboard, pushed (ADR 0135): who sees it (the whole workspace, some roles, only you), who edits it (whoever
- * sees it, only you and admins, or some roles), what showing it exposes, and who has access with these choices,
- * person by person. "Save" in the bar; leaving with a change not saved asks first.
+ * Share a dashboard, pushed (ADR 0135), as a file's: its owner, who always edits, the whole workspace and the roles,
+ * each a level a tap walks through. "Save" in the bar; leaving with a change not saved asks first.
  */
 export function ShareScreen({ id }: { id: string }) {
   const { t } = useTranslation();
@@ -49,55 +49,42 @@ export function ShareScreen({ id }: { id: string }) {
 
 function Form({ board }: { board: Dashboard }) {
   const { t } = useTranslation();
-  const { colors: c } = useTheme();
-  const insets = useSafeAreaInsets();
   const orgId = useOrgId();
+  const { org } = useOrg();
   const meId = useMeId();
   const toast = useToast();
   const failed = useFailed();
-  const members = useMembers(orgId);
-  const roles = useRoles(orgId);
+  const roles = useCustomRoles();
+  const rolesQ = useRoles(orgId);
+  const rolesLoaded = rolesQ.isSuccess;
   const share = useShareDashboard(orgId);
-  const [draft, setDraft] = useState<AudienceDraft>(() => audienceDraftOf(board));
+  const [draft, setDraft] = useState<BoardShare>(() => boardShareOf(board));
+  const [touched, setTouched] = useState(false);
+  const change = (next: BoardShare) => {
+    setTouched(true);
+    setDraft(next);
+  };
   // Who sees or edits it changed and not saved: a back swipe asks first.
-  const leave = useUnsavedGuard(board.kind === "board" && audienceChanged(board, draft));
-  const roleList = roles.data?.roles ?? [];
-  const people = useMemo(() => {
-    const list = [...(members.data ?? [])].sort(
-      (a, b) => Number(b.userId === meId) - Number(a.userId === meId) || a.name.localeCompare(b.name),
-    );
-    return list.map((m) => ({
-      member: m,
-      access: dashboardAccessOf(accessPerson(m, roleList), {
-        kind: board.kind,
-        audience: draft.audience,
-        roleIds: draft.roleIds,
-        editPolicy: draft.editPolicy,
-        editRoleIds: draft.editRoleIds,
-        ownerUserId: board.ownerUserId,
-      }),
-    }));
-  }, [members.data, meId, roleList, board.kind, board.ownerUserId, draft]);
-  const ready = audienceReady(draft) && !share.isPending && board.kind === "board";
+  const leave = useUnsavedGuard(touched);
+  const ready = !share.isPending && board.kind === "board";
   const save = () => {
     if (!ready) return;
-    if (!audienceChanged(board, draft)) {
+    if (!touched) {
       goBack();
       return;
     }
     share.mutate(
-      { dashboardId: board.id, ...shareInputOf(draft) },
+      { dashboardId: board.id, ...boardAudienceOf(draft, rolesLoaded ? roles.map((r) => r.id) : undefined) },
       {
-        onSuccess: () => {
+        onSuccess: ({ title, audience, roleIds }) => {
           successHaptic();
-          const title = board.title;
           toast({
             title:
-              draft.audience === "workspace"
+              audience === "workspace"
                 ? t("dashboards.share.nowWorkspace", { title })
-                : draft.audience === "private"
+                : audience === "private"
                   ? t("dashboards.share.nowPrivate", { title })
-                  : t("dashboards.share.nowRoles", { title, roles: roleNamesOf(draft.roleIds, roleList).join(", ") }),
+                  : t("dashboards.share.nowRoles", { title, roles: roleNamesOf(roleIds, roles).join(", ") }),
           });
           leave();
           goBack();
@@ -106,58 +93,71 @@ function Form({ board }: { board: Dashboard }) {
       },
     );
   };
-  const accessWord = (access: "edits" | "sees" | "none") =>
-    access === "edits"
-      ? t("dashboards.share.edits")
-      : access === "sees"
-        ? t("dashboards.share.sees")
-        : t("dashboards.share.none");
+  const levelName = (level: AccessLevel) => t(`share.level.${level}`);
+  const owner = board.owner;
+  const baseRows: AccessListRow<AccessLevel>[] = [
+    ...(owner
+      ? [
+          {
+            key: "owner",
+            icon: "person" as const,
+            leading: <Face who={{ type: owner.kind, id: owner.id }} size={GROUPED_ROW.lead} live={false} />,
+            label: owner.kind === "person" && owner.id === meId ? t("share.you", { name: owner.name }) : owner.name,
+            level: "edit" as const,
+            levels: ["edit" as const],
+            onChange: () => {},
+          },
+        ]
+      : []),
+    {
+      key: "workspace",
+      icon: "globe",
+      label: t(modeKey(org, "share.everyone")),
+      level: draft.everyone,
+      levels: ["none", "view", "edit"],
+      onChange: (everyone) => change({ ...draft, everyone }),
+    },
+  ];
+  const roleRows = roles.map((r): AccessListRow<AccessLevel> => {
+    const level = roleShareLevel(draft, r.id);
+    return {
+      key: r.id,
+      icon: "members",
+      leading: <RoleMark color={r.color} icon={r.icon} />,
+      label: r.name,
+      hint: t("dashboards.audience.people", { count: r.people }),
+      level: level ?? (draft.everyone === "view" ? "view" : "none"),
+      levels: draft.everyone === "view" ? ["view", "edit"] : ["none", "view", "edit"],
+      ...(draft.everyone === "edit" ? { action: t("share.addRow") } : {}),
+      onChange: (next) =>
+        change(withRoleShare(draft, r.id, draft.everyone === "view" && next === "view" ? "none" : next)),
+    };
+  });
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader
-        title={t("dashboards.share.action")}
-        subtitle={board.title}
-        solid={false}
-        grouped
-        action={{ label: t("dashboards.share.save"), disabled: !ready, onPress: save }}
-      />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        contentContainerStyle={[styles.in, { paddingBottom: 24 + insets.bottom }]}
-      >
+    <PaperScreen
+      title={t("dashboards.share.action")}
+      subtitle={board.title}
+      action={{ label: t("dashboards.share.save"), disabled: !ready, onPress: save }}
+    >
+      <View style={styles.sides}>
         {board.kind === "home" ? (
-          <Text variant="footnote" tone="muted" style={styles.note}>
-            {t("dashboards.errors.homeFixed")}
-          </Text>
+          <Lead>{t("dashboards.errors.homeFixed")}</Lead>
         ) : (
-          <>
-            <Locked when={share.isPending}>
-              <AudienceFields draft={draft} onChange={setDraft} />
-            </Locked>
-            <GroupedHeader>{t("dashboards.share.access")}</GroupedHeader>
-            <GroupedList>
-              {people.map(({ member: m, access }) => (
-                <GroupedRow
-                  key={m.userId}
-                  leading={<Face who={{ type: "person", id: m.userId }} size={28} live={false} />}
-                  label={m.userId === meId ? t("dashboards.share.you", { name: m.name }) : m.name}
-                  value={accessWord(access)}
-                  // On the access's line ("Edits · Workspace owner"): a line of its own made the face stand by three.
-                  {...(m.role === "owner" ? { valueNote: t("dashboards.share.owner") } : {})}
-                  faint={access === "none"}
-                />
-              ))}
-            </GroupedList>
-          </>
+          <Locked when={share.isPending}>
+            <Gap />
+            <AccessList levelName={levelName} rows={baseRows} />
+            <GroupedFooter>{t("widgets.exposure")}</GroupedFooter>
+            <AccessList title={t("share.groupRoles")} levelName={levelName} rows={roleRows} />
+            {rolesQ.isError && !rolesQ.data ? (
+              <LoadFailed error={rolesQ.error} onRetry={() => void rolesQ.refetch()} />
+            ) : null}
+          </Locked>
         )}
-      </ScrollView>
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  in: { paddingHorizontal: 16, paddingTop: 4 },
-  note: { paddingHorizontal: 16, paddingTop: 16 },
+  sides: { paddingHorizontal: SCREEN_X },
 });

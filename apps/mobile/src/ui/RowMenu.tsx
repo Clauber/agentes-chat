@@ -152,16 +152,16 @@ export function RowMenu({ label, title, items, look = "row", icon = "more" }: Om
           modifiers={off}
         />
       );
-    // A second line: the system's menu row draws a label's second text as its subtitle.
+    // A second line: the system's menu row draws a second text right in the button as its subtitle, and none that
+    // stands in a stack or a label.
     if (it.sub)
       return (
         <swift.Button key={it.label} onPress={it.onPress} {...role} modifiers={off}>
-          <swift.Label {...(sf ? { systemImage: sf as never } : {})}>
-            <swift.VStack alignment="leading">
-              <swift.Text>{it.label}</swift.Text>
-              <swift.Text>{it.sub}</swift.Text>
-            </swift.VStack>
-          </swift.Label>
+          {[
+            <swift.Text key="label">{it.label}</swift.Text>,
+            <swift.Text key="sub">{it.sub}</swift.Text>,
+            ...(sf ? [<swift.Image key="icon" systemName={sf as never} />] : []),
+          ]}
         </swift.Button>
       );
     return (

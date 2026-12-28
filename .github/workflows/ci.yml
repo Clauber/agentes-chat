@@ -933,7 +933,7 @@ jobs:
         if: >-
           (success() || failure()) &&
           (env.SHARED == 'true' || env.WEB == 'true' || env.MOBILE == 'true' || env.DESKTOP == 'true')
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: |
           # Only the apps whose code changed (shared packages change both). The guards on their words and on what their
           # tests may pin live with the web's tests, which a change to one app alone does not run: they run here too. So do

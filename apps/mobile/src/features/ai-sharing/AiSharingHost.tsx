@@ -2,10 +2,8 @@ import { useAiSharing, useAuthConfig } from "@agenteschat/client";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppState, StyleSheet, View } from "react-native";
-import { Button, RowAction, Sheet, Text } from "@/ui";
-import { SPACE } from "@/ui/rhythm";
+import { Button, RowAction, Sheet, SheetFoot, SheetTitle, Text } from "@/ui";
 import { openOwnPage } from "../links/own-page";
-import { SheetTitle } from "../shared/PromptForm";
 import { hostSharing, type SharingAsk } from "./ask";
 
 /** Where the privacy policy says who receives it; null on a server with no policy of its own to open. */
@@ -71,7 +69,7 @@ export function AiSharingHost() {
           {t("mobile.app.failed")}
         </Text>
       ) : null}
-      <View style={styles.acts}>
+      <SheetFoot>
         <Button
           variant="primary"
           wide
@@ -80,7 +78,7 @@ export function AiSharingHost() {
           onPress={() => void allow()}
         />
         <Button variant="secondary" wide label={t("mobile.aiSharing.notNow")} onPress={() => finish(false)} />
-      </View>
+      </SheetFoot>
     </Sheet>
   );
 }
@@ -99,5 +97,4 @@ function WhoReceives() {
 
 const styles = StyleSheet.create({
   who: { alignItems: "flex-start" },
-  acts: { gap: SPACE[2] },
 });

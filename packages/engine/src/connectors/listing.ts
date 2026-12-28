@@ -105,6 +105,7 @@ export const CONNECTOR_BRANDS: Record<string, { file: string; color: string | nu
   tiktok: { file: "tiktok", color: null },
   descript: { file: "descript", color: "#F73B3B" },
   runway: { file: "runway", color: null },
+  kling: { file: "kling", color: null },
   huggingface: { file: "huggingface", color: null },
   apollo: { file: "apollo", color: null },
   mailchimp: { file: "mailchimp", color: null },

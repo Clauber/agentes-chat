@@ -2382,7 +2382,7 @@ const CHANGE_PROPERTIES = {
   media_replies: { type: "boolean", description: "Whether it may follow a light reply with a sticker or a GIF." },
   learns_skills: {
     type: "boolean",
-    description: "Learns on its own: skills it repeats become its own, and it fixes the ones it uses.",
+    description: "Learns on their own: skills it repeats become its own, and it fixes the ones it uses.",
   },
   approvals: {
     enum: ["always", "risky", "never", "workspace"],

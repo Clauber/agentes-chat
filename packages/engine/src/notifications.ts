@@ -13,6 +13,7 @@ import {
   lte,
   ne,
   or,
+  planOnce,
   type SQL,
   schema,
   sql,
@@ -782,7 +783,15 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
   );
   for (const member of members) {
     const { userId } = member;
-    const written = await upsertOne(deps, input, userId);
+    // Someone in a live call isn't interrupted by what isn't about that call: no banner, no push. It waits in Activity.
+    // What waits on them (an approval, a question) still reaches them, or an agent sits blocked until the call ends.
+    // So does a missed call: it takes its ring's place on their devices, which would go on saying someone is calling.
+    const callQuiet =
+      !input.waiting &&
+      input.kind !== "call_missed" &&
+      inCall.has(userId) &&
+      inCall.get(userId) !== input.source.channelId;
+    const written = await upsertOne(deps, { ...input, quiet: input.quiet || callQuiet }, userId);
     if (!written) continue;
     const { row } = written;
     const snoozed = row.snoozedUntil && row.snoozedUntil.getTime() > nowOf(deps).getTime();
@@ -790,11 +799,6 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
       if (!snoozed) await publishRefreshed(deps, row);
       continue;
     }
-    // Someone in a live call isn't interrupted by what isn't about that call: no banner, no push. It waits in Activity.
-    // What waits on them (an approval, a question) still reaches them, or an agent sits blocked until the call ends.
-    // So does a missed call: it takes its ring's place on their devices, which would go on saying someone is calling.
-    const callQuiet =
-      !row.waiting && row.kind !== "call_missed" && inCall.has(userId) && inCall.get(userId) !== input.source.channelId;
     const view = notificationView(row);
     out.push(view);
     // Whether it reaches their devices as a notification (ADR 0071 §8): the desktop app's banner reads `alert`.
@@ -869,6 +873,7 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
 async function writeNotice(db: Executor, input: NotifyInput, userId: string, now: Date): Promise<Written> {
   const source = compact(input.source) as Record<string, unknown>;
   const latest = compact(input.latest ?? {}) as Record<string, unknown>;
+  const alertedAt = input.quiet ? null : now;
   const fresh = () =>
     db
       .insert(notifications)
@@ -884,6 +889,7 @@ async function writeNotice(db: Executor, input: NotifyInput, userId: string, now
         latest,
         createdAt: now,
         updatedAt: now,
+        alertedAt,
       })
       .onConflictDoNothing()
       .returning();
@@ -904,7 +910,7 @@ async function writeNotice(db: Executor, input: NotifyInput, userId: string, now
       // A limit that had room again and filled once more: the row comes back as its person left it, read or not.
       const [back] = await db
         .update(notifications)
-        .set({ source, latest, doneAt: null, updatedAt: now })
+        .set({ source, latest, doneAt: null, updatedAt: now, alertedAt })
         .where(eq(notifications.id, seen.id))
         .returning();
       return back ? { row: back, news: true } : null;
@@ -921,6 +927,7 @@ async function writeNotice(db: Executor, input: NotifyInput, userId: string, now
           doneByUser: false,
           snoozedUntil: null,
           updatedAt: now,
+          alertedAt,
         })
         .where(eq(notifications.id, seen.id))
         .returning();
@@ -1526,7 +1533,12 @@ export async function remindNotifications(
   const now = nowOf(deps);
   const rows = await deps.db
     .update(notifications)
-    .set({ readAt: null, updatedAt: now, latest: sql`${notifications.latest} || ${JSON.stringify(latest)}::jsonb` })
+    .set({
+      readAt: null,
+      updatedAt: now,
+      alertedAt: now,
+      latest: sql`${notifications.latest} || ${JSON.stringify(latest)}::jsonb`,
+    })
     .where(
       and(
         eq(notifications.orgId, orgId),
@@ -1585,7 +1597,7 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
   const rows = await deps.db
     .update(notifications)
     // A reminder's count of what else waited (`still`) was that day's: the wake's push is this item's own.
-    .set({ snoozedUntil: null, updatedAt: now, latest: sql`${notifications.latest} - 'still'` })
+    .set({ snoozedUntil: null, updatedAt: now, alertedAt: now, latest: sql`${notifications.latest} - 'still'` })
     .where(and(lte(notifications.snoozedUntil, now), isNull(notifications.doneAt)))
     .returning();
   const users = new Map<string, string>();
@@ -1596,7 +1608,10 @@ export async function wakeSnoozedNotifications(deps: NotificationDeps): Promise<
         .select({ id: notifications.id })
         .from(notifications)
         .where(and(eq(notifications.id, woke.id), stillDecides(woke.orgId, woke.userId)));
-      if (!still) continue;
+      if (!still) {
+        await deps.db.update(notifications).set({ alertedAt: null }).where(eq(notifications.id, woke.id));
+        continue;
+      }
     }
     const r = woke.readAt ? await unreadAgain(deps.db, woke) : woke;
     const prefs = await readNoticePrefs(deps.db, r.orgId, r.userId);
@@ -1707,7 +1722,7 @@ async function countsOf(db: Database, orgId: string, userId: string, now: Date):
       reactions: sql<number>`(count(*) filter (where ${notifications.kind} = 'reaction'))::int`,
     })
     .from(notifications)
-    .where(visible(orgId, userId, now));
+    .where(planOnce(visible(orgId, userId, now)));
   return {
     all: Number(row?.all ?? 0),
     mentions: Number(row?.mentions ?? 0),
@@ -1751,12 +1766,14 @@ export async function listNotifications(
           .select()
           .from(notifications)
           .where(
-            and(
-              visible(orgId, userId, now),
-              filterSql(filter),
-              after
-                ? sql`(${notifications.waiting}::int, ${notifications.updatedAt}, ${notifications.id}) < (${after[0]}::int, ${after[1].toISOString()}::timestamptz, ${after[2]}::uuid)`
-                : undefined,
+            planOnce(
+              and(
+                visible(orgId, userId, now),
+                filterSql(filter),
+                after
+                  ? sql`(${notifications.waiting}::int, ${notifications.updatedAt}, ${notifications.id}) < (${after[0]}::int, ${after[1].toISOString()}::timestamptz, ${after[2]}::uuid)`
+                  : undefined,
+              ),
             ),
           )
           .orderBy(desc(notifications.waiting), desc(notifications.updatedAt), desc(notifications.id))

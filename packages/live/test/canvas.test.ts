@@ -7,6 +7,7 @@ import {
   type Box,
   canvasPreview,
   canvasText,
+  center,
   containsPoint,
   contentBounds,
   deleteShapes,
@@ -174,6 +175,16 @@ describe("free room", () => {
     const box = placed.boxes[0] as Box;
     expect(rectsIntersect(box, { x: -100, y: -100, w: 200, h: 200 })).toBe(false);
     expect(Math.hypot(box.x + 50, box.y + 50)).toBeLessThan(400);
+  });
+
+  test("inside a frame when the frame takes no room, but over nothing that is in it", () => {
+    const doc = canvas();
+    const fair = addShape(doc, { type: "frame", x: 0, y: 0, w: 1000, h: 800 }, LOCAL);
+    const tents = { x: 400, y: 300, w: 200, h: 200 };
+    addShape(doc, { type: "note", ...tents, parent: fair }, LOCAL);
+    const [box] = placeBoxes(doc, { count: 1, w: 100, h: 100, near: { x: 500, y: 400 }, over: [fair] }).boxes as [Box];
+    expect(rectsIntersect(box, tents)).toBe(false);
+    expect(containsPoint({ x: 0, y: 0, w: 1000, h: 800 }, center(box))).toBe(true);
   });
 
   test("never on anything already there, nor on each other (random canvases)", () => {

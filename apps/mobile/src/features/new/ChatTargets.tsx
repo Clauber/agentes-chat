@@ -8,7 +8,7 @@ import { GROUPED_ROW, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
 import { router } from "@/ui/navigation";
 import type { ConversationRow } from "../chats/logic";
 import { AgentFace, Face } from "../shared/Face";
-import { FirstUse, NoResults } from "../shared/FirstUse";
+import { FirstUse, NoMatch } from "../shared/FirstUse";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { askTargets, chatDirectory, mayCreate, recipientPage } from "./logic";
 
@@ -49,8 +49,7 @@ export function ChatTargets({
   const byRecency = useMemo(() => recent && askTargets(dmAgents, recent), [dmAgents, recent]);
   const agents = !typed && byRecency ? byRecency : found.agents;
   if (!agents.length && !found.people.length && !invite && !dir.loading) {
-    if (typed)
-      return <NoResults title={t("common.noMatch", { q: typed })} label={t("filters.clearSearch")} onPress={onClear} />;
+    if (typed) return <NoMatch q={typed} onClear={onClear} />;
     if (recent) return null;
     return (
       <FirstUse
@@ -148,7 +147,6 @@ function Recipients<T>({
           <GroupedRow
             label={t("mobile.activity.more")}
             value={String(remaining)}
-            accent
             onPress={() => setExpanded({ query, pages: pages + 1 })}
           />
         ) : null}

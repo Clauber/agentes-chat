@@ -1,6 +1,6 @@
-import { CalendarScreen } from "@/features/calendar/CalendarScreen";
+import { CalendarPlace } from "@/features/calendar/CalendarPlace";
 
-/** Calendário, pushed from Você › Trabalho (`?day=`: a day to open on). */
+/** Calendário, pushed from the menu (`?day=`: a day to open on). */
 export default function CalendarRoute() {
-  return <CalendarScreen />;
+  return <CalendarPlace first="agenda" />;
 }

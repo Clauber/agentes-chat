@@ -2,23 +2,38 @@ import { useSetPersonBlock } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { useLocalSearchParams } from "expo-router";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
-import { Button, GroupedFooter, GroupedList, GroupedRow, SheetScreen, useToast } from "@/ui";
-import { SPACE } from "@/ui/rhythm";
+import { View } from "react-native";
+import {
+  Button,
+  GroupedFooter,
+  GroupedList,
+  GroupedRow,
+  SheetFoot,
+  SheetScreen,
+  SheetTitle,
+  useSheetWay,
+  useToast,
+} from "@/ui";
 import { useDirectory, useOrgId } from "../shared/hooks";
-import { SheetTitle } from "../shared/PromptForm";
-import { goBack } from "../shared/parts";
 
 /** Blocking a person, from the menu of the direct conversation with them (ADR 0347). */
 export function BlockScreen() {
   const { userId = "" } = useLocalSearchParams<{ userId?: string }>();
-  return <BlockForm userId={userId} />;
+  return (
+    <SheetScreen fit>
+      <BlockForm userId={userId} />
+    </SheetScreen>
+  );
 }
 
-/** What blocking them does, said before it is done: the web's `BlockDialog` on the phone. */
+/**
+ * What blocking them does, said before it is done: the web's `BlockDialog` on the phone. Done, the whole sheet goes,
+ * whichever page of it this is.
+ */
 export function BlockForm({ userId }: { userId: string }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
+  const { close } = useSheetWay();
   const block = useSetPersonBlock(useOrgId());
   const name = useDirectory().nameOf({ type: "person", id: userId });
   const confirm = () =>
@@ -27,13 +42,13 @@ export function BlockForm({ userId }: { userId: string }) {
       {
         onSuccess: () => {
           toast({ title: t("moderation.block.blocked", { name }) });
-          goBack();
+          close?.();
         },
         onError: (error) => toast({ title: errorText(t, error, i18n.language), icon: "x" }),
       },
     );
   return (
-    <SheetScreen fit>
+    <>
       <SheetTitle title={t("moderation.block.title", { name })} />
       <View>
         <GroupedList>
@@ -53,7 +68,7 @@ export function BlockForm({ userId }: { userId: string }) {
         </GroupedList>
         <GroupedFooter>{t("moderation.block.stays", { name })}</GroupedFooter>
       </View>
-      <View style={styles.acts}>
+      <SheetFoot>
         <Button
           variant="primary"
           wide
@@ -61,10 +76,7 @@ export function BlockForm({ userId }: { userId: string }) {
           loading={block.isPending}
           onPress={confirm}
         />
-        <Button variant="secondary" wide label={t("common.cancel")} onPress={() => goBack()} />
-      </View>
-    </SheetScreen>
+      </SheetFoot>
+    </>
   );
 }
-
-const styles = StyleSheet.create({ acts: { gap: SPACE[2] } });

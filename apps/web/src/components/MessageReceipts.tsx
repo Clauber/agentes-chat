@@ -573,7 +573,7 @@ function FailureWords({
             aria-busy={retrying || undefined}
             onClick={() => {
               setRetrying(true);
-              void retryAnswer(api, org.id, message, () => actions.resend(message.body))
+              void retryAnswer(api, org.id, message, () => actions.resend(message.body, message))
                 .catch((error) => toast.show(errorText(t, error), "error"))
                 .finally(() => setRetrying(false));
             }}

@@ -14,6 +14,7 @@ import {
   attachedLine,
   createChannel,
   createFileArtifact,
+  createJobHandlers,
   createLiveFile,
   createLocalKeyWrapper,
   createSpeechSettings,
@@ -22,6 +23,7 @@ import {
   fileBytesOf,
   MAX_MESSAGE_LENGTH,
   openFileConversation,
+  postPersonMessage,
   previewMediaKind,
   previewMeta,
   pruneMessageVersions,
@@ -585,6 +587,61 @@ describe("typed text and files beside the take", () => {
     const shared = await upload(bia.id, "do-canal.txt", f.general.id);
     await expect(accept(deps, { attachments: [shared.id] })).resolves.toMatchObject({ clipId: expect.any(String) });
     expect((await f.db.select().from(voiceClips)).map((c) => c.attachments)).toEqual([[shared.id]]);
+  });
+});
+
+describe("recorded over quoted passages", () => {
+  const plan = "Two halves, ten minutes apart.";
+  const said = (channelId: string, body = plan) =>
+    postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, channelId, { body });
+  /** The recording's message, posted from its own job as the workers do. */
+  const posted = async (deps: VoiceDeps, over: Parameters<typeof recording>[0]) => {
+    const { clipId } = await accept(deps, over);
+    const jobs = await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "voice.transcribe"));
+    const job = jobs.find((j) => j.payload.clipId === clipId);
+    const run = createJobHandlers({ ...f.jobDeps, voice: deps })["voice.transcribe"];
+    await run?.(job as never, { finalAttempt: false } as never);
+    return messageOf(clipId);
+  };
+
+  test("the message has each passage's source, and an app that sends none still posts", async () => {
+    f = await setup();
+    const deps = voiceDeps([engine("is that enough?", "and this one?")]);
+    const from = await said(f.general.id);
+    const message = await posted(deps, { text: `> ${plan}`, quotes: [{ text: plan, messageId: from.id }] });
+    expect(message?.body).toBe(`> ${plan}\n\nis that enough?`);
+    expect(message?.meta.quotes).toEqual([
+      {
+        text: plan,
+        source: {
+          kind: "message",
+          messageId: from.id,
+          threadId: null,
+          author: { type: "person", id: f.owner.id },
+          authorName: f.owner.name,
+        },
+      },
+    ]);
+    const older = await posted(deps, { text: `> ${plan}` });
+    expect(older?.body).toBe(`> ${plan}\n\nand this one?`);
+    expect(older?.meta).not.toHaveProperty("quotes");
+  });
+
+  test("a message that can't be quoted here gives no source, and the recording still goes", async () => {
+    f = await setup();
+    const deps = voiceDeps([engine("ok")]);
+    const other = await createChannel(f.db, f.owner.id, f.org.id, { name: "elsewhere" });
+    const [here, there] = [await said(f.general.id), await said(other.id, "Said in another channel.")];
+    const message = await posted(deps, {
+      text: `> ${plan}\n\n> Said in another channel.\n\n> Never said.`,
+      quotes: [
+        { text: plan, messageId: here.id },
+        { text: "Said in another channel.", messageId: there.id },
+        { text: "Never said.", messageId: here.id },
+      ],
+    });
+    expect(message?.meta.quotes).toMatchObject([{ text: plan, source: { messageId: here.id } }]);
+    expect(message?.body).toContain("> Said in another channel.");
   });
 });
 

@@ -67,6 +67,7 @@ import {
 } from "./browser";
 import type { LiveSocketData, LiveSockets } from "./live";
 import type { MachineSocketData, MachineSockets } from "./machines";
+import { createNoticeStreams, NOTICES_PATH } from "./notices";
 import type { StreamSocketData, StreamSockets } from "./streams";
 
 /**
@@ -131,6 +132,10 @@ export interface RealtimeDeps {
   sessionRecheckMs?: number;
   /** Why this process is overloaded now (`watchLoad`), or null: new sockets are turned away with a 503 meanwhile. */
   overloaded?: () => string | null;
+  /** How often the desktop apps' streams (`/api/notices`) beat and are checked again (tests go faster). */
+  noticesBeatMs?: number;
+  noticesCheckMs?: number;
+  noticesCatchUpMs?: number;
   /**
    * A person's typing frame got through, or they opened a DM or a thread (`open`): the agent that will answer gets
    * ready (`warmWhileTyping`). Never awaited, its failure is nobody's.
@@ -376,6 +381,7 @@ export async function currentSubscriptions(
 
 export function createRealtime(deps: RealtimeDeps) {
   const origins = allowedOrigins(deps.config);
+  const notices = createNoticeStreams(deps);
   const sendText = (ws: BrowserSocket, text: string): void => {
     // 0: Bun dropped it, past its backpressure limit (a frozen tab that stopped reading). The app would never learn
     // what it missed; closed, it reconnects and reads it.
@@ -881,6 +887,9 @@ export function createRealtime(deps: RealtimeDeps) {
       if (isContentHost(deps.config, req)) return next(req);
       const path = new URL(req.url).pathname;
       if (path === realtime.path) return realtime.upgrade(req, server);
+      if (path === NOTICES_PATH && req.method === "GET") {
+        return deps.overloaded?.() ? busyResponse() : notices.open(req);
+      }
       if (path === BROWSER_FRAMES_PATH && deps.browserLive) return upgradeFrames(req, server);
       if (deps.machines && path === deps.machines.path) {
         return deps.machines.upgrade(req, server as unknown as Bun.Server<MachineSocketData>);
@@ -1218,8 +1227,8 @@ export function createRealtime(deps: RealtimeDeps) {
   };
   return {
     ...realtime,
-    /** The apps' open sockets in this process (`LOAD_SHED_MAX_SOCKETS`). */
-    sockets: () => browsers.size,
+    /** The apps' open connections in this process (`LOAD_SHED_MAX_SOCKETS`). */
+    sockets: () => browsers.size + notices.size(),
     /**
      * Shutdown: every app's socket closes as going away and waits 1 to 3 seconds of its own first (`retry-after=`,
      * which the app spreads further), not all into the next process at once. 1001, not 1012: the app marks 1012 as
@@ -1227,6 +1236,7 @@ export function createRealtime(deps: RealtimeDeps) {
      * Returns how many it closed.
      */
     closeForRestart(random = Math.random) {
+      void notices.leave(0);
       const closing = [...browsers];
       for (const ws of closing) ws.close(1001, retryAfterReason(1 + Math.floor(random() * 3), "server restarting"));
       return closing.length;
@@ -1245,6 +1255,7 @@ export function createRealtime(deps: RealtimeDeps) {
       const grace = leaving.some((ws) => ws.data.moves) ? Math.min(APP_MOVE_MS, ms / 2) : 0;
       const apart = Math.min(APP_LEAVES_EVERY_MS, (ms - grace) / leaving.length);
       const from = Date.now();
+      const noticesGone = notices.leave(ms);
       for (const [i, ws] of leaving.entries()) {
         const wait = from + i * apart - Date.now();
         if (wait > 0) await Bun.sleep(wait);
@@ -1252,6 +1263,7 @@ export function createRealtime(deps: RealtimeDeps) {
       }
       for (const until = Date.now() + grace; Date.now() < until && leaving.some((ws) => ws.readyState === 1); )
         await Bun.sleep(50);
+      await noticesGone;
     },
     websocket: {
       ...realtime.websocket,

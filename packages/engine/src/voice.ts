@@ -31,7 +31,7 @@ import type { Judge } from "./judge";
 import { type LiveAskSelection, liveRefFor } from "./live/conversation";
 import { surfaceWordsMeta } from "./message-origin";
 import { type MessageVoice, voiceOf } from "./message-preview";
-import { attachmentRefsFor, MAX_MESSAGE_LENGTH, postPersonMessage } from "./messages";
+import { attachmentRefsFor, MAX_MESSAGE_LENGTH, postPersonMessage, type QuoteInput } from "./messages";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
 import { agentSearchChannels } from "./search";
@@ -185,6 +185,8 @@ export async function acceptVoiceClip(
     liveRef?: { artifactId: string; selection?: LiveAskSelection } | null;
     /** Sent from the thread panel ("Responder"), as a typed message's `openThread`. */
     openThread?: boolean;
+    /** The passages quoted in `text`, as a typed message's: checked as the message is posted, never a reason to refuse. */
+    quotes?: QuoteInput[];
   },
 ): Promise<{ clipId: string }> {
   const { membership, channel } = await requireChannelAccess(deps.db, userId, orgId, channelId);
@@ -261,7 +263,10 @@ export async function acceptVoiceClip(
       })
       .onConflictDoNothing()
       .returning({ id: voiceClips.id });
-    if (row) await enqueue(tx, { orgId, kind: VOICE_JOB, payload: { clipId: id }, maxAttempts: VOICE_ATTEMPTS });
+    if (row) {
+      const payload = { clipId: id, ...(input.quotes?.length ? { quotes: input.quotes } : {}) };
+      await enqueue(tx, { orgId, kind: VOICE_JOB, payload, maxAttempts: VOICE_ATTEMPTS });
+    }
     return row ?? null;
   });
   if (written) return { clipId: written.id };
@@ -384,8 +389,13 @@ const costOf = (engine: SpeechEngine, durationMs: number) =>
  * Job `voice.transcribe`: the recording's words, then the message, as if the person had sent it, with the text typed
  * beside the take first and its files. Nothing said and nothing typed or attached drops the recording and tells its
  * sender; words nobody can make out after every try still go out, as audio people can hear, and the agent is told so.
+ * `quotes`: where the passages quoted in the typed text are from, which the job carries.
  */
-export async function transcribeVoiceClip(deps: VoiceDeps, clipId: string, options: { finalAttempt: boolean }) {
+export async function transcribeVoiceClip(
+  deps: VoiceDeps,
+  clipId: string,
+  options: { finalAttempt: boolean; quotes?: QuoteInput[] | undefined },
+) {
   const [clip] = await deps.db.select().from(voiceClips).where(eq(voiceClips.id, clipId));
   if (clip?.status !== "pending") return;
   if (!clip.userId) return dropClip(deps, clip, "refused");
@@ -442,6 +452,7 @@ export async function transcribeVoiceClip(deps: VoiceDeps, clipId: string, optio
           replyTo: clip.replyTo,
           liveRef: (clip.liveRef as { artifactId: string; selection?: LiveAskSelection } | null) ?? null,
           ...(clip.openThread ? { openThread: true } : {}),
+          ...(options.quotes ? { quotes: options.quotes } : {}),
           // Only a surface hands a clip its `via` (ADR 0187): one recorded in our apps has none.
           origin: clip.via ? "surface" : "app",
           meta: {

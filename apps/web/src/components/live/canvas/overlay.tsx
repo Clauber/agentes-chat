@@ -1,11 +1,20 @@
 import type { Peer } from "@agenteschat/live/awareness";
-import { type Box, type Guide, type Point, rectsIntersect, type ShapeView } from "@agenteschat/live/canvas";
+import {
+  arrowLine,
+  type Box,
+  boundsOf,
+  type Guide,
+  type Point,
+  rectsIntersect,
+  routePoints,
+  type ShapeView,
+} from "@agenteschat/live/canvas";
 import { type CSSProperties, type KeyboardEvent, memo, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { PeerCursors } from "../PeerCursor";
 import { type PeerLook, PeerTag, usePeerLooks } from "../peers";
 import { boxToScreen, type Camera, type Size, toScreen } from "./camera";
-import { arrowLine, boundsOf, CORNERS, HANDLES, type Handle, routePoints } from "./edit-math";
+import { CORNERS, HANDLES, type Handle } from "./edit-math";
 
 /**
  * What the canvas draws over its shapes in screen pixels (ADR 0196 §5), so it keeps one size at any zoom: frames'

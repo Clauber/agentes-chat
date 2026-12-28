@@ -84,7 +84,6 @@ test("every shader declares the uniforms the component passes", () => {
     "workspace",
     "forming",
     "card",
-    "ask",
   ] as const) {
     const src = shaderSource(kind);
     for (const u of ["size", "px", "t", "last", "fade", "clear", "pal"])

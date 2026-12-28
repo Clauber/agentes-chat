@@ -433,8 +433,7 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
   // and Hydrogen 2026-11-17; Neon 2026-11-20, where the page now lives at aistudio.google.com/docs/pricing). Thinking
   // is billed as output. Caching is implicit, with no write charge, so a cache write costs the input rate (none is
   // ever reported). Carbon, Argon and 3.8 Flash cost half until the day in `intro`.
-  // Gemini 4 Carbon, Google's strongest reasoning model, thinks more per turn than Argon at Argon's prices: no tier
-  // and no pick for routing or system tasks, so Automatic never chooses it (Argon stays the large one), people do.
+  // Gemini 4 Carbon, Google's strongest reasoning model, took Argon's place at Argon's prices: Automatic's large one.
   "gemini-4-carbon": {
     provider: "gemini",
     label: "Gemini 4 Carbon",
@@ -442,9 +441,10 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
     intro: { until: "2026-12-01", prices: { input: 2000, output: 10000, cacheRead: 100, cacheWrite: 2000 } },
     contextWindow: 1_048_576,
     serverSideFallback: false,
+    tier: "large",
   },
   // Gemini 4 Neon (2026-11-18), Google's fast reasoning model, close to Carbon for less, one price across its whole
-  // window: like Carbon, no tier and no pick for system tasks, so Automatic never chooses it, people do.
+  // window: no tier and no pick for system tasks, so Automatic never chooses it, people do.
   "gemini-4-neon": {
     provider: "gemini",
     label: "Gemini 4 Neon",
@@ -452,6 +452,8 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
     contextWindow: 1_048_576,
     serverSideFallback: false,
   },
+  // Deprecated (aistudio.google.com/docs/deprecations, 2026-12-27): since 2026-12-15 Google answers an older project's
+  // Argon calls with Carbon, at Carbon's rates, and refuses a new project's. No tier; kept for the agents that name it.
   "gemini-4-argon": {
     provider: "gemini",
     label: "Gemini 4 Argon",
@@ -459,7 +461,6 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
     intro: { until: "2026-12-01", prices: { input: 2000, output: 10000, cacheRead: 100, cacheWrite: 2000 } },
     contextWindow: 1_048_576,
     serverSideFallback: false,
-    tier: "large",
   },
   // Gemini 4 Hydrogen, Google's "recommended upgrade from Gemini 3.8 Flash", one price across its whole window: it
   // takes 3.8 Flash's tier and its place as the suggested model.

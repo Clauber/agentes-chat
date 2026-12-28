@@ -2573,9 +2573,24 @@ export const namesPluginFolder = (input: Record<string, unknown> | string | null
   Object.values(typeof input === "string" ? { input } : (input ?? {})).some(
     (v) => typeof v === "string" && PLUGIN_FOLDER.test(v),
   );
-/** A secret read's refusal, said plainly for a tool's saved output and for a plugin's folder. */
+/** Where Codex keeps the pictures its own image tool makes, in a sign-in's folder; the runner copies each one out. */
+const CODEX_PICTURES = /[\\/]generated_images([\\/'"\s]|$)/;
+/** Told instead of `SECRET_MESSAGE` when what is read is there: the agent gives up on its own pictures otherwise. */
+export const CODEX_PICTURES_MESSAGE =
+  "That folder is part of a sign-in and stays closed. The pictures your image tool made are already copied to generated-images/ in your own folder (the newest last by name): use those.";
+const namesCodexPictures = (input: Record<string, unknown> | string | null | undefined) =>
+  Object.values(typeof input === "string" ? { input } : (input ?? {})).some(
+    (v) => typeof v === "string" && CODEX_PICTURES.test(v),
+  );
+/** A secret read's refusal, said plainly for a tool's saved output, a plugin's folder and Codex's pictures. */
 export const secretRefusal = (input: Record<string, unknown> | null | undefined) =>
-  namesToolOutput(input) ? TOOL_OUTPUT_MESSAGE : namesPluginFolder(input) ? PLUGIN_SECRET_MESSAGE : SECRET_MESSAGE;
+  namesToolOutput(input)
+    ? TOOL_OUTPUT_MESSAGE
+    : namesPluginFolder(input)
+      ? PLUGIN_SECRET_MESSAGE
+      : namesCodexPictures(input)
+        ? CODEX_PICTURES_MESSAGE
+        : SECRET_MESSAGE;
 /** Told to the agent when a plan turn wants more than reading. */
 export const PLAN_MESSAGE =
   "This turn may only read: no edits, no commands that change anything, no web. Report what you would do instead.";
@@ -3396,14 +3411,21 @@ const BAD_ACTOR: Record<string, { code: string; hint: string }> = {
 
 /**
  * A refusal by `badActorReason`: the real reason, what to do instead, and that the rest of the work goes on. `input`:
- * the refused call's input or code, for a way out that depends on what it named (a plugin's folder).
+ * the refused call's input or code, for a way out that depends on what it named (a plugin's folder, Codex's pictures).
  */
 export function badActorRefusal(
   reason: string,
   input?: Record<string, unknown> | string | null,
 ): { message: string; code: string } {
   const r = BAD_ACTOR[reason];
-  const hint = reason === SECRETS && namesPluginFolder(input) ? PLUGIN_SECRET_MESSAGE : r?.hint;
+  const hint =
+    reason !== SECRETS
+      ? r?.hint
+      : namesPluginFolder(input)
+        ? PLUGIN_SECRET_MESSAGE
+        : namesCodexPictures(input)
+          ? CODEX_PICTURES_MESSAGE
+          : r?.hint;
   const named = reason === SECRETS ? namedSecret(input) : undefined;
   return {
     message: `This was refused because ${reason}.${named ? ` The secret it names: ${named}.` : ""} ${hint ? `${hint} ` : ""}Plain commands, scripts, installs, ssh and HTTP calls of any kind still run, so carry on with the rest of the work; if it truly needs this step, tell the person in plain words what is needed and why. ${NO_TERMINAL_COMMANDS}`,

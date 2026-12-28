@@ -1,7 +1,14 @@
 import type { AppNotification, SignInProvider } from "@agenteschat/client";
+import {
+  elsewhereWords,
+  isNoticeKind,
+  NOTICE_BODY_MAX,
+  NOTICE_TITLE_MAX,
+  oneLine,
+} from "@agenteschat/client/lib/desktop-notice";
 import { deviceNoticeOf } from "@agenteschat/client/lib/devices";
 import { firstName, isUuid } from "@agenteschat/client/lib/format";
-import { type NoticeElsewhere, noticeLine, titleFrom } from "@agenteschat/client/lib/island";
+import { type NoticeElsewhere, noticeLine } from "@agenteschat/client/lib/island";
 import { mediaWord } from "@agenteschat/client/lib/media";
 import { openTarget, targetPath } from "@agenteschat/client/lib/notifications";
 import { type SoundGroup, type SoundName, soundGroupOf } from "@agenteschat/client/lib/sounds";
@@ -108,31 +115,6 @@ export function applyDesktopDevice(i18n: I18n, platform: DesktopPlatform) {
   i18n.on("languageChanged", apply);
 }
 
-/**
- * What a phone gets pushed (packages/engine push.ts), and so what the desktop app shows while in the background. A
- * kind whose category the person turned off (Settings › Notifications, "Threads you follow" starts off) arrives with
- * `alert: false` and shows nothing.
- */
-const NOTICE_KINDS = [
-  "mention",
-  "dm",
-  "thread_reply",
-  "agent_reply",
-  "agent_question",
-  "approval",
-  "mission_stopped",
-  "routine_failed",
-  "run_failed",
-  "routine_paused",
-  "browser_handoff",
-  "secret_request",
-  "call_incoming",
-  "call_missed",
-] as const;
-type NoticeKind = (typeof NOTICE_KINDS)[number];
-const isNoticeKind = (kind: string): kind is NoticeKind => (NOTICE_KINDS as readonly string[]).includes(kind);
-const NOTICE_TITLE_MAX = 80;
-const NOTICE_BODY_MAX = 180;
 /** Who did it, in the inbox's words. The rest name a thing, or nobody. */
 const SAYS_WHO = {
   mention: "mention",
@@ -143,14 +125,6 @@ const SAYS_WHO = {
   browser_handoff: "browserHandoff",
   secret_request: "secretRequest",
 } as const;
-/** Of the title: a long workspace name leaves room for what happened. */
-const NOTICE_WORKSPACE_MAX = 40;
-
-const oneLine = (text: string, max: number) => {
-  const one = text.replace(/\s+/g, " ").trim();
-  return one.length > max ? `${one.slice(0, max - 1).trimEnd()}…` : one;
-};
-
 /**
  * The desktop app's notification for one that just arrived (`notification.upserted`): new and unread, of a
  * kind a phone would get pushed, or waiting on the person. Its page, which its click opens, is where the inbox
@@ -266,12 +240,10 @@ export function pageHeard(
  * after it, and its click opens it there. `heard` as there.
  */
 export function elsewhereNotice(n: Omit<NoticeElsewhere, "at">, heard?: boolean) {
-  if (!n.waiting && !isNoticeKind(n.kind) && !(n.kind === "device.in_use" && n.phoneId)) return null;
-  const workspace = oneLine(n.orgName, NOTICE_WORKSPACE_MAX);
-  const room = NOTICE_TITLE_MAX - titleFrom("", workspace).length;
+  const words = elsewhereWords(n);
+  if (!words) return null;
   return {
-    title: titleFrom(oneLine(n.title, room), workspace),
-    body: oneLine(n.body, NOTICE_BODY_MAX),
+    ...words,
     path: pushOpenPath(n.orgId, n.notificationId),
     stop: n.kind === "device.in_use" && n.phoneId ? { orgId: n.orgId, phoneId: n.phoneId } : undefined,
     ...(heard === false ? { sound: true } : {}),
@@ -473,6 +445,17 @@ export const desktopCache = {
   },
 };
 
+/** The app plays the site's sounds itself (`sound`, Linux: apps/desktop sound.rs); apps from before say nothing. */
+export const desktopPlaysSounds = () =>
+  inDesktopApp() && (window as { __agentesDesktop?: { sound?: unknown } }).__agentesDesktop?.sound === true;
+
+/** `pcm`: mono, 16 bits, little-endian, at `SAMPLE_RATE` (@agenteschat/ui/sfx). */
+export function playDesktopSound(pcm: Uint8Array) {
+  let bytes = "";
+  for (const b of pcm) bytes += String.fromCharCode(b);
+  void invoke({ kind: "sound", samples: btoa(bytes) }).catch(() => undefined);
+}
+
 /**
  * The site painted its first screen: the app's cover over the window goes and the app's opening ends (apps/desktop
  * cover.rs). The pages in the site's place (`unavailable.html`, the boot's fallback) say it without `site`: they lift
@@ -666,6 +649,8 @@ export const thisMac = {
         ...stop,
         ...(ring ? { ring: true } : {}),
         ...(sound ? { sound: true } : {}),
+        // The app holds other servers' news in the same line and the same hour, so it has to know which is which.
+        ...(yields ? { yields: true } : {}),
       },
       yields,
     ),

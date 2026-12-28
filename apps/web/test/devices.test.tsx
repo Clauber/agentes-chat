@@ -612,7 +612,7 @@ describe("Settings › Devices", () => {
     await show(`/org/${ORG_ID}/settings/devices/${MAC}`);
     const card = screen().getByRole("heading", { name: "Sam's MacBook Pro" }).closest(".ac-card") as HTMLElement;
     expect(card.querySelector(".dv-permission")?.textContent).toBe(
-      "1 agent can't run anything on Sam's MacBook ProTheir commands, tasks and browser don't start there. Restart the computer and, if it goes on, update agentes.chat on it.What it said: Failed to listen at ::1",
+      "1 agent can't run anything on Sam's MacBook ProTheir commands, tasks and browser don't start there. Restart the computer and, if it keeps happening, update agentes.chat on it.What it said: Failed to listen at ::1",
     );
     expect(within(card).getByText("Needs you")).toBeTruthy();
     cleanup();
@@ -1520,7 +1520,7 @@ describe("iPhones over Wi-Fi", () => {
     const step = () => dialog().querySelector('.dv-step[data-state="current"], .dv-step[data-state="needs"]');
     expect(step()?.textContent).toContain("iPhone connected");
     const offer = within(step() as HTMLElement).getByRole("list", {
-      name: "iPhones on the Wi-Fi of Sam's MacBook Pro",
+      name: "iPhones on Sam's MacBook Pro's Wi-Fi",
     });
     expect(offer.textContent).toContain("Also on this Mac's Wi-Fi: Ana's iPhone 14");
     // Never used before it's picked: nothing asks the Mac to.

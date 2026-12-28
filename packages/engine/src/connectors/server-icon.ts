@@ -1,11 +1,13 @@
 import { createHash } from "node:crypto";
 import { type BlobStore, readCapped } from "@agenteschat/adapters";
 import { and, type Database, eq, isNull, schema } from "@agenteschat/db";
+import type { MarkSurface } from "@agenteschat/tokens/mark-surface";
 import { sniffImage, stripImageMetadata } from "../avatars";
 import { caches } from "../cache";
 import { NotFoundError } from "../errors";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "../net-guard";
 import { requirePermission } from "../organizations";
+import { iconOn } from "../site-icon-picture";
 import type { ConnectorConnection } from "./connections";
 
 const { connectorConnections } = schema;
@@ -234,13 +236,17 @@ export async function refreshServerIcon(deps: ServerIconDeps, c: ConnectorConnec
   if (before) await blobs.delete(blobKey(c.orgId, c.id, before)).catch(() => undefined);
 }
 
-/** A stored icon for `GET /api/app/connector-icons/{orgId}/{connectionId}/{file}`: only for the org's members. */
+/**
+ * A stored icon for `GET /api/app/connector-icons/{orgId}/{connectionId}/{file}`: only for the org's members. `on`: the
+ * surface it is drawn on, for a mark that would vanish there (`iconOn`).
+ */
 export async function connectorIconFile(
   deps: { db: Database; blobs: BlobStore },
   viewerId: string,
   orgId: string,
   connectionId: string,
   file: string,
+  on?: MarkSurface,
 ) {
   if (!ICON_FILE.test(file) || !/^[0-9a-f-]{36}$/.test(connectionId)) throw new NotFoundError("Not found");
   await requirePermission(deps.db, viewerId, orgId, "read").catch(() => {
@@ -248,5 +254,7 @@ export async function connectorIconFile(
   });
   const object = await deps.blobs.get(blobKey(orgId, connectionId, file));
   if (!object) throw new NotFoundError("Not found");
-  return object;
+  const turned =
+    on && (await caches.serverIcons.getOrLoad(`${orgId}:${connectionId}:${file}:${on}`, () => iconOn(object.body, on)));
+  return turned ? { ...object, body: turned, contentType: "image/webp" } : object;
 }

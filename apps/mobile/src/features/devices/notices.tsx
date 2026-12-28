@@ -9,22 +9,23 @@ import {
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName } from "@agenteschat/client/lib/format";
-import { cliInstallFailure, computerShape, installableCli } from "@agenteschat/client/lib/machines";
+import { cliInstallFailure, installableCli } from "@agenteschat/client/lib/machines";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { ComputerIcon } from "@/computer/ComputerPortrait";
 import { useOrg } from "@/providers/org";
-import { Button, Text, useToast } from "@/ui";
+import { Button, confirmAction, DecisionRow, Icon, Text, useFontScale, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
-import { AskButtons } from "../chat/asks";
+import { os } from "@/ui/Text";
 import { useRowDirectory } from "../chat/row-data";
-import { confirmAction } from "../settings/parts";
-import { useColors, useDirectory, useOrgId, useWhen } from "../shared/hooks";
+import { Face } from "../shared/Face";
+import { useColors, useDirectory, useOrgId, useSince } from "../shared/hooks";
+import { showActionSheet } from "../shared/PickerSheet";
 import { Tile } from "../shared/parts";
-import { WaitingCard } from "../shared/WaitingCard";
-import { type DeviceNotice, deviceHref, deviceNoticeOf, deviceNoticeTitle, joinFacts } from "./logic";
-import { JoinButtons, JoinInternetLine } from "./parts";
+import { WAITING_FACE, WaitingCard } from "../shared/WaitingCard";
+import { CUT_LINES, fitsStrip, STRIP_LINES } from "../shared/waiting-fit";
+import { type DeviceNotice, deviceHref, deviceNoticeOf, deviceNoticeTitle } from "./logic";
+import { JoinRequestCard } from "./parts";
 import { useDeviceMutation, useDevices } from "./queries";
 import { ToolOneClickButton } from "./ToolOneClick";
 
@@ -36,16 +37,60 @@ export function useNoticePerson(n: Pick<AppNotification, "kind" | "source" | "la
   return id ? firstName(dir.nameOf({ type: "person", id })) : "";
 }
 
+/** A card's place in a strip: how wide it stands, and where to read it when not all of it fits. */
+export interface InStrip {
+  width: number;
+  onWhole: () => void;
+}
+
+interface NoticeProps {
+  n: AppNotification;
+  d: DeviceNotice;
+  strip?: InStrip | undefined;
+}
+
 /**
- * A device notification waiting on the viewer, as Atividade's cards: a computer asking to join (its card with Let it
- * join / Refuse), or an agent asking to use their device (Allow once / No, and "Always allow Rui" under them).
+ * A device notification waiting on the viewer, as the inbox's cards: a computer asking to join (its card with Let it
+ * join / Refuse), or an agent asking to use their device (Allow once / Not now, and "Always allow Rui" in its ⋯).
  */
-export function DeviceNoticeCard({ item: n, first }: { item: AppNotification; first: boolean }) {
+export function DeviceNoticeCard({ item: n, strip }: { item: AppNotification; strip?: InStrip }) {
   const d = deviceNoticeOf(n);
   if (!d) return null;
-  if (d.kind === "device.folder_request") return <FolderNotice n={n} d={d} />;
+  if (d.kind === "device.folder_request") return <FolderNotice n={n} d={d} strip={strip} />;
   if (d.kind === "device.tool_request" || d.kind === "device.cli_request") return <ToolNotice n={n} d={d} />;
-  return d.kind === "device.join_request" ? <JoinNotice n={n} d={d} /> : <AccessNotice n={n} d={d} first={first} />;
+  return d.kind === "device.join_request" ? <JoinNotice n={n} d={d} /> : <AccessNotice n={n} d={d} strip={strip} />;
+}
+
+/**
+ * What the agent would do with the device, in its own words, and any line `under` it. In a strip where they don't fit
+ * they are cut there, and the card is answered where it shows whole (`reads`).
+ */
+function useDoing(d: DeviceNotice, title: string, strip: InStrip | undefined, under: string | null = null) {
+  const { t } = useTranslation();
+  const scale = useFontScale();
+  const whole = !strip || fitsStrip({ title, words: [d.doing, under] }, strip.width, scale, os);
+  return {
+    titleLines: strip ? STRIP_LINES.title : 0,
+    words: (
+      <>
+        {d.doing ? (
+          <Text variant="subhead" tone="muted" numberOfLines={whole ? undefined : CUT_LINES}>
+            {d.doing}
+          </Text>
+        ) : null}
+        {whole && under ? (
+          <Text variant="subhead" tone="muted">
+            {under}
+          </Text>
+        ) : null}
+      </>
+    ),
+    reads: whole ? null : (
+      <DecisionRow
+        main={<Button variant="primary" size="ask" wide label={t("approval.readIt")} onPress={strip.onWhole} />}
+      />
+    ),
+  };
 }
 
 /**
@@ -53,10 +98,10 @@ export function DeviceNoticeCard({ item: n, first }: { item: AppNotification; fi
  * runner's command), so the card has no button that would grant it from here: No, and where the app runs that
  * computer, Liberar no computador, which opens the request there.
  */
-function FolderNotice({ n, d }: { n: AppNotification; d: DeviceNotice }) {
+function FolderNotice({ n, d, strip }: NoticeProps) {
   const { t } = useTranslation();
   const toast = useToast();
-  const when = useWhen();
+  const since = useSince();
   const dir = useDirectory();
   const orgId = useOrgId();
   const refuse = useRefuseFolderRequest(orgId);
@@ -64,100 +109,112 @@ function FolderNotice({ n, d }: { n: AppNotification; d: DeviceNotice }) {
   const computer = useMachines(orgId).data?.find((m) => m.id === d.machineId);
   const agent = n.actors.find((a) => a.type === "agent");
   const name = dir.nameOf(agent ? { type: "agent", id: agent.id } : null);
+  const title = deviceNoticeTitle(t, d, name, "", "");
+  const doing = useDoing(d, title, strip);
+  const { machineId, requestId } = d;
+  const failed = (err: unknown) => toast({ title: errorText(t, err), icon: "x" });
   return (
     <WaitingCard
       agentId={agent?.id ?? null}
       name={name}
-      kind={{ icon: "laptop", label: t("mobile.devices.notice.kind") }}
-      title={deviceNoticeTitle(t, d, name, "", "")}
-      where={when.short(n.updatedAt)}
+      from={since(n.updatedAt)}
+      title={title}
+      titleLines={doing.titleLines}
       onPress={() => router.push(deviceHref(d))}
       decision={
-        d.machineId && d.requestId ? (
-          <View style={styles.acts}>
-            {computer?.folderPick ? (
+        doing.reads ??
+        (machineId && requestId ? (
+          <DecisionRow
+            main={
+              computer?.folderPick ? (
+                <Button
+                  variant="primary"
+                  size="ask"
+                  wide
+                  label={t("devices.notice.folderOnComputer")}
+                  loading={show.isPending}
+                  disabled={refuse.isPending}
+                  onPress={() =>
+                    show.mutate(
+                      { machineId, requestId },
+                      {
+                        onSuccess: () =>
+                          toast({ title: t("devices.notice.folderShown", { deviceName: d.device }), icon: "check" }),
+                        onError: failed,
+                      },
+                    )
+                  }
+                />
+              ) : undefined
+            }
+            other={
               <Button
-                variant="primary"
-                size="sm"
-                label={t("devices.notice.folderOnComputer")}
-                loading={show.isPending}
-                disabled={refuse.isPending}
+                variant="secondary"
+                size="ask"
+                wide
+                label={t("devices.notice.no")}
+                loading={refuse.isPending}
+                disabled={show.isPending}
                 onPress={() =>
-                  d.machineId &&
-                  d.requestId &&
-                  show.mutate(
-                    { machineId: d.machineId, requestId: d.requestId },
+                  refuse.mutate(
+                    { machineId, requestId },
                     {
-                      onSuccess: () =>
-                        toast({ title: t("devices.notice.folderShown", { deviceName: d.device }), icon: "check" }),
-                      onError: (err) => toast({ title: errorText(t, err), icon: "x" }),
+                      onSuccess: () => toast({ title: t("devices.notice.decided.no"), icon: "check" }),
+                      onError: failed,
                     },
                   )
                 }
               />
-            ) : null}
-            <Button
-              variant="secondary"
-              size="sm"
-              label={t("devices.notice.no")}
-              loading={refuse.isPending}
-              disabled={show.isPending}
-              onPress={() =>
-                d.machineId &&
-                d.requestId &&
-                refuse.mutate(
-                  { machineId: d.machineId, requestId: d.requestId },
-                  {
-                    onSuccess: () => toast({ title: t("devices.notice.decided.no"), icon: "check" }),
-                    onError: (err) => toast({ title: errorText(t, err), icon: "x" }),
-                  },
-                )
-              }
-            />
-          </View>
-        ) : undefined
+            }
+          />
+        ) : undefined)
       }
     >
-      {d.doing ? (
-        <Text variant="small" tone="muted">
-          {d.doing}
-        </Text>
-      ) : null}
+      {doing.words}
     </WaitingCard>
   );
 }
 
 /** Someone asks the viewer to turn a tool on on their computer: the same one-click button as where it was needed. */
-function ToolNotice({ n, d }: { n: AppNotification; d: DeviceNotice }) {
+function ToolNotice({ n, d }: NoticeProps) {
   const { t } = useTranslation();
-  const when = useWhen();
+  const since = useSince();
   const dir = useDirectory();
   const done = useDone(n);
   const asker = n.actors.find((a) => a.type === "user");
   const name = dir.nameOf(asker ? { type: "person", id: asker.id } : null);
   return (
     <WaitingCard
+      leading={asker ? <Face who={{ type: "person", id: asker.id }} size={WAITING_FACE} /> : undefined}
       name={name}
-      kind={{ icon: "laptop", label: t("mobile.devices.notice.kind") }}
+      from={since(n.updatedAt)}
       title={deviceNoticeTitle(t, d, name, "", "")}
-      where={when.short(n.updatedAt)}
       onPress={() => router.push(deviceHref(d))}
       decision={
         d.kind === "device.cli_request" ? (
           d.machineId && installableCli(d.tool ?? "") ? (
-            <CliInstallButton
-              machineId={d.machineId}
-              machineName={d.device}
-              cli={installableCli(d.tool ?? "") ?? "claude"}
+            <DecisionRow
+              main={
+                <CliInstallButton
+                  machineId={d.machineId}
+                  machineName={d.device}
+                  cli={installableCli(d.tool ?? "") ?? "claude"}
+                />
+              }
             />
           ) : undefined
         ) : d.machineId && d.tool ? (
-          <ToolOneClickButton
-            machineId={d.machineId}
-            machineName={d.device}
-            oneClick={{ kind: "allow" }}
-            tool={d.tool}
-            onAllowed={done}
+          <DecisionRow
+            main={
+              <ToolOneClickButton
+                machineId={d.machineId}
+                machineName={d.device}
+                oneClick={{ kind: "allow" }}
+                tool={d.tool}
+                size="ask"
+                onAllowed={done}
+              />
+            }
           />
         ) : undefined
       }
@@ -189,7 +246,8 @@ function CliInstallButton({
   return (
     <Button
       variant="primary"
-      size="sm"
+      size="ask"
+      wide
       label={t("connectAi.cli.install", { program })}
       loading={run.start.isPending || run.install?.state === "running"}
       onPress={() => run.start.mutate(undefined, { onError: (err) => toast({ title: errorText(t, err), icon: "x" }) })}
@@ -202,50 +260,35 @@ function useDone(n: AppNotification) {
   return () => act.mutate({ type: "done", item: n, done: true });
 }
 
-function JoinNotice({ n, d }: { n: AppNotification; d: DeviceNotice }) {
+function JoinNotice({ n, d }: NoticeProps) {
   const { t } = useTranslation();
   const c = useColors();
   const { org } = useOrg();
-  const when = useWhen();
+  const since = useSince();
   const requests = useDevices().data?.requests;
   const done = useDone(n);
   const request = requests?.find((r) => r.id === d.requestId) ?? (requests?.length === 1 ? requests[0] : undefined);
-  const kind = { icon: "laptop" as const, label: t("mobile.devices.notice.kind") };
-  if (request)
-    return (
-      <WaitingCard
-        leading={
-          <Tile>
-            <ComputerIcon kind={computerShape(request)} size={18} color={c.muted} />
-          </Tile>
-        }
-        name={request.name || request.hostname}
-        kind={kind}
-        title={t("mobile.devices.join.title", { name: request.name || request.hostname, org: org?.name ?? "" })}
-        where={when.short(n.updatedAt)}
-        decision={<JoinButtons request={request} onDone={done} />}
-      >
-        <Text variant="small" tone="muted">
-          {joinFacts(t, request)}
-        </Text>
-        <JoinInternetLine os={request.os} />
-      </WaitingCard>
-    );
+  if (request) return <JoinRequestCard request={request} onDone={done} />;
   // Answered elsewhere, or out of time: the card opens the devices.
   return (
     <WaitingCard
-      kind={kind}
+      leading={
+        <Tile size={WAITING_FACE}>
+          <Icon name="laptop" size={18} color={c.muted} />
+        </Tile>
+      }
+      name={d.device}
+      from={since(n.updatedAt)}
       title={deviceNoticeTitle(t, d, "", "", org?.name ?? "")}
-      where={when.short(n.updatedAt)}
       action={{ label: t("mobile.activityNow.open"), onPress: () => router.push("/settings/devices") }}
     />
   );
 }
 
-function AccessNotice({ n, d, first }: { n: AppNotification; d: DeviceNotice; first: boolean }) {
+function AccessNotice({ n, d, strip }: NoticeProps) {
   const { t } = useTranslation();
   const toast = useToast();
-  const when = useWhen();
+  const since = useSince();
   const dir = useDirectory();
   const person = useNoticePerson(n);
   const done = useDone(n);
@@ -254,56 +297,58 @@ function AccessNotice({ n, d, first }: { n: AppNotification; d: DeviceNotice; fi
   );
   const agent = n.actors.find((a) => a.type === "agent");
   const name = dir.nameOf(agent ? { type: "agent", id: agent.id } : null);
+  const title = deviceNoticeTitle(t, d, name, person, "");
   // Asked in a code session (ADR 0215 §18): its "once" lets the agent use the phone while that session is open.
   const inSession = Boolean(n.source.codeSessionId);
-  const allowOnce = t(inSession ? "devices.notice.onceSession" : "mobile.devices.notice.allowOnce");
+  const doing = useDoing(d, title, strip, inSession ? t("devices.notice.sessionLine") : null);
+  const off = decide.isPending || !d.requestId;
   const answer = (decision: "once" | "always" | "no") =>
     decide.mutate(decision, { onSuccess: done, onError: (err) => toast({ title: errorText(t, err), icon: "x" }) });
-  const button = (decision: "once" | "no", label: string, primary: boolean) => (
-    <Button
-      variant={primary ? "primary" : "secondary"}
-      size="card"
-      wide
-      label={label}
-      disabled={decide.isPending || !d.requestId}
-      onPress={() => answer(decision)}
-    />
-  );
+  const always = {
+    label: t("mobile.devices.notice.always", { name: person || name }),
+    icon: "check" as const,
+    onPress: () => answer("always"),
+  };
   return (
     <WaitingCard
       agentId={agent?.id ?? null}
       name={name}
-      kind={{ icon: "laptop", label: t("mobile.devices.notice.kind") }}
-      title={deviceNoticeTitle(t, d, name, person, "")}
-      where={when.short(n.updatedAt)}
+      from={since(n.updatedAt)}
+      title={title}
+      titleLines={doing.titleLines}
       onPress={() => router.push(deviceHref(d))}
+      // Granted for good only where all of it is on the card, as its other answers.
+      menu={
+        doing.reads ? null : { label: t("common.more"), disabled: off, onPress: () => showActionSheet(title, [always]) }
+      }
       decision={
-        <View style={styles.decide}>
-          <AskButtons
-            primary={button("once", allowOnce, first)}
-            secondary={button("no", t("mobile.devices.notice.no"), false)}
+        doing.reads ?? (
+          <DecisionRow
+            main={
+              <Button
+                variant="primary"
+                size="ask"
+                wide
+                label={t(inSession ? "devices.notice.onceSession" : "mobile.devices.notice.allowOnce")}
+                disabled={off}
+                onPress={() => answer("once")}
+              />
+            }
+            other={
+              <Button
+                variant="secondary"
+                size="ask"
+                wide
+                label={t("approval.notNow")}
+                disabled={off}
+                onPress={() => answer("no")}
+              />
+            }
           />
-          <Button
-            variant="ghost"
-            size="card"
-            wide
-            label={t("mobile.devices.notice.always", { name: person || name })}
-            disabled={decide.isPending || !d.requestId}
-            onPress={() => answer("always")}
-          />
-        </View>
+        )
       }
     >
-      {d.doing ? (
-        <Text variant="small" tone="muted">
-          {d.doing}
-        </Text>
-      ) : null}
-      {inSession ? (
-        <Text variant="small" tone="muted">
-          {t("devices.notice.sessionLine")}
-        </Text>
-      ) : null}
+      {doing.words}
     </WaitingCard>
   );
 }
@@ -349,13 +394,12 @@ export function DeviceNoticeActions({ item: n }: { item: AppNotification }) {
         size="sm"
         label={t("mobile.devices.notice.stop")}
         disabled={stop.isPending}
-        // Asked first, as the phone's page asks: what runs on it now stops, and can't be taken back.
+        // Asked first, as the phone's page asks.
         onPress={() =>
           confirmAction({
             title: t("mobile.devices.notice.stopTitle", { device: d.device }),
             text: t("mobile.devices.page.stopText"),
-            action: t("taskManager.confirm.stop", { count: 1 }),
-            cancel: t("common.cancel"),
+            action: t("mobile.devices.notice.stop"),
             onConfirm: () =>
               stop.mutate(phoneId, {
                 onSuccess: done,
@@ -369,7 +413,5 @@ export function DeviceNoticeActions({ item: n }: { item: AppNotification }) {
 }
 
 const styles = StyleSheet.create({
-  decide: { gap: 8 },
   row: { flexDirection: "row" },
-  acts: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

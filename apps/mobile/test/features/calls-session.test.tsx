@@ -116,7 +116,7 @@ const { callLeft, callNow, forgetCall, joinCall, leaveCall, markActive, noteOngo
 const { CallScreen } = await import("../../src/features/calls/CallScreen");
 const { forgetRings } = await import("../../src/features/calls/rings");
 const { VoiceSection } = await import("../../src/features/calls/VoiceSection");
-const { CallerRing, ControlTakenOver, LiveCallNotices, OngoingCallNotice, useCallStrip } = await import(
+const { CallerRing, ControlTakenOver, OngoingCallNotice, useCallStrip, useLiveCallNotices } = await import(
   "../../src/features/calls/entry"
 );
 const { CallTop } = await import("../../src/features/calls/CallBar");
@@ -1654,7 +1654,7 @@ async function besideCall(mine: CallParticipant["state"] | null, kind: CallView[
     const there = [...useCallPresence().keys()].join(" ");
     return (
       <>
-        <LiveCallNotices />
+        {useLiveCallNotices()}
         {useCallStrip("channel", true)}
         <p>{`there: ${there}`}</p>
       </>

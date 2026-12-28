@@ -210,6 +210,8 @@ const payloadId = (key: "runId" | "routineRunId") => {
 const runOfJob = payloadId("runId");
 
 const RUN_JOB = "agent_run.execute";
+/** The kinds `backgroundJobSql` may hold for. */
+const BACKGROUND_JOB_KINDS = [RUN_JOB, "routine.run"];
 
 /**
  * A run's jobs, by name: every one is named `agent_run.execute:<run id>`, then why it woke the run. Written as
@@ -263,6 +265,30 @@ function laneJobs(skipKinds: string[] = []): Record<Lane, SQL> {
 }
 
 /**
+ * The jobs due at `at`, each state read alone, in the order of its own partial index, and only then filtered (`offset 0`
+ * keeps the two apart): a plain index scan. It clears the entries of finished jobs it walks past, which stay in these
+ * indexes until the next vacuum of a table that keeps every done job for days. As one condition Postgres reads bitmaps,
+ * which never clear any: each claim walked every job finished since that vacuum.
+ */
+const dueJobsSql = (at: SQL) => sql`(
+      (select * from ${outbox} where ${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at}
+        order by ${outbox.nextAttemptAt} offset 0)
+      union all
+      (select * from ${outbox} where ${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at}
+        order by ${outbox.lockedUntil} offset 0)
+    ) as ${outbox}`;
+
+/**
+ * The kinds with a job due now. A claim is a heavy statement for each lane, and most looks at the queue find nothing:
+ * this small one says which lanes are worth theirs.
+ */
+async function dueKinds(db: Database, now: Date, { kinds, skipKinds }: ClaimOptions) {
+  const at = sql`${now.toISOString()}::timestamptz`;
+  const due = rowsOf<{ kind: string }>(await db.execute(sql`select distinct ${outbox.kind} from ${dueJobsSql(at)}`));
+  return due.map(({ kind }) => kind).filter((kind) => (kinds?.includes(kind) ?? true) && !skipKinds?.includes(kind));
+}
+
+/**
  * Claims due jobs: pending ones whose time has come, and processing ones whose lease expired (except a dead
  * worker's agent run, `orphanedRunJobSql`). Quick jobs first, then long ones up to `maxLong` in the slots left,
  * then background ones up to `maxBackground` in the long room left.
@@ -273,12 +299,20 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   const lanes = laneJobs(options.skipKinds);
   const quickRoom = Math.min(batch, options.maxQuick ?? batch);
   const caps = options.workspaceCaps;
-  const quick = quickRoom > 0 ? await claimWhere(db, options, now, lanes.quick, quickRoom, caps?.quick) : [];
+  const due = await dueKinds(db, now, options);
+  const isLong = (kind: string) => LONG_JOB_KINDS.includes(kind);
+  const anyQuick = due.some((kind) => !isLong(kind));
+  const anyLong = due.some(isLong);
+  const anyBackground = due.some((kind) => BACKGROUND_JOB_KINDS.includes(kind));
+  const quick =
+    quickRoom > 0 && anyQuick ? await claimWhere(db, options, now, lanes.quick, quickRoom, caps?.quick) : [];
   const longRoom = Math.min(batch - quick.length, options.maxLong ?? batch);
   const spare = options.keepForShare === undefined ? 0 : Math.max(0, longRoom - options.keepForShare);
-  const long = longRoom > 0 ? await claimWhere(db, options, now, lanes.long, longRoom, caps?.long, spare) : [];
+  const long =
+    longRoom > 0 && anyLong ? await claimWhere(db, options, now, lanes.long, longRoom, caps?.long, spare) : [];
   const room = Math.min(longRoom - long.length - (options.keepLong ?? 0), options.maxBackground ?? batch);
-  const background = room > 0 ? await claimWhere(db, options, now, lanes.background, room, caps?.background) : [];
+  const background =
+    room > 0 && anyBackground ? await claimWhere(db, options, now, lanes.background, room, caps?.background) : [];
   const claimed: ClaimedJob[] = [
     ...quick.map((job) => ({ ...job, long: false, background: false })),
     ...long.map((job) => ({ ...job, long: true, background: false })),
@@ -346,17 +380,6 @@ function claimWhere(
     and ${filter} and ${handledSql(options.kinds)}`;
   const due = sql`((${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
       or (${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at})) and ${mine}`;
-  // Each state read alone, in the order of its own partial index, and only then filtered (`offset 0` keeps the two
-  // apart): a plain index scan. It clears the entries of finished jobs it walks past, which stay in these indexes until
-  // the next vacuum of a table that keeps every done job for days. As one condition Postgres reads bitmaps, which
-  // never clear any: each claim walked every job finished since that vacuum.
-  const dueJobs = sql`(
-      (select * from ${outbox} where ${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at}
-        order by ${outbox.nextAttemptAt} offset 0)
-      union all
-      (select * from ${outbox} where ${outbox.status} = 'processing' and ${outbox.lockedUntil} < ${at}
-        order by ${outbox.lockedUntil} offset 0)
-    ) as ${outbox}`;
   // ponytail: every due job of the lane is read and sorted by workspace; about 60 ms for 100,000 on PGlite. Past
   // backlogs like that, an index on (workspace, due) and a lateral per workspace.
   const room = limit * 2 + 64;
@@ -385,7 +408,7 @@ function claimWhere(
           select * from (
             select ${outbox.id} as id, ${turnKey} as key, ${outbox.nextAttemptAt} as due_at,
               row_number() over (partition by ${turnKey} order by ${outbox.nextAttemptAt}, ${outbox.id}) as nth
-            from ${dueJobs} where ${mine}
+            from ${dueJobsSql(at)} where ${mine}
           ) c where c.nth <= ${room}
         ), turns as materialized (
           select id, due_at, turn from (

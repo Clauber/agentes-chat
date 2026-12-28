@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { appHeaders, readCookie } from "@/lib/auth";
 import { photoSource } from "@/lib/photo";
 import { serverUrl } from "@/lib/server";
+import { drawable } from "../files/redrawn";
 import { PHOTO_MAX_BASE64 } from "../me/logic";
 import { shrunkSize, type WallpaperTarget } from "./wallpaper-logic";
 
@@ -104,13 +105,14 @@ export async function pickWallpaperPhoto(target: WallpaperTarget): Promise<Picke
   const res = await ImagePicker.launchImageLibraryAsync({
     mediaTypes: ["images"],
     allowsEditing: false,
-    // Under 1 the system hands a JPEG back, which every phone decodes (never a format Skia may not read).
     quality: 0.9,
   });
   const asset = res.canceled ? null : res.assets[0];
   if (!asset) return null;
   try {
-    const source = Skia.Image.MakeImageFromEncoded(await Skia.Data.fromURI(asset.uri));
+    // Never a format Skia may not read.
+    const { uri } = await drawable({ uri: asset.uri, name: "", type: asset.mimeType ?? "image/jpeg" });
+    const source = Skia.Image.MakeImageFromEncoded(await Skia.Data.fromURI(uri));
     if (!source) return "failed";
     const size = shrunkSize(source.width(), source.height());
     const surface = Skia.Surface.Make(size.width, size.height);

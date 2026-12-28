@@ -3731,30 +3731,16 @@ html:not([data-pointer]) .channel-ref:focus-visible {
 }
 /* A file's pill (FilePill: a file's link or its id) and what else an id names (IdRef: a task, the pill while it loads):
    laid out as a known service's pill (.link-pill below), its words wrapping like the ones around it and its icon in the
-   padding, never ending a line alone. */
+   padding (`.ac-pillmark`). */
 .id-ref,
 .file-ref {
   position: relative;
   padding-left: calc(1em + 9px);
   overflow-wrap: break-word;
 }
-.id-ref > .ac-icon,
-.file-ref > .ac-icon,
-.account-ref > .ac-brand {
-  position: absolute;
-  top: 0.27em;
-  left: 3px;
-  width: 1em;
-  height: 1em;
-}
-.account-ref > .ac-brand svg {
-  width: 100%;
-  height: 100%;
-}
 /* A known service's address (LinkPill): the #channel pill, led by the service's logo. Its words wrap like the ones around
    it, so a long repository or title never pushes past a narrow bubble; `break-word`, not `anywhere`, which would let a
-   table squeeze the column to a letter per line. The logo sits in the padding, not in the text: a picture in the text
-   could end a line alone, its words on the next. */
+   table squeeze the column to a letter per line. The logo sits in the padding (`.ac-pillmark`). */
 .link-pill {
   position: relative;
   /* Its mark 3 in from the pill's edge and 6 before the words: closer, the mark read as part of the first word. */
@@ -3762,18 +3748,12 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   overflow-wrap: break-word;
 }
 .link-pill__mark {
-  position: absolute;
-  top: 0.27em;
-  left: 3px;
-  width: 1em;
-  height: 1em;
   background: var(--connector-color, var(--ink));
   -webkit-mask: var(--connector-icon) center / contain no-repeat;
   mask: var(--connector-icon) center / contain no-repeat;
 }
-/* A deep brand color (Jira's blue) sinks into a dark plate. */
-[data-theme="dark"] .link-pill__mark {
-  background: color-mix(in srgb, var(--connector-color, var(--ink)) 75%, var(--ink));
+[data-theme="dark"] :is(.link-pill__mark, .connector-icon__mark) {
+  background: var(--connector-color-dark, var(--ink));
 }
 /* Any other site's address (SitePill): its icon (a globe without one) where a service's logo stands, and the words' own
    weight (an address, not a name). */
@@ -3781,11 +3761,6 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   font-weight: inherit;
 }
 .link-pill__globe {
-  position: absolute;
-  top: 0.27em;
-  left: 3px;
-  width: 1em;
-  height: 1em;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -3800,31 +3775,34 @@ html:not([data-pointer]) .channel-ref:focus-visible {
   white-space: nowrap;
 }
 .link-pill__ref .ac-icon {
-  display: inline-block;
-  width: 1em;
-  height: 1em;
   margin-right: 1px;
-  vertical-align: -0.17em;
   color: var(--ink-muted);
 }
-/* The cards of a message's links (LinkPreviews, ADR 0278): a card's face and edge, narrower than a message's other cards
-   (a page's title and two lines read in 480px; wider, the picture drifts away from them), the page's site with its
-   icon, its title, two lines of what it is, and its picture square at the end. The whole card is the link. */
+/* The cards of a message's links (LinkPreviews, ADR 0278): the page's site with its icon, its title, two lines of what
+   it is, and its picture at the end. The whole card is the link. */
 .link-previews {
   display: flex;
   flex-direction: column;
   gap: var(--msg-card-gap);
+  max-width: 100%;
+}
+/* One width whatever it says: under my own message its box is only as wide as what it holds, and a card as wide as its
+   box (a link, a vote) would shrink to its words. */
+.link-previews > .link-preview,
+.artifact-cards > .live-block {
+  width: var(--msgcard-w);
 }
 .link-preview {
   display: flex;
   align-items: flex-start;
   gap: var(--space-3);
-  padding: var(--space-3);
+  padding: var(--msg-card-pad);
   color: var(--ink);
   text-decoration: none;
 }
+/* The card has no border to light: a wash over its face, whatever the look gives it, as a file's row has. */
 .link-preview:hover {
-  border-color: var(--line2);
+  background-image: linear-gradient(var(--plate-soft), var(--plate-soft));
 }
 html:not([data-pointer]) .link-preview:focus-visible {
   outline: none;
@@ -3859,18 +3837,35 @@ html:not([data-pointer]) .link-preview:focus-visible {
   overflow-wrap: anywhere;
 }
 .link-preview__title {
+  -webkit-line-clamp: 3;
   font-weight: 600;
 }
 .link-preview__text {
   color: var(--ink-muted);
 }
+/* The shape pages draw their picture in (1200 by 630), kept from before it loads so the words never move. Most carry
+   words, which a square cut through. */
 .link-preview__thumb {
+  --thumb-shape: 1.91;
   flex: none;
-  width: 64px;
-  height: 64px;
+  display: flex;
+  justify-content: flex-end;
+  width: min(112px, 28%);
+  aspect-ratio: var(--thumb-shape);
+}
+/* As wide as it is drawn, from a square to the whole shape: a logo or a tall clip leaves no bands. Its line keeps a
+   white picture's edge on a white card. */
+.link-preview__thumb > img {
+  box-sizing: border-box;
+  height: 100%;
+  min-width: calc(100% / var(--thumb-shape));
+  max-width: 100%;
+  aspect-ratio: auto var(--thumb-shape);
   border-radius: var(--radius-sm);
   object-fit: cover;
   background: var(--surface-sunken);
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
 }
 /* A long text an agent wrote, folded on a page (FoldedBody): the air between its blocks follows its smaller type. */
 .folded-body .md--message > :where(:not(:first-child)) {
@@ -7246,12 +7241,11 @@ p.run-canceled {
   padding: 0 20px 12px;
   margin-top: -8px;
 }
-/* "✓ Salvo" (SavedNote) beside the dialog's title: no taller than its own words, so the title's line keeps its height
-   (and a page's way back its place beside it) when it shows. */
+/* "✓ Salvo" (SavedNote) beside the dialog's title: as tall as the title's line and hung from its top, so the line keeps
+   its height (and a page's way back its place beside it) when it shows. */
 .channel-topic__saved {
   margin-left: 10px;
-  vertical-align: 2px;
-  line-height: 1;
+  vertical-align: top;
 }
 @media (max-width: 640px) {
   .channel-topic {

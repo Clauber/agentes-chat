@@ -107,7 +107,7 @@ export function AiRow({
   const { t } = useTranslation();
   return (
     <GroupedRow
-      leading={<ProviderLogo id={row.mark} size="row" off={row.off} />}
+      logo={<ProviderLogo id={row.mark} size="row" off={row.off} />}
       label={row.label}
       labelLines={0}
       faint={row.unnamed === true}
@@ -207,7 +207,6 @@ export function PlanReplies({
       <GroupedList>
         <GroupedRow
           label={t("aiAccounts.share.switch")}
-          labelLines={2}
           toggle={on}
           disabled={disabled}
           onPress={() => onChange(!on)}
@@ -582,7 +581,6 @@ export function CreditsRow({
     <GroupedList>
       <GroupedRow
         label={label}
-        labelLines={2}
         hint={{ name: t("common.about", { label }), text: hint }}
         toggle={shown}
         disabled={!mine || save.isPending}

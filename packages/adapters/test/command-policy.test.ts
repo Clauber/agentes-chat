@@ -9,6 +9,7 @@ import {
   badActorCode,
   badActorReason,
   badActorRefusal,
+  CODEX_PICTURES_MESSAGE,
   commandKind,
   commandWords,
   DELETE_BRANCHES_POINTER,
@@ -976,6 +977,14 @@ describe("what the computer decides by itself (`localVerdict`)", () => {
     expect(
       localVerdict("Read", { file_path: `${account}/projects/-Users-w-agentes-ada/x.jsonl` }, scope, "work"),
     ).toEqual(secret);
+  });
+
+  test("the pictures Codex made, in its sign-in's folder: refused, and told where their copies are", () => {
+    const made = "/Users/w/.agentes-runner/accounts/codex/acct-1/generated_images/thread-1/exec-1.png";
+    const refused = { behavior: "deny" as const, message: CODEX_PICTURES_MESSAGE, code: "secret" };
+    expect(verdict(`cp ${made} slide.png`)).toEqual(refused);
+    expect(localVerdict("Read", { file_path: made }, scope, "work")).toEqual(refused);
+    expect(badActorRefusal("it touches secrets", `cp ${made} slide.png`).message).toContain(CODEX_PICTURES_MESSAGE);
   });
 
   test("an inline script with a reversed bracket range (`rows[n-1]`) is decided, not an error", () => {

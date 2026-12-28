@@ -4,6 +4,8 @@
 - Date: 2026-11-22
 - Extends: ADR 0172 (what waits on me: one count, one list), ADR 0071 (a click on a notification opens it as the
   inbox does)
+- Amended by: 0339 (the phone: what waits stands in a strip of cards over the list and is decided there, the filters
+  are a capsule under it, and today's summary opens from the inbox's ⋯)
 - Code: web `apps/web/src/pages/NotificationsPage.tsx` (`InboxRow`, `InboxRead`, `HistoryRead`, the filter menu),
   `InboxImprovements.tsx`, `apps/web/src/hooks/useInboxWaiting.ts`, the routes `org.$orgId.notifications.tsx`,
   `…waiting.tsx`, `…approvals.tsx` and `…proposals.tsx`, the sidebar's entry (`Sidebar.tsx`, `SidebarSetup.tsx`,

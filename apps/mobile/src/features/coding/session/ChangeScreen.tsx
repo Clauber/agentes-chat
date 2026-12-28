@@ -11,8 +11,7 @@ import { type CodeToken, codeLangOfPath, highlightCode } from "@agenteschat/clie
 import { errorText } from "@agenteschat/client/lib/errors";
 import { memo, useCallback, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, Text as RNText, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { Text as RNText, StyleSheet, View } from "react-native";
 import {
   Disclosure,
   EmptyState,
@@ -33,8 +32,10 @@ import { SPACE } from "@/ui/rhythm";
 import { codeTokenColor } from "../../chat/CodeCard";
 import { LoadFailed } from "../../shared/FirstUse";
 import { useColors, useOrgId } from "../../shared/hooks";
+import { PaperList } from "../../shared/PaperList";
+import { PaperScreen } from "../../shared/PaperScreen";
 import { PromptForm } from "../../shared/PromptForm";
-import { MONO, PushedHeader } from "../../shared/parts";
+import { MONO } from "../../shared/parts";
 import { SheetHostProvider, useSheet } from "../../shared/SheetHost";
 import { codingChangeHref, splitPath } from "../logic";
 import { changeRows, nextFile } from "./flow";
@@ -52,10 +53,13 @@ export function ChangeScreen({ id, path, readOnly }: { id: string; path: string;
       {data ? (
         <Change key={path} session={session} data={data} path={path} readOnly={readOnly} />
       ) : (
-        <>
-          <PushedHeader title={name} />
-          {task.isError ? <LoadFailed onRetry={() => void task.refetch()} /> : <SkeletonList rows={8} />}
-        </>
+        <PaperScreen title={name}>
+          {task.isError ? (
+            <LoadFailed error={task.error} onRetry={() => void task.refetch()} />
+          ) : (
+            <SkeletonList rows={8} />
+          )}
+        </PaperScreen>
       )}
     </SheetHostProvider>
   );
@@ -77,7 +81,6 @@ function Change({
   const orgId = useOrgId();
   const sheet = useSheet();
   const toast = useToast();
-  const insets = useSafeAreaInsets();
   const talk = useSessionTalk(orgId, session, data, readOnly);
   const { comment, pending } = talk;
   const diff = useCodingDiff(orgId, data.id, path, talk.version, true);
@@ -120,66 +123,59 @@ function Change({
   );
   const error = session.act.error;
   return (
-    <>
-      <PushedHeader
-        title={name}
-        {...(file ? { subtitle: [counts, dir].filter(Boolean).join(" · ") } : dir ? { subtitle: dir } : {})}
-      />
-      <FlatList
-        style={{ backgroundColor: c.bg }}
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={{ paddingVertical: SPACE[2], paddingBottom: insets.bottom + SPACE[4] }}
-        data={diff.data ? rows : NONE}
-        keyExtractor={(row) => row.key}
-        initialNumToRender={40}
-        windowSize={9}
-        renderItem={({ item }) =>
-          item.kind === "gap" ? (
-            <View style={[styles.gap, { borderTopColor: c.line2 }]} />
-          ) : item.kind === "note" ? (
-            <Note note={item.note} away={item.away} />
-          ) : (
-            <Line line={item.line} tokens={code[item.at] ?? NONE} onAsk={comment ? ask : null} />
-          )
-        }
-        ListEmptyComponent={
-          diff.data ? (
-            <EmptyState size="panel" icon="file" title={t("coding.session.noCode")} />
-          ) : diff.isError ? (
-            <LoadFailed onRetry={() => void diff.refetch()} />
-          ) : (
-            <SkeletonList rows={8} />
-          )
-        }
-        ListFooterComponent={
-          <View style={styles.foot}>
-            {lines.length > 0 && diff.data?.partial ? (
-              <Text variant="footnote">{t("coding.session.partial")}</Text>
-            ) : null}
-            {error ? (
-              <Text variant="footnote" tone="danger" accessibilityRole="alert">
-                {errorText(t, error, i18n.language)}
-              </Text>
-            ) : null}
-            {diff.data && next ? (
-              <RowPressable
-                onPress={() => router.replace(codingChangeHref(data.id, next.path, readOnly))}
-                accessibilityRole="button"
-                accessibilityLabel={`${t("coding.session.nextFile")}, ${next.path}`}
-                radius={RADIUS.lg}
-                style={[styles.next, { borderColor: c.line2 }]}
-              >
-                <View style={styles.grow}>
-                  <Text variant="footnote">{t("coding.session.nextFile")}</Text>
-                  <Text variant="subhead">{splitPath(next.path).name}</Text>
-                </View>
-                <Disclosure />
-              </RowPressable>
-            ) : null}
-          </View>
-        }
-      />
-    </>
+    <PaperList
+      title={name}
+      subtitle={(file ? [counts, dir].filter(Boolean).join(" · ") : dir) || undefined}
+      data={diff.data ? rows : NONE}
+      keyExtractor={(row) => row.key}
+      initialNumToRender={40}
+      windowSize={9}
+      renderItem={({ item }) =>
+        item.kind === "gap" ? (
+          <View style={[styles.gap, { borderTopColor: c.line2 }]} />
+        ) : item.kind === "note" ? (
+          <Note note={item.note} away={item.away} />
+        ) : (
+          <Line line={item.line} tokens={code[item.at] ?? NONE} onAsk={comment ? ask : null} />
+        )
+      }
+      ListEmptyComponent={
+        diff.data ? (
+          <EmptyState size="panel" icon="file" title={t("coding.session.noCode")} />
+        ) : diff.isError ? (
+          <LoadFailed error={diff.error} onRetry={() => void diff.refetch()} />
+        ) : (
+          <SkeletonList rows={8} />
+        )
+      }
+      ListFooterComponent={
+        <View style={styles.foot}>
+          {lines.length > 0 && diff.data?.partial ? (
+            <Text variant="footnote">{t("coding.session.partial")}</Text>
+          ) : null}
+          {error ? (
+            <Text variant="footnote" tone="danger" accessibilityRole="alert">
+              {errorText(t, error, i18n.language)}
+            </Text>
+          ) : null}
+          {diff.data && next ? (
+            <RowPressable
+              onPress={() => router.replace(codingChangeHref(data.id, next.path, readOnly))}
+              accessibilityRole="button"
+              accessibilityLabel={`${t("coding.session.nextFile")}, ${next.path}`}
+              radius={RADIUS.lg}
+              style={[styles.next, { borderColor: c.line2 }]}
+            >
+              <View style={styles.grow}>
+                <Text variant="footnote">{t("coding.session.nextFile")}</Text>
+                <Text variant="subhead">{splitPath(next.path).name}</Text>
+              </View>
+              <Disclosure />
+            </RowPressable>
+          ) : null}
+        </View>
+      }
+    />
   );
 }
 

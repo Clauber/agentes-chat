@@ -158,6 +158,6 @@ test("a copy of the agent has no key, and deleting the agent deletes its keys an
     .where(and(eq(schema.notifications.orgId, v.f.org.id), eq(schema.notifications.kind, "server_key_gone")));
   expect(told.map((n) => n.userId)).toEqual([v.bruno.id]);
   expect(told[0]?.latest).toEqual({
-    text: "Dev was deleted, and its server key with it. Also remove the line ending in “dev-agentes” from your servers.",
+    text: "Dev was deleted, and their server key too. Also remove the line ending in “dev-agentes” from your servers.",
   });
 });

@@ -452,6 +452,7 @@ export const SELF_TESTED = [
   "rowbadge",
   "pillstart",
   "pilljoin",
+  "ownedge",
   "strayend",
   "formfill",
   "imgsize",

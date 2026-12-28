@@ -1,7 +1,7 @@
 # 0277. The location request: a person shares where they are, once
 
 - Status: Proposed. Amended 2026-12-13 by ADR 0273's addendum of that date: in a conversation a request has no sky or
-  face
+  face; and 2026-12-27 by ADR 0339: the sheet of the addendum below says a request's details and its whole text in place
 - Date: 2026-12-06
 - Code: `packages/engine/src/location-request.ts` (`ask_location`, `shareLocation`), `questions.ts` (the kind, what
   the card and the agent read), `run-tools.ts` (`postPauseCards`), `packages/db/migrations/0402_ask_location.sql`,

@@ -385,21 +385,19 @@ export function useCallStrip(channelId: string, enabled: boolean) {
  * On top of the home, while a call goes on in a conversation this person reads and this phone isn't in it: where, who
  * is in it, and Join. One they are in on another device (a computer) says so first, with Join on this phone.
  */
-export function LiveCallNotices() {
+export function useLiveCallNotices() {
   const available = useCallsAvailable();
   const session = useCallSession();
   const meId = useMeId() ?? "";
   const live = useLiveCalls(available).data;
   const here = session && session.status !== "ended" ? session.callId : null;
   const shown = homeCalls(live, meId, here);
-  if (!available || shown.length === 0) return null;
-  return (
-    <View style={styles.homeList}>
-      {shown.map(({ call, elsewhere }) => (
-        <LiveCallNotice key={call.id} call={call} elsewhere={elsewhere} />
-      ))}
+  if (!available) return [];
+  return shown.map(({ call, elsewhere }) => (
+    <View key={call.id} style={styles.homeList}>
+      <LiveCallNotice call={call} elsewhere={elsewhere} />
     </View>
-  );
+  ));
 }
 
 function LiveCallNotice({ call, elsewhere }: { call: CallView; elsewhere: boolean }) {

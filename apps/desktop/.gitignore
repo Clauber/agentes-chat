@@ -10,5 +10,6 @@ src-tauri/icons/*
 !src-tauri/icons/.gitkeep
 src-tauri/Cargo.lock
 src-tauri/native/
+src-tauri/licenses/gstreamer/*.txt
 src-tauri/installer/*.bmp
 src-tauri/dmg/

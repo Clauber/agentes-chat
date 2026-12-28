@@ -1859,7 +1859,9 @@ export async function countUnreadThreads(db: Database, userId: string, orgId: st
   await requirePermission(db, userId, orgId, "read");
   const [row] = rowsOf<{ n: number | string }>(
     await db.execute(
-      sql`select count(*)::int as n from (${unreadFollowedThreadsSql(orgId, userId)} limit ${MAX_THREAD_UNREAD}) x`,
+      planOnce(
+        sql`select count(*)::int as n from (${unreadFollowedThreadsSql(orgId, userId)} limit ${MAX_THREAD_UNREAD}) x`,
+      ),
     ),
   );
   return Number(row?.n ?? 0);

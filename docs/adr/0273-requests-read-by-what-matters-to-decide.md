@@ -5,7 +5,9 @@
   Amended 2026-12-13: in a conversation a request is one more of the agent's messages, one width, no sky or face
   (addendum). Amended 2026-12-14: one anatomy for every request, its decision side by side (addendum), and its second
   round: a request reads its title first and is the agent's bubble itself in Bubbles, its decision halves of the card,
-  what a message is and the work behind it quiet on the name's line (addendum).
+  what a message is and the work behind it quiet on the name's line (addendum). Amended 2026-12-27 by ADR 0339: on the
+  phone a request's sheet says its details and its whole text in place, so `RequestScreens.tsx` and its two routes are
+  gone, and capsules are no longer only a request's two buttons.
 - Date: 2026-12-01
 - Code: client `lib/approval-words.ts` (`approvalTitle`, `approvalDoing`, GitHub titles), `lib/approval-review.ts`
   (`approvalPlace`, `whereOnCard`, `approvalDetail`, `approvalChange`, `approvalWarning`), `lib/approval-kind.ts`
@@ -16,7 +18,7 @@
   `pages/ApprovalsPage.tsx`, `pages/ChannelPage.tsx` (`RequestHeadContext`); ui `components/Message.tsx` (`cardHead`);
   phone
   `features/chat/asks.tsx` (`AskCard`), `chat/cards.tsx`, `chat/SecretCard.tsx`, `approvals/ApprovalSheet.tsx`,
-  `approvals/RequestScreens.tsx` (routes `approval-details/[id]`, `approval-text/[id]`), `activity/ActivityScreen.tsx`,
+  `approvals/{RequestPaper,RequestDetails}.tsx`, `activity/ActivityScreen.tsx`,
   `shared/WaitingCard.tsx`, `ai/OfferApprovals.tsx`, `task-manager/TaskScreen.tsx`; tests
   `apps/web/test/approval-cards.test.tsx`, `vault.test.tsx`, `agent-proposal.test.tsx`, `apps/mobile/test/features/approval-review-phone.test.ts`,
   `approval-card-fold.test.ts`, `packages/client/test/approval-review.test.ts`
@@ -348,7 +350,7 @@ names nobody shows its time alone. The same on the web, the phone and an outside
 
 Code: `packages/client/src/lib/calendar.ts` (`proposalDetail`, `proposalConfirmText`, `proposalConfirmedText`), web
 `components/calendar/ProposalCard.tsx`, `pages/CalendarPage.tsx`, phone `features/ai/OfferCard.tsx`,
-`features/calendar/CalendarScreen.tsx`, `packages/engine/src/surfaces/questions.ts`; tests
+`features/calendar/EventBlock.tsx`, `packages/engine/src/surfaces/questions.ts`; tests
 `packages/client/test/calendar-lib.test.ts`, `apps/web/test/action-card.test.tsx`,
 `packages/engine/test/surfaces-questions.test.ts`.
 

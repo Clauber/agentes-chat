@@ -1,9 +1,10 @@
 import { keys, useApi, type WidgetDetail } from "@agenteschat/client";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform } from "react-native";
-import { Button, GroupedRow, Sheet, SheetBar, Text } from "@/ui";
+import { Button, GroupedList, GroupedRow, Sheet, SheetFoot, SheetTitle, Text } from "@/ui";
 import { useDirectory } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
 import { cardLook } from "./appearance";
@@ -25,7 +26,7 @@ export function HomeWidgetRow({ store, widget }: { store: HomeStore; widget: Wid
   const choice = choices.find((c) => inScope(c, scope) && c.widgetId === widget.id);
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [manual, setManual] = useState(false);
   const attempt = useRef(0);
   useEffect(() => {
@@ -43,7 +44,7 @@ export function HomeWidgetRow({ store, widget }: { store: HomeStore; widget: Wid
   const add = async () => {
     const current = ++attempt.current;
     setPending(true);
-    setFailed(false);
+    setFailed(null);
     try {
       // Check read access again before sending anything from a possibly cached screen to the system.
       const w = await qc.fetchQuery({
@@ -53,22 +54,22 @@ export function HomeWidgetRow({ store, widget }: { store: HomeStore; widget: Wid
         retry: false,
       });
       if (current !== attempt.current) return;
-      if (w.id !== widget.id) return setFailed(true);
+      if (w.id !== widget.id) return setFailed(t("mobile.app.failed"));
       const key = store.choose(scope, w, (key) =>
         homeCard(key, w, cardLook(dir, w.agentId), i18n.language, (k) => t(k)),
       );
-      if (!key) return setFailed(true);
+      if (!key) return setFailed(t("mobile.app.failed"));
       successHaptic();
       if (android && store.requestPin(key)) close();
       else setManual(true);
-    } catch {
-      if (current === attempt.current) setFailed(true);
+    } catch (error) {
+      if (current === attempt.current) setFailed(errorText(t, error));
     } finally {
       if (current === attempt.current) setPending(false);
     }
   };
   const withdraw = () => {
-    if (!choice || !store.withdraw(scope, choice.key)) return setFailed(true);
+    if (!choice || !store.withdraw(scope, choice.key)) return setFailed(t("mobile.app.failed"));
     successHaptic();
     close();
   };
@@ -81,18 +82,20 @@ export function HomeWidgetRow({ store, widget }: { store: HomeStore; widget: Wid
       <GroupedRow
         icon="home"
         label={choice ? title : place}
-        labelLines={2}
         chevron
         onPress={() => {
-          setFailed(false);
+          setFailed(null);
           setManual(false);
           setOpen(true);
         }}
       />
-      <Sheet open={open} onClose={close} header={<SheetBar title={title} onClose={close} />}>
+      <Sheet open={open} onClose={close}>
+        <SheetTitle title={title} />
         {guide ? (
           <>
-            <Text>{t(android ? "mobile.dashboards.widget.screenAndroid" : "mobile.dashboards.widget.screenIos")}</Text>
+            <Text variant="body" tone="ink2">
+              {t(android ? "mobile.dashboards.widget.screenAndroid" : "mobile.dashboards.widget.screenIos")}
+            </Text>
             {!android ? (
               <Text tone="muted">
                 {t(canChoose ? "mobile.dashboards.widget.screenChoose" : "mobile.dashboards.widget.screenLatest")}
@@ -100,32 +103,36 @@ export function HomeWidgetRow({ store, widget }: { store: HomeStore; widget: Wid
             ) : null}
           </>
         ) : (
-          <Text>{t("mobile.dashboards.widget.screenPrivacy")}</Text>
+          <Text variant="body" tone="ink2">
+            {t("mobile.dashboards.widget.screenPrivacy")}
+          </Text>
         )}
-        {failed ? <Text tone="danger">{t("mobile.app.failed")}</Text> : null}
-        {guide ? (
-          <Button variant="primary" wide label={t("mobile.common.done")} onPress={close} />
-        ) : (
-          <Button
-            variant="primary"
-            wide
-            wrap
-            label={choice ? place : t("mobile.dashboards.widget.screenAllow")}
-            loading={pending}
-            onPress={add}
-          />
-        )}
+        {failed ? <Text tone="danger">{failed}</Text> : null}
         {choice ? (
-          <Button
-            variant="text"
-            danger
-            wide
-            wrap
-            label={t("mobile.dashboards.widget.screenStop")}
-            disabled={pending}
-            onPress={withdraw}
-          />
+          <GroupedList>
+            <GroupedRow
+              label={t("mobile.dashboards.widget.screenStop")}
+              labelLines={0}
+              danger
+              disabled={pending}
+              onPress={withdraw}
+            />
+          </GroupedList>
         ) : null}
+        <SheetFoot>
+          {guide ? (
+            <Button variant="primary" wide label={t("mobile.common.done")} onPress={close} />
+          ) : (
+            <Button
+              variant="primary"
+              wide
+              wrap
+              label={choice ? place : t("mobile.dashboards.widget.screenAllow")}
+              loading={pending}
+              onPress={add}
+            />
+          )}
+        </SheetFoot>
       </Sheet>
     </>
   );

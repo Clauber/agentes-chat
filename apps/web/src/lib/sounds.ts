@@ -11,13 +11,22 @@ import {
   soundGroupOf,
   soundsOffOf,
 } from "@agenteschat/client/lib/sounds";
-import { DEFAULT_SOUND_STYLE, isSoundStyle, renderSound, SAMPLE_RATE, type SoundStyle } from "@agenteschat/ui/sfx";
-import { inDesktopApp } from "./desktop";
+import {
+  DEFAULT_SOUND_STYLE,
+  isSoundStyle,
+  renderSound,
+  SAMPLE_RATE,
+  type SoundStyle,
+  wavBytes,
+  withLeadIn,
+} from "@agenteschat/ui/sfx";
+import { desktopPlaysSounds, inDesktopApp, playDesktopSound } from "./desktop";
 import { STORAGE_KEYS, sessionStore, storage } from "./storage";
 
 /**
  * The app's sounds on the web and in the desktop app (ADR 0070): synthesized once per sound, played through
- * Web Audio, low. The choice (a style, or off) belongs to this device, like the theme.
+ * Web Audio, low, or by the desktop app itself where it says so (Linux). The choice (a style, or off) belongs to this
+ * device, like the theme.
  */
 export type SoundChoice = SoundStyle | "off";
 
@@ -26,6 +35,8 @@ const CHANGE_EVENT = "agentes:sounds";
 const VOLUME = 0.35;
 /** The same sound twice this close is one (a burst of events). */
 const REPEAT_MS = 150;
+/** What `wavBytes` puts before the samples. */
+const WAV_HEADER_BYTES = 44;
 
 const read = (): SoundChoice => {
   const saved = storage.get(STORAGE_KEYS.sounds);
@@ -146,8 +157,33 @@ function buffer(c: AudioContext, style: SoundStyle, name: SoundName) {
   return b;
 }
 
+/** The same sound just played: this one is part of the same burst. */
+function justPlayed(name: SoundName, now: number): boolean {
+  if (now - (lastPlayed.get(name) ?? -Infinity) < REPEAT_MS) return true;
+  lastPlayed.set(name, now);
+  return false;
+}
+
+/** When the last sound the desktop app was given ends (`performance.now()`). */
+let desktopPlayingUntil = Number.NEGATIVE_INFINITY;
+
+function playOnDesktop(style: SoundStyle, name: SoundName) {
+  const now = performance.now();
+  if (justPlayed(name, now)) return;
+  const gain = VOLUME * SOUND_VOLUME_GAIN[prefs.volume];
+  const sound = renderSound(style, name).map((v) => v * gain);
+  // The system lets the output device sleep after a few quiet seconds too.
+  const asleep = now > desktopPlayingUntil + RELEASE_MS;
+  desktopPlayingUntil = Math.max(desktopPlayingUntil, now + (sound.length / SAMPLE_RATE) * 1000);
+  playDesktopSound(wavBytes(asleep ? withLeadIn(sound, WAKE_MS / 1000) : sound).subarray(WAV_HEADER_BYTES));
+}
+
 function play(name: SoundName) {
   if (choice === "off" || prefs.off.includes(soundGroupOf(name))) return;
+  if (desktopPlaysSounds()) {
+    playOnDesktop(choice, name);
+    return;
+  }
   const c = audio();
   if (!c || !out) return;
   // Before the first click or key a browser keeps audio off: nothing plays (late is worse than none). A ring tries
@@ -155,8 +191,7 @@ function play(name: SoundName) {
   // start for a site the person often hears sound from. The desktop app has no such wait (`installSounds`).
   if (!unlocked && name !== "ring") return;
   const now = performance.now();
-  if (now - (lastPlayed.get(name) ?? -Infinity) < REPEAT_MS) return;
-  lastPlayed.set(name, now);
+  if (justPlayed(name, now)) return;
   const sound = buffer(c, choice, name);
   const start = () => {
     if (!out || c.state !== "running" || performance.now() - now > LATE_MS) return;
@@ -205,6 +240,7 @@ export function installSounds() {
   markActive();
   document.addEventListener("visibilitychange", markActive);
   window.addEventListener("focus", markActive);
+  if (desktopPlaysSounds()) return;
   const press = () => {
     if (unlocked && choice === "off") return;
     const c = audio();

@@ -1592,7 +1592,7 @@ export async function requireAgentCaller(
   } catch (error) {
     if (error instanceof ForbiddenError) {
       throw new ForbiddenError(
-        `${agent.name} isn't in this channel, and only its owner or an admin can add it`,
+        `${agent.name} isn't in this channel, and only their owner or an admin can add them`,
         "call.agent_not_member",
         { agentId, agentName: agent.name },
       );

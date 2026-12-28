@@ -154,7 +154,7 @@ test("a person is blocked from the menu of the conversation with them", async ()
   await press("Block João");
   await until(() => expect(JSON.stringify(phone.opened)).toContain("block-person"));
   await show(<BlockScreen />, { state, params: { userId: "u-joao" } });
-  await press("Cancel");
+  await press("Close");
   expect(asked(state, "moderation.block")).toHaveLength(0);
 });
 

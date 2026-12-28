@@ -8,7 +8,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Stack, useIsFocused, useNavigation } from "expo-router";
 import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { BackHandler, Platform } from "react-native";
+import { Platform } from "react-native";
 import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reanimated";
 import { frameClock } from "@/agent/clock";
 import { afterLaunch } from "@/lib/after-launch";
@@ -17,6 +17,7 @@ import { hydrateSavedChat, hydrateSavedTab } from "@/lib/snapshot";
 import { STORED } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import { useRealtime } from "@/providers/realtime";
+import { PlaceSky, PlaceSkyBar } from "@/sky/PlaceSky";
 import {
   type ArtPlace,
   LargeTitleScreen,
@@ -35,27 +36,24 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useFieldGlass } from "@/ui/useFieldSurface";
-import { LiveCallNotices } from "../calls/entry";
 import { useRowMenus } from "../channel-sectors/menus";
 import { betweenGestures, prepareRecent, prepareScreen } from "../chat/prepare-screen";
 import { useRowMyHandle, useRowNamesComputers } from "../chat/row-data";
 import { useRowEnv } from "../chat/row-env";
 import { whenIdle } from "../chat/screen/reach";
-import { SetupNotice } from "../computer/SetupWait";
-import { foldClock, useTellsDrawn } from "../launch/fold";
-import { LOGO_LOOK, pageAt } from "../launch/logic";
+import { foldClock, useTellsDrawn, useTellsSky } from "../launch/fold";
+import { pageAt } from "../launch/logic";
 import { chatHref } from "../links/logic";
 import { useOpenStart } from "../me/useStart";
 import { useMenuFrame } from "../menu/PullToMenu";
 import { WorkspaceTitle } from "../menu/WorkspaceTitle";
 import { useOpenDm } from "../new/useOpenDm";
-import { OutageNotices } from "../outages/OutageNotice";
 import { useMachineOutages } from "../outages/queries";
 import { RightHandAsk } from "../right-hand/Pin";
 import { teamArrivals } from "../right-hand/team-arrivals";
+import { BackClears } from "../shared/BackClears";
 import { FirstUse } from "../shared/FirstUse";
 import { useDirectory, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
-import { agentLook } from "../shared/logic";
 import { ChannelTile } from "../shared/parts";
 import { useHiddenAgents, useWorkingNow } from "../shared/queries";
 import { SheetHostProvider } from "../shared/SheetHost";
@@ -64,10 +62,10 @@ import { useUnanswered } from "../shared/unanswered";
 import { alongInAccessory } from "../work-along/logic";
 import { useHasWorkAlong } from "../work-along/WorkAlong";
 import { ChatsSplit, OpenFirstChat, SplitHandoff } from "./ChatsSplit";
-import { ConfirmEmailNotice } from "./ConfirmEmailNotice";
 import { DeletingNotice } from "./DeletingNotice";
 import { filterCounts, filterRows, type ListFilter } from "./filter";
 import { FirstAgentEmpty, Greeting } from "./Greeting";
+import { HomeNotices } from "./HomeNotices";
 import { HomeRow } from "./HomeRow";
 import {
   CollapsibleSection,
@@ -79,11 +77,9 @@ import {
   useCollapsedSections,
 } from "./HomeSection";
 import { HomeServerError, HomeServerNotice } from "./HomeServerError";
-import { HomeSky, HomeSkyBar } from "./HomeSky";
 import { HomeWidgets } from "./HomeWidgets";
 import { type HidablePart, type HomePart, LAST_PART, setShown, shows } from "./home-layout";
 import { holdChatsHome } from "./home-push";
-import { InvitedNotice } from "./InvitedNotice";
 import { ListFilters, NoneLeft } from "./ListFilters";
 import {
   agentStarters,
@@ -102,7 +98,7 @@ import {
   withoutQuietGeneral,
 } from "./logic";
 import { type PinnedItem, PinnedStrip } from "./PinnedStrip";
-import { PullAgent } from "./PullAgent";
+import { PullHand } from "./PullAgent";
 import { usePins } from "./pins";
 import { RecentPlaceRow } from "./RecentPlaceRow";
 import { firstChatOf, useChatOpener } from "./split";
@@ -135,9 +131,12 @@ const ACCESSORY = alongInAccessory(Platform.OS, Platform.Version);
 const NO_FAVORITES: readonly string[] = [];
 /** The bar's title: the workspace you are in, which the list's scroll folds (one function, so the bar stays as it is). */
 const workspaceTitle = (y: SharedValue<number>) => <WorkspaceTitle y={y} />;
-/** The sky behind the bar, and what of it the bar stands on once the list goes under it. */
+/** The sky behind the bar, which the opening's folds into, and what of it the bar stands on once the list goes under. */
+function HomeSky({ at }: { at: ArtPlace }) {
+  return <PlaceSky at={at} root={useTellsSky(at)} />;
+}
 const sky = (at: ArtPlace) => <HomeSky at={at} />;
-const skyBar = (at: ArtPlace) => <HomeSkyBar at={at} />;
+const skyBar = (at: ArtPlace) => <PlaceSkyBar at={at} />;
 
 /** The list's "See all", pushed: every conversation of the ones it shows. */
 const openWhole = (show: ListFilter) =>
@@ -199,19 +198,7 @@ const SPLIT_OPTIONS = { headerShown: false };
 const LIST_OPTIONS = { headerShown: true };
 
 /** Losing focus stops the poll and idle preparation without redrawing Home's rows. */
-function HomeFocus({
-  onFresh,
-  recent,
-  filtered,
-  onWhole,
-}: {
-  onFresh: (keys: ReadonlySet<string>) => void;
-  recent: string;
-  /** The list shows only some of the conversations. */
-  filtered: boolean;
-  /** Shows them all again. */
-  onWhole: () => void;
-}) {
+function HomeFocus({ onFresh, recent }: { onFresh: (keys: ReadonlySet<string>) => void; recent: string }) {
   const orgId = useOrgId();
   const qc = useQueryClient();
   const focused = useIsFocused();
@@ -250,15 +237,6 @@ function HomeFocus({
       cancel();
     };
   }, [focused, recent, orgId, qc, t, language, myHandle, names]);
-  // Android's back takes the whole list back before it leaves the app, as messaging apps there do.
-  useEffect(() => {
-    if (!focused || !filtered) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
-      onWhole();
-      return true;
-    });
-    return () => sub.remove();
-  }, [focused, filtered, onWhole]);
   // What the person chose to open when the app starts goes over Conversas, once (ADR 0108).
   useOpenStart(focused);
   // A team just made from Lodi's card: its conversations come in once, the next time Conversas shows.
@@ -413,8 +391,6 @@ function Home() {
 
   const ask = pinned.pin && !failed && !list.loading ? <RightHandAsk row={pinned.pin} onStart={startDm} /> : null;
   const bare = empty || failed;
-  // Pulled down, the right hand comes up for the news; before there is one, the app's own.
-  const puller = useMemo(() => (rightHand ? agentLook(rightHand) : LOGO_LOOK), [rightHand]);
   const came = pull.came && !old && !failed;
 
   const holdLabel = t("sidebarFavorites.add");
@@ -626,7 +602,7 @@ function Home() {
       below={bare ? undefined : <Greeting after={ask} room={layout.field && list.loading} />}
       moves={comesUp}
       pull={pull}
-      pullArt={(at: PullPlace) => <PullAgent at={at} look={puller} came={came} />}
+      pullArt={(at: PullPlace) => <PullHand at={at} came={came} />}
       frame={pullToMenu}
       of={orgId}
       shows={filter}
@@ -641,8 +617,6 @@ function Home() {
     >
       <HomeFocus
         onFresh={setFresh}
-        filtered={filter !== "all"}
-        onWhole={showAll}
         recent={
           !opener
             ? recent
@@ -653,19 +627,10 @@ function Home() {
             : ""
         }
       />
+      <BackClears filtered={filter !== "all"} onWhole={showAll} />
       {opener ? <OpenFirstChat channelId={first?.channelId ?? null} threadId={first?.threadId ?? null} /> : null}
       {/* Being deleted, its line comes first and alone: its work stopped, nothing else is news (ADR 0088 §7). */}
-      {org?.deletion ? (
-        <DeletingNotice />
-      ) : (
-        <>
-          <ConfirmEmailNotice />
-          <InvitedNotice />
-          <LiveCallNotices />
-          <SetupNotice />
-          <OutageNotices />
-        </>
-      )}
+      {org?.deletion ? <DeletingNotice /> : <HomeNotices />}
       {old ? <HomeServerNotice retry={list.refetch} /> : null}
       {/* One box for the stand-ins and the rows that take their place: the stand-ins fade over the rows as they land.
           A notice that comes or goes over it moves it there, instead of a jump as tall as the notice. */}

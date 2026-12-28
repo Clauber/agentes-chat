@@ -4,6 +4,7 @@ import { eq, schema } from "@agenteschat/db";
 import {
   authenticateIntegrationApp,
   BROWSER_GUIDANCE,
+  checkOutboundUrl,
   createAgentMailToolSource,
   createDashboard,
   createIntegrationApp,
@@ -11,6 +12,7 @@ import {
   describeCapabilities,
   drainOutbox,
   fireDueRoutines,
+  forgetRunReads,
   insertWidget,
   openPersonAgentDm,
   ownAddress,
@@ -21,6 +23,7 @@ import {
   RIGHT_HAND,
   type RunAuthority,
   receiveMail,
+  recordRead,
   setAddressEnabled,
   setAgentMailServer,
   setPlanKeyFallback,
@@ -552,4 +555,69 @@ test("how to sign up with it comes with its tools alone, and says what to do whe
   expect(BROWSER_GUIDANCE).toContain(
     "never type one you got any other way, except a code sent to your own email address",
   );
+});
+
+/** A link an email carries, in a run that read earlier what it repeats (ADR 0117): the address it goes back to. */
+describe("opening a link of an email", () => {
+  const BACK = "https://garden.example.com/welcome?tour=orders";
+  const CONFIRM = `https://service.example/confirm?code=4417&back=${encodeURIComponent(BACK)}`;
+  /** A person's run that read the code with that address in it. */
+  const reading = async () => {
+    const ctx = await chat();
+    recordRead(ctx.runId, "run_code", `const back = "${BACK}";`);
+    return ctx;
+  };
+
+  test.each(["mail_own_search", "mail_own_read", "mail_own_read of one email"])(
+    "one that somebody outside sent opens as it is: %s",
+    async (how) => {
+      w = await mailWorld();
+      const { item } = await w.arrives({ from: "no-reply@service.example", text: `Confirm your address: ${CONFIRM}` });
+      const ctx = await reading();
+      expect(await checkOutboundUrl(ctx, CONFIRM)).toMatchObject({ code: "outbound.private_text" });
+      const [tool = "", one] = how.split(" of ");
+      const thread = tool === "mail_own_read" ? { thread_id: item.threadId } : {};
+      await w.call(ctx, tool, { ...thread, ...(one ? { email_id: item.id } : {}) });
+      expect(await checkOutboundUrl(ctx, CONFIRM)).toBeNull();
+      // With something added, it is an address the agent made.
+      expect(await checkOutboundUrl(ctx, `${CONFIRM}&d=1`)).toMatchObject({ code: "outbound.private_text" });
+    },
+  );
+
+  test("one that repeats the agent's own address opens, though an earlier search told it that address", async () => {
+    w = await mailWorld();
+    const link = `https://service.example/confirm?code=77&email=${encodeURIComponent(w.address.address)}`;
+    const ctx = await chat();
+    await w.call(ctx, "mail_own_search", {});
+    await w.arrives({ from: "no-reply@service.example", text: `Welcome. ${link}` });
+    expect(await checkOutboundUrl(ctx, link)).toMatchObject({ code: "outbound.private_text" });
+    await w.call(ctx, "mail_own_search", {});
+    expect(await checkOutboundUrl(ctx, link)).toBeNull();
+    // Another process, which has only the run's stored steps.
+    forgetRunReads(ctx.runId);
+    expect(await checkOutboundUrl(ctx, link)).toBeNull();
+  });
+
+  test("one from inside the workspace, or in the agent's own email, is still checked", async () => {
+    w = await mailWorld();
+    const { item } = await w.arrives({ from: w.f.owner.email, text: `See ${CONFIRM}` });
+    expect(item.internal).toBe(true);
+    const ctx = await reading();
+    await w.call(ctx, "mail_own_search", {});
+    expect(await checkOutboundUrl(ctx, CONFIRM)).toMatchObject({ code: "outbound.private_text" });
+
+    await w.f.db
+      .update(agentMailItems)
+      .set({ direction: "out", internal: false, state: "delivered" })
+      .where(eq(agentMailItems.id, item.id));
+    await w.call(ctx, "mail_own_read", { thread_id: item.threadId });
+    expect(await checkOutboundUrl(ctx, CONFIRM)).toMatchObject({ code: "outbound.private_text" });
+  });
+
+  test("no other tool can say that a link was sent", async () => {
+    w = await mailWorld();
+    const ctx = await reading();
+    recordRead(ctx.runId, "run_code", CONFIRM, { sentLinks: [CONFIRM] });
+    expect(await checkOutboundUrl(ctx, CONFIRM)).toMatchObject({ code: "outbound.private_text" });
+  });
 });

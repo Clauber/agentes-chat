@@ -1,3 +1,4 @@
+import { errorText } from "@agenteschat/client/lib/errors";
 import {
   moveErrorOf,
   pickedTargetKey,
@@ -10,15 +11,17 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import {
   Button,
+  GROUPED_ROW,
   GroupedFooter,
   GroupedHeader,
   GroupedList,
   GroupedRow,
   LineIcon,
   Locked,
-  OPTION_ROW,
   ProviderLogo,
+  SheetFoot,
   SheetScreen,
+  SheetTitle,
   SkeletonList,
   Text,
   useToast,
@@ -26,7 +29,6 @@ import {
 import { openConnectAi } from "../ai/NoAiCard";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
-import { SheetTitle } from "../shared/PromptForm";
 import { successHaptic, tapHaptic } from "../shared/parts";
 import { computerIcon, type MachineOutage, moveToast, targetText, waitingText } from "./logic";
 import { useMachineOutages, useMoveAgents } from "./queries";
@@ -35,7 +37,7 @@ import { useMachineOutages, useMoveAgents } from "./queries";
  * "Trocar o computador", a native form sheet: "Para onde" (only the
  * targets that can run the waiting agents' brains; one that can't take them now is disabled with the reason),
  * "Quem troca" (a switch per agent with what it has waiting), the plain hint that a task that already changed
- * files on the old computer waits for it, then "Trocar N agentes" and "Agora não". The result is a toast.
+ * files on the old computer waits for it, then "Trocar N agentes". The result is a toast.
  */
 export function SwitchComputerSheet({ machineId, onClose }: { machineId: string; onClose: () => void }) {
   const { t } = useTranslation();
@@ -44,21 +46,18 @@ export function SwitchComputerSheet({ machineId, onClose }: { machineId: string;
 
   let body: ReactNode;
   if (!q.data) {
-    body = q.isError ? <LoadFailed onRetry={() => void q.refetch()} /> : <SkeletonList rows={3} />;
+    body = q.isError ? <LoadFailed error={q.error} onRetry={() => void q.refetch()} /> : <SkeletonList rows={3} />;
   } else if (!outage || outage.agents.length === 0) {
     body = (
-      <>
-        <Text variant="body" tone="muted">
-          {outage ? t("mobile.outage.sheet.gone", { computer: outage.name }) : t("mobile.outage.card.backSome")}
-        </Text>
-        <Button variant="secondary" wide label={t("mobile.common.close")} onPress={onClose} />
-      </>
+      <Text variant="body" tone="ink2">
+        {outage ? t("mobile.outage.sheet.gone", { computer: outage.name }) : t("mobile.outage.card.backSome")}
+      </Text>
     );
   } else {
     body = <SwitchForm key={outage.machineId} outage={outage} targets={q.targets} onClose={onClose} />;
   }
   return (
-    <SheetScreen>
+    <SheetScreen fit>
       <SheetTitle title={t("mobile.outage.sheet.title")} />
       {body}
     </SheetScreen>
@@ -130,7 +129,7 @@ function SwitchForm({
           toast({
             title: code
               ? t(`mobile.outage.error.${code.slice("machine.".length)}`, { computer: o.name })
-              : t("mobile.app.failed"),
+              : errorText(t, err),
             icon: "x",
           });
         },
@@ -182,7 +181,7 @@ function SwitchForm({
           {o.agents.map((a) => (
             <GroupedRow
               key={a.agentId}
-              leading={<AgentFace agentId={a.agentId} size={OPTION_ROW.face} mode="rest" live={false} />}
+              leading={<AgentFace agentId={a.agentId} size={GROUPED_ROW.lead} mode="rest" live={false} />}
               label={a.name}
               value={waitingText(t, a)}
               toggle={chosen.has(a.agentId)}
@@ -192,7 +191,7 @@ function SwitchForm({
         </GroupedList>
       </Locked>
 
-      <View style={styles.acts}>
+      <SheetFoot>
         <Button
           variant="primary"
           wide
@@ -201,8 +200,7 @@ function SwitchForm({
           disabled={!target || count === 0}
           onPress={submit}
         />
-        <Button variant="ghost" wide label={t("mobile.outage.sheet.later")} onPress={onClose} />
-      </View>
+      </SheetFoot>
     </>
   );
 }
@@ -226,7 +224,5 @@ function BrainsLine({ brains, text }: { brains: TargetOption["brains"]; text: st
 const styles = StyleSheet.create({
   // The marks stay on the first of its two lines.
   descLine: { flexDirection: "row", alignItems: "flex-start", gap: 6, minWidth: 0 },
-  // A form's step from the note above to its buttons: 4 jammed the note against the main one.
-  acts: { gap: 8, marginTop: 16 },
   shrink: { flexShrink: 1 },
 });

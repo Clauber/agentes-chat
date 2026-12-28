@@ -60,3 +60,14 @@ Migration 0030 maps existing rows: domains present means `allowlist`, otherwise 
 - The idle-tail estimate can miss the last idle period before an agent stops using its computer. That error makes us under-bill, never over-bill.
 - A shared computer means conversations of the same agent can see each other's files; that is intended (the workspace is trusted) and is narrowed by the agent's audience.
 - Self-host needs another `SandboxProvider` (or keeps it off).
+
+## Addendum (2026-12-27) — Image processing in Python skills
+
+A finishing script can require OpenCV, NumPy and Pillow together. `run_skill_script` accepts `python_images` to
+use those libraries on the agent's computer. Managed computers select this option by default for Python scripts
+that import all three. Passing false keeps the original interpreter. Other computers need an explicit opt-in.
+
+The launcher tries the installed libraries first. If missing, it builds an agent-local virtual environment with
+fixed binary packages, verifies the imports and reuses it for that Python version. The first setup needs venv
+and access to the package index. The usual command approval, timeout and computer restrictions apply. No package
+list comes from the skill and the server installs nothing.

@@ -82,7 +82,7 @@ test("explain_agent tells an agent's state with a way out for each problem, with
   // A member sees the budget as a share, never money.
   expect(out.content).toContain("Budget: spent this month (200%)");
   expect(out.content).not.toContain("US$");
-  expect(out.content).toContain('#general (only when mentioned. Way out: turn on "On its own"');
+  expect(out.content).toContain('#general (only when mentioned. Way out: turn on "On their own"');
   expect(out.content).not.toContain("diretoria");
   expect(out.content).toContain('Routine "Resumo de vendas": paused, The routine\'s creator can no longer post');
   expect(out.content).toContain("take it over");

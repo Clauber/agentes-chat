@@ -16,7 +16,7 @@ import {
 import { parseFileLink, parseMessageLink } from "@agenteschat/client/lib/message-links";
 import { splitPhones } from "@agenteschat/client/lib/phones";
 import { CLOSE_QUOTE, OPEN_QUOTE, splitQuoted, wholeQuote } from "@agenteschat/client/lib/quoted-words";
-import { BoundedMap } from "@agenteschat/ui";
+import { BoundedMap, SolidBubble } from "@agenteschat/ui";
 import { type ReactNode, useMemo } from "react";
 import { AppLink } from "@/chat/AppLink";
 import { FileRef } from "@/chat/FileRef";
@@ -514,7 +514,12 @@ export function Markdown({
           </details>
         );
       case "table":
-        return <TableCard key={k} header={b.header} rows={b.rows} align={b.align} inline={inline} preview={message} />;
+        // A table stands on the page's surface, in a solid bubble of mine too.
+        return (
+          <SolidBubble.Provider key={k} value={null}>
+            <TableCard header={b.header} rows={b.rows} align={b.align} inline={inline} preview={message} />
+          </SolidBubble.Provider>
+        );
     }
     return null;
   });

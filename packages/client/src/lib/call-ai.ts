@@ -44,7 +44,7 @@ export const CALL_AI_ICON = {
   failing: "info",
 } as const satisfies Record<CallAiCode, string>;
 
-/** The chip's words: "No AI", "Out of limit · back at 3:00 PM". `when: false` leaves the time to the details. */
+/** The chip's words: "No AI", "At limit · back at 3:00 PM". `when: false` leaves the time to the details. */
 export function callAiShort(
   t: TFunction,
   ai: CallAgentAi,

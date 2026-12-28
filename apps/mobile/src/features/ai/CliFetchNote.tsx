@@ -5,6 +5,7 @@ import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button } from "@/ui";
 import { Meter } from "../settings/parts";
+import { useErrorToast } from "../shared/hooks";
 import { Note } from "./parts";
 
 /**
@@ -17,6 +18,7 @@ export function CliFetchNote({ machineId, cli }: { machineId: string; cli: strin
   const { orgId } = useOrg();
   const machine = useMachines(orgId).data?.find((m) => m.id === machineId);
   const retry = useRetryCliFetch(orgId);
+  const failed = useErrorToast();
   const shown = machine && cli ? shownFetch(machine, cli) : undefined;
   const line = machine && shown ? cliFetchLine(t, machine.cliFetch?.[shown], shown, machine.name) : null;
   if (!machine || !shown || !line) return null;
@@ -46,7 +48,7 @@ export function CliFetchNote({ machineId, cli }: { machineId: string; cli: strin
           label={t("common.retry")}
           disabled={retry.isPending || !machine.online}
           loading={retry.isPending}
-          onPress={() => retry.mutate({ machineId: machine.id, cli: shown })}
+          onPress={() => retry.mutate({ machineId: machine.id, cli: shown }, { onError: failed })}
         />
       </View>
     </View>

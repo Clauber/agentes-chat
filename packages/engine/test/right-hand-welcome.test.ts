@@ -122,7 +122,7 @@ describe("who is greeted", () => {
     await greet(f, caio.id);
     const [m] = await said(f);
     expect(m?.body).toBe(
-      "You just joined Acme. **What do you look after here?** Tell me and I set up your first agent with you.",
+      "You just joined Acme. **What do you look after here?** Tell me and I'll set up your first agent with you.",
     );
     expect(m?.meta).toMatchObject({
       replyChips: { choices: ["Development", "Marketing", "Sales", "Finance", "Operations", "Customer support"] },

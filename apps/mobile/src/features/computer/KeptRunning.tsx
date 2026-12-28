@@ -37,7 +37,7 @@ function useKept(agentId: string) {
           label: t("agentComputer.kept.stop"),
           destructive: true,
           onPress: () =>
-            stop.mutate(hold.id, { onError: () => toast({ title: t("agentComputer.kept.stopFailed"), icon: "x" }) }),
+            void stop.mutateAsync(hold.id).catch(() => toast({ title: t("agentComputer.kept.stopFailed"), icon: "x" })),
         },
       ],
       t("common.cancel"),
@@ -61,7 +61,6 @@ export function KeptRunningList({ agentId }: { agentId: string }) {
               key={hold.id}
               icon="play"
               label={line.what}
-              labelLines={2}
               sub={line.meta}
               subLines={2}
               {...(kept.canStop ? { more: true, onPress: () => kept.ask(hold) } : {})}

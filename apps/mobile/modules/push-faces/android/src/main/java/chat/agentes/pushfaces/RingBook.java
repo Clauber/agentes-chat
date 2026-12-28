@@ -27,6 +27,12 @@ public final class RingBook {
    */
   static final long AGAIN_MS = 12_000;
 
+  /**
+   * Android ends a ring this long after the app would have, for a process that is gone. Never at the same moment: from
+   * Android 15 that takes down whatever of the phone's notifications is next in time, the other call that rings too.
+   */
+  static final long LATE_MS = 2_000;
+
   /** What a push does here. `APP`: the open app hears it as any push, and rings by itself. */
   public enum Act { AS_TODAY, RING, APP, NOTHING }
 
@@ -126,10 +132,10 @@ public final class RingBook {
     return ring != null && up(ring, now) ? ring.stopAt - now : 0;
   }
 
-  /** After how long Android itself is to take its notification down (ms): its end, whatever the pushes do. */
+  /** After how long Android itself is to take its notification down (ms): past its end, whatever the pushes do. */
   synchronized long lasts(String id, long now) {
     Ring ring = rings.get(id);
-    return ring != null ? Math.max(ring.endsAt - now, 1) : 1;
+    return ring != null ? Math.max(ring.endsAt - now, 0) + LATE_MS : 1;
   }
 
   /** It goes on from push to push, and only this app's own process can end it when they stop. */
@@ -138,10 +144,21 @@ public final class RingBook {
     return ring != null && ring.again;
   }
 
-  /** The system's notification rings for it, or no longer does: the open app's own ring screen took over. */
-  synchronized void shown(String id, boolean on) {
+  /**
+   * The system's notification is to ring for it from here on. True once: of several pushes that came together each was
+   * told to ring, and Android stops the sound for good of one posted twice within a second.
+   */
+  synchronized boolean goesUp(String id, long now) {
     Ring ring = rings.get(id);
-    if (ring != null) ring.shown = on && !ring.over;
+    if (ring == null || !up(ring, now) || ring.shown) return false;
+    ring.shown = true;
+    return true;
+  }
+
+  /** The system's notification rings for it no longer: the open app's own ring screen took over, or it isn't there. */
+  synchronized void gone(String id) {
+    Ring ring = rings.get(id);
+    if (ring != null) ring.shown = false;
   }
 
   /** That ring goes on here without a sound, to its end. */

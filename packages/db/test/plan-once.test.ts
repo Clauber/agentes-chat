@@ -1,7 +1,8 @@
 import { expect, test } from "bun:test";
 import { PgDialect } from "drizzle-orm/pg-core";
-import { and, eq, planOnce, schema, sql } from "../src/index";
+import { and, eq, isAnyOf, planOnce, schema, sql } from "../src/index";
 import { keepMarkedPlans } from "../src/plan-once";
+import { createTestDatabase } from "./pglite";
 
 const text = (q: ReturnType<typeof planOnce>) => new PgDialect().sqlToQuery(q).sql;
 
@@ -24,4 +25,29 @@ test("the mark leaves the statement as it is, in a query builder's condition too
   expect(text(planOnce(and(eq(channels.orgId, "a"), eq(channels.name, "b"))))).toMatch(
     /^\/\* plan once \*\/ \(.+ = \$1 and .+ = \$2\)$/,
   );
+});
+
+test("a list of any length is one parameter, and an empty one finds nothing", async () => {
+  const { db, close } = await createTestDatabase();
+  const ids = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
+  await db.insert(schema.organizations).values(ids.map((id) => ({ id, name: "Acme" })));
+  const found = async (list: string[]) => {
+    const rows = await db.select().from(schema.organizations).where(isAnyOf(schema.organizations.id, list));
+    return rows.map((r) => r.id).sort();
+  };
+  try {
+    expect(await found(ids.slice(1))).toEqual(ids.slice(1).sort());
+    expect(await found([])).toEqual([]);
+    // The rows come from the list alone: the workspace's index stays out of it.
+    const { agentRuns } = schema;
+    const listed = isAnyOf(agentRuns.id, ids, { check: eq(agentRuns.orgId, ids[0] as string) });
+    await db.execute(sql`set enable_seqscan = off`);
+    const plan = JSON.stringify(await db.execute(sql`explain (costs off) select 1 from ${agentRuns} where ${listed}`));
+    expect(plan).toMatch(/Index Cond: \(id = ANY/);
+    expect(plan).toMatch(/Filter: CASE WHEN \(org_id = /);
+  } finally {
+    await close();
+  }
+  expect(text(isAnyOf(sql`n`, [1, 2], { type: "integer" }))).toBe("n = any($1::integer[])");
+  expect(text(isAnyOf(sql`n`, [], { type: "integer" }))).toBe("n = any($1::integer[])");
 });

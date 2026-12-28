@@ -1,5 +1,5 @@
 import type { Memory } from "@agenteschat/client";
-import { useMemo } from "react";
+import { formatShortDate } from "@agenteschat/client/lib/format";
 import { useTranslation } from "react-i18next";
 import { useMeId, useWhen } from "../shared/hooks";
 import { dayWord, memoryOrigin } from "./logic";
@@ -9,9 +9,7 @@ export function useMemoryOriginText() {
   const { t } = useTranslation();
   const meId = useMeId();
   const when = useWhen();
-  // One formatter per language, not one per memory row: building one is the costly part.
-  const format = useMemo(() => new Intl.DateTimeFormat(when.locale, { day: "numeric", month: "short" }), [when.locale]);
-  const date = (iso: string) => format.format(new Date(iso)).replace(".", "");
+  const date = (iso: string) => formatShortDate(when.locale, iso);
   const dayText = (iso: string) => {
     const d = dayWord(iso);
     return d.kind === "date"

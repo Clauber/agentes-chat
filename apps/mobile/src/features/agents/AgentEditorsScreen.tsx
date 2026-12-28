@@ -15,15 +15,17 @@ import { isEveryone, sortRoles } from "@agenteschat/client/lib/roles";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
-import { EmptyState, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, RoleMark, SkeletonList } from "@/ui";
+import { GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, RoleMark } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useFailed } from "../routines/hooks";
 import { usePersonalView } from "../settings/hooks";
 import { Gap, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { Face } from "../shared/Face";
+import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useMeId, useMyRoleIds, useOrgId } from "../shared/hooks";
 import { ownerRoleOf } from "../shared/owner";
 import { goBack, successHaptic, tapHaptic } from "../shared/parts";
+import { AgentMissing } from "./AgentMissing";
 
 /** Opens an agent's "Who can edit" (ADR 0085 addendum of 2026-11-17). */
 export const openAgentEditors = (agentId: string) =>
@@ -62,15 +64,7 @@ export function AgentEditorsScreen({ agentId }: { agentId: string }) {
     if (rightHand) goBack();
   }, [rightHand]);
   if (!agent || rightHand) {
-    return (
-      <SettingsPage title={t("editors.section")}>
-        {rightHand ? null : dir.loading ? (
-          <SkeletonList rows={3} />
-        ) : (
-          <EmptyState icon="agent" title={t("mobile.agentEdit.missing")} />
-        )}
-      </SettingsPage>
-    );
+    return <SettingsPage title={t("editors.section")}>{rightHand ? null : <AgentMissing />}</SettingsPage>;
   }
   // Who holds the role that answers for it changes it too (ADR 0085, addendum of 2026-11-21).
   if (!canEditAudience(org ?? undefined, agent, meId ?? "", myRoleIds)) return <EditorsRead agent={agent} />;
@@ -161,7 +155,7 @@ function EditorsForm({ agent }: { agent: Agent }) {
           {roleList.map((r) => (
             <GroupedRow
               key={r.id}
-              leading={<RoleMark color={r.color} icon={r.icon} size={22} />}
+              leading={<RoleMark color={r.color} icon={r.icon} />}
               label={r.name}
               checked={draft.roleIds.includes(r.id)}
               many
@@ -170,6 +164,8 @@ function EditorsForm({ agent }: { agent: Agent }) {
           ))}
         </GroupedList>
       </>
+    ) : roles.isError && !roles.data ? (
+      <LoadFailed size="inline" error={roles.error} onRetry={() => void roles.refetch()} />
     ) : null;
   const peopleGroup =
     people.length > 0 ? (
@@ -179,7 +175,7 @@ function EditorsForm({ agent }: { agent: Agent }) {
           {people.map((m) => (
             <GroupedRow
               key={m.userId}
-              leading={<Face who={{ type: "person", id: m.userId }} size={26} live={false} />}
+              leading={<Face who={{ type: "person", id: m.userId }} size={GROUPED_ROW.lead} live={false} />}
               label={m.name}
               checked={draft.userIds.includes(m.userId)}
               many
@@ -200,7 +196,6 @@ function EditorsForm({ agent }: { agent: Agent }) {
       <GroupedList>
         <GroupedRow
           label={t("editors.mode.owner", g)}
-          labelLines={2}
           sub={
             ownerRole
               ? t("editors.modeText.ownerRole", { ...g, role: ownerRole.name })
@@ -214,7 +209,6 @@ function EditorsForm({ agent }: { agent: Agent }) {
         />
         <GroupedRow
           label={t("editors.mode.people", g)}
-          labelLines={2}
           sub={t("editors.modeText.people", g)}
           subLines={0}
           checked={draft.mode === "people"}

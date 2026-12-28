@@ -1343,6 +1343,9 @@ export const sessionEnded = (error: unknown) => error instanceof ApiError && err
 /** What the request named isn't there anymore (deleted, archived, or never this person's to see): trying again won't help. */
 export const isGone = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 410);
 
+/** The person may not see or do it (403): an answer, not a failure, so trying again won't help either. */
+export const isRefused = (error: unknown) => error instanceof ApiError && error.status === 403;
+
 /**
  * `knownErrorText` for the person an invitation is for: a full workspace says whom to tell, never its numbers,
  * which are for its admins.

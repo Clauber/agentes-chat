@@ -5,6 +5,8 @@
 - Extends: 0196 (live files), 0198 (Office files open in the apps)
 - Amends: 0019 (a document is no longer Markdown saved whole as a new version), 0198 ("Edit as document" makes a live
   document)
+- Amended by: 0339 (§5 the phone's page: choosing over several paragraphs, what is chosen held by its letters while
+  others write, the format in the glass at its foot)
 - Code: `packages/live/src/document/*` (`@agenteschat/live/document`: `DOC_SCHEMA_SPEC`, `DocBlock`,
   `readDocument`/`writeDocument`, `blockElement`/`readBlocks`, `insertBlocks`, `replaceBlocks`, `deleteBlocks`,
   `replaceText`, `rewriteDocument`, `ensureBlockIds`, `markdownToBlocks`, `documentToMarkdown`, `documentPreview`,

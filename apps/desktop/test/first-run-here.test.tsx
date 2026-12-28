@@ -395,7 +395,7 @@ describe("A server by its address", () => {
         expect(el.querySelector(".dk-linksheet__question")?.textContent).toBe("Open the workspace you installed?");
         // The question first, then what it means: the owner made now.
         expect([...el.querySelectorAll(".dk-linksheet__body p")].map((p) => p.textContent)).toEqual([
-          "You create its owner account now.",
+          "Next, create its owner account.",
         ]);
         expect([...el.querySelectorAll(".dk-sh__acts button")].map((b) => b.textContent)).toEqual([
           "Cancel",
@@ -791,7 +791,7 @@ describe("Local setup", () => {
           ]),
         ).toEqual([
           ["Through Tailscale", "true"],
-          ["Through an address of mine", "false"],
+          ["Through my own address", "false"],
         ]);
         expect(el.querySelector(".dk-way__now")?.textContent).toBe("Waiting for Tailscale…");
         expect(foot()).toEqual(["Back", "Install only on this Mac", "Open Tailscale"]);
@@ -1576,7 +1576,7 @@ describe("Run here as it already is", () => {
         await until(() => step() === "net");
         await press("Start and turn on access");
         await until(() => foot().includes("Try again"));
-        expect(title()).toBe("agentes.chat already runs on this Mac");
+        expect(title()).toBe("agentes.chat is already running on this Mac");
         expect(foot()).toEqual(["Open agentes.chat", "Change the address", "Try again"]);
         await press("Change the address");
         await until(() => step() === "net");
@@ -1629,7 +1629,7 @@ describe("Run here as it already is", () => {
   test("running here already: one sentence, never its address, and Open agentes.chat", () =>
     firstRun("here", async ({ press, title, lead, button }) => {
       await press("Run free on this Mac");
-      await until(() => title() === "agentes.chat already runs on this Mac");
+      await until(() => title() === "agentes.chat is already running on this Mac");
       expect(lead()).toBe("This app runs it. Open it to sign in.");
       expect(button("Open agentes.chat")).toBeTruthy();
     }));

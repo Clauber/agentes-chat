@@ -48,7 +48,7 @@ export const ROUTINE_CODE_TEXT: Record<string, string> = {
   previous_paused: "Skipped: the previous run hasn't gone on yet after all agents were paused",
   previous_outage: "Skipped: the previous run is waiting for its AI to answer again",
   waiting_computer: "Replaced: it was waiting for the agent's computer",
-  waiting_ai: "Replaced: the agent's AI couldn't run on its computer",
+  waiting_ai: "Replaced: the agent's AI couldn't run on their computer",
   waiting_plan: "Replaced: it was waiting for the agent's plan to reset",
   waiting_budget: "Replaced: it was waiting for the agent's budget to renew",
   superseded: "Replaced by the next run",

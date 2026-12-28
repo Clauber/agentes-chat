@@ -42,7 +42,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Ouvrir à la connexion** s’active tout seul après la configuration.",
               "Sur un Mac, choisissez votre compte dans **Connexion automatique en tant que**, dans **Réglages Système\u00a0›\u00a0Utilisateurs et groupes**, pour que l’app s’ouvre après un redémarrage. FileVault désactive la connexion automatique.",
               "Sur un Mac, activez **Démarrer automatiquement après une panne de courant** dans **Réglages Système\u00a0›\u00a0Énergie**.",
-              "Un Mac reste éveillé tant que le serveur tourne et que **Y accéder depuis votre téléphone et vos collègues** est activé. Sous Windows et Linux, désactivez la veille dans les réglages d’alimentation du système.",
+              "Un Mac reste éveillé tant que le serveur tourne et que l’option **Accès depuis d’autres appareils** est activée. Sous Windows et Linux, désactivez la veille dans les réglages d’alimentation du système.",
             ],
           },
         ],
@@ -67,7 +67,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "reach",
         heading: "Depuis votre téléphone et votre équipe",
         blocks: [
-          "**Y accéder depuis votre téléphone et vos collègues** place agentes.chat sur Tailscale, un réseau privé pour vos appareils : votre téléphone et les personnes que vous invitez le rejoignent, et personne d’autre ne peut atteindre agentes.chat. Tailscale est gratuit : https://tailscale.com/download. Quand cette option est désactivée, agentes.chat ne fonctionne que sur cet ordinateur.",
+          "**Accès depuis d’autres appareils** place agentes.chat sur Tailscale, un réseau privé pour vos appareils : votre téléphone et les personnes que vous invitez le rejoignent, et personne d’autre ne peut atteindre agentes.chat. Tailscale est gratuit : https://tailscale.com/download. Quand cette option est désactivée, agentes.chat ne fonctionne que sur cet ordinateur.",
           "Si cet ordinateur partage déjà autre chose sur le port 443 de Tailscale, agentes.chat prend le 8443, et son adresse se termine par `:8443`.",
         ],
       },
@@ -75,7 +75,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "password",
         heading: "Se connecter depuis d’autres appareils",
         blocks: [
-          "Le propriétaire commence sans mot de passe\u00a0: l’app vous connecte sur cet ordinateur. Pour vous connecter depuis un navigateur sur un autre ordinateur, ajoutez-en un dans **Paramètres\u00a0›\u00a0Votre compte**. En attendant, **Paramètres\u00a0›\u00a0Ce poste\u00a0›\u00a0Serveur sur ce poste** vous le rappelle, et **Ajouter un mot de passe** ouvre cette page. L’app mobile se connecte en scannant le QR code sous **Sur votre téléphone**, dans **Paramètres\u00a0›\u00a0Ce poste\u00a0›\u00a0Serveur sur ce poste**. Il faut pour cela que **Y accéder depuis votre téléphone et vos collègues** soit activé.",
+          "Le propriétaire commence sans mot de passe\u00a0: l’app vous connecte sur cet ordinateur. Pour vous connecter depuis un navigateur sur un autre ordinateur, ajoutez-en un dans **Paramètres\u00a0›\u00a0Votre compte**. En attendant, **Paramètres\u00a0›\u00a0Ce poste\u00a0›\u00a0Serveur sur ce poste** vous le rappelle, et **Ajouter un mot de passe** ouvre cette page. L’app mobile se connecte en scannant le QR code sous **Sur votre téléphone**, dans **Paramètres\u00a0›\u00a0Ce poste\u00a0›\u00a0Serveur sur ce poste**. Il faut pour cela que **Accès depuis d’autres appareils** soit activé.",
           "Quand le propriétaire supprime son compte, dans **Paramètres\u00a0›\u00a0Votre compte**, il disparaît pour de bon 7 jours plus tard, et les espaces de travail où il était seul partent avec lui. D’ici là, connectez-vous et appuyez sur **Restaurer le compte** pour le récupérer. Une fois le compte disparu, s’il ne reste aucun compte, l’app ouvre sa fenêtre de bienvenue pour créer un nouveau propriétaire. Si d’autres personnes ont encore un compte, chacune se connecte avec son propre e-mail.",
         ],
       },

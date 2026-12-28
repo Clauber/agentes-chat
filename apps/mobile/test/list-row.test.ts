@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buttonUnder,
+  fieldWordFits,
   LIST_ROW,
   type LineBox,
   listRowBand,
@@ -244,15 +245,18 @@ describe("the app's other rows keep what leads them on the first line of words t
   });
 });
 
-test("a word button goes under the words it squeezes past two lines, and stays there while they are the same", () => {
-  expect(buttonUnder(null, "Conta do time", 1)).toBeNull();
-  expect(buttonUnder(null, "marina@example.com", 2)).toBeNull();
+test("a word button goes under the words it squeezes past three lines, and stays there while they are the same", () => {
+  expect(buttonUnder(null, "Conta do time", { label: 1, sub: 1 })).toBeNull();
+  expect(buttonUnder(null, "marina@example.com", { label: 2, sub: 1 })).toBeNull();
+  expect(buttonUnder(null, "Conta do time", { label: 1, sub: 2 })).toBeNull();
+  // The name and its small line both wrapped.
+  expect(buttonUnder(null, "Conta do time", { label: 2, sub: 2 })).toBe("Conta do time");
   const long = "Conta reserva da equipe de atendimento";
-  expect(buttonUnder(null, long, 3)).toBe(long);
+  expect(buttonUnder(null, long, { label: 3, sub: 1 })).toBe(long);
   // The row's width back, it takes two lines: beside the button again, it would be squeezed again.
-  expect(buttonUnder(long, long, 2)).toBe(long);
+  expect(buttonUnder(long, long, { label: 2, sub: 1 })).toBe(long);
   // Another name, or another width, is measured beside the button anew.
-  expect(buttonUnder(long, "Conta do time", 1)).toBeNull();
+  expect(buttonUnder(long, "Conta do time", { label: 1, sub: 1 })).toBeNull();
 });
 
 test("a name asked whole goes under its label once the row's end would wrap it, and stays there", () => {
@@ -263,4 +267,11 @@ test("a name asked whole goes under its label once the row's end would wrap it, 
   expect(valueUnder(long, long, 1)).toBe(long);
   // Another account picked, or another width, is measured at the row's end anew.
   expect(valueUnder(long, "Conta do time", 1)).toBeNull();
+});
+
+test("a field's label whose word is longer than its column goes above the value", () => {
+  for (const label of ["Name", "Repository", "Repositório", "E-postadaki not", "クライアントシークレット設定"])
+    expect(fieldWordFits(label)).toBe(true);
+  for (const label of ["Benutzername", "Zugriffsschlüssel", "Folder (opcjonalnie)", "Репозиторий"])
+    expect(fieldWordFits(label)).toBe(false);
 });

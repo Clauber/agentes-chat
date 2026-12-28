@@ -103,11 +103,19 @@ describe("voice messages' helpers (ADR 0100)", () => {
     };
     const api = createHttpApi({ fetch });
     const take = { blob: new Blob([new Uint8Array(4)], { type: "audio/mp4" }), durationMs: 1200, peaks: [0.1] };
-    await api.voice.send("o1", "ch1", { ...take, clientId: "k1", text: "Veja", attachments: ["a1", "a2"] });
-    await api.voice.send("o1", "ch1", { ...take, clientId: "k2", text: "  ", attachments: [] });
+    await api.voice.send("o1", "ch1", {
+      ...take,
+      clientId: "k1",
+      text: "Veja",
+      attachments: ["a1", "a2"],
+      quotes: [{ text: "x", messageId: "m1" }],
+    });
+    await api.voice.send("o1", "ch1", { ...take, clientId: "k2", text: "  ", attachments: [], quotes: [] });
     expect(forms[0]?.get("text")).toBe("Veja");
     expect(JSON.parse(String(forms[0]?.get("attachments")))).toEqual(["a1", "a2"]);
+    expect(JSON.parse(String(forms[0]?.get("quotes")))).toEqual([{ text: "x", messageId: "m1" }]);
     expect(forms[1]?.has("text")).toBe(false);
+    expect(forms[1]?.has("quotes")).toBe(false);
     expect(forms[1]?.has("attachments")).toBe(false);
   });
 

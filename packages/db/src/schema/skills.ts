@@ -217,7 +217,7 @@ export const agentSkills = pgTable(
 
 /**
  * One load of a skill by an agent (`load_skill`): which agent, in which run and conversation, and when. The library's
- * "in the last 7 days" and a skill's "Last times" read it.
+ * "in the last 7 days" and a skill's "Recent uses" read it.
  */
 export const skillUses = pgTable(
   "skill_uses",

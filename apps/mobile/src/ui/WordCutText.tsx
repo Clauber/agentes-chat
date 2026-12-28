@@ -63,7 +63,40 @@ export function WordCutText({
   );
 }
 
+/**
+ * One line that says `whole` where there is room for all of it, and `short` where there isn't: what is dropped is said
+ * beside it already (whose face it is). Measured off screen, so until then it says all of it, cut.
+ */
+export function FitText({
+  whole,
+  short,
+  ...props
+}: Omit<TextProps, "children" | "numberOfLines"> & { whole: string; short: string }) {
+  const [room, setRoom] = useState(Number.POSITIVE_INFINITY);
+  const [natural, setNatural] = useState<{ of: string; width: number } | null>(null);
+  const over = natural?.of === whole && natural.width > room;
+  return (
+    <View style={styles.room} onLayout={(e) => setRoom(Math.ceil(e.nativeEvent.layout.width))}>
+      <Text {...props} numberOfLines={1}>
+        {over ? short : whole}
+      </Text>
+      {short === whole ? null : (
+        <View style={styles.whole} {...HIDDEN}>
+          <Text
+            {...props}
+            numberOfLines={1}
+            onLayout={(e) => setNatural({ of: whole, width: e.nativeEvent.layout.width })}
+          >
+            {whole}
+          </Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  room: { flex: 1, minWidth: 0 },
   whole: { position: "absolute", top: 0, left: 0, width: 4000, alignItems: "flex-start", opacity: 0 },
   wrapped: { position: "absolute", top: 0, left: 0, opacity: 0 },
 });

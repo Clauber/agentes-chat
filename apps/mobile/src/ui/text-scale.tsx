@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, useContext } from "react";
 import { useWindowDimensions } from "react-native";
-import { APP_TEXT_SCALE, type AppTextSize, fullWidthRowText } from "./type-scale";
+import { APP_TEXT_SCALE, type AppTextSize, capWithin, fullWidthRowText } from "./type-scale";
 
 /**
  * The person's text size for the whole app (`APP_TEXT_SCALE`): `Text` grows its variant by it, and whatever lines an
@@ -33,6 +33,16 @@ export const useTextCap = () => useContext(TextCapContext);
 export function useFontScale(): number {
   const scale = useWindowDimensions().fontScale * useTextScale();
   return Math.min(scale, useTextCap() ?? scale);
+}
+
+/**
+ * What the system's text size grows a line by whose `Text` has the cap `own` (its `maxFontSizeMultiplier`): up to that
+ * cap, or the lower one of the box it is in.
+ */
+export function useLineCap(own: number | undefined): { cap: number | undefined; scale: number } {
+  const { fontScale } = useWindowDimensions();
+  const cap = capWithin(own, useTextCap());
+  return { cap, scale: cap ? Math.min(fontScale, cap) : fontScale };
 }
 
 /** Use the same effective size for the item's line boxes and the space beside them. */

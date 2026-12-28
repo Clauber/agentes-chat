@@ -1,5 +1,5 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, type Database, eq, isNotNull, isNull, schema, sql } from "@agenteschat/db";
+import { and, type Database, eq, isNotNull, isNull, planOnce, schema, sql } from "@agenteschat/db";
 import { getAgentCached } from "./agents";
 import { runBrainOf } from "./brains/select";
 import { type MachineRow, machineOnline, publishMachineUpdated, shownStandby, TASK_OFFLINE_GRACE_MS } from "./machines";
@@ -266,7 +266,7 @@ export async function machineActivity(
             and (ra.machine_id = ${id} or (ra.machine_id is null and ra.builtin = ${RIGHT_HAND}))))`.mapWith(at),
     })
     .from(machines)
-    .where(eq(machines.id, id));
+    .where(planOnce(eq(machines.id, id)));
   if (!row) return { busy: false, lastUsedAt: null, workedAt: null, routineDueAt: null };
   const wanted = row.wantedAt !== null && now.getTime() - row.wantedAt.getTime() < WANTED_BUSY_MS;
   const latest = (...ds: (Date | null)[]) => {

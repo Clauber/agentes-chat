@@ -262,3 +262,21 @@ test("the app's “Show QR code” opens “Abrir no celular” over the page th
   expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/issues`);
   expect(state.calls.filter((c) => c.method === "account.phoneSignIn")).toHaveLength(1);
 });
+
+test("a notification of another account of this server moves the open window to it, then opens there; one's own just opens", async () => {
+  inTheApp({ orgs: [], agentsHere: true, local: false });
+  const state = seedState();
+  const { router } = await renderApp(`/org/${ORG_ID}/issues`, { api: createFakeApi(state) });
+  await settle(6);
+  const open = (as: string) =>
+    act(async () => win().__agentesNavigate?.(`/org/${ORG_ID}/notifications?filter=done&as=${as}`));
+  const moves = () => state.calls.filter((c) => c.method === "account.switchDeviceAccount").map((c) => c.args);
+  await open("another-account");
+  await settle(4);
+  expect(moves()).toEqual([["another-account"]]);
+  expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/issues`);
+  await open(state.me?.user.id ?? "");
+  await settle(4);
+  expect(moves()).toHaveLength(1);
+  expect(router.state.location.href).toBe(`/org/${ORG_ID}/notifications?filter=done`);
+});

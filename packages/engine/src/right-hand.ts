@@ -230,7 +230,7 @@ export const rightHandPermanent = (what: string) =>
 
 /** 403 `agent.right_hand_name`: its name and handle stay as they are (ADR 0137, addendum of 2026-12-21). */
 export const rightHandNameFixed = () =>
-  new ForbiddenError("The team's right hand keeps its name and handle", "agent.right_hand_name");
+  new ForbiddenError("The team's right hand keeps the same name and handle", "agent.right_hand_name");
 
 /**
  * What may change on it, as on any agent and by whoever may (ADR 0137, addendum of 2026-12-02): its instructions, AI

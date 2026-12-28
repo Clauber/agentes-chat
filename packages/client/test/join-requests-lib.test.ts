@@ -112,3 +112,15 @@ test("a request to join opens People › Convites, and waits after what blocks s
   ]);
   expect(list.map((n) => n.id)).toEqual(["q", "ap", "j"]);
 });
+
+test("an app to connect or more use asked for never stands before what an agent is stuck on", () => {
+  const later = "2026-10-26T11:00:00.000Z";
+  const list = sortWaiting([
+    waiting("join", "join_request", later),
+    waiting("app", "change_request", later),
+    waiting("more", "usage_limit"),
+    waiting("ap", "approval"),
+    waiting("stuck", "browser_handoff"),
+  ]);
+  expect(list.map((n) => n.id)).toEqual(["stuck", "ap", "app", "more", "join"]);
+});

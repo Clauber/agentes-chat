@@ -17,7 +17,7 @@ type WaitMessage = Pick<Message, "meta" | "agentRunId" | "channelId" | "threadId
  * A run waiting for a device, in its conversation: the waiting pill (a quiet clock, "Waiting for Pixel 8", why under
  * it) with Try now, Use another device (a device the viewer may use, sent as "Use <name> instead" in the thread, which
  * the waiting run reads) and Stop waiting behind its ⋯; once the device is back, a decided pill. Not a device wait: `fallback`.
- * A wait on its owner's yes is theirs to end in one click (Allow, once for this work, and Not now); anyone else reads
+ * A wait on its owner's yes is theirs to end in one click (Allow once, Always allow and Not now, as its notice's); anyone else reads
  * who can under it. An OS permission is allowed in the app on that computer only, so its pill just waits.
  */
 export function DeviceWait({ message, fallback }: { message: WaitMessage; fallback: ReactNode }) {
@@ -43,7 +43,7 @@ function DeviceWaitPill({
   const act = useDeviceMutation((api, org, action: "retry" | "stop") =>
     api.devices.deviceWait(org, runId ?? "", action),
   );
-  const decideAccess = useDeviceMutation((api, org, decision: "once" | "no") =>
+  const decideAccess = useDeviceMutation((api, org, decision: "once" | "always" | "no") =>
     api.devices.decideAccess(org, info.requestId ?? "", decision),
   );
   const dir = useDirectory();
@@ -56,7 +56,7 @@ function DeviceWaitPill({
     const agent = (agentId && dir.agentById.get(agentId)?.name) || t("channel.unknownAgent");
     const person = info.requesterUserId ? dir.memberById.get(info.requesterUserId)?.name : undefined;
     const who = person ? t("devices.notice.agentFor", { agent, person: firstName(person) }) : agent;
-    const answer = (decision: "once" | "no") =>
+    const answer = (decision: "once" | "always" | "no") =>
       decideAccess.mutate(decision, { onError: (err) => toast({ title: errorText(t, err), icon: "x" }) });
     return (
       <AskWaiting
@@ -72,9 +72,15 @@ function DeviceWaitPill({
             <EventPillAction
               key="allow"
               primary
-              label={t("approval.allow")}
+              label={t("mobile.devices.notice.allowOnce")}
               disabled={decideAccess.isPending}
               onPress={() => answer("once")}
+            />
+            <EventPillAction
+              key="always"
+              label={t("mobile.devices.notice.always", { name: person || agent })}
+              disabled={decideAccess.isPending}
+              onPress={() => answer("always")}
             />
             <EventPillAction
               key="no"

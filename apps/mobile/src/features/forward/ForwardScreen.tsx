@@ -1,4 +1,4 @@
-import { newClientId, useChannels, useDms, useForwardMessage } from "@agenteschat/client";
+import { type Message, newClientId, useChannels, useDms, useForwardMessage } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import {
   type ForwardPlace,
@@ -9,58 +9,52 @@ import {
   matchPlaces,
   placeName,
 } from "@agenteschat/client/lib/forward";
+import { markTerms } from "@agenteschat/client/lib/search-filters";
 import { formatList } from "@agenteschat/i18n/format";
-import { useTrueSheetNavigation } from "@lodev09/react-native-true-sheet/navigation/expo-router";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Keyboard, ScrollView, type ScrollViewInstance, StyleSheet, View } from "react-native";
+import { Keyboard, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
   Button,
   EmptyState,
-  GroupedFooter,
+  GROUPED_ROW,
+  GroupedHeader,
   GroupedList,
   GroupedRow,
   haptics,
   SearchField,
-  SHEET_X,
-  SheetBar,
-  SheetContent,
-  SheetSurface,
+  SheetFoot,
+  SheetScreen,
+  SheetTitle,
   SkeletonList,
   Text,
-  useRouteSheetScrollable,
-  useTheme,
   useToast,
 } from "@/ui";
-import { SheetLists } from "@/ui/Grouped";
 import { router } from "@/ui/navigation";
-import { sheetColors } from "@/ui/palette";
-import { RADIUS } from "@/ui/radius";
+import { corners, RADIUS } from "@/ui/radius";
 import { SPACE } from "@/ui/rhythm";
 import { chatHref } from "../links/logic";
 import { AgentFace, Face } from "../shared/Face";
-import { LoadFailed } from "../shared/FirstUse";
+import { LoadFailed, NoMatch } from "../shared/FirstUse";
 import { useDirectory, useMeId } from "../shared/hooks";
-import { ChannelTile, goBack } from "../shared/parts";
+import { ChannelTile, goBack, useSurface } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
 import { forwardingNow } from "./draft";
 
-const FACE = 36;
 /** The conversations a sentence names one by one; past them it counts. */
 const NAMED = 2;
+/** What goes, in the shape the share sheet gives it too (`ShareScreen`): the app's own card, its one corner near square. */
+const SHAPE = corners(RADIUS.section, RADIUS.section, RADIUS.section, RADIUS.sm);
 
 /**
  * "Forward" (ADR 0337), the web's `ForwardDialog` on the phone: the message that goes, a line of the person's own if
  * they want, then their conversations, the latest first, and the people and agents they never wrote to. Several at
- * once; the ones it couldn't reach stay checked. Searching, the field goes to the top, under the title, and the
- * conversations take the room over the keyboard.
+ * once; the ones it couldn't reach stay checked. What is typed in the search shows its conversations right under it: the
+ * message and the line step out of the way until it is cleared.
  */
 export function ForwardScreen() {
   const { t, i18n } = useTranslation();
-  const navigation = useTrueSheetNavigation();
-  const { colors, scheme } = useTheme();
-  const sheet = useMemo(() => sheetColors(colors, scheme), [colors, scheme]);
   const { org, orgId } = useOrg();
   const meId = useMeId();
   const dir = useDirectory();
@@ -74,7 +68,6 @@ export function ForwardScreen() {
   const [query, setQuery] = useState("");
   const [comment, setComment] = useState("");
   const [picked, setPicked] = useState<readonly ForwardPlace[]>([]);
-  const [searching, setSearching] = useState(false);
 
   const places = useMemo(
     () =>
@@ -91,6 +84,7 @@ export function ForwardScreen() {
         : [],
     [org, meId, message, channels.data, dms.data, dir.memberById, dir.agents],
   );
+  const typed = query.trim();
   const shown = matchPlaces(places, query);
   const full = picked.length >= MAX_FORWARD_PLACES;
   const failed = [channels, dms].filter((q) => q.isError && !q.data);
@@ -140,155 +134,123 @@ export function ForwardScreen() {
     });
   };
 
-  // The button is the sheet's own footer (TrueSheet's, set on the route): over the list at its bottom edge, right over
-  // the keyboard while it is up. It presses the latest `forward`.
-  const forwardNow = useRef(forward);
-  forwardNow.current = forward;
-  const ready = picked.length > 0;
-  const has = message !== null;
-  useEffect(() => {
-    navigation.setOptions({
-      footer: has ? (
-        <SheetContent>
-          <View style={styles.bar}>
-            <Button
-              variant="primary"
-              wide
-              label={t("forward.action")}
-              disabled={!ready}
-              loading={busy}
-              onPress={() => void forwardNow.current()}
-            />
-          </View>
-        </SheetContent>
-      ) : undefined,
-      footerStyle: { backgroundColor: sheet.grouped },
-      footerOptions: { position: "absolute" },
-    });
-  }, [navigation, has, ready, busy, t, sheet.grouped]);
-
-  const scroll = useRef<ScrollViewInstance>(null);
-  useRouteSheetScrollable(scroll);
   const source = message ? forwardAuthor(message) : null;
-  // Where the search stands in the page, which starts under the pinned title.
-  const [searchAt, setSearchAt] = useState(0);
-  const [room, setRoom] = useState(0);
-  useEffect(() => {
-    if (!searching) return;
-    const up = () => scroll.current?.scrollTo({ y: searchAt - SPACE[2], animated: true });
-    up();
-    // The keyboard's own room comes after it: the system scrolls once more for the field, so this goes last.
-    const shown = Keyboard.addListener("keyboardDidShow", up);
-    return () => shown.remove();
-  }, [searching, searchAt]);
+  if (!message || !source)
+    return (
+      <SheetScreen>
+        <SheetTitle title={t("forward.title")} onClose={goBack} />
+        <EmptyState size="panel" icon="message" title={t("errors.forwardGone")} />
+      </SheetScreen>
+    );
   return (
-    <SheetSurface>
-      <View style={styles.fill}>
-        <ScrollView
-          ref={scroll}
-          style={styles.fill}
-          stickyHeaderIndices={[0]}
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          showsVerticalScrollIndicator={false}
-          onLayout={(e) => setRoom(e.nativeEvent.layout.height)}
-          // However few match, the page is tall enough to keep the search at the top.
-          contentContainerStyle={[styles.scroll, searching ? { minHeight: room + searchAt } : null]}
-        >
-          <SheetBar title={t("forward.title")} onClose={goBack} />
-          <View style={styles.content}>
-            <SheetLists inset={SHEET_X}>
-              {!message || !source ? (
-                <EmptyState size="panel" icon="message" title={t("errors.forwardGone")} />
-              ) : (
-                <>
-                  <View style={[styles.source, { backgroundColor: sheet.raised }]}>
-                    {source.author.id ? <Face who={source.author} size={24} live={false} /> : null}
-                    <View style={styles.grow}>
-                      <Text variant="subhead" numberOfLines={1} style={styles.strong}>
-                        {source.name || dir.nameOf(source.author) || t("mobile.chat.someone")}
-                      </Text>
-                      <Text variant="subhead" tone="muted" numberOfLines={2}>
-                        {forwardExcerpt(t, message)}
-                      </Text>
-                    </View>
-                  </View>
-                  <TextArea
-                    value={comment}
-                    onChangeText={setComment}
-                    placeholder={t("forward.comment")}
-                    accessibilityLabel={t("forward.comment")}
-                    returnKeyType="done"
-                    submitBehavior="blurAndSubmit"
-                    multiline={false}
-                    minHeight={44}
-                    editable={!busy}
-                  />
-                  <View onLayout={(e) => setSearchAt(e.nativeEvent.layout.y)}>
-                    <SearchField
-                      raised
-                      value={query}
-                      onChangeText={setQuery}
-                      placeholder={t("forward.search")}
-                      accessibilityLabel={t("forward.search")}
-                      editable={!busy}
-                      onFocus={() => setSearching(true)}
-                      onBlur={() => setSearching(false)}
-                    />
-                  </View>
-                  {full ? <GroupedFooter>{t("forward.most", { count: MAX_FORWARD_PLACES })}</GroupedFooter> : null}
-                  {channels.isLoading || dms.isLoading || dir.loading ? (
-                    <SkeletonList rows={6} />
-                  ) : failed.length > 0 ? (
-                    <LoadFailed size="panel" onRetry={() => void Promise.all(failed.map((q) => q.refetch()))} />
-                  ) : shown.length === 0 && query.trim() ? (
-                    <EmptyState size="panel" icon="search" title={t("common.noMatch", { q: query.trim() })} />
-                  ) : (
-                    <GroupedList>
-                      {shown.map((p) => {
-                        const checked = picked.some((x) => x.key === p.key);
-                        return (
-                          <GroupedRow
-                            key={p.key}
-                            leading={<PlaceFace place={p} />}
-                            label={p.name}
-                            {...(p.about ? { sub: p.about } : {})}
-                            checked={checked}
-                            many
-                            disabled={busy || (full && !checked)}
-                            onPress={() => toggle(p)}
-                          />
-                        );
-                      })}
-                    </GroupedList>
-                  )}
-                </>
-              )}
-            </SheetLists>
-          </View>
-        </ScrollView>
+    <SheetScreen>
+      <SheetTitle
+        title={t("forward.title")}
+        onClose={goBack}
+        under={
+          <SearchField
+            value={query}
+            onChangeText={setQuery}
+            placeholder={t("forward.search")}
+            accessibilityLabel={t("forward.search")}
+            autoCorrect={false}
+            returnKeyType="search"
+            editable={!busy}
+          />
+        }
+      />
+      {typed ? null : (
+        <>
+          <Going name={source.name || dir.nameOf(source.author) || t("mobile.chat.someone")} author={source.author}>
+            {forwardExcerpt(t, message)}
+          </Going>
+          <TextArea
+            value={comment}
+            onChangeText={setComment}
+            placeholder={t("forward.comment")}
+            accessibilityLabel={t("forward.comment")}
+            returnKeyType="done"
+            submitBehavior="blurAndSubmit"
+            multiline={false}
+            minHeight={44}
+            editable={!busy}
+          />
+        </>
+      )}
+      {channels.isLoading || dms.isLoading || dir.loading ? (
+        <SkeletonList rows={6} />
+      ) : failed.length > 0 ? (
+        <LoadFailed size="panel" onRetry={() => void Promise.all(failed.map((q) => q.refetch()))} />
+      ) : shown.length === 0 && typed ? (
+        <NoMatch q={typed} onClear={() => setQuery("")} />
+      ) : (
+        <View>
+          <GroupedHeader {...(full ? { note: t("forward.most", { count: MAX_FORWARD_PLACES }) } : {})}>
+            {t("forward.to")}
+          </GroupedHeader>
+          <GroupedList>
+            {shown.map((p) => {
+              const checked = picked.some((x) => x.key === p.key);
+              return (
+                <GroupedRow
+                  key={p.key}
+                  leading={<PlaceFace place={p} />}
+                  label={p.name}
+                  {...(typed ? { labelParts: markTerms(p.name, [typed]) } : {})}
+                  {...(p.about ? { sub: p.about } : {})}
+                  checked={checked}
+                  many
+                  disabled={busy || (full && !checked)}
+                  onPress={() => toggle(p)}
+                />
+              );
+            })}
+          </GroupedList>
+        </View>
+      )}
+      <SheetFoot>
+        <Button
+          variant="primary"
+          wide
+          label={t("forward.action")}
+          disabled={picked.length === 0}
+          loading={busy}
+          onPress={() => void forward()}
+        />
+      </SheetFoot>
+    </SheetScreen>
+  );
+}
+
+/** The message that goes: whose it is, and how it starts. */
+function Going({ name, author, children }: { name: string; author: Message["author"]; children: string }) {
+  const surface = useSurface();
+  return (
+    <View style={[surface, SHAPE, styles.going]}>
+      {author.id ? <Face who={author} size={24} live={false} /> : null}
+      <View style={styles.grow}>
+        <Text variant="subhead" numberOfLines={1} style={styles.strong}>
+          {name}
+        </Text>
+        <Text variant="subhead" tone="muted" numberOfLines={2}>
+          {children}
+        </Text>
       </View>
-    </SheetSurface>
+    </View>
   );
 }
 
 const PlaceFace = ({ place }: { place: ForwardPlace }) =>
   place.kind === "channel" ? (
-    <ChannelTile channelId={place.id} size={FACE} />
+    <ChannelTile channelId={place.id} size={GROUPED_ROW.lead} />
   ) : place.kind === "agent" ? (
-    <AgentFace agentId={place.id} size={FACE} live={false} />
+    <AgentFace agentId={place.id} size={GROUPED_ROW.lead} live={false} />
   ) : (
-    <Face who={{ type: "person", id: place.id }} size={FACE} live={false} />
+    <Face who={{ type: "person", id: place.id }} size={GROUPED_ROW.lead} live={false} />
   );
 
 const styles = StyleSheet.create({
-  fill: { flex: 1 },
   grow: { flex: 1, minWidth: 0 },
   strong: { fontWeight: "600" },
-  scroll: { paddingBottom: SPACE[6] },
-  content: { paddingHorizontal: SHEET_X, paddingTop: SPACE[2], gap: SPACE[3] },
-  // The message that goes, on a white card on the sheet's gray.
-  source: { flexDirection: "row", gap: SPACE[2], padding: SPACE[3], borderRadius: RADIUS.lg },
-  // The footer's own room; the sheet adds the home indicator's under it at rest.
-  bar: { paddingHorizontal: SHEET_X, paddingVertical: SPACE[3] },
+  going: { flexDirection: "row", gap: SPACE[2], padding: SPACE[3] },
 });

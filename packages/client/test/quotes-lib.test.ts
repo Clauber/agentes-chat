@@ -15,6 +15,7 @@ import {
   quotedDraft,
   quoteLines,
   quotePassage,
+  quotesAlone,
   recallQuotes,
   rememberedQuotes,
   rememberQuote,
@@ -73,6 +74,19 @@ test("only the quotes still in the draft go, in the order they appear, at most M
   expect(draftQuotes(key, many)).toHaveLength(MAX_QUOTES);
   forgetQuotes(key);
   expect(draftQuotes(key, body)).toEqual([]);
+});
+
+test("a draft that leaves for a file keeps its quotes with a source, a card each, and nothing else", () => {
+  const key = "thread:t1";
+  const source = { kind: "message", messageId: ID } as const;
+  rememberQuote(key, "one", source);
+  rememberQuote(key, "two\nlines", source);
+  rememberQuote(key, "nobody's", null);
+  const kept = quotesAlone(key, "Before.\n\n> two\n> lines\nyes\n\n> one\n\n> nobody's\n\n> typed by hand");
+  expect(kept).toBe("> two\n> lines\n\n> one");
+  expect(draftQuotes(key, kept).map((q) => q.text)).toEqual(["two\nlines", "one"]);
+  expect(quotesAlone(key, "words")).toBe("");
+  forgetQuotes(key);
 });
 
 test("what the post carries: each passage with its source's id; a message still on its way is left out", () => {

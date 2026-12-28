@@ -1,6 +1,6 @@
-import type { DocRun } from "@agenteschat/live/document";
-import { isRichHref } from "@agenteschat/live/rich";
+import { type DocRun, docRunAttributes, docRunMarks, docRunOf } from "@agenteschat/live/document";
 import * as Y from "yjs";
+import type { TextDiff } from "../shared/words";
 
 /**
  * A document block's words edited character by character on the phone (ADR 0200): the field's text is the block's
@@ -60,24 +60,33 @@ function segmentsOf(element: Y.XmlElement): Segment[] {
   return out;
 }
 
+/** The letters before a place inside a block, which Yjs says as one of its texts (or the block itself) and an index. */
+export function lettersBefore(element: Y.XmlElement, type: unknown, index: number): number | null {
+  const segments = segmentsOf(element);
+  if (type === element) {
+    const next = segments.find((s) => s.index >= index);
+    const last = segments.at(-1);
+    return next ? next.start : last ? last.start + last.length : 0;
+  }
+  const text = segments.find((s) => s.text && s.node === type);
+  return text ? text.start + Math.min(index, text.length) : null;
+}
+
+/** The same place the other way: in which text of the block, or in the block itself where it has none there. */
+export function placeAfter(element: Y.XmlElement, letters: number): { type: Y.XmlText | Y.XmlElement; index: number } {
+  const segments = segmentsOf(element);
+  const text = segments.find((s) => s.text && s.start <= letters && letters <= s.start + s.length);
+  if (text) return { type: text.node, index: letters - text.start };
+  return { type: element, index: segments.find((s) => s.start >= letters)?.index ?? element.length };
+}
+
 type DeltaOp = { insert?: unknown; attributes?: Marks };
 
-/** A stored insert's attributes as a run's marks. */
-function runOf(text: string, attributes: Marks | undefined): DocRun {
-  const run: DocRun = { text };
-  for (const [attribute, value] of Object.entries(attributes ?? {})) {
-    if (value === null || value === undefined) continue;
-    const name = markName(attribute);
-    if (name === "bold" || name === "italic" || name === "underline" || name === "strike" || name === "code")
-      run[name] = true;
-    else if (name === "link") {
-      const { href } = value as { href?: unknown };
-      if (isRichHref(href)) run.link = href;
-    } else if (name === "color" && typeof (value as { color?: unknown }).color === "string")
-      run.color = (value as { color: string }).color;
-  }
-  return run;
-}
+/** A stored insert's attributes as a run's marks, the ones a document may hold. */
+const runOf = (text: string, attributes: Marks | undefined): DocRun => ({
+  text,
+  ...docRunMarks(docRunOf(text, attributes)),
+});
 
 /** The block's words as runs with their marks, a line break as "\n": what the field draws. */
 export function runsOf(element: Y.XmlElement): DocRun[] {
@@ -103,8 +112,8 @@ export const plainOf = (element: Y.XmlElement) =>
     .join("");
 
 /** The runs between two places of the text (a split's tail), their marks kept. */
-export function runsSlice(runs: readonly DocRun[], start: number, end: number): DocRun[] {
-  const out: DocRun[] = [];
+export function runsSlice<R extends DocRun>(runs: readonly R[], start: number, end: number): R[] {
+  const out: R[] = [];
   let at = 0;
   for (const run of runs) {
     const a = Math.max(start, at);
@@ -115,33 +124,20 @@ export function runsSlice(runs: readonly DocRun[], start: number, end: number): 
   return out;
 }
 
-/** One change of a field's text: `remove` characters at `at`, then `insert` there. */
-export interface TextDiff {
-  at: number;
-  remove: number;
-  insert: string;
-}
-
-/** The smallest change from one text to the next (what they share at both ends stays); null when they are equal. */
-export function textDiff(before: string, after: string): TextDiff | null {
-  if (before === after) return null;
-  let prefix = 0;
-  const shortest = Math.min(before.length, after.length);
-  while (prefix < shortest && before.charCodeAt(prefix) === after.charCodeAt(prefix)) prefix++;
-  let suffix = 0;
-  while (
-    suffix < shortest - prefix &&
-    before.charCodeAt(before.length - 1 - suffix) === after.charCodeAt(after.length - 1 - suffix)
-  )
-    suffix++;
-  return { at: prefix, remove: before.length - prefix - suffix, insert: after.slice(prefix, after.length - suffix) };
-}
-
-/** Where a place of the text is after a change made elsewhere (the person's caret under someone else's typing). */
-export function mapCaret(pos: number, diff: TextDiff): number {
-  if (pos <= diff.at) return pos;
-  if (pos >= diff.at + diff.remove) return pos - diff.remove + diff.insert.length;
-  return diff.at + diff.insert.length;
+/** The link a caret stands in, or at either end of, whole: from where to where, whatever other marks its words have. */
+export function linkAround(runs: readonly DocRun[], at: number): { start: number; end: number; href: string } | null {
+  let start = 0;
+  let end = 0;
+  let href: string | undefined;
+  for (const run of runs) {
+    if (run.link !== href) {
+      if (href && at <= end) break;
+      start = end;
+      href = run.link;
+    }
+    end += run.text.length;
+  }
+  return href && start <= at && at <= end ? { start, end, href } : null;
 }
 
 /** The stored attributes of the character at `pos` (null: a line break, an object, or past the end). */
@@ -224,11 +220,17 @@ export function applyDiff(element: Y.XmlElement, diff: TextDiff, marks: Marks): 
 /** Whether every character of a range carries a mark (a range with no words: no). */
 export function rangeHas(element: Y.XmlElement, from: number, to: number, mark: string): boolean {
   let seen = false;
-  for (let pos = from; pos < to; pos++) {
-    const attributes = attributesAt(element, pos);
-    if (!attributes) continue;
-    seen = true;
-    if (!Object.entries(attributes).some(([key, value]) => markName(key) === mark && value != null)) return false;
+  for (const s of segmentsOf(element)) {
+    if (!s.text) continue;
+    let at = s.start;
+    for (const op of (s.node as Y.XmlText).toDelta() as DeltaOp[]) {
+      const end = at + (typeof op.insert === "string" ? op.insert.length : 1);
+      if (end > from && at < to) {
+        seen = true;
+        if (!hasMark(op.attributes ?? {}, mark)) return false;
+      }
+      at = end;
+    }
   }
   return seen;
 }
@@ -241,19 +243,6 @@ export function formatRange(element: Y.XmlElement, from: number, to: number, att
     const b = Math.min(to, s.start + s.length);
     if (b > a) (s.node as Y.XmlText).format(a - s.start, b - a, attributes);
   }
-}
-
-/** A run's marks as the document stores them (the words a joined block brings keep theirs). */
-export function runMarks(run: DocRun): Marks {
-  const marks: Marks = {};
-  if (run.bold) marks.bold = {};
-  if (run.italic) marks.italic = {};
-  if (run.underline) marks.underline = {};
-  if (run.strike) marks.strike = {};
-  if (run.code) marks.code = {};
-  if (run.color) marks.color = { color: run.color };
-  if (run.link) marks.link = { href: run.link };
-  return marks;
 }
 
 /** Whether marks carry `mark` (the format bar lights its button). */
@@ -279,7 +268,7 @@ export function appendRuns(element: Y.XmlElement, runs: readonly DocRun[]): void
         at += 1;
       }
       if (part) {
-        insertAt(element, at, part, runMarks(run));
+        insertAt(element, at, part, docRunAttributes(run));
         at += part.length;
       }
     });

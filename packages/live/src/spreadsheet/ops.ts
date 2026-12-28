@@ -294,7 +294,7 @@ export function duplicateSheet(doc: Y.Doc, sheetId: string, newName: string, ori
  * percentages, currency and dates are read in their locale (setting the format they imply), TRUE/FALSE or
  * VERDADEIRO/FALSO, and a leading ' keeps text. In a cell formatted as a percentage, "10" is 10% as in Excel. The
  * sheet grows to reach the cell and what its formula points at. A formula that can't be read is not written: the
- * problem comes back for the editor to show.
+ * problem comes back for the editor to show. `dry`: nothing is written, it only answers whether it could be.
  */
 export function setInput(
   doc: Y.Doc,
@@ -302,7 +302,7 @@ export function setInput(
   text: string,
   locale: SheetLocale,
   origin: LiveOrigin,
-  opts: Pick<InputOptions, "now"> = {},
+  opts: Pick<InputOptions, "now"> & { dry?: boolean } = {},
 ): { ok: true } | { ok: false; error: FormulaProblem } {
   requireSheet(doc, at.sheet);
   checkIndex(at.row, "row");
@@ -313,6 +313,7 @@ export function setInput(
   const plan = planInput(doc, at.sheet, text, locale, current, typing);
   if (!plan.ok) return plan;
   if (!current && plan.cell) checkCellRoom(doc, 1);
+  if (opts.dry) return { ok: true };
   doc.transact(() => {
     const parts = sheetParts(doc, at.sheet);
     growTo(parts, Math.max(parts.rows.length, at.row + 1), Math.max(parts.cols.length, at.col + 1));

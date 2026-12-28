@@ -187,7 +187,7 @@ export const BUILTIN_SCOPES: Record<string, { label: string; description: string
     description: "Browse in the agent's own browser or in tabs a person shares through the extension.",
   },
   "desktop:use": {
-    label: "Use its desktop",
+    label: "Use the desktop",
     description:
       "Use any app on its own desktop on the agent's computer; people can watch and take control. It can run anything there, so it also needs Run code, and the desktop turned on on that computer.",
   },
@@ -440,7 +440,8 @@ export async function setAgentScopes(
   if (!agent) throw new NotFoundError("Agent not found");
   if (!managesAgent(agent, actorId, membership)) throw new ForbiddenError();
   // What is off for the right hand is kept tool by tool (`setAgentAccess`), which a plain list of scopes can't carry.
-  if (isRightHand(agent)) throw new ValidationError("Set what it may use on its page, under what it can use");
+  if (isRightHand(agent))
+    throw new ValidationError("Set what the right hand may use on the agent's page, under what they can use");
   // Mail grants stay as they are (the mail API manages them); any sent back here are ignored.
   const mail = await mailConnectionIds(
     db,

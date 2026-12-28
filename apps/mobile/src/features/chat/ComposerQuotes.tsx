@@ -5,16 +5,17 @@ import {
   removeDraftQuote,
   withDraftComment,
 } from "@agenteschat/client/lib/quotes";
-import { useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, type ScrollViewInstance, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ScrollView, type ScrollViewInstance, StyleSheet, useWindowDimensions } from "react-native";
 import { Button } from "@/ui/Button";
 import { COMPOSER_FILE_RADIUS } from "@/ui/Composer";
-import { GroupedList, GroupedTextField } from "@/ui/Grouped";
-import { RADIUS } from "@/ui/radius";
+import { GroupedList, GroupedRow } from "@/ui/Grouped";
+import { corners, RADIUS } from "@/ui/radius";
 import { SPACE, TOUCH } from "@/ui/rhythm";
 import { Sheet } from "@/ui/Sheet";
-import { SheetBar } from "@/ui/SheetBar";
+import { SheetFoot, SheetTitle } from "@/ui/SheetHead";
+import { TextArea } from "../shared/TextArea";
 import { PassageCard, type QuotedMessage } from "./OriginalCard";
 
 /**
@@ -54,6 +55,46 @@ export function ComposerQuotes({
     slice.kind === "quote" || (index === 0 && slice.text.trim()) ? [{ slice, index }] : [],
   );
   const alone = shown.length === 1;
+  const about = quote ? t("channel.draftQuote.comment") : draftTitle;
+  const page = selection ? (
+    <>
+      <SheetTitle title={quote ? quoteTitle : draftTitle} />
+      {quote ? <PassageCard source={quote.source} text={quote.text} style={styles.whole} /> : null}
+      <TextArea
+        accessibilityLabel={about}
+        placeholder={about}
+        value={selection.text}
+        onChangeText={(text) => setEdit({ ...selection, text })}
+        maxHeight={200 * fontScale}
+      />
+      {quote ? (
+        <GroupedList>
+          {source && onSource ? (
+            <GroupedRow
+              icon="message"
+              label={t("channel.draftQuote.source")}
+              onPress={() => {
+                close();
+                onSource({ messageId: source.messageId, threadId: source.threadId ?? null });
+              }}
+            />
+          ) : null}
+          <GroupedRow
+            icon="trash"
+            danger
+            label={t("channel.draftQuote.remove")}
+            onPress={() => change(removeDraftQuote(slices, selection.index))}
+          />
+        </GroupedList>
+      ) : null}
+      <SheetFoot>
+        <Button variant="primary" label={t("common.save")} disabled={!changed} onPress={close} wide wrap />
+      </SheetFoot>
+    </>
+  ) : null;
+  // What it says stays on it while it leaves.
+  const leaves = useRef<ReactNode>(null);
+  if (page) leaves.current = page;
   const strip = useRef<ScrollViewInstance>(null);
   const held = useRef(shown.length);
   let number = 0;
@@ -97,48 +138,13 @@ export function ComposerQuotes({
         </ScrollView>
       )}
       <Sheet
-        open={!!selection}
+        open={page !== null}
         onClose={close}
-        detents={[1]}
-        header={<SheetBar title={quote ? quoteTitle : draftTitle} onClose={close} />}
+        onGone={() => {
+          leaves.current = null;
+        }}
       >
-        {selection ? (
-          <View style={styles.details}>
-            {quote ? <PassageCard source={quote.source} text={quote.text} style={styles.whole} /> : null}
-            <GroupedList>
-              <GroupedTextField
-                multiline
-                label={quote ? t("channel.draftQuote.comment") : draftTitle}
-                value={selection.text}
-                onChangeText={(text) => setEdit({ ...selection, text })}
-                style={{ maxHeight: 200 * fontScale }}
-              />
-            </GroupedList>
-            <Button variant="primary" label={t("common.save")} disabled={!changed} onPress={close} wide wrap />
-            {source && onSource ? (
-              <Button
-                variant="secondary"
-                label={t("channel.draftQuote.source")}
-                onPress={() => {
-                  close();
-                  onSource({ messageId: source.messageId, threadId: source.threadId ?? null });
-                }}
-                wide
-                wrap
-              />
-            ) : null}
-            {quote ? (
-              <Button
-                variant="ghost"
-                danger
-                label={t("channel.draftQuote.remove")}
-                onPress={() => change(removeDraftQuote(slices, selection.index))}
-                wide
-                wrap
-              />
-            ) : null}
-          </View>
-        ) : null}
+        {page ?? leaves.current}
       </Sheet>
     </>
   );
@@ -151,6 +157,10 @@ const styles = StyleSheet.create({
   // One line stands in the middle of its target. Beside others, their first lines stand on one line.
   alone: { justifyContent: "center" },
   oneOfMany: { width: 272 },
-  details: { gap: SPACE[3] },
-  whole: { borderRadius: RADIUS.xl, minHeight: TOUCH, justifyContent: "center" },
+  whole: {
+    ...corners(RADIUS.section, RADIUS.section, RADIUS.section, RADIUS.sm),
+    minHeight: TOUCH,
+    justifyContent: "center",
+    paddingVertical: SPACE[3],
+  },
 });

@@ -449,6 +449,6 @@ describe("its access, on its page", () => {
     // The page has no row for the setup cards, so a save from it never turns them off.
     expect(allowed("propose_agent", "setup:write")).toBe(true);
     // The older save of scopes as a list would drop what is off: refused for it.
-    await expect(setAgentScopes(f.db, f.owner.id, f.org.id, lodi.id, [])).rejects.toThrow("on its page");
+    await expect(setAgentScopes(f.db, f.owner.id, f.org.id, lodi.id, [])).rejects.toThrow("on the agent's page");
   });
 });

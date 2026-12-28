@@ -1,5 +1,6 @@
 import { type AgentLineChange, useSetAgentLines, useTeam } from "@agenteschat/client";
 import { managesAgent } from "@agenteschat/client/lib/audience";
+import { joinNames } from "@agenteschat/client/lib/format";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { mayReportTo, mayUndoLines, reportsOf, supervisorOf } from "@agenteschat/client/lib/team-views";
 import { useEffect, useLayoutEffect, useRef } from "react";
@@ -28,24 +29,21 @@ export function ReportsToSection({ agentId }: { agentId: string }) {
   const lodiId = rightHandOf(dir.agents)?.id;
   const agent = team.find((a) => a.id === agentId);
   const apply = (changes: AgentLineChange[], undoing = false) =>
-    set.mutate(changes, {
-      onError: failed,
-      onSuccess: ({ previous }) => {
-        const to = changes[0]?.reportsToAgentId;
-        const name = agent?.name ?? "";
-        toast({
-          title: to
-            ? t("team.reportsTo.done", { agent: name, to: team.find((a) => a.id === to)?.name ?? "" })
-            : t("team.reportsTo.cleared", { agent: name }),
-          agentId,
-          // Undoing puts it back under its former supervisor: only one the person manages, or nobody (ADR 0085
-          // addendum of 2026-11-17). Nothing changed, nothing to undo.
-          ...(undoing || previous.length === 0 || !mayUndoLines(previous, team)
-            ? {}
-            : { action: { label: t("agentGroups.undo"), onPress: () => apply(previous, true) } }),
-        });
-      },
-    });
+    void set.mutateAsync(changes).then(({ previous }) => {
+      const to = changes[0]?.reportsToAgentId;
+      const name = agent?.name ?? "";
+      toast({
+        title: to
+          ? t("team.reportsTo.done", { agent: name, to: team.find((a) => a.id === to)?.name ?? "" })
+          : t("team.reportsTo.cleared", { agent: name }),
+        agentId,
+        // Undoing puts it back under its former supervisor: only one the person manages, or nobody (ADR 0085
+        // addendum of 2026-11-17). Nothing changed, nothing to undo.
+        ...(undoing || previous.length === 0 || !mayUndoLines(previous, team)
+          ? {}
+          : { action: { label: t("agentGroups.undo"), onPress: () => apply(previous, true) } }),
+      });
+    }, failed);
   // The screen's choice reaches the latest `apply` (the team as it is then), whenever it comes.
   const latest = useRef(apply);
   useLayoutEffect(() => {
@@ -81,7 +79,7 @@ export function ReportsToSection({ agentId }: { agentId: string }) {
   };
   return (
     <>
-      {/* Its one row says its name: a headerless group's gap, as Settings' `loneGroup`, never the name twice. */}
+      {/* Its one row says its name: a headerless group's gap, never the name twice. */}
       <Gap />
       <GroupedList>
         <GroupedRow
@@ -94,7 +92,13 @@ export function ReportsToSection({ agentId }: { agentId: string }) {
       </GroupedList>
       {reports.length > 0 ? (
         <GroupedFooter>
-          {`${t("team.reportsTo.reports", { name: agent.name })}: ${reports.map((r) => r.name).join(", ")}.`}
+          {t("mobile.agentEdit.reports", {
+            name: agent.name,
+            names: joinNames(
+              reports.map((r) => r.name),
+              t,
+            ),
+          })}
         </GroupedFooter>
       ) : null}
     </>

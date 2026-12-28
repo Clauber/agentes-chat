@@ -1,14 +1,20 @@
 import type { Peer } from "@agenteschat/live/awareness";
 import type { RichAlign, RichDoc, RichRun } from "@agenteschat/live/rich";
 import {
+  deckReader,
   type ElementView,
+  roleFonts,
   SLIDE_H,
   SLIDE_LAYOUTS,
   SLIDE_W,
   type SlideLayout,
   type SlideRole,
   type SlideView,
+  textLook,
+  themeOf,
 } from "@agenteschat/live/slides";
+import type * as Y from "yjs";
+import { facesOf, type Lettering, type NativeFace } from "../shared/faces";
 
 /**
  * Presentations on the phone (ADR 0196 §9): a slide drawn in its own units (the deck's 1920×1080) scaled to the
@@ -23,6 +29,23 @@ export interface DeckSize {
 }
 
 const DECK: DeckSize = { w: SLIDE_W, h: SLIDE_H };
+
+/** The faces a deck's words are in, for it to open with them. */
+export function deckFaces(doc: Y.Doc): NativeFace[] {
+  const reader = deckReader(doc);
+  const { slides, theme: id, fonts } = reader.read();
+  reader.stop();
+  const theme = themeOf(id);
+  const fontRef = roleFonts(theme, fonts).body;
+  return facesOf(
+    slides
+      .flatMap(({ elements }) => elements)
+      .flatMap((el): Lettering[] => {
+        if (el.type === "text" || el.type === "shape") return [textLook(theme, el, fonts)];
+        return el.type === "table" ? [400, 700].map((weight) => ({ fontRef, weight })) : [];
+      }),
+  );
+}
 
 /** Points per slide unit for a slide `width` points wide. */
 export function slideScale(width: number, deck: DeckSize = DECK): number {
@@ -102,6 +125,12 @@ export function placeholderOf(el: Pick<ElementView, "type" | "role" | "text">): 
   return el.role && HEADLINES.includes(el.role) ? "title" : "text";
 }
 
+/** How wide a letter is in its size, about: one of Chinese, Japanese or Korean takes all of it. */
+const letterWidth = (letter: string) => (/[\u1100-\uffff]/.test(letter) ? 1 : 0.55);
+/** The size of what an empty box `w` wide says: the box's own, as far as the words fit on one line there. */
+export const hintSize = (size: number, words: string, w: number) =>
+  Math.min(size, w / [...words].reduce((sum, letter) => sum + letterWidth(letter), 0));
+
 /** What a text box is, in words (`mobile.live.slides.part.*`). */
 export type SlidePart = "title" | "subtitle" | "body" | "caption" | "number" | "quote" | "shape" | "text";
 
@@ -122,6 +151,17 @@ export function partOf(el: Pick<ElementView, "type" | "role">): SlidePart {
       return "text";
   }
 }
+
+const NAMES = {
+  image: "live.slides.tools.image",
+  chart: "live.slides.tools.chart",
+  table: "live.slides.tools.table",
+  line: "live.slides.shapes.line",
+} as const;
+
+/** The words for what stands on a slide: a text box by its part, anything else by what it is. */
+export const partName = (el: Pick<ElementView, "type" | "role">) =>
+  el.type === "text" || el.type === "shape" ? (`mobile.live.slides.part.${partOf(el)}` as const) : NAMES[el.type];
 
 // ── Text as the web draws it ───────────────────────────────────────────────────────────────────────────────────────
 

@@ -194,12 +194,14 @@ export function pgliteNotifier(pg: PGlite) {
   };
 }
 
-/** The statements `read` sent to the database, each on one line. */
-export async function issuedBy(read: () => Promise<unknown>) {
+/** The statements `read` sent to the database, each on one line; `each` also gets their parameters. */
+export async function issuedBy(read: () => Promise<unknown>, each?: (text: string, params: unknown[]) => void) {
   const issued: string[] = [];
   const logged = tracingLogger.logQuery;
-  tracingLogger.logQuery = (query?: string) => {
-    issued.push((query ?? "").replace(/\s+/g, " ").trim());
+  tracingLogger.logQuery = (query?: string, params?: unknown[]) => {
+    const text = (query ?? "").replace(/\s+/g, " ").trim();
+    issued.push(text);
+    each?.(text, params ?? []);
     logged();
   };
   try {

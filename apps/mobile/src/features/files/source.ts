@@ -217,6 +217,7 @@ export function useTilePicture(
       source: picture.source,
       failed: picture.failed,
       onError: picture.onError,
+      retry: picture.retry,
       drawn: () => pictureDrawn(picture.key),
     };
   return {
@@ -228,6 +229,7 @@ export function useTilePicture(
       setWhole(true);
       return true;
     },
+    retry: picture.retry,
     drawn: () => {
       pictureDrawn(source.cacheKey);
       if (id !== null) standIns.set(pictureKey(id, version), source);

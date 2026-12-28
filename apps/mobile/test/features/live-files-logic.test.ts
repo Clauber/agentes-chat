@@ -6,13 +6,12 @@ import { initLiveDoc, LOCAL } from "@agenteschat/live";
 import type { Peer, PeerState } from "@agenteschat/live/awareness";
 import { addSheet, colIds, rowIds, sheetIds } from "@agenteschat/live/spreadsheet";
 import * as Y from "yjs";
-import { cardPreview, cardShape, DRIVE_TYPES, driveKinds, kindKey, matchesType } from "../../src/features/drive/logic";
+import { cardShape, DRIVE_TYPES, driveKinds, kindKey, matchesType } from "../../src/features/drive/logic";
 import { fileInfo, fileRoute, shareSource, whereKnown } from "../../src/features/files/logic";
 import {
   activityKey,
   HERE_FACES,
   hereFaces,
-  hereGroups,
   liveClosed,
   liveRoute,
   liveStatusWord,
@@ -127,16 +126,16 @@ describe("the Drive and messages know the three kinds", () => {
     expect(cardShape(item("slides", "Deck"))).toBe("slides");
     expect(kindKey(item("canvas", "Ideias"))).toBe("canvas");
     expect(kindKey(item("file", "plano.pptx"))).toBe("slides");
-    expect(cardPreview("Vendas", sheetContent)).toEqual({ kind: "live", content: sheetContent });
   });
 
-  test("New makes the three kinds for whoever may add files", () => {
+  test("New makes the four kinds for whoever may add files", () => {
     expect(createItems({ permissions: ["upload_files"] }, { createsRoutines: false })).toEqual([
+      "document",
       "spreadsheet",
       "slides",
       "canvas",
     ]);
-    for (const item of ["spreadsheet", "slides", "canvas"] as const)
+    for (const item of ["document", "spreadsheet", "slides", "canvas"] as const)
       expect(mayCreate({ permissions: ["read"] }, item)).toBe(false);
     expect(src("features/live-files/shared/useCreateLive.ts")).toContain("t(`live.kinds.untitled.");
   });
@@ -187,19 +186,6 @@ describe("who is here (ADR 0196 §5)", () => {
     expect(shown.length).toBe(HERE_FACES);
     expect(more).toBe(2);
     expect(hereFaces([peer("me", {}, true)])).toEqual({ shown: [], more: 0 });
-  });
-
-  test("the list: who edits, then who looks, this person first in theirs", () => {
-    const groups = hereGroups([
-      peer("atlas", { mode: "editing" }, false, "agent"),
-      peer("me", { mode: "editing" }, true),
-      peer("ada", { mode: "viewing" }),
-    ]);
-    expect(groups.map((g) => [g.key, g.peers.map((p) => p.user.id)])).toEqual([
-      ["editing", ["me", "atlas"]],
-      ["viewing", ["ada"]],
-    ]);
-    expect(hereGroups([peer("me", {}, true)]).map((g) => g.key)).toEqual(["viewing"]);
   });
 
   test("where someone is, in a spreadsheet's words", () => {

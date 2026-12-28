@@ -1,33 +1,24 @@
 import { describe, expect, test } from "bun:test";
 import type { Artifact, Issue, IssueColumn } from "@agenteschat/client";
 import { githubLinkLabel, isGithubLink } from "@agenteschat/client/lib/github-link";
-import { conversationLine, withoutOwnNumber } from "@agenteschat/client/lib/issues";
-import {
-  cardPreview,
-  cardShape,
-  driveColumns,
-  driveSections,
-  gridRows,
-  kindKey,
-  matchesType,
-} from "../../src/features/drive/logic";
+import { cardState, conversationLine, withoutOwnNumber } from "@agenteschat/client/lib/issues";
+import { cardColumns, cardShape, driveSections, kindKey, matchesType } from "../../src/features/drive/logic";
 import {
   columnChoices,
   columnOfIssue,
   criteriaProgress,
   currentStep,
   dueDateOf,
-  isLate,
   issueBoard,
   issueNumberOf,
   issueSections,
   issueState,
   latestPr,
-  listState,
   minutesSince,
   passesFilter,
   taskConversationHref,
-  taskListSections,
+  taskGroups,
+  taskLine,
   waitsOnYou,
   workLines,
 } from "../../src/features/issues/logic";
@@ -67,22 +58,6 @@ const work = (state: NonNullable<Issue["work"]>["state"], steps: { tool: string;
   state,
   since: at(6, NOW),
   steps,
-});
-
-describe("a row's state in the list", () => {
-  test("says only what its section doesn't", () => {
-    // The section already says these.
-    expect(listState(issue({ number: 1 }))).toBeNull();
-    expect(listState(issue({ number: 2, status: "in_progress" }))).toBeNull();
-    expect(listState(issue({ number: 3, status: "in_review" }))).toBeNull();
-    expect(listState(issue({ number: 4, status: "done" }))).toBeNull();
-    // What happens inside a section shows.
-    expect(listState(issue({ number: 5, status: "in_progress", work: work("running") }))).toBe("running");
-    expect(listState(issue({ number: 6, work: work("waiting_input") }))).toBe("waiting");
-    expect(listState(issue({ number: 7, status: "in_progress", work: work("stalled") }))).toBe("stalled");
-    const pr = [{ number: 212, url: "https://x", openedBy: null }];
-    expect(listState(issue({ number: 8, status: "in_review", pullRequests: pr }))).toBe("review");
-  });
 });
 
 describe("issue state", () => {
@@ -138,11 +113,10 @@ describe("issue filters and sections", () => {
       list.filter((i) => passesFilter(i, f, "me")).map((i) => i.number);
     expect(nums("open")).toEqual([134, 131, 129, 127, 126]);
     expect(nums("mine")).toEqual([129, 126]);
-    expect(nums("agents")).toEqual([134, 131, 129, 127]);
     expect(nums("done")).toEqual([120, 119]);
   });
 
-  test("a task several have is mine when I am one of them, and an agent's when one of them is an agent", () => {
+  test("a task several have is mine when I am one of them", () => {
     const shared = issue({
       number: 140,
       assignees: [
@@ -159,7 +133,6 @@ describe("issue filters and sections", () => {
       ],
     });
     expect([shared, people].map((i) => passesFilter(i, "mine", "me"))).toEqual([true, false]);
-    expect([shared, people].map((i) => passesFilter(i, "agents", "me"))).toEqual([true, false]);
   });
 
   test("the board: always four columns in the web's order, what waits first, canceled under Feito", () => {
@@ -355,15 +328,6 @@ describe("issue row details", () => {
       ).at(-1)?.text;
     expect(on(129)).toBe("Updated a task");
     expect(on(130)).toBe("Updated a task · #129");
-    expect(await read("issues/IssueScreen.tsx")).toContain(
-      "shownSteps(w.steps).map((s) => withoutOwnNumber(s, i.number))",
-    );
-  });
-
-  test("late only while open", () => {
-    expect(isLate(issue({ number: 1, dueDate: "2026-10-16" }), NOW)).toBe(true);
-    expect(isLate(issue({ number: 2, dueDate: "2026-10-17" }), NOW)).toBe(false);
-    expect(isLate(issue({ number: 3, dueDate: "2026-10-16", status: "done" }), NOW)).toBe(false);
   });
 
   test("due choices (Saturday 17 Oct 2026)", () => {
@@ -444,108 +408,40 @@ describe("drive", () => {
     expect(kindKey(artifact({ id: "8", kind: "file", title: "x.zip" }))).toBe("file");
   });
 
-  test("sections: today, this week, then by month, newest first", () => {
+  test("the headings say why each file stands where it is: its day, its kind, and nothing over a list by name", () => {
     const list = [
-      artifact({ id: "old", updatedAt: new Date(2026, 7, 3, 10).toISOString() }),
       artifact({ id: "today", updatedAt: at(30, NOW) }),
+      artifact({ id: "week", updatedAt: new Date(2026, 9, 14, 10).toISOString(), kind: "table" }),
+      artifact({ id: "sep1", updatedAt: new Date(2026, 8, 20, 10).toISOString(), kind: "table" }),
       artifact({ id: "sep2", updatedAt: new Date(2026, 8, 2, 10).toISOString() }),
-      artifact({ id: "week", updatedAt: new Date(2026, 9, 14, 10).toISOString() }),
-      artifact({ id: "sep1", updatedAt: new Date(2026, 8, 20, 10).toISOString() }),
+      artifact({ id: "lastYear", updatedAt: new Date(2025, 8, 2, 10).toISOString() }),
     ];
-    const s = driveSections(list, NOW);
-    expect(s.map((x) => [x.key, x.items.map((a) => a.id)])).toEqual([
+    const under = (order: Parameters<typeof driveSections>[1]) =>
+      driveSections(list, order, NOW).map(({ key, files }) => [key, files.map((a) => a.id)]);
+    expect(under("recent")).toEqual([
       ["today", ["today"]],
       ["week", ["week"]],
       ["2026-09", ["sep1", "sep2"]],
-      ["2026-08", ["old"]],
+      ["2025-09", ["lastYear"]],
     ]);
-    expect(s[2]?.label).toEqual({ kind: "month", year: 2026, month: 8 });
-    expect(gridRows([1, 2, 3])).toEqual([[1, 2], [3]]);
+    expect(driveSections(list, "recent", NOW)[2]?.label).toEqual({ kind: "month", year: 2026, month: 8 });
+    const kinds = list.toSorted((a, b) => a.kind.localeCompare(b.kind));
+    expect(driveSections(kinds, "kind", NOW).map(({ label, files }) => [label, files.length])).toEqual([
+      [{ kind: "type", type: "document" }, 3],
+      [{ kind: "type", type: "table" }, 2],
+    ]);
+    expect(driveSections(list, "name", NOW)).toEqual([{ key: "all", label: null, files: list }]);
   });
 
-  test("a larger file name gets the whole row on a phone but the same order in a wide pane", () => {
-    expect(driveColumns(328, 1)).toBe(2);
-    expect(driveColumns(328, 1.3)).toBe(2);
-    expect(driveColumns(328, 2)).toBe(1);
-    expect(driveColumns(370, 3)).toBe(1);
-    expect(driveColumns(640, 2)).toBe(2);
-    expect(gridRows([1, 2, 3], driveColumns(328, 2))).toEqual([[1], [2], [3]]);
-  });
-
-  test("previews: a video is its still over its type's tile; a video the phone doesn't play, a file", () => {
-    const file = { kind: "file" as const, size: 1, sha256: "" };
-    expect(cardPreview("x", { ...file, name: "demo.mp4", contentType: "video/mp4" })).toEqual({
-      kind: "video",
-      ext: "MP4",
-    });
-    expect(cardPreview("x", { ...file, name: "tela.mov", contentType: "video/quicktime" })).toEqual({
-      kind: "video",
-      ext: "MOV",
-    });
-    // Its name says nothing: the title's does.
-    expect(cardPreview("Gravação.webm", { ...file, name: "gravacao", contentType: "video/webm" })).toEqual({
-      kind: "video",
-      ext: "WEBM",
-    });
-    expect(cardPreview("x", { ...file, name: "antigo.avi", contentType: "video/x-msvideo" })).toEqual({
-      kind: "file",
-      ext: "AVI",
-    });
-  });
-
-  test("previews: document, table, diff, file", () => {
-    expect(
-      cardPreview("T", { kind: "document", markdown: "# Resultado\n\nVendas *subiram*.\n- 12%\n```\ncode\n```\nFim" }),
-    ).toEqual({
-      kind: "document",
-      head: "Resultado",
-      lines: ["Vendas subiram.", "12%", "Fim"],
-    });
-    expect(cardPreview("T", { kind: "document", markdown: "" })).toEqual({ kind: "document", head: "T", lines: [] });
-    expect(
-      cardPreview("T", {
-        kind: "table",
-        columns: ["Mês", "Meta", "Real", "Obs"],
-        rows: [
-          ["Set", "120k", "134k", "x"],
-          ["Ago", "110k"],
-          ["Jul", "1", "2"],
-          ["Jun", "1", "2"],
-          ["Mai", "1", "2"],
-        ],
-      }),
-    ).toEqual({
-      kind: "table",
-      columns: ["Mês", "Meta", "Real"],
-      rows: [
-        ["Set", "120k", "134k"],
-        ["Ago", "110k", ""],
-        ["Jul", "1", "2"],
-        ["Jun", "1", "2"],
-      ],
-    });
-    const patch =
-      "--- a/x\n+++ b/x\n@@ -1,3 +1,3 @@\n ctx\n-if (token) redirect()\n+if (token && !expired)\n+  redirect(next)\n same\n";
-    expect(cardPreview("T", { kind: "diff", files: [{ path: "x", patch }] })).toEqual({
-      kind: "diff",
-      lines: [
-        { kind: "del", text: "if (token) redirect()" },
-        { kind: "add", text: "if (token && !expired)" },
-        { kind: "add", text: "  redirect(next)" },
-        { kind: "same", text: "same" },
-      ],
-    });
-    const file = { kind: "file" as const, size: 1, sha256: "" };
-    expect(cardPreview("x", { ...file, name: "a.png", contentType: "image/png" })).toEqual({ kind: "image" });
-    expect(cardPreview("x", { ...file, name: "contrato.pdf", contentType: "application/pdf" })).toEqual({
-      kind: "file",
-      ext: "PDF",
-    });
-    expect(cardPreview("x", { kind: "html", html: "" })).toEqual({ kind: "file", ext: "HTML" });
+  test("two cards stand side by side on every phone, one where large text leaves no room for a name", () => {
+    // From the page's margin to the other, on the narrowest phone and on a common one.
+    expect(cardColumns(320 - 40, 8, 1)).toBe(2);
+    expect(cardColumns(390 - 40, 8, 1.3)).toBe(2);
+    expect(cardColumns(390 - 40, 8, 2)).toBe(1);
+    expect(cardColumns(320 - 40, 8, 3)).toBe(1);
+    expect(cardColumns(660, 8, 2)).toBe(2);
   });
 });
-
-const read = (file: string) => Bun.file(new URL(`../../src/features/${file}`, import.meta.url).pathname).text();
 
 describe("a task's GitHub link", () => {
   test("its chip says the repository and the number; only an issue or a PR is a link", () => {
@@ -558,7 +454,7 @@ describe("a task's GitHub link", () => {
 });
 
 describe("Tarefas as one list", () => {
-  test("for you first, then each open stage without what is above, then what was finished today", () => {
+  test("by state, what asks for a look first; mine and what waits on me; what is over, the newest first", () => {
     const agent = { type: "agent" as const, id: "a1" };
     const me = { type: "person" as const, id: "me" };
     const list = [
@@ -571,18 +467,43 @@ describe("Tarefas as one list", () => {
       issue({ number: 7, status: "done", updatedAt: new Date(2026, 9, 15, 10, 0).toISOString() }),
       issue({ number: 8, status: "canceled" }),
     ];
-    const shape = taskListSections(list, "me", NOW).map((s) => [s.key, s.items.map((i) => i.number)]);
-    expect(shape).toEqual([
-      // What waits on you comes before what is simply yours.
-      ["mine", [2, 3]],
-      ["in_progress", [1]],
+    const shape = (...of: Parameters<typeof taskGroups>) =>
+      taskGroups(...of).map((g) => [String(g.key), g.items.map((i) => i.number)]);
+    const open = [
       ["in_review", [4]],
-      ["todo", [5]],
+      // What waits on somebody comes before what moves.
+      ["in_progress", [2, 1]],
+      ["todo", [5, 3]],
+    ];
+    const over = [
       ["doneToday", [6]],
+      ["doneBefore", [7]],
+      ["canceled", [8]],
+    ];
+    expect(shape(list, "team", "me", NOW)).toEqual(open);
+    expect(shape(list, "mine", "me", NOW)).toEqual([
+      ["in_progress", [2]],
+      ["todo", [3]],
     ]);
-    // Each task once, and nothing left as an empty section.
-    const doneOnly = [issue({ number: 9, status: "done", updatedAt: at(30, NOW) })];
-    expect(taskListSections(doneOnly, null, NOW).map((s) => s.key)).toEqual(["doneToday"]);
-    expect(taskListSections([], "me", NOW)).toEqual([]);
+    expect(shape(list, "done", "me", NOW)).toEqual(over);
+    // A search looks in all of them.
+    expect(shape(list, "all", "me", NOW)).toEqual([...open, ...over]);
+    expect(shape([], "team", "me", NOW)).toEqual([]);
+  });
+
+  test("a row's sentence: what its agent does or waits for, why it stopped, else who has it", async () => {
+    const t = await translator("pt-BR");
+    const ada = { id: "a1", name: "Ada" };
+    const says = (over: Partial<Issue>, agent: typeof ada | null = ada) => {
+      const i = issue({ number: 1, status: "in_progress", ...over });
+      return taskLine(t, i, cardState(i), agent, "Ada e Otto", NOW);
+    };
+    expect(says({})).toBe("Ada e Otto");
+    expect(says({ work: work("running", [{ tool: "web_search", at: at(1, NOW) }]) })).toMatch(/^Ada está .*…$/);
+    expect(says({ work: work("waiting_approval") })).toBe("A Ada espera você");
+    expect(says({ work: work("stalled") })).toMatch(/^A Ada parou /);
+    expect(says({ blocked: { reason: "paused" } as Issue["blocked"] })).toBe("Ada e Otto · Pausado · limite do plano");
+    // Its agent is gone, or none is on it: the state alone.
+    expect(says({ work: work("waiting_input") }, null)).toBe("Pergunta algo");
   });
 });

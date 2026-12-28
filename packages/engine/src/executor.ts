@@ -3,6 +3,7 @@ import {
   type BrainTurnTimings,
   CODEX_FOLDER_PROTOCOL,
   leavesNothing,
+  MCP_IMAGES_PROTOCOL,
   PERMISSION_TOOL,
   type PlanUsage,
   type ProviderFailureCause,
@@ -82,6 +83,7 @@ import { judgeAskKind, recordAskKind } from "./asks";
 import {
   accountablePerson,
   actsForNobody,
+  askerHere,
   fedByRoutine,
   fromApp,
   mailFed,
@@ -295,6 +297,7 @@ import {
   teammatesNowAgain,
   thisTurnParts,
   type WorkspaceComputer,
+  withOwnImages,
   zoneOf,
 } from "./context";
 import { RunCompaction } from "./context/compaction";
@@ -982,6 +985,10 @@ export interface Transcript {
    * ends with `routineRecord`, whatever this last turn says or however it ends.
    */
   scriptAsked?: boolean;
+  /** Already reminded once that locally generated drafts do not reach the conversation. */
+  imageReviewNudged?: boolean;
+  imageDrafts?: string[];
+  reviewedImageUploaded?: boolean;
   /** The run's turn count where its answer about the script ends (`SCRIPT_ASK_TURNS` after the question). */
   scriptAnswerEnds?: number;
   /** Tool calls the run made so far, every brain and turn (the controller's progress check reads it). */
@@ -2090,6 +2097,8 @@ async function executeRunInner(
   // So is work asked out loud in a call, from its first event: a device that missed the delivery's mark still hears it.
   let bg: { background?: true } =
     run.background || run.workId || callAskOf(claimedTrigger?.meta) ? { background: true as const } : {};
+  /** Who asked for it, said with its first step (`askerHere`). */
+  let asker: string | null = null;
   /** For the call to say, handed over by `finished`: its answer (`callAnswer`), or what it wrote as it stopped on a person. */
   let unsaid: string | null = null;
   if (!askingForRoom) {
@@ -2325,6 +2334,7 @@ async function executeRunInner(
     agentId: run.agentId,
     status,
     ...bg,
+    ...(status === "running" && asker ? { askedById: asker } : {}),
     ...(outage ? { outage } : {}),
     ...(computer ? { computer } : {}),
     ...(usage ? { usage } : {}),
@@ -2950,6 +2960,9 @@ async function executeRunInner(
       : null,
   ]);
   prof.part("tools_granted");
+  // Both tools may be behind find_tools. Check the grant, independent of which group is open.
+  const canReviewImages =
+    !isRightHand(agent) && ["read_file", "upload_file"].every((name) => granted.some((tool) => tool.name === name));
   let tools = presentTools(granted, isSensitive, ctx.loadedGroups);
   /** What a run on `kind` always lists: a run another agent started stays small, an email's has its own few tools. */
   const alwaysListed = async (kind: string) => {
@@ -3025,6 +3038,7 @@ async function executeRunInner(
     !run.background &&
     brainOf(agent.brain) === "claude_code" &&
     !runMessageMeta(run, trigger).viaRoutine;
+  asker = await askerHere(db, run, claimedTrigger ?? undefined).catch(() => null);
   if (!askingForRoom) await publishChannelEvent(deps.pubsub, event("running"));
   // Tools on demand (ADR 0043): a new run lists the core tools and the groups the judge expects it to need.
   let toolChoice = null as ToolGroupChoice | null;
@@ -7701,7 +7715,7 @@ async function executeRunInner(
       const takenOver = taking;
       /** Its runner as the turn begins: one updated meanwhile never said the calls that started before. */
       const runnerThen =
-        TELLS_EVERY_START.has(plan.kind) && plan.session
+        (TELLS_EVERY_START.has(plan.kind) || (plan.kind === "codex" && canReviewImages)) && plan.session
           ? deps.machines?.status(plan.session.machineId).catch(() => null)
           : null;
       // Where this computer turn's steps start (the bridge records a step per tool it runs).
@@ -7713,6 +7727,9 @@ async function executeRunInner(
       const executedNow: { id: string; name: string; input: unknown; result?: ToolResult }[] = [];
       /** How many of them were its own (not ours through the bridge, which counts those itself). */
       const ownExecutedNow = () => executedNow.filter((c) => !turnTools.some((t) => t.name === c.name)).length;
+      const reviewImages =
+        turnPlan.kind === "codex" && canReviewImages && ((await runnerThen)?.protocol ?? 0) >= MCP_IMAGES_PROTOCOL;
+      const drafts = transcript.imageDrafts ?? [];
       /** Files the brain's own tools made this turn (`file` events), on their way to the Drive. */
       const sharing: Promise<void>[] = [];
       /** Its own calls whose step line went out as they started (`tool_started`), and when: not again as they end. */
@@ -7907,6 +7924,7 @@ async function executeRunInner(
           brain,
           // Memory and wiki once per run: its first turn, or a session started afresh.
           brainTurnOf(run, thinker, transcript, turnTools, prompt, turnPlan, {
+            reviewImages,
             unattended,
             found: computerTurns === 0 || !turnPlan.session?.resume,
             personId,
@@ -8048,8 +8066,15 @@ async function executeRunInner(
               };
               later(() => addRunStep(db, run, "error", step));
             },
-            onFile: (path) => {
+            onFile: async (path) => {
               const machineId = turnPlan.session?.machineId;
+              if (reviewImages && path.startsWith("generated-images/")) {
+                if (!drafts.length) await addRunStep(db, run, "context", { imageDraft: true });
+                drafts.push(path);
+                if (drafts.length > 10) drafts.shift();
+                transcript.imageDrafts = drafts;
+                return;
+              }
               if (!machineId || !deps.shareFile || run.background) return;
               sharing.push(
                 deps
@@ -9086,6 +9111,23 @@ async function executeRunInner(
 
       // Final answer.
       if (result.stopReason === "refusal") return fail("model_refused");
+      // A resumed CLI may still expect automatic delivery. Give it one chance to attach its selection.
+      if (
+        drafts.length > 0 &&
+        !run.background &&
+        !transcript.reviewedImageUploaded &&
+        !transcript.imageReviewNudged &&
+        run.turns + 1 < maxTurns &&
+        !transcript.stuck?.endAt
+      ) {
+        transcript.imageReviewNudged = true;
+        // Only runner-generated names belong in an instruction.
+        const copies = drafts.filter((path) => /^generated-images\/[\w.-]{1,100}$/.test(path));
+        nextPrompt = `These generated files are still private: ${copies.join(", ") || "see generated-images/"}. If the image itself is the deliverable, finish it before replying. ${IMAGE_REVIEW}`;
+        appendUserText(transcript, nextPrompt);
+        await saveTranscript(db, transcript);
+        continue;
+      }
       closing = true;
       // Long work (ADR 0121): a move its tool made in this turn is taken now, so the answer goes home as the report. A
       // work still in line parks instead of ending, and the check-ins it never read are no new input.
@@ -10056,12 +10098,25 @@ export const QUICK_TURN_NOTE =
 export const COMPUTER_REACT_NOTE =
   "# Reacting\nWhen you call the agentes `react` tool, the reaction is your whole answer: end your turn right after it with an empty final reply (no text, no emoji, no confirmation that you reacted).";
 
-/**
- * For Codex: a picture its own image tool makes goes with the reply, under the text (the runner's `file` event), not
- * above it as in Codex's own apps, and the people never see the prompt.
- */
-export const CODEX_IMAGE_NOTE =
-  "# Images\nA picture you make with your image tool is shown to the people with your reply, under your text. Don't say where it appears or that it should show up; a short line about it is enough, or nothing.";
+const CODEX_IMAGE_SOURCE =
+  "# Images\nMake pictures with your own image tool. generate_image, when you have it, is the workspace's other image AI: use it only when a person asks for it or for one of its models, or when your own tool fails or reaches its limit. If both fail, say so and why.";
+const CODEX_IMAGE_COPY =
+  "To use such a picture in something else (a slide, a PDF, a video, a live file), take its copy: each one is saved in `generated-images/` in your folder, the newest last by name. The `generated_images` folder your tool names is closed to you: never read or copy from it.";
+
+// Without the file tools the runner's automatic attachment is the only way to deliver the picture.
+export const CODEX_IMAGE_NOTE = [
+  CODEX_IMAGE_SOURCE,
+  "A picture you make with your image tool is shown to the people with your reply, under your text. Don't say where it appears or that it should show up; a short line about it is enough, or nothing.\nIn a routine's run there is no reply, so your picture reaches nobody by itself: upload_file its copy before hand_off, and it goes with that message. Without upload_file, make that picture with generate_image, which goes with it too.",
+  CODEX_IMAGE_COPY,
+].join("\n");
+
+const IMAGE_REVIEW =
+  "Finish every required skill step first. Use read_file on the final image, even after finishing or resizing. If too large, inspect a smaller copy with read_file and give its path as image_preview when uploading the full original. Compare what you see with the brief, references, and earlier rejections in this conversation. Reopen rejected pictures when available. Reject repeated defects or compositions and retry with a different approach. If you cannot verify a required detail, say so and withhold that draft. For each accepted image call upload_file with image_review describing what you verified and what changed. Only an uploaded file reaches people.";
+const CODEX_DRAFT_NOTE = [
+  CODEX_IMAGE_SOURCE,
+  `Your own image tool makes private drafts. After generation, list generated-images/ with list_files when available. The saved filename differs from the original. Never guess it. Before generating, load any applicable skill and plan a different composition when redoing a rejected image. ${IMAGE_REVIEW} In a routine, upload the selection before hand_off.`,
+  CODEX_IMAGE_COPY,
+].join("\n");
 
 /**
  * For computer brains whose agent may send GIFs and stickers: one through the bridge is posted at once. Named by what
@@ -10092,6 +10147,7 @@ function brainTurnOf(
   plan: BrainPlan,
   options: {
     found?: boolean;
+    reviewImages?: boolean;
     code?: Promise<CodeSetup | null>;
     personId?: string | null;
     personWaiting?: boolean;
@@ -10131,7 +10187,10 @@ function brainTurnOf(
       const text = agentSystemText(t.system);
       // A computer brain has its own tools (read, search, shell, git) besides ours; the right hand's locked turn
       // (ADR 0137 §4) has only ours, so it is never told of a computer's.
-      const computer = isRightHand(agent) ? `${text}\n\n${COMPUTER_SECTIONS_LINE}` : forComputerBrain(text);
+      const own = plan.kind === "codex" && !isRightHand(agent);
+      const computer = isRightHand(agent)
+        ? `${text}\n\n${COMPUTER_SECTIONS_LINE}`
+        : forComputerBrain(own ? withOwnImages(text) : text);
       // It also sees `react` as an MCP tool and tends to echo the emoji as its final text; a GIF or a sticker, too.
       // By the agent, not by this run's tools: a conversation without them (a task's, another agent's DM) keeps the
       // text, so the CLI started with the agent's last text is the one this turn takes.
@@ -10139,7 +10198,7 @@ function brainTurnOf(
         computer,
         COMPUTER_REACT_NOTE,
         agent.mediaReplies ? COMPUTER_MEDIA_NOTE : "",
-        plan.kind === "codex" && !isRightHand(agent) ? CODEX_IMAGE_NOTE : "",
+        own ? (options.reviewImages ? CODEX_DRAFT_NOTE : CODEX_IMAGE_NOTE) : "",
       ]
         .filter(Boolean)
         .join("\n\n");
@@ -10273,7 +10332,7 @@ async function thinkOnce(
     /** A note it wrote between its calls, apart from its text (`note`). */
     onNote?(text: string): void;
     /** A file a tool of the brain's own made in the agent's folder (`file`). */
-    onFile?(path: string): void;
+    onFile?(path: string): Promise<void>;
     /** Messages handed to the turn mid-turn that it read (live steering). */
     onSteerRead?(uuids: string[]): void;
     /**
@@ -10389,7 +10448,7 @@ async function thinkOnce(
         // Its text and what it posts come before anything the brain says after it. Not out (a failure before it was
         // saved): it leads the final answer.
         if (!(await hooks.onAnswer?.(event.text).catch(() => false))) kept.push(event.text);
-      } else if (event.type === "file") hooks.onFile?.(event.path);
+      } else if (event.type === "file") await hooks.onFile?.(event.path);
       else if (event.type === "speed_fallback") hooks.onSpeedFallback?.(event.message);
       else if (event.type === "session_fresh") hooks.onSessionFresh?.();
       // `event.session`: computer brains keep a stable session per conversation (`brainSessionId`); nothing to store.

@@ -2,21 +2,23 @@ import { managesAgent } from "@agenteschat/client/lib/audience";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
+import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
-import { EmptyState, GroupedList, GroupedRow } from "@/ui";
+import { GroupedList, GroupedRow } from "@/ui";
 import { Gap, SettingsPage } from "../settings/parts";
 import { useDirectory, useOwnsAgent } from "../shared/hooks";
-import { AlwaysApproved } from "./AgentProfileScreen";
+import { AgentMissing } from "./AgentMissing";
+import { AlwaysApproved } from "./AlwaysApproved";
 import { BrakesSection } from "./BrakesSection";
 import { openAgentDelete } from "./DeleteAgentScreen";
 import { MergeReposSection } from "./MergeReposSection";
 import { ReportsToSection } from "./ReportsToSection";
 
 /**
- * An agent's Advanced, as the web's tab in a personal workspace (ADR 0159 §3): its brakes (work nobody asked for), who
- * it reports to, the actions approved for good, its repositories, and deleting it. Each saves on its own, as on the
- * screens they left; nothing here is new, only out of the way. The settings screens' own page: the bar, the grouped
+ * An agent's Advanced: its brakes (work nobody asked for), who it reports to and deleting it; in a personal workspace
+ * (ADR 0159 §3), as the web's tab, the actions approved for good and its repositories too. Each saves on its own, so
+ * none of them is on the edit form, whose Save is for all of it. The settings screens' own page: the bar, the grouped
  * gray under it, the keyboard's room for the project's field.
  */
 export function AgentMoreScreen({ agentId }: { agentId: string }) {
@@ -34,7 +36,7 @@ export function AgentMoreScreen({ agentId }: { agentId: string }) {
   if (!agent)
     return (
       <SettingsPage title={t("agentPage.tabs.advanced")}>
-        <EmptyState icon="agent" title={t("mobile.agentEdit.missing")} />
+        <AgentMissing />
       </SettingsPage>
     );
   return (
@@ -45,8 +47,13 @@ export function AgentMoreScreen({ agentId }: { agentId: string }) {
           <ReportsToSection agentId={agentId} />
         </>
       ) : null}
-      <AlwaysApproved agentId={agentId} name={name} mayRemove={mine || can(org, "approve_actions")} />
-      <MergeReposSection agentId={agentId} mayEdit={mine || admin} />
+      {/* A team's are on the agent's page, in Access. */}
+      {isPersonal(org) ? (
+        <>
+          <AlwaysApproved agentId={agentId} name={name} mayRemove={mine || can(org, "approve_actions")} />
+          <MergeReposSection agentId={agentId} mayEdit={mine || admin} />
+        </>
+      ) : null}
       {/* Deleting for good asks for its name on a screen of its own (ADR 0082). */}
       {admin && !rightHand ? (
         <>

@@ -71,6 +71,7 @@ describe("a key in the words asks first, whatever they leave with", () => {
     expect(draft()).toStartWith("use");
     expect(draft()).not.toContain(KEY);
     await say(`use ${KEY}`);
+    await press("More options");
     await press("Send anyway");
     await pass();
     expect([sent(state), draft()]).toEqual([[`use ${KEY}`], ""]);

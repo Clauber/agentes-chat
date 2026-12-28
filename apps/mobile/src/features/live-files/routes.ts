@@ -36,9 +36,6 @@ export const liveRoute = (
   params: m ? { id, m } : { id },
 });
 
-/** Who is in a live file, and following one of them (`here/[id]`). */
-export const hereRoute = (id: string) => ({ pathname: "/here/[id]" as const, params: { id } });
-
 /** The kinds "New" makes, in its order (ADR 0196 §9, a document: ADR 0200). */
 export const LIVE_KINDS_MADE: readonly LiveKind[] = ["document", "spreadsheet", "slides", "canvas"];
 

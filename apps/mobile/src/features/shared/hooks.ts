@@ -19,7 +19,7 @@ import { type AgentOwnerLike, ownsAgentAs } from "@agenteschat/client/lib/agent-
 import { computerEdition } from "@agenteschat/client/lib/computer";
 import { formerById } from "@agenteschat/client/lib/directory";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { clockHour, upperFirst } from "@agenteschat/client/lib/format";
+import { clockHour, formatShortDate, relativeTime, upperFirst } from "@agenteschat/client/lib/format";
 import { namesComputers } from "@agenteschat/client/lib/machines";
 import { onlineManager } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
@@ -213,7 +213,6 @@ export function useColors() {
 interface WhenFormats {
   time: Intl.DateTimeFormat;
   weekday: Intl.DateTimeFormat;
-  date: Intl.DateTimeFormat;
   day: Intl.DateTimeFormat;
   /** A message's time as written (`time`), by its timestamp: a row drawn again never formats it again. */
   times: Map<string, string>;
@@ -233,7 +232,6 @@ function whenFormatsOf(locale: string): WhenFormats {
     formats = {
       time: new Intl.DateTimeFormat(locale, { hour: clockHour(locale), minute: "2-digit" }),
       weekday: new Intl.DateTimeFormat(locale, { weekday: "short" }),
-      date: new Intl.DateTimeFormat(locale, { day: "numeric", month: "short" }),
       day: new Intl.DateTimeFormat(locale, { weekday: "long", day: "numeric", month: "long" }),
       times: new Map(),
     };
@@ -265,7 +263,7 @@ export function whenOf(t: TFunction, locale: string) {
       case "weekday":
         return formats.weekday.format(new Date(iso)).replace(".", "");
       case "date":
-        return formats.date.format(new Date(iso)).replace(".", "");
+        return formatShortDate(locale, iso);
     }
   };
   const day = (iso: string) => {
@@ -283,6 +281,13 @@ export function useWhen() {
   const { t, i18n } = useTranslation();
   const locale = i18n.language || "en";
   return useMemo(() => whenOf(t, locale), [t, locale]);
+}
+
+/** How long ago something was asked, as a request says it ("2 min ago", "yesterday"), kept right as time passes. */
+export function useSince(): (iso: string) => string {
+  const { t, i18n } = useTranslation();
+  const now = useNow();
+  return (iso) => relativeTime(t, i18n.language, iso, new Date(now));
 }
 
 /** Whether the app is in use: not in the background, nor behind the system's app switcher or control center. */
@@ -472,6 +477,39 @@ export function useNextPage(list: PagedList) {
     });
   }, [behind, refetch, fetchNextPage]);
   return { ask, asking: waiting || list.isFetchingNextPage };
+}
+
+/**
+ * How many rows of a long list are drawn (`rows`): about a screen of them as it opens, and as many more each time its
+ * end comes near (`more`), behind whatever the finger is doing. Another list (`of`) starts over.
+ */
+export function useGrowingList(of: string, first: number): { rows: number; more: () => void } {
+  const [held, setHeld] = useState({ of, rows: first });
+  const more = useCallback(
+    () => startTransition(() => setHeld((was) => ({ of, rows: (was.of === of ? was.rows : first) + first }))),
+    [of, first],
+  );
+  return { rows: held.of === of ? held.rows : first, more };
+}
+
+/** How long after a place came in front what lives at its top still follows its news: what it just asked for lands. */
+const SETTLES_MS = 1_500;
+
+/**
+ * Whether a place has been looked at (`looked`) for a moment: from then on what changes there changes before the
+ * person's eyes, and what stands at its top keeps the order it was seen in (Agentes' strip, the Drive's).
+ */
+export function useSettled(looked: boolean): boolean {
+  const [settled, setSettled] = useState(false);
+  useEffect(() => {
+    if (!looked) return;
+    const timer = setTimeout(() => setSettled(true), SETTLES_MS);
+    return () => {
+      clearTimeout(timer);
+      setSettled(false);
+    };
+  }, [looked]);
+  return looked && settled;
 }
 
 /** Reads a list again each time its screen shows again (a screen over it closed), not as it first opens. */

@@ -7,12 +7,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, fieldText, GROUPED_ROW, GroupedHeader, GroupedList, GroupedRow, Text, useToast } from "@/ui";
+import { Button, fieldText, GROUPED_ROW, GroupedHeader, GroupedList, GroupedRow, useToast } from "@/ui";
 import { useColors } from "../shared/hooks";
 import { errorHaptic, goBack, successHaptic } from "../shared/parts";
 import { usePersonalView } from "./hooks";
 import { MODE_LINE_ICON } from "./logic";
-import { Gap, SettingsPage } from "./parts";
+import { Gap, Lead, SettingsPage } from "./parts";
 
 /**
  * Switching the workspace between team and personal (ADR 0159 §4), the web's dialog as a pushed screen: from About
@@ -84,10 +84,7 @@ export function ModeScreen() {
           }
         : {})}
     >
-      <Gap />
-      <Text variant="body" tone="ink2" style={styles.intro}>
-        {t(`personalMode.${words}.lead`)}
-      </Text>
+      <Lead>{t(`personalMode.${words}.lead`)}</Lead>
       {/* What changes is for who can switch: a member reads the lead, the lock in the bar says why. */}
       {editable ? (
         <>
@@ -129,7 +126,6 @@ export function ModeScreen() {
 }
 
 const styles = StyleSheet.create({
-  intro: { paddingHorizontal: 16 },
   field: {
     minHeight: GROUPED_ROW.minHeight,
     paddingHorizontal: GROUPED_ROW.padX,

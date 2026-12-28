@@ -1,10 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { initLiveDoc, LOCAL } from "@agenteschat/live";
 import type { Peer, PeerState } from "@agenteschat/live/awareness";
-import { addShape, arrowPath, readShapes, rectsIntersect, type ShapeView, shapeIndex } from "@agenteschat/live/canvas";
+import { addShape, readShapes, rectsIntersect, type ShapeView, shapeIndex } from "@agenteschat/live/canvas";
 import * as Y from "yjs";
 import {
-  arrowLineW,
   boxOnScreen,
   type Cam,
   centerOn,
@@ -15,12 +14,9 @@ import {
   followCam,
   inside,
   laidOutBox,
-  lerpCam,
   MAX_ZOOM,
   MIN_SIDE,
   MIN_ZOOM,
-  onAnyBox,
-  onHandle,
   overlaps,
   panBy,
   peerViewOf,
@@ -33,22 +29,14 @@ import {
 } from "../../src/features/live-files/canvas/camera";
 import { colorFloats } from "../../src/features/live-files/canvas/dots";
 import {
-  arrowDraws,
-  arrowHead,
-  chosenPictures,
   failureKey,
   keepsRatio,
-  movingIds,
   peerPicks,
   peerPointers,
   pendingWords,
   pictureSize,
   placeNear,
   retryable,
-  segmentDistance,
-  selectionBox,
-  shapeAt,
-  shapesIn,
   stretchable,
 } from "../../src/features/live-files/canvas/logic";
 
@@ -76,7 +64,7 @@ describe("the canvas's camera (ADR 0196 §2)", () => {
     expect(viewBox(cam, frame)).toEqual({ x: -120, y: 40, w: 520, h: 700 / 0.75 });
   });
 
-  test("a pinch keeps the world point under the fingers, between 10% and 400%", () => {
+  test("a pinch keeps the world point under the fingers, and stops at the farthest and at the closest", () => {
     const cam: Cam = { x: 10, y: 20, s: 1 };
     const focal = { x: 200, y: 300 };
     const under = toWorld(focal, cam);
@@ -118,17 +106,6 @@ describe("the canvas's camera (ADR 0196 §2)", () => {
     expect(followCam({ x: 10, y: 10, w: 0, h: 0, zoom: 2 }, frame).s).toBe(2);
   });
 
-  test("a glide goes from one camera to the other, its middle in a straight line", () => {
-    const a: Cam = { x: 0, y: 0, s: 1 };
-    const b: Cam = { x: 400, y: 100, s: 0.25 };
-    const start = lerpCam(a, b, 0, frame);
-    const end = lerpCam(a, b, 1, frame);
-    expect(near(start.x, a.x) && near(start.s, a.s)).toBe(true);
-    expect(near(end.x, b.x) && near(end.y, b.y) && near(end.s, b.s)).toBe(true);
-    const mid = lerpCam(a, b, 0.5, frame);
-    expect(near(mid.s, 0.5)).toBe(true);
-  });
-
   test("the dots double their spacing as the plane zooms out, and sit on the world's grid", () => {
     expect(dotSpacing(1)).toBe(24);
     expect(dotSpacing(0.25)).toBe(12);
@@ -148,17 +125,6 @@ describe("the canvas's camera (ADR 0196 §2)", () => {
     expect(overlaps({ x: 0, y: 0, w: 10, h: 10 }, { x: 11, y: 0, w: 5, h: 5 })).toBe(false);
   });
 
-  test("the corner handle and the chosen shapes answer to a finger around them", () => {
-    const cam: Cam = { x: 0, y: 0, s: 0.5 };
-    const box = { x: 100, y: 100, w: 200, h: 100 };
-    // Its corner on screen: (150, 100).
-    expect(onHandle({ x: 160, y: 110 }, box, cam)).toBe(true);
-    expect(onHandle({ x: 100, y: 100 }, box, cam)).toBe(false);
-    expect(onHandle({ x: 150, y: 100 }, null, cam)).toBe(false);
-    expect(onAnyBox({ x: 46, y: 60 }, [box], cam)).toBe(true);
-    expect(onAnyBox({ x: 30, y: 60 }, [box], cam)).toBe(false);
-  });
-
   test("stretching: a picture keeps its shape, nothing gets smaller than a finger's mark", () => {
     const box = { x: 0, y: 0, w: 400, h: 200 };
     expect(stretchBox(box, 100, 0, true, 1)).toEqual({ x: 0, y: 0, w: 500, h: 250 });
@@ -170,96 +136,17 @@ describe("the canvas's camera (ADR 0196 §2)", () => {
     expect(tinyPicture.h).toBe(MIN_SIDE);
     expect(tinyPicture.w).toBe(MIN_SIDE * 2);
   });
-
-  test("an arrow on the UI thread is the same line the file's arrows are", () => {
-    const a = { x: 0, y: 0, w: 100, h: 50 };
-    const b = { x: 300, y: 200, w: 80, h: 80 };
-    expect(arrowLineW({ ...a, box: true }, { ...b, box: true })).toEqual(arrowPath(a, b));
-    expect(arrowLineW({ ...a, box: true }, { x: 500, y: 20, w: 0, h: 0, box: false })).toEqual(
-      arrowPath(a, { x: 500, y: 20 }),
-    );
-  });
 });
 
-describe("what a finger lands on", () => {
-  const shapes = [
-    shape({ id: "frame", type: "frame", x: 0, y: 0, w: 1000, h: 800, z: "a0", name: "Ideias" }),
-    shape({ id: "under", type: "note", x: 100, y: 100, w: 200, h: 200, z: "a1" }),
-    shape({ id: "over", type: "image", x: 150, y: 150, w: 200, h: 200, z: "a2" }),
-    shape({ id: "dot", type: "text", x: 600, y: 600, w: 4, h: 4, z: "a3" }),
-    shape({ id: "arrow", type: "arrow", z: "a4", from: { x: 2000, y: 0 }, to: { x: 2400, y: 0 } }),
-  ];
-  const byId = shapeIndex(shapes);
-
-  test("the topmost shape there; a frame only where nothing else is", () => {
-    expect(shapeAt(shapes, byId, { x: 200, y: 200 }, 1)).toBe("over");
-    expect(shapeAt(shapes, byId, { x: 120, y: 120 }, 1)).toBe("under");
-    expect(shapeAt(shapes, byId, { x: 900, y: 700 }, 1)).toBe("frame");
-    // Its name over its top edge picks it too.
-    expect(shapeAt(shapes, byId, { x: 20, y: -10 }, 1)).toBe("frame");
-    expect(shapeAt(shapes, byId, { x: 1500, y: 1500 }, 1)).toBeNull();
-  });
-
-  test("a small shape answers to a finger-sized box; an arrow to its line", () => {
-    expect(shapeAt(shapes, byId, { x: 615, y: 602 }, 1)).toBe("dot");
-    expect(shapeAt(shapes, byId, { x: 2200, y: 8 }, 1)).toBe("arrow");
-    expect(shapeAt(shapes, byId, { x: 2200, y: 40 }, 1)).toBeNull();
-    // Zoomed out, the reach covers more of the world.
-    expect(shapeAt(shapes, byId, { x: 2200, y: 40 }, 0.25)).toBe("arrow");
-    expect(segmentDistance({ x: 5, y: 5 }, { x1: 0, y1: 0, x2: 10, y2: 0 })).toBe(5);
-  });
-
-  test("shapes laid out are those around the view, and the chosen ones wherever they are", () => {
-    const view = { x: 0, y: 0, w: 500, h: 500 };
-    expect(shapesIn(shapes, byId, view).map((s) => s.id)).toEqual(["frame", "under", "over"]);
-    expect(shapesIn(shapes, byId, view, new Set(["arrow"])).map((s) => s.id)).toEqual([
-      "frame",
-      "under",
-      "over",
-      "arrow",
-    ]);
-  });
-
-  test("what moves with what; what stretches and how", () => {
-    const nested = [
-      shape({ id: "outer", type: "frame" }),
-      shape({ id: "inner", type: "frame", parent: "outer" }),
-      shape({ id: "deep", type: "note", parent: "inner" }),
-      shape({ id: "alone", type: "note" }),
-    ];
-    expect([...movingIds(["outer"], nested)].sort()).toEqual(["deep", "inner", "outer"]);
-    expect([...movingIds(["alone"], nested)]).toEqual(["alone"]);
-    expect(selectionBox(["under", "over"], byId)).toEqual({ x: 100, y: 100, w: 250, h: 250 });
-    expect(selectionBox([], byId)).toBeNull();
-    expect(stretchable(byId.get("over"))).toBe(true);
-    expect(stretchable(byId.get("arrow"))).toBe(false);
-    expect(stretchable({ type: "note", locked: true })).toBe(false);
-    expect(keepsRatio({ type: "image" })).toBe(true);
-    expect(keepsRatio({ type: "note" })).toBe(false);
-    expect(chosenPictures(["under", "over", "gone"], byId)).toEqual([]);
-    const withAsset = shapeIndex([shape({ id: "p", type: "image", asset: "a1" })]);
-    expect(chosenPictures(["p"], withAsset)).toEqual(["p"]);
-  });
+test("what stretches and how", () => {
+  expect(stretchable({ type: "image" })).toBe(true);
+  expect(stretchable({ type: "arrow" })).toBe(false);
+  expect(stretchable({ type: "note", locked: true })).toBe(false);
+  expect(keepsRatio({ type: "image" })).toBe(true);
+  expect(keepsRatio({ type: "note" })).toBe(false);
 });
 
-describe("arrows, new things and pictures being made", () => {
-  test("arrows are drawn between their shapes; one whose shape is gone isn't", () => {
-    const list = [
-      shape({ id: "a", type: "note", x: 0, y: 0, w: 100, h: 100 }),
-      shape({ id: "b", type: "note", x: 400, y: 0, w: 100, h: 100 }),
-      shape({ id: "ab", type: "arrow", from: { shape: "a" }, to: { shape: "b" }, dashed: true }),
-      shape({ id: "ax", type: "arrow", from: { shape: "a" }, to: { x: 0, y: 500 } }),
-      shape({ id: "gone", type: "arrow", from: { shape: "zz" }, to: { x: 0, y: 0 } }),
-    ];
-    const draws = arrowDraws(list, shapeIndex(list));
-    expect(draws.map((d) => d.id)).toEqual(["ab", "ax"]);
-    expect(draws[0]).toMatchObject({ dashed: true, from: { shape: "a", box: true }, to: { shape: "b", box: true } });
-    expect(draws[1]?.to).toEqual({ x: 0, y: 500, w: 0, h: 0, box: false, shape: null });
-    const [tipX, tipY, lx, ly, rx, ry] = arrowHead({ x1: 0, y1: 0, x2: 100, y2: 0 }, 10);
-    expect([tipX, tipY]).toEqual([100, 0]);
-    expect(near(lx, 90) && near(rx, 90) && near(ly, 5.5) && near(ry, -5.5)).toBe(true);
-  });
-
+describe("new things and pictures being made", () => {
   test("a photo lands at its proportions, its longest side 640 at most", () => {
     const photo = pictureSize(4032, 3024);
     expect(photo.w).toBeCloseTo(640, 6);

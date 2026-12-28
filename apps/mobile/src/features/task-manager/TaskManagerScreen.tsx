@@ -2,10 +2,10 @@ import { hiddenCount } from "@agenteschat/client/lib/task-manager";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
-import { EmptyState, RefreshControl, SCREEN_X, SkeletonList, Text } from "@/ui";
+import { EmptyState, SCREEN_X, SkeletonList, Text } from "@/ui";
 import { LoadFailed, useEmptyLook } from "../shared/FirstUse";
 import { usePullRefresh } from "../shared/hooks";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
+import { PaperScreen } from "../shared/PaperScreen";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { useStopper, useTasksToday } from "./hooks";
 import { TaskSections, useRowMotion } from "./rows";
@@ -39,15 +39,12 @@ function TaskManager() {
   const listed = (view?.tasks.length ?? 0) + (view?.followUps?.length ?? 0);
   const hidden = hiddenCount(view?.hidden, null);
   return (
-    <PushedLargeTitle
-      title={t("mobile.taskManager.title")}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-    >
+    <PaperScreen title={t("mobile.taskManager.title")} pull={pull}>
       {tasks.isLoading ? (
         // Loading: the rows' own shape, never a spinner.
         <SkeletonList rows={4} />
       ) : tasks.isError && !view ? (
-        <LoadFailed onRetry={() => void tasks.refetch()} />
+        <LoadFailed error={tasks.error} onRetry={() => void tasks.refetch()} />
       ) : (
         // Loaded, the list fades in over the skeleton; the rows it starts with don't each fade again.
         <Animated.View {...fade}>
@@ -78,7 +75,7 @@ function TaskManager() {
           </LayoutAnimationConfig>
         </Animated.View>
       )}
-    </PushedLargeTitle>
+    </PaperScreen>
   );
 }
 

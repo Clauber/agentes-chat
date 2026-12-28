@@ -20,8 +20,14 @@ final class RingBookCheck {
         case "left":
           said.add("" + book.left(s[1], at(s[2])));
           break;
-        case "shown":
-          book.shown(s[1], s[2].equals("on"));
+        case "lasts":
+          said.add("" + book.lasts(s[1], at(s[2])));
+          break;
+        case "goesUp":
+          said.add("" + book.goesUp(s[1], at(s[2])));
+          break;
+        case "gone":
+          book.gone(s[1]);
           break;
         case "silenced":
           book.silenced(s[1]);

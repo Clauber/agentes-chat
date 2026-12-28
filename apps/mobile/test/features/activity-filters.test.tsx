@@ -5,9 +5,13 @@ import { approval, notification } from "./fixtures";
 const { ActivityScreen } = await import("../../src/features/activity/ActivityScreen");
 const { useNoticeTitle } = await import("../../src/features/activity/noticeTitle");
 
-const FILTERS = ["All", "Waiting for you", "Mentions", "Unread", "Decided requests", "Agent improvements", "Done"];
+/** The words over the list, from the first to the last. */
+const tabs = () =>
+  on()
+    .getAllByRole("tab")
+    .map((tab) => tab.getAttribute("aria-label") ?? tab.textContent);
 
-/** One unread mention, a request that waits and two decided ones, the older first. */
+/** Two mentions, one of them read, a request that waits and two decided ones, the older first. */
 function inbox() {
   const state = seedState();
   const decided = (id: string, status: "approved" | "refused", hours: number) =>
@@ -24,28 +28,42 @@ function inbox() {
     decided("new", "approved", 1),
     approval({ id: "waits", agentId: ATLAS_ID }),
   ];
+  const mention = { source: { channelId: ENG_ID }, actors: [{ type: "user" as const, id: "u-joao" }] };
   state.notifications = [
-    notification({ id: "n1", source: { channelId: ENG_ID }, actors: [{ type: "user", id: "u-joao" }] }),
+    notification({ id: "n1", ...mention }),
+    notification({ id: "n2", ...mention, readAt: new Date().toISOString() }),
   ];
   return state;
 }
 
-test("the filters are the bar's menu, none left out, with what acts on the whole list under them", async () => {
-  const state = inbox();
-  await show(<ActivityScreen />, { state });
-  expect(controls().filter((c) => FILTERS.includes(c))).toEqual([]);
-  await press("Filter notifications");
-  const menu = controls();
-  const at = menu.indexOf("Filter notifications") + 1;
-  expect(menu.slice(at, at + FILTERS.length + 2)).toEqual([...FILTERS, "Mark all as read", "Clear all"]);
-  await press("Mark all as read");
-  expect(asked(state, "notifications.readAll")).toHaveLength(1);
-  await press("Filter notifications");
-  await press("Clear all");
-  expect(asked(state, "notifications.doneAll")).toHaveLength(1);
-  await press("Filter notifications");
+test("the words over the list are the ones asked for most; the menu at their end has every other", async () => {
+  await show(<ActivityScreen />, { state: inbox() });
+  expect(tabs()).toEqual(["All", "Mentions, 1", "Done"]);
+  await press("More options");
+  expect(controls()).toEqual([
+    ...["Waiting for you", "Unread", "Decided requests", "Agent improvements"],
+    ...[expect.stringContaining("Today’s summary"), "Mark all as read", "Clear all", "What notifies me"],
+  ]);
   await press("Decided requests");
   expect(phone.params).toEqual({ filter: "requests" });
+});
+
+test("a filter chosen in the menu stands over the list too, by the first, and that one is the way back", async () => {
+  await show(<ActivityScreen />, { state: inbox(), params: { filter: "unread" } });
+  expect(tabs()).toEqual(["All", "Unread", "Mentions, 1", "Done"]);
+  await press("All");
+  expect(phone.params).toEqual({ filter: "all" });
+});
+
+test("what acts on the whole list acts on the list the filter shows, not on all of the inbox", async () => {
+  const state = inbox();
+  await show(<ActivityScreen />, { state, params: { filter: "mentions" } });
+  await press("More options");
+  await press("Mark all as read");
+  await press("More options");
+  await press("Clear all");
+  const sent = ["readAll", "doneAll"].map((one) => asked(state, `notifications.${one}`).map((call) => call.at(-1)));
+  expect(sent).toEqual([["mentions"], ["mentions"]]);
 });
 
 test("the decided requests are their own list: how each ended, the newest first, none that still waits", async () => {
@@ -85,6 +103,13 @@ test("a routine whose agent's AI can't run on its computer says so, never that i
   await show(<ActivityScreen />, { state });
   expect(words().split("Routine waiting for the computer")).toHaveLength(2);
   expect(words().split("Waiting: the agent's AI can't run on the computer")).toHaveLength(2);
+});
+
+test("while who wrote isn't known, the row still says what they did as a sentence", async () => {
+  const state = inbox();
+  state.notifications = [notification({ id: "n1", actors: [{ type: "user", id: "u-gone" }] })];
+  await show(<ActivityScreen />, { state });
+  expect(on().getByText("Mentioned you")).toBeTruthy();
 });
 
 test("an agent proposing a change on itself says it proposes an improvement, while a person's ask stays a team change", async () => {

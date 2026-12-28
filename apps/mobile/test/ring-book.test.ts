@@ -32,6 +32,7 @@ const at = (ms: number) => NOW + ms;
 const iso = (ms: number) => new Date(at(ms)).toISOString();
 const ring = (id: string, where: "front" | "back", ms = 0, endsAt = iso(45_000)) =>
   `push call_incoming ${id} ${endsAt} - - ${where} ${at(ms)}`;
+const up = (ms: number) => `goesUp r1 ${at(ms)}`;
 const over = (id: string, ms: number) => `push call_ring_over - - - ${id} back ${at(ms)}`;
 const missed = (line: string, ms: number) => `push call_missed m1 - ${line} - back ${at(ms)}`;
 
@@ -52,10 +53,10 @@ rings(
   "pushed again and again with no end, it rings once, goes on from push to push, and stops 12 s after the last",
   () => {
     const again = (ms: number, where: "front" | "back" = "back", id = "r1") => ring(id, where, ms, "-");
-    const twice = [again(0), "shown r1 on", again(5000), "restart", again(10_000), `left r1 ${at(12_000)}`];
-    expect(story(...twice, `left r1 ${at(22_000)}`)).toEqual(["RING", "NOTHING", "NOTHING", "10000", "0"]);
+    const twice = [again(0), up(0), again(5000), "restart", again(10_000), `left r1 ${at(12_000)}`];
+    expect(story(...twice, `left r1 ${at(22_000)}`)).toEqual(["RING", "true", "NOTHING", "NOTHING", "10000", "0"]);
     // One that comes after all rings anew.
-    expect(story(again(0), "shown r1 on", "shown r1 off", again(13_000))).toEqual(["RING", "RING"]);
+    expect(story(again(0), up(0), "gone r1", again(13_000), up(13_000))).toEqual(["RING", "true", "RING", "true"]);
     // Never past the 45 s a server rings.
     const long = [0, 10_000, 20_000, 30_000, 40_000].map((ms) => again(ms));
     expect(story(...long, `left r1 ${at(40_000)}`, again(46_000), `left r1 ${at(46_000)}`).slice(5)).toEqual([
@@ -64,21 +65,38 @@ rings(
       "0",
     ]);
     // Declined or answered here, or over: never again.
-    expect(story(again(0), "shown r1 on", `end r1 ${at(1000)}`, again(5000), "restart", again(45_000))).toEqual([
+    expect(story(again(0), up(0), `end r1 ${at(1000)}`, again(5000), "restart", again(45_000))).toEqual([
       "RING",
+      "true",
       "true",
       "NOTHING",
       "NOTHING",
     ]);
     // The open app hears each, and the notification takes over as it leaves.
-    expect(story(again(0, "front"), again(5000, "front"), `goOn ${at(6000)}`, "shown r1 on", again(10_000))).toEqual([
+    expect(story(again(0, "front"), again(5000, "front"), `goOn ${at(6000)}`, up(6000), again(10_000))).toEqual([
       "APP",
       "APP",
       "[r1]",
+      "true",
       "NOTHING",
     ]);
   },
 );
+
+rings("of several pushes that come together one posts it, also with the app leaving the screen as they come", () => {
+  const push = (ms: number, where: "front" | "back" = "back") => ring("r1", where, ms, "-");
+  // Each is told to ring before the first one has.
+  expect(story(push(0), push(10), push(20), up(30), up(40), up(50), push(5000))).toEqual([
+    ...["RING", "RING", "RING"],
+    ...["true", "false", "false"],
+    "NOTHING",
+  ]);
+  expect(story(push(0, "front"), `goOn ${at(1000)}`, push(1010), up(1020), up(1030))).toEqual([
+    ...["APP", "[r1]", "RING"],
+    ...["true", "false"],
+  ]);
+  expect(story(ring("r1", "back"), `end r1 ${at(10)}`, up(20))).toEqual(["RING", "true", "false"]);
+});
 
 rings("it stops at its end by this phone's clock, kept within one ring's length when the clock is off", () => {
   expect(story(ring("r1", "back", 30_000), `left r1 ${at(30_000)}`, `left r1 ${at(45_000)}`)).toEqual([
@@ -88,6 +106,19 @@ rings("it stops at its end by this phone's clock, kept within one ring's length 
   ]);
   for (const wrong of [iso(-600_000), iso(600_000), "soon"])
     expect(story(ring("r1", "back", 0, wrong), `left r1 ${at(0)}`)).toEqual(["RING", "45000"]);
+});
+
+rings("Android itself ends it only after the app would have, also one that goes on by its pushes", () => {
+  expect(story(ring("r1", "back", 30_000), `lasts r1 ${at(30_000)}`, `lasts r1 ${at(45_000)}`)).toEqual([
+    "RING",
+    "17000",
+    "2000",
+  ]);
+  expect(story(ring("r1", "back", 0, "-"), `left r1 ${at(0)}`, `lasts r1 ${at(0)}`)).toEqual([
+    "RING",
+    "12000",
+    "47000",
+  ]);
 });
 
 rings("its end takes down that ring alone, may come twice, and before the ring keeps it from starting", () => {
@@ -132,11 +163,11 @@ rings("one silenced here stays silenced for as long as it rings, however its not
   const again = (ms: number) => ring("r1", "back", ms, "-");
   const steps = [
     again(0),
-    "shown r1 on",
+    up(0),
     "isSilenced r1",
     "silenced r1",
     // Swiped away: the next push finds no notification of it and rings it anew.
-    "shown r1 off",
+    "gone r1",
     again(5000),
     "isSilenced r1",
     // Also after the app's process went away, and after the pushes stopped for a while.
@@ -147,7 +178,7 @@ rings("one silenced here stays silenced for as long as it rings, however its not
     ring("r2", "back", 30_000),
     "isSilenced r2",
   ];
-  expect(story(...steps)).toEqual(["RING", "false", "RING", "true", "RING", "true", "RING", "false"]);
+  expect(story(...steps)).toEqual(["RING", "true", "false", "RING", "true", "RING", "true", "RING", "false"]);
 });
 
 rings("between the app and the system a ring goes on in one place, and in none once it is over", () => {
@@ -155,20 +186,20 @@ rings("between the app and the system a ring goes on in one place, and in none o
     ring("r1", "front"),
     // The app leaves the screen: the notification takes over, once.
     `goOn ${at(1000)}`,
-    "shown r1 on",
+    up(1000),
     `goOn ${at(2000)}`,
     `showing ${at(2000)}`,
     // Back in the app, whose ring screen sounds, and away again.
-    "shown r1 off",
+    "gone r1",
     `showing ${at(3000)}`,
     `goOn ${at(4000)}`,
     `end r1 ${at(5000)}`,
     `goOn ${at(6000)}`,
     // Posted a moment too late.
-    "shown r1 on",
+    up(6000),
     `showing ${at(6000)}`,
   ];
-  expect(story(...steps)).toEqual(["APP", "[r1]", "[]", "[r1]", "[]", "[r1]", "true", "[]", "[]"]);
+  expect(story(...steps)).toEqual(["APP", "[r1]", "true", "[]", "[r1]", "[]", "[r1]", "true", "[]", "false", "[]"]);
   expect(story(ring("r1", "front"), `goOn ${at(45_000)}`)).toEqual(["APP", "[]"]);
 });
 

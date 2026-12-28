@@ -39,8 +39,8 @@ test("removing a key says what happens to the agents on it, before it happens", 
   const key = { id: "k1", usedBy: [{ id: "a", name: "Lodi" }] };
   expect(keyRemovalText(t, { id: "k1", usedBy: [] }, [{ id: "k1" }], false)).toContain("No agent thinks with it");
   expect(keyRemovalText(t, key, [{ id: "k1" }], false)).toContain("Lodi thinks with this key and has nothing else");
-  expect(keyRemovalText(t, key, [{ id: "k1" }, { id: "k2" }], false)).toContain("moves to another key");
-  expect(keyRemovalText(t, key, [{ id: "k1" }], true)).toContain("moves to another key");
+  expect(keyRemovalText(t, key, [{ id: "k1" }, { id: "k2" }], false)).toContain("move to another key");
+  expect(keyRemovalText(t, key, [{ id: "k1" }], true)).toContain("move to another key");
   const two = { id: "k1", usedBy: [...key.usedBy, { id: "b", name: "Rio" }] };
   expect(keyRemovalText(t, two, [{ id: "k1" }], false)).toContain("think with this key and have nothing else");
 });
@@ -130,7 +130,7 @@ test("a key saved for everyone says who really thinks with it: it, the default i
   expect(run.calls).toEqual([]);
   expect(keyResult(t, out, fresh)).toEqual({
     title: "Your agents now think with Gateway Sul",
-    lines: ["It's for every agent without an AI of its own."],
+    lines: ["It's for every agent without an AI of their own."],
   });
   // The default thinks: it stays, and the line names it (a button may switch).
   const northwind = endpoint("k1", "Northwind", "ok");
@@ -165,7 +165,7 @@ test("a result says the rest of what the save came to: saved before, its provide
   const claude = key("k3", { provider: "anthropic", label: "Claude" });
   expect(keyResult(t, { kind: "all" }, { ...claude, reused: true })).toEqual({
     title: "Your agents now think with Claude",
-    lines: ["This key was already saved. I updated its details.", "It's for every agent without an AI of its own."],
+    lines: ["This key was already saved. I updated its details.", "It's for every agent without an AI of their own."],
   });
   // Its provider didn't answer the check: saved, never "thinks", and why it may still fail.
   expect(keyResult(t, { kind: "agent", agent: "Ada" }, { ...claude, check: "unchecked" })).toEqual({

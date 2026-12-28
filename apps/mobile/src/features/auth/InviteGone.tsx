@@ -76,7 +76,12 @@ export function InviteGone({ token }: { token: string }) {
         subtitle={t("invite.usedLead", { date })}
         expression="happy"
       >
-        <Button variant="primary" wide label={t("invite.open", { org: orgName })} onPress={() => void open()} />
+        {/* Signed in as someone else: opening it is that other account's. */}
+        {me.data && !member ? (
+          <LeaveButton />
+        ) : (
+          <Button variant="primary" wide label={t("invite.open", { org: orgName })} onPress={() => void open()} />
+        )}
       </AuthScaffold>
     );
   }

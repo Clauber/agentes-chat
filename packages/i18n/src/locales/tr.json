@@ -927,8 +927,7 @@
         "skipTitle": "Yapay zeka olmadan devam edilsin mi?",
         "skipText": "Yapay zeka olmadan {{name}} yanıt vermez ve ilk teslimatı yapmaz.",
         "skipGo": "Yapay zeka olmadan devam et",
-        "connectNow": "Şimdi bağla",
-        "later": "Sonra bağla"
+        "connectNow": "Şimdi bağla"
       },
       "account": "Hesabın",
       "usage": {
@@ -2543,7 +2542,7 @@
     "tooMany_one": "Son bir saatte çok fazla giriş kodu oluşturuldu. {{count}} dakika sonra yenisini oluşturabilirsiniz.",
     "tooMany_other": "Son bir saatte çok fazla giriş kodu oluşturuldu. {{count}} dakika sonra yenisini oluşturabilirsiniz.",
     "localOnly": "Bu sunucu yalnızca çalıştığı bilgisayarda açılıyor, bu yüzden telefonunuz ona ulaşamıyor.",
-    "localOnlyHow": "O bilgisayardaki agentes.chat uygulamasında Ayarlar › Bu {{device}} üzerindeki sunucu bölümünden Telefonunuzdan ve ekip arkadaşlarınızdan erişin seçeneğini açın. Sonra buraya dönün.",
+    "localOnlyHow": "O bilgisayardaki agentes.chat uygulamasında Ayarlar › Bu {{device}} üzerindeki sunucu bölümünden Diğer cihazlardan erişim seçeneğini açın. Sonra buraya dönün.",
     "title": "Başka bir cihazda aç",
     "tabPhone": "Telefon",
     "tabComputer": "Bilgisayar",
@@ -2897,8 +2896,7 @@
       "emptyTitle": "Ekibi alanlara göre düzenle",
       "empty": "Her departmanın bir sorumlusu olur, böylece herkes kimin neyle ilgilendiğini görür.",
       "emptyViewerTitle": "Kimin neyle ilgilendiğini gör",
-      "emptyViewer": "Departmanları ajanları yöneten kişi oluşturur, sonra burada görünürler.",
-      "none": "Yok"
+      "emptyViewer": "Departmanları ajanları yöneten kişi oluşturur, sonra burada görünürler."
     },
     "reportsTo": {
       "label": "Rapor verdiği",
@@ -2928,8 +2926,7 @@
       "approvals_other": "Sizi bekleyen {{count}} onay var.",
       "dismiss": "Özeti kapat",
       "read": "Oku",
-      "see": "Gör",
-      "quiet": "O zamandan beri hiçbir ajan buraya yazmadı."
+      "see": "Gör"
     },
     "boot": "Çalışma alanınız açılıyor",
     "busy": {
@@ -3979,8 +3976,7 @@
       "onlyOwner_one": "Yalnızca {{name}} tarafından verilebilecek {{count}} hesap daha var.",
       "onlyOwner_other": "Yalnızca {{name}} tarafından verilebilecek {{count}} hesap daha var.",
       "moreAgents_one": "ve {{count}} ajan daha",
-      "moreAgents_other": "ve {{count}} ajan daha",
-      "plenty": "Bolca yer var"
+      "moreAgents_other": "ve {{count}} ajan daha"
     },
     "chat": {
       "mine": "Sizinkiler",
@@ -6497,9 +6493,7 @@
       "workspace": "Çalışma alanına erişim",
       "updates_one": "{{count}} güncelleme",
       "updates_other": "{{count}} güncelleme",
-      "review": "İncele",
-      "attention": "İlgilenmeniz gerekenler",
-      "changed": "Neler değişti"
+      "review": "İncele"
     },
     "readAll": "Tümünü okundu olarak işaretle",
     "doneAll": "Tümünü tamamla",
@@ -6602,10 +6596,10 @@
       "browserProfileRequest": "<b>{{name}}</b>, <b>{{agent}}</b> için bir tarayıcı profili daha istiyor",
       "desktopTaken": "<b>{{name}}</b>, <b>{{agent}}</b> ajanının bilgisayar ekranını devraldı",
       "planLent": "<b>{{name}}</b>, {{plan}} planını <b>{{agent}}</b> ajanına bağladı",
-      "planServes": "{{plan}} artık tüm workspace'e hizmet ediyor",
-      "planModelDropped": "{{model}}, {{plan}} listesinden çıktı. Başka bir model seçene kadar <b>{{name}}</b> {{runs}} kullanıyor.",
       "planNearWeekly": "<b>{{plan}}</b> haftalık limitinin %{{percent}} kadarını kullandı",
       "planNearMonthly": "<b>{{plan}}</b> aylık limitinin %{{percent}} kadarını kullandı",
+      "planServes": "{{plan}} artık tüm workspace'e hizmet ediyor",
+      "planModelDropped": "{{model}}, {{plan}} listesinden çıktı. Başka bir model seçene kadar <b>{{name}}</b> {{runs}} kullanıyor.",
       "audienceNarrowed": "Artık <b>{{name}}</b> ile yalnızca sen konuşabilirsin: başka birinin planı ayrıldı ve senin planın yalnızca sana yanıt veriyor.",
       "routineWaitingPlan": "<b>{{name}}</b> bir rutini çalıştırmak için planının sıfırlanmasını bekliyor",
       "routineWaitingPlanAt_one": "{{count}} rutin, {{plan}} planının {{when}} geri gelmesini bekliyor",
@@ -7167,8 +7161,8 @@
           "waits": "Sınıra gelince hesabın sıfırlanmasını bekler.",
           "now": "Bu arada {{account}} ile devam eder.",
           "waitsNow": "Hesabın sıfırlanmasını bekler.",
-          "otherMaker": "{{account}} ({{maker}})",
-          "ownFirst": "Önce bu bilgisayarın hesabını kullan"
+          "ownFirst": "Önce bu bilgisayarın hesabını kullan",
+          "otherMaker": "{{account}} ({{maker}})"
         },
         "pinned": "Yalnızca bu hesap",
         "pinnedHint": "Sınıra gelince bir sonraki hesaba geçmek yerine bu hesabın sıfırlanmasını bekler.",
@@ -9219,7 +9213,7 @@
     "linkEmpty": "Kopyalamak için bağlantıyı oluşturun",
     "linkFailed": "Bağlantı oluşturulamadı. {{cause}}",
     "localOnly": "Bu sunucu yalnızca çalıştığı bilgisayarda açılıyor, bu yüzden davet ettiğiniz kişiler davetlerini açamıyor.",
-    "localOnlyHow": "O bilgisayardaki agentes.chat uygulamasında Ayarlar › Bu {{device}} üzerindeki sunucu bölümünden Telefonunuzdan ve ekip arkadaşlarınızdan erişin seçeneğini açın ya da agentes.chat'i onların açabileceği bir sunucuda çalıştırın. Sonra onları davet edin.",
+    "localOnlyHow": "O bilgisayardaki agentes.chat uygulamasında Ayarlar › Bu {{device}} üzerindeki sunucu bölümünden Diğer cihazlardan erişim seçeneğini açın ya da agentes.chat'i onların açabileceği bir sunucuda çalıştırın. Sonra onları davet edin.",
     "never": "Süresi dolmaz",
     "untilDate": "{{date}} tarihine kadar",
     "validFor": "Oluşturulduktan sonra {{ttl}} geçerli.",
@@ -9756,13 +9750,13 @@
     },
     "work": {
       "label": "{{name}} çalışması",
+      "downstream": "Devredilen işler",
       "runningTitle": "{{name}} bunun üzerinde çalışıyor",
       "waitingTitle": "{{name}} sizi bekliyor",
       "finishedTitle": "{{name}} bitirdi",
       "finishedMeta": "{{when}} · devreden: {{name}}",
       "answer": "Yanıtla",
       "stalledTitle": "{{name}} durdu: {{when}}",
-      "downstream": "Devredilen işler",
       "stalledText": "Görev hâlâ {{name}} üzerinde ama süren bir çalıştırma yok.",
       "started": "başladı: {{when}}",
       "starting": "Başlıyor…",
@@ -10538,9 +10532,7 @@
         "when_past": "Bu an çoktan geçti.",
         "when_nonexistent": "Bu saat bu saat diliminde yok (yaz saati).",
         "when_unreadable": "Ne zaman olduğu anlaşılamadı. “yarın saat 9'da” gibi deneyin."
-      },
-      "agent": "Ajan",
-      "target": "Nereye gönderilsin"
+      }
     },
     "copyName": "{{name}} (kopya)",
     "state": {
@@ -12400,8 +12392,7 @@
       "usage": "Kullanım"
     },
     "limit": {
-      "title": "Bir hesap sınırına ulaştığında",
-      "next": "Sonraki hesaba geç"
+      "title": "Bir hesap sınırına ulaştığında"
     },
     "pass_one": "{{count}} ajanı {{name}} hesabına geçir",
     "pass_other": "{{count}} ajanı {{name}} hesabına geçir",
@@ -12409,8 +12400,7 @@
     "move_one": "{{count}} ajanı geçir",
     "move_other": "{{count}} ajanı geçir",
     "eachOwner": "Bu yapay zekayla her biri yalnızca kendi sahibine yanıt verir.",
-    "changeOf": "{{name}} için yapay zekayı değiştir, şu an {{ai}}",
-    "spare": "Yedek olarak tut"
+    "changeOf": "{{name}} için yapay zekayı değiştir, şu an {{ai}}"
   },
   "aiHub": {
     "accounts": "Hesaplar",
@@ -12437,13 +12427,14 @@
       "title": "Kullanım sırası",
       "sub": "Sınıra gelince ajanlar sonraki hesaba geçer.",
       "group": "{{maker}} · {{computer}}",
-      "allMakers": "Tüm sağlayıcılar",
-      "allMakersHint": "Bir sınıra gelindiğinde ajanlar, sağlayıcısı ne olursa olsun boşluğu olan bir sonraki hesapla devam eder ve ilki sıfırlandığında ona döner. Google izin vermediği için bir Gemini hesabından diğerine asla geçmezler.",
       "signedOut": "Oturum kapalı · atlandı",
       "held": "Askıda · atlandı",
       "oneAgents": "Yalnızca bir ajan kullanıyor · atlandı",
+      "none": "Bir bilgisayarda iki hesap olduğunda sıraları burada görünür.",
       "fallback": "Tüm planlar sınıra gelince API anahtarıyla devam et",
-      "fallbackHint": "Kapalı: ajanlar ilk planın yenilenmesini bekler. Açık: kullanım başına ödenen çalışma alanı API anahtarıyla devam ederler. Bir görev asla devam etmez."
+      "fallbackHint": "Kapalı: ajanlar ilk planın yenilenmesini bekler. Açık: kullanım başına ödenen çalışma alanı API anahtarıyla devam ederler. Bir görev asla devam etmez.",
+      "allMakers": "Tüm sağlayıcılar",
+      "allMakersHint": "Bir sınıra gelindiğinde ajanlar, sağlayıcısı ne olursa olsun boşluğu olan bir sonraki hesapla devam eder ve ilki sıfırlandığında ona döner. Google izin vermediği için bir Gemini hesabından diğerine asla geçmezler."
     },
     "credits": {
       "label": "Limitten sonra ChatGPT kredilerini kullan",
@@ -13885,11 +13876,9 @@
     "change": "Rengi değiştir",
     "useDefault": "Varsayılanı kullan",
     "suggested": "Önerilen renkler",
-    "reset": "Varsayılan renge dönüldü.",
     "sampleMention": "@Ajan",
     "sampleLink": "Bir bağlantı",
-    "save": "Rengi kaydet",
-    "saved": "Vurgu rengi güncellendi."
+    "reset": "Varsayılan renge dönüldü."
   },
   "look": {
     "previous": "Önceki",
@@ -16203,6 +16192,10 @@
         "1": "Video ve görsel üretme ve düzenleme",
         "ask": "Her üretim onayınızı ister"
       },
+      "kling": {
+        "1": "Video ve görsel üretme ve düzenleme",
+        "ask": "Her üretim onayınızı ister"
+      },
       "huggingface": {
         "1": "Model, veri kümesi ve makale arama"
       },
@@ -16465,6 +16458,7 @@
       "tiktok": "TikTok profiliniz ve videolarınız, taslaklarınıza gönderilen videolar.",
       "descript": "Dökümü üzerinden düzenlenen video ve podcast projeleri.",
       "runway": "Video, görsel ve ses üretimi.",
+      "kling": "Video ve görsel üretimi.",
       "huggingface": "Modeller, veri kümeleri, Spaces ve makaleler.",
       "apollo": "Kişi ve şirket arama, zenginleştirme, kişiler ve diziler.",
       "mailchimp": "Kitleler, kampanyalar ve raporlar.",
@@ -17547,8 +17541,7 @@
     },
     "asksKey": "{{host}} bir API anahtarı istiyor.",
     "nameFromServer": "Boş bırakırsanız sunucudan gelir.",
-    "addAccountOf": "Başka bir {{name}} hesabı ekle",
-    "forMe": "Yalnızca ben"
+    "addAccountOf": "Başka bir {{name}} hesabı ekle"
   },
   "connectFlow": {
     "connectTitle": "{{name}} bağla",
@@ -17621,9 +17614,7 @@
       },
       "phone": {
         "text": "{{name}} yalnızca bir bilgisayardaki uygulamayla bağlanır. Bağlamak için bilgisayarında agentes.chat'i aç.",
-        "share": "Paylaş",
-        "copy": "Bağlantıyı kopyala",
-        "copied": "Bağlantı kopyalandı."
+        "share": "Paylaş"
       }
     },
     "serverSaid": "Sunucunun yanıtı: {{detail}}",
@@ -21211,8 +21202,7 @@
         "jev": "Ajanlar kendiliğinden çıkartmayı yalnızca Jev ile gönderir.",
         "jevLink": "Jev'i kur"
       }
-    },
-    "removeTitle": "{{label}} silinsin mi?"
+    }
   },
   "personalMode": {
     "toTeam": {
@@ -21732,8 +21722,7 @@
       "old": "{{brand}}, hesaplardan önce",
       "oldSub": "Hesap kaydedilmeden önceki kullanım",
       "ofMonth": "Ayın {{percent}} kadarı",
-      "shareLabel": "{{source}}: ayın {{percent}} kadarı",
-      "sentence": "{{month}} ayında {{name}} {{tokens}} token kullandı: {{parts}}."
+      "shareLabel": "{{source}}: ayın {{percent}} kadarı"
     }
   },
   "budget": {
@@ -22349,6 +22338,11 @@
       "reading_other": "{{count}} site okuyor",
       "more": "{{count}} tane daha",
       "label": "Baktığı siteler"
+    },
+    "behind": {
+      "other": "başka bir istekte",
+      "next_one": "bir sonraki arada okuyacak",
+      "next_other": "bir sonraki arada okuyacak"
     },
     "activity": {
       "schedulingReminder": "hatırlatıcı planlıyor",
@@ -23512,8 +23506,7 @@
       "typeHint": "Kodlar ve şifreler doğrudan sayfadaki alana yazılır.",
       "noteSecret": "Bu bir kod ya da şifreye benziyor. Not alana gitmez: doğrudan oraya yazın.",
       "typeInPage": "Sayfaya yaz",
-      "sendAnyway": "Yine de gönder",
-      "backTitle": "{{name}} ajanına geri ver"
+      "sendAnyway": "Yine de gönder"
     },
     "now": {
       "ready": "{{computer}} üzerinde hazır",
@@ -24792,13 +24785,7 @@
       "save": "Kaydet",
       "nowWorkspace": "“{{title}}” artık çalışma alanının",
       "nowPrivate": "“{{title}}” panosunu yalnızca siz görüyorsunuz",
-      "nowRoles": "{{roles}} artık “{{title}}” panosunu görüyor",
-      "access": "Erişimi olanlar",
-      "you": "{{name}} (siz)",
-      "owner": "Çalışma alanının sahibi",
-      "edits": "Düzenler",
-      "sees": "Görür",
-      "none": "Görmez"
+      "nowRoles": "{{roles}} artık “{{title}}” panosunu görüyor"
     },
     "proposal": {
       "title": "{{name}} bu panoyu sizin için hazırladı",
@@ -24954,18 +24941,6 @@
       "pressInvalid": "Bu widget bu arada değişti. Yeniden deneyin.",
       "pressNotReady": "Widget hazır olana kadar bekleyin, sonra yeniden basın.",
       "allowChanged": "Bu widget'ın ihtiyaç duyduğu şey değişti. Yeniden kontrol edin."
-    },
-    "edit": {
-      "label": "Kimler düzenler",
-      "viewers": "Görebilen herkes",
-      "owner": "Yalnızca siz ve yöneticiler",
-      "roles": "Ya da bu rollere sahip kişiler",
-      "twoRoles": "{{first}} ve {{second}}",
-      "manyRoles_one": "{{count}} rol",
-      "manyRoles_other": "{{count}} rol",
-      "cantSee": "Bu panoyu görmez",
-      "someRoles": "Bazı roller",
-      "rolesNote": "Bu rollere sahip kişiler panoyu da görüyorsa düzenler. Siz ve yöneticiler her zaman düzenler."
     }
   },
   "teamPlan": {
@@ -25187,8 +25162,7 @@
     "permissionPeriod": "{{duration}} · Herkes “{{name}}” öğesini oturum açmadan açabilir. Dahil edilen dosyalar · {{total}}",
     "permissionOne": "Herkes “{{name}}” öğesini {{minutes}} dk. boyunca oturum açmadan açabilir.",
     "permissionPeriodOne": "{{duration}} · Herkes “{{name}}” öğesini oturum açmadan açabilir.",
-    "replace": "Mevcut bağlantı değiştirilecek.",
-    "workspace": "Dahili bağlantıyı kopyala"
+    "replace": "Mevcut bağlantı değiştirilecek."
   },
   "share": {
     "button": "Paylaş",
@@ -25653,8 +25627,7 @@
         "routineTextPersonal": "3 e-posta yanıt bekliyor, 1 faturanın son günü bugün",
         "askPersonal": "890 ₺ elektrik faturası ödensin mi?",
         "asks": "{{name}} onayınızı istiyor",
-        "approve": "Onayla",
-        "refuse": "Reddet"
+        "approve": "Onayla"
       },
       "ready": {
         "title": "Başlamak için her şey hazır",

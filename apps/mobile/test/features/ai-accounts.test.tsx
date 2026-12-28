@@ -171,10 +171,10 @@ test("a new key replaces the old one in a sheet: hidden as it is typed, sent onc
   await press("Replace the key");
   expect(field("Replace Team key").type).toBe("password");
   await type("Replace Team key", "short");
-  expect(controls()).toEqual(["Save key (off)"]);
+  expect(controls()).toEqual(["Close", "Save key (off)"]);
   await type("Replace Team key", " fake-key-for-tests ");
   await press("Save key");
-  expect(controls()).toEqual(["Save key (off)"]);
+  expect(controls()).toEqual(["Close", "Save key (off)"]);
   expect(sent).toEqual([[ORG_ID, "k1", { apiKey: "fake-key-for-tests" }]]);
   saved();
   await until(() => expect(document.querySelectorAll("[role=dialog]")).toHaveLength(0));
@@ -192,7 +192,7 @@ test("while the workspace is on hold nothing is added and no key replaced, only 
     });
     expect(controls().includes("Connect an AI")).toBe(!held);
     await press(/^Team key/);
-    expect(controls()).toEqual(["Make default", ...(held ? [] : ["Replace the key"]), "Delete"]);
+    expect(controls()).toEqual(["Make default", ...(held ? [] : ["Replace the key"]), "Disconnect"]);
   }
 });
 

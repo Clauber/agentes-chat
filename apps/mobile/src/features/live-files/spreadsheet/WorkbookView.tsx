@@ -1,19 +1,18 @@
 import { sheetLocale, type WorkbookData } from "@agenteschat/live/spreadsheet";
-import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, type TextInputInstance, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Filters, useTheme } from "@/ui";
-import { type Caret, CellBar } from "./CellBar";
-import { boxLabel } from "./edit";
-import { dataGridSource, selectionStats, workbookTabs } from "./model";
+import { Filters, SCREEN_X, Text, useTheme } from "@/ui";
+import { SPACE } from "@/ui/rhythm";
+import { chosenWords } from "./cell-acts";
+import { dataGridSource, workbookTabs } from "./model";
 import { type GridSelection, SheetGrid } from "./SheetGrid";
 
 /**
  * A workbook shown read-only on the phone (ADR 0198): an uploaded Excel, OpenDocument or CSV file as the server read
- * it, or an old table, drawn by the same grid as a live spreadsheet, with its sheets as chips and the cell bar saying
- * what the selected cell holds (a sum, average and count for several). `footer`: what the screen offers under it (Edit
- * as a spreadsheet).
+ * it, or an old table, drawn by the same grid as a live spreadsheet, with its sheets as chips and, under them, what the
+ * chosen cells hold or come to. `footer`: what the screen offers under it (Edit as a spreadsheet).
  */
 export function WorkbookView({ workbook, footer }: { workbook: WorkbookData; footer?: ReactNode }) {
   const { t, i18n } = useTranslation();
@@ -33,22 +32,12 @@ export function WorkbookView({ workbook, footer }: { workbook: WorkbookData; foo
   const [selection, setSelection] = useState<GridSelection>(() => start(source));
   // biome-ignore lint/correctness/useExhaustiveDependencies: another sheet starts at its first cell.
   useEffect(() => setSelection(start(source)), [index]);
-  const input = useRef<TextInputInstance>(null);
-  const caret = useRef<Caret>({ start: 0, end: 0 });
-  const stats = useMemo(() => {
-    if (!source) return null;
-    const s = selectionStats(source, selection.box);
-    if (!s) return null;
-    const n = new Intl.NumberFormat(locale.tag, { maximumFractionDigits: 2 });
-    if (s.numbers === 0) return t("mobile.live.sheet.countOnly", { count: n.format(s.count) });
-    return t("mobile.live.sheet.stats", {
-      sum: n.format(s.sum),
-      average: n.format(s.average ?? 0),
-      count: n.format(s.count),
-    });
-  }, [source, selection.box, locale.tag, t]);
-  if (!source) return null;
-  const noop = () => {};
+  const says = useMemo(
+    () => source && chosenWords(t, i18n.language, source, selection),
+    [t, i18n.language, source, selection],
+  );
+  if (!source || !says) return null;
+  const { over, shown, empty } = says;
   return (
     <View style={styles.fill}>
       <View style={styles.fill}>
@@ -63,22 +52,20 @@ export function WorkbookView({ workbook, footer }: { workbook: WorkbookData; foo
           />
         </View>
       ) : null}
-      <CellBar
-        label={boxLabel(selection.box, source.layout)}
-        value={source.input(selection.row, selection.col)}
-        stats={stats}
-        readOnly
-        editing={null}
-        problem={null}
-        keys={[]}
-        input={input}
-        caret={caret}
-        onEdit={noop}
-        onChange={noop}
-        onEnter={noop}
-        onDone={noop}
-        onCancel={noop}
-      />
+      <View
+        accessible
+        accessibilityLabel={over ? `${over}, ${shown}` : shown}
+        style={[styles.says, { backgroundColor: c.bg, borderTopColor: c.separator }]}
+      >
+        {over ? (
+          <Text variant="caption" tone="muted" numberOfLines={1}>
+            {over}
+          </Text>
+        ) : null}
+        <Text variant="callout" tone={empty ? "faint" : "ink"} numberOfLines={1}>
+          {shown}
+        </Text>
+      </View>
       {footer}
       <View style={{ height: insets.bottom, backgroundColor: c.bg }} />
     </View>
@@ -87,5 +74,6 @@ export function WorkbookView({ workbook, footer }: { workbook: WorkbookData; foo
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  tabs: { paddingTop: 8 },
+  tabs: { paddingTop: SPACE[2] },
+  says: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: SCREEN_X, paddingVertical: SPACE[2] },
 });

@@ -29,11 +29,13 @@ import {
   type NumberFormatPreset,
   nextSheetName,
   numberFormatCode,
+  numbersBy,
   parseA1Range,
   pasteCells,
   type RangeIds,
   renameSheet,
   rowIds,
+  type SheetAround,
   SheetError,
   setColWidth,
   setFrozen,
@@ -46,6 +48,7 @@ import {
   sheetName,
   sheetSize,
   sheetTabColor,
+  sortArea,
   sortRange,
   uniqueSheetName,
   unmergeRange,
@@ -1107,9 +1110,8 @@ export function Spreadsheet(props: LiveEditorProps) {
   const colCount = range.c2 - range.c1 + 1;
   const sortBy = (desc: boolean) => {
     if (!sheet || !source || !engine) return;
-    const target = cellCount(range) > 1 ? range : regionAround(source, sel.active);
-    const header = hasHeader(source, target, sel.active.c);
-    run(() => sortRange(doc, ids(target), sel.active.c, desc, engine, LOCAL, { header }));
+    const { area, header } = sortArea(around(source), range, sel.active.r, sel.active.c);
+    run(() => sortRange(doc, ids(area), sel.active.c, desc, engine, LOCAL, { header }));
   };
 
   const menuEntries = (area: GridArea): MenuEntry[] => {
@@ -1229,7 +1231,7 @@ export function Spreadsheet(props: LiveEditorProps) {
     if (!source || !sheet) return;
     const name = functionName(canonical);
     if (cellCount(range) === 1) {
-      const block = numbersNextTo(source, sel.active);
+      const block = numbersBy(around(source), sel.active.r, sel.active.c);
       const text = block ? `=${name}(${rangeA1(block)})` : `=${name}()`;
       startEdit("cell", true, text);
       if (!block) caretTo.current = text.length - 1;
@@ -1557,66 +1559,11 @@ function lastFilledInRow(source: DocSource, r: number): number {
   return 0;
 }
 
-/** The block of filled cells around a cell (sorting with one cell selected sorts its table). */
-export function regionAround(source: Pick<DocSource, "filled" | "rows" | "cols">, at: CellPos): GridRange {
-  const out = { r1: at.r, c1: at.c, r2: at.r, c2: at.c };
-  const rowHas = (r: number, c1: number, c2: number) => {
-    for (let c = c1; c <= c2; c++) if (source.filled(r, c)) return true;
-    return false;
-  };
-  const colHas = (c: number, r1: number, r2: number) => {
-    for (let r = r1; r <= r2; r++) if (source.filled(r, c)) return true;
-    return false;
-  };
-  for (let grew = true, guard = 0; grew && guard < 2000; guard++) {
-    grew = false;
-    if (out.r1 > 0 && rowHas(out.r1 - 1, Math.max(0, out.c1 - 1), Math.min(source.cols.count - 1, out.c2 + 1))) {
-      out.r1--;
-      grew = true;
-    }
-    if (
-      out.r2 < source.rows.count - 1 &&
-      rowHas(out.r2 + 1, Math.max(0, out.c1 - 1), Math.min(source.cols.count - 1, out.c2 + 1))
-    ) {
-      out.r2++;
-      grew = true;
-    }
-    if (out.c1 > 0 && colHas(out.c1 - 1, out.r1, out.r2)) {
-      out.c1--;
-      grew = true;
-    }
-    if (out.c2 < source.cols.count - 1 && colHas(out.c2 + 1, out.r1, out.r2)) {
-      out.c2++;
-      grew = true;
-    }
-  }
-  return out;
-}
-
-/** A first row of words over values in the sort column reads as a header, which stays on top. */
-export function hasHeader(source: Pick<DocSource, "cell">, range: GridRange, byCol: number): boolean {
-  if (range.r2 - range.r1 < 1) return false;
-  for (let c = range.c1; c <= range.c2; c++) {
-    const top = source.cell(range.r1, c);
-    if (top && top.kind !== "text" && top.kind !== "empty") return false;
-  }
-  const first = source.cell(range.r1, byCol);
-  const next = source.cell(range.r1 + 1, byCol);
-  return !!first && first.kind === "text" && !!next && next.kind !== "text";
-}
-
-/** The numbers right above a cell (else to its left), for Σ. */
-export function numbersNextTo(source: Pick<DocSource, "cell">, at: CellPos): GridRange | null {
-  const isNumber = (r: number, c: number) => source.cell(r, c)?.kind === "number";
-  if (at.r > 0 && isNumber(at.r - 1, at.c)) {
-    let r = at.r - 1;
-    while (r > 0 && isNumber(r - 1, at.c)) r--;
-    return { r1: r, c1: at.c, r2: at.r - 1, c2: at.c };
-  }
-  if (at.c > 0 && isNumber(at.r, at.c - 1)) {
-    let c = at.c - 1;
-    while (c > 0 && isNumber(at.r, c - 1)) c--;
-    return { r1: at.r, c1: c, r2: at.r, c2: at.c - 1 };
-  }
-  return null;
-}
+/** The sheet as what stands around a cell is read (its table, its numbers). */
+const around = (source: DocSource): SheetAround => ({
+  rows: source.rows.count,
+  cols: source.cols.count,
+  frozenRows: source.frozen.rows,
+  value: (r, c) => source.value(r, c),
+  reads: (r, c) => source.reads(r, c),
+});

@@ -123,7 +123,11 @@ export function SessionScreen({ id, opened }: { id: string; opened: SessionOpen 
           </>
         ) : (
           <ScrollView>
-            {task.isError ? <LoadFailed onRetry={() => void task.refetch()} /> : <SkeletonList rows={5} />}
+            {task.isError ? (
+              <LoadFailed error={task.error} onRetry={() => void task.refetch()} />
+            ) : (
+              <SkeletonList rows={5} />
+            )}
           </ScrollView>
         )}
       </KeyboardAvoidingView>

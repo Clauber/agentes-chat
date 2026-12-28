@@ -7,12 +7,12 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo
-import android.media.AudioAttributes
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
 import android.os.SystemClock
 import androidx.annotation.RequiresApi
 import chat.agentes.callservice.CallClock
@@ -96,9 +96,7 @@ class RingService : Service() {
   private val cut = object : Runnable {
     @RequiresApi(Build.VERSION_CODES.O)
     override fun run() {
-      val sounds = audio.activePlaybackConfigurations
-        .any { it.audioAttributes.usage == AudioAttributes.USAGE_NOTIFICATION_RINGTONE }
-      if (!sounds && audio.ringerMode != AudioManager.RINGER_MODE_SILENT && audio.mode !in IN_CALL) {
+      if (!CallRings.sounds(audio) && audio.ringerMode != AudioManager.RINGER_MODE_SILENT && audio.mode !in IN_CALL) {
         CallRings.again(this@RingService, SystemClock.elapsedRealtime() - RingBook.HUSH_MS)
       }
       handler.postDelayed(this, CUT_MS)
@@ -106,6 +104,12 @@ class RingService : Service() {
   }
 
   private val audio by lazy { getSystemService(AudioManager::class.java) }
+
+  /** The clock of `look` stands still while the phone sleeps, as it may once a ring is silent. */
+  private val awake by lazy {
+    getSystemService(PowerManager::class.java).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "$packageName:ring")
+      .apply { setReferenceCounted(false) }
+  }
   private val mode by lazy {
     AudioManager.OnModeChangedListener { if (it in IN_CALL) CallRings.silence(this) }
   }
@@ -131,7 +135,9 @@ class RingService : Service() {
   private fun look() {
     handler.removeCallbacks(looks)
     val left = CallRings.lapse(this)
-    if (left > 0) handler.postDelayed(looks, left) else stopSelf(started)
+    if (left <= 0) return stopSelf(started)
+    awake.acquire(left + CUT_MS)
+    handler.postDelayed(looks, left)
   }
 
   /** The ring becomes this service's own. False: Android refuses, or another is. */
@@ -171,6 +177,7 @@ class RingService : Service() {
   override fun onDestroy() {
     here = null
     handler.removeCallbacksAndMessages(null)
+    if (awake.isHeld) awake.release()
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) unregisterReceiver(volume)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) audio.removeOnModeChangedListener(mode)
     super.onDestroy()

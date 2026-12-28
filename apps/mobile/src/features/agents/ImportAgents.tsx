@@ -1,6 +1,5 @@
 import { useApps, useMe } from "@agenteschat/client";
 import { aiAppImport } from "@agenteschat/client/lib/apps";
-import { errorText } from "@agenteschat/client/lib/errors";
 import { stripCodeTags } from "@agenteschat/client/lib/format";
 import {
   bundleOrigin,
@@ -32,7 +31,6 @@ import {
   Button,
   CARD_PAD,
   Card,
-  Disclosure,
   GROUPED_ROW,
   GroupedFooter,
   GroupedHeader,
@@ -41,14 +39,14 @@ import {
   Icon,
   Locked,
   LogoMark,
-  RowPressable,
   Segmented,
   Text,
   useTheme,
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note, openPage } from "../ai/parts";
-import { useUnsavedGuard } from "../settings/parts";
+import { Gap, useUnsavedGuard } from "../settings/parts";
+import { LoadFailed } from "../shared/FirstUse";
 import { copyText, MONO, tapHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
 import { fullLook } from "./edit";
@@ -406,9 +404,8 @@ function Arrivals({ imp }: { imp: AgentImport }) {
   }, []);
   if (watchError)
     return (
-      <View style={[styles.arrivals, styles.failure]}>
-        <ErrorText text={errorText(t, watchError)} />
-        <Button variant="secondary" size="sm" label={t("common.retry")} onPress={imp.rewatch} />
+      <View style={styles.arrivals}>
+        <LoadFailed error={watchError} onRetry={imp.rewatch} />
       </View>
     );
   if (arrived.length === 0)
@@ -432,23 +429,17 @@ function Arrivals({ imp }: { imp: AgentImport }) {
       <Text variant="footnote" style={styles.bold} accessibilityLiveRegion="polite">
         {t("onboarding.import.aiApp.arrived", { count: arrived.length })}
       </Text>
-      {arrived.map((a) => (
-        <RowPressable
-          radius={8}
-          hold
-          key={a.id}
-          onPress={() => router.push(`/agent/${a.id}`)}
-          accessibilityRole="link"
-          accessibilityLabel={a.name}
-          style={styles.arrived}
-        >
-          <AgentAvatar agent={fullLook(a.appearance)} size={32} name={a.name} live={false} />
-          <Text variant="body" style={styles.fill}>
-            {a.name}
-          </Text>
-          <Disclosure />
-        </RowPressable>
-      ))}
+      <GroupedList>
+        {arrived.map((a) => (
+          <GroupedRow
+            key={a.id}
+            leading={<AgentAvatar agent={fullLook(a.appearance)} size={GROUPED_ROW.lead} name={a.name} live={false} />}
+            label={a.name}
+            chevron
+            onPress={() => router.push(`/agent/${a.id}`)}
+          />
+        ))}
+      </GroupedList>
     </View>
   );
 }
@@ -585,7 +576,7 @@ export function ImportPreview({ imp, orgId }: { imp: AgentImport; orgId: string 
       {bundle.todo.length > 0 ? (
         // What stays to do by hand, each a row; where the phone can do it, the row goes there.
         <>
-          <View style={styles.gap} />
+          <Gap />
           <GroupedList>
             {bundle.todo.map((todo) => {
               const href = todoHref(todo.kind);
@@ -650,17 +641,7 @@ const styles = StyleSheet.create({
   step: { gap: 8, alignSelf: "stretch", alignItems: "flex-start" },
   arrivals: { gap: 8, alignSelf: "stretch", marginTop: 8 },
   waiting: { flexDirection: "row", alignItems: "center", gap: 8 },
-  arrived: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    paddingVertical: 8,
-    paddingHorizontal: 8,
-    marginHorizontal: -8,
-    borderRadius: 8,
-  },
   previewHead: { flexDirection: "row", alignItems: "center", gap: 12 },
   // Words and their button past the lead: the button under the words once they take more than their line.
   line: { flex: 1, minWidth: 0, alignItems: "center", columnGap: 16, rowGap: 8 },
-  gap: { height: 14 },
 });

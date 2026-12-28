@@ -99,6 +99,7 @@ import {
   useRoster,
   useSendVoice,
   useSettings,
+  useSteerStore,
   usesBrowser,
   useTakesReports,
   useTaskManager,
@@ -124,6 +125,7 @@ import {
   lineStep,
   runElapsed,
   someoneTypes,
+  turnAtWork,
   waitsForWords,
 } from "@agenteschat/client/lib/activity";
 import type { AgentTab } from "@agenteschat/client/lib/agent-edit";
@@ -190,6 +192,7 @@ import {
   questionWorkTitle,
   replyToWorkHere,
   visibleRequestIds,
+  type WorkBelow,
   withoutMovedRequests,
   workAnchorBody,
   workFailuresShown,
@@ -242,6 +245,7 @@ import {
   openDraftQuotes,
   passageOf,
   quotedDraft,
+  quotesAlone,
   recallQuotes,
   rememberedQuotes,
   rememberQuote,
@@ -249,7 +253,7 @@ import {
   writeInField,
 } from "@agenteschat/client/lib/quotes";
 import { reachOf } from "@agenteschat/client/lib/reach";
-import { localMeta, outsideQuotesOf, replyOf } from "@agenteschat/client/lib/reply";
+import { localMeta, outsideQuotesOf, replyOf, sentWith } from "@agenteschat/client/lib/reply";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import {
   isReminderMessage,
@@ -281,6 +285,7 @@ import { micShown, ownText, voiceOf } from "@agenteschat/client/lib/voice";
 import { type ConversationWait, waitingOpen } from "@agenteschat/client/lib/waiting";
 import { barApp, barStep, makingImage, splitCanceled, type ToolLine } from "@agenteschat/client/lib/work";
 import { CodeConversation, useShowsWork } from "@agenteschat/client/lib/work-context";
+import { runsOnLine } from "@agenteschat/client/lib/working-line";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
   AffixInput,
@@ -387,7 +392,7 @@ import { LinkPreviews } from "@/chat/LinkPreviews";
 import { LongDraftNotice } from "@/chat/LongDraftNotice";
 import { useConversationLook, useConversationWallpaper } from "@/chat/look";
 import { MessageBody } from "@/chat/MessageBody";
-import { AnsweredLine, PassageCard, ReplyCard } from "@/chat/OriginalCard";
+import { PassageCard, ReplyCard } from "@/chat/OriginalCard";
 import { firstTimelineRow, READING_TOP_PAD, readingLanding } from "@/chat/reading";
 import {
   blockRowByRun,
@@ -926,9 +931,9 @@ function DraftComposer({
 function QuoteBar({ reply, onCancel }: { reply?: ReplyRef; onCancel: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="composer-quote ac-iconline" data-esc-layer="">
+    <div className={cx("composer-quote", reply ? "composer-quote--card" : "ac-iconline")} data-esc-layer="">
       {reply ? (
-        <AnsweredLine reply={reply} />
+        <ReplyCard reply={reply} own={false} answering />
       ) : (
         <>
           <Icon name="edit" size={16} />
@@ -3061,10 +3066,11 @@ function ChannelView({
     document.addEventListener("paste", paste);
     return () => document.removeEventListener("paste", paste);
   }, [takesFiles]);
-  // A draft past the length limit goes as a text file instead, which agents open like any other.
+  // A draft past the length limit goes as a text file instead, which agents open like any other. What it quotes stays
+  // in the box, with where it is from.
   const draftAsFile = () => {
     addFiles([new File([draft.get()], t("channel.tooLong.fileName"), { type: "text/plain" })]);
-    setDraft("");
+    setDraft(quotesAlone(quoteKey, draft.get()));
   };
   const { attached, uploading } = composerFiles;
 
@@ -3077,6 +3083,12 @@ function ChannelView({
     editOf?: string;
   } | null>(null);
   if (keyAsk && keyAsk.editOf !== edit.message?.id) setKeyAsk(null);
+  /** "Citar": the passages `text` still quotes go in `meta`, each with where it came from, and leave the draft. */
+  const takeQuotes = (meta: Record<string, unknown>, text: string) => {
+    const quotes = draftQuotes(quoteKey, text);
+    if (quotes.length > 0) meta.quotes = quotes.map((q) => ({ ...q, source: withAuthor(q.source) }));
+    forgetQuotes(quoteKey);
+  };
   const onSend = (text: string, opts?: { interrupt?: boolean; keyChecked?: boolean }) => {
     if (!editing && (uploading || (!text && attached.length === 0))) return;
     const found = opts?.keyChecked ? null : looksLikeApiKey(text);
@@ -3109,10 +3121,7 @@ function ChannelView({
     setDraft("");
     const meta = answerMeta(attached);
     setQuote(null);
-    // "Citar": the passages still quoted in the words, each with where it came from.
-    const quotes = draftQuotes(quoteKey, text);
-    if (quotes.length > 0) meta.quotes = quotes.map((q) => ({ ...q, source: withAuthor(q.source) }));
-    forgetQuotes(quoteKey);
+    takeQuotes(meta, text);
     if (askOnce.length > 0) meta[ASK_ONCE] = askOnce;
     setAskOnce([]);
     setOffer(null);
@@ -3198,6 +3207,7 @@ function ChannelView({
             const sentFiles = files.filter((f) => f.status === "done" && f.ref);
             const uploading = setInterval(() => sendTyping(undefined, "voice", true), 1000);
             const meta = answerMeta(attached);
+            if (text) takeQuotes(meta, text);
             const openThread = Boolean(thread && chrome?.openThread);
             // A failed send keeps the recording, with what was typed and attached, on its own "Não enviada" row.
             withAbout((liveRef) => {
@@ -3501,7 +3511,7 @@ function ChannelView({
       setDraft((now) => joinDrafts(local.body, now));
       composer.current?.focus();
     },
-    resend: (body) => send(body, null, UNTYPED),
+    resend: (body, of) => send(body, thread?.id ?? null, { ...UNTYPED, ...sentWith(of?.meta, thread?.id ?? null) }),
     focusComposer: () => composer.current?.focus(),
     fillComposer: (text) => {
       edit.stop();
@@ -3598,7 +3608,7 @@ function ChannelView({
       quote: canAttach ? (text, source) => now().quote(text, source) : undefined,
       retry: (local) => now().retry(local),
       editUnsent: (local) => now().editUnsent(local),
-      resend: (body) => now().resend(body),
+      resend: (body, of) => now().resend(body, of),
       focusComposer: () => now().focusComposer(),
       fillComposer: (text) => now().fillComposer(text),
       followBottom: () => now().followBottom(),
@@ -5479,9 +5489,11 @@ function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks,
   const ids = typingIn({ [channelId]: typing ?? {} }, channelId, now - TYPING_LINGER_MS, me.user.id, threadId);
   const agentName = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
   const personName = (id: string) => dir.memberById.get(id)?.name;
-  const entries = barEntries([...works, ...runs], [], agentName, personName, consults);
+  const steer = useSteerStore();
+  const line = runsOnLine<LiveRun & Partial<WorkBelow>>([...works, ...runs], messages, me.user.id, steer);
+  const entries = barEntries(line, [], agentName, personName, consults);
   const people = barEntries([], ids, agentName, personName);
-  return { runs, works, entries, people, now };
+  return { runs, line, entries, people, now };
 }
 
 /**
@@ -5591,12 +5603,12 @@ function ActivityBar({
 function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) => void }) {
   const { t, i18n } = useTranslation();
   const look = useContext(MessageLookContext);
-  const { runs, works, entries, now } = useWorkHere(here);
+  const { runs, line, entries, now } = useWorkHere(here);
   const agents = entries.filter((e) => e.type === "agent");
   const lead = agents[0];
   // The time, the step and the app are one agent's: with several, the line can't say whose.
-  const work = agents.length === 1 && lead ? works.find((r) => r.agentId === lead.id) : undefined;
-  const solo = work ?? (agents.length === 1 && lead ? runs.find((r) => r.agentId === lead.id) : undefined);
+  const solo = agents.length === 1 && lead ? turnAtWork(line, lead.id) : undefined;
+  const workAnchor = solo?.anchorId;
   const step = solo && lead && !lead.consult ? barStep(t, solo, i18n.language, now) : null;
   const app = solo && step !== null ? barApp(solo, now) : null;
   // One agent's question or hand-off still out (ADR 0095 addendum): the consulted agent's state, its time, and "Ver",
@@ -5612,7 +5624,7 @@ function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) 
       ? () => openTalk(consult.id as string)
       : undefined;
   // Long work: its card up there, with its task, its latest steps and its Stop.
-  const seeWork = work && step !== null && actions?.jumpTo ? () => actions.jumpTo?.(work.anchorId) : undefined;
+  const seeWork = workAnchor && step !== null && actions?.jumpTo ? () => actions.jumpTo?.(workAnchor) : undefined;
   const see = seeConsult ?? seeWork;
   const consultTip =
     consult?.kind === "note" && lead
@@ -5623,7 +5635,7 @@ function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) 
   const openBrowser = browsing ? () => requestBrowserCard({ agentId: browsing.agentId }) : undefined;
   // Its last code and that code's output, from its first command until its reply: "See code" stays between two
   // commands (and the code stays open, showing the last one), or the row would change under the pointer each time.
-  const code = solo && !work && step !== null ? lastCodeCall(solo) : undefined;
+  const code = solo && !workAnchor && step !== null ? lastCodeCall(solo) : undefined;
   const [codeOpenFor, setCodeOpenFor] = useState<string | null>(null);
   const codeOpen = Boolean(code) && codeOpenFor === solo?.runId;
   if (entries.length === 0) return null;

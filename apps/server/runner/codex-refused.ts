@@ -15,7 +15,32 @@ import { CODEX_MCP_SERVER } from "./mcp";
  * its tools for MCP resources do a server it doesn't have or arguments it can't read. Without that proof (no file,
  * another wording, a new format) the turn stops. Codex's log on stderr says the same but writes the model's own text
  * unescaped, so a call could write its own proof there.
+ *
+ * `exec` also reports a start, and the turn stops there: what starts may run. The one exception is a turn Codex opened
+ * by warning that it has no host to run code with (`code_mode_host` off, as a chat turn keeps it): `exec` and `wait`
+ * only refuse there. The warning is the proof that counts, since it comes before the model's first call. The session
+ * file's answer alone would prove nothing: a script that does run can write the same sentence there (`notify`, 0.180.0).
  */
+
+/** Codex's tools for running code: `exec`, and `wait` on a script it started. */
+const CODE_TOOLS: ReadonlySet<unknown> = new Set(["exec", "wait"]);
+/** The start of Codex's warning that it can't run code (0.180.0). */
+const CODE_CLOSED_WARNING = "Code Mode is unavailable because code-mode host is disabled.";
+/** Its whole answer to a call of one of them there. */
+const CODE_CLOSED_ANSWER = "code-mode host is disabled";
+
+/** Whether `ev` is Codex warning that no code runs in this turn. Only its own warnings come as `error` items. */
+export function saysCodeClosed(ev: Record<string, unknown>): boolean {
+  const item = (ev.item ?? {}) as Record<string, unknown>;
+  if (ev.type !== "item.completed" || item.type !== "error") return false;
+  return typeof item.message === "string" && item.message.startsWith(CODE_CLOSED_WARNING);
+}
+
+/** A bare start of `exec` or `wait`: in a turn that can't run code it starts nothing, and its end is looked at. */
+export function startedCodeCall(ev: Record<string, unknown>): boolean {
+  const item = (ev.item ?? {}) as Record<string, unknown>;
+  return ev.type === "item.started" && item.type === "tool_call" && CODE_TOOLS.has(item.tool);
+}
 
 /** The call a bare `tool_call` reports as over. A start is never one: what starts may still run (`exec`). */
 export function endedBareCall(ev: Record<string, unknown>): string | null {
@@ -92,8 +117,16 @@ function tail(file: string): string {
 /**
  * What a session's records say of the calls to `tool` since `since` (ms): true once `count` of them were refused before
  * running, false when one got any other answer (a resource tool's aside), null while the file doesn't say.
+ * `codeClosed`: Codex warned that this turn can't run code (`saysCodeClosed`).
  */
-export function refusedIn(records: string, tool: string, since: number, count: number): boolean | null {
+export function refusedIn(
+  records: string,
+  tool: string,
+  since: number,
+  count: number,
+  codeClosed = false,
+): boolean | null {
+  const code = CODE_TOOLS.has(tool);
   const calls = new Set<unknown>();
   let refused = 0;
   for (const line of records.split("\n")) {
@@ -108,13 +141,16 @@ export function refusedIn(records: string, tool: string, since: number, count: n
     const { payload } = record;
     if (record.type !== "response_item" || !payload || !(Date.parse(String(record.timestamp)) >= since)) continue;
     if (payload.type === "function_call" || payload.type === "custom_tool_call") {
-      if (`${payload.namespace ?? ""}${payload.name}` === tool) calls.add(payload.call_id);
+      // Codex offers its code tools in a namespace of its own, `functions`, which isn't part of their name.
+      const namespace = code && payload.namespace === "functions" ? "" : (payload.namespace ?? "");
+      if (`${namespace}${payload.name}` === tool) calls.add(payload.call_id);
     } else if (payload.type === "function_call_output" || payload.type === "custom_tool_call_output") {
       if (!calls.has(payload.call_id)) continue;
       const custom = payload.type === "custom_tool_call_output" ? "custom tool " : "";
       const { output } = payload;
       const resource = RESOURCE_TOOLS.has(tool);
       if (output === `unsupported ${custom}call: ${tool}`) refused++;
+      else if (code && codeClosed && output === CODE_CLOSED_ANSWER) refused++;
       else if (resource && typeof output === "string" && RESOURCE_REFUSAL.test(output)) refused++;
       else if (!resource) return false;
     }
@@ -124,7 +160,7 @@ export function refusedIn(records: string, tool: string, since: number, count: n
 
 /** Whether Codex refused, before running anything, each of the `count` calls to `tool` its thread made since `since`. */
 export async function codexRefused(
-  session: { home: string; thread: string | undefined; since: number },
+  session: { home: string; thread: string | undefined; since: number; codeClosed?: boolean },
   tool: string,
   count: number,
 ): Promise<boolean> {
@@ -135,7 +171,7 @@ export async function codexRefused(
     if (!file) continue;
     let said: boolean | null = null;
     try {
-      said = refusedIn(tail(file), tool, session.since, count);
+      said = refusedIn(tail(file), tool, session.since, count, session.codeClosed);
     } catch {
       // Gone or unreadable: no proof.
     }

@@ -8,7 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { lastCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
-import { Button, GROUPED_ROW, Icon, PressScale, SkeletonList, Text, useTheme } from "@/ui";
+import { Button, EmptyState, KeyCap, SkeletonList, Text, useTheme } from "@/ui";
 import { sessionCookieScript } from "../computer/screen-page";
 import { LoadFailed } from "../shared/FirstUse";
 import { useOrgId } from "../shared/hooks";
@@ -52,11 +52,9 @@ export function TerminalScreen({ sessionId }: { sessionId: string }) {
       ) : !s ? (
         <ScrollView style={{ backgroundColor: c.bg }}>
           {session.isError ? (
-            <LoadFailed onRetry={() => void session.refetch()} />
+            <LoadFailed error={session.error} onRetry={() => void session.refetch()} />
           ) : (
-            <Text variant="callout" tone="muted" style={styles.note}>
-              {t("codeSessions.view.gone")}
-            </Text>
+            <EmptyState size="page" icon="code" title={t("codeSessions.view.gone")} />
           )}
         </ScrollView>
       ) : s.worktree.state !== "ready" ? (
@@ -64,9 +62,7 @@ export function TerminalScreen({ sessionId }: { sessionId: string }) {
           {s.worktree.state === "failed" ? (
             <WorktreeFailed session={s} />
           ) : (
-            <Text variant="callout" tone="muted" style={styles.note}>
-              {t("codeSessions.panel.notReady")}
-            </Text>
+            <EmptyState size="page" icon="clock" title={t("codeSessions.panel.notReady")} />
           )}
         </ScrollView>
       ) : (
@@ -213,7 +209,6 @@ function KeyRow({
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const cap = [styles.keyCap, { backgroundColor: colors.sunken }, !enabled && styles.off];
   const label = (k: TerminalKey) =>
     k === "CtrlC" || k === "CtrlD" ? t(`mobile.coding.terminal.key.${k}`) : t(`mobile.browser.live.key.${k}`);
   return (
@@ -225,53 +220,22 @@ function KeyRow({
         contentContainerStyle={styles.keys}
         accessibilityLabel={t("mobile.coding.terminal.keys")}
       >
-        <PressScale
-          to={0.92}
-          fill={false}
+        <KeyCap
+          label={t("mobile.coding.terminal.keyboard")}
+          icon={keyboard ? "down" : "keyboard"}
+          disabled={!enabled}
+          expanded={keyboard}
           onPress={onKeyboard}
-          disabled={!enabled}
-          accessibilityRole="button"
-          accessibilityLabel={t("mobile.coding.terminal.keyboard")}
-          accessibilityState={{ expanded: keyboard, disabled: !enabled }}
-          hitSlop={4}
-          style={cap}
-          contentStyle={styles.keyCapIn}
-        >
-          <Icon name={keyboard ? "down" : "keyboard"} size={16} color={colors.ink2} />
-        </PressScale>
+        />
         {TERMINAL_ROW_KEYS.map((k) => (
-          <PressScale
-            key={k}
-            to={0.92}
-            fill={false}
-            onPress={() => onKey(k)}
-            disabled={!enabled}
-            accessibilityRole="button"
-            accessibilityLabel={label(k)}
-            hitSlop={4}
-            style={cap}
-            contentStyle={styles.keyCapIn}
-          >
-            <Text variant="footnote" tone="ink2" style={styles.mono}>
-              {TERMINAL_CAP[k]}
-            </Text>
-          </PressScale>
+          <KeyCap key={k} label={label(k)} words={TERMINAL_CAP[k]} disabled={!enabled} onPress={() => onKey(k)} />
         ))}
-        <PressScale
-          to={0.92}
-          fill={false}
-          onPress={onPaste}
+        <KeyCap
+          label={t("mobile.coding.terminal.pasteHint")}
+          words={t("mobile.browser.live.paste")}
           disabled={!enabled}
-          accessibilityRole="button"
-          accessibilityLabel={t("mobile.coding.terminal.pasteHint")}
-          hitSlop={4}
-          style={cap}
-          contentStyle={styles.keyCapIn}
-        >
-          <Text variant="footnote" tone="ink2" style={styles.medium}>
-            {t("mobile.browser.live.paste")}
-          </Text>
-        </PressScale>
+          onPress={onPaste}
+        />
       </ScrollView>
     </View>
   );
@@ -280,7 +244,6 @@ function KeyRow({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   grow: { flex: 1, minWidth: 0 },
-  note: { paddingHorizontal: GROUPED_ROW.padX, paddingTop: 16 },
   // Over the shell while it opens, where its first line will be (xterm's own padding).
   opening: { position: "absolute", top: 8, left: 12 },
   // What the screen says around the shell: on the sunken ground, at the rows' inset.
@@ -288,9 +251,4 @@ const styles = StyleSheet.create({
   end: { flexDirection: "row", alignItems: "center", gap: 12 },
   row: { paddingTop: 6, borderTopWidth: StyleSheet.hairlineWidth },
   keys: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 8 },
-  keyCap: { borderRadius: 10 },
-  keyCapIn: { minWidth: 40, alignItems: "center", paddingVertical: 8, paddingHorizontal: 8 },
-  off: { opacity: 0.4 },
-  medium: { fontWeight: "500" },
-  mono: { fontWeight: "500", fontVariant: ["tabular-nums"] },
 });

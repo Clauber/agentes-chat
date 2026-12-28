@@ -1,5 +1,6 @@
 import {
   MESSAGE_REPORT_REASONS,
+  type Message,
   type MessageReportReason,
   useAuthConfig,
   useBlockedPeople,
@@ -9,12 +10,20 @@ import {
 import { errorText } from "@agenteschat/client/lib/errors";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
-import { Button, GroupedFooter, GroupedList, GroupedRow, SheetScreen, Text, useToast } from "@/ui";
-import { SPACE } from "@/ui/rhythm";
+import { View } from "react-native";
+import {
+  Button,
+  GroupedFooter,
+  GroupedList,
+  GroupedRow,
+  SheetFoot,
+  SheetScreen,
+  SheetTitle,
+  Text,
+  useSheetWay,
+  useToast,
+} from "@/ui";
 import { useDirectory, useOrgId } from "../shared/hooks";
-import { SheetTitle } from "../shared/PromptForm";
-import { goBack } from "../shared/parts";
 import { BlockForm } from "./BlockScreen";
 import { reportingNow } from "./draft";
 
@@ -23,7 +32,13 @@ import { reportingNow } from "./draft";
  * where an answer would come, with a way to block its author when it is a person.
  */
 export function ReportScreen() {
+  const [message] = useState(reportingNow);
+  return <SheetScreen fit>{message ? <Report message={message} /> : null}</SheetScreen>;
+}
+
+function Report({ message }: { message: Message }) {
   const { t, i18n } = useTranslation();
+  const { close, push } = useSheetWay();
   const orgId = useOrgId();
   const dir = useDirectory();
   const toast = useToast();
@@ -32,40 +47,36 @@ export function ReportScreen() {
   const email = useMe().data?.user.email ?? "";
   const blocked = useBlockedPeople(orgId);
   const send = useReportMessage(orgId);
-  const [message] = useState(reportingNow);
   const [reason, setReason] = useState<MessageReportReason | null>(null);
-  const [blocking, setBlocking] = useState(false);
-  if (!message) return <SheetScreen fit />;
   const { author } = message;
   const name = dir.nameOf(author);
-
-  if (blocking && author.id) return <BlockForm userId={author.id} />;
+  const person = author.type === "person" ? author.id : null;
 
   if (send.isSuccess)
     return (
-      <SheetScreen fit>
-        <View accessibilityLiveRegion="polite" style={styles.sent}>
-          <SheetTitle title={t("moderation.report.sent")} />
-          <Text variant="body" tone="ink2">
-            {t(team ? "moderation.report.teamReads" : "moderation.report.serverReads", { email })}
-          </Text>
-        </View>
-        {author.type === "person" && author.id && !blocked.has(author.id) ? (
+      <>
+        <SheetTitle title={t("moderation.report.sent")} />
+        <Text variant="body" tone="ink2" accessibilityLiveRegion="polite">
+          {t(team ? "moderation.report.teamReads" : "moderation.report.serverReads", { email })}
+        </Text>
+        {person && !blocked.has(person) ? (
           <GroupedList>
             <GroupedRow
               icon="hand"
               label={t("moderation.block.action", { name })}
               chevron
-              onPress={() => setBlocking(true)}
+              onPress={() => push?.(<BlockForm userId={person} />)}
             />
           </GroupedList>
         ) : null}
-        <Button variant="primary" wide label={t("mobile.common.close")} onPress={() => goBack()} />
-      </SheetScreen>
+        <SheetFoot>
+          <Button variant="primary" wide label={t("mobile.common.close")} onPress={() => close?.()} />
+        </SheetFoot>
+      </>
     );
 
   return (
-    <SheetScreen fit>
+    <>
       <SheetTitle title={t("moderation.report.title", { name })} />
       <View accessibilityRole="radiogroup" accessibilityLabel={t("moderation.report.reasons")}>
         <GroupedList>
@@ -83,7 +94,7 @@ export function ReportScreen() {
           {t(team ? "moderation.report.goesTeam" : "moderation.report.goesServer", { name })}
         </GroupedFooter>
       </View>
-      <View style={styles.acts}>
+      <SheetFoot>
         <Button
           variant="primary"
           wide
@@ -98,13 +109,7 @@ export function ReportScreen() {
             )
           }
         />
-        <Button variant="secondary" wide label={t("common.cancel")} onPress={() => goBack()} />
-      </View>
-    </SheetScreen>
+      </SheetFoot>
+    </>
   );
 }
-
-const styles = StyleSheet.create({
-  sent: { gap: SPACE[2] },
-  acts: { gap: SPACE[2] },
-});

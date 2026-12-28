@@ -9,7 +9,7 @@ import type * as Y from "yjs";
  */
 
 export type { LiveScreen } from "./routes";
-export { hereRoute, LIVE_ICON, LIVE_KINDS_MADE, LIVE_SCREENS, LIVE_SF, liveRoute } from "./routes";
+export { LIVE_ICON, LIVE_KINDS_MADE, LIVE_SCREENS, LIVE_SF, liveRoute } from "./routes";
 
 /** What the bar says under a live file's name. */
 export type LiveStatusWord = "opening" | "saved" | "saving" | "offline" | "offlineKept" | "readOnly";
@@ -106,19 +106,6 @@ export function hereFaces<P extends Pick<Peer, "self">>(
   return { shown: others.slice(0, max), more: Math.max(0, others.length - max) };
 }
 
-/** The groups of the "who's here" list: who edits (agents at work first), then who looks, this person first in each. */
-export function hereGroups<P extends Pick<Peer, "self" | "state">>(
-  peers: readonly P[],
-): { key: "editing" | "viewing"; peers: P[] }[] {
-  const editing = peers.filter((p) => p.state.mode === "editing");
-  const viewing = peers.filter((p) => p.state.mode !== "editing");
-  const own = (list: P[]) => [...list.filter((p) => p.self), ...list.filter((p) => !p.self)];
-  return [
-    { key: "editing" as const, peers: own(editing) },
-    { key: "viewing" as const, peers: own(viewing) },
-  ].filter((g) => g.peers.length > 0);
-}
-
 /** How an Office file shows in the file screen (ADR 0198): a workbook's grid, a deck's slides, a Word page. */
 export type OfficeView = "sheet" | "deck" | "word";
 
@@ -131,3 +118,7 @@ export function officeKindOf(name: string, view: OfficeView): "excel" | "ods" | 
   if (view === "word") return "word";
   return "excel";
 }
+
+/** What may be done to a part of a file, by the groups its menu shows (`pickAct`): a group with none isn't one. */
+export const actGroups = <A extends string>(acts: readonly (readonly (A | false)[])[]): A[][] =>
+  acts.map((group) => group.filter((act) => act !== false)).filter((group) => group.length > 0);

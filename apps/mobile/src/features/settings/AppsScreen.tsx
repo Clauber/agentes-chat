@@ -6,11 +6,11 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { useTranslation } from "react-i18next";
 import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
-import { GroupedHeader, GroupedList, GroupedRow, ProviderLogo, SkeletonList, useToast } from "@/ui";
+import { confirmAction, GroupedHeader, GroupedList, GroupedRow, ProviderLogo, SkeletonList, useToast } from "@/ui";
 import { openPage } from "../ai/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { errorHaptic, Loaded, successHaptic } from "../shared/parts";
-import { CommandBlock, chooseAction, confirmAction, Gap, SettingsPage } from "./parts";
+import { CommandBlock, chooseAction, Gap, SettingsPage } from "./parts";
 
 /**
  * Configurações › Apps de IA (ADR 0119), as the web's: this server's address, the apps connected here and the personal
@@ -28,7 +28,11 @@ export function AppsScreen() {
   if (!list.data) {
     return (
       <SettingsPage title={title}>
-        {list.isError ? <LoadFailed onRetry={() => void list.refetch()} /> : <SkeletonList rows={4} />}
+        {list.isError ? (
+          <LoadFailed error={list.error} onRetry={() => void list.refetch()} />
+        ) : (
+          <SkeletonList rows={4} />
+        )}
       </SettingsPage>
     );
   }
@@ -47,7 +51,6 @@ export function AppsScreen() {
               title: t(app ? "apps.disconnectTitle" : "apps.tokens.revokeTitle", { name: item.name }),
               text: t(app ? "apps.disconnectText" : "apps.tokens.revokeText"),
               action: app ? t("apps.disconnect") : t("apps.tokens.revoke"),
-              cancel: t("common.cancel"),
               onConfirm: () =>
                 mutation.mutate(item.id, {
                   onSuccess: () => {
@@ -77,7 +80,7 @@ export function AppsScreen() {
             line over it, its own title and a third sentence. */}
         <Gap />
         <GroupedList>
-          <GroupedRow icon="plus" label={t("apps.connect")} chevron onPress={connect} />
+          <GroupedRow icon="plus" label={t("apps.connect")} sub={t("mobile.settings.onWebsite")} onPress={connect} />
         </GroupedList>
         {data.apps.length > 0 ? (
           <>
@@ -93,7 +96,7 @@ export function AppsScreen() {
                     belowText={appFacts(t, i18n.language, app)}
                     {...(mark.kind === "computer"
                       ? { icon: "laptop" as const }
-                      : { leading: <ProviderLogo id={mark.kind === "brand" ? mark.id : mark.letter} size="row" /> })}
+                      : { logo: <ProviderLogo id={mark.kind === "brand" ? mark.id : mark.letter} size="row" /> })}
                     more
                     onPress={() => drop("app", app)}
                   />
@@ -119,7 +122,12 @@ export function AppsScreen() {
               onPress={() => drop("token", token)}
             />
           ))}
-          <GroupedRow icon="plus" label={t("apps.tokens.create")} chevron onPress={connect} />
+          <GroupedRow
+            icon="plus"
+            label={t("apps.tokens.create")}
+            sub={t("mobile.settings.onWebsite")}
+            onPress={connect}
+          />
         </GroupedList>
       </Loaded>
     </SettingsPage>

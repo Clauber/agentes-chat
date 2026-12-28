@@ -2396,6 +2396,8 @@ export interface ActiveRun {
   status: RunStatus;
   /** The message that started it (the live row goes right after it). */
   triggerMessageId?: string | null;
+  /** Who asked for it, when their request is in this conversation. Absent on an older server. */
+  askedById?: string | null;
   startedAt?: string | null;
   /** Last sign of life from the worker. */
   heartbeatAt?: string | null;
@@ -2563,6 +2565,8 @@ export type ChannelEvent =
       errorParams?: Record<string, string>;
       /** The message that started the run (anchors its live row). */
       triggerMessageId?: string | null;
+      /** `running`: who asked for it, when their request is in this conversation. */
+      askedById?: string;
       startedAt?: string | null;
       /** A routine's background run: never the conversation's working indicator. */
       background?: boolean;

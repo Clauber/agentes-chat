@@ -1,11 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import {
+  AIR,
   axisStarts,
+  blocksOf,
   boxOnScreen,
+  type Camera,
+  cameraEnds,
   clampCamera,
   drawnBox,
+  dropOf,
+  type Frame,
   type GridAxes,
-  gridSegments,
   HEADER_H,
   hitCell,
   indexAt,
@@ -14,6 +19,7 @@ import {
   ROW_BLOCK,
   revealCamera,
   rowHeaderWidth,
+  shiftAt,
   spanBox,
   visibleBox,
   withMerges,
@@ -31,7 +37,10 @@ function axes(rows = 100, cols = 26, frozen = { rows: 0, cols: 0 }): GridAxes {
   };
 }
 
-const PHONE = { width: 390, height: 600 };
+/** Alone on its screen, as an upload's. */
+const PHONE: Frame = { width: 390, height: 600, lead: 0, foot: 0 };
+/** On its page: a title over it, the page's glass at its foot. */
+const PAGE: Frame = { width: 390, height: 600, lead: 140, foot: 90 };
 
 describe("live spreadsheet on the phone: the grid's axes (ADR 0196)", () => {
   test("where rows start, and the row under a point, clamped to the sheet", () => {
@@ -48,6 +57,18 @@ describe("live spreadsheet on the phone: the grid's axes (ADR 0196)", () => {
     expect(axisStarts([10, -4, 10])).toEqual([0, 10, 10, 20]);
   });
 
+  test("what is read stays put as rows are put in or taken out before it, never as they are after it", () => {
+    const was = { starts: axisStarts([24, 24, 24, 24]), ids: ["a", "b", "c", "d"] };
+    const now = { starts: axisStarts([24, 40, 24, 24, 24]), ids: ["a", "new", "b", "c", "d"] };
+    // The screen starts halfway down the third row: that row now starts 40 farther.
+    expect(shiftAt(was, now, 60)).toBe(40);
+    expect(shiftAt(now, was, 100)).toBe(-40);
+    expect(shiftAt(was, now, 10)).toBe(0);
+    // The very row it starts at was taken out, or nothing tells one from another: it stays.
+    expect(shiftAt(now, was, 30)).toBe(0);
+    expect(shiftAt({ starts: was.starts }, { starts: now.starts }, 60)).toBe(0);
+  });
+
   test("the row numbers' strip grows with the last row's number", () => {
     expect(rowHeaderWidth(9)).toBe(36);
     expect(rowHeaderWidth(100)).toBe(38);
@@ -56,13 +77,12 @@ describe("live spreadsheet on the phone: the grid's axes (ADR 0196)", () => {
 });
 
 describe("the camera", () => {
-  test("never shows past the sheet's first or last row and column", () => {
+  test("goes from the sheet's first row and column to its last, with room for what stands out of a cell", () => {
     const a = axes(100, 26);
     expect(clampCamera(-50, -50, 1, PHONE, a)).toEqual({ x: 0, y: 0 });
     const end = clampCamera(1e9, 1e9, 1, PHONE, a);
-    // The last column's right edge meets the screen's right edge, the last row's bottom its bottom.
-    expect(end.x + (PHONE.width - a.headerW)).toBeCloseTo(2600);
-    expect(end.y + (PHONE.height - HEADER_H)).toBeCloseTo(2400);
+    expect(end.x + (PHONE.width - a.headerW)).toBeCloseTo(2600 + AIR);
+    expect(end.y + (PHONE.height - HEADER_H)).toBeCloseTo(2400 + AIR);
     // A sheet smaller than the screen stays at its start.
     expect(clampCamera(500, 500, 1, PHONE, axes(3, 2))).toEqual({ x: 0, y: 0 });
   });
@@ -89,12 +109,78 @@ describe("the camera", () => {
     const camera = { x: 0, y: 0, s: 1 };
     // Already in view: nothing moves.
     expect(revealCamera(camera, { r1: 2, c1: 1, r2: 2, c2: 1 }, PHONE, a)).toEqual({ x: 0, y: 0 });
-    // Below the view: its bottom edge comes to the screen's bottom.
+    // Below the view, or after it: its end comes to the screen's, with room for the round handle on it.
     const below = revealCamera(camera, { r1: 60, c1: 0, r2: 60, c2: 0 }, PHONE, a);
-    expect(below.y + (PHONE.height - HEADER_H)).toBeCloseTo(61 * 24);
+    expect(below.y + (PHONE.height - HEADER_H)).toBeCloseTo(61 * 24 + AIR);
     expect(below.x).toBe(0);
+    const after = revealCamera(camera, { r1: 0, c1: 3, r2: 0, c2: 3 }, PHONE, a);
+    expect(after.x + (PHONE.width - a.headerW)).toBeCloseTo(400 + AIR);
+    // One as wide as the screen shows where it starts.
+    const wide = { ...a, colStarts: axisStarts([100, PHONE.width - a.headerW, 100]) };
+    expect(revealCamera(camera, { r1: 0, c1: 1, r2: 0, c2: 1 }, PHONE, wide).x).toBe(100);
     // Left of the view: its left edge comes to the pane's left.
     expect(revealCamera({ x: 900, y: 0, s: 1 }, { r1: 0, c1: 3, r2: 0, c2: 3 }, PHONE, a).x).toBe(300);
+  });
+});
+
+describe("on a page, under its title and over its glass (ADR 0339)", () => {
+  const a = axes(100, 26, { rows: 1, cols: 0 });
+  const open = clampCamera(-1e9, -1e9, 1, PAGE, a);
+  const camera = (y: number, s = 1): Camera => ({ x: 0, y, s });
+
+  test("the title goes up first, then the rows, until the last one is clear of the glass", () => {
+    // Open: the grid stands the title's height under its place.
+    expect(dropOf({ ...open, s: 1 }, a)).toBe(140);
+    expect(dropOf(camera(open.y + 100), a)).toBe(40);
+    expect(dropOf(camera(open.y + 200), a)).toBe(0);
+    // Zoomed in it is as tall as ever.
+    expect(dropOf({ ...clampCamera(-1e9, -1e9, 2, PAGE, a), s: 2 }, a)).toBe(140);
+    const { high } = cameraEnds(1, PAGE, a);
+    expect(boxOnScreen({ r1: 99, c1: 0, r2: 99, c2: 0 }, { x: 0, y: high.y, s: 1 }, a)).toMatchObject({
+      y: PAGE.height - PAGE.foot - 24,
+      h: 24,
+    });
+    // A short sheet on a page with room for it stays where it is, its title over it.
+    expect(cameraEnds(1, PAGE, axes(5, 3)).high.y).toBe(-140);
+  });
+
+  test("while only the title moves the same rows are drawn, and a finger finds the same cell", () => {
+    const seen = visibleBox({ ...open, s: 1 }, PAGE, a);
+    expect(visibleBox(camera(open.y + 100), PAGE, a)).toEqual(seen);
+    expect(visibleBox(camera(24), PAGE, a)).toEqual(seen);
+    const at = { x: a.headerW + 10, y: HEADER_H + 24 + 30 };
+    expect(hitCell(at, { ...open, s: 1 }, a)).toEqual({ row: 2, col: 0 });
+    expect(hitCell(at, camera(24), a)).toEqual({ row: 2, col: 0 });
+  });
+
+  test("a pinch with the title in sight keeps the cell under the fingers where it was", () => {
+    // Half way down the screen, from where the grid's box would start with its title gone.
+    const focal = { x: 200, y: 350 };
+    const from = camera(open.y + 60);
+    const rowAt = (c: Camera) => hitCell({ x: focal.x, y: focal.y - dropOf(c, a) }, c, a);
+    const to = zoomCamera(from, 1.5, focal, PAGE, a);
+    expect(rowAt(to)).toEqual(rowAt(from));
+  });
+
+  test("a cell to write in comes out from under the keyboard, the title giving way as far as it takes", () => {
+    const writing: Frame = { ...PAGE, foot: 380 };
+    const cell = (row: number) => ({ r1: row, c1: 0, r2: row, c2: 0 });
+    const foot = (row: number, y: number) => {
+      const c = { x: 0, y, s: 1 };
+      const box = boxOnScreen(cell(row), c, a);
+      return (box?.y ?? 0) + (box?.h ?? 0) + dropOf(c, a);
+    };
+    // Already clear of it: nothing moves.
+    expect(revealCamera({ ...open, s: 1 }, cell(1), writing, a).y).toBe(open.y);
+    const at = revealCamera({ ...open, s: 1 }, cell(6), writing, a);
+    expect(foot(6, at.y)).toBe(writing.height - writing.foot);
+    expect(dropOf({ ...at, s: 1 }, a)).toBeGreaterThan(0);
+    const far = revealCamera({ ...open, s: 1 }, cell(40), writing, a);
+    expect([foot(40, far.y), dropOf({ ...far, s: 1 }, a)]).toEqual([writing.height - writing.foot, 0]);
+    // The frozen row never scrolls: under a taller keyboard the title gives way for it.
+    const tall: Frame = { ...PAGE, foot: 500 };
+    const kept = revealCamera({ ...open, s: 1 }, cell(0), tall, a);
+    expect(foot(0, kept.y)).toBe(tall.height - tall.foot);
   });
 });
 
@@ -155,12 +241,18 @@ describe("windowing: only what the screen shows is laid out", () => {
     expect(drawnBox({ r1: 1, c1: 0, r2: 0, c2: 0 }, 6, 3)).toEqual({ r1: 0, c1: 0, r2: -1, c2: -1 });
   });
 
-  test("a large sheet draws a bounded number of lines whatever its size", () => {
-    const big = axes(20000, 500);
-    const seg = gridSegments({ x: 25_000, y: 240_000, s: 0.5 }, PHONE, big);
-    expect(seg.length % 4).toBe(0);
-    expect(seg.length / 4).toBeLessThan(120);
-    for (let i = 0; i < seg.length; i++) expect(Number.isFinite(seg[i])).toBe(true);
+  test("it is drawn block by block, each the same wherever the view stops", () => {
+    expect(blocksOf(0, 20, 8)).toEqual([
+      { from: 0, to: 7 },
+      { from: 8, to: 15 },
+      { from: 16, to: 20 },
+    ]);
+    // After one frozen row the first is shorter, and the ones after it are the same.
+    expect(blocksOf(1, 15, 8)).toEqual([
+      { from: 1, to: 7 },
+      { from: 8, to: 15 },
+    ]);
+    expect(blocksOf(3, 2, 8)).toEqual([]);
   });
 });
 

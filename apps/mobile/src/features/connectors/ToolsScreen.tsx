@@ -3,10 +3,9 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { EmptyState, GroupedList } from "@/ui";
+import { EmptyState, GroupedList, RowBones } from "@/ui";
 import { router } from "@/ui/navigation";
-import { RowBones } from "../roles/parts";
-import { SettingsPage } from "../settings/parts";
+import { Gap, SettingsPage } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useMeId } from "../shared/hooks";
 import { useConnectionItem } from "./Access";
@@ -30,7 +29,7 @@ export function ToolsScreen({ connectionId }: { connectionId: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const me = useMeId() ?? "";
-  const { item, loading, failed, retry } = useConnectionItem(connectionId);
+  const { item, loading, failed, retry, error } = useConnectionItem(connectionId);
   const name = item ? itemName(t, item) : "";
   const editable = Boolean(item) && connectionActs(item ?? {}, me, can(org, "manage_connectors")).change;
   return (
@@ -47,13 +46,16 @@ export function ToolsScreen({ connectionId }: { connectionId: string }) {
         </View>
       ) : loading ? (
         // The rows' shape while the connection is read, never a bare spinner.
-        <GroupedList>
-          <RowBones />
-          <RowBones name={56} />
-        </GroupedList>
+        <>
+          <Gap />
+          <GroupedList>
+            <RowBones />
+            <RowBones name={56} />
+          </GroupedList>
+        </>
       ) : failed ? (
         // Not loaded is not gone: what happened, and the way to ask again.
-        <LoadFailed onRetry={retry} />
+        <LoadFailed error={error} onRetry={retry} />
       ) : (
         // Disconnected meanwhile (here, on the web, by someone else): said, never a blank page.
         <EmptyState size="inline" title={t("common.gone")} />
@@ -68,18 +70,21 @@ export function ToolsScreen({ connectionId }: { connectionId: string }) {
  */
 export function InstructionsScreen({ connectionId }: { connectionId: string }) {
   const { t } = useTranslation();
-  const { item, loading, failed, retry } = useConnectionItem(connectionId);
+  const { item, loading, failed, retry, error } = useConnectionItem(connectionId);
   const name = item ? itemName(t, item) : "";
   return (
     <SettingsPage title={t("toolReview.instructions.title")} {...(name ? { subtitle: name } : {})}>
       {item?.server ? (
         <ServerInstructions server={item.server} name={name} />
       ) : loading ? (
-        <GroupedList>
-          <RowBones />
-        </GroupedList>
+        <>
+          <Gap />
+          <GroupedList>
+            <RowBones />
+          </GroupedList>
+        </>
       ) : failed ? (
-        <LoadFailed onRetry={retry} />
+        <LoadFailed error={error} onRetry={retry} />
       ) : (
         <EmptyState size="inline" title={t("common.gone")} />
       )}

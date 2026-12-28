@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
+import { forgetQuotes, messageSource, rememberQuote } from "@agenteschat/client/lib/quotes";
 import { playSound } from "@agenteschat/client/lib/sounds";
 import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
+import { withChatPrefs } from "../../../web/test/fake-api";
 import {
+  above,
+  drag,
   holdMic,
   letGo,
   lockTake,
@@ -16,7 +20,20 @@ import {
   withVoice,
 } from "../chat";
 import { audio, files, given, styleOf, tell } from "../native";
-import { controls, leave, phone, press, pressable, seedState, words } from "../render";
+import {
+  ADA_ID,
+  controls,
+  ENG_ID,
+  leave,
+  on,
+  phone,
+  press,
+  pressable,
+  seedState,
+  toPress,
+  type,
+  words,
+} from "../render";
 
 const { noteLaunched } = await import("../../src/lib/after-launch");
 const { callAudio, endCallAudio } = await import("../../src/lib/audio-mode");
@@ -233,6 +250,97 @@ test("on a 320-point screen a paused recording's bar holds its longest time, eac
   expect(controls()).toContain("Listen to your recording");
   expect(controls()).not.toContain("Keep recording");
 });
+
+test("a take held over a quote goes with it and its source, and one let go puts the card back", async () => {
+  const said = "019a0000-0000-7000-8000-000000000001";
+  const ada = messageSource({ id: said, threadId: null, author: { type: "agent", id: ADA_ID } }, "Ada");
+  const key = `channel:${ENG_ID}`;
+  const card = /^Quote 1, Ada, /;
+  await withVoice();
+  rememberQuote(key, "Two halves.", ada);
+  await type(/^Message/, "> Two halves.");
+  expect(pressable(card)).not.toBeNull();
+  // Too short to go: the quote is where it was.
+  audio.ms = 100;
+  await record();
+  await letGo();
+  await pass(200);
+  expect(pressable(card)).not.toBeNull();
+  audio.ms = 3000;
+  const sent = voiceUploads(400, "voice.bad_type");
+  await record();
+  await letGo();
+  await pass(200);
+  expect(sent[0]).toMatchObject({
+    text: "> Two halves.",
+    quotes: JSON.stringify([{ text: "Two halves.", messageId: said }]),
+  });
+  expect(pressable(card)).toBeNull();
+  // Its bubble has the card at once.
+  expect(pressable(/^Ada, .*Two halves\.$/)).not.toBeNull();
+  await press("Delete recording");
+  await pass();
+  expect(pressable(card)).not.toBeNull();
+  forgetQuotes(key);
+});
+
+test("a take that answers a message has that message's card at once", async () => {
+  const state = seedState();
+  state.messages = [message({ body: "Lunch at noon?" })];
+  await withVoice({ state });
+  await (await drag(on().getByText("Lunch at noon?"), 80))?.lift();
+  expect(pressable("Replying to João. Lunch at noon?")).not.toBeNull();
+  const sent = voiceUploads(400, "voice.bad_type");
+  await record();
+  await letGo();
+  await pass(200);
+  expect(sent[0]).toMatchObject({ replyTo: state.messages[0]?.id });
+  expect(pressable("Replying to João. Lunch at noon?")).toBeNull();
+  expect(pressable(/^Reply to João: Lunch at noon\?/)).not.toBeNull();
+  await press("Delete recording");
+});
+
+/** How far under `card` the player's row starts: the margins and paddings of the parts between them. */
+function under(card: Element, player: Element) {
+  const both = [...above(player)].find((el) => el.contains(card)) as Element;
+  const till = (from: Element) => [...above(from)].slice(0, [...above(from)].indexOf(both));
+  const sum = (els: Element[], ...sides: string[]) =>
+    els.reduce((all, el) => all + sides.reduce((one, side) => one + Number(styleOf(el)[side] ?? 0), 0), 0);
+  const gap = Number(styleOf(both).rowGap ?? styleOf(both).gap ?? 0);
+  return sum(till(card), "marginBottom", "paddingBottom") + sum(till(player), "marginTop") + gap;
+}
+
+test.each([
+  ["mine", "bubbles", "u-walter"],
+  ["someone else's", "bubbles", "u-joao"],
+  ["mine", "comfortable", "u-walter"],
+] as const)(
+  "a recording's player stands 8 under the card over it, what it answers or what it quotes: %s, in %s",
+  async (_, channelStyle, id) => {
+    const said = "019a0000-0000-7000-8000-000000000001";
+    const ada = { type: "agent" as const, id: ADA_ID };
+    const voice = { clipId: "clip-1", durationMs: 3000 };
+    const over = {
+      replyTo: { messageId: said, threadId: null, author: ada, authorName: "Ada", excerpt: "Two halves." },
+      quotes: [{ text: "Two halves.", source: messageSource({ id: said, threadId: null, author: ada }, "Ada") }],
+    };
+    for (const [kind, body] of [
+      ["replyTo", ""],
+      ["quotes", "> Two halves."],
+    ] as const) {
+      const state = seedState();
+      state.messages = [
+        message({
+          author: { type: "person", id },
+          body,
+          meta: { voice: { ...voice, ...(body ? { text: body } : {}) }, [kind]: over[kind] },
+        }),
+      ];
+      await openChat({ state: withChatPrefs(state, { channelStyle }) ?? state });
+      expect([kind, under(toPress(/Two halves/), toPress("Play").parentElement as Element)]).toEqual([kind, 8]);
+    }
+  },
+);
 
 /** The phone takes its time to read a file: until the function given is called. */
 function slowReads() {

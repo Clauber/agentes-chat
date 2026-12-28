@@ -411,6 +411,13 @@
   const FACE = ".ac-avatar,.ac-rolemark,img,canvas,video,picture";
   /** The kit's choice box that leads its words: a checkbox pill's. */
   const BOXES = ".ac-pill > .ac-check";
+  /**
+   * How far a mark hung in the padding of a pill may stand from its words' capitals' middle: under one pixel, for the
+   * pill flows in a line of text, letters on both sides, and a whole pixel shows there.
+   */
+  const HUNG_MAX = 0.6;
+  /** The capitals' height by the kit's own measures of what is drawn: `1cap`, the font's own word for it, is taller. */
+  const CAPS = "calc(2 * (var(--cap-top) - var(--cap-mid)))";
   /** A menu item that is a face and nothing else (`MenuFace`, on a menu's top): no row, so no row's room or height. */
   const FACE_ITEM = ".ac-face-edit";
   /** The box that lays `node` out: its parent, or past a `display: contents` one. */
@@ -432,9 +439,9 @@
    * A probe of no width as tall as the capitals of the font it sits in (`1cap` follows `font-size-adjust`). A tag and
    * `all: unset` of its own, so no page rule reaches it (`.newag__tip span { display: none }` hid a span).
    */
-  const capProbe = () => {
+  const capProbe = (height = "1cap") => {
     const p = document.createElement("geo-probe");
-    p.style.cssText = "all:unset;display:inline-block;width:0;height:1cap;vertical-align:baseline";
+    p.style.cssText = `all:unset;display:inline-block;width:0;height:${height};vertical-align:baseline`;
     return p;
   };
   /** Its bottom is the line's baseline: where the capitals sit, their middle and their top. */
@@ -449,7 +456,7 @@
    * the moment, so the probe joins its line instead of becoming an item of its own. With `end`, the line it ends on,
    * by a probe before its last letter.
    */
-  const probeAt = (text, also, end = false) => {
+  const probeAt = (text, also, end = false, height = undefined) => {
     const at = text.data.search(end ? /\S\s*$/ : /\S/);
     if (at < 0) return null;
     const host = layoutParent(text);
@@ -460,7 +467,7 @@
       wrap.append(text);
     }
     const rest = text.splitText(end ? at : at + 1);
-    const probe = capProbe();
+    const probe = capProbe(height);
     rest.before(probe);
     // What is compared with the capitals, read while the probe is in: a probe in a line that fits exactly can push
     // the line's last item onto the next one, and a caller can tell by it.
@@ -506,6 +513,22 @@
     el.after(probe);
     return capsOf(probe);
   };
+  /** How a pill flows with the words: as words do, or whole (a button is a box, whatever its style says). */
+  const IN_LINE = ["inline", "inline-block"];
+  /**
+   * The marks out of the flow in a pill that flows with the words (a link's logo, in the pill's padding), each with how
+   * far under the capitals' middle of the pill's first line its own is: no line holds them, so nothing that looks at
+   * what stands in a line sees them.
+   */
+  const hungMarks = () =>
+    [...document.body.querySelectorAll("*")].flatMap((mark) => {
+      const pill = mark.parentElement;
+      if (style(mark).position !== "absolute" || !IN_LINE.includes(style(pill).display) || !seen(mark)) return [];
+      const { width, height } = mark.getBoundingClientRect();
+      const text = Math.min(width, height) < 8 || visibleText(mark) ? null : firstWords(pill);
+      const caps = text && probeAt(text, () => mark.getBoundingClientRect(), false, CAPS);
+      return caps ? [{ mark, px: (caps.beside.top + caps.beside.bottom) / 2 - caps.mid }] : [];
+    });
   const lineHeightOf = (el) => {
     const s = style(el);
     const lh = parseFloat(s.lineHeight);
@@ -1653,6 +1676,18 @@
           });
       }
     },
+    /** A card under my own bubble ends on the bubble's edge, whatever box holds it. */
+    ownedge(out) {
+      for (const bubble of document.querySelectorAll(".ac-msg--own > .ac-msg__body > .ac-msg__text")) {
+        if (!seen(bubble)) continue;
+        for (const card of bubble.parentElement.querySelectorAll(".ac-msgcard")) {
+          if (!seen(card) || bubble.contains(card) || card.parentElement.closest(".ac-msgcard")) continue;
+          const px = bubble.getBoundingClientRect().right - card.getBoundingClientRect().right;
+          if (Math.abs(px) > 0.5)
+            out.push({ rule: "ownedge", node: card, el: sig(card), box: sig(card.parentElement), px: +px.toFixed(1) });
+        }
+      }
+    },
     /**
      * A box that scrolls for a few px: margins, a border or rounding past its edge show a scrollbar (and let the wheel
      * nudge it) over content that, to the eye, fits. The check keeps one only if it stays in a taller window
@@ -1883,7 +1918,7 @@
      * A glyph's middle on its line's capitals' middle, within 1px, where the eye centres a sign beside words: a row's
      * lead (a glyph, or a face no taller than 1.25 lines) on its first line, and a glyph inside or after words (an svg, or
      * a wordless box around one: a hint's ⓘ, a mark) on those words, in a line of text or in a row, and a face that is a
-     * word of its line (`.ac-who`) on that line. The kit's marks that draw no svg (`MARKS`: the working orbit, the done,
+     * word of its line (`.ac-who`) on that line. A mark hung in a pill's padding (`hungMarks`) is closer. The kit's marks that draw no svg (`MARKS`: the working orbit, the done,
      * failed and stop squares, the wait) are glyphs here too, and so is the box that leads a checkbox pill (`BOXES`). A
      * person's initials sit within 0.5px of their tile's middle.
      */
@@ -1982,6 +2017,7 @@
         const px = (box.top + box.bottom) / 2 - caps.mid;
         if (Math.abs(px) > 1) push(glyph, "inline", px);
       }
+      for (const { mark, px } of hungMarks()) if (Math.abs(px) > HUNG_MAX) push(mark, "hung", px);
       for (const face of document.querySelectorAll(".ac-who > .ac-avatar")) {
         if (!seen(face) || leads.has(face)) continue;
         const r = face.getBoundingClientRect();

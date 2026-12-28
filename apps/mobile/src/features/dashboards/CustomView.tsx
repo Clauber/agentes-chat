@@ -730,7 +730,7 @@ const styles = StyleSheet.create({
   meta: { flexShrink: 0, maxWidth: "45%", fontVariant: ["tabular-nums"] },
   strong: { fontWeight: "600" },
   checks: { gap: 4 },
-  check: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingVertical: 4 },
+  check: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingVertical: 12 },
   box: { width: BOX, height: BOX, borderRadius: 6, alignItems: "center", justifyContent: "center" },
   struck: { textDecorationLine: "line-through" },
   people: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },

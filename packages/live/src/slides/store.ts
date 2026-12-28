@@ -359,7 +359,8 @@ export function readGroups(slide: Y.Map<unknown>): SlideGroup[] {
   return readGroupMap(groupsMapOf(slide));
 }
 
-function slideView(id: string, index: number, slide: Y.Map<unknown>): SlideView {
+/** A slide's map as plain data, at this place in the deck. */
+export function slideView(id: string, index: number, slide: Y.Map<unknown>): SlideView {
   const view: SlideView = {
     id,
     index,
@@ -404,9 +405,8 @@ export function deckTheme(doc: Y.Doc): DeckView["theme"] {
   return themeOf(deckMapOf(doc).get("theme")).id;
 }
 
-/** The whole presentation as plain data: the theme, and the slides in order with their elements bottom to top. */
-export function readDeck(doc: Y.Doc): DeckView {
-  const slides = slidesMapOf(doc);
+/** The deck without its slides: its theme, its own fonts and its size. */
+export function deckFrame(doc: Y.Doc): Omit<DeckView, "slides"> {
   const deck = deckMapOf(doc);
   const fonts = deckFonts(doc);
   return {
@@ -414,6 +414,14 @@ export function readDeck(doc: Y.Doc): DeckView {
     ...(fonts ? { fonts } : {}),
     w: num(deck.get("w"), 1, COORD_MAX) ?? SLIDE_W,
     h: num(deck.get("h"), 1, COORD_MAX) ?? SLIDE_H,
+  };
+}
+
+/** The whole presentation as plain data: the theme, and the slides in order with their elements bottom to top. */
+export function readDeck(doc: Y.Doc): DeckView {
+  const slides = slidesMapOf(doc);
+  return {
+    ...deckFrame(doc),
     slides: slideIdsOf(doc).map((id, index) => slideView(id, index, slides.get(id) as Y.Map<unknown>)),
   };
 }

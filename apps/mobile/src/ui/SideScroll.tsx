@@ -1,5 +1,5 @@
 import { LinearGradient } from "expo-linear-gradient";
-import { type ReactElement, type ReactNode, useContext, useEffect, useRef } from "react";
+import { type ReactElement, type ReactNode, useCallback, useContext, useEffect, useRef } from "react";
 import {
   type LayoutChangeEvent,
   Platform,
@@ -112,15 +112,18 @@ function Strip({
       width.value = e.layoutMeasurement.width;
     },
   });
-  useEffect(() => {
-    if (!reveal) return;
-    const glides = !reducedMotion;
-    scheduleOnUI(() => {
-      "worklet";
-      const to = revealFilter(reveal, x.get(), width.get(), PAST);
-      if (to !== null) scrollTo(scroller, to, 0, glides);
-    });
-  }, [reveal, reducedMotion, scroller, x, width]);
+  const bringIn = useCallback(
+    (glides: boolean) => {
+      if (!reveal) return;
+      scheduleOnUI(() => {
+        "worklet";
+        const to = revealFilter(reveal, x.get(), width.get(), PAST);
+        if (to !== null) scrollTo(scroller, to, 0, glides);
+      });
+    },
+    [reveal, scroller, x, width],
+  );
+  useEffect(() => bringIn(!reducedMotion), [bringIn, reducedMotion]);
   const left = useAnimatedStyle(() => ({ opacity: Math.min(1, Math.max(0, x.value / FADE)) }));
   const right = useAnimatedStyle(() => {
     const past = room.value - width.value - x.value;
@@ -137,6 +140,8 @@ function Strip({
       scrollEventThrottle={16}
       onLayout={(e: LayoutChangeEvent) => {
         width.value = e.nativeEvent.layout.width;
+        // What it holds may be measured before the strip itself is.
+        bringIn(false);
       }}
       onContentSizeChange={(w) => {
         room.value = w;

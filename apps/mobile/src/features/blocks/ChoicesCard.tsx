@@ -16,16 +16,16 @@ import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
 import { breaksAfterSlashes } from "@agenteschat/client/lib/text";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { Button, Text, useToast } from "@/ui";
 import { AskButtons, AskCard, AskFoot } from "../chat/asks";
 import { AskChoices, type AskOption } from "../chat/cards";
 import { markName } from "../chat/logic";
-import { useMessageCardFrame } from "../chat/look";
 import { useRowDirectory, useRowMeId } from "../chat/row-data";
-import { useColors, useOrgId } from "../shared/hooks";
+import { useOrgId } from "../shared/hooks";
 import { PromptForm } from "../shared/PromptForm";
 import { useSheetIfAny } from "../shared/SheetHost";
+import { BlockWaiting } from "./BlockWaiting";
 
 /**
  * An agent asks the person to pick (ADR 0124), as an agent's question reads (`QuestionCard`): the request card with
@@ -38,9 +38,7 @@ import { useSheetIfAny } from "../shared/SheetHost";
  * Answered, the same card for everyone: the questions still its words, and one line with who picked what, and when.
  */
 export function ChoicesCard({ id, version }: { id: string; version?: number }) {
-  const card = useMessageCardFrame();
   const { t, i18n } = useTranslation();
-  const c = useColors();
   const orgId = useOrgId();
   const meId = useRowMeId();
   const dir = useRowDirectory();
@@ -54,14 +52,7 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
   const [closed, setClosed] = useState(false);
   const a = artifact.data;
   if (a?.content.kind !== "choices" || !query.data) {
-    return (
-      <View style={[styles.card, styles.loading, card.style]}>
-        <ActivityIndicator color={c.faint} />
-        <Text variant="footnote" tone="muted">
-          {t("mobile.blocks.building")}
-        </Text>
-      </View>
-    );
+    return <BlockWaiting reads={[artifact, query]} />;
   }
   const { questions } = a.content;
   const answered = query.data.answer;
@@ -190,7 +181,6 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
         several ? (
           <AskFoot>
             <AskButtons
-              request
               primary={
                 <Button
                   variant="ghost"
@@ -221,15 +211,6 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
 
 const styles = StyleSheet.create({
   // While it loads: as wide as the message, under what comes before it (the files' cards keep the same gap).
-  card: {
-    alignSelf: "stretch",
-    marginTop: 8,
-    overflow: "hidden",
-    borderWidth: StyleSheet.hairlineWidth,
-    borderRadius: 16,
-    borderTopLeftRadius: 4,
-  },
-  loading: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14 },
   flex: { flex: 1, minWidth: 0 },
   sending: { opacity: 0.6 },
   closed: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 2 },

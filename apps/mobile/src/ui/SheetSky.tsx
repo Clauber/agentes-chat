@@ -2,8 +2,7 @@ import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Sky } from "@/sky/Sky";
-import { SHEET_X } from "./rhythm";
-import { SHEET_TOP } from "./Sheet";
+import { SHEET_TOP, SHEET_X } from "./rhythm";
 
 /** How far what stands on a sheet's sky goes over its bottom edge: its feet on the words under it, as on the sign-in. */
 export const SHEET_SKY_OVERLAP = 8;

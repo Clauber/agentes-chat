@@ -1,5 +1,7 @@
-import type { LiveRef, LiveSelection } from "@agenteschat/client";
+import type { FileConversationRef, LiveRef, LiveSelection } from "@agenteschat/client";
 import { useSyncExternalStore } from "react";
+import { drafts } from "@/lib/drafts";
+import { fileDraftKey, unmadeKey } from "./dock";
 
 /*
  * What travels between a live file's screen and its conversation's (ADR 0199), which a route can't carry: the part
@@ -36,6 +38,27 @@ export const talkAboutOf = (channelId: string): LiveRef | null => abouts.get(cha
 /** The quote over `channelId`'s composer, live. */
 export const useTalkAbout = (channelId: string): LiveRef | null =>
   useSyncExternalStore(subscribe, () => talkAboutOf(channelId));
+
+type Talk = FileConversationRef | null | undefined;
+
+/** The words not sent to a file's conversation, left in its glass (`FileDock`) or in the conversation's own field. */
+export const fileWords = (fileId: string, talk: Talk): string =>
+  drafts.get(fileDraftKey(fileId, talk)) || drafts.get(unmadeKey(fileId));
+
+/** The same, live as a field closes over them. */
+export const useFileWords = (fileId: string, talk: Talk): string =>
+  useSyncExternalStore(drafts.subscribe, () => fileWords(fileId, talk));
+
+export function keepFileWords(fileId: string, talk: Talk, text: string): void {
+  drafts.set(fileDraftKey(fileId, talk), text);
+  if (talk) drafts.set(unmadeKey(fileId), "");
+}
+
+/** The file's conversation was just made: what waited for it goes into its field, before that field first reads it. */
+export function wordsToTalk(fileId: string, talk: FileConversationRef): void {
+  const waiting = drafts.get(unmadeKey(fileId));
+  if (waiting) keepFileWords(fileId, talk, fileWords(fileId, talk));
+}
 
 /** The part of each file to show once its screen is in view, by file. */
 const reveals = new Map<string, { selection: LiveSelection; messageId?: string }>();

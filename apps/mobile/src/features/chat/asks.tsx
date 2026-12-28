@@ -40,20 +40,9 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  Platform,
-  Text as RNText,
-  ScrollView,
-  type StyleProp,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type ViewStyle,
-} from "react-native";
+import { Platform, Text as RNText, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Dither } from "@/sky/Dither";
-import { fromSurface } from "@/sky/math";
 import {
   DECISION_CLEAR,
   DecisionEdges,
@@ -80,6 +69,7 @@ import {
   TOUCH,
   useDecisionMade,
   useReducedMotion,
+  useTextScale,
   useTheme,
 } from "@/ui";
 import { REQUEST_EDGES, SPACE, TOOL_H } from "@/ui/rhythm";
@@ -90,9 +80,10 @@ import { weightOn, weights } from "@/ui/type-scale";
 import { waitingApprovals } from "../approvals/logic";
 import { approvalTitleText } from "../approvals/parts";
 import { requestCorners } from "../shared/bubble-part";
+import { CardDots, type CardMenu, DOTS_END } from "../shared/CardDots";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
-import { agentLook, previewOf } from "../shared/logic";
+import { previewOf } from "../shared/logic";
 import { ownsIn } from "../shared/owner";
 import { showActionSheet } from "../shared/PickerSheet";
 import { tapHaptic } from "../shared/parts";
@@ -142,6 +133,7 @@ import {
   workingEntries,
 } from "./logic";
 import {
+  chipLineOf,
   RowPartContext,
   useCardPlace,
   useCardTop,
@@ -653,7 +645,7 @@ export interface AskAnswer {
  * agent's words in ink for a card that offers a change. At the end of the title's line its ⋯ (`menu`: "Always approve",
  * when its agent asks, the details), or the chevron of what a touch opens. Other approvers have their own line. Then
  * what to read or fill in (`notice`, `well`, `body`), and the decision last, its main action the one strong
- * button (`DecisionRow`, through `AskButtons`' `request`), 8 from the card's edges, whose corner is the buttons' and
+ * button (`DecisionRow`, through `AskButtons`), 8 from the card's edges, whose corner is the buttons' and
  * those 8 (`REQUEST_RADIUS`). Nothing counts down on it (ADR 0273). In Bolhas the card is the agent's bubble itself, its
  * keys white on the gray; elsewhere the page's quiet card (`useMessageCardFrame`, `askKey`). In a conversation the card
  * tells it where it is (`id`), for the line above the composer.
@@ -734,8 +726,8 @@ export function AskCard({
   body?: ReactNode;
   /** "Details": a screen of its own with the rest, never opened inside the card: a touch on the card's words. */
   see?: { label: string; onPress: () => void } | null;
-  /** The ⋯ at the end of the title's line in a conversation: what else can be done about it, `see` among it. */
-  menu?: { label: string; onPress: () => void; disabled?: boolean } | null;
+  /** The ⋯ at the end of the title's line: what else can be done about it, in a conversation `see` among it. */
+  menu?: CardMenu | null;
   /** Link to the message when answering a request from another conversation. */
   origin?: ReactNode;
   /** Puts the card away here (a choice card's): an × at the first line's end, as the web's. */
@@ -840,7 +832,7 @@ export function AskCard({
         </View>
       ) : well.detail ? (
         <Text variant="footnote" tone="muted" style={[styles.lineDetail, untiled]}>
-          <Spans inline={parseInline(well.detail)} />
+          <Spans inline={parseInline(well.detail)} line="footnote" />
         </Text>
       ) : null}
       {more ? (
@@ -866,6 +858,7 @@ export function AskCard({
   // In a conversation, the person's text size for the words, as its bubbles; elsewhere the body's.
   const said = look.text;
   const sized = said ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {};
+  const saidLine = chipLineOf(told ? said : null, "body", styles.said.lineHeight, useTextScale());
   const titleSize = said ? chatTitleOf(said, page) : null;
   const quietSize = said ? chatQuietOf(said, page) : null;
   // The title's first line as the system's text size draws it (a conversation's words grow up to their cap).
@@ -890,7 +883,14 @@ export function AskCard({
       <Text variant="cardTitle" style={titleSize} {...sized}>
         {/* Another agent than the conversation's own asks here: who, before what it asks. */}
         {asker && !ended ? <RNText style={quiet}>{`${asker} · `}</RNText> : null}
-        {leadTitles ? <Spans inline={parseInline(lead)} /> : titleWords}
+        {leadTitles ? (
+          <Spans
+            inline={parseInline(lead)}
+            line={titleSize ? { ...titleSize, cap: CHAT_TEXT_MAX_SCALE } : "cardTitle"}
+          />
+        ) : (
+          titleWords
+        )}
         {kindNote ? <RNText style={quiet}>{` · ${kindNote}`}</RNText> : null}
       </Text>
     ) : null;
@@ -914,7 +914,10 @@ export function AskCard({
   const why =
     told && whyWords ? (
       <Text variant="footnote" tone="muted" numberOfLines={whyLines} style={quietSize} {...sized}>
-        <Spans inline={parseInline(whyWords)} />
+        <Spans
+          inline={parseInline(whyWords)}
+          line={quietSize ? { ...quietSize, cap: CHAT_TEXT_MAX_SCALE } : "footnote"}
+        />
       </Text>
     ) : null;
   const terms =
@@ -934,18 +937,10 @@ export function AskCard({
         style={[titleLine ? styles.offered : null, said ?? styles.said]}
         {...sized}
       >
-        <Spans inline={parseInline(lead)} />
+        <Spans inline={parseInline(lead)} line={saidLine} />
       </Text>
     ) : null;
-  const dots = menu ? (
-    <IconButton
-      icon="more"
-      mark={<Icon name="more" size={ANDROID ? 22 : 20} color={c.muted} />}
-      label={menu.label}
-      disabled={menu.disabled ?? false}
-      onPress={menu.onPress}
-    />
-  ) : null;
+  const dots = menu ? <CardDots menu={menu} /> : null;
   const shut = receipted ? (
     <IconButton
       icon="down"
@@ -1045,7 +1040,12 @@ export function AskCard({
         <Text variant="cardKind" tone="ink2" style={styles.shrink}>
           {kindNote ? `${awayWords} · ${kindNote}` : awayWords}
         </Text>
-        {shut ? <View style={styles.awayEnd}>{shut}</View> : null}
+        {dots || shut ? (
+          <View style={styles.awayEnd}>
+            {dots}
+            {shut}
+          </View>
+        ) : null}
       </View>
     );
   const awayHeading =
@@ -1060,18 +1060,18 @@ export function AskCard({
     !told && lead ? (
       heading ? (
         <Text variant="footnote" tone="muted" numberOfLines={reasonLines} style={styles.why}>
-          <Spans inline={parseInline(lead)} />
+          <Spans inline={parseInline(lead)} line="footnote" />
         </Text>
       ) : (
         <Text variant="body" tone="ink" numberOfLines={see ? 3 : undefined} style={styles.said}>
-          <Spans inline={parseInline(lead)} />
+          <Spans inline={parseInline(lead)} line={saidLine} />
         </Text>
       )
     ) : null;
   const awayWhy =
     !told && !heading && whyWords ? (
       <Text variant="footnote" tone="muted" style={styles.why}>
-        <Spans inline={parseInline(whyWords)} />
+        <Spans inline={parseInline(whyWords)} line="footnote" />
       </Text>
     ) : null;
   const awaySee =
@@ -1269,38 +1269,6 @@ const spokenAsk = (said: readonly (string | null | undefined)[]) =>
     .join(". ");
 
 /**
- * The asking agent's pixel sky across a request card's top: a hint of its color rather than a band (lighter in light
- * than in dark), fading out behind the first line, fainter once the request is decided. Drawn from the card's own fill
- * (`fill`: the raised card, or the bubble's fill when the card is a bubble of the message), so it blends into it in
- * every look. `style`: where it lies on a surface other than a card (a request's sheet: across the sheet's top).
- */
-export function CardSky({
-  agentId,
-  fill,
-  ended,
-  style,
-}: {
-  agentId: string;
-  fill: string;
-  ended: boolean;
-  style?: StyleProp<ViewStyle>;
-}) {
-  const dir = useRowDirectory();
-  const { scheme } = useTheme();
-  const color = agentLook(dir.anyAgent(agentId)).color;
-  const opacity = SKY_OPACITY[scheme] * (ended ? SKY_ENDED : 1);
-  return (
-    <Dither
-      kind="ask"
-      tones={fromSurface(fill, SKY_DEPTH, color)}
-      pixel={4}
-      fade={SKY_FADE}
-      style={[styles.sky, style, { opacity }]}
-    />
-  );
-}
-
-/**
  * Where a request acts, under its title (`AskHeading.where`): the service's mark at the text's size on the words' first
  * line, also when they wrap, then the place in words. The card of one request and each request on a card of several
  * draw it the same way.
@@ -1426,6 +1394,7 @@ export function AskNote({
   const entering = useEntrance(CARD_IN);
   // In a conversation, the person's text size for the agent's words, as its bubbles; elsewhere the body's.
   const said = useRowLook().text;
+  const saidLine = chipLineOf(said, "body", styles.said.lineHeight, useTextScale());
   const heading = title ? <Text variant="cardTitle">{title}</Text> : null;
   const words = (
     <>
@@ -1443,7 +1412,7 @@ export function AskNote({
           style={said ?? styles.said}
           {...(said ? { maxFontSizeMultiplier: CHAT_TEXT_MAX_SCALE } : {})}
         >
-          <Spans inline={parseInline(lead)} />
+          <Spans inline={parseInline(lead)} line={saidLine} />
         </Text>
       ) : null}
       {text ? (
@@ -1486,34 +1455,21 @@ export function AskFoot({ children }: { children?: ReactNode }) {
 }
 
 /**
- * The decision: the main action wide (dark) and the other beside it, or under it when both don't fit their words
- * (a narrow phone, a larger text size): each keeps a least width that grows with the text, and the row wraps.
- *
- * A request's own decision (`request`: an approval, a secret, a location, help on the agent's screen, a question's
- * answer), the kit's `DecisionRow` (ADR 0273, addendum of 2026-12-22): the other one (or ones), a key of the card,
- * then the main action at the end, the kit's ink, 8 from the card's edges; short words make two even halves, longer
- * ones as wide as they need. Their buttons are the kit's capsules (`Button size="ask"`): the main one `primary`, the
- * others `secondary` or `ghost`, which the card draws as its keys.
+ * A card's row of actions (ADR 0273), the same on every card in a conversation, the kit's `DecisionRow`: the other one
+ * (or ones), a key of the card, then the main action at the end, the kit's ink, 8 from the card's edges; short words
+ * make two even halves, longer ones as wide as they need. Their buttons are the kit's capsules (`Button size="ask"`):
+ * the main one `primary`, the others `secondary` or `ghost`, which the card draws as its keys. What else can be done is
+ * behind the ⋯ of the title's line (`AskCard`'s `menu`).
  */
 export function AskButtons({
   primary,
   secondary,
-  request = false,
 }: {
   primary: ReactNode;
   /** The others: one, or a list (a plan's "Don't close the plan" and "Ask for changes"). */
   secondary?: ReactNode;
-  request?: boolean;
 }) {
-  const { fontScale } = useWindowDimensions();
-  const scale = Math.min(2, Math.max(1, fontScale));
-  if (request) return <DecisionRow main={primary} other={secondary} />;
-  return (
-    <View style={styles.buttons}>
-      <View style={[styles.primary, { flexBasis: 128 * scale }]}>{primary}</View>
-      {secondary ? <View style={[styles.secondary, { flexBasis: 96 * scale }]}>{secondary}</View> : null}
-    </View>
-  );
+  return <DecisionRow main={primary} other={secondary} />;
 }
 
 /**
@@ -1789,11 +1745,6 @@ const SEE_SLOP = { top: 13, bottom: 13 };
 const RESULT_MARK = 15;
 const CHAT_RESULT_MARK = 16;
 const RESULT_GAP = 6;
-/**
- * How far the ⋯'s box stands from the card's edge, its circle 8 like the decision's keys: on Android the box is
- * Material's 48 target around that circle, 4 wider on each side.
- */
-const DOTS_END = ANDROID ? DECISION_CLEAR / 2 : DECISION_CLEAR;
 /** A `small` icon button's side (the ×): the toolbar's 32 on iOS, Material's target on Android. */
 const SMALL_ICON_BUTTON = ANDROID ? ICON_BUTTON_SIZE : TOOL_H;
 /** The room "1 of 2" takes on the title's line until it says its own (`AskDockStep`). */
@@ -1803,14 +1754,6 @@ export const ASK_FACE = 24;
 const MARK_GAP = 8;
 /** Where the words beside a face or a mark start, one column down the card. */
 const WORDS = ASK_FACE + MARK_GAP;
-/**
- * The agent's sky on a request card: a hint of its color across the top (48 points, fading out behind the first line),
- * lighter in light than in dark, fainter once decided.
- */
-const SKY_OPACITY = { light: 0.28, dark: 0.36 } as const;
-const SKY_ENDED = 0.6;
-const SKY_DEPTH = 0.55;
-const SKY_FADE = 0.15;
 
 const styles = StyleSheet.create({
   // The app's card (`useSurface`) with its cut corner at the top left, as the waiting cards.
@@ -1824,8 +1767,6 @@ const styles = StyleSheet.create({
     paddingVertical: 16,
     gap: 10,
   },
-  // Across the top, behind the first line (`CardSky` sets how strong).
-  sky: { position: "absolute", top: 0, left: 0, right: 0, height: 48 },
   // Away from a conversation, the first line: the agent's face, then what it asks. It wraps rather than cut: when the
   // words don't fit beside the face, they go under it whole.
   head: {
@@ -1844,7 +1785,7 @@ const styles = StyleSheet.create({
   // What ends the title line: centred on its first line, never making it taller. An icon button's own room is the gap.
   ends: { position: "absolute", flexDirection: "row", alignItems: "center" },
   // Away from a conversation, the × at the first line's end.
-  awayEnd: { marginLeft: "auto" },
+  awayEnd: { marginLeft: "auto", flexDirection: "row" },
   // Who else asks, a card's step: quiet beside what it asks.
   quietWords: { fontWeight: weights.regular },
   // The agent's words in ink under what it offers: a line's room under the title.
@@ -1916,9 +1857,6 @@ const styles = StyleSheet.create({
   resultMarked: { marginLeft: (ASK_FACE - RESULT_MARK) / 2, gap: (ASK_FACE - RESULT_MARK) / 2 + MARK_GAP },
   resultColumn: { marginLeft: WORDS },
   resultActs: { flexDirection: "row", flexWrap: "wrap", columnGap: 16, rowGap: 8 },
-  buttons: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
-  primary: { flexGrow: 1.5, flexShrink: 1, minWidth: 0 },
-  secondary: { flexGrow: 1, flexShrink: 1, minWidth: 0 },
   // A decided request: its pill on the conversation itself, from where the message's text starts; the body sets its top.
   done: { alignSelf: "stretch" },
   // The breathing square centered in the pill's 14-point mark.
