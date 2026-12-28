@@ -67,6 +67,14 @@ test.each([false, true])(
   },
 );
 
+test("iOS can repeat the unformatted change after replacing a selected item", async () => {
+  await show(<Composer placeholder="Message" onSend={() => {}} />);
+  await enter("1. First\n2. More", 3, 8);
+  await change("1. \n\n2. More");
+  expect(field("Message").value).toBe("1. \n2. \n2. More");
+  expect(input.selection).toEqual({ start: 7, end: 7 });
+});
+
 test.each([
   ["1. teh", 6, "1. the\n", "1. the\n2. "],
   ["7. im suffix", 5, "7. I'm\n suffix", "7. I'm\n8.  suffix"],

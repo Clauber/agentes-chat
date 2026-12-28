@@ -1,5 +1,5 @@
 import { joinDrafts, tooLongText, tooLongToSend } from "@agenteschat/client/lib/message-length";
-import { applyFormat, continueList, FORMAT_KINDS, type FormatKind, type TextEdit } from "@agenteschat/ui/format";
+import { applyFormat, FORMAT_KINDS, type FormatKind } from "@agenteschat/ui/format";
 import { Canvas, Group, Path, Skia, vec } from "@shopify/react-native-skia";
 import {
   type ComponentRef,
@@ -21,7 +21,6 @@ import {
   Text as RNText,
   ScrollView,
   StyleSheet,
-  TextInput,
   type TextInputInstance,
   type TextStyle,
   useWindowDimensions,
@@ -65,6 +64,7 @@ import { focusField } from "./focus-field";
 import { Glass, liquidHere } from "./Glass";
 import { haptics } from "./haptics";
 import { Icon } from "./Icon";
+import { ListInput } from "./ListInput";
 import { PRESS_IN, PRESS_OUT, PressScale } from "./PressScale";
 import { withAlpha } from "./palette";
 import { TOUCH } from "./rhythm";
@@ -481,8 +481,6 @@ export function Composer({
   // A draft put back: the caret at its end, until the field says where it is.
   const caret = useRef(text.length);
   const range = useRef({ start: 0, end: 0 });
-  const pendingReturn = useRef<typeof range.current | TextEdit | null>(null);
-  const staleNativeCaret = useRef<number | null>(null);
   // What is drawn from them, set only when it changes: the "@"/"#" being typed, and whether words are selected.
   const [token, setToken] = useState<ComposerToken | null>(null);
   const tokenRef = useRef<ComposerToken | null>(null);
@@ -571,40 +569,6 @@ export function Composer({
    * two-line message left an empty two-line field after it was sent).
    */
   const clear = () => put("", 0);
-
-  const applyList = (edit: TextEdit) => {
-    put(edit.value, edit.end);
-    if (edit.value.trim()) onType?.(edit.value);
-  };
-
-  const changeText = (next: string) => {
-    const pending = pendingReturn.current;
-    pendingReturn.current = null;
-    const entered = pending && !("value" in pending);
-    const { start, end } = entered ? pending : range.current;
-    const previous = textRef.current;
-    const at = next.length - (previous.length - end) - 1;
-    if (next[at] === "\n" && next.endsWith(previous.slice(end))) {
-      const beforeReturn = next.slice(0, at) + previous.slice(start);
-      const edit = continueList(beforeReturn, at, at + end - start);
-      if (edit && entered) {
-        if (range.current === pending) staleNativeCaret.current = at + 1;
-        applyList(edit);
-        return;
-      }
-      // Gboard can commit the newline before Enter in the same batch. A paste has no Enter.
-      if (edit && at === start && beforeReturn === previous) {
-        pendingReturn.current = edit;
-        setTimeout(() => {
-          if (pendingReturn.current === edit) pendingReturn.current = null;
-        }, 0);
-      }
-    }
-    textRef.current = next;
-    setText(next);
-    retoken(next, caret.current);
-    if (next.trim()) onType?.(next);
-  };
 
   /** Words that didn't go, above what was typed since. */
   const giveBack = (value: string) => {
@@ -852,27 +816,22 @@ export function Composer({
                 color={colors.faint}
               />
             ) : null}
-            <TextInput
+            <ListInput
+              onListCaret={(tail) => put(textRef.current, textRef.current.length - tail)}
               ref={input}
               {...(inputNativeID ? { nativeID: inputNativeID } : {})}
               value={text}
-              onKeyPress={({ nativeEvent: { key } }) => {
-                const pending = pendingReturn.current;
-                pendingReturn.current = null;
-                staleNativeCaret.current = null;
-                if (key !== "Enter") return;
-                if (pending && "value" in pending) applyList(pending);
-                else if (textRef.current[range.current.start - 1] !== "\n") pendingReturn.current = range.current;
+              onChangeText={(next) => {
+                textRef.current = next;
+                setText(next);
+                retoken(next, caret.current);
+                if (next.trim()) onType?.(next);
               }}
-              onChangeText={changeText}
               {...(selection ? { selection } : {})}
               // The caret moves with every key: kept, not drawn. Only a change in what shows (the "@" picker, words
               // selected for the formatting bar) redraws the field.
               onSelectionChange={(e) => {
                 const { start, end } = e.nativeEvent.selection;
-                const nativeReturn = staleNativeCaret.current;
-                staleNativeCaret.current = null;
-                if (start === nativeReturn && end === nativeReturn) return;
                 caret.current = end;
                 range.current = { start, end };
                 retoken(textRef.current, end);
