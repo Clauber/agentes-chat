@@ -3,7 +3,8 @@
 - Status: Accepted
 - Date: 2026-12-27
 - Amends, on the phone: 0035 (its look), 0273 and 0277 (a request's sheet, which buttons are capsules), 0218 §6, 0148
-  §3, 0128 §5, 0196 §5 and §9, 0199 §9, 0200 §5, 0016 (the app store, addenda of 2026-12-13 and 2026-12-17), 0280 §11.
+  §3, 0128 §5, 0135 §8, §15 and §16, 0196 §5 and §9, 0199 §9, 0200 §5, 0016 (the app store, addenda of 2026-12-13 and
+  2026-12-17), 0280 §11.
   On every app: 0199 §3 and 0276 §5
 - Code: under `apps/mobile/src`: the kit `ui/{palette,rhythm,radius,type-scale,entrances}.ts`, `ui/Dock.tsx` over
   `ui/dock-shape.ts`, `ui/PageChip.tsx`, `ui/Glass.tsx`, `ui/GlassTabs.tsx`, `ui/SheetHead.tsx`, `ui/tray.ts`,
@@ -65,6 +66,17 @@ now only the small ones inside a conversation keep their corner of 30%.
   The page's glass looks for an app as one types, among what is connected too, by the name it has in the workspace.
   Found there, or on its category's page, an app is a row with its kind and what it does, which its tile says to a
   screen reader alone.
+- **Skills** (`features/skills`) are what the agents know how to do, each with the faces of who knows it. One teaches
+  them something new in the page's glass, in one's own words: it comes back written, to read, to give to agents and to
+  save. A skill's page is there to be read (who knows it, its steps, where it was used, what changed in it), and its
+  glass takes what should change, shown beside what it says today before it is applied. What a link or a .zip holds is
+  read on a page of its own before any of it is installed.
+- **Dashboards** (`features/dashboards`) open on the board looked at last. Its title is where the others are listed,
+  each with the mark of who sees it, so there is no page of boards. The board's glass asks about the numbers whoever
+  keeps them. A widget keeps the card every app draws (ADR 0135 §21) and is opened to be read: when its numbers came and
+  when the next ones do, then what came of the last times. Its glass asks its agent for a change, which shows on that
+  page and in no conversation. Held, its card opens what can be done to it. A new widget is still the card one writes on,
+  and what else it needs (its agent, its format, its size, how often, its board) is picked where it is pressed.
 - **An agent's page** (`SkyPage`): the agent on its sky, what it does now and its computer, what waits, what it does by
   itself, what it uses, its month. Each thing is said once and changed where it is said. It has no message field.
 - **A sheet**: one head with its title and its ×, one foot. A foot has one button, or two side by side with the main

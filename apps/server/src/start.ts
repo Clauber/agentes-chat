@@ -861,6 +861,7 @@ async function boot(
       browserLive: engine.browserLive,
       streams: engine.streams,
       talker: engine.talker,
+      warmWhileTyping: engine.warmWhileTyping,
       router: engine.router,
       jevKey: engine.jevKey,
       gifKey: gifKey ?? undefined,

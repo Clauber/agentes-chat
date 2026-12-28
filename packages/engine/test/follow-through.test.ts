@@ -104,6 +104,21 @@ const ask = (fx: Fixture, body: string, threadId?: string) =>
     ...(threadId ? { threadId } : {}),
   });
 
+test("one request to several agents: the check of each one's end knows the rest is the others'", async () => {
+  f = await setup({
+    reply: () => ({ chunks: ["The kick is on 1, 5, 9 and 13."] }),
+  });
+  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "@dev a disco beat: kick, snare and hats",
+    meta: { team: [{ id: crypto.randomUUID(), name: "Nina", role: "Hats" }] },
+  });
+  await drainOutbox(f.db, f.handlers);
+  const [check, ...more] = followThroughCalls(f) as unknown as { state: { request: string } }[];
+  expect(more).toEqual([]);
+  expect(check?.state.request).toContain("a disco beat: kick, snare and hats");
+  expect(check?.state.request).toContain("Nina (Hats)");
+});
+
 test("a promise nothing keeps: one more turn to keep it, one to ask, then the reply is its answer, never a card", async () => {
   f = await setup({
     judge: (kind) => (kind === "follow_through" ? "continue" : undefined),

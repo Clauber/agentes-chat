@@ -2,7 +2,17 @@ import { type ReactNode, useMemo } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { progress } from "@/lib/parallax";
-import { type HeaderAction, PAGE_X, PageChips, Text, useReducedMotion, useTheme } from "@/ui";
+import {
+  type HeaderAction,
+  haptics,
+  InlineIcon,
+  PAGE_X,
+  PageChips,
+  PressScale,
+  Text,
+  useReducedMotion,
+  useTheme,
+} from "@/ui";
 import { BarGround } from "@/ui/BarFade";
 import { CoverBarBackdrop, useCoverScroll } from "@/ui/cover";
 import { chatScrollAnchor } from "@/ui/EdgeBlur";
@@ -48,24 +58,35 @@ export function usePaper(moved?: SharedValue<number>) {
   return { paper, onScroll };
 }
 
+/** A title that names one of several (a board among the workspace's): a press on it lists them. */
+export interface TitleSwitch {
+  /** What the press does, said after the title. */
+  label: string;
+  onPress: () => void;
+}
+
 /**
  * The page's title and its facts (`PageChip`), at the top of what scrolls. `line`: whose it is or where it stands, in
- * one quiet line under the title. `wide`: what is under it runs from one side of a large screen to the other (a grid),
- * and so it starts at the page's own edge there too.
+ * one quiet line under the title. `switcher`: the title names one of several, with a chevron at its end. `wide`: what
+ * is under it runs from one side of a large screen to the other (a grid), and so it starts at the page's own edge there
+ * too.
  */
 export function PaperHead({
   paper,
   title,
   line,
+  switcher,
   chips,
   wide = false,
 }: {
   paper: Paper;
   title: string;
   line?: string | undefined;
+  switcher?: TitleSwitch | undefined;
   chips?: ReactNode;
   wide?: boolean;
 }) {
+  const { colors } = useTheme();
   const readable = useReadableSide();
   const side = wide ? PAGE_X : PAGE_X + readable;
   const { bar, gone } = paper;
@@ -76,9 +97,28 @@ export function PaperHead({
         style={{ paddingHorizontal: side }}
         onLayout={({ nativeEvent: { layout } }) => gone.set(layout.y + layout.height - bar)}
       >
-        <Text variant="display2" accessibilityRole="header">
-          {title}
-        </Text>
+        {switcher ? (
+          <PressScale
+            haptic={false}
+            fill={false}
+            onPress={() => {
+              haptics.selection();
+              switcher.onPress();
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`${title}, ${switcher.label}`}
+            style={styles.switcher}
+          >
+            <Text variant="display2">
+              {title}
+              <InlineIcon name="chev" variant="display2" color={colors.muted} after />
+            </Text>
+          </PressScale>
+        ) : (
+          <Text variant="display2" accessibilityRole="header">
+            {title}
+          </Text>
+        )}
       </View>
       {line ? (
         <Text variant="small" tone="muted" style={[styles.line, { paddingHorizontal: side }]}>
@@ -182,6 +222,8 @@ export function PaperBar({
 const BACK_ROOM = IOS ? 72 : 64;
 
 const styles = StyleSheet.create({
+  // As wide as its words, so what is pressed is what is read.
+  switcher: { alignSelf: "flex-start", maxWidth: "100%" },
   line: { marginTop: SPACE[1] },
   chips: { marginTop: SPACE[4] },
   small: { position: "absolute", left: 0, right: 0, flexDirection: "row", alignItems: "center" },

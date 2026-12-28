@@ -662,6 +662,48 @@ test("the computer drops mid-turn after a tool ran: the run stops working, resum
   expect((await f.db.select().from(schema.agentRuns))[0]?.status).toBe("done");
 });
 
+/** A form filled in a person's browser up to a line that failed there. */
+const halfDone: ToolSource = {
+  name: "forms",
+  tools: async () => [
+    {
+      name: "fill_form",
+      description: "Fill a form, a line for each field",
+      scope: "",
+      inputSchema: { type: "object", properties: { do: { type: "string" } }, required: ["do"] },
+      execute: async () => ({ content: "Stopped at click “Send”.", isError: true, data: { partly: true } }),
+    },
+  ],
+};
+const IN_PART = "do not repeat: fill_form (set Name = Ada) [only in part: look at what it left before you go on].";
+
+test("a call that failed halfway did something: the turn cut after it is told so, never asked again as new", async () => {
+  f = await setup({ toolSources: [halfDone] });
+  const machineId = await computerAgent(f);
+  const { brain, seen } = scriptedComputerBrain(async function* (n, turn) {
+    if (n > 0) return yield { type: "done", text: "Enviado." };
+    const id = { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId };
+    // What the server did on the page as the run opened, its prompt says.
+    for (const [call, lines] of [
+      [`page-${turn.runId}`, "set Key = C"],
+      ["c-1", "tab a1b2c3d4\nset Name = Ada\nclick Send"],
+    ] as const)
+      await executeToolForRun(f.jobDeps, id, { id: call, name: "fill_form", input: { do: lines } });
+    yield { type: "error", code: "machine_offline", message: "The computer MacBook is offline.", retryable: true };
+  });
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  await post(f, "@dev preenche e envia");
+  await drainOutbox(f.db, handlers);
+  await resumeRunsWaitingForMachine(f.db, machineId);
+  await drainOutbox(f.db, handlers);
+  expect(seen.length).toBe(2);
+  expect(seen[1]?.trigger).toContain(IN_PART);
+});
+
 test("the computer drops mid-turn and is already back: the turn is sent again right away", async () => {
   f = await setup();
   await computerAgent(f);
@@ -750,6 +792,9 @@ test("a computer turn whose server died mid-turn is sent again as cut off, with 
     .where(eq(schema.agentRuns.id, run.id));
   await addRunStep(f.db, run, "tool_call", { toolUseId: "c-1", name: "check_env", input: {} });
   await addRunStep(f.db, run, "tool_result", { toolUseId: "c-1", name: "check_env", isError: false, content: "go" });
+  // One that failed did nothing, unless it says that some of it was done.
+  for (const [name, data] of [["web_fetch"], ["fill_form", { partly: true }]] as const)
+    await addRunStep(f.db, run, "tool_result", { toolUseId: name, name, isError: true, content: "Stopped", data });
   await f.db
     .update(schema.outbox)
     .set({ status: "processing", lockedUntil: new Date(Date.now() + 600_000), lockedBy: "dead" })
@@ -759,7 +804,7 @@ test("a computer turn whose server died mid-turn is sent again as cut off, with 
   await drainOutbox(f.db, handlers);
   expect(seen.length).toBe(1);
   expect(seen[0]?.trigger).toContain("cut off because the server restarted");
-  expect(seen[0]?.trigger).toContain("do not repeat: check_env");
+  expect(seen[0]?.trigger).toContain("do not repeat: check_env, fill_form [only in part");
   expect(seen[0]?.trigger).toContain("tem Go aí?");
   expect((await f.db.select().from(schema.agentRuns))[0]?.status).toBe("done");
   expect((await timeline(f)).at(-1)?.body).toBe("Tem Go 1.23.");

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { createHttpApi } from "../src/api/http-client";
 import type { ActiveRun, ChannelEvent, Message } from "../src/index";
 import {
   applyChannelEvent,
@@ -11,7 +12,9 @@ import {
   reconcileRuns,
   reconcileSteer,
   STEER_KEPT,
+  type SteerStoreState,
   seedSteerMessages,
+  steerPhaseOn,
   steerStateIn,
   steerStateOf,
   steerStore,
@@ -206,7 +209,50 @@ describe("what became of a message sent while an agent works", () => {
     expect(listed.seeded.m3?.runs.map((r) => r.runId)).toEqual(["r2"]);
     // Another run's word on a message stays.
     const other = applySteerEvent(emptySteer, steered("m4", { runId: "r9" }));
-    expect(applySteerEvent(other, released("m4"))).toBe(other);
+    expect(steerStateIn(applySteerEvent(other, released("m4")), "m4")).toEqual({
+      runId: "r9",
+      agentId: "ada",
+      state: "waiting",
+    });
+  });
+
+  test("a list read again brings the runs a message went into meanwhile, and never undoes a release heard after it was asked", () => {
+    const runsOf = (s: SteerStoreState) => s.seeded.m2?.runs.map((r) => r.runId);
+    let s = seedSteerMessages(emptySteer, "c1", [person("m2", ["r1"])], 1_000);
+    s = seedSteerMessages(s, "c1", [person("m2", ["r1", "r2"])], 3_000);
+    expect(runsOf(s)).toEqual(["r1", "r2"]);
+    // One asked earlier that lands late changes nothing, also after a list that said the same again.
+    expect(seedSteerMessages(s, "c1", [person("m2", ["r1"])], 2_000)).toBe(s);
+    s = seedSteerMessages(s, "c1", [person("m2", ["r1", "r2"])], 4_000);
+    expect(seedSteerMessages(s, "c1", [person("m2", ["r1", "r2", "r3"])], 3_500)).toBe(s);
+    // On its way when the release is heard: all it brings but the run the message left.
+    s = applySteerEvent(s, released("m2"), 5_000);
+    s = seedSteerMessages(s, "c1", [person("m2", ["r1", "r2", "r3"])], 4_500);
+    expect(runsOf(s)).toEqual(["r2", "r3"]);
+    // Asked after it: the server's word, also when the message went into that run again.
+    expect(runsOf(seedSteerMessages(s, "c1", [person("m2", ["r2", "r1"])], 5_500))).toEqual(["r2", "r1"]);
+    // A release missed while away: the server no longer lists that run, or any.
+    const { steeredRunIds: _, ...meta } = person("m2", []).meta ?? {};
+    s = seedSteerMessages(s, "c1", [{ ...person("m2", []), meta }], 6_000);
+    expect(runsOf(s)).toEqual([]);
+    // What was heard live of a run stands, whatever a list says.
+    const live = applySteerEvent(emptySteer, steered("m2"), 2_000);
+    expect(steerStateIn(seedSteerMessages(live, "c1", [person("m2", ["r0"])], 1_000), "m2")?.runId).toBe("r1");
+  });
+
+  test("a release heard of a message no list had brought yet holds against the lists on their way", () => {
+    const at = { runId: "r1", agentId: "ada", channelId: "c1", threadId: "m1", status: "running" as const };
+    let s = applySteerEvent(emptySteer, steered("m2"), 4_000);
+    s = applySteerEvent(s, released("m2"), 5_001);
+    // The runs, with it still unread there; then the messages, with it still on that run.
+    s = reconcileSteer(s, "c1", [{ ...at, pendingMessageIds: ["m2"] }], 5_000);
+    expect(steerPhaseOn(s, "m2", at)).toBeNull();
+    s = seedSteerMessages(s, "c1", [person("m2", ["r1"])], 5_000);
+    expect(steerPhaseOn(s, "m2", at)).toBeNull();
+    expect(steerStateIn(s, "m2")).toBeNull();
+    // A run it starts next is no task it was sent into: the same as after a reload.
+    s = reconcileSteer(s, "c1", [{ ...at, runId: "r2", status: "queued", triggerMessageId: "m2" }], 6_000);
+    expect(steerStateIn(s, "m2")).toBeNull();
   });
 
   test("its receipt: the agent only saw it, and that run's news is no longer the message's", () => {
@@ -274,6 +320,21 @@ describe("the app's steer store is fed by the socket", () => {
     last().push({ type: "event", channelId: "c1", event: read("m2") });
     expect(steerStateOf("m2")?.state).toBe("read");
     conn.stop();
+  });
+
+  test("a list on its way when a release is heard doesn't put the message back on that run", async () => {
+    const lands = Promise.withResolvers<Response>();
+    const api = createHttpApi({
+      baseUrl: "https://chat.example.com",
+      fetch: (() => lands.promise) as unknown as typeof fetch,
+    });
+    steerStore.seed("c1", [person("m2", ["r1"])], 0);
+    const list = api.chat.messages("o1", "c1");
+    steerStore.apply(released("m2"), Date.now() + 1);
+    await Bun.sleep(5);
+    lands.resolve(Response.json({ messages: [person("m2", ["r1"])] }));
+    await list;
+    expect(steerStore.get().seeded.m2?.runs).toEqual([]);
   });
 });
 
@@ -382,7 +443,7 @@ describe("a long session", () => {
     expect(seeded).toHaveLength(STEER_KEPT / 2);
     expect(seeded.at(-1)).toBe(`m${STEER_KEPT}`);
     expect(steerStore.get().seeded.m0).toBeUndefined();
-    const within = { ...emptySteer, live: {}, seeded: { a: { channelId: "c1", runs: [] } }, continued: {} };
+    const within = { ...emptySteer, live: {}, seeded: { a: { channelId: "c1", runs: [], at: 0 } }, continued: {} };
     expect(keptSteer(within)).toBe(within);
   });
 });

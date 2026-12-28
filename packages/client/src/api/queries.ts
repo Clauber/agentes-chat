@@ -224,6 +224,7 @@ import type {
   Memory,
   Message,
   MessageCards,
+  MessageChanges,
   MessageDeletedEvent,
   MessagePin,
   MessageReportReason,
@@ -2528,6 +2529,42 @@ export function withNewer(kept: readonly Message[], newer: readonly Message[]): 
 }
 
 /**
+ * `list` with what came (`newer`) and what changed in the conversation while nothing reached it (`include=changes`).
+ * `start`: the list as the read was asked for; a message that changed or left live since is newer than the answer, and
+ * stays as it is. Null when only a whole read tells: one brought back before the first message of a list shorter than a
+ * page, or that first one gone (the page would start further down, and pass for one that no longer meets the older
+ * pages).
+ */
+function withMissed(
+  list: Message[],
+  start: readonly Message[],
+  newer: readonly Message[],
+  { messages, gone }: MessageChanges,
+): Message[] | null {
+  const said = (of: readonly Message[], id: string) => {
+    const m = of.find((x) => x.id === id);
+    return m && saysOf(m);
+  };
+  const same = (id: string) => said(list, id) === said(start, id);
+  const top = list.find((m) => !m.local)?.id;
+  if (gone.some((id) => id === top && same(id))) return null;
+  let next = list;
+  for (const messageId of gone) if (same(messageId)) next = withoutMessage(next, { messageId });
+  for (const m of messages) {
+    if (!same(m.id)) continue;
+    next = withChanged(next, m);
+    if (next.some((x) => x.id === m.id)) continue;
+    const first = next.find((x) => !x.local);
+    if (first && first.createdAt < m.createdAt) next = upsertMessage(next, m);
+    else if (start.length < MESSAGES_PAGE) return null;
+  }
+  return withNewer(
+    next,
+    newer.filter((m) => same(m.id)),
+  );
+}
+
+/**
  * The latest page of a conversation. Cached per channel and fresh for 30 s
  * (real-time events keep it current, and what they missed before the
  * channel's subscription was confirmed is added then), so switching back is
@@ -2537,7 +2574,8 @@ export function withNewer(kept: readonly Message[], newer: readonly Message[]): 
  *
  * A list a screen kept current since its last whole read (open the whole time, its live events applied, nothing
  * marked it out of date: `keptLive`) reads only what came after its newest message, with a margin
- * (`NEWER_READ_MARGIN_MS`), and adds it: the same answer for a fraction of the bytes. Anything else, a saved copy from
+ * (`NEWER_READ_MARGIN_MS`), and adds it, with what was edited, deleted or brought back a moment ago further up
+ * (`withMissed`): the same answer for a fraction of the bytes. Anything else, a saved copy from
  * an earlier run, a list whose conversation closed in between, one marked out of date (a long time away), reads the
  * whole page, as does a newer read that fills a page (more came than a page holds).
  */
@@ -2551,11 +2589,18 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
       const newest = keptLive(client, orgId, channelId) ? newestKept(start) : null;
       if (newest && start) {
         const after = new Date(Date.parse(newest.createdAt) - NEWER_READ_MARGIN_MS).toISOString();
-        const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards });
-        if (newer.length < MESSAGES_PAGE) {
-          const now = client.getQueryData<Message[]>(queryKey);
-          return withLocalCopies(withNewer(now ?? start, newer), now, outbox.has, start);
-        }
+        let changes: MessageChanges = { messages: [], gone: [] };
+        const newer = await api.chat.messages(orgId, channelId, {
+          after,
+          limit: MESSAGES_PAGE,
+          onCards,
+          onChanges: (c) => {
+            changes = c;
+          },
+        });
+        const now = client.getQueryData<Message[]>(queryKey);
+        const list = newer.length < MESSAGES_PAGE && withMissed(now ?? start, start, newer, changes);
+        if (list) return withLocalCopies(list, now, outbox.has, start);
       }
       const read = await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
       // Read whole while a screen keeps it current: from now on, until that screen closes, only what is new is read.
@@ -3069,7 +3114,9 @@ export function withChanged(list: Message[], message: Message, back = true): Mes
   const { id } = message;
   const held = list.find((m) => m.id === id);
   const gone = held?.deleted || (lostForward(held?.meta) && !lostForward(message.meta));
-  if ((gone && !back) || (!held?.deleted && (held?.editedAt ?? "") > (message.editedAt ?? ""))) return list;
+  // The place a deleted one keeps says no edit.
+  const older = !held?.deleted && !message.deleted && (held?.editedAt ?? "") > (message.editedAt ?? "");
+  if ((gone && !back) || older) return list;
   // What a list says of it that the message alone doesn't (the works on a thread's root) stays.
   const own = held ? list.map((m) => (m.id === id ? { ...m, deleted: undefined, ...message } : m)) : list;
   if (wordsGone(message)) return patchCopies(own, id, null, goneReply);

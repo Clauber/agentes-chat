@@ -1,12 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  type AgentGroup,
-  type Machine,
-  type Memory,
-  type TeamAgentDraft,
-  useSkills,
-  type VaultItemDetail,
-} from "@agenteschat/client";
+import type { AgentGroup, Machine, Memory, TeamAgentDraft, VaultItemDetail } from "@agenteschat/client";
 import { type ComponentType, useState } from "react";
 import { notification } from "../../../web/test/fakes/notifications";
 import {
@@ -46,7 +39,6 @@ const { SuggestPersonScreen } = await import("../../src/features/members/Suggest
 const { RoutineForm } = await import("../../src/features/routines/RoutineForm");
 const { RenameMachineScreen } = await import("../../src/features/settings/MachineScreen");
 const { openTeamAdjust, TeamAdjustScreen } = await import("../../src/features/right-hand/TeamAdjustScreen");
-const { InstallSkillScreen, SkillScreen } = await import("../../src/features/settings/SkillsScreen");
 const { StorageScreen } = await import("../../src/features/settings/StorageScreen");
 const { SectorScreen } = await import("../../src/features/team/SectorScreen");
 const { VaultAccessScreen } = await import("../../src/features/vault/VaultAccessScreen");
@@ -104,10 +96,6 @@ const TeamAdjust = () => {
   useState(() => openTeamAdjust({ channelId: ENG_ID, messageId: "m1", agent: draft as unknown as TeamAgentDraft }));
   return <TeamAdjustScreen />;
 };
-const ReportSkill = () => {
-  const report = useSkills(ORG_ID).data?.find((skill) => skill.source === "manual");
-  return report ? <SkillScreen id={report.id} /> : null;
-};
 
 const open = async (Screen: ComponentType) => {
   const state = seedState();
@@ -148,15 +136,6 @@ const pick = async (person: string) => {
   await press(person);
 };
 
-const writeSkill = async () => {
-  await press("Write");
-  await type("Name", "Weekly report");
-  await type(/When to use/, "On Fridays.");
-  await type("Instructions (Markdown)", "Only what changed.");
-};
-
-const writeOnlyItsText = () => press("Write").then(() => type("Instructions (Markdown)", "Only what changed."));
-
 const suggest = async () => {
   await type("Email", "nina@example.com");
   await type(/^Who they are/, "She runs sales");
@@ -183,9 +162,6 @@ const FORMS: [string, ComponentType, () => Promise<void>, string?][] = [
   ["a Vault item", () => <VaultItemScreen id="v1" />, () => type("Name", "Invoices")],
   ["who uses a Vault item", () => <VaultAccessScreen itemId="v1" />, () => press(/^All agents/), "Save"],
   ["a .env pasted for the Vault", () => <VaultEnvScreen scope="personal" />, () => type(/paste/, "API_KEY=made-up")],
-  ["a skill's text", ReportSkill, () => press("Edit").then(() => type("Text", "Only what changed."))],
-  ["a new skill, written by hand", InstallSkillScreen, writeSkill, "Install"],
-  ["a new skill with only its text", InstallSkillScreen, writeOnlyItsText],
   [
     "how a new agent works",
     () => <SetupStepScreen agentId={ATLAS_ID} step="how" />,
@@ -279,35 +255,6 @@ test("agents pasted and imported: there is nothing left to discard", async () =>
   await press("Read");
   await press(/^Import/);
   await swipeBack();
-  expect(phone.back).toBe(1);
-});
-
-test("a skill installed from a link leaves without asking about one half written by hand", async () => {
-  await open(InstallSkillScreen);
-  await writeOnlyItsText();
-  await press("GitHub");
-  await type(/./, "https://github.com/acme/skills/tree/main/report");
-  await press("Install");
-  expect(phone.opened).toEqual([expect.stringMatching(/^\/settings\/skills\//)]);
-});
-
-test("several skills installed from a .zip go back to the list without asking about one half written by hand", async () => {
-  const both = ["report", "notes"].map((name) => ({ path: name, name, description: "On Fridays." }));
-  const installed: string[] = [];
-  await show(<InstallSkillScreen initialFile={{ id: "file-1", name: "skills.zip" }} />, {
-    server: (api) => {
-      api.skills.import = async () => ({ choices: both, skipped: [] }) as never;
-      api.skills.importPickedFile = async (_org, _file, paths) => {
-        installed.push(...paths);
-        return both as never;
-      };
-    },
-  });
-  await writeOnlyItsText();
-  await press("Upload .zip");
-  await press("All");
-  await press("Install");
-  expect(installed).toEqual(["report", "notes"]);
   expect(phone.back).toBe(1);
 });
 

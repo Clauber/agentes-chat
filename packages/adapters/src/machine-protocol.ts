@@ -3539,6 +3539,12 @@ export interface BrainTurnRequest {
   account?: string;
   /** Protocol 13: how hard it thinks; absent: the CLI's default. */
   effort?: BrainEffort;
+  /**
+   * Claude Code on Claude Sonnet 5.5: the turn acts first, with no thinking before its calls, only the short notes
+   * between them (ADR 0341 §7). The runner ends it as soon as the model reaches past our tools, and never sends it to
+   * another model. No protocol step: a runner that doesn't read it runs the turn thinking, as before.
+   */
+  thinking?: "between_tools";
   /** Protocol 46: `fast` asks for the provider's Fast mode on this turn; absent: standard speed. */
   speed?: BrainSpeed;
   /**
@@ -5137,7 +5143,13 @@ export type RunnerFrame =
       args: Record<string, unknown>;
       /** Protocol 8: the server-issued token of the task or run (ADR 0032); without it, the legacy mission path. */
       token?: string;
+      /** Its model is still writing `args` (`MCP_LIVE`): what there is of them. `mcp.more` brings the rest. */
+      open?: true;
+      /** Its model's message ended before `args` were whole: no more of them comes. */
+      cut?: true;
     }
+  /** All there is by now of the `args` of a call sent `open`. With neither `open` nor `cut`, they are whole. */
+  | { type: "mcp.more"; callId: string; args: Record<string, unknown>; open?: true; cut?: true }
   /** Protocol 8: the bridge asks which tools this run may use (`tools/list`); answered with `mcp.tools`. */
   | { type: "mcp.list"; callId: string; taskId: string; token: string }
   /** Protocol 8: one event of a running `brain.turn`. */
@@ -5229,6 +5241,12 @@ export interface McpToolInfo {
  * The runner sets it on the tools every run reaches for; the server on what one kind of run needs at once.
  */
 export const MCP_ALWAYS_LOAD = "anthropic/alwaysLoad";
+
+/**
+ * A tool's `_meta` key the runner reads: the field of its input, a text, that the server acts on line by line while the
+ * model writes it (ADR 0341 §7). Only calls of a tool listed with it are ever sent `open`.
+ */
+export const MCP_LIVE = "agentes/live";
 
 /** Most tools one `mcp.tools` frame carries. */
 export const MCP_TOOLS_MAX = 200;
@@ -6139,6 +6157,17 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
         tool: f.tool.slice(0, 64),
         args,
         ...(isRunToolToken(f.token) ? { token: f.token } : {}),
+        ...(f.open === true ? { open: true } : f.cut === true ? { cut: true } : {}),
+      };
+    }
+    case "mcp.more": {
+      if (!isString(f.callId) || !isObject(f.args) || Array.isArray(f.args)) return null;
+      if (JSON.stringify(f.args).length > MCP_ARGS_MAX_CHARS) return null;
+      return {
+        type: "mcp.more",
+        callId: f.callId.slice(0, 64),
+        args: f.args,
+        ...(f.open === true ? { open: true } : f.cut === true ? { cut: true } : {}),
       };
     }
     case "mcp.list":

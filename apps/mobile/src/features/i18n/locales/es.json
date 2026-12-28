@@ -1601,6 +1601,12 @@
     "forgetTitle": "¿Olvidar este recuerdo?",
     "forgetText": "{{name}} deja de usarlo en las próximas conversaciones."
   },
+  "skills": {
+    "linkOrName": "Enlace o nombre del repositorio",
+    "installMany_one": "Instalar {{count}} habilidad",
+    "installMany_many": "Instalar {{count}} habilidades",
+    "installMany_other": "Instalar {{count}} habilidades"
+  },
   "proposals": {
     "title": "Mejoras de los agentes",
     "emptyTitle": "Todavía no cambió nada",
@@ -2951,30 +2957,29 @@
   "dashboards": {
     "create": "Crear",
     "routineTarget": "su widget",
+    "ask": "Preguntar por los números",
+    "askAbout": "Sobre el panel “{{name}}”: {{text}}",
+    "publish": {
+      "workspace": "¿Publicar este panel para todo el espacio de trabajo?",
+      "roles": "¿Mostrar este panel a {{roles}}?",
+      "now": "Hoy solo tú lo ves.",
+      "act": "Publicar",
+      "show": "Mostrar"
+    },
     "pin": {
       "which": "Qué gráfico"
     },
     "organize": {
-      "holdHint": "Mantén presionado y arrastra para moverlo.",
       "up": "Subir",
       "down": "Bajar",
-      "position": "{{at}} de {{count}}",
       "saved": "Panel organizado"
-    },
-    "edit": {
-      "saved": "Panel guardado"
     },
     "pinned": "Fijado arriba",
     "unpinned": "Ya no está fijado",
     "widget": {
-      "refreshing": "{{name}} lo está actualizando.",
-      "scheduleSaved": "Ahora se actualiza {{schedule}}",
-      "alertSaved": "Alerta guardada",
-      "removed": "Widget quitado. Su rutina se detuvo.",
-      "routine": "Su rutina",
+      "fresh": "Actualizado {{ago}}, de nuevo {{next}}",
       "title": "Título",
       "titlePlaceholder": "Un nombre corto para el widget",
-      "titleSaved": "Título guardado",
       "screenAdd": "Añadir a la pantalla de inicio",
       "screenTitle": "Widget de la pantalla de inicio",
       "screenPrivacy": "Este widget aparecerá en la galería de widgets del teléfono. Quien vea tu pantalla de inicio podrá leer sus datos.",

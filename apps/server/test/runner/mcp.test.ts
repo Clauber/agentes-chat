@@ -79,6 +79,20 @@ test("protocol 5: mcp.call and mcp.result parse; a whole source file fits, overs
   expect(file.length).toBeGreaterThan(150_000);
   expect(call({ content: file })).toMatchObject({ type: "mcp.call", args: { content: file } });
   expect(call({ s: "x".repeat(MCP_ARGS_MAX_CHARS) })).toBeNull();
+  const more = (frame: object) => parseRunnerFrame(JSON.stringify({ type: "mcp.more", callId: "c1", ...frame }));
+  expect(more({ args: { do: "a\n" }, open: true })).toEqual({
+    type: "mcp.more",
+    callId: "c1",
+    args: { do: "a\n" },
+    open: true,
+  });
+  expect(more({ args: { do: "a\nb" } })).toEqual({ type: "mcp.more", callId: "c1", args: { do: "a\nb" } });
+  const cut = { args: { do: "a\n" }, cut: true as const };
+  expect(more(cut)).toEqual({ type: "mcp.more", callId: "c1", ...cut });
+  expect(parseRunnerFrame(JSON.stringify({ type: "mcp.call", callId: "c1", taskId: TASK, tool: "t", ...cut }))).toEqual(
+    { type: "mcp.call", callId: "c1", taskId: TASK, tool: "t", ...cut },
+  );
+  expect(more({ args: { s: "x".repeat(MCP_ARGS_MAX_CHARS) } })).toBeNull();
   expect(parseServerFrame(JSON.stringify({ type: "mcp.result", callId: "c1", ok: true, text: "done" }))).toMatchObject({
     type: "mcp.result",
     ok: true,

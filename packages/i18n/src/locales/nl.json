@@ -6354,6 +6354,16 @@
         "draft": "Een concept opslaan"
       },
       "deleteNamed": "{{target}} verwijderen",
+      "personal_browser": {
+        "payment": "Deze betaling bevestigen",
+        "paymentNamed": "“{{target}}” bevestigen",
+        "access": "Wijzigen wie toegang heeft",
+        "accessNamed": "Toegang wijzigen met “{{target}}”",
+        "destruction": "Definitief verwijderen",
+        "destructionNamed": "“{{target}}” bevestigen, zonder weg terug",
+        "disclosure": "Privégegevens verzenden",
+        "disclosureNamed": "Privégegevens verzenden met “{{target}}”"
+      },
       "replaceNamed": "{{target}} vervangen",
       "replaceNamedWith": "{{target}} vervangen door {{source}}",
       "replaceWith": "Een bestand vervangen door {{source}}",
@@ -13356,6 +13366,7 @@
     "storeCanFollow": "Voortgang volgen en instructies sturen",
     "t3Setup": "Open in T3 Code Settings → Sharing & access en kopieer het adres onder ‘MCP URL’. Schakel T3 Connect in als je computer op een privénetwerk zit.",
     "t3Access": "Koppel de app voor je team en geef in T3 Code toestemming voor toegang onder toezicht. Controleer welke agenten de verbinding mogen gebruiken en welke hulpmiddelen zijn toegestaan.",
+    "t3AboveAccess": "T3 Code heeft dit geweigerd. De sessie heeft daar meer toegang dan agentes.chat. Zet haar terug op Supervised of antwoord in T3 Code.",
     "askExample": "Gebruik {{app}} om het totaalbedrag in het winkelwagentje te corrigeren en de wijziging te testen.",
     "askHint": "Voorbeeld van een verzoek in de chat",
     "agentReply": "Je chat met {{agent}}. {{agent}} stuurt je verzoeken naar {{app}} en deelt de vragen en resultaten in de thread.",
@@ -22331,6 +22342,7 @@
         "why": {
           "app": "een bericht van een integratie startte deze run",
           "webhook": "een webhook-aanroep startte deze run",
+          "watch": "een pagina die de browser in de gaten houdt startte deze run",
           "notLent": "de routine leent {{keys}} niet uit",
           "computer": "de computer kon zijn Vault-sleutels niet ontvangen",
           "vaultOff": "De Vault bekijken staat uit voor deze agent",

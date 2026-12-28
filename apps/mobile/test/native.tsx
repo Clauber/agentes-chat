@@ -2185,6 +2185,7 @@ class File {
   write = (what: string | Uint8Array) =>
     void files.set(this.uri, typeof what === "string" ? what : String.fromCharCode(...what));
   textSync = () => files.get(this.uri) ?? "";
+  base64 = async () => btoa(this.textSync());
   bytes = async () => {
     const all = Uint8Array.from(this.textSync(), (letter) => letter.charCodeAt(0));
     await audio.reads;

@@ -71,6 +71,8 @@ export const keys = {
   messages: (orgId: string, channelId: string) => ["org", orgId, "channel", channelId, "messages"] as const,
   /** A channel's older pages loaded on scroll-up: outside the channel's key, which holds only message lists. */
   olderPages: (orgId: string, channelId: string) => ["org", orgId, "older-pages", channelId] as const,
+  /** That those pages are read again once events may have been missed: it holds no messages. */
+  olderReread: (orgId: string, channelId: string) => ["org", orgId, "older-pages", channelId, "reread"] as const,
   thread: (orgId: string, channelId: string, rootId: string) =>
     ["org", orgId, "channel", channelId, "thread", rootId] as const,
   approvals: (orgId: string) => ["org", orgId, "approvals"] as const,

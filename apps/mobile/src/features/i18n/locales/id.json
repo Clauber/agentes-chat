@@ -1410,6 +1410,10 @@
     "forgetTitle": "Lupakan memori ini?",
     "forgetText": "{{name}} berhenti memakai ini di percakapan berikutnya."
   },
+  "skills": {
+    "linkOrName": "Tautan atau nama repositori",
+    "installMany_other": "Pasang {{count}} skill"
+  },
   "proposals": {
     "title": "Perbaikan agen",
     "emptyTitle": "Belum ada yang berubah",
@@ -2697,30 +2701,29 @@
   "dashboards": {
     "create": "Buat",
     "routineTarget": "widget-nya",
+    "ask": "Tanya soal angkanya",
+    "askAbout": "Tentang dasbor “{{name}}”: {{text}}",
+    "publish": {
+      "workspace": "Publikasikan dasbor ini ke seluruh ruang kerja?",
+      "roles": "Tampilkan dasbor ini ke {{roles}}?",
+      "now": "Saat ini hanya kamu yang melihatnya.",
+      "act": "Publikasikan",
+      "show": "Tampilkan"
+    },
     "pin": {
       "which": "Grafik yang mana"
     },
     "organize": {
-      "holdHint": "Tahan dan seret untuk memindahkannya.",
       "up": "Pindah ke atas",
       "down": "Pindah ke bawah",
-      "position": "{{at}} dari {{count}}",
       "saved": "Dasbor sudah diatur"
-    },
-    "edit": {
-      "saved": "Dasbor disimpan"
     },
     "pinned": "Disematkan di atas",
     "unpinned": "Sematan dilepas",
     "widget": {
-      "refreshing": "{{name}} sedang memperbaruinya.",
-      "scheduleSaved": "Sekarang diperbarui {{schedule}}",
-      "alertSaved": "Peringatan disimpan",
-      "removed": "Widget dihapus. Rutinitasnya berhenti.",
-      "routine": "Rutinitasnya",
+      "fresh": "Diperbarui {{ago}}, lagi {{next}}",
       "title": "Judul",
       "titlePlaceholder": "Nama singkat untuk widget",
-      "titleSaved": "Judul disimpan",
       "screenAdd": "Tambahkan ke layar utama",
       "screenTitle": "Widget layar utama",
       "screenPrivacy": "Widget ini akan muncul di galeri widget ponsel. Siapa pun yang melihat layar utama Anda dapat membaca datanya.",

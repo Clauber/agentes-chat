@@ -63,6 +63,11 @@ export const roomIsClear = (freeGb: number | null, recentAsks: number) =>
  * is only the fallback: polling at the spacing would triple the line's jobs for no earlier start.
  */
 export const ROOM_BEHIND_RETRY_MS = 10_000;
+/**
+ * The runs one request starts, one for each agent, come to a computer's gate at the same moment. Each is through it in
+ * a few queries: another tries again for this long before it takes a place in line.
+ */
+const GATE_RACE_MS = 1_000;
 
 /**
  * A run of the last rank waiting this long ranks with work a person asked for, so a steady stream of that work can't
@@ -261,72 +266,79 @@ export async function roomGate(
   const now = Date.now();
   const rank = place.rank === 2 && place.since < now - ROOM_RANK_AGE_MS ? 1 : place.rank;
   let clear = false;
-  const behind = await db.transaction(async (tx) => {
-    // Another run is at this computer's gate now: look again soon rather than hold a connection waiting for it.
-    if (!(await tryXactLock(tx, `room:${machineId}`)))
-      return { retryAt: now + ROOM_BEHIND_RETRY_MS, cause: "line" as const };
-    const [ahead] = await tx
-      .select({ id: agentRuns.id })
-      .from(agentRuns)
-      .where(
-        and(
-          waitingForRoom(machineId),
-          sql`${agentRuns.id} <> ${run.id}`,
-          sql`(${rankSql(now)}, ${sinceSql}, ${agentRuns.id}) < (${rank}::int, ${place.since}::bigint, ${run.id}::uuid)`,
-          // A run held only by another sign-in's limit doesn't hold this one back.
-          sql`(${signInWaitSql} is null or ${signInWaitSql} = ${signIn?.key ?? ""})`,
-          sql`not ${wantsWorkerSql(now)}`,
-        ),
-      )
-      .limit(1);
-    if (ahead) return { retryAt: now + ROOM_BEHIND_RETRY_MS, cause: "line" as const };
-    if (signIn) {
-      if (!ownSignIn(signIn.key) && !(await tryXactLock(tx, `sign-in:${signIn.key}`)))
-        return { retryAt: now + ROOM_BEHIND_RETRY_MS, cause: "sign_in" as const };
-      const [taken] = await tx
-        .select({ n: sql<number>`count(*)::int` })
+  let raced = false;
+  const look = () =>
+    db.transaction(async (tx) => {
+      // Another run is at this computer's gate now: look again soon rather than hold a connection waiting for it.
+      raced = !(await tryXactLock(tx, `room:${machineId}`));
+      if (raced) return { retryAt: now + ROOM_BEHIND_RETRY_MS, cause: "line" as const };
+      const [ahead] = await tx
+        .select({ id: agentRuns.id })
         .from(agentRuns)
         .where(
           and(
-            holdsSlot(run.orgId, now),
+            waitingForRoom(machineId),
             sql`${agentRuns.id} <> ${run.id}`,
-            ownSignIn(signIn.key) ? sql`${runState}->'roomAsk'->>'machineId' = ${machineId}` : undefined,
-            sql`${runState}->'roomAsk'->>'signIn' = ${signIn.key}`,
+            sql`(${rankSql(now)}, ${sinceSql}, ${agentRuns.id}) < (${rank}::int, ${place.since}::bigint, ${run.id}::uuid)`,
+            // A run held only by another sign-in's limit doesn't hold this one back.
+            sql`(${signInWaitSql} is null or ${signInWaitSql} = ${signIn?.key ?? ""})`,
+            sql`not ${wantsWorkerSql(now)}`,
+          ),
+        )
+        .limit(1);
+      if (ahead) return { retryAt: now + ROOM_BEHIND_RETRY_MS, cause: "line" as const };
+      if (signIn) {
+        raced = !ownSignIn(signIn.key) && !(await tryXactLock(tx, `sign-in:${signIn.key}`));
+        if (raced) return { retryAt: now + ROOM_BEHIND_RETRY_MS, cause: "sign_in" as const };
+        const [taken] = await tx
+          .select({ n: sql<number>`count(*)::int` })
+          .from(agentRuns)
+          .where(
+            and(
+              holdsSlot(run.orgId, now),
+              sql`${agentRuns.id} <> ${run.id}`,
+              ownSignIn(signIn.key) ? sql`${runState}->'roomAsk'->>'machineId' = ${machineId}` : undefined,
+              sql`${runState}->'roomAsk'->>'signIn' = ${signIn.key}`,
+            ),
+          );
+        if (Number(taken?.n ?? 0) >= signIn.cap)
+          return { retryAt: now + ROOM_BEHIND_RETRY_MS, cause: "sign_in" as const };
+      }
+      const askAt = sql`(${runState}->'roomAsk'->>'at')::bigint`;
+      const [last] = await tx
+        .select({
+          at: sql<string | null>`max(${askAt})`,
+          recent: sql<number>`count(*) filter (where ${askAt} > ${now - ROOM_REPORT_MS}::bigint)::int`,
+          freeGb: sql<
+            number | null
+          >`(select (${machines.size}->'room'->>'freeGb')::float8 from ${machines} where ${machines.id} = ${machineId})`,
+        })
+        .from(agentRuns)
+        .where(
+          and(
+            eq(agentRuns.orgId, run.orgId),
+            eq(agentRuns.status, "running"),
+            sql`${agentRuns.id} <> ${run.id}`,
+            sql`${runState}->'roomAsk'->>'machineId' = ${machineId}`,
           ),
         );
-      if (Number(taken?.n ?? 0) >= signIn.cap)
-        return { retryAt: now + ROOM_BEHIND_RETRY_MS, cause: "sign_in" as const };
-    }
-    const askAt = sql`(${runState}->'roomAsk'->>'at')::bigint`;
-    const [last] = await tx
-      .select({
-        at: sql<string | null>`max(${askAt})`,
-        recent: sql<number>`count(*) filter (where ${askAt} > ${now - ROOM_REPORT_MS}::bigint)::int`,
-        freeGb: sql<
-          number | null
-        >`(select (${machines.size}->'room'->>'freeGb')::float8 from ${machines} where ${machines.id} = ${machineId})`,
-      })
-      .from(agentRuns)
-      .where(
-        and(
-          eq(agentRuns.orgId, run.orgId),
-          eq(agentRuns.status, "running"),
-          sql`${agentRuns.id} <> ${run.id}`,
-          sql`${runState}->'roomAsk'->>'machineId' = ${machineId}`,
-        ),
-      );
-    clear = roomIsClear(last?.freeGb == null ? null : Number(last.freeGb), Number(last?.recent ?? 0));
-    const at = Number(last?.at ?? 0);
-    if (rank > 0 && place.warmOn !== machineId && !clear && now - at < ROOM_ASK_SPACING_MS)
-      return { retryAt: at + ROOM_ASK_SPACING_MS, cause: "spacing" as const };
-    await tx
-      .update(agentRuns)
-      .set({
-        transcript: sql`jsonb_set(coalesce(${agentRuns.transcript}, '{}'::jsonb), '{roomAsk}', ${JSON.stringify({ machineId, at: now, ...(signIn ? { signIn: signIn.key } : {}) })}::jsonb)`,
-      })
-      .where(eq(agentRuns.id, run.id));
-    return null;
-  });
+      clear = roomIsClear(last?.freeGb == null ? null : Number(last.freeGb), Number(last?.recent ?? 0));
+      const at = Number(last?.at ?? 0);
+      if (rank > 0 && place.warmOn !== machineId && !clear && now - at < ROOM_ASK_SPACING_MS)
+        return { retryAt: at + ROOM_ASK_SPACING_MS, cause: "spacing" as const };
+      await tx
+        .update(agentRuns)
+        .set({
+          transcript: sql`jsonb_set(coalesce(${agentRuns.transcript}, '{}'::jsonb), '{roomAsk}', ${JSON.stringify({ machineId, at: now, ...(signIn ? { signIn: signIn.key } : {}) })}::jsonb)`,
+        })
+        .where(eq(agentRuns.id, run.id));
+      return null;
+    });
+  let behind = await look();
+  while (raced && Date.now() < now + GATE_RACE_MS) {
+    await Bun.sleep(25);
+    behind = await look();
+  }
   if (!behind) await kickRoomQueue(db, machineId, clear ? undefined : new Date(now + ROOM_ASK_SPACING_MS));
   return behind;
 }

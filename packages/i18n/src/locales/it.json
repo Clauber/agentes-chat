@@ -6557,6 +6557,16 @@
         "draft": "Salvare una bozza"
       },
       "deleteNamed": "Elimina {{target}}",
+      "personal_browser": {
+        "payment": "Conferma questo pagamento",
+        "paymentNamed": "Conferma “{{target}}”",
+        "access": "Cambia chi ha accesso",
+        "accessNamed": "Cambia l'accesso con “{{target}}”",
+        "destruction": "Elimina per sempre",
+        "destructionNamed": "Conferma “{{target}}”, senza poter tornare indietro",
+        "disclosure": "Invia dati privati",
+        "disclosureNamed": "Invia dati privati con “{{target}}”"
+      },
       "replaceNamed": "Sostituisci {{target}}",
       "replaceNamedWith": "Sostituisci {{target}} con {{source}}",
       "replaceWith": "Sostituisci un file con {{source}}",
@@ -13814,6 +13824,7 @@
     "storeCanFollow": "Seguire i progressi e inviare istruzioni",
     "t3Setup": "In T3 Code, apri Settings → Sharing & access e copia l’URL MCP. Se il computer è su una rete privata, attiva T3 Connect.",
     "t3Access": "Collega l’app per il tuo team e autorizza l’accesso supervisionato in T3 Code. Controlla quali agenti possono usare la connessione e quali strumenti sono consentiti.",
+    "t3AboveAccess": "T3 Code ha rifiutato. Lì la sessione ha più accesso di agentes.chat. Riportala su Supervised o rispondi in T3 Code.",
     "askExample": "Usa {{app}} per correggere il totale del carrello e verificare la modifica.",
     "askHint": "Esempio di richiesta in chat",
     "agentReply": "Stai parlando con {{agent}}, che invia le tue richieste a {{app}} e riporta le domande e i risultati nel thread.",
@@ -22977,6 +22988,7 @@
         "why": {
           "app": "un messaggio di un'integrazione ha avviato questa esecuzione",
           "webhook": "una chiamata webhook ha avviato questa esecuzione",
+          "watch": "una pagina che il browser tiene d'occhio ha avviato questa esecuzione",
           "notLent": "la routine non presta {{keys}}",
           "computer": "il computer non ha potuto ricevere le sue chiavi del Vault",
           "vaultOff": "Vedere il Vault è disattivato per questo agente",

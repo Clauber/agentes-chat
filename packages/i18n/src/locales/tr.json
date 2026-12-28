@@ -6329,6 +6329,16 @@
         "draft": "Taslak kaydetme"
       },
       "deleteNamed": "{{target}} silme",
+      "personal_browser": {
+        "payment": "Bu ödemeyi onayla",
+        "paymentNamed": "“{{target}}” işlemini onayla",
+        "access": "Kimin erişimi olduğunu değiştir",
+        "accessNamed": "“{{target}}” ile erişimi değiştir",
+        "destruction": "Kalıcı olarak sil",
+        "destructionNamed": "“{{target}}” işlemini onayla, geri alınamaz",
+        "disclosure": "Özel verileri gönder",
+        "disclosureNamed": "“{{target}}” ile özel verileri gönder"
+      },
       "replaceNamed": "{{target}} dosyasını değiştir",
       "replaceNamedWith": "{{target}} dosyasını {{source}} ile değiştir",
       "replaceWith": "Bir dosyayı {{source}} ile değiştir",
@@ -13221,6 +13231,7 @@
     "storeCanFollow": "İlerlemeyi takip etme ve talimat gönderme",
     "t3Setup": "T3 Code’da Settings → Sharing & access bölümünü açın ve MCP URL’sini kopyalayın. Bilgisayarınız özel bir ağa bağlıysa T3 Connect’i etkinleştirin.",
     "t3Access": "Uygulamayı ekibiniz için bağlayın ve T3 Code’da gözetimli erişime izin verin. Hangi ajanların bağlantıyı kullanabileceğini ve hangi araçlara izin verildiğini kontrol edin.",
+    "t3AboveAccess": "T3 Code bunu reddetti. Oturumun oradaki erişimi agentes.chat’inkinden daha geniş. Oturumu yeniden Supervised moduna alın veya T3 Code’da yanıtlayın.",
     "askExample": "{{app}} ile sepet toplamını düzelt ve değişikliği test et.",
     "askHint": "Sohbette örnek istek",
     "agentReply": "{{agent}} ile sohbet ediyorsunuz. {{agent}}, isteklerinizi {{app}} uygulamasına gönderir ve sorularla sonuçları bu ileti dizisinde paylaşır.",
@@ -22179,6 +22190,7 @@
         "why": {
           "app": "bu çalışmayı bir entegrasyonun mesajı başlattı",
           "webhook": "bu çalışmayı bir webhook çağrısı başlattı",
+          "watch": "bu çalışmayı tarayıcının izlediği bir sayfa başlattı",
           "notLent": "rutin {{keys}} anahtarını ödünç vermiyor",
           "computer": "bilgisayar Vault anahtarlarını alamadı",
           "vaultOff": "bu ajan için Vault'u görme kapalı",

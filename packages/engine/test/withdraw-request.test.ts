@@ -205,6 +205,8 @@ describe("withdraw_request", () => {
     const listed = await countQueries(() => source.tools(ctx(f.agent.id)));
     expect(listed.queries).toBe(1);
     const [tool] = listed.result;
+    // A computer's task with no message behind it lists its tools too.
+    expect(await source.tools({ ...ctx(f.agent.id), threadRootId: "", triggerMessageId: "" })).toHaveLength(1);
     const out = await tool?.execute({ id: h?.id ?? "" }, ctx(other.id));
     expect(out?.content).toContain("No open request of yours");
     expect(

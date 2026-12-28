@@ -53,6 +53,16 @@ export const SCRIPT_RESULT_CHARS = 256_000;
  */
 export type UnlistedWhy = "sign_in" | "github_app" | "unreachable";
 
+/** A call's input while its agent is still writing it (`ToolDefinition.live`): what is there is final, more may come. */
+export interface LiveInput {
+  readonly input: Record<string, unknown>;
+  readonly open: boolean;
+  /** It ended before its agent had written all of it. */
+  readonly lost: boolean;
+  /** Settles when more came, or its end. */
+  changed(): Promise<void>;
+}
+
 /** What a person already asked for (`ToolDefinition.asksNobody`). */
 export interface AskedAlready {
   sure: number;
@@ -90,6 +100,10 @@ export interface ToolContext {
   toolUseId?: string;
   /** Aborted when a person cancels the run: long tools (running code) stop early. */
   signal?: AbortSignal;
+  /** Told as what a call asks of a person's browser is on its way there: whoever made the call may hold its work for it. */
+  onItsWay?(): void;
+  /** Set by whoever makes a call whose input is still being written, never from the input. A tool gets it only when it says it can start early (`ToolDefinition.live`). */
+  live?: LiveInput;
   /**
    * The call came through the runner's `agentes` MCP bridge (ADR 0032): a
    * computer brain (Claude Code, Codex) on this machine. `taskId`: a mission
@@ -211,6 +225,11 @@ export interface ToolOutput {
       };
   /** `request_secret` only: suspend the run until the person answers this request (ADR 0027). */
   waitForSecret?: { requestId: string };
+  /**
+   * `personal_browser` only: it stopped before an action a person decides (ADR 0341 §5), whatever the agent's approvals
+   * say. `snapshot` is what the card shows and what approving binds: the approved call gets it back in `input.snapshot`.
+   */
+  held?: { why: string; snapshot: Record<string, unknown> };
   /** `schedule_action` only: suspend the run until a person decides this approval (`prepareAhead` made it). */
   waitForApproval?: ApprovalRow;
   /**
@@ -276,6 +295,12 @@ export interface ToolDefinition {
   /** A person of the workspace said this connected app's step asks. */
   setToAsk?: boolean;
   /**
+   * As its run is about to end with this reply: waits for what its calls left under way, and says, in whole sentences,
+   * what the agent has to see to before it answers: what came to nothing of it, what it was told meanwhile, or that the
+   * reply is what a call was to do. "": nothing.
+   */
+  left?(ctx: ToolContext, reply: string): Promise<string>;
+  /**
    * Set by the gateway's listing, never by a source: this agent never asks (ADR 0173), so a call of this tool opens
    * no card whatever its name or marks say.
    */
@@ -294,6 +319,11 @@ export interface ToolDefinition {
    * A call with this input only looks (a search before the change): an agent that always asks doesn't ask for it.
    */
   looksOnly?(input: Record<string, unknown>): boolean;
+  /**
+   * The text field of its input this tool can start on line by line, while the agent still writes it: `execute` then
+   * gets `ctx.live`. Such a call that would ask a person first, or of a confidential thread, waits for its whole input.
+   */
+  live?: string;
   /**
    * A `sensitive` tool's call with this input asks nobody, and needs no `why`: it runs nothing a person guards
    * (`keep_running` listing the agent's holds or ending one). `sure`: the judge read in the person's own words that they
@@ -502,6 +532,11 @@ export interface ListedFor {
 /** Supplies tools for a run. The gateway filters them by the agent's scopes. */
 export interface ToolSource {
   readonly name: string;
+  /**
+   * The names of tools that this source alone gives: a call of one asks this source and no other, where listing asks
+   * them all. For a tool that is called many times in a row and whose agent waits on each.
+   */
+  readonly serves?: readonly string[];
   /** `run`: unset only where the gateway reads no authority (an approved action's call). */
   tools(ctx: ToolContext, run?: ListedFor): Promise<ToolDefinition[]>;
 }

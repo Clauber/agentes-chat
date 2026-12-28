@@ -5356,6 +5356,14 @@ export interface MessageCards {
   approvals?: Approval[];
 }
 
+/** What was edited, deleted or brought back in a channel in the last two minutes (`include=changes`). */
+export interface MessageChanges {
+  /** Its top-level messages as they are now. */
+  messages: Message[];
+  /** The ids of those no longer there. */
+  gone: string[];
+}
+
 export interface ArtifactFilters {
   /** Words in the title, the text or the conversation's name. */
   q?: string;

@@ -1758,6 +1758,7 @@ export class RunnerDaemon implements RequestObserver {
       root: path.join(home, "brains"),
       mcp: mcpCommand,
       prefetchTools: (id) => bridge?.prefetch(id),
+      writing: (id, call) => bridge?.writing(id, call),
       runnerHome: home,
       idleMs: (config.brainIdleMinutes ?? DEFAULT_LIMITS.brainIdleMinutes) * 60_000,
       maxProcesses: config.brainMaxProcesses ?? DEFAULT_LIMITS.brainMaxProcesses,

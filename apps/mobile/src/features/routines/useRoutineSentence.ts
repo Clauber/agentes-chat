@@ -5,6 +5,7 @@ import { routineTriggerOptions } from "@agenteschat/client/lib/routines";
 import { type RecurrenceRule, WEEKDAYS } from "@agenteschat/ui/recurrence";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { agentOptions } from "../shared/agent-options";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { type PickOption, pickOne } from "../shared/PickerSheet";
 import { type RoutineEventTrigger, useMillionSends, useTargetLabel, useWhenText } from "./hooks";
@@ -30,9 +31,6 @@ export type WhenWay = (typeof WHEN_WAYS)[number];
 
 /** The same as a link's own word says it. */
 export const whenWay = (word: string | undefined): WhenWay | null => WHEN_WAYS.find((way) => way === word) ?? null;
-
-/** From this many agents on they are a list with its search, where each one's role tells it apart. */
-const ROLES_FROM = 8;
 
 /**
  * A routine's sentence with what each of its parts offers (ADR 0339), over the draft its page saves as one picks and its
@@ -168,12 +166,7 @@ export function useRoutineSentence({
     const agentId = await ask({
       title: t("routines.panel.who"),
       value: d.agentId,
-      options: agents.map((a) => ({
-        key: a.id,
-        label: a.name,
-        ...(agents.length > ROLES_FROM && a.role ? { sub: a.role } : {}),
-        leading: { kind: "agent" as const, agentId: a.id },
-      })),
+      options: agentOptions(agents),
     });
     if (agentId) change?.({ agentId });
   };

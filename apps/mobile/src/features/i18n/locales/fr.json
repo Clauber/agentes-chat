@@ -1601,6 +1601,12 @@
     "forgetTitle": "Oublier ce souvenir ?",
     "forgetText": "{{name}} cessera de l'utiliser dans les prochaines conversations."
   },
+  "skills": {
+    "linkOrName": "Lien ou nom du dépôt",
+    "installMany_one": "Installer {{count}} compétence",
+    "installMany_many": "Installer {{count}} compétences",
+    "installMany_other": "Installer {{count}} compétences"
+  },
   "proposals": {
     "title": "Améliorations des agents",
     "emptyTitle": "Rien n'a encore changé",
@@ -2951,30 +2957,29 @@
   "dashboards": {
     "create": "Créer",
     "routineTarget": "son widget",
+    "ask": "Une question sur les chiffres ?",
+    "askAbout": "À propos du tableau de bord « {{name}} » : {{text}}",
+    "publish": {
+      "workspace": "Publier ce tableau de bord pour tout l'espace de travail ?",
+      "roles": "Montrer ce tableau de bord à {{roles}} ?",
+      "now": "Vous seul le voyez aujourd'hui.",
+      "act": "Publier",
+      "show": "Montrer"
+    },
     "pin": {
       "which": "Quel graphique"
     },
     "organize": {
-      "holdHint": "Maintenez appuyé et faites glisser pour le déplacer.",
       "up": "Monter",
       "down": "Descendre",
-      "position": "{{at}} sur {{count}}",
       "saved": "Tableau de bord organisé"
-    },
-    "edit": {
-      "saved": "Tableau de bord enregistré"
     },
     "pinned": "Épinglé en haut",
     "unpinned": "Désépinglé",
     "widget": {
-      "refreshing": "{{name}} le met à jour.",
-      "scheduleSaved": "Il se met maintenant à jour {{schedule}}",
-      "alertSaved": "Alerte enregistrée",
-      "removed": "Widget retiré. Sa routine s'est arrêtée.",
-      "routine": "Sa routine",
+      "fresh": "Mis à jour {{ago}}, de nouveau {{next}}",
       "title": "Titre",
       "titlePlaceholder": "Un nom court pour le widget",
-      "titleSaved": "Titre enregistré",
       "screenAdd": "Ajouter à l’écran d’accueil",
       "screenTitle": "Widget de l’écran d’accueil",
       "screenPrivacy": "Ce widget apparaîtra dans la galerie de widgets du téléphone. Toute personne qui voit votre écran d’accueil pourra lire ses données.",

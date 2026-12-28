@@ -131,10 +131,13 @@ test("told to ask, the question card it posts goes at the end, below what came w
     reply: (_request, call) =>
       call === 1
         ? { chunks: ["Assim que tiver o token do Sentry, configuro o alerta."] }
-        : {
-            chunks: [question],
-            hold: writingIn(dmId).then(() => Bun.sleep(5).then(() => postIn(dmId, "vou procurar"))),
-          },
+        : call === 2
+          ? {
+              chunks: [question],
+              hold: writingIn(dmId).then(() => Bun.sleep(5).then(() => postIn(dmId, "vou procurar"))),
+            }
+          : // What came meanwhile answers nothing: read in a turn of its own.
+            { chunks: ["Certo."] },
   });
   dmId = (await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id })).id;
   await postIn(dmId, "configura o alerta do Sentry");

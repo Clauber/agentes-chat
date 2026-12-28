@@ -8,7 +8,6 @@ import type {
   MachineToolName,
   OrgSummary,
   S3Input,
-  Skill,
   StorageConfig,
   StoragePlatform,
 } from "@agenteschat/client";
@@ -22,7 +21,6 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { type ModeSwitchLine, personalSettingsNav } from "@agenteschat/client/lib/personal-view";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { zoneDisplayName } from "@agenteschat/client/lib/routines";
-import { skillWaitingChip } from "@agenteschat/client/lib/skills";
 import type { TFunction } from "i18next";
 import type { IconName } from "@/ui";
 
@@ -301,50 +299,6 @@ export const AREA_ICON: Record<string, IconName> = {
   setup: "pen",
   desktop: "laptop",
 };
-
-// ── Skills ──────────────────────────────────────────────────────────────────
-
-/** Above this many skills the list gets its search (the web lists 6 and searches the rest). */
-export const SKILLS_INLINE = 6;
-
-/** "GitHub" for github.com links, "Link" for other addresses, "Enviada", "Criada aqui" (`skills.source.*`). */
-export const skillSourceKey = (s: Pick<Skill, "source" | "sourceUrl">) =>
-  s.source === "url" ? (/github\.com/i.test(s.sourceUrl ?? "") ? "github" : "url") : s.source;
-
-const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-
-/** The skills whose name or description has the query, accents aside. */
-export function searchSkills<S extends Pick<Skill, "name" | "description">>(skills: S[], query: string): S[] {
-  const q = fold(query.trim());
-  return q ? skills.filter((s) => fold(`${s.name} ${s.description}`).includes(q)) : skills;
-}
-
-/** A link to a skill's folder on GitHub (the only link the import reads). */
-export const isGithubSkillLink = (url: string) => /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+/.test(url.trim());
-
-/**
- * "GitHub · Em agentes novos · 2 agentes usam": a skill's facts in the list, those that change what it does. A link it
- * updates from is named; made here or uploaded, and its version, are its page's.
- */
-export function skillLine(
-  t: TFunction,
-  s: Pick<Skill, "source" | "sourceUrl" | "defaultForNewAgents" | "autoUpdate" | "pendingUpdate">,
-  users: number | null,
-): string {
-  const line = [
-    s.source === "url" ? t(`skills.source.${skillSourceKey(s)}`) : null,
-    s.defaultForNewAgents ? t("skills.defaultChip") : null,
-    s.pendingUpdate && !s.pendingUpdate.dismissed
-      ? t(skillWaitingChip(s.pendingUpdate))
-      : s.autoUpdate
-        ? t("skills.autoChip")
-        : null,
-    users !== null ? t("skills.usedBy", { count: users }) : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return upperFirst(line);
-}
 
 /** How often a long action's line moves on ("Baixando a skill…" → "Lendo os arquivos…"). */
 export const STEP_EVERY_MS = 2500;

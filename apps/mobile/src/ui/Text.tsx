@@ -62,12 +62,18 @@ export function systemText(style: TypeStyle, fontWeight?: Weight): TextStyle {
 }
 
 /**
+ * Android's text field sets its words 4 points in from its own sides, which put them out of line with the label over
+ * them. A field with sides of its own says them after its type.
+ */
+const FIELD_SIDES: TextStyle | null = os === "android" ? { paddingHorizontal: 0 } : null;
+
+/**
  * The same for a one-line `TextInput`: no line height, which iOS adds under the text of a one-line field
  * (it sits lower than a label beside it). Multi-line fields keep `systemText`.
  */
 export function fieldText(style: TypeStyle, fontWeight?: Weight): TextStyle {
   const { lineHeight: _drop, ...rest } = typeStyle(os, style, fontWeight);
-  return rest;
+  return { ...rest, ...FIELD_SIDES };
 }
 
 /**
@@ -83,7 +89,7 @@ export function useSystemText(style: TypeStyle, fontWeight?: Weight): TextStyle 
 /** `useSystemText` for a one-line field: no line height, as `fieldText`. */
 export function useFieldText(style: TypeStyle, fontWeight?: Weight): TextStyle {
   const { lineHeight: _drop, ...rest } = useSystemText(style, fontWeight);
-  return rest;
+  return { ...rest, ...FIELD_SIDES };
 }
 
 /**

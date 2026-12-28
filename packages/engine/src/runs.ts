@@ -4,7 +4,7 @@ import { serverText } from "@agenteschat/i18n";
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause } from "@agenteschat/providers";
 import { wakeLineOfRun } from "./approval-order";
-import { contextFull, emptyAnswer } from "./brains/failure-causes";
+import { contextFull, emptyAnswer, modelStopped } from "./brains/failure-causes";
 import { BRAIN_NAMES, type ComputerBrainKind, planName, SYSTEM_REFUSED } from "./brains/types";
 import { kickSignInLine } from "./computer-queue";
 import { UNREADABLE_KEY } from "./errors";
@@ -399,7 +399,7 @@ export function stoppedForTools(message: string): string {
  * (`provider_error: cause@Claude: …`, `gave_up: …` after the outage's waits), else `cli_failed: Claude Code: what it
  * said`, `cli_sandbox: Grok Build` when its sandbox didn't start, `cli_empty: Codex` when it ended its turn with nothing
  * in it, `cli_full: Claude Code` when its session couldn't hold the work, or `cli_closed: Claude Code: exit 1` when it
- * ended without a word. Null for any other code.
+ * ended without a word; `model_refused` when its model's safeguards stopped it. Null for any other code.
  */
 export function cliFailureText(
   failure: CliFailure,
@@ -415,6 +415,8 @@ export function cliFailureText(
     return brain && PLAN_BRAINS.has(brain) && refused ? text.replace(/^(\w+): \w+@/, "$1: plan_no_access@") : text;
   }
   if (SANDBOX_FAILED.test(failure.message)) return `cli_sandbox: ${of.brain}`;
+  // No failure of the CLI's: the model said no, and sending the same again gets the same answer.
+  if (modelStopped(failure.message)) return "model_refused";
   // It ended its turn with nothing in it: a CLI that answers nothing says why nowhere, so the line says what to do.
   if (contextFull(failure.message)) return `cli_full: ${of.brain}`;
   if (emptyAnswer({ message: failure.message, cause: failure.provider?.cause })) return `cli_empty: ${of.brain}`;

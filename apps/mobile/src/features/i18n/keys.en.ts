@@ -1685,6 +1685,13 @@ export const featureKeysEn = {
    * Agent improvements (ADR 0219): what agents changed in their own or their teammates' instructions, roles, apps and
    * settings, a skill or the workspace's context. Their review applies each change or leaves it out; nobody is asked.
    */
+  skills: {
+    /** The field a GitHub link is pasted in, where it finds one of the connected repositories by its name too. */
+    linkOrName: "Link or repository name",
+    /** The button that installs the ones picked of a link's or a .zip's. */
+    installMany_one: "Install {{count}} skill",
+    installMany_other: "Install {{count}} skills",
+  },
   proposals: {
     title: "Agent improvements",
     emptyTitle: "Nothing changed yet",
@@ -3197,30 +3204,31 @@ export const featureKeysEn = {
   dashboards: {
     create: "Create",
     routineTarget: "its widget",
+    ask: "Ask about the numbers",
+    askAbout: "About the dashboard “{{name}}”: {{text}}",
+    // An agent's ask to show a board it made to more people than who asked for it.
+    publish: {
+      workspace: "Publish this dashboard to the whole workspace?",
+      roles: "Show this dashboard to {{roles}}?",
+      now: "Only you see it for now.",
+      act: "Publish",
+      show: "Show",
+    },
     pin: {
       which: "Which chart",
     },
     organize: {
-      holdHint: "Hold and drag to move it.",
       up: "Move up",
       down: "Move down",
-      position: "{{at}} of {{count}}",
       saved: "Dashboard organized",
-    },
-    edit: {
-      saved: "Dashboard saved",
     },
     pinned: "Pinned to the top",
     unpinned: "Unpinned",
     widget: {
-      refreshing: "{{name}} is updating it.",
-      scheduleSaved: "It updates {{schedule}} now",
-      alertSaved: "Alert saved",
-      removed: "Widget removed. Its routine stopped.",
-      routine: "Its routine",
+      // When its numbers came, and when they come again ("2 min ago", "tomorrow 8:00 AM").
+      fresh: "Updated {{ago}}, again {{next}}",
       title: "Title",
       titlePlaceholder: "A short name for the widget",
-      titleSaved: "Title saved",
       screenAdd: "Add to Home Screen",
       screenTitle: "Home Screen widget",
       screenPrivacy:

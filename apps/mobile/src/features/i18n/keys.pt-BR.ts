@@ -1586,6 +1586,11 @@ export const featureKeysPtBR = {
     forgetTitle: "Esquecer esta lembrança?",
     forgetText: "{{name}} para de usar isso nas próximas conversas.",
   },
+  skills: {
+    linkOrName: "Link ou nome do repositório",
+    installMany_one: "Instalar {{count}} skill",
+    installMany_other: "Instalar {{count}} skills",
+  },
   proposals: {
     title: "Melhorias dos agentes",
     emptyTitle: "Nada mudou ainda",
@@ -2972,30 +2977,31 @@ export const featureKeysPtBR = {
   dashboards: {
     create: "Criar",
     routineTarget: "o widget dela",
+    ask: "Perguntar sobre os números",
+    askAbout: "Sobre o painel “{{name}}”: {{text}}",
+    // An agent's ask to show a board it made to more people than who asked for it.
+    publish: {
+      workspace: "Publicar este painel para todo o workspace?",
+      roles: "Mostrar este painel para {{roles}}?",
+      now: "Hoje só você vê.",
+      act: "Publicar",
+      show: "Mostrar",
+    },
     pin: {
       which: "Qual gráfico",
     },
     organize: {
-      holdHint: "Segure e arraste para mudar de lugar.",
       up: "Subir",
       down: "Descer",
-      position: "{{at}} de {{count}}",
       saved: "Painel organizado",
-    },
-    edit: {
-      saved: "Painel salvo",
     },
     pinned: "Fixado no topo",
     unpinned: "Desafixado",
     widget: {
-      refreshing: "{{name}} está atualizando.",
-      scheduleSaved: "Agora atualiza {{schedule}}",
-      alertSaved: "Aviso salvo",
-      removed: "Widget tirado. A rotina parou.",
-      routine: "A rotina dele",
+      // When its numbers came, and when they come again ("há 2 min", "amanhã 08:00").
+      fresh: "Atualizado {{ago}}, de novo {{next}}",
       title: "Título",
       titlePlaceholder: "Um nome curto para o widget",
-      titleSaved: "Título salvo",
       screenAdd: "Adicionar à tela inicial",
       screenTitle: "Widget da tela inicial",
       screenPrivacy:

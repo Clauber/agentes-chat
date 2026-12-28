@@ -633,6 +633,122 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     expect(runs).toBe(1);
   });
 
+  /** Servers whose tool answers with its input once no more of it comes, and what it saw of it until then. */
+  async function writing(liveBackMs: number) {
+    f = await setup({ machines: true });
+    const seen: unknown[] = [];
+    const [hub, other] = ["replica-l", "replica-o"].map((replicaId) => {
+      const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId, rpcPollMs: 10, liveBackMs });
+      hubs.push(hub);
+      hub.setMissionHooks({
+        mcp: async (_machineId, _frame, live) => {
+          while (live?.open) {
+            seen.push(live.input.do);
+            await live.changed();
+          }
+          return { ok: true, text: `${live?.lost ? "cut: " : ""}${live?.input.do}` };
+        },
+      });
+      return hub;
+    }) as [MachineHub, MachineHub];
+    const { token } = await pair();
+    const connect = async (to = hub) => {
+      const runner = fakeRunner(to);
+      await runner.hello(token);
+      const call = (callId: string, script: string, open = true) =>
+        runner.frame({
+          type: "mcp.call",
+          callId,
+          taskId: "t",
+          tool: "personal_browser",
+          args: { do: script },
+          ...(open ? { open } : {}),
+        });
+      const more = (callId: string, script: string, how: object = {}) =>
+        runner.frame({ type: "mcp.more", callId, args: { do: script }, ...how });
+      const answer = async (callId: string) => {
+        const said = () => runner.sent.find((s) => s.type === "mcp.result" && s.callId === callId);
+        await until(() => Boolean(said()), `the answer to ${callId}`);
+        return (said() as { text?: string }).text;
+      };
+      return { ...runner, call, more, answer };
+    };
+    const seesIt = (script: string) => until(() => seen.at(-1) === script, `the tool to see ${script}`);
+    const stored = async (callId: string) => {
+      const { machineMcpCalls: calls } = schema;
+      const read = async () => (await f.db.select().from(calls).where(eq(calls.callId, callId)))[0]?.result;
+      await until(async () => Boolean(await read()), `the end of ${callId}`);
+      return read();
+    };
+    return { hub, other, connect, seen, seesIt, stored };
+  }
+
+  test("a call its model is still writing runs on what there is of it, until it is whole or its message was cut", async () => {
+    const { connect, seen, seesIt } = await writing(60_000);
+    const runner = await connect();
+    await runner.call("call-1", "a\n");
+    await seesIt("a\n");
+    await runner.more("call-1", "a\nb\n", { open: true });
+    await seesIt("a\nb\n");
+    expect(runner.sent.some((s) => s.type === "mcp.result")).toBe(false);
+    await runner.more("call-1", "a\nb\nc");
+    expect(await runner.answer("call-1")).toBe("a\nb\nc");
+    expect(seen).toEqual(["a\n", "a\nb\n"]);
+
+    await runner.call("call-2", "d\n");
+    await runner.more("call-2", "d\ne\n", { cut: true });
+    expect(await runner.answer("call-2")).toBe("cut: d\ne\n");
+  });
+
+  test("a call still being written when its computer's link drops goes on over the next one", async () => {
+    const { connect, seesIt } = await writing(60_000);
+    const first = await connect();
+    await first.call("call-1", "a\n");
+    await seesIt("a\n");
+    await first.disconnect();
+    // The runner dials again and sends it as it is by then.
+    const second = await connect();
+    await second.call("call-1", "a\nb\n");
+    await seesIt("a\nb\n");
+    await second.more("call-1", "a\nb\nc");
+    expect(await second.answer("call-1")).toBe("a\nb\nc");
+
+    // Written to its end while the link was down.
+    await second.call("call-2", "d\n");
+    await seesIt("d\n");
+    await second.disconnect();
+    const third = await connect();
+    await third.call("call-2", "d\ne", false);
+    expect(await third.answer("call-2")).toBe("d\ne");
+  });
+
+  test("a call still being written ends with what it had when its computer doesn't come back", async () => {
+    const { connect, seesIt, stored } = await writing(20);
+    const runner = await connect();
+    await runner.call("call-1", "a\n");
+    await seesIt("a\n");
+    await runner.disconnect();
+    expect(await stored("call-1")).toEqual({ ok: true, text: "cut: a\n" });
+  });
+
+  test("a call still being written ends at once when its computer goes on with another server, which has the answer", async () => {
+    const { hub, other, connect, seesIt } = await writing(60_000);
+    const first = await connect();
+    await first.call("call-1", "a\n");
+    await seesIt("a\n");
+    await first.disconnect();
+    const second = await connect(other);
+    await second.call("call-1", "a\nb\n");
+    expect(await second.answer("call-1")).toBe("cut: a\n");
+
+    await second.call("call-2", "d\n");
+    await seesIt("d\n");
+    await other.stop();
+    const third = await connect(hub);
+    await third.call("call-2", "d\ne\n");
+    expect(await third.answer("call-2")).toBe("cut: d\n");
+  });
+
   test("what people wrote after a full tool result reaches the turn whole, on the first answer and a copy", async () => {
     f = await setup({ machines: true });
     const hub = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-w", rpcPollMs: 10 });

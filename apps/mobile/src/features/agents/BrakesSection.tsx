@@ -169,7 +169,7 @@ export function BrakesSection({ agent }: { agent: Agent }) {
           placeholder={t("brakes.projectPlaceholder")}
           placeholderTextColor={c.faint}
           accessibilityLabel={t("brakes.project")}
-          style={[styles.field, fieldText("body"), { color: c.ink }]}
+          style={[fieldText("body"), styles.field, { color: c.ink }]}
         />
         {/* With a project, in the project's group: its ⓘ speaks of both. */}
         {b.project ? (

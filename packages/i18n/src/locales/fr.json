@@ -6550,6 +6550,16 @@
         "draft": "Enregistrer un brouillon"
       },
       "deleteNamed": "Supprimer {{target}}",
+      "personal_browser": {
+        "payment": "Confirmer ce paiement",
+        "paymentNamed": "Confirmer « {{target}} »",
+        "access": "Changer qui a accès",
+        "accessNamed": "Changer l'accès avec « {{target}} »",
+        "destruction": "Supprimer définitivement",
+        "destructionNamed": "Confirmer « {{target}} », sans retour possible",
+        "disclosure": "Envoyer des données privées",
+        "disclosureNamed": "Envoyer des données privées avec « {{target}} »"
+      },
       "replaceNamed": "Remplacer {{target}}",
       "replaceNamedWith": "Remplacer {{target}} par {{source}}",
       "replaceWith": "Remplacer un fichier par {{source}}",
@@ -13785,6 +13795,7 @@
     "storeCanFollow": "Suivre l’avancement et envoyer des instructions",
     "t3Setup": "Dans T3 Code, ouvrez Settings → Sharing & access et copiez l’URL MCP. Si votre ordinateur est sur un réseau privé, activez T3 Connect.",
     "t3Access": "Connectez l’application pour votre équipe et autorisez l’accès supervisé dans T3 Code. Vérifiez quels agents peuvent utiliser la connexion et quels outils sont autorisés.",
+    "t3AboveAccess": "T3 Code a refusé. La session y a plus d’accès qu’agentes.chat. Remettez-la en mode Supervised ou répondez dans T3 Code.",
     "askExample": "Utilise {{app}} pour corriger le total du panier et tester la correction.",
     "askHint": "Exemple de demande dans le chat",
     "agentReply": "Vous discutez avec {{agent}}, qui transmet vos demandes à {{app}} et partage les questions et les résultats dans le fil.",
@@ -22959,6 +22970,7 @@
         "why": {
           "app": "un message d'une intégration a lancé cette exécution",
           "webhook": "un appel de webhook a lancé cette exécution",
+          "watch": "une page que le navigateur surveille a lancé cette exécution",
           "notLent": "la routine ne prête pas {{keys}}",
           "computer": "l'ordinateur n'a pas pu recevoir ses clés du Vault",
           "vaultOff": "Voir le Vault est désactivé pour cet agent",

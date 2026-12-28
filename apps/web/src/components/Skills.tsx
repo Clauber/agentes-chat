@@ -13,6 +13,7 @@ import { formatPercent } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
   githubRepoLink,
+  githubSkillLink,
   hiddenRepoOf,
   hiddenRepoText,
   pickableCount,
@@ -293,7 +294,6 @@ export function InstallSkillDialog({
   const [flow, setFlow] = useState<FlowState | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const github = catalog.data?.connectors.find((c) => c.id === "github");
-  const githubOk = /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+/.test(url.trim());
   const writeOk = form.name.trim() && form.description.trim() && form.body.trim();
   const done = (skill: unknown) => {
     const s = skill as SkillDetail;
@@ -412,15 +412,18 @@ export function InstallSkillDialog({
     setError(null);
     const onError = (e: Error) => setError(errorText(t, e));
     if (tab === "github") {
-      if (!githubOk) return setError(t("skills.githubInvalid"));
-      if (!choices || zipSent !== null) return read(url.trim());
+      // With its `https://` or without, alone or in a sentence: the field then shows the link that is read.
+      const link = githubSkillLink(url);
+      if (!link) return setError(t("skills.githubInvalid"));
+      setUrl(link);
+      if (!choices || zipSent !== null) return read(link);
       if (picked.size === 0) return setError(t("skills.pickMissing"));
       action.mutate(
         {
           type: "importPicked",
-          url: url.trim(),
+          url: link,
           paths: choices.map((c) => c.path).filter((p) => picked.has(p)),
-          forAgentId: sendFor(url),
+          forAgentId: sendFor(link),
           ...mine,
         },
         { onSuccess: installedPicked, onError },

@@ -4,6 +4,7 @@ import { chromium, type Page } from "playwright-core";
 import { fixture } from "./fixture";
 import { launch, sessionCookies } from "./launch";
 import { picture, sidePanel } from "./panel";
+import { openApp } from "./tab-groups";
 
 /**
  * A server of one's own, used through the desktop app: its owner is signed in there and not in the browser that gets
@@ -126,10 +127,8 @@ try {
   console.log("One click on the page and one in the extension, with nothing to copy and nothing left to choose");
 
   await page.bringToFront();
-  await click("Compartilhar esta aba");
-  await has("Parar de compartilhar");
   const opening = ctx.waitForEvent("page", { timeout: 10_000 });
-  await click("Conversar no app");
+  await openApp(panel);
   const back = await opening;
   await back.getByRole("link", { name: "Abrir o app" }).waitFor();
   const url = new URL(back.url());

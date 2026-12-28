@@ -1701,6 +1701,13 @@
     "forgetTitle": "Zapomnieć to wspomnienie?",
     "forgetText": "{{name}} przestanie tego używać w kolejnych rozmowach."
   },
+  "skills": {
+    "linkOrName": "Link lub nazwa repozytorium",
+    "installMany_one": "Zainstaluj {{count}} umiejętność",
+    "installMany_few": "Zainstaluj {{count}} umiejętności",
+    "installMany_many": "Zainstaluj {{count}} umiejętności",
+    "installMany_other": "Zainstaluj {{count}} umiejętności"
+  },
   "proposals": {
     "title": "Ulepszenia agentów",
     "emptyTitle": "Jeszcze nic się nie zmieniło",
@@ -3093,30 +3100,29 @@
   "dashboards": {
     "create": "Utwórz",
     "routineTarget": "jego widżet",
+    "ask": "Zapytaj o liczby",
+    "askAbout": "O dashboardzie „{{name}}”: {{text}}",
+    "publish": {
+      "workspace": "Opublikować ten dashboard w całej przestrzeni roboczej?",
+      "roles": "Pokazać ten dashboard rolom: {{roles}}?",
+      "now": "Dziś widzisz go tylko ty.",
+      "act": "Opublikuj",
+      "show": "Pokaż"
+    },
     "pin": {
       "which": "Który wykres"
     },
     "organize": {
-      "holdHint": "Przytrzymaj i przeciągnij, żeby go przenieść.",
       "up": "Przenieś wyżej",
       "down": "Przenieś niżej",
-      "position": "{{at}} z {{count}}",
       "saved": "Uporządkowano dashboard"
-    },
-    "edit": {
-      "saved": "Zapisano dashboard"
     },
     "pinned": "Przypięto na górze",
     "unpinned": "Odpięto",
     "widget": {
-      "refreshing": "{{name}} go aktualizuje.",
-      "scheduleSaved": "Teraz aktualizuje się {{schedule}}",
-      "alertSaved": "Zapisano alert",
-      "removed": "Usunięto widżet. Jego rutyna się zatrzymała.",
-      "routine": "Jego rutyna",
+      "fresh": "Zaktualizowano {{ago}}, znowu {{next}}",
       "title": "Tytuł",
       "titlePlaceholder": "Krótka nazwa widżetu",
-      "titleSaved": "Zapisano tytuł",
       "screenAdd": "Dodaj do ekranu początkowego",
       "screenTitle": "Widżet na ekranie początkowym",
       "screenPrivacy": "Ten widżet pojawi się w galerii widżetów telefonu. Każdy, kto widzi ekran początkowy, może odczytać jego dane.",

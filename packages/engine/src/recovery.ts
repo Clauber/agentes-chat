@@ -18,10 +18,11 @@ import { textOf } from "@agenteschat/providers";
 import { announceAgentStatus } from "./agent-status";
 import { publishApproval } from "./approvals";
 import { askerHere } from "./authority";
+import { isOpening } from "./browser/open-page";
 import { executesHere, RUN_STALE_MS } from "./cancel";
 import { answersAnotherAgent, onConsultedRunFinished } from "./consultations";
 import { reportRunFailure } from "./continuation";
-import { outcomeUnknown, type Step, unansweredCalls } from "./cut-turn";
+import { outcomeUnknown, ranAs, type Step, unansweredCalls } from "./cut-turn";
 import { ValidationError } from "./errors";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import type { Transcript } from "./executor";
@@ -148,7 +149,7 @@ export async function recoverStaleRuns(
     if (executesHere(run.id)) continue;
     // One run that can't be recovered never holds back the others: the next sweep tries it again.
     try {
-      const steps = await db
+      const all = await db
         .select({
           kind: agentRunSteps.kind,
           data: agentRunSteps.data,
@@ -159,6 +160,9 @@ export async function recoverStaleRuns(
         .where(eq(agentRunSteps.runId, run.id))
         .orderBy(desc(agentRunSteps.seq))
         .limit(500);
+      // What it did on the page beside its request as it opened is no call of its agent's: its prompt says how far that
+      // got, and a run that starts over reads the page anew (`openPageNow`).
+      const steps = all.filter((s) => !isOpening(run.id, s.data.toolUseId as string | undefined));
       const live = run.transcript && thinksOnComputer(run) ? await liveTurn(db, run, steps, now) : null;
       if (live === "away") continue;
       if (live) {
@@ -176,7 +180,7 @@ export async function recoverStaleRuns(
       if (resumable && left.some((c) => c.at > cutoff)) continue;
       if (resumable && (handedBack || left.every((c) => c.passed))) {
         const unknown = [...new Set(left.map((c) => c.name))];
-        if (await resume(db, run, at, ranSinceLastCall(steps), unknown, steps[0]?.seq ?? 0)) out.resumed.push(run.id);
+        if (await resume(db, run, at, ranSinceLastCall(steps), unknown, all[0]?.seq ?? 0)) out.resumed.push(run.id);
       } else if (await failInterrupted(deps, run, at)) {
         out.failed.push(run.id);
       }
@@ -307,8 +311,9 @@ function ranSinceLastCall(steps: { kind: string; data: Record<string, unknown> }
   const names: string[] = [];
   for (const s of steps) {
     if (s.kind === "model_call" && s.data.paused !== true) break;
-    if (s.kind === "tool_result" && s.data.isError !== true && typeof s.data.name === "string")
-      names.unshift(s.data.name);
+    if (s.kind !== "tool_result" || typeof s.data.name !== "string") continue;
+    const ran = ranAs(s.data, s.data.name);
+    if (ran) names.unshift(ran);
   }
   return [...new Set(names)];
 }

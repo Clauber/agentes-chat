@@ -22,7 +22,8 @@ type FieldProps =
   | "submitBehavior"
   | "onSubmitEditing"
   | "autoCorrect"
-  | "spellCheck";
+  | "spellCheck"
+  | "maxLength";
 
 /**
  * The place to write in the glass at a page's foot (`Dock`, ADR 0339), over the keyboard, which it takes as it comes:

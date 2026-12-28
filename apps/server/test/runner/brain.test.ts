@@ -2245,6 +2245,77 @@ test.if(posix)(
   },
 );
 
+const ACTS = { model: "sonnet", effort: "high", thinking: "between_tools" } as const;
+const BODY = '{"thinking":{"type":"between_tools"}}';
+
+test.if(posix)(
+  "a turn that acts first goes without thinking, on its own process or an open one, and only it",
+  async () => {
+    const { spawns, turn } = setup();
+    const said = async (n: number, prompt: string, extra: Partial<BrainTurnRequest> = {}) => {
+      const { final } = await turn(n, prompt, { model: "sonnet", effort: "high", ...extra });
+      return final.type === "done" ? final.text : final;
+    };
+    expect(await said(1, "ECHOBODY", ACTS)).toBe(`body ${BODY}`);
+    expect(await said(2, "ECHOBODY")).toBe("body ");
+    expect(await said(3, "ECHOBODY", ACTS)).toBe(`body ${BODY}`);
+    // Above high the API refuses it, and no other model takes it.
+    expect(await said(4, "ECHOBODY", { ...ACTS, effort: "max" })).toBe("body ");
+    expect(await said(5, "ECHOBODY", { ...ACTS, model: "haiku" })).toBe("body ");
+    expect(await said(6, "ECHOBODY", { ...ACTS, model: "claude-sonnet-5-5" })).toBe(`body ${BODY}`);
+    expect(spawns()).toHaveLength(1);
+    // A newer Claude Code's `sonnet` is a model that always thinks.
+    const newer = setup({ claudeVersion: () => "2.1.354" });
+    expect((await newer.turn(1, "ECHOBODY", ACTS)).final).toMatchObject({ text: "body " });
+  },
+);
+
+test.if(posix)("a turn that acts first thinks again as it reaches for a tool of Claude Code's own", async () => {
+  const { turn } = setup();
+  const { final } = await turn(1, "OWNCALL", ACTS);
+  // The web page is read by another model, which refuses a request that acts first.
+  expect(final).toMatchObject({ text: `mcp__agentes__personal_browser: ${BODY}\nWebFetch: ` });
+  expect((await turn(2, "ECHOBODY", ACTS)).final).toMatchObject({ text: `body ${BODY}` });
+});
+
+test.if(posix)(
+  "an API that refuses a turn that acts first gets it again thinking, and the refusal is not shown",
+  async () => {
+    try {
+      process.env.FAKE_CLAUDE_REFUSES_BODY = "1";
+      const { spawns, turn } = setup();
+      const { final, events } = await turn(1, "ECHOBODY", ACTS);
+      expect(final).toMatchObject({ type: "done", text: "body " });
+      expect(JSON.stringify(events)).not.toContain("400");
+      // It doesn't try again.
+      expect((await turn(2, "ECHOBODY", ACTS)).final).toMatchObject({ type: "done", text: "body " });
+      expect(spawns()).toHaveLength(1);
+    } finally {
+      delete process.env.FAKE_CLAUDE_REFUSES_BODY;
+    }
+  },
+);
+
+test.if(posix)(
+  "a turn that acts first and is stopped by the model's safeguards is sent again whole, once, thinking a little",
+  async () => {
+    const { spawns, turn } = setup();
+    const { final, events } = await turn(1, "WORKSOUT a song", ACTS);
+    expect(final).toMatchObject({ type: "done", text: "echo 2: WORKSOUT a song" });
+    expect(JSON.stringify(events)).not.toContain("safeguards");
+    // One turn was stopped, not every one that acts first.
+    expect((await turn(2, "ECHOBODY", ACTS)).final).toMatchObject({ text: `body ${BODY}` });
+    // Somebody waits for it by the page: it thinks little, and the next one as its own effort says.
+    const { final: brief } = await turn(4, "WORKSOUT ECHOMODEL", ACTS);
+    expect(brief).toMatchObject({ text: "model sonnet effort low" });
+    expect((await turn(5, "ECHOMODEL", ACTS)).final).toMatchObject({ text: "model sonnet effort high" });
+    // Stopped thinking too, that is its answer.
+    const again = await turn(3, "WORKSOUTALWAYS", ACTS);
+    expect(again.final).toMatchObject({ type: "error", code: "claude_failed", retryable: false });
+    expect(spawns()).toHaveLength(1);
+  },
+);
+
 test.if(posix)(
   "other lines for the agent's commits (turned off, the agent renamed) restart the process, resumed",
   async () => {
@@ -2919,6 +2990,22 @@ test.if(posix)(
   },
 );
 
+test.if(posix)(
+  "a turn that acts first, stopped by the model's safeguards midway: the one sent again hears what was done and said",
+  async () => {
+    await withCli(NOW_CLI, async () => {
+      const { m, turn } = setup();
+      const pending = turn(1, "STEER WORKSOUT a song", ACTS);
+      const reply = await steerWhenReady(m, RUN(1), [{ uuid: U(1), text: "with bells" }]);
+      expect(reply.status).toBe("accepted");
+      const { final } = await pending;
+      const said = final.type === "done" ? final.text : "";
+      expect(said).toContain("What it had already done stands");
+      expect(said).toEndWith("STEER WORKSOUT a song\n\nwith bells");
+    });
+  },
+);
+
 test.if(posix)("the read is the lifecycle's `started`, before the result (which may list nothing)", async () => {
   // 2.1.220: the lifecycle, but no `user_message_uuids` in its results.
   await withCli({ version: "2.1.220", caps: CAPS_NEXT, noResultUuids: true }, async () => {
@@ -3244,6 +3331,7 @@ function delegatedSetup(over: Partial<DelegatedTurn> = {}, opts: Partial<BrainMa
     }),
     carry: () => {},
     setAside: (file) => renameSync(file, `${file}.refused`),
+    writing: () => {},
     bridge: async (f) => void frames.push(f),
     cancel: (session) => void canceled.push(session),
     detach: (session) => void detached.push(session),

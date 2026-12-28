@@ -1601,6 +1601,12 @@
     "forgetTitle": "Dimenticare questo ricordo?",
     "forgetText": "{{name}} smette di usarlo nelle prossime conversazioni."
   },
+  "skills": {
+    "linkOrName": "Link o nome del repository",
+    "installMany_one": "Installa {{count}} skill",
+    "installMany_many": "Installa {{count}} skill",
+    "installMany_other": "Installa {{count}} skill"
+  },
   "proposals": {
     "title": "Miglioramenti degli agenti",
     "emptyTitle": "Ancora nessuna modifica",
@@ -2951,30 +2957,29 @@
   "dashboards": {
     "create": "Crea",
     "routineTarget": "il suo widget",
+    "ask": "Fai una domanda sui numeri",
+    "askAbout": "Sulla dashboard “{{name}}”: {{text}}",
+    "publish": {
+      "workspace": "Pubblicare questa dashboard per tutto lo spazio di lavoro?",
+      "roles": "Mostrare questa dashboard a {{roles}}?",
+      "now": "Oggi la vedi solo tu.",
+      "act": "Pubblica",
+      "show": "Mostra"
+    },
     "pin": {
       "which": "Quale grafico"
     },
     "organize": {
-      "holdHint": "Tieni premuto e trascina per spostarlo.",
       "up": "Sposta su",
       "down": "Sposta giù",
-      "position": "{{at}} di {{count}}",
       "saved": "Dashboard organizzata"
-    },
-    "edit": {
-      "saved": "Dashboard salvata"
     },
     "pinned": "Fissata in alto",
     "unpinned": "Rimossa dai fissati",
     "widget": {
-      "refreshing": "{{name}} lo sta aggiornando.",
-      "scheduleSaved": "Ora si aggiorna {{schedule}}",
-      "alertSaved": "Avviso salvato",
-      "removed": "Widget rimosso. La sua routine si è fermata.",
-      "routine": "La sua routine",
+      "fresh": "Aggiornato {{ago}}, di nuovo {{next}}",
       "title": "Titolo",
       "titlePlaceholder": "Un nome breve per il widget",
-      "titleSaved": "Titolo salvato",
       "screenAdd": "Aggiungi alla schermata Home",
       "screenTitle": "Widget della schermata Home",
       "screenPrivacy": "Questo widget apparirà nella galleria dei widget del telefono. Chi vede la schermata Home potrà leggerne i dati.",

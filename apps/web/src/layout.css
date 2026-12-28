@@ -6576,8 +6576,8 @@ html:not([data-pointer]) .composer-reply__close:focus-visible {
   font-weight: 600;
   color: var(--ink2);
 }
-/* A line about a message where a reply's card goes (`.ac-msg__reply`): part of a file, a missed call's words; the message
-   a dialog forwards; and what stands for a deleted one in its card. */
+/* A line about a message where a reply's card goes (`.ac-msg__reply`): part of a file, the page it was sent beside, a
+   missed call's words; the message a dialog forwards; and what stands for a deleted one in its card. */
 .msg-quote {
   display: flex;
   align-items: center;
@@ -6592,6 +6592,7 @@ html:not([data-pointer]) .composer-reply__close:focus-visible {
   line-height: 18px;
   color: var(--muted);
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 .msg-quote:hover {

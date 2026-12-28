@@ -4,7 +4,7 @@ import { ADA_ID, meWithRole, phone, press, pressable, seedState, show, words } f
 import { message } from "./fixtures";
 
 const { OfferCard } = await import("../../src/features/ai/OfferCard");
-const { openedFromCard, routeAgent } = await import("../../src/features/settings/install-from-card");
+const { openedFromCard, routeAgent } = await import("../../src/features/skills/install");
 
 const LINK = "https://github.com/acme/skills/tree/main/release-notes";
 const offer = (params: object) =>

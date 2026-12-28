@@ -712,7 +712,7 @@ describe("RoleMark: the web's mark on the phone", () => {
     expect(roleMarkFit(56)).toEqual({ cells: 18, icon: 26 });
     // Every caller draws the kit's mark with its role's icon, none the old square.
     for (const file of [
-      "features/dashboards/ShareScreen.tsx",
+      "features/dashboards/BoardShareTray.tsx",
       "features/files/FileAccess.tsx",
       "features/devices/AudienceScreen.tsx",
       "features/agents/setup/SetupStepScreen.tsx",

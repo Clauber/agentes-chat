@@ -3677,6 +3677,15 @@
   "memory.forgetText": {
     "value": "{{name}} stops using this in future conversations."
   },
+  "skills.linkOrName": {
+    "value": "Link or repository name"
+  },
+  "skills.installMany": {
+    "value": {
+      "one": "Install {{count}} skill",
+      "other": "Install {{count}} skills"
+    }
+  },
   "proposals.title": {
     "value": "Agent improvements"
   },
@@ -6869,11 +6878,29 @@
   "dashboards.routineTarget": {
     "value": "its widget"
   },
+  "dashboards.ask": {
+    "value": "Ask about the numbers"
+  },
+  "dashboards.askAbout": {
+    "value": "About the dashboard “{{name}}”: {{text}}"
+  },
+  "dashboards.publish.workspace": {
+    "value": "Publish this dashboard to the whole workspace?"
+  },
+  "dashboards.publish.roles": {
+    "value": "Show this dashboard to {{roles}}?"
+  },
+  "dashboards.publish.now": {
+    "value": "Only you see it for now."
+  },
+  "dashboards.publish.act": {
+    "value": "Publish"
+  },
+  "dashboards.publish.show": {
+    "value": "Show"
+  },
   "dashboards.pin.which": {
     "value": "Which chart"
-  },
-  "dashboards.organize.holdHint": {
-    "value": "Hold and drag to move it."
   },
   "dashboards.organize.up": {
     "value": "Move up"
@@ -6881,14 +6908,8 @@
   "dashboards.organize.down": {
     "value": "Move down"
   },
-  "dashboards.organize.position": {
-    "value": "{{at}} of {{count}}"
-  },
   "dashboards.organize.saved": {
     "value": "Dashboard organized"
-  },
-  "dashboards.edit.saved": {
-    "value": "Dashboard saved"
   },
   "dashboards.pinned": {
     "value": "Pinned to the top"
@@ -6896,29 +6917,14 @@
   "dashboards.unpinned": {
     "value": "Unpinned"
   },
-  "dashboards.widget.refreshing": {
-    "value": "{{name}} is updating it."
-  },
-  "dashboards.widget.scheduleSaved": {
-    "value": "It updates {{schedule}} now"
-  },
-  "dashboards.widget.alertSaved": {
-    "value": "Alert saved"
-  },
-  "dashboards.widget.removed": {
-    "value": "Widget removed. Its routine stopped."
-  },
-  "dashboards.widget.routine": {
-    "value": "Its routine"
+  "dashboards.widget.fresh": {
+    "value": "Updated {{ago}}, again {{next}}"
   },
   "dashboards.widget.title": {
     "value": "Title"
   },
   "dashboards.widget.titlePlaceholder": {
     "value": "A short name for the widget"
-  },
-  "dashboards.widget.titleSaved": {
-    "value": "Title saved"
   },
   "dashboards.widget.screenAdd": {
     "value": "Add to Home Screen"

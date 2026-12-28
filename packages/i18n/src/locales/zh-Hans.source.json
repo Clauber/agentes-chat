@@ -15569,6 +15569,30 @@
   "approval.titles.deleteNamed": {
     "value": "Delete {{target}}"
   },
+  "approval.titles.personal_browser.payment": {
+    "value": "Confirm this payment"
+  },
+  "approval.titles.personal_browser.paymentNamed": {
+    "value": "Confirm “{{target}}”"
+  },
+  "approval.titles.personal_browser.access": {
+    "value": "Change who has access"
+  },
+  "approval.titles.personal_browser.accessNamed": {
+    "value": "Change access with “{{target}}”"
+  },
+  "approval.titles.personal_browser.destruction": {
+    "value": "Delete for good"
+  },
+  "approval.titles.personal_browser.destructionNamed": {
+    "value": "Confirm “{{target}}”, with no way back"
+  },
+  "approval.titles.personal_browser.disclosure": {
+    "value": "Send private data"
+  },
+  "approval.titles.personal_browser.disclosureNamed": {
+    "value": "Send private data with “{{target}}”"
+  },
   "approval.titles.replaceNamed": {
     "value": "Replace {{target}}"
   },
@@ -32269,6 +32293,9 @@
   },
   "coding.t3Access": {
     "value": "Connect the app for your team and approve supervised access in T3 Code. Check which agents can use the connection and which tools they can use."
+  },
+  "coding.t3AboveAccess": {
+    "value": "T3 Code refused this. The session has more access there than agentes.chat does. Set it back to Supervised or reply in T3 Code."
   },
   "coding.askExample": {
     "value": "Use {{app}} to fix the cart total and test the change."
@@ -54304,6 +54331,9 @@
   },
   "chat.work.leftOut.why.webhook": {
     "value": "a webhook's call started this run"
+  },
+  "chat.work.leftOut.why.watch": {
+    "value": "a page the browser watches started this run"
   },
   "chat.work.leftOut.why.notLent": {
     "value": "the routine doesn't lend {{keys}}"

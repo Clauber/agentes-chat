@@ -1,17 +1,14 @@
 import { useApi } from "@agenteschat/client";
 import { can, makesAgents } from "@agenteschat/client/lib/permissions";
 import { helpUrl } from "@agenteschat/client/lib/server";
-import { Directory, File, Paths } from "expo-file-system";
-import * as Sharing from "expo-sharing";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform } from "react-native";
-import { appHeaders, readCookie } from "@/lib/auth";
 import { useOrg } from "@/providers/org";
 import { GroupedHeader, GroupedList, GroupedRow, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { IMPORT_AGENTS_HREF } from "../agents/import";
 import { openPage } from "../ai/parts";
+import { madeFrom, sendCopy } from "../files/source";
 import { successHaptic } from "../shared/parts";
 import { exportFileName } from "./logic";
 import { ReadOnlyNote, SettingsPage } from "./parts";
@@ -35,22 +32,10 @@ export function ImportScreen() {
     if (busy) return;
     setBusy(true);
     try {
-      if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
       const name = exportFileName(new Date());
-      const dir = new Directory(Paths.cache, "export");
-      dir.create({ intermediates: true, idempotent: true });
-      const file = new File(dir, name);
-      if (file.exists) file.delete();
-      const done = await File.downloadFileAsync(api.imports.exportUrl(orgId), file, {
-        headers: appHeaders(await readCookie()),
-        idempotent: true,
-      });
+      const uri = await madeFrom(api.imports.exportUrl(orgId), name);
       successHaptic();
-      // On iOS the name already carries the extension; a MIME type there would add a second one.
-      await Sharing.shareAsync(
-        done.uri,
-        Platform.OS === "android" ? { mimeType: "application/json", dialogTitle: name } : {},
-      );
+      await sendCopy({ uri, source: { name, mime: "application/json" } });
     } catch {
       toast({ title: t("mobile.settings.import.failed"), icon: "x" });
     } finally {

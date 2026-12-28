@@ -2,9 +2,9 @@ import { Redirect, useLocalSearchParams } from "expo-router";
 import { WidgetEditScreen } from "@/features/dashboards/WidgetEditScreen";
 import { isSafeId } from "@/features/shared/logic";
 
-/** A widget's title or its alert (`/widget-edit/<id>?field=title|alert`), pushed from its screen. */
+/** A widget's name, size, schedule and look (`/widget-edit/<id>`), from its page or its card's menu. */
 export default function WidgetEditRoute() {
-  const { id, field } = useLocalSearchParams<{ id: string; field?: string }>();
+  const { id } = useLocalSearchParams<{ id: string }>();
   if (!isSafeId(id)) return <Redirect href="/dashboards" />;
-  return <WidgetEditScreen key={id} id={id} field={field === "alert" ? "alert" : "title"} />;
+  return <WidgetEditScreen key={id} id={id} />;
 }

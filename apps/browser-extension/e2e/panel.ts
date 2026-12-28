@@ -2,15 +2,67 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserContext, Page } from "playwright-core";
+import { height, width } from "./launch";
 
 const display = (...args: string[]) => execFileSync("xdotool", args, { encoding: "utf8" }).trim();
 const shots = process.env.EXTENSION_SHOTS;
+/** The agents' button in the corner of a page they are on. The selection's bar is another root. */
+export const CHIP = 'html > div[style*="bottom"]';
+
 export async function picture(name: string, delay = 620) {
   if (!shots) return;
   mkdirSync(shots, { recursive: true });
   if (delay) await Bun.sleep(delay);
-  display("mousemove", "1", "950");
+  display("mousemove", "1", String(height - 20));
   execFileSync("scrot", ["-o", join(shots, `${name}.png`)]);
+}
+
+/** `EXTENSION_FILM`: a video of the display, at the pace of a person who types and reads (`ffmpeg` on the PATH). */
+const film = process.env.EXTENSION_FILM;
+export const pause = (ms: number) => (film ? Bun.sleep(ms) : undefined);
+export function record() {
+  if (!film) return async () => {};
+  const size = `${width}x${height}`;
+  const input = ["-f", "x11grab", "-framerate", "30", "-video_size", size, "-i", process.env.DISPLAY ?? ":0"];
+  const output = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "16", "-pix_fmt", "yuv420p", film];
+  const run = Bun.spawn(["ffmpeg", "-y", "-v", "error", ...input, ...output], { stdin: "pipe" });
+  return async () => {
+    run.stdin.write("q");
+    run.stdin.end();
+    await run.exited;
+  };
+}
+/** Where the side panel's page begins in the window, and the tab's. */
+const PANEL = { x: width - 370, y: 126 };
+const TAB = { x: 0, y: 87 };
+let mouse = { x: 900, y: 760 };
+export async function glide(to: { x: number; y: number }, panel = true) {
+  if (!film) return;
+  const from = mouse;
+  const frame = panel ? PANEL : TAB;
+  mouse = { x: Math.round(to.x + frame.x), y: Math.round(to.y + frame.y) };
+  for (let i = 1; i <= 18; i++) {
+    const at = 1 - (1 - i / 18) ** 3;
+    const [x, y] = [from.x + (mouse.x - from.x) * at, from.y + (mouse.y - from.y) * at];
+    display("mousemove", String(Math.round(x)), String(Math.round(y)));
+    await Bun.sleep(14);
+  }
+  await Bun.sleep(140);
+}
+
+/** Over the page with the button held. On film the display's own pointer does it: moving, it would undo a drag of the driver's. */
+export async function drag(page: Page, from: { x: number; y: number }, to: { x: number; y: number }) {
+  await glide(from, false);
+  if (film) {
+    display("mousedown", "1");
+    await glide(to, false);
+    display("mouseup", "1");
+    return;
+  }
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 12 });
+  await page.mouse.up();
 }
 
 export async function until<T>(check: () => Promise<T>, label: string, timeout = 12_000) {
@@ -98,23 +150,33 @@ export async function sidePanel(ctx: BrowserContext, page: Page, open: () => unk
         returnByValue: true,
       }),
     );
-  const click = async (name: string) => {
-    const pos = await until(
-      () =>
-        onDocument<{ x: number; y: number } | null>(
-          `function (name) {
-            const button = [...this.querySelectorAll("button, summary")].find(b =>
-              !b.disabled && (b.innerText.trim() === name || b.getAttribute("aria-label") === name)
-            );
-            if (!button) return null;
-            button.scrollIntoView({ block: "nearest" });
-            const r = button.getBoundingClientRect();
-            return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-          }`,
-          name,
-        ),
+  const place = (name: string) =>
+    onDocument<{ x: number; y: number } | null>(
+      `function (name) {
+        const button = [...this.querySelectorAll("button, summary, [role^=menuitem], [role=option]")].find(b =>
+          !b.disabled && (b.innerText.trim() === name || b.getAttribute("aria-label")?.split(" · ")[0] === name)
+        );
+        if (!button) return null;
+        button.scrollIntoView({ block: "nearest" });
+        const r = button.getBoundingClientRect();
+        return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+      }`,
       name,
     );
+  const click = async (name: string, timeout?: number) => {
+    let was: Awaited<ReturnType<typeof place>> = null;
+    // A menu still on its way in has its items elsewhere a moment later.
+    const pos = await until(
+      async () => {
+        const now = await place(name);
+        const still = now && was && now.x === was.x && now.y === was.y;
+        was = now;
+        return still ? now : null;
+      },
+      name,
+      timeout,
+    );
+    await glide(pos);
     for (const type of ["mousePressed", "mouseReleased"])
       await send("Input.dispatchMouseEvent", { type, ...pos, button: "left", clickCount: 1 });
   };
@@ -132,7 +194,21 @@ export async function sidePanel(ctx: BrowserContext, page: Page, open: () => unk
         ),
       selector,
     );
-    await send("Input.insertText", { text: value });
+    for (const text of film ? value : [value]) {
+      await send("Input.insertText", { text });
+      await pause(28);
+    }
   };
-  return { text, has, click, enter, sw, evaluate };
+  const press = async (key: "Enter" | "Escape") => {
+    const code = key === "Enter" ? 13 : 27;
+    for (const type of ["keyDown", "keyUp"])
+      await send("Input.dispatchKeyEvent", {
+        type,
+        key,
+        code: key,
+        windowsVirtualKeyCode: code,
+        ...(type === "keyDown" && key === "Enter" ? { text: "\r" } : {}),
+      });
+  };
+  return { text, has, click, choose: click, enter, press, sw, evaluate };
 }

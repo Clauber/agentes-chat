@@ -56,6 +56,8 @@ export interface SearchFieldProps extends Omit<TextInputProps, "style"> {
   showCancel?: boolean;
   /** The address field in a new message. iOS shows "To:" in place of the magnifier. */
   recipientLabel?: string;
+  /** What stands before the words of a field that takes more than a search (a link to paste). A magnifier with none. */
+  icon?: IconName;
   /**
    * Android: the bar's row with no container of its own, for a screen that draws the bar's shape around it (the search
    * tab's, which grows into its search view).
@@ -96,6 +98,8 @@ export function SearchField({
   onCancel,
   showCancel,
   recipientLabel,
+  icon = "search",
+  returnKeyType = "search",
   bare = false,
   onFocus,
   onBlur,
@@ -145,7 +149,7 @@ export function SearchField({
       }}
       placeholder={hint}
       placeholderTextColor={searchHint(colors, ANDROID ? "android" : "ios")}
-      returnKeyType="search"
+      returnKeyType={returnKeyType}
       autoCorrect={false}
       style={
         ANDROID
@@ -181,7 +185,7 @@ export function SearchField({
         {back ? (
           <BarButton icon="back" label={t("mobile.common.cancel")} color={colors.ink} onPress={cancel} />
         ) : (
-          <Icon name="search" size={SEARCH_BAR.icon} color={colors.muted} />
+          <Icon name={icon} size={SEARCH_BAR.icon} color={colors.muted} />
         )}
         {field}
         {value ? (
@@ -212,7 +216,7 @@ export function SearchField({
             {recipientLabel}
           </RNText>
         ) : (
-          <Icon name="search" size={18} color={colors.faint} />
+          <Icon name={icon} size={18} color={colors.faint} />
         )}
         {field}
         {value ? (

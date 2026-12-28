@@ -1507,6 +1507,11 @@
     "forgetTitle": "Diese Erinnerung vergessen?",
     "forgetText": "{{name}} nutzt das in künftigen Unterhaltungen nicht mehr."
   },
+  "skills": {
+    "linkOrName": "Link oder Name des Repositorys",
+    "installMany_one": "{{count}} Skill installieren",
+    "installMany_other": "{{count}} Skills installieren"
+  },
   "proposals": {
     "title": "Verbesserungen der Agenten",
     "emptyTitle": "Noch nichts geändert",
@@ -2829,30 +2834,29 @@
   "dashboards": {
     "create": "Erstellen",
     "routineTarget": "sein Widget",
+    "ask": "Nach den Zahlen fragen",
+    "askAbout": "Zum Dashboard „{{name}}“: {{text}}",
+    "publish": {
+      "workspace": "Dieses Dashboard im ganzen Workspace veröffentlichen?",
+      "roles": "Dieses Dashboard {{roles}} zeigen?",
+      "now": "Heute siehst nur du es.",
+      "act": "Veröffentlichen",
+      "show": "Zeigen"
+    },
     "pin": {
       "which": "Welches Diagramm"
     },
     "organize": {
-      "holdHint": "Gedrückt halten und ziehen, um es zu verschieben.",
       "up": "Nach oben",
       "down": "Nach unten",
-      "position": "{{at}} von {{count}}",
       "saved": "Dashboard angeordnet"
-    },
-    "edit": {
-      "saved": "Dashboard gespeichert"
     },
     "pinned": "Oben angeheftet",
     "unpinned": "Gelöst",
     "widget": {
-      "refreshing": "{{name}} aktualisiert es.",
-      "scheduleSaved": "Es aktualisiert sich jetzt {{schedule}}",
-      "alertSaved": "Alarm gespeichert",
-      "removed": "Widget entfernt. Seine Routine wurde gestoppt.",
-      "routine": "Seine Routine",
+      "fresh": "Aktualisiert {{ago}}, wieder {{next}}",
       "title": "Titel",
       "titlePlaceholder": "Ein kurzer Name für das Widget",
-      "titleSaved": "Titel gespeichert",
       "screenAdd": "Zum Startbildschirm hinzufügen",
       "screenTitle": "Widget auf dem Startbildschirm",
       "screenPrivacy": "Dieses Widget erscheint in der Widget-Galerie deines Geräts. Wer deinen Startbildschirm sieht, kann die Daten lesen.",

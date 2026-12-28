@@ -1,6 +1,7 @@
 import { redactCommon } from "@agenteschat/adapters";
 import type { schema } from "@agenteschat/db";
 import type { McpCallResult } from "../connectors/mcp";
+import { ConflictError } from "../errors";
 import { validBranch } from "../git/branches";
 import type { ToolDefinition } from "../tools/types";
 import type { ListedSession } from "./source";
@@ -41,6 +42,12 @@ export class CodingLaunchRejected extends Error {
     super("The coding app rejected the launch");
   }
 }
+
+/**
+ * The app answered no, so nothing changed there and another try ends the same way. A lost reply is anything else.
+ * The message is ours, for the agent and the API: never the app's own words.
+ */
+export class CodingRefused extends ConflictError {}
 
 /** One step of a session: what it did and to what (`coding_steps`). */
 export interface CodingStep {

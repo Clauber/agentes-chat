@@ -50,6 +50,7 @@ import {
 } from "./audience";
 import { recordAudit } from "./audit";
 import { mailFed, runAuthorityById, UUID } from "./authority";
+import { PERSONAL_BROWSER } from "./browser/types";
 import { approvalCardVia } from "./card-via";
 import { readableChannelIds } from "./channels";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
@@ -1884,6 +1885,10 @@ export async function runApprovalNow(
   return view;
 }
 
+/** The browser stopped at this step for its person's yes (`ToolOutput.held`), which it asks for at every level. */
+const isHeldStep = ({ tool, connectionId, params }: Pick<Approval, "tool" | "connectionId" | "params">) =>
+  !connectionId && tool === PERSONAL_BROWSER && "snapshot" in params;
+
 /** Why a request no longer asks, for `releaseUnasked`: the agent's level, or the tool's. */
 const RELEASED = {
   agent: "your approvals level changed: you no longer ask before this",
@@ -1895,9 +1900,9 @@ const RELEASED = {
  * "Nunca perguntar", a tool moved off "Pede sua aprovação"): each is canceled, nothing is done, and its run wakes and
  * reads that it may call it again, now without a card. Never auto-approved: the agent redoes the call as things are
  * now. `agentIds`: runs' requests of those agents, if they now never ask, except what still asks or is refused at
- * "never" (`unaskedAtNever`): a tool whose job is asking, a write outside text asked for, a stranger's email.
- * `connectionId`: a person's runs' requests of those tools (`tools`, under the connection's `prefix`) whose agent asks
- * only for what is marked to ask, except one sensitive by its name.
+ * "never" (`unaskedAtNever`): a tool whose job is asking, a write outside text asked for, a stranger's email, a step
+ * the browser stopped at. `connectionId`: a person's runs' requests of those tools (`tools`, under the connection's
+ * `prefix`) whose agent asks only for what is marked to ask, except one sensitive by its name.
  */
 export async function releaseUnasked(
   deps: { db: Database; pubsub?: PubSub },
@@ -1936,6 +1941,7 @@ export async function releaseUnasked(
         continue;
       }
       // One still asked for or refused at "never" stays: a person's yes on this card is the only way it runs.
+      if (isHeldStep(a)) continue;
       if (a.runId && unaskedAtNever("never", tool, await runAuthorityById(tx, orgId, a.runId))) free.push(a.id);
     }
     if (free.length === 0) return [];

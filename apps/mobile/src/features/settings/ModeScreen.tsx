@@ -116,7 +116,7 @@ export function ModeScreen() {
               returnKeyType="done"
               selectTextOnFocus
               accessibilityLabel={t("personalMode.toTeam.name")}
-              style={[styles.field, fieldText("body"), { color: c.ink }]}
+              style={[fieldText("body"), styles.field, { color: c.ink }]}
             />
           </GroupedList>
         </>

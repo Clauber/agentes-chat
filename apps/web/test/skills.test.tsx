@@ -834,7 +834,7 @@ describe("installing a skill from a link or a .zip", () => {
     expect(dialog.textContent).toContain("Use um link do GitHub");
     await type(
       within(dialog).getByRole("textbox", { name: "Link do GitHub" }),
-      "https://github.com/acme/skills/tree/main/deploy",
+      "Dá uma olhada: github.com/acme/skills/tree/main/deploy",
     );
     await click(within(dialog).getByRole("button", { name: "Instalar" }));
     await settle(8);

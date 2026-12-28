@@ -30,6 +30,8 @@ test("a planning decision id in running text is caught", () => {
     "D58's step 2",
     "(D18/D20 in planning)",
     "D104: the next hundred",
+    "D4: how it works",
+    "On A4 paper (D46)",
   ];
   for (const line of prose) expect(internalNotes(line)).toHaveLength(1);
   expect(internalNotes("ok\n(D33, revised by D45)\nok")).toEqual([
@@ -49,6 +51,7 @@ test("ids in code, data and product names are not decision ids", () => {
     "sha512-ab/D45/x==",
     "D2C",
     "3D",
+    "play 3: E5 G5 C5:1.5 D5:.5 | F#4 - D4",
   ];
   for (const line of lines) expect(internalNotes(line)).toEqual([]);
 });

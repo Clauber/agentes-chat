@@ -1,3 +1,4 @@
+import { keyboardIn } from "@agenteschat/adapters/browser-music";
 import { and, type Database, desc, type Executor, eq, isNull, schema } from "@agenteschat/db";
 import {
   endpointModelId,
@@ -8,6 +9,7 @@ import {
   modelInfo,
   parseCustomModel,
 } from "@agenteschat/providers";
+import { planOf } from "@agenteschat/providers/plans";
 import type { Agent } from "./agents";
 import { agentBrainSummaries, brainOf, CLAUDE_CODE_MODELS } from "./brain-settings";
 import type { BrainPlan } from "./brains/select";
@@ -63,6 +65,8 @@ export interface AutoChoice {
   effortP?: number;
   /** When the judge chose what this run thinks with (ms): a kept choice carries its run's (`keptAutoChoice`). */
   chosenAt?: number;
+  /** The person asks for things done on the page they share, and what to do is plain: it acts first (`autoApplied`). */
+  acts?: true;
 }
 
 /** Kept on the transcript: the choice and the API model it mapped to (stable if the keys change mid-run). */
@@ -112,6 +116,31 @@ const EFFORT_CRITERIA: Record<AutoEffort, string> = {
   high: "Think carefully and check the work: the task is hard, ambiguous or long, or the person rejected an earlier result.",
 };
 
+/**
+ * Asked beside a page they share (ADR 0341 §7): whether the agent can go straight to its hands. Thinking first is what
+ * makes a person wait, and in an editor, a form or a board the page itself answers each step.
+ */
+export const PAGE_CRITERIA = {
+  act: "Doing things in that page's own controls: opening, clicking, choosing, filling in, writing, drawing, arranging, building, editing or composing there. What to do is said, or is a matter of craft and taste, and a wrong step shows on the page and is put right there.",
+  work_out:
+    "Something has to be worked out before touching the page: a calculation, matching figures or records, values tied together by a rule or a limit, finding why something fails, a decision with consequences, or a step that can't be undone.",
+  answer:
+    "Words as the answer, not a change on the page: a question about it, a summary, a comparison, an opinion, a review, research, or a text to send.",
+} as const;
+
+/** It acts first only when the judge is this sure of it. */
+export const ACTS_P = 0.6;
+
+/**
+ * With no judge to say it (none on this server, or no answer in time), a page that is an instrument does: what is asked
+ * there is to play, and whatever goes before the notes is heard as silence. So no thinking first, and little effort, at
+ * which it writes fewer words to itself. `page`: what the agent reads of it as its run opens.
+ */
+export const playsFirst = (choice: AutoChoice, page: string): AutoChoice =>
+  choice.source === "judge" || !keyboardIn(page)
+    ? choice
+    : { ...choice, effort: "low", acts: true, reason: "No judge: the page is an instrument, so it plays first." };
+
 const TIER_REASON: Record<ModelTier, string> = {
   small: "a quick, simple turn",
   medium: "everyday work",
@@ -144,6 +173,10 @@ export async function chooseAutoModel(
     computer: boolean;
     /** It has tools beyond the conversation. */
     tools: boolean;
+    /** Sent from beside a page the agent may work in (`sentBesidePage`). */
+    page?: boolean;
+    /** Its own piece of that message when several agents got it (`pieceOf`): a colleague's sums are no reason to wait. */
+    piece?: string;
     timeoutMs?: number;
     /** The judge has until this settles too (the run's context is built): the run waits for it anyway. */
     until?: Promise<void>;
@@ -217,6 +250,20 @@ async function askAutoChoice(
             instructions: `${about} How hard should it think before and while answering?`,
             criteria: EFFORT_CRITERIA,
           },
+          ...(input.page
+            ? {
+                page: {
+                  type: "choice" as const,
+                  instructions: input.piece
+                    ? {
+                        task: "A person sent `message` from beside a web page open in front of them, shared with AI agents that can work in it. Each does their own piece of it, and `piece` is this one's (`agent`). What does its piece ask of it?",
+                        piece: cutText(input.piece, 600),
+                      }
+                    : "A person sent `message` from beside a web page open in front of them, shared with an AI agent (`agent`) that can work in it, alone or with colleagues who got the same message. What does the message ask the agent for?",
+                  criteria: PAGE_CRITERIA,
+                },
+              }
+            : {}),
         },
       }),
       timeout,
@@ -234,7 +281,9 @@ async function askAutoChoice(
     const effortWhy = unsureHigh
       ? `medium effort (high not sure enough${percent(sure)})`
       : `${effort} effort${percent(sure)}`;
-    const reason = `${TIER_REASON[tier]}${tierP}; ${effortWhy}.`;
+    const actsP = answers.page?.choice === "act" ? (answers.page.probabilities?.act ?? 1) : 0;
+    const acts = actsP >= ACTS_P;
+    const reason = `${TIER_REASON[tier]}${tierP}; ${effortWhy}${acts ? `; acts on the page first${percent(actsP)}` : ""}.`;
     const p = answers.tier?.probabilities?.[tier];
     return flooredAutoChoice(
       {
@@ -244,6 +293,7 @@ async function askAutoChoice(
         source: "judge",
         ...(typeof p === "number" ? { tierP: p } : {}),
         ...(typeof sure === "number" && !unsureHigh ? { effortP: sure } : {}),
+        ...(acts ? { acts: true as const } : {}),
       },
       input,
     );
@@ -322,9 +372,11 @@ export function keptAutoChoice(
   return {
     tier,
     effort,
-    reason: `Kept from the previous run here (asked: ${choice.tier} tier, ${choice.effort} effort).`,
+    reason: `Kept from the previous run here (asked: ${choice.tier} tier, ${choice.effort} effort${choice.acts ? ", acting first" : ""}).`,
     source: "conversation",
     chosenAt,
+    // What this message asks for, not the one before it.
+    ...(choice.acts ? { acts: true as const } : {}),
   };
 }
 
@@ -371,7 +423,26 @@ export interface AutoApplied {
   brainModel?: string;
   /** The effort: the computer brain's when its effort is `auto`, the API's when its model is. */
   effort?: AutoEffort;
+  /** No thinking before its calls: work on a page the person shares, on the model that can (`ACTS_FIRST`). */
+  thinking?: "between_tools";
 }
+
+/**
+ * The Claude model that goes without thinking first when asked to. The others always think: on the same requests in an
+ * editor, its first step was written 1.6 s after the message, Sonnet 5.6's after 3.4 to 8.1 s at its lowest effort and
+ * Opus 5.6's after 6.2 to 9.7 s (2026-12-24, five agents each).
+ */
+const ACTS_FIRST = "claude-sonnet-5-5";
+/** Claude Code's name for a model, as its id. */
+const claudeModelId = (model: string | undefined) =>
+  CLAUDE_CODE_MODELS.find((o) => o.value === model)?.modelId ?? model ?? null;
+
+/**
+ * Whether a run on `plan` acts before it thinks. Read instead of `plan.thinking`: a run may go on with another
+ * account's brain or another model than it started with (ADR 0041 §6), and neither works that way.
+ */
+export const actsFirst = (plan: Pick<BrainPlan, "kind" | "model" | "thinking">) =>
+  plan.thinking !== undefined && plan.kind === "claude_code" && claudeModelId(plan.model) === ACTS_FIRST;
 
 /** Per provider, the models a workspace chose for Automático's tiers (Settings, ADR 0087). */
 export type AutoModels = Record<string, Partial<Record<ModelTier, string>>>;
@@ -431,8 +502,8 @@ export function autoModelFor(
  */
 export function autoApplied(
   agent: AutoAgent,
-  plan: Pick<BrainPlan, "kind" | "model">,
-  choice: Pick<AutoModelRecord, "tier" | "effort" | "apiModel">,
+  plan: Pick<BrainPlan, "kind" | "model" | "account">,
+  choice: Pick<AutoModelRecord, "tier" | "effort" | "apiModel" | "acts">,
   provider: string,
   tiers?: Partial<Record<ModelTier, string>>,
   endpoint?: AutoEndpoint | null,
@@ -446,11 +517,17 @@ export function autoApplied(
     if (isAutoModel(agent.model)) out.effort = choice.effort;
     return out;
   }
+  const autoEffort = autoEffortFor(agent, plan.kind);
   if (isAutoModel(plan.model)) {
     const model = brainModelForTier(plan.kind, choice.tier);
     if (model) out.brainModel = model;
   }
-  if (autoEffortFor(agent, plan.kind)) out.effort = choice.effort;
+  if (autoEffort) out.effort = choice.effort;
+  // How hard it thinks is left to auto, so whether it thinks first is too; a model the person chose stays.
+  if (choice.acts && autoEffort && plan.kind === "claude_code" && !planOf(plan.account?.provider)) {
+    if (isAutoModel(plan.model)) out.brainModel = ACTS_FIRST;
+    if (claudeModelId(out.brainModel ?? plan.model) === ACTS_FIRST) out.thinking = "between_tools";
+  }
   return out;
 }
 
@@ -466,6 +543,7 @@ export function withAuto<A extends AutoAgent>(
     else delete next.model;
   }
   if (applied.effort) next.effort = applied.effort;
+  if (applied.thinking) next.thinking = applied.thinking;
   return { agent: applied.apiModel ? { ...agent, model: applied.apiModel } : agent, plan: next };
 }
 

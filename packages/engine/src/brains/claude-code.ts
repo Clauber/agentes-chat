@@ -757,6 +757,7 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           ...(session.codeSession && !held.locked ? { codeSession: true } : {}),
           ...(permissions ? { permissions } : {}),
           ...accountFields(status?.protocol, turn),
+          ...(turn.thinking ? { thinking: turn.thinking } : {}),
           ...contextFields(status?.protocol, turn, "claude_code"),
           ...(turn.personWaiting ? { personWaiting: true } : {}),
           ...(turn.inCall ? { inCall: true } : {}),

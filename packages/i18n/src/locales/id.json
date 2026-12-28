@@ -6128,6 +6128,16 @@
         "draft": "Menyimpan draf"
       },
       "deleteNamed": "Hapus {{target}}",
+      "personal_browser": {
+        "payment": "Konfirmasi pembayaran ini",
+        "paymentNamed": "Konfirmasi “{{target}}”",
+        "access": "Ubah siapa yang punya akses",
+        "accessNamed": "Ubah akses dengan “{{target}}”",
+        "destruction": "Hapus permanen",
+        "destructionNamed": "Konfirmasi “{{target}}”, tidak bisa diurungkan",
+        "disclosure": "Kirim data pribadi",
+        "disclosureNamed": "Kirim data pribadi dengan “{{target}}”"
+      },
       "replaceNamed": "Ganti {{target}}",
       "replaceNamedWith": "Ganti {{target}} dengan {{source}}",
       "replaceWith": "Ganti file dengan {{source}}",
@@ -12815,6 +12825,7 @@
     "storeCanFollow": "Memantau progres dan mengirim instruksi",
     "t3Setup": "Di T3 Code, buka Settings → Sharing & access dan salin URL MCP. Jika komputer Anda berada di jaringan pribadi, aktifkan T3 Connect.",
     "t3Access": "Hubungkan aplikasi untuk tim Anda dan izinkan akses dengan pengawasan di T3 Code. Periksa agen yang dapat menggunakan koneksi ini dan alat yang diizinkan.",
+    "t3AboveAccess": "T3 Code menolaknya. Di sana, sesi ini memiliki akses lebih luas daripada agentes.chat. Kembalikan ke Supervised atau balas di T3 Code.",
     "askExample": "Gunakan {{app}} untuk memperbaiki total belanja di keranjang dan menguji perbaikannya.",
     "askHint": "Contoh permintaan di obrolan",
     "agentReply": "Anda mengobrol dengan {{agent}}. {{agent}} mengirim permintaan Anda ke {{app}} dan meneruskan pertanyaan serta hasilnya ke utas ini.",
@@ -21565,6 +21576,7 @@
         "why": {
           "app": "pesan dari integrasi memulai proses ini",
           "webhook": "panggilan webhook memulai proses ini",
+          "watch": "halaman yang dipantau browser memulai proses ini",
           "notLent": "rutinitas tidak meminjamkan {{keys}}",
           "computer": "komputer tidak bisa menerima kunci Vault-nya",
           "vaultOff": "Melihat Vault mati untuk agen ini",

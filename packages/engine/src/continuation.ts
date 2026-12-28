@@ -1,4 +1,5 @@
 import { PERMISSION_TOOL, type PubSub } from "@agenteschat/adapters";
+import { ownAnswer, STILL_BEING_DONE } from "@agenteschat/adapters/browser-device";
 import { and, type Database, desc, eq, inArray, isNull, or, schema, sql } from "@agenteschat/db";
 import { localeInfo } from "@agenteschat/i18n/locale";
 import type { ModelMessage, SystemBlock } from "@agenteschat/providers";
@@ -6,6 +7,7 @@ import { getAgentCached } from "./agents";
 import { unreachableWhy } from "./audience";
 import { accountablePerson, runAuthority } from "./authority";
 import { endsAsking } from "./brakes";
+import { PERSONAL_BROWSER } from "./browser/types";
 import { CALL_PERSON_TOOL, INVITE_TO_CALL_TOOL } from "./calls/tool-names";
 import { CONFIDENTIAL_NOT_SHOWN, CONFIDENTIAL_OUTBOUND, isConfidential } from "./confidential";
 import { type ContextBlock, getChannelCached } from "./context";
@@ -623,6 +625,10 @@ export async function languageHold(
   return language && language !== "en" ? languageNudge(language, rows.length > 0 ? "people" : "instructions") : "";
 }
 
+/** What a run reads when what its calls left behind needs it once more (`ToolDefinition.left`): its reply is not posted. */
+export const undoneNudge = (how: string) =>
+  `Not posted: something of yours is still open.\n${how}\nSee to it now with your tools, then answer. Nobody saw that reply: write your answer whole.`;
+
 /**
  * What a run reads, once, when its reply says something was made, sent or done that none of its calls did (ADR 0167):
  * its reply is not posted, since it claims a result nobody gets.
@@ -975,14 +981,24 @@ export function callLine(name: string, input: unknown, result?: { content: strin
   const asked = Array.isArray(i.questions)
     ? i.questions.map((q) => (q as { question?: unknown } | null)?.question).filter((q) => typeof q === "string")
     : [];
-  const arg = ["query", "url", "command", "q", "prompt", "question", "message", "text", "path", "name"]
+  // A plan in the person's browser is a whole piece of work in one call: cut like the others, work that was done reads
+  // as only claimed, or as still to do.
+  const plan = name === PERSONAL_BROWSER;
+  const arg = (
+    plan ? ["do"] : ["query", "url", "command", "q", "prompt", "question", "message", "text", "path", "name"]
+  )
     .map((k) => i[k])
     .concat(name === RUN_CODE_TOOL ? i.code : undefined)
     .concat(asked.join(" / "), Array.isArray(i.urls) ? i.urls.join(" ") : "")
     .find((v): v is string => typeof v === "string" && v.trim() !== "");
-  const said = result ? oneLineCut(result.content.slice(0, 600).replace(ENVELOPE_TAG, " "), 90) : "";
-  const outcome = !result ? "" : ` → ${result.isError ? "failed: " : ""}${said || "(empty)"}`;
-  return `${name}${arg ? `(${oneLineCut(arg, 80)})` : ""}${outcome}`;
+  const [asks, says] = plan ? [600, 900] : [80, 90];
+  const content = (plan ? result?.content : result?.content.slice(0, 600))?.replace(ENVELOPE_TAG, " ") ?? "";
+  // What a plan had left as it was answered is over when a turn ends (`ToolDefinition.left`): read as still being done,
+  // finished work is sent back. What colleagues did in the same tab is none of its own work, and what the page shows
+  // now, which proves the reply, no longer fits after it.
+  const said = plan ? ownAnswer(content).replace(STILL_BEING_DONE, "Done right after:") : content;
+  const outcome = !result ? "" : ` → ${result.isError ? "failed: " : ""}${oneLineCut(said, says) || "(empty)"}`;
+  return `${name}${arg ? `(${oneLineCut(arg, asks)})` : ""}${outcome}`;
 }
 
 const oneLineCut = (text: string, max: number) => cutText(text.replace(/\s+/g, " ").trim(), max);
@@ -1131,6 +1147,8 @@ export interface TurnEnd {
    * says once whether it still needs them before ending.
    */
   openRequest?: string;
+  /** What came to nothing of the work its calls had left under way (`ToolDefinition.left`, "" none). */
+  undone?: string;
   /** A widget's run whose data `update_widget` hasn't taken (ADR 0135 §5): it is told once (`WIDGET_NUDGE`). */
   widgetOwed?: boolean;
   /** Something durable other than its own returns brings it back (`wakesLater`), read only when the judgment would run. */
@@ -1194,6 +1212,7 @@ const UNPOSTED = new Set([
   "unbacked_cap",
   "unposted",
   "ask_elsewhere",
+  "undone",
 ]);
 
 /** A person's conversation only: another agent may use a tool's name, read its computer's shared folder, or English. */
@@ -1216,6 +1235,7 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   if (t.bound) return { outcome: "done", rule: t.bound };
   // Quiet or not, a widget's run speaks only through update_widget: without it, nobody gets anything.
   if (t.widgetOwed && canNudge) return { outcome: "continue", rule: "widget", nudge: WIDGET_NUDGE };
+  if (t.undone && canNudge) return { outcome: "continue", rule: "undone", nudge: undoneNudge(t.undone) };
   if (t.quiet) return { outcome: "done", rule: "quiet" };
   if (t.decided && canNudge) return { outcome: "continue", rule: "decision", nudge: decisionNudge(t.decided) };
   if (t.unanswered && canNudge) return { outcome: "continue", rule: "answer", nudge: ANSWER_NUDGE };

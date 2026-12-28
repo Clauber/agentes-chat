@@ -995,7 +995,7 @@ export function withSignIn(secrets: TaskSecrets | null | undefined, signIn: Acco
   };
 }
 
-const API_ANTHROPIC = "https://api.anthropic.com";
+export const API_ANTHROPIC = "https://api.anthropic.com";
 
 /** What sends requests elsewhere besides the base URL: proxies and the certificates trusted on the way. */
 export const NETWORK_ENV = [
@@ -1014,7 +1014,7 @@ export const NETWORK_ENV = [
 ] as const;
 
 /** Claude Code's switches to another company's cloud. */
-const CLOUD_ENV = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"] as const;
+export const CLOUD_ENV = ["CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_USE_VERTEX", "CLAUDE_CODE_USE_FOUNDRY"] as const;
 
 /**
  * Claude Code's `cleanupPeriodDays` in the `--settings` of a sign-in the runner keeps (an account folder, or the one

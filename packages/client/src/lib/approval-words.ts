@@ -63,6 +63,9 @@ const GITHUB_TITLES = new Set([
 /** What `request_approval` was asked for (mission tools): `approval.titles.request_approval.*`. */
 const ASKED_ACTIONS = new Set(["merge", "deploy", "rollback"]);
 
+/** What the person's own browser stops for (`BROWSER_RISKS`): `approval.titles.personal_browser.*`. */
+const BROWSER_ASKS = new Set(["payment", "access", "destruction", "disclosure"]);
+
 const say = (v: unknown) => (typeof v === "string" || typeof v === "number" ? String(v) : "");
 
 /**
@@ -324,6 +327,15 @@ function wordedTitle(t: TFunction, approval: TitledApproval): string | null {
       ...(Array.isArray(p.branches) ? { count: p.branches.length } : {}),
       defaultValue: approval.title,
     });
+  if (approval.tool === "personal_browser") {
+    // What stopped the plan in the person's own browser (ADR 0341 §3), and the control as its page names it.
+    const { risk, target } = (p.snapshot ?? {}) as Record<string, unknown>;
+    if (typeof risk === "string" && BROWSER_ASKS.has(risk))
+      return t(`approval.titles.personal_browser.${risk}${say(target) ? "Named" : ""}`, {
+        target: quoted(target),
+        defaultValue: approval.title,
+      });
+  }
   if (approval.tool === "request_approval") {
     // A mission's request names its action and its target (`mission-tools.ts`): "Merge PR #42".
     const target = say(p.target).trim();

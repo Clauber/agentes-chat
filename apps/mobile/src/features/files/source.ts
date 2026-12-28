@@ -348,7 +348,17 @@ export function madeFile(name: string, content: string | Uint8Array): string {
   return file.uri;
 }
 
-/** The same, in the share sheet. */
+/** What the server makes at an address of its own (a workspace's export, a skill's .zip), as a file under this name. */
+export async function madeFrom(url: string, name: string): Promise<string> {
+  const dir = new Directory(Paths.cache, "made");
+  dir.create({ intermediates: true, idempotent: true });
+  const file = new File(dir, safeFileName(name));
+  if (file.exists) file.delete();
+  const headers = appHeaders(await readCookie());
+  return (await File.downloadFileAsync(url, file, { headers, idempotent: true })).uri;
+}
+
+/** What the app made, in the share sheet. */
 export async function shareMade(name: string, content: string | Uint8Array, mime: string): Promise<void> {
   await sendCopy({ uri: madeFile(name, content), source: { name, mime } });
 }
@@ -358,7 +368,7 @@ export async function shareFile(api: ApiClient, orgId: string, a: ArtifactDetail
   return sendCopy(await localCopy(api, orgId, a));
 }
 
-async function sendCopy({ uri, source }: { uri: string; source: Pick<LocalCopy["source"], "name" | "mime"> }) {
+export async function sendCopy({ uri, source }: { uri: string; source: Pick<LocalCopy["source"], "name" | "mime"> }) {
   if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
   // On iOS the name already carries the extension; a MIME type there would add a second one.
   await Sharing.shareAsync(

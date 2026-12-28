@@ -90,6 +90,8 @@ const ICON_RIPPLE = { borderless: true, radius: 20 } as const;
  */
 const LABEL_SLACK = ANDROID ? "\u200A" : "";
 const LABEL_GAP = ANDROID ? INFO_GAP - 2 : INFO_GAP;
+/** The same for a value at a row's end, whose box is its words' own width: a short one lost its last letter ("Ve"). */
+const VALUE_SLACK = LABEL_SLACK;
 
 /** The lines under a row's label: 13/18 in the quiet ink, Material's 14/20 on Android. */
 const SMALL_TEXT = { variant: ANDROID ? "subhead" : "footnote", tone: "muted" } as const;
@@ -949,6 +951,7 @@ function Row({
           {value ? (
             <Text variant="subhead" {...endLines} style={[styles.shrink, { color: valueColor }]}>
               {value}
+              {VALUE_SLACK}
             </Text>
           ) : null}
           {valueNote ? (
@@ -961,6 +964,7 @@ function Row({
         <View style={[styles.value, line ? { minHeight: line.height, justifyContent: "center" } : null]}>
           <Text variant="subhead" {...endLines} style={[styles.shrink, { color: valueColor }]}>
             {value}
+            {VALUE_SLACK}
           </Text>
         </View>
       ) : null}
@@ -1215,18 +1219,28 @@ interface GroupedFieldProps {
    * are lists of tokens, as the web's forms put labels over their fields).
    */
   stacked?: boolean;
+  /** Under its label, the value brings the room between them and down to the row's foot: an input, to take the finger. */
+  fills?: boolean;
 }
+
+/** Whether a field's value goes under its label: asked for, a label too wide for its column, or large letters. */
+const useStacks = (label: string, asked: boolean) =>
+  listTextLayout(useFontScale()).stacked || asked || !fieldWordFits(label);
 
 /**
  * A labeled field row ("Nome", "Seu @"): the label in a fixed column, the value or an input after it;
  * with `onPress`, the whole row opens a screen (a chevron on the right).
  */
-export function GroupedField({ label, hint, children, onPress, stacked = false }: GroupedFieldProps) {
-  const layout = listTextLayout(useFontScale());
+export function GroupedField({ label, hint, children, onPress, stacked = false, fills }: GroupedFieldProps) {
   const room = [styles.field, { paddingHorizontal: useRowSides() }];
-  if (stacked || layout.stacked || !fieldWordFits(label))
+  if (useStacks(label, stacked))
     return (
-      <StackedField label={label} {...(hint ? { hint } : {})} {...(onPress ? { onPress } : {})}>
+      <StackedField
+        label={label}
+        {...(hint ? { hint } : {})}
+        {...(onPress ? { onPress } : {})}
+        {...(fills ? { fills } : {})}
+      >
         {children}
       </StackedField>
     );
@@ -1304,14 +1318,14 @@ function HintedField({ label, hint, children, onPress }: GroupedFieldProps & { h
  * `GroupedField stacked`: the label (and its ⓘ, on the label's line) over the value, the value at the row's whole
  * width; with `onPress` the row's button lies under them, as `HintedField`'s, and a chevron ends the row.
  */
-function StackedField({ label, hint, children, onPress }: Omit<GroupedFieldProps, "stacked">) {
+function StackedField({ label, hint, children, onPress, fills = false }: Omit<GroupedFieldProps, "stacked">) {
   const { colors: c } = useTheme();
   const info = useInfoHint({ name: hint?.name ?? "", text: hint?.text ?? "", variant: "footnote" });
   const sides = useRowSides();
   const passive = onPress ? "none" : "auto";
   return (
     <View>
-      <View style={[styles.stack, { paddingHorizontal: sides }]}>
+      <View style={[styles.stack, fills && styles.stackFilled, { paddingHorizontal: sides }]}>
         {onPress ? (
           <RowPressable
             onPress={onPress}
@@ -1334,7 +1348,7 @@ function StackedField({ label, hint, children, onPress }: Omit<GroupedFieldProps
             </View>
             {hint ? info.button : null}
           </View>
-          <View style={styles.stackValue} pointerEvents={passive}>
+          <View style={fills ? null : styles.stackValue} pointerEvents={passive}>
             {children}
           </View>
         </View>
@@ -1439,6 +1453,9 @@ const styles = StyleSheet.create({
     paddingVertical: GROUPED_ROW.padY,
   },
   stackValue: { marginTop: 4 },
+  // An input under its label: the same room, its own, so the finger may land anywhere from the label to the row's foot.
+  stackFilled: { paddingBottom: 0 },
+  underLabel: { paddingTop: 4, paddingBottom: GROUPED_ROW.padY },
   shrink: { flexShrink: 1, minWidth: 0 },
   centered: { textAlign: "center" },
   // The row's own 16 at the end stays: a button's 44 overhangs its glyph by 13 on each side, 2 apart. Into the row's
@@ -1484,13 +1501,14 @@ export function GroupedTextField({
   const { colors } = useTheme();
   const text = useFieldText("callout");
   const sides = useRowSides();
+  const under = useStacks(label, stacked ?? !!props.multiline);
   const input = (
     <TextInput
       ref={ref}
       accessibilityLabel={label}
       placeholderTextColor={colors.faint}
       {...props}
-      style={[text, { color: colors.ink }, headed && styles.headed, style]}
+      style={[text, { color: colors.ink }, headed ? styles.headed : under && styles.underLabel, style]}
     />
   );
   if (headed)
@@ -1501,7 +1519,7 @@ export function GroupedTextField({
       </View>
     );
   return (
-    <GroupedField label={label} stacked={stacked ?? !!props.multiline} {...(hint ? { hint } : {})}>
+    <GroupedField label={label} stacked={under} fills={under} {...(hint ? { hint } : {})}>
       {input}
     </GroupedField>
   );

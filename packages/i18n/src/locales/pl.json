@@ -6793,6 +6793,16 @@
         "draft": "Zapisać wersję roboczą"
       },
       "deleteNamed": "Usuń {{target}}",
+      "personal_browser": {
+        "payment": "Potwierdź tę płatność",
+        "paymentNamed": "Potwierdź „{{target}}”",
+        "access": "Zmień, kto ma dostęp",
+        "accessNamed": "Zmień dostęp przez „{{target}}”",
+        "destruction": "Usuń na zawsze",
+        "destructionNamed": "Potwierdź „{{target}}”, bez możliwości cofnięcia",
+        "disclosure": "Wyślij prywatne dane",
+        "disclosureNamed": "Wyślij prywatne dane przez „{{target}}”"
+      },
       "replaceNamed": "Zamień {{target}}",
       "replaceNamedWith": "Zamień {{target}} na {{source}}",
       "replaceWith": "Zamień plik na {{source}}",
@@ -14268,6 +14278,7 @@
     "storeCanFollow": "Śledzić postępy i wysyłać instrukcje",
     "t3Setup": "W T3 Code otwórz Settings → Sharing & access i skopiuj adres URL serwera MCP. Jeśli komputer jest w sieci prywatnej, włącz T3 Connect.",
     "t3Access": "Połącz aplikację dla zespołu i zezwól na nadzorowany dostęp w T3 Code. Sprawdź, którzy agenci mogą korzystać z połączenia i jakie narzędzia są dozwolone.",
+    "t3AboveAccess": "T3 Code odrzucił to działanie. Sesja ma tam szerszy dostęp niż agentes.chat. Przywróć tryb Supervised albo odpowiedz w T3 Code.",
     "askExample": "Użyj {{app}}, aby poprawić sumę w koszyku i przetestować zmianę.",
     "askHint": "Przykładowa prośba na czacie",
     "agentReply": "Rozmawiasz z {{agent}}. {{agent}} przekazuje Twoje prośby do {{app}} i udostępnia pytania oraz wyniki w tym wątku.",
@@ -23684,6 +23695,7 @@
         "why": {
           "app": "to uruchomienie rozpoczęła wiadomość z integracji",
           "webhook": "to uruchomienie rozpoczęło wywołanie webhooka",
+          "watch": "to uruchomienie rozpoczęła strona, którą obserwuje przeglądarka",
           "notLent": "rutyna nie użycza {{keys}}",
           "computer": "komputer nie mógł przyjąć kluczy z Vault",
           "vaultOff": "Wgląd w Vault jest wyłączony dla tego agenta",

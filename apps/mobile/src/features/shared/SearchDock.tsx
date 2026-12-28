@@ -19,6 +19,8 @@ export interface SearchDock {
   /** The page's glass (`Dock`), in the shape of what is in one's hands: the search at rest, or its field. */
   shape: DockShape;
   clear: () => void;
+  /** Out of the search, with nothing looked for: the page's glass is about to be for something else. */
+  leave: () => void;
 }
 
 /**
@@ -35,6 +37,10 @@ export function useSearchDock(hint: string, onOpen?: () => void): SearchDock {
     setWriting(true);
   });
   const clear = useCallback(() => setQ(""), []);
+  const leave = useCallback(() => {
+    setQ("");
+    setWriting(false);
+  }, []);
   const shape = useMemo<DockShape>(
     () =>
       writing
@@ -47,7 +53,7 @@ export function useSearchDock(hint: string, onOpen?: () => void): SearchDock {
         : { key: "search", height: DOCK.height, content: <Rests q={q} hint={hint} onOpen={opens} onClear={clear} /> },
     [writing, tall, q, hint, opens, clear],
   );
-  return { q, on: writing || q.trim() !== "", open: opens, shape, clear };
+  return { q, on: writing || q.trim() !== "", open: opens, shape, clear, leave };
 }
 
 function Field({

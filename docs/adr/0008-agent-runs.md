@@ -76,7 +76,7 @@ is no proof, so a question naming anyone else stays with the room.
 
 Someone else's message, another agent's mention included, answers nothing and doesn't wait behind the question: it
 leaves the run for a run of its own (`holdsMessages` with the writer), sent before the question or after it. In a DM between agents only, it waits its turn as
-before. If the person leaves the conversation or the workspace, or deletes their account, the question goes back to the
+before. Since the addendum of 2026-12-28 this holds for any question, whoever it is for. If the person leaves the conversation or the workspace, or deletes their account, the question goes back to the
 room and to the person behind the run (`releaseQuestionsOf`), since nobody could answer it otherwise.
 
 ## Addendum (2026-11-10): how long the work it is doing now has taken
@@ -112,3 +112,12 @@ on the way jumped to minutes, as if it had been thinking all along.
 - **Nothing that comes back later:** the end of a computer task, a follow-up, another agent's answer, a poll's result or a pick on a card reaches an agent in a run of its own, which would read the news without the question it was for. So the tools that start such work or put up such a card aren't offered here (`comesBackLater`), and what still comes of a run after it ended is written in the channel and wakes nobody (`deliverNoticeToRun`). An approval, a question or a secret it waits for goes on in the same run, as anywhere.
 
 The right hand is in no channel by nature and hears its name in any (ADR 0137): none of this is for it.
+
+## Addendum 2026-12-28: a message that doesn't answer an open question never waits behind it
+
+Typed words answer a question only when it is clear which one: a single run of the conversation asks, and the message doesn't quote something else. Any other message used to join a run that waits on its question all the same, where nothing wakes it: unread until the question was answered or expired, up to 24 hours later. That happened with two runs of an agent each waiting on a question, a quote of another message, a reply in the thread under the request while the card sits in the main timeline, a pick on a card or a block, and a message sent while the run was still writing its question.
+
+- **One rule** (`holdsMessages`): words that answer a question close it in the statement that writes them, so what a person or another agent writes while a run's question is still open answered nothing, and gets a run of its own at once. So does what a person says or does that reaches the agent as a notice (`PERSON_NOTICES`: words said out loud in a call, a 👍 on something it asked in words, what a member does on GitHub, what they passed on to a background work that ended, the first delivery they asked for) and an integration app's message, which answers no question (ADR 0251). It replaces the rule of 2026-11-06, which did so only for someone other than the person asked. A question past its deadline closes within a minute, and its run still takes the message.
+- **What doesn't change:** a message that answers a question resumes the run that asked and starts none. A notice of the system's (a finished command, another agent's answer) waits with the run it is for. While an admin's pause holds every agent, notices and apps' messages still wait with the run already parked there, for nothing would answer them sooner. In a DM between agents only, what one asks waits its turn.
+- **The new run knows what is asked** ("# Your open requests"): each question still open there, that the run which asked goes on with that work once answered, and to act on the message and withdraw the question (`withdraw_request`) when the message settles it. A run in the thread under a request also reads what the request's run asked in the main timeline.
+- **No fast reply** (the conversation layer, `talker.ts`) for a run waiting on its question: the new run answers, as with an approval.

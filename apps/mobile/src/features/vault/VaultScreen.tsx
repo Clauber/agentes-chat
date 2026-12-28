@@ -71,6 +71,9 @@ export function VaultScreen() {
   const [tab, setTab] = useState<VaultTab | null>(null);
   // Choosing items to change or delete at once: null while the rows open their pages.
   const [picked, setPicked] = useState<ReadonlySet<string> | null>(null);
+  // What the tab is narrowed to: "Select all" takes what is on screen, no more.
+  const [q, setQ] = useState("");
+  const [kind, setKind] = useState<VaultKindFilter>("all");
   const title = t("settings.section.vault");
   const data = vault.data;
   if (!data) {
@@ -93,6 +96,8 @@ export function VaultScreen() {
   // Only who edits a tab's items chooses them: their own, or the team's with the permission.
   const choosable = inTab.length > 0 && (current === "personal" || data.canManageTeam);
   const chosen = picked ? inTab.filter((i) => picked.has(i.id)) : [];
+  const kinds = current === "connections" ? [] : kindsIn(data.items, current);
+  const shown = current === "connections" ? [] : vaultList(data.items, current, kinds.length > 1 ? kind : "all", q);
   const toggle = (id: string) =>
     setPicked((was) => {
       const next = new Set(was);
@@ -160,7 +165,19 @@ export function VaultScreen() {
           },
         ];
   const header = picked
-    ? {}
+    ? {
+        actions: shown.some((i) => !picked.has(i.id))
+          ? [
+              {
+                icon: "checks" as const,
+                sf: "checkmark.circle" as const,
+                text: true,
+                label: t("mobile.picks.all"),
+                onPress: () => setPicked(new Set([...picked, ...shown.map((i) => i.id)])),
+              },
+            ]
+          : [],
+      }
     : {
         actions: [
           ...(choosable
@@ -229,6 +246,8 @@ export function VaultScreen() {
             onChange={(key) => {
               setTab(key as VaultTab);
               setPicked(null);
+              setQ("");
+              setKind("all");
             }}
           />
         </View>
@@ -240,8 +259,14 @@ export function VaultScreen() {
             <Items
               data={data}
               tab={current}
+              shown={shown}
+              kinds={kinds}
+              q={q}
+              onQ={setQ}
+              kind={kind}
+              onKind={setKind}
               onNew={create}
-              {...(picked ? { picking: { picked, toggle, all: (ids: string[]) => setPicked(new Set(ids)) } } : {})}
+              {...(picked ? { picking: { picked, toggle } } : {})}
             />
           )}
         </Loaded>
@@ -250,32 +275,39 @@ export function VaultScreen() {
   );
 }
 
-/** Items being chosen: which, one chosen or let go, and all of those shown at once. */
+/** Items being chosen: which, and one chosen or let go. */
 interface Picking {
   picked: ReadonlySet<string>;
   toggle: (id: string) => void;
-  all: (ids: string[]) => void;
 }
 
-/** One tab of items: what it is for, a search and a kind filter when it holds enough, the rows. */
+/** One tab of items: what it is for, a search and a kind filter when it holds enough, the rows (`shown`). */
 function Items({
   data,
   tab,
+  shown,
+  kinds,
+  q,
+  onQ,
+  kind,
+  onKind,
   onNew,
   picking,
 }: {
   data: VaultOverview;
   tab: "team" | "personal";
+  shown: VaultItem[];
+  kinds: VaultItem["kind"][];
+  q: string;
+  onQ: (q: string) => void;
+  kind: VaultKindFilter;
+  onKind: (kind: VaultKindFilter) => void;
   onNew: () => void;
   picking?: Picking;
 }) {
   const { t } = useTranslation();
   const now = useNow(60_000);
-  const [kind, setKind] = useState<VaultKindFilter>("all");
-  const [q, setQ] = useState("");
   const all = data.items.filter((i) => i.scope === tab);
-  const kinds = kindsIn(data.items, tab);
-  const shown = vaultList(data.items, tab, kinds.length > 1 ? kind : "all", q);
   const mayAdd = tab === "personal" || data.canManageTeam;
   return (
     <>
@@ -293,7 +325,7 @@ function Items({
             <View style={styles.search}>
               <SearchField
                 value={q}
-                onChangeText={setQ}
+                onChangeText={onQ}
                 placeholder={t("mobile.vault.search")}
                 accessibilityLabel={t("mobile.vault.search")}
               />
@@ -308,7 +340,7 @@ function Items({
                   ...kinds.map((k) => ({ key: k, label: t(`vault.kindPlural.${k}Title`) })),
                 ]}
                 value={kind}
-                onChange={(k) => setKind(k as VaultKindFilter)}
+                onChange={(k) => onKind(k as VaultKindFilter)}
               />
             </View>
           ) : (
@@ -320,36 +352,22 @@ function Items({
               title={q.trim() ? t("common.noMatch", { q: q.trim() }) : t("vault.list.noMatch")}
               label={t("filters.clearAll")}
               onPress={() => {
-                setQ("");
-                setKind("all");
+                onQ("");
+                onKind("all");
               }}
             />
           ) : (
-            <>
-              {picking && shown.some((i) => !picking.picked.has(i.id)) && shown.length > 1 ? (
-                <>
-                  <GroupedList>
-                    <GroupedRow
-                      icon="checkc"
-                      label={t("vault.bulk.selectAll", { count: shown.length })}
-                      onPress={() => picking.all(shown.map((i) => i.id))}
-                    />
-                  </GroupedList>
-                  <Gap />
-                </>
-              ) : null}
-              <GroupedList>
-                {shown.map((item) => (
-                  <ItemRow
-                    key={item.id}
-                    icon={KIND_ICON[item.kind]}
-                    item={item}
-                    now={now}
-                    {...(picking ? { pick: { on: picking.picked.has(item.id), toggle: picking.toggle } } : {})}
-                  />
-                ))}
-              </GroupedList>
-            </>
+            <GroupedList>
+              {shown.map((item) => (
+                <ItemRow
+                  key={item.id}
+                  icon={KIND_ICON[item.kind]}
+                  item={item}
+                  now={now}
+                  {...(picking ? { pick: { on: picking.picked.has(item.id), toggle: picking.toggle } } : {})}
+                />
+              ))}
+            </GroupedList>
           )}
         </>
       )}

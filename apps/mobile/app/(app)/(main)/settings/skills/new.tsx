@@ -1,26 +1,21 @@
-import { useLocalSearchParams } from "expo-router";
-import { routeAgent } from "@/features/settings/install-from-card";
-import { InstallSkillScreen } from "@/features/settings/SkillsScreen";
+import { Redirect, useLocalSearchParams } from "expo-router";
+import { InstallScreen } from "@/features/skills/InstallScreen";
+import { routeAgent, skillSource } from "@/features/skills/install";
 
 /**
- * "Instalar skill", pushed over Skills; `url`: an agent's card, the link read to pick from; `file` and `name`: an
- * agent's card for a .zip sent in the conversation (its Drive id and name); `agent`: that agent, kept only when its
- * card opened this screen (`routeAgent`); `scope`: the Skills tab it was opened from.
+ * Skills to install, pushed over Skills or over the conversation where an agent's card asked for them. `url`: a link on
+ * GitHub; `file` and `name`: a .zip sent in a conversation (its Drive id and name); `zip`: one picked on this phone.
+ * `agent`: whose card it was, kept only when that card opened this page (`routeAgent`).
  */
 export default function SettingsInstallSkillRoute() {
-  const { url, file, name, agent, scope } = useLocalSearchParams<{
+  const { url, file, name, zip, agent } = useLocalSearchParams<{
     url?: string;
     file?: string;
     name?: string;
+    zip?: string;
     agent?: string;
-    scope?: string;
   }>();
-  return (
-    <InstallSkillScreen
-      initialUrl={file ? undefined : url}
-      initialFile={file ? { id: file, name: name ?? "" } : undefined}
-      forAgentId={routeAgent(file ?? url, agent)}
-      scope={scope === "personal" || scope === "team" ? scope : undefined}
-    />
-  );
+  const source = skillSource({ url, file, name, zip });
+  if (!source) return <Redirect href="/settings/skills" />;
+  return <InstallScreen source={source} forAgentId={routeAgent(file ?? url, agent)} />;
 }

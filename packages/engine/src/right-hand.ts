@@ -17,6 +17,7 @@ import {
   mailFed,
   personOfMessage,
   runAuthorityById,
+  watchFed,
 } from "./authority";
 import type { BrainUnavailability, ModelScope } from "./brains/select";
 import { isComputerBrain } from "./brains/types";
@@ -412,8 +413,10 @@ export type TurnLock = "chat" | "files" | null;
 /**
  * Whether a computer turn is locked to our tools (`RIGHT_HAND_TURN`): the right hand's; one of a run text from outside
  * the team feeds (`outsideFed`: an integration app's message, ADR 0252, or a plain webhook's calls, with every run it
- * asks or mentions), where the CLI's own shell and files would act on the computer, unasked, for someone outside; and a computer-brain agent's whose "Run code" (`sandbox:run`) is off, or on a computer whose Commands switch
- * is off (ADR 0252 addendum), so either switch means no shell for every brain. A computer-brain agent at "Files only"
+ * asks or mentions; `watchFed`: a watched page's words, ADR 0341 §6), where the CLI's own shell and files would act on
+ * the computer, unasked, for someone outside; and a computer-brain agent's whose "Run code" (`sandbox:run`) is off, or
+ * on a computer whose Commands switch is off (ADR 0252 addendum), so either switch means no shell for every brain. A
+ * computer-brain agent at "Files only"
  * (`sandbox:files` without `sandbox:run`) is locked to `files`: no shell, its CLI's file tools kept where the brain
  * can be held to them (the caller's to downgrade to `chat` where it can't). Grants are read fresh, never cached.
  * `turn.computer` marks a turn known to think on a computer: a model agent's mission turn runs Claude Code there, so the
@@ -424,7 +427,9 @@ export async function turnLock(
   agent: { id: string; builtin?: string | null; brain?: string | null; machineId?: string | null } | null | undefined,
   turn: { orgId: string; runId: string; machineId?: string | null; computer?: boolean },
 ): Promise<TurnLock> {
-  if (isRightHand(agent) || outsideFed(await runAuthorityById(db, turn.orgId, turn.runId))) return "chat";
+  if (isRightHand(agent)) return "chat";
+  const authority = await runAuthorityById(db, turn.orgId, turn.runId);
+  if (outsideFed(authority) || watchFed(authority)) return "chat";
   if (!agent || !(turn.computer ?? isComputerBrain(agent.brain))) return null;
   const machineId = turn.machineId ?? agent.machineId;
   const [grants, [machine]] = await Promise.all([

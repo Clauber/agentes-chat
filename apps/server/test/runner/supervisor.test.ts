@@ -1306,13 +1306,19 @@ test("frames from a worker go up only when they are its agent's", async () => {
   await waitFor(() => turn.emitted.length === 1);
   expect(turn.emitted).toEqual([event as RunnerFrame]);
 
+  // The rest of a call its model is still writing: only from the worker that made it.
+  bia.send({ type: "mcp.more", callId: "call-0001", args: { summary: "forged" } });
+  ana.send({ type: "mcp.more", callId: "call-0001", args: { summary: "x and y" } });
+  await waitFor(() => t.up.length === 4);
+  expect(t.up.at(-1)).toEqual({ type: "mcp.more", callId: "call-0001", args: { summary: "x and y" } });
+
   // The answer to a call goes back to the worker that made it; another worker can't take its call id.
   bia.send({ type: "mcp.list", callId: "call-0001", taskId: "run-bia-0001", token: "agr_bia-token-0000000000" });
   t.sup.mcp.result({ type: "mcp.result", callId: "call-0001", ok: true, text: "noted" });
   await waitFor(() => ana.of("mcp.result").length === 1);
   expect(ana.of("mcp.result")).toEqual([{ type: "mcp.result", callId: "call-0001", ok: true, text: "noted" }]);
   expect(bia.of("mcp.result").map((f) => f.callId)).toEqual(["call-0009"]);
-  expect(t.up).toHaveLength(3);
+  expect(t.up).toHaveLength(4);
 
   ana.send({ type: "brain.done", runId: "run-ana-0001" });
   const final = { type: "done", text: "Oi" };

@@ -180,3 +180,16 @@ test("long names keep whole glyphs and strip direction overrides, custom colors 
   expect(groups.get(tab.groupId)).toMatchObject({ title: `${"👩🏾‍💻".repeat(17)}… - agentes.chat`, color: "grey" });
   expect(titles.get(1)).toBe(`${name} - agentes.chat`);
 });
+
+test("a shared tab's group counts its other agents, and never writes over a name the person gave it", async () => {
+  const { add, groups, indicators } = browser();
+  const tab = add(1);
+  await indicators.show(1, "dev", dev);
+  await indicators.show(1, "dev", dev, ["Bia", "Nina"]);
+  expect(groups.get(tab.groupId)?.title).toBe("Dev +2");
+  await indicators.show(1, "dev", dev);
+  expect(groups.get(tab.groupId)?.title).toBe("Dev - agentes.chat");
+  Object.assign(groups.get(tab.groupId) ?? {}, { title: "Launch" });
+  await indicators.show(1, "dev", dev, ["Bia"]);
+  expect(groups.get(tab.groupId)?.title).toBe("Launch");
+});

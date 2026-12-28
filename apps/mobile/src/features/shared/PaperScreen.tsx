@@ -17,7 +17,7 @@ import { closeWaitingRows } from "@/ui/swipe-open";
 import { os } from "@/ui/Text";
 import { useNearEnd } from "@/ui/useNearEnd";
 import { useColors } from "./hooks";
-import { PaperAnchor, PaperBar, type PaperBarEnd, PaperHead, usePaper } from "./PaperPage";
+import { PaperAnchor, PaperBar, type PaperBarEnd, PaperHead, type TitleSwitch, usePaper } from "./PaperPage";
 import { FocusLive } from "./parts";
 
 /** Between a focused field and the keyboard, or what rides it, when the page scrolls it into view. */
@@ -26,6 +26,8 @@ const FIELD_CLEARANCE = SPACE[6];
 export interface PaperScreenProps extends PaperBarEnd {
   /** What the page is about. Empty while that isn't known: then the page starts right under the bar. */
   title: string;
+  /** The title names one of several, and a press on it lists them. */
+  switcher?: TitleSwitch | undefined;
   /** Whose it is or where it stands (a role's name, a channel, a skill's version), under the title. */
   subtitle?: string | undefined;
   /** Its facts (`PageChip`), under the title too. */
@@ -65,6 +67,7 @@ export interface PaperScreenProps extends PaperBarEnd {
  */
 export function PaperScreen({
   title,
+  switcher,
   subtitle,
   chips,
   actions,
@@ -124,7 +127,7 @@ export function PaperScreen({
           contentContainerStyle={{ paddingBottom: stands ? dockRoom(os, insets.bottom, stands) : insets.bottom + END }}
         >
           {title ? (
-            <PaperHead paper={paper} title={title} line={subtitle} chips={chips} />
+            <PaperHead paper={paper} title={title} switcher={switcher} line={subtitle} chips={chips} />
           ) : (
             <View style={{ height: paper.bar }}>
               <PaperAnchor />

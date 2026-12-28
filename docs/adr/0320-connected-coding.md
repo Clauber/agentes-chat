@@ -178,3 +178,19 @@ A link that says "Follow progress" makes people leave to see progress. The sessi
     conversation. A
     session that changes state is announced to the conversation it was named in (`coding.session`, ids only), so its
     name says it is at work the moment the agent writes, with nobody polling a session at rest.
+
+## Addendum (2026-12-28): a refusal is not a lost reply, and whose pull request it is
+
+1. **T3 Code can say no.** It takes no message, answer or stop for a session that runs with more access than the
+   connection was granted, which happens once someone switches a session we started from Supervised to Full access.
+   We read that as a lost reply: the card said the app was disconnected and the agent asked for another approval,
+   which ended the same way. A refusal we know (`CodingRefused`, by T3's error code) now leaves the session as it was,
+   and tells the agent and the person why and what to do: set the session back to Supervised or go on in T3 Code. The
+   words are ours, never the app's. Any other failure is still a reply that may have been lost.
+2. **We don't ask for more access.** Starting sessions or connecting with Full access would let messages through, and
+   would let an agent of the workspace steer an unsupervised worker on someone's computer. That is the person's call,
+   made in T3 Code.
+3. **A pull request is the session's when T3 Code links it.** With none linked, one cited in the answer counts only when
+   it is of the project's own repository, under any name T3 Code gives its remotes (a fork's is often opened
+   upstream). A session that read someone else's pull request to compare used to show that one's state and lines as its
+   own work. When T3 Code can't say which repository the project has, no cited link is taken.

@@ -22,6 +22,7 @@ import type {
   StorageDeps,
   StreamBroker,
   Talker,
+  TypingWhere,
   VoiceDeps,
 } from "@agenteschat/engine";
 
@@ -58,6 +59,8 @@ export interface AppExtras {
   streams?: StreamBroker;
   /** Agents' conversation layer: fast replies while their task works or waits; absent = none. */
   talker?: Talker;
+  /** Opens the CLI an agent will answer with while a person writes to it; absent = it opens with the message. */
+  warmWhileTyping?: (where: TypingWhere) => Promise<void>;
   /** The router of messages nobody mentioned ("Responder agora" routes one again); null/absent = routing off. */
   router?: RouterDeps | null;
   /**

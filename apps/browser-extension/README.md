@@ -1,8 +1,8 @@
 # agentes.chat for Chromium
 
-Connect the browser profile you use every day as a personal device. Ask an agent for help in your direct
-conversation in agentes.chat. The agent can open new tabs or work in a tab you share. Watch the cursor,
-review critical actions and take control back at any time. Routine actions run autonomously.
+Work with your agents beside the page you are on. The panel is your direct conversation with them, the same one as in
+the app. Ask about the page, have them do the work in it and watch each cursor, with several agents in one tab at once.
+Critical actions wait for your yes, in the panel, the app or your phone, and you can take control back at any time.
 
 ## Install
 
@@ -40,32 +40,39 @@ The code in **Open on another device** is a different one: it signs you in to yo
 After connecting from the desktop app, **Ask in the app** and **Manage access** open that app. Its page in the
 browser also offers the same place there.
 
-## Ask the agent to open a site
+## Ask beside a page
 
-Open your direct conversation or choose **Ask in the app** from the extension. You can start without
-sharing any tabs. For example, ask the agent to open two project lists in separate tabs and add a task
-to the second list. Include the addresses if the agent does not know them.
+1. Open the page and the panel. The page's chip on the message box says what goes with your words. Take it off to talk
+   about something else. The **+** adds other open tabs, up to ten files or a picture of the page.
+2. Write what you want and send. Sending with the chip on shares that tab with the agent, with no separate step. A
+   message that doesn't get there stays in its place, with the reason and **Send again**.
+3. Watch it in the page or go on with your work. The agent never brings a tab to the front. Write again to correct it,
+   or select **Stop**.
+4. An action that looks critical, such as paying, sharing with everyone or deleting for good, waits as a card in the
+   conversation. The card says what it is about, down to the row it stands in, and shows an email or a command whole.
+   Approve or refuse it in the panel, in the app or on your phone.
+5. **Take over** on the page, or **Pause** in the panel, ends all sharing and cancels pending decisions.
 
-The agent opens sites and moves between them on its own, within the sites its settings allow. Nobody
-confirms each site. If you limit the extension's site access in the browser, a site outside it asks in the
-extension and in the browser first.
+The agents can also open sites on their own, within the sites their settings allow, so you can ask with no page at all.
+If you limit the extension's site access in the browser, a site outside it asks in the extension and in the browser
+first.
 
-## Share an existing tab
+### Several agents at once
 
-1. Open the page, invoke the extension there and select the agent if you allowed several. Check the site
-   and choose **Share this tab**.
-2. Select **Ask in the app**. In your direct conversation, describe the task and mention your shared tab.
-3. Stay in the conversation or select **View tab** to watch. The agent never brings a tab to the front or
-   focuses a window on its own, and tabs it opens stay in the background, so you keep working in yours. The
-   extension icon shows **...** while an agent acts. The agent can fill out forms and work through
-   the steps without asking at each one. The cursor identifies the agent. If an action looks critical, review
-   the control and site before allowing it once. Denying it stops the action.
-4. **Stop sharing** releases this tab. **Take over** on the page or **Pause** in the panel stops all
-   sharing and cancels pending decisions. After resuming, share the tabs again.
+Choose more than one agent in the panel's header and send one request. Each does its part in the same tab, at the same
+time, with its own cursor, and answers for that part. Clear roles in the agents' profiles divide the work best.
 
-Use **Settings → Devices** to change the agents, rename the browser or remove it. The browser updates the
-extension from the Chrome Web Store by itself. To update an unpacked installation, replace the files in the same
-folder and use **Reload** on the extensions page.
+On a page with a piano they can play together. Each writes its bars, and the page plays them all in time. If it stays
+silent, click on the page once: a browser waits for that before it lets a page sound.
+
+### Shortcuts from the page
+
+- **Select text** with the panel open to get **Answer**, **Ask** and **Make a task** beside it. The right-click menu has
+  them at any time. An answer goes into the field you are writing in, for you to check and send.
+- **Point at the page** in the **+** menu marks one element, so "this is wrong" shows which one.
+- **The team already knows** lists up to three messages, tasks and files of your workspace about the page.
+- **Watch this page** has the extension look at one element every 15 minutes, hour, 6 hours or day. The agent is called
+  only when it changes. The browser needs to be open, and up to 20 watches run at once.
 
 ## Find the agent's tabs
 
@@ -75,7 +82,7 @@ agent is working. The extension icon and its tooltip identify the agent on pinne
 and in browsers without tab groups.
 
 Adding a tab to a group does not share it. Moving a shared tab out of a group does not revoke access.
-Use **Stop sharing** or **Pause** to end access. Stopping sharing leaves the page open.
+Use **Take over** or **Pause** to end access. The page stays open.
 
 Chromium can ask for [permission to manage tab groups](https://developer.chrome.com/docs/extensions/reference/permissions-list)
 during installation or an update. Group names and colors follow the browser's own save and sync settings.
@@ -85,6 +92,10 @@ during installation or an update. Group names and colors follow the browser's ow
 - Only the owner can grant access. The workspace must allow that person to connect devices. The agent
   needs access to `personal_browser` through its browser scope or a specific grant. Its site rules still apply.
   A group conversation or another workspace member cannot use the owner's browser.
+- The panel reads and writes only your own direct conversations with the agents you allowed on this browser. Removing
+  an agent or the browser in **Settings → Devices** ends that at once.
+- While the panel is open, the page's title and its address without what follows `?` or `#` go to your server to find
+  what the team has about it. Nothing is stored, and never from a private window. The panel's settings turn it off.
 - A shared tab allows reading, scrolling, filling fields, clicking, pressing keys, selecting options, focusing,
   navigating, capturing the visible area while the tab is in front and closing the tab. When the agent's own click takes the tab to
   another site its settings allow, the tab stays shared. When you go to another site, sharing ends. The usual
@@ -97,16 +108,16 @@ during installation or an update. Group names and colors follow the browser's ow
   of private information. It inspects controls, links and forms locally. The model can flag a critical
   consequence even on a generic button. These checks cannot infer every site's behavior. Only share pages the
   agent may act on.
-- A screenshot brings the tab forward. It can be sent without a separate preview. A visible private field,
-  an embedded frame or a detected tab switch during capture blocks the image.
+- A screenshot is only taken of a tab that is already in front, and can be sent without a separate preview. A visible
+  private field, an embedded frame or a detected tab switch during capture blocks the image.
 - The extension stores a device credential locally. Site sessions stay in the browser. Shared text, tool
   results and images can reach the workspace server and its configured model provider.
   Private-field checks are best effort. Keep sensitive pages unshared and handle passwords, verification
   codes, payment details and captchas yourself.
-- The extension works on regular web pages in a normal profile. Browser settings, extension stores, the
-  connected app and private windows are excluded. Controls in embedded frames, closed shadow trees and
-  sites that require a physical input event may need you to take over. See [ADR 0303](../../docs/adr/0303-personal-browser-devices.md)
-  and [ADR 0304](../../docs/adr/0304-browser-autonomy.md).
+- The extension works on regular web pages in a normal profile. Browser settings, extension stores, agentes.chat itself
+  at any of its addresses and private windows are excluded. Controls in embedded frames, closed shadow trees and
+  sites that require a physical input event may need you to take over. See [ADR 0303](../../docs/adr/0303-personal-browser-devices.md),
+  [ADR 0304](../../docs/adr/0304-browser-autonomy.md) and [ADR 0341](../../docs/adr/0341-the-conversation-beside-the-page.md).
 
 ## Build
 
@@ -155,6 +166,7 @@ checks their native group and confirms the edit on the requested page only, all 
 checks a click to another site, pinned tabs, personal groups, moving an unshared tab into a group, background
 actions, decision counts, delayed responses, the device request limit, denial, stale forms, interrupted capture,
 takeover and sites limited in the browser's settings.
-No API key is required. Set `EXTENSION_DARK=1` for dark mode, `EXTENSION_MANUAL=1` for the code path or
-`EXTENSION_TEST_PORT` to change the default loopback port of 49783. Omit `EXTENSION_SHOTS` to skip captures.
+No API key is required. Set `EXTENSION_DARK=1` for dark mode, `EXTENSION_MANUAL=1` for the code path,
+`EXTENSION_TEST_PORT` to change the default loopback port of 49783 or `EXTENSION_SIZE=1920x1080` for a display of
+that size. Omit `EXTENSION_SHOTS` to skip captures.
 Manual-pairing screenshots can contain a one-time code and should stay private.

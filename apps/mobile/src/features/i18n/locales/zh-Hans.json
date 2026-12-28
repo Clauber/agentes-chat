@@ -1410,6 +1410,10 @@
     "forgetTitle": "忘记这条记忆？",
     "forgetText": "{{name}} 在以后的对话中将不再使用这条记忆。"
   },
+  "skills": {
+    "linkOrName": "链接或仓库名称",
+    "installMany_other": "安装 {{count}} 个技能"
+  },
   "proposals": {
     "title": "智能体改进",
     "emptyTitle": "还没有任何更改",
@@ -2697,30 +2701,29 @@
   "dashboards": {
     "create": "创建",
     "routineTarget": "它的小组件",
+    "ask": "问问这些数字",
+    "askAbout": "关于仪表盘“{{name}}”：{{text}}",
+    "publish": {
+      "workspace": "将此仪表盘发布给整个工作区？",
+      "roles": "将此仪表盘展示给{{roles}}？",
+      "now": "目前只有你能看到。",
+      "act": "发布",
+      "show": "展示"
+    },
     "pin": {
       "which": "哪个图表"
     },
     "organize": {
-      "holdHint": "按住并拖动即可移动。",
       "up": "上移",
       "down": "下移",
-      "position": "第 {{at}} 个，共 {{count}} 个",
       "saved": "仪表盘已整理"
-    },
-    "edit": {
-      "saved": "仪表盘已保存"
     },
     "pinned": "已置顶",
     "unpinned": "已取消置顶",
     "widget": {
-      "refreshing": "{{name}} 正在更新。",
-      "scheduleSaved": "现在{{schedule}}更新",
-      "alertSaved": "提醒已保存",
-      "removed": "小组件已移除。它的例行工作已停止。",
-      "routine": "它的例行工作",
+      "fresh": "{{ago}}更新，下次{{next}}",
       "title": "标题",
       "titlePlaceholder": "小组件的简短名称",
-      "titleSaved": "标题已保存",
       "screenAdd": "添加到主屏幕",
       "screenTitle": "主屏幕小组件",
       "screenPrivacy": "此小组件将出现在手机的小组件库中。任何能看到主屏幕的人都能读到其中的数据。",

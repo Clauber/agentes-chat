@@ -29,6 +29,8 @@
     <meta name="twitter:image" content="https://app.agentes.chat/og.png" />
     <meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#131312" media="(prefers-color-scheme: dark)" />
+    <!-- The browser extension keeps agents out of every page that says this, at any of the server's addresses: they would act in the app as the person (ADR 0341). -->
+    <meta name="agentes-chat" content="app" />
     <!-- The name and icons for an installed web app or a home screen shortcut (ADR 0249). -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <!-- Open tabs on a build older than this (an ISO time, a build's agentes-build) run a known-bad version: they move to this one at the first short pause (lib/app-version.ts). Raise it when a fix must reach every open tab. -->

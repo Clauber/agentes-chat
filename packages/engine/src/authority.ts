@@ -3,6 +3,7 @@ import { caches, cachesEnabled } from "./cache";
 import { threadIsConfidential } from "./confidential";
 import { asksAsPerson } from "./message-origin";
 import { OPEN_MISSION_STATUSES } from "./mission-limits";
+import { PERSON_NOTICES } from "./notices";
 import { getMembership, outsideOfMember } from "./organizations";
 import { type RoutineBrief, routineBriefOf } from "./routine-brief";
 import { RUN_STATE_KEYS, runState } from "./run-state";
@@ -50,11 +51,12 @@ export type RunAuthority =
    * `relayed`: the person's message it roots in wasn't typed in our apps (`ownTyped`): theirs to answer, not to teach.
    * `answerOnly`: the asker's DM copy of a question whose answer uses wiki content their conversation (`channelId`) may
    * not see (`wiki-dm.ts`): it only answers and changes that content, the run where they asked does the rest
-   * (`run-policy.ts`), until the asker writes into it (`steeredBy`).
+   * (`run-policy.ts`), until the asker writes into it (`steeredBy`). `watch`: a value on a page their browser watched for
+   * them reached what they asked (ADR 0341 §6): a page's words woke it, so it only reads and answers.
    * `apart`: work a member asked for in an outside meeting (`askPlace`), and all that comes of it: its answer is heard by
    * others than who reads its conversation, so it reads nothing written there but its own thread.
    */
-  | { kind: "person"; personId: string; relayed?: true; apart?: true; answerOnly?: { channelId: string } }
+  | { kind: "person"; personId: string; relayed?: true; apart?: true; answerOnly?: AnswerOnly }
   | { kind: "routine"; personId: null; brief: RoutineBrief | null }
   /**
    * `brief`: the routine whose report or work woke it (reasons `routine_report` and `routine`), whose bounds it keeps.
@@ -108,6 +110,9 @@ async function outsiderCameIn(db: Executor, orgId: string, { mail, memberId }: M
   return thread?.outsider === true;
 }
 
+/** A person's run that only answers: see `RunAuthority`. */
+export type AnswerOnly = { channelId: string; watch?: true };
+
 /**
  * Why nobody is behind an unattended run: a routine's report woke it (`routine_report`), its chain roots in a
  * routine's background run (`routine`: the end of a task one started), an agent's own work (`agent`), or an
@@ -127,14 +132,7 @@ const conversationOf = (at: RootAt) => `${at.channelId}:${at.threadId ?? at.mess
 /** What a message's chain roots in. `at`: the message the walk stopped at (none when the chain couldn't be read). */
 export type MessageRoot =
   /** `relayed`: that person's message wasn't typed in our apps (`ownTyped`, ADR 0250). The rest: see `RunAuthority`. */
-  | {
-      kind: "person";
-      personId: string;
-      relayed?: true;
-      apart?: true;
-      answerOnly?: { channelId: string };
-      at?: RootAt;
-    }
+  | { kind: "person"; personId: string; relayed?: true; apart?: true; answerOnly?: AnswerOnly; at?: RootAt }
   /** `briefMessageId`: the routine's brief the chain started from, when known. */
   | { kind: "routine"; briefMessageId: string | null }
   /** `backgroundRunId`: the routine's run that handed it off (the notice's `refs.runId`). */
@@ -374,18 +372,18 @@ async function walkRoot(
         ? { kind: "person", personId: held.personId, relayed: true, answerOnly, at }
         : { kind: "person", personId: held.personId, answerOnly, at };
     }
+    // A value their browser watched (`browser/page-watch.ts`): for them, but a page's words woke it.
+    if (notice?.kind === "page_watch") {
+      const personId = notice.refs?.personId;
+      if (typeof personId !== "string" || !personId) return { kind: "agent", at };
+      return { kind: "person", personId, relayed: true, answerOnly: { channelId: at.channelId, watch: true }, at };
+    }
     // What happened on GitHub (`git/github-events.ts`): the member whose linked account wrote it, or who asked the
     // agent to answer it; nobody for anyone else. What a person passed on to a work that ended (`followUpWork`): that
     // person, not who asked for the work. A first delivery (`first-delivery.ts`, ADR 0264 addendum): the person who
     // asked for it as they set the agent up on the onboarding. Work asked out loud in a call (ADR 0298): who said it. A 👍
     // on a question of the agent's (`go-ahead.ts`): who gave it.
-    if (
-      notice?.kind === "github_event" ||
-      notice?.kind === "work_follow_up" ||
-      notice?.kind === "first_delivery" ||
-      notice?.kind === "call_ask" ||
-      notice?.kind === "thumbs_up"
-    ) {
+    if (notice && PERSON_NOTICES.some((kind) => kind === notice.kind)) {
       const personId = notice.refs?.personId;
       if (typeof personId !== "string" || !personId) return { kind: "agent", at };
       const { relayed, apart } = notice.refs ?? {};
@@ -748,6 +746,10 @@ export const mailFed = (
 /** `mailFed`, by someone not proven to be a member: a person approves whatever it reads or changes, at every level. */
 export const strangerMail = (authority: RunAuthority | null): boolean => mailFed(authority) && !authority.memberId;
 
+/** A run a value their browser watched woke (`AnswerOnly.watch`): a page's words, and the person isn't there to see. */
+export const watchFed = (authority: RunAuthority | null): boolean =>
+  authority?.kind === "person" && authority.answerOnly?.watch === true;
+
 /** The one outside conversation a run an app's message started relays (`MessageRoot` `app`); null for any other run. */
 export async function appConversationOfRun(db: Executor, orgId: string, runId: string): Promise<string | null> {
   if (!UUID.test(runId)) return null;
@@ -811,7 +813,8 @@ export const accountablePerson = (authority: RunAuthority): string | null =>
  * calls by") the routine and that group, so each outside conversation is its own; an integration app's message, the
  * app and the conversation it relays (ADR 0251); `agent:<conversation>` for the agent's own work nobody is behind (a
  * GitHub event from outside, what the agent started alone), one per conversation it started in; `mission:<id>` for an
- * open mission's work in its home thread, and for what its owner or a deciding participant writes there. Nothing joins,
+ * open mission's work in its home thread, and for what its owner or a deciding participant writes there;
+ * `watch:<message>` for a value their browser watched. Nothing joins,
  * steers into or is answered by a run of another principal: the agent works on it in a run of its own. Null when it
  * can't be read (a broken chain, a routine's brief gone) or whoever wrote the email has left the workspace: such a
  * message joins nothing and nothing joins such a run.
@@ -828,6 +831,8 @@ export async function messagePrincipal(
 ): Promise<string | null> {
   const root = await readRoot(db, orgId, messageId);
   if (!root) return null;
+  // Woken by a page's words: its own turn, never inside one of theirs that may act (ADR 0341 §6).
+  if (root.kind === "person" && root.answerOnly?.watch) return `watch:${messageId}`;
   if (root.kind === "person") {
     const mission = root.at ? await missionPrincipal(db, orgId, root.at, root.personId) : null;
     if (mission) return mission;

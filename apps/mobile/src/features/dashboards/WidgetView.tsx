@@ -66,6 +66,7 @@ import {
 } from "@/ui";
 import { Line, Picked } from "../chat/ChartCard";
 import { AgentFace } from "../shared/Face";
+import type { heldRow } from "../shared/held-row";
 import { useSurface } from "../shared/parts";
 import { CustomButtons, type CustomHandlers, CustomView } from "./CustomView";
 import { CellImage } from "./cell-image";
@@ -1229,6 +1230,7 @@ export function WidgetCard({
   body,
   footer,
   onPress,
+  held,
   label,
   compact = false,
   boardMode,
@@ -1241,6 +1243,8 @@ export function WidgetCard({
   body?: ReactNode;
   footer?: ReactNode;
   onPress?: () => void;
+  /** What a hold opens, on a card that opens. */
+  held?: ReturnType<typeof heldRow>;
   /** What a screen reader says for the whole card when it opens. */
   label?: string;
   /**
@@ -1659,6 +1663,7 @@ export function WidgetCard({
     <PressScale
       to={0.98}
       onPress={onPress}
+      {...held}
       {...(resting ? { onPressIn: () => setPressed(true), onPressOut: () => setPressed(false) } : {})}
       accessibilityRole="button"
       accessibilityLabel={label ?? title}

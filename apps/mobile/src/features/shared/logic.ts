@@ -113,3 +113,15 @@ export const isSafeId = (id: unknown): id is string => typeof id === "string" &&
 
 /** One line of text for previews: no Markdown marks, spaces collapsed. */
 export const previewOf = plainLine;
+
+/** The first `rows` things of a list in groups, each still in its own. */
+export function firstOf<G extends { items: readonly unknown[] }>(groups: readonly G[], rows: number): G[] {
+  const first: G[] = [];
+  let left = rows;
+  for (const g of groups) {
+    if (left <= 0) break;
+    first.push({ ...g, items: g.items.slice(0, left) });
+    left -= g.items.length;
+  }
+  return first;
+}

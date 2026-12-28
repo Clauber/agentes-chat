@@ -65,7 +65,8 @@ credential, its own name on its messages, and the permissions an admin gave it, 
   everyone (`runAsker` names the run's asker `app:<id>`, nobody's id): a plan kept for its owner or a few people never
   serves outsiders, at the run's start or when the chain moves to another account.
 - It joins only a run that its own app's message started (`mayJoin` and the insert's steering both check it): never
-  a person's run in progress, never another app's.
+  a person's run in progress, never another app's. Nor one that waits on a question or a decision: it gets a run of
+  its own (`postAsApp`, ADR 0008, addendum of 2026-12-28).
 - Its root is `{ kind: "app", appId }` and its run is unattended with reason `app`. That run is fed by outside text
   exactly like a run a routine's reading woke (`fedByRoutine`): it replies where it is, reads only what ADR 0252
   lets it (beyond its conversation and the web, a person approves), never sends a credential, and every write to a connected service or a mail send asks a person, whose approval goes to the

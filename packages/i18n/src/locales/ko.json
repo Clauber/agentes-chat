@@ -6109,6 +6109,16 @@
         "draft": "초안 저장"
       },
       "deleteNamed": "{{target}} 삭제",
+      "personal_browser": {
+        "payment": "이 결제 확인",
+        "paymentNamed": "“{{target}}” 확인",
+        "access": "접근 권한이 있는 사람 변경",
+        "accessNamed": "“{{target}}”(으)로 접근 권한 변경",
+        "destruction": "영구 삭제",
+        "destructionNamed": "“{{target}}” 확인, 되돌릴 수 없음",
+        "disclosure": "비공개 데이터 보내기",
+        "disclosureNamed": "“{{target}}”(으)로 비공개 데이터 보내기"
+      },
       "replaceNamed": "{{target}} 교체",
       "replaceNamedWith": "{{target}}을(를) {{source}}(으)로 교체",
       "replaceWith": "파일을 {{source}}(으)로 교체",
@@ -12755,6 +12765,7 @@
     "storeCanFollow": "진행 상황 확인 및 지시 전달",
     "t3Setup": "T3 Code에서 Settings → Sharing & access를 열고 MCP URL을 복사하세요. 컴퓨터가 사설 네트워크에 연결되어 있다면 T3 Connect를 켜세요.",
     "t3Access": "팀에서 사용할 앱을 연결하고 T3 Code에서 감독하에 이루어지는 접근을 승인하세요. 어떤 에이전트가 이 연결을 사용할 수 있는지, 어떤 도구가 허용되는지 확인하세요.",
+    "t3AboveAccess": "T3 Code에서 거부했어요. T3 Code에서 이 세션의 접근 권한이 agentes.chat보다 넓어요. Supervised로 되돌리거나 T3 Code에서 답장하세요.",
     "askExample": "{{app}}에서 장바구니 합계를 수정하고 제대로 계산되는지 테스트해 줘.",
     "askHint": "채팅 요청 예시",
     "agentReply": "{{agent}} 님과 대화하고 있어요. {{agent}} 님이 요청을 {{app}}에 보내고 질문과 결과를 이 스레드에 전달해요.",
@@ -21502,6 +21513,7 @@
         "why": {
           "app": "통합의 메시지가 이 실행을 시작함",
           "webhook": "웹훅 호출이 이 실행을 시작함",
+          "watch": "브라우저가 지켜보는 페이지가 이 실행을 시작함",
           "notLent": "루틴이 {{keys}}을(를) 빌려주지 않음",
           "computer": "컴퓨터가 Vault 키를 받지 못함",
           "vaultOff": "이 에이전트의 Vault 보기가 꺼져 있음",

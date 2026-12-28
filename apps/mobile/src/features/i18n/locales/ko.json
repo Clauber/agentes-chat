@@ -1410,6 +1410,10 @@
     "forgetTitle": "이 메모리를 잊게 할까요?",
     "forgetText": "{{name}}이(가) 앞으로 대화에서 이 내용을 쓰지 않아요."
   },
+  "skills": {
+    "linkOrName": "링크 또는 저장소 이름",
+    "installMany_other": "스킬 {{count}}개 설치"
+  },
   "proposals": {
     "title": "에이전트 개선",
     "emptyTitle": "아직 바뀐 것이 없어요",
@@ -2697,30 +2701,29 @@
   "dashboards": {
     "create": "만들기",
     "routineTarget": "해당 위젯",
+    "ask": "숫자에 대해 묻기",
+    "askAbout": "대시보드 “{{name}}”에 대해: {{text}}",
+    "publish": {
+      "workspace": "이 대시보드를 워크스페이스 전체에 게시할까요?",
+      "roles": "이 대시보드를 {{roles}}에게 보여 줄까요?",
+      "now": "지금은 나만 볼 수 있어요.",
+      "act": "게시",
+      "show": "보여 주기"
+    },
     "pin": {
       "which": "어떤 차트"
     },
     "organize": {
-      "holdHint": "길게 눌러 끌면 옮길 수 있어요.",
       "up": "위로 이동",
       "down": "아래로 이동",
-      "position": "{{count}}개 중 {{at}}번째",
       "saved": "대시보드를 정리했어요"
-    },
-    "edit": {
-      "saved": "대시보드를 저장했어요"
     },
     "pinned": "맨 위에 고정했어요",
     "unpinned": "고정을 해제했어요",
     "widget": {
-      "refreshing": "{{name}}이(가) 업데이트하고 있어요.",
-      "scheduleSaved": "이제 {{schedule}} 업데이트해요",
-      "alertSaved": "알림을 저장했어요",
-      "removed": "위젯을 제거했어요. 루틴이 멈췄어요.",
-      "routine": "루틴",
+      "fresh": "{{ago}} 업데이트됨, 다음은 {{next}}",
       "title": "제목",
       "titlePlaceholder": "위젯의 짧은 이름",
-      "titleSaved": "제목을 저장했어요",
       "screenAdd": "홈 화면에 추가",
       "screenTitle": "홈 화면 위젯",
       "screenPrivacy": "이 위젯이 휴대폰의 위젯 갤러리에 표시돼요. 홈 화면을 보는 사람은 누구나 데이터를 읽을 수 있어요.",

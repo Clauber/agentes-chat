@@ -1458,7 +1458,8 @@ export async function insertMessageWithRuns(
         -- two people calling Ada get a turn each.
         -- Background runs (a routine's) hold no conversation: a person's message never goes to one.
         -- Nor does a run waiting on an approval: the agent answers in a run of its own meanwhile
-        -- (one waiting on a secret or a mission's decision hands it on after the insert: steering.ts).
+        -- (one waiting on a secret, a mission's decision or a question this didn't answer hands it on after the
+        -- insert: steering.ts).
         select distinct on (r.agent_id) r.id, r.agent_id from ${agentRuns} r
         join ${agents} ra on ra.id = r.agent_id
         where ${deliver}::boolean and r.org_id = ${input.orgId}::uuid and r.channel_id = ${input.channelId}::uuid
@@ -2963,6 +2964,47 @@ export async function readMessages(
     ).reverse();
   }
   return options.includeReplies ? withReplies(db, orgId, rows) : withReceipts(db, orgId, rows);
+}
+
+/**
+ * What was edited, deleted or brought back in a channel in the last two minutes, whoever did it: its top-level messages
+ * as they are now, and the ids of those no longer there. For an app back from a connection lost for a few seconds, whose
+ * read of what is new says nothing of the messages it had. Two minutes hold such a gap, the silence before it was noticed
+ * and the wait of the read.
+ */
+export async function changedMessages(
+  db: Database,
+  orgId: string,
+  channelId: string,
+): Promise<{ messages: MessageView[]; gone: string[] }> {
+  const v = schema.messageVersions;
+  const changes = await db
+    .selectDistinct({ id: v.messageId })
+    .from(v)
+    .where(and(eq(v.orgId, orgId), eq(v.channelId, channelId), gt(v.createdAt, sql`now() - interval '2 minutes'`)));
+  if (changes.length === 0) return { messages: [], gone: [] };
+  const rows = await db
+    .select({ message: messages, shown: sql<boolean>`${holdsThreadSql(orgId)}` })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        eq(messages.channelId, channelId),
+        isNull(messages.threadId),
+        isAnyOf(
+          messages.id,
+          changes.map((c) => c.id),
+        ),
+      ),
+    );
+  return {
+    messages: await withReceipts(
+      db,
+      orgId,
+      rows.flatMap((r) => (r.shown ? [r.message] : [])),
+    ),
+    gone: rows.flatMap((r) => (r.shown ? [] : [r.message.id])),
+  };
 }
 
 /** These messages with how many replies each one's thread has, when the last came, and the last three (with usage). */

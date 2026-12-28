@@ -29,6 +29,7 @@ import { useAskGlass } from "../shared/AskGlass";
 import { AgentFace } from "../shared/Face";
 import { FirstUse, LoadFailed, NoMatch, NoResults } from "../shared/FirstUse";
 import { useDirectory, useGrowingList, useOrgId, usePullRefresh } from "../shared/hooks";
+import { firstOf } from "../shared/logic";
 import { PaperScreen } from "../shared/PaperScreen";
 import { pickOne } from "../shared/PickerSheet";
 import { useLatest } from "../shared/parts";
@@ -36,7 +37,7 @@ import { useSearchDock } from "../shared/SearchDock";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { useSayToAgent } from "../shared/useSayToAgent";
 import { HowItLearns } from "./HowItLearns";
-import { agentFilters, firstOf, inAgent, type MemoryGroup, memoryGroups, memoryNote, searchMemories } from "./logic";
+import { agentFilters, inAgent, type MemoryGroup, memoryGroups, memoryNote, searchMemories } from "./logic";
 
 /** What each group is called: the words an agent's own memory has for them. */
 const GROUP = {

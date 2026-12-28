@@ -1,11 +1,12 @@
 import { expect, test } from "bun:test";
 import type { ApiClient, VaultItem } from "@agenteschat/client";
 import { ADA_ID } from "../../../web/test/fake-api";
-import { press, show, words } from "../render";
+import { controls, press, show, type, words } from "../render";
 
 const { OptionPickScreen } = await import("../../src/features/dashboards/OptionPickScreen");
 const { VaultAccessScreen } = await import("../../src/features/vault/VaultAccessScreen");
 const { VaultItemScreen } = await import("../../src/features/vault/VaultItemScreen");
+const { VaultScreen } = await import("../../src/features/vault/VaultScreen");
 
 const { DeleteAgentScreen } = await import("../../src/features/agents/DeleteAgentScreen");
 
@@ -52,6 +53,33 @@ test("a team's key with a personal one of the same name says whose agents use", 
   expect(words()).not.toContain(line);
   await show(<VaultItemScreen id={team.id} />, vault([team, { ...team, id: "vi-mine", scope: "personal" }]));
   expect(words()).toContain(line);
+});
+
+test("Select all takes what the search leaves on screen, and only that is deleted", async () => {
+  const items = ["Ads", "Bank", "Mail", "Maps", "Payments", "Payroll", "Shop"].map((title) => ({
+    ...team,
+    id: title,
+    title,
+  }));
+  const gone: string[] = [];
+  await show(<VaultScreen />, {
+    server: (api) => {
+      vault(items).server(api);
+      Object.assign(api.vault ?? {}, {
+        removeMany: async (_org: string, ids: string[]) => {
+          gone.push(...ids);
+          return { deleted: ids.length, kept: 0 };
+        },
+      });
+    },
+  });
+  await press("Select");
+  await type(/Search/, "pay");
+  await press("Select all");
+  expect(controls()).not.toContain("Select all");
+  await press("Delete");
+  await press(/^Delete/);
+  expect(gone.sort()).toEqual(["Payments", "Payroll"]);
 });
 
 const PASTE =

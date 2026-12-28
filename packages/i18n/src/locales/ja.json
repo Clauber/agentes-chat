@@ -6111,6 +6111,16 @@
         "draft": "下書きを保存"
       },
       "deleteNamed": "{{target}}を削除",
+      "personal_browser": {
+        "payment": "この支払いを確定",
+        "paymentNamed": "「{{target}}」を確定",
+        "access": "アクセスできる人を変更",
+        "accessNamed": "「{{target}}」でアクセス権を変更",
+        "destruction": "完全に削除",
+        "destructionNamed": "「{{target}}」を確定（元に戻せません）",
+        "disclosure": "非公開データを送信",
+        "disclosureNamed": "「{{target}}」で非公開データを送信"
+      },
       "replaceNamed": "{{target}}を置換",
       "replaceNamedWith": "{{target}}を{{source}}に置換",
       "replaceWith": "ファイルを{{source}}に置換",
@@ -12761,6 +12771,7 @@
     "storeCanFollow": "進捗を確認して指示を送信",
     "t3Setup": "T3 Code で Settings → Sharing & access を開き、MCP URL をコピーします。コンピュータがプライベートネットワークに接続されている場合は、T3 Connect を有効にします。",
     "t3Access": "チーム用にアプリを接続し、T3 Code で監督付きアクセスを許可します。接続を利用できるエージェントと使用が許可されているツールを確認してください。",
+    "t3AboveAccess": "T3 Code に拒否されました。T3 Code でのこのセッションの権限が agentes.chat より広くなっています。Supervised に戻すか、T3 Code で返信してください。",
     "askExample": "{{app}} を使ってカートの合計金額を修正し、正しく計算されるかテストしてください。",
     "askHint": "チャットでの依頼例",
     "agentReply": "チャットの相手は {{agent}} です。{{agent}} が依頼を {{app}} に送り、質問や結果をこのスレッドに届けます。",
@@ -21510,6 +21521,7 @@
         "why": {
           "app": "連携のメッセージがこの実行を始めたため",
           "webhook": "Webhook の呼び出しがこの実行を始めたため",
+          "watch": "ブラウザが見張っているページがこの実行を始めたため",
           "notLent": "ルーティンが{{keys}}を貸していないため",
           "computer": "コンピューターがVaultのキーを受け取れなかったため",
           "vaultOff": "このエージェントの「Vaultを見る」がオフのため",

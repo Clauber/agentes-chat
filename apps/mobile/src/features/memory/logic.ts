@@ -39,18 +39,6 @@ export function memoryGroups(memories: readonly Memory[]): MemoryGroup[] {
   return groups.filter((g) => g.items.length > 0);
 }
 
-/** The first `rows` memories of the groups, each still under its group's name. */
-export function firstOf(groups: MemoryGroup[], rows: number): MemoryGroup[] {
-  const first: MemoryGroup[] = [];
-  let left = rows;
-  for (const g of groups) {
-    if (left <= 0) break;
-    first.push({ key: g.key, items: g.items.slice(0, left) });
-    left -= g.items.length;
-  }
-  return first;
-}
-
 /**
  * What changes how a memory is read: another one says otherwise, or who else sees it. The right hand's (`hand`) are for
  * who asked them or for a channel's people (ADR 0137), so one of theirs names its channel.
