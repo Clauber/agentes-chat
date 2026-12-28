@@ -189,7 +189,6 @@ import { contactOfferFor, feedbackOfferFor } from "@agenteschat/client/lib/feedb
 import { dayLabel, formatFullDate, formatTime } from "@agenteschat/client/lib/format";
 import { forwardedOf } from "@agenteschat/client/lib/forward";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { useHeldWhile } from "@agenteschat/client/lib/hold";
 import { issueTakenOf, issueWorkOf, taskConversationOf } from "@agenteschat/client/lib/issues";
 import {
   failedContinuable,
@@ -231,14 +230,7 @@ import {
   talkerWaited,
 } from "@agenteschat/client/lib/notices";
 import { brainUnavailableOf, isOfflineNotice } from "@agenteschat/client/lib/outages";
-import {
-  addsAgentsTo,
-  can,
-  leavesChannel,
-  makesAgents,
-  managesChannel,
-  setsAutoReply,
-} from "@agenteschat/client/lib/permissions";
+import { addsAgentsTo, can, leavesChannel, managesChannel, setsAutoReply } from "@agenteschat/client/lib/permissions";
 import { modelStandInText } from "@agenteschat/client/lib/plan-usage";
 import {
   type DraftQuote,
@@ -320,7 +312,6 @@ import {
   Icon,
   Input,
   isIdHandle,
-  Locked,
   Mention,
   MenuCheckboxItem,
   MenuItem,
@@ -498,7 +489,6 @@ import { GroupCover, groupWho } from "@/components/GroupCover";
 import { InPlaceProvider } from "@/components/InPlace";
 import { HandedTaskLines, IssueTakenLine, IssueWorkCard, ViewChips } from "@/components/IssueWork";
 import { ArrivalCard, useArrival } from "@/components/invite/Arrival";
-import { InviteOfferRow, useInviteDialog, useInviteOffer } from "@/components/invite/InviteDialog";
 import { useLeaveChannelWithUndo } from "@/components/LeaveChannelDialog";
 import { CodePanel, lastCodeCall } from "@/components/LiveCode";
 import { ErrorState, LoadingConversation, LoadingList } from "@/components/Loading";
@@ -509,7 +499,7 @@ import { LiveQuoteBar, LiveRefLine } from "@/components/live/TalkBits";
 import { useFileTalk } from "@/components/live/talk";
 import { AwayPill, WaitingCard } from "@/components/MachineOutages";
 import { useMediaTabs } from "@/components/MediaPicker";
-import { MemberPickerRows, memberOf, type PickKey, RightHandPickRow, useMemberRows } from "@/components/MemberPicker";
+import type { PickKey } from "@/components/MemberPicker";
 import { MessageFeedback } from "@/components/MessageFeedback";
 import { MessageMoreMenu, PersonMessageActions, ReplyButton, useMessageMenu } from "@/components/MessageMore";
 import { MessageReceipts, SeenMark } from "@/components/MessageReceipts";
@@ -544,7 +534,6 @@ import { ChannelAccessChoice, channelNameError, typedName } from "@/components/N
 import { FailedRunFix, KeyGuardDialog, NoAiBanner, NoAiCard, useNoAiAutoOpen } from "@/components/NoAi";
 import { NoInternetFoot } from "@/components/NoInternet";
 import { JUMP_TO_MESSAGE, useNotificationOpener } from "@/components/NotificationOpen";
-import { useNewAgent } from "@/components/new-agent/new-agent-context";
 import { OpensAgent } from "@/components/OpensAgent";
 import { useOrg } from "@/components/org-context";
 import { AuthorStatus } from "@/components/Presence";
@@ -617,6 +606,7 @@ import { type DraftStore, useComposerDraft, useDraftText } from "@/hooks/useComp
 import { MAX_ATTACHMENTS, useComposerFiles } from "@/hooks/useComposerFiles";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEscAgain } from "@/hooks/useEscAgain";
+import { useEverTrue } from "@/hooks/useEverTrue";
 import { useFileDrop } from "@/hooks/useFileDrop";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
@@ -673,6 +663,9 @@ import { ThreadPage } from "./ThreadPage";
 /** A live file beside the conversation: its editors come when one first opens (or in the background before). */
 const FilePanel = lazyDialog(() => import("@/components/live/FilePanel").then((m) => m.FilePanel));
 const ReportDialog = lazyDialog(() => import("@/components/moderation/ReportDialog").then((m) => m.ReportDialog));
+const AddMembersDialog = lazyDialog(() =>
+  import("@/components/members/AddMembersDialog").then((m) => m.AddMembersDialog),
+);
 const MessageHistoryDialog = lazyDialog(() =>
   import("@/chat/MessageHistoryDialog").then((m) => m.MessageHistoryDialog),
 );
@@ -6979,6 +6972,7 @@ function ChannelDetails({
   const [saved, setSaved] = useState(false);
   const [addingHere, setAdding] = useState(false);
   const adding = addingHere || (startAdding && editable);
+  const addPickerOpened = useEverTrue(open && adding);
   const [page, setPage] = useState<SettingsPage>("main");
   // Each opening starts on the main page.
   useEffect(() => {
@@ -7494,154 +7488,22 @@ function ChannelDetails({
           </Button>
         </DialogFooter>
       </Dialog>
-      <AddMembersDialog
-        open={open && adding}
-        onClose={() => {
-          setAdding(false);
-          if (startAdding) onOpenChange(false);
-        }}
-        onInvite={inviteInstead}
-        channel={channel}
-        exclude={inChannel}
-        onAdded={refresh}
-      />
-    </>
-  );
-}
-
-/** Adds people and agents to a channel (searchable, our checkboxes). */
-function AddMembersDialog({
-  open,
-  onClose,
-  onInvite,
-  channel,
-  exclude,
-  onAdded,
-}: {
-  open: boolean;
-  onClose: () => void;
-  /** The invite dialog or a new agent's page takes over: this closes with what opened it. */
-  onInvite: () => void;
-  channel: Channel;
-  exclude: Set<PickKey>;
-  onAdded: () => void;
-}) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const api = useApi();
-  const [q, setQ] = useState("");
-  const [selected, setSelected] = useState<Set<PickKey>>(new Set());
-  useEffect(() => {
-    if (open) {
-      setQ("");
-      setSelected(new Set());
-    }
-  }, [open]);
-  const add = useMutation({
-    mutationFn: async () => {
-      for (const key of selected) await api.chat.addMember(org.id, channel.id, memberOf(key));
-    },
-    onSuccess: () => {
-      onAdded();
-      onClose();
-    },
-  });
-  // Who was in before Adicionar, also while it closes: the ones being added keep their rows.
-  const rows = useMemberRows(q, useHeldWhile(exclude, add.isPending || !open), undefined, { channel: true });
-  // An address nobody here has: invite them to the workspace and this channel (ADR 0090).
-  const invite = useInviteOffer(q);
-  const inviteDialog = useInviteDialog();
-  const newAgent = useNewAgent();
-  const navigate = useNavigate();
-  const creates = makesAgents(org);
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => !o && onClose()}
-      title={t(modeKey(org, "channelMembers.addTitle"), { channel: channel.name })}
-      closeLabel={t("common.close")}
-    >
-      <Locked when={add.isPending}>
-        <DialogSearchList
-          query={q}
-          onQueryChange={setQ}
-          searchLabel={t("channelMembers.addSearch")}
-          searchPlaceholder={t("channelMembers.addSearch")}
-          isEmpty={false}
-          emptyText=""
-        >
-          {rows.length === 0 && !invite && (
-            <p className="ac-dialog__empty">
-              {q.trim()
-                ? t("channelMembers.addEmpty", { q: q.trim() })
-                : t("channelMembers.addEveryone", { org: org.name, channel: channel.name })}
-            </p>
-          )}
-          <RightHandPickRow query={q} />
-          <MemberPickerRows
-            rows={rows}
-            selected={selected}
-            onToggle={(key, on) =>
-              setSelected((prev) => {
-                const next = new Set(prev);
-                if (on) next.add(key);
-                else next.delete(key);
-                return next;
-              })
-            }
+      {addPickerOpened && (
+        <Suspense fallback={null}>
+          <AddMembersDialog
+            open={open && adding}
+            onClose={() => {
+              setAdding(false);
+              if (startAdding) onOpenChange(false);
+            }}
+            onInvite={inviteInstead}
+            channel={channel}
+            exclude={inChannel}
+            onAdded={refresh}
           />
-          {invite && <InviteOfferRow email={invite} channel={channel} onPick={onInvite} />}
-          {!invite && inviteDialog && can(org, "invite_people") && (
-            <button
-              type="button"
-              className="member-row member-row--add"
-              onClick={() => {
-                onInvite();
-                inviteDialog.open({ channelId: channel.id });
-              }}
-            >
-              <span className="member-row__plus" aria-hidden="true">
-                <Icon name="mail" />
-              </span>
-              {t("shell.invite")}
-            </button>
-          )}
-          {creates && (
-            <button
-              type="button"
-              className="member-row member-row--add"
-              onClick={() => {
-                onInvite();
-                // The new agent's dialog, starting it in this channel too (ADR 0164).
-                if (newAgent) newAgent.open({ channelId: channel.id });
-                else
-                  void navigate({
-                    to: "/org/$orgId/agents/new",
-                    params: { orgId: org.id },
-                    search: { channel: channel.id },
-                  });
-              }}
-            >
-              <span className="member-row__plus" aria-hidden="true">
-                <Icon name="plus" />
-              </span>
-              {t("shell.createAgent")}
-            </button>
-          )}
-        </DialogSearchList>
-      </Locked>
-      <DialogFooter bar>
-        <Button onClick={onClose}>{t("common.cancel")}</Button>
-        <Button
-          variant="primary"
-          disabled={selected.size === 0 || add.isPending}
-          loading={add.isPending}
-          onClick={() => add.mutate()}
-        >
-          {t("channelMembers.addConfirm", { count: selected.size })}
-        </Button>
-      </DialogFooter>
-    </Dialog>
+        </Suspense>
+      )}
+    </>
   );
 }
 

@@ -22,6 +22,7 @@ const meta = {
         "components/CodeBlock.tsx",
         "components/DeleteChannelDialog.tsx",
         "components/LeaveChannelDialog.tsx",
+        "components/members/AddMembersDialog.tsx",
         "components/members/RemoveChannelMemberDialog.tsx",
       ],
     },
@@ -316,14 +317,22 @@ export const CodeFullScreen: StoryObj = screen(ENG, {
   },
 });
 
-const agentMemberMenu = async () => {
+const channelMembers = async () => {
   const compact = window.matchMedia(COMPACT_QUERY).matches;
   if (compact) await press("Details");
-  const members = await page().findByRole(
-    compact ? "dialog" : "complementary",
-    { name: "Members of #eng" },
-    { timeout: 5000 },
-  );
+  return page().findByRole(compact ? "dialog" : "complementary", { name: "Members of #eng" }, { timeout: 5000 });
+};
+
+export const ChannelMemberPicker: StoryObj = screen(ENG, {
+  play: async () => {
+    const members = await channelMembers();
+    await userEvent.click(within(members).getByRole("button", { name: "Add people or agents" }));
+    await dialogOpen("Add to #eng");
+  },
+});
+
+const agentMemberMenu = async () => {
+  const members = await channelMembers();
   const agent = within(members).getByRole("button", { name: "Profile of Ada" });
   await userEvent.pointer({ target: agent, keys: "[MouseRight]" });
   return page().findByRole("menuitem", { name: "Remove from channel" }, { timeout: 5000 });
