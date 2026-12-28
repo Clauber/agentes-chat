@@ -10,7 +10,7 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { GroupedList, GroupedRow, haptics, IconButton, Notice, rowFace, Text, useToast } from "@/ui";
+import { GroupedList, GroupedRow, haptics, IconButton, Notice, Text, useToast } from "@/ui";
 import { BUTTON_SIZES } from "@/ui/Button";
 import { SPACE } from "@/ui/rhythm";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
@@ -80,7 +80,7 @@ export function MeetingGoogleRow() {
     <GroupedList>
       <GroupedRow
         media
-        leading={<ConnectorIcon def={{ iconUrl: mark, brandColor: null }} label={name} size={rowFace(30)} />}
+        logo={<ConnectorIcon def={{ iconUrl: mark, brandColor: null }} label={name} size="row" />}
         label={name}
         labelLines={0}
         status={

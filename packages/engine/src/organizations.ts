@@ -14,6 +14,7 @@ import {
   ne,
   not,
   or,
+  planOnce,
   rowsOf,
   schema,
   sql,
@@ -281,10 +282,12 @@ export async function getMembership(
       .innerJoin(organizations, eq(organizations.id, organizationMembers.orgId))
       .innerJoin(users, eq(users.id, organizationMembers.userId))
       .where(
-        and(
-          eq(organizationMembers.userId, userId),
-          eq(organizationMembers.orgId, orgId),
-          options.includeBlocked ? undefined : accountInUse,
+        planOnce(
+          and(
+            eq(organizationMembers.userId, userId),
+            eq(organizationMembers.orgId, orgId),
+            options.includeBlocked ? undefined : accountInUse,
+          ),
         ),
       );
     return row ? withPermissions(row) : null;
@@ -316,7 +319,11 @@ export async function requireActiveMembership(db: Database, userId: string, orgI
  * workspace. Returns the membership.
  */
 export async function requirePermission(db: Database, userId: string, orgId: string, permission: Permission) {
-  const membership = await requireActiveMembership(db, userId, orgId);
+  return requireKey(await requireActiveMembership(db, userId, orgId), permission);
+}
+
+/** `requirePermission` of a membership read already. */
+export function requireKey(membership: Membership, permission: Permission): Membership {
   if (!can(membership, permission)) throw new ForbiddenError();
   return membership;
 }
@@ -1071,6 +1078,7 @@ export async function myAccount(db: Database, userId: string) {
       locale: users.locale,
       localeAuto: users.localeAuto,
       workArea: users.workArea,
+      aiSharing: users.aiSharing,
       productAnalytics: users.productAnalytics,
       productAnalyticsAsk: users.productAnalyticsAsk,
       deletionDueAt: users.deletionDueAt,
@@ -1087,6 +1095,7 @@ export async function myAccount(db: Database, userId: string) {
     locale: row?.locale ?? null,
     localeAuto: row?.localeAuto ?? true,
     workArea: row?.workArea ?? null,
+    aiSharing: row?.aiSharing ?? null,
     productAnalytics: row?.productAnalytics ?? null,
     productAnalyticsAsk: row?.productAnalyticsAsk ?? true,
     emailUndelivered: row?.emailUndelivered ?? null,

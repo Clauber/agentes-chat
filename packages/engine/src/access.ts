@@ -132,7 +132,7 @@ export const BUILTIN_TOOLS: Record<string, string[]> = {
   "wiki:read": ["list_wiki_pages", "search_wiki", "read_wiki_page"],
   "wiki:write": ["create_wiki_page", "update_wiki_page", "link_to_wiki"],
   "vault:read": ["vault_list"],
-  "vault:write": ["vault_save", "vault_delete"],
+  "vault:write": ["vault_save", "vault_delete", "vault_make_server_key"],
   "setup:write": [
     "offer_connect_ai",
     "create_channel",
@@ -239,32 +239,32 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   forget: { label: "Forget", description: "Archives a note when someone asks." },
   save_how_to: {
     label: "Save how-to",
-    description: "Saves how it did something that took figuring out, to reuse next time.",
+    description: "Saves how the agent did something that took figuring out, to reuse next time.",
   },
-  notebook_read: { label: "Read notebook", description: "Reads its notebook as it is now." },
+  notebook_read: { label: "Read notebook", description: "Reads the agent's notebook as it is now." },
   product_help: {
     label: "Read the help pages",
     description: "Looks up how agentes.chat works in its help pages, to answer questions about the app.",
   },
   notebook_write: {
     label: "Write notebook",
-    description: "Keeps its notebook current: what it is working on and what comes next.",
+    description: "Keeps the agent's notebook current: what they are working on and what comes next.",
   },
   propose_instruction_change: {
     label: "Propose an instruction change",
     description:
-      "Suggests changing its own instructions, other agents' instructions, roles and apps, or the org context. A person decides.",
+      "Suggests changing the agent's own instructions, other agents' instructions, roles and apps, or the org context. A person decides.",
   },
   read_artifact: { label: "Read file", description: "Reads a Drive file." },
-  list_artifacts: { label: "List files", description: "Lists the Drive files it can see." },
+  list_artifacts: { label: "List files", description: "Lists the Drive files the agent can see." },
   share_artifact: {
     label: "Share file",
     description:
-      "Brings into the conversation a file it made in another one (such as a DM), if the person asking has access.",
+      "Brings into the conversation a file the agent made in another one (such as a DM), if the person asking has access.",
   },
   send_file_to_url: {
     label: "Send a file to an app",
-    description: "Sends a Drive file to an upload address an app connected here gave it, or a person wrote.",
+    description: "Sends a Drive file to an upload address an app connected here gave the agent, or a person wrote.",
   },
   create_artifact: { label: "Create file", description: "Creates a document, table, diff, diagram or page." },
   request_public_link: {
@@ -304,12 +304,12 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   generate_image: {
     label: "Generate images",
     description:
-      "Makes images with the workspace's image AI, in the conversation or on a canvas. Paid from its budget.",
+      "Makes images with the workspace's image AI, in the conversation or on a canvas. Paid from the agent's budget.",
   },
   generate_video: {
     label: "Generate videos",
     description:
-      "Makes short video clips with the workspace's video AI, posted in the conversation. Paid from its budget.",
+      "Makes short video clips with the workspace's video AI, posted in the conversation. Paid from the agent's budget.",
   },
   list_issues: { label: "View issues", description: "Lists and opens issues." },
   list_issue_columns: { label: "View board columns", description: "Lists the board columns and their stages." },
@@ -322,7 +322,10 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   propose_event: { label: "Propose event", description: "Suggests an event. The person who asked confirms." },
   load_skill: { label: "Load skill", description: "Loads a skill's instructions." },
   read_skill_file: { label: "Read skill file", description: "Reads a reference file of a skill." },
-  update_skill: { label: "Fix skill", description: "Fixes a skill it loaded. A person's skill becomes a proposal." },
+  update_skill: {
+    label: "Fix skill",
+    description: "Fixes a skill the agent loaded. A person's skill becomes a proposal.",
+  },
   create_skill: {
     label: "Create skill",
     description: "Creates a skill for the person who asked or for the whole team.",
@@ -377,7 +380,12 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   },
   vault_delete: {
     label: "Delete from the Vault",
-    description: "Deletes an item it saved.",
+    description: "Deletes an item the agent saved.",
+  },
+  vault_make_server_key: {
+    label: "Make a server key",
+    description:
+      "Makes the agent's own key for a person's server and keeps it in the Vault, never seeing the private half.",
   },
   offer_connect_ai: {
     label: "Offer to connect an AI",
@@ -459,7 +467,7 @@ export const BUILTIN_TOOL_INFO: Record<string, { label: string; description: str
   },
   vault_make_password: {
     label: "Make a password",
-    description: "Makes a strong password on its computer and keeps it in the Vault as a key, never seeing it.",
+    description: "Makes a strong password on the agent's computer and keeps it in the Vault as a key, never seeing it.",
   },
   [PERSONAL_BROWSER]: {
     label: "Use shared tabs",
@@ -891,7 +899,7 @@ export async function setAgentAccess(
   if (!agent) throw new NotFoundError("Agent not found");
   const admin = managesAgent(agent, actorId, membership);
   if (!admin && !ownsAgent(agent, actorId, membership.roleIds)) {
-    throw new ForbiddenError("Only an admin or the agent's owner can change its access");
+    throw new ForbiddenError("Only an admin or the agent's owner can change the agent's access");
   }
   const live = await db
     .select({
@@ -966,7 +974,9 @@ export async function setAgentAccess(
   const mine = new Set(live.filter((c) => c.ownerUserId === actorId).map((c) => c.id));
   const widening = new Map([...unique].filter(([, g]) => !g.connectionId || !mine.has(g.connectionId)));
   if (!admin && widens(current, widening)) {
-    throw new ForbiddenError("Only an admin can give an agent new access. Its owner can only take access away.");
+    throw new ForbiddenError(
+      "Only an admin can give an agent new access. The agent's owner can only take access away.",
+    );
   }
   // The audit line: what the save says of the team's connections and built-ins, and of the actor's own connections
   // apart (`own`), which only they read (`listAudit`). What it says of someone else's own changes nothing: left out.

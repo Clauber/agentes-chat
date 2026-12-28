@@ -804,8 +804,8 @@ describe("issues", () => {
     await createIssue(deps, person(f.owner.id), f.org.id, { title: "Sem prazo" });
     const list = (await createIssueToolSource(f.artifactDeps).tools(ctx)).find((t) => t.name === "list_issues");
     const { content } = (await list?.execute({}, ctx)) ?? { content: "" };
-    expect(content).toContain("Com prazo due 2026-10-20 id=");
-    expect(content).toMatch(/Sem prazo id=/);
+    expect(content).toContain("Com prazo [priority: normal] due 2026-10-20 id=");
+    expect(content).toMatch(/Sem prazo \[priority: normal\] id=/);
   });
 
   test("update_issue links only an https pull request; any other address is refused", async () => {

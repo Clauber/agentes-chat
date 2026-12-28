@@ -3,14 +3,14 @@ import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import type { TFunction } from "i18next";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, OPTION_ROW, SkeletonList, useToast } from "@/ui";
+import { GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
 import { missionComputerText } from "../missions/logic";
 import { Gap, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
-import { useEdition, useNamesComputers, useOrgId } from "../shared/hooks";
+import { useEdition, useErrorToast, useNamesComputers, useOrgId } from "../shared/hooks";
 import { goBack, successHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
 import type { NewMissionStart } from "./new-mission";
@@ -31,6 +31,7 @@ export function NewMissionScreen({
   const { t } = useTranslation();
   const orgId = useOrgId();
   const toast = useToast();
+  const failed = useErrorToast();
   const eligible = useEligibleAgents(orgId);
   // On the Cloud missions wait for the workspace's own computer: nobody connects one.
   const waitCloud = useCloudMissionWait();
@@ -59,7 +60,7 @@ export function NewMissionScreen({
           if (mission.threadId === (currentThreadId ?? null)) goBack();
           else router.replace(chatHref(mission.channelId, mission.threadId));
         },
-        onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+        onError: failed,
       },
     );
   };
@@ -82,7 +83,7 @@ export function NewMissionScreen({
       {eligible.isPending ? (
         <SkeletonList rows={2} />
       ) : eligible.isError ? (
-        <LoadFailed onRetry={() => void eligible.refetch()} />
+        <LoadFailed error={eligible.error} onRetry={() => void eligible.refetch()} />
       ) : list.length === 0 ? (
         <GroupedFooter>{waitCloud ?? t("mobile.newMission.noAgents")}</GroupedFooter>
       ) : (
@@ -92,7 +93,7 @@ export function NewMissionScreen({
             return (
               <GroupedRow
                 key={a.agentId}
-                leading={<AgentFace agentId={a.agentId} size={OPTION_ROW.face} live={false} />}
+                leading={<AgentFace agentId={a.agentId} size={GROUPED_ROW.lead} live={false} />}
                 label={a.name}
                 {...(why ? { sub: why, subLines: 0 } : {})}
                 checked={a.agentId === chosen}

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { lookup } from "node:dns/promises";
 import type { EventEmitter } from "node:events";
-import { chmodSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, isIP, isIPv6, type Server, type Socket, connect as tcpConnect } from "node:net";
 import path from "node:path";
 import {
@@ -27,13 +27,14 @@ export const EGRESS_RELAY_SOCKET = "egress-relay.sock";
  * Next to the socket, what the guard reads before it asks (ADR 0237, amendment 2026-11-27 c): `direct`, the names a
  * TLS connection keeps its usual way (`EGRESS_DIRECT_HOSTS`), and `only`: the workspace uses only the lending
  * computer's internet, so nothing is kept direct and a lent connection that fails is never sent the usual way.
+ * `proxy`: the workspace chose a proxy (ADR 0262), so what this socket didn't carry, away or not up yet, goes nowhere.
  */
 export const EGRESS_RELAY_POLICY = "egress-relay.json";
 
 /** Writes `EGRESS_RELAY_POLICY` in `home` whole (the guard may read it at any moment). */
-export function writeEgressPolicy(home: string, only: boolean) {
+export function writeEgressPolicy(home: string, only: boolean, proxy = false) {
   const file = path.join(home, EGRESS_RELAY_POLICY);
-  writeFileSync(`${file}.tmp`, `${JSON.stringify({ only, direct: only ? [] : EGRESS_DIRECT_HOSTS })}\n`, {
+  writeFileSync(`${file}.tmp`, `${JSON.stringify({ only, direct: only ? [] : EGRESS_DIRECT_HOSTS, proxy })}\n`, {
     mode: 0o644,
   });
   renameSync(`${file}.tmp`, file);
@@ -51,12 +52,31 @@ export const SOCKS_REPLY = {
 } as const;
 
 /**
+ * Where the Cloud's network guard serves root a SOCKS5 way out (mirror of its `OUT_SOCKET`): a cloud computer's own
+ * connections may not leave on every port, and a proxy listens on any.
+ */
+const GUARD_WAY_OUT = "/var/lib/agentes-guard/proxy-out.sock";
+/** Under the guard's own wait for an answer here (`LENT_TIMEOUT`), so it hears "refused" and not silence. */
+const CHOSEN_PROXY_MS = 10_000;
+
+/**
  * One connection through the proxy the workspace chose for its agents (ADR 0262), or a rejection the SOCKS and HTTP
  * replies read as "refused here": never another way out, so a proxy chosen for its address never leaks this one.
+ * `wayOut`: the guard's socket, which the proxy is reached through where there is one.
  */
-async function viaChosenProxy(proxy: ProxyAddress, target: Target): Promise<Opened> {
+async function viaChosenProxy(proxy: ProxyAddress, target: Target, wayOut?: string): Promise<Opened> {
+  const until = Date.now() + CHOSEN_PROXY_MS;
   try {
-    return { tcp: await dialViaProxy(proxy, target.host, target.port) };
+    let over: Socket | undefined;
+    if (wayOut && existsSync(wayOut)) {
+      const { address } = await lookup(proxy.host, { family: 4 });
+      const guard: ProxyAddress = { scheme: "socks5", host: "guard", port: 0 };
+      over = await dialViaProxy(guard, address, proxy.port, {
+        timeoutMs: until - Date.now(),
+        connect: () => tcpConnect({ path: wayOut }),
+      });
+    }
+    return { tcp: await dialViaProxy(proxy, target.host, target.port, { over, timeoutMs: until - Date.now() }) };
   } catch (error) {
     throw {
       socksReply: SOCKS_REPLY.connectionRefused,
@@ -124,6 +144,8 @@ export function startEgressRelay(o: {
   dial: (streamId: string, target: Target) => Promise<DataSocket>;
   /** The proxy the workspace chose for its agents now (ADR 0262): every connection goes through it alone. */
   upstream?: () => ProxyAddress | null;
+  /** Tests: where the guard's way out is. */
+  wayOut?: string;
 }): {
   close(): void;
 } {
@@ -131,7 +153,7 @@ export function startEgressRelay(o: {
   const open: Open = async (target) => {
     if (!isEgressTarget(target)) throw { closeCode: STREAM_CLOSE.refused };
     const chosen = o.upstream?.();
-    if (chosen) return viaChosenProxy(chosen, target);
+    if (chosen) return viaChosenProxy(chosen, target, o.wayOut ?? GUARD_WAY_OUT);
     return { data: await o.dial(randomBytes(32).toString("base64url"), target) };
   };
   const server = createServer((client) => serve(client, open));

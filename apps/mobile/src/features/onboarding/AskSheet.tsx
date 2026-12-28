@@ -2,6 +2,7 @@ import type { FirstAgents, FirstAgentsInput } from "@agenteschat/client";
 import { useApps, useFirstAgents, useMe, usePasteFirstAgents } from "@agenteschat/client";
 import type { AppClient, GuideStep } from "@agenteschat/client/lib/app-clients";
 import { aiAppAsk, appMark } from "@agenteschat/client/lib/apps";
+import { errorText } from "@agenteschat/client/lib/errors";
 import {
   APPS_POLL_MS,
   ASK_CLIENTS,
@@ -18,18 +19,18 @@ import { Image } from "expo-image";
 import type { TFunction } from "i18next";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Platform, StyleSheet, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
 import { PixelOrbit } from "@/agent/PixelOrbit";
 import {
-  AgentAvatar,
   Button,
   GroupedHeader,
   GroupedList,
   GroupedRow,
   Icon,
   ProviderLogo,
-  SHEET_SKY_OVERLAP,
-  SheetSky,
+  ROW_ICON,
+  SheetFoot,
+  SheetTitle,
   Text,
   useTheme,
 } from "@/ui";
@@ -41,13 +42,12 @@ import { useSheet } from "../shared/SheetHost";
 /*
  * "Ask your AI" on the phone's work step (ADR 0264's addendum; the web's "Start from what you already use"): the
  * person's AI suggests the first agent (ADR 0119), or agents come from another app (the import, in the workspace).
- * Each is a sheet over the one before (the app's sheet stack: a flick down goes back): the list, then the AI picked,
- * with connecting agentes.chat in it, the request to paste in a new conversation with it, the wait for its proposal, and
- * the way without a connector (its answer pasted back). Each sheet's sky reaches the sheet's corners (`SheetSky`).
+ * One sheet, a page at a time: the list, then the AI picked, with connecting agentes.chat in it, the request to paste in
+ * a new conversation with it, the wait for its proposal, and the way without a connector (its answer pasted back).
  */
 
 /** The AIs the list names, the most used first; the rest are "Outra IA". */
-const NAMED_AIS = ["chatgpt", "gemini", "claude", "grok"] as const;
+const NAMED_AIS = ["claude", "chatgpt", "gemini", "grok"] as const;
 /** The apps the list names (the import's cards, with the import's own names); the rest are "Outro app". */
 export const NAMED_APPS = [
   { card: "openclaw", name: "OpenClaw" },
@@ -67,13 +67,6 @@ const AI_OPENS: Record<string, string> = {
 };
 export const aiOpens = (client: Pick<AppClient, "id">): string | null => AI_OPENS[client.id] ?? null;
 
-const ANDROID = Platform.OS === "android";
-
-/** The app's own agent, which asks the person's AI. */
-const APP_AGENT = { color: "sky", eyes: "round", id: "agentes" } as const;
-/** The sheets' sky under the grabber's room. */
-const SKY_H = 88;
-
 const named = (id: string) => ASK_CLIENTS.find((c) => c.id === id);
 export const namedAis = (): AppClient[] => NAMED_AIS.flatMap((id) => named(id) ?? []);
 export const otherAis = (): AppClient[] => ASK_CLIENTS.filter((c) => !(NAMED_AIS as readonly string[]).includes(c.id));
@@ -90,7 +83,11 @@ export function AiMark({
   return client.mark ? (
     <ProviderLogo id={client.mark} size={size} />
   ) : (
-    <Icon name="plug" size={size === "sm" || size === "row" ? 18 : 14} color={c.muted} />
+    <Icon
+      name="plug"
+      size={size === "row" ? ROW_ICON : size === "sm" ? 18 : 14}
+      color={size === "row" ? c.ink2 : c.muted}
+    />
   );
 }
 
@@ -107,30 +104,7 @@ function AppLogo({ card, size = 30 }: { card: (typeof NAMED_APPS)[number]["card"
   );
 }
 
-/** The sky of the ask's sheets: the app's agent beside the marks of what it joins, dotted between them. */
-function AskSky({ marks }: { marks: readonly AppClient[] }) {
-  const { colors: c } = useTheme();
-  const left = marks.slice(0, Math.ceil(marks.length / 2));
-  const right = marks.slice(left.length);
-  const dots = <View style={[styles.dots, { borderColor: c.muted }]} />;
-  return (
-    <SheetSky height={SKY_H}>
-      <View style={styles.skyRow}>
-        {left.map((m) => (
-          <AiMark key={m.id} client={m} />
-        ))}
-        {left.length > 0 ? dots : null}
-        <AgentAvatar agent={APP_AGENT} size={56} framed />
-        {right.length > 0 ? dots : null}
-        {right.map((m) => (
-          <AiMark key={m.id} client={m} />
-        ))}
-      </View>
-    </SheetSky>
-  );
-}
-
-/** The list (the first sheet): the AIs that suggest the first agent, then the apps whose agents come along. */
+/** The list (the first page): the AIs that suggest the first agent, then the apps whose agents come along. */
 export function AskListView({
   onAi,
   onMoreAi,
@@ -145,17 +119,14 @@ export function AskListView({
   const ais = namedAis();
   return (
     <>
-      <AskSky marks={ais} />
-      <Text variant="title2" accessibilityRole="header" style={[styles.center, styles.title]}>
-        {t("onboarding.areas.startTitle")}
-      </Text>
+      <SheetTitle title={t("onboarding.areas.startTitle")} />
       <View>
         <GroupedHeader>{t("onboarding.areas.startAi")}</GroupedHeader>
         <GroupedList>
           {ais.map((c) => (
             <GroupedRow
               key={c.id}
-              leading={<AiMark client={c} size="row" />}
+              logo={<AiMark client={c} size="row" />}
               label={c.name ?? ""}
               chevron
               onPress={() => onAi(c)}
@@ -170,7 +141,7 @@ export function AskListView({
           {NAMED_APPS.map((a) => (
             <GroupedRow
               key={a.card}
-              leading={<AppLogo card={a.card} />}
+              logo={<AppLogo card={a.card} size={ROW_ICON} />}
               label={a.name}
               chevron
               onPress={() => onApp(a.card)}
@@ -188,14 +159,12 @@ export function MoreAisView({ onAi }: { onAi: (client: AppClient) => void }) {
   const { t } = useTranslation();
   return (
     <>
-      <Text variant="title2" accessibilityRole="header" style={[styles.center, styles.title]}>
-        {t("onboarding.areas.startMoreAi")}
-      </Text>
+      <SheetTitle title={t("onboarding.areas.startMoreAi")} />
       <GroupedList>
         {otherAis().map((c) => (
           <GroupedRow
             key={c.id}
-            leading={<AiMark client={c} size="row" />}
+            logo={<AiMark client={c} size="row" />}
             label={c.name ?? t("apps.dialog.client.other")}
             chevron
             onPress={() => onAi(c)}
@@ -239,11 +208,9 @@ export interface AskAiState {
 }
 
 /**
- * One AI picked (the second sheet): (1) connecting agentes.chat in it, done once the person has an app connected here,
- * its own guide otherwise; (2) the request to paste in a new conversation, copied in one tap; the AI's own app a tap
- * away; the wait for its proposal; and "Sem conector? Cole a resposta" (its answer, pasted back). On Android the rows
- * lie flat on the sheet's gray, so the steps' numbers take the tonal fill and the request a white face with its
- * outline: in the sunken gray, the sheet's own, neither showed.
+ * One AI picked (the second page): (1) connecting agentes.chat in it, done once the person has an app connected here,
+ * its own guide otherwise; (2) the request to paste in a new conversation, copied in one tap; the wait for its proposal;
+ * and at the foot the AI's own app and "Sem conector? Cole a resposta" (its answer, pasted back, then Ler).
  */
 export function AskAiView({
   state,
@@ -261,7 +228,13 @@ export function AskAiView({
   /** Opens the AI's own app, where it has one. */
   onOpen: (() => void) | null;
   onTogglePaste: (() => void) | null;
-  answer: { text: string; onText: (v: string) => void; bad: boolean; reading: boolean; onRead: () => void } | null;
+  answer: {
+    text: string;
+    onText: (v: string) => void;
+    error: string | null;
+    reading: boolean;
+    onRead: () => void;
+  } | null;
 }) {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
@@ -269,7 +242,7 @@ export function AskAiView({
   const app = client.name ?? t("apps.dialog.client.other");
   const guide = url ? client.guide(url).steps.filter((s) => !s.install && !s.token) : [];
   const number = (n: number) => (
-    <View style={[styles.number, { backgroundColor: ANDROID ? c.tonal : c.sunken }]}>
+    <View style={[styles.number, { backgroundColor: c.sunken }]}>
       <Text variant="footnote" tone="ink2" style={styles.bold}>
         {String(n)}
       </Text>
@@ -277,15 +250,13 @@ export function AskAiView({
   );
   return (
     <>
-      <AskSky marks={[client]} />
-      <View style={styles.head}>
-        <Text variant="title2" accessibilityRole="header" style={styles.center}>
-          {t("mobile.onb.askTitle", { app })}
-        </Text>
-        <Text variant="small" tone="muted" style={styles.center}>
-          {t("onboarding.ask.lead")}
-        </Text>
-      </View>
+      <SheetTitle
+        {...(client.mark ? { leading: <ProviderLogo id={client.mark} size="head" /> } : {})}
+        title={t("mobile.onb.askTitle", { app })}
+      />
+      <Text variant="body" tone="ink2">
+        {t("onboarding.ask.lead")}
+      </Text>
       <GroupedList>
         {byPaste ? null : (
           <GroupedRow
@@ -350,17 +321,9 @@ export function AskAiView({
         <GroupedRow
           leading={number(byPaste ? 1 : 2)}
           label={t(byPaste ? "onboarding.ask.pasteJson" : "onboarding.ask.paste", { app })}
-          labelLines={2}
           below={
             <View style={styles.guide}>
-              <View
-                style={[
-                  styles.prompt,
-                  ANDROID
-                    ? { backgroundColor: c.raised, borderWidth: 1, borderColor: c.separator }
-                    : { backgroundColor: c.sunken },
-                ]}
-              >
+              <View style={[styles.prompt, { backgroundColor: c.sunken }]}>
                 <Text variant="footnote" tone="muted" numberOfLines={4} selectable>
                   {prompt}
                 </Text>
@@ -381,7 +344,6 @@ export function AskAiView({
           <GroupedRow
             leading={number(2)}
             label={t("onboarding.ask.answer", { app })}
-            labelLines={2}
             below={
               <View style={styles.guide}>
                 <AuthField
@@ -394,21 +356,11 @@ export function AskAiView({
                   autoCorrect={false}
                   spellCheck={false}
                 />
-                {answer.bad ? (
+                {answer.error ? (
                   <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
-                    {t("onboarding.ask.notJson")}
+                    {answer.error}
                   </Text>
                 ) : null}
-                <View style={styles.guideActs}>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    label={t("onboarding.ask.read")}
-                    disabled={!answer.text.trim()}
-                    loading={answer.reading}
-                    onPress={answer.onRead}
-                  />
-                </View>
               </View>
             }
           />
@@ -427,19 +379,28 @@ export function AskAiView({
           {t("onboarding.ask.stuck")}
         </Text>
       ) : null}
-      <View style={styles.acts}>
-        {onOpen && !byPaste ? (
+      <SheetFoot>
+        {answer ? (
+          <Button
+            variant="primary"
+            wide
+            label={t("onboarding.ask.read")}
+            disabled={!answer.text.trim()}
+            loading={answer.reading}
+            onPress={answer.onRead}
+          />
+        ) : onOpen && !byPaste ? (
           <Button variant="primary" wide label={t("mobile.onb.askOpen", { app })} onPress={onOpen} />
         ) : null}
         {onTogglePaste ? (
           <Button
-            variant="ghost"
+            variant="secondary"
             wide
             label={t(byPaste ? "onboarding.ask.useConnector" : "onboarding.ask.noConnector")}
             onPress={onTogglePaste}
           />
         ) : null}
-      </View>
+      </SheetFoot>
     </>
   );
 }
@@ -462,7 +423,7 @@ export function AskAi({
   client: AppClient;
   onProposal: (proposal: FirstAgents, client: AppClient) => void;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const apps = useApps(orgId, false, APPS_POLL_MS);
   const standing = useMe().data?.organizations.find((o) => o.id === orgId)?.standing;
   const mcp = aiAppAsk(t, apps.data, standing);
@@ -540,8 +501,9 @@ export function AskAi({
               onText: (v) => {
                 setText(v);
                 setBad(false);
+                paste.reset();
               },
-              bad,
+              error: bad ? t("onboarding.ask.notJson") : paste.error ? errorText(t, paste.error, i18n.language) : null,
               reading: paste.isPending,
               onRead: read,
             }
@@ -595,17 +557,10 @@ export function useAskSheet({
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   bold: { fontWeight: "600" },
-  center: { textAlign: "center" },
-  // Under the sky's faces, whose feet go over its edge: the title starts clear of them.
-  title: { marginTop: SHEET_SKY_OVERLAP },
-  head: { gap: 8, marginTop: SHEET_SKY_OVERLAP },
-  skyRow: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  dots: { width: 24, borderTopWidth: 2, borderStyle: "dotted", marginBottom: 16 },
   number: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },
   guide: { gap: 8, paddingTop: 8 },
   guideStep: { gap: 8 },
   guideActs: { flexDirection: "row", gap: 8 },
   prompt: { borderRadius: 12, padding: 12 },
   wait: { flexDirection: "row", alignItems: "center", gap: 8 },
-  acts: { gap: 8 },
 });

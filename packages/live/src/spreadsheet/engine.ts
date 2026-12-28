@@ -14,6 +14,7 @@
  * refreshed by `tick`.
  */
 import * as Y from "yjs";
+import type { SheetBlock } from "./around";
 import { formatValue, NUMBER_FORMATS } from "./format";
 import { parseStored, toDisplay } from "./formula";
 import { cellResult, evaluate } from "./formula/evaluate";
@@ -287,6 +288,22 @@ export class SheetEngine {
     const v = this.value(sheetId, rowId, colId);
     if (!isErr(v)) return null;
     return v === CIRCULAR ? { code: v.error, circular: true } : { code: v.error };
+  }
+
+  /** What the formula in a cell reads of its own sheet, by index: ranges, and cells one by one. */
+  readsAt(sheetId: string, row: number, col: number): SheetBlock[] {
+    this.valueAt(sheetId, row, col);
+    const key = `${this.rowIdAt(sheetId, row)}:${this.colIdAt(sheetId, col)}`;
+    const state = this.sheets.get(sheetId)?.memo.get(key);
+    if (!state) return [];
+    const out = state.ranges.flatMap(({ sheet, r1, c1, r2, c2 }) => (sheet === sheetId ? [{ r1, c1, r2, c2 }] : []));
+    for (let i = 0; i < state.cells.length; i += 2) {
+      const [rowId = "", colId = ""] = (state.cells[i + 1] as string).split(":");
+      const r = this.rowIndex(sheetId, rowId);
+      const c = this.colIndex(sheetId, colId);
+      if (state.cells[i] === sheetId && r >= 0 && c >= 0) out.push({ r1: r, c1: c, r2: r, c2: c });
+    }
+    return out;
   }
 
   /** How many formulas this engine has computed so far (each recomputation counts), for tests and diagnostics. */

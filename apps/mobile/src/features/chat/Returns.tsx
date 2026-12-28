@@ -16,11 +16,14 @@ import {
 import Animated, { Easing, FadeIn, FadeOut } from "react-native-reanimated";
 import {
   CHROME_MAX_SCALE,
+  confirmAction,
   FacePile,
+  GROUPED_ROW,
   GroupedList,
   GroupedRow,
   Icon,
   Pressable,
+  SheetTitle,
   SkeletonList,
   Text,
   TOUCH,
@@ -28,12 +31,9 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
-import { confirmAction } from "../settings/parts";
 import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useNow, useOrgId } from "../shared/hooks";
-import { SheetTitle } from "../shared/PromptForm";
-import { Tile } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { aboutFits, markedParts, markName } from "./logic";
 import { WaitMark } from "./WaitMark";
@@ -203,12 +203,12 @@ export function ReturnsSheet({
   }, [empty, sheet]);
   return (
     <>
-      <SheetTitle leading={<Tile icon="clock" />} title={t("followUps.title")} />
+      <SheetTitle title={t("followUps.title")} />
       {/* Loading: the rows' shape; didn't load: what happened and the way to ask again, from the sheet itself. */}
       {query.isLoading ? (
         <SkeletonList rows={2} />
       ) : query.isError && !query.data ? (
-        <LoadFailed onRetry={() => void query.refetch()} />
+        <LoadFailed error={query.error} onRetry={() => void query.refetch()} />
       ) : (
         <GroupedList>
           {list.map((r) => {
@@ -219,7 +219,7 @@ export function ReturnsSheet({
             return (
               <GroupedRow
                 key={r.messageId}
-                leading={<Face who={{ type: "agent", id: r.agentId }} size={30} live={false} />}
+                leading={<Face who={{ type: "agent", id: r.agentId }} size={GROUPED_ROW.lead} live={false} />}
                 label={name}
                 sub={r.about}
                 subLines={3}
@@ -253,16 +253,13 @@ export function ReturnsSheet({
                               when: returnWhen(t, i18n.language, r.at, now),
                             }),
                             action: t("followUps.cancel"),
-                            cancel: t("mobile.common.back"),
+                            cancels: true,
                             onConfirm: () => {
                               mark(r.messageId, true);
-                              cancel.mutate(
-                                { channelId, messageId: r.messageId },
-                                {
-                                  onError: (error) => toast({ title: errorText(t, error), icon: "x" }),
-                                  onSettled: () => mark(r.messageId, false),
-                                },
-                              );
+                              void cancel
+                                .mutateAsync({ channelId, messageId: r.messageId })
+                                .catch((error) => toast({ title: errorText(t, error), icon: "x" }))
+                                .finally(() => mark(r.messageId, false));
                             },
                           }),
                       },

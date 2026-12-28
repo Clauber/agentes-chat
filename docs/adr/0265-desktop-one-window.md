@@ -305,7 +305,8 @@ the app hears that it was sent.
 
 The window shows one workspace and notified only of it. It now notifies of every workspace of the person on that server,
 named after its workspace, and a click opens it there: ADR 0071, amendment of the same day. The page asks for them with
-the `notify` it already had, so the app needs no update. Other servers and accounts stay a count.
+the `notify` it already had, so the app needs no update. Other servers and accounts are the app's own to tell (addendum
+of 2026-12-27).
 
 The app shows no notification within 3 seconds of the one before it, a call's aside, nor more than 60 an hour
 (`notice_fits`). With every workspace sharing that, one's would silence another's, so the page sends them in turns a
@@ -315,3 +316,18 @@ the focus, where the app shows none, what still waited is dropped. The 60 an hou
 workspaces together, so another workspace's news stops once 30 were shown in the last hour (`NEWS_AN_HOUR`): the other
 half is kept for what waits on the person, their direct messages, mentions and missed calls anywhere, and the workspace
 on screen. Past the 60 the app shows nothing until the hour frees one.
+
+## Addendum 2026-12-27: other servers' notifications, and one line for all
+
+What comes to a server or account the window isn't on is now told by the app itself, in its own words and as it comes
+(ADR 0154, addendum of the same day). Two tell now, the page and the app, and the app dropped whatever came within
+3 seconds of the one before: each would silence the other.
+
+- The app keeps the line (`NoticeState`, main_window.rs): one every 3 seconds, what waits on the person, their direct
+  messages, mentions and missed calls before the news of others, at most 10 waiting, and news stops once 30 were shown in
+  the last hour, whoever tells it. A call's comes at once. The page still sends its own in turns, for apps from before,
+  and says which are news (`yields`). An app from before ignores it, and a page from before has all of its own taken as
+  not news.
+- With the window in front the app still shows none of the page's. It shows another server's there too, since the page
+  says nothing of it.
+- What waited is dropped once the person turns notifications off, and the page's once the window has the focus.

@@ -1,7 +1,7 @@
 import { useCodeSessions, useCodeStart, useCreateCodeSession } from "@agenteschat/client";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import {
   Button,
   EmptyState,
@@ -19,12 +19,13 @@ import {
   useTheme,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { useUnsavedGuard } from "../settings/parts";
+import { SPACE } from "@/ui/rhythm";
+import { Gap, useUnsavedGuard } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useErrorToast, useOrgId } from "../shared/hooks";
+import { PaperScreen } from "../shared/PaperScreen";
 import { pickOne } from "../shared/PickerSheet";
-import { PushedHeader } from "../shared/parts";
 import { codeDraft } from "./draft";
 import { CODING_WHERE_HREF, isLocalRepo, sessionChatHref } from "./logic";
 
@@ -112,23 +113,16 @@ export function NewCodingScreen() {
   };
 
   return (
-    <>
-      <PushedHeader
-        title={t("codeSessions.list.new")}
-        grouped
-        {...(picked ? { action: { label: t("codeSessions.home.start"), onPress: submit, disabled: !ready } } : {})}
-      />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        style={{ backgroundColor: c.grouped }}
-        contentContainerStyle={styles.body}
-      >
+    <PaperScreen
+      title={t("codeSessions.list.new")}
+      {...(picked ? { action: { label: t("codeSessions.home.start"), onPress: submit, disabled: !ready } } : {})}
+    >
+      <View style={styles.body}>
         <Locked when={create.isPending}>
           {start.isLoading ? (
             <SkeletonList rows={3} />
           ) : start.isError && !start.data ? (
-            <LoadFailed onRetry={() => void start.refetch()} size="page" />
+            <LoadFailed error={start.error} onRetry={() => void start.refetch()} size="page" />
           ) : agents.length === 0 ? (
             // Nothing to start with yet: what to do, and the way to the agents to do it (Start would stay off).
             <EmptyState
@@ -155,6 +149,7 @@ export function NewCodingScreen() {
                 />
               </GroupedList>
               <GroupedFooter>{t("codeSessions.home.hint")}</GroupedFooter>
+              <Gap />
               <GroupedList>
                 <GroupedField label={t("codeSessions.home.agent")} onPress={pickAgent}>
                   {picked ? (
@@ -182,13 +177,13 @@ export function NewCodingScreen() {
             </>
           )}
         </Locked>
-      </ScrollView>
-    </>
+      </View>
+    </PaperScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  body: { paddingHorizontal: SCREEN_X, paddingTop: 12, paddingBottom: 32 },
+  body: { paddingHorizontal: SCREEN_X, paddingTop: SPACE[4] },
   input: { minHeight: GROUPED_ROW.minHeight * 2 },
   value: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0 },
   grow: { flex: 1, minWidth: 0 },

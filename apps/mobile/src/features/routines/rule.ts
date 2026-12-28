@@ -1,13 +1,7 @@
 import type { ProposedRoutine } from "@agenteschat/client";
 import { clockHour, dateFormat, toYmd } from "@agenteschat/client/lib/format";
 import { isBusiness, scheduleSentence } from "@agenteschat/client/lib/recurrence";
-import {
-  BUSINESS_DAYS,
-  nextOccurrences,
-  type RecurrenceRule,
-  weekdayOfYmd,
-  zonedInstant,
-} from "@agenteschat/ui/recurrence";
+import { BUSINESS_DAYS, type RecurrenceRule, weekdayOfYmd, zonedInstant } from "@agenteschat/ui/recurrence";
 import type { TFunction } from "i18next";
 
 /** The phone shares the recurrence sentence with the web. Its date, time and repeat pickers are native. */
@@ -21,7 +15,7 @@ export function defaultRule(timezone: string, today = new Date()): RecurrenceRul
   return { freq: "weekly", interval: 1, byWeekday: [weekdayOfYmd(start)], times: ["09:00"], timezone, start };
 }
 
-/** A run in its zone: "seg, 20 out · 09:00" (the form's "Próximas"). */
+/** A run in its zone: "seg, 20 out · 09:00", as the form checks what it understood. */
 export function runLabel(locale: string, iso: string | Date, timeZone: string): string {
   const d = new Date(iso);
   const date = dateFormat(locale, { weekday: "short", day: "numeric", month: "short", timeZone })
@@ -30,11 +24,6 @@ export function runLabel(locale: string, iso: string | Date, timeZone: string): 
     .replace(/ de /g, " ");
   const time = dateFormat(locale, { hour: clockHour(locale), minute: "2-digit", timeZone }).format(d);
   return `${date} · ${time}`;
-}
-
-/** The next occurrences in the rule's zone, before the server answers with its own. */
-export function upcomingLabels(locale: string, rule: RecurrenceRule, from = new Date(), n = 3): string[] {
-  return nextOccurrences(rule, from, n).map((d) => runLabel(locale, d, rule.timezone));
 }
 
 /** A next run on this phone's clock: "seg 20 out, 09:00". */
@@ -51,11 +40,10 @@ export const proposedRoutineWhen = (t: TFunction, locale: string, r: ProposedRou
   scheduleSentence(t, locale, r, now);
 
 /**
- * The common "when"s the form offers as rows (Repetição, Dia, Horário), each picked from the system's list: the rule
- * reads as one of them, or as `custom` (every 2 weeks, several days or times, an end), which only the phrase says.
+ * The common "when"s a routine's sentence offers to pick: a rule reads as one of them, or as `custom` (every 2 weeks,
+ * several days or times, an end), which only the person's own words say.
  */
-export type RulePreset = "once" | "daily" | "business" | "weekly" | "monthly" | "custom";
-export const COMMON_RULES: Exclude<RulePreset, "custom">[] = ["once", "daily", "business", "weekly", "monthly"];
+type RulePreset = "once" | "daily" | "business" | "weekly" | "monthly" | "custom";
 
 export function presetOf(rule: RecurrenceRule): RulePreset {
   if (rule.freq === "once") return "once";
@@ -88,9 +76,9 @@ export function withPreset(rule: RecurrenceRule, preset: Exclude<RulePreset, "cu
   }
 }
 
-/** The times the Horário row offers: every half hour of the day. */
+/** The hours offered: every half hour of the day. */
 export const HALF_HOURS = Array.from({ length: 48 }, (_, i) => `${pad(Math.floor(i / 2))}:${i % 2 ? "30" : "00"}`);
 
-/** The days a one-off may fall on from the Dia row: today and the next 13, as `YYYY-MM-DD`. */
+/** The days a one-off is offered: today and the next 13, as `YYYY-MM-DD`. */
 export const nextDays = (from = new Date(), count = 14) =>
   Array.from({ length: count }, (_, i) => toYmd(new Date(from.getFullYear(), from.getMonth(), from.getDate() + i)));

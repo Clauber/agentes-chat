@@ -6,6 +6,7 @@ import { RICH_SCHEMA_SPEC } from "../src/rich/schema";
 import {
   clipRich,
   isRichHref,
+  normalizeHref,
   normalizeRich,
   plainRich,
   richFromText,
@@ -225,6 +226,15 @@ describe("plain data", () => {
     ).toEqual([{ level: 4, runs: [{ text: "ab", bold: true }, { text: "cd" }] }]);
     expect(isRichHref("http://ok.example")).toBe(true);
     expect(isRichHref("data:text/html,x")).toBe(false);
+  });
+
+  test("an address typed plainly becomes a link we keep", () => {
+    expect(normalizeHref("acme.com")).toBe("https://acme.com");
+    expect(normalizeHref(" ada@acme.com ")).toBe("mailto:ada@acme.com");
+    expect(normalizeHref("https://acme.com/x")).toBe("https://acme.com/x");
+    expect(normalizeHref("javascript:alert(1)")).toBeNull();
+    expect(normalizeHref("acme")).toBeNull();
+    expect(normalizeHref("")).toBeNull();
   });
 
   test("text, length, clip, equality", () => {

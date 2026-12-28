@@ -19,14 +19,15 @@ import {
   PresenceBadge,
   PressScale,
   SCREEN_X,
+  SheetTitle,
   Text,
+  TOUCH,
   useTheme,
   useToast,
 } from "@/ui";
 import { chooseAction, Gap, SettingsPage } from "../settings/parts";
-import { useMeId, useOrgId } from "../shared/hooks";
-import { SheetTitle } from "../shared/PromptForm";
-import { ActionList, successHaptic, tapHaptic } from "../shared/parts";
+import { useErrorToast, useMeId, useOrgId } from "../shared/hooks";
+import { successHaptic, tapHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { useLeavePage } from "../shared/SplitPanes";
 import { useMyPerson } from "./hooks";
@@ -57,6 +58,7 @@ function StatusEditor() {
   const meId = useMeId();
   const me = useMyPerson();
   const toast = useToast();
+  const failed = useErrorToast();
   const sheet = useSheet();
   const set = useSetMyStatus(orgId, meId ?? undefined);
   // Back to Você; beside its list on a large screen (ADR 0212) the page stays, drawn afresh with what was saved.
@@ -66,27 +68,21 @@ function StatusEditor() {
   const edit = (patch: Partial<StatusDraft>) => setDraft((prev) => ({ ...(prev ?? draftOf(me)), ...patch }));
   const language = i18n.language || "en";
   const text = d.text.trim();
+  const changed = JSON.stringify(inputOf(d)) !== JSON.stringify(inputOf(draftOf(me)));
 
-  // Saving goes back at once (your row changes at once, `useSetMyStatus`); the answer comes as a toast.
-  const save = () => {
+  const send = (input: Parameters<typeof set.mutate>[0], done: string) => {
     if (!meId) return;
-    set.mutateAsync(inputOf(d)).then(
-      () => {
+    set.mutate(input, {
+      onSuccess: () => {
         successHaptic();
-        toast({ title: t("presence.saved") });
+        toast({ title: done });
+        leavePage();
       },
-      () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-    );
-    leavePage();
+      onError: failed,
+    });
   };
-  const clear = () => {
-    if (!meId) return;
-    set.mutateAsync({ status: null }).then(
-      () => toast({ title: t("mobile.status.cleared") }),
-      () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-    );
-    leavePage();
-  };
+  const save = () => send(inputOf(d), t("presence.saved"));
+  const clear = () => send({ status: null }, t("mobile.status.cleared"));
 
   const untilLabel = (u: UntilPick) =>
     "choice" in u ? t(`presence.until.${u.choice}`) : u.at ? clearsText(t, language, u.at) : t("presence.until.never");
@@ -94,42 +90,13 @@ function StatusEditor() {
 
   const pickEmoji = () =>
     sheet.open(
-      <>
-        <SheetTitle title={t("presence.emoji")} />
-        <View style={styles.emojis}>
-          {STATUS_EMOJIS.map((e) => (
-            <Pressable
-              key={e}
-              onPress={() => {
-                tapHaptic();
-                edit({ emoji: e });
-                sheet.close();
-              }}
-              accessibilityRole="button"
-              accessibilityLabel={e}
-              accessibilityState={{ selected: d.emoji === e }}
-              style={({ pressed }) => [styles.emojiCell, (pressed || d.emoji === e) && { backgroundColor: c.sunken }]}
-            >
-              <Text style={styles.emojiText}>{e}</Text>
-            </Pressable>
-          ))}
-        </View>
-        {d.emoji ? (
-          <ActionList
-            items={[
-              {
-                key: "none",
-                icon: "x",
-                label: t("mobile.status.noEmoji"),
-                onPress: () => {
-                  edit({ emoji: null });
-                  sheet.close();
-                },
-              },
-            ]}
-          />
-        ) : null}
-      </>,
+      <EmojiGrid
+        value={d.emoji}
+        onPick={(emoji) => {
+          edit({ emoji });
+          sheet.close();
+        }}
+      />,
     );
 
   // A short fixed list: the app's menu, the one in use checked. The end the saved line already has stays offered,
@@ -155,7 +122,8 @@ function StatusEditor() {
   return (
     <SettingsPage
       title={t("mobile.status.title")}
-      action={{ label: t("common.save"), onPress: save, disabled: !meId || !me }}
+      action={{ label: t("common.save"), onPress: save, disabled: !meId || !me || !changed }}
+      busy={set.isPending}
     >
       <GroupedHeader>{t("mobile.status.doing")}</GroupedHeader>
       <GroupedList>
@@ -164,6 +132,7 @@ function StatusEditor() {
             onPress={pickEmoji}
             accessibilityRole="button"
             accessibilityLabel={d.emoji ? `${t("presence.emoji")}, ${d.emoji}` : t("presence.emoji")}
+            hitSlop={(TOUCH - 38) / 2}
             style={[styles.key, { backgroundColor: c.sunken }]}
             contentStyle={styles.keyIn}
           >
@@ -237,7 +206,8 @@ function StatusEditor() {
                   <PresenceBadge presence={p} cell={1.4} ring={null} />
                 </View>
               }
-              label={t(`presence.${p}`)}
+              // The word the way here (Você's menu) says too.
+              label={t(`presence.${p === "online" ? "available" : p}`)}
               // Only Invisible needs its line: the other names say what they are.
               {...(a === "hidden" ? { sub: t(`presence.help.${a}`), subLines: 3 } : {})}
               checked={d.availability === a}
@@ -256,6 +226,39 @@ function StatusEditor() {
         </>
       ) : null}
     </SettingsPage>
+  );
+}
+
+/** The emojis a status takes, the one in use on its plate, and the way back to none. */
+function EmojiGrid({ value, onPick }: { value: string | null; onPick: (emoji: string | null) => void }) {
+  const { t } = useTranslation();
+  const { colors: c } = useTheme();
+  return (
+    <>
+      <SheetTitle title={t("presence.emoji")} />
+      <View style={styles.emojis}>
+        {STATUS_EMOJIS.map((e) => (
+          <Pressable
+            key={e}
+            onPress={() => {
+              tapHaptic();
+              onPick(e);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={e}
+            accessibilityState={{ selected: value === e }}
+            style={({ pressed }) => [styles.emojiCell, (pressed || value === e) && { backgroundColor: c.sunken }]}
+          >
+            <Text style={styles.emojiText}>{e}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {value ? (
+        <GroupedList>
+          <GroupedRow icon="x" label={t("mobile.status.noEmoji")} onPress={() => onPick(null)} />
+        </GroupedList>
+      ) : null}
+    </>
   );
 }
 

@@ -16,7 +16,15 @@ import { renderApp, settle } from "./render";
 const NORTH = "00000000-0000-4000-8000-0000000000bb";
 const NOTICE = "00000000-0000-4000-8000-0000000000c1";
 const win = () => window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
-let asked: { kind: string; title?: string; body?: string; path?: string; ring?: boolean }[] = [];
+let asked: {
+  kind: string;
+  title?: string;
+  body?: string;
+  path?: string;
+  ring?: boolean;
+  sound?: boolean;
+  yields?: boolean;
+}[] = [];
 let played: SoundName[] = [];
 /** Each test starts more than an hour after the notifications of the one before. */
 let clock = Date.now();
@@ -156,6 +164,15 @@ test("the desktop app notifies of another workspace what it notifies of this one
   expect(island.get().items.map((i) => i.n.id)).toContain("quiet");
 });
 
+test("one the page plays nothing for there plays the system's sound, never with the page's own", async () => {
+  const { says } = await open();
+  await says(notice({ kind: "agent_reply", waiting: false }));
+  await says(notice({ notificationId: crypto.randomUUID() }));
+  await wait(NOTICE_GAP_MS);
+  expect(notified().map((r) => r.sound)).toEqual([true, undefined]);
+  expect(played).toEqual(["attention"]);
+});
+
 test("a phone of mine in use there has the notification's Stop, as here; a computer in use has none", async () => {
   const { says } = await open();
   await says(notice({ kind: "device.in_use", waiting: false, title: "Lia está usando Pixel 8" }));
@@ -183,6 +200,8 @@ test("the app drops what comes too close, so each waits its turn: this workspace
   await wait(NOTICE_GAP_MS);
   await wait(NOTICE_GAP_MS);
   expect(titles().slice(3)).toEqual([expect.stringMatching(/aprova/i), "news"]);
+  // The app holds other servers' in the same line: it knows which ones let the rest go first.
+  expect(notified().map((r) => r.yields)).toEqual([true, undefined, undefined, undefined, true]);
 });
 
 test("a burst longer than ten in line loses its last news, never what waits on me", async () => {

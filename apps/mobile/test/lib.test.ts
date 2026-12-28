@@ -205,10 +205,16 @@ test("the WebSocket carries the cookie and the app header", () => {
   expect(made[0]).toEqual({
     url: "wss://agentes.chat/api/ws?orgId=o1",
     protocols: undefined,
-    options: { headers: { "X-Agentes-Client": "mobile", Cookie: "better-auth.session_token=abc" } },
+    options: {
+      headers: {
+        "X-Agentes-Client": "mobile",
+        "X-Agentes-Sharing": "1",
+        Cookie: "better-auth.session_token=abc",
+      },
+    },
   });
   createSocketFactory(() => "", FakeSocket)("wss://x");
-  expect(made[1]?.options).toEqual({ headers: { "X-Agentes-Client": "mobile" } });
+  expect(made[1]?.options).toEqual({ headers: { "X-Agentes-Client": "mobile", "X-Agentes-Sharing": "1" } });
 });
 
 test("organization choice: remembered if still a member, else the first", () => {

@@ -839,7 +839,7 @@ a.dv-row__detail {
   margin-top: var(--space-2);
 }
 .dv-option__logos {
-  vertical-align: middle;
+  vertical-align: calc(var(--cap-top) - var(--cap-mid) - 7px);
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);

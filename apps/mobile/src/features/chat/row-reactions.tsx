@@ -10,7 +10,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { useOrgId } from "../shared/hooks";
+import { useErrorToast, useOrgId } from "../shared/hooks";
 
 /*
  * A message row's reactions without a query of its own. A conversation mounts a few dozen rows, and each one observed
@@ -95,7 +95,17 @@ export interface ReactionInput {
 type Toggle = (input: ReactionInput) => void;
 
 /**
- * A row's reaction toggle (`useToggleReaction`), mounted the first time the row reacts: a tap that comes before its
+ * Adds or takes back a reaction of mine; a refused one says why. By its promise: a call's own callbacks don't run once
+ * the menu or the picker it was tapped in is gone.
+ */
+export function useReact(messageId: string): Toggle {
+  const { mutateAsync } = useToggleReaction(useOrgId(), messageId);
+  const failed = useErrorToast();
+  return useCallback((input) => void mutateAsync(input).catch(failed), [mutateAsync, failed]);
+}
+
+/**
+ * A row's reaction toggle (`useReact`), mounted the first time the row reacts: a tap that comes before its
  * writes are mounted waits for them, a moment later in the same frame. `node` goes anywhere in the row (it draws
  * nothing).
  */
@@ -127,8 +137,7 @@ function ReactionWrites({
   into: RefObject<Toggle | null>;
   queued: RefObject<ReactionInput[]>;
 }) {
-  const orgId = useOrgId();
-  const toggle = useToggleReaction(orgId, messageId).mutate;
+  const toggle = useReact(messageId);
   useImperativeHandle(into, () => toggle, [toggle]);
   useLayoutEffect(() => {
     for (const input of queued.current.splice(0)) toggle(input);

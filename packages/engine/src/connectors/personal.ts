@@ -181,7 +181,7 @@ export async function takeConnectionOffAgent(
   if (!agent) throw new NotFoundError("Agent not found");
   const may = c && (c.ownerUserId === actorId || seesOthersOnAgent(membership, agent, actorId));
   if (!c || (!may && othersPersonal(c, actorId))) throw new NotFoundError("Connection not found");
-  if (!may) throw new ForbiddenError("Only an admin or the agent's owner can change its access");
+  if (!may) throw new ForbiddenError("Only an admin or the agent's owner can change the agent's access");
   const gone = await db.transaction(async (tx) => {
     const rows = await tx
       .delete(schema.agentScopes)

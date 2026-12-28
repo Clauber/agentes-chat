@@ -241,6 +241,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
   const look = primaryLook(theme);
   const off = disabledButton(theme.colors, disabled);
   const s = BUTTON_SIZES[size];
+  const radius = theme.paper ? s.height / 2 : s.radius;
   const reduced = theme.reducedMotion;
   const { drawn, asks } = useAsks(onConfirm, disabled);
   const glide = useContext(ListGlide);
@@ -309,7 +310,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
         style={[
           {
             minHeight: s.height,
-            borderRadius: s.radius,
+            borderRadius: radius,
             boxShadow: look.shadow,
             alignSelf: "stretch",
             maxWidth: "100%",
@@ -327,7 +328,7 @@ export function HoldButton({ label, onConfirm, durationMs = 700, disabled = fals
           accessibilityHint={t("mobile.a11y.hold")}
           accessibilityState={{ disabled }}
           hitSlop={slopOf(s.height)}
-          style={[styles.face, { borderRadius: s.radius, paddingHorizontal: s.padding }]}
+          style={[styles.face, { borderRadius: radius, paddingHorizontal: s.padding }]}
         >
           {off ? null : <LinearGradient colors={look.gradient} style={StyleSheet.absoluteFill} />}
           <Animated.View style={[StyleSheet.absoluteFill, { transformOrigin: "left" }, fillStyle]} pointerEvents="none">

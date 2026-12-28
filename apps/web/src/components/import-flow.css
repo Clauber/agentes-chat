@@ -253,6 +253,9 @@ html:not([data-pointer]) .imp-drop__area:focus-visible {
   padding: 10px 14px;
   background: var(--sunken);
 }
+.imp-group__head > [role="checkbox"] {
+  margin: 0;
+}
 .imp-group__title {
   margin: 0;
   font-size: var(--text-sm);

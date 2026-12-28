@@ -58,6 +58,10 @@ describe("a table copied", () => {
     ).toBe("Name\tSite\nAurora Ltda.\ta.example\nVale\tb.example home\nHorizonte\t");
   });
 
+  test("columns with no names bring no empty row on top", () => {
+    expect(tableTsv(["", " "], [["Aurora", "a.example"], ["Vale"]])).toBe("Aurora\ta.example\nVale\t");
+  });
+
   test("a long table shows its first rows only when more than two are left out", () => {
     expect(tablePreviewed(TABLE_PREVIEW_ROWS + 2)).toBe(false);
     expect(tablePreviewed(TABLE_PREVIEW_ROWS + 3)).toBe(true);

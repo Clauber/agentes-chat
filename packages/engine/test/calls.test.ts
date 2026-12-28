@@ -11,6 +11,7 @@ import { and, eq, schema, sql } from "@agenteschat/db";
 import {
   AGENT_RING_MS,
   applyVoiceEvents,
+  CALL_RECAP_JOB,
   type CallAgentAi,
   type CallRecapCard,
   type CallsEngine,
@@ -36,6 +37,7 @@ import {
   invitePerson,
   JOIN_GRACE_MS,
   leaveCall,
+  liveCalls,
   makeRecapTasks,
   markedLine,
   markNotificationDone,
@@ -1013,6 +1015,129 @@ test("a caller who hangs up stops the ring at once, whatever the voice service t
   expect(await f.db.select().from(schema.notifications).where(missed)).toHaveLength(1);
   release();
   await leaving;
+});
+
+/** The right hand comes into two people's direct call, the one agent that may. */
+async function withRightHand(callId: string) {
+  const [lodi] = await f.db
+    .select()
+    .from(schema.agents)
+    .where(and(eq(schema.agents.orgId, f.org.id), eq(schema.agents.builtin, "right_hand")));
+  if (!lodi) throw new Error("no right hand");
+  voice.setAgentAnswer({ state: "joined" });
+  await inviteAgent(calls, f.owner.id, f.org.id, callId, lodi.id);
+  return lodi;
+}
+
+/** The owner and someone else in their direct call, both in it. */
+async function callOfTwo(name: string) {
+  const { who, dm, call } = await rungPerson(name);
+  const { id } = await call();
+  await arrive(id, f.owner.id);
+  later(2_000);
+  await callToken(calls, who.id, f.org.id, id);
+  await arrive(id, who.id);
+  later(60_000);
+  const state = async () => (await callRow(id))?.state;
+  const seat = async (userId: string) => (await participants(id)).find((p) => p.userId === userId)?.state;
+  return { who, dm, id, state, seat };
+}
+
+test("either of the two of a direct call hangs up: it is over at once for both, and the other's app is told", async () => {
+  for (const [name, caller] of [
+    ["mira", true],
+    ["wanda", false],
+  ] as const) {
+    const { who, dm, id, seat } = await callOfTwo(name);
+    const [leaves, stays] = caller ? [f.owner.id, who.id] : [who.id, f.owner.id];
+    const heard: { type: string; call?: { state: string } }[] = [];
+    const stop = f.pubsub.subscribe(channelTopic(dm.id), (e) => heard.push(e as (typeof heard)[number]));
+    await leaveCall(calls, leaves, f.org.id, id);
+    stop();
+    expect(await callRow(id)).toMatchObject({ state: "ended", endReason: "empty" });
+    expect(await seat(stays)).toBe("left");
+    expect(voice.rooms.has(id)).toBe(false);
+    expect(heard.filter((e) => e.type === "call.ended")).toMatchObject([{ call: { state: "ended" } }]);
+    expect(await liveCalls(calls, leaves, f.org.id)).toEqual([]);
+    // Nobody missed it.
+    const lines = await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, dm.id));
+    expect(lines).toEqual([]);
+  }
+});
+
+test("a drop, or an app that couldn't connect, is no hang-up: a direct call waits for them, and they come back", async () => {
+  const { who, id, state, seat } = await callOfTwo("xenia");
+  const back = async () => {
+    later(10_000);
+    await callToken(calls, who.id, f.org.id, id);
+    await arrive(id, who.id);
+    expect(await seat(who.id)).toBe("in");
+    later(10_000);
+  };
+  await arrive(id, who.id, false);
+  expect([await seat(who.id), await state()]).toEqual(["left", "live"]);
+  await sweepCalls(calls);
+  expect(await state()).toBe("live");
+  await back();
+  await leaveCall(calls, who.id, f.org.id, id, undefined, true);
+  expect([await seat(who.id), await state()]).toEqual(["left", "live"]);
+  await back();
+  // Their other device took the seat since the one that hung up did: a leave of before it takes nobody out.
+  await leaveCall(calls, who.id, f.org.id, id, 60_000);
+  expect([await seat(who.id), await state()]).toEqual(["in", "live"]);
+  // Hung up after all, on the page that says it couldn't reconnect.
+  await arrive(id, who.id, false);
+  later(5_000);
+  await leaveCall(calls, who.id, f.org.id, id);
+  expect(await state()).toBe("ended");
+});
+
+test("a hang-up with no signal, heard after the server took them for dropped, still ends a direct call", async () => {
+  const { who, id, state } = await callOfTwo("yara");
+  // They hang up now; 30 s on the media server says they are gone, and 10 s later their phone is heard.
+  later(30_000);
+  await arrive(id, who.id, false);
+  expect(await state()).toBe("live");
+  later(10_000);
+  await leaveCall(calls, who.id, f.org.id, id, 40_000);
+  expect(await state()).toBe("ended");
+});
+
+test("the caller hangs up as the other is still coming in, or the other does: a direct call is over", async () => {
+  for (const [name, caller] of [
+    ["zoe", true],
+    ["abel", false],
+  ] as const) {
+    const { who, call } = await rungPerson(name);
+    const { id } = await call();
+    await arrive(id, f.owner.id);
+    later(2_000);
+    await callToken(calls, who.id, f.org.id, id);
+    later(1_000);
+    await leaveCall(calls, caller ? f.owner.id : who.id, f.org.id, id);
+    expect((await callRow(id))?.state).toBe("ended");
+  }
+});
+
+test("a call of two with an agent in it goes on with who is left, and ends as they hang up too", async () => {
+  const { who, id, state } = await callOfTwo("nico");
+  await withRightHand(id);
+  await leaveCall(calls, f.owner.id, f.org.id, id);
+  expect(await state()).toBe("live");
+  await leaveCall(calls, who.id, f.org.id, id);
+  expect(await state()).toBe("ended");
+});
+
+test("a direct call that ends on a hang-up queues its recap, as any that had an agent", async () => {
+  const { id } = await callOfTwo("tova");
+  await removeAgent(calls, f.owner.id, f.org.id, id, (await withRightHand(id)).id);
+  await leaveCall(calls, f.owner.id, f.org.id, id);
+  expect((await callRow(id))?.state).toBe("ended");
+  const jobs = await f.db
+    .select()
+    .from(schema.outbox)
+    .where(eq(schema.outbox.dedupeKey, `${CALL_RECAP_JOB}:${id}`));
+  expect(jobs).toHaveLength(1);
 });
 
 test("the workers wake once the ring's push is queued, not before", async () => {

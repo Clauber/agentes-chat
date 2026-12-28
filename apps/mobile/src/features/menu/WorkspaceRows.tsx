@@ -12,7 +12,7 @@ import { openWorkspace } from "../server";
 import { useSurface } from "../shared/parts";
 import { useMyFace } from "../shared/tabHeader";
 import { type MenuWorkspace, menuWorkspaces, PLATE, placeName, progress, rowShift } from "./logic";
-import { END_ICON, EndWords, Lagged, MARK, MenuRow, PlaceIcon, POP_IN, ROWS, type Way } from "./rows";
+import { END_ICON, EndWords, Lagged, LEAD, MenuRow, PlaceIcon, POP_IN, ROWS, type Way } from "./rows";
 import { WakingMark } from "./WakingMark";
 
 type Box = { y: number; height: number };
@@ -40,7 +40,8 @@ export function WorkspaceRows({
   close: () => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { colors } = useTheme();
+  const { colors, reducedMotion } = useTheme();
+  const pops = open && !reducedMotion;
   const org = useOrg();
   const face = useMyFace();
   const openRow = useOpenWorkspaceRow();
@@ -97,9 +98,9 @@ export function WorkspaceRows({
                 look="workspace"
                 lead={
                   w.here ? (
-                    <WakingMark org={w.org} size={MARK} awake={awake} />
+                    <WakingMark org={w.org} size={LEAD} awake={awake} />
                   ) : (
-                    <WorkspaceMark org={w.org} group={w.group} size={MARK} />
+                    <WorkspaceMark org={w.org} group={w.group} size={LEAD} />
                   )
                 }
                 label={workspaceLabel(w.org, w.group.orgs, meIn(w.group, face.name))}
@@ -110,11 +111,11 @@ export function WorkspaceRows({
                 onPress={() => pick(w)}
                 end={
                   current ? (
-                    <Animated.View key="here" {...(open ? { entering: POP_IN } : {})}>
+                    <Animated.View key="here" {...(pops ? { entering: POP_IN } : {})}>
                       <Icon name="check" size={END_ICON} weight="semibold" color={colors.ink} />
                     </Animated.View>
                   ) : (
-                    <Unread key="unread" count={w.org.unread} comes={open} />
+                    <Unread key="unread" count={w.org.unread} comes={pops} />
                   )
                 }
               />
@@ -164,7 +165,7 @@ export function WorkspaceRows({
             end={
               <>
                 <EndWords>{`+${rest}`}</EndWords>
-                <Unread count={unread} comes={open} />
+                <Unread count={unread} comes={pops} />
               </>
             }
             onPress={() => {
@@ -211,7 +212,7 @@ function Plate({ x, width, lag, at }: Way & { lag: number; at: Box }) {
       transform: [{ translateX: rowShift(p, lag) }, { translateY: y.get() }],
     };
   });
-  return <Animated.View pointerEvents="none" style={[styles.plate, surface, place]} />;
+  return <Animated.View pointerEvents="none" style={[surface, styles.plate, place]} />;
 }
 
 const styles = StyleSheet.create({

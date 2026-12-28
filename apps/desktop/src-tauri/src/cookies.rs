@@ -14,15 +14,15 @@ use tauri::webview::Cookie;
 use tauri::Webview;
 
 /// Every cookie the window keeps (its name, value, domain, path, secure and HTTP only: what `workspaces::sent_to`
-/// and the `Cookie` header read). Empty when the web view didn't answer.
-pub fn read(page: &Webview) -> Vec<Cookie<'static>> {
+/// and the `Cookie` header read). None when the web view didn't answer, which is not a window with no cookie left.
+pub fn read(page: &Webview) -> Option<Vec<Cookie<'static>>> {
     #[cfg(target_os = "macos")]
     {
         mac::visit(page, |_| false)
     }
     #[cfg(not(target_os = "macos"))]
     {
-        page.cookies().unwrap_or_default()
+        page.cookies().ok()
     }
 }
 
@@ -53,8 +53,12 @@ mod mac {
     /// How long the asking thread waits for WebKit (it answers in milliseconds; this is for a web view going away).
     const WAIT: Duration = Duration::from_secs(3);
 
-    /// Every cookie of the window's store, read once; those `gone` picks are removed from it on the way.
-    pub fn visit(page: &Webview, gone: impl Fn(&Cookie<'static>) -> bool + Send + 'static) -> Vec<Cookie<'static>> {
+    /// Every cookie of the window's store, read once; those `gone` picks are removed from it on the way. None when WebKit
+    /// didn't answer.
+    pub fn visit(
+        page: &Webview,
+        gone: impl Fn(&Cookie<'static>) -> bool + Send + 'static,
+    ) -> Option<Vec<Cookie<'static>>> {
         let (tx, rx) = mpsc::channel();
         let asked = page.with_webview(move |view| {
             // SAFETY: on the main thread (`with_webview`), `view.inner()` is the live WKWebView; its configuration,
@@ -67,7 +71,7 @@ mod mac {
                 let store: *mut AnyObject = msg_send![data, httpCookieStore];
                 // Kept for the answer, which comes after this call returns (the window may be gone by then).
                 let Some(store) = Retained::retain(store) else {
-                    let _ = tx.send(Vec::new());
+                    let _ = tx.send(None);
                     return;
                 };
                 let asking = store.clone();
@@ -83,15 +87,15 @@ mod mac {
                         }
                         cookies.push(cookie);
                     }
-                    let _ = tx.send(cookies);
+                    let _ = tx.send(Some(cookies));
                 });
                 let _: () = msg_send![&*asking, getAllCookies: &*answer];
             }
         });
         if asked.is_err() {
-            return Vec::new();
+            return None;
         }
-        rx.recv_timeout(WAIT).unwrap_or_default()
+        rx.recv_timeout(WAIT).ok().flatten()
     }
 
     /// An NSHTTPCookie as the cookie crate's (no expiry or SameSite: nothing here reads them).

@@ -17,7 +17,6 @@ import {
   colorWholeText,
   listNumbers,
   markWholeText,
-  normalizeHref,
   RichText,
   type RichTextHandle,
   RichView,
@@ -111,14 +110,6 @@ describe("the schema and numbering", () => {
         { list: "bullet" },
       ]),
     ).toEqual([1, 2, 1, 2, 3, null, 1, null]);
-  });
-
-  test("an address typed plainly becomes a link we keep", () => {
-    expect(normalizeHref("acme.com")).toBe("https://acme.com");
-    expect(normalizeHref("ada@acme.com")).toBe("mailto:ada@acme.com");
-    expect(normalizeHref("https://acme.com/x")).toBe("https://acme.com/x");
-    expect(normalizeHref("javascript:alert(1)")).toBeNull();
-    expect(normalizeHref("")).toBeNull();
   });
 });
 

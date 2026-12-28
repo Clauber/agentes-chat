@@ -1,6 +1,7 @@
 import type { Agent, AppNotification, Mission, RecentPlace, Routine } from "@agenteschat/client";
 import {
   useAiStatus,
+  useBlockedPeople,
   useChannels,
   useDms,
   useMissionList,
@@ -425,10 +426,13 @@ function RecentRow({ p, now }: { p: RecentPlace; now: number }) {
   const { org } = useOrg();
   const navigate = useNavigate();
   const actors = useActors();
+  const blocked = useBlockedPeople(org.id);
   const face = recentFace(p);
   const last = p.lastMessage;
-  const sub =
-    last && last.author.type !== "app" && last.author.id
+  const folds = p.kind !== "dm" && last?.author.type === "person" && blocked.has(last.author.id ?? "");
+  const sub = folds
+    ? t("moderation.block.foldedLine")
+    : last && last.author.type !== "app" && last.author.id
       ? t("threads.lastLine", {
           name: actors.name({ type: last.author.type, id: last.author.id }),
           text: previewBody(t, last.excerpt, last.meta, last.mediaKind),

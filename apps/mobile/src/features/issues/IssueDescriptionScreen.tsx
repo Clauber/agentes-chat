@@ -1,13 +1,15 @@
 import { type Issue, useIssue, useIssueAction } from "@agenteschat/client";
+import { isGone } from "@agenteschat/client/lib/errors";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Keyboard, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
+import { Keyboard, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
 import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { Locked, SCREEN_X, SkeletonList, useToast } from "@/ui";
+import { confirmAction, EmptyState, Locked, SCREEN_X, SkeletonList, systemText, useToast } from "@/ui";
 import { useFailed } from "../routines/hooks";
+import { LoadFailed } from "../shared/FirstUse";
 import { useHoldScreen } from "../shared/hold-screen";
 import { useColors, useOrgId } from "../shared/hooks";
 import { goBack, PushedHeader, successHaptic, tapHaptic } from "../shared/parts";
@@ -25,7 +27,13 @@ export function IssueDescriptionScreen({ number }: { number: number }) {
     return (
       <View style={styles.fill}>
         <PushedHeader title={t("issues.description")} />
-        <SkeletonList rows={3} />
+        {isGone(issue.error) ? (
+          <EmptyState size="page" icon="issue" title={t("issues.notFound")} />
+        ) : issue.isError ? (
+          <LoadFailed error={issue.error} onRetry={() => void issue.refetch()} />
+        ) : (
+          <SkeletonList rows={3} />
+        )}
       </View>
     );
   }
@@ -51,17 +59,15 @@ function Writer({ issue: i }: { issue: Issue }) {
 
   useHoldScreen(dirty && !action.isPending, ({ repeat }) => {
     if (leaving.current) return repeat();
-    Alert.alert(t("mobile.wiki.discardTitle"), t("mobile.wiki.discardText"), [
-      { text: t("mobile.wiki.keepWriting"), style: "cancel" },
-      {
-        text: t("mobile.wiki.discard"),
-        style: "destructive",
-        onPress: () => {
-          leaving.current = true;
-          repeat();
-        },
+    confirmAction({
+      title: t("mobile.wiki.discardTitle"),
+      text: t("mobile.wiki.discardText"),
+      action: t("mobile.wiki.discard"),
+      onConfirm: () => {
+        leaving.current = true;
+        repeat();
       },
-    ]);
+    });
   });
 
   const apply = (r: { text: string; start: number; end: number }) => {
@@ -125,5 +131,5 @@ function Writer({ issue: i }: { issue: Issue }) {
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  source: { flex: 1, paddingHorizontal: SCREEN_X, paddingTop: 12, fontSize: 17, lineHeight: 24 },
+  source: { ...systemText("body"), flex: 1, paddingHorizontal: SCREEN_X, paddingTop: 12 },
 });

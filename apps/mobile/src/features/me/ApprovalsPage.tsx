@@ -6,10 +6,11 @@ import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList, useToast } from "@/ui";
+import { GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList, useToast } from "@/ui";
 import { DUE_CHOICES, dueDateOf } from "../issues/logic";
 import { openRightHandSettings } from "../right-hand/SettingsScreen";
 import { usePersonalView } from "../settings/hooks";
+import { Gap } from "../settings/parts";
 import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useMeId } from "../shared/hooks";
@@ -84,19 +85,16 @@ export function ApprovalsPage() {
               which always shows. */}
           {solo && !cover ? null : (
             <>
-              {/* What the cover decides and what always stays the person's, behind the header's ⓘ. */}
-              <GroupedHeader
-                hint={{
-                  name: t("common.about", { label: t("approvalCover.title") }),
-                  text: t("common.joinSentences", { a: t("approvalCover.subtitle"), b: t("approvalCover.lock") }),
-                }}
-              >
-                {t("approvalCover.title")}
-              </GroupedHeader>
+              {/* What the cover decides and what always stays the person's, behind the row's ⓘ. */}
+              <Gap />
               <GroupedList>
                 <GroupedRow
                   icon="person"
                   label={t("approvalCover.person")}
+                  hint={{
+                    name: t("common.about", { label: t("approvalCover.title") }),
+                    text: t("common.joinSentences", { a: t("approvalCover.subtitle"), b: t("approvalCover.lock") }),
+                  }}
                   value={coverName}
                   {...(cover?.userId
                     ? { valueLeading: <Face who={{ type: "person", id: cover.userId }} size={22} /> }
@@ -147,11 +145,10 @@ export function ApprovalsPage() {
                       <GroupedRow label={formatShortDate(i18n.language, cover.endsAt as string)} checked />
                     ) : null}
                   </GroupedList>
-                  <View style={styles.gap} />
+                  <Gap />
                   <GroupedList>
                     <GroupedRow
                       label={t("approvalCover.risky")}
-                      labelLines={2}
                       sub={t("approvalCover.riskyOn")}
                       subLines={2}
                       toggle={cover.risky}
@@ -164,18 +161,17 @@ export function ApprovalsPage() {
           )}
         </>
       ) : covers.isError ? (
-        <LoadFailed onRetry={() => void covers.refetch()} />
+        <LoadFailed error={covers.error} onRetry={() => void covers.refetch()} />
       ) : (
         <SkeletonList rows={3} />
       )}
       {rightHand ? (
         <>
-          <View style={styles.gap} />
+          <Gap />
           <GroupedList>
             <GroupedRow
-              leading={<AgentFace agentId={rightHand.id} size={28} live={false} />}
+              leading={<AgentFace agentId={rightHand.id} size={GROUPED_ROW.lead} live={false} />}
               label={t("rightHandApprovals.title", { name: rightHand.name })}
-              labelLines={2}
               chevron
               onPress={openRightHandSettings}
             />
@@ -189,7 +185,7 @@ export function ApprovalsPage() {
             <View key={c.userId} style={styles.covering}>
               <GroupedList>
                 <GroupedRow
-                  leading={<Face who={{ type: "person", id: c.userId }} size={28} />}
+                  leading={<Face who={{ type: "person", id: c.userId }} size={GROUPED_ROW.lead} />}
                   label={dir.memberById.get(c.userId)?.name ?? ""}
                   sub={coveringLine(t, i18n.language, c)}
                 />
@@ -210,6 +206,5 @@ export function ApprovalsPage() {
 }
 
 const styles = StyleSheet.create({
-  gap: { height: 16 },
   covering: { marginBottom: 12 },
 });

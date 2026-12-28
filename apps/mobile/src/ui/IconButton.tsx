@@ -27,14 +27,24 @@ export interface IconButtonProps {
    */
   plate?: boolean;
   /**
-   * The close or back of a sheet's own bar (`SheetBar`): the system's bar button on iOS (`BarButton`: the glass circle
+   * The close or back of a bar of our own over a screen: the system's bar button on iOS (`BarButton`: the glass circle
    * on iOS 26, the symbol alone before it, as a native bar draws its buttons); a plain icon button on Android.
    */
   bar?: boolean;
   /** In a row or a list's heading: the toolbar's 32, its target still a finger's (`TOUCH`). */
   small?: boolean;
+  /**
+   * The round button of a sheet's head (its ×, its ‹) and of a card (its ⋯): one 34 circle in the quiet fill on both
+   * systems (ADR 0339), its target a finger's.
+   */
+  soft?: boolean;
   disabled?: boolean;
 }
+
+/** A soft button's circle. */
+export const SOFT_BUTTON = 34;
+/** Its glyph, and what its target reaches past it. */
+const SOFT = { glyph: ANDROID ? 20 : 16, slop: (TOUCH - SOFT_BUTTON) / 2 };
 
 /** The round button's circle: 40, Material 3's icon button container on Android too (32 `small`, its extra small). */
 const CIRCLE = 40;
@@ -62,10 +72,29 @@ export function IconButton({
   plate = false,
   bar = false,
   small = false,
+  soft = false,
   disabled = false,
 }: IconButtonProps) {
   const { colors, scheme } = useTheme();
   const side = small ? TOOL_H : CIRCLE;
+  if (soft) {
+    const glyph = mark ?? <Icon name={icon} size={SOFT.glyph} color={colors.ink} weight="semibold" />;
+    return (
+      <PressScale
+        to={0.9}
+        onPress={onPress}
+        disabled={disabled}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled }}
+        hitSlop={SOFT.slop}
+        style={[styles.soft, { backgroundColor: colors.tonal }]}
+        contentStyle={styles.middle}
+      >
+        {disabled ? <View style={styles.off}>{glyph}</View> : glyph}
+      </PressScale>
+    );
+  }
   if (ANDROID) {
     // Material's icon color (OnSurfaceVariant), the theme's nearest: `muted` in light, `ink2` in dark.
     const glyph = mark ?? (
@@ -153,6 +182,7 @@ export function IconButton({
 const styles = StyleSheet.create({
   target: { width: TOUCH, height: TOUCH },
   middle: { alignItems: "center", justifyContent: "center" },
+  soft: { width: SOFT_BUTTON, height: SOFT_BUTTON, borderRadius: SOFT_BUTTON / 2 },
   small: { width: TOOL_H, height: TOOL_H },
   smallGlass: { flexGrow: 1, borderRadius: TOOL_H / 2, alignItems: "center", justifyContent: "center" },
   // Disabled: faded, as the system fades a disabled bar button.

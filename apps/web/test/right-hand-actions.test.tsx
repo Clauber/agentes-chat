@@ -188,6 +188,8 @@ describe("opening a screen", () => {
     // A screen whose name is a verb reads as the screen it opens, never as a click that deletes.
     const button = within(del).getByRole("button", { name: "Abrir “Apagar workspace”" });
     expect(words.indexOf("Abrir “Apagar workspace”")).toBeGreaterThan(why.length - 1);
+    // One action line: the button beside the words while they fit on one line there, else under them.
+    expect(button.closest(".ac-actline")?.firstElementChild?.textContent).toBe(why);
     // An agent's page by its name, in its gender.
     expect(offerIn("m-ada").textContent).toContain("Revise as instruções dela.");
     expect(within(offerIn("m-ada")).getByRole("button", { name: "Abrir a página da Ada" })).toBeTruthy();

@@ -1,9 +1,9 @@
-import { type BrowserHandoff, noteLooksSecret, useBrowserHandoffActions } from "@agenteschat/client";
+import { type BrowserHandoff, HANDOFF_OVER, noteLooksSecret, useBrowserHandoffActions } from "@agenteschat/client";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { Button, useToast } from "@/ui";
-import { useOrgId } from "../shared/hooks";
+import { Button } from "@/ui";
+import { useErrorToast, useOrgId } from "../shared/hooks";
 import { genderOf } from "../shared/logic";
 import { PromptForm } from "../shared/PromptForm";
 import { successHaptic } from "../shared/parts";
@@ -27,7 +27,7 @@ export function useFinishHandoff(
 ) {
   const { t } = useTranslation();
   const orgId = useOrgId();
-  const toast = useToast();
+  const failed = useErrorToast();
   const sheet = useSheet();
   const actions = useBrowserHandoffActions(orgId);
   const g = genderOf(name);
@@ -41,8 +41,10 @@ export function useFinishHandoff(
       else await actions.failed(handoff.id, text);
       successHaptic();
       await after?.();
-    } catch {
-      toast({ title: t("mobile.app.failed"), icon: "x" });
+    } catch (err) {
+      // It ended meanwhile: the card settles on its own, with nothing to tell.
+      if ((err as { code?: string }).code === HANDOFF_OVER) return;
+      failed(err);
       return false;
     } finally {
       setFinishing(false);

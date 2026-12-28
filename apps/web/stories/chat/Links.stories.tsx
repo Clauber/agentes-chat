@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type FakeState, seedDm, withChatPrefs } from "../../test/fake-api";
-import { ATLAS_ID, ORG_ID, screen } from "../app";
+import { ATLAS_ID, ENG_ID, ORG_ID, screen } from "../app";
+import { linkCards } from "./link-cards";
 import { said } from "./said";
 
 const meta = {
@@ -8,7 +9,7 @@ const meta = {
   parameters: {
     covers: {
       route: "/org/$orgId/dm/agent/$agentId",
-      files: ["chat/LinkPill.tsx", "components/browser/SiteIcon.tsx"],
+      files: ["chat/LinkPill.tsx", "chat/LinkPreviews.tsx", "components/browser/SiteIcon.tsx"],
     },
   },
 } satisfies Meta;
@@ -65,4 +66,40 @@ export const InStrongBubbles: StoryObj = screen(DM, {
 /** Comfortable rows, no bubbles: an address keeps its plate. */
 export const InRows: StoryObj = screen(DM, {
   state: (s) => withChatPrefs(withLinks(s), { dmStyle: "comfortable" }),
+});
+
+const ENG = `/org/${ORG_ID}/c/${ENG_ID}`;
+
+/** The cards of a message's links: mine end where my bubble does, someone else's start where theirs does. */
+export const CardsInBubbles: StoryObj = screen(ENG, {
+  state: (s) => withChatPrefs(linkCards(s), { channelStyle: "bubbles" }),
+});
+
+/** The same in Comfortable, mine on the right. */
+export const CardsInRows: StoryObj = screen(ENG, {
+  state: (s) => withChatPrefs(linkCards(s), { channelStyle: "comfortable" }),
+});
+
+const FILE = "019a1b74-5b85-74a8-9ffa-f9a6ace806d8";
+const TASK = "019a1b74-5b85-74a8-9ffa-000000000131";
+const EVERY = `Built from https://github.com/acme/harbor-lights, fares at https://br.trip.com/flights/fares, the notes in ${FILE} and task ${TASK}.`;
+
+/** Every pill's mark in a line of words (a service's, a site's, a file's, a task's), in a sentence and in a heading. */
+export const EveryMark: StoryObj = screen(DM, {
+  state: (s) => {
+    s.idRefs = {
+      [FILE]: {
+        kind: "file",
+        id: FILE,
+        title: "Fare rules.pdf",
+        artifactKind: "file",
+        fileName: "fare-rules.pdf",
+        contentType: "application/pdf",
+      },
+      [TASK]: { kind: "task", id: TASK, number: 131, title: "Booking widget" },
+    };
+    const dm = seedDm(s, { type: "agent", id: ATLAS_ID }, { ago: 5, body: `## Read ${EVERY}\n\n${EVERY}` });
+    s.messages.push(said("links-every", { type: "person", id: s.me?.user.id ?? "" }, EVERY, 2, {}, dm));
+    return s;
+  },
 });

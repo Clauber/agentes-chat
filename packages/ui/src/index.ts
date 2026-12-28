@@ -545,7 +545,7 @@ export {
   wrapSelection,
 } from "./format";
 export { useCentreCurrent } from "./hooks/useCentreCurrent";
-export { DarkSurface, useDarkTheme } from "./hooks/useDarkTheme";
+export { DarkSurface, SolidBubble, useDarkTheme } from "./hooks/useDarkTheme";
 export { DAWN_MS, useDawn } from "./hooks/useDawn";
 export { useDragScroll } from "./hooks/useDragScroll";
 export {

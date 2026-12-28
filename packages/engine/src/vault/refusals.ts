@@ -42,7 +42,7 @@ export interface VaultItemNaming {
 
 /**
  * How the agent's tool text names an item outside `vault_list`'s blocks (ADR 0144 §4, ADR 0117): its kind and id, a
- * login's site (the host of its rule, parsed from the saved HTTPS origin) and a key's or a certificate's variable name
+ * login's site (the host of its rule, parsed from the saved HTTPS origin) and a key's, a certificate's or a server key's variable name
  * (checked against `SECRET_NAME`). Never its title, description or username, which people, agents, password managers and CSV files
  * write: those reach the model only in an `untrustedBlock`. Lowercase, for the middle of a sentence (`named`
  * capitalizes it).
@@ -58,6 +58,7 @@ export function vaultItemName(item: VaultItemNaming): string {
       : `the key ${item.id}`;
   }
   if (item.kind === "certificate") return `the certificate ${item.keyName} (${item.id})`;
+  if (item.kind === "server_key") return `the server key ${item.keyName} (${item.id})`;
   return `the contact ${item.id}`;
 }
 
@@ -99,11 +100,14 @@ export const ASK_PERSON = `request_secret isn't yours to use in this run, so don
 /** `ASK_CARD` when the run may open the card, else `ASK_PERSON`. */
 export const askLine = (mayAsk: boolean) => (mayAsk ? ASK_CARD : ASK_PERSON);
 
-/** The way on for an item when no card gets it: a certificate, or a run that may not open one. */
+/** What `request_secret`'s card asks for or offers. */
+const onCard = (item: VaultItemNaming) => item.kind === "login" || item.kind === "key";
+
+/** The way on for an item when no card gets it: a certificate, a server key, or a run that may not open one. */
 const noCard = (item: VaultItemNaming) =>
-  item.kind === "certificate"
-    ? "request_secret never takes a certificate, so don't call it."
-    : "request_secret isn't yours to use in this run, so don't call it.";
+  onCard(item)
+    ? "request_secret isn't yours to use in this run, so don't call it."
+    : `request_secret never takes a ${item.kind.replace("_", " ")}, so don't call it.`;
 
 const NOT_FOUND = `No Vault item like that is shared with you. Look with vault_list. ${ASK_CARD}`;
 
@@ -112,7 +116,7 @@ export const refuse = {
   notShared: (item: VaultItemNaming, mayAsk: boolean) =>
     new VaultRefusal(
       "not_shared",
-      mayAsk && item.kind !== "certificate"
+      mayAsk && onCard(item)
         ? `${named(item)} is in the Vault but not shared with you. Call request_secret for it now: when the person manages it, its card shares it with you in one press. Otherwise someone who manages it adds you in ${appPlace("vault")}.`
         : `${named(item)} is in the Vault but not shared with you. Someone who manages it adds you in ${appPlace("vault")}: tell the person. ${noCard(item)}`,
     ),
@@ -152,9 +156,11 @@ export const refuse = {
       "no_value",
       item.kind === "certificate"
         ? `${named(item)} can't be read here. Tell the person: someone saves its file again in ${appPlace("vault")}.`
-        : mayAsk
-          ? `${named(item)} has nothing saved to use. Call request_secret for it now.`
-          : `${named(item)} has nothing saved to use. ${ASK_PERSON}`,
+        : item.kind === "server_key"
+          ? `${named(item)} can't be read here. Tell the person: they delete it in ${appPlace("vault")}, then you make another with vault_make_server_key.`
+          : mayAsk
+            ? `${named(item)} has nothing saved to use. Call request_secret for it now.`
+            : `${named(item)} has nothing saved to use. ${ASK_PERSON}`,
     ),
   sourceError: (source: string, reason: string) =>
     new VaultRefusal("source_error", `Couldn't read it from ${source}: ${reason}`),
@@ -165,10 +171,13 @@ export const refuse = {
       "read_only",
       `This ${place.name} token can only read, so nothing was saved or changed in ${vaultPlaceName(place)}. Tell the person: someone who manages that connection creates a token that can also write there and reconnects it in ${appPlace("vault_connections")}. Until then, new logins go in the Vault (\`save_in\`: "vault").`,
     ),
-  noPerson: () =>
+  /** `away`: somebody asked, but a right hand answers them where others read along (ADR 0137). */
+  noPerson: (away = false) =>
     new VaultRefusal(
       "no_person",
-      "Nobody is behind this run, so there is no one to save it for. Do it when a person asks.",
+      away
+        ? "Here you answer where others read along, so nothing is saved for one person: tell them to ask you in your direct messages, where it works."
+        : "Nobody is behind this run, so there is no one to save it for. Do it when a person asks.",
     ),
   notAllowed: (why: string) => new VaultRefusal("not_allowed", why),
 };

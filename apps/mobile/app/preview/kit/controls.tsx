@@ -14,13 +14,12 @@ import {
   SCREEN_X,
   SectionHeader,
   Tag,
-  Toggle,
   useToast,
 } from "@/ui";
 
 /**
  * Measuring builds only: a page pushed over the kit's root, with the system's bar, its back and two buttons in it
- * ("+" and the more menu), on the grouped gray: rows of every kind, the buttons, chips, a switch, icon buttons and
+ * ("+" and the more menu), on a screen's paper: rows of every kind, the buttons, chips, a switch, icon buttons and
  * counts, the words over a list with their menu beside them, then a toast.
  */
 export default function PreviewKitControls() {
@@ -78,7 +77,9 @@ export default function PreviewKitControls() {
           <IconButton icon="more" label="Mais" small onPress={() => {}} />
         </View>
         <View style={styles.pad}>
-          <Toggle value={on} onChange={setOn} label="Avisar quando um agente terminar" />
+          <GroupedList>
+            <GroupedRow label="Avisar quando um agente terminar" toggle={on} onPress={() => setOn(!on)} />
+          </GroupedList>
         </View>
         <SectionHeader title="Palavras sobre uma lista" />
         <GlassTabs

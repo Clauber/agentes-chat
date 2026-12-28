@@ -892,13 +892,26 @@ describe("approval flow (end to end)", () => {
     const decidedEvents = events.filter((e) => e.type === "approval.decided");
     expect(decidedEvents).toHaveLength(2);
     expect(decidedEvents[1]).toMatchObject({ approval: { status: "approved", result: { ok: true } } });
-    // A list shows no trail, so it reads none of its runs' steps: only one approval's details do.
-    const listed = await issuedBy(() => listApprovals(f.db, f.owner.id, f.org.id, { status: "decided" }));
-    expect(listed.filter((query) => query.includes('"agent_run_steps"'))).toEqual([]);
+    // A list shows no trail, so it reads the steps of no approval's run: only one approval's details do.
+    const readingTrails = async (read: () => Promise<unknown>) => {
+      const of: unknown[] = [];
+      const issued = await issuedBy(read, (query, params) => {
+        for (const [, n] of query.matchAll(/cross join lateral \(select s\.data[^;]*?where a\.id = any\(\$(\d+)/g))
+          of.push(params[Number(n) - 1]);
+      });
+      return { issued, of };
+    };
+    const { issued: listed, of } = await readingTrails(() =>
+      listApprovals(f.db, f.owner.id, f.org.id, { status: "decided" }),
+    );
+    expect(of).toEqual(["{}"]);
     const [ran] = await listApprovals(f.db, f.owner.id, f.org.id, { status: "decided" });
     expect(ran?.executedAt).not.toBeNull();
     expect(ran).toMatchObject({ why: WHY, issue: null });
     // The turns before its step, never the one after it.
+    expect((await readingTrails(() => getApproval(f.db, f.owner.id, f.org.id, ran?.id ?? ""))).of).toContain(
+      `{${ran?.id}}`,
+    );
     const detail = await getApproval(f.db, f.owner.id, f.org.id, ran?.id ?? "");
     expect(detail.trail?.map((s) => s.text)).toEqual(["Let me look at the PR.", "Tests pass, merging."]);
     // A credential it quoted in a turn isn't shown there; the step keeps what was written.

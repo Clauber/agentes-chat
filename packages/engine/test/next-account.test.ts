@@ -10,6 +10,7 @@ import {
   type BrainEvent,
   type BrainPlan,
   type BrainTurn,
+  COMPUTER_BUSY_RETRY_MS,
   cancelUsageQueue,
   clearPlanLimits,
   createAgent,
@@ -22,6 +23,7 @@ import {
   enqueue,
   executeToolForRun,
   insertMessage,
+  issueRunToolToken,
   listMessages,
   listRuns,
   loadAgentStatuses,
@@ -41,6 +43,7 @@ import {
   setPlanKeyFallback,
   thinkingAgent,
   usageQueue,
+  verifyRunToolToken,
   wakeAgentUsageWaits,
   wakeParkedWithRoom,
 } from "../src";
@@ -605,6 +608,50 @@ test("every account at its limit with Continuar com a chave de API on: the works
   expect(await notes(fx, "plan_limit_all_wait")).toHaveLength(0);
   // The move is the run's: the agent keeps its own account as its first choice.
   expect((await agentRow(fx))?.brainAccountId).toBe(OWN1);
+});
+
+test("a turn its computer may hold since a drop calls no tool beside the workspace's key once that takes the run over", async () => {
+  let token = "";
+  let machine = "";
+  const check = async () => {
+    const read = await verifyRunToolToken(f.db, machine, token);
+    return read.ok ? "ok" : read.error.code;
+  };
+  let beside: Promise<string> | undefined;
+  const { fx, machineId, usage } = await world(
+    {},
+    {
+      reply: () => {
+        beside ??= check();
+        return { chunks: ["Pronto."] };
+      },
+    },
+  );
+  machine = machineId;
+  await setPlanKeyFallback(fx.db, fx.owner.id, fx.org.id, true);
+  const { brain, seen } = scripted((n) =>
+    n === 0
+      ? [{ type: "error", code: "machine_offline", message: "Dropped.", retryable: true, serverStop: true }]
+      : [{ type: "error", code: "busy", message: "The computer is busy.", retryable: true }],
+  );
+  await ask(fx);
+  const handlers = handlersWith(fx, brain);
+  const [queued] = await runs(fx);
+  token = await issueRunToolToken(fx.db, {
+    orgId: fx.org.id,
+    agentId: fx.agent.id,
+    machineId,
+    runId: queued?.id ?? "",
+  });
+  await drainOutbox(fx.db, handlers);
+  expect((await runs(fx))[0]?.transcript).toMatchObject({ waitingForBrain: { code: "busy" } });
+  expect(await check()).toBe("bridge.reconnecting");
+
+  await usage(OWN1, 100);
+  await drainOutbox(fx.db, handlers, { now: later(COMPUTER_BUSY_RETRY_MS + 1_000) });
+  expect(seen).toHaveLength(2);
+  expect((await runs(fx))[0]).toMatchObject({ status: "done", brain: "model" });
+  expect(await beside).toBe("bridge.invalid_token");
 });
 
 test("every account at its limit with the key on and Automático as its API model: the key answers on the workspace's model for the tier", async () => {

@@ -10,7 +10,7 @@ import {
 } from "@agenteschat/client";
 import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
-import { type ChipLine, Icon, InlineChip } from "@/ui";
+import { type ChipLine, Icon, InlineChip, type TextVariant } from "@/ui";
 import { router } from "@/ui/navigation";
 import { refLook } from "../../chat/logic";
 import { useChipLine } from "../../chat/look";
@@ -51,7 +51,7 @@ export function useMentionedSession(name: string, channels: Record<string, strin
 }
 
 interface Drawn {
-  line?: ChipLine | undefined;
+  line: ChipLine | TextVariant;
   /** Over a solid bubble of mine. */
   ink?: string | undefined;
 }

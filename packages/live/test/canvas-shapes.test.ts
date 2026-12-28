@@ -122,7 +122,8 @@ describe("arrows and lines", () => {
     const item = canvasPreview(doc).shapes.find((s) => s.id === arrow);
     // Arrows have no area: they are the last a preview keeps, and there's room for them here.
     expect(item).toMatchObject({ type: "arrow", route: "curve", heads: { end: "none" } });
-    expect(item?.line).toEqual({ x1: 200, y1: 100, x2: 600, y2: 100 });
+    // As the canvas draws it: a little off both notes.
+    expect(item?.line).toEqual({ x1: 206, y1: 100, x2: 594, y2: 100 });
   });
 });
 

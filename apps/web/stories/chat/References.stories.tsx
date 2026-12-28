@@ -54,7 +54,7 @@ export const ChannelCard: StoryObj = screen(ENG, { state: withRefs, play: openCa
 /** A channel the viewer is not in: Join beside Open. */
 export const ChannelCardToJoin: StoryObj = screen(ENG, { state: withRefs, play: openCard("design") });
 
-/** A block Ada made in the conversation: the parts it draws, Open large and its More menu. */
+/** A block Ada made in the conversation: the parts it draws, Expand and its More menu. */
 const withBlock = () => {
   let seeded: FakeState | undefined;
   return {

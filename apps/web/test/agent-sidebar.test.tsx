@@ -11,7 +11,6 @@ import {
   PICTURE_WORKING_MS,
   pictureRefreshMs,
 } from "@agenteschat/client";
-import { pictureWhen } from "@agenteschat/client/lib/agent-computer";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { DM_SIDE_NARROW_QUERY, DM_SIDE_WIDE_QUERY } from "@/hooks/useMembersColumn";
 import { oneColour } from "@/lib/one-colour";
@@ -867,14 +866,5 @@ describe("the picture's refresh", () => {
     await settle(2);
     expect(shown()).toBeTruthy();
     focus.mockRestore();
-  });
-
-  test("its label: never live; a recent one says so, an older one its time", () => {
-    const t = ((k: string) => k) as never;
-    const now = new Date(2026, 10, 5, 12, 0, 30);
-    expect(pictureWhen(t, "pt-BR", new Date(2026, 10, 5, 12, 0, 0).toISOString(), now)).toBe(
-      "agentComputer.pictureNow",
-    );
-    expect(pictureWhen(t, "pt-BR", new Date(2026, 10, 5, 11, 40, 0).toISOString(), now)).toContain("11:40");
   });
 });

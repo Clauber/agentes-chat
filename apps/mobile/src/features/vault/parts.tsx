@@ -1,26 +1,17 @@
 import { useRoles, type VaultAccess, type VaultScope } from "@agenteschat/client";
-import { type Ref, useMemo } from "react";
+import { type ReactNode, type Ref, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, type TextInputInstance, type TextInputProps, View } from "react-native";
-import {
-  fieldText,
-  GROUPED_ROW,
-  GroupedField,
-  GroupedHeader,
-  GroupedList,
-  GroupedRow,
-  rowFace,
-  SecretInput,
-  Text,
-} from "@/ui";
-import { AgentFace } from "../shared/Face";
+import { fieldText, GROUPED_ROW, GroupedField, GroupedHeader, GroupedList, GroupedRow, SecretInput, Text } from "@/ui";
+import { router } from "@/ui/navigation";
+import { closeAgentChoose, openAgentChoose } from "../agents/agent-choose";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { MONO } from "../shared/parts";
-import { agentOn, type Names, toggleAgent } from "./logic";
+import { agentsSummary, type Names, peopleSummary } from "./logic";
 
 /*
- * What the Vault's screens share (ADR 0144): names for the summaries, a field row, the scope choice, the agents'
- * switches, and a saved value, always behind its dots.
+ * What the Vault's screens share (ADR 0144): names for the summaries, a field row, the scope choice, who has access,
+ * and a saved value, always behind its dots.
  */
 
 /** Agents', roles' and people's names for the summaries (unknown ones still read as someone). */
@@ -86,7 +77,7 @@ export function InputField({
   | "onSubmitEditing"
 >) {
   const c = useColors();
-  const font = mono ? styles.mono : fieldText("callout");
+  const font = [fieldText(mono ? "footnote" : "callout"), mono ? styles.mono : null];
   return (
     <GroupedField label={label} {...(hint ? { hint } : {})}>
       {editable && input.secureTextEntry ? (
@@ -113,7 +104,12 @@ export function InputField({
           {...input}
         />
       ) : (
-        <Text variant="callout" selectable numberOfLines={2} style={[mono ? styles.mono : null, styles.readOnly]}>
+        <Text
+          variant={mono ? "footnote" : "callout"}
+          selectable
+          numberOfLines={2}
+          style={[mono ? styles.mono : null, styles.readOnly]}
+        >
           {value}
         </Text>
       )}
@@ -167,9 +163,49 @@ export function ScopeRows({
   );
 }
 
+/** Who has access, in two rows that open where it is chosen: the people (a team's item only) and the agents. */
+export function AccessRows({
+  scope,
+  access,
+  onPress,
+  children,
+}: {
+  scope: VaultScope;
+  access: VaultAccess;
+  /** Absent: read only. */
+  onPress?: (() => void) | undefined;
+  children?: ReactNode;
+}) {
+  const { t } = useTranslation();
+  const names = useVaultNames();
+  const press = onPress ? { chevron: true, onPress } : {};
+  return (
+    <>
+      <GroupedHeader>{t("mobile.vault.access.title")}</GroupedHeader>
+      <GroupedList>
+        {scope === "team" ? (
+          <GroupedRow
+            icon="person"
+            label={t("mobile.vault.access.people")}
+            value={peopleSummary(t, scope, access, names)}
+            {...press}
+          />
+        ) : null}
+        <GroupedRow
+          icon="agent"
+          label={t("mobile.vault.access.agents")}
+          value={agentsSummary(t, access, names)}
+          {...press}
+        />
+        {children}
+      </GroupedList>
+    </>
+  );
+}
+
 /**
- * The agents that may use it: "All agents" (new ones included), then each agent's own switch, which "All agents"
- * keeps on. Personal items say they're used only when their owner asks.
+ * The agents that may use it: "All agents" (new ones included) or, with it off, the ones chosen on a screen of their
+ * own. Personal items say they're used only when their owner asks.
  */
 export function AgentRows({
   scope,
@@ -184,6 +220,18 @@ export function AgentRows({
 }) {
   const { t } = useTranslation();
   const agents = usePickableAgents();
+  const names = useVaultNames();
+  useEffect(() => () => closeAgentChoose(), []);
+  const choose = () => {
+    openAgentChoose({
+      title: t("mobile.vault.agents.title"),
+      ids: agents.map((a) => a.id),
+      picked: access.agentIds,
+      multi: true,
+      apply: (agentIds) => onChange({ ...access, agentIds }),
+    });
+    router.push("/agent-choose");
+  };
   return (
     <>
       <GroupedHeader
@@ -205,17 +253,15 @@ export function AgentRows({
           disabled={disabled}
           onPress={() => onChange({ ...access, allAgents: !access.allAgents })}
         />
-        {agents.map((a) => (
+        {access.allAgents ? null : (
           <GroupedRow
-            key={a.id}
-            leading={<AgentFace agentId={a.id} size={rowFace(32)} live={false} />}
-            label={a.name}
-            {...(a.role ? { sub: a.role } : {})}
-            toggle={agentOn(access, a.id)}
-            disabled={disabled || access.allAgents}
-            onPress={() => onChange(toggleAgent(access, a.id))}
+            label={t("mobile.vault.access.agents")}
+            value={agentsSummary(t, access, names)}
+            chevron
+            disabled={disabled}
+            onPress={choose}
           />
-        ))}
+        )}
       </GroupedList>
     </>
   );
@@ -247,7 +293,7 @@ const styles = StyleSheet.create({
   // As every form's field (General's name, an address): 12 over and under its words.
   input: { flex: 1, paddingVertical: 12, paddingHorizontal: 0 },
   readOnly: { paddingVertical: 12 },
-  mono: { fontFamily: MONO, fontSize: 14 },
+  mono: { fontFamily: MONO },
   grow: { flex: 1, minWidth: 0 },
   valueRow: { flexDirection: "row", alignItems: "center", gap: 14, minHeight: GROUPED_ROW.minHeight },
 });

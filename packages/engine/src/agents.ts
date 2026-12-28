@@ -936,9 +936,9 @@ export async function editAgent(
   // Who talks to an archived agent, who edits it and its look stay as they were (`setAgentAudience`).
   if (theirs && agent.archivedAt) throw new NotFoundError("Agent not found");
   if ((audience || editors) && !ownsOrManagesAgent(agent, actorId, membership))
-    throw new ForbiddenError("Only the agent's owner or an admin can change who talks to it");
+    throw new ForbiddenError("Only the agent's owner or an admin can change who talks to the agent");
   if (appearance !== undefined && !ownsOrManagesAgent(agent, actorId, membership))
-    throw new ForbiddenError("Only the agent's owner or an admin can change its look");
+    throw new ForbiddenError("Only the agent's owner or an admin can change the agent's look");
   const events = holdEvents(deps.pubsub);
   const checked = true;
   let saved: Agent | undefined;

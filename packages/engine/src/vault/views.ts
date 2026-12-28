@@ -27,6 +27,7 @@ import {
   type VaultPlace,
   type VaultSourceInfo,
 } from "./service";
+import { serverKeyEnding, serverKeyLine } from "./ssh-key";
 
 const { vaultConnections, vaultItems } = schema;
 
@@ -59,7 +60,7 @@ export function hostOf(origin: string): string {
   }
 }
 
-/** A login, a key or a certificate has a value to use: a built-in one sealed here, an external one in its source. */
+/** A login, a key, a certificate or a server key has a value to use: a built-in one sealed here, an external one in its source. */
 export const hasValue = (item: ItemRow) =>
   item.kind !== "contact" && (item.connectionId !== null || item.secretCiphertext !== null);
 
@@ -167,6 +168,10 @@ export async function itemView(
     username: item.username,
     keyName: item.keyName,
     keyHint: item.keyHint,
+    serverLine:
+      item.kind === "server_key" && item.keyHint
+        ? { paste: serverKeyLine(item.keyHint), ending: serverKeyEnding(item.keyHint) }
+        : null,
     hasSecret: value,
     contact: options.contact === false ? null : await contactOf(deps, item),
     connectionId: item.connectionId,

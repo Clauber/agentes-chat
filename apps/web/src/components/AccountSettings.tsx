@@ -48,6 +48,7 @@ import { useApi } from "@/api/context";
 import type { AuthResult } from "@/auth/client";
 import { useAuth } from "@/auth/context";
 import { ChangeAvatarDialog } from "@/components/AvatarBuilder";
+import { BlockedPeopleRow } from "@/components/moderation/BlockedPeople";
 import { OpenOnPhoneDialog } from "@/components/OpenOnPhone";
 import { useOrg } from "@/components/org-context";
 import { MyFace } from "@/components/ProfilePhoto";
@@ -66,7 +67,7 @@ import { LanguageSelect } from "./LanguageSelect";
 /**
  * Configurações › Sua conta: your profile in this workspace (its time zone too), your e-mail and language, whether
  * agents' work shows under their replies, where the app opens, whether your browsers send usage data, opening the
- * phone app and a password for an account without one, your plans' limits (ADR 0063 §5), and last, deleting the
+ * phone app, a password for an account without one, the people you blocked here (ADR 0347), your plans' limits (ADR 0063 §5), and last, deleting the
  * account. How the app and conversations look is Aparência's (`AppearanceSettings.tsx`, ADR 0159 addendum of 2026-12-13).
  */
 export function AccountSection() {
@@ -148,6 +149,7 @@ export function AccountSection() {
             title={t(me.user.hasPassword === false ? "shell.addPassword" : "shell.newPassword")}
             onOpen={() => setAccount("password")}
           />
+          <BlockedPeopleRow />
         </SettingRows>
       </Card>
       <SignInMethods />

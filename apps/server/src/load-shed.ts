@@ -83,6 +83,8 @@ const READ_PLACE_MS = 1_000;
  * up after 30 seconds (`READ_TIMEOUT_MS`).
  */
 const READ_WAIT_MS = 20_000;
+/** Of the turns, one in this many goes to the other reads while conversations wait: nobody's asking for one after another holds everyone else up. */
+const REST_TURN = 4;
 
 /**
  * The apps' reads, at most `atOnce` at a time; the next ones wait in line. A read makes its queries one after another:
@@ -90,25 +92,29 @@ const READ_WAIT_MS = 20_000;
  * connection, so the ones with most queries take longest and nothing else gets one. The line takes one read of each
  * person (`who`) in turn, so nobody waits behind another's whole screen, and of one person the newest and the oldest by
  * turns: what they just opened goes before what their app reads again by itself, and none is passed over for ever.
- * Null: it waited too long and was not read.
+ * The reads of a conversation (`open`) stand in a line of their own that goes first: they are what a person looks at,
+ * the others fill in around it. Null: it waited too long and was not read.
  */
 export function readsInLine(atOnce: number, { placeMs = READ_PLACE_MS, waitMs = READ_WAIT_MS } = {}) {
   let reading = 0;
+  let turns = 0;
   /** Each person's waiting reads, the oldest first; the person at the front has the next turn. */
-  const line = new Map<string, { reads: Set<() => void>; newest: boolean }>();
-  const leaveLine = (who: string, go: () => void) => {
+  type Line = Map<string, { reads: Set<() => void>; newest: boolean }>;
+  const conversations: Line = new Map();
+  const others: Line = new Map();
+  const leaveLine = (line: Line, who: string, go: () => void) => {
     const theirs = line.get(who);
     theirs?.reads.delete(go);
     if (theirs?.reads.size === 0) line.delete(who);
   };
-  const turn = (who: string) =>
+  const turn = (line: Line, who: string) =>
     new Promise<boolean>((resolve) => {
       const go = () => {
         clearTimeout(late);
         resolve(true);
       };
       const late = setTimeout(() => {
-        leaveLine(who, go);
+        leaveLine(line, who, go);
         resolve(false);
       }, waitMs);
       const theirs = line.get(who);
@@ -116,6 +122,8 @@ export function readsInLine(atOnce: number, { placeMs = READ_PLACE_MS, waitMs = 
       else line.set(who, { reads: new Set([go]), newest: true });
     });
   const next = () => {
+    const rest = conversations.size === 0 || (others.size > 0 && ++turns % REST_TURN === 0);
+    const line = rest ? others : conversations;
     const [first] = line;
     if (!first) return false;
     const [who, theirs] = first;
@@ -127,10 +135,10 @@ export function readsInLine(atOnce: number, { placeMs = READ_PLACE_MS, waitMs = 
     go?.();
     return true;
   };
-  /** `queries`: how many this read has started so far. */
-  return async <T>(who: string, read: () => Promise<T>, queries = () => 0): Promise<T | null> => {
+  /** `queries`: how many this read has started so far. `open`: it reads a conversation. */
+  return async <T>(who: string, read: () => Promise<T>, queries = () => 0, open = false): Promise<T | null> => {
     if (reading < atOnce) reading++;
-    else if (!(await turn(who))) return null;
+    else if (!(await turn(open ? conversations : others, who))) return null;
     let left = false;
     let started = queries();
     const leave = () => {

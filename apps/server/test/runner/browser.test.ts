@@ -1752,8 +1752,8 @@ test.if(posix)("a fixed CDP port accepts only its owned listener and ignores a s
  */
 function fakeDevtools(down: number[], answer: (reply: () => void) => void = (reply) => reply()) {
   const asked: string[] = [];
-  /** `Browser.close` on connection `n` (`chromesAt` closes that Chrome). */
-  const closing = { on: (_n: number) => {} };
+  /** `Browser.close` on connection `n` (`chromesAt` closes that Chrome); `all` of them when the endpoint stops. */
+  const closing = { on: (_n: number) => {}, all: () => {} };
   const navigated: string[] = [];
   const sockets: { send(data: string): unknown }[] = [];
   let connections = 0;
@@ -1818,13 +1818,22 @@ function fakeDevtools(down: number[], answer: (reply: () => void) => void = (rep
         params: { sessionId: `s-${targetInfo.targetId}`, targetInfo: { type: "page", ...targetInfo } },
       }),
     );
-  return { port: server.port as number, asked, navigated, crash, attach, closing, stop: () => server.stop(true) };
+  // Its Chromes go with it: one left running keeps its traffic counter connecting to this port again, and a later
+  // test's server may be handed the same one.
+  const stop = () => {
+    closing.all();
+    server.stop(true);
+  };
+  return { port: server.port as number, asked, navigated, crash, attach, closing, stop };
 }
 
 /** Fake Chromes whose endpoint is `devtools`, one connection each: `Browser.close` on it closes that Chrome. */
-function chromesAt(devtools: { port: number; closing: { on: (n: number) => void } }) {
+function chromesAt(devtools: { port: number; closing: { on: (n: number) => void; all: () => void } }) {
   const chromes = fakeChromes();
   devtools.closing.on = (n) => chromes.started[n]?.close();
+  devtools.closing.all = () => {
+    for (const c of chromes.started) c.close();
+  };
   const start = async (exe: string, args: string[], profile: string): Promise<OwnChrome> => ({
     ...(await chromes.start(exe, args, profile)),
     port: devtools.port,

@@ -166,7 +166,7 @@ const answerRow = async () => {
 };
 
 /**
- * The same, with every agent's work shown: "What she did" on Ada's name's line, quiet as the rest of that line (ADR 0273,
+ * The same, with every agent's work shown: "What they did" on Ada's name's line, quiet as the rest of that line (ADR 0273,
  * addendum of 2026-12-14, second round), never between her words and the merge she asks for.
  */
 export const MessagesWithTheWork: StoryObj = {
@@ -662,6 +662,43 @@ export const BackgroundWorkFurtherUp: StoryObj = {
       await expect(within(tail).getByRole("button", { name: storyI18n(context).t("run.strip.see") })).toBeVisible();
     },
   }),
+};
+
+/** Ada at work on a request from before the newest message: her row says so instead of a step. */
+export const WorkOnAnotherRequest: StoryObj = {
+  ...screen(`/org/${ORG_ID}/c/${ENG_ID}`, {
+    state: (s) => {
+      const asked = s.messages.find((m) => m.id === "m-1");
+      if (asked)
+        s.messages.push({
+          ...asked,
+          id: "newest",
+          author: { type: "person", id: s.me?.user.id ?? "" },
+          mentionedAgentIds: [],
+          createdAt: new Date().toISOString(),
+        });
+      return s;
+    },
+    play: async (context) => {
+      await waitFor(
+        () => {
+          channelHears(context, ENG_ID, {
+            type: "agent.run",
+            threadId: null,
+            runId: "before-it",
+            agentId: ADA_ID,
+            status: "running",
+            triggerMessageId: "m-1",
+            startedAt: new Date(Date.now() - 20 * 60_000).toISOString(),
+          });
+          const said = document.querySelector(".working-tail .ac-typing__text")?.textContent ?? "";
+          if (!said.includes(storyI18n(context).t("chat.behind.other"))) throw new Error("Not said yet");
+        },
+        { timeout: 5000 },
+      );
+    },
+  }),
+  tags: ["narrow", "long-text"],
 };
 
 /** Ada at work in #eng, then one Esc on the page. */

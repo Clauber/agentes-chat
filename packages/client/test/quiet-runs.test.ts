@@ -7,6 +7,7 @@ import {
   QUIET_AFTER_MS,
   quietRunsByChannel,
   recheckRuns,
+  reconcileRuns,
 } from "../src/index";
 
 const delta = (runId: string, channelId: string): ChannelEvent => ({
@@ -63,4 +64,15 @@ describe("runs gone quiet are checked with the server, unseen", () => {
     expect(quietRunsByChannel(next, at + 5_000).get("c1")).toBeUndefined();
     expect(quietRunsByChannel(next, at + QUIET_AFTER_MS).get("c1")).toEqual(["ended", "busy", "fresh"]);
   });
+});
+
+test("a background run heard before the list says so leaves no row behind once it ends", () => {
+  const heard = applyChannelEvent(emptyStreams, delta("long", "c1"), 1_000);
+  const listed = reconcileRuns(heard, "c1", [{ ...active("long"), background: true }], 1_200, 900);
+  expect(listed.runs.long).toBeUndefined();
+  expect(listed.aside?.long).toBeTruthy();
+  const at = { channelId: "c1", threadId: "t", agentId: "ada", runId: "long" };
+  const ended = applyChannelEvent(listed, { type: "run.finished", ...at, status: "done" } as ChannelEvent, 1_300);
+  expect(ended.runs).toEqual({});
+  expect(ended.aside).toEqual({});
 });

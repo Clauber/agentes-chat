@@ -135,18 +135,27 @@ function browserPage(tool: string, data: unknown): string | null {
   return normalizeUrl(d.url);
 }
 
+/** The links people outside wrote in the emails an agent's own mailbox shows (`sentLinks`), as the tool itself says. */
+function mailedLinks(tool: string, data: unknown): string[] {
+  const links = (data as { sentLinks?: unknown } | null | undefined)?.sentLinks;
+  if (!tool.startsWith("mail_own_") || !Array.isArray(links)) return [];
+  return links.filter((u) => typeof u === "string");
+}
+
 /**
  * One tool result into what the run read. A private result's address that copies text the run read before is no
  * seen address: the agent made it (printed by run_code, echoed by any tool), so it gets the full check. The page the
  * browser is on is the exception, with the addresses that page shows on its own site: that server already has what
  * they carry, so going back sends nothing new. Unless the agent wrote that text to the browser itself: a tool's answer
  * repeats what it was asked (`find`, a target) beside the page, and a field shows what was typed in it, and neither
- * came from the server.
+ * came from the server. A link somebody outside sent to the agent's own address is one too: its sender wrote what it
+ * carries, as a confirmation link that repeats the agent's address or the page to go back to.
  */
 function addResult(reads: RunReads, tool: string, content: string, data?: unknown) {
   const web = tool === WEB_SEARCH_TOOL || tool === WEB_FETCH_TOOL || tool === IMAGE_SEARCH_TOOL;
   const page = browserPage(tool, data);
   if (page) reads.seen.add(page);
+  for (const u of mailedLinks(tool, data)) reads.seen.add(u);
   const site = page && new URL(page).host;
   for (const u of urlsIn(content)) {
     const own = site !== null && new URL(u).host === site && !urlCopiesPrivateText(u, reads.written);

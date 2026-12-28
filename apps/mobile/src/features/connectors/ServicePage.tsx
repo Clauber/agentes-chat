@@ -29,12 +29,13 @@ import { useDirectory, useOrgId } from "../shared/hooks";
 import { PushedHeader } from "../shared/parts";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { BrandArt } from "./BrandArt";
-import { ConnectorIcon } from "./ConnectorIcon";
-import { useGallery, useStoreWords } from "./ConnectorsScreen";
+import { ConnectorIcon, MARK_SHADOW } from "./ConnectorIcon";
+import { useGallery } from "./ConnectorsScreen";
 import { openAddress, openConnectForm, openConnection, useConnectNow } from "./connect";
 import { connectChoices, connectionOf, galleryTiles, storeDetails } from "./logic";
 import { MaestriSheet } from "./MaestriSheet";
 import type { CodingTile } from "./plugins";
+import { useStoreWords } from "./store-words";
 
 /** The page's brand art, behind the bar and the mark, going into the page under it. */
 const SKY = 300;
@@ -71,7 +72,7 @@ function Service({ id, personal: fromPersonal }: { id: string; personal: boolean
         {g.catalog.isLoading ? (
           <SkeletonList rows={4} />
         ) : g.catalog.isError ? (
-          <LoadFailed onRetry={() => void g.catalog.refetch()} />
+          <LoadFailed error={g.catalog.error} onRetry={() => void g.catalog.refetch()} />
         ) : (
           <EmptyState size="inline" title={t("mobile.connectors.page.missing")} />
         )}
@@ -294,7 +295,8 @@ function CodingActions({ app, g }: { app: CodingTile; g: Gallery }) {
     },
   }[app.provider];
   if (query.isLoading) return <SkeletonList rows={1} />;
-  if (query.isError && !query.data) return <LoadFailed onRetry={() => void query.refetch()} size="panel" />;
+  if (query.isError && !query.data)
+    return <LoadFailed error={query.error} onRetry={() => void query.refetch()} size="panel" />;
   const canAdd = !g.frozen && (computer ? g.pair : g.manages && !g.personal);
   if (!app.targets.length) {
     return (
@@ -399,9 +401,6 @@ function ServiceLayout({
     </View>
   );
 }
-
-/** The mark lifted off its art: a hairline and a soft shadow under it. */
-export const MARK_SHADOW = "0 0 0 0.5px rgba(0,0,0,0.08), 0 8px 22px -10px rgba(0,0,0,0.4)";
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },

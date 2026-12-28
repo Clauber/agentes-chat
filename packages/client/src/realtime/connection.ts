@@ -34,6 +34,11 @@ import type { TypingKind } from "./typing";
  * - when a notification names a message in a channel listened to here whose `message.created` never came
  *   (`MISSED_MESSAGE_GRACE_MS` later), subscribes that channel anew: the server's `subscribed` has every screen
  *   catch up (`onSubscribed`), and a subscription the server lost without a word is made again.
+ * - moves to another process without a gap when a stopping one asks (`move`, only sent to a socket that said `moves=1`):
+ *   a second socket opens beside the first and takes over once it hears everything the first does, then both are heard
+ *   for `MOVE_OVERLAP_MS`, each event once. Nothing was missed, so nothing reads again and the status stays open;
+ *   `onMove` says it happened, for what a new server changes besides events (the app's own version).
+ *   Whatever goes wrong first leaves this socket as it was: the server closes it in a few seconds, a reconnect as any.
  * - watches agents' browsers with `acks` and `frames` (ADR 0040 §7.1): each watched browser's pictures come as
  *   bytes on a frame socket of their own (`/api/browser/frames`, opened with the ticket `browser.frames` brings),
  *   so a picture never holds up a message; each one is answered once it could be drawn (after the next animation
@@ -55,9 +60,12 @@ export type ServerFrame =
   | { type: "pong" }
   /** The server missed events meant for this socket and kept it open: read again over HTTP (`onCatchUp`). */
   | { type: "resync" }
-  | { type: "event"; channelId: string; event: ChannelEvent }
+  /** This process is stopping and another takes new sockets: move there (`startMove`). */
+  | { type: "move" }
+  /** `id`: this one event's, the same from every process (`Move.heard`); absent if an older server published it. */
+  | { type: "event"; id?: string; channelId: string; event: ChannelEvent }
   /** `user`: for me only; `org`: broadcasts to the whole organization. */
-  | { type: "event"; scope: "user" | "org"; event: UserEvent }
+  | { type: "event"; id?: string; scope: "user" | "org"; event: UserEvent }
   /** The agent browser's live view (ADR 0040): `browser.frame`, `browser.status`, … (see `browser/live.ts`). */
   | { type: `browser.${string}`; agentId: string; [key: string]: unknown };
 
@@ -109,6 +117,8 @@ export const BRIEF_GAP_MS = 10_000;
 const MISSED_CLOSE_CODES = new Set([1012, 1013]);
 /** How long after a notification its message's own `message.created` may still come (it is normally first). */
 export const MISSED_MESSAGE_GRACE_MS = 3000;
+/** After a move, how long the socket left behind is still heard, for what its process had yet to send. */
+export const MOVE_OVERLAP_MS = 2000;
 /** How many `message.created` ids are remembered for that check. */
 const HEARD_LIMIT = 500;
 const OPEN = 1;
@@ -180,11 +190,44 @@ export function parseServerFrame(data: unknown): ServerFrame | null {
 
 type EventListener = (event: ChannelEvent) => void;
 
+/** A move to another process (`startMove`). */
+interface Move {
+  /** The socket that isn't the connection's own: the next one, then (`took`) the one left behind. */
+  other: SocketLike;
+  took: boolean;
+  /** Until it takes over, what the next socket's server said: it is `ready` (the person is online there), its channels. */
+  ready: boolean;
+  confirmed: Set<string>;
+  /** A ping went out on the first socket after the last of those. */
+  pinged: boolean;
+  /** The rest it said meanwhile, for when it takes over. */
+  held: unknown[];
+  /** Ids of the events handled since it began: they come on both sockets, in either order. */
+  heard: Set<string>;
+  timer: unknown;
+}
+
+/** Closes a socket so that no late event of it reaches the connection. */
+function detach(socket: SocketLike, code: number, reason: string) {
+  socket.onopen = null;
+  socket.onclose = null;
+  socket.onmessage = null;
+  socket.onerror = null;
+  try {
+    socket.close(code, reason);
+  } catch {}
+}
+
+const sendOn = (socket: SocketLike | null, frame: unknown) => {
+  if (socket?.readyState === OPEN) socket.send(JSON.stringify(frame));
+};
+
 export class RealtimeConnection {
   private socket: SocketLike | null = null;
   private readonly listeners = new Map<string, Set<EventListener>>();
   private readonly statusListeners = new Set<(status: ConnectionStatus) => void>();
   private readonly reconnectListeners = new Set<() => void>();
+  private readonly moveListeners = new Set<() => void>();
   private readonly catchUpListeners = new Set<(full: boolean) => void>();
   private catchUpTimer: unknown = null;
   private catchUpFull = false;
@@ -239,6 +282,9 @@ export class RealtimeConnection {
   private openedAt: number | null = null;
   private pingTimer: unknown = null;
   private pongTimer: unknown = null;
+  /** Pings the current socket hasn't answered. */
+  private pongsDue = 0;
+  private move: Move | null = null;
   /** Channels the server confirmed on this socket. */
   private readonly confirmed = new Set<string>();
   /** `open` frames waiting for their channel's confirmation (`sendOpen`), by channel. */
@@ -294,6 +340,8 @@ export class RealtimeConnection {
     if (!this.stopped) return;
     this.stopped = false;
     this.restarted = this.everOpened;
+    // What the screens hold is as old as this at most: the first gap, if it doesn't open at once, counts from here.
+    this.lastHeardAt ||= this.now();
     this.open();
   }
 
@@ -305,6 +353,7 @@ export class RealtimeConnection {
     this.catchUpTimer = null;
     this.closeFrameSockets();
     this.forgetPacing();
+    this.endMove();
     this.dropSocket(1000, "bye");
     this.setStatus("closed");
   }
@@ -381,7 +430,7 @@ export class RealtimeConnection {
     };
   }
 
-  /** Called after a reconnect (not the first connect): refetch what may have been missed. */
+  /** Called after a reconnect (a first connect only if its dials had failed): refetch what may have been missed. */
   onReconnect(listener: () => void) {
     this.reconnectListeners.add(listener);
     return () => {
@@ -390,10 +439,21 @@ export class RealtimeConnection {
   }
 
   /**
-   * Read again over HTTP what may have been missed, at a random point within `CATCH_UP_SPREAD_MS`: after a reconnect,
-   * or when the server says it missed events (`resync`); at once after a `start()` that followed a `stop()`, if its
-   * first socket opens. `full`: anything cached may be old; otherwise the socket was back within `BRIEF_GAP_MS` and
-   * what is on screen reading again is enough.
+   * Called after the connection moved to the next process (`move`). Not a reconnect: nothing was missed, so there is
+   * nothing to read again. A deploy moves the apps too: ask here what it changed besides events.
+   */
+  onMove(listener: () => void) {
+    this.moveListeners.add(listener);
+    return () => {
+      this.moveListeners.delete(listener);
+    };
+  }
+
+  /**
+   * Read again over HTTP what may have been missed, at a random point within `CATCH_UP_SPREAD_MS`: after a reconnect
+   * (`onReconnect`), or when the server says it missed events (`resync`); at once after a `start()` that followed a
+   * `stop()`, if its first socket opens. `full`: anything cached may be old; otherwise the socket was back within
+   * `BRIEF_GAP_MS` and what is on screen reading again is enough.
    */
   onCatchUp(listener: (full: boolean) => void) {
     this.catchUpListeners.add(listener);
@@ -652,7 +712,7 @@ export class RealtimeConnection {
       return;
     }
     if (!this.isOpen || this.pongTimer !== null) return;
-    this.send({ type: "ping" });
+    this.ping();
     const socket = this.socket;
     this.pongTimer = this.timers.setTimeout(() => {
       this.pongTimer = null;
@@ -661,6 +721,11 @@ export class RealtimeConnection {
       this.dropSocket(4000, "no pong");
       this.lost();
     }, this.options.pongTimeoutMs ?? 10_000);
+  }
+
+  private ping() {
+    this.pongsDue++;
+    this.send({ type: "ping" });
   }
 
   /** Whether frames can go out now. */
@@ -679,14 +744,25 @@ export class RealtimeConnection {
   private dropSocket(code: number, reason: string) {
     const socket = this.socket;
     this.socket = null;
-    if (!socket) return;
-    socket.onopen = null;
-    socket.onclose = null;
-    socket.onmessage = null;
-    socket.onerror = null;
-    try {
-      socket.close(code, reason);
-    } catch {}
+    if (socket) detach(socket, code, reason);
+  }
+
+  /** A new socket to the server, heard once it is the connection's own or a move's. */
+  private dial(): SocketLike {
+    const url = this.options.url;
+    const socket = this.options.createSocket(`${url}${url.includes("?") ? "&" : "?"}moves=1&tab=${this.tab}`);
+    socket.onmessage = (ev) => this.hear(socket, ev.data);
+    socket.onerror = () => {
+      // `onclose` follows and schedules the retry.
+    };
+    socket.onclose = (ev) => {
+      if (socket === this.socket) this.lost(ev?.code, ev?.reason);
+      // The next one didn't make it.
+      else if (socket === this.move?.other && !this.move.took) this.endMove();
+      // The one left behind missed events: maybe from before the next one was subscribed, so neither brought them.
+      else if (socket === this.move?.other && MISSED_CLOSE_CODES.has(ev?.code)) this.queueCatchUp(true);
+    };
+    return socket;
   }
 
   private open() {
@@ -695,15 +771,16 @@ export class RealtimeConnection {
     this.dropSocket(1000, "replaced");
     let socket: SocketLike;
     try {
-      const url = this.options.url;
-      socket = this.options.createSocket(`${url}${url.includes("?") ? "&" : "?"}tab=${this.tab}`);
+      socket = this.dial();
     } catch {
       this.scheduleReconnect();
       return;
     }
     this.socket = socket;
     socket.onopen = () => {
-      const reconnected = this.everOpened;
+      // Back after being open, or open at last after dials that failed: the screens' own reads failed with them, and
+      // whatever gave up is read again only by being asked.
+      const returned = this.everOpened || this.downSince !== null;
       const now = this.now();
       const full = this.missedOnClose || now - (this.downSince ?? now) >= BRIEF_GAP_MS;
       this.everOpened = true;
@@ -711,30 +788,145 @@ export class RealtimeConnection {
       this.downSince = null;
       this.missedOnClose = false;
       this.lastHeardAt = now;
+      this.pongsDue = 0;
       this.setStatus("open");
       this.confirmed.clear();
       for (const channelId of this.listeners.keys()) this.send({ type: "subscribe", channelId });
       // The agents' browsers someone is looking at (a watch sent before the socket opened was dropped).
       this.browserWatches.resumeAll();
       this.startPing();
-      if (reconnected) {
+      if (returned) {
         this.queueCatchUp(full, this.restarted);
         for (const l of this.reconnectListeners) l();
       }
       this.restarted = false;
     };
-    socket.onmessage = (ev) => {
+  }
+
+  private hear(socket: SocketLike, data: unknown) {
+    const frame = parseServerFrame(data);
+    const move = this.move;
+    if (socket !== this.socket) {
+      if (!move || !frame) return;
+      if (!move.took) return this.hearNext(move, frame, data);
+      // Left behind: only its events still count, and that it missed some. The rest is about that process, or an
+      // answer to the socket it was.
+      if (frame.type !== "event" && frame.type !== "resync") return;
+    } else {
       // Anything heard proves the socket alive.
       this.lastHeardAt = this.now();
-      if (this.pongTimer !== null) this.timers.clearTimeout(this.pongTimer);
-      this.pongTimer = null;
-      // What one frame changes in the caches (a message, its thread's line, the run's state) tells the screens once.
-      notifyManager.batch(() => this.handle(parseServerFrame(ev.data)));
+      this.stopPongTimer();
+      if (frame?.type === "move") return this.startMove();
+      if (frame?.type === "pong" && this.pongsDue > 0) {
+        this.pongsDue--;
+        this.takeOverOnceReady();
+      }
+    }
+    // Known by id alone: two events can say the same ("the agents changed"), and one without an id is better handled
+    // twice than lost.
+    if (move && frame?.type === "event" && frame.id !== undefined) {
+      if (move.heard.has(frame.id)) return;
+      move.heard.add(frame.id);
+    }
+    // What one frame changes in the caches (a message, its thread's line, the run's state) tells the screens once.
+    notifyManager.batch(() => this.handle(frame));
+  }
+
+  /**
+   * The server asked this socket to move (`move`): another one opens beside it. No time limit here: the server closes
+   * the first a few seconds later unless the move is done, and `lost` ends it. One asked for during another (the next
+   * process stopping too) is left to that close.
+   */
+  private startMove() {
+    if (this.move) return;
+    let other: SocketLike;
+    try {
+      other = this.dial();
+    } catch {
+      return;
+    }
+    other.onopen = () => {
+      for (const channelId of this.listeners.keys()) sendOn(other, { type: "subscribe", channelId });
     };
-    socket.onerror = () => {
-      // `onclose` follows and schedules the retry.
+    this.move = {
+      other,
+      took: false,
+      ready: false,
+      confirmed: new Set(),
+      pinged: false,
+      held: [],
+      heard: new Set(),
+      timer: null,
     };
-    socket.onclose = (ev) => this.lost(ev?.code, ev?.reason);
+  }
+
+  /** Ends a move wherever it is; the connection's own socket stays. */
+  private endMove() {
+    const move = this.move;
+    this.move = null;
+    if (!move) return;
+    if (move.timer !== null) this.timers.clearTimeout(move.timer);
+    detach(move.other, 1000, "moved");
+  }
+
+  /** The next socket, before it takes over: what it hears is kept, and nothing it says is acted on yet. */
+  private hearNext(move: Move, frame: ServerFrame, data: unknown) {
+    if (frame.type === "ready") move.ready = true;
+    else if (frame.type === "subscribed") {
+      move.confirmed.add(frame.channelId);
+      move.pinged = false;
+    } else if (frame.type === "unsubscribed") move.confirmed.delete(frame.channelId);
+    else if (frame.type === "error") {
+      // Refused what the first socket has, or no telling what: no move.
+      if (!frame.channelId || this.confirmed.has(frame.channelId)) this.endMove();
+      return;
+    } else move.held.push(data);
+    this.takeOverOnceReady();
+  }
+
+  /**
+   * The next socket takes over once its server confirmed every channel this one has, and this one then answered a ping:
+   * so it was alive until the next heard everything, and whatever came before that is already here, in order.
+   */
+  private takeOverOnceReady() {
+    const move = this.move;
+    if (!move || move.took || !move.ready) return;
+    for (const id of this.confirmed) if (this.listeners.has(id) && !move.confirmed.has(id)) return;
+    if (!move.pinged) {
+      move.pinged = true;
+      return this.ping();
+    }
+    if (this.pongsDue === 0) notifyManager.batch(() => this.takeOver(move));
+  }
+
+  private takeOver(move: Move) {
+    const old = this.socket as SocketLike;
+    // Its views end there now, not with its close: their computer's link can then follow to the new process.
+    for (const agentId of this.browserWatches.watching()) this.send({ type: "browser.unwatch", agentId });
+    this.closeFrameSockets();
+    this.forgetPacing();
+    this.stopPongTimer();
+    this.pongsDue = 0;
+    this.lastHeardAt = this.now();
+    this.socket = move.other;
+    move.other = old;
+    move.took = true;
+    const had = new Set(this.confirmed);
+    this.confirmed.clear();
+    for (const channelId of move.confirmed) {
+      if (had.has(channelId)) this.confirmed.add(channelId);
+      // Asked for during the move, and first confirmed here.
+      else this.handle({ type: "subscribed", channelId });
+    }
+    for (const channelId of this.listeners.keys()) if (!this.confirmed.has(channelId)) this.retrySubscribe(channelId);
+    this.browserWatches.resumeAll();
+    for (const data of move.held) this.hear(this.socket, data);
+    // As long again without the old one: copies of the last events it brought may still come here.
+    move.timer = this.timers.setTimeout(() => {
+      detach(old, 1000, "moved");
+      move.timer = this.timers.setTimeout(() => this.endMove(), MOVE_OVERLAP_MS);
+    }, MOVE_OVERLAP_MS);
+    for (const l of this.moveListeners) l();
   }
 
   private lost(code?: number, reason?: string) {
@@ -753,6 +945,7 @@ export class RealtimeConnection {
     const retryAfter = retryAfterFromReason(reason);
     this.retryAfterUntil = retryAfter === null ? 0 : now + retryAfter;
     this.socket = null;
+    this.endMove();
     this.clearTimers();
     // The server forgot this socket's views: their frame sockets go, and the watches made again bring new ones.
     this.closeFrameSockets();
@@ -883,8 +1076,11 @@ export class RealtimeConnection {
     this.retries.set(channelId, entry);
   }
 
-  private send(frame: unknown) {
-    if (this.socket && this.socket.readyState === OPEN) this.socket.send(JSON.stringify(frame));
+  private send(frame: { type: string; [key: string]: unknown }) {
+    sendOn(this.socket, frame);
+    // The socket about to take over follows what this one is subscribed to.
+    if (this.move && !this.move.took && (frame.type === "subscribe" || frame.type === "unsubscribe"))
+      sendOn(this.move.other, frame);
   }
 
   /** `next`: a new attempt (false: the pending one brought forward to the first step, if that's sooner). */
@@ -916,13 +1112,17 @@ export class RealtimeConnection {
     this.pingTimer = this.timers.setInterval(() => this.checkAlive(), ms);
   }
 
+  private stopPongTimer() {
+    if (this.pongTimer !== null) this.timers.clearTimeout(this.pongTimer);
+    this.pongTimer = null;
+  }
+
   private clearTimers() {
     if (this.retryTimer !== null) this.timers.clearTimeout(this.retryTimer);
     if (this.pingTimer !== null) this.timers.clearInterval(this.pingTimer);
-    if (this.pongTimer !== null) this.timers.clearTimeout(this.pongTimer);
+    this.stopPongTimer();
     this.retryTimer = null;
     this.pingTimer = null;
-    this.pongTimer = null;
     for (const retry of this.retries.values()) if (retry.timer !== null) this.timers.clearTimeout(retry.timer);
     this.retries.clear();
   }

@@ -11,8 +11,9 @@ import type {
 } from "@agenteschat/client";
 import { useVaultItem } from "@agenteschat/client";
 import { relativeTime } from "@agenteschat/client/lib/format";
+import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { MAX_SECRET_BYTES } from "@agenteschat/client/lib/secret-box";
-import { CERTIFICATE_NAME_MAX, canMoveVaultItem, ownKeyFirst } from "@agenteschat/client/lib/vault";
+import { CERTIFICATE_NAME_MAX, canMoveVaultItem, deleteWords, ownKeyFirst } from "@agenteschat/client/lib/vault";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
   Button,
@@ -36,6 +37,7 @@ import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { SiteIcon } from "@/components/browser/SiteIcon";
+import { CopyLine } from "@/components/CopyLine";
 import { LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SecretInput } from "@/components/SecretInput";
@@ -160,7 +162,7 @@ export function draftErrors(
   // A login goes by its site's name and a key by its variable's when they have none: only a contact needs one.
   if (!d.title.trim() && kind === "contact") e.title = t("vault.error.title");
   if (kind === "login" && !vaultOrigin(d.website)) e.website = t("vault.error.website");
-  if ((kind === "key" || kind === "certificate") && !KEY_NAME.test(d.keyName.trim()))
+  if ((kind === "key" || kind === "certificate" || kind === "server_key") && !KEY_NAME.test(d.keyName.trim()))
     e.keyName = t("vault.error.keyName");
   if (kind === "contact" && Object.keys(cleanContact(d.contact)).length === 0) e.contact = t("vault.error.contact");
   if (kind === "certificate") {
@@ -203,7 +205,11 @@ export function ItemFields({
   const fixed = readOnly || locked;
   const origin = vaultOrigin(draft.website);
   const example =
-    kind === "login" ? t(modeKey(org, "vault.field.loginPlaceholder")) : t(`vault.field.${kind}Placeholder`);
+    kind === "server_key"
+      ? undefined
+      : kind === "login"
+        ? t(modeKey(org, "vault.field.loginPlaceholder"))
+        : t(`vault.field.${kind}Placeholder`);
   // Read only, an empty field says nothing: only what has a value shows.
   const filled = (value: string | undefined, fixedHere = readOnly) => !fixedHere || Boolean(value?.trim());
   const title = (
@@ -231,7 +237,7 @@ export function ItemFields({
         value={draft.description}
         maxLength={LIMITS.description}
         readOnly={readOnly}
-        placeholder={readOnly ? undefined : t(`vault.field.descriptionPlaceholder.${kind}`)}
+        placeholder={readOnly || kind === "server_key" ? undefined : t(`vault.field.descriptionPlaceholder.${kind}`)}
         onChange={(e) => onDraft({ description: e.target.value })}
       />
     </Field>
@@ -294,12 +300,13 @@ export function ItemFields({
         {description}
       </div>
     );
-  if (kind === "key" || kind === "certificate") {
-    const certificate = kind === "certificate";
+  if (kind === "key" || kind === "certificate" || kind === "server_key") {
+    // Both go to a command as a file.
+    const file = kind !== "key";
     return (
       <div className="vlt-fields">
-        {/* A certificate's file first: its name fills the variable's. */}
-        {certificate && secret}
+        {/* A certificate's file first: its name fills the variable's. A server key's line, what people come for. */}
+        {file && secret}
         <Field
           label={t("vault.field.keyName")}
           error={errors.keyName && codeAndBold(errors.keyName)}
@@ -308,22 +315,22 @@ export function ItemFields({
             text:
               errors.keyName || readOnly
                 ? undefined
-                : t(certificate ? "vault.field.certificateNameHelp" : "vault.field.keyNameHelp"),
+                : t(kind === "certificate" ? "vault.field.certificateNameHelp" : "vault.field.keyNameHelp"),
           }}
         >
           <Input
             className="vlt-mono"
             value={draft.keyName}
-            maxLength={certificate ? CERTIFICATE_NAME_MAX : 64}
+            maxLength={file ? CERTIFICATE_NAME_MAX : 64}
             readOnly={readOnly}
             autoComplete="off"
             spellCheck={false}
             autoCapitalize="characters"
-            placeholder={readOnly || certificate ? undefined : t("vault.field.keyNamePlaceholder")}
+            placeholder={readOnly || file ? undefined : t("vault.field.keyNamePlaceholder")}
             onChange={(e) => onDraft({ keyName: e.target.value.toUpperCase().replace(/[\s-]+/g, "_") })}
           />
         </Field>
-        {!certificate && secret}
+        {!file && secret}
         {title}
         {description}
       </div>
@@ -426,6 +433,23 @@ function SecretValue({
       </div>
       {error && <span className="ac-field__error">{error}</span>}
     </div>
+  );
+}
+
+/** A server key's line to paste (ADR 0144): public, so it shows whole and copies in one press. */
+function ServerKeyLine({ item }: { item: VaultItem }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const name = (item.createdByAgentId && dir.anyAgent(item.createdByAgentId)?.name) || t("channel.unknownAgent");
+  if (!item.serverLine) return null;
+  return (
+    <>
+      <SettingNote icon="computer">{t("vault.serverKey.text", agentGrammar(name))}</SettingNote>
+      <Field label={t("vault.serverKey.line")}>
+        <CopyLine value={item.serverLine.paste} />
+      </Field>
+    </>
   );
 }
 
@@ -660,7 +684,9 @@ function ItemDialog({
                 locked={external}
                 errors={errors}
                 secret={
-                  item.kind === "contact" ? null : certificate ? (
+                  item.kind === "contact" ? null : item.kind === "server_key" ? (
+                    <ServerKeyLine item={item} />
+                  ) : certificate ? (
                     <>
                       <CertificateFields
                         value={certificate}
@@ -750,7 +776,7 @@ function ItemDialog({
         open={deleting}
         onOpenChange={setDeleting}
         title={t("vault.item.deleteTitle", { title: item.title })}
-        description={t("vault.item.deleteText")}
+        description={deleteWords(t, t("vault.item.deleteText"), [item])}
         closeLabel={t("common.close")}
         size="sm"
       >
@@ -775,7 +801,7 @@ function patchOf(
 ): VaultItemPatch {
   const p: VaultItemPatch = {};
   if (d.description.trim() !== item.description) p.description = d.description.trim();
-  if ((item.kind === "key" || item.kind === "certificate") && d.keyName.trim() !== (item.keyName ?? ""))
+  if (item.kind !== "login" && item.kind !== "contact" && d.keyName.trim() !== (item.keyName ?? ""))
     p.keyName = d.keyName.trim();
   if (external) return p;
   // A login with no name goes by its site's, a key or a certificate by its variable's.

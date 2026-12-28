@@ -5,21 +5,21 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { FadeIn, LayoutAnimationConfig } from "react-native-reanimated";
 import {
+  GROUPED_ROW,
   GroupedHeader,
   GroupedList,
   GroupedRow,
-  MEDIA_ROW,
-  RefreshControl,
   SCREEN_X,
   SkeletonList,
   Text,
   useReducedMotion,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { useOpenDm } from "../new/useOpenDm";
 import { AgentFace } from "../shared/Face";
 import { FirstUse, LoadFailed } from "../shared/FirstUse";
-import { useOrgId, usePullRefresh } from "../shared/hooks";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
+import { useDirectory, useOrgId, usePullRefresh } from "../shared/hooks";
+import { PaperScreen } from "../shared/PaperScreen";
 import { RowWorkingLine } from "../shared/RowWorkingLine";
 import { usePresenceOf } from "../status/hooks";
 import { CODING_NEW_HREF, sessionChatHref, sessionStateKey, sessionsByRepo, statWords } from "./logic";
@@ -41,6 +41,10 @@ export function CodingScreen() {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const sessions = useCodeSessions(orgId);
+  const openDm = useOpenDm();
+  const { agents } = useDirectory();
+  // The chat that takes Code's place: the agent of the newest session, else the first agent.
+  const agentId = sessions.data?.[0]?.agentId ?? agents[0]?.id;
   const presence = usePresenceOf();
   const pull = usePullRefresh(sessions.refetch);
   const reduced = useReducedMotion();
@@ -54,20 +58,27 @@ export function CodingScreen() {
   const openNew = () => router.push(CODING_NEW_HREF as never);
   let row = 0;
   return (
-    <PushedLargeTitle
+    <PaperScreen
       title={t("codeSessions.title")}
-      grouped
       actions={[{ icon: "plus", sf: "plus", label: t("codeSessions.list.new"), onPress: openNew }]}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+      pull={pull}
     >
       <Text variant="footnote" tone="muted" style={styles.notice}>
-        {t("coding.retiring")} {t("coding.chat")}
+        {t("coding.retiring")}{" "}
+        <Text
+          variant="footnote"
+          accessibilityRole="link"
+          style={{ textDecorationLine: "underline" }}
+          onPress={agentId ? () => void openDm({ agentId }, { push: true }) : undefined}
+        >
+          {t("coding.chat")}
+        </Text>
       </Text>
       {sessions.isLoading ? (
         // Loading: the rows' own shape, never a spinner.
         <SkeletonList rows={4} />
       ) : sessions.isError && !sessions.data ? (
-        <LoadFailed onRetry={() => void sessions.refetch()} size="page" />
+        <LoadFailed error={sessions.error} onRetry={() => void sessions.refetch()} size="page" />
       ) : waiting.length + groups.length === 0 ? (
         <FirstUse place="coding" acts label={t("codeSessions.list.new")} onPress={openNew} />
       ) : (
@@ -98,7 +109,7 @@ export function CodingScreen() {
           </LayoutAnimationConfig>
         </Animated.View>
       )}
-    </PushedLargeTitle>
+    </PaperScreen>
   );
 }
 
@@ -129,10 +140,9 @@ function SessionRow({
   return (
     <GroupedRow
       leading={
-        <AgentFace agentId={session.agentId} size={MEDIA_ROW.row.face} live={live} mode={working ? "run" : "idle"} />
+        <AgentFace agentId={session.agentId} size={GROUPED_ROW.lead} live={live} mode={working ? "run" : "idle"} />
       }
       label={session.title}
-      labelLines={2}
       {...(doing
         ? { below: <RowWorkingLine text={doing} /> }
         : withProject

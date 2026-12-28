@@ -1,5 +1,5 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, asc, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { and, asc, type Database, type Executor, eq, inArray, isAnyOf, isNull, schema, sql } from "@agenteschat/db";
 import { publishChannelEvent } from "./events";
 import { personBehindCall } from "./requester";
 import type { ToolContext } from "./tools/types";
@@ -311,13 +311,21 @@ export async function actionsFor(
   orgId: string,
   messageIds: string[],
 ): Promise<Map<string, AgentActionView[]>> {
-  const out = new Map<string, AgentActionView[]>();
-  if (messageIds.length === 0) return out;
-  const rows = await db
+  return messageIds.length === 0 ? new Map() : actionsOf(await actionsRead(db, orgId, messageIds));
+}
+
+/** The rows `actionsOf` reads, a query to await or to read with others (`readTogether`). */
+export function actionsRead(db: Executor, orgId: string, messageIds: string[]) {
+  return db
     .select()
     .from(agentActions)
-    .where(and(eq(agentActions.orgId, orgId), inArray(agentActions.messageId, messageIds)))
+    .where(and(eq(agentActions.orgId, orgId), isAnyOf(agentActions.messageId, messageIds)))
     .orderBy(asc(agentActions.createdAt), asc(agentActions.id));
+}
+
+/** `actionsFor` from its rows. */
+export function actionsOf(rows: Row[]): Map<string, AgentActionView[]> {
+  const out = new Map<string, AgentActionView[]>();
   for (const r of rows) {
     if (!r.messageId) continue;
     out.set(r.messageId, [...(out.get(r.messageId) ?? []), actionView(r)]);

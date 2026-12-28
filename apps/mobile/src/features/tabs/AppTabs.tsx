@@ -85,12 +85,13 @@ export function AppTabs({ chats, waiting, along }: AppTabsProps) {
 }
 
 /**
- * Android: what the search covers is out of TalkBack's reach, and not drawn once the search's page is whole over it; it
- * is back in the frame that closes the search. The iPhone reads the bar's layer alone, as a modal. A native view at all
- * times (`collapsable`), so the tabs never move from one parent to another.
+ * Android: what the search and "New" cover is out of TalkBack's reach, and not drawn once the search's page is whole
+ * over it; it is back in the frame that closes the search. The iPhone reads the bar's layer alone, as a modal. A native
+ * view at all times (`collapsable`), so the tabs never move from one parent to another.
  */
 function Under({ control, children }: { control: BarControl; children: ReactNode }) {
   const covered = useBarState(control, (s) => s.searching);
+  const veiled = useBarState(control, (s) => s.make !== null);
   const [whole, setWhole] = useState(false);
   useEffect(() => {
     if (!covered) return;
@@ -101,7 +102,11 @@ function Under({ control, children }: { control: BarControl; children: ReactNode
     };
   }, [covered]);
   return (
-    <View collapsable={false} style={[styles.fill, covered && whole ? styles.unseen : null]} aria-hidden={covered}>
+    <View
+      collapsable={false}
+      style={[styles.fill, covered && whole ? styles.unseen : null]}
+      aria-hidden={covered || veiled}
+    >
       {children}
     </View>
   );
@@ -109,11 +114,12 @@ function Under({ control, children }: { control: BarControl; children: ReactNode
 
 /**
  * Android: while the tabs are in view (no screen pushed over them), the snackbar keeps over the bar, and over the
- * search's field where that rides the keyboard (`lift`). A leaf of its own that draws nothing: the tabs read no focus.
+ * search's field, or what is written there, where that rides the keyboard (`lift`). A leaf of its own that draws
+ * nothing: the tabs read no focus.
  */
 function ToastRoom({ control, height, lift }: { control: BarControl; height: number; lift: number }) {
   const focused = useIsFocused();
-  const rides = useBarState(control, (s) => s.searching);
+  const rides = useBarState(control, (s) => s.searching || s.make === "write");
   const tabsShown = useContext(AndroidTabsShown);
   useLayoutEffect(() => {
     if (focused && tabsShown) tabsShown.current = true;

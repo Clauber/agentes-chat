@@ -8,6 +8,7 @@ import {
   isVerified,
   mergeEvidence,
   type NewContextItem,
+  numbersIn,
   requireAsRead,
   SAME_ITEM_SIMILARITY,
   skipChanged,
@@ -70,6 +71,8 @@ const PAIRS_PER_YIELD = 5_000;
  */
 export async function duplicatePairs<T extends { id: string; content: string }>(items: T[]): Promise<[T, T][]> {
   const sets = items.map((item) => wordSet(item.content));
+  // Two alike but for a number ("loja 3", "loja 4") are two facts (`sameItem`).
+  const numbers = items.map((item) => numbersIn(item.content));
   const archived = new Set<number>();
   const pairs: [T, T][] = [];
   let compared = 0;
@@ -78,6 +81,7 @@ export async function duplicatePairs<T extends { id: string; content: string }>(
     for (let j = i + 1; j < items.length; j++) {
       if (archived.has(j)) continue;
       if (++compared % PAIRS_PER_YIELD === 0) await new Promise((resolve) => setImmediate(resolve));
+      if (numbers[i] !== numbers[j]) continue;
       if (wordSetSimilarity(sets[i] as Set<string>, sets[j] as Set<string>) < SAME_ITEM_SIMILARITY) continue;
       pairs.push([items[i] as T, items[j] as T]);
       archived.add(j);

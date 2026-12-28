@@ -21,6 +21,7 @@ import {
   decideTurnEnd,
   type TurnEnd,
 } from "../src/continuation";
+import { untrustedBlock } from "../src/untrusted";
 
 // ADR 0109: web reading for every agent, the general means, and the controller's `untried` verdict.
 
@@ -693,6 +694,14 @@ describe("the controller's untried verdict", () => {
     expect(
       callLine("use_tool", { tool: "crm_find", arguments: { name: "Acme" } }, { content: "x", isError: true }),
     ).toBe("crm_find(Acme) → failed: x");
+    // Without its code and what it printed, a reply that gives the result read as backed by no call: a turn more.
+    expect(
+      callLine(
+        "run_code",
+        { language: "python", code: "print(6 * 7)" },
+        { content: `run_code python: exit code 0 (0 s)\n${untrustedBlock("run_code output", "stdout:\n42\n")}` },
+      ),
+    ).toBe("run_code(print(6 * 7)) → run_code python: exit code 0 (0 s) stdout: 42");
   });
 });
 

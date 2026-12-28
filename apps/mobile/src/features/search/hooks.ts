@@ -35,6 +35,7 @@ export function useSearchHits(orgId: string, q: string, kinds: SearchKind[], fil
     isFetching: typing || hits.isFetching || hits.isPlaceholderData,
     isSuccess: !typing && !hits.isPlaceholderData && hits.isSuccess,
     isError: !typing && hits.isError,
+    error: hits.error,
     refetch: hits.refetch,
   };
 }

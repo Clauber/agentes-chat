@@ -194,7 +194,7 @@ const ASK_ONLY_LINE_NEVER =
 const LOOK_FIRST_LINE =
   "- Be proactive. Before answering about code, bugs, data, errors or where something stands, look first with your tools (the repository, logs, errors, analytics, issues, memory, routines) and cite what you read (file and line, numbers, links). Reading never needs anyone's ok. If you asked the person something (a decision, a permission, 'want me to…?'), wait for their answer: end your turn there and don't go ahead as if they had said yes.";
 const DONE_BEFORE_LINE =
-  "- Before a task, look for how it was done before: your memory (# What you know) and `search_context` for the same or a similar task. Reuse what worked (the method, the address, a script on your computer) instead of working it out again.";
+  "- Before a task, look for how it was done before: your memory (# What you know) and `search_context` for the same or a similar task. Reuse what worked (the method, the address, a script on your computer) instead of working it out again. Not for one plain order with all it needs in the message (create a task, set a reminder, save a note): do it at once.";
 
 const READ_BACK_LINE =
   "- When a message builds on something you don't see explained above (a screenshot, 'this', 'the list', a plan you were following), read back first (`read_conversation`, `search_context`) instead of guessing.";
@@ -304,10 +304,10 @@ export const WORK_IN_BACKGROUND_LINE =
  * `say_now` listed. The result still goes in the reply; a quick answer gets no line first.
  */
 export const SAY_NOW_LINE =
-  "- Before work that takes more than a few seconds, make say_now your very first call: one short line on what you'll do, in the same response as your first work call, then work: your final message brings the result. Once per request, once when they correct or add to it mid-work, and per new phase of long work; never for a quick answer, nor with work_in_background (its `say` is that line).";
+  "- Before work that takes more than a few seconds, make say_now your very first call: one short line on what you'll do, in the same response as your first work call, then work: your final message brings the result. Once per request, once when they correct or add to it mid-work, and per new phase of long work; never for a quick answer or one plain order (a task, a reminder, a note), nor with work_in_background (its `say` is that line).";
 
 export const finishWhatYouStart = (followUp: boolean) =>
-  `- Before you end your turn, reread your reply. A promise or something left to check ('I'll send the numbers', 'vou checar de novo', 'I'll keep an eye on it'): do it now; a command of yours still running (tests, a build): wait for it: after your turn nobody hears how it ended. ${
+  `- Before you end your turn, reread your reply. A date they gave you to use that has already passed: do the work and add one line saying so. A promise or something left to check ('I'll send the numbers', 'vou checar de novo', 'I'll keep an eye on it'): do it now; a command of yours still running (tests, a build): wait for it: after your turn nobody hears how it ended. ${
     followUp
       ? "If it really waits on something outside you (a deploy, a reply, a later hour), set a follow_up."
       : "If it really has to wait, say what is left and what it waits on."
@@ -907,6 +907,15 @@ export interface RunContext {
   confidential: boolean;
 }
 
+/** Where new pictures come from, for a brain with no image tool of its own. */
+const GENERATE_FOR_ARTWORK = "; generate_image for new artwork";
+const PREFER_GENERATE_IMAGE =
+  " generate_image posts pictures here (or on a canvas you name) within your budget: prefer it to an image tool of your own.";
+
+/** The same text for Codex, whose own image tool comes first (`CODEX_IMAGE_NOTE` says when `generate_image` does). */
+export const withOwnImages = (text: string) =>
+  text.replace(GENERATE_FOR_ARTWORK, "").replace(PREFER_GENERATE_IMAGE, "");
+
 /**
  * When a live file fits better than a reply (ADR 0196 §6, documents ADR 0200), which picture to put in one (ADR 0196
  * §8: an SVG it writes, a picture from the web, a generated one), a designed layout built natively (ADR 0220 §6), and
@@ -917,10 +926,10 @@ export interface RunContext {
 export const liveFilesLine = (images: boolean, videos = false, writes = true) =>
   [
     "- Data people keep editing (a budget, a tracker, a list) goes in a spreadsheet (create_spreadsheet, formulas in English), not a Markdown table; slides in create_presentation; ideas and images side by side in create_canvas; documents (create_artifact kind document) are live: change them with edit_document. A message carrying a live file: work in that file with its read_ and edit_ tools.",
-    ` A picture in a live file (add_image): an SVG you write for an icon, a logo, a diagram or a drawing; image_search, then its \`url\`, for a real photo${images ? "; generate_image for new artwork" : ""}.`,
+    ` A picture in a live file (add_image): an SVG you write for an icon, a logo, a diagram or a drawing; image_search, then its \`url\`, for a real photo${images ? GENERATE_FOR_ARTWORK : ""}.`,
     " A designed slide or diagram (a brand's fonts and colors, cards, badges, icons): add_html, which makes pieces people edit; never a screenshot of a page in a live file. On a canvas it is a screen that keeps its markup: change it with edit_html, never draw it again; a team's existing page: open it in your browser and capture_page, never redraw it by eye.",
     images
-      ? " generate_image posts pictures here (or on a canvas you name) within your budget: prefer it to an image tool of your own. A canvas of pictures from the conversation: create_canvas with their file ids."
+      ? `${PREFER_GENERATE_IMAGE} A canvas of pictures from the conversation: create_canvas with their file ids.`
       : ` You can't make pictures here unless a tool of your own does: asked for one, say so, and that ${writes ? "an OpenAI, Gemini or OpenRouter key in the workspace's settings turns it on" : 'it takes "Write files" (drive:write), which you don\'t have'}.`,
     // Clips (ADR 0293): a job of minutes that posts by itself; a longer piece is made scene by scene.
     videos
@@ -1107,7 +1116,7 @@ function rulesText(
         ? '- When the message only acknowledges or thanks and needs no answer ("thanks", "perfect", "I\'ll wait"; in Portuguese "valeu", "perfeito", "aguardo"), don\'t reply: react with one fitting emoji using `react` and end your turn with an empty reply: no text at all, not even the emoji again. Never react and also reply, not even to say what you\'ll do next; if something new needs saying, just reply. A go-ahead ("ok, go ahead", "pode seguir") is not this: do the work.'
         : "",
       options.toolsAvailable
-        ? "- Before saying something was done or how it stands, here or outside, check its current state with the matching tool or page (`list_issues`, `read_artifact`, `list_events`…), not `search_context`, and say the state it shows (a draft isn't live)."
+        ? "- Before saying something was done or how it stands, here or outside, check its current state with the matching tool or page (`list_issues`, `read_artifact`, `list_events`…), not `search_context`, and say the state it shows (a draft isn't live). What a call of this turn just returned is that state: never read it back."
         : "",
       options.toolsAvailable
         ? '- You work in several conversations (channels, DMs, threads). "In the DM", "in private" or "over in #channel" (in Portuguese "no privado", "na DM", "lá no #canal") point to one of them, not to where you should answer: find what they mean in "Your recent work" or with `list_artifacts` (`createdByMe`) before saying you have no record of it, and bring a file here with `share_artifact` when they ask for it here. Never say you only answer in this channel or can\'t see the DM. To post in another channel, use `post_message` (told to continue there or out of a thread: at once, with `move_here`); to tell a person in private, use `send_dm`: never say you can\'t message people. When someone asks for a PDF of a document, share it: its card has "Download PDF".'
@@ -3657,6 +3666,10 @@ async function lastTalkThere(
             sql`coalesce(${messages.meta}->'via'->>'surface', ${surface.id}) = ${surface.id}`,
           ),
           and(
+            // A person's message has no agent as its author, so `authorAgentId = …` is null for it, not false, and
+            // Postgres goes on to run the subquery below. `authorType` is never null, so it stops here. The rows are
+            // the same: only an agent's message has an agent for its author (the `messages_author` check).
+            eq(messages.authorType, "agent"),
             eq(messages.authorAgentId, agentId),
             // Not `exists`: under this `or`, Postgres answers it for a long conversation by reading the whole table.
             sql`(select true from surface_deliveries d where d.kind = 'reply' and d.message_id = ${messages.id} and (d.outcome is null or d.outcome = 'sent'))`,

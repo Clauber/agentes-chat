@@ -1,7 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { PREVIEW_PLAN, PREVIEW_WORDS, setPreviewPage, usePreviewPage } from "@/features/arrival/preview";
 import { TourView } from "@/features/arrival/TourView";
-import { SheetSurface } from "@/ui/SheetSurface";
+import { SheetContent } from "@/ui";
 
 const nothing = () => undefined;
 
@@ -10,7 +10,7 @@ export default function PreviewArrivalTour() {
   const { t } = useTranslation();
   const { page } = usePreviewPage();
   return (
-    <SheetSurface fit>
+    <SheetContent>
       <TourView
         words={PREVIEW_WORDS}
         ready={[
@@ -34,6 +34,6 @@ export default function PreviewArrivalTour() {
         onClose={nothing}
         onDone={nothing}
       />
-    </SheetSurface>
+    </SheetContent>
   );
 }

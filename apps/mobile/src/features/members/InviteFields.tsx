@@ -7,10 +7,11 @@ import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { GroupedField, Icon, Text, Token, TokenWrap } from "@/ui";
+import { GroupedField, Icon, RowBones, Text, Token, TokenWrap } from "@/ui";
 import { router } from "@/ui/navigation";
 import { CargoMark } from "../roles/parts";
 import { AgentFace } from "../shared/Face";
+import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
 import { EMPTY_INVITE, type InviteDraft } from "./draft";
 import { agentLines, cargoWords, startOf } from "./logic";
@@ -21,6 +22,8 @@ export interface StartFields {
   fields: ReactElement[];
   /** The lines under the list: a person who won't talk to agents, an Administrador, restricted agents opening. */
   lines: string[];
+  /** Whether the roles, channels and agents to choose from are here: nothing goes out before, it would go out empty. */
+  loaded: boolean;
   /** What goes out, past #general and the right hand (everyone joins and has them). */
   send: InviteLists;
 }
@@ -49,8 +52,12 @@ export function useStartFields(
   const c = useColors();
   const meId = useMeId();
   const dir = useDirectory();
-  const roles = useRoles(orgId).data?.roles ?? [];
-  const channels = useChannels(orgId).data ?? [];
+  const rolesQ = useRoles(orgId);
+  const channelsQ = useChannels(orgId);
+  const loaded = Boolean(rolesQ.data && channelsQ.data) && !dir.loading;
+  const failed = [rolesQ, channelsQ].filter((q) => q.isError && !q.data);
+  const roles = rolesQ.data?.roles ?? [];
+  const channels = channelsQ.data ?? [];
   const personal = isPersonal(org);
   const everyone = everyoneOf(roles);
   const d: Pick<InviteDraft, "roleIds" | "added" | "removed"> = draft ?? EMPTY_INVITE;
@@ -148,8 +155,20 @@ export function useStartFields(
       </TokenWrap>
     </GroupedField>,
   ];
+  const waiting = failed.length ? (
+    <LoadFailed
+      key="failed"
+      error={failed[0]?.error}
+      onRetry={() => {
+        for (const q of failed) void q.refetch();
+      }}
+    />
+  ) : (
+    <RowBones key="bones" />
+  );
   return {
-    fields,
+    fields: loaded ? fields : [waiting],
+    loaded,
     lines: talk.lines,
     send: {
       roleIds: d.roleIds,

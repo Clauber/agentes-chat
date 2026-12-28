@@ -17,12 +17,8 @@ import {
 import { exampleWidgetSpec } from "@agenteschat/ui/widgets/spec";
 import { agentPickNow, chooseAgent, closeAgentPick, openAgentPick } from "../../src/features/dashboards/agent-pick";
 import {
-  accessPerson,
   agentsMatching,
   asksInCard,
-  audienceChanged,
-  audienceDraftOf,
-  audienceReady,
   barValueText,
   barWords,
   bleedPoints,
@@ -34,7 +30,6 @@ import {
   destinationsOf,
   ditherCells,
   dotsFigure,
-  editorsChoices,
   exampleWordsOf,
   formatWidgetNumber,
   formatWithUnit,
@@ -57,7 +52,6 @@ import {
   realBoardId,
   roleNamesOf,
   roundRectPath,
-  shareInputOf,
   shownButtons,
   shownWidgetTitle,
   sizeFor,
@@ -67,16 +61,12 @@ import {
   testKeyOf,
   testPhase,
   thumbRects,
-  toggledEditRoles,
   topRoundedPath,
   voiceNameInFullInk,
   widgetPlace,
   widgetPreview,
   widgetsInOrder,
   widgetTones,
-  withAudience,
-  withEditors,
-  withRoles,
 } from "../../src/features/dashboards/logic";
 import {
   chooseOption,
@@ -347,74 +337,7 @@ describe("dashboards on the phone (ADR 0135)", () => {
     expect(realBoardId("b", "home-1")).toBe("b");
   });
 
-  test("Share's draft: roles need one picked, only a roles audience sends them, and what changed", () => {
-    const fresh = audienceDraftOf(null);
-    expect(fresh).toEqual({ audience: "workspace", roleIds: [], editPolicy: "viewers", editRoleIds: [] });
-    const roles = { ...fresh, audience: "roles" as const };
-    expect(audienceReady(roles)).toBe(false);
-    const picked = withRoles(roles, ["r1"]);
-    expect(audienceReady(picked)).toBe(true);
-    expect(withRoles(picked, []).roleIds).toEqual([]);
-    expect(shareInputOf(picked)).toEqual({
-      audience: "roles",
-      roleIds: ["r1"],
-      editPolicy: "viewers",
-      editRoleIds: [],
-    });
-    expect(shareInputOf({ ...picked, audience: "private" })).toEqual({
-      audience: "private",
-      roleIds: [],
-      editPolicy: "viewers",
-      editRoleIds: [],
-    });
-    const saved = board({ id: "b", audience: "roles", roleIds: ["r2", "r1"], editPolicy: "owner" });
-    expect(audienceChanged(saved, audienceDraftOf(saved))).toBe(false);
-    expect(audienceChanged(saved, { ...audienceDraftOf(saved), roleIds: ["r1", "r2"] })).toBe(false);
-    expect(audienceChanged(saved, { ...audienceDraftOf(saved), roleIds: ["r1"] })).toBe(true);
-    expect(audienceChanged(saved, { ...audienceDraftOf(saved), editPolicy: "viewers" })).toBe(true);
-  });
-
-  test("Who edits: its menu, some roles checked on their screen, and roles that stop seeing it leave", () => {
-    expect(editorsChoices(0)).toEqual(["viewers", "owner"]);
-    expect(editorsChoices(2)).toEqual(["viewers", "owner", "roles"]);
-    expect(toggledEditRoles([], "r1")).toEqual(["r1"]);
-    expect(toggledEditRoles(["r1", "r2"], "r1")).toEqual(["r2"]);
-
-    const saved = board({
-      id: "b",
-      audience: "roles",
-      roleIds: ["r1", "r2"],
-      editPolicy: "roles",
-      editRoleIds: ["r2"],
-    });
-    const draft = audienceDraftOf(saved);
-    expect(draft).toEqual({ audience: "roles", roleIds: ["r1", "r2"], editPolicy: "roles", editRoleIds: ["r2"] });
-    expect(audienceChanged(saved, draft)).toBe(false);
-    expect(audienceChanged(saved, { ...draft, editRoleIds: ["r1"] })).toBe(true);
-    expect(shareInputOf(draft)).toEqual({
-      audience: "roles",
-      roleIds: ["r1", "r2"],
-      editPolicy: "roles",
-      editRoleIds: ["r2"],
-    });
-    // A role out of who sees it leaves who edits; none left: only you and admins.
-    expect(withRoles(draft, ["r1"])).toMatchObject({ roleIds: ["r1"], editPolicy: "owner", editRoleIds: [] });
-    expect(withRoles(draft, ["r2"])).toMatchObject({ roleIds: ["r2"], editPolicy: "roles", editRoleIds: ["r2"] });
-    expect(withAudience(draft, "private")).toMatchObject({ editPolicy: "owner", editRoleIds: [] });
-    expect(withAudience(draft, "workspace")).toMatchObject({ editPolicy: "roles", editRoleIds: ["r2"] });
-    expect(withEditors(draft, "viewers")).toMatchObject({ editPolicy: "viewers", editRoleIds: [] });
-    // Another policy's leftover roles are never read as edit roles.
-    expect(audienceDraftOf({ ...saved, editPolicy: "owner" }).editRoleIds).toEqual([]);
-  });
-
-  test("who is an admin for Share's access list: an owner or someone with an administrator role", () => {
-    const roles = [
-      { id: "admin", permissions: ["administrator"] },
-      { id: "sales", permissions: ["post"] },
-    ];
-    expect(accessPerson({ userId: "u1", role: "owner" }, roles)).toEqual({ userId: "u1", roleIds: [], admin: true });
-    expect(accessPerson({ userId: "u2", role: "member", roleIds: ["admin"] }, roles).admin).toBe(true);
-    expect(accessPerson({ userId: "u3", role: "member", roleIds: ["sales"] }, roles).admin).toBe(false);
+  test("a board's roles by name, one gone left out", () => {
     expect(
       roleNamesOf(
         ["b", "x"],

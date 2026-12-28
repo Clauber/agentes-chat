@@ -32,7 +32,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ComputerPortrait } from "@/computer/ComputerPortrait";
 import { useOrg } from "@/providers/org";
 import { type IconName, LineIcon, Text, useToast } from "@/ui";
-import { openAgentView } from "../agents/AgentProfileScreen";
+import { openAgentView } from "../agents/view-link";
 import { BrowserCard } from "../browser/BrowserCard";
 import { HeaderPill } from "../chat/HeaderPill";
 import { PILL } from "../chat/pill-room";
@@ -40,7 +40,8 @@ import { useDevices } from "../devices/queries";
 import { openSwitchComputer } from "../outages/OutageNotice";
 import { useMachineOutages } from "../outages/queries";
 import { AgentFace } from "../shared/Face";
-import { useColors, useDirectory, useMeId, useNow } from "../shared/hooks";
+import { LoadFailed } from "../shared/FirstUse";
+import { useColors, useDirectory, useErrorToast, useMeId, useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { ownsIn } from "../shared/owner";
 import { PushedHeader } from "../shared/parts";
@@ -74,6 +75,7 @@ export function ComputerScreen({ agentId, callId }: { agentId: string; callId?: 
   const dir = useDirectory();
   // What leaving says shows on the screen it goes back to.
   const toast = useToast();
+  const failed = useErrorToast();
   const actions = useBrowserHandoffActions(useOrg().orgId);
   const leave = (held: BrowserHandoff | null) => {
     if (!held) return;
@@ -82,10 +84,7 @@ export function ComputerScreen({ agentId, callId }: { agentId: string; callId?: 
     // The toast names the agent: its face leads it.
     const face = agentLook(agent);
     if (held.kind === "takeover") {
-      actions.done(held.id).then(
-        () => toast({ title: t("browser.now.handedBack", g), agent: face }),
-        () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-      );
+      actions.done(held.id).then(() => toast({ title: t("browser.now.handedBack", g), agent: face }), failed);
     } else toast({ title: t("agentComputer.closeAsk", g), agent: face });
   };
   return (
@@ -246,7 +245,10 @@ function ComputerView({
   // The header's sub-line says only what a cover or a banner doesn't, as on the web: each thing once.
   let sub = "";
   let body: ReactNode;
-  if (!f || !view.ready) {
+  if (view.failed) {
+    const { error, refetch } = view.failed;
+    body = <LoadFailed error={error} onRetry={() => void refetch()} />;
+  } else if (!f || !view.ready) {
     body = <Cover sky spinner color={agentLook(agent).color} text={t("agentComputer.state.opening", g)} />;
   } else if (view.forbidden) {
     body = (

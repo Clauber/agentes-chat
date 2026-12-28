@@ -48,6 +48,7 @@ export function PlanMoveButtons({ plan, size }: { plan: PlanMove; size?: "sm" })
       variant="secondary"
       size={size}
       wide
+      wrap
       label={t("planMove.button", { name: to.name })}
       loading={move.isPending && move.variables === to.id}
       disabled={move.isPending}

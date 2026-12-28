@@ -14,7 +14,13 @@ import {
 import { engineOfBrain } from "@agenteschat/client/lib/brain";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { cleanHandle, handleAfterRename, handleProblemText, takenHandles } from "@agenteschat/client/lib/new-agent";
+import {
+  cleanHandle,
+  handleAfterRename,
+  handleProblemText,
+  readBudget,
+  takenHandles,
+} from "@agenteschat/client/lib/new-agent";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -22,7 +28,6 @@ import { StyleSheet, TextInput, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
   AgentAvatar,
-  EmptyState,
   fieldText,
   GROUPED_ROW,
   GroupedFooter,
@@ -41,15 +46,13 @@ import { Gap, NEXT_FIELD, SettingsPage, useUnsavedGuard } from "../settings/part
 import { useColors, useDirectory, useOrgId, useOwnsAgent } from "../shared/hooks";
 import { FocusLive, successHaptic } from "../shared/parts";
 import { overLimit, TextArea } from "../shared/TextArea";
-import { BrakesSection } from "./BrakesSection";
+import { AgentMissing } from "./AgentMissing";
 import { BudgetSection } from "./BudgetSection";
-import { openAgentDelete } from "./DeleteAgentScreen";
 import { EditorsSection } from "./EditorsSection";
 import { type AgentDraft, agentChanges, editableFields, fullLook } from "./edit";
 import { ErrorLine, HandleInput } from "./HandleInput";
 import { LookList } from "./LookPicker";
 import { openAgentMore } from "./more-link";
-import { ReportsToSection } from "./ReportsToSection";
 import { RoleInput } from "./RoleInput";
 import { openSetupStep } from "./setup/SetupStepScreen";
 
@@ -101,10 +104,16 @@ export function AgentEditScreen({ id }: { id: string }) {
     [agent],
   );
   const [edits, setEdits] = useState<Partial<AgentDraft>>({});
+  const [typedBudget, setBudget] = useState<string | null>(null);
   const draft = saved
     ? { ...saved, ...edits, handle: handleAfterRename(saved, edits.name ?? saved.name, edits.handle) }
     : null;
-  const changes = saved && draft ? agentChanges(saved, draft, fields) : null;
+  const budgetText = typedBudget ?? (agent?.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
+  const budget = readBudget(budgetText);
+  const budgetMoved =
+    typedBudget !== null && (budget.invalid || budget.amount !== (agent?.monthlyBudgetUsd ?? null)) && admin;
+  const edited = saved && draft ? agentChanges(saved, draft, fields) : null;
+  const changes = budgetMoved ? { ...edited, monthlyBudgetUsd: budget.amount } : edited;
   const reach = draft ? agentsReach(draft.audience, onPlan, agent?.ownerUserId ?? null) : null;
   const nameMissing = Boolean(draft && fields.has("name") && !draft.name.trim());
   const tooLong = Boolean(draft && fields.has("instructions") && overLimit(draft.instructions, INSTRUCTIONS_LIMIT));
@@ -120,7 +129,7 @@ export function AgentEditScreen({ id }: { id: string }) {
   if (!agent || !draft) {
     return (
       <SettingsPage title={t("agent.edit")}>
-        <EmptyState icon="agent" title={t("mobile.agentEdit.missing")} />
+        <AgentMissing />
       </SettingsPage>
     );
   }
@@ -158,7 +167,7 @@ export function AgentEditScreen({ id }: { id: string }) {
   );
 
   const save = async () => {
-    if (!changes || nameMissing || tooLong || handleIssue || update.isPending) return;
+    if (!changes || nameMissing || tooLong || handleIssue || budget.invalid || update.isPending) return;
     if (changes.audience && !(await ask(changes.audience)([]))) return;
     update.mutate(changes, {
       onSuccess: () => {
@@ -194,7 +203,7 @@ export function AgentEditScreen({ id }: { id: string }) {
       action={{
         label: t("common.save"),
         onPress: () => void save(),
-        disabled: !changes || nameMissing || tooLong || Boolean(handleIssue),
+        disabled: !changes || nameMissing || tooLong || Boolean(handleIssue) || budget.invalid,
       }}
     >
       {/* The agent alive as it is edited; still while a screen opened from here is over it. */}
@@ -296,7 +305,6 @@ export function AgentEditScreen({ id }: { id: string }) {
               <GroupedRow
                 icon="agent"
                 label={t("audience.consultable", agentGrammar(agent.name))}
-                labelLines={2}
                 hint={{
                   name: t("common.about", { label: t("audience.consultable", agentGrammar(agent.name)) }),
                   text: sensitiveAsks(approvalsLevelOf(agent))
@@ -338,42 +346,26 @@ export function AgentEditScreen({ id }: { id: string }) {
         </>
       ) : (
         <>
-          {admin ? <BudgetSection agent={agent} /> : null}
-          {/* A personal workspace keeps these in Advanced (ADR 0159 §3): each saves on its own, as here. */}
-          {personal ? null : (
+          {admin ? (
             <>
-              <BrakesSection agent={agent} />
-              <ReportsToSection agentId={id} />
+              <BudgetSection agent={agent} value={budgetText} onChangeText={setBudget} />
+              {budget.invalid ? (
+                <View style={styles.foot}>
+                  <ErrorLine text={t("agent.budgetInvalid")} />
+                </View>
+              ) : null}
             </>
-          )}
+          ) : null}
           {instructions}
         </>
       )}
 
-      {/* A personal workspace's Advanced (ADR 0159 §3): its brakes, who it reports to, its rules, deleting it. */}
-      {personal && !rightHand ? (
+      {/* Its brakes, who it reports to, deleting it: each saves on its own, apart from this form's Save. */}
+      {!rightHand ? (
         <>
           <Gap />
           <GroupedList>
             <GroupedRow icon="more" label={t("agentPage.tabs.advanced")} chevron onPress={() => openAgentMore(id)} />
-          </GroupedList>
-        </>
-      ) : null}
-
-      {/* Deleting for good asks for its name on a screen of its own (ADR 0082). */}
-      {admin && !rightHand && !personal ? (
-        <>
-          <Gap />
-          <GroupedList>
-            <GroupedRow
-              icon="x"
-              label={t("agentPage.delete.action", agentGrammar(agent.name))}
-              sub={t("agentPage.delete.help")}
-              subLines={2}
-              danger
-              chevron
-              onPress={() => openAgentDelete(id)}
-            />
           </GroupedList>
         </>
       ) : null}

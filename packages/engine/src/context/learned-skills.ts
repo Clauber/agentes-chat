@@ -74,6 +74,7 @@ export interface SkillChange {
   proposalIds: string[];
   scripts: string[];
   why?: "outside" | "person" | "locked";
+  personal?: boolean;
 }
 
 /**
@@ -245,8 +246,7 @@ export async function changeSkillAsAgent(
       );
   }
   const why = trust === "low" ? "outside" : own || decides ? undefined : managed ? "person" : undefined;
-  // A proposal shows the skill's text to who reviews it: a personal skill's is its person's alone.
-  if (skill.ownerUserId && (why || scripts.length > 0))
+  if (skill.ownerUserId && scripts.length > 0)
     throw new ValidationError(
       "This is a personal skill, and this change would need someone else's review. Show the person the change to make in their Skills.",
     );
@@ -323,6 +323,7 @@ export async function changeSkillAsAgent(
     proposalIds,
     scripts: scripts.map((f) => f.path),
     ...(why ? { why } : {}),
+    ...(skill.ownerUserId ? { personal: true } : {}),
   };
 }
 

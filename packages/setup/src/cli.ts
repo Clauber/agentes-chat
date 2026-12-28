@@ -921,11 +921,11 @@ async function chooseComputer(
                 ? [...SIMPLE_MODE_WHY, ...why]
                 : !("problem" in c.offer) && c.offer.lite
                   ? [
-                      "Agents need a computer to work on: a folder each, and the programs AI plans sign in with. This machine can be it, each agent a user of its own.",
+                      "Agents need a computer to work on: a folder each, and the programs AI plans sign in with. This machine can be it, each agent a user of their own.",
                       ...why,
                     ]
                   : [
-                      "Agents need a computer to work on: their own screen, a browser and a folder each. This machine can be it. Each agent gets a user of its own here, with about 0.2 GB of memory for its screen (0.6 GB more while its browser is open).",
+                      "Agents need a computer to work on: their own screen, a browser and a folder each. This machine can be it. Each agent gets a user of their own here, with about 0.2 GB of memory for their screen (0.6 GB more while their browser is open).",
                       ...why,
                     ],
           ),

@@ -212,7 +212,7 @@ async function saveKey() {
  */
 export const KeySaved: StoryObj = connect(async () => {
   await saveKey();
-  await lands(/^It's for every agent without an AI of its own\.$/);
+  await lands(/^It's for every agent without an AI of their own\.$/);
 });
 
 /** A key its provider refused: the night stays, the trail breaks in red, why and the page that fixes it, Try again. */

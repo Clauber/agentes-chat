@@ -72,7 +72,7 @@ export function useWhenAsks(approval: Approval | undefined) {
             agentId: agent.id,
             action: {
               label: t("approvalsLevel.undo"),
-              onPress: () => undo.mutate({ before, everyAgent }, { onError: failed }),
+              onPress: () => void undo.mutateAsync({ before, everyAgent }).catch(failed),
             },
           });
         },

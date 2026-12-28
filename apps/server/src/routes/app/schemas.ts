@@ -11,8 +11,10 @@ import {
   CHAT_TEXT_SIZES,
   CHAT_TONES,
   CHAT_WIDTHS,
+  MAX_MESSAGE_QUOTES,
   MAX_PHOTO_DIM,
   ONBOARDING_STEPS,
+  QUOTE_TEXT_CHARS,
   SHOWN_MAINTENANCE_KINDS,
   STANDING_STATES,
   START_PAGES,
@@ -72,7 +74,12 @@ export const LiveSelection = z
       .max(400)
       .optional()
       .openapi({ description: "A document's quoted words (kept to 200 characters)." }),
-    block: z.string().max(64).optional().openapi({ description: "A document's block id." }),
+    block: z
+      .string()
+      .max(64)
+      .optional()
+      .openapi({ description: "A document's block id: the first, when what was selected goes over several." }),
+    toBlock: z.string().max(64).optional().openapi({ description: "The last of those blocks." }),
     mark: z
       .object({
         x: z.number().min(0).max(1),
@@ -100,6 +107,17 @@ export const LiveSelection = z
       .openapi({ description: "That element's markup as the browser had it (kept to 1,000 characters)." }),
   })
   .openapi("LiveSelection");
+
+/** The passages a message quotes, each with the message or the file it is from: a typed message's and a recording's. */
+export const PostedQuotes = z
+  .array(
+    z.object({
+      text: z.string().max(QUOTE_TEXT_CHARS * 2),
+      messageId: z.uuid().optional(),
+      artifactId: z.uuid().optional(),
+    }),
+  )
+  .max(MAX_MESSAGE_QUOTES);
 
 /** `meta.liveRef` as the chat reads it (ADR 0199): the live file a message is about and what was selected in it. */
 export const LiveRef = z
@@ -1306,9 +1324,9 @@ export const BrainOption = z
     kind: BrainKind,
     available: z.boolean(),
     reason: BrainUnavailable.optional().openapi({ description: "Why it can't be chosen now (computer brains)." }),
-    sandbox: z.enum(["partial"]).optional().openapi({
+    sandbox: z.enum(["partial", "held", "blocked"]).optional().openapi({
       description:
-        "`partial`: Codex on a Windows computer without MXC, in Codex's own `unelevated` sandbox (writes held to the agent's folders, the internet only partly blocked).",
+        "`partial`: Codex on a Windows computer without MXC, in Codex's own `unelevated` sandbox (writes held to the agent's folders, the internet only partly blocked). `held`: Gemini on a Linux computer whose AppArmor keeps its own commands from running (the computer's `geminiHeld` says the program to let through). `blocked`: the same, for another reason.",
     }),
     models: z.array(
       z.object({

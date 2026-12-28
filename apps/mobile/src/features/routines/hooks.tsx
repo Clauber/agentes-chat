@@ -1,42 +1,59 @@
 import {
   type Routine,
+  type RoutineInput,
   type RoutineTarget,
   useChannels,
+  useCustomServers,
   useDms,
   useMailAccounts,
   useRoutineAction,
 } from "@agenteschat/client";
 import { createsRoutinesFor } from "@agenteschat/client/lib/audience";
-import { addDays, sameDay } from "@agenteschat/client/lib/calendar";
-import { knownErrorText } from "@agenteschat/client/lib/errors";
-import { formatTime, relativeTime, upperFirst, whenAt } from "@agenteschat/client/lib/format";
+import { addDays, startOfDay } from "@agenteschat/client/lib/calendar";
+import { formatTime, upperFirst, whenAt } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import {
   atWorkWords,
   type RoutineFix,
   routineChannelOf,
-  runPixels,
+  stopWordsKey,
   WAITING_KEYS,
   type Words,
 } from "@agenteschat/client/lib/routine-view";
 import { browserTimezone, onceParts, routineHookUrl, routineZoneNote } from "@agenteschat/client/lib/routines";
-import { useCallback, useMemo } from "react";
+import type { TFunction } from "i18next";
+import { useCallback, useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
-import { type HeaderAction, type HeaderMenuItem, useToast } from "@/ui";
+import { useRealtime } from "@/providers/realtime";
+import { confirmAction, type HeaderAction, type HeaderMenuItem, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { shortDate } from "../calendar/logic";
 import { widgetHref } from "../links/logic";
 import { chooseAction } from "../settings/parts";
-import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
+import { useDirectory, useErrorToast, useMeId, useOrgId } from "../shared/hooks";
 import { copyText, errorHaptic, successHaptic } from "../shared/parts";
-import { isInbox, isRunning, nextLine, RUN_SLOTS, routineTitle, runCaption, toastParts, zoneOf } from "./logic";
+import { isInbox, isRunning, nextLine, routineTitle, toastParts, zoneOf } from "./logic";
 import { nextLabel, scheduleSentence } from "./rule";
 
 /** Rotinas' words and actions, shared by the list, a routine's screen and the form. */
 
 /** A routine's form to edit it ("Nova rotina"'s screen, with the routine). */
 export const editRoutineHref = (id: string) => `/routines/new?edit=${id}`;
+
+/** While a run works (or waits), it is asked about again this often: its state and its next run move on. */
+const WORKING_POLL_MS = 15_000;
+/** The same with the socket open, which brings every run's queueing, start and end (`routine.runs`). */
+const WORKING_POLL_LIVE_MS = 60_000;
+
+/** Asks again now and then while a routine works, so what the page says of it goes on being true. */
+export function useWorkingPoll(working: boolean, refetch: () => unknown) {
+  const socketOpen = useRealtime().status === "open";
+  useEffect(() => {
+    if (!working) return;
+    const timer = setInterval(() => void refetch(), socketOpen ? WORKING_POLL_LIVE_MS : WORKING_POLL_MS);
+    return () => clearInterval(timer);
+  }, [working, socketOpen, refetch]);
+}
 
 /** Says the routine's words (`lib/routine-view`): its key and values, else its fallback key. */
 export function useSay() {
@@ -51,11 +68,21 @@ export function useSay() {
 }
 
 /** My time zone: my profile's in this workspace, else the phone's. */
-export function useMyZone(fallback = "UTC"): string {
+export function useMyZone(): string {
   const dir = useDirectory();
   const meId = useMeId();
-  return (meId ? dir.memberById.get(meId)?.timezone : null) || browserTimezone() || fallback;
+  return (meId ? dir.memberById.get(meId)?.timezone : null) || browserTimezone() || "UTC";
 }
+
+/** The connections that bring MillionSend's emails (ADR 0130), which a routine may wait for. */
+export const useMillionSends = () =>
+  (useCustomServers(useOrgId()).data ?? []).filter((s) => s.events?.includes("millionsend.email.received"));
+
+/** What starts a routine that isn't the clock, as the server says it and as a form does. */
+export type RoutineEventTrigger = Extract<
+  RoutineInput["trigger"],
+  { type: "event" | "email" | "webhook" | "connector" }
+>;
 
 /**
  * "Quando" in words, in the routine's zone (named when it isn't the phone's, the zone next runs are drawn in). A cron no
@@ -66,7 +93,7 @@ export function useWhenText() {
   const orgId = useOrgId();
   const mailboxes = useMailAccounts(orgId);
   return useCallback(
-    (r: Routine) => {
+    (r: { trigger: Routine["trigger"] | RoutineEventTrigger }) => {
       if (r.trigger.type === "email") {
         const { accountId, folder } = r.trigger;
         const address = mailboxes.data?.find((a) => a.id === accountId)?.address ?? t("mail.routine.unknownMailbox");
@@ -77,7 +104,7 @@ export function useWhenText() {
       if (r.trigger.type === "event") return t(`routines.event.${r.trigger.event}`);
       if (r.trigger.type === "webhook") return t("routines.webhook.when");
       if (r.trigger.type === "connector") {
-        const to = r.trigger.filter.to;
+        const { to } = r.trigger.filter;
         return to ? t("mail.routine.when", { address: to }) : t("mail.routine.whenMillionSend");
       }
       const zone = r.trigger.timezone || "UTC";
@@ -130,8 +157,8 @@ export function useNextText() {
 }
 
 /**
- * The next run at a row's end: "In 10 min", "Tomorrow, 8:00 AM", "Fri, Dec 4"; "Now" while it runs, "Paused"; empty for
- * one that waits on something other than the clock.
+ * The next run at a row's end, whose heading says the day when it is near: "In 10 min", "8:00 AM", "Fri, Dec 4"; "Now"
+ * while it runs; empty for one that is off or waits on something other than the clock.
  */
 export function useNextShort() {
   const { t, i18n } = useTranslation();
@@ -139,55 +166,17 @@ export function useNextShort() {
     (r: Routine, now: Date): string => {
       const n = nextLine(r, now);
       if (n.kind === "running") return t("calendar.now");
-      if (n.kind === "paused") return t("routines.paused");
       if (n.kind === "soon" || n.kind === "minutes") {
         const time = t("format.inMinutes", { count: n.kind === "minutes" ? n.minutes : 1 });
         return upperFirst(t("followUps.inTime", { time }), i18n.language);
       }
       if ((n.kind !== "hours" && n.kind !== "at") || !r.nextRunAt) return "";
       const at = new Date(r.nextRunAt);
-      const time = formatTime(i18n.language, r.nextRunAt);
-      if (sameDay(at, now)) return time;
-      return sameDay(at, addDays(now, 1))
-        ? t("mobile.calendar.line", { what: t("mobile.calendar.tomorrow"), more: time })
+      return at < addDays(startOfDay(now), 2)
+        ? formatTime(i18n.language, r.nextRunAt)
         : upperFirst(shortDate(i18n.language, at), i18n.language);
     },
     [t, i18n.language],
-  );
-}
-
-/** The runs as words: the strip's caption ("Respondeu há 2 h") and what a screen reader hears for it. */
-export function useRunWords() {
-  const { t, i18n } = useTranslation();
-  const say = useSay();
-  return useMemo(
-    () => ({
-      caption: (r: Routine, now: Date) => {
-        const c = runCaption(r);
-        switch (c.kind) {
-          case "running":
-            return say(atWorkWords(r));
-          case "never":
-            return t("routines.neverRan");
-          case "silentOf":
-            return t("routines.silentOf", { count: c.count, total: c.total });
-          case "stopped":
-            return t("routines.lastRun.stopped", { when: relativeTime(t, i18n.language, c.at, now) });
-          case "last":
-            return t(`routines.lastRun.${c.status}`, { when: relativeTime(t, i18n.language, c.at, now) });
-        }
-      },
-      label: (r: Routine) => {
-        const runs = runPixels(r.recentRuns).slice(0, RUN_SLOTS);
-        if (runs.length === 0) return t("routines.stripNone");
-        return t("routines.stripLabel", {
-          list: runs
-            .map((x) => `${whenAt(t, i18n.language, x.at)}: ${t(`routines.statusWord.${x.status}`)}`)
-            .join("; "),
-        });
-      },
-    }),
-    [t, i18n.language, say],
   );
 }
 
@@ -222,20 +211,29 @@ export function useTargetLabel() {
 }
 
 /**
- * A failed write: "Não deu certo", with the server's reason in the person's words when it is a known one, and the
- * error haptic, so a write that didn't take is felt as well as read.
+ * A failed write, felt as well as read: why, in the person's words. "Try again" is said only where it may work, never of
+ * a permission one hasn't got or of a server out of reach.
  */
 export function useFailed() {
-  const { t, i18n } = useTranslation();
-  const toast = useToast();
+  const say = useErrorToast();
   return useCallback(
     (error: unknown) => {
       errorHaptic();
-      const known = knownErrorText(t, error, i18n.language);
-      toast({ title: t("mobile.app.failed"), ...(known ? { subtitle: known } : {}), icon: "x" });
+      say(error);
     },
-    [t, i18n.language, toast],
+    [say],
   );
+}
+
+/** Stopping a routine's run asks first: it ends with nothing posted, so there is no reply to press Continue on. */
+export function askToStopRun(t: TFunction, r: Pick<Routine, "name" | "state">, onConfirm: () => void) {
+  confirmAction({
+    ...(r.state === "usage_paused"
+      ? { title: t("mobile.ai.dontRunTitle"), text: t("mobile.ai.dontRunText") }
+      : { title: t("mobile.taskManager.stopTitle", { title: r.name }) }),
+    action: t(stopWordsKey(r)),
+    onConfirm,
+  });
 }
 
 /** Pause, resume, run, stop and the one-tap fixes: one place for the toasts they say (as the web's). */
@@ -263,15 +261,28 @@ export function useRoutineControls(r: Routine) {
           },
         },
       ),
-    run: () => action.mutate({ type: "run", id: r.id }, { onSuccess: successHaptic, onError: failed }),
-    stop: () =>
+    /** `onError`: what says that it starts goes back to what it was. */
+    run: (onError?: () => void) =>
       action.mutate(
-        { type: "stop", id: r.id },
+        { type: "run", id: r.id },
         {
-          onSuccess: () =>
-            say(t(r.state === "usage_paused" ? "routines.usagePause.canceledToast" : "routines.stoppedToast")),
-          onError: failed,
+          onSuccess: successHaptic,
+          onError: (error) => {
+            onError?.();
+            failed(error);
+          },
         },
+      ),
+    stop: () =>
+      askToStopRun(t, r, () =>
+        action.mutate(
+          { type: "stop", id: r.id },
+          {
+            onSuccess: () =>
+              say(t(r.state === "usage_paused" ? "routines.usagePause.canceledToast" : "routines.stoppedToast")),
+            onError: failed,
+          },
+        ),
       ),
     /** "Voltar ao agente", or "Parar o teste" while it is tested (ADR 0317): its agent does every run again. */
     undoScript: (testing: boolean) =>
@@ -285,9 +296,6 @@ export function useRoutineControls(r: Routine) {
     /** "Pode virar hábito" (ADR 0317), off by default: on, its agent may be asked for one; off, its habit stops at once. */
     allowHabits: (allowed: boolean) =>
       action.mutate({ type: "update", id: r.id, patch: { scriptsAllowed: allowed } }, { onError: failed }),
-    /** Its own model (ADR 0331); null: its agent's again. */
-    setModel: (model: string | null) =>
-      action.mutate({ type: "update", id: r.id, patch: { model } }, { onError: failed }),
     continueUsage: () =>
       action.mutate(
         { type: "continueUsage", id: r.id },
@@ -340,32 +348,26 @@ export function useRoutineMenu(
   const dir = useDirectory();
   const title = routineTitle(r);
   const remove = () =>
-    Alert.alert(
-      t("routines.deleteTitle", { name: title }),
-      t("common.joinSentences", {
+    confirmAction({
+      title: t("routines.deleteTitle", { name: title }),
+      text: t("common.joinSentences", {
         a: isRunning(r) ? t("routines.deleteBodyRunning") : t("routines.deleteBody"),
         b: t("common.cantUndo"),
       }),
-      [
-        { text: t("mobile.common.cancel"), style: "cancel" },
-        {
-          text: t("routines.deleteConfirm"),
-          style: "destructive",
-          onPress: () =>
-            action.mutate(
-              { type: "delete", id: r.id },
-              {
-                onSuccess: () => {
-                  successHaptic();
-                  toast({ title: t("routines.deleted") });
-                  onDeleted?.();
-                },
-                onError: failed,
-              },
-            ),
-        },
-      ],
-    );
+      action: t("routines.deleteConfirm"),
+      onConfirm: () =>
+        action.mutate(
+          { type: "delete", id: r.id },
+          {
+            onSuccess: () => {
+              successHaptic();
+              toast({ title: t("routines.deleted") });
+              onDeleted?.();
+            },
+            onError: failed,
+          },
+        ),
+    });
   const duplicate = () =>
     action.mutate(
       { type: "duplicate", id: r.id, name: t("routines.copyName", { name: r.name }) },
@@ -406,7 +408,7 @@ export function useRoutineMenu(
   // A copy is a new routine, its copier's: only for who may make one for its agent (`createsRoutinesFor`, ADR 0085
   // addendum of 2026-11-17), not for its creator alone, who still edits it.
   if (!widget && createsRoutinesFor(dir.agentById.get(r.agentId)))
-    items.push({ icon: "copy", sf: "plus.square.on.square", label: t("routines.duplicate"), onPress: duplicate });
+    items.push({ icon: "duplicate", sf: "plus.square.on.square", label: t("routines.duplicate"), onPress: duplicate });
   if (r.canManage && hookUrl)
     items.push({ icon: "link", sf: "link", label: t("routines.copyWebhook"), onPress: () => void copyWebhook() });
   if (r.canManage)

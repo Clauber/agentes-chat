@@ -1,16 +1,19 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, jest, spyOn, test } from "bun:test";
 import { MutationObserver, onlineManager, QueryClient, QueryObserver } from "@tanstack/react-query";
-import type { ApiClient, Me, Message, SnapshotStorage } from "../src/index";
+import type { ApiClient, Me, Message, SnapshotPages, SnapshotStorage } from "../src/index";
 import {
+  ApiError,
   cacheMessage,
   createSnapshot,
   keys,
   MISSIONS_WAITING_COUNT,
   messagesQuery,
+  readBoot,
   readSnapshot,
   SNAPSHOT_MAX_AGE_MS,
   SNAPSHOT_VERSION,
 } from "../src/index";
+import { DRIVE_LATEST } from "../src/lib/drive";
 import { recentConversations } from "../src/lib/recent";
 
 const memory = () => {
@@ -28,7 +31,10 @@ const memory = () => {
   return store;
 };
 
-const me = (id: string): Me => ({ user: { id, name: id, email: `${id}@acme.test` } as Me["user"], organizations: [] });
+const me = (id: string, orgs = ["o1", "o2"]): Me => ({
+  user: { id, name: id, email: `${id}@acme.test` } as Me["user"],
+  organizations: orgs.map((org) => ({ id: org })) as Me["organizations"],
+});
 
 const msg = (id: string, over: Partial<Message> = {}): Message => ({
   id,
@@ -78,6 +84,20 @@ test("keeps the lists and the latest messages of a chat, without anything off th
   expect(kept).toHaveLength(50);
   expect(kept[0]?.id).toBe("m10");
   expect(kept.at(-1)?.id).toBe("m59");
+});
+
+test("the people I blocked are kept with the chats: what they wrote opens folded, before the server answers", async () => {
+  const qc = new QueryClient();
+  const store = memory();
+  qc.setQueryData(keys.me, me("u1"));
+  qc.setQueryData(keys.messages("o1", "c1"), [msg("m1", { author: { type: "person", id: "u2" } })]);
+  qc.setQueryData(keys.personBlocks("o1"), { userIds: ["u2"] });
+  await createSnapshot(qc, store).flush();
+
+  const next = new QueryClient();
+  expect(await createSnapshot(next, store).restore()).toBe(true);
+  expect(next.getQueryData<Message[]>(keys.messages("o1", "c1"))).toHaveLength(1);
+  expect(next.getQueryData<unknown>(keys.personBlocks("o1"))).toEqual({ userIds: ["u2"] });
 });
 
 test("a request that waits for the network isn't kept: what it carries stays in memory", async () => {
@@ -455,6 +475,87 @@ test("a restored query fetched since isn't read again by revalidateRestored; one
   stop();
 });
 
+/** A launch over kept lists, its first-screen read (which brings the channels and the agents) held on its way. */
+async function launch() {
+  const qc = new QueryClient();
+  const store = memory();
+  qc.setQueryData(keys.me, me("u1"));
+  qc.setQueryData(keys.channels("o1"), [{ id: "c1" }]);
+  qc.setQueryData(keys.agents("o1"), [{ id: "a1" }]);
+  qc.setQueryData(keys.recents("o1"), []);
+  await createSnapshot(qc, store).flush();
+
+  const next = new QueryClient();
+  const snapshot = createSnapshot(next, store, { revalidate: "stale" });
+  snapshot.start();
+  await snapshot.restore();
+  const asked: string[] = [];
+  const watch = (key: readonly unknown[], name: string) =>
+    new QueryObserver(next, {
+      queryKey: key,
+      queryFn: async () => {
+        asked.push(name);
+        return [];
+      },
+      staleTime: 30_000,
+    }).subscribe(() => {});
+  watch(keys.channels("o1"), "channels");
+  watch(keys.agents("o1"), "agents");
+  watch(keys.recents("o1"), "recents");
+  let lands = () => {};
+  const parts = {
+    channels: { status: 200, body: { channels: [{ id: "c1" }] } },
+    agents: { status: 200, body: { agents: [{ id: "a1" }, { id: "a2" }] } },
+  };
+  const boot = () =>
+    new Promise((resolve) => {
+      lands = () => resolve({ parts });
+    });
+  const read = readBoot(next, { orgs: { boot } } as unknown as ApiClient, "o1");
+  await Promise.resolve();
+  const landed = () => {
+    lands();
+    return read;
+  };
+  return { asked, inView: snapshot.revalidateRestored, lands: landed, qc: next };
+}
+
+test("a launch asks again for the conversations, never for another list its first-screen read just brought", async () => {
+  // What was said between that answer and the socket's opening is in neither: a conversation's row would stay behind.
+  const before = await launch();
+  await before.lands();
+  await before.inView();
+  expect(before.asked.sort()).toEqual(["channels", "recents"]);
+  // The app came into view with that read still on its way.
+  const after = await launch();
+  await after.inView();
+  await after.lands();
+  await tick();
+  expect(after.asked.sort()).toEqual(["channels", "recents"]);
+  expect(after.qc.getQueryData<{ id: string }[]>(keys.agents("o1"))?.map((a) => a.id)).toEqual(["a1", "a2"]);
+});
+
+test("a list the app wrote into while the first-screen read was on its way is asked for: the answer left it out", async () => {
+  const { asked, inView, lands, qc } = await launch();
+  await Bun.sleep(2);
+  qc.setQueryData(keys.agents("o1"), [{ id: "a1", name: "New name" }]);
+  await lands();
+  await inView();
+  expect(asked.sort()).toEqual(["agents", "channels", "recents"]);
+});
+
+test("a first-screen read that is slow leaves its lists to ask for themselves", async () => {
+  // The read leaves three seconds before the app looks at it again.
+  jest.useFakeTimers({ now: Date.now() - 3_000 });
+  const { asked, inView } = await launch();
+  await inView();
+  expect(asked).toEqual(["recents"]);
+  jest.advanceTimersByTime(3_000);
+  jest.useRealTimers();
+  await tick();
+  expect(asked.sort()).toEqual(["agents", "channels", "recents"]);
+});
+
 test("a snapshot read at once (readSnapshot) restores synchronously, before anything renders", async () => {
   const qc = new QueryClient();
   const store = memory();
@@ -757,4 +858,293 @@ test("tiered snapshot keeps the startup shell lightweight and hydrates each chat
   await second.wipe();
   expect(shell).toBeNull();
   expect(chatBlobs.size).toBe(0);
+});
+
+/** A storage with the chats and the tabs under keys of their own, and what it holds. */
+function phoneStorage() {
+  const kept = new Map<string, string>();
+  const pages = (kind: string): SnapshotPages => ({
+    readNow: (page) => kept.get(`${kind} ${page}`) ?? null,
+    write: async (page, value) => void kept.set(`${kind} ${page}`, value),
+    remove: async (page) => void kept.delete(`${kind} ${page}`),
+  });
+  return { kept, store: { ...memory(), chats: pages("chat"), tabs: pages("tab") } };
+}
+
+/** One person's inbox and Drive in memory, both lists read at `updatedAt`. */
+function withTabs(updatedAt = Date.now()) {
+  const qc = new QueryClient();
+  const put = (key: readonly unknown[], data: unknown) => qc.setQueryData(key, data, { updatedAt });
+  const long = "x".repeat(20_000);
+  const file = (id: string, day: number) => ({ id, version: 2, updatedAt: `2026-10-${day}T10:00:00.000Z` });
+  put(keys.me, me("u1"));
+  put(keys.notificationList("o1", "all"), {
+    pages: [{ items: [{ id: "n1" }] }, { items: [{ id: "n2" }] }],
+    pageParams: [null, "n1"],
+  });
+  put(keys.approvals("o1"), [
+    { id: "a1", status: "pending", title: "Publish" },
+    { id: "a2", status: "pending", title: "Send", params: { body: long } },
+  ]);
+  put(keys.artifactList("o1", { folderId: null }), {
+    pages: [{ artifacts: [file("f1", 11), file("f2", 12)], nextCursor: null }],
+    pageParams: [null],
+  });
+  // The strip over the Drive has files of its folders too.
+  put(keys.artifactList("o1", DRIVE_LATEST), {
+    pages: [{ artifacts: [file("f3", 13), file("f1", 11)], nextCursor: null }],
+    pageParams: [null],
+  });
+  put(keys.artifact("o1", "f1", 2), { id: "f1", content: "short" });
+  put(keys.artifact("o1", "f2", 2), { id: "f2", content: long });
+  put(keys.artifact("o1", "f3", 2), { id: "f3", content: "in a folder" });
+  return qc;
+}
+
+/** A launch over what `store` holds: the shell alone, read at once. */
+function launched(store: SnapshotStorage, saved: string | null) {
+  const qc = new QueryClient();
+  const snapshot = createSnapshot(qc, store, { revalidate: "stale" });
+  const shell = readSnapshot(saved);
+  if (shell) snapshot.restoreSaved(shell);
+  return { qc, snapshot };
+}
+
+test("a tab opens on the first page it showed last, without what is too long to keep; a launch reads none of it", async () => {
+  const { store } = phoneStorage();
+  await createSnapshot(withTabs(), store).flush();
+  const { qc, snapshot } = launched(store, store.value());
+  expect(qc.getQueryCache().getAll()).toHaveLength(1);
+
+  expect(snapshot.hydrateTab("o1", "inbox")).toBe(true);
+  expect(qc.getQueryData<object>(keys.notificationList("o1", "all"))).toEqual({
+    pages: [{ items: [{ id: "n1" }] }],
+    pageParams: [null],
+  });
+  expect(qc.getQueryData<{ id: string }[]>(keys.approvals("o1"))?.map((a) => a.id)).toEqual(["a1"]);
+
+  expect(snapshot.hydrateTab("o1", "drive")).toBe(true);
+  expect(qc.getQueryData<object>(keys.artifact("o1", "f1", 2))).toEqual({ id: "f1", content: "short" });
+  expect(qc.getQueryData(keys.artifact("o1", "f2", 2))).toBeUndefined();
+  // The strip opens on what it showed as well: its files, each as its own page.
+  expect(qc.getQueryData(keys.artifactList("o1", DRIVE_LATEST))).toBeDefined();
+  expect(qc.getQueryData<object>(keys.artifact("o1", "f3", 2))).toEqual({ id: "f3", content: "in a folder" });
+});
+
+test("of the requests, those that wait are kept and those a kept conversation shows the end of, never a tool's answer", async () => {
+  const { kept, store } = phoneStorage();
+  const qc = withTabs();
+  const ended = (id: string, messageId: string) => ({
+    id,
+    channelId: "c1",
+    messageId,
+    status: "approved",
+    params: { sql: `select ${id}` },
+    result: { ok: true, text: "raw rows" },
+  });
+  qc.setQueryData(keys.approvals("o1"), [{ id: "a1", status: "pending" }, ended("a3", "m3"), ended("a4", "m4")]);
+  const snapshot = createSnapshot(qc, store);
+  await snapshot.flush();
+  const requests = () => {
+    const next = launched(store, store.value());
+    next.snapshot.hydrateTab("o1", "inbox");
+    return next.qc.getQueryData<object[]>(keys.approvals("o1"));
+  };
+  expect(requests()).toEqual([{ id: "a1", status: "pending" }]);
+
+  // The conversation of one of them opened since: its card shows how it went, with no network either.
+  qc.setQueryData(keys.messages("o1", "c1"), [msg("m3")]);
+  await snapshot.flush();
+  expect(requests()).toEqual([
+    { id: "a1", status: "pending" },
+    { ...ended("a3", "m3"), result: { ok: true, text: "" } },
+  ]);
+  expect([...kept.values()].join()).not.toContain("raw rows");
+
+  // A launch that opens the inbox and not that conversation keeps them for the next one.
+  const next = launched(store, store.value());
+  next.snapshot.hydrateTab("o1", "inbox");
+  next.qc.setQueryData(keys.channels("o1"), [{ id: "c1" }]);
+  await next.snapshot.flush();
+  expect(requests()).toHaveLength(2);
+});
+
+test("a decided request that a kept conversation's card names is kept too, wherever it was asked", async () => {
+  const { store } = phoneStorage();
+  const qc = withTabs();
+  const ended = (id: string) => ({ id, channelId: "c9", messageId: `m-${id}`, status: "approved" });
+  const card = (kind: string, more: object) => ({ actionCard: { kind, forUserId: "u1", ...more } });
+  const digest = card("approvals", { params: { approvalIds: ["a3"], why: "" } });
+  const week = card("team_week", {
+    stats: {},
+    rows: [{ id: "r1", kind: "approvals", agentId: "ada", approvalIds: ["a4"], since: "" }],
+  });
+  qc.setQueryData(keys.approvals("o1"), [ended("a3"), ended("a4"), ended("a5")]);
+  qc.setQueryData(keys.messages("o1", "c1"), [msg("m1", { meta: digest }), msg("m2", { meta: week })]);
+  await createSnapshot(qc, store).flush();
+  const requests = () => {
+    const next = launched(store, store.value());
+    next.snapshot.hydrateTab("o1", "inbox");
+    return { ...next, ids: next.qc.getQueryData<{ id: string }[]>(keys.approvals("o1"))?.map((a) => a.id) };
+  };
+  expect(requests().ids).toEqual(["a3", "a4"]);
+
+  // A launch that never opens that conversation can't tell what its cards name: what was kept for them stays.
+  const next = requests();
+  next.qc.setQueryData(keys.approvals("o1"), [ended("a3"), ended("a4"), ended("a5")]);
+  await next.snapshot.flush();
+  expect(requests().ids).toEqual(["a3", "a4"]);
+
+  // Opened again, it says which of them it still names.
+  next.qc.setQueryData(keys.messages("o1", "c1"), [msg("m1", { meta: digest })]);
+  await next.snapshot.flush();
+  expect(requests().ids).toEqual(["a3"]);
+});
+
+test("a tab kept is there for as long as its list is good for, opened or not at each launch, and goes at the sign-out", async () => {
+  const { kept, store } = phoneStorage();
+  await createSnapshot(withTabs(Date.now() - SNAPSHOT_MAX_AGE_MS + 60_000), store).flush();
+  // A launch that opens neither, saved as it leaves.
+  await launched(store, store.value()).snapshot.flush();
+  const { qc, snapshot } = launched(store, store.value());
+  expect(snapshot.hydrateTab("o1", "inbox")).toBe(true);
+  await snapshot.flush();
+  // Saved again, and still as old as the list the server gave.
+  const later = Date.now() + 2 * 60_000;
+  jest.setSystemTime(later);
+  try {
+    expect(launched(store, store.value()).snapshot.hydrateTab("o1", "inbox")).toBe(false);
+  } finally {
+    jest.useRealTimers();
+  }
+  const stop = snapshot.start();
+  qc.clear();
+  await tick();
+  expect([...kept.keys()]).toEqual([]);
+  stop();
+});
+
+test("one opening after another with no network shows what there was, until it is too old; what the server refuses goes", async () => {
+  const { store } = phoneStorage();
+  const read = Date.now() - SNAPSHOT_MAX_AGE_MS + 60_000;
+  const before = withTabs(read);
+  before.setQueryData(keys.channels("o1"), [{ id: "c1" }], { updatedAt: read });
+  await createSnapshot(before, store).flush();
+  const lists = [keys.channels("o1"), keys.notificationList("o1", "all"), keys.approvals("o1")];
+  /** An opening whose every read fails, saved as the app leaves: what it had to show. */
+  const opening = async (queryKeys: (readonly unknown[])[], error: Error) => {
+    const { qc, snapshot } = launched(store, store.value());
+    snapshot.hydrateTab("o1", "inbox");
+    const shown = lists.map((key) => qc.getQueryState(key)?.status);
+    const queryFn = () => Promise.reject(error);
+    for (const queryKey of queryKeys) await qc.fetchQuery({ queryKey, queryFn, retry: false }).catch(() => {});
+    await snapshot.flush();
+    return shown;
+  };
+  const all = lists.map(() => "success" as const);
+  const offline = new TypeError("Network request failed");
+  expect(await opening([keys.me, ...lists], offline)).toEqual(all);
+  expect(await opening([keys.me, ...lists], offline)).toEqual(all);
+  jest.setSystemTime(Date.now() + 2 * 60_000);
+  try {
+    expect(readSnapshot(store.value())).toBeNull();
+  } finally {
+    jest.useRealTimers();
+  }
+  expect(await opening(lists, new ApiError(403, "forbidden", "Not a member"))).toEqual(all);
+  expect(await opening([], offline)).toEqual([undefined, undefined, undefined]);
+});
+
+test("while the server refuses the session, what is on the device stays as it was", async () => {
+  const { store } = phoneStorage();
+  const qc = withTabs();
+  const snapshot = createSnapshot(qc, store);
+  await snapshot.flush();
+  const kept = store.value();
+  const queryFn = () => Promise.reject(new ApiError(401, "unauthorized", "No session"));
+  await qc.fetchQuery({ queryKey: keys.me, queryFn, retry: false }).catch(() => {});
+  await snapshot.flush();
+  expect(store.value()).toBe(kept);
+});
+
+test("a kept list stays on the screen when the request that was already on its way is called off", async () => {
+  const { store } = phoneStorage();
+  await createSnapshot(withTabs(), store).flush();
+  for (const after of [false, true]) {
+    const { qc, snapshot } = launched(store, store.value());
+    if (after) await snapshot.revalidateRestored();
+    // The conversations asked for the requests before the inbox's page was read, and one is approved right then.
+    const queryKey = keys.approvals("o1");
+    const off = new QueryObserver(qc, { queryKey, queryFn: () => new Promise(() => {}) }).subscribe(() => {});
+    snapshot.hydrateTab("o1", "inbox");
+    // Still to be read again, where the launch already asked for the rest.
+    expect(qc.getQueryState(queryKey)?.isInvalidated).toBe(after);
+    await qc.cancelQueries({ queryKey });
+    expect(qc.getQueryData<{ id: string }[]>(queryKey)?.map((a) => a.id)).toEqual(["a1"]);
+    off();
+  }
+});
+
+test("the pages of a workspace I left, and a tab nobody opened for too long, leave the device", async () => {
+  const { kept, store } = phoneStorage();
+  const qc = withTabs();
+  const inbox = { pages: [{ items: [{ id: "n9" }] }], pageParams: [null] };
+  qc.setQueryData(keys.channels("o2"), [{ id: "c9" }]);
+  qc.setQueryData(keys.notificationList("o2", "all"), inbox);
+  qc.setQueryData(keys.messages("o2", "c9"), [msg("m9", { channelId: "c9" })]);
+  await createSnapshot(qc, store).flush();
+  expect([...kept.keys()].sort()).toEqual(["chat o2/c9", "tab o1/drive", "tab o1/inbox", "tab o2/inbox"]);
+
+  // Neither tab opened since.
+  const left = launched(store, store.value());
+  left.qc.setQueryData(keys.me, me("u1", ["o1"]));
+  await left.snapshot.flush();
+  expect([...kept.keys()].sort()).toEqual(["tab o1/drive", "tab o1/inbox"]);
+  expect(store.value()).not.toContain("c9");
+
+  jest.setSystemTime(Date.now() + SNAPSHOT_MAX_AGE_MS + 60_000);
+  try {
+    left.qc.setQueryData(keys.me, me("u1", ["o1"]));
+    await left.snapshot.flush();
+    expect([...kept.keys()]).toEqual([]);
+  } finally {
+    jest.useRealTimers();
+  }
+});
+
+test("a list is the saved one until the server answers, also when the device gives it back in the same run", async () => {
+  const { store } = phoneStorage();
+  await createSnapshot(withTabs(), store).flush();
+  const { qc, snapshot } = launched(store, store.value());
+  const stop = snapshot.start();
+  const queryKey = keys.approvals("o1");
+  snapshot.hydrateTab("o1", "inbox");
+  // What an event or a tap writes into it isn't the server's answer.
+  qc.setQueryData(queryKey, [{ id: "a5", status: "pending" }]);
+  expect(snapshot.isSaved(queryKey)).toBe(true);
+  const answer = [
+    { id: "a1", status: "pending" },
+    { id: "a2", status: "approved" },
+  ];
+  await qc.fetchQuery({ queryKey, queryFn: () => answer });
+  expect(snapshot.isSaved(queryKey)).toBe(false);
+  await snapshot.flush();
+  // Nobody looked at the inbox for a while, so it left the memory.
+  qc.removeQueries({ queryKey: ["org", "o1"] });
+  snapshot.hydrateTab("o1", "inbox");
+  expect(qc.getQueryData<object[]>(queryKey)).toEqual([{ id: "a1", status: "pending" }]);
+  expect(snapshot.isSaved(queryKey)).toBe(true);
+  stop();
+});
+
+test("a kept tab never takes the place of what the server answered meanwhile, nor asks for it again", async () => {
+  const { store } = phoneStorage();
+  await createSnapshot(withTabs(Date.now() - 60_000), store).flush();
+  const { qc, snapshot } = launched(store, store.value());
+  qc.setQueryData(keys.approvals("o1"), [{ id: "a3" }]);
+  snapshot.hydrateTab("o1", "inbox");
+  await snapshot.revalidateRestored();
+  expect(qc.getQueryData<{ id: string }[]>(keys.approvals("o1"))?.map((a) => a.id)).toEqual(["a3"]);
+  expect(qc.getQueryState(keys.approvals("o1"))?.isInvalidated).toBe(false);
+  expect(qc.getQueryState(keys.notificationList("o1", "all"))?.isInvalidated).toBe(true);
 });

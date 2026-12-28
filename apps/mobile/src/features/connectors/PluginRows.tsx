@@ -9,9 +9,18 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { pluginErrorText, pluginName } from "@agenteschat/client/lib/plugins";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { EmptyState, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList, useToast } from "@/ui";
+import {
+  confirmAction,
+  EmptyState,
+  GroupedFooter,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  SkeletonList,
+  useToast,
+} from "@/ui";
 import { router } from "@/ui/navigation";
-import { confirmAction, SettingsPage } from "../settings/parts";
+import { SettingsPage } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useErrorToast, useMeId, useOrgId } from "../shared/hooks";
@@ -21,9 +30,6 @@ import { ConnectorIcon } from "./ConnectorIcon";
 import { connectorsHref } from "./nav";
 import { PluginSheet } from "./PluginFlow";
 import { installLine, installOpens, pluginMarkOf } from "./plugins";
-
-/** A row's mark, as the connected services' rows. */
-const ROW_MARK = 30;
 
 /** An installed plugin's own screen (its agent, computer and version; Remove). */
 export const openInstalledPlugin = (id: string) =>
@@ -68,7 +74,7 @@ export function InstalledPlugins({
   };
   return (
     <>
-      <GroupedHeader>{`${t("plugins.settings.title")} · ${list.length}`}</GroupedHeader>
+      <GroupedHeader note={String(list.length)}>{t("plugins.settings.title")}</GroupedHeader>
       <GroupedList>
         {list.map((p) => {
           const recipe = recipes.find((r) => r.id === p.plugin) as PluginRecipe;
@@ -78,7 +84,7 @@ export function InstalledPlugins({
           return (
             <GroupedRow
               key={p.id}
-              leading={<ConnectorIcon def={pluginMarkOf(recipe)} label={name} size={ROW_MARK} />}
+              logo={<ConnectorIcon def={pluginMarkOf(recipe)} label={name} size="row" />}
               label={`${name} · ${agent}`}
               sub={said.text}
               {...(said.amber ? { subTone: "amber" as const } : {})}
@@ -126,7 +132,6 @@ function Installed({ id }: { id: string }) {
       title: t("plugins.settings.removeTitle", words),
       text: t("plugins.settings.removeText"),
       action: t("plugins.settings.remove"),
-      cancel: t("common.cancel"),
       onConfirm: () =>
         remove.mutate(install.id, {
           onSuccess: () => {

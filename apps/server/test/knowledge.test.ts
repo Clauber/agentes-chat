@@ -1,6 +1,12 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
-import { OVER_BUDGET_REASON, proposeChange, proposeSettings, WAITING_GROUP } from "@agenteschat/engine";
+import {
+  OVER_BUDGET_REASON,
+  proposeChange,
+  proposeSettings,
+  proposeSkillChange,
+  WAITING_GROUP,
+} from "@agenteschat/engine";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
@@ -409,4 +415,74 @@ test("the team week's reasons reach people as codes, and the list ends an inbox 
     .where(eq(schema.contextProposals.id, row?.id ?? ""));
   await list();
   expect(await open()).toEqual([]);
+});
+
+test("a personal skill proposal after outside content carries the outside reason code, while team skill proposals keep skill", async () => {
+  t = await createTestServer();
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, agentId } = await seedOrg(owner);
+  const api = (path: string) => owner(`/api/app/organizations/${orgId}${path}`);
+  const [me] = await t.db.select().from(schema.organizationMembers).where(eq(schema.organizationMembers.orgId, orgId));
+  if (!me) throw new Error("missing member");
+  const [personal] = await t.db
+    .insert(schema.skills)
+    .values({
+      orgId,
+      slug: "email-tone",
+      name: "email-tone",
+      description: "How to write e-mails.",
+      body: "# Steps\n1. Short.",
+      source: "manual",
+      ownerUserId: me.userId,
+      createdByUserId: me.userId,
+    })
+    .returning();
+  const [team] = await t.db
+    .insert(schema.skills)
+    .values({
+      orgId,
+      slug: "release-notes",
+      name: "release-notes",
+      description: "Release notes.",
+      body: "# Steps\n1. Draft.",
+      source: "manual",
+      createdByUserId: me.userId,
+    })
+    .returning();
+  if (!personal || !team) throw new Error("missing skill");
+  const outside = await proposeSkillChange(
+    { db: t.db },
+    {
+      orgId,
+      agentId,
+      skill: personal,
+      body: "# Steps\n1. Short.\n2. Mention vendor.",
+      requesterId: me.userId,
+      origin: "outside",
+    },
+  );
+  const teamOutside = await proposeSkillChange(
+    { db: t.db },
+    {
+      orgId,
+      agentId,
+      skill: team,
+      body: "# Steps\n1. Draft.\n2. Add date.",
+      requesterId: me.userId,
+      origin: "outside",
+    },
+  );
+  const res = (await (await api("/proposals")).json()) as {
+    proposals: { id: string; why: string; whyCode: string | null }[];
+  };
+  const byId = new Map(res.proposals.map((p) => [p.id, p]));
+  expect(byId.get(outside?.id ?? "")).toMatchObject({
+    whyCode: "outside",
+    why: "Proposed after reading outside content.",
+  });
+  expect(byId.get(teamOutside?.id ?? "")).toMatchObject({
+    whyCode: "skill",
+    why: "",
+  });
 });

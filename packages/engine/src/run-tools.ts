@@ -138,6 +138,7 @@ export interface ToolSideEffects {
   memoryUpdates?: MemoryUpdate[];
   /** Artifacts created or changed (`meta.artifacts`). */
   artifacts?: ArtifactLink[];
+  reviewedImageUploaded?: boolean;
   /** A mission proposed with its home elsewhere: its link card (`meta.missionLink`). */
   missionLink?: { missionId: string; threadId: string } | null;
   /** A code session it suggested (`suggest_code_session`, ADR 0215 §11): the person's card on its reply. */
@@ -358,6 +359,7 @@ export function absorbToolData(t: ToolSideEffects, data: Record<string, unknown>
   // Several files from one call (pictures made in a conversation, ADR 0197): each a card on the reply.
   const links = linksOf(data);
   if (links.length > 0) t.artifacts = withArtifacts(t.artifacts, links);
+  if (data.reviewedImageUploaded === true) t.reviewedImageUploaded = true;
   const link = data.missionLink as { missionId: string; threadId: string } | undefined;
   if (link?.missionId && link.threadId) t.missionLink = link;
   // A code session it suggested (ADR 0215 §11): the newest one rides on the reply.
@@ -447,6 +449,7 @@ const withView = (list: SurfaceViewRef[], view: SurfaceViewRef) =>
 export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null | undefined) {
   if (!e) return;
   if (e.artifacts?.length) t.artifacts = withArtifacts(t.artifacts, e.artifacts);
+  if (e.reviewedImageUploaded) t.reviewedImageUploaded = true;
   if (e.memoryUpdates?.length) t.memoryUpdates = [...(t.memoryUpdates ?? []), ...e.memoryUpdates];
   if (e.missionLink) t.missionLink = e.missionLink;
   if (e.codeSuggestion) t.codeSuggestion = e.codeSuggestion;
@@ -473,6 +476,7 @@ export function mergeToolEffects(t: ToolSideEffects, e: ToolSideEffects | null |
 const hasEffects = (e: ToolSideEffects) =>
   Boolean(
     e.artifacts?.length ||
+      e.reviewedImageUploaded ||
       e.memoryUpdates?.length ||
       e.missionLink ||
       e.codeSuggestion ||

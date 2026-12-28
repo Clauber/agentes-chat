@@ -20,8 +20,20 @@ final class RingBookCheck {
         case "left":
           said.add("" + book.left(s[1], at(s[2])));
           break;
-        case "shown":
-          book.shown(s[1], s[2].equals("on"));
+        case "lasts":
+          said.add("" + book.lasts(s[1], at(s[2])));
+          break;
+        case "goesUp":
+          said.add("" + book.goesUp(s[1], at(s[2])));
+          break;
+        case "gone":
+          book.gone(s[1]);
+          break;
+        case "silenced":
+          book.silenced(s[1]);
+          break;
+        case "isSilenced":
+          said.add("" + book.isSilenced(s[1]));
           break;
         case "goOn":
           said.add("" + book.goOn(at(s[1])));
@@ -34,6 +46,24 @@ final class RingBookCheck {
           break;
         case "callStyle":
           said.add("" + RingBook.callStyle(Integer.parseInt(s[1]), s[2].equals("asked")));
+          break;
+        case "byService":
+          said.add("" + RingBook.byService(Integer.parseInt(s[1]), s[2].equals("asked"), s[3].equals("pushes")));
+          break;
+        case "asAlarm":
+          said.add("" + RingBook.asAlarm(Integer.parseInt(s[1]), s[2].equals("hushed")));
+          break;
+        case "waits":
+          said.add("" + RingBook.waits(at(s[1])));
+          break;
+        case "asConversation":
+          said.add("" + RingBook.asConversation(Integer.parseInt(s[1])));
+          break;
+        case "overLock":
+          said.add("" + RingBook.overLock(Integer.parseInt(s[1]), s[2].equals("asked")));
+          break;
+        case "look":
+          said.add("" + RingBook.look(s[1].equals("locked") ? -1 : at(s[1]), at(s[2])));
           break;
         default:
           throw new IllegalArgumentException(step);

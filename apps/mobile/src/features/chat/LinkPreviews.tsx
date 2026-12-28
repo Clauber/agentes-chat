@@ -14,8 +14,13 @@ import { useMessageCardFrame } from "./look";
 
 /** As wide as a file's card at most, so a card never reads as a page of its own. */
 const MAX_WIDTH = 320;
-/** The page's picture, square at the card's end. */
-const THUMB = 64;
+/**
+ * The page's picture at the card's end: room for the shape pages draw theirs in (1200 by 630), kept from before it loads
+ * so the words never move. Most carry words, which a square cut through.
+ */
+const THUMB_SHAPE = 1.91;
+const THUMB_W = 84;
+const THUMB_H = Math.round(THUMB_W / THUMB_SHAPE);
 
 /** The host of an address (`https://www.tiktok.com/@a` → `www.tiktok.com`), or null. */
 const hostOf = (href: string) => /^https:\/\/([^/?#:@]+)/i.exec(href)?.[1]?.toLowerCase() ?? null;
@@ -54,6 +59,7 @@ function LinkPreviewCard({ href, messageId, align }: { href: string; messageId: 
   const c = useColors();
   // Keyed by the picture it failed for: a card whose page changed its picture tries again.
   const [broken, setBroken] = useState<string | null>(null);
+  const [shape, setShape] = useState(THUMB_SHAPE);
   const host = hostOf(href);
   if (!preview?.title || !host) return null;
   const site = preview.siteName || siteName(host);
@@ -76,7 +82,7 @@ function LinkPreviewCard({ href, messageId, align }: { href: string; messageId: 
             {site}
           </Text>
         </View>
-        <Text variant="cardTitle" numberOfLines={2}>
+        <Text variant="cardTitle" numberOfLines={3}>
           {preview.title}
         </Text>
         {preview.description ? (
@@ -86,16 +92,29 @@ function LinkPreviewCard({ href, messageId, align }: { href: string; messageId: 
         ) : null}
       </View>
       {image ? (
-        <Image
-          source={{ uri: image }}
-          cachePolicy="memory-disk"
-          contentFit="cover"
-          recyclingKey={image}
-          onError={() => setBroken(image)}
-          style={[styles.thumb, { backgroundColor: c.sunken }]}
-          accessibilityElementsHidden
-          importantForAccessibility="no-hide-descendants"
-        />
+        <View style={styles.thumbRoom}>
+          <Image
+            source={{ uri: image }}
+            cachePolicy="memory-disk"
+            contentFit="cover"
+            recyclingKey={image}
+            onLoad={(e) => {
+              if (e.source.width > 0 && e.source.height > 0) setShape(e.source.width / e.source.height);
+            }}
+            onError={() => setBroken(image)}
+            style={[
+              styles.thumb,
+              {
+                // As wide as it is drawn, from a square to the whole room: a logo or a tall clip leaves no bands.
+                width: THUMB_H * Math.min(Math.max(shape, 1), THUMB_SHAPE),
+                backgroundColor: c.sunken,
+                borderColor: c.line,
+              },
+            ]}
+            accessibilityElementsHidden
+            importantForAccessibility="no-hide-descendants"
+          />
+        </View>
       ) : null}
     </PressScale>
   );
@@ -116,5 +135,6 @@ const styles = StyleSheet.create({
   // The site's icon on its line, its name beside it.
   site: { flexDirection: "row", alignItems: "center", gap: 8 },
   shrink: { flexShrink: 1 },
-  thumb: { width: THUMB, height: THUMB, borderRadius: RADIUS.sm },
+  thumbRoom: { width: THUMB_W, alignItems: "flex-end" },
+  thumb: { height: THUMB_H, borderRadius: RADIUS.sm, borderWidth: StyleSheet.hairlineWidth },
 });

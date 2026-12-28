@@ -80,7 +80,7 @@ test.each([
     await pushedForm();
     await type("Title", "Ship it");
     await follow();
-    await press("Keep editing");
+    await press("Cancel");
     expect([asking(), workspace(), field("Title").value]).toEqual([0, "Acme", "Ship it"]);
     await type("Title", "");
     await settle(8);
@@ -110,7 +110,7 @@ test("two forms not saved, one over the other, are each asked about, the one in 
   };
   await both();
   expect([asking(), workspace(), chats()]).toEqual([1, "Acme", []]);
-  await press("Keep editing");
+  await press("Cancel");
   await settle(8);
   expect([asking(), workspace(), chats(), field("Title").value]).toEqual([0, "Acme", [], "In front"]);
 
@@ -170,7 +170,7 @@ test("a notification from another server over a form not saved asks before the a
   await pushedForm();
   await type("Title", "Ship it");
   await tapNotification(there);
-  await press("Keep editing");
+  await press("Cancel");
   await act(() => new Promise((r) => setTimeout(r, 500)));
   expect([placeKey(), field("Title").value]).toEqual([here, "Ship it"]);
   await tapNotification(there);
@@ -197,7 +197,7 @@ test("a link that is looked up first, to this workspace, opens over what isn't s
   // To a place of the app, which the form stands over: the form asks, with itself in front.
   const drive = () => go(`/link?org=${ORG_ID}&tap=${taps++}&to=${encodeURIComponent("/drive")}`);
   await drive();
-  await press("Keep editing");
+  await press("Cancel");
   expect([asking(), field("Title").value]).toEqual([0, "Ship it"]);
   await drive();
   await press("Discard");

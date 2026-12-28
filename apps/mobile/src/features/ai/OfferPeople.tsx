@@ -13,10 +13,11 @@ import { useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, Icon, PersonAvatar, Text } from "@/ui";
+import { Button, Icon, PersonAvatar, SkeletonList, Text } from "@/ui";
 import { AskCard } from "../chat/asks";
 import { useRemoveFlow } from "../members/MembersPage";
 import { useFailed } from "../routines/hooks";
+import { LoadFailed } from "../shared/FirstUse";
 import { OfferShell } from "./OfferShell";
 
 /**
@@ -47,7 +48,17 @@ function People({ card, id, agentId }: { card: MemberChangesCard; id: string; ag
   // What is done, and who may apply what, is read from the members list, and a row names the roles it gives or takes:
   // nothing to draw, and nothing to apply, before both are here.
   const people = members.data;
-  if (!people || !known.isSuccess) return null;
+  const lost = [members, known].filter((q) => q.isError && !q.data);
+  if (lost.length > 0)
+    return (
+      <LoadFailed
+        error={lost[0]?.error}
+        onRetry={() => {
+          for (const q of lost) void q.refetch();
+        }}
+      />
+    );
+  if (!people || !known.isSuccess) return <SkeletonList rows={1} />;
   const title = t("rightHand.people.title");
   const done = (r: MemberChangeRow) => memberRowDone(r, people);
   const may = (r: MemberChangeRow) => can(org, memberRowNeeds(r, people));

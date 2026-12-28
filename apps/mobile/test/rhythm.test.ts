@@ -31,15 +31,7 @@ test("Android's pane bar sizes its title by its icon buttons' real width: the fi
   expect(source("IconButton.tsx")).toContain("export const ICON_BUTTON_SIZE = ANDROID ? TOUCH : CIRCLE;");
 });
 
-test("a request's keys are the only round buttons, as tall as a finger on each system, and its card rounds with them", () => {
-  for (const [system, sizes] of Object.entries(BUTTON_SIZES_OF))
-    for (const [name, size] of Object.entries(sizes))
-      expect([system, name, size.radius]).toEqual([
-        system,
-        name,
-        name === "ask" ? size.height / 2 : controlRadius(size.height),
-      ]);
-  expect([BUTTON_SIZES_OF.ios.ask.height, BUTTON_SIZES_OF.android.ask.height]).toEqual([44, 44]);
+test("a request's card rounds with the keys inside it", () => {
   // Nested corners: the card's is its keys' and the 8 they stand from its edges.
   expect(REQUEST_RADIUS).toBe(BUTTON_SIZES_OF.ios.ask.radius + SPACE[2]);
   const tight = bubbleCorners("start", false);
@@ -92,7 +84,7 @@ test("no screen keeps a 20-point side of its own: screens read SCREEN_X and card
 
 test("no screen keeps a grouped row of its own at the old 50: its rows and fields read GROUPED_ROW", () => {
   // Not a grouped list's rows: the chat's receipt cards (a 50 row around a 32 action) and a new channel's bordered name
-  // field. The sheets' bars are the kit's `SheetBar` now.
+  // field.
   const CARD_ROWS = new Set([
     "features/chat/TeamChecks.tsx",
     "features/chat/ReachLines.tsx",

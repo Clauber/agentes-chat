@@ -1,5 +1,5 @@
 import type { LiveSelection } from "@agenteschat/client";
-import { blockText, type DocBlock, type DocParagraph, runsText } from "@agenteschat/live/document";
+import { blockText, type DocBlock, type DocParagraph, type DocRun, runsText } from "@agenteschat/live/document";
 
 /**
  * A document on the phone (ADR 0200), the pure part: which blocks the phone edits, a block's style changed (text,
@@ -7,16 +7,17 @@ import { blockText, type DocBlock, type DocParagraph, runsText } from "@agentesc
  * themselves are edited character by character (`text.ts`). The screen draws it; the tests read it.
  */
 
-/** A block's style, as the format bar's first button names it. */
+/** What a block's words are written as. */
 export type BlockStyle = "paragraph" | "h1" | "h2" | "h3" | "quote" | "code";
-
-export const BLOCK_STYLES: readonly BlockStyle[] = ["paragraph", "h1", "h2", "h3", "quote", "code"];
 
 /** The paragraph a quote holds when it is one paragraph (the phone edits that); null otherwise. */
 const quoted = (block: DocBlock): DocParagraph | null =>
   block.type === "blockquote" && block.blocks.length === 1 && block.blocks[0]?.type === "paragraph"
     ? block.blocks[0]
     : null;
+
+/** What says a block's side, its level and its list: the paragraph it is, or a quote's one. */
+export const itemOf = (block: DocBlock): DocParagraph | null => (block.type === "paragraph" ? block : quoted(block));
 
 /** Whether the phone edits this block's words (a picture, a table, a line and a quote of many parts: on a computer). */
 export function editable(block: DocBlock): boolean {
@@ -41,26 +42,46 @@ export function blockStyle(block: DocBlock): BlockStyle | null {
 }
 
 /** The block's words as runs, whatever its style (a code block's lines as plain words). */
-function runsOf(block: DocBlock) {
+export function blockRuns(block: DocBlock): DocRun[] {
   if (block.type === "paragraph" || block.type === "heading") return block.runs;
   if (block.type === "code_block") return block.text ? [{ text: block.text }] : [];
   const p = quoted(block);
   return p ? p.runs : [{ text: blockText(block) }];
 }
 
-/** The block in another style, its words and its id kept (code keeps the words alone). */
+/** Whether nothing is written in the document yet: all it has is one empty paragraph. */
+export const isBlank = ([first, second]: readonly DocBlock[]): boolean =>
+  !first || (!second && editable(first) && !blockText(first).trim());
+
+/** What a screen reader does with a block where it stands. A finger holds it, and the glass has the same for it. */
+export type BlockAct = "ask" | "copy" | "select" | "delete";
+
+/** Those of them a block has: a line across the page says nothing to ask about or to copy, a picture is no words. */
+export function blockActs(block: DocBlock, { asks, edits }: { asks: boolean; edits: boolean }): BlockAct[] {
+  const acts: BlockAct[] = [];
+  const line = block.type === "horizontal_rule";
+  if (asks && !line) acts.push("ask");
+  if (!line && block.type !== "image" && blockText(block).trim()) acts.push("copy");
+  acts.push("select");
+  if (edits) acts.push("delete");
+  return acts;
+}
+
+/** The block in another style, its words, their side and its id kept (code keeps the words alone). */
 export function restyled(block: DocBlock, style: BlockStyle): DocBlock {
   const id = block.id ? { id: block.id } : {};
-  const runs = runsOf(block);
+  const runs = blockRuns(block);
+  const words = quoted(block) ?? block;
+  const align = "align" in words && words.align ? { align: words.align } : {};
   switch (style) {
     case "paragraph":
-      return { type: "paragraph", ...id, runs };
+      return { type: "paragraph", ...id, ...align, runs };
     case "h1":
     case "h2":
     case "h3":
-      return { type: "heading", ...id, level: style === "h1" ? 1 : style === "h2" ? 2 : 3, runs };
+      return { type: "heading", ...id, ...align, level: style === "h1" ? 1 : style === "h2" ? 2 : 3, runs };
     case "quote":
-      return { type: "blockquote", ...id, blocks: [{ type: "paragraph", runs }] };
+      return { type: "blockquote", ...id, blocks: [{ type: "paragraph", ...align, runs }] };
     case "code":
       return { type: "code_block", ...id, text: runsText(runs) };
   }
@@ -76,9 +97,21 @@ export function toggledList(block: DocBlock, list: "bullet" | "ordered"): DocBlo
   return { ...p, list };
 }
 
-/** The quote toggled: a quote becomes its paragraph again, anything else a quote. */
-export const toggledQuote = (block: DocBlock): DocBlock =>
-  restyled(block, block.type === "blockquote" ? "paragraph" : "quote");
+/** Everything a block of words can be, as the tools over the keyboard name it: a style, or an item of a list. */
+export type BlockForm = BlockStyle | "bullets" | "numbers";
+
+export const BLOCK_FORMS: readonly BlockForm[] = ["paragraph", "h1", "h2", "h3", "bullets", "numbers", "quote", "code"];
+
+/** What the block is now; a picture, a table or a line is none of them. */
+export const formOf = (block: DocBlock): BlockForm | null =>
+  block.type === "paragraph" && block.list ? (block.list === "bullet" ? "bullets" : "numbers") : blockStyle(block);
+
+/** The block as `form`, its words kept: one that already is stays as it is. */
+export function inForm(block: DocBlock, form: BlockForm): DocBlock {
+  if (form === formOf(block)) return block;
+  if (form === "bullets" || form === "numbers") return toggledList(block, form === "bullets" ? "bullet" : "ordered");
+  return restyled(block, form);
+}
 
 /** The number each item of a numbered list shows: counted along consecutive items of its level. */
 export function listNumbers(blocks: readonly DocBlock[]): Map<string, number> {
@@ -100,19 +133,18 @@ export function listNumbers(blocks: readonly DocBlock[]): Map<string, number> {
   return out;
 }
 
-/** The most words a quote carries to the conversation (ADR 0199 §3), and the most its label shows. */
-const QUOTE_MAX = 200;
+/** The most letters a quote carries to the conversation (ADR 0199 §3), and the most its label shows. */
+export const QUOTE_MAX = 200;
 const LABEL_MAX = 60;
 
-/**
- * What "Ask Atlas" sends about a block: its id, the words chosen (or the block's) as the quote, and a short label
- * of them ("“Summer came early…”").
- */
-export function askSelection(block: DocBlock, chosen?: string): LiveSelection | null {
-  if (!block.id) return null;
-  const words = (chosen?.trim() || blockText(block)).replace(/\s+/g, " ").trim();
-  const label = words
-    ? `“${words.length > LABEL_MAX ? `${words.slice(0, LABEL_MAX - 1).trimEnd()}…` : words}”`
-    : blockText(block).slice(0, LABEL_MAX) || "¶";
-  return { label, block: block.id, ...(words ? { text: words.slice(0, QUOTE_MAX) } : {}) };
+/** Words of the document as a message about them quotes them, with a short label of them ("“Summer came early…”"). */
+export function quoteOf(said: string): Pick<LiveSelection, "label" | "text"> {
+  const words = said.replace(/\s+/g, " ").trim();
+  if (!words) return { label: "¶" };
+  const label = words.length > LABEL_MAX ? `${words.slice(0, LABEL_MAX - 1).trimEnd()}…` : words;
+  return { label: `“${label}”`, text: words.slice(0, QUOTE_MAX) };
 }
+
+/** What "Ask Atlas" sends about a block: its id, and the words chosen in it (or all of its own) as the quote. */
+export const askSelection = (block: DocBlock, chosen?: string): LiveSelection | null =>
+  block.id ? { ...quoteOf(chosen?.trim() || blockText(block)), block: block.id } : null;

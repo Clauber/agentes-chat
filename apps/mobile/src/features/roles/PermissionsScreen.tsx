@@ -4,10 +4,11 @@ import { COMPUTERS_ROW, isEveryone, levelOn, peopleWith, roleLock, roleName } fr
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, rowFace, SearchField, useToast } from "@/ui";
+import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SearchField, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note } from "../ai/parts";
 import { chooseAction, Gap, SettingsPage } from "../settings/parts";
+import { NoMatch } from "../shared/FirstUse";
 import { goBack, successHaptic, tapHaptic } from "../shared/parts";
 import {
   heldStep,
@@ -72,7 +73,6 @@ export function RolePermissionsScreen({ roleId }: { roleId: string }) {
         title: t("mobile.roles.admin.title", { name }),
         text: count ? t("common.joinSentences", { a: text, b: t("mobile.roles.admin.count", { count }) }) : text,
       },
-      t("common.cancel"),
       t("mobile.roles.admin.on"),
     );
     if (sure) save([...role.permissions, "administrator"]);
@@ -167,12 +167,7 @@ export function RolePermissionsScreen({ roleId }: { roleId: string }) {
         </View>
       ))}
       {groups.length === 0 ? (
-        <>
-          <GroupedFooter>{t("common.noMatch", { q: query.trim() })}</GroupedFooter>
-          <GroupedList>
-            <GroupedRow icon="x" label={t("filters.clearSearch")} onPress={() => setQuery("")} />
-          </GroupedList>
-        </>
+        <NoMatch q={query} onClear={() => setQuery("")} />
       ) : (
         <GroupedFooter>{t("mobile.roles.peopleOnly")}</GroupedFooter>
       )}
@@ -261,7 +256,7 @@ export function WhoCanScreen({ roleId, row, step }: { roleId: string; row: strin
                 return (
                   <GroupedRow
                     key={r.id}
-                    leading={<CargoMark role={r} size={rowFace(30)} />}
+                    leading={<CargoMark role={r} />}
                     label={r.name}
                     labelLines={0}
                     sub={

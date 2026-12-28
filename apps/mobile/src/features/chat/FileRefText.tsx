@@ -4,7 +4,7 @@ import type { Href } from "expo-router";
 import { Text as RNText, StyleSheet } from "react-native";
 import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
-import { Icon } from "@/ui";
+import { type ChipLine, Icon, InlineMark, type TextVariant } from "@/ui";
 import { router } from "@/ui/navigation";
 import { os } from "@/ui/Text";
 import { weightOn, weights } from "@/ui/type-scale";
@@ -13,6 +13,7 @@ import { appLinkFromUrl } from "../links/app-links";
 import { useColors } from "../shared/hooks";
 import { LinkWords } from "./LinkWords";
 import { refLook } from "./logic";
+import { useChipLine } from "./look";
 import { useRowEnv } from "./row-env";
 import { UnreachableRef } from "./UnreachableRef";
 
@@ -26,17 +27,20 @@ export function FilePillText({
   id,
   title,
   version,
+  line,
   ink,
 }: {
   orgId: string;
   id: string;
   title: string;
   version?: number | null;
+  line: ChipLine | TextVariant;
   ink?: string | undefined;
 }) {
   const { t } = useRowEnv();
   const c = useColors();
   const look = refLook(c, ink);
+  const at = useChipLine(line);
   const here = useOrg().orgId;
   const openFile = useOpenFile();
   const open = () => {
@@ -49,7 +53,7 @@ export function FilePillText({
   };
   return (
     <LinkWords accessibilityLabel={t("share.fileRef", { title })} onPress={open} style={[styles.ref, look]}>
-      <Icon name="file" size={14} color={look.color} /> {title}
+      <InlineMark line={at}>{(size) => <Icon name="file" size={size} color={look.color} />}</InlineMark> {title}
     </LinkWords>
   );
 }
@@ -59,9 +63,18 @@ export function FilePillText({
  * `FilePillText`. One the reader can't open, deleted or out of reach, is the same plain "Arquivo sem acesso"
  * (`UnreachableRef`).
  */
-export function FileRefText({ link, ink }: { link: FileLink; ink?: string | undefined }) {
+export function FileRefText({
+  link,
+  line,
+  ink,
+}: {
+  link: FileLink;
+  line: ChipLine | TextVariant;
+  ink?: string | undefined;
+}) {
   const { t } = useRowEnv();
   const c = useColors();
+  const at = useChipLine(line);
   const query = useArtifact(link.orgId, link.artifactId, link.version ?? undefined);
   if (query.isPending) {
     const look = refLook(c, ink);
@@ -70,13 +83,13 @@ export function FileRefText({ link, ink }: { link: FileLink; ink?: string | unde
         accessibilityLabel={t("share.fileRefNone")}
         style={[styles.ref, { backgroundColor: look.backgroundColor }]}
       >
-        <Icon name="file" size={14} color={look.color} />
+        <InlineMark line={at}>{(size) => <Icon name="file" size={size} color={look.color} />}</InlineMark>
       </RNText>
     );
   }
   const a = query.data;
-  if (!a) return <UnreachableRef label={t("share.fileRefNone")} ink={ink} />;
-  return <FilePillText orgId={link.orgId} id={a.id} title={a.title} version={link.version} ink={ink} />;
+  if (!a) return <UnreachableRef label={t("share.fileRefNone")} line={line} ink={ink} />;
+  return <FilePillText orgId={link.orgId} id={a.id} title={a.title} version={link.version} line={line} ink={ink} />;
 }
 
 const styles = StyleSheet.create({

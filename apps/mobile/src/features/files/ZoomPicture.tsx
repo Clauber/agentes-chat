@@ -34,6 +34,8 @@ import Animated, {
 } from "react-native-reanimated";
 import { scheduleOnRN } from "react-native-worklets";
 import { Button, Icon, type IconName, Text, useReducedMotion } from "@/ui";
+import { flat } from "@/ui/flat";
+import { landOn } from "@/ui/navigation";
 import { pictureDrawn, pictureFade } from "./source";
 import {
   clamp,
@@ -210,12 +212,15 @@ const ZOOM_SPRING = { dampingRatio: 1, duration: 360 };
  */
 export function PageWait({
   failed,
+  gone = false,
   retrying = false,
   icon = "image",
   standIn = false,
   onRetry,
 }: {
   failed: boolean;
+  /** Deleted, or no longer this person's to see: said so, with the way to the Drive in place of "Try again". */
+  gone?: boolean;
   retrying?: boolean;
   icon?: IconName;
   /** Its tile's picture shows under it while the whole one comes: no spinner over it. */
@@ -223,8 +228,8 @@ export function PageWait({
   onRetry: () => void;
 }) {
   const { t } = useTranslation();
-  if (!failed && standIn) return null;
-  if (!failed)
+  if (!failed && !gone && standIn) return null;
+  if (!failed && !gone)
     return (
       <View style={[StyleSheet.absoluteFill, styles.center]} pointerEvents="none">
         <ActivityIndicator color={WHITE} />
@@ -235,12 +240,21 @@ export function PageWait({
       <View style={[styles.center, styles.failedWords]} pointerEvents="none">
         <Icon name={icon} size={30} color={DIM} />
         <Text variant="footnote" style={[styles.failedText, { color: DIM }]}>
-          {t("mobile.files.loadFailed")}
+          {t(gone ? "errors.artifact.notFound" : "mobile.files.loadFailed")}
         </Text>
       </View>
       {/* A row of its own: the button keeps to its width, centred under the words. */}
       <View style={styles.retry}>
-        <Button variant="secondary" size="sm" label={t("mobile.common.retry")} loading={retrying} onPress={onRetry} />
+        {gone ? (
+          <Button
+            variant="secondary"
+            size="sm"
+            label={t("mobile.live.closed.toDrive")}
+            onPress={() => landOn("/drive")}
+          />
+        ) : (
+          <Button variant="secondary" size="sm" label={t("mobile.common.retry")} loading={retrying} onPress={onRetry} />
+        )}
       </View>
     </View>
   );
@@ -606,7 +620,7 @@ export function OwnZoom({
   const rest = useExclusiveGestures(pull, pinchAndPan, doubleTap, tap);
   const gesture = useCompetingGestures(hold, rest);
   const moved = useAnimatedStyle(() => ({
-    transform: [{ translateX: x.value }, { translateY: y.value }, { scale: scale.value }],
+    transform: [{ translateX: x.value }, { translateY: y.value }, ...flat(scale.value)],
   }));
   return (
     <GestureDetector gesture={gesture}>

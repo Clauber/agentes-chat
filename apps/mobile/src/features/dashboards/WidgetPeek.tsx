@@ -3,8 +3,8 @@ import type { WidgetBoardMode } from "@agenteschat/ui/widgets/look";
 import { Link } from "expo-router";
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Platform, StyleSheet, useWindowDimensions, View } from "react-native";
-import { useToast } from "@/ui";
+import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { confirmAction, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { widgetHref } from "../links/logic";
 import { useFailed } from "../routines/hooks";
@@ -97,27 +97,22 @@ export const WidgetPeek = memo(function WidgetPeek({
     });
   // The same words as the widget's own screen (ADR 0135): its routine stops and its history goes.
   const confirmRemove = () =>
-    Alert.alert(
-      t("widgets.removeConfirm.title", { title: shown }),
-      w.schedule === "manual"
-        ? t("widgets.removeConfirm.textManual")
-        : t("widgets.removeConfirm.textRoutine", { name: look.name || t("channel.unknownAgent") }),
-      [
-        { text: t("mobile.common.cancel"), style: "cancel" },
-        {
-          text: t("widgets.removeConfirm.confirm"),
-          style: "destructive",
-          onPress: () =>
-            remove.mutate(w.id, {
-              onSuccess: () => {
-                successHaptic();
-                toast({ title: t("mobile.dashboards.widget.removed") });
-              },
-              onError: failed,
-            }),
-        },
-      ],
-    );
+    confirmAction({
+      title: t("widgets.removeConfirm.title", { title: shown }),
+      text:
+        w.schedule === "manual"
+          ? t("widgets.removeConfirm.textManual")
+          : t("widgets.removeConfirm.textRoutine", { name: look.name || t("channel.unknownAgent") }),
+      action: t("widgets.removeConfirm.confirm"),
+      onConfirm: () =>
+        remove.mutate(w.id, {
+          onSuccess: () => {
+            successHaptic();
+            toast({ title: t("mobile.dashboards.widget.removed") });
+          },
+          onError: failed,
+        }),
+    });
   return (
     <Link href={href} asChild>
       <Link.Trigger withAppleZoom>

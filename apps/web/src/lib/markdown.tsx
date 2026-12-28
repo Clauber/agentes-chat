@@ -16,7 +16,7 @@ import {
 import { parseFileLink, parseMessageLink } from "@agenteschat/client/lib/message-links";
 import { splitPhones } from "@agenteschat/client/lib/phones";
 import { CLOSE_QUOTE, OPEN_QUOTE, splitQuoted, wholeQuote } from "@agenteschat/client/lib/quoted-words";
-import { BoundedMap } from "@agenteschat/ui";
+import { BoundedMap, SolidBubble } from "@agenteschat/ui";
 import { type ReactNode, useMemo } from "react";
 import { AppLink } from "@/chat/AppLink";
 import { FileRef } from "@/chat/FileRef";
@@ -289,6 +289,8 @@ export interface MarkdownProps {
   title?: string;
   /** The first lines of a page (a link's hover card): its ```mermaid blocks stay code, the cut may have split one. */
   excerpt?: boolean;
+  /** Show diagram previews when opening a full wiki page. */
+  autoDrawDiagrams?: boolean;
   /** Added to the wrapper. */
   className?: string;
   /** The blocks without a wrapper of their own: a `<details>`'s body, inside its parent's. */
@@ -336,6 +338,7 @@ export function Markdown({
   quote,
   title,
   excerpt,
+  autoDrawDiagrams,
   className,
   bare,
   breaks,
@@ -450,7 +453,7 @@ export function Markdown({
       case "code": {
         const lang = b.lang.toLowerCase();
         if (lang === "chart") return <ChartOrCode key={k} text={b.text} />;
-        if (lang === "mermaid" && !excerpt) return <MermaidOrCode key={k} text={b.text} />;
+        if (lang === "mermaid" && !excerpt) return <MermaidOrCode key={k} text={b.text} autoDraw={autoDrawDiagrams} />;
         return <CodeBlock key={k} lang={b.lang} text={b.text} />;
       }
       case "list": {
@@ -504,13 +507,19 @@ export function Markdown({
               embed={embed}
               idRef={idRef}
               excerpt={excerpt}
+              autoDrawDiagrams={autoDrawDiagrams}
               breaks={breaks}
               bare
             />
           </details>
         );
       case "table":
-        return <TableCard key={k} header={b.header} rows={b.rows} align={b.align} inline={inline} preview={message} />;
+        // A table stands on the page's surface, in a solid bubble of mine too.
+        return (
+          <SolidBubble.Provider key={k} value={null}>
+            <TableCard header={b.header} rows={b.rows} align={b.align} inline={inline} preview={message} />
+          </SolidBubble.Provider>
+        );
     }
     return null;
   });

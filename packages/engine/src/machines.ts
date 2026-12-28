@@ -645,10 +645,10 @@ export async function requireComputerDriver(
       refusal === "pairer"
         ? "Only the person who connected this computer can use it as the agent"
         : refusal === "owner_plan"
-          ? "Only the agent's owner and admins who manage agents can use its computer as the agent while it thinks with the owner's plan"
+          ? "Only the agent's owner and admins who manage agents can use the computer as the agent while the agent thinks with the owner's plan"
           : refusal === "role"
             ? "Your roles give you the agents' browsers, not their whole computer"
-            : "Only admins and the agent's owner can use its computer as the agent",
+            : "Only admins and the agent's owner can use the computer as the agent",
     );
   }
   return machine;
@@ -1114,6 +1114,11 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
       cliFetch: managed ? null : (m.executors?.copies?.fetch ?? null),
       /** What holds Codex's commands on a Windows computer (`CODEX_UNELEVATED_PROTOCOL`); null elsewhere or unknown. */
       codexSandbox: details && m.os === "windows" ? (m.executors?.codex?.sandbox ?? null) : null,
+      /** The Antigravity CLI's own commands don't run there (ADR 0143); `program`: what AppArmor has to let through. */
+      geminiHeld:
+        details && m.executors?.antigravity?.sandbox === "none"
+          ? { program: m.executors.antigravity.path ?? null }
+          : null,
       pairedBy: m.pairedByUserId ? { id: m.pairedByUserId, name: pairedByName ?? "" } : null,
       agents: shown.map((a) => ({ id: a.id, name: a.name, handle: a.handle })),
       /**
@@ -1728,7 +1733,7 @@ export function computerTargetRefusal(
 ): ForbiddenError | null {
   if (machine && isRightHand(agent))
     return new ForbiddenError(
-      "Each person picks where their own right hand works, on its page (PUT …/me/right-hand-place), not here.",
+      "Each person picks where their own right hand works, on the agent's page (PUT …/me/right-hand-place), not here.",
       "agent.right_hand_computer",
     );
   if (machine && !mayBeHome(machine))
@@ -1738,7 +1743,10 @@ export function computerTargetRefusal(
     );
   if (managesAgent(agent, actorId, membership)) return null;
   if (!ownsAgent(agent, actorId, membership.roleIds))
-    return new ForbiddenError("Only an admin or the agent's owner can choose its computer", "machine.forbidden");
+    return new ForbiddenError(
+      "Only an admin or the agent's owner can choose the agent's computer",
+      "machine.forbidden",
+    );
   // The workspace's own computers (managed, host) are nobody's: any agent of the workspace may use them.
   if (machine && machine.kind === "connected" && machine.pairedByUserId !== actorId)
     return new ForbiddenError(

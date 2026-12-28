@@ -289,7 +289,10 @@ export async function setValue(
         getAgent(db, orgId, agentId),
       ]);
       if (!can(membership, "review_memory") && !(agent && editsAgent(agent, actorId, membership)))
-        throw new ForbiddenError("Only its owner or an admin can put its instructions back", "action.not_allowed");
+        throw new ForbiddenError(
+          "Only the agent's owner or an admin can put the agent's instructions back",
+          "action.not_allowed",
+        );
       await db
         .update(agents)
         .set({ instructions: String(value), updatedAt: new Date() })

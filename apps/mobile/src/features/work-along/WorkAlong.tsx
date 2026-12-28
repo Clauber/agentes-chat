@@ -1,6 +1,6 @@
 import { useTaskManager } from "@agenteschat/client";
 import { markedPieces, markInk } from "@agenteschat/client/lib/activity";
-import { taskTitle, todayStart } from "@agenteschat/client/lib/task-manager";
+import { todayStart } from "@agenteschat/client/lib/task-manager";
 import type { WorkItem } from "@agenteschat/client/lib/working";
 import { useIsFocused } from "expo-router";
 import { NativeTabs } from "expo-router/native-tabs";
@@ -30,7 +30,7 @@ import { chooseAction } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { useActiveWork } from "../shared/queries";
-import { askToStop, useStopper } from "../task-manager/hooks";
+import { useStopper } from "../task-manager/hooks";
 import {
   alongHref,
   alongRunId,
@@ -272,9 +272,9 @@ export function AlongFace() {
 }
 
 /**
- * A long press on the line: "Ver passos" (the task's screen) and, for who may, "Parar" with the system's confirm, from
- * the task manager's list (asked again unless it was read in the last half minute). A run that list doesn't show the
- * reader opens its place instead (`runMenuItems`).
+ * A long press on the line: "Ver passos" (the task's screen) and, for who may, "Parar" (asked first when other agents
+ * stop with it), from the task manager's list (asked again unless it was read in the last half minute). A run that list
+ * doesn't show the reader opens its place instead (`runMenuItems`).
  */
 function useRunMenu() {
   const { t } = useTranslation();
@@ -294,7 +294,6 @@ function useRunMenu() {
       router.push(alongHref(lead, 0));
       return;
     }
-    const name = dir.anyAgent(task.agentId)?.name || t("mobile.along.agent");
     chooseAction(
       words,
       items.map((item) =>
@@ -308,7 +307,8 @@ function useRunMenu() {
               icon: "stop" as const,
               label: t("taskManager.actions.stop"),
               destructive: true,
-              onPress: () => askToStop(t, task, taskTitle(t, task), name, stop),
+              onPress: () =>
+                stop([task.runId], dir.anyAgent(task.agentId)?.name ?? t("mobile.along.agent"), task.helpers),
             },
       ),
       t("mobile.common.cancel"),

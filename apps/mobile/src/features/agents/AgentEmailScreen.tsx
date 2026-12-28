@@ -44,7 +44,6 @@ import {
   LineIcon,
   Notice,
   Pressable,
-  RefreshControl,
   Refreshing,
   RowPressable,
   SCREEN_X,
@@ -78,7 +77,7 @@ import {
 } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { changesAgentAi } from "../shared/owner";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
+import { PaperScreen } from "../shared/PaperScreen";
 import { copyText } from "../shared/parts";
 import { openAgentEmailSettings } from "./AgentEmailSettingsScreen";
 import { openAgentEmailThread } from "./AgentEmailThreadScreen";
@@ -174,7 +173,8 @@ export function NoAgentEmail({ rows }: { rows: number }) {
   const { t } = useTranslation();
   const agents = useAllAgents(useOrg().orgId);
   if (useDirectory().loading) return <SkeletonList rows={rows} />;
-  if (agents.isError && !agents.data) return <LoadFailed size="page" onRetry={() => void agents.refetch()} />;
+  if (agents.isError && !agents.data)
+    return <LoadFailed size="page" error={agents.error} onRetry={() => void agents.refetch()} />;
   return <EmptyState size="page" icon="mail" title={t("common.gone")} />;
 }
 
@@ -243,9 +243,9 @@ export function AgentEmailScreen({ id, from = "inbox" }: { id: string; from?: Em
 
   if (!agent || !reads) {
     return (
-      <PushedLargeTitle title={title}>
+      <PaperScreen title={title}>
         <NoAgentEmail rows={5} />
-      </PushedLargeTitle>
+      </PaperScreen>
     );
   }
 
@@ -362,12 +362,7 @@ export function AgentEmailScreen({ id, from = "inbox" }: { id: string; from?: Em
     });
 
   return (
-    <PushedLargeTitle
-      title={title}
-      keyboard
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-      actions={actions}
-    >
+    <PaperScreen title={title} pull={pull} actions={actions}>
       <View style={styles.head}>
         {searching ? (
           <SearchField
@@ -415,7 +410,7 @@ export function AgentEmailScreen({ id, from = "inbox" }: { id: string; from?: Em
         {coming && list.fetchStatus === "paused" ? (
           <LoadFailed title={t("common.offline")} onRetry={() => void list.refetch()} />
         ) : list.isError && !list.data ? (
-          <LoadFailed onRetry={() => void list.refetch()} />
+          <LoadFailed error={list.error} onRetry={() => void list.refetch()} />
         ) : coming ? (
           <SkeletonList rows={5} />
         ) : threads.length > 0 ? (
@@ -494,7 +489,7 @@ export function AgentEmailScreen({ id, from = "inbox" }: { id: string; from?: Em
           </View>
         ) : null}
       </Refreshing>
-    </PushedLargeTitle>
+    </PaperScreen>
   );
 }
 

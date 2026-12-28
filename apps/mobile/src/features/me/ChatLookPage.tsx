@@ -64,6 +64,7 @@ import { liftedEdge, lookRows, RowLookContext, useRowLook } from "../chat/look";
 import { MessageText } from "../chat/MessageText";
 import { PageHead, PageName } from "../chat/PageHead";
 import { wallpaperHrefs, wallpaperKey } from "../chat/wallpaper-logic";
+import { Gap } from "../settings/parts";
 import { bubbleCorners, MY_BUBBLE_CORNERS } from "../shared/bubble-part";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useWhen } from "../shared/hooks";
@@ -598,7 +599,7 @@ export function ChatLookPage() {
   };
   return (
     <Page title={t("settings.account.chat.title")}>
-      <View style={styles.gap} />
+      <Gap />
       <GroupedList>
         <GroupedRow
           label={t("settings.account.chat.fullMessages")}
@@ -726,7 +727,6 @@ const styles = StyleSheet.create({
   lift: { justifyContent: "flex-end" },
   stamp: { flexDirection: "row", alignItems: "flex-end", alignSelf: "flex-end", gap: 4, marginLeft: 8 },
   // Above the first group, as every page of Você's.
-  gap: { height: 14 },
   switchGap: { height: 20 },
   previewGap: { height: 16 },
   // The preview: the conversation's own page color on the grouped gray, a hairline round it.

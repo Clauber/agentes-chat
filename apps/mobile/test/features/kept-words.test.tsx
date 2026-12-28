@@ -12,7 +12,7 @@ import type { ReactNode } from "react";
 import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
 import { fakeBrowserOf, fakeDashboardsOf } from "../../../web/test/fake-api";
 import { flickDown } from "../native";
-import { ADA_ID, asked, ENG_ID, type FakeState, field, ORG_ID, press, seedState, show, type } from "../render";
+import { ADA_ID, asked, ENG_ID, type FakeState, field, ORG_ID, press, seedState, settle, show, type } from "../render";
 import { approval, mission as planOf } from "./fixtures";
 
 const { ApprovalSheet } = await import("../../src/features/approvals/ApprovalSheet");
@@ -85,7 +85,7 @@ const PLACES: [
 ][] = [
   [
     "why an approval is declined",
-    <ApprovalSheet key="" id="ask" refuse onClose={nothing} />,
+    <ApprovalSheet key="" id="ask" refuse />,
     async () => {},
     /./,
     "Refuse",
@@ -263,6 +263,7 @@ test.each([
   if (stays) {
     expect(field(/./).value).toBe("After lunch");
     await act(async () => flickDown());
+    await settle();
   }
   await press(reach);
   expect(field(/./).value).toBe("After lunch");

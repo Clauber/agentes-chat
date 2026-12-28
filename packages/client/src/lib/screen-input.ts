@@ -45,8 +45,10 @@ export class PointerLine {
 
   constructor(
     private readonly send: Send,
-    private readonly schedule: (run: () => void, ms: number) => ReturnType<typeof setTimeout> = setTimeout,
-    private readonly unschedule: (id: ReturnType<typeof setTimeout>) => void = clearTimeout,
+    // Called as this object's own, the browser's timers refuse ("Illegal invocation"): each is called by itself.
+    private readonly schedule: (run: () => void, ms: number) => ReturnType<typeof setTimeout> = (run, ms) =>
+      setTimeout(run, ms),
+    private readonly unschedule: (id: ReturnType<typeof setTimeout>) => void = (id) => clearTimeout(id),
   ) {}
 
   move(x: number, y: number) {

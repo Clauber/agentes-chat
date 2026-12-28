@@ -1,7 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import type { Agent } from "@agenteschat/client";
 import { type OutageTargetLike, targetOptions, waitingComputerByAgent } from "@agenteschat/client/lib/machine-outages";
-import { teamLines, type WorkItem } from "../../src/features/agents/logic";
+import type { WorkItem } from "@agenteschat/client/lib/working";
 import { indexRowStates } from "../../src/features/chats/now";
 import {
   computerIcon,
@@ -175,13 +174,5 @@ describe("Computador desconectado (phone)", () => {
     const ask = { agentId: "ada", kind: "approval" as const, title: "Merge", channelId: "d1", threadId: null };
     expect(indexRowStates({ work, waiting: [ask], offline, listed })(row)).toMatchObject({ kind: "waiting" });
     expect(indexRowStates({ work, waiting: [], listed })(row)).toMatchObject({ kind: "working" });
-
-    const agent = (id: string, name: string) => ({ id, name, role: "", instructions: "" }) as unknown as Agent;
-    const { working, free } = teamLines([agent("ada", "Ada"), agent("atlas", "Atlas")], work, [], [], offline);
-    expect(working).toEqual([]);
-    expect(free.map((l) => [l.agent.id, l.computer])).toEqual([
-      ["ada", "MacBook Air"],
-      ["atlas", undefined],
-    ]);
   });
 });

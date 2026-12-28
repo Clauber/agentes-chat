@@ -42,7 +42,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
               "**Openen bij inloggen** gaat na de installatie vanzelf aan.",
               "Zet op een Mac **Automatisch inloggen** aan in **Systeeminstellingen › Gebruikers en groepen**, zodat de app na een herstart opent. FileVault zet automatisch inloggen uit.",
               "Zet op een Mac **Start automatisch op na een stroomstoring** aan in **Systeeminstellingen › Energie**.",
-              "Een Mac blijft wakker zolang de server draait en **Bereik het vanaf je telefoon en je teamgenoten** aanstaat. Zet op Windows en Linux de slaapstand uit in de energie-instellingen van het systeem.",
+              "Een Mac blijft wakker zolang de server draait en **Toegang vanaf andere apparaten** aanstaat. Zet op Windows en Linux de slaapstand uit in de energie-instellingen van het systeem.",
             ],
           },
         ],
@@ -67,7 +67,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "reach",
         heading: "Vanaf je telefoon en voor je team",
         blocks: [
-          "**Bereik het vanaf je telefoon en je teamgenoten** zet agentes.chat op Tailscale, een privénetwerk voor je apparaten: je telefoon en de mensen die je uitnodigt doen mee, en verder kan niemand agentes.chat bereiken. Tailscale is gratis: https://tailscale.com/download. Staat het uit, dan werkt agentes.chat alleen op deze computer.",
+          "**Toegang vanaf andere apparaten** zet agentes.chat op Tailscale, een privénetwerk voor je apparaten: je telefoon en de mensen die je uitnodigt doen mee, en verder kan niemand agentes.chat bereiken. Tailscale is gratis: https://tailscale.com/download. Staat het uit, dan werkt agentes.chat alleen op deze computer.",
           "Deelt deze computer al iets anders op poort 443 van Tailscale, dan neemt agentes.chat 8443, en eindigt het adres op `:8443`.",
         ],
       },
@@ -75,7 +75,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "password",
         heading: "Inloggen vanaf andere apparaten",
         blocks: [
-          "De eigenaar begint zonder wachtwoord: de app logt je in op deze computer. Om in te loggen vanuit een browser op een andere computer, stel je er een in bij **Instellingen\u00a0›\u00a0Je account**. Tot je dat doet, meldt **Instellingen\u00a0›\u00a0Deze computer\u00a0›\u00a0Server op deze computer** het, en **Wachtwoord toevoegen** opent die pagina. De telefoonapp maakt verbinding als je de QR-code scant onder **Op je telefoon**, in **Instellingen\u00a0›\u00a0Deze computer\u00a0›\u00a0Server op deze computer**. Daarvoor moet **Bereik het vanaf je telefoon en je teamgenoten** aan staan.",
+          "De eigenaar begint zonder wachtwoord: de app logt je in op deze computer. Om in te loggen vanuit een browser op een andere computer, stel je er een in bij **Instellingen\u00a0›\u00a0Je account**. Tot je dat doet, meldt **Instellingen\u00a0›\u00a0Deze computer\u00a0›\u00a0Server op deze computer** het, en **Wachtwoord toevoegen** opent die pagina. De telefoonapp maakt verbinding als je de QR-code scant onder **Op je telefoon**, in **Instellingen\u00a0›\u00a0Deze computer\u00a0›\u00a0Server op deze computer**. Daarvoor moet **Toegang vanaf andere apparaten** aan staan.",
           "Als de eigenaar zijn account verwijdert, bij **Instellingen\u00a0›\u00a0Je account**, is het 7 dagen later voorgoed weg, en de werkruimtes waar alleen hij in zat gaan mee. Tot dan log je in en druk je op **Account herstellen** om het terug te halen. Is het weg en is er geen account meer over, dan opent de app het welkomstvenster om een nieuwe eigenaar aan te maken. Hebben anderen nog een account, dan logt ieder in met zijn eigen e-mailadres.",
         ],
       },
@@ -1165,6 +1165,21 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           "Dezelfde links staan in **Instellingen\u00a0›\u00a0Apps van agentes.chat**.",
+        ],
+      },
+      {
+        id: "agents-email",
+        heading: "De e-mail van je agents",
+        blocks: [
+          "Op agentes.chat Cloud, en op een server waar dit is ingesteld door degene die de server beheert, heeft elke agent een eigen e-mailadres. Je vindt het op de pagina van de agent, onder **E-mail**, samen met wat er is binnengekomen, wat de agent heeft verstuurd en zijn spam.",
+          {
+            list: [
+              "**Vragen van buiten**: een eenvoudige vraag beantwoordt de agent zelf. Gebruikt een antwoord iets uit de werkruimte, dan leest iemand eerst de hele e-mail, en die wordt alleen verstuurd met de goedkeuring van die persoon. Dat geldt ook voor een agent die op **Nooit vragen** staat. Bij **Altijd vragen** wacht elke e-mail op goedkeuring.",
+              "**Een privé-agent** antwoordt mensen van buiten alleen in gesprekken die hij zelf is begonnen. Andere e-mail wacht onbeantwoord onder **E-mail**. Wie over de agent beslist, ziet daarover een regel in de eigen inbox, maar krijgt geen melding op de telefoon.",
+              "**Uitzetten**: via **E-mailinstellingen** op de pagina van de agent, of via **Instellingen\u00a0›\u00a0E-mail van agents** voor meerdere agents tegelijk. Wie schrijft, krijgt dat niet te horen, en wat binnenkomt terwijl de e-mail uitstaat, wordt niet bewaard. Wil je de e-mail blijven lezen zonder dat de agent mensen van buiten antwoordt, laat de e-mail dan aanstaan en wijzig **Wie ernaar kan mailen**.",
+              "**Het adres blijft hetzelfde** als de agent of de werkruimte een nieuwe naam krijgt. Alleen met je eigen domein krijgen de agents nieuwe adressen (**Instellingen\u00a0›\u00a0E-mail van agents**, voor beheerders), en de oude blijven e-mail ontvangen.",
+            ],
+          },
         ],
       },
       {

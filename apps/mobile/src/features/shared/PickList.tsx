@@ -2,7 +2,7 @@ import { type BrainPickOption, brainPickText, pickGroups } from "@agenteschat/cl
 import { matchesWords } from "@agenteschat/ui/search";
 import { Fragment, type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet } from "react-native";
 import {
   GroupedFooter,
   GroupedHeader,
@@ -13,6 +13,7 @@ import {
   SearchField,
   Text,
 } from "@/ui";
+import { Gap } from "../settings/parts";
 
 export type PickRow = Pick<BrainPickOption, "value" | "label" | "keywords"> &
   Partial<Pick<BrainPickOption, "group" | "mark" | "description" | "hint" | "disabled">> & {
@@ -68,7 +69,7 @@ export function PickList<O extends PickRow>({
       ) : (
         groups.map((g, i) => (
           <Fragment key={g.key ?? `~${i}`}>
-            {g.group ? <GroupedHeader>{g.group}</GroupedHeader> : <View style={styles.gap} />}
+            {g.group ? <GroupedHeader>{g.group}</GroupedHeader> : <Gap />}
             <GroupedList>
               {g.options.map((o) => (
                 <GroupedRow
@@ -79,7 +80,7 @@ export function PickList<O extends PickRow>({
                   {...(o.below ? { belowText: o.below } : {})}
                   {...(o.hint ? { hint: { name: t("common.about", { label: o.label }), text: o.hint } } : {})}
                   {...(o.mark
-                    ? { leading: <ProviderLogo id={o.mark} size="row" off={o.off ?? false} /> }
+                    ? { logo: <ProviderLogo id={o.mark} size="row" off={o.off ?? false} /> }
                     : o.leading
                       ? { leading: o.leading }
                       : { icon: o.icon ?? ("sparkle" as const) })}
@@ -108,5 +109,4 @@ export function PickList<O extends PickRow>({
 
 const styles = StyleSheet.create({
   empty: { paddingVertical: 8 },
-  gap: { height: 10 },
 });

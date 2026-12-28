@@ -207,11 +207,11 @@ test("one small line under an email says who let it out and what became of it, o
       { answers, readAt: Date.parse(AT) + minutes * 60_000, nameOf: (id) => (id === "u1" ? "Walter" : undefined) },
       who,
     );
-  expect(line("sent", "itself")).toEqual({ sign: "reply", text: "Answered by itself" });
-  expect(line("sent", "itself", { answers: false })?.text).toBe("Sent by itself");
+  expect(line("sent", "itself")).toEqual({ sign: "reply", text: "Answered without asking" });
+  expect(line("sent", "itself", { answers: false })?.text).toBe("Sent without asking");
   expect(line("sent", "itself", { minutes: 6 })).toEqual({
     sign: "clock",
-    text: "Answered by itself · Still on its way.",
+    text: "Answered without asking · Still on its way.",
   });
   expect(line("delivered", { userId: "u1" }, { minutes: 6 })).toEqual({ sign: "approve", text: "Approved by Walter" });
   expect(line("sending", { userId: "u9" })?.text).toBe("Approved by someone who left · Sending");
@@ -421,7 +421,7 @@ test("a change to an agent's email is a sentence with nothing left to fill in, w
     "jo@example.net",
   );
   expect(said("set_agent_email", { agent: "Ada", variant: "list" })).toBe(
-    "Let only who is on its list write to <b>Ada</b> by email",
+    "Let only who is on the agent's list write to <b>Ada</b> by email",
   );
 });
 
@@ -456,7 +456,9 @@ test("the workspace's own domain broken, or let go, is a notice that names it an
     return t(workspaceHeadline(n) as string, { name: headlineName(n) });
   };
   expect(said("broken")).toBe("agents.example.org stopped working, so your agents' email waits");
-  expect(said("given_up")).toBe("The records of agents.example.org were gone for 30 days, so your agents left it");
+  expect(said("given_up")).toBe(
+    "agents.example.org's records were missing for 30 days, so your agents stopped using it",
+  );
 });
 
 test("email an agent left without an answer opens the one conversation, or its Email with several", () => {

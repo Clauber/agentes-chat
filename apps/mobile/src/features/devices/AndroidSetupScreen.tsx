@@ -18,20 +18,20 @@ import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import * as Device from "expo-device";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, StyleSheet, TextInput, View } from "react-native";
+import { Linking, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
   Button,
   CodeInput,
-  fieldText,
-  GroupedField,
   GroupedFooter,
   GroupedHeader,
   GroupedList,
   GroupedRow,
+  GroupedTextField,
   Icon,
   InkOrbit,
   Locked,
+  SkeletonList,
   Text,
   useTheme,
   useToast,
@@ -39,6 +39,7 @@ import {
 import { router } from "@/ui/navigation";
 import { Note, OpenPage, Step, StepsCard, StepText } from "../ai/parts";
 import { Gap, NEXT_FIELD, SettingsPage } from "../settings/parts";
+import { LoadFailed } from "../shared/FirstUse";
 import { useMeId, useNow } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { goBack } from "../shared/parts";
@@ -191,6 +192,11 @@ export function AndroidSetupScreen({ machineId }: { machineId?: string }) {
             />
           </GroupedList>
         </>
+      ) : null}
+      {!host && list.isError ? (
+        <LoadFailed error={list.error} onRetry={() => void list.refetch()} />
+      ) : !host && list.isPending ? (
+        <SkeletonList rows={4} />
       ) : null}
       {!host && list.isSuccess ? (
         <View style={styles.block}>
@@ -401,7 +407,6 @@ function PairByCode({
   mac: boolean;
 }) {
   const { t } = useTranslation();
-  const { colors: c } = useTheme();
   const [address, setAddress] = useState("");
   const [code, setCode] = useState("");
   const p = pairing.pairing;
@@ -418,23 +423,18 @@ function PairByCode({
         <View>
           <GroupedHeader>{t("mobile.devices.android.codeHead")}</GroupedHeader>
           <GroupedList>
-            <GroupedField label={t("devices.wifiPair.address")}>
-              {/* Return hands the keyboard to the code under it (the next field on screen), never closing it. */}
-              <TextInput
-                value={address}
-                onChangeText={setAddress}
-                placeholder={t("devices.wifiPair.addressExample")}
-                placeholderTextColor={c.faint}
-                keyboardType="numbers-and-punctuation"
-                autoCapitalize="none"
-                autoCorrect={false}
-                spellCheck={false}
-                maxLength={80}
-                accessibilityLabel={t("devices.wifiPair.address")}
-                style={[fieldText("callout"), styles.input, { color: c.ink }]}
-                {...NEXT_FIELD}
-              />
-            </GroupedField>
+            <GroupedTextField
+              label={t("devices.wifiPair.address")}
+              value={address}
+              onChangeText={setAddress}
+              placeholder={t("devices.wifiPair.addressExample")}
+              keyboardType="numbers-and-punctuation"
+              autoCapitalize="none"
+              autoCorrect={false}
+              spellCheck={false}
+              maxLength={80}
+              {...NEXT_FIELD}
+            />
           </GroupedList>
         </View>
         <View>
@@ -563,7 +563,6 @@ const styles = StyleSheet.create({
   helpItem: { gap: 4 },
   steps: { paddingTop: 12 },
   code: { gap: 16 },
-  input: { flex: 1, minWidth: 0, paddingVertical: 12, paddingHorizontal: 0 },
   dialog: { marginTop: 8, borderRadius: 20, paddingTop: 16, paddingHorizontal: 16, paddingBottom: 8, gap: 4 },
   check: {
     flexDirection: "row",

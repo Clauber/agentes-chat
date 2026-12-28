@@ -76,7 +76,7 @@ describe("someone asking to join, in Atividade", () => {
   test("the names of who asked, the first two and how many more, with their faces", async () => {
     const en = await translator("en");
     const one = notification({ id: "j1", kind: "join_request", actors: [], count: 1, latest: { names: ["Ana"] } });
-    expect(joinRequestLine(en, one)).toEqual({ text: "Ana asks to join", faces: ["Ana"] });
+    expect(joinRequestLine(en, one)).toEqual({ text: "Ana asks to join", who: "Ana", faces: ["Ana"] });
     const two = notification({
       id: "j2",
       kind: "join_request",
@@ -92,7 +92,11 @@ describe("someone asking to join, in Atividade", () => {
       count: 4,
       latest: { names: ["Ana", "Bia", "Caio"] },
     });
-    expect(joinRequestLine(en, four)).toEqual({ text: "Ana, Bia, and 2 more ask to join", faces: ["Ana", "Bia"] });
+    expect(joinRequestLine(en, four)).toEqual({
+      text: "Ana, Bia, and 2 more ask to join",
+      who: "Ana, Bia, and 2 more",
+      faces: ["Ana", "Bia"],
+    });
     // A notice from before it kept the names: the newest one's, and the others counted.
     const old = notification({ id: "j0", kind: "join_request", actors: [], count: 3, latest: { title: "Rui" } });
     expect(joinRequestLine(en, old).text).toBe("Rui and 2 more ask to join");

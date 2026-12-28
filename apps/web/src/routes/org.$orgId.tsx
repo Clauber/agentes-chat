@@ -182,7 +182,7 @@ function OrgLayout() {
         <CallProvider orgId={membership.id}>
           <HeaderSearchProvider>
             <ArtifactViewerProvider>
-              <NavDrawerProvider>
+              <NavDrawerProvider enabled={!focused}>
                 {inDesktopApp() && <DesktopTitleBar />}
                 {inDesktopApp() && <MenuBarActions orgId={membership.id} />}
                 {/* One invite dialog for the workspace (ADR 0090): the menu, ⌘K, Members and a channel open it. */}

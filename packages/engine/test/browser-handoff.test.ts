@@ -305,7 +305,7 @@ describe("browser_ask_person", () => {
     const lines = timeline.filter((m) => m.meta.bodyCode === "browser_restarted");
     expect(lines.map((m) => [m.body, m.meta.bodyParams])).toEqual([
       [
-        `${f.agent.name} restarted its browser. ${f.owner.name}'s control ended.`,
+        `${f.agent.name} restarted their browser. ${f.owner.name}'s control ended.`,
         { agent: f.agent.name, person: f.owner.name },
       ],
     ]);

@@ -35,7 +35,6 @@ jobs:
     uses: ./.github/workflows/desktop.yml
     with:
       release: none
-    secrets: inherit
 
   # The workspace, once for every system: what a person does through the server's API, the bulk of its messages
   # straight into its database (seed.ts).

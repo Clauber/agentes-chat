@@ -1,31 +1,29 @@
 import { type ArtifactDetail, type Message, useCachedMessages, useMessages } from "@agenteschat/client";
 import { pictureRatio } from "@agenteschat/client/lib/files";
 import { Image } from "expo-image";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { FlatList, type ListRenderItemInfo, Platform, Text as RNText, StyleSheet, View } from "react-native";
+import { type FlatList, type ListRenderItemInfo, Platform, Text as RNText, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { CHROME_MAX_SCALE, Glass, Icon, PictureEdge, PressScale, SCREEN_X } from "@/ui";
-import { EdgeBlur } from "@/ui/EdgeBlur";
-import { NavBarScrim, router, useScrolledBar } from "@/ui/navigation";
-import { useContentWidth, usePane, useReadableSide } from "@/ui/pane";
+import { CHROME_MAX_SCALE, Glass, Icon, PictureEdge, Pressable, PressScale, SCREEN_X, systemText, Text } from "@/ui";
+import { NavBarScrim, router } from "@/ui/navigation";
+import { useContentWidth, useReadableSide } from "@/ui/pane";
 import { SPACE } from "@/ui/rhythm";
+import { SCROLL_BARS } from "@/ui/scroll-bars";
 import { ThemeSchemeOverride } from "@/ui/theme";
 import { requestComposerReply } from "../chat/composer-request";
 import { lightboxKey, MediaFrom, openMedia, useMediaFrom } from "../lightbox/open";
 import { useLightboxTile } from "../lightbox/store";
 import { chatHref } from "../links/logic";
 import { useColors, useOrgId } from "../shared/hooks";
-import { PushedHeader } from "../shared/parts";
+import { PaperAnchor, PaperBar, usePaper } from "../shared/PaperPage";
 import { useSaveAll } from "./actions";
 import { keptAlbumMessage } from "./album-messages";
 import { FileHold } from "./FileHold";
 import {
   type AlbumFrom,
   albumCounts,
-  albumEdge,
   albumItemHeight,
   albumOffsets,
   decodeFileList,
@@ -56,9 +54,8 @@ interface Item {
  * A message's pictures and videos on a screen of their own, one under the other at their own shapes, as a chat app
  * lists an album (WhatsApp's): opened at the one tapped in the conversation's mosaic, each opening the lightbox among
  * them. Only them: the message's words stay in the conversation (the lightbox still shows them under a picture). Its
- * bar is the system's, with words alone for its title (how many pictures and videos) and, on iOS, a soft edge under it
- * (`albumEdge`); ⋯ saves them all to Photos and answers the message. Holding one offers the file's own choices
- * (`FileHold`).
+ * bar says how many pictures and videos there are; ⋯ saves them all to Photos and answers the message. Holding one
+ * offers the file's own choices (`FileHold`).
  */
 export function AlbumScreen({
   files,
@@ -77,9 +74,8 @@ export function AlbumScreen({
   const insets = useSafeAreaInsets();
   const side = useReadableSide();
   const width = useContentWidth() - 2 * (side + SCREEN_X);
-  const pane = usePane();
-  const onScroll = useScrolledBar(pane === null);
-  const bar = useHeaderHeight();
+  const { paper, onScroll } = usePaper();
+  const { bar } = paper;
   const linked = useMemo(() => decodeFileList(files), [files]);
   const ratios = useMemo(() => decodeRatios(rawRatios, linked.length), [rawRatios, linked.length]);
   const queries = useArtifacts(
@@ -110,9 +106,6 @@ export function AlbumScreen({
   );
   const message = useAlbumMessage(orgId, from);
   const title = useAlbumTitle(linked);
-  // The list runs under the clear bar on iOS: a soft edge of our own under it, from the top down to the first item at
-  // rest. In a pane the bar stands above the list in its color, and Android's is opaque.
-  const edge = Platform.OS === "ios" && pane === null ? albumEdge(bar, insets.top, GAP) : null;
   // The lightbox its tiles open knows the message: its words, Reply, and the way back to its conversation.
   const mediaFrom = useMemo(
     () => (message && !message.local ? { message, back: () => router.back() } : null),
@@ -129,11 +122,9 @@ export function AlbumScreen({
   const held = useRef(at > 0);
   const place = useCallback(() => {
     if (!held.current || !laidOut.current) return;
-    // Under the bar on iOS (the list runs under its glass), below it on Android: a gap past it either way.
-    const under = Platform.OS === "ios" ? bar : 0;
-    const top = GAP + (offsets[at]?.offset ?? 0);
-    list.current?.scrollToOffset({ offset: Math.max(-under, top - under - GAP), animated: false });
-  }, [bar, offsets, at]);
+    // The list starts under the bar: scrolled by what stands over an item, it is a gap under it.
+    list.current?.scrollToOffset({ offset: offsets[at]?.offset ?? 0, animated: false });
+  }, [offsets, at]);
   useEffect(place, [place]);
   const onContentSize = () => {
     laidOut.current = true;
@@ -143,9 +134,9 @@ export function AlbumScreen({
   const getItemLayout = useCallback(
     (_: ArrayLike<Item> | null | undefined, index: number) => {
       const frame = offsets[index] ?? { offset: 0, length: 0 };
-      return { index, length: frame.length + GAP, offset: GAP + frame.offset };
+      return { index, length: frame.length + GAP, offset: bar + GAP + frame.offset };
     },
-    [offsets],
+    [offsets, bar],
   );
   const renderItem = useCallback(
     ({ item }: ListRenderItemInfo<Item>) => (
@@ -190,20 +181,7 @@ export function AlbumScreen({
 
   return (
     <MediaFrom.Provider value={mediaFrom}>
-      <PushedHeader
-        title={title}
-        solid={false}
-        actions={[
-          {
-            icon: "more",
-            sf: "ellipsis",
-            label: t("mobile.files.more"),
-            onPress: () => {},
-            menu,
-          },
-        ]}
-      />
-      <FlatList
+      <Animated.FlatList
         ref={list}
         data={items}
         keyExtractor={itemKey}
@@ -217,16 +195,22 @@ export function AlbumScreen({
         onScrollBeginDrag={() => {
           held.current = false;
         }}
-        contentInsetAdjustmentBehavior="automatic"
+        onScroll={onScroll}
+        showsVerticalScrollIndicator={SCROLL_BARS}
         style={[styles.screen, { backgroundColor: c.bg }]}
-        contentContainerStyle={{
-          paddingTop: GAP,
-          paddingHorizontal: side + SCREEN_X,
-          paddingBottom: insets.bottom + SPACE[6],
-        }}
-        {...(onScroll ? { onScroll, scrollEventThrottle: 16 } : {})}
+        contentContainerStyle={{ paddingHorizontal: side + SCREEN_X, paddingBottom: insets.bottom + SPACE[6] }}
+        ListHeaderComponent={
+          <View style={{ height: bar + GAP }}>
+            <PaperAnchor />
+          </View>
+        }
       />
-      {edge ? <EdgeBlur edge="top" color={c.bg} hold={edge.hold} style={{ top: 0, height: edge.band }} /> : null}
+      <PaperBar
+        paper={paper}
+        title={title}
+        always
+        actions={[{ icon: "more", sf: "ellipsis", label: t("mobile.files.more"), onPress: () => {}, menu }]}
+      />
       <NavBarScrim color={c.bg} />
     </MediaFrom.Provider>
   );
@@ -336,11 +320,7 @@ function PictureFace({ item, width }: { item: Item; width: number }) {
           style={StyleSheet.absoluteFill}
         />
       ) : null}
-      {failed ? (
-        <View style={styles.center}>
-          <Icon name="image" size={22} color={c.faint} />
-        </View>
-      ) : null}
+      {failed ? <NotLoaded onRetry={picture.retry} /> : null}
       <PictureEdge radius={RADIUS} />
     </Animated.View>
   );
@@ -375,11 +355,34 @@ function VideoFace({ item }: { item: Item; width: number }) {
         />
       ) : null}
       <PictureEdge radius={RADIUS} />
-      <View style={styles.center} pointerEvents="none">
-        <PlayMark />
-      </View>
+      {link.isError ? (
+        <NotLoaded onRetry={() => void link.refetch()} />
+      ) : (
+        <View style={styles.center} pointerEvents="none">
+          <PlayMark />
+        </View>
+      )}
       {still?.duration ? <Length seconds={still.duration} /> : null}
     </Animated.View>
+  );
+}
+
+/** An item that didn't come: it says so in its place, and a tap asks for it again. */
+function NotLoaded({ onRetry }: { onRetry: () => void }) {
+  const { t } = useTranslation();
+  const c = useColors();
+  return (
+    <Pressable
+      onPress={onRetry}
+      accessibilityRole="button"
+      accessibilityLabel={`${t("mobile.common.loadFailedTitle")}. ${t("common.retry")}`}
+      style={[styles.center, styles.notLoaded]}
+    >
+      <Icon name="replay" size={24} color={c.muted} />
+      <Text variant="footnote" tone="muted">
+        {t("mobile.common.loadFailedTitle")}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -410,6 +413,7 @@ function Length({ seconds }: { seconds: number }) {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
+  notLoaded: { gap: 8 },
   gap: { paddingBottom: GAP },
   item: { borderRadius: RADIUS, overflow: "hidden" },
   center: {
@@ -435,5 +439,5 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     backgroundColor: "rgba(0,0,0,0.42)",
   },
-  lengthText: { color: "#fff", fontSize: 13, lineHeight: 18, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  lengthText: { ...systemText("footnote", "600"), color: "#fff", fontVariant: ["tabular-nums"] },
 });

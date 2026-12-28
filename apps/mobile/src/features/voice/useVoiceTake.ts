@@ -1,6 +1,7 @@
-import { type ArtifactRef, type LiveRef, newClientId } from "@agenteschat/client";
+import { type ArtifactRef, type LiveRef, newClientId, type ReplyRef } from "@agenteschat/client";
 import { deviceFailure } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
+import type { DraftQuote } from "@agenteschat/client/lib/quotes";
 import { playSound } from "@agenteschat/client/lib/sounds";
 import { VOICE_MAX_MS, VOICE_MIN_MS } from "@agenteschat/client/lib/voice";
 import { Skia } from "@shopify/react-native-skia";
@@ -14,7 +15,7 @@ import {
   requestRecordingPermissionsAsync,
 } from "expo-audio";
 import { File, Paths } from "expo-file-system";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, Alert, AppState, Linking, Platform } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
@@ -24,6 +25,7 @@ import { paysHere } from "@/lib/store";
 import { allowFeedbackWhileRecording } from "@/lib/voice-session";
 import { useOrgMaybe } from "@/providers/org";
 import { haptics, useToast } from "@/ui";
+import type { ComposerWords } from "@/ui/Composer";
 import { levelOf, mustPrepare, peaksOf, pieceAt, START_SOUND_MS, secondsLeft } from "./logic";
 import { joinM4a } from "./m4a";
 import { flushVoice, queueVoice, type VoiceRefusal } from "./outbox";
@@ -82,7 +84,7 @@ export interface VoiceTarget {
   channelId: string;
   threadId: string | null;
   /** The message this take answers (`meta.replyTo`). */
-  replyTo?: string | null;
+  replyTo?: ReplyRef | null;
   authorId: string;
   /** Whether this person may record now (`/voice/allowed`); null while unknown. */
   allowed: boolean | null;
@@ -98,9 +100,20 @@ export interface VoiceTarget {
    * Right before a take goes: what goes with it, the text typed beside it and the files waiting above the field, once
    * they are uploaded. Null when they can't go now: the take stays, paused, and nothing is sent.
    */
-  prepare?: (text: string) => Promise<{ text: string; artifacts: ArtifactRef[]; liveRef?: LiveRef } | null>;
+  prepare?: (text: string) => Promise<TakeExtras | null>;
+  /** The field's words, for a take sent by lifting the finger: what stands there then is the messages it quotes. */
+  field?: RefObject<ComposerWords | null>;
   /** While it records, held or hands free, never paused: the others see "gravando áudio…" (call it throttled). */
   onRecording?: () => void;
+}
+
+/** What goes in a take's message besides the recording. */
+export interface TakeExtras {
+  text: string;
+  artifacts: ArtifactRef[];
+  liveRef?: LiveRef;
+  /** The passages quoted in `text`. */
+  quotes?: DraftQuote[];
 }
 
 const removeFile = (uri: string) => {
@@ -359,7 +372,7 @@ export function useVoiceTake(target: VoiceTarget) {
         void reset();
         return false;
       }
-      const extra: Awaited<ReturnType<NonNullable<VoiceTarget["prepare"]>>> = await (prepare
+      const extra: TakeExtras | null = await (prepare
         ? prepare(typed)
         : Promise.resolve({ text: typed, artifacts: [] }));
       if (!extra) {
@@ -379,7 +392,8 @@ export function useVoiceTake(target: VoiceTarget) {
             orgId,
             channelId,
             threadId,
-            replyTo,
+            replyTo: replyTo?.messageId ?? null,
+            ...(replyTo ? { answers: replyTo } : {}),
             authorId,
             durationMs: Math.round(file.ms),
             peaks: peaksOf(all.slice(from, to)),
@@ -388,6 +402,7 @@ export function useVoiceTake(target: VoiceTarget) {
             ...(file === files[0] && extra.text ? { text: extra.text } : {}),
             ...(file === files[0] && extra.artifacts.length > 0 ? { artifacts: extra.artifacts } : {}),
             ...(file === files[0] && extra.liveRef ? { liveRef: extra.liveRef } : {}),
+            ...(file === files[0] && extra.quotes ? { quotes: extra.quotes } : {}),
           },
           refused,
         );
@@ -402,11 +417,15 @@ export function useVoiceTake(target: VoiceTarget) {
     [finishStretch, held, i18n.language, joined, qc, refused, reset, setPhase, stopTimer, t, toast],
   );
   const send = useCallback(
-    async (typed = ""): Promise<boolean> => {
+    async (typed?: string): Promise<boolean> => {
       if (ending.current) return false;
       ending.current = true;
+      const field = typed === undefined ? targetRef.current.field?.current : null;
+      const words = typed ?? field?.take() ?? "";
       try {
-        return await sendTake(typed);
+        const sent = await sendTake(words);
+        if (!sent) field?.giveBack(words);
+        return sent;
       } finally {
         ending.current = false;
       }

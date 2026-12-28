@@ -26,12 +26,14 @@ import { WIDGET_SCHEDULES } from "@agenteschat/ui/widgets/spec";
 import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, Platform, StyleSheet, TextInput, View } from "react-native";
-import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
+import { Platform, StyleSheet, TextInput, View } from "react-native";
+import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
 import {
   Button,
+  confirmAction,
+  DOCK,
   GroupedHeader,
   GroupedList,
   GroupedRow,
@@ -39,7 +41,6 @@ import {
   Locked,
   PressScale,
   padPastFold,
-  RefreshControl,
   systemText,
   Text,
   useFoldRoom,
@@ -50,14 +51,15 @@ import { router } from "@/ui/navigation";
 import { ToastAnchorInView } from "@/ui/Toast";
 import { openAgentEdit } from "../agents/AgentEditScreen";
 import { openAgentAi } from "../ai/AgentAiScreen";
-import { openComputer } from "../computer/AgentComputerRow";
+import { openComputer } from "../computer/open";
 import { HomeWidgetRow } from "../home-widgets/HomeWidgetRow";
 import { homeWidgets } from "../home-widgets/store";
 import { boardHref, routineHref } from "../links/logic";
 import { useFailed } from "../routines/hooks";
 import { useDirectory, useOrgId, useOwnsAgent, usePullRefresh } from "../shared/hooks";
 import { useKeptText } from "../shared/kept-text";
-import { FocusLive, goBack, PushedHeader, successHaptic } from "../shared/parts";
+import { PaperScreen } from "../shared/PaperScreen";
+import { goBack, successHaptic } from "../shared/parts";
 import { useCustomHandlers } from "./custom-actions";
 import { useAgentLook, useWidgetAiWay, useWidgetMode, useWidgetWords } from "./hooks";
 import { HOME, shownWidgetTitle } from "./logic";
@@ -75,7 +77,7 @@ const FIELD_RADIUS = 24;
 const HISTORY_SHOWN = 10;
 
 /**
- * A widget opened from a board (ADR 0135). Its compact bar carries the title. Right below the reading,
+ * A widget opened from a board (ADR 0135), its name over it. Right below the reading,
  * editors can change the widget, organize the board or adjust the schedule and alert. The latest updates
  * explain failures and the bottom composer sends change requests to the agent.
  */
@@ -99,8 +101,6 @@ export function WidgetScreen({ id }: { id: string }) {
 
 function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => Promise<unknown> }) {
   const { t, i18n } = useTranslation();
-  const { colors: c } = useTheme();
-  const insets = useSafeAreaInsets();
   const orgId = useOrgId();
   const toast = useToast();
   const failed = useFailed();
@@ -155,49 +155,42 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
     );
   // The same words as the web's confirmation (ADR 0135): its routine stops and its history goes.
   const confirmRemove = () =>
-    Alert.alert(
-      t("widgets.removeConfirm.title", { title: shown }),
-      w.schedule === "manual"
-        ? t("widgets.removeConfirm.textManual")
-        : t("widgets.removeConfirm.textRoutine", { name: look.name || t("channel.unknownAgent") }),
-      [
-        { text: t("mobile.common.cancel"), style: "cancel" },
-        {
-          text: t("widgets.removeConfirm.confirm"),
-          style: "destructive",
-          onPress: () =>
-            remove.mutate(w.id, {
-              onSuccess: () => {
-                successHaptic();
-                toast({ title: t("mobile.dashboards.widget.removed") });
-                goBack();
-              },
-              onError: failed,
-            }),
-        },
-      ],
-    );
+    confirmAction({
+      title: t("widgets.removeConfirm.title", { title: shown }),
+      text:
+        w.schedule === "manual"
+          ? t("widgets.removeConfirm.textManual")
+          : t("widgets.removeConfirm.textRoutine", { name: look.name || t("channel.unknownAgent") }),
+      action: t("widgets.removeConfirm.confirm"),
+      onConfirm: () =>
+        remove.mutate(w.id, {
+          onSuccess: () => {
+            successHaptic();
+            toast({ title: t("mobile.dashboards.widget.removed") });
+            goBack();
+          },
+          onError: failed,
+        }),
+    });
 
   // "Allow" (ADR 0135, addendum of 2026-12-23): what its agent may use from now on is said before it is allowed, in
   // the web's words.
   const toAllow = w.failure?.allow ?? [];
   const confirmAllow = () => {
     const said = widgetAllowWords(t, toAllow, look.name || t("channel.unknownAgent"));
-    Alert.alert(
-      said.title,
-      [said.body, ...said.tools.map((tool) => [tool.covers, tool.caution].filter(Boolean).join(" "))].join("\n\n"),
-      [
-        { text: t("mobile.common.cancel"), style: "cancel" },
-        {
-          text: t("widgets.failure.allow.action"),
-          onPress: () =>
-            allow.mutate(
-              { widgetId: w.id, keys: toAllow.map((a) => a.key) },
-              { onSuccess: successHaptic, onError: failed },
-            ),
-        },
-      ],
-    );
+    confirmAction({
+      title: said.title,
+      text: [said.body, ...said.tools.map((tool) => [tool.covers, tool.caution].filter(Boolean).join(" "))].join(
+        "\n\n",
+      ),
+      action: t("widgets.failure.allow.action"),
+      destructive: false,
+      onConfirm: () =>
+        allow.mutate(
+          { widgetId: w.id, keys: toAllow.map((a) => a.key) },
+          { onSuccess: successHaptic, onError: failed },
+        ),
+    });
   };
 
   const alertLine = w.alert.enabled
@@ -228,214 +221,198 @@ function Detail({ widget: w, refetch }: { widget: WidgetDetail; refetch: () => P
     return notes.filter(Boolean).join(" · ");
   };
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader
-        title={shown}
-        solid={false}
-        grouped
-        {...(w.canEdit
-          ? {
-              actions: [
-                {
-                  icon: "play" as const,
-                  sf: "arrow.clockwise" as const,
-                  label: t("widgets.menu.refresh"),
-                  disabled: busy,
-                  onPress: updateNow,
-                },
-              ],
-            }
-          : {})}
-      />
-      <FocusLive>
-        <KeyboardAwareScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-          // The ask at the bottom: the keyboard drags away with the page (on Android, a drag puts it away), and the
-          // page grows by the keyboard on both systems, so its end still scrolls clear of the ask over it.
-          keyboardDismissMode={Platform.OS === "ios" ? "interactive" : "on-drag"}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={{ paddingBottom: insets.bottom + (w.canEdit ? 96 : 28) }}
-        >
-          <View style={styles.in}>
-            <WidgetCard
-              big
-              // Its name is the bar's: the card under it draws the data alone.
-              head={null}
-              widget={{
-                title: w.title,
-                kind: w.kind,
-                spec: w.spec,
-                status: w.status,
-                agentId: w.agentId,
-                refreshedAt: w.refreshedAt,
-                schedule: w.schedule,
-                w: 8,
-                needsAi,
-                wait: w.wait,
-                step: w.step ?? null,
-                look: w.look ?? null,
-                lastRun: w.lastRun ?? null,
-              }}
-              custom={custom}
+    <PaperScreen
+      title={shown}
+      pull={pull}
+      actions={
+        w.canEdit
+          ? [
+              {
+                icon: "replay",
+                sf: "arrow.clockwise",
+                label: t("widgets.menu.refresh"),
+                disabled: busy,
+                onPress: updateNow,
+              },
+            ]
+          : undefined
+      }
+      {...(w.canEdit ? { dock: <AskChange widget={w} name={look.name} />, dockHeight: DOCK.height } : {})}
+    >
+      <View style={styles.in}>
+        <WidgetCard
+          big
+          // Its name is the page's: the card under it draws the data alone.
+          head={null}
+          widget={{
+            title: w.title,
+            kind: w.kind,
+            spec: w.spec,
+            status: w.status,
+            agentId: w.agentId,
+            refreshedAt: w.refreshedAt,
+            schedule: w.schedule,
+            w: 8,
+            needsAi,
+            wait: w.wait,
+            step: w.step ?? null,
+            look: w.look ?? null,
+            lastRun: w.lastRun ?? null,
+          }}
+          custom={custom}
+        />
+        {waiting?.code === "usage_pause" && w.canEdit ? (
+          <View style={styles.failure}>
+            <Text variant="footnote" tone="muted" style={styles.grow}>
+              {t(
+                !waiting.canContinue
+                  ? "usageCard.forbidden"
+                  : waiting.source === "budget"
+                    ? "usageCard.hintBudget"
+                    : "usageCard.hint",
+              )}
+            </Text>
+            <Button
+              size="sm"
+              variant="secondary"
+              label={t("usageCard.continue")}
+              loading={refresh.isPending}
+              disabled={!waiting.canContinue}
+              onPress={updateNow}
             />
-            {waiting?.code === "usage_pause" && w.canEdit ? (
-              <View style={styles.failure}>
-                <Text variant="footnote" tone="muted" style={styles.grow}>
-                  {t(
-                    !waiting.canContinue
-                      ? "usageCard.forbidden"
-                      : waiting.source === "budget"
-                        ? "usageCard.hintBudget"
-                        : "usageCard.hint",
-                  )}
-                </Text>
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  label={t("usageCard.continue")}
-                  loading={refresh.isPending}
-                  disabled={!waiting.canContinue}
-                  onPress={updateNow}
-                />
-              </View>
-            ) : waiting ? (
-              <WaitFix agentId={w.agentId} wait={waiting} />
-            ) : null}
-            {/* That it failed is its agent's word in the card (ADR 0135 §22), why is the history's: here only the way
+          </View>
+        ) : waiting ? (
+          <WaitFix agentId={w.agentId} wait={waiting} />
+        ) : null}
+        {/* That it failed is its agent's word in the card (ADR 0135 §22), why is the history's: here only the way
                 out. No AI to build with: Connect, or who can (never Resolve, which comes back once one is there); else
                 Allow when all it lacks is a permission this person may give, or Resolve. */}
-            {w.status === "failed" && w.failure ? (
-              needsAi ? (
-                aiWay ? (
-                  <View style={styles.failure}>
-                    {"connect" in aiWay ? (
-                      <Button size="sm" variant="secondary" label={t("connectAi.title.any")} onPress={aiWay.connect} />
-                    ) : (
-                      <Text variant="footnote" tone="muted" style={styles.grow}>
-                        {aiWay.locked}
-                      </Text>
-                    )}
-                  </View>
-                ) : null
-              ) : w.canEdit ? (
-                <View style={styles.failure}>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    label={t(toAllow.length ? "widgets.failure.allow.action" : "widgets.failure.resolve")}
-                    loading={refresh.isPending || allow.isPending}
-                    onPress={toAllow.length ? confirmAllow : updateNow}
+        {w.status === "failed" && w.failure ? (
+          needsAi ? (
+            aiWay ? (
+              <View style={styles.failure}>
+                {"connect" in aiWay ? (
+                  <Button size="sm" variant="secondary" label={t("connectAi.title.any")} onPress={aiWay.connect} />
+                ) : (
+                  <Text variant="footnote" tone="muted" style={styles.grow}>
+                    {aiWay.locked}
+                  </Text>
+                )}
+              </View>
+            ) : null
+          ) : w.canEdit ? (
+            <View style={styles.failure}>
+              <Button
+                size="sm"
+                variant="secondary"
+                label={t(toAllow.length ? "widgets.failure.allow.action" : "widgets.failure.resolve")}
+                loading={refresh.isPending || allow.isPending}
+                onPress={toAllow.length ? confirmAllow : updateNow}
+              />
+            </View>
+          ) : null
+        ) : null}
+
+        <WidgetModePicker {...display} />
+        {screen || w.canEdit ? (
+          <>
+            <View style={styles.gap} />
+            <GroupedList>
+              {w.canEdit ? (
+                <>
+                  <GroupedRow
+                    icon="pen"
+                    label={t("widgets.panel.edit")}
+                    chevron
+                    onPress={() => router.push(widgetEditHref(w.id, "title"))}
                   />
-                </View>
-              ) : null
-            ) : null}
+                  <GroupedRow
+                    icon="list"
+                    label={t("widgets.organize.start")}
+                    chevron
+                    onPress={() => router.push(`/board-organize/${home ? HOME : w.dashboard.id}`)}
+                  />
+                </>
+              ) : null}
+              {screen ? <HomeWidgetRow store={screen} widget={w} /> : null}
+            </GroupedList>
+          </>
+        ) : null}
 
-            <WidgetModePicker {...display} />
-            {screen || w.canEdit ? (
-              <>
-                <View style={styles.gap} />
-                <GroupedList>
-                  {w.canEdit ? (
-                    <>
-                      <GroupedRow
-                        icon="pen"
-                        label={t("widgets.panel.edit")}
-                        chevron
-                        onPress={() => router.push(widgetEditHref(w.id, "title"))}
-                      />
-                      <GroupedRow
-                        icon="list"
-                        label={t("widgets.organize.start")}
-                        chevron
-                        onPress={() => router.push(`/board-organize/${home ? HOME : w.dashboard.id}`)}
-                      />
-                    </>
-                  ) : null}
-                  {screen ? <HomeWidgetRow store={screen} widget={w} /> : null}
-                </GroupedList>
-              </>
-            ) : null}
+        <GroupedHeader>{t("widgets.panel.how")}</GroupedHeader>
+        <GroupedList>
+          <GroupedRow
+            icon="clock"
+            label={t(`widgets.schedules.${w.schedule}`)}
+            sub={next}
+            subLines={2}
+            menu={w.canEdit}
+            {...(w.canEdit ? { onPress: pickSchedule } : {})}
+          />
+          <GroupedRow
+            icon="bell"
+            label={alertLine}
+            // Where an alert goes, only with one set (as the web's): under "No alerts" it read as a broken line.
+            sub={w.alert.enabled ? t("widgets.alert.where") : undefined}
+            chevron={w.canEdit}
+            {...(w.canEdit ? { onPress: () => router.push(widgetEditHref(w.id, "alert")) } : {})}
+          />
+          {w.sources.length > 0 ? (
+            <GroupedRow
+              icon="server"
+              label={w.sources.join(" · ")}
+              sub={t("widgets.panel.reads", { name: look.name })}
+            />
+          ) : null}
+          {w.routineId && w.schedule !== "manual" ? (
+            <GroupedRow
+              icon="list"
+              label={t("mobile.dashboards.widget.routine")}
+              chevron
+              onPress={() => router.push(routineHref(w.routineId))}
+            />
+          ) : null}
+          <GroupedRow
+            icon="chart"
+            label={home ? t("dashboards.home") : w.dashboard.title}
+            chevron
+            onPress={() => router.push(boardHref(home ? HOME : w.dashboard.id))}
+          />
+        </GroupedList>
 
-            <GroupedHeader>{t("widgets.panel.how")}</GroupedHeader>
+        <GroupedHeader>{t("widgets.panel.history")}</GroupedHeader>
+        <GroupedList>
+          {history.length === 0 ? (
+            <GroupedRow label={t("widgets.panel.noHistory")} faint />
+          ) : (
+            history.map((u) => (
+              <GroupedRow
+                key={u.id}
+                label={historyLabel(u)}
+                labelLines={u.status === "ok" ? 2 : 0}
+                sub={whenAt(t, i18n.language, u.at)}
+                belowText={historyNote(u)}
+              />
+            ))
+          )}
+        </GroupedList>
+
+        {w.canEdit ? (
+          <>
+            <View style={styles.gap} />
             <GroupedList>
               <GroupedRow
-                icon="clock"
-                label={t(`widgets.schedules.${w.schedule}`)}
-                sub={next}
-                subLines={2}
-                menu={w.canEdit}
-                {...(w.canEdit ? { onPress: pickSchedule } : {})}
-              />
-              <GroupedRow
-                icon="bell"
-                label={alertLine}
-                labelLines={2}
-                // Where an alert goes, only with one set (as the web's): under "No alerts" it read as a broken line.
-                sub={w.alert.enabled ? t("widgets.alert.where") : undefined}
-                chevron={w.canEdit}
-                {...(w.canEdit ? { onPress: () => router.push(widgetEditHref(w.id, "alert")) } : {})}
-              />
-              {w.sources.length > 0 ? (
-                <GroupedRow
-                  icon="server"
-                  label={w.sources.join(" · ")}
-                  labelLines={2}
-                  sub={t("widgets.panel.reads", { name: look.name })}
-                />
-              ) : null}
-              {w.routineId && w.schedule !== "manual" ? (
-                <GroupedRow
-                  icon="list"
-                  label={t("mobile.dashboards.widget.routine")}
-                  chevron
-                  onPress={() => router.push(routineHref(w.routineId))}
-                />
-              ) : null}
-              <GroupedRow
-                icon="chart"
-                label={home ? t("dashboards.home") : w.dashboard.title}
-                chevron
-                onPress={() => router.push(boardHref(home ? HOME : w.dashboard.id))}
+                icon="trash"
+                label={home ? t("widgets.menu.removeHome") : t("widgets.menu.removeBoard")}
+                danger
+                disabled={remove.isPending}
+                onPress={confirmRemove}
               />
             </GroupedList>
-
-            <GroupedHeader>{t("widgets.panel.history")}</GroupedHeader>
-            <GroupedList>
-              {history.length === 0 ? (
-                <GroupedRow label={t("widgets.panel.noHistory")} faint />
-              ) : (
-                history.map((u) => (
-                  <GroupedRow
-                    key={u.id}
-                    label={historyLabel(u)}
-                    labelLines={u.status === "ok" ? 2 : 0}
-                    sub={whenAt(t, i18n.language, u.at)}
-                    belowText={historyNote(u)}
-                  />
-                ))
-              )}
-            </GroupedList>
-
-            {w.canEdit ? (
-              <>
-                <View style={styles.gap} />
-                <GroupedList>
-                  <GroupedRow
-                    icon="trash"
-                    label={home ? t("widgets.menu.removeHome") : t("widgets.menu.removeBoard")}
-                    danger
-                    disabled={remove.isPending}
-                    onPress={confirmRemove}
-                  />
-                </GroupedList>
-              </>
-            ) : null}
-          </View>
-        </KeyboardAwareScrollView>
-      </FocusLive>
-      {w.canEdit ? <AskChange widget={w} name={look.name} /> : null}
-    </View>
+          </>
+        ) : null}
+      </View>
+    </PaperScreen>
   );
 }
 
@@ -567,7 +544,6 @@ function AskChange({ widget: w, name }: { widget: WidgetDetail; name: string }) 
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
   in: { paddingHorizontal: 16, paddingTop: 8 },
   grow: { flex: 1, minWidth: 0 },
   // Under the card, start-aligned: a failure's or a wait's way out (its button), or who can give it an AI.

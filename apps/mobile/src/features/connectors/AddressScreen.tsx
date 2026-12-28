@@ -15,38 +15,42 @@ import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, TextInput, View } from "react-native";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
-import Animated from "react-native-reanimated";
+import { StyleSheet, View } from "react-native";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
 import {
   Button,
-  fieldText,
-  GroupedField,
+  dockRoom,
   GroupedFooter,
   GroupedHeader,
   GroupedList,
+  GroupedTextField,
   Locked,
   ProviderLogo,
   Segmented,
   Text,
   useTheme,
 } from "@/ui";
+import { DRAG_DISMISS } from "@/ui/auth/AuthScaffold";
+import { BUTTON_SIZES } from "@/ui/Button";
 import { CoverBarBackdrop, CoverParallax, useCoverScroll } from "@/ui/cover";
+import { PageFoot } from "@/ui/PageFoot";
+import { SPACE } from "@/ui/rhythm";
+import { SCROLL_BARS } from "@/ui/scroll-bars";
+import { os } from "@/ui/Text";
 import { codingAddress } from "../coding/logic";
 import { NEXT_FIELD } from "../settings/parts";
 import { useOrgId } from "../shared/hooks";
-import { BottomBar, errorHaptic, goBack, PushedHeader } from "../shared/parts";
+import { errorHaptic, goBack, PushedHeader } from "../shared/parts";
 import { BrandArt } from "./BrandArt";
 import { KeyField } from "./ConnectForm";
-import { ConnectorIcon } from "./ConnectorIcon";
+import { ConnectorIcon, MARK_SHADOW } from "./ConnectorIcon";
 import { type ConnectEnd, type NeedsKey, useConnectActions } from "./connect";
 import { MCP_MARK, needsKeyText } from "./logic";
 import { OwnClient } from "./OwnClient";
 import { Problem } from "./Problem";
 import { RequestHeaders } from "./RequestHeaders";
-import { MARK_SHADOW } from "./ServicePage";
 
 /** The art behind the bar and the plug, going into the page under it. */
 const SKY = 300;
@@ -113,7 +117,9 @@ export function AddressScreen({
   const ways: Way[] = [...(needs ? [] : (["auto"] as const)), "key", ...(admin ? (["own"] as const) : [])];
   const busy = actions.busy;
   const asksKey = needs !== null && needs.reason !== "not_approved";
-  const field = [fieldText("callout"), styles.input, { color: c.ink }];
+  // Its own app connects from its own form, and a closed service from nowhere.
+  const acts = way !== "own" && !closed;
+  const [foot, setFoot] = useState<number>(BUTTON_SIZES.md.height);
 
   const oops = (text: string) => {
     errorHaptic();
@@ -179,183 +185,174 @@ export function AddressScreen({
   );
 
   return (
-    <View style={[styles.fill, { backgroundColor: c.grouped }]}>
+    <View style={[styles.fill, { backgroundColor: c.bg }]}>
       {/* The clear bar over the art: the system's back alone. */}
-      <PushedHeader title="" plate solid={false} grouped />
-      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.fill}>
-        <Animated.ScrollView
-          style={styles.fill}
-          onScroll={onScroll}
-          scrollEventThrottle={16}
-          contentInsetAdjustmentBehavior="never"
-          keyboardShouldPersistTaps="handled"
-          keyboardDismissMode="on-drag"
-          contentContainerStyle={styles.page}
-        >
-          <View>
-            <CoverParallax y={y} style={styles.sky}>
-              <BrandArt
-                look={brandLook(PLUG.iconUrl, PLUG.brandColor)}
-                template="pattern"
-                surface={c.grouped}
-                dark={scheme === "dark"}
-                words="down"
-              />
-            </CoverParallax>
-            <View style={[styles.hero, { paddingTop: insets.top + 56 }]}>
-              <View style={[styles.mark, !app && { boxShadow: MARK_SHADOW }]}>
-                {app ? (
-                  <ProviderLogo id={app.id} size="hero" />
-                ) : (
-                  <ConnectorIcon def={PLUG} label={host || "+"} size={MARK} />
-                )}
-              </View>
-              <Text variant="display2" style={styles.center} numberOfLines={2}>
-                {asksKey && host
-                  ? host
-                  : app
-                    ? t("connectFlow.connectTitle", { name: app.label })
-                    : t("connectorUse.byAddress.title")}
-              </Text>
-              <Text variant="small" tone="muted" style={styles.center} numberOfLines={app ? 0 : 3}>
-                {asksKey ? t("connectorUse.asksKey", { host }) : t(app?.setup ?? "connectorUse.byAddress.text")}
-              </Text>
-            </View>
-          </View>
-
-          <Locked when={busy} style={styles.groups}>
-            {error ? (
-              <View style={styles.problem}>
-                <Problem key={error} text={error} />
-              </View>
-            ) : null}
-            <GroupedList>
-              <GroupedField label={t("mobile.connectors.addressLabel")}>
-                <TextInput
-                  value={url}
-                  onChangeText={(v) => {
-                    setUrl(v);
-                    setError(null);
-                    // Another address is another server: what the last one answered no longer holds.
-                    setNeeds(null);
-                    setClosed(false);
-                    if (way === "key" && !advanced) setWay("auto");
-                  }}
-                  placeholder="https://"
-                  placeholderTextColor={c.faint}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  autoComplete="off"
-                  spellCheck={false}
-                  // An address handed in (the search's, a card's) waits on Conectar, the keyboard down.
-                  autoFocus={!isServerUrl(initialUrl)}
-                  keyboardType="url"
-                  returnKeyType="go"
-                  onSubmitEditing={() => void submit()}
-                  accessibilityLabel={t("mobile.connectors.addressLabel")}
-                  style={field}
-                />
-              </GroupedField>
-            </GroupedList>
-            {app ? <GroupedFooter>{t(app.access)}</GroupedFooter> : null}
-            {/* Asked for a key (or refused its page to whoever can't bring the workspace's own app), the key is in
-                sight at once, under the address. */}
-            {needs && way === "key" && !advanced ? keyRows : null}
-            {closed ? null : (
-              <View style={styles.more}>
-                <Button
-                  variant="text"
-                  size="sm"
-                  label={advanced ? t("connectorUse.advancedHide") : t("connectorUse.advanced")}
-                  onPress={() => setAdvanced(!advanced)}
-                />
-              </View>
-            )}
-            {advanced ? (
-              <>
-                <GroupedHeader>{t("connectFlow.name")}</GroupedHeader>
-                <GroupedList>
-                  <GroupedField label={t("connectFlow.name")}>
-                    <TextInput
-                      value={label}
-                      onChangeText={setLabel}
-                      placeholder={host || undefined}
-                      placeholderTextColor={c.faint}
-                      maxLength={80}
-                      accessibilityLabel={t("connectFlow.name")}
-                      style={field}
-                      {...NEXT_FIELD}
-                    />
-                  </GroupedField>
-                </GroupedList>
-                <GroupedFooter>{t("connectorUse.nameFromServer")}</GroupedFooter>
-                {forWhom ? (
-                  <>
-                    <GroupedHeader>{t("connectors.personal.forWhom")}</GroupedHeader>
-                    <Segmented
-                      wide
-                      items={[
-                        { key: "team", label: t(modeKey(org, "vault.tab.team")) },
-                        { key: "me", label: t("connectorUse.forMe") },
-                      ]}
-                      value={mine ? "me" : "team"}
-                      onChange={(k) => setMine(k === "me")}
-                    />
-                  </>
-                ) : null}
-                <GroupedHeader>{t("connectorUse.howIn")}</GroupedHeader>
-                <Segmented
-                  wide
-                  items={ways.map((w) => ({ key: w, label: t(`connectorUse.how.${w}`) }))}
-                  value={way}
-                  onChange={(k) => {
-                    setError(null);
-                    setWay(k as Way);
-                  }}
-                />
-                {way === "key" ? keyRows : null}
-                {way === "own" ? (
-                  isServerUrl(address) ? (
-                    <View style={styles.problem}>
-                      <OwnClient serverUrl={address} guide={null} busy={busy} onSaved={() => void submit()} />
-                    </View>
-                  ) : (
-                    <GroupedFooter>{t("mobile.connectors.addressInvalid")}</GroupedFooter>
-                  )
-                ) : null}
-                <View style={styles.problem}>
-                  <RequestHeaders
-                    rows={headerRows}
-                    saved={[]}
-                    dropSaved={false}
-                    open={headersOpen}
-                    refused={refused}
-                    unreadable={null}
-                    onOpen={setHeadersOpen}
-                    onChange={(rows) => {
-                      setHeaderRows(rows);
-                      setRefused(null);
-                    }}
-                  />
-                </View>
-              </>
-            ) : null}
-          </Locked>
-        </Animated.ScrollView>
-        {way === "own" || closed ? null : (
-          <BottomBar bottom={insets.bottom} ridesKeyboard>
-            {/* Off until there is an address to connect to, as every form's main action with nothing typed. */}
-            <Button
-              variant="primary"
-              wide
-              label={t("mobile.connectors.connect")}
-              disabled={!address}
-              loading={busy}
-              onPress={() => void submit()}
+      <PushedHeader title="" plate solid={false} />
+      <KeyboardAwareScrollView
+        style={styles.fill}
+        onScroll={onScroll}
+        contentInsetAdjustmentBehavior="never"
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={DRAG_DISMISS}
+        showsVerticalScrollIndicator={SCROLL_BARS}
+        bottomOffset={(acts ? foot : 0) + SPACE[6]}
+        contentContainerStyle={{ paddingBottom: acts ? dockRoom(os, insets.bottom, foot) : insets.bottom + SPACE[8] }}
+      >
+        <View>
+          <CoverParallax y={y} style={styles.sky}>
+            <BrandArt
+              look={brandLook(PLUG.iconUrl, PLUG.brandColor)}
+              template="pattern"
+              surface={c.bg}
+              dark={scheme === "dark"}
+              words="down"
             />
-          </BottomBar>
-        )}
-      </KeyboardAvoidingView>
+          </CoverParallax>
+          <View style={[styles.hero, { paddingTop: insets.top + 56 }]}>
+            <View style={[styles.mark, !app && { boxShadow: MARK_SHADOW }]}>
+              {app ? (
+                <ProviderLogo id={app.id} size="hero" />
+              ) : (
+                <ConnectorIcon def={PLUG} label={host || "+"} size={MARK} />
+              )}
+            </View>
+            <Text variant="display2" style={styles.center} numberOfLines={2}>
+              {asksKey && host
+                ? host
+                : app
+                  ? t("connectFlow.connectTitle", { name: app.label })
+                  : t("connectorUse.byAddress.title")}
+            </Text>
+            <Text variant="small" tone="muted" style={styles.center} numberOfLines={app ? 0 : 3}>
+              {asksKey ? t("connectorUse.asksKey", { host }) : t(app?.setup ?? "connectorUse.byAddress.text")}
+            </Text>
+          </View>
+        </View>
+
+        <Locked when={busy} style={styles.groups}>
+          {error ? (
+            <View style={styles.problem}>
+              <Problem key={error} text={error} />
+            </View>
+          ) : null}
+          <GroupedList>
+            <GroupedTextField
+              label={t("mobile.connectors.addressLabel")}
+              value={url}
+              onChangeText={(v) => {
+                setUrl(v);
+                setError(null);
+                // Another address is another server: what the last one answered no longer holds.
+                setNeeds(null);
+                setClosed(false);
+                if (way === "key" && !advanced) setWay("auto");
+              }}
+              placeholder="https://"
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="off"
+              spellCheck={false}
+              // An address handed in (the search's, a card's) waits on Conectar, the keyboard down.
+              autoFocus={!isServerUrl(initialUrl)}
+              keyboardType="url"
+              returnKeyType="go"
+              onSubmitEditing={() => void submit()}
+            />
+          </GroupedList>
+          {app ? <GroupedFooter>{t(app.access)}</GroupedFooter> : null}
+          {/* Asked for a key (or refused its page to whoever can't bring the workspace's own app), the key is in
+                sight at once, under the address. */}
+          {needs && way === "key" && !advanced ? keyRows : null}
+          {closed ? null : (
+            <View style={styles.more}>
+              <Button
+                variant="text"
+                size="sm"
+                label={advanced ? t("connectorUse.advancedHide") : t("connectorUse.advanced")}
+                onPress={() => setAdvanced(!advanced)}
+              />
+            </View>
+          )}
+          {advanced ? (
+            <>
+              <GroupedHeader>{t("connectFlow.name")}</GroupedHeader>
+              <GroupedList>
+                <GroupedTextField
+                  label={t("connectFlow.name")}
+                  value={label}
+                  onChangeText={setLabel}
+                  placeholder={host || undefined}
+                  maxLength={80}
+                  {...NEXT_FIELD}
+                />
+              </GroupedList>
+              <GroupedFooter>{t("connectorUse.nameFromServer")}</GroupedFooter>
+              {forWhom ? (
+                <>
+                  <GroupedHeader>{t("connectors.personal.forWhom")}</GroupedHeader>
+                  <Segmented
+                    wide
+                    items={[
+                      { key: "team", label: t(modeKey(org, "vault.tab.team")) },
+                      { key: "me", label: t("vault.tab.personal") },
+                    ]}
+                    value={mine ? "me" : "team"}
+                    onChange={(k) => setMine(k === "me")}
+                  />
+                </>
+              ) : null}
+              <GroupedHeader>{t("connectorUse.howIn")}</GroupedHeader>
+              <Segmented
+                wide
+                items={ways.map((w) => ({ key: w, label: t(`connectorUse.how.${w}`) }))}
+                value={way}
+                onChange={(k) => {
+                  setError(null);
+                  setWay(k as Way);
+                }}
+              />
+              {way === "key" ? keyRows : null}
+              {way === "own" ? (
+                isServerUrl(address) ? (
+                  <View style={styles.problem}>
+                    <OwnClient serverUrl={address} guide={null} busy={busy} onSaved={() => void submit()} />
+                  </View>
+                ) : (
+                  <GroupedFooter>{t("mobile.connectors.addressInvalid")}</GroupedFooter>
+                )
+              ) : null}
+              <View style={styles.problem}>
+                <RequestHeaders
+                  rows={headerRows}
+                  saved={[]}
+                  dropSaved={false}
+                  open={headersOpen}
+                  refused={refused}
+                  unreadable={null}
+                  onOpen={setHeadersOpen}
+                  onChange={(rows) => {
+                    setHeaderRows(rows);
+                    setRefused(null);
+                  }}
+                />
+              </View>
+            </>
+          ) : null}
+        </Locked>
+      </KeyboardAwareScrollView>
+      {acts ? (
+        <PageFoot height={foot} onHeight={setFoot}>
+          {/* Off until there is an address to connect to, as every form's main action with nothing typed. */}
+          <Button
+            variant="primary"
+            wide
+            label={t("mobile.connectors.connect")}
+            disabled={!address}
+            loading={busy}
+            onPress={() => void submit()}
+          />
+        </PageFoot>
+      ) : null}
       <CoverBarBackdrop y={y} from={SKY - headerHeight - 24} to={SKY - headerHeight} height={headerHeight} />
     </View>
   );
@@ -363,14 +360,12 @@ export function AddressScreen({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  page: { paddingBottom: 24 },
   sky: { position: "absolute", top: 0, left: 0, right: 0, height: SKY },
   hero: { alignItems: "center", gap: 4, paddingHorizontal: 16, paddingBottom: 16 },
   mark: { marginBottom: 8, borderRadius: Math.round(MARK * 0.3) },
   center: { textAlign: "center" },
   // The grouped lists at the screen's sides, under the art.
   groups: { paddingHorizontal: 16 },
-  input: { flex: 1, paddingVertical: 12, paddingHorizontal: 0 },
   // What isn't a grouped list (what went wrong, the headers, the own app's fields) keeps the lists' rhythm.
   problem: { paddingTop: 16 },
   // Its words where the groups' headers and footers start, 16 in from the cards.

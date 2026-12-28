@@ -9,6 +9,7 @@ import { rippleOf } from "./ripple";
 import { closeWaitingRows } from "./swipe-open";
 import { holdAfter, useTap } from "./tap";
 import { useTheme } from "./theme";
+import { touchTold } from "./touched";
 
 /** Android presses a row with Material's ripple instead of the lit gray. */
 const ANDROID = Platform.OS === "android";
@@ -50,6 +51,8 @@ export interface RowPressableProps extends Omit<PressableProps, "style" | "child
   litColor?: string;
   /** The row's own corner, when it is a rounded box of its own: the light keeps it, and so does Android's ripple. */
   radius?: number;
+  /** Lights as a rounded box this far inside a row that reaches the edges of what holds it (a sheet's). iOS only. */
+  lit?: { inset: number; corner: number };
   children?: ReactNode;
 }
 
@@ -68,6 +71,7 @@ export function RowPressable({
   light = true,
   litColor,
   radius,
+  lit: box,
   children,
   onTouchStart,
   onPressIn,
@@ -89,6 +93,7 @@ export function RowPressable({
     ? (e: Parameters<NonNullable<PressableProps["onLongPress"]>>[0]) => {
         haptics.medium();
         heldTouch.set(true);
+        touchTold(e, true);
         onLongPress(e);
       }
     : undefined;
@@ -148,6 +153,7 @@ export function RowPressable({
                 stopWaiting();
                 wait.current = setTimeout(release, HOLD_WAIT);
               }
+              touchTold(e);
               onPress(e);
             },
           }
@@ -160,6 +166,7 @@ export function RowPressable({
             StyleSheet.absoluteFill,
             { backgroundColor: litColor ?? colors.rowLit },
             radius === undefined ? null : { borderRadius: radius },
+            box ? [styles.box, { left: box.inset, right: box.inset, borderRadius: box.corner }] : null,
             lit ? LIT : OUT,
           ]}
         />
@@ -169,4 +176,4 @@ export function RowPressable({
   );
 }
 
-const styles = StyleSheet.create({ clip: { overflow: "hidden" } });
+const styles = StyleSheet.create({ clip: { overflow: "hidden" }, box: { borderCurve: "continuous" } });

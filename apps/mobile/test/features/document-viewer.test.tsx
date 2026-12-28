@@ -44,7 +44,7 @@ test("a file's bar has its name, who sees a private one before what a narrow bar
   await press("Send a copy");
   expect(shared).toEqual(["notes.txt"]);
   await press("More options");
-  expect(controls()).toEqual(["Send a copy", "More options", "Download", "Share", "Copy text", "View in Drive"]);
+  expect(controls()).toEqual(["Copy text", "Download", "View in Drive", "Share", "Rename", "Move to", "Move to trash"]);
 
   await open(false);
   expect(words()).toMatch(/^notes\.txtText · /);

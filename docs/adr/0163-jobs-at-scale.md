@@ -91,6 +91,8 @@ every other workspace's routines wait behind it.
 
 ## Consequences
 
+- A look at the queue first asks which kinds have a job due (`dueKinds`, a small read of the same indexes) and claims only
+  from the lanes that do. Each process looks at least every second and at every job queued, and most looks find nothing.
 - A claim reads every due job of its lane and sorts them by workspace: under a millisecond at everyday backlogs, about
   60 ms for 100,000 due jobs on PGlite, where the claim before turns took about 25 ms. Past backlogs like that, the
   way on is an index on (workspace, due) and a lateral per workspace (`ponytail:` in `claimWhere`).

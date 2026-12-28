@@ -108,6 +108,9 @@ function sealedValueOf(item: ItemRow): ItemRow["previousSecrets"] {
     : [];
 }
 
+/** What a command takes by name (`run_code`'s `keys`): a key as a variable, the others as files. */
+const COMMAND_KINDS: VaultItemKind[] = ["key", "certificate", "server_key"];
+
 /** Most keys one command gets at once. */
 export const VAULT_MAX_KEYS = 10;
 
@@ -468,7 +471,7 @@ export interface VaultReleasedKey {
   value: string;
   itemId: string;
   approvedBy?: string;
-  /** A certificate's file type: `value` is then its file and password (`CertificateValue` as JSON). */
+  /** A certificate's or a server key's file type: `value` is then its file and password (`CertificateValue` as JSON). */
   file?: CertificateType;
 }
 
@@ -493,7 +496,7 @@ function readyFor(
  */
 export async function certificatesAsked(db: Executor, run: VaultRun, names: string[]): Promise<string[]> {
   if (names.length === 0) return [];
-  const state = await keysNamed(db, run.orgId, names, ["key", "certificate"]);
+  const state = await keysNamed(db, run.orgId, names, COMMAND_KINDS);
   if (!state.items.some((item) => item.kind === "certificate")) return [];
   const person = await vaultPersonOfRun(db, run);
   const place = await sharedPlaceOf(db, run, null);
@@ -512,7 +515,7 @@ export async function certificatesAsked(db: Executor, run: VaultRun, names: stri
  * its keys, and that approving lends their own. Nobody else's approval releases anyone's personal key. `byCard`: this
  * call came through a card, so calling again brings another (unset for a rule's call, a never-asking agent's, an MCP
  * server's): only then does a refusal point at one. `certificates`: the caller is a command, which takes them as files
- * (a list: only these, the ones its card named); anywhere else a certificate's name finds nothing.
+ * (a list: only these, the ones its card named), and server keys too; anywhere else the name of either finds nothing.
  */
 export async function releaseVaultKeys(
   deps: VaultDeps,
@@ -535,7 +538,7 @@ export async function releaseVaultKeys(
   }
   const person = await vaultPersonOfRun(deps.db, run);
   const place = await sharedPlaceOf(deps.db, run, null);
-  const found = await keysNamed(deps.db, run.orgId, wanted, certificates ? ["key", "certificate"] : ["key"]);
+  const found = await keysNamed(deps.db, run.orgId, wanted, certificates ? COMMAND_KINDS : ["key"]);
   const goes = (item: ItemRow) =>
     item.kind !== "certificate" || !Array.isArray(certificates) || certificates.includes(item.keyName ?? "");
   const state = { ...found, items: found.items.filter(goes) };
@@ -583,7 +586,7 @@ export async function releaseVaultKeys(
     const source = connection ? sourceNameOf(deps.sources, connection.kind) : "the Vault";
     const value = await valueForRun(deps, item, connection, source, person.mayAsk);
     const byApproval = !ready.includes(item) && approvedBy ? { approvedBy } : {};
-    const file = item.kind === "certificate" ? { file: certificateType(item.keyHint ?? "") ?? ("pem" as const) } : {};
+    const file = item.kind !== "key" ? { file: certificateType(item.keyHint ?? "") ?? ("pem" as const) } : {};
     out.push({ name, value, itemId: item.id, ...byApproval, ...file });
   }
   const taken = out.find((k) => k.file && wanted.includes(certificatePasswordName(k.name)));
@@ -610,7 +613,7 @@ async function approverAsPerson(db: Executor, run: VaultRun, userId: string): Pr
 }
 
 /** The agent's audit line for an item it changed. */
-function auditByAgent(
+export function auditByAgent(
   db: Executor,
   run: VaultRun,
   person: VaultRunPerson,
@@ -748,7 +751,7 @@ async function createContact(
   change: VaultAgentChange,
 ): Promise<VaultAgentResult> {
   const ownerUserId = person.personId;
-  if (!ownerUserId) throw refuse.noPerson();
+  if (!ownerUserId) throw refuse.noPerson(person.awayFrom !== undefined);
   if (change.username !== undefined) throw refuse.notAllowed("A contact has no username. Save its fields instead.");
   const { contact, title, description } = await asRefusal(() => {
     const contact = cleanContact(change.contact);

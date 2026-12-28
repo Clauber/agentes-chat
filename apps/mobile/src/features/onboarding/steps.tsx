@@ -14,6 +14,7 @@ import { NIGHT_GROUND, NightSky, Sky } from "@/sky/Sky";
 import {
   AgentAvatar,
   Button,
+  GROUPED_ROW,
   GroupedHeader,
   GroupedList,
   GroupedRow,
@@ -301,7 +302,7 @@ export function AreaView({
       <OnPage>
         <GroupedList>
           <GroupedRow
-            leading={<AgentAvatar agent={APP_AGENT} size={36} framed live={false} />}
+            leading={<AgentAvatar agent={APP_AGENT} size={GROUPED_ROW.lead} framed live={false} />}
             label={t("onboarding.areas.ask")}
             chevron
             onPress={onAsk}
@@ -315,7 +316,9 @@ export function AreaView({
             return (
               <GroupedRow
                 key={a}
-                leading={<AgentAvatar agent={{ ...agent.look, id: agent.id }} size={36} framed live={false} />}
+                leading={
+                  <AgentAvatar agent={{ ...agent.look, id: agent.id }} size={GROUPED_ROW.lead} framed live={false} />
+                }
                 label={t(`onboarding.areas.list.${a}.title`)}
                 sub={t(`onboarding.areas.list.${a}.line`)}
                 subLines={0}
@@ -536,7 +539,7 @@ export function AgentView({
               return (
                 <GroupedRow
                   key={app.id}
-                  leading={<ConnectorIcon def={app.def} label={app.label} size={30} />}
+                  logo={<ConnectorIcon def={app.def} label={app.label} size="row" />}
                   label={app.label}
                   {...(on
                     ? {
@@ -622,7 +625,7 @@ export function PlanView({
   return (
     <GroupedList>
       <GroupedRow
-        leading={<AgentAvatar agent={{ ...agent.look, id: agent.id }} size={36} framed live={false} />}
+        leading={<AgentAvatar agent={{ ...agent.look, id: agent.id }} size={GROUPED_ROW.lead} framed live={false} />}
         label={agentTitle}
         sub={appsLine}
       />

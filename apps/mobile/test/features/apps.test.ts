@@ -24,7 +24,7 @@ const app = (over: Partial<ConnectedApp> = {}): ConnectedApp => ({
 describe("Apps de IA on the phone (ADR 0119)", () => {
   test("everyone opens it, among the connectors", () => {
     const apps = visibleSections(undefined).find((s) => s.id === "apps");
-    expect([apps?.group, apps?.href]).toEqual(["connectors", "/settings/apps"]);
+    expect([apps?.group, apps?.href]).toEqual(["connections", "/settings/apps"]);
   });
 
   test("the line under each name, in both languages", async () => {

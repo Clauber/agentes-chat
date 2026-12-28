@@ -3,6 +3,8 @@
 - Status: Proposed
 - Date: 2026-12-05
 - Amends: 0220 (§4 `add_html` on a canvas, §5 what an agent sees), 0196 (§8 a live file's assets)
+- Amended by: 0339 (§5: a copy of a whole screen is a screen of its own, and a copied piece leaves the screen it came
+  from as it was)
 - Code: `packages/adapters/src/page-layout.ts` (the request, the answer and the scripts that run in the page),
   `packages/adapters/src/machine-protocol.ts` (`browser.layout`, `browser.snapshot`, `BROWSER_LAYOUT_PROTOCOL`), the
   runner's `apps/server/runner/browser.ts` (`BrowserManager.layout`, `snapshot`), the engine's

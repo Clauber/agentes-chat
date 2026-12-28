@@ -1,9 +1,7 @@
 import { useAskAdmins, useInstallSpeechLocal, useSpeechLocal } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
-import { Button, useToast } from "@/ui";
-import { SheetTitle } from "../shared/PromptForm";
+import { Button, Fact, Facts, SheetFoot, SheetTitle, Text, useToast } from "@/ui";
 
 /**
  * The web's `VoiceSetupDialog` as a sheet, on the first hold of the microphone where voice doesn't become text yet:
@@ -35,17 +33,35 @@ export function VoiceSetupSheet({
     : name
       ? t("voice.setup.memberText", { name })
       : t("voice.setup.memberTextNoName");
+  const record = (
+    <Button
+      variant={canInstall ? "secondary" : "primary"}
+      wide
+      label={t("voice.setup.recordAnyway")}
+      onPress={() => {
+        onDone();
+        toast({ title: t("voice.holdToRecord"), icon: "mic" });
+      }}
+    />
+  );
   return (
     <>
-      <SheetTitle title={t(isOwner ? "voice.setup.ownerTitle" : "voice.setup.memberTitle")} subtitle={text} />
-      <View style={styles.acts}>
-        {canInstall && (
+      <SheetTitle title={t(isOwner ? "voice.setup.ownerTitle" : "voice.setup.memberTitle")} />
+      <Text variant="body" tone="ink2">
+        {text}
+      </Text>
+      {canInstall ? (
+        <Facts>
+          <Fact icon="server" label={t("voice.local.titlePhone")} />
+        </Facts>
+      ) : null}
+      <SheetFoot>
+        {canInstall ? (
           <Button
             variant="primary"
             wide
-            icon="down"
-            label={`${t("voice.local.download")} · ${t("voice.local.titlePhone")}`}
-            disabled={install.isPending}
+            label={t("voice.local.download")}
+            loading={install.isPending}
             onPress={() =>
               install.mutate(undefined, {
                 onSuccess: () => {
@@ -56,23 +72,16 @@ export function VoiceSetupSheet({
               })
             }
           />
+        ) : (
+          record
         )}
-        <Button
-          variant={canInstall ? "secondary" : "primary"}
-          wide
-          icon="mic"
-          label={t("voice.setup.recordAnyway")}
-          onPress={() => {
-            onDone();
-            toast({ title: t("voice.holdToRecord"), icon: "mic" });
-          }}
-        />
-        {!isOwner && name && (
+        {canInstall ? record : null}
+        {!isOwner && name ? (
           <Button
             variant="secondary"
             wide
             label={t("voice.setup.ask", { name })}
-            disabled={askOwner.isPending}
+            loading={askOwner.isPending}
             onPress={() =>
               askOwner.mutate(
                 { what: "voice" },
@@ -86,12 +95,8 @@ export function VoiceSetupSheet({
               )
             }
           />
-        )}
-      </View>
+        ) : null}
+      </SheetFoot>
     </>
   );
 }
-
-const styles = StyleSheet.create({
-  acts: { gap: 8 },
-});

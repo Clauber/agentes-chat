@@ -174,7 +174,7 @@ export function whyNoAnswerText(
       out.push("add it to the channel (propose_settings_change)");
     } else if (a.now.autoReply === false) {
       facts.push("answers here only when mentioned");
-      out.push('mention it, or turn on "On its own" for it here (propose_settings_change)');
+      out.push('mention it, or turn on "On their own" for it here (propose_settings_change)');
     }
     if (a.now.mayTalk === false) {
       facts.push("may not talk to the message's author");

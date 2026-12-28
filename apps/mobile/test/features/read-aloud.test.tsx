@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import type { Artifact, ArtifactDetail, LivePresent } from "@agenteschat/client";
 import { ATLAS_ID, on, seedState, show, words } from "../render";
 
-const { DriveCard } = await import("../../src/features/drive/DriveCard");
+const { DriveRow } = await import("../../src/features/drive/DriveRow");
+const { FileCard } = await import("../../src/features/drive/FileCard");
 const { FileRow } = await import("../../src/features/files/FileRow");
 const { DeckPage } = await import("../../src/features/live-files/office/OfficePages");
 const { PresentFaces } = await import("../../src/features/live-files/shared/HereFaces");
@@ -13,9 +14,11 @@ const FILE = {
   title: "Plan",
   version: 1,
   createdBy: { type: "agent", id: ATLAS_ID },
+  updatedBy: { type: "agent", id: ATLAS_ID },
   updatedAt: "2026-01-05T12:00:00.000Z",
   audience: { kind: "workspace" },
 } as unknown as Artifact;
+const doors = { open: () => {}, hold: () => {} };
 /** A file with an agent editing it, the person signed in, and people the workspace's directory doesn't have. */
 const IN_IT: LivePresent[] = [
   { kind: "agent", id: ATLAS_ID, mode: "editing" },
@@ -37,8 +40,13 @@ test.each([
     "Plan, Presentation",
   ],
   [
+    "a file's row in the Drive",
+    <DriveRow key="list" artifact={FILE} present={IN_IT} doors={doors} />,
+    "Plan, Presentation, Atlas",
+  ],
+  [
     "a file's card in the Drive",
-    <DriveCard key="card" artifact={FILE} wide present={IN_IT} />,
+    <FileCard key="card" artifact={FILE} width={190} present={IN_IT} doors={doors} />,
     "Plan, Presentation, Atlas",
   ],
 ])("%s says who is in it in its own name: a screen reader never goes inside a button", async (_, ui, file) => {

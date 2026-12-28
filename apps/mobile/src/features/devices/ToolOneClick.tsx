@@ -19,6 +19,7 @@ export function ToolOneClickButton({
   oneClick,
   tool,
   label,
+  size = "sm",
   onAllowed,
   disabled = false,
 }: {
@@ -27,6 +28,8 @@ export function ToolOneClickButton({
   oneClick: ToolOneClick | null;
   tool: MachineTool | readonly MachineTool[];
   label?: string;
+  /** Small in a row or under a message, a request's own at a card's foot. */
+  size?: "sm" | "ask";
   onAllowed?: () => void;
   /** Turning on waits (its computer offline): the caller says why beside it. Asking never waits. */
   disabled?: boolean;
@@ -48,7 +51,7 @@ export function ToolOneClickButton({
     return (
       <Button
         variant="secondary"
-        size="sm"
+        size={size}
         label={t("machines.oneClick.ask", { name })}
         loading={allow.isPending}
         onPress={() =>
@@ -63,7 +66,7 @@ export function ToolOneClickButton({
   return (
     <Button
       variant="primary"
-      size="sm"
+      size={size}
       label={label ?? t("machines.oneClick.allow", { tool: toolWords(t, tools[0] as MachineTool) })}
       loading={allow.isPending}
       disabled={disabled}

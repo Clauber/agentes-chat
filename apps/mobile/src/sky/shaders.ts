@@ -23,7 +23,6 @@ export type DitherKind =
   | "workspace"
   | "forming"
   | "card"
-  | "ask"
   | "ripples";
 
 const PRELUDE = `
@@ -252,14 +251,6 @@ float overlay(float x, float y, float w, float h) {
     if (x >= mx && x < mx + 2.0 && y >= my && y < my + 2.0) return 2.0;
   }
   return 0.0;
-}
-`,
-  // A request card's top (the web's `CardSky`, the same field): its agent's color from the top, deeper to the right,
-  // with no stars (in a card's short band they read as stray specks).
-  ask: `
-float field(float u, float v, float x, float y) {
-  float k = max(0.0, 1.0 - v);
-  return k * k * (0.18 + 0.32 * u * u + 0.06 * sin(u * 7.0 + t * 0.5));
 }
 `,
   // Behind an agent's computer while its screen opens: the web's `ComputerSky`, the same field.

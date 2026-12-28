@@ -1,12 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import {
-  COMMON_RULES,
-  HALF_HOURS,
-  nextDays,
-  presetOf,
-  type RecurrenceRule,
-  withPreset,
-} from "../../src/features/routines/rule";
+import { HALF_HOURS, nextDays, presetOf, type RecurrenceRule, withPreset } from "../../src/features/routines/rule";
 
 const base: RecurrenceRule = {
   freq: "weekly",
@@ -39,7 +32,8 @@ describe("a routine's when as rows (Repetição, Dia, Horário)", () => {
     expect(withPreset(base, "weekly").byWeekday).toEqual(["WE"]);
     expect(withPreset(base, "monthly").byMonthDay).toEqual([11]);
     expect(withPreset(base, "business").byWeekday).toEqual(["MO", "TU", "WE", "TH", "FR"]);
-    for (const p of COMMON_RULES) expect(presetOf(withPreset(base, p))).toBe(p);
+    for (const p of ["once", "daily", "business", "weekly", "monthly"] as const)
+      expect(presetOf(withPreset(base, p))).toBe(p);
   });
 
   test("the times every half hour, and the next two weeks of days", () => {

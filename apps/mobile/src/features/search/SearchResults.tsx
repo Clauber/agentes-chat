@@ -12,9 +12,9 @@ import { useOpenFile } from "../files/open";
 import { chatHref } from "../links/logic";
 import { useWarm } from "../links/warm";
 import { useOpenDm } from "../new/useOpenDm";
-import { PATH_SEPARATOR, useFoundSettings, useOpenSetting } from "../settings/SettingsSearchScreen";
+import { PATH_SEPARATOR, useFoundSettings, useOpenSetting } from "../settings/found";
 import { AgentFace, Face } from "../shared/Face";
-import { LoadFailed, NoResults } from "../shared/FirstUse";
+import { LoadFailed, NoMatch } from "../shared/FirstUse";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { Tile } from "../shared/parts";
 import { useConversations } from "../shared/queries";
@@ -37,7 +37,7 @@ const ACTION_ICON = { newConversation: "compose", newTask: "target", newAgent: "
 const runAction = (a: SearchAction) => {
   if (a === "newConversation") router.push("/new-chat");
   else if (a === "newAgent") router.push("/new-agent");
-  else router.navigate("/agents");
+  else router.push("/issues/new");
 };
 
 /** A hit's conversation's name, when it is a channel the list knows. */
@@ -205,7 +205,7 @@ export const SearchResults = memo(function SearchResults({ q, onClear }: { q: st
       ) : null}
       <ResultGroup {...group} title={t("mobile.find.actions")} items={actionItems} />
       <ResultGroup {...group} title={t("settings.title")} items={settingItems} />
-      <Refreshing busy={hits.isPlaceholderData} label={t("common.loading")}>
+      <Refreshing busy={hits.isPlaceholderData} label={t("common.loading")} typed>
         <View
           collapsable={false}
           pointerEvents={hits.isPlaceholderData ? "none" : "auto"}
@@ -217,9 +217,9 @@ export const SearchResults = memo(function SearchResults({ q, onClear }: { q: st
         </View>
       </Refreshing>
       {words && hits.isLoading ? <SkeletonList rows={3} /> : null}
-      {failed ? <LoadFailed onRetry={() => void hits.refetch()} /> : null}
+      {failed ? <LoadFailed error={hits.error} onRetry={() => void hits.refetch()} /> : null}
       {words && !failed && isEmpty(r) && settingItems.length === 0 && !hits.isFetching ? (
-        <NoResults title={t("common.noMatch", { q: q.trim() })} label={t("filters.clearSearch")} onPress={onClear} />
+        <NoMatch q={q} onClear={onClear} />
       ) : null}
     </View>
   );

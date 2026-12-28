@@ -1,9 +1,9 @@
 import { createContext, type ReactNode, useContext, useState } from "react";
 import { StyleSheet, View, type ViewStyle } from "react-native";
-import Animated, { cubicBezier } from "react-native-reanimated";
-import { CHROME_MAX_SCALE, Icon, motion, PressScale, TextCap, TOUCH, useTheme } from "@/ui";
+import Animated from "react-native-reanimated";
+import { CHROME_MAX_SCALE, Icon, PressScale, TextCap, TOUCH, useTheme } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
-import { OnGlass, Rises, useFieldGlass, useFieldSurface } from "@/ui/useFieldSurface";
+import { LEAVES, OnGlass, Rises, useFieldGlass, useFieldSurface } from "@/ui/useFieldSurface";
 import { DOCK_PILL_END } from "./screen/constants";
 
 /** Whether the pill is here to stay, or on its way out (`DockPillRow`, the dock's): its glass goes by itself. */
@@ -114,7 +114,7 @@ export function DockPillRow({ leaving, there, children }: { leaving: boolean; th
           style={[
             styles.row,
             leaving ? styles.going : null,
-            glass ? null : LEAVE,
+            glass ? null : LEAVES,
             glass ? null : { opacity: leaving ? 0 : 1 },
           ]}
         >
@@ -126,12 +126,6 @@ export function DockPillRow({ leaving, there, children }: { leaving: boolean; th
     </PillStays.Provider>
   );
 }
-
-const LEAVE = {
-  transitionProperty: "opacity" as const,
-  transitionDuration: motion.fast,
-  transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
-};
 
 /** What the pill leads with: as far from its left end as from its top. */
 export const PILL_MARK = 24;

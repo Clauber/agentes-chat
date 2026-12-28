@@ -20,6 +20,7 @@ import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useErrorToast, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { PushedHeader } from "../shared/parts";
+import { BlockWaiting } from "./BlockWaiting";
 import { hostScript, INLINE_HEIGHT, ISOLATED_WEB_VIEW, sendLine, themeScript, withLiveBlock } from "./logic";
 import { SpecBlock } from "./SpecBlock";
 
@@ -365,20 +366,12 @@ export function LiveBlock({
 export function LiveBlockCard({ id, version }: { id: string; version?: number }) {
   const card = useMessageCardFrame();
   const { t } = useTranslation();
-  const c = useColors();
   const orgId = useOrgId();
   const dir = useRowDirectory();
   const query = useArtifact(orgId, id, version);
   const a = query.data;
   if (a?.content.kind !== "block") {
-    return (
-      <View style={[styles.card, styles.loading, card.style]}>
-        <ActivityIndicator color={c.faint} />
-        <Text variant="footnote" tone="muted">
-          {t("mobile.blocks.building")}
-        </Text>
-      </View>
-    );
+    return <BlockWaiting reads={[query]} />;
   }
   const agentId = a.createdBy.id;
   const open = () => router.push({ pathname: "/block/[id]", params: { id: a.id, v: String(a.shownVersion) } });
@@ -438,7 +431,7 @@ export function BlockScreen({ id, version }: { id: string; version?: number }) {
         <PushedHeader title="" />
         {query.isError ? (
           <View style={[styles.fill, styles.center]}>
-            <LoadFailed onRetry={() => void query.refetch()} />
+            <LoadFailed error={query.error} onRetry={() => void query.refetch()} />
           </View>
         ) : (
           <PageBones />
@@ -495,7 +488,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     borderTopLeftRadius: 4,
   },
-  loading: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14 },
   sky: { position: "absolute", top: 0, left: 0, right: 0, height: 8, opacity: 0.7 },
   head: { flexDirection: "row", alignItems: "flex-start", gap: 4, paddingLeft: 14, paddingRight: 4, paddingTop: 12 },
   titles: { flex: 1, minWidth: 0 },

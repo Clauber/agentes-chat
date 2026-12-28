@@ -321,7 +321,7 @@
     "value": "What you asked for is ready."
   },
   "push.ask.mention.title": {
-    "value": "{{name}} called you"
+    "value": "{{name}} mentioned you"
   },
   "push.ask.mention.body": {
     "value": "Can you take a look when you have a minute?"

@@ -17,9 +17,8 @@ import { authedFetch } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
 import { readValueSync, STORED, writeValue } from "@/lib/storage";
 import { useRealtime } from "@/providers/realtime";
-import { Text, useReducedMotion, useTheme, useToast } from "@/ui";
+import { confirmAction, Text, useReducedMotion, useTheme, useToast } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
-import { confirmAction } from "../settings/parts";
 import { Face } from "../shared/Face";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { callClock } from "./logic";
@@ -236,7 +235,6 @@ export function useRecordingControl(session: CallSession, call: CallView | undef
       title: t("mobile.phoneCall.recording.confirmTitle"),
       text: t("mobile.phoneCall.recording.confirmText"),
       action: t("mobile.phoneCall.recording.record"),
-      cancel: t("common.cancel"),
       destructive: false,
       onConfirm: () => {
         void writeValue(STORED.recordConfirmed, "1");

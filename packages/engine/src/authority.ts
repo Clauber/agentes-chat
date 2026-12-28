@@ -647,6 +647,30 @@ export async function runAuthority(db: Executor, run: AuthorityRun, trigger?: Me
   return steeredBy ? steeredAuthority(db, run, steeredBy, run.transcript ?? run.state) : unsteered;
 }
 
+/**
+ * Whoever asked for a run, for the people of its conversation (its working line). Only where they can read it already:
+ * the request stands in that same channel, written by that person. Null for one asked in another conversation (a DM an
+ * agent passed on), deleted since, or that a line the workspace wrote names someone for.
+ */
+export async function askerHere(
+  db: Executor,
+  run: Pick<AuthorityRun, "orgId" | "triggerMessageId" | "background"> & { channelId: string },
+  trigger?: typeof messages.$inferSelect,
+): Promise<string | null> {
+  if (run.background) return null;
+  const root = await readRoot(db, run.orgId, run.triggerMessageId, trigger);
+  if (root?.kind !== "person" || root.at?.channelId !== run.channelId) return null;
+  const { messageId } = root.at;
+  const [asked] =
+    trigger?.id === messageId
+      ? [trigger]
+      : await db
+          .select({ authorUserId: messages.authorUserId, deletedAt: messages.deletedAt })
+          .from(messages)
+          .where(and(eq(messages.orgId, run.orgId), eq(messages.id, messageId)));
+  return asked?.authorUserId === root.personId && !asked.deletedAt ? root.personId : null;
+}
+
 /** The brief of the routine a chain roots in (its own, or the one whose run handed off the report); null when gone. */
 export async function feedingBrief(
   db: Executor,

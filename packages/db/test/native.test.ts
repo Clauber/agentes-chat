@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, spyOn, test } from "bun:test";
+import { afterAll, beforeAll, expect, setSystemTime, spyOn, test } from "bun:test";
 import fs, {
   type Mode,
   mkdirSync,
@@ -16,6 +16,8 @@ import { PGlite } from "@electric-sql/pglite";
 import { eq } from "drizzle-orm";
 import { createDatabase } from "../src/client";
 import {
+  CHECKPOINT_AFTER_BYTES,
+  CHECKPOINT_LOOK_MS,
   DatabaseInUseError,
   dumpPglite,
   FOLDER_FILE,
@@ -171,6 +173,36 @@ test("commits reach the disk: Postgres syncs, and its syncs reach the system", a
     await pg.close();
   }
 });
+
+test("a database that stays open is checkpointed as it's written, so its log doesn't fill the disk", async () => {
+  const { pg, ready } = openPglite(join(root, "log"));
+  await ready;
+  const sinceCheckpoint = async () => {
+    const { rows } = await pg.query<{ bytes: string }>(
+      "select pg_current_wal_insert_lsn() - redo_lsn as bytes from pg_control_checkpoint()",
+    );
+    return Number(rows[0]?.bytes);
+  };
+  const size = 8 * 1024 * 1024;
+  // The computer's clock is an hour ahead for one query and then set right: the looks go on.
+  setSystemTime(new Date(Date.now() + 3_600_000));
+  try {
+    await pg.query("select 1");
+  } finally {
+    setSystemTime();
+  }
+  // Twice: a checkpoint keeps coming while the database is used.
+  for (let round = 0; round < 2; round++) {
+    // Messages write log and no rows.
+    for (let written = 0; written <= CHECKPOINT_AFTER_BYTES; written += size) {
+      await pg.query(`select pg_logical_emit_message(false, 'test', repeat('x', ${size}))`);
+    }
+    await Bun.sleep(CHECKPOINT_LOOK_MS + 50);
+    await pg.query("select 1");
+    expect(await sinceCheckpoint()).toBeLessThan(CHECKPOINT_AFTER_BYTES);
+  }
+  await pg.close();
+}, 60_000);
 
 test("a folder sync skips Windows and lets a refusing system through, but not a real failure", () => {
   const calls: string[] = [];

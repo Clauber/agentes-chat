@@ -3,9 +3,11 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, StyleSheet, TextInput } from "react-native";
+import { StyleSheet, TextInput } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
+  confirmAction,
+  EmptyState,
   GROUPED_ROW,
   GroupedField,
   GroupedFooter,
@@ -13,13 +15,13 @@ import {
   GroupedList,
   GroupedRow,
   haptics,
+  RowBones,
   useFieldText,
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { plainRole } from "../agents/logic";
 import { closeOptionPick, openOptionPick } from "../dashboards/option-pick";
-import { RowBones } from "../roles/parts";
 import { chooseAction, Gap, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
@@ -36,24 +38,22 @@ export function useDeleteSector() {
   const toast = useToast();
   const action = useAgentGroupAction(useOrgId());
   const ask = (group: AgentGroup, done?: () => void) =>
-    Alert.alert(t("agentGroups.deleteTitle", { name: group.name }), t("agentGroups.deleteText"), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("agentGroups.delete"),
-        style: "destructive",
-        onPress: () =>
-          action.mutate(
-            { type: "remove", groupId: group.id },
-            {
-              onSuccess: () => {
-                haptics.medium();
-                done?.();
-              },
-              onError: (e) => toast({ title: errorText(t, e), icon: "x" }),
+    confirmAction({
+      title: t("agentGroups.deleteTitle", { name: group.name }),
+      text: t("agentGroups.deleteText"),
+      action: t("agentGroups.delete"),
+      onConfirm: () =>
+        action.mutate(
+          { type: "remove", groupId: group.id },
+          {
+            onSuccess: () => {
+              haptics.medium();
+              done?.();
             },
-          ),
-      },
-    ]);
+            onError: (e) => toast({ title: errorText(t, e), icon: "x" }),
+          },
+        ),
+    });
   return { ask, pending: action.isPending };
 }
 
@@ -79,27 +79,23 @@ export function useMergeSector() {
         closeOptionPick();
         const target = others.find((g) => g.id === into);
         if (!target) return;
-        Alert.alert(
-          t("agentGroups.mergeTitle", { name: group.name }),
-          `${t("agentGroups.mergeInto")}: ${target.name}`,
-          [
-            { text: t("common.cancel"), style: "cancel" },
-            {
-              text: t("agentGroups.mergeAction"),
-              onPress: () =>
-                action.mutate(
-                  { type: "merge", groupId: group.id, into },
-                  {
-                    onSuccess: () => {
-                      haptics.medium();
-                      done?.();
-                    },
-                    onError: (e) => toast({ title: errorText(t, e), icon: "x" }),
-                  },
-                ),
-            },
-          ],
-        );
+        confirmAction({
+          title: t("agentGroups.mergeTitle", { name: group.name }),
+          text: `${t("agentGroups.mergeInto")}: ${target.name}`,
+          action: t("agentGroups.mergeAction"),
+          destructive: false,
+          onConfirm: () =>
+            action.mutate(
+              { type: "merge", groupId: group.id, into },
+              {
+                onSuccess: () => {
+                  haptics.medium();
+                  done?.();
+                },
+                onError: (e) => toast({ title: errorText(t, e), icon: "x" }),
+              },
+            ),
+        });
       },
     });
     router.push("/option-pick");
@@ -176,8 +172,10 @@ export function SectorScreen({ id }: { id: string }) {
               <RowBones name={56} />
             </GroupedList>
           </>
+        ) : groups.data ? (
+          <EmptyState size="page" title={t("common.gone")} />
         ) : (
-          <LoadFailed onRetry={() => void groups.refetch()} size="page" />
+          <LoadFailed error={groups.error} onRetry={() => void groups.refetch()} size="page" />
         )}
       </SettingsPage>
     );
@@ -270,14 +268,13 @@ export function SectorScreen({ id }: { id: string }) {
               key={a.id}
               leading={<AgentFace agentId={a.id} size={GROUPED_ROW.lead} live={false} />}
               label={a.name}
-              labelLines={2}
               {...(does ? { sub: does } : {})}
               chevron
               onPress={() => router.push(`/agent/${a.id}`)}
             />
           );
         })}
-        {agents.length === 0 ? <GroupedRow label={t("team.sectors.none")} faint /> : null}
+        {agents.length === 0 ? <GroupedRow label={t("team.sectors.nobody")} faint /> : null}
       </GroupedList>
       {manages ? (
         <>

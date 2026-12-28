@@ -26,11 +26,13 @@ import {
   Button,
   EmptyState,
   FacePile,
+  GROUPED_ROW,
   GroupedFooter,
   GroupedList,
   GroupedRow,
-  rowFace,
   SearchField,
+  SheetFoot,
+  SheetTitle,
   SkeletonList,
   Text,
   useToast,
@@ -40,7 +42,6 @@ import { Gap, SettingsPage } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useMyRoleIds, useOrgId } from "../shared/hooks";
-import { SheetTitle } from "../shared/PromptForm";
 import { errorHaptic, goBack, successHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { ConnectionCover } from "./ConnectionCover";
@@ -56,9 +57,6 @@ import {
   whoShown,
 } from "./logic";
 import { pickLevel } from "./pick-level";
-
-/** A face in the rows' 36 pt leading column, as the other pickers'. */
-const FACE = rowFace(36);
 
 /** The agents that have a connection now, read from their access trees, and how many the team has. */
 export function useConnectionUsers(item: ConnectedItem | undefined) {
@@ -105,7 +103,8 @@ export function useConnectionItem(connectionId: string) {
   const loading = !item && (catalog.isPending || connections.isPending || servers.isPending);
   const failed = !item && !loading && (catalog.isError || connections.isError || servers.isError);
   const retry = () => void Promise.all([catalog.refetch(), connections.refetch(), servers.refetch()]);
-  return { item, loading, failed, retry };
+  const error = catalog.error ?? connections.error ?? servers.error;
+  return { item, loading, failed, retry, error };
 }
 
 /**
@@ -213,7 +212,7 @@ function AgentRow({
   const line = agentUseLine(t, level, agent.role);
   return (
     <GroupedRow
-      leading={<AgentFace agentId={agent.id} size={FACE} live={false} />}
+      leading={<AgentFace agentId={agent.id} size={GROUPED_ROW.lead} live={false} />}
       label={agent.name}
       {...(line ? { sub: line } : {})}
       many
@@ -248,7 +247,7 @@ function AgentLevelRow({
     });
   return (
     <GroupedRow
-      leading={<AgentFace agentId={agent.id} size={FACE} live={false} />}
+      leading={<AgentFace agentId={agent.id} size={GROUPED_ROW.lead} live={false} />}
       label={agent.name}
       {...(agent.role ? { sub: agent.role } : {})}
       {...(choices.length > 0
@@ -270,7 +269,7 @@ function AgentLevelRow({
  */
 export function WhoScreen({ connectionId }: { connectionId: string }) {
   const { t } = useTranslation();
-  const { item, loading, failed, retry } = useConnectionItem(connectionId);
+  const { item, loading, failed, retry, error } = useConnectionItem(connectionId);
   return (
     <ConnectionCover
       item={item}
@@ -288,7 +287,7 @@ export function WhoScreen({ connectionId }: { connectionId: string }) {
       ) : loading ? (
         <SkeletonList rows={2} />
       ) : failed ? (
-        <LoadFailed onRetry={retry} />
+        <LoadFailed error={error} onRetry={retry} />
       ) : (
         <EmptyState size="inline" title={t("common.gone")} />
       )}
@@ -382,7 +381,7 @@ function WhoChoices({ item }: { item: ConnectedItem }) {
  */
 export function WhoPickScreen({ connectionId, fresh = false }: { connectionId: string; fresh?: boolean }) {
   const { t } = useTranslation();
-  const { item, loading, failed, retry } = useConnectionItem(connectionId);
+  const { item, loading, failed, retry, error } = useConnectionItem(connectionId);
   // Connecting's last step says it connected; its screen's line, who uses it.
   const title = fresh && item ? t("connectFlow.done.title", { name: itemName(t, item) }) : t("connectorUse.who.pick");
   const subtitle = fresh ? t("connectors.who") : item ? itemName(t, item) : undefined;
@@ -399,7 +398,7 @@ export function WhoPickScreen({ connectionId, fresh = false }: { connectionId: s
       ) : loading ? (
         <SkeletonList rows={3} />
       ) : failed ? (
-        <LoadFailed onRetry={retry} />
+        <LoadFailed error={error} onRetry={retry} />
       ) : (
         <EmptyState size="inline" title={t("common.gone")} />
       )}
@@ -557,8 +556,8 @@ export function DisconnectSheet({
   return (
     <View style={styles.sheet}>
       <SheetTitle title={t("connectors.disconnectTitle", { name })} />
-      {using.length > 0 ? <AgentFaces agents={using} size={36} ground={c.grouped} max={5} /> : null}
-      <Text variant="body">
+      {using.length > 0 ? <AgentFaces agents={using} size={GROUPED_ROW.lead} ground={c.grouped} max={5} /> : null}
+      <Text variant="body" tone="ink2">
         {losesText(
           t,
           using.map((a) => a.name),
@@ -574,8 +573,9 @@ export function DisconnectSheet({
           {githubNote}
         </Text>
       ) : null}
-      <Button variant="secondary" danger wide label={t("connectors.disconnect")} loading={pending} onPress={run} />
-      <Button variant="text" wide label={t("common.cancel")} disabled={pending} onPress={sheet.close} />
+      <SheetFoot>
+        <Button variant="secondary" danger wide label={t("connectors.disconnect")} loading={pending} onPress={run} />
+      </SheetFoot>
     </View>
   );
 }

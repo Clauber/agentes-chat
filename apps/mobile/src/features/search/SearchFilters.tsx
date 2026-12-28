@@ -44,7 +44,7 @@ import { useSearchHits } from "./hooks";
 import { hitHref, searchPreview } from "./logic";
 import { ResultGroup } from "./ResultGroup";
 
-/** Faces and tiles in the operator picker use Material's avatar column (`ActionItem.avatar`). */
+/** The faces and tiles that lead a search's results and what its operators offer. */
 export const RESULT_LEAD = 32;
 
 const CHIP_OUT = FadeOut.duration(120);
@@ -199,7 +199,6 @@ export function OperatorPicker({
       ? suggestActors(typing.value, directory.actors).map((a) => ({
           key: `${a.type}:${a.id}`,
           leading: <Face who={a} size={RESULT_LEAD} live={false} />,
-          avatar: true,
           label: a.name,
           ...(a.handle ? { hint: `@${a.handle}` } : {}),
           oneLine: true,
@@ -209,7 +208,6 @@ export function OperatorPicker({
         ? suggestPlaces(typing.value, directory.places).map((p) => ({
             key: p.id,
             leading: <Tile icon={p.dm ? "chat" : "hash"} size={RESULT_LEAD} />,
-            avatar: true,
             label: p.dm ? t("searchPage.dm", { name: p.name }) : p.name,
             oneLine: true,
             onPress: () => onPick({ op, place: p }, rest),
@@ -341,8 +339,8 @@ export function FilteredResults({
         ) : null}
         {/* The results' own shape while they come, never a spinner. */}
         {hits.isLoading ? <SkeletonList rows={3} /> : null}
-        {hits.isError && !hits.data ? <LoadFailed onRetry={() => void hits.refetch()} /> : null}
-        <Refreshing busy={hits.isPlaceholderData} label={t("common.loading")}>
+        {hits.isError && !hits.data ? <LoadFailed error={hits.error} onRetry={() => void hits.refetch()} /> : null}
+        <Refreshing busy={hits.isPlaceholderData} label={t("common.loading")} typed>
           <View
             collapsable={false}
             pointerEvents={hits.isPlaceholderData ? "none" : "auto"}

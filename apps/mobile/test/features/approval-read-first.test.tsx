@@ -24,7 +24,7 @@ const { ApprovalInline } = await import("../../src/features/chat/cards");
 const { TaskScreen } = await import("../../src/features/task-manager/TaskScreen");
 
 const FIXED = "This may use something from inside";
-const Sheet = ({ of: a }: { of: Approval }) => <ApprovalSheet id={a.id} onClose={() => {}} />;
+const Sheet = ({ of: a }: { of: Approval }) => <ApprovalSheet id={a.id} />;
 const Card = ({ of: a }: { of: Approval }) => <ApprovalInline approvalId={a.id} messageId={a.messageId ?? ""} />;
 
 /** The seed with only this request in it, and these on its card. */

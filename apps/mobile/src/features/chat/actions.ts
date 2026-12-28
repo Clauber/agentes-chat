@@ -1,4 +1,5 @@
 import type { AgentAction, AgentActionKind, AgentActionTarget } from "@agenteschat/client";
+import { removalIcon } from "@agenteschat/client/lib/actions";
 import type { IconName } from "@/ui";
 import { type AppHref, chatHref, routineHref } from "../links/logic";
 import { isSafeId } from "../shared/logic";
@@ -41,7 +42,8 @@ export const RECEIPT_ICONS: Record<AgentActionKind, IconName> = {
 };
 
 /** A kind a newer server sends that this build doesn't know yet gets the plain check. */
-export const receiptIcon = (kind: AgentActionKind): IconName => RECEIPT_ICONS[kind] ?? "checkc";
+export const receiptIcon = (a: Pick<AgentAction, "kind" | "params">): IconName =>
+  removalIcon(a) ?? RECEIPT_ICONS[a.kind] ?? "checkc";
 
 /**
  * Where tapping the target goes, the thing itself, where it is fixed or removed: the issue, the routine, the channel,

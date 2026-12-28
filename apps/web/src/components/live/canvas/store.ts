@@ -1,29 +1,28 @@
 import type { LiveRoom } from "@agenteschat/client";
 import { nextFrame } from "@agenteschat/client";
-import { compareStack } from "@agenteschat/live";
-import { readShape, type ShapeView, shapesMapOf } from "@agenteschat/live/canvas";
+import {
+  type CanvasReader,
+  type CanvasView,
+  canvasGroupsMapOf,
+  canvasReader,
+  shapesMapOf,
+} from "@agenteschat/live/canvas";
 import { useEffect, useMemo, useSyncExternalStore } from "react";
-import * as Y from "yjs";
+import type * as Y from "yjs";
 
 /**
- * A canvas's shapes as plain data, kept in step with the document by re-reading only the shapes a change touched
- * (ADR 0196 §2: a canvas holds up to 5,000 shapes, and an agent or a person moving one shouldn't re-read them all).
- * Each unchanged shape keeps its object, so the shapes drawn from it don't redraw. Redraws wait for the next frame,
- * so a burst of changes (a drag, an agent placing images) draws once a frame.
+ * A canvas as plain data, kept in step with the document (`canvasReader`: only what a change touched is read again,
+ * and each unchanged shape keeps its object, so the shapes drawn from it don't redraw). Redraws wait for the next
+ * frame, so a burst of changes (a drag, an agent placing images) draws once a frame.
  */
-export interface ShapesSnapshot {
-  /** In drawing order: frames first, then the rest, each by stacking key. */
-  list: readonly ShapeView[];
-  byId: ReadonlyMap<string, ShapeView>;
+export interface ShapesSnapshot extends CanvasView {
   version: number;
 }
 
-const byDrawing = (a: ShapeView, b: ShapeView) =>
-  Number(b.type === "frame") - Number(a.type === "frame") || compareStack(a, b);
-
 export class CanvasShapes {
-  private readonly map: Y.Map<Y.Map<unknown>>;
-  private views = new Map<string, ShapeView>();
+  private readonly reader: CanvasReader;
+  private readonly shapes: Y.Map<Y.Map<unknown>>;
+  private readonly groups: Y.Map<unknown>;
   private snap: ShapesSnapshot;
   private readonly listeners = new Set<() => void>();
   private cancel: (() => void) | null = null;
@@ -31,23 +30,25 @@ export class CanvasShapes {
   private attached = false;
 
   constructor(doc: Y.Doc) {
-    this.map = shapesMapOf(doc);
-    this.map.forEach((value, id) => {
-      this.read(id, value);
-    });
-    this.snap = this.build(0);
+    this.shapes = shapesMapOf(doc);
+    this.groups = canvasGroupsMapOf(doc);
+    this.reader = canvasReader(doc);
+    this.snap = { ...this.reader.read(), version: 0 };
+    // Made while the screen is drawn, which may come to nothing: it follows the document once attached.
+    this.reader.stop();
   }
+
+  private readonly again = () => {
+    this.snap = { ...this.reader.read(), version: this.snap.version + 1 };
+  };
 
   /** Starts following the document (reading it again whole, in case it changed meanwhile). */
   attach() {
     if (this.attached) return;
     this.attached = true;
-    this.views.clear();
-    this.map.forEach((value, id) => {
-      this.read(id, value);
-    });
-    this.snap = this.build(this.snap.version + 1);
-    this.map.observeDeep(this.onChange);
+    this.again();
+    this.shapes.observeDeep(this.onChange);
+    this.groups.observe(this.onChange);
     for (const l of [...this.listeners]) l();
   }
 
@@ -57,35 +58,15 @@ export class CanvasShapes {
     this.attached = false;
     this.cancel?.();
     this.cancel = null;
-    this.map.unobserveDeep(this.onChange);
+    this.shapes.unobserveDeep(this.onChange);
+    this.groups.unobserve(this.onChange);
+    this.reader.stop();
   }
 
-  private read(id: string, value: unknown) {
-    const view = value instanceof Y.Map ? readShape(id, value as Y.Map<unknown>) : null;
-    if (view) this.views.set(id, view);
-    else this.views.delete(id);
-  }
-
-  private build(version: number): ShapesSnapshot {
-    const list = [...this.views.values()].sort(byDrawing);
-    return { list, byId: new Map(list.map((s) => [s.id, s])), version };
-  }
-
-  private readonly onChange = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
-    const dirty = new Set<string>();
-    for (const event of events) {
-      if (event.target === this.map) {
-        for (const key of event.changes.keys.keys()) dirty.add(key);
-        continue;
-      }
-      const first = event.path[0];
-      if (typeof first === "string") dirty.add(first);
-    }
-    for (const id of dirty) this.read(id, this.map.get(id));
-    if (!dirty.size) return;
+  private readonly onChange = () => {
     this.cancel ??= nextFrame(() => {
       this.cancel = null;
-      this.snap = this.build(this.snap.version + 1);
+      this.again();
       for (const l of [...this.listeners]) l();
     });
   };
@@ -98,7 +79,7 @@ export class CanvasShapes {
     if (this.cancel) {
       this.cancel();
       this.cancel = null;
-      this.snap = this.build(this.snap.version + 1);
+      this.again();
     }
     return this.snap;
   }

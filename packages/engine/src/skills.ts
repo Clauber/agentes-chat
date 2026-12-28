@@ -54,7 +54,9 @@ export type SkillRow = typeof skills.$inferSelect;
  * other binary files it keeps, in folder order (past it the rest are only listed). `imageBytes`: the largest image
  * shown to a model (5 MB of base64, what the Claude API takes). The first two sized for the largest skills published
  * for other agents (design kits of about 1,600 files, 8 MB of text and scripts, 28 MB of images), with room to grow;
- * a version is held in memory whole while it installs, so they bound that too.
+ * a version is held in memory whole while it installs, so they bound that too. `bridgeReadBytes`: a page for a
+ * computer brain; Codex keeps 10,000 tokens of a tool's result, counted as 4 bytes each, and drops the middle of a
+ * longer one, so the page leaves room for the file list.
  */
 export const SKILL_LIMITS = {
   maxFiles: 3000,
@@ -63,6 +65,7 @@ export const SKILL_LIMITS = {
   imageBytes: 3_750_000,
   bodyChars: 200_000,
   fileReadChars: 40_000,
+  bridgeReadBytes: 30_000,
 };
 export const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
@@ -2403,7 +2406,7 @@ export async function setAgentSkills(
   const agent = await getAgent(db, orgId, agentId);
   if (!agent) throw new NotFoundError("Agent not found");
   if (!editsAgent(agent, actorId, membership)) {
-    throw new ForbiddenError("Only who can edit the agent changes its skills");
+    throw new ForbiddenError("Only who can edit the agent changes the agent's skills");
   }
   const ids = [...new Set(input.map((i) => i.skillId))];
   if (ids.length > 0) {

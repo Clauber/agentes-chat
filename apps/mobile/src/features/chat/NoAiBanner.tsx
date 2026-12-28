@@ -25,7 +25,7 @@ export function NoAiBanner({ banner }: { banner: NoAiBannerView }) {
   const roles = useOwnerRoles();
   const agent = banner.kind === "agent" ? dir.agentById.get(banner.agentId) : undefined;
   const name = banner.kind === "agent" ? (agent?.name ?? t("channel.unknownAgent")) : "";
-  const action = banner.kind === "agent" ? t("connectAi.title.any") : t("connectAi.title.any");
+  const action = t("connectAi.title.any");
   const connect = () => openConnectAi(banner.agentId ? { agentId: banner.agentId } : {});
   const acts = banner.kind === "org" || mayConnectAi(agent, meId, org);
   const line =
@@ -41,7 +41,7 @@ export function NoAiBanner({ banner }: { banner: NoAiBannerView }) {
           line
         ) : (
           <InfoHint
-            name={t("common.about", { label: t("connectAi.title.any") })}
+            name={t("common.about", { label: action })}
             text={noAiLockedLine(t, agent, ownerNameIn(agent, dir.memberById, roles))}
             variant="small"
           >

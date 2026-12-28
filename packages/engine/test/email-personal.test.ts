@@ -52,7 +52,7 @@ describe("a personal workspace's emails (ADR 0159)", () => {
 
   test("the words a person reads about their own agents", () => {
     expect(render("budget-warning-personal.en").text).toContain(
-      "At 100% it stops and tells you. You can change the limit on the agent's page.",
+      "At 100% they stop and tell you. You can change the limit on the agent's page.",
     );
     expect(render("computer_ready-task-personal.en").text).toContain(
       "Open a conversation with one of your agents and say what you need.",

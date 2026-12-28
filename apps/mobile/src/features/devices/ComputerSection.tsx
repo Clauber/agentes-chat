@@ -165,7 +165,12 @@ export function ComputerSection({ device: d, name }: { device: ComputerDevice; n
             {!d.taskRoom && maxTasks !== null ? (
               <GroupedRow
                 label={t("devices.maxTasks")}
-                hint={{ name: t("common.about", { label: t("devices.maxTasks") }), text: t("devices.maxTasksHint") }}
+                hint={{
+                  name: t("common.about", { label: t("devices.maxTasks") }),
+                  text: tasksEditable
+                    ? t("devices.maxTasksHint")
+                    : t("common.joinSentences", { a: t("devices.maxTasksHint"), b: t("devices.line.tasksOwner") }),
+                }}
                 value={String(maxTasks)}
                 {...(tasksEditable
                   ? {

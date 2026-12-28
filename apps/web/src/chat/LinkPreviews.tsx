@@ -59,16 +59,17 @@ function LinkPreviewCard({ href, messageId }: { href: string; messageId: string 
         {preview.description ? <span className="link-preview__text">{preview.description}</span> : null}
       </span>
       {image ? (
-        <img
-          className="link-preview__thumb"
-          src={image}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          referrerPolicy="no-referrer"
-          draggable={false}
-          onError={() => setBroken(image)}
-        />
+        <span className="link-preview__thumb">
+          <img
+            src={image}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            referrerPolicy="no-referrer"
+            draggable={false}
+            onError={() => setBroken(image)}
+          />
+        </span>
       ) : null}
     </a>
   );

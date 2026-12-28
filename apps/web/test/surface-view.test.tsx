@@ -194,7 +194,7 @@ test("a reload goes on with the tab's session, and the same address in another t
 test("a busy server leaves the token in the address, so a reload still opens the link", async () => {
   const busy = await open(viewState("board", { openFails: new ApiError(503, "unavailable", "") }));
   expect(calls(busy.state, "views.open")).toHaveLength(1);
-  expect(screen().queryByRole("heading", { name: "This link ran out." })).toBeNull();
+  expect(screen().queryByRole("heading", { name: "This link expired." })).toBeNull();
   expect(window.location.hash).toBe(`#t=${VIEW_TOKEN}`);
   cleanup();
   const { state } = await open(viewState("board"));

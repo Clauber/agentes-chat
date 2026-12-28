@@ -21,6 +21,7 @@ import { Share, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
   Button,
+  confirmAction,
   EmptyState,
   GroupedFooter,
   GroupedHeader,
@@ -40,7 +41,7 @@ import { useFailed } from "../routines/hooks";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory } from "../shared/hooks";
 import { copyText, goBack, successHaptic } from "../shared/parts";
-import { confirmAction, Gap, SettingsPage } from "./parts";
+import { Gap, SettingsPage } from "./parts";
 
 /**
  * The workspace's own domain for its agents' email (ADR 0333), one step at a time as the web's dialogs: type it, add
@@ -67,7 +68,11 @@ export function EmailDomainScreen() {
   if (query.data === undefined)
     return (
       <SettingsPage title={title}>
-        {query.isError ? <LoadFailed onRetry={() => void query.refetch()} /> : <SkeletonList rows={4} />}
+        {query.isError ? (
+          <LoadFailed error={query.error} onRetry={() => void query.refetch()} />
+        ) : (
+          <SkeletonList rows={4} />
+        )}
       </SettingsPage>
     );
   const domain = query.data;
@@ -138,7 +143,6 @@ export function EmailDomainScreen() {
         ? t("agentEmail.domain.removeText", { home })
         : t(domain.wasReady ? "agentEmail.domain.removeIdle" : "agentEmail.domain.removeUnused"),
       action: t("agentEmail.domain.remove"),
-      cancel: t("common.cancel"),
       onConfirm: () =>
         remove.mutate(undefined, {
           onSuccess: () => {
@@ -173,7 +177,6 @@ export function EmailDomainScreen() {
           <GroupedRow
             label={t("agentEmail.domain.used.stop")}
             labelLines={0}
-            accent
             centered
             onPress={() =>
               use.mutate(false, {

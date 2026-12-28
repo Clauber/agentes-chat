@@ -979,9 +979,9 @@ test("its one written line is in its sender's language, names them and how to se
   };
   const [owner] = await f.db.select().from(schema.users).where(eq(schema.users.id, f.owner.id));
   expect(await say("Ana Prado", "en")).toBe(
-    'Hi, I\'m Lodi, an AI, here for Ana. I hear this meeting and write Ana a summary of it. I stay quiet unless you call me: say "Lodi" and ask. To send me away, say "Lodi, leave the meeting".',
+    'Hi, I\'m Lodi, an AI, here for Ana. I\'m listening to this meeting and will write Ana a summary of it. I stay quiet unless you call me: say "Lodi" and ask. To send me away, say "Lodi, leave the meeting".',
   );
-  expect(await say(" ", "en")).toContain("for who sent me");
+  expect(await say(" ", "en")).toContain("for whoever sent me");
   const lines = new Set<string>();
   for (const { code: locale } of LOCALES) {
     const line = await say("W".repeat(80), locale);

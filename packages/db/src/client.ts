@@ -7,6 +7,7 @@ import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { assertMigrationsMatch } from "./migration-guard";
 import { openPglite, pgliteFolder } from "./pglite";
+import { keepMarkedPlans } from "./plan-once";
 import * as schema from "./schema";
 import { tracingLogger, trackTransactions } from "./trace";
 
@@ -134,6 +135,7 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
       }),
     },
   });
+  keepMarkedPlans(client);
   const db = trackTransactions(drizzle(client, { schema, casing: "snake_case", logger: tracingLogger }));
   serializeDates(client);
   return {

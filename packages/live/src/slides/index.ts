@@ -35,6 +35,7 @@ export {
   ungroup,
   updateElement,
 } from "./ops";
+export { type DeckReader, deckReader } from "./reader";
 export {
   cleanChart,
   cleanDeckFonts,

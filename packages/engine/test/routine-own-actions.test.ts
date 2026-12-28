@@ -660,6 +660,14 @@ describe("a routine's own job (routines.own_actions)", () => {
     expect((await routineRow(id))?.ownActions).toEqual(["SLACK_SEND_MESSAGE"]);
   });
 
+  test("a name and instructions, as models guess its fields, make the routine at the first call", async () => {
+    f = await setup();
+    const { gateway } = await world(f);
+    const asked = { name: "Nota", instructions: "Lembre a Ana de mandar a nota.", schedule: "0 9 * * 1" };
+    const out = answered(await invoke(gateway, await personRun(f), "create_routine", asked));
+    expect(out.content).toContain('"Nota" (active): Every week, Mon, at 09:00');
+  });
+
   test("an action outside its job still asks, alone or beside one of its own", async () => {
     f = await setup();
     const { mcp, gateway } = await world(f);

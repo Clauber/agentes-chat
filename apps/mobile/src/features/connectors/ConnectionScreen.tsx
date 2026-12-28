@@ -11,6 +11,7 @@ import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
   Button,
+  confirmAction,
   EmptyState,
   GroupedFooter,
   GroupedHeader,
@@ -18,6 +19,7 @@ import {
   GroupedRow,
   type HeaderAction,
   type HeaderMenuItem,
+  RowBones,
   SkeletonList,
   Text,
   useTheme,
@@ -25,8 +27,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note } from "../ai/parts";
-import { RowBones } from "../roles/parts";
-import { chooseAction, confirmAction, SettingsPage, useUnsavedGuard } from "../settings/parts";
+import { chooseAction, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useErrorToast, useMeId, useOrgId } from "../shared/hooks";
 import { errorHaptic, goBack, successHaptic } from "../shared/parts";
@@ -77,7 +78,7 @@ function Connection({ id }: { id: string }) {
   const toast = useToast();
   const sheet = useSheet();
   const connect = useConnectNow();
-  const { item, loading, failed: notLoaded, retry } = useConnectionItem(id);
+  const { item, loading, failed: notLoaded, retry, error } = useConnectionItem(id);
   const { using, total } = useConnectionUsers(item);
   // The team's: who manages connectors changes it. One's own: its person, who may also hand it to the team.
   const acts = connectionActs(item ?? {}, me, can(org, "manage_connectors"));
@@ -108,7 +109,6 @@ function Connection({ id }: { id: string }) {
       title: t("connectors.personal.moveTitle", { name }),
       text: t("connectors.personal.moveText"),
       action: t("connectors.personal.moveToTeam"),
-      cancel: t("common.cancel"),
       destructive: false,
       onConfirm: () =>
         item &&
@@ -238,7 +238,7 @@ function Connection({ id }: { id: string }) {
         </GroupedList>
       ) : notLoaded ? (
         // Not loaded is not gone: what happened, and the way to ask again.
-        <LoadFailed onRetry={retry} />
+        <LoadFailed error={error} onRetry={retry} />
       ) : !item ? (
         // Disconnected meanwhile (here, on the web, by someone else): said, never a blank page.
         <EmptyState size="inline" title={t("common.gone")} />
@@ -302,7 +302,7 @@ function Connection({ id }: { id: string }) {
 export function RenameConnectionScreen({ id }: { id: string }) {
   const { t } = useTranslation();
   const rename = useRenameConnection(useOrgId());
-  const { item, loading, failed, retry } = useConnectionItem(id);
+  const { item, loading, failed, retry, error: loadError } = useConnectionItem(id);
   const [label, setLabel] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const value = label ?? item?.label ?? "";
@@ -362,7 +362,7 @@ export function RenameConnectionScreen({ id }: { id: string }) {
       ) : loading ? (
         <SkeletonList rows={1} />
       ) : failed ? (
-        <LoadFailed onRetry={retry} />
+        <LoadFailed error={loadError} onRetry={retry} />
       ) : (
         <EmptyState size="inline" title={t("common.gone")} />
       )}

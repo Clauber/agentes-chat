@@ -16,24 +16,21 @@ import {
   splitByRight,
 } from "@agenteschat/client/lib/agents-bulk";
 import { managesAgent } from "@agenteschat/client/lib/audience";
-import { createContext, useCallback, useContext } from "react";
+import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
-import { Button, RoleMark, Text, useToast } from "@/ui";
+import { GROUPED_ROW, type HeaderMenuItem, RoleMark, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { openAgentAi } from "../ai/AgentAiScreen";
 import { openAgentsAi } from "../ai/AgentSetupScreen";
 import { closeOptionPick, openOptionPick, type PickChoice } from "../dashboards/option-pick";
-import { chooseAction } from "../settings/parts";
 import { Face } from "../shared/Face";
 import { useDirectory, useMeId, useMyRoleIds, useOrgId, useOwnerRoles } from "../shared/hooks";
 import { useBulkToast } from "./bulk-toast";
 
 /*
- * Agentes with agents picked (as on the web's Equipe › Lista): "Selecionar" in the bar turns
- * the rows into checks, and a strip over the list changes the picked agents' AI, sector or owner at once. Each goes
- * through the picker the app has for it, by each agent's rules (the sector and the owner only where I manage the
- * agent, the others named), and one toast says what changed with one Desfazer.
+ * What changes on several agents at once (as on the web's Equipe › Lista) or on one, from Agentes: its AI, its sector,
+ * who answers for it. Each goes through the picker the app has for it, by each agent's rules (the sector and the owner
+ * only where I manage the agent, the others named), and one toast says what changed with one Desfazer.
  */
 
 /** The owner pick's "nobody" (the admins answer). */
@@ -52,25 +49,19 @@ export function usePickable() {
   );
 }
 
-interface Picking {
-  picked: ReadonlySet<string>;
-  /** The agents I may pick. */
-  can: ReadonlySet<string>;
-  toggle: (agentId: string) => void;
+/** One of the changes, as a menu's row: at the bar's "Mudar", and in an agent's own menu. */
+export interface AgentsChange extends Pick<HeaderMenuItem, "icon" | "sf" | "label" | "onPress"> {
+  key: "ai" | "sector" | "owner";
 }
 
-/** A row's own menu (a long press): the agents I may change, and the same Mudar sheet for one. */
-export const AgentMenuContext = createContext<{ can: ReadonlySet<string>; open: (agent: Agent) => void } | null>(null);
-
-/** Null outside "Selecionar": the rows open their agent as always. */
-export const PickingContext = createContext<Picking | null>(null);
-export const usePicking = () => useContext(PickingContext);
-
 /**
- * Mudar IA, Setor and Responsável for `picked` (several from the strip, one from a row's menu), in one sheet: the strip
- * stays one line whatever the language.
+ * What may change on the agents picked: Mudar IA, Setor (where the workspace has some) and Responsável. `busy`: one of
+ * them is on its way.
  */
-export function useAgentsChange(groups: AgentGroup[]) {
+export function useAgentsChanges(groups: readonly AgentGroup[]): {
+  changesOf: (picked: readonly Agent[]) => AgentsChange[];
+  busy: boolean;
+} {
   const { t } = useTranslation();
   const bulk = useAgentsBulk(useOrgId());
   const run = useRun();
@@ -79,7 +70,7 @@ export function useAgentsChange(groups: AgentGroup[]) {
   const meId = useMeId();
   const toast = useToast();
   const names = useBulkToast().names;
-  return (picked: readonly Agent[], title: string) => {
+  const changesOf = (picked: readonly Agent[]): AgentsChange[] => {
     const { can, cannot } = splitByRight([...picked], managesAgent);
     const note = (key: "cannotSector" | "cannotOwner") =>
       cannot.length > 0
@@ -127,13 +118,13 @@ export function useAgentsChange(groups: AgentGroup[]) {
         const roleOptions: PickChoice[] = ownerRoles(roles ?? []).map((r) => ({
           key: roleOwnerValue(r.id),
           label: r.name,
-          leading: <RoleMark color={r.color} icon={r.icon} size={32} />,
+          leading: <RoleMark color={r.color} icon={r.icon} />,
           group: t("audience.roles"),
         }));
         const people: PickChoice[] = [...dir.memberById.values()].map((m) => ({
           key: m.userId,
           label: m.userId === meId ? t("newAgent.you", { name: m.name }) : m.name,
-          leading: <Face who={{ type: "person", id: m.userId }} size={32} live={false} />,
+          leading: <Face who={{ type: "person", id: m.userId }} size={GROUPED_ROW.lead} live={false} />,
           ...(roleOptions.length > 0 ? { group: t("audience.people") } : {}),
         }));
         openOptionPick({
@@ -168,47 +159,37 @@ export function useAgentsChange(groups: AgentGroup[]) {
         router.push("/option-pick");
       });
 
-    chooseAction(
-      title,
-      [
-        {
-          icon: "bulb",
-          label: t("team.list.bulk.ai"),
-          // One agent: its own AI, as every other way to it.
-          onPress: () =>
-            picked.length === 1 && picked[0] ? openAgentAi(picked[0].id) : openAgentsAi(picked.map((a) => a.id)),
-        },
-        ...(groups.length > 0
-          ? [{ icon: "members" as const, label: t("team.list.bulk.sector"), onPress: sector }]
-          : []),
-        { icon: "person", label: t("team.list.bulk.owner"), onPress: owner },
-      ],
-      t("common.cancel"),
-    );
+    return [
+      {
+        key: "ai",
+        icon: "bulb",
+        sf: "lightbulb",
+        label: t("team.list.bulk.ai"),
+        // One agent: its own AI, as every other way to it.
+        onPress: () =>
+          picked.length === 1 && picked[0] ? openAgentAi(picked[0].id) : openAgentsAi(picked.map((a) => a.id)),
+      },
+      ...(groups.length > 0
+        ? [
+            {
+              key: "sector" as const,
+              icon: "members" as const,
+              sf: "person.2" as const,
+              label: t("team.list.bulk.sector"),
+              onPress: sector,
+            },
+          ]
+        : []),
+      {
+        key: "owner",
+        icon: "audienceOwner",
+        sf: "person.badge.key",
+        label: t("team.list.bulk.owner"),
+        onPress: owner,
+      },
+    ];
   };
-}
-
-/** The strip over the list while picking: how many, and one Mudar that offers IA, Setor and Responsável. */
-export function AgentsBulkStrip({ picked, groups }: { picked: Agent[]; groups: AgentGroup[] }) {
-  const { t } = useTranslation();
-  const change = useAgentsChange(groups);
-  const pending = useAgentsBulk(useOrgId()).isPending;
-  const count = t("team.agents", { count: picked.length });
-  return (
-    <View style={styles.strip}>
-      <Text variant="subhead" tone="muted" style={styles.count} numberOfLines={1}>
-        {count}
-      </Text>
-      <Button
-        variant="secondary"
-        size="sm"
-        label={t("agentsBulk.change")}
-        disabled={picked.length === 0 || pending}
-        loading={pending}
-        onPress={() => change(picked, count)}
-      />
-    </View>
-  );
+  return { changesOf, busy: bulk.isPending };
 }
 
 /**
@@ -235,16 +216,3 @@ function useRun() {
     );
   };
 }
-
-const styles = StyleSheet.create({
-  // Under the large title, on the list's own side margin, as Agentes' rows.
-  strip: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 12,
-    gap: 12,
-  },
-  count: { flex: 1, minWidth: 0 },
-});

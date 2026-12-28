@@ -13,6 +13,7 @@ import {
 import { createPortal } from "react-dom";
 import { cx } from "../cx";
 import { movesByKeys } from "../device";
+import { SolidBubble } from "../hooks/useDarkTheme";
 import { Icon, type IconName } from "../icons/Icon";
 import { MenuAt } from "./Menu";
 import { HOLD_SLOP, TIP_HOLD_MS, Tip } from "./Tip";
@@ -515,30 +516,32 @@ export function Message({
         {head}
         {/* My own name stays off screen, but the app that sent these words must still be visible. */}
         {mine && !grouped && tags}
-        <BubbleQuote.Provider value={quoteInBubble ? quote : null}>
-          <BubbleEdge.Provider
-            value={{
-              text:
-                faceLane && inBubble ? (
-                  <>
-                    {!bubbleTail && endFace}
-                    {!stamped && asideNode}
-                  </>
-                ) : (
-                  <>
-                    {editedInWords && editedNode}
-                    {(cornerAside || wordsAside) && asideNode}
-                  </>
-                ),
-              card: bubbleTail && endFace,
-              stamp: stampNode,
-            }}
-          >
-            <BarTime.Provider value={barTime}>
-              <WorkPlace.Provider value={workOnName ? workPlace : null}>{children}</WorkPlace.Provider>
-            </BarTime.Provider>
-          </BubbleEdge.Provider>
-        </BubbleQuote.Provider>
+        <SolidBubble.Provider value={mine && bubbles && look?.tone !== "light" ? (look?.tone ?? null) : null}>
+          <BubbleQuote.Provider value={quoteInBubble ? quote : null}>
+            <BubbleEdge.Provider
+              value={{
+                text:
+                  faceLane && inBubble ? (
+                    <>
+                      {!bubbleTail && endFace}
+                      {!stamped && asideNode}
+                    </>
+                  ) : (
+                    <>
+                      {editedInWords && editedNode}
+                      {(cornerAside || wordsAside) && asideNode}
+                    </>
+                  ),
+                card: bubbleTail && endFace,
+                stamp: stampNode,
+              }}
+            >
+              <BarTime.Provider value={barTime}>
+                <WorkPlace.Provider value={workOnName ? workPlace : null}>{children}</WorkPlace.Provider>
+              </BarTime.Provider>
+            </BubbleEdge.Provider>
+          </BubbleQuote.Provider>
+        </SolidBubble.Provider>
         {bodyAside && asideNode}
         {stamp}
         {footed && (

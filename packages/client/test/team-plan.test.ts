@@ -166,7 +166,7 @@ test("a personal workspace's areas of life (ADR 0159): the template each opens, 
   const words: Record<string, string> = {
     "teamPlan.lifeArea.routine": "Calendar and routine",
     "teamPlan.lifeArea.money": "Finances",
-    "teamPlan.lifeArea.health": "Health and training",
+    "teamPlan.lifeArea.health": "Health and fitness",
   };
   const t = ((key: string, o?: Record<string, unknown>) =>
     key === "teamPlan.lifeAreaContext" ? `I want help with: ${o?.areas}.` : (words[key] ?? key)) as never as TFunction;

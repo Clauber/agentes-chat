@@ -34,6 +34,7 @@ import {
   purgeArtifactNow,
   renameArtifact,
   replyToBlock,
+  requireAiSharing,
   requireLiveFile,
   restoreArtifact,
   type StoredDownload,
@@ -630,6 +631,8 @@ export function artifactRoutes(deps: AppDeps) {
       const file = await uploaded(form.file);
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
+      // Not in the gate's list: the form is read here, under its own cap (`ai-sharing-gate.ts`).
+      await requireAiSharing(deps.db, userId, form.channelId ? { orgId, channelId: form.channelId } : undefined);
       const created = await createFileArtifact(artifacts(), person(userId), orgId, {
         ...file,
         title: form.title?.trim() || file.name,

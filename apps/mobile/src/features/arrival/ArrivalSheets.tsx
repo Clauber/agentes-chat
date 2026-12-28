@@ -20,9 +20,8 @@ import { useDirectory, useMeId } from "@/features/shared/hooks";
 import { agentLook } from "@/features/shared/logic";
 import { usePersonPhoto } from "@/features/shared/photo";
 import { useOrg } from "@/providers/org";
-import { SheetScreen } from "@/ui";
+import { SheetContent, SheetScreen } from "@/ui";
 import { goBack, router } from "@/ui/navigation";
-import { SheetSurface } from "@/ui/SheetSurface";
 import { AiAskView } from "./AiAskView";
 import { currentRun, leaveWith, pickPlan, useRun, useStepGone } from "./flow";
 import type { ArrivalStep } from "./logic";
@@ -36,7 +35,7 @@ import { type WelcomeRow, WelcomeView } from "./WelcomeView";
  * The welcome's sheets as the app opens them (ADR 0264's addendum), each a route sheet of `app/(app)` the coordinator
  * (`useArrival`) pushes in turn: they read the workspace and the run under way, hand the views (`AiAskView`,
  * `WelcomeView`, `PermissionsView`, `TourView`) what they show, and say they are gone as they unmount, whichever way they
- * were closed.
+ * were closed. The last two start with a sky from the sheet's very top, so the sheet pins no head over them.
  */
 
 /** An agent as the welcome draws it. */
@@ -223,7 +222,7 @@ export function ArrivalPermissionsSheet() {
     if (kind) markPermissionShown(kind);
   }, [kind]);
   const agent = hand ?? lead;
-  if (!kind || !agent || !run) return <SheetSurface fit>{null}</SheetSurface>;
+  if (!kind || !agent || !run) return <SheetContent>{null}</SheetContent>;
   const go = async () => {
     if (busy) return;
     setBusy(true);
@@ -233,7 +232,7 @@ export function ArrivalPermissionsSheet() {
     else goBack();
   };
   return (
-    <SheetSurface fit>
+    <SheetContent>
       <PermissionsView
         kind={kind}
         index={index}
@@ -242,7 +241,7 @@ export function ArrivalPermissionsSheet() {
         busy={busy}
         onContinue={() => void go()}
       />
-    </SheetSurface>
+    </SheetContent>
   );
 }
 
@@ -257,9 +256,9 @@ export function ArrivalTourSheet() {
   const [page, setPage] = useState(0);
   const ready = useReadyRows(hand, run);
   useStepGone("tour");
-  if (!lead || !hand) return <SheetSurface fit>{null}</SheetSurface>;
+  if (!lead || !hand) return <SheetContent>{null}</SheetContent>;
   return (
-    <SheetSurface fit>
+    <SheetContent>
       <TourView
         words={{
           org: org?.name ?? "",
@@ -274,7 +273,7 @@ export function ArrivalTourSheet() {
         onClose={goBack}
         onDone={goBack}
       />
-    </SheetSurface>
+    </SheetContent>
   );
 }
 

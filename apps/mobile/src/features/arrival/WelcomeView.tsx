@@ -3,7 +3,18 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from "react-native-reanimated";
-import { AgentAvatar, Button, GroupedList, GroupedRow, Icon, PersonAvatar, PixelOrbit, SheetSky, useTheme } from "@/ui";
+import {
+  AgentAvatar,
+  Button,
+  GroupedList,
+  GroupedRow,
+  Icon,
+  PersonAvatar,
+  PixelOrbit,
+  SheetFoot,
+  SheetSky,
+  useTheme,
+} from "@/ui";
 import { type ArrivalAgent, type ArrivalPerson, Bubble, Head } from "./parts";
 
 /** The sky over the words: the bubble, then the agent and the person on its edge. */
@@ -103,17 +114,17 @@ export function WelcomeView({
             ))}
           </GroupedList>
         ) : null}
-        <View style={styles.acts}>
-          <Button variant="primary" wide label={t("onboarding.celebrate.enter")} onPress={onEnter} />
-          <Button
-            variant="ghost"
-            wide
-            label={t("onboarding.celebrate.yourPhoto")}
-            loading={photoBusy}
-            onPress={onPhoto}
-          />
-        </View>
       </Animated.View>
+      <SheetFoot>
+        <Button variant="primary" wide label={t("onboarding.celebrate.enter")} onPress={onEnter} />
+        <Button
+          variant="secondary"
+          wide
+          label={t("onboarding.celebrate.yourPhoto")}
+          loading={photoBusy}
+          onPress={onPhoto}
+        />
+      </SheetFoot>
     </>
   );
 }
@@ -143,7 +154,6 @@ const styles = StyleSheet.create({
   // The person's tile stands on the same ground as the agent's feet.
   person: { marginBottom: 4 },
   words: { gap: 12 },
-  acts: { gap: 4, marginTop: 4 },
   mark: { width: 24, height: 24, alignItems: "center", justifyContent: "center" },
   open: { width: 16, height: 16, borderRadius: 8, borderWidth: 1.5 },
 });

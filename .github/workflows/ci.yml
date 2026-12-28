@@ -202,9 +202,10 @@ jobs:
               - "tools/catalog/**"
               - "scripts/catalog/**"
               - ".github/actions/chrome-for-testing/**"
-            # The browser checks run on whatever is in the image, and on their own script.
+            # The browser checks run on whatever is in the image, and on their own scripts.
             browser:
               - "scripts/work-conversation-e2e.ts"
+              - "scripts/reconnect-e2e.ts"
             docker:
               - "Dockerfile"
               - ".dockerignore"
@@ -354,6 +355,9 @@ jobs:
       - name: Bundle budget's own test
         if: success() || failure()
         run: bun test scripts/bundle-budget.test.ts
+      - name: Release keys stay in their environments
+        if: success() || failure()
+        run: bun test scripts/release-keys.test.ts
       - name: UI check's own test
         if: success() || failure()
         run: bun test scripts/ui-check.test.ts scripts/ui-counters.test.ts
@@ -563,6 +567,8 @@ jobs:
         size: [desktop, phone]
         include:
           - { check: shifts, size: no-anchoring }
+          - { check: reconnect, size: visible }
+          - { check: reconnect, size: hidden }
     env:
       SIZE: ${{ matrix.size }}
       REACT_COMPILER_CACHE: /tmp/react-compiler
@@ -591,18 +597,20 @@ jobs:
           bun run check:shifts "${flags[@]}" --report shifts-report.md --shots shifts-shots
       # The actual chat API, WebSocket and workers: background work in a DM, a channel, threads and interactive replies,
       # and its move into a thread and back (`--transfer`). The four-minute wall-clock check is opt-in locally. CI also
-      # covers its shorter clock cases in the engine tests.
-      - name: Background conversations
+      # covers its shorter clock cases in the engine tests. `reconnect` is the same server going away and coming back
+      # under an open conversation, with its tab in view or hidden (scripts/reconnect-e2e.ts).
+      - name: Background conversations and reconnects
         if: matrix.check != 'shifts'
-        # A stall is called after 45 to 65 s; a whole run takes five minutes at most.
+        # A stall is called after 45 to 65 s (a reconnect's after two minutes); a whole run takes five minutes at most.
         timeout-minutes: 12
         env:
           CHECK: ${{ matrix.check }}
         run: |
-          flags=(--size "$SIZE")
-          if [ "$CHECK" = transfer ]; then flags+=(--transfer); fi
+          check=(check:work-conversation --size "$SIZE")
+          if [ "$CHECK" = transfer ]; then check+=(--transfer); fi
+          if [ "$CHECK" = reconnect ]; then check=(check:reconnect --tab "$SIZE"); fi
           for try in 1 2; do
-            if bun run check:work-conversation "${flags[@]}" --shots "work-conversation-shots/try-$try" 2>&1 | tee "try-$try.log"; then exit 0; fi
+            if bun run "${check[@]}" --shots "work-conversation-shots/try-$try" 2>&1 | tee "try-$try.log"; then exit 0; fi
             # A wrong result is red at once; only a step that hung gets the second try.
             stall=$(grep -m1 'still at it after' "try-$try.log") || exit 1
             echo "::warning title=Browser check stalled (try $try)::$stall"
@@ -925,7 +933,7 @@ jobs:
         if: >-
           (success() || failure()) &&
           (env.SHARED == 'true' || env.WEB == 'true' || env.MOBILE == 'true' || env.DESKTOP == 'true')
-        timeout-minutes: 5
+        timeout-minutes: 8
         run: |
           # Only the apps whose code changed (shared packages change both). The guards on their words and on what their
           # tests may pin live with the web's tests, which a change to one app alone does not run: they run here too. So do
@@ -1600,6 +1608,11 @@ jobs:
       github.ref_type == 'tag' && !cancelled() &&
       !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled')
     runs-on: ubuntu-latest
+    # The updater's key: the environment takes `v*` tags. What it signs never comes from Actions' cache.
+    environment:
+      name: release
+      deployment: false
+    cache-mode: none
     timeout-minutes: 20
     permissions:
       contents: write
@@ -1619,6 +1632,15 @@ jobs:
         run: |
           bun run tauri signer sign "$RUNNER_TEMP/native/native.json"
           test -s "$RUNNER_TEMP/native/native.json.sig"
+      # Installed apps and the installer take only what the key they carry signed; the key's id is in both.
+      - name: Signed with the key the apps carry
+        shell: bash
+        run: |
+          id() { base64 -d | sed -n 2p | base64 -d | head -c 10 | tail -c 8 | od -An -tx1; }
+          want=$(jq -r .plugins.updater.pubkey "$GITHUB_WORKSPACE/apps/desktop/src-tauri/tauri.conf.json" | id)
+          for sig in "$RUNNER_TEMP"/native/*.sig; do
+            [ "$(id < "$sig")" = "$want" ] || { echo "::error::$sig isn't signed with the key the apps carry (TAURI_SIGNING_PRIVATE_KEY)"; exit 1; }
+          done
       - name: Attach them to the release
         env:
           GH_TOKEN: ${{ github.token }}

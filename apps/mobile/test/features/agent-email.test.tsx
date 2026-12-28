@@ -542,7 +542,7 @@ describe("a conversation", () => {
     expect(words()).toContain(`${isolate("quote-1042.pdf")} 47 kB`);
     // By the name this conversation has for them.
     expect(whole()).toContain(`to ${FROM}`);
-    expect(words()).toContain("Answered by itself");
+    expect(words()).toContain("Answered without asking");
     await press("Ask Ada about this");
     expect(phone.opened).toHaveLength(1);
   });
@@ -564,7 +564,7 @@ describe("a conversation", () => {
     expect(decodeURIComponent(phone.shared.at(-1) ?? "")).toEndWith("/quote 1042.pdf");
     if (mail) mail.refuse = new ApiError(410, "agent_mail.file_gone", "Gone");
     await press(FILE);
-    expect(words()).toContain("This file is no longer kept. Ask who sent it to send it again.");
+    expect(words()).toContain("This file is no longer kept. Ask the sender to send it again.");
     expect(phone.shared).toHaveLength(before + 1);
   });
 
@@ -638,7 +638,7 @@ describe("a conversation", () => {
     await open([own("sent", 4)]);
     expect(words()).not.toContain("Still on its way.");
     await open([own("delivered", 6)]);
-    expect(words()).toContain("Sent by itself");
+    expect(words()).toContain("Sent without asking");
     expect(words()).not.toContain("Still on its way.");
   });
 
@@ -712,10 +712,10 @@ describe("a conversation", () => {
     });
     await open([own], "Quote", true);
     expect(words()).toContain("Earlier emails aren't shown.");
-    expect(words()).toContain("Answered by itself");
+    expect(words()).toContain("Answered without asking");
     await open([own], "Quote");
     expect(words()).not.toContain("Earlier emails");
-    expect(words()).toContain("Sent by itself");
+    expect(words()).toContain("Sent without asking");
   });
 
   test("its words keep their lines, and a direction turned in them or in a file's name is written out", async () => {
@@ -871,7 +871,7 @@ describe("its settings", () => {
     await press("People in Acme");
     expect(saved()).toEqual({ writers: "team" });
     expect(words()).not.toContain("Answers to strangers");
-    await press("Only who I list");
+    await press("Only people I list");
     expect(words()).toContain("Nobody can write to Ada until you list someone.");
     await type("Email", "not an address");
     await submit("Email");
@@ -897,7 +897,7 @@ describe("its settings", () => {
     const { state } = await open();
     await press("Email address");
     expect(asked(state, "agentEmail.update").at(-1)?.[2]).toEqual({ enabled: false });
-    expect(words()).not.toContain("Who can write to it");
+    expect(words()).not.toContain("Who can write to the agent");
   });
 });
 
@@ -1160,15 +1160,15 @@ test("email an agent left without an answer: the notice counts it and opens wher
       id: "n1",
       kind: "mail_unanswered",
       count,
-      actors: [{ type: "agent", id: "ada" }],
+      actors: [{ type: "agent", id: ADA_ID }],
       source: { agentId: "ada", ...source },
       latest: { text: "What the server says of it to an older app" },
     });
   const Title = ({ count }: { count: number }) => useNoticeTitle(left(count, {})).title;
   await show(<Title count={1} />);
-  expect(words()).toContain("has 1 unanswered email conversation from outside");
+  expect(words()).toContain("Ada has 1 unanswered email conversation from outside");
   await show(<Title count={3} />);
-  expect(words()).toContain("has 3 unanswered email conversations from outside");
+  expect(words()).toContain("Ada has 3 unanswered email conversations from outside");
   expect(subtitleOf(left(3, {}), (w) => w.key)).toBe("");
   expect(notificationHref(left(3, {}))).toBe("/agent-email/ada");
   expect(notificationHref(left(1, { mailThreadId: "t1" }))).toBe("/agent-email-thread/ada?thread=t1");
@@ -1194,7 +1194,7 @@ test("the workspace's own domain broken or given up: the notice names it and ope
   await show(<Title reason="broken" />);
   expect(words()).toContain("agents.example.org stopped working, so your agents' email waits");
   await show(<Title reason="given_up" />);
-  expect(words()).toContain("The records of agents.example.org were gone for 30 days, so your agents left it");
+  expect(words()).toContain("agents.example.org's records were missing for 30 days, so your agents stopped using it");
   expect(notificationHref(about("broken"))).toBe("/settings/email");
   expect(noticeIcon(about("broken"))).toBe("mail");
   // The title already names it.

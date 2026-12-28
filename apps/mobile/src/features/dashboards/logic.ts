@@ -1,20 +1,13 @@
-import {
-  type AppNotification,
-  type Dashboard,
-  type DashboardAudience,
-  type DashboardEditPolicy,
-  type DashboardList,
-  type DashboardSummary,
-  editorsInput,
-  fitEditRoles,
-  type Member,
-  type NotificationKind,
-  type OrgRole,
-  type ShareDashboardInput,
-  type Widget,
-  type WidgetFormat,
-  type WidgetKind,
-  type WidgetSpec,
+import type {
+  AppNotification,
+  DashboardList,
+  DashboardSummary,
+  NotificationKind,
+  OrgRole,
+  Widget,
+  WidgetFormat,
+  WidgetKind,
+  WidgetSpec,
 } from "@agenteschat/client";
 import type { AgentColorName, SkyPair } from "@agenteschat/ui/agent/engine";
 import { chartAreaTones, chartInk } from "@agenteschat/ui/sky/chart";
@@ -46,7 +39,7 @@ import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 
 /**
  * Dashboards and widgets on the phone (ADR 0135), without React: the agent's tones and the dither the widgets are
- * drawn with, the 2-column board, the thumbnails, the New widget preview, Share's draft, and the notices.
+ * drawn with, the 2-column board, the thumbnails, the New widget preview, and the notices.
  */
 
 // ── Notices ──────────────────────────────────────────────────────────────────
@@ -513,88 +506,6 @@ export function confirmTitle(edited: string | null, tested: string): string | un
 
 /** An item of a pick menu as the system's action sheet writes it (one line): "Theo · Sales analyst". */
 export const pickMenuLabel = (label: string, hint?: string | null): string => (hint ? `${label} · ${hint}` : label);
-
-// ── Who sees, who edits ──────────────────────────────────────────────────────
-
-export interface AudienceDraft {
-  audience: DashboardAudience;
-  roleIds: string[];
-  editPolicy: DashboardEditPolicy;
-  /** With `editPolicy` `roles`. */
-  editRoleIds: string[];
-}
-
-/** Share's starting point: the board as it is (a new board starts for the whole workspace, edited by who sees it). */
-export function audienceDraftOf(
-  board?: Pick<DashboardSummary, "audience" | "roleIds" | "editPolicy" | "editRoleIds"> | null,
-): AudienceDraft {
-  if (!board) return { audience: "workspace", roleIds: [], editPolicy: "viewers", editRoleIds: [] };
-  return {
-    audience: board.audience,
-    roleIds: [...board.roleIds],
-    editPolicy: board.editPolicy,
-    editRoleIds: board.editPolicy === "roles" ? [...(board.editRoleIds ?? [])] : [],
-  };
-}
-
-/** Who sees changed: edit roles whose people no longer see the board leave who edits too (`fitEditRoles`). */
-export const withAudience = (draft: AudienceDraft, audience: DashboardAudience): AudienceDraft =>
-  fitEditRoles({ ...draft, audience });
-
-/** The roles that see it, picked on their screen (one taken out also leaves who edits it). */
-export const withRoles = (draft: AudienceDraft, roleIds: readonly string[]): AudienceDraft =>
-  fitEditRoles({ ...draft, roleIds: [...roleIds] });
-
-/** The "Who edits" menu: anyone who sees it, only you and admins, and (with roles to pick) "Some roles". */
-export type EditorsChoice = "viewers" | "owner" | "roles";
-export const editorsChoices = (roleCount: number): EditorsChoice[] =>
-  roleCount > 0 ? ["viewers", "owner", "roles"] : ["viewers", "owner"];
-
-/** A role checked or unchecked on the "Some roles" screen. */
-export const toggledEditRoles = (editRoleIds: readonly string[], roleId: string): string[] =>
-  editRoleIds.includes(roleId) ? editRoleIds.filter((id) => id !== roleId) : [...editRoleIds, roleId];
-
-/** A choice of the "Who edits" menu other than "Some roles" (which opens the roles' screen). */
-export const withEditors = (draft: AudienceDraft, choice: "viewers" | "owner"): AudienceDraft => ({
-  ...draft,
-  editPolicy: choice,
-  editRoleIds: [],
-});
-
-/** Roles need at least one picked. */
-export const audienceReady = (draft: AudienceDraft) => draft.audience !== "roles" || draft.roleIds.length > 0;
-
-/** What Share sends: the roles only for a `roles` audience. */
-export const shareInputOf = (draft: AudienceDraft): ShareDashboardInput => ({
-  audience: draft.audience,
-  roleIds: draft.audience === "roles" ? draft.roleIds : [],
-  ...editorsInput(draft),
-});
-
-/** Whether the draft changes who sees or edits the board. */
-export function audienceChanged(
-  board: Pick<Dashboard, "audience" | "roleIds" | "editPolicy" | "editRoleIds">,
-  draft: AudienceDraft,
-): boolean {
-  const roles = (ids: readonly string[]) => [...ids].sort().join(",");
-  return (
-    board.audience !== draft.audience ||
-    board.editPolicy !== draft.editPolicy ||
-    (draft.audience === "roles" && roles(board.roleIds) !== roles(draft.roleIds)) ||
-    (draft.editPolicy === "roles" && roles(board.editRoleIds ?? []) !== roles(draft.editRoleIds))
-  );
-}
-
-/** A member as Share's access rule needs them: an owner, or someone with an `administrator` role, is an admin. */
-export function accessPerson(
-  member: Pick<Member, "userId" | "role" | "roleIds">,
-  roles: readonly Pick<OrgRole, "id" | "permissions">[],
-): { userId: string; roleIds: string[]; admin: boolean } {
-  const roleIds = member.roleIds ?? [];
-  const admin =
-    member.role === "owner" || roles.some((r) => roleIds.includes(r.id) && r.permissions.includes("administrator"));
-  return { userId: member.userId, roleIds, admin };
-}
 
 /** The names of a board's roles, in the workspace's order (unknown ones left out). */
 export function roleNamesOf(roleIds: readonly string[], roles: readonly Pick<OrgRole, "id" | "name">[]): string[] {

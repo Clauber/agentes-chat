@@ -120,5 +120,22 @@ export function agentHeaderLine(
   return a.line && own?.by === "self" ? { lead: "", icon: a.line.icon, text: a.line.text } : undefined;
 }
 
+/** An agent's line: in its own words (`own`), or the one the server picked for its run ("Coding"). */
+export interface AgentSays {
+  text: string;
+  own: boolean;
+}
+
+export const saysOf = (
+  a: { line: AgentLineShown | null; status: { status: AgentStatusLine | null } | undefined } | null,
+): AgentSays | null => (a?.line ? { text: a.line.text, own: a.status?.status?.by === "self" } : null);
+
+/**
+ * What an agent at work is on, in the words that say the most: its own, the name of its work (`named`), then the line
+ * picked for its run. Null: nothing says.
+ */
+export const doingWords = (says: AgentSays | null, named: string | null): string | null =>
+  says?.own ? says.text : (named ?? says?.text ?? null);
+
 /** The line as words alone: what a screen reader says and what a changed line is told apart by. */
 export const wordsOf = (w: StatusWords): string => (typeof w === "string" ? w : `${w.lead}${w.text}`);

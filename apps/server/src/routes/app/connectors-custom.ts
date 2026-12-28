@@ -29,6 +29,7 @@ import {
   ValidationError,
   withComposio,
 } from "@agenteschat/engine";
+import { markSurface } from "@agenteschat/tokens/mark-surface";
 import { createRoute, z } from "@hono/zod-openapi";
 import { imageFile } from "../../http/image-file";
 import { trustedLoopbackOrigin } from "../../http/native-hosts";
@@ -260,17 +261,21 @@ export function customConnectorRoutes(deps: AppDeps) {
   const custom = customDepsOf(deps);
 
   // A server's icon, for the org's members.
-  app.get("/connector-icons/:orgId/:connectionId/:file", async (c) =>
-    imageFile(
+  app.get("/connector-icons/:orgId/:connectionId/:file", async (c) => {
+    const on = markSurface(c.req.query("on"));
+    return imageFile(
       await connectorIconFile(
         { db, blobs: adapters.platformBlobs },
         c.get("user").id,
         c.req.param("orgId"),
         c.req.param("connectionId"),
         c.req.param("file"),
+        on,
       ),
-    ),
-  );
+      // Its name is the file's hash, but how it is drawn for a surface can change with the server.
+      on && { "cache-control": "private, max-age=86400" },
+    );
+  });
 
   app.openapi(
     createRoute({

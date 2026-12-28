@@ -883,7 +883,7 @@ describe("what the agent is told", () => {
     for (const level of ["risky", "always"] as const)
       expect(approvalsLine(level, false)).not.toContain("wait for the person's confirmation");
     expect(never).not.toContain("actions marked sensitive");
-    // A coding CLI's own shell still refuses these in its own words: the line says where the same command runs.
+    // A coding CLI's own shell refuses these: the line says where the same command runs.
     expect(never).toContain("refuses a merge, a deploy or a publish, run the same command with run_code");
     const always = approvalsLine("always", false);
     expect(always).toContain("every call that changes something");

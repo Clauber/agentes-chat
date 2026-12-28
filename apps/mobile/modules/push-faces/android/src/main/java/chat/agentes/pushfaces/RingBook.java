@@ -21,18 +21,40 @@ public final class RingBook {
   /** A ring stays known this long past its end, for what comes late. */
   static final long KEPT_MS = 60_000;
 
+  /**
+   * A server that says no end pushes a ring again every 5 s for as long as it goes on: with none for this long, it
+   * ended. One push may be lost.
+   */
+  static final long AGAIN_MS = 12_000;
+
+  /**
+   * Android ends a ring this long after the app would have, for a process that is gone. Never at the same moment: from
+   * Android 15 that takes down whatever of the phone's notifications is next in time, the other call that rings too.
+   */
+  static final long LATE_MS = 2_000;
+
   /** What a push does here. `APP`: the open app hears it as any push, and rings by itself. */
   public enum Act { AS_TODAY, RING, APP, NOTHING }
 
   private static final class Ring {
-    final long stopAt;
+    /** Its end. One whose pushes don't say it goes on from each to the next, never past this. */
+    final long endsAt;
+    final boolean again;
+    long stopAt;
     boolean over;
     /** The system's notification rings for it. */
     boolean shown;
+    /** Silenced on this phone: however its notification goes up again, it goes up quiet. */
+    boolean silenced;
 
-    Ring(long stopAt, boolean over) {
-      this.stopAt = stopAt;
-      this.over = over;
+    Ring(long endsAt, boolean again) {
+      this.endsAt = endsAt;
+      this.again = again;
+      this.stopAt = endsAt;
+    }
+
+    void pushed(long now) {
+      if (again) stopAt = Math.min(now + AGAIN_MS, endsAt);
     }
   }
 
@@ -54,11 +76,18 @@ public final class RingBook {
       end(line, now);
       return Act.AS_TODAY;
     }
-    // A server that doesn't say when the ring ends pushes it again every few seconds instead.
-    if (!"call_incoming".equals(kind) || empty(id) || empty(endsAt)) return Act.AS_TODAY;
+    if (!"call_incoming".equals(kind) || empty(id)) return Act.AS_TODAY;
     forget(now);
-    if (rings.containsKey(id)) return Act.NOTHING;
-    rings.put(id, new Ring(stopAt(endsAt, now), false));
+    boolean again = empty(endsAt);
+    Ring ring = rings.get(id);
+    if (ring == null) {
+      ring = new Ring(again ? now + RING_MS : stopAt(endsAt, now), again);
+      rings.put(id, ring);
+    } else if (!again || !ring.again || ring.over) {
+      return Act.NOTHING;
+    }
+    ring.pushed(now);
+    if (ring.shown) return Act.NOTHING;
     return inFront ? Act.APP : Act.RING;
   }
 
@@ -81,7 +110,9 @@ public final class RingBook {
     forget(now);
     Ring ring = rings.get(id);
     if (ring == null) {
-      rings.put(id, new Ring(now + RING_MS, true));
+      ring = new Ring(now + RING_MS, false);
+      ring.over = true;
+      rings.put(id, ring);
       return false;
     }
     boolean was = up(ring, now);
@@ -101,10 +132,44 @@ public final class RingBook {
     return ring != null && up(ring, now) ? ring.stopAt - now : 0;
   }
 
-  /** The system's notification rings for it, or no longer does: the open app's own ring screen took over. */
-  synchronized void shown(String id, boolean on) {
+  /** After how long Android itself is to take its notification down (ms): past its end, whatever the pushes do. */
+  synchronized long lasts(String id, long now) {
     Ring ring = rings.get(id);
-    if (ring != null) ring.shown = on && !ring.over;
+    return ring != null ? Math.max(ring.endsAt - now, 0) + LATE_MS : 1;
+  }
+
+  /** It goes on from push to push, and only this app's own process can end it when they stop. */
+  synchronized boolean goesByPushes(String id) {
+    Ring ring = rings.get(id);
+    return ring != null && ring.again;
+  }
+
+  /**
+   * The system's notification is to ring for it from here on. True once: of several pushes that came together each was
+   * told to ring, and Android stops the sound for good of one posted twice within a second.
+   */
+  synchronized boolean goesUp(String id, long now) {
+    Ring ring = rings.get(id);
+    if (ring == null || !up(ring, now) || ring.shown) return false;
+    ring.shown = true;
+    return true;
+  }
+
+  /** The system's notification rings for it no longer: the open app's own ring screen took over, or it isn't there. */
+  synchronized void gone(String id) {
+    Ring ring = rings.get(id);
+    if (ring != null) ring.shown = false;
+  }
+
+  /** That ring goes on here without a sound, to its end. */
+  synchronized void silenced(String id) {
+    Ring ring = rings.get(id);
+    if (ring != null) ring.silenced = true;
+  }
+
+  synchronized boolean isSilenced(String id) {
+    Ring ring = rings.get(id);
+    return ring != null && ring.silenced;
   }
 
   /** The app left the screen, and its ring screen's sound with it: these go on as the system's notification. */
@@ -129,6 +194,7 @@ public final class RingBook {
     for (Map.Entry<String, Ring> e : rings.entrySet()) {
       Ring r = e.getValue();
       out.append(e.getKey()).append(' ').append(r.stopAt).append(' ').append(r.over).append(' ').append(r.shown);
+      out.append(' ').append(r.again).append(' ').append(r.endsAt).append(' ').append(r.silenced);
       out.append('\n');
     }
     return out.toString();
@@ -138,10 +204,13 @@ public final class RingBook {
     RingBook book = new RingBook();
     for (String line : saved.split("\n")) {
       String[] parts = line.split(" ");
-      if (parts.length != 4) continue;
+      if (parts.length != 7) continue;
       try {
-        Ring ring = new Ring(Long.parseLong(parts[1]), Boolean.parseBoolean(parts[2]));
+        Ring ring = new Ring(Long.parseLong(parts[5]), Boolean.parseBoolean(parts[4]));
+        ring.stopAt = Long.parseLong(parts[1]);
+        ring.over = Boolean.parseBoolean(parts[2]);
         ring.shown = Boolean.parseBoolean(parts[3]);
+        ring.silenced = Boolean.parseBoolean(parts[6]);
         book.rings.put(parts[0], ring);
       } catch (NumberFormatException e) {
         // Not ours to read: as if never heard.
@@ -157,6 +226,69 @@ public final class RingBook {
    */
   static boolean callStyle(int sdk, boolean asked) {
     return sdk >= 31 && asked;
+  }
+
+  /**
+   * Whether the ring is a foreground service's notification (`RingService`), with no full screen asked for: the only
+   * other way to a call's own style, without which a ring from Android 16 is no ringtone, and any notification's sound
+   * ends it. From Android 12 also one that goes on by its pushes: Android freezes a process with no such service some
+   * 10 s after the last, and it couldn't stop the ring.
+   */
+  static boolean byService(int sdk, boolean asked, boolean byPushes) {
+    return !asked && (sdk >= 35 || sdk >= 31 && byPushes);
+  }
+
+  /**
+   * Whether the ring says it is an alarm. From Android 15 a notification is lowered or muted, to its end, when others of
+   * its app sounded within a minute; alarms are spared, calls are not. In Do Not Disturb it is a call, by whose rules
+   * it is let through or not.
+   */
+  static boolean asAlarm(int sdk, boolean doNotDisturb) {
+    return sdk >= 35 && !doNotDisturb;
+  }
+
+  /** Android mutes, to its end, what an app posts within a second of its last sound. This is a bit more. */
+  static final long HUSH_MS = 1_500;
+
+  /** How long a ring waits (ms), so as not to be muted by the notification the app posted this long ago. */
+  static long waits(long sinceLast) {
+    return sinceLast >= 0 && sinceLast < HUSH_MS ? HUSH_MS - sinceLast : 0;
+  }
+
+  /**
+   * Whether a ring with no call style is a message of its caller's conversation: from Android 15, for 2 min after a
+   * restart, a change of user or the end of airplane mode, a notification that is neither has no banner and no sound.
+   */
+  static boolean asConversation(int sdk) {
+    return sdk >= 35;
+  }
+
+  /**
+   * Whether a call may ring over the lock screen, and one answered there go on over it: from Android 10 that needs the
+   * full-screen permission.
+   */
+  static boolean overLock(int sdk, boolean asked) {
+    return sdk < 29 || asked;
+  }
+
+  /** What an Answer waiting for the lock screen to go does each time it looks at the phone. */
+  enum Look { OPEN, AGAIN, LEAVE }
+
+  /** A lock screen that was going already as Answer was pressed is gone within this long. */
+  static final long GOES_MS = 5_000;
+
+  /** Android says that the lock screen is gone, if it does, within this long of the phone being unlocked. */
+  static final long SAYS_MS = 1_000;
+
+  /**
+   * The app opens as Android says the lock screen is gone, or without its word on a phone unlocked for `SAYS_MS`: never
+   * on a locked one. One locked still after `GOES_MS` is looked at no more, and Android's word alone opens the app.
+   *
+   * @param unlockedFor since when it is seen unlocked (ms), negative while locked
+   */
+  static Look look(long unlockedFor, long waited) {
+    if (unlockedFor >= SAYS_MS) return Look.OPEN;
+    return unlockedFor >= 0 || waited < GOES_MS ? Look.AGAIN : Look.LEAVE;
   }
 
   private static boolean up(Ring ring, long now) {

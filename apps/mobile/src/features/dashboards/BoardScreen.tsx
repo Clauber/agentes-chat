@@ -2,11 +2,11 @@ import { busyWidgets, type Widget } from "@agenteschat/client";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { RefreshControl, useToast } from "@/ui";
+import { useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { FirstUse } from "../shared/FirstUse";
 import { usePullRefresh } from "../shared/hooks";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
+import { PaperScreen } from "../shared/PaperScreen";
 import { useBoard, useWidgetMode } from "./hooks";
 import { mosaicRuns, snapHeight } from "./kinds";
 import { HOME, widgetsInOrder } from "./logic";
@@ -60,10 +60,9 @@ export function BoardScreen({ id }: { id: string }) {
     <MosaicCell key={w.id} widget={w} canEdit={board.canEdit} board={{ id: home ? HOME : board.id, home }} />
   );
   return (
-    <PushedLargeTitle
+    <PaperScreen
       title={title}
-      grouped
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+      pull={pull}
       // The system's own bar buttons: who sees it, a new widget and the "…" (the system's menu on iOS).
       actions={[
         ...(home
@@ -104,7 +103,7 @@ export function BoardScreen({ id }: { id: string }) {
           </View>
         )}
       </View>
-    </PushedLargeTitle>
+    </PaperScreen>
   );
 }
 

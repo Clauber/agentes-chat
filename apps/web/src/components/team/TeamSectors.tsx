@@ -279,7 +279,7 @@ function SectorCard({
         </p>
       )}
       <dl className="team-sector-card__rows">
-        {/* Each in the label column: beside the lead, "Substitute" lost its select to the next line on a phone. */}
+        {/* Each in the label column: beside the lead, "Backup" lost its select to the next line on a phone. */}
         {has("lead") && (
           <>
             <dt>{t("team.sectors.leadLabel")}</dt>

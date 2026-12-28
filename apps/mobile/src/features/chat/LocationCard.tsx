@@ -200,7 +200,6 @@ export function LocationCard({ question }: { question: AgentQuestion }) {
       foot={
         <AskFoot>
           <AskButtons
-            request
             primary={
               <Button
                 variant="primary"

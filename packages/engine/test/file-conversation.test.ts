@@ -376,6 +376,18 @@ test("the selection keeps only what the apps describe: points, quotes and blocks
   expect(FILE_CONVERSATION_DEPTH).toBeGreaterThan(0);
 });
 
+test("a selection over several blocks names the first and the last, and the agent reads from which to which", () => {
+  const over = (selection: object) => cleanSelection({ label: "“To buy”", ...selection });
+  expect(over({ block: "b1", toBlock: "b4" })).toEqual({ label: "“To buy”", block: "b1", toBlock: "b4" });
+  expect(over({ block: "b1", toBlock: "b1" })).toEqual({ label: "“To buy”", block: "b1" });
+  expect(over({ block: "b1", toBlock: "b 4" })).toEqual({ label: "“To buy”", block: "b1" });
+  expect(over({ toBlock: "b4" })).toEqual({ label: "“To buy”" });
+  const said = (selection: object) =>
+    liveRefLine({ liveRef: { artifactId: "a1", kind: "document", title: "Menu", selection: over(selection) } });
+  expect(said({ block: "b1", toBlock: "b4" })).toContain('the document "Menu" (artifact a1): blocks b1 to b4)');
+  expect(said({ block: "b1" })).toContain('the document "Menu" (artifact a1): block b1)');
+});
+
 test("a mark keeps to the file: a point or an area inside it, a moment, a page, a version and two pictures", () => {
   const crop = crypto.randomUUID();
   expect(

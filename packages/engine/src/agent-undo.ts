@@ -753,7 +753,7 @@ async function requireMayUndo(db: Database, userId: string, a: Row) {
   if (a.requestedByUserId === userId) return;
   if (agent && ownsAgent(agent, userId, membership.roleIds)) return;
   throw new ForbiddenError(
-    "Only the person the agent worked for, its owner or an admin can undo this",
+    "Only the person the agent worked for, the agent's owner or an admin can undo this",
     "action.not_allowed",
   );
 }

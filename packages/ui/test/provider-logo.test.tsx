@@ -3,6 +3,8 @@ import { setupDom } from "../testing/dom";
 
 setupDom();
 
+import { dark } from "@agenteschat/tokens";
+import { contrastRatio } from "@agenteschat/tokens/accent";
 import { cleanup, render } from "@testing-library/react";
 import { BrainLogo, ProviderLogo, ProviderStack } from "../src";
 import { type MarkId, markOf, PROVIDER_MARKS } from "../src/brand/marks";
@@ -179,9 +181,22 @@ describe("provider marks", () => {
     expect(colors).toEqual([
       [".ac-brand", "var(--brand)"],
       [".ac-brand--mono", "var(--ink)"],
+      ['[data-theme="dark"] .ac-brand', "var(--brand-dark, var(--ink))"],
     ]);
     const xs = logo(render(<ProviderLogo id="codex" size="xs" />).container);
     expect(xs.className).toBe("ac-brand ac-brand--xs ac-brand--mono");
+  });
+
+  test("on dark a one-color mark that sinks is lifted; one that reads, or drawn in parts, keeps its maker's colors", () => {
+    const onDark = (id: MarkId) => {
+      const color = logo(render(<ProviderLogo id={id} />).container).style.getPropertyValue("--brand-dark");
+      cleanup();
+      return color;
+    };
+    for (const id of ["alibaba", "zed", "gradle"] as const) {
+      expect([id, contrastRatio(onDark(id), dark.raised2) >= 3]).toEqual([id, true]);
+    }
+    for (const id of ["claude", "visualstudio"] as const) expect(onDark(id)).toBe(pathMark(id).color ?? "");
   });
 
   test("decorative unless labeled", () => {

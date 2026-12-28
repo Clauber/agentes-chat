@@ -83,6 +83,9 @@ export const CALL_END_WORDS = {
 /** Whether ending tells the server: not when it ended the call, nor when the person's other device has the seat now. */
 export const endTellsServer = (end: CallEnd) => end !== "ended" && end !== "moved" && end !== "removed";
 
+/** Told to the server as a seat given back, not a hang-up: the other person of a direct call stays, and I may come back. */
+export const endedByFailure = (end: CallEnd) => end === "failed" || end === "lost";
+
 /**
  * Where a quiet call stands for this device. Only a lone person (any number of agents) is asked: two or more people stay
  * connected in silence.

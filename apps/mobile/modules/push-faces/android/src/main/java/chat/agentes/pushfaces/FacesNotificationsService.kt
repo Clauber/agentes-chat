@@ -46,7 +46,13 @@ internal class FacesPresentationDelegate(context: Context) : ExpoPresentationDel
       return super.presentNotification(notification, behavior)
     }
     // Before this answers, so the process stays until it rings.
-    CallRings.ring(context, data, runBlocking { plain(notification, behavior) })
+    CallRings.ring(context, data, runBlocking { plain(notification, behavior) }, behavior?.shouldPlaySound == false)
+  }
+
+  /** Android gives expo-notifications no way to a ring its service holds (`CallRings.numberOf`). */
+  override fun dismissNotifications(identifiers: Collection<String>) {
+    super.dismissNotifications(identifiers)
+    for (id in identifiers) CallRings.takeDown(context, id)
   }
 
   /** expo-notifications' own notification for a push. */
@@ -58,9 +64,12 @@ internal class FacesPresentationDelegate(context: Context) : ExpoPresentationDel
     notificationBehavior: NotificationBehaviorRecord?,
   ): android.app.Notification {
     val built = super.createNotification(notification, notificationBehavior)
-    val trigger = notification.notificationRequest.trigger as? FirebaseNotificationTrigger ?: return built
-    val from = Sender.of(trigger.remoteMessage) ?: return built
+    val trigger = notification.notificationRequest.trigger as? FirebaseNotificationTrigger
+    val from = trigger?.let { Sender.of(it.remoteMessage) }
     // A face is never worth the push: anything that fails leaves expo's notification as it was.
-    return runCatching { Conversations.dress(context, built, from, System.currentTimeMillis()) }.getOrDefault(built)
+    val made =
+      from?.let { runCatching { Conversations.dress(context, built, it, System.currentTimeMillis()) }.getOrNull() }
+    CallRings.said()
+    return made ?: built
   }
 }

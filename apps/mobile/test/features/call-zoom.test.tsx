@@ -40,7 +40,7 @@ mock.module("react-native-gesture-handler", () => ({
     return {};
   },
 }));
-let placed: () => { transform: { translateX?: number; translateY?: number; scale?: number }[] };
+let placed: () => { transform: { translateX?: number; translateY?: number; scaleX?: number }[] };
 const reanimated = await import("react-native-reanimated");
 const { useAnimatedStyle } = reanimated;
 mock.module("react-native-reanimated", () => ({
@@ -55,8 +55,8 @@ const { SharedScreen } = await import("../../src/features/calls/SharedScreen");
 afterEach(() => mock.restore());
 
 const at = () => {
-  const now = Object.assign({}, ...placed().transform) as { translateX: number; translateY: number; scale: number };
-  return { x: Math.round(now.translateX), y: Math.round(now.translateY), scale: now.scale };
+  const now = Object.assign({}, ...placed().transform) as { translateX: number; translateY: number; scaleX: number };
+  return { x: Math.round(now.translateX), y: Math.round(now.translateY), scale: now.scaleX };
 };
 const fire = (gesture: Gesture, on: string, e: object) => act(async () => gesture[on]?.(e));
 

@@ -326,7 +326,7 @@ that ignore proxy settings still go out their own way: on a self-hosted server i
   agentes.chat. Both computers must reach the same server process (one replica, or sticky connections).
 - The proxy settings are cooperative: a program that ignores them goes out its usual way. They are not a security
   boundary. On a computer where agents run as the computer's own user, any local program can use the runner's
-  proxy (only for public web addresses, through this workspace's lending computer); where each agent is its own
+  proxy (only for public web addresses, through this workspace's lending computer); where each agent is their own
   user, only that workspace's agents reach it.
 - A computer needs an app new enough: a lending one the agentes.chat desktop app or runner from the version that
   lends, a borrowing one from the version that borrows; older ones keep their usual way.
@@ -361,7 +361,7 @@ Agents use a phone through a computer you connected (Connect a computer, above):
   debugging, plug it in, check **Always allow from this computer** and tap **Allow**.
 - **Android over Wi-Fi:** Android 14 or newer with the May 2026 security update, on the same network
   as the computer, which must find phones over mDNS (`adb mdns check` names its daemon). Only a
-  computer you manage that doesn't run each agent as its own user pairs this way. On the phone, turn
+  computer you manage that doesn't run each agent as their own user pairs this way. On the phone, turn
   on **Developer options › Wireless debugging**, then scan the QR the computer shows from **Pair device
   with QR code** there, or type what **Pair device with pairing code** shows. Not with the camera: it
   reads the QR as a Wi-Fi network named `agentes-…`, which doesn't exist, and takes the phone off the
@@ -1021,7 +1021,7 @@ ones a self-hosted instance usually touches:
 | `MODEL_FEEDS` | `on` | `off` stops reading the public model price lists (Optional services and what they receive). |
 | `FEEDBACK_RELAY` | `true` | The apps' feedback form sends what a person writes to the agentes.chat team. `false`: no form (Optional services and what they receive). |
 | `TYPESAFE_API_KEY` | | Your TypeSafe key for Jev, or an OpenRouter key (`sk-or-…`) to call the same Jev through OpenRouter (AI: plans and keys). Wins over the key added in Settings → AI and usage. |
-| `COMPOSIO_API_KEY`, `COMPOSIO_WEBHOOK_SECRET` | | Your Composio project: Gmail and Outlook mailboxes and the services connected through Composio (below). |
+| `COMPOSIO_API_KEY`, `COMPOSIO_WEBHOOK_SECRET` | | Your Composio project: Gmail and Outlook mailboxes by OAuth and the services connected through Composio (below). Without it, Gmail is still available with an app password, from its own **Gmail** entry in the app list. |
 | `COMPOSIO_AUTH_CONFIGS`, `COMPOSIO_CALLS_PER_MONTH` | `0` for the cap (none) | Auth configs of your own per toolkit (`googledrive=ac_…`), and the Composio calls a workspace may make per month. |
 
 **Model keys.** Each organization adds its own keys (Claude, OpenAI, Gemini, DeepSeek, Kimi, Z.ai,
@@ -1074,7 +1074,7 @@ agent's approvals say, and "Always approve" keeps one tool. A program-type serve
 that server receives, in its own environment. Where agents don't work as their own users, a determined command of an
 agent can still read another process's environment, so give keys there only to agents you trust. It works with a
 saved account too (what the servers read then reaches that account's plan), needs an up-to-date agentes.chat program
-there, and doesn't work where each agent runs as its own user. A project's `.mcp.json` and `.claude/settings*.json`,
+there, and doesn't work where each agent runs as their own user. A project's `.mcp.json` and `.claude/settings*.json`,
 and your own `~/.claude/settings.json`, never load.
 
 **Sign-up.** The first account is allowed unless an owner link or the desktop app's owner key holds
@@ -1105,7 +1105,7 @@ still be copied from there; email verification and password reset stay off. With
 sends invitations, codes for asking to join through a link, email verification, password reset
 links, and budget and approval alerts. `MILLIONSEND_API_KEY` wins when both are set.
 
-**Email addresses for agents (optional).** Every agent can have an address of its own, such as
+**Email addresses for agents (optional).** Every agent can have an address of their own, such as
 `ada@acme.agents.example.com`. It takes a MillionSend account, or a MillionSend server of yours that receives mail:
 
 1. Add a domain there, such as `agents.example.com`, verify it, turn receiving on and allow inboxes on its subdomains:
@@ -1159,7 +1159,7 @@ Recordings are kept with your files, outside the Drive, for `VOICE_RETENTION_DAY
 
 **Search by words, out of the box.** With only Postgres (no embeddings, `EMBEDDINGS_PROVIDER` unset), search and agents' memory match words forgivingly: accents don't matter ("anuncio" finds "anúncio"), a word of four letters or more finds its longer forms ("anúncio" finds "anúncios", ranked after the exact word), and when the words match nothing, a near spelling still finds the newest documents that hold it ("planejamneto"). Accents fold with Postgres's `unaccent` extension and near spellings come from `pg_trgm`; both ship with Postgres (the compose file's image has them) and the migrations create them. A Postgres without them, or a database user not allowed to create extensions, still works: Latin accents are folded without `unaccent`, and there is no near-spelling search without `pg_trgm` (create it later with `CREATE EXTENSION pg_trgm;` and restart). The migration that brings this builds one index over the search index with `CREATE INDEX CONCURRENTLY`: writes go on meanwhile, and on a big install the first start after the upgrade takes longer.
 
-**Search across languages.** Search matches words, so a request in Portuguese misses a memory saved in English, and one in other words misses it too. Before every run an agent searches its memory with the message that started it; with vectors it finds what it needs by meaning, in any language. Set `EMBEDDINGS_PROVIDER=openai` and `EMBEDDINGS_URL` to a server with OpenAI's embeddings API, with `EMBEDDINGS_API_KEY` if it asks for a key:
+**Search across languages.** Search matches words, so a request in Portuguese misses a memory saved in English, and one in other words misses it too. Before every run an agent searches their memory with the message that started it; with vectors it finds what it needs by meaning, in any language. Set `EMBEDDINGS_PROVIDER=openai` and `EMBEDDINGS_URL` to a server with OpenAI's embeddings API, with `EMBEDDINGS_API_KEY` if it asks for a key:
 
 | Server | `EMBEDDINGS_URL` | `EMBEDDING_MODEL` |
 | --- | --- | --- |
@@ -1517,16 +1517,16 @@ party only when you turn that service on:
 
 | Service | Turned on by | What it receives |
 | --- | --- | --- |
-| Claude (Anthropic), OpenAI, Gemini (Google), DeepSeek, Kimi, Z.ai, MiniMax, Command Code | An organization's key | What an agent reads to answer: its instructions, the organization's context, recent messages, and the files and tool results it opens. Summaries and memory upkeep use the same key. |
+| Claude (Anthropic), OpenAI, Gemini (Google), DeepSeek, Kimi, Z.ai, MiniMax, Command Code | An organization's key | What an agent reads to answer: their instructions, the organization's context, recent messages, and the files and tool results they open. Summaries and memory upkeep use the same key. |
 | Another provider (OpenAI- or Anthropic-compatible) | An organization's endpoint (Settings → AI and usage → Other provider) | What the other model providers receive, sent to the address the organization typed. When it is saved, the server also reads that address's model list and makes one small test call per model. |
 | OpenRouter | An organization's key | What the other model providers receive, passed on by OpenRouter to the model's own provider (the organization's OpenRouter privacy settings decide which may keep it). While a workspace has an OpenRouter key, the server also reads OpenRouter's public model list, with no key: about once an hour, and up to once a minute while agents' runs ask for a model the list lacks. |
 | OpenCode | Always on | Nothing of yours: the server reads OpenCode Go's public model list, with no key, at boot and about once an hour, so that plan's model picker stays current. If the list is out of reach, the picker uses the list built into this version. |
 | Coding CLIs' vendors | On by default (`CLI_RELEASES`). `CLI_RELEASES=off` in `.env` stops every one of these reads | Nothing of yours: about once an hour, even with no computer connected, the server reads each coding CLI's newest release the way its own installer does, with no key, so connected computers get new versions without a server update (ADR 0327): `api.github.com` (Codex, OpenCode), `downloads.claude.ai` (Claude Code), `cursor.com` and `downloads.cursor.com` (Cursor), `x.ai` (Grok Build), Google's `run.app` manifest service and `storage.googleapis.com` (the Antigravity CLI), and `static.devin.ai` (the Devin CLI). Cursor and Grok Build publish no hash, so for each new version of either the server downloads every build twice, 30 minutes apart, and compares them. Each vendor sees this server's IP address. |
-| TypeSafe Jev | `TYPESAFE_API_KEY`, or the key the owner adds in **Settings → AI and usage** (the variable wins). Either way it is your own key, so TypeSafe bills your account; with an OpenRouter key (`sk-or-…`) the same requests go through OpenRouter, which passes them on to TypeSafe and bills your OpenRouter account. | To pick which agent answers a message nobody @mentioned: the channel's name and topic, the message (up to 4,000 characters), recent messages (up to 800 each), and the name, role, description and tools of the channel's agents. To pick an agent's model or the tools it loads: its name, role and instructions (up to 1,500 characters), the message (up to 2,000) and recent messages (up to 400 each). Also the messages and memory items it is asked to judge (a request to stop, a hand-off, a permission change, whether to archive a memory), a long run's task and latest words with the tool calls and the start of the results it may set aside, a mission's commands it is asked to rate with the mission's goal and current step, the names and descriptions of a connector's tools, and, when a message meets no AI connected, that message (up to 4,000 characters), to tell whether it asks to connect one. When an agent is about to publish a post or make a public link (only with `ASKED_MEANS_APPROVED` on; it is off by default), to tell whether the person had asked for it: what they typed for it, everything they typed in that conversation in the day before (to anyone, in any of its threads) and what they wrote after it in any conversation that agent takes part in, or in the comments of those files; the agent's messages and questions their words answer; the names of the files they attached; and the post's words and files, or the file's name with those of up to 10 other files called much the same. That is up to 8,000 characters of what was said, and as many again for each part of what they wrote after; past that, or in a confidential thread, nothing is sent and the card opens. With `ASKED_MEASURE` on (off by default), the same of the person's words, but not what they wrote after, with the action an approval card shows and up to 10 other cards of that request for the same app, all with their parameters (up to 8,000 characters more), to count which cards they had already asked for; nothing where any of it carries a credential. For a person who talks to several workspaces from an outside chat, that message (up to 2,000 characters), the post it replied to (up to 1,000) and, per workspace, its name, the start of its context, its agents' names and roles, its channels' names and its people's first names, to tell which workspace the message is about (only Jev reads this: without it, the message stays in the workspace the person talks to). On agents' computers, what is on the screen it is asked to look at: the page's address, its text and a screenshot. Without it, a small model on one of the organization's API keys picks and judges instead, each person's own plan picks for their own messages on a server that had a workspace before 2026-11-18, and simple rules do the rest. Some memory and tool decisions go back to what they did before Jev, nothing guesses what to connect, and nothing is read from images. |
+| TypeSafe Jev | `TYPESAFE_API_KEY`, or the key the owner adds in **Settings → AI and usage** (the variable wins). Either way it is your own key, so TypeSafe bills your account; with an OpenRouter key (`sk-or-…`) the same requests go through OpenRouter, which passes them on to TypeSafe and bills your OpenRouter account. | To pick which agent answers a message nobody @mentioned: the channel's name and topic, the message (up to 4,000 characters), recent messages (up to 800 each), and the name, role, description and tools of the channel's agents. To pick an agent's model or the tools they load: their name, role and instructions (up to 1,500 characters), the message (up to 2,000) and recent messages (up to 400 each). Also the messages and memory items it is asked to judge (a request to stop, a hand-off, a permission change, whether to archive a memory), a long run's task and latest words with the tool calls and the start of the results it may set aside, a mission's commands it is asked to rate with the mission's goal and current step, the names and descriptions of a connector's tools, and, when a message meets no AI connected, that message (up to 4,000 characters), to tell whether it asks to connect one. When an agent is about to publish a post or make a public link (only with `ASKED_MEANS_APPROVED` on; it is off by default), to tell whether the person had asked for it: what they typed for it, everything they typed in that conversation in the day before (to anyone, in any of its threads) and what they wrote after it in any conversation that agent takes part in, or in the comments of those files; the agent's messages and questions their words answer; the names of the files they attached; and the post's words and files, or the file's name with those of up to 10 other files called much the same. That is up to 8,000 characters of what was said, and as many again for each part of what they wrote after; past that, or in a confidential thread, nothing is sent and the card opens. With `ASKED_MEASURE` on (off by default), the same of the person's words, but not what they wrote after, with the action an approval card shows and up to 10 other cards of that request for the same app, all with their parameters (up to 8,000 characters more), to count which cards they had already asked for; nothing where any of it carries a credential. For a person who talks to several workspaces from an outside chat, that message (up to 2,000 characters), the post it replied to (up to 1,000) and, per workspace, its name, the start of its context, its agents' names and roles, its channels' names and its people's first names, to tell which workspace the message is about (only Jev reads this: without it, the message stays in the workspace the person talks to). On agents' computers, what is on the screen it is asked to look at: the page's address, its text and a screenshot. Without it, a small model on one of the organization's API keys picks and judges instead, each person's own plan picks for their own messages on a server that had a workspace before 2026-11-18, and simple rules do the rest. Some memory and tool decisions go back to what they did before Jev, nothing guesses what to connect, and nothing is read from images. |
 | Voyage AI, DeepInfra, OpenAI or another embeddings server | `EMBEDDINGS_PROVIDER=voyage` with `VOYAGE_API_KEY`, or `EMBEDDINGS_PROVIDER=openai` with `EMBEDDINGS_URL` | The text of what `EMBEDDINGS_KINDS` lists (memory items by default) as it is indexed, up to 8,000 characters each, and search queries. With `EMBEDDINGS_FALLBACK_URL`, some search queries also go to that second server. The `embeddings` profile keeps them on this machine. Without one, search is full-text only. |
-| Web search for agents | Always on: DuckDuckGo's HTML page with no key, unless `BRAVE_SEARCH_API_KEY` (Brave Search) or `SEARXNG_URL` (your own SearXNG) is set; an agent with a browser on its computer searches there instead (Google, then Bing or DuckDuckGo) | The words an agent searches for (`web_search`). `web_fetch` opens the public pages an agent asks for, from this server: never an internal or private address. |
-| Websites' icons | Always on | Each website whose icon the apps show beside a link, a login or a browser: by its registrable domain alone (`example.com`, never the page), once and then about once a day while people look at it, its own front page and icon files, from this server. Only for a site a person typed or saved, one an agent's search found or its browser opened, or a well-known one (a list built in). For a well-known site that turns the server away, DuckDuckGo's icon service (`icons.duckduckgo.com`) gets its domain instead. The apps load the icons from this server only. Offline, the apps show the site's letter. |
-| Composio | `COMPOSIO_API_KEY` | Gmail and Outlook mailboxes for agents, and the services connected through it (Google Drive, Calendar, Sheets and Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Asana, Figma, Canva, Intercom, Dropbox, Square, Instagram, Facebook, LinkedIn, YouTube, Pinterest, Reddit and WhatsApp Business): Composio holds those connections, and what agents read or write there passes through it, files included. IMAP mailboxes and the other connectors connect directly. |
+| Web search for agents | Always on: DuckDuckGo's HTML page with no key, unless `BRAVE_SEARCH_API_KEY` (Brave Search) or `SEARXNG_URL` (your own SearXNG) is set; an agent with a browser on their computer searches there instead (Google, then Bing or DuckDuckGo) | The words an agent searches for (`web_search`). `web_fetch` opens the public pages an agent asks for, from this server: never an internal or private address. |
+| Websites' icons | Always on | Each website whose icon the apps show beside a link, a login or a browser: by its registrable domain alone (`example.com`, never the page), once and then about once a day while people look at it, its own front page and icon files, from this server. Only for a site a person typed or saved, one an agent's search found or their browser opened, or a well-known one (a list built in). For a well-known site that turns the server away, DuckDuckGo's icon service (`icons.duckduckgo.com`) gets its domain instead. The apps load the icons from this server only. Offline, the apps show the site's letter. |
+| Composio | `COMPOSIO_API_KEY` | Gmail and Outlook mailboxes for agents by OAuth, and the services connected through it (Google Drive, Calendar, Sheets and Docs, Slack, Microsoft Teams, OneDrive, HubSpot, Salesforce, Zendesk, Asana, Figma, Canva, Intercom, Dropbox, Square, Instagram, Facebook, LinkedIn, YouTube, Pinterest, Reddit and WhatsApp Business): Composio holds those connections, and what agents read or write there passes through it, files included. Without the key, Gmail connects directly over IMAP with an app password, like the other IMAP mailboxes; the other connectors connect directly too. |
 | MillionSend or Resend | `MILLIONSEND_API_KEY` | Each email the app sends: recipients, subject and body, links included. `SMTP_URL` uses your own mail server instead. |
 | MillionSend, for agents' own addresses | `AGENT_MAIL_API_KEY` with the other `AGENT_MAIL_*` | Each agent's address and name with its workspace's name, and every email the agent gets or sends: people outside write to that MillionSend, which keeps the email and its files and checks them, and this server reads them there. |
 | agentes.chat push relay | A phone signed in to the instance: an Android phone unless `FIREBASE_SERVICE_ACCOUNT` is set, an iPhone unless `APNS_KEY` is, neither when `PUSH_SENDER` is `direct` or `off` | Once, to register the instance: its version. Then, for each push to that phone: its push token (FCM's or Apple's; for an iPhone also the app's bundle id), a title (up to 80 characters), a line of text (up to 180) and what the notification opens (ids of the workspace, conversation or request), which the relay passes to Firebase Cloud Messaging or to Apple without keeping them. |
@@ -1536,7 +1536,7 @@ party only when you turn that service on:
 | A Sentry-compatible server you choose | `SENTRY_DSN`, `SENTRY_WEB_DSN`, `SENTRY_DESKTOP_DSN`, `SENTRY_MOBILE_DSN` | Error reports, below. |
 | A Chatwoot-compatible support chat you choose | `SUPPORT_CHAT_URL`, `SUPPORT_CHAT_WEBSITE_TOKEN` and `SUPPORT_CHAT_HMAC_TOKEN`, all three | When a signed-in person opens **Contact us**, their browser or phone loads that server's chat page and sends it their id (signed with `SUPPORT_CHAT_HMAC_TOKEN` by this server), name and email, the workspace's id, their role and the app's version, then what they write there. Nothing before they open it. |
 | The picture host of a bridged surface | A surface (`SURFACE_*` or `SURFACES`) whose service sends the sender's picture when it links them | When an account with a linked sender who has a picture opens **Linked accounts** or the link's confirm step, their browser or phone loads that picture straight from the address the service sent (https only): the host gets the viewer's IP address and user agent and when they looked, no referrer and no cookie of this server. Nothing when the service sends no picture: the apps show initials. |
-| Tailscale | `COMPOSE_PROFILES=tailscale`, or the desktop app's **Reach it from your phone and teammates** | Its coordination server keeps the server's name, tailnet addresses and public keys, as for any device in your tailnet. Connections are encrypted end to end (WireGuard), through Tailscale's relays when no direct path exists; with Funnel, visitors' connections pass through Tailscale's servers, still encrypted to this server. The HTTPS certificate comes from Let's Encrypt, which publishes the server's name in the public Certificate Transparency log. |
+| Tailscale | `COMPOSE_PROFILES=tailscale`, or the desktop app's **Access from other devices** | Its coordination server keeps the server's name, tailnet addresses and public keys, as for any device in your tailnet. Connections are encrypted end to end (WireGuard), through Tailscale's relays when no direct path exists; with Funnel, visitors' connections pass through Tailscale's servers, still encrypted to this server. The HTTPS certificate comes from Let's Encrypt, which publishes the server's name in the public Certificate Transparency log. |
 
 **Error reports (optional).** With `SENTRY_DSN` (a project's DSN on a Sentry-compatible server), the
 server reports its unexpected errors: crashes, requests that fail with a 500, background jobs that fail,
@@ -1573,7 +1573,7 @@ body ends with one line naming the agent and the person it works for, and commit
 (`Co-Authored-By`) when they signed in with GitHub. Where the app isn't installed, the account connection is
 used, as before.
 
-Every commit an agent makes, through GitHub or with git on its computer, ends with its own line too:
+Every commit an agent makes, through GitHub or with git on their computer, ends with the agent's own line too:
 `Co-Authored-By: <agent's name> <noreply@agentes.chat>`, next to the coding CLI's own (`Co-Authored-By: Claude …`)
 and the person's, never twice. It is on by default; to turn it off for the whole workspace, ask any agent ("stop
 adding your co-author line to commits"), and ask again to turn it back on. On a computer the runner adds it with git
@@ -1588,7 +1588,9 @@ There are two ways to set the app up:
   app**, chooses **Create the app on GitHub**. GitHub creates the app under their GitHub account with everything
   filled in, and sends them back; the app's keys are kept sealed in the database (they open only with this
   `AGENTES_SECRET`). To own it under a GitHub organization, transfer it on GitHub afterwards. Only the server's
-  owner sees the card. The phone app's **Create in the browser** opens it on the web.
+  owner sees the card. The phone app's **Create in the browser** opens it on the web. A server GitHub can't reach
+  (localhost, a private network, no https) gets an app without a webhook or events, and reads GitHub every minute.
+  Once it is public, delete the app on GitHub, remove it here and create it again.
 - **With environment variables** (they win when set): register a GitHub App by hand and set `GITHUB_APP_ID`,
   `GITHUB_APP_PRIVATE_KEY` (the PEM, raw or base64), `GITHUB_APP_SLUG`, `GITHUB_APP_CLIENT_ID`,
   `GITHUB_APP_CLIENT_SECRET` and, with a webhook, `GITHUB_APP_WEBHOOK_SECRET`. Register it with:
@@ -1616,7 +1618,7 @@ the app while it's missing. Only an installation made from a workspace's install
 directly, or approved there from a member's request, is refused until it is removed on GitHub and installed again from
 **Settings → Connectors**.
 
-Each call an agent makes gets a token with only what its tool needs, and deleting a repository or adding a ruleset
+Each call an agent makes gets a token with only what the tool needs, and deleting a repository or adding a ruleset
 asks a person first. An app created before has fewer permissions: add these on GitHub (the app's settings,
 **Permissions & events**) and each installation's account accepts them there. Until then, what needs them goes
 through the account connection, or tells the agent an admin must accept them.
@@ -1644,7 +1646,7 @@ and still push through your server, so the computer must reach github.com too; w
 clones go through your server. A computer runs at most two clones at once, and a clone goes on when
 your server restarts. Clones fetched from github.com share a cache that is never pruned (checkouts
 borrow its objects): `~/.agentes-runner/git-cache` on a single-user computer, `/var/cache/agentes-git`
-on a computer that runs each agent as its own user (owned by a system user `agentes-git` the runner
+on a computer that runs each agent as their own user (owned by a system user `agentes-git` the runner
 makes; each agent reads only the repositories GitHub let it fetch, through an ACL, so install the
 `acl` package there, or clones go without the cache). Remove a repository's folder there only once no
 agent's checkout of it is left.
@@ -1660,8 +1662,8 @@ your organization. Then it installs a background service
 `--dir <folder>` (where agents work, default `~/agentes`), `--name <name>`, `--no-exec` (files only,
 no commands) and `--no-service`.
 
-**Your agents' desktops.** On Linux an agent gets a desktop of its own out of the box (a whole screen
-with its browser, files and a terminal, that you watch live and take control of from its page):
+**Your agents' desktops.** On Linux an agent gets a desktop of their own out of the box (a whole screen
+with their browser, files and a terminal, that you watch live and take control of from the agent's page):
 
 - **Linux, x64 or ARM (arm64), Debian or Ubuntu.** The installer above installs the desktop's packages
   (TigerVNC, XFCE, fonts and what agents use apps with, the same on x64 and ARM) when it runs as root
@@ -1692,7 +1694,7 @@ with its browser, files and a terminal, that you watch live and take control of 
 
 The details (memory, the look, who may take control) are under **Desktops and terminal (Linux)** below.
 
-The computer runs the agents' commands and their browser. Each agent uses a profile of its own.
+The computer runs the agents' commands and their browser. Each agent uses a profile of their own.
 Agents' browsers run on Google Chrome, the one people use every day (never Chrome for Testing or Chromium).
 On a Mac or a PC without it, the runner installs Google Chrome stable from Google's own installer (checking
 Google's signature first), and it keeps itself up to date. In **Folders and tools**, you can also install the coding programs available for your platform.
@@ -1712,7 +1714,7 @@ consumer plans: Gemini Enterprise or an API key avoids that), and the Devin CLI 
 `curl -fsSL https://cli.devin.ai/install.sh | bash` (`devin` in `~/.local/bin`; the installer ends with Devin's own
 setup, which you may skip; Devin accounts sign in on Linux and macOS computers, each in a folder of its own, and think
 with the models of the person's Devin plan, ADR 0253). A runner in system mode (each agent
-its own system user) needs the CLI where every agent's user can run it, not in one user's home: install it
+their own system user) needs the CLI where every agent's user can run it, not in one user's home: install it
 under a shared folder and link it into `/usr/local/bin`, for example
 `sudo env HOME=/opt/cursor sh -c 'curl https://cursor.com/install -fsS | bash'`, then
 `sudo chmod -R a+rX /opt/cursor` and `sudo ln -sf /opt/cursor/.local/bin/agent /usr/local/bin/agent`;
@@ -1738,8 +1740,10 @@ computer, and `agentes-runner folders allow <path>` shares a folder besides the 
 On a Mac whose runner is a login service, a folder an agent asks for opens a window there to allow it or not.
 
 Ubuntu 24.04 and later block unprivileged user namespaces (`kernel.apparmor_restrict_unprivileged_userns = 1`),
-which the bubblewrap sandbox of Grok Build and of the Antigravity CLI's terminal needs. Allow them for `bwrap`
-alone, rather than turning AppArmor off:
+which the sandboxes of Grok Build (it uses bubblewrap) and of the Antigravity CLI's terminal (it makes its own) need.
+Without them Grok Build doesn't start, and Gemini's own commands don't run: its agents go through agentes.chat's
+instead, which takes longer, and the computer's page says so. Allow the programs you use, each by its own path, rather
+than turning AppArmor off. For Grok Build:
 
 ```sh
 sudo tee /etc/apparmor.d/bwrap >/dev/null <<'PROFILE'
@@ -1751,8 +1755,26 @@ profile bwrap /usr/bin/bwrap flags=(unconfined) {
   include if exists <local/bwrap>
 }
 PROFILE
-sudo systemctl reload apparmor
+sudo apparmor_parser -r /etc/apparmor.d/bwrap
 ```
+
+For Gemini, the computer's page (Settings, Devices, its tools) gives this command with the right path already in it.
+By hand, the path is the file itself, not a link to it (`readlink -f "$(command -v agy)"`); the copy the runner
+installs is `~/.agentes-runner/clis/antigravity-*/agy`, or `/opt/agentes-runner/clis/antigravity-*/agy` in system mode,
+the `*` written as it is so the next version is let through too:
+
+```sh
+sudo tee /etc/apparmor.d/agy >/dev/null <<'PROFILE'
+abi <abi/4.0>,
+
+profile agy "/home/YOU/.local/bin/agy" flags=(unconfined) {
+  userns,
+}
+PROFILE
+sudo apparmor_parser -r /etc/apparmor.d/agy
+```
+
+A computer that is itself a container needs its host to allow user namespaces in it.
 
 On a Linux server, the installer's `--system` option (below) installs Google Chrome from Google's apt
 repository (its signing key checked against its fingerprint) when the computer has none, with a
@@ -1771,8 +1793,8 @@ When a computer's runner connects without a Chrome, whoever connected it gets a 
 the browser switched on there). Linux on ARM (an arm64 server or VM) gets Google Chrome too, from the same
 repository; `--system` also installs agent-browser's arm64 build.
 
-**Desktops and terminal (Linux).** On a Linux computer each agent can have a desktop of its own, with
-its browser on it, that people watch live from the agent's page and take control of when it needs a
+**Desktops and terminal (Linux).** On a Linux computer each agent can have a desktop of their own, with
+their browser on it, that people watch live from the agent's page and take control of when the agent needs a
 hand (to sign in, say); and people can open a terminal there, a shell as the agent. Both need the
 runner on Bun 1.3.5 or newer (the installer's, above), and the desktop needs these packages (Debian
 and Ubuntu names), which the installer and the runner install where they can (above), and the desktop
@@ -1794,7 +1816,7 @@ installs it where apt has it.
 
 `agentes-runner desktop-check --agent <handle>` starts that agent's desktop, logs in to it and opens a
 terminal, then stops what it started (stop the runner first). Agents use their desktop with the
-**Use its desktop** permission, which new agents have. A desktop takes about 0.2 GB of memory, 0.8 GB
+**Use the desktop** permission, which new agents have. A desktop takes about 0.2 GB of memory, 0.8 GB
 with the agent's browser on it. It starts the first time the agent, or someone watching, needs it, and
 then stays on, so what a person left open there is still there later. Only when the computer runs short
 of memory (under 1.5 GB free) or of displays (50) does it close the desktops nobody touched for an hour,
@@ -1803,8 +1825,8 @@ computer (archived, or moved to another one).
 
 Each agent's desktop has the agentes.chat look: its wallpaper and a dock at the bottom center (the mark,
 which opens the apps menu, then Browser, Files and Terminal), one workspace and no desktop icons; its
-terminal's prompt shows the agent's name. Browser opens the agent's own browser on its desktop, the one
-it browses with, so a person who signs in to a site there signs the agent in (the first time, unless
+terminal's prompt shows the agent's name. Browser opens the agent's own browser on their desktop, the one
+they browse with, so a person who signs in to a site there signs the agent in (the first time, unless
 the runner installed it as it started, it is installed first, which takes about a minute). The runner
 writes the look into that desktop's own settings (`<agent folder>/.agentes/home`, or the agent's own
 home with `--system`), never your user's or the computer's, so your own desktop stays as it is. For
@@ -1835,18 +1857,18 @@ as a desktop starts, and into a desktop that is running once nobody watches it a
 it: its settings change in place and its dock starts over, so nothing open on it closes. A desktop whose
 agent's folder moved keeps its look until its next start (after a reboot, say).
 
-Admins, the agent's owner and whoever its current work is for can watch. Taking control and the
+Admins, the agent's owner and whoever the agent's current work is for can watch. Taking control and the
 terminal are for the person who connected the computer, since they act as its user: by default every
-agent runs as that one user, its desktop and terminal included, so whoever uses either can read the
+agent runs as that one user, their desktop and terminal included, so whoever uses either can read the
 other agents' folders, the sign-ins on that computer and the runner's token, as the agents' commands
 can. Give the runner a user of its own, or a VM. On a Linux server, the installer's `--system` option
-(as root) makes each agent its own user instead. Ubuntu's systemd can't do it (`--system` refuses
+(as root) makes each agent their own user instead. Ubuntu's systemd can't do it (`--system` refuses
 there): the setup's simple mode runs every agent as one shared user, `agentes`, which sees the other
 agents' folders but not yours or the server's. On x64 it also installs `agent-browser` once for all
 of them, in `/opt/agentes-runner/browser` (root's, checked against the SHA-256 in the installer;
 running the installer again updates it), and Google Chrome from Google's apt repository when the
 computer has none, kept current by the computer's package updates. If the installer can't download
-them, it goes on: each agent downloads `agent-browser` at its browser's first use, and says so when
+them, it goes on: each agent downloads `agent-browser` at their browser's first use, and says so when
 Chrome is missing. Since its agents run as the
 person who connected it, a computer leaves the organization with them when they leave, are removed or
 delete their account; one installed with `--system` is the team's and stays.
@@ -1855,17 +1877,17 @@ delete their account; one installed with `--system` is the team's and stays.
 
 | How its runner runs | Agents work as | One agent can read |
 | --- | --- | --- |
-| `--system` (Linux, as root, systemd with `BPF_FRAMEWORK`) | each its own user, `ag-<8 characters of its id>`, home `/home/ag-…` (mode 700) | its own home and the shared folder, nothing of the other agents' |
+| `--system` (Linux, as root, systemd with `BPF_FRAMEWORK`) | each their own user, `ag-<8 characters of the agent's id>`, home `/home/ag-…` (mode 700) | their own home and the shared folder, nothing of the other agents' |
 | Simple mode (the setup's choice where systemd lacks `BPF_FRAMEWORK`, as on Ubuntu) | one user, `agentes`, for all of them | every other agent's folders, but not yours or the server's |
 | The command above without `--system`, a Mac, Windows | the user that runs the runner: on your own computer, you | every other agent's folders, and whatever that user can |
 
-To check one: its page in **Settings › Devices** says "Each agent works as its own user, in its own folder."
+To check one: its page in **Settings › Devices** says "Each agent works as their own user, in their own folder."
 under **Details** only with `--system`. On the computer, `getent passwd | grep '^ag-'` lists one user per agent
 that has worked there (each is made at that agent's first request); in simple mode there is only `agentes`.
 
-With `--system`, what an agent clones or builds stays in its own home, which no other agent can open, so a
+With `--system`, what an agent clones or builds stays in their own home, which no other agent can open, so a
 path handed from one agent to another leads nowhere. Hand work over as a git branch or pull request (each agent
-clones the repository itself), or put it in the shared folder (`~/shared`, below). Agents there are told so.
+clones the repository themselves), or put it in the shared folder (`~/shared`, below). Agents there are told so.
 
 **Lodi's computer.** Lodi, the built-in agent every member talks to, works on the workspace's own computer (this
 server's own, This server as the agents' computer, below), where each person gets a place of their own. With
@@ -1885,13 +1907,13 @@ and its page links here.
 Where others read what Lodi does (a channel, a dashboard widget, a routine that reports to a channel) it works in
 one more place, shared by the whole workspace: "Lodi (shared)" on that computer (a user of its own with `--system`). Nothing of a
 person's own place reaches it. A person's own place is used only for what that person asks Lodi in their own
-conversation with it: a routine that reports there, or anything else nobody asked for there, has no computer.
+conversation with Lodi: a routine that reports there, or anything else nobody asked for there, has no computer.
 Whoever may open any agent's computer (the admins of computers) opens it from the computer's page in Settings,
 Computers. Turning all three of Lodi's computer permissions off ends that place and stops what runs there, and
 turning one back on starts an empty one. The ended place's files stay on the computer's disk under a user nothing
 runs as, until you delete that user.
 
-**What an agent reaches on its computer (`--system`).** Each agent reaches the local ports its own
+**What an agent reaches on their computer (`--system`).** Each agent reaches the local ports their own
 processes open (any port, port 0 included, on 127.0.0.1, ::1 or the computer's own addresses), and
 nobody else's: another agent's listeners refuse it at once, so two agents can run dev servers, test
 databases or Gradle on the same computer without seeing each other. The computer's own services refuse
@@ -1903,11 +1925,11 @@ proxies the runner itself runs behind, and ports Docker publishes on the compute
 computer (`tailscale serve`, an nginx or a Caddy outside Docker) takes
 `sudo agentes-runner services allow tcp/443` too, or agents can't push to its git. Container and VM
 networks on the computer are closed to agents, except ports published on an address other than
-loopback. Each agent also has its own `/tmp`, `/dev/shm` and `/run/lock`, in memory as the computer's
-are (its `/tmp` in one tmpfs all agents share, a fifth of the RAM, which counts in the agents' memory), and
-its own `/var/tmp` on disk (in `/var/lib/agentes-runner-tmp`), cleared of what is 10 days old (30 in
+loopback. Each agent also has their own `/tmp`, `/dev/shm` and `/run/lock`, in memory as the computer's
+are (their `/tmp` in one tmpfs all agents share, a fifth of the RAM, which counts in the agents' memory), and
+their own `/var/tmp` on disk (in `/var/lib/agentes-runner-tmp`), cleared of what is 10 days old (30 in
 `/var/tmp`; 6 hours in `/tmp` and `/dev/shm` for an agent with nothing running), so a socket or file
-another agent leaves there is out of its reach, and its own adb server port
+another agent leaves there is out of their reach, and their own adb server port
 (`ANDROID_ADB_SERVER_PORT`). Agents can't schedule cron or at jobs, which would run outside their own
 folders: the runner adds their users to `/etc/cron.deny` and `/etc/at.deny` (a job one scheduled before
 may keep running: `crontab -r -u ag-…` removes it). This needs Linux 5.13 or newer, nftables
@@ -1924,11 +1946,11 @@ have no owner, so a program an agent runs that listens on one without checking w
 the other agents, and an agent can take a name another agent's program wants. An X display's name taken
 before a desktop starts sends that desktop to another display, but an agent holding all 50 stops every new
 or restarted desktop on the computer, and on this server's own computer the names span its
-organizations. A root-owned `networkLauncher` helper that gives each agent its own network namespace
+organizations. A root-owned `networkLauncher` helper that gives each agent their own network namespace
 closes the second ([ADR 0030](docs/adr/0030-runner-isolation.md), [ADR 0096](docs/adr/0096-agents-own-local-ports.md));
 agentes.chat Cloud's computers run one, and none is installed by default.
 
-**Memory and CPUs.** With `--system` the agents share the computer: none has memory or CPUs of its own,
+**Memory and CPUs.** With `--system` the agents share the computer: none has memory or CPUs of their own,
 so one agent's build may use every CPU and all the memory the agents have; when several want the CPUs,
 each gets an equal share. All of them together stop at 75% of the RAM (50% on this server's own
 computer), plus swap for a third of that, which keeps the rest for the system, the runner and, here,
@@ -1941,8 +1963,8 @@ agent's desktop nobody used for an hour is put to rest while less than 1.5 GB is
 command still running in its Terminal once nobody used it for a day. To keep `/tmp` on disk instead (its
 small files stay in the page cache, which the kernel takes back when memory is short), add
 `"agentTmpOnDisk": true` to `/var/lib/agentes-runner/config.json` as root (on
-this server's own computer too, for all its organizations): each agent takes it at its first launch
-after the next boot (until then it keeps the `/tmp` it has). The agents' `/tmp` is then a filesystem of
+this server's own computer too, for all its organizations): each agent takes it at their first launch
+after the next boot (until then they keep the `/tmp` they have). The agents' `/tmp` is then a filesystem of
 their own, made anew at every boot in `/var/cache/agentes-runner-tmp` with half of what the system disk
 has free, so they can't fill that disk or take its inodes. It needs loop devices and `mkfs.ext4`
 (e2fsprogs), which an unprivileged container doesn't have: there `/tmp` stays in memory.
@@ -1952,14 +1974,14 @@ the person when another agent's work leaves no room, and to stop what a finished
 Gradle's and Kotlin's daemons exit after 5 idle minutes anyway (`GRADLE_OPTS` in each agent's environment).
 Expo's default Android debug build fits an 8 GB computer this way, using nearly all the agents' memory.
 
-**Containers (`--system`).** Agents can run `docker`, `docker compose` and `podman` on a computer where each is its
+**Containers (`--system`).** Agents can run `docker`, `docker compose` and `podman` on a computer where each is their
 own user once Podman is there: `apt install --no-install-recommends podman crun uidmap passt catatonit netavark
 aardvark-dns docker-compose`, and `podman-docker` for the `docker` command on a computer without Docker (where Docker
 is, its `docker` talks to the agent's Podman, never to Docker's daemon), then restart the runner
 (`systemctl restart agentes-runner`). Nobody joins a `docker` group, which
-would make any agent root on the computer: each agent's containers are rootless Podman under its own user, run by a
+would make any agent root on the computer: each agent's containers are rootless Podman under the agent's own user, run by a
 containers service of its own (`agentes-containers-<uid>.service`, a systemd user manager in the agent's slice), its
-images and volumes in its home, its limits the agent's share (one container's `--memory` and `--cpus` work inside
+images and volumes in the agent's home, its limits the agent's share (one container's `--memory` and `--cpus` work inside
 it). One that fails at every start stops after 5 tries in a minute, and the runner's log says `containers
 unavailable:` and why (`journalctl -u agentes-containers-<uid>.service` has the rest); after a fix,
 `systemctl reset-failed agentes-containers-<uid>.service` lets the agent's next request start it again. Each agent
@@ -1973,22 +1995,22 @@ them, and the containers service runs outside it. [ADR 0169](docs/adr/0169-agent
 
 **Docker and KVM (`--system`).** With Docker's rootless install there too (Docker's apt repository: `docker-ce
 docker-ce-cli containerd.io docker-ce-rootless-extras docker-buildx-plugin docker-compose-plugin`, in place of
-`podman-docker` and `docker-compose`), each agent gets Docker's own daemon, rootless under its user, started by its
+`podman-docker` and `docker-compose`), each agent gets Docker's own daemon, rootless under their user, started by their
 first `docker` command (ADR 0209): `docker`, `docker compose` and `docker buildx` are Docker's, `podman` stays Podman.
 The package starts a root daemon of its own, which no agent reaches (nobody joins `docker`); stop it if you don't use
 it: `systemctl disable --now docker.service docker.socket containerd.service`. Where the computer has `/dev/kvm` (bare
 metal, or a VM with nested virtualization), each agent joins its group, so Android's emulator and QEMU run with KVM as
-the agent; every agent's VMs are its own. Restart the runner after either.
+the agent; every agent's VMs are their own. Restart the runner after either.
 
 **The shared folder.** Every computer has one folder all of its agents read and write, so what one of
 them downloads, clones or installs, the others use instead of fetching it again. With `--system` it is
 `/srv/agentes/shared`, owned by root and the group `agentes-shared`, which the runner makes and adds
-every agent's user to; each agent also finds it at `~/shared`, in its desktop's file manager, and its
-`bin/` folder at the end of its `PATH`, so a command-line tool one agent installs there (without root)
+every agent's user to; each agent also finds it at `~/shared`, in their desktop's file manager, and its
+`bin/` folder at the end of their `PATH`, so a command-line tool one agent installs there (without root)
 works for all of them. A tool there runs as whichever agent calls it, with that agent's files, so only
 agents you trust with each other's work should share a computer; the runner itself never starts Claude
 Code or Codex from there. Install the `acl` package (`apt install acl`): with it, what an agent makes there
-stays writable by the others whatever its umask; without it, it stays readable only, until the agent runs
+stays writable by the others whatever their umask; without it, it stays readable only, until the agent runs
 `chmod g+w`. The runner never changes anything inside the folder. On this server's own computer each
 organization gets a folder and a group of its own (`/srv/agentes/shared-<id>`), so nothing crosses between
 organizations. Without `--system` it is `shared` in the runner's workspace. Agents are told to look there
@@ -2043,12 +2065,12 @@ plain http the computer's token travels unencrypted, and the runner's background
 load extra CA certificates.
 
 **Agents using apps on their desktops (Linux).** Besides being watched and controlled, an agent's
-desktop is one it can use itself: open an app, click, type and read the screen, for apps with no API or
-web version (web pages stay in its browser). It reads the screen through the desktop's accessibility
-tree, so most elements have a name and a number, and finds the rest on a screenshot. Driving a desktop
+desktop is one they can use themselves: open an app, click, type and read the screen, for apps with no API or
+web version (web pages stay in their browser). They read the screen through the desktop's accessibility
+tree, so most elements have a name and a number, and find the rest on a screenshot. Driving a desktop
 runs anything as the agent, so it needs:
 
-- each agent working as its own user on that computer (the installer's `--system` option, as root),
+- each agent working as their own user on that computer (the installer's `--system` option, as root),
   never a desktop shared with the runner's user or with another agent;
 - these packages (Debian and Ubuntu names), besides the desktops':
 
@@ -2058,7 +2080,7 @@ runs anything as the agent, so it needs:
 
 - the desktop and commands turned on at that computer (`agentes-runner tools enable desktop`, then
   `agentes-runner tools enable commands`);
-- the agent's **Use its desktop** and **Run code** permissions, and the organization's code environment on.
+- the agent's **Use the desktop** and **Run code** permissions, and the organization's code environment on.
 
 The agents' desktops start with `ACCESSIBILITY_ENABLED=1` and `QT_LINUX_ACCESSIBILITY_ALWAYS_ON=1`, so
 GTK, Chromium and Electron apps show their buttons and fields; Qt apps, games and canvases are found on
@@ -2071,14 +2093,14 @@ With Jev (**Settings → AI and usage**, or `TYPESAFE_API_KEY`), agents name tar
 are looked at again up close on the screenshot, and checks can look at the screen's image. Without it
 they act by the numbers on the screen and exact names, checks use the organization's small model on the
 screen's text when it has an API key, and nothing is found on images. Each step an agent takes shows on
-its message, and every app or file it opens is in the organization's audit log. Programs on one desktop
+their message, and every app or file they open is in the organization's audit log. Programs on one desktop
 aren't isolated from each other: code the agent runs there can see its screen and keys, so agents never
 type passwords into desktop apps; a person signs in with take control, and the sign-in stays in the
 agent's home. Mac and Windows computers have no desktop use.
 
 **This server as the agents' computer.** The machine agentes.chat runs on can be a computer too, for
 the organizations the installation's first account made and is an owner or an admin of. The setup
-does it by default, after asking: on Linux each agent gets a user of its own with a screen (as root,
+does it by default, after asking: on Linux each agent gets a user of their own with a screen (as root,
 with systemd built with `BPF_FRAMEWORK`: yes by default with apt-get, no by default without it, saying
 why. Under 4 GB of memory it is still yes, with no screens or browsers (`--system --no-browser`): agents work
 in the terminal, which is all an AI plan's sign-in needs; where systemd lacks `BPF_FRAMEWORK`, as on Ubuntu, it offers **simple
@@ -2110,7 +2132,7 @@ it takes the defaults. Use `--requirements all`, `--requirements none` or a comm
 | `claude` | Claude Code from Anthropic's installer, copied to `/usr/local/bin`. |
 | `codex` | The latest Codex release from OpenAI's GitHub, including its helpers, in `/usr/local/lib/codex` and linked from `/usr/local/bin`. |
 | `tools` | Git, ripgrep (`rg`), Python 3 and Node.js (`node`) from apt, when agents can run commands. |
-| `desktop-use` | The extra packages for agents to read and control apps, when commands are on and each agent has its own user. The permissions above still apply. |
+| `desktop-use` | The extra packages for agents to read and control apps, when commands are on and each agent has their own user. The permissions above still apply. |
 
 In system mode the service installer brings the browser and screens with it, even when you skip the
 optional programs. In simple mode the setup offers the browser and screens too. People can watch and
@@ -2152,7 +2174,7 @@ natively on this machine for them takes `sudo agentes-runner services allow tcp/
 agentes.chat behind a `tailscale serve`, an nginx or a Caddy outside Docker). The Kotlin compile daemon
 doesn't run there: the computer keeps the default uid range, and Kotlin compiles inside Gradle.
 
-The agent browser opens an offline new tab in its responsible person's language, with no outside request.
+The agent browser opens an offline new tab in the language of the agent's responsible person, with no outside request.
 A computer on your server never measures or reports its public address: only a workspace's managed computer
 (`MACHINE_PROVISIONING=external`) does. The system runner's network options for integrators are in
 [ADR 0030](docs/adr/0030-runner-isolation.md#addendum-browser-start-page-and-network-options).
@@ -2194,8 +2216,8 @@ never picks for other people's messages, a sign-in made with an API key never pi
 computer doesn't pick yet.
 
 **Going on at a plan's limit.** When the account an agent thinks with hits its plan's limit, the agent
-goes on with the next Claude, ChatGPT or Gemini account on the same computer, whatever its own is, and
-back to its own once that resets. It never goes from one Gemini account to another, which Google forbids. The computer's own Claude Code or Codex sign-in takes part only as the agent's own: with the
+goes on with the next Claude, ChatGPT or Gemini account on the same computer, whatever their own is, and
+back to their own once that resets. They never go from one Gemini account to another, which Google forbids. The computer's own Claude Code or Codex sign-in takes part only as the agent's own: with the
 agent on it, the added accounts follow. Add a second account in the agent's **Who thinks** (**Add
 another account**) or in **Settings → AI and usage**, where **Order of use** sets which goes first and
 lets an admin go on with the workspace's API key once every plan is at its limit. An agent set to
@@ -2232,12 +2254,12 @@ deletes its token from the computer: to end it on Claude too, revoke it in Claud
 
 **Who can reach an account.** With every agent running as the runner's own user (the default
 install), any agent on that computer could reach every account folder there; the runner keeps them
-out of what agents read, but the OS doesn't. With `install.sh --system` each agent is its own user:
+out of what agents read, but the OS doesn't. With `install.sh --system` each agent is their own user:
 a sign-in made for all agents stays root's, and its token or key reaches only the turns of the agents
 that think with it; any other account folder belongs to the user of the agent that thinks with it,
-only while it does. Taking control of an agent's desktop or opening its terminal is a shell as that
+only while it does. Taking control of an agent's desktop or opening their terminal is a shell as that
 user: in the default install only the person who paired the computer can, and with `--system` admins
-and the agent's owner can, but only its owner while the agent thinks with their plan.
+and the agent's owner can, but only the owner while the agent thinks with their plan.
 
 **Several workspaces on one server, each with its own AI accounts.** One server holds any number of
 workspaces: a person you invite (Sign-up, under Configuration) can make one of their own.
@@ -2446,8 +2468,10 @@ that restarts a stuck process.
 With two app processes or more behind such a proxy, restart them one at a time and set
 `SHUTDOWN_HANDOVER_MS` (5000 is enough for a few hundred computers) on all of them: a process that stops
 then closes its computers' links one by one over that time, and each is back on another process in about
-a second, its turns and commands still running. People's open apps move the same way, over
-`SHUTDOWN_RUN_DRAIN_MS`. The proxy must send every new WebSocket to the first
+a second, its turns and commands still running. People's open apps move one by one too, over
+`SHUTDOWN_RUN_DRAIN_MS`: each opens its connection to the next process before it leaves this one, so
+nobody sees it and nothing is read again (an app from before that reconnects and reads its screen
+again). The proxy must send every new WebSocket to the first
 healthy process (Caddy: `lb_policy first`), since an agent's live browser, desktop or terminal only shows
 on the process that holds its computer's link: one opened on another process asks for the link, at most
 once a minute for one computer and never while someone watches it there. Leave it at 0 with a single

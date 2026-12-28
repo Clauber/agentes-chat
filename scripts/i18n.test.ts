@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { flatten } from "../packages/i18n/test/check-locale";
-import { outdatedKeys, SURFACES } from "./i18n";
+import { asksFemale, grouped, outdatedKeys, SURFACES } from "./i18n";
 
 /**
  * These speak of writing to us and send nobody to a support channel: a sent report shows the code to quote when
@@ -77,6 +77,15 @@ describe("labels end without an ellipsis (G10)", () => {
 });
 
 describe("translation tools", () => {
+  test("a language's own feminine is asked for again, though English and pt-BR have none", () => {
+    const source = grouped({ ready: "Ready" }).get("ready");
+    const written = grouped({ ready: "Listo", ready_female: "Lista" }).get("ready");
+    expect(asksFemale(source, source, written)).toBe(true);
+    expect(asksFemale(source, undefined, grouped({ ready: "Listo" }).get("ready"))).toBe(false);
+    const plural = grouped({ done_one: "{{count}} listo", done_female_one: "{{count}} lista" }).get("done");
+    expect(asksFemale(source, source, plural)).toBe(true);
+  });
+
   test("a translated key whose English changed since is outdated, with the English it was translated from", () => {
     const en = { approve: "Approve and run", files_one: "One file", files_other: "{{count}} files", cancel: "Cancel" };
     const es = { approve: "Aprobar", files_one: "Un archivo", files_other: "{{count}} archivos", cancel: "Cancelar" };
