@@ -7,11 +7,20 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { serverUrl } from "@/lib/server";
 import { useOrg } from "@/providers/org";
-import { AppMark, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList, useToast } from "@/ui";
+import {
+  AppMark,
+  confirmAction,
+  GroupedFooter,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  SkeletonList,
+  useToast,
+} from "@/ui";
 import { openPage } from "../ai/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { errorHaptic, Loaded, successHaptic } from "../shared/parts";
-import { CommandBlock, chooseAction, confirmAction, Gap, SettingsPage } from "./parts";
+import { CommandBlock, chooseAction, Gap, SettingsPage } from "./parts";
 
 /**
  * Configurações › Integrações (ADR 0251), as the web's: where apps call, the apps with their facts, a new token shown
@@ -31,7 +40,11 @@ export function IntegrationsScreen() {
   if (!list.data) {
     return (
       <SettingsPage title={title}>
-        {list.isError ? <LoadFailed onRetry={() => void list.refetch()} /> : <SkeletonList rows={3} />}
+        {list.isError ? (
+          <LoadFailed error={list.error} onRetry={() => void list.refetch()} />
+        ) : (
+          <SkeletonList rows={3} />
+        )}
       </SettingsPage>
     );
   }
@@ -51,7 +64,6 @@ export function IntegrationsScreen() {
               title: t("integrations.newTokenTitle", { name: app.name }),
               text: t("integrations.newTokenText"),
               action: t("integrations.newToken"),
-              cancel: t("common.cancel"),
               destructive: false,
               onConfirm: () =>
                 actions.newToken.mutate(app.id, {
@@ -67,13 +79,11 @@ export function IntegrationsScreen() {
           ? [
               {
                 label: t("integrations.revoke"),
-                destructive: true,
                 onPress: () =>
                   confirmAction({
                     title: t("integrations.revokeTitle", { name: app.name }),
                     text: t("integrations.revokeText"),
                     action: t("integrations.revoke"),
-                    cancel: t("common.cancel"),
                     onConfirm: () =>
                       actions.revokeToken.mutate(app.id, {
                         onSuccess: () => {
@@ -94,7 +104,6 @@ export function IntegrationsScreen() {
               title: t("integrations.removeTitle", { name: app.name }),
               text: t("integrations.removeText"),
               action: t("integrations.remove"),
-              cancel: t("common.cancel"),
               onConfirm: () =>
                 actions.remove.mutate(app.id, {
                   onSuccess: () => {
@@ -117,6 +126,7 @@ export function IntegrationsScreen() {
             <GroupedHeader>{t("integrations.tokenTitle", { name: shown.name })}</GroupedHeader>
             <CommandBlock command={shown.token} copiedTitle={t("apps.tokens.copied")} sensitive />
             <GroupedFooter>{t("apps.tokens.once")}</GroupedFooter>
+            <Gap />
             <GroupedList>
               <GroupedRow icon="check" label={t("apps.tokens.done")} onPress={() => setShown(null)} />
             </GroupedList>
@@ -129,10 +139,13 @@ export function IntegrationsScreen() {
         </GroupedHeader>
         <CommandBlock command={addresses.api} copiedTitle={t("integrations.apiCopied")} />
         <Gap />
-        <CommandBlock command={addresses.mcp} copiedTitle={t("integrations.apiCopied")} />
-        <Gap />
         <GroupedList>
-          <GroupedRow icon="plus" label={t("integrations.connect")} chevron onPress={onWeb} />
+          <GroupedRow
+            icon="plus"
+            label={t("integrations.connect")}
+            sub={t("mobile.settings.onWebsite")}
+            onPress={onWeb}
+          />
         </GroupedList>
         {apps.length === 0 ? null : (
           <>

@@ -55,7 +55,7 @@ import { HeaderHeightContext } from "expo-router/react-navigation";
 import { Fragment, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
-import { KeyboardAvoidingView } from "react-native-keyboard-controller";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Animated, {
   FadeIn,
   type SharedValue,
@@ -72,6 +72,7 @@ import {
   AgentAvatar,
   Button,
   Chip,
+  dockRoom,
   EmptyState,
   fieldText,
   GROUPED_ROW,
@@ -82,6 +83,7 @@ import {
   IconTile,
   Locked,
   PressScale,
+  RowBones,
   SCREEN_X,
   Sky,
   Text,
@@ -89,9 +91,15 @@ import {
   useToast,
   weights,
 } from "@/ui";
+import { DRAG_DISMISS } from "@/ui/auth/AuthScaffold";
+import { BUTTON_SIZES } from "@/ui/Button";
 import { CoverBarBackdrop, CoverParallax, useCoverScroll, useScrollFade } from "@/ui/cover";
 import { router } from "@/ui/navigation";
+import { PageFoot } from "@/ui/PageFoot";
 import { useReadableSide } from "@/ui/pane";
+import { SPACE } from "@/ui/rhythm";
+import { SCROLL_BARS } from "@/ui/scroll-bars";
+import { os } from "@/ui/Text";
 import { AiChoiceFields, addAiExtra } from "../ai/AiChoice";
 import { choiceText } from "../ai/hub";
 import { chosenAi, newAgentAi, newAgentChoice, pickedAi } from "../ai/logic";
@@ -101,13 +109,13 @@ import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { pickLevel } from "../connectors/pick-level";
 import { suggestAgentName } from "../new/logic";
 import { useOpenDm } from "../new/useOpenDm";
-import { RowBones } from "../roles/parts";
 import { useFailed } from "../routines/hooks";
 import { proposedRoutineWhen } from "../routines/rule";
-import { SettingsPage, useUnsavedGuard } from "../settings/parts";
+import { Gap, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
+import { PaperScreen } from "../shared/PaperScreen";
 import { pickOne } from "../shared/PickerSheet";
-import { BottomBar, FocusLive, goBack, PushedHeader, successHaptic, tapHaptic } from "../shared/parts";
+import { FocusLive, goBack, PushedHeader, successHaptic, tapHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
 import { markArrived } from "./arrival";
 import { type FullLook, fullLook } from "./edit";
@@ -198,11 +206,14 @@ export function NewAgentScreen({
       <SettingsPage title={t("newAgent.title")}>
         {proposal.isPending ? (
           // The draft's own shape while it loads: rows, never a blank page.
-          <GroupedList>
-            <RowBones />
-            <RowBones name={56} />
-            <RowBones name={34} />
-          </GroupedList>
+          <>
+            <Gap />
+            <GroupedList>
+              <RowBones />
+              <RowBones name={56} />
+              <RowBones name={34} />
+            </GroupedList>
+          </>
         ) : (
           <EmptyState
             size="page"
@@ -318,52 +329,24 @@ function useMyChannels(from: AgentProposal | null) {
   }, [channels.data, dms.data, proposed, meId, org]);
 }
 
-/**
- * A screen of the flow on the grouped gray, under the native bar ("Criar agente", the system's back), with its one
- * action pinned under its scroll, riding the keyboard (Android's snackbar keeps over it there too).
- */
-function ListPage({ bar, children }: { bar?: ReactNode; children: ReactNode }) {
-  const { t } = useTranslation();
-  const c = useColors();
-  const insets = useSafeAreaInsets();
-  return (
-    <View style={[styles.fill, { backgroundColor: c.grouped }]}>
-      <PushedHeader title={t("newAgent.title")} solid={false} grouped />
-      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.fill}>
-        <Animated.ScrollView
-          contentInsetAdjustmentBehavior="automatic"
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={[styles.body, bar ? null : { paddingBottom: 32 + insets.bottom }]}
-        >
-          {children}
-        </Animated.ScrollView>
-        {bar ? (
-          <BottomBar bottom={insets.bottom} ridesKeyboard>
-            {bar}
-          </BottomBar>
-        ) : null}
-      </KeyboardAvoidingView>
-    </View>
-  );
-}
+/** A screen of the flow that lists: its name, one line under it, and its one action at its foot. */
+const ListPage = ({
+  title,
+  line,
+  bar,
+  children,
+}: {
+  title: string;
+  line: string;
+  bar?: ReactNode;
+  children: ReactNode;
+}) => (
+  <PaperScreen title={title} subtitle={line} foot={bar}>
+    <View style={styles.body}>{children}</View>
+  </PaperScreen>
+);
 
-/** A screen's question and one line under it. */
-function PageHead({ title, lead }: { title: string; lead?: string }) {
-  return (
-    <View style={styles.head}>
-      <Text variant="title2" accessibilityRole="header">
-        {title}
-      </Text>
-      {lead ? (
-        <Text variant="small" tone="muted">
-          {lead}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
-/** Where the flow stands, the page's first line, on its headers' edge. */
+/** Where the flow stands, over its card, on its headers' edge. */
 function StepLine({ step }: { step: NewAgentStep }) {
   const { t } = useTranslation();
   return (
@@ -392,8 +375,8 @@ function StartList() {
     router.push(NEW_AGENT_SETUP_HREF);
   };
   return (
-    <ListPage>
-      <StepLine step="start" />
+    <ListPage title={t("newAgent.title")} line={newAgentStepLine(t, "start")}>
+      <Gap />
       {/* A new agent of one's own leads, a size up, as the system's own first row (an account's) does. */}
       <GroupedList>
         <GroupedRow
@@ -571,6 +554,7 @@ function CardBody({ d, part }: { d: NewAgentDraft; part: CardPart }) {
   // The cover's sky lags behind the scroll and stretches on pull; the agent fades as it nears the bar, whose title is
   // its name once the bubble has gone under it (set when the scroll crosses that line, never per frame).
   const { y, onScroll } = useCoverScroll();
+  const [foot, setFoot] = useState<number>(BUTTON_SIZES.md.height);
   const barBottom = useContext(HeaderHeightContext) || insets.top + PEEK_BAR;
   const underBar = FACE_TOP - barBottom;
   const [named, setNamed] = useState(false);
@@ -690,8 +674,8 @@ function CardBody({ d, part }: { d: NewAgentDraft; part: CardPart }) {
         label: appName(i),
         sub: i.account ?? undefined,
         leading: {
-          kind: "node" as const,
-          node: <ConnectorIcon def={i.def} image={i.image} label={appName(i)} size={28} />,
+          kind: "logo" as const,
+          logo: <ConnectorIcon def={i.def} image={i.image} label={appName(i)} size="row" />,
         },
       })),
     });
@@ -971,7 +955,7 @@ function CardBody({ d, part }: { d: NewAgentDraft; part: CardPart }) {
           return (
             <GroupedRow
               key={i.id}
-              leading={<ConnectorIcon def={i.def} image={i.image} label={app} size={32} />}
+              logo={<ConnectorIcon def={i.def} image={i.image} label={app} size="row" />}
               label={app}
               {...(i.account ? { sub: i.account } : {})}
               value={levelText(level)}
@@ -1017,7 +1001,6 @@ function CardBody({ d, part }: { d: NewAgentDraft; part: CardPart }) {
           <GroupedRow
             icon="plus"
             label={onCard.length > 0 ? t("newAgentCard.otherApp") : t("newAgentCard.chooseApps")}
-            accent
             onPress={() => void addApp()}
           />
         ) : null}
@@ -1081,7 +1064,7 @@ function CardBody({ d, part }: { d: NewAgentDraft; part: CardPart }) {
     <>
       <View style={styles.gap} />
       <GroupedList>
-        <GroupedRow icon="brain" label={suggestedAiText(t, proposed.ai)} labelLines={2} />
+        <GroupedRow icon="brain" label={suggestedAiText(t, proposed.ai)} />
       </GroupedList>
     </>
   ) : // On a billing hold nothing connects nor thinks before the plan: no choice to make, as on the web.
@@ -1091,7 +1074,7 @@ function CardBody({ d, part }: { d: NewAgentDraft; part: CardPart }) {
       {choice && !hub && !hubLoading ? (
         // An older server has no "Contas de IA" to choose from: what it starts on, said.
         <GroupedList>
-          <GroupedRow icon="key" label={startsOn} labelLines={2} />
+          <GroupedRow icon="key" label={startsOn} />
           <GroupedRow icon="plus" label={t("aiAccounts.page.connect")} onPress={connect} />
         </GroupedList>
       ) : choice ? (
@@ -1120,7 +1103,6 @@ function CardBody({ d, part }: { d: NewAgentDraft; part: CardPart }) {
       <GroupedList>
         <GroupedRow
           label={`${proposed.routine.name} · ${plainInline(proposedRoutineWhen(t, i18n.language, proposed.routine))}`}
-          labelLines={2}
           toggle={withRoutine}
           onPress={() => changeCard((now) => ({ withRoutine: !now.withRoutine }))}
         />
@@ -1135,7 +1117,8 @@ function CardBody({ d, part }: { d: NewAgentDraft; part: CardPart }) {
         {myChannels.map((ch) => (
           <GroupedRow
             key={ch.id}
-            label={`#${ch.name}`}
+            icon={ch.visibility === "public" ? "hash" : "lock"}
+            label={ch.name}
             toggle={channelIds.has(ch.id)}
             onPress={() => toggleChannel(ch.id)}
           />
@@ -1186,58 +1169,58 @@ function CardBody({ d, part }: { d: NewAgentDraft; part: CardPart }) {
       </>
     );
   return (
-    <View style={[styles.fill, { backgroundColor: c.grouped }]}>
-      <KeyboardAvoidingView behavior="padding" automaticOffset style={styles.fill}>
-        <Animated.ScrollView
-          onScroll={onScroll}
-          scrollEventThrottle={16}
-          keyboardShouldPersistTaps="handled"
-          contentContainerStyle={styles.cardBody}
-        >
-          {/* The agent standing in its own sky, edge to edge behind the bar, as on its page: what the card changes. */}
-          <View style={styles.cover}>
-            <CoverParallax y={y} style={StyleSheet.absoluteFill}>
-              <Sky color={look.color} depth={1} style={StyleSheet.absoluteFill} />
-            </CoverParallax>
-            <CardFace
-              look={look}
-              name={name.trim() || t("newAgent.previewName")}
-              naming={naming}
-              cheer={cheer}
-              y={y}
-              underBar={underBar}
-            />
+    <View style={[styles.fill, { backgroundColor: c.bg }]}>
+      <KeyboardAwareScrollView
+        onScroll={onScroll}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={DRAG_DISMISS}
+        showsVerticalScrollIndicator={SCROLL_BARS}
+        bottomOffset={foot + SPACE[6]}
+        contentContainerStyle={{ paddingBottom: dockRoom(os, insets.bottom, foot) }}
+      >
+        {/* The agent standing in its own sky, edge to edge behind the bar, as on its page: what the card changes. */}
+        <View style={styles.cover}>
+          <CoverParallax y={y} style={StyleSheet.absoluteFill}>
+            <Sky color={look.color} depth={1} style={StyleSheet.absoluteFill} />
+          </CoverParallax>
+          <CardFace
+            look={look}
+            name={name.trim() || t("newAgent.previewName")}
+            naming={naming}
+            cheer={cheer}
+            y={y}
+            underBar={underBar}
+          />
+        </View>
+        <Locked when={busy}>
+          <View style={[styles.page, sides]}>
+            {part === "all" ? null : <StepLine step={part} />}
+            {parts}
           </View>
-          <Locked when={busy}>
-            <View style={[styles.page, sides]}>
-              {part === "all" ? null : <StepLine step={part} />}
-              {parts}
-            </View>
-          </Locked>
-        </Animated.ScrollView>
-        <BottomBar bottom={insets.bottom} ridesKeyboard>
-          {part === "setup" ? (
-            <Button
-              variant="primary"
-              wide
-              label={t("common.continue")}
-              onPress={() => {
-                tapHaptic();
-                router.push(NEW_AGENT_CARD_HREF);
-              }}
-            />
-          ) : (
-            <Button
-              variant="primary"
-              wide
-              label={createLabel}
-              loading={busy}
-              disabled={!ready}
-              onPress={() => void submit()}
-            />
-          )}
-        </BottomBar>
-      </KeyboardAvoidingView>
+        </Locked>
+      </KeyboardAwareScrollView>
+      <PageFoot height={foot} onHeight={setFoot}>
+        {part === "setup" ? (
+          <Button
+            variant="primary"
+            wide
+            label={t("common.continue")}
+            onPress={() => {
+              tapHaptic();
+              router.push(NEW_AGENT_CARD_HREF);
+            }}
+          />
+        ) : (
+          <Button
+            variant="primary"
+            wide
+            label={createLabel}
+            loading={busy}
+            disabled={!ready}
+            onPress={() => void submit()}
+          />
+        )}
+      </PageFoot>
       {/* What the clear bar becomes behind the name once the cover is under it (the system draws it on iOS 26). */}
       <CoverBarBackdrop y={y} from={underBar - 30} to={underBar + 70} height={barBottom} />
       <PushedHeader
@@ -1313,8 +1296,7 @@ export function NewAgentImportScreen() {
     if (planned) router.push(IMPORT_PREVIEW_HREF);
   }, [planned]);
   return (
-    <ListPage>
-      <PageHead title={t("shell.importAgents")} lead={t("onboarding.import.lead")} />
+    <ListPage title={t("shell.importAgents")} line={t("onboarding.import.lead")}>
       <View style={styles.stack}>
         <ImportPicker imp={imp} orgId={orgId} />
       </View>
@@ -1378,6 +1360,8 @@ export function NewAgentImportPreviewScreen() {
   };
   return (
     <ListPage
+      title={t("shell.importAgents")}
+      line={t("onboarding.import.lead")}
       bar={
         imp.planned && imp.picks.length > 0 ? (
           <Button
@@ -1391,7 +1375,6 @@ export function NewAgentImportPreviewScreen() {
         ) : null
       }
     >
-      <PageHead title={t("shell.importAgents")} lead={t("onboarding.import.lead")} />
       <View style={styles.stack}>
         <ImportPreview imp={imp} orgId={orgId} />
       </View>
@@ -1417,11 +1400,8 @@ const HERO_TILE = 48;
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  body: { paddingHorizontal: 16, paddingBottom: 32 },
-  cardBody: { paddingBottom: 32 },
-  // On the cards' edge, as the page's other blocks.
-  head: { gap: 2, paddingTop: 10, paddingBottom: 16 },
-  stack: { gap: 8 },
+  body: { paddingHorizontal: SCREEN_X },
+  stack: { gap: SPACE[4] },
   // Where the flow stands, on the headers' edge, as Connect an AI's steps say it.
   step: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 12 },
   // "Ou comece por um modelo", a group's room above it; the groups' own headers follow.

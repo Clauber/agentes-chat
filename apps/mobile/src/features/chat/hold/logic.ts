@@ -50,7 +50,7 @@ const FIRST = ["reply", "album", "save", "thread", "copy", "forward", "pin", "re
 /** A message whose pictures are what it holds: its caption's copy and a mission from it wait behind "More". */
 const FIRST_ALBUM = ["reply", "album", "save", "thread", "forward", "pin", "resolve", "remind", "copy", "mission"];
 /** What is rarely reached for: behind "More", whatever the room. */
-const LATER = ["select", "work", "report", "link", "dashboard", "agent"];
+const LATER = ["select", "work", "report", "link", "dashboard", "agent", "denounce"];
 
 export interface HoldMenu<T> {
   /** The menu's groups, a divider between them. */

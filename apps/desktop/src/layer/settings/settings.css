@@ -77,7 +77,9 @@
 /* Faces after a line's words, a gap apart. */
 .ac-setrow__status > .dk-avs {
   margin-inline-start: var(--space-2);
-  vertical-align: middle;
+  /* Its foot is its baseline, never a face's initials. */
+  contain: layout;
+  vertical-align: calc(var(--cap-top) - var(--cap-mid) - 9px);
 }
 /* One Check again for the programs not here, its ⓘ centred beside it. */
 .dk-checkline {

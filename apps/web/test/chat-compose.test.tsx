@@ -294,6 +294,31 @@ describe("quotes", () => {
     });
     expect(meta.artifacts).toEqual([{ id: "f-1", version: 1, title: "a.txt" }]);
   });
+
+  // The card puts the author's name over these words, so a passage they quoted from somebody else stays out.
+  test("a reply's excerpt is what the author says, not what they quote", () => {
+    const answering = (body: string) =>
+      replyOf(
+        localMeta(
+          {
+            id: "m-9",
+            channelId: ENG_ID,
+            threadId: null,
+            author: { type: "person", id: "u-joao" },
+            body,
+            mentionedAgentIds: [],
+            agentRunId: null,
+            createdAt: "",
+          },
+          "João",
+          [],
+        ),
+      )?.excerpt;
+    expect(answering("> o relatório sai hoje\nconfirmado, às 17h")).toBe("confirmado, às 17h");
+    expect(answering("> o relatório sai hoje")).toBe("o relatório sai hoje");
+    // Long passages first: the own words are still found.
+    expect(answering(`> ${"trecho ".repeat(400)}\n\nlido`)).toBe("lido");
+  });
 });
 
 describe("attachments", () => {

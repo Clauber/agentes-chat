@@ -37,12 +37,12 @@ interface LineRow {
 export function lineRefusal(rows: ReadonlyMap<string, LineRow>, agentId: string, to: string | null): string | null {
   const agent = rows.get(agentId);
   if (!agent) return "That agent isn't in this workspace.";
-  if (agent.builtin) return "The right hand reports to nobody: it works with each person directly.";
+  if (agent.builtin) return "The right hand works with each person directly and reports to nobody.";
   if (to === null) return null;
-  if (to === agentId) return "An agent can't report to itself.";
+  if (to === agentId) return "An agent can't report to themselves.";
   const sup = rows.get(to);
   if (!sup) return "That supervisor isn't an agent of this workspace.";
-  if (sup.builtin) return "Nobody reports to the right hand: it already reaches everyone each person reaches.";
+  if (sup.builtin) return "Nobody reports to the right hand, who already reaches everyone each person reaches.";
   const above: string[] = [];
   for (let at: string | null = to; at; at = rows.get(at)?.reportsToAgentId ?? null) {
     if (at === agentId) return "That would make a loop: the supervisor already reports to this agent.";
@@ -100,7 +100,7 @@ export async function setReportsTo(
     const agent = reached.find((a) => a.id === id);
     if (!agent) throw new NotFoundError("Agent not found");
     if (!managesAgent(agent, actorId, membership))
-      throw new ForbiddenError("Only who manages the agent changes its line");
+      throw new ForbiddenError("Only who manages the agent changes the agent's line");
   }
   const previous = await deps.db.transaction(async (tx) => {
     const rows = await lineRows(tx, orgId);
@@ -116,7 +116,7 @@ export async function setReportsTo(
       // supervisor puts others under it (ADR 0085 addendum of 2026-11-17); one that isn't here was refused just above.
       const supervisor = c.reportsToAgentId ? reached.find((a) => a.id === c.reportsToAgentId) : undefined;
       if (c.reportsToAgentId && !(supervisor && managesAgent(supervisor, actorId, membership)))
-        throw new ForbiddenError("Only who manages an agent puts others under it");
+        throw new ForbiddenError("Only who manages an agent puts others under that agent");
       if (!before.some((b) => b.agentId === c.agentId))
         before.push({ agentId: c.agentId, reportsToAgentId: row.reportsToAgentId });
       rows.set(c.agentId, { ...row, reportsToAgentId: c.reportsToAgentId });

@@ -1,8 +1,8 @@
-import { useFocusEffect, useNavigation, useRoute } from "expo-router";
+import { useFocusEffect, useIsFocused, useNavigation, useRoute } from "expo-router";
 import { CommonActions } from "expo-router/react-navigation";
-import { useCallback, useRef } from "react";
+import { useCallback, useRef, useSyncExternalStore } from "react";
 import { BAR_ROUTE, type BarTab } from "./bar";
-import { useBarControl } from "./control";
+import { type MakeItem, useBarControl } from "./control";
 
 export { useBarControl };
 
@@ -30,6 +30,19 @@ export function useBarTab(tab: BarTab) {
   useFocusEffect(useCallback(() => bar?.arrive(tab), [bar, tab]));
 }
 
+const nothing = () => () => {};
+
+/**
+ * Whether a place is the one in front, also while something of its own stands over it (a tray, a screen it opened).
+ * Under the system's own bar only its focus tells.
+ */
+export function useInFront(tab: BarTab): boolean {
+  const bar = useBarControl();
+  const focused = useIsFocused();
+  const front = useSyncExternalStore(bar?.subscribe ?? nothing, () => bar?.get().tab === tab);
+  return bar ? front : focused;
+}
+
 /** The search's own place, which a phone has none of: it opens over the conversations. */
 export function useSearchLanding() {
   const bar = useBarControl();
@@ -44,20 +57,27 @@ export function useSearchLanding() {
 }
 
 /**
- * Hands the root's own "New" to the bar while the root is in front. True where the bar took it, so the root's top bar
- * leaves it out; false with no bar of ours (a wide window, a sheet), and nothing is handed over.
+ * Hands the root's own "New" to the bar while the root is in front: the one thing it makes (`onPress`), or `makes`, the
+ * things the bar offers there in place of the app's. True where the bar took it, so the root's top bar leaves it out;
+ * false with no bar of ours (a wide window, a sheet), and nothing is handed over.
  */
-export function useBarCreate(create: { label: string; disabled?: boolean; onPress: () => void } | null): boolean {
+export function useBarCreate(
+  create: { label: string; disabled?: boolean; onPress: () => void; makes?: readonly MakeItem[] } | null,
+): boolean {
   const bar = useBarControl();
-  const press = useRef(create?.onPress);
-  press.current = create?.onPress;
+  const own = useRef(create);
+  own.current = create;
   const label = create?.label ?? null;
   const disabled = create?.disabled ?? false;
+  const several = create?.makes !== undefined;
   useFocusEffect(
     useCallback(() => {
       if (!bar || label === null) return;
-      return bar.offer({ label, disabled }, () => press.current?.());
-    }, [bar, label, disabled]),
+      return bar.offer(
+        { label, disabled },
+        several ? { makes: () => own.current?.makes ?? [] } : { run: () => own.current?.onPress() },
+      );
+    }, [bar, label, disabled, several]),
   );
   return bar !== null;
 }

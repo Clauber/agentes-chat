@@ -135,8 +135,9 @@ import { isReturnLine } from "@agenteschat/client/lib/notices";
 import { nextMonthIso, usageWhen } from "@agenteschat/client/lib/plan-usage";
 import { hearRelay } from "@agenteschat/client/lib/relay";
 import { useSeat } from "@agenteschat/client/lib/seat-context";
-import { playSound, soundForEvent } from "@agenteschat/client/lib/sounds";
+import { playSound, type SoundName, soundForEvent } from "@agenteschat/client/lib/sounds";
 import { playAgentReaction } from "@agenteschat/ui";
+import { pageHidden } from "@agenteschat/ui/sight";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import {
@@ -153,12 +154,13 @@ import {
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { checkAppVersion } from "@/lib/app-version";
-import { desktopNotice, desktopRelays, inDesktopApp, thisMac } from "@/lib/desktop";
+import { desktopNotice, desktopRelays, inDesktopApp, pageHeard, thisMac } from "@/lib/desktop";
 import { feedIsland, island } from "@/lib/island";
-import { notificationAudience } from "@/lib/sounds";
+import { notificationAudience, soundChoice, soundPrefs } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
 import { countReconnect } from "@/lib/vitals";
 import { settleShownPushes } from "@/lib/web-push";
+import { createCatchUp } from "./catch-up";
 
 /** Live state shared by the channel and the sidebar: runs, receipts and who is typing. */
 export interface LiveState {
@@ -559,20 +561,11 @@ export function RealtimeProvider({
       void checkAppVersion();
       countReconnect();
     });
+    // A deploy that moves the socket to the next process is no reconnect, and asks the same.
+    const offMove = conn.onMove(() => void checkAppVersion());
     // Catch up over HTTP after a reconnect or a server's resync: events sent meanwhile are gone.
-    const offCatchUp = conn.onCatchUp((full) => {
-      if (!full) {
-        void qc.refetchQueries({ queryKey: keys.org(orgId), type: "active" });
-        void qc.refetchQueries({ queryKey: keys.me, type: "active" });
-        return;
-      }
-      // Reactions heard live may be stale now: the refetched message lists carry them again.
-      qc.removeQueries({ queryKey: ["org", orgId, "reactions"] });
-      // Nothing sent while the socket was down reached this tab, so everything the workspace holds may be old: what
-      // is on screen reads again now, the rest when it is shown.
-      void qc.invalidateQueries({ queryKey: keys.org(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.me });
-    });
+    const catchUp = createCatchUp(qc, orgId, batchFrames() ? {} : { restAfterMs: [0, 0] });
+    const offCatchUp = conn.onCatchUp(catchUp.run);
     // The first open too, for what a return from the billing service changes: a new plan's limits, standing and
     // computer can land in core between this page's first reads and the socket's open, and that event reaches no one.
     let opened = false;
@@ -634,16 +627,18 @@ export function RealtimeProvider({
       // The island at the top (ADR 0071 §9): what reaches me while I'm here, and what I settled elsewhere leaves.
       if (isNotificationEvent(event)) feedIsland(event);
       // Its sound (ADR 0070): in one tab only, and in the background only what matters.
+      let played: SoundName | null = null;
       if (isNotificationEvent(event) && event.type === "notification.upserted") {
         const { mine, background } = notificationAudience();
-        const sound = mine ? soundForEvent(event, background) : null;
-        if (sound) playSound(sound);
+        played = mine ? soundForEvent(event, background) : null;
+        if (played) playSound(played);
       }
       // Notifications in this browser (ADR 0071): what was read, done or snoozed closes there too; a drop in
       // the badge ("Marcar tudo como lido") has one tab ask the server which shown ones went stale.
       if (isNotificationEvent(event)) settleShownPushes(orgId, event, notificationAudience().mine);
       // In the desktop app: what a phone would get pushed, shown by the app while its window is in the background,
-      // unless the person turned that kind off (`alert`, ADR 0071 §8).
+      // unless the person turned that kind off (`alert`, ADR 0071 §8). One the page left silent (another tab had the
+      // person, a reply in the background, a kind with no sound of its own) plays the system's sound with it.
       if (
         isNotificationEvent(event) &&
         event.type === "notification.upserted" &&
@@ -653,7 +648,8 @@ export function RealtimeProvider({
         const agentName = (id: string) => qc.getQueryData<Agent[]>(keys.agents(orgId))?.find((a) => a.id === id)?.name;
         const personName = (id: string) =>
           qc.getQueryData<Member[]>(keys.members(orgId))?.find((m) => m.userId === id)?.name;
-        const notice = desktopNotice(tRef.current, orgId, event.notification, agentName, personName);
+        const heard = pageHeard(played, soundForEvent(event, false), soundChoice(), soundPrefs().off);
+        const notice = desktopNotice(tRef.current, orgId, event.notification, agentName, personName, heard);
         if (notice)
           void thisMac
             .notify(
@@ -662,6 +658,8 @@ export function RealtimeProvider({
               notice.path,
               notice.phoneId ? { orgId, phoneId: notice.phoneId } : undefined,
               notice.ring,
+              false,
+              notice.sound,
             )
             .catch(() => {});
       }
@@ -716,9 +714,11 @@ export function RealtimeProvider({
     conn.start();
     setConnection(conn);
     // Back from a sleep or a network change, the socket may be dead while it still says open: check it now (and a
-    // reconnect still waiting dials within the first step).
+    // reconnect still waiting dials within the first step). Then what the tab didn't read while hidden.
     const wake = () => {
-      if (document.visibilityState === "visible") conn.checkAlive();
+      if (document.visibilityState !== "visible") return;
+      conn.checkAlive();
+      catchUp.shown();
     };
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("online", wake);
@@ -728,7 +728,9 @@ export function RealtimeProvider({
       document.removeEventListener("visibilitychange", wake);
       window.removeEventListener("online", wake);
       offReconnect();
+      offMove();
       offCatchUp();
+      catchUp.stop();
       offOpen();
       offUser();
       offError();
@@ -950,9 +952,12 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
     void reconcileChannelRuns(api, streams, orgId, channelId).then((dropped) => {
       if (dropped) void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
     });
+    // Confirmed again in a hidden tab: read once it shows, and what was heard since then proves nothing either.
+    let missed = false;
     const resync = (reconnect: boolean) => {
       void reconcileChannelRuns(api, streams, orgId, channelId);
-      heard.current = new Set();
+      if (!missed) heard.current = new Set();
+      missed = false;
       catchUpLists(api, qc, streams, orgId, channelId, { recent: CATCH_UP_RECENT, heard: heard.current });
       // On reconnect or return after being hidden, refresh computer queues too (a missed `computer.queue` event).
       if (reconnect) void qc.invalidateQueries({ queryKey: [...keys.machines(orgId), "queue"] });
@@ -961,7 +966,9 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       if (id !== channelId) return;
       const isReconnect = subscribedOnce;
       subscribedOnce = true;
-      resync(isReconnect);
+      if (!isReconnect || !pageHidden()) return resync(isReconnect);
+      if (!missed) heard.current = new Set();
+      missed = true;
     });
     // Back to the tab after a while: read it again at once. The socket may have died in the meantime (its check takes
     // seconds), or stayed up while events never reached it (a sleeping tab, the server's pub/sub reconnecting).
@@ -973,7 +980,7 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
       }
       const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
       hiddenAt = null;
-      if (away < RESYNC_AFTER_HIDDEN_MS) return;
+      if (!missed && away < RESYNC_AFTER_HIDDEN_MS) return;
       resync(true);
       void qc.invalidateQueries({ queryKey: ["org", orgId, "threads", "channel", channelId] });
     };

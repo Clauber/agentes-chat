@@ -103,6 +103,9 @@
   align-items: center;
   height: var(--mediarow-axis);
 }
+.conn-who__check > [role="checkbox"] {
+  margin: 0;
+}
 .conn-who__pick {
   flex: 1;
   min-width: 0;

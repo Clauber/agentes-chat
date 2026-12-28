@@ -2,6 +2,8 @@
 
 - Status: Proposed
 - Date: 2026-12-08
+- Amended by: 0339 (§11: on the phone a plugin stands on its shelf as a mark and a name, its kind said in the search, on
+  its category's page and on its own)
 - Code: `packages/engine/src/plugins/*` (`catalog.ts` recipes, `scripts.ts` the computer's scripts, `installs.ts` the
   driver, `context.ts` what the agent is taught), `packages/db/src/schema/plugins.ts` (`agent_plugins`, migration
   0411), `apps/server/src/routes/app/plugins.ts` (`/api/app/organizations/{orgId}/plugins*`,
@@ -169,3 +171,19 @@ answer). The recipe's words now say so:
    of a provider still applies.
 3. **It still asks.** Speech spends the account's credits: `tts create` is a `create`, which asks a person first like
    every other command that makes something (§4 of the 2026-12-14 addendum).
+
+## Addendum of 2026-12-26: who sees a sign-in under way
+
+An install's `detail` carries what finishes its sign-in (the code to scan or type, the service's page), so who reads it
+follows who may finish it.
+
+1. **Who started it goes on with it.** The code, the page, the phone, the address to invite and the program's last
+   words go only to the person who started the install, while they may still install plugins on that agent (§3). The
+   same rule (`maySignIn` in `plugins/installs.ts`) answers a new code, X's return and every read, as a computer's AI
+   account is finished only by who started its sign-in (ADR 0059).
+2. **Everyone else sees the plugin and how far it is.** Its state, step, account, computer, and of `detail` only
+   `linked`, `phase`, `need`, `expired` and the bot's public `link`. In both apps someone else's install under way has
+   no Continue; who manages the agent and the connectors can still remove it and install their own. One whose code or
+   page ran out reads as stopped to them and is installed again from the start in its place, the sign-in then theirs.
+3. **A plugin is listed where its agent is.** The list, one install and the MCP tools show the plugins of the agents
+   the person's lists name (`listsAgentTo`): one on an agent private to others doesn't show at all.

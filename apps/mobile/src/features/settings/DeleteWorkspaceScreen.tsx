@@ -18,16 +18,17 @@ import { Button, GroupedList, GroupedRow, HoldButton, Locked, Text, useToast } f
 import { AuthField } from "@/ui/auth/AuthField";
 import { PasswordField } from "@/ui/auth/PasswordField";
 import { router } from "@/ui/navigation";
+import { SPACE } from "@/ui/rhythm";
 import { openWebPath } from "../links/open-web";
 import { errorHaptic } from "../shared/parts";
 import { PlanMoveSection } from "./PlanMove";
-import { Gap, ResendCode, SettingsPage } from "./parts";
+import { Gap, Lead, ResendCode, SettingsPage } from "./parts";
 
 /**
  * Apagar o workspace, the screen after the alert on the workspace's page (owners): what it does, in the grouped
  * list's words (`deleteOrg.goes.*`), then the proof that it's them (ADR 0088 §2: a code emailed to them, or on a
- * server that sends no email their password, which the website adds first to an account without one), and the hold.
- * Done, the app's root shows the workspace as being deleted, with Restore for its owners, so this screen only goes
+ * server that sends no email their password, which the website adds first to an account without one), and at the page's
+ * foot the step it is at: sending the code, then the hold. Done, the app's root shows the workspace as being deleted, with Restore for its owners, so this screen only goes
  * back. The hold is the one deliberate motion here: a linear fill while held, a quick snap back on release. With
  * `reset`, Recomeçar o workspace instead: what goes and what stays, its own code, and back at the root the apps start
  * over once the server says it is done (`org.reset`).
@@ -37,7 +38,8 @@ export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
   const api = useApi();
   const toast = useToast();
   const { orgId, org } = useOrg();
-  const me = useMe().data;
+  const meQuery = useMe();
+  const me = meQuery.data;
   const config = useAuthConfig().data;
   const deletion = useDeleteWorkspace(orgId);
   const restart = useResetWorkspace(orgId);
@@ -98,14 +100,27 @@ export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
   };
 
   return (
-    <SettingsPage title={t(reset ? "resetOrg.row.title" : "deleteOrg.card.title")} locked={busy}>
-      <Gap />
-      {/* What happens, whole, in the page's words: no smaller note under the rows to say it again or say it last. */}
-      <Text variant="body" tone="ink2" style={styles.intro}>
+    <SettingsPage
+      title={t(reset ? "resetOrg.row.title" : "deleteOrg.card.title")}
+      locked={busy}
+      // One step at a time: the code goes first, the hold comes once there is a code to type.
+      bottom={
+        proof === "code" && !sent ? (
+          <Button variant="primary" wide label={t("proof.send")} loading={sending} onPress={() => void sendCode()} />
+        ) : proof === "addPassword" ? undefined : (
+          <HoldButton
+            label={t(reset ? "mobile.settings.holdReset" : "mobile.settings.holdDelete")}
+            disabled={!toSend.ready || busy}
+            onConfirm={confirm}
+          />
+        )
+      }
+    >
+      <Lead>
         {reset
           ? t("common.joinSentences", { a: t("resetOrg.row.text"), b: t("resetOrg.now") })
           : t("mobile.settings.deleteIntro", { name })}
-      </Text>
+      </Lead>
       {/* No header over what goes: it said the page's title again. */}
       <Gap />
       {reset ? (
@@ -123,10 +138,6 @@ export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
       {reset ? null : <PlanMoveSection plan={plan} />}
 
       <View style={styles.proof}>
-        {/* One step at a time: the code goes first, the hold comes once there is a code to type. */}
-        {proof === "code" && !sent ? (
-          <Button variant="primary" wide label={t("proof.send")} loading={sending} onPress={() => void sendCode()} />
-        ) : null}
         {proof === "code" && sent ? (
           <>
             <Locked when={busy || sending}>
@@ -167,9 +178,12 @@ export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
         ) : null}
         {proof === "addPassword" ? (
           me?.user.confirmsOnThisMac ? (
-            <Text variant="body" tone="ink2" style={styles.words}>
-              {t("mobile.delete.onThisComputer")}
-            </Text>
+            <>
+              <Text variant="body" tone="ink2" style={styles.words}>
+                {t("mobile.delete.onThisComputer")}
+              </Text>
+              <Button variant="ghost" label={t("mobile.common.retry")} onPress={() => void meQuery.refetch()} />
+            </>
           ) : (
             <>
               <Text variant="body" tone="ink2" style={styles.words}>
@@ -180,6 +194,7 @@ export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
                 label={t("mobile.delete.addPasswordWeb")}
                 onPress={() => openWebPath(`/org/${orgId}?account=password`)}
               />
+              <Button variant="ghost" label={t("mobile.common.retry")} onPress={() => void meQuery.refetch()} />
             </>
           )
         ) : null}
@@ -188,21 +203,13 @@ export function DeleteWorkspaceScreen({ reset = false }: { reset?: boolean }) {
             {refused}
           </Text>
         ) : null}
-        {proof === "code" && !sent ? null : (
-          <HoldButton
-            label={t(reset ? "mobile.settings.holdReset" : "mobile.settings.holdDelete")}
-            disabled={!toSend.ready || busy}
-            onConfirm={confirm}
-          />
-        )}
       </View>
     </SettingsPage>
   );
 }
 
 const styles = StyleSheet.create({
-  // Words off the cards start where a group's header and footer do; fields and buttons keep the cards' edge.
-  intro: { paddingHorizontal: 16 },
-  words: { paddingHorizontal: 16 },
-  proof: { gap: 12, paddingTop: 24 },
+  // Words off the cards start where a group's name does; fields and buttons keep the cards' edge.
+  words: { paddingHorizontal: SPACE[1] },
+  proof: { gap: SPACE[3], paddingTop: SPACE[6] },
 });

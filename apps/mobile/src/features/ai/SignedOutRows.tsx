@@ -3,7 +3,6 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { mayConnectAi } from "@agenteschat/client/lib/no-ai";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import * as WebBrowser from "expo-web-browser";
-import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { GroupedList, GroupedRow } from "@/ui";
@@ -28,43 +27,42 @@ export function SignedOutRows({ agentIds }: { agentIds: readonly string[] }) {
   if (rows.length === 0) return null;
   return (
     <GroupedList>
-      {rows.map(({ agentId, signedOut }) => {
-        if (!signedOut) return null;
+      {rows.flatMap(({ agentId, signedOut }) => {
+        if (!signedOut) return [];
         const agent = dir.agentById.get(agentId);
         const words = { ...agentGrammar(agent?.name ?? t("channel.unknownAgent")), account: signedOut.label };
         const mine = signedOut.ownerUserId === meId;
+        const owner = signedOut.ownerUserId ? dir.memberById.get(signedOut.ownerUserId)?.name : undefined;
         const { hold } = signedOut;
         if (hold)
-          return (
-            <Fragment key={agentId}>
+          return [
+            <GroupedRow
+              key={agentId}
+              icon="pause"
+              label={signedOut.via ? t("noAi.heldVia", { ...words, via: signedOut.via }) : t("noAi.heldAccount", words)}
+              labelLines={3}
+              {...(mayConnectAi(agent, meId, org)
+                ? {
+                    sub: t("noAi.heldSwitch"),
+                    chevron: true,
+                    onPress: () =>
+                      !isRightHand(agent) && changesAgentAi(dir.memberById, meId, agent)
+                        ? openAgentAi(agentId)
+                        : openConnectAi({ agentId }),
+                  }
+                : {})}
+            />,
+            mine && hold.appealUrl ? (
               <GroupedRow
-                icon="pause"
-                label={
-                  signedOut.via ? t("noAi.heldVia", { ...words, via: signedOut.via }) : t("noAi.heldAccount", words)
-                }
-                labelLines={3}
-                {...(mayConnectAi(agent, meId, org)
-                  ? {
-                      sub: t("noAi.heldSwitch"),
-                      chevron: true,
-                      onPress: () =>
-                        !isRightHand(agent) && changesAgentAi(dir.memberById, meId, agent)
-                          ? openAgentAi(agentId)
-                          : openConnectAi({ agentId }),
-                    }
-                  : {})}
+                key={`${agentId} appeal`}
+                icon="compose"
+                label={t("aiAccounts.held.appeal")}
+                chevron
+                onPress={() => void WebBrowser.openBrowserAsync(hold.appealUrl as string)}
               />
-              {mine && hold.appealUrl ? (
-                <GroupedRow
-                  label={t("aiAccounts.held.appeal")}
-                  accent
-                  chevron
-                  onPress={() => void WebBrowser.openBrowserAsync(hold.appealUrl as string)}
-                />
-              ) : null}
-            </Fragment>
-          );
-        return (
+            ) : null,
+          ];
+        return [
           <GroupedRow
             key={agentId}
             icon="bolt"
@@ -80,9 +78,11 @@ export function SignedOutRows({ agentIds }: { agentIds: readonly string[] }) {
                   chevron: true,
                   onPress: () => openConnectAi({ again: signedOut.accountId }),
                 }
-              : {})}
-          />
-        );
+              : owner
+                ? { sub: t("mobile.aiHub.ownerSignsIn", { name: owner }) }
+                : {})}
+          />,
+        ];
       })}
     </GroupedList>
   );

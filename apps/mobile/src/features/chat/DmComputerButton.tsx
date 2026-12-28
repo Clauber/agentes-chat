@@ -5,7 +5,7 @@ import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import type { HeaderAction } from "@/ui";
-import { openComputer } from "../computer/AgentComputerRow";
+import { openComputer } from "../computer/open";
 import { useAgentComputer } from "../computer/useAgentComputer";
 import { useDirectory } from "../shared/hooks";
 import { computerStanding } from "./bar-layout";

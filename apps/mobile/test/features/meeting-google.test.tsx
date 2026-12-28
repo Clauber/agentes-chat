@@ -31,7 +31,7 @@ import {
 const { EventLine } = await import("../../src/features/chat/EventLine");
 const { LinkedAccountsPage } = await import("../../src/features/me/SurfaceLink");
 const { ConnectorOAuthReturn } = await import("../../src/features/connectors/OAuthReturn");
-const { useFoundSettings } = await import("../../src/features/settings/SettingsSearchScreen");
+const { useFoundSettings } = await import("../../src/features/settings/found");
 const { Text } = await import("../../src/ui");
 
 const ME = seedState().me?.user.id ?? "";

@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { initLiveDoc, LOCAL } from "@agenteschat/live";
 import {
   colWidths,
@@ -12,28 +10,28 @@ import {
   type WorkbookData,
 } from "@agenteschat/live/spreadsheet";
 import * as Y from "yjs";
+import { boxLabel, cellLabel, commitCell, formulaProblem } from "../../src/features/live-files/spreadsheet/edit";
 import {
-  boxLabel,
-  cellLabel,
-  commitCell,
-  formulaKeys,
-  formulaProblem,
-  insertReference,
-  takesReference,
-} from "../../src/features/live-files/spreadsheet/edit";
-import {
+  colWide,
   dataGridSource,
   liveGridLayout,
   liveGridSource,
   liveSheetTabs,
+  rowTall,
   selectionStats,
   tableWorkbook,
   workbookTabs,
 } from "../../src/features/live-files/spreadsheet/model";
+import {
+  addressInto,
+  formulaKeys,
+  keyInto,
+  sumInto,
+  type Typing,
+} from "../../src/features/live-files/spreadsheet/typing";
 
 const PT = sheetLocale("pt-BR");
 const EN = sheetLocale("en-US");
-const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", path), "utf8");
 
 function sheet(name = "Planilha 1") {
   const doc = new Y.Doc();
@@ -68,9 +66,8 @@ describe("typing into a cell on the phone, in the person's language (ADR 0196)",
 
   test("a formula that can't be read is not written: the bar says why, in words", () => {
     const { doc, id, source } = sheet();
-    const result = commitCell(doc, { sheet: id, row: 0, col: 0 }, "=SOMA(B1;B2", PT);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.problem.key).toBe("paren");
+    const write = (text: string) => commitCell(doc, { sheet: id, row: 0, col: 0 }, text, PT);
+    expect(write("=B1+")).toEqual({ ok: false, problem: { key: "operand" } });
     expect(source().input(0, 0)).toBe("");
     expect(formulaProblem({ code: "args", fn: "SOMA", min: 1, max: 255 } as never)).toEqual({
       key: "args",
@@ -89,31 +86,84 @@ describe("typing into a cell on the phone, in the person's language (ADR 0196)",
   });
 });
 
-describe("formulas typed with taps", () => {
-  test("a tap on a cell puts its address where a formula takes one", () => {
-    expect(takesReference("=SOMA(", 6, PT)).toBe(true);
-    expect(takesReference("=SOMA(B1;", 9, PT)).toBe(true);
-    expect(takesReference("=SUM(B1,", 8, EN)).toBe(true);
-    expect(takesReference("=SOMA(B1", 8, PT)).toBe(false);
-    expect(takesReference("SOMA(", 5, PT)).toBe(false);
+test("parentheses left open at a formula's end are closed, and what else is wrong with it is what is said", () => {
+  const { doc, id, source } = sheet();
+  const write = (text: string) => commitCell(doc, { sheet: id, row: 0, col: 0 }, text, PT);
+  expect(write("=SOMA(B1;SOMA(B2;B3")).toEqual({ ok: true });
+  expect(source().input(0, 0)).toBe("=SOMA(B1;SOMA(B2;B3))");
+  // Closed, it is how little VLOOKUP was given that is wrong, not its parenthesis.
+  expect(write("=PROCV(B1")).toMatchObject({ ok: false, problem: { key: "args", params: { fn: "PROCV" } } });
+  expect(source().input(0, 0)).toBe("=SOMA(B1;SOMA(B2;B3))");
+});
+
+describe("a formula written with keys and taps", () => {
+  /** The words with the caret in them, or what is chosen between two. */
+  const at = (marked: string) => {
+    const [before = "", chosen = "", after] = marked.split("|");
+    const start = before.length;
+    return after === undefined
+      ? { text: before + chosen, caret: { start, end: start } }
+      : { text: before + chosen + after, caret: { start, end: start + chosen.length } };
+  };
+  const says = (now: Typing | null) => now && `${now.text.slice(0, now.caret)}|${now.text.slice(now.caret)}`;
+  const taps = (marked: string, address: string, locale = PT) => {
+    const { text, caret } = at(marked);
+    return says(addressInto(text, caret, address, null, locale));
+  };
+  const presses = (marked: string, key: string) => {
+    const { text, caret } = at(marked);
+    return says(keyInto(text, caret, key));
+  };
+
+  test("a cell tapped gives its address where a formula waits for a value, over what is chosen there", () => {
+    expect(taps("=SOMA(|", "B2")).toBe("=SOMA(B2|");
+    expect(taps("=SOMA(B1; |", "B2")).toBe("=SOMA(B1; B2|");
+    expect(taps("=B1*|+2", "C:C")).toBe("=B1*C:C|+2");
+    expect(taps("=SOMA(|C2:C8|)", "D2")).toBe("=SOMA(D2|)");
+    expect(taps("=SUM(B1,|", "B2", EN)).toBe("=SUM(B1,B2|");
+    // A comma is part of a number in Portuguese.
+    expect(taps("=SOMA(1,|", "B2")).toBeNull();
+    expect(taps("=SOMA(B1|", "B2")).toBeNull();
+    expect(taps("SOMA(|", "B2")).toBeNull();
+    expect(taps("|=B1", "B2")).toBeNull();
   });
 
-  test("tapping around swaps the address just put for the new one", () => {
-    const first = insertReference("=SOMA(", 6, "B2", null);
-    expect(first).toEqual({ text: "=SOMA(B2", caret: 8, inserted: { start: 6, end: 8 } });
-    const second = insertReference(first.text, first.caret, "C10", first.inserted);
-    expect(second.text).toBe("=SOMA(C10");
-    // Typed on after it: the next tap adds, never swaps.
-    expect(insertReference("=SOMA(C10;", 10, "E1", second.inserted).text).toBe("=SOMA(C10;E1");
+  test("tapping around swaps the address just put for the new one, until something is typed after it", () => {
+    const first = addressInto("=SOMA()", { start: 6, end: 6 }, "B2", null, PT);
+    expect(says(first)).toBe("=SOMA(B2|)");
+    const caret = { start: first?.caret ?? 0, end: first?.caret ?? 0 };
+    const second = addressInto(first?.text ?? "", caret, "C10", first?.put ?? null, PT);
+    expect(says(second)).toBe("=SOMA(C10|)");
+    expect(says(addressInto("=SOMA(C10;)", { start: 10, end: 10 }, "E1", second?.put ?? null, PT))).toBe(
+      "=SOMA(C10;E1|)",
+    );
   });
 
-  test("the keys over the keyboard follow the person's separator", () => {
-    expect(formulaKeys(PT)).toContain(";");
-    expect(formulaKeys(EN)).toContain(",");
+  test("a key goes where the caret is, over what is chosen, and = by a value starts a formula with it", () => {
+    expect(presses("=B1|+2", "*")).toBe("=B1*|+2");
+    expect(presses("=B1|+2|", "%")).toBe("=B1%|");
+    expect(presses("7180|", "=")).toBe("=7180|");
+    expect(presses("|", "=")).toBe("=|");
+    expect(presses("=B1|", "=")).toBe("=B1=|");
+  });
+
+  test("the sum's key adds up the numbers by the cell, ready to be of others, and in a formula it is its name", () => {
+    const by = sumInto("", { start: 0, end: 0 }, "C2:C8", PT);
+    expect(says(by)).toBe("=SOMA(C2:C8|)");
+    expect(says(addressInto(by.text, { start: by.caret, end: by.caret }, "D2", by.put, PT))).toBe("=SOMA(D2|)");
+    // What it held gives way to it, as to whatever one would write instead.
+    expect(says(sumInto("7180", { start: 4, end: 4 }, "C2:C8", PT))).toBe("=SOMA(C2:C8|)");
+    expect(says(sumInto("", { start: 0, end: 0 }, null, EN))).toBe("=SUM(|");
+    expect(says(sumInto("=B1+", { start: 4, end: 4 }, "C2:C8", PT))).toBe("=B1+SOMA(|");
+  });
+
+  test("the keys over the keyboard follow the person's language", () => {
+    expect(formulaKeys(PT)).toEqual(expect.arrayContaining([";", "SOMA"]));
+    expect(formulaKeys(EN)).toEqual(expect.arrayContaining([",", "SUM"]));
     expect(formulaKeys(EN)).not.toContain(";");
   });
 
-  test("addresses as the bar says them", () => {
+  test("addresses as the glass says them", () => {
     expect(cellLabel(3, 1)).toBe("B4");
     expect(boxLabel({ r1: 1, c1: 1, r2: 8, c2: 4 }, { rows: 100, cols: 26 })).toBe("B2:E9");
   });
@@ -137,7 +187,37 @@ describe("what the grid draws", () => {
     commitCell(doc, { sheet: id, row: 0, col: 3 }, "x", PT);
     const [title] = source().cells({ r1: 0, c1: 0, r2: 0, c2: 4 });
     const widths = colWidths(doc, id);
-    expect(title?.spill).toBe((widths[1] ?? 0) + (widths[2] ?? 0));
+    expect(title?.spill).toBe(colWide(widths[1] ?? 0) + colWide(widths[2] ?? 0));
+  });
+
+  test("words that start out of sight still run into it, unless a cell on their way or a frozen column ends them", () => {
+    const { doc, id, source } = sheet();
+    commitCell(doc, { sheet: id, row: 0, col: 0 }, "Um título comprido que passa por cima das colunas", PT);
+    commitCell(doc, { sheet: id, row: 1, col: 0 }, "Outro título comprido que passa por cima das colunas", PT);
+    commitCell(doc, { sheet: id, row: 1, col: 1 }, "x", PT);
+    commitCell(doc, { sheet: id, row: 2, col: 0 }, "Curto", PT);
+    const reach = (c1: number) =>
+      source()
+        .reaching({ r1: 0, c1, r2: 3, c2: 5 })
+        .map((c) => [c.r, c.c]);
+    expect(reach(2)).toEqual([[0, 0]]);
+    setFrozen(doc, id, 0, 1, LOCAL);
+    expect(reach(1)).toEqual([]);
+  });
+
+  test("a number is told from words that look like one, since cut it would read as another", () => {
+    const { doc, id, source } = sheet();
+    commitCell(doc, { sheet: id, row: 0, col: 0 }, "1234,5", PT);
+    commitCell(doc, { sheet: id, row: 1, col: 0 }, "'1234,5", PT);
+    commitCell(doc, { sheet: id, row: 2, col: 0 }, "=A1*2", PT);
+    const cells = source().cells({ r1: 0, c1: 0, r2: 2, c2: 0 });
+    expect(cells.map((c) => c.number ?? false)).toEqual([true, false, true]);
+  });
+
+  test("an ordinary row has room for a finger, and a thin one stays thin", () => {
+    expect(rowTall(24)).toBeGreaterThanOrEqual(40);
+    expect(rowTall(3)).toBeLessThan(8);
+    expect(colWide(3)).toBeLessThan(8);
   });
 
   test("an error shows in the reader's words; a merge covers its block", () => {
@@ -148,12 +228,11 @@ describe("what the grid draws", () => {
     expect(cells[0]?.error?.code).toBe("#DIV/0!");
     const merged = cells.find((c) => c.r === 2 && c.c === 0);
     expect(merged).toMatchObject({ rows: 2, cols: 3 });
-    // A merge reaching into the window from above still draws from its top-left cell.
-    expect(
-      source()
-        .cells({ r1: 3, c1: 1, r2: 4, c2: 2 })
-        .find((c) => c.r === 2),
-    ).toMatchObject({ c: 0 });
+    // Of a block that starts out of sight, what is in sight is drawn from its top-left cell all the same.
+    const block = [{ r: 2, c: 0, rows: 2, cols: 3 }];
+    expect(source().reaching({ r1: 3, c1: 1, r2: 4, c2: 2 })).toMatchObject(block);
+    expect(source().reaching({ r1: 3, c1: 0, r2: 4, c2: 2 })).toMatchObject(block);
+    expect(source().reaching({ r1: 2, c1: 0, r2: 4, c2: 2 })).toEqual([]);
   });
 
   test("the sheets as tabs, and frozen panes in the shape", () => {
@@ -201,7 +280,7 @@ describe("read-only workbooks: uploads and old tables (ADR 0198)", () => {
   test("values in the reader's language with the file's formats; formulas as the file wrote them", () => {
     const s = dataGridSource(workbook.sheets[0] as WorkbookData["sheets"][number], PT, "0");
     expect(s.layout).toMatchObject({ rows: 3, cols: 2, frozenRows: 1 });
-    expect(s.layout.colStarts).toEqual([0, 140, 240]);
+    expect(s.layout.colStarts).toEqual([0, colWide(140), colWide(140) + colWide(100)]);
     const cells = s.cells({ r1: 0, c1: 0, r2: 2, c2: 1 });
     expect(cells.find((c) => c.r === 1)?.text).toBe("1.234,50");
     expect(cells.find((c) => c.r === 0)?.bold).toBe(true);
@@ -227,13 +306,5 @@ describe("read-only workbooks: uploads and old tables (ADR 0198)", () => {
     expect(only?.cells).toContainEqual({ r: 0, c: 0, v: "Nome", s: { b: 1 } });
     expect(only?.cells).toContainEqual({ r: 1, c: 1, v: "R$ 1.200", s: { ha: "r" } });
     expect(only?.cells).toContainEqual({ r: 1, c: 0, v: "Acme" });
-  });
-});
-
-describe("the screen keeps to the kit and the app's rules", () => {
-  const screen = src("features/live-files/spreadsheet/SpreadsheetScreen.tsx");
-
-  test("the cell bar rides the keyboard", () => {
-    expect(screen).toContain('<KeyboardAvoidingView behavior="padding" automaticOffset');
   });
 });

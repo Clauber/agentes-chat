@@ -39,8 +39,11 @@ export interface CallsApi {
   token(orgId: string, callId: string): Promise<CallJoin>;
   /** Signaling for the call's media on this device (SDP, subscriptions, mic/camera/screen state), for an `sfu` join. */
   media(orgId: string, callId: string, request: MediaRequest): Promise<MediaResponse>;
-  /** `ago`: how long since the person left, where it is told again: a seat a device of theirs took since stays. */
-  leave(orgId: string, callId: string, ago?: number): Promise<void>;
+  /**
+   * `ago`: how long since the person left, where it is told again: a seat a device of theirs took since stays. `failed`:
+   * this device couldn't join or stay connected, nobody hung up: a direct call goes on for who is left in it.
+   */
+  leave(orgId: string, callId: string, ago?: number, failed?: boolean): Promise<void>;
   decline(orgId: string, callId: string): Promise<void>;
   /** I spoke or pressed Stay: the call isn't idle. */
   activity(orgId: string, callId: string): Promise<void>;
@@ -111,7 +114,8 @@ export function createCallsApi(request: Requester, options: { base?: string } = 
       request<CallStarted>(`${org(orgId)}/channels/${enc(channelId)}/call`, { json: { clientId } }),
     token: (orgId, callId) => request<CallJoin>(`${call(orgId, callId)}/token`, { json: {} }),
     media: (orgId, callId, body) => request<MediaResponse>(`${call(orgId, callId)}/media/steps`, { json: body }),
-    leave: (orgId, callId, ago) => request<void>(`${call(orgId, callId)}/leave`, { json: {}, query: { ago } }),
+    leave: (orgId, callId, ago, failed) =>
+      request<void>(`${call(orgId, callId)}/leave`, { json: {}, query: { ago, failed: failed ? "true" : undefined } }),
     decline: (orgId, callId) => request<void>(`${call(orgId, callId)}/decline`, { json: {} }),
     activity: (orgId, callId) => request<void>(`${call(orgId, callId)}/activity`, { json: {} }),
     marks: (orgId, callId, media) => request<void>(`${call(orgId, callId)}/media`, { json: media }),

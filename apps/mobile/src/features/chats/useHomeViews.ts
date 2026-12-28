@@ -17,7 +17,7 @@ export const openArrange = () => router.push("/me/home-layout");
 const LOOK = {
   recent: { word: "mobile.chats.recent", icon: "clock" },
   sections: { word: "mobile.chats.view.sections", icon: "members" },
-  bySector: { word: "mobile.chats.view.sectors", icon: "apps" },
+  bySector: { word: "mobile.chats.view.sectors", icon: "grid" },
 } as const;
 
 /**

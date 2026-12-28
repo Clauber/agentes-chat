@@ -25,7 +25,7 @@ import {
 } from "@/ui";
 import { openPage } from "../ai/parts";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
-import { CommandBlock } from "../settings/parts";
+import { CommandBlock, Gap } from "../settings/parts";
 import { AskAdminRow } from "../shared/AdminAsk";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useNow, useOrgId } from "../shared/hooks";
@@ -84,7 +84,11 @@ export function EventWebhookSetup({ provider }: { provider: WebhookProvider }) {
     return (
       <>
         {title}
-        {query.isError ? <LoadFailed onRetry={() => void query.refetch()} /> : <SkeletonList rows={1} />}
+        {query.isError ? (
+          <LoadFailed error={query.error} onRetry={() => void query.refetch()} />
+        ) : (
+          <SkeletonList rows={1} />
+        )}
       </>
     );
   return (
@@ -92,22 +96,24 @@ export function EventWebhookSetup({ provider }: { provider: WebhookProvider }) {
       {title}
       {/* While Testar waits, the time each second: the wait runs out with no call. */}
       {testing ? <TestClock onTick={setNow} /> : null}
-      <GroupedList>
-        <View style={styles.status}>
-          <ConnectorIcon def={def} label={name} size={28} />
-          <View style={styles.statusText}>
-            <Text
-              variant="footnote"
-              tone={state === "working" ? "ok" : state === "refused" || state === "timeout" ? "danger" : "muted"}
-              accessibilityLiveRegion="polite"
-            >
-              {status ?? t("routines.setup.title", { provider: name })}
-            </Text>
+      {status ? (
+        <GroupedList>
+          <View style={styles.status}>
+            <ConnectorIcon def={def} label={name} size={28} />
+            <View style={styles.statusText}>
+              <Text
+                variant="footnote"
+                tone={state === "working" ? "ok" : state === "refused" || state === "timeout" ? "danger" : "muted"}
+                accessibilityLiveRegion="polite"
+              >
+                {status}
+              </Text>
+            </View>
+            {/* Waiting for the service's first call: the system's spinner says it is listening. */}
+            {state === "waiting" ? <ActivityIndicator color={c.muted} /> : null}
           </View>
-          {/* Waiting for the service's first call: the system's spinner says it is listening. */}
-          {state === "waiting" ? <ActivityIndicator color={c.muted} /> : null}
-        </View>
-      </GroupedList>
+        </GroupedList>
+      ) : null}
       {action.isError ? <GroupedFooter>{errorText(t, action.error)}</GroupedFooter> : null}
       {steps ? (
         provider === "github" ? (
@@ -118,13 +124,13 @@ export function EventWebhookSetup({ provider }: { provider: WebhookProvider }) {
       ) : null}
       {!setup.canManage && state !== "working" && state !== "waiting" ? (
         <>
-          <View style={styles.gap} />
+          <Gap />
           <AskAdminRow ask={{ what: "webhook", provider }} />
         </>
       ) : null}
       {setup.canManage ? (
         <>
-          <View style={styles.gap} />
+          <Gap />
           <GroupedList>
             {state === "working" && provider === "github" && !more ? (
               <GroupedRow icon="plus" label={t("routines.setup.github.another")} onPress={() => setMore(true)} />
@@ -202,7 +208,7 @@ function GitHubSteps({ setup, onAdded }: { setup: WebhookSetup; onAdded: () => v
           />
         ))}
       </GroupedList>
-      <View style={styles.gap} />
+      <Gap />
       <GroupedList>
         {setup.oneClick ? (
           <GroupedRow
@@ -255,7 +261,7 @@ function SentrySteps({ setup }: { setup: WebhookSetup }) {
     );
   return (
     <>
-      <View style={styles.gap} />
+      <Gap />
       <GroupedList>
         <GroupedRow
           icon="link"
@@ -307,5 +313,4 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
   },
   statusText: { flex: 1, minWidth: 0, paddingTop: 5 },
-  gap: { height: 10 },
 });

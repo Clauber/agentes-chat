@@ -4,10 +4,12 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { type ApiClient, ApiError, type Message } from "@agenteschat/client";
+import { draftKeyOf } from "@agenteschat/client/lib/composer-drafts";
+import { forgetQuotes, messageSource, rememberQuote } from "@agenteschat/client/lib/quotes";
 import { ptBR } from "@agenteschat/i18n";
 import { fakeMicrophone } from "@agenteschat/ui/testing";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 let restore = () => {};
@@ -17,6 +19,7 @@ afterEach(() => {
   restore = () => {};
 });
 
+const ADA = { type: "agent", id: ADA_ID } as const;
 const copied: string[] = [];
 beforeAll(() => {
   Object.defineProperty(navigator, "clipboard", {
@@ -141,6 +144,45 @@ describe("a voice note with typed text and files", () => {
     expect(document.querySelector("article .ac-voice")).toBeNull();
     expect(composer().value).toBe("olha isto");
     expect(document.querySelector(".ac-composer__file")?.textContent).toContain("notas.txt");
+  });
+
+  test("a take over a quote is that quote's card at once, and its source goes with it", async () => {
+    restore = fakeMicrophone();
+    const state = seedState({ media: { voiceAvailable: true } });
+    const said = "019a0000-0000-7000-8000-000000000001";
+    const api = createFakeApi(state);
+    const sent: VoiceInput[] = [];
+    api.voice.send = async (_org, _channel, input) => {
+      sent.push(input);
+      throw new ApiError(409, "voice.unavailable", "Voice messages are off here");
+    };
+    await open(state, api);
+    const key = draftKeyOf(ENG_ID);
+    await act(async () =>
+      rememberQuote(key, "Duas metades.", messageSource({ id: said, threadId: null, author: ADA }, "Ada")),
+    );
+    await act(async () => fireEvent.change(composer(), { target: { value: "> Duas metades." } }));
+    const inBox = () => document.querySelectorAll(".draft-quotes .fwd").length;
+    expect(inBox()).toBe(1);
+    await act(async () => {
+      fireEvent.pointerDown(screen().getByRole("button", { name: "Gravar áudio" }), { button: 0 });
+      fireEvent.pointerUp(window);
+    });
+    await act(() => Bun.sleep(800));
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Enviar áudio" })));
+    await settle(6);
+    expect(sent[0]).toMatchObject({ text: "> Duas metades.", quotes: [{ text: "Duas metades.", messageId: said }] });
+    expect(inBox()).toBe(0);
+    const mine = document.querySelector("article:has(.ac-voice)") as HTMLElement;
+    expect(mine.querySelector(".fwd")?.textContent).toMatch(/Ada.*Duas metades\./);
+    // Not sent and let go: the quote is a card in the box again.
+    await act(async () =>
+      fireEvent.click(within(screen().getByRole("alert")).getByRole("button", { name: "Apagar gravação" })),
+    );
+    await settle(2);
+    expect(inBox()).toBe(1);
+    expect(document.querySelector(".draft-quotes .fwd")?.textContent).toContain("Ada");
+    forgetQuotes(key);
   });
 
   test("my take playing as it is sent goes on when the server's message takes its place", async () => {

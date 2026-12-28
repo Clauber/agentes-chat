@@ -1,0 +1,268 @@
+diff --git a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy.cpp b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy.cpp
+index 462434c..8ceefef 100644
+--- a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy.cpp
++++ b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxy.cpp
+@@ -1148,6 +1148,11 @@ void LayoutAnimationsProxy::cleanupAnimations(
+   for (const auto &[tag, _] : unqueuedBatchTags_) {
+     preservedTags.insert(tag);
+   }
++  // agentes: a pull on the JS thread sends no frames. What ended with its last one still waiting keeps it for the pull
++  // on the UI thread that sends it: without it, a view that came in hidden stays hidden.
++  for (const auto &[tag, _] : updateMap_) {
++    preservedTags.insert(tag);
++  }
+ #endif
+   if constexpr (StaticFeatureFlags::getFlag("ENABLE_SHARED_ELEMENT_TRANSITIONS")) {
+     for (const auto &[tag, _] : completedAnimations_) {
+diff --git a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.cpp b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.cpp
+index c7bfc88..e53279e 100644
+--- a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.cpp
++++ b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.cpp
+@@ -252,6 +252,25 @@ void LayoutAnimationsProxyCommon::applySynchronousPropsToLayoutAnimation(const T
+   }
+ }
+ 
++// agentes: the opacity that a view which came in hidden is still to get. Its entrance ended, or runs, and no frame
++// that says it has reached the view.
++std::optional<double> LayoutAnimationsProxyCommon::opacityOwedTo(const Tag tag) const {
++  if (const auto it = layoutAnimations_.find(tag); it != layoutAnimations_.end()) {
++    return it->second.opacity;
++  }
++  const auto it = completedAnimations_.find(tag);
++  if (it == completedAnimations_.end() || it->second.shouldRemove) {
++    return std::nullopt;
++  }
++  if (const auto frameIt = updateMap_.find(tag);
++      frameIt != updateMap_.end() && frameIt->second.newProps && frameIt->second.animatesOpacity) {
++    auto lastFrame = it->second.animation.finalView;
++    lastFrame.props = frameIt->second.newProps;
++    return getViewProps(lastFrame).opacity;
++  }
++  return it->second.animation.opacity;
++}
++
+ ShadowView LayoutAnimationsProxyCommon::materializeLayoutAnimation(
+     const Tag tag,
+     const ShadowView &before,
+@@ -261,6 +280,8 @@ ShadowView LayoutAnimationsProxyCommon::materializeLayoutAnimation(
+     const LayoutAnimationType type,
+     const std::shared_ptr<Serializable> &config) const {
+   auto currentView = before;
++  // agentes: a move that takes over from an entrance also brings the view the opacity it was mounted without.
++  const auto owedOpacity = type == LayoutAnimationType::LAYOUT && !opacity ? opacityOwedTo(tag) : opacity;
+   const auto activeAnimationIt = layoutAnimations_.find(tag);
+   // An entering view starts from the view that the Insert mounted.
+   if (type != LayoutAnimationType::ENTERING) {
+@@ -289,7 +310,7 @@ ShadowView LayoutAnimationsProxyCommon::materializeLayoutAnimation(
+           .currentView = currentView,
+           .startView = currentView,
+           .parentTag = parentTag,
+-          .opacity = opacity,
++          .opacity = owedOpacity,
+           .type = type,
+           .config = config,
+       });
+@@ -557,6 +578,12 @@ std::optional<ShadowView> LayoutAnimationsProxyCommon::takeCompletedLayoutAnimat
+     return std::nullopt;
+   }
+   auto currentView = animation.currentView;
++#ifdef ANDROID
++  // agentes: an Update holds only the props that React changed, so the opacity its last frame was to bring comes alone.
++  if (const auto opacity = opacityOwedTo(tag)) {
++    restoreOpacityInShadowTree({OpacityRestoration{.shadowView = animation.finalView, .opacity = *opacity}});
++  }
++#endif
+   updateMap_.erase(tag);
+   completedAnimations_.erase(it);
+   return currentView;
+diff --git a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.h b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.h
+index 037e850..2695d22 100644
+--- a/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.h
++++ b/Common/cpp/reanimated/LayoutAnimations/LayoutAnimationsProxyCommon.h
+@@ -220,6 +220,7 @@ class LayoutAnimationsProxyCommon : public facebook::react::MountingOverrideDele
+ #ifdef ANDROID
+   void restoreOpacityInShadowTree(std::vector<OpacityRestoration> restorations) const;
+ #endif
++  std::optional<double> opacityOwedTo(Tag tag) const;
+ 
+   struct PendingLayoutAnimation {
+     LayoutAnimationType type;
+diff --git a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
+index 7993d4e..d9e1f26 100644
+--- a/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
++++ b/Common/cpp/reanimated/NativeModules/ReanimatedModuleProxy.cpp
+@@ -40,6 +40,12 @@ namespace reanimated {
+ 
+ using namespace worklets;
+ 
++#ifdef __APPLE__
++// agentes: whether this runs within an animation of the system's, and a way out of it (`REANodesManager.mm`).
++bool isInSystemAnimation();
++void withoutSystemAnimation(const std::function<void()> &run);
++#endif // __APPLE__
++
+ static inline std::shared_ptr<const ShadowNode> shadowNodeFromValue(
+     jsi::Runtime &rt,
+     const jsi::Value &shadowNodeWrapper) {
+@@ -79,8 +85,13 @@ constexpr bool shouldUseSynchronousUpdatesInPerformOperations() {
+ #endif
+ 
+ std::shared_ptr<SynchronousWritesTracker> makeSynchronousWritesTracker() {
+-  if constexpr (
+-      shouldUseSynchronousUpdatesInPerformOperations() && !StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
++#ifdef __APPLE__
++  // agentes: the iPhone writes to views with the flag off too, while a commit of React's is on its way to the screen.
++  constexpr bool writesToViews = true;
++#else
++  constexpr bool writesToViews = shouldUseSynchronousUpdatesInPerformOperations();
++#endif // __APPLE__
++  if constexpr (writesToViews && !StaticFeatureFlags::getFlag("USE_ANIMATION_BACKEND")) {
+     return std::make_shared<SynchronousWritesTracker>();
+   }
+   return nullptr;
+@@ -678,6 +689,18 @@ bool ReanimatedModuleProxy::handleEvent(
+     double currentTime) {
+   ReanimatedSystraceSection s("ReanimatedModuleProxy::handleEvent");
+ 
++#ifdef __APPLE__
++  // agentes: the keyboard is told of within its own animation, and what is mounted there goes along with it: so does
++  // what rides it. What React committed before that goes to the screen first and with no animation, or all it laid out
++  // anew would slide to its place with the keyboard. Drop this when the library does it.
++  if (isInSystemAnimation()) {
++    withoutSystemAnimation([this] {
++      uiManager_->getShadowTreeRegistry().enumerate(
++          [](const ShadowTree &shadowTree, bool &) { shadowTree.notifyDelegatesOfUpdates(); });
++    });
++  }
++#endif // __APPLE__
++
+   eventHandlerRegistry_->processEvent(uiRuntime_, currentTime, eventName, emitterReactTag, payload);
+ 
+   // TODO: return true if Reanimated successfully handled the event
+@@ -793,11 +816,26 @@ void ReanimatedModuleProxy::performOperations() {
+ 
+   ReanimatedSystraceSection s("ReanimatedModuleProxy::performOperations");
+ 
+-  flushLayoutAnimationOperations();
+-  executeLayoutAnimationsRequests();
++  const auto mountLayoutAnimations = [this] {
++    flushLayoutAnimationOperations();
++    executeLayoutAnimationsRequests();
++  };
++#ifdef __APPLE__
++  // agentes: their frames are the animation, and what React committed is mounted along with them.
++  if (isInSystemAnimation()) {
++    withoutSystemAnimation(mountLayoutAnimations);
++  } else {
++    mountLayoutAnimations();
++  }
++#else
++  mountLayoutAnimations();
++#endif // __APPLE__
+ 
+   UpdatesBatch synchronousUpdatesBatch;
+   std::unordered_map<SurfaceId, PropsMap> propsMapBySurface;
++#ifdef __APPLE__
++  std::vector<ShadowNodeFamily::Shared> committedFamilies;
++#endif // __APPLE__
+   bool flushRegistry = false;
+   bool hasCommitUpdates = false;
+   {
+@@ -828,6 +866,11 @@ void ReanimatedModuleProxy::performOperations() {
+ #ifdef ANDROID
+     updatesRegistryManager_->collectPropsToRevertBySurface(propsMapBySurface);
+ #endif
++#ifdef __APPLE__
++    for (const auto &[family, _] : commitUpdatesBatch) {
++      committedFamilies.push_back(family);
++    }
++#endif // __APPLE__
+     flushRegistry = shouldFlushRegistry_.exchange(false);
+     hasCommitUpdates = !commitUpdatesBatch.empty();
+     if (flushRegistry) {
+@@ -875,7 +918,32 @@ void ReanimatedModuleProxy::performOperations() {
+     applySynchronousUpdates(synchronousUpdatesBatch);
+   }
+ 
++#ifdef __APPLE__
++  // agentes: from a commit of React's until it is on the screen nothing is committed here. What moves would stand still
++  // and then jump: told of the keyboard in between, a view that rides it got to its place at once, after it. What needs
++  // no layout goes straight to its view meanwhile, within the system's own animation. The registry holds the same
++  // values: the next commit brings them to the tree, and the tracker writes them again over a mount that has older
++  // ones. Drop this when the library does it.
++  const auto writeCommittedToViews = [&] {
++    UpdatesBatch updatesBatch;
++    {
++      auto lock = updatesRegistryManager_->lock();
++      for (const auto &family : committedFamilies) {
++        folly::dynamic props = folly::dynamic::object;
++        updatesRegistryManager_->mergeRegistryProps(family->getTag(), props);
++        if (!props.empty()) {
++          updatesBatch.emplace_back(family, std::move(props));
++        }
++      }
++    }
++    applySynchronousUpdates(partitionUpdates(std::move(updatesBatch), false).first);
++  };
++#endif // __APPLE__
++
+   if (updatesRegistryManager_->shouldReanimatedSkipCommit()) {
++#ifdef __APPLE__
++    writeCommittedToViews();
++#endif // __APPLE__
+     // It may happen that `performOperations` is called on the UI thread
+     // while React Native tries to commit a new tree on the JS thread.
+     // In this case, we should skip the commit here and let React Native do
+@@ -891,6 +959,13 @@ void ReanimatedModuleProxy::performOperations() {
+   }
+ 
+   commitUpdates(propsMapBySurface);
++
++#ifdef __APPLE__
++  // agentes: a commit of React's came in meanwhile, and the one here gave way to it.
++  if (updatesRegistryManager_->shouldReanimatedSkipCommit()) {
++    writeCommittedToViews();
++  }
++#endif // __APPLE__
+ }
+ 
+ void ReanimatedModuleProxy::performNonLayoutOperations() {
+diff --git a/apple/reanimated/apple/REANodesManager.mm b/apple/reanimated/apple/REANodesManager.mm
+index 99a5960..ab773b9 100644
+--- a/apple/reanimated/apple/REANodesManager.mm
++++ b/apple/reanimated/apple/REANodesManager.mm
+@@ -7,10 +7,34 @@
+ #import <React/RCTComponentViewProtocol.h>
+ #import <React/RCTComponentViewRegistry.h>
+ #import <React/RCTMountingManager.h>
++#import <QuartzCore/QuartzCore.h>
+ #import <React/RCTUtils.h>
+ 
++#import <functional>
++
+ using namespace facebook::react;
+ 
++namespace reanimated {
++
++// agentes: both are for `ReanimatedModuleProxy.cpp`.
++bool isInSystemAnimation()
++{
++  return UIView.inheritedAnimationDuration > 0;
++}
++
++void withoutSystemAnimation(const std::function<void()> &run)
++{
++  [UIView performWithoutAnimation:^{
++    // The layers that draw a view's uneven corners and borders are no view's own: the line above says nothing to them.
++    [CATransaction begin];
++    [CATransaction setDisableActions:YES];
++    run();
++    [CATransaction commit];
++  }];
++}
++
++} // namespace reanimated
++
+ @implementation REANodesManager {
+   READisplayLink *_displayLink;
+   NSMutableArray<REAOnAnimationCallback> *_onAnimationCallbacks;

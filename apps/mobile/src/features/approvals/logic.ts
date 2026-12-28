@@ -1,9 +1,7 @@
 import type { Approval } from "@agenteschat/client";
 import { approvalCards, approveAlwaysKinds } from "@agenteschat/client/lib/approval-card";
 import { approveAlwaysOffered } from "@agenteschat/client/lib/approval-kind";
-import { type ApprovalChangeKind, approvalChange } from "@agenteschat/client/lib/approval-review";
 import {
-  approvalLetter,
   approvalValues,
   approveAlwaysLabel,
   approveAlwaysMenuHint,
@@ -86,6 +84,19 @@ export function approveAlwaysToast(t: TFunction, name: string, routine?: string 
   return { title: t("approval.always.done", { name }), subtitle: t(`mobile.approval.alwaysUndo${genderOf(name)}`) };
 }
 
+/** How long a decision is one just made: the card says it went through, not an old one loading. */
+const JUST_DECIDED_MS = 10_000;
+
+/** Whether I decided this one a moment ago, on a card or in its tray: its card says so where the key was pressed. */
+export function decidedJustNow(
+  a: Pick<Approval, "status" | "decidedByUserId" | "decidedAt">,
+  meId: string | null,
+): boolean {
+  if ((a.status !== "approved" && a.status !== "refused") || !meId || a.decidedByUserId !== meId || !a.decidedAt)
+    return false;
+  return Date.now() - Date.parse(a.decidedAt) <= JUST_DECIDED_MS;
+}
+
 /** Waiting on you: pending ones you may decide, in the order the agents asked (the web's `approvalCards` order). */
 export function waitingApprovals(list: Approval[], now = Date.now()): Approval[] {
   return approvalCards(
@@ -112,19 +123,4 @@ export function approvalTable(
   const rows: { label: string | null; value: string }[] = via ? [{ label: null, value: via }] : [];
   for (const [label, value] of approvalValues(a, { max, long, files })) rows.push({ label, value });
   return rows.slice(0, max);
-}
-
-/**
- * The text a request will write, for its screens (ADR 0273): what `approvalChange` finds (a description, a comment, a
- * message), else a message a connector sends (`approvalLetter`), its subject in bold over its text. Null when it
- * writes none, and for an email, which shows as the email.
- */
-export function approvalWrites(
-  a: Pick<Approval, "tool" | "params" | "email" | "connector">,
-): { kind: ApprovalChangeKind; text: string } | null {
-  const change = approvalChange(a);
-  if (change) return { kind: change.kind, text: change.text };
-  const letter = approvalLetter(a);
-  if (!letter?.body) return null;
-  return { kind: "message", text: letter.subject ? `**${letter.subject}**\n\n${letter.body}` : letter.body };
 }

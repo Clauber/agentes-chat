@@ -114,8 +114,16 @@ export interface MachineExecutors {
   opencode?: { version: string; models?: { id: string; label?: string; free?: boolean }[] };
   /** Grok Build, xAI's CLI (protocol 43, ADR 0142), and the models it lists. */
   grok?: { version: string; models?: { id: string; label?: string }[] };
-  /** Google's Antigravity CLI (protocol 44, ADR 0143), and the models it lists. */
-  antigravity?: { version: string; models?: { id: string; label?: string }[] };
+  /**
+   * Google's Antigravity CLI (protocol 44, ADR 0143), and the models it lists. `sandbox` (Linux): `none` where its
+   * terminal's sandbox doesn't start, and `path` the program an AppArmor profile then has to let through.
+   */
+  antigravity?: {
+    version: string;
+    models?: { id: string; label?: string }[];
+    sandbox?: "mxc" | "unelevated" | "none";
+    path?: string;
+  };
   /**
    * Cognition's Devin CLI (protocol 89, ADR 0253), and the model families its accounts list: each one's levels, whether
    * it has a faster variant, its window, and whether the plan serves it at no cost.

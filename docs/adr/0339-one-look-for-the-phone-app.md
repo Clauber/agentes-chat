@@ -1,0 +1,168 @@
+# 0339. One look for the phone app: sky, paper and glass
+
+- Status: Accepted
+- Date: 2026-12-27
+- Amends, on the phone: 0035 (its look), 0273 and 0277 (a request's sheet, which buttons are capsules), 0218 §6, 0148
+  §3, 0128 §5, 0196 §5 and §9, 0199 §9, 0200 §5, 0016 (the app store, addenda of 2026-12-13 and 2026-12-17), 0280 §11.
+  On every app: 0199 §3 and 0276 §5
+- Code: under `apps/mobile/src`: the kit `ui/{palette,rhythm,radius,type-scale,entrances}.ts`, `ui/Dock.tsx` over
+  `ui/dock-shape.ts`, `ui/PageChip.tsx`, `ui/Glass.tsx`, `ui/GlassTabs.tsx`, `ui/SheetHead.tsx`, `ui/tray.ts`,
+  `ui/finger-menu.ts`, `ui/scroll-physics.ts`; the moulds
+  `features/shared/{PlaceScreen,PaperScreen,PaperList,PaperPage,SkyPage}.tsx`,
+  `features/shared/{SheetHost,PickerSheet,WaitingCard}.tsx`; "New" `features/tabs/BarGlass.tsx`,
+  `features/new/MakeGrid.tsx`; the agent's page `features/agents/page/*`; the live files
+  `features/live-files/*`; native modules `modules/{finger-menu,edge-grip}`; `patches/react-native-reanimated@*.patch`
+
+## Context
+
+The phone drew each screen to its system's own look, Apple's on an iPhone and Material's on Android, one screen at a
+time. Looked at together, 64 of them stood 42 on gray and 22 on white, under four kinds of sheet head, with 31 icons on
+colored tiles, boxes inside boxes and up to three bars one over the other at a screen's foot. Nothing said that two of
+them were one app, nor what to look at first. The conversations' list and the conversation had been redone by then and
+read well beside the apps people use all day, so the rest showed.
+
+## Decision
+
+### 1. Three materials, each with one job
+
+- **Sky** says where one is and who is alive. The pixel sky stands over each of the four places (Conversas, Drive,
+  Agentes, Caixa), over an agent's page and behind an agent's computer, and an agent at work moves. What lives is
+  pixels, the rest is paper: no page one reads is decorated with it.
+- **Paper** is what one reads and acts on: a white page, black in the dark theme, on every screen. Space makes the
+  groups. A soft card stands only around what can be acted on, never inside another. A file shows its own page, and
+  never inside a drawn window of another app.
+- **Glass** is what floats and the thumb touches. On iOS 26 it is the system's Liquid Glass, before it a blur, and on
+  Android an opaque lifted fill. A glass comes and goes by its own effect, never by an opacity: the system draws none
+  under one.
+
+Color belongs to people, agents and files. What the app draws itself is ink, with one ink button on a screen. What a
+finger presses alone is a capsule: §2 of ADR 0273's addendum of 2026-12-22 kept that for a request's two buttons, and
+now only the small ones inside a conversation keep their corner of 30%.
+
+### 2. The moulds
+
+- **A place** (`PlaceScreen`): its name in the bar over its sky, a strip of what is going on now, one capsule of
+  filters, a list on the paper. The four share it, so a finger finds the same thing in the same place. What arrives in
+  the strip while someone looks stands after what is there, and the strip keeps its height: nothing takes the place of
+  what a finger is about to press.
+- **A page** (`PaperScreen`): the way back and at most two buttons; the title large in the content, small in the bar
+  once it went under it; what one must know as chips under the title; one glass at its foot, or its one action. The
+  title is the name of what the page is about (a task's, a routine's, an event's), not of its kind. The bar stands on
+  the page's own color, with the system's edge effect off. On Android it takes its tone as something scrolls under it,
+  unless what stands under the bar stays there (a sheet's letters). Over a drawing that runs to the screen's edges the
+  facts float, each on a glass of its own, and say only what one must know now.
+- **A place of two halves** (`CalendarPlace`: the agenda and the routines) has their names in its bar, as one capsule in
+  the title's place, and each half stays where one left it. The agenda is a day on its hours under a head that stays:
+  its week, which unfolds into the month under the finger, and what the day has with no hour. The hours never move as
+  the head changes. An event opens in a tray over its day, and a time an agent proposes is answered among the hours.
+- **A routine reads as one sentence** (`RoutineSentence`): when it runs, who does it, where it delivers and when it
+  posts. Each of those parts is pressed to change it, and its page saves it as it is picked. What a pick can't hold (an
+  event and its filters, words of one's own) goes on in the form, which is the same sentence over what isn't saved yet.
+  A when the app can't take apart is said whole and never replaced by a pick made on its hour.
+- **The app store** (`AppStoreScreen`) has apps as a phone's own screen has them: a mark on a soft tile over its name,
+  four to a row. What is connected leads the page with a pixel on its corner, as the face of somebody who is here has
+  one, and opens its connection. What waits for the person comes first there, its pixel red and what for under its name.
+  The page's glass looks for an app as one types, among what is connected too, by the name it has in the workspace.
+  Found there, or on its category's page, an app is a row with its kind and what it does, which its tile says to a
+  screen reader alone.
+- **An agent's page** (`SkyPage`): the agent on its sky, what it does now and its computer, what waits, what it does by
+  itself, what it uses, its month. Each thing is said once and changed where it is said. It has no message field.
+- **A sheet**: one head with its title and its ×, one foot. A foot has one button, or two side by side with the main
+  one at the end. An offer or a confirmation has its one button and the ×. A step goes on inside the same sheet, and
+  what one began to write there is held before it closes.
+- **A menu at the finger**: a short choice opens as the system's own menu where the finger is, with no title. It takes
+  at most 8 rows of at most 44 letters, with icons or agents' faces. What needs a question, a note, a search, a switch,
+  a tree, people's faces or logos keeps the sheet, and so does a press no finger made (a screen reader's). On Android
+  the menu is white, with its check before the words, 8 from the screen's side. A pick is done, and what it opens comes,
+  as the menu begins to leave: the end the system tells of comes over a second after the menu is out of sight.
+
+### 3. One glass at a page's foot, which takes the shape of what is in one's hands
+
+`Dock` replaces the bars that stood one over the other. At rest it says what the file's agent may be asked, or what is
+going on in its conversation. Pressed, it is the place to write, over the keyboard, and then says that the words went,
+with the conversation a touch away. With something chosen it holds what can be done with it: a paragraph's styles, a
+cell's words, a drawing's tools. The agent's face is in every shape, so a change to what is in one's hands is asked for
+from there without leaving the file. Words left unsent are the conversation's own draft. Where there is no room for all
+it says, it leaves out the agent's name, whose face is beside it.
+
+A page with a conversation of its own (a file, a task) is written to there. One without (the tasks, the calendar, a
+routine) names its agent and is written to in one's own conversation with them.
+
+"New" is a shape of the same kind, at the foot of the four places: the search's glass grows upwards into a tile for each
+thing one may start (a task, an event, a live file, or what the place in front makes) and the faces one may talk to, the
+last ones first. The field stays where it was, and what is typed in it then finds a person or an agent. A wide window,
+which has no such bar, keeps the sheet with the same things as rows.
+
+What one is doing stays under the thumb and the page never jumps. On an iPhone a field asks for the keyboard two frames
+after it is drawn. On both systems it lets go of the keyboard first and the page changes after it. The glass goes up
+and down with the keyboard, in the keyboard's own animation.
+
+### 4. How things move
+
+- What comes into a list shows once the others have made room for it, and what leaves closes its place.
+- What one picks shows at once. Refused, it goes back and says why. Saves of one kind go one after another.
+- What is deleted says so, with the way back.
+- What scrolls on a camera of its own (a sheet, a canvas) goes on after the finger as each system's own lists do, and
+  gives way past its ends on an iPhone only. A finger that rested throws nothing.
+- With Reduce Motion on nothing travels and nothing waits for an entrance.
+- A search as one types says it is loading only once it is late (600 ms).
+
+### 5. Requests
+
+What waits is decided on the inbox's own cards, and each opens a sheet that leads with what it does, then the why, then
+its facts and what it changes in place. A request to read first is decided at the end of its words. The screens for a
+request's details and its whole text are gone. "Resumo de hoje" is in the inbox's ⋯.
+
+### 6. Live files on the phone
+
+All four are pages of §2 with the glass of §3. The names under a file's title lead to where those people are and follow
+them, which replaces the screen of who is here (ADR 0196 §5).
+
+- **A document** is read in the phone's own type. A tap writes where the finger is. A finger that rests chooses that
+  block, and the ones it goes over from there; its two ends are then taken on by round handles, by words within a
+  paragraph's text, and code, pictures, tables and lines whole. What is chosen is held by its letters, so it stays on
+  the same words while others write. A message about it names its first and its last block (`toBlock`, ADR 0199 §3),
+  and an agent is told "blocks A to B". Signs typed at a line's start make its style, as on the web.
+- **Slides** stand one under the other, each opening on a page of its own with its notes and its layouts.
+- **A spreadsheet's** title goes up with its rows and leaves them the screen, its sheets' names and letters staying. A
+  tap chooses, a second one writes, and writing goes on from cell to cell with the keyboard up. What others put in
+  never moves what one reads or writes in. A screen reader goes through it as one value.
+- **A canvas** opens on all of it, up to 50 times smaller than its own size, and goes on showing all of it as others
+  draw until someone moves it. A finger takes the thing it is on, and a line only where it is nearer to that line than
+  to the thing's edge. A drag moves only what is already chosen, and near an edge it takes the plane along. Two quick
+  taps show everything, or come to its own size. What one adds goes in free room nearest to what one looks at. A note
+  grows with its words. Notes keep their bright paper in both themes with words that read on it, where the web darkens
+  them.
+
+What a press takes, what a copied group is, how a picture is cropped, what sorting moves and what a sum adds are one
+rule in `packages/live` for every app, so some of these changed on the web too.
+
+### 7. What we patch
+
+Each of these goes when its library does the same:
+
+- **Reanimated 4.7.2.** On a busy Android phone the last frames of a layout animation were lost and rows stayed
+  invisible. On an iPhone its writes stood still while React had a commit on its way, so a glass left the keyboard
+  behind: what needs no layout is now written to the views at once.
+- **react-native-keyboard-controller.** On Android it threw a page to its top as a field that was only just laid out
+  took the focus.
+
+## Consequences
+
+- One look on both systems, so a screen is designed once. Each system still keeps its own switches, alerts, menus,
+  keyboard, scrolling, share sheet and way back.
+- The kit's rules, and the ones the platforms force on whoever writes a screen, are in `apps/mobile/AGENTS.md`, each
+  with the check that holds it.
+- The web keeps its look. What the two share is their words, their rules and the agents.
+- What isn't on its mould yet (the viewer of photos, videos and uploads) already wears the sheets, menus, rows and
+  colors.
+
+## Rejected
+
+- **Each system's own look, done well.** Two designs for every screen, and neither of them ours.
+- **Gray pages with white cards.** Gray over gray read as cheap, and every group became a box.
+- **A bar for each thing at the foot** (the agent, the format, the comments). One over the other they took the room of
+  what one came to read, and the thumb had to find its bar.
+- **Asking the agent on another screen.** The conversation is a touch away, but one asks while looking at the thing.
+- **One native text view for a whole document**, for the system's own selection across paragraphs. It holds no tables
+  and no one else's caret, and what others write would be written into the very text one is typing in.

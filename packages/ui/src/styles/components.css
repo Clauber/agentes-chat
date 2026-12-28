@@ -1127,6 +1127,9 @@ textarea.ac-input:not(:hover, :focus-visible) {
   color: var(--ink);
   background: var(--raised);
 }
+[data-theme="dark"] .ac-brand {
+  color: var(--brand-dark, var(--ink));
+}
 .ac-brand svg {
   fill: currentColor;
 }
@@ -1204,6 +1207,35 @@ textarea.ac-input:not(:hover, :focus-visible) {
   line-height: 1;
   color: var(--ink-muted);
   text-box: trim-both cap alphabetic;
+}
+/*
+ * A mark at the start of a pill in a line of words (a service's logo, a site's icon, a file's, an account's): in the
+ * room the pill leaves for it (`position: relative`, `padding-left: calc(1em + 9px)`), never in the text, where a
+ * picture could end a line alone, its words on the next. Its middle is on the first line's capitals' middle, as an
+ * `.ac-iconline` lead's. A pill that flows with the words starts where its font's own line does, not the line it stands
+ * on: that is the `lh` of `line-height: normal`. A pill that is a box (a button) starts with its line.
+ */
+.ac-pillmark {
+  position: absolute;
+  top: 0;
+  left: 3px;
+  width: 1em;
+  height: 1em;
+  line-height: normal;
+  /* Browsers without the lh unit: 14px words. */
+  translate: 0 calc(11px - var(--cap-mid) - 50%);
+}
+@supports (top: 1lh) {
+  .ac-pillmark {
+    translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
+  }
+}
+button > .ac-pillmark {
+  line-height: inherit;
+}
+.ac-pillmark > :is(svg, img) {
+  width: 100%;
+  height: 100%;
 }
 @supports not (text-box: trim-both cap alphabetic) {
   .ac-brand__initial {
@@ -1724,10 +1756,15 @@ html:not([data-pointer]) .ac-face-edit:focus-visible {
 .ac-msg[data-look="compact"]:has(> .ac-msg__body > .ac-visually-hidden:first-child + .ac-msgcard) > .ac-msg__clock {
   translate: 0 var(--space-3);
 }
+/* Under my own message: at its end in whatever box holds it, its words still from their start. The body there is
+   already no wider than the widest bubble: a share of it (`--bubble-w`) would be taken twice. */
 .ac-msg--own .ac-msgcard,
 .ac-msg--own .ac-msg__body > .ac-card {
+  max-width: min(100%, var(--msgcard-w));
+  margin-inline-start: auto;
   border-start-start-radius: var(--msg-card-r);
   border-start-end-radius: var(--msg-card-cut);
+  text-align: start;
 }
 [data-wallpaper] .ac-msgcard,
 [data-wallpaper] .ac-msg__body > .ac-card {
@@ -2490,6 +2527,10 @@ html:not([data-pointer]) .ac-msg__time--details:focus-visible {
   backdrop-filter: blur(18px) saturate(1.6);
   box-shadow: var(--e3);
 }
+/* Its 2px over a line of its own words would set it under the count's middle. */
+.ac-bulkbar > .ac-bulkbar__all {
+  margin: 0;
+}
 .ac-bulkbar__count {
   font-size: var(--control-fs-sm);
   font-weight: 650;
@@ -3012,8 +3053,9 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-/* A chosen value drawn with an icon (`renderValue`): icon and text on one center line. */
-.ac-select__value > span:has(> *) {
+/* A chosen value drawn with an icon (`renderValue`): icon and text on one center line. An icon line centres its own
+   lead, from its line's top. */
+.ac-select__value > span:not(.ac-iconline):has(> *) {
   display: flex;
   align-items: center;
   min-width: 0;
@@ -10987,9 +11029,9 @@ html:not([data-pointer]) .ac-voice__more:focus-visible {
   margin-inline: calc(-1 * var(--voice-out));
 }
 /* Under what stands over it in the bubble (the words typed beside it, a quote), 4 under it, as its words stand under
-   the player. */
+   the player. `--voice-under`: more, where what stands there is a card. */
 .ac-voice--bubble:not(:first-child) .ac-voice__bar {
-  margin-top: var(--space-1);
+  margin-top: var(--voice-under, var(--space-1));
 }
 /* My bubble in Confortável stands 7 over and under its words: one that holds a voice keeps 8, as in Bolhas. */
 .ac-msg--own .ac-msg__text:has(> .ac-voice--bubble) {

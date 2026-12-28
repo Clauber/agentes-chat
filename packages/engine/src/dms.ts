@@ -1,5 +1,17 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, type Database, desc, type Executor, eq, inArray, isNull, ne, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  planOnce,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import type { Agent } from "./agents";
 import { answersAppSql } from "./app-answers";
 import { audienceError, canTalkTo, managesAgent, speakerOf } from "./audience";
@@ -15,6 +27,7 @@ import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from ".
 import { agentsTalkSql, quietNoticeSql } from "./notices";
 import { readConversationNotifications, resolveNotifications, unaskedGroup } from "./notifications";
 import { can, getMembership, type Membership, requirePermission } from "./organizations";
+import { requireContact } from "./person-blocks";
 import { isRightHand } from "./right-hand";
 import { accountInUse, closedRefusal } from "./standing";
 
@@ -51,7 +64,10 @@ export async function requireDmWriter(
   membership: Pick<Membership, "permissions">,
   channel: { kind: string; dmKey: string | null },
 ) {
-  if (channel.kind !== "dm" || can(membership, "dm_agents")) return;
+  if (channel.kind !== "dm") return;
+  const [first, second] = dmPeople(channel.dmKey);
+  if (first && second) await requireContact(db, orgId, first, second);
+  if (can(membership, "dm_agents")) return;
   const agentId = (channel.dmKey ?? "")
     .split("|")
     .find((p) => p.startsWith("a:"))
@@ -449,7 +465,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
         authorType: newest.authorType,
         authorUserId: newest.authorUserId,
       })
-      .from(sql`unnest(${`{${ids.join(",")}}`}::uuid[]) as dm(id)`)
+      .from(planOnce(sql`unnest(${`{${ids.join(",")}}`}::uuid[]) as dm(id)`))
       .crossJoinLateral(newest),
     // Every DM's unread count in one query (each against my own read of it, or the beginning where I never read it),
     // not one query per DM: the list is read on every app load, and has a DM per agent and per person.

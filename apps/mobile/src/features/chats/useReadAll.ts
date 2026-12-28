@@ -2,7 +2,7 @@ import { useMarkChannelRead } from "@agenteschat/client";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { haptics, type RowMenuItem } from "@/ui";
-import { useOrgId } from "../shared/hooks";
+import { useErrorToast, useOrgId } from "../shared/hooks";
 import { unreadIds } from "./filter";
 import type { ConversationRow } from "./logic";
 
@@ -12,7 +12,8 @@ import type { ConversationRow } from "./logic";
  */
 export function useReadAll(rows: readonly ConversationRow[]): readonly RowMenuItem[] {
   const { t } = useTranslation();
-  const { mutate: markRead } = useMarkChannelRead(useOrgId());
+  const { mutateAsync: markRead } = useMarkChannelRead(useOrgId());
+  const failed = useErrorToast();
   // As one word, so the item is made again only when which ones are unread changes.
   const ids = unreadIds(rows).join(" ");
   return useMemo(() => {
@@ -26,9 +27,9 @@ export function useReadAll(rows: readonly ConversationRow[]): readonly RowMenuIt
         section: "read",
         onPress: () => {
           haptics.success();
-          for (const id of unread) markRead(id);
+          void Promise.all(unread.map((id) => markRead(id))).catch(failed);
         },
       },
     ];
-  }, [ids, markRead, t]);
+  }, [ids, markRead, failed, t]);
 }

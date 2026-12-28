@@ -302,7 +302,7 @@ export async function checkInstructionConflicts(deps: JobDeps, orgId: string): P
                   current: a.instructions,
                   proposedText: next,
                   proposedByAgentId: lodi.id,
-                  rationale: "Its instructions disagree with other agents' on the same matter.",
+                  rationale: "The agent's instructions disagree with other agents' on the same matter.",
                 })
               : null;
             // Refused before: that version was turned down once, the card isn't asked again.

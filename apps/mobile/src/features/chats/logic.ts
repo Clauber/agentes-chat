@@ -12,6 +12,7 @@ import type {
 } from "@agenteschat/client";
 import { hiddenAgentIds, hiddenDm, opensDm } from "@agenteschat/client/lib/audience";
 import type { ChatAgentList } from "@agenteschat/client/lib/chat-look";
+import { latestFirst } from "@agenteschat/client/lib/format";
 import { type GroupFaceMembers, groupFaceOf } from "@agenteschat/client/lib/group-conversations";
 import { dmActivityAt } from "@agenteschat/client/lib/recent";
 import type { ServerCheck, ServerProblem } from "@agenteschat/client/lib/server";
@@ -119,13 +120,7 @@ export function isListedThread(t: Pick<ThreadInfo, "mission" | "title" | "contex
 
 export const threadTitle = (t: Pick<ThreadInfo, "title" | "rootText">) => t.title?.trim() || previewOf(t.rootText);
 
-/**
- * Two of the server's times (ISO, all written the same way), the later first: compared as plain text, which orders
- * them as a language's collation does at a fraction of its cost (the home sorts every row on each change).
- */
-export const latestFirst = (a: string, b: string) => (a < b ? 1 : a > b ? -1 : 0);
-
-export { hiddenAgentIds };
+export { hiddenAgentIds, latestFirst };
 
 /**
  * One list: threads and missions, DMs and channels, by the latest activity (channels without any last, by

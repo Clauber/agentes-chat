@@ -23,7 +23,6 @@ import {
   exportFileName,
   grantCommand,
   isGithubSkillLink,
-  loneGroup,
   machineFacts,
   missingIdeas,
   NO_COMPUTER,
@@ -119,23 +118,23 @@ describe("the workspace's settings on the phone: who opens what (the web's sub-n
     expect(ids(["read", "post"])).toEqual([
       "members",
       "usage",
-      "connectors",
       "skills",
-      "apps",
-      "vault",
-      "approvals",
       "computers",
+      "vault",
+      "connectors",
+      "apps",
+      "approvals",
     ]);
     expect(ids(["read", "manage_agents"])).toEqual([
       "members",
       "usage",
-      "connectors",
-      "skills",
       "access",
-      "apps",
-      "vault",
-      "approvals",
+      "skills",
       "computers",
+      "vault",
+      "connectors",
+      "apps",
+      "approvals",
     ]);
     expect(ids(["read", "configure"])).toEqual(expect.arrayContaining(["general", "media", "storage"]));
     expect(ids(["read", "view_audit"])).toContain("audit");
@@ -169,19 +168,19 @@ describe("a personal workspace's settings on the phone (ADR 0159 §3): one short
     const { main, advanced } = personalSections(owner("personal"), 0);
     expect(ids(main)).toEqual(["general", "usage", "connectors", "vault", "computers"]);
     expect(ids(advanced)).toEqual([
-      "media",
       "members",
       "invites",
       "roles",
-      "skills",
       "access",
+      "skills",
       "apps",
       "approvals",
+      "media",
       "storage",
       "import",
       "audit",
     ]);
-    // The Advanced screen draws Approvals first, ahead of the groups that would otherwise put it after People.
+    // The Advanced screen draws Approvals first, ahead of the groups that would otherwise put it after the roles.
     const { lead, rest } = advancedScreenParts(advanced);
     expect(ids(lead)).toEqual(["approvals"]);
     expect(ids(rest)).toEqual(ids(advanced).filter((id) => id !== "approvals"));
@@ -242,15 +241,6 @@ describe("the workspace's page: one short value per row", () => {
         computers: { count: 0, online: 0 },
       }),
     ).toEqual({ members: "1", access: "0" });
-  });
-
-  test("a group whose one row says its name takes the gap of a group without a header, never its name twice", () => {
-    expect(loneGroup("AI and usage", ["AI and usage"])).toBe(true);
-    // Two rows, another name, or no header at all: as it is.
-    expect(loneGroup("People", ["Members", "Roles"])).toBe(false);
-    expect(loneGroup("Connectors", ["Connectors", "Skills"])).toBe(false);
-    expect(loneGroup("People", ["Members"])).toBe(false);
-    expect(loneGroup(null, ["Vault"])).toBe(false);
   });
 });
 
@@ -626,11 +616,6 @@ test("Sobre o agentes.chat in Você: on every self-hosted server, old ones too; 
   expect(showsAbout(server(true))).toBe(false);
   // Nor before the server says which it is: the Cloud never shows it for a moment.
   expect(showsAbout(undefined)).toBe(false);
-  const me = readFileSync(join(import.meta.dir, "..", "..", "src", "features", "me", "MeScreen.tsx"), "utf8");
-  expect(me).toContain("const server = useAuthConfig().data;");
-  expect(me).toContain("const about = showsAbout(server);");
-  expect(me).toContain("{about ? (");
-  expect(me).toContain('onPress={() => open("/me/about")}');
 });
 
 test("Auditoria says an operator's disclosure of a safety review as the web does: who reviewed, and under it how many items and which days", async () => {

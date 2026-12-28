@@ -33,8 +33,11 @@ import {
   PixelFail,
   PixelOrbit,
   PixelStopped,
+  Pressable,
   RowPressable,
   SectionHeader,
+  SheetTitle,
+  slopOf,
   Text,
   type TextTone,
   textLineOf,
@@ -53,11 +56,19 @@ import { chatHref } from "../links/logic";
 import { useOpenQueue } from "../queue/QueueSheet";
 import { AgentFace, OpensAgent } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useNow, useOrgId, useWhen } from "../shared/hooks";
-import { SheetTitle } from "../shared/PromptForm";
 import { type ActionItem, ActionList } from "../shared/parts";
 import { useWaitingApprovals } from "../shared/queries";
 import { useSheet } from "../shared/SheetHost";
-import { busyComputers, type LineTone, type RowState, rowState, taskLine, taskSection, tasksByState } from "./logic";
+import {
+  busyComputers,
+  type LineTone,
+  type RowState,
+  rowState,
+  taskLine,
+  taskScreenHref,
+  taskSection,
+  tasksByState,
+} from "./logic";
 import { useAgentColor, WaitLines } from "./parts";
 
 /**
@@ -67,9 +78,6 @@ import { useAgentColor, WaitLines } from "./parts";
  * hoje" folded until opened (remembered). Each row is two lines: its agent's face, the title and its time, a chevron;
  * under them how it stands, in its color.
  */
-
-/** A task's own screen. */
-export const taskScreenHref = (runId: string) => `/task-manager/${runId}` as const;
 
 /** Rows whose agent moves (a long list stays light). */
 const LIVE_ROWS = 8;
@@ -234,17 +242,14 @@ function BusyLine({ computer }: { computer: ComputerSummary }) {
   const c = useColors();
   const openQueue = useOpenQueue();
   return (
-    <Text variant="small" tone="muted" style={[LIST_PREVIEW, styles.why]}>
-      {t("mobile.taskManager.computerBusy", { name: computer.name })}{" "}
-      <Text
-        variant="small"
-        onPress={() => openQueue(computer.id)}
-        accessibilityRole="link"
-        style={[styles.semibold, { color: c.agent }]}
-      >
-        {t("taskManager.queue.see")}
+    <Pressable onPress={() => openQueue(computer.id)} accessibilityRole="link" hitSlop={slopOf(26)}>
+      <Text variant="small" tone="muted" style={[LIST_PREVIEW, styles.why]}>
+        {t("mobile.taskManager.computerBusy", { name: computer.name })}{" "}
+        <Text variant="small" style={[styles.semibold, { color: c.agent }]}>
+          {t("taskManager.queue.see")}
+        </Text>
       </Text>
-    </Text>
+    </Pressable>
   );
 }
 

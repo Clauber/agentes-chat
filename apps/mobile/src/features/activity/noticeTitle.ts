@@ -1,10 +1,11 @@
 import type { AppNotification } from "@agenteschat/client";
 import { appCreatedLine } from "@agenteschat/client/lib/apps";
 import { newSignInLine } from "@agenteschat/client/lib/devices";
-import { formatUsd } from "@agenteschat/client/lib/format";
+import { formatUsd, upperFirst } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { headlineName, restrictionOf, workspaceHeadline } from "@agenteschat/client/lib/notifications";
+import { headlineName, isCardAsk, restrictionOf, workspaceHeadline } from "@agenteschat/client/lib/notifications";
 import { teamWatchLine } from "@agenteschat/client/lib/team-watch";
+import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { useRowDirectory } from "../chat/row-data";
@@ -22,6 +23,23 @@ const NAMES = "⁣names⁣";
  */
 const proposalAppliedKind = (who: { first: string; second: string | null }) =>
   !who.first ? "proposal_applied_auto" : who.second ? "proposal_applied_agents" : "proposal_applied";
+
+/**
+ * What a card an agent posted waits for (`isCardAsk`): its team, the app to connect or the skill to install, in the
+ * web's own sentence. Null for any other notice.
+ */
+function cardAskLine(t: TFunction, n: AppNotification): string | null {
+  if (!isCardAsk(n)) return null;
+  const name = NAMES;
+  const label = n.source.label ?? "";
+  const sentence =
+    n.source.action === "team_proposal"
+      ? t("notifications.what.changeRequestTeam", { name, count: n.latest.agents ?? 0 })
+      : n.source.action === "connect_app"
+        ? t("notifications.what.adminAskConnector", { name, service: label })
+        : t("notifications.what.changeRequestSkill", { name, skill: label });
+  return sentence.replace(/<\/?b>/g, "");
+}
 
 /**
  * Who did what, as Atividade and the island (ADR 0071 §9) say it: the sentence's pieces around the names (drawn
@@ -56,7 +74,12 @@ export function useNoticeTitle(n: AppNotification) {
               ? `admin_ask_${n.latest.reason ?? "create_agents"}`
               : n.kind === "proposal_applied"
                 ? proposalAppliedKind(who)
-                : n.kind;
+                : n.kind === "change_request" &&
+                    n.source.proposalId &&
+                    n.actors[0]?.type === "agent" &&
+                    (!n.source.agentId || n.actors[0].id === n.source.agentId)
+                  ? "proposal_waiting"
+                  : n.kind;
   const device = deviceNoticeOf(n);
   const person = useNoticePerson(n);
   const orgName = useOrg().org?.name ?? "";
@@ -65,6 +88,7 @@ export function useNoticeTitle(n: AppNotification) {
   // An agent's work paused on its monthly budget: its pause line, the agent's name bold.
   const said =
     problem ??
+    cardAskLine(t, n) ??
     (n.kind === "budget_paused"
       ? t("chat.body.usage_paused_budget", { agent: NAMES, percent: n.latest.percent ?? 0 })
       : n.kind === "new_sign_in"
@@ -81,7 +105,9 @@ export function useNoticeTitle(n: AppNotification) {
               ? t("routines.outcome.waitingAi")
               : n.kind === "mail_unanswered"
                 ? t("agentEmail.unansweredNotice", { name: NAMES, count: n.count })
-                : null);
+                : n.kind === "server_key_gone"
+                  ? (n.latest.text ?? null)
+                  : null);
   // A widget's alert or failure, an agent asking to publish a dashboard (ADR 0135): the dashboards' own words.
   const template = held
     ? t("standing.notification.agentHold", { name: NAMES })
@@ -135,7 +161,8 @@ export function useNoticeTitle(n: AppNotification) {
                 });
   // Agents that failed for one cause close together: one line for all, who they are under it.
   const failed = runFailedLines(t, n, (id) => dir.nameOf({ type: "agent", id }));
-  const parts = failed ? [failed.title] : template.split(NAMES);
-  const title = parts.join(names);
-  return { parts, names, title, restriction, failed };
+  const split = failed ? [failed.title] : template.split(NAMES);
+  // While who did it isn't known (the team didn't load), what they did still reads as a sentence.
+  const title = names || split.length === 1 ? split.join(names) : upperFirst(split.join("").trim(), i18n.language);
+  return { parts: names ? split : [title], names, title, restriction, failed };
 }

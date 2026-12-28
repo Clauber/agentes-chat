@@ -1,10 +1,12 @@
 import { useSetChatPrefs, useWikiGraph } from "@agenteschat/client";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import {
   buildWikiScene,
   SCENE_PAGES,
-  WIKI_VIEWS,
+  WIKI_SCENES,
   type WikiScene,
+  type WikiSceneKind,
   type WikiView,
   wikiViewOf,
 } from "@agenteschat/client/lib/wiki-scene";
@@ -23,7 +25,8 @@ import { barTitleStyle } from "@/ui/navigation";
 import { ThemeSchemeOverride } from "@/ui/theme";
 import { Constellation } from "../constellation/Constellation";
 import { linkCount, mostLinked, pagesMap, type StarMap } from "../constellation/logic";
-import { useDirectory, useOrgId } from "../shared/hooks";
+import { chooseAction } from "../settings/parts";
+import { useDirectory, useErrorToast, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { PushedHeader } from "../shared/parts";
 import { openWikiPage } from "./WikiScreen";
@@ -92,9 +95,25 @@ function NightMap() {
   const orgId = useOrgId();
   const chosen = wikiViewOf(useOrg().org?.chatPrefs);
   const setPrefs = useSetChatPrefs(orgId);
+  const failed = useErrorToast();
   // A server without the map's page: the plain graph, and a line saying why.
   const [noPage, setNoPage] = useState(false);
   const view: WikiView = noPage ? "graph" : chosen;
+  // The one scene in sight beside the graph: the one drawn, else the last one drawn here; the others in the "…".
+  const [lastScene, setLastScene] = useState<WikiSceneKind>(chosen === "graph" ? "brain" : chosen);
+  const shown = view === "graph" ? lastScene : view;
+  const draw = (next: WikiView) => {
+    setNoPage(false);
+    setScenePick(null);
+    if (next !== "graph") setLastScene(next);
+    setPrefs.mutate({ wikiView: next }, { onError: failed });
+  };
+  const others = WIKI_SCENES.filter((v) => v !== shown).map((v) => ({
+    icon: "star" as const,
+    sf: "sparkles" as const,
+    label: t(`wiki.scene.${v}`),
+    onPress: () => draw(v),
+  }));
   const graph = useWikiGraph(orgId, true, view !== "graph");
   const dir = useDirectory();
   const focused = useIsFocused();
@@ -205,6 +224,13 @@ function NightMap() {
             label: t("common.fullScreen"),
             onPress: () => setAlone(true),
           },
+          {
+            icon: "more",
+            sf: "ellipsis",
+            label: t("wiki.scene.views"),
+            onPress: () => chooseAction(t("wiki.scene.views"), others, t("common.cancel")),
+            menu: others,
+          },
         ]}
       />
       <Stack.Screen options={alone ? NIGHT_FULL : NIGHT_BAR} />
@@ -221,13 +247,9 @@ function NightMap() {
         <View style={styles.views}>
           <Segmented
             wide
-            items={WIKI_VIEWS.map((v) => ({ key: v, label: t(`wiki.scene.${v}`) }))}
+            items={([shown, "graph"] as const).map((v) => ({ key: v, label: t(`wiki.scene.${v}`) }))}
             value={view}
-            onChange={(key) => {
-              setNoPage(false);
-              setScenePick(null);
-              setPrefs.mutate({ wikiView: key as WikiView });
-            }}
+            onChange={(key) => draw(key as WikiView)}
           />
         </View>
         {noPage && chosen !== "graph" ? (
@@ -254,8 +276,8 @@ function NightMap() {
       {graph.isLoading ? <ActivityIndicator color="#ffffff" style={styles.center} /> : null}
       {graph.isError && !graph.data ? (
         <View style={styles.center}>
-          <Text variant="subhead" style={styles.dim}>
-            {t("common.loadFailed")}
+          <Text variant="subhead" style={styles.dim} accessibilityLiveRegion="polite">
+            {errorText(t, graph.error)}
           </Text>
           <Button
             variant="secondary"
@@ -269,7 +291,7 @@ function NightMap() {
       {(drawn ? scene.pages.length === 0 : map && map.stars.length === 0) ? (
         <View style={styles.center}>
           <Text variant="subhead" style={styles.dim}>
-            {t("agentPage.activity.noneFilter")}
+            {t(graph.data?.nodes.length ? "agentPage.activity.noneFilter" : "mobile.wiki.noPages")}
           </Text>
         </View>
       ) : null}
@@ -388,6 +410,13 @@ function SceneMap({
       contentInsetAdjustmentBehavior="never"
       androidLayerType="hardware"
       style={[StyleSheet.absoluteFill, styles.fill]}
+      // The web view's own waiting picture is a white page.
+      startInLoadingState
+      renderLoading={() => (
+        <View style={[StyleSheet.absoluteFill, styles.fill, styles.wait]}>
+          <ActivityIndicator color="#ffffff" />
+        </View>
+      )}
       // A page loading again (its process was ended) says `ready` again and is sent everything anew.
       onLoadStart={() => setReady(false)}
       onHttpError={onMissing}
@@ -409,6 +438,7 @@ const styles = StyleSheet.create({
   gone: { display: "none" },
   exit: { position: "absolute", right: 16 },
   views: { marginHorizontal: 16 },
+  wait: { alignItems: "center", justifyContent: "center" },
   center: { position: "absolute", left: 16, right: 16, top: "45%", alignItems: "center", gap: 12 },
   dim: { color: "rgba(255,255,255,0.72)", textAlign: "center" },
   foot: {

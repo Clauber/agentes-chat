@@ -149,6 +149,7 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
   const { orgId, org } = useOrg();
   const send = useSendAnswer(channelId);
   const confirm = useConfirmSetup(orgId, agent.id);
+  const failed = useFailed();
   const run = useFirstRun(agent, channelId);
   const catalog = useCatalog();
   const dir = useDirectory();
@@ -261,7 +262,9 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
           }
         : {}),
       ...(words.skip && (s === "apps" || s === "people")
-        ? { skip: { label: words.skip, busy: confirm.isPending, onPress: () => confirm.mutate(s) } }
+        ? {
+            skip: { label: words.skip, busy: confirm.isPending, onPress: () => confirm.mutate(s, { onError: failed }) },
+          }
         : {}),
     };
   });

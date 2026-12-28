@@ -86,7 +86,7 @@ test("an agent follows the workspace only when the server says so, and the own o
   expect(ownApprovalsCount([{ approvalsLevelOwn: true }, { approvalsLevelOwn: false }, {}])).toBe(1);
 });
 
-test("Change when it asks: a waiting request, for who decides it and manages its agent", () => {
+test("Change when the agent asks: a waiting request, for who decides it and manages its agent", () => {
   // The agent as the server sends it to me: `canManage` ("Edit agents" where it reaches, ADR 0085 addendum).
   const managed = { canManage: true };
   expect(changesWhenAsks(managed, { status: "pending", canDecide: true })).toBe(true);

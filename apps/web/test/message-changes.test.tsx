@@ -206,6 +206,41 @@ test("editing happens in the message field, and what I was writing comes back af
   expect(box().value).toBe("metade de uma ideia");
 });
 
+test("a passage a message quotes stays its card while the message is edited, and in what is saved", async () => {
+  const source = { kind: "message", messageId: "theirs", threadId: null, authorName: "Ada" };
+  const { state, hear } = await open((s) => {
+    const mine = s.messages.find((m) => m.id === "mine");
+    if (!mine) throw new Error("no message of mine");
+    mine.body = "> ten minutes apart\nMake it twenty.";
+    mine.meta = {
+      quotes: [{ text: "ten minutes apart", source: { ...source, author: { type: "agent", id: ADA_ID } } }],
+    };
+  });
+  await pick("mine", "Editar mensagem");
+  expect(box().value).toBe("Make it twenty.");
+  expect(document.querySelector(".draft-quotes .fwd")?.textContent).toMatch(/Ada.*ten minutes apart/);
+  const said = document.querySelector('[data-message-id="agent"] .ac-msg__text') as Element;
+  await act(async () => {
+    window.getSelection()?.selectAllChildren(said);
+    document.dispatchEvent(new Event("selectionchange"));
+  });
+  await act(async () => fireEvent.keyDown(document.body, { key: "q" }));
+  await settle(4);
+  // Saved, a passage added now has no source: its card says so already.
+  const cards = () => [...document.querySelectorAll(".draft-quotes .fwd")];
+  expect(cards()).toHaveLength(2);
+  expect(cards()[1]?.querySelector("time, .ac-avatar")).toBeNull();
+  await act(async () => fireEvent.keyDown(cards()[1] as Element, { key: "Delete" }));
+  await settle(4);
+  await hear({ type: "message.deleted", channelId: ENG_ID, threadId: null, messageId: "theirs" });
+  expect(cards().map((c) => c.textContent)).toEqual([expect.stringContaining("Mensagem original apagada")]);
+  await type("Make it thirty.");
+  await key("Enter");
+  expect(calls(state, "chat.editMessage").map((c) => c.args.slice(1))).toEqual([
+    ["mine", "> ten minutes apart\nMake it thirty."],
+  ]);
+});
+
 test("Esc leaves the edit, unchanged words ask the server nothing, and a refusal keeps what I wrote", async () => {
   const { state, api } = await open();
   await type("rascunho");

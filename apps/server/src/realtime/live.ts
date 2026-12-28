@@ -24,6 +24,7 @@ import {
   type OrgEvent,
   RECORDER_STOP,
   readRefusal,
+  sharesWithAi,
   UnauthorizedError,
 } from "@agenteschat/engine";
 import { LIVE_LIMITS } from "@agenteschat/live";
@@ -38,6 +39,7 @@ import {
 } from "@agenteschat/live/protocol";
 import type { Auth } from "../auth";
 import type { Logger } from "../logger";
+import { asksFirst } from "../routes/app/ai-sharing-gate";
 import { allowedOrigins, requestOriginAllowed } from "../routes/app/context";
 import { RECORDER_PROTOCOL, recorderSocketToken } from "./streams";
 import { personUpgrade, UUID } from "./ws";
@@ -103,6 +105,8 @@ export interface LiveSocketData {
   sessionToken: string;
   /** A hidden view of the file: its secret, the call that shows it, and when it was last on show. */
   view: { token: string; callId: string; channelId: string; shownAt: number } | null;
+  /** Opened by an app that asks before anything goes to AI companies (ADR 0346): without the person's yes, it only reads. */
+  sharingAsked: boolean;
   /** Bytes go as base64 text frames (`text=1`, the phone). */
   text: boolean;
   /** What the last access check allows: change the file, or only read it (trash, a workspace closing). */
@@ -366,9 +370,16 @@ export function createLiveSockets(deps: LiveSocketDeps) {
     }, limits.eventRecheckMs);
   }
 
+  /** A person's access. Agents read the file, so an app that asks for it changes nothing before their yes (ADR 0346). */
+  async function personAccess(userId: string, orgId: string, fileId: string, asked: boolean) {
+    const access = await liveFileAccess(deps.artifacts, { type: "person", userId }, orgId, fileId);
+    if (!asked || access?.mode !== "edit" || (await sharesWithAi(deps.db, userId))) return access;
+    return { ...access, mode: "view" as const };
+  }
+
   /** What access gives now: the person's own, or a hidden view's of the file it shows. */
   async function accessOf(d: LiveSocketData) {
-    if (!d.view) return liveFileAccess(deps.artifacts, { type: "person", userId: d.userId }, d.orgId, d.fileId);
+    if (!d.view) return personAccess(d.userId, d.orgId, d.fileId, d.sharingAsked);
     const lingering = Date.now() - d.view.shownAt < limits.viewLingerMs;
     const view = await hiddenView({ db: deps.db }, d.view.token).catch(overIsNull);
     if (view?.fileId === d.fileId) d.view.shownAt = Date.now();
@@ -626,8 +637,9 @@ export function createLiveSockets(deps: LiveSocketDeps) {
     if (!token) {
       const user = await personUpgrade(deps, origins, req, orgId);
       if (user instanceof Response) return user;
-      const access = () => liveFileAccess(deps.artifacts, { type: "person", userId: user.id }, orgId, fileId);
-      return { userId: user.id, sessionToken: user.sessionToken, view: null, access };
+      const asked = asksFirst(req.headers);
+      const access = () => personAccess(user.id, orgId, fileId, asked);
+      return { userId: user.id, sessionToken: user.sessionToken, view: null, sharingAsked: asked, access };
     }
     if (!(await requestOriginAllowed(deps.db, origins, req.headers))) {
       return new Response("Cross-origin WebSocket refused", { status: 403 });
@@ -638,6 +650,7 @@ export function createLiveSockets(deps: LiveSocketDeps) {
       userId: seen.viewer,
       sessionToken: "",
       view: { token, callId: seen.call.id, channelId: seen.call.channelId, shownAt: Date.now() },
+      sharingAsked: false,
       access: () => seen.file(fileId),
     };
   }
@@ -672,6 +685,7 @@ export function createLiveSockets(deps: LiveSocketDeps) {
         userId: who.userId,
         sessionToken: who.sessionToken,
         view: who.view,
+        sharingAsked: who.sharingAsked,
         text: q.get("text") === "1",
         mode: access.mode,
         channelId: access.artifact.channelId ?? null,

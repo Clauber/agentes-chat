@@ -37,13 +37,15 @@ import { useOrg } from "@/providers/org";
 import {
   EmptyState,
   Filters,
+  GROUPED_ROW,
   GroupedHeader,
   GroupedList,
   GroupedRow,
+  Icon,
   type IconName,
   LineIcon,
   Refreshing,
-  rowFace,
+  ROW_ICON,
   SCREEN_X,
   SkeletonList,
   Text,
@@ -57,7 +59,7 @@ import { chatHref } from "../links/logic";
 import { Face } from "../shared/Face";
 import { LoadFailed, NoResults, useEmptyLook } from "../shared/FirstUse";
 import { useColors, useDirectory, useWhen } from "../shared/hooks";
-import { copyText, Tile } from "../shared/parts";
+import { copyText } from "../shared/parts";
 import { Gap, ReadOnlyNote, SettingsPage } from "./parts";
 
 /*
@@ -67,8 +69,6 @@ import { Gap, ReadOnlyNote, SettingsPage } from "./parts";
  * A row pushes its own screen with the reason, the approval or the secret, what was sent (secrets hidden), the
  * technical detail, and the conversation and the request to open. Words in `@agenteschat/client/lib/audit`.
  */
-
-const FACE = rowFace(30);
 
 /** Each mark of the shared outcome (`auditOutcome`) as this app's icon. */
 const MARK_ICON: Record<AuditMark, IconName> = {
@@ -105,11 +105,7 @@ export function AuditScreen({ agentId: first = null }: { agentId?: string | null
   useEffect(() => closeAgentPick, []);
 
   return (
-    <SettingsPage
-      title={t("settings.section.audit")}
-      largeTitle
-      {...(admin ? { onRefresh: () => audit.refetch() } : {})}
-    >
+    <SettingsPage title={t("settings.section.audit")} {...(admin ? { onRefresh: () => audit.refetch() } : {})}>
       {!admin ? (
         <ReadOnlyNote />
       ) : (
@@ -148,7 +144,9 @@ export function AuditScreen({ agentId: first = null }: { agentId?: string | null
           )}
           <Refreshing busy={audit.isPlaceholderData} label={t("common.loading")}>
             {audit.isPending ? <SkeletonList rows={4} /> : null}
-            {audit.isError && !audit.data ? <LoadFailed onRetry={() => void audit.refetch()} /> : null}
+            {audit.isError && !audit.data ? (
+              <LoadFailed error={audit.error} onRetry={() => void audit.refetch()} />
+            ) : null}
             {audit.isSuccess && rows.length === 0 ? (
               show === "all" && !agentId ? (
                 <EmptyState
@@ -223,7 +221,6 @@ function AuditRowView({ row, time }: { row: AuditRow; time: string }) {
     <GroupedRow
       leading={<AuditFace row={row} />}
       label={name ? `${name} ${text}` : text}
-      labelLines={2}
       // Who asked ends the line: it wraps rather than being cut.
       {...(sub ? { sub, subLines: 2 } : {})}
       below={
@@ -242,8 +239,9 @@ function AuditRowView({ row, time }: { row: AuditRow; time: string }) {
 
 /** Who did it: the agent's or the person's face; a gear for the system. */
 function AuditFace({ row }: { row: AuditRow }) {
-  if (row.actor.type === "system" || !row.actor.id) return <Tile icon="server" size={FACE} />;
-  return <Face who={{ type: row.actor.type, id: row.actor.id }} size={FACE} live={false} />;
+  const c = useColors();
+  if (row.actor.type === "system" || !row.actor.id) return <Icon name="server" size={ROW_ICON} color={c.ink2} />;
+  return <Face who={{ type: row.actor.type, id: row.actor.id }} size={GROUPED_ROW.lead} live={false} />;
 }
 
 /** How it ended in its color: green when done, amber while it waits, red when refused or failed. */

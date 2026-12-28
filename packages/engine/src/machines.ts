@@ -645,10 +645,10 @@ export async function requireComputerDriver(
       refusal === "pairer"
         ? "Only the person who connected this computer can use it as the agent"
         : refusal === "owner_plan"
-          ? "Only the agent's owner and admins who manage agents can use its computer as the agent while it thinks with the owner's plan"
+          ? "Only the agent's owner and admins who manage agents can use the computer as the agent while the agent thinks with the owner's plan"
           : refusal === "role"
             ? "Your roles give you the agents' browsers, not their whole computer"
-            : "Only admins and the agent's owner can use its computer as the agent",
+            : "Only admins and the agent's owner can use the computer as the agent",
     );
   }
   return machine;
@@ -755,6 +755,9 @@ export const EGRESS_VIA_SHOWN_MS = 5 * 60_000;
 export function egressViaNow(via: { machineId: string; at: string } | null | undefined, now = new Date()) {
   return via && now.getTime() - Date.parse(via.at) < EGRESS_VIA_SHOWN_MS ? via.machineId : null;
 }
+
+/** How long the computers that borrowed say that the removal of the one lent "only" ended it. */
+const ONLY_ENDED_SHOWN_MS = 7 * 24 * 60 * 60_000;
 
 let lendingOnThisServer = false;
 
@@ -986,6 +989,24 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
   const onlyLender = onlyLenders.some(lends)
     ? undefined
     : (onlyLenders.filter((r) => machineOnline(r.machine, now)).at(-1) ?? onlyLenders.at(-1));
+  // The last one lent "only" was removed, which ended it: said a while, or nobody sees why their address changed.
+  const [ended] =
+    onlyLenders.length === 0 && rows.some((r) => borrowsInternet(r.machine))
+      ? await db
+          .select({ name: machines.name, at: machines.deletedAt })
+          .from(machines)
+          .where(
+            and(
+              eq(machines.orgId, orgId),
+              eq(machines.kind, "connected"),
+              eq(machines.egressShare, true),
+              eq(machines.egressOnly, true),
+              gte(machines.deletedAt, new Date(now.getTime() - ONLY_ENDED_SHOWN_MS)),
+            ),
+          )
+          .orderBy(desc(machines.deletedAt))
+          .limit(1)
+      : [];
   // Runs waiting on a computer's own internet (`agentsReach`): its page says so.
   const cutOff = await (await import("./agents-reach")).noInternetWaits(db, orgId);
   return rows.map(({ machine: m, pairedByName }) => {
@@ -1035,6 +1056,8 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
               userId: onlyLender.machine.pairedByUserId,
             }
           : null,
+      /** The computer it used only the internet of was removed (within `ONLY_ENDED_SHOWN_MS`): it no longer does. */
+      egressOnlyEnded: ended?.at && borrowsInternet(m) ? { name: ended.name, at: ended.at.toISOString() } : null,
       /** Its agents wait for its own internet (`agentsReach` `own`, or `ours` on the workspace's computer). */
       noInternet: noInternetOf(cutOff.get(m.id)?.cause),
       lastSeenAt: details ? (m.lastSeenAt?.toISOString() ?? null) : null,
@@ -1091,6 +1114,11 @@ async function machineViews(db: Database, actorId: string, orgId: string, only?:
       cliFetch: managed ? null : (m.executors?.copies?.fetch ?? null),
       /** What holds Codex's commands on a Windows computer (`CODEX_UNELEVATED_PROTOCOL`); null elsewhere or unknown. */
       codexSandbox: details && m.os === "windows" ? (m.executors?.codex?.sandbox ?? null) : null,
+      /** The Antigravity CLI's own commands don't run there (ADR 0143); `program`: what AppArmor has to let through. */
+      geminiHeld:
+        details && m.executors?.antigravity?.sandbox === "none"
+          ? { program: m.executors.antigravity.path ?? null }
+          : null,
       pairedBy: m.pairedByUserId ? { id: m.pairedByUserId, name: pairedByName ?? "" } : null,
       agents: shown.map((a) => ({ id: a.id, name: a.name, handle: a.handle })),
       /**
@@ -1705,7 +1733,7 @@ export function computerTargetRefusal(
 ): ForbiddenError | null {
   if (machine && isRightHand(agent))
     return new ForbiddenError(
-      "Each person picks where their own right hand works, on its page (PUT …/me/right-hand-place), not here.",
+      "Each person picks where their own right hand works, on the agent's page (PUT …/me/right-hand-place), not here.",
       "agent.right_hand_computer",
     );
   if (machine && !mayBeHome(machine))
@@ -1715,7 +1743,10 @@ export function computerTargetRefusal(
     );
   if (managesAgent(agent, actorId, membership)) return null;
   if (!ownsAgent(agent, actorId, membership.roleIds))
-    return new ForbiddenError("Only an admin or the agent's owner can choose its computer", "machine.forbidden");
+    return new ForbiddenError(
+      "Only an admin or the agent's owner can choose the agent's computer",
+      "machine.forbidden",
+    );
   // The workspace's own computers (managed, host) are nobody's: any agent of the workspace may use them.
   if (machine && machine.kind === "connected" && machine.pairedByUserId !== actorId)
     return new ForbiddenError(

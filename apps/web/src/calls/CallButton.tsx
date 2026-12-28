@@ -1,4 +1,4 @@
-import { useChannelCall } from "@agenteschat/client";
+import { useBlockedDm, useChannelCall } from "@agenteschat/client";
 import { Button } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -9,7 +9,7 @@ import { useOpenCall } from "./conversation";
 /**
  * The conversation's call as a button acts on it: `press` starts, joins or opens it. `here`, this tab is in it;
  * `outside`, Lodi is in a meeting elsewhere from here, which its card in the conversation follows and stops. Null where
- * calls are off.
+ * calls are off, and with a person I blocked (ADR 0347).
  */
 export function useCallPress(channelId: string) {
   const calls = useCalls();
@@ -17,7 +17,8 @@ export function useCallPress(channelId: string) {
   const { org } = useOrg();
   const here = useCallState((s) => s.channelId === channelId && (s.callId !== null || s.status === "connecting"));
   const outside = Boolean(useChannelCall(org.id, channelId, Boolean(calls?.available))?.meetingId) && !here;
-  if (!calls?.available) return null;
+  const blocked = useBlockedDm(org.id, channelId) !== null;
+  if (!calls?.available || (blocked && !here)) return null;
   return {
     here,
     outside,

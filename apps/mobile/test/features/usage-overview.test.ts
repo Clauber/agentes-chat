@@ -16,7 +16,6 @@ import {
   monthDays,
   outlookReading,
   personValue,
-  restOffset,
   shareColumns,
   shownAccount,
   stepReading,
@@ -196,13 +195,6 @@ describe("every account, or one", () => {
     expect(shownAccount({ account: "api" }, sources)).toEqual({ key: "api" });
     // One the server no longer lists: every account, until the screen picks every account again.
     expect(shownAccount({ account: "m9:codex:a9" }, sources)).toBeNull();
-  });
-
-  test("a row down the page brings the account's view from where the page rests: under iOS's bar, else at 0", () => {
-    expect(restOffset(true, false, 96)).toBe(-96);
-    // A pane's bar stands above the page (ADR 0212); Android lays the page out under its bar.
-    expect(restOffset(true, true, 52)).toBe(0);
-    expect(restOffset(false, false, 64)).toBe(0);
   });
 });
 

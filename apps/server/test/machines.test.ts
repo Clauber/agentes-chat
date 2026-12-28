@@ -811,7 +811,7 @@ test("a tool turned on from the apps: only whoever connected it; anyone else ask
 }, 30_000);
 
 test("a folder asked for from the apps: the app on the computer is asked, by whoever manages it; without the app it says so", async () => {
-  const { owner, orgId } = await start();
+  const { owner, orgId, agentId } = await start();
   const orgApi = (b: typeof owner) => (path: string, init?: Parameters<typeof owner>[1]) =>
     b(`/api/app/organizations/${orgId}${path}`, init);
   const bia = await joinByInvitation(t, owner, orgId, "bia@example.com");
@@ -855,6 +855,19 @@ test("a folder asked for from the apps: the app on the computer is asked, by who
   expect((await orgApi(owner)(path, { json: {} })).status).toBe(200);
   expect(sent[0]).toMatchObject({ op: "access.pick", by: expect.any(String), byName: expect.any(String) });
   expect(sent[0]?.agentId).toBeUndefined();
+  expect(
+    (
+      await orgApi(owner)(`/agents/${agentId}/computer/target`, {
+        method: "PUT",
+        json: { machineId: paired.machineId },
+      })
+    ).status,
+  ).toBe(200);
+  const scopedRefused = await orgApi(caio)(path, { json: { agentId } });
+  expect(scopedRefused.status).toBe(403);
+  expect(sent).toHaveLength(2);
+  expect((await orgApi(bia)(path, { json: { agentId } })).status).toBe(200);
+  expect(sent[2]).toMatchObject({ op: "access.pick", agentId, by: expect.any(String), byName: expect.any(String) });
   // An agent that doesn't work there isn't asked for.
   const stranger = await orgApi(bia)(path, { json: { agentId: "0193aaaa-bbbb-7ccc-8ddd-eeeeffff0000" } });
   expect(stranger.status).toBe(404);
@@ -862,7 +875,7 @@ test("a folder asked for from the apps: the app on the computer is asked, by who
   const gone = await orgApi(bia)(path, { json: { requestId: "0193aaaa-bbbb-7ccc-8ddd-eeeeffff0001" } });
   expect(gone.status).toBe(404);
   expect(((await gone.json()) as { error: { code: string } }).error.code).toBe("machine.request_not_found");
-  expect(sent).toHaveLength(2);
+  expect(sent).toHaveLength(3);
 }, 30_000);
 
 test("a Windows computer says its build and what holds Codex there; the apps read it as its runner learns it", async () => {

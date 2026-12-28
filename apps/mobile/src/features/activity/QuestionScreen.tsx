@@ -21,8 +21,8 @@ import { FoldedBody } from "../chat/FoldedBody";
 import { notificationHref } from "../links/logic";
 import { useUnsavedGuard } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
-import { useDirectory, useOrgId, useWhen } from "../shared/hooks";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
+import { useDirectory, useErrorToast, useOrgId, useWhen } from "../shared/hooks";
+import { PaperScreen } from "../shared/PaperScreen";
 import { goBack, successHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
 import { placeOf } from "./logic";
@@ -39,6 +39,7 @@ export function QuestionScreen({ id }: { id: string }) {
   const dir = useDirectory();
   const when = useWhen();
   const toast = useToast();
+  const failed = useErrorToast();
   const deleting = Boolean(useOrg().org?.deletion);
   const list = useNotifications(orgId, "waiting");
   const n = list.data?.pages.flatMap((p) => p.items).find((x) => x.id === id);
@@ -56,16 +57,16 @@ export function QuestionScreen({ id }: { id: string }) {
 
   if (!n)
     return (
-      <PushedLargeTitle title="" collapsed>
+      <PaperScreen title="">
         {list.isPending ? (
           <SkeletonList rows={2} />
         ) : list.isError ? (
-          <LoadFailed onRetry={() => void list.refetch()} />
+          <LoadFailed error={list.error} onRetry={() => void list.refetch()} />
         ) : (
           // Answered somewhere else in the meantime: nothing waits here.
           <EmptyState size="inline" title={t("notifications.noneWaiting")} />
         )}
-      </PushedLargeTitle>
+      </PaperScreen>
     );
 
   const { target, suggestions, readOnly } = quickReply(n, deleting);
@@ -91,7 +92,7 @@ export function QuestionScreen({ id }: { id: string }) {
           leave();
           goBack();
         },
-        onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+        onError: failed,
       },
     );
   };
@@ -107,7 +108,7 @@ export function QuestionScreen({ id }: { id: string }) {
       ]
     : [];
   return (
-    <PushedLargeTitle title="" collapsed grouped keyboard actions={actions}>
+    <PaperScreen title="" actions={actions}>
       <OpenItemHead agentId={who?.type === "agent" ? who.id : null} grouped />
       <View style={styles.in}>
         <View style={styles.words}>
@@ -161,7 +162,7 @@ export function QuestionScreen({ id }: { id: string }) {
           </GroupedList>
         )}
       </View>
-    </PushedLargeTitle>
+    </PaperScreen>
   );
 }
 

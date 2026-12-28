@@ -9,7 +9,15 @@ import { planKeyFallbackOn } from "./ai-accounts/fallback";
 import { accountDisplayName, accountNameColumns } from "./ai-accounts/name";
 import { accountServesSql } from "./ai-accounts/serves";
 import { recordAudit } from "./audit";
-import { accountablePerson, fedByRoutine, fedByWebhook, mailFed, personOfMessage, runAuthorityById } from "./authority";
+import {
+  accountablePerson,
+  actsForNobody,
+  fedByRoutine,
+  fedByWebhook,
+  mailFed,
+  personOfMessage,
+  runAuthorityById,
+} from "./authority";
 import type { BrainUnavailability, ModelScope } from "./brains/select";
 import { isComputerBrain } from "./brains/types";
 import { caches } from "./cache";
@@ -222,7 +230,7 @@ export const rightHandPermanent = (what: string) =>
 
 /** 403 `agent.right_hand_name`: its name and handle stay as they are (ADR 0137, addendum of 2026-12-21). */
 export const rightHandNameFixed = () =>
-  new ForbiddenError("The team's right hand keeps its name and handle", "agent.right_hand_name");
+  new ForbiddenError("The team's right hand keeps the same name and handle", "agent.right_hand_name");
 
 /**
  * What may change on it, as on any agent and by whoever may (ADR 0137, addendum of 2026-12-02): its instructions, AI
@@ -302,7 +310,7 @@ export async function scrubRightHandReply(
 /**
  * Who a run of the right hand reads for (ADR 0137 §13): the person behind it, in their own DM with it. A routine's own
  * run reads for its creator where only they read what it says (`readByCreatorAlone`): only they set what it does
- * (`updateRoutine`), unless a webhook's calls feed it (`fedByWebhook`). Null anywhere else, since others read a reply in
+ * (`updateRoutine`), unless it acts for nobody (`actsForNobody`). Null anywhere else, since others read a reply in
  * a channel, and for any other agent.
  */
 export async function rightHandReader(
@@ -312,7 +320,7 @@ export async function rightHandReader(
   const behind = await personBehindCall(ctx);
   if (behind) return (await readsAlone(ctx.db, ctx.channelId, behind, ctx.agentId)) ? behind : null;
   const authority = ctx.runId ? await runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : null;
-  const creator = authority && !fedByWebhook(authority) ? accountablePerson(authority) : null;
+  const creator = authority && !actsForNobody(authority) ? accountablePerson(authority) : null;
   if (!creator) return null;
   if (await readsAlone(ctx.db, ctx.channelId, creator, ctx.agentId)) return creator;
   const brief = authority?.kind === "routine" ? authority.brief : null;

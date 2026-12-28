@@ -24,7 +24,7 @@ import { Face } from "../../shared/Face";
 import { useDirectory, useOrgId } from "../../shared/hooks";
 import { agentLook } from "../../shared/logic";
 import { MentionCount } from "../../shared/parts";
-import { useOpenFileTalk, useTalkMessages, useTalkRuns } from "./hooks";
+import { useFileRuns, useOpenFileTalk, useTalkMessages } from "./hooks";
 import { talkKindOf, talkLine } from "./logic";
 
 /** The line's height, and the least room under it (over a phone with no home indicator). */
@@ -38,12 +38,6 @@ const RING = 2;
 type TalkFile = Pick<Artifact, "id" | "kind" | "title" | "conversation" | "createdBy"> & {
   content?: ArtifactDetail["content"];
 };
-
-/** The room the line takes at the bottom of a file's screen, the home indicator's with it: what floats clears it. */
-export function useTalkLineRoom(): number {
-  const insets = useSafeAreaInsets();
-  return TALK_LINE_H + Math.max(insets.bottom, SIDE) + 8;
-}
 
 /**
  * The conversation under a live file (ADR 0199, the task's conversation row in glass), a picture, a video or a PDF
@@ -81,7 +75,7 @@ export function FileTalkLine({
   const keyboardUp = useKeyboardState((state) => state.isVisible);
   const talk = file?.conversation ?? null;
   const messages = useTalkMessages(talk);
-  const runs = useTalkRuns(file?.id ?? "", talk);
+  const runs = useFileRuns(file?.id ?? "", talk);
   const { mentions } = useFileUnread(orgId, file?.id ?? "");
   const open = useOpenFileTalk(file);
   const foldSide = useFoldRoom();

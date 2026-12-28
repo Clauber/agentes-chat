@@ -1995,6 +1995,41 @@ describe("Tentar de novo under my message an agent couldn't answer", () => {
     expect(calls(state, "chat.post").map((c) => (c.args[2] as { body: string }).body)).toEqual(["@ada resume o canal"]);
   });
 
+  test("words that go again in a thread stay in it, with what they answer and quote", async () => {
+    const state = seedState({ aiStatus: aiStatus(true) });
+    const said = "019a0000-0000-7000-8000-000000000001";
+    const author = { type: "agent", id: ADA_ID } as const;
+    const inThread = { threadId: "m-1", createdAt: new Date(NOW.getTime() - 60_000).toISOString() };
+    state.messages.push(
+      { ...failed(), ...inThread, id: said, author, body: "Duas metades.", mentionedAgentIds: [], receipts: undefined },
+      {
+        ...failed(),
+        ...inThread,
+        createdAt: NOW.toISOString(),
+        body: "> Duas metades.\n\n@ada resume o canal",
+        meta: {
+          replyTo: { messageId: said, threadId: "m-1", author, authorName: "Ada", excerpt: "Duas metades." },
+          quotes: [
+            {
+              text: "Duas metades.",
+              source: { kind: "message", messageId: said, threadId: "m-1", author, authorName: "Ada" },
+            },
+          ],
+        },
+      },
+    );
+    state.answerNowError = new ApiError(409, "run.not_restartable", "already started");
+    await open(state, `c/${ENG_ID}?thread=m-1`);
+    await click(within(receiptOf("resume o canal")).getByRole("button", { name: "Tentar de novo" }));
+    expect(calls(state, "chat.post").map((c) => c.args[2])).toEqual([
+      expect.objectContaining({
+        threadId: "m-1",
+        replyTo: said,
+        quotes: [{ text: "Duas metades.", messageId: said }],
+      }),
+    ]);
+  });
+
   test("a voice message that can't start over is never sent again as text: the words say to record it again", async () => {
     const state = seedState({ aiStatus: aiStatus(true) });
     const voice = { clipId: "clip-1", durationMs: 4000, peaks: [] };

@@ -17,7 +17,7 @@ export interface HomeRowProps {
   favorite: boolean | null;
   /** What it can be marked as now, read or not read; null: neither. */
   mark: "read" | "unread" | null;
-  /** The long press's sheet, its actions (iOS's own menu) and what it does, for screen readers. */
+  /** The long press's menu, its actions (iOS's own under the preview) and what it does, for screen readers. */
   onHold: (row: ConversationRow) => void;
   holdActions: (row: ConversationRow) => RowAction[];
   holdLabel: string;
@@ -32,7 +32,7 @@ const ANDROID = Platform.OS === "android";
 /**
  * A row of Conversas' Recentes, and of its "See all": the conversation's row, which a swipe to the left slides off the
  * keys of what is done most (`rowKeys`; the row stays opaque over them, so the sky never shows), and whose long press
- * has the rest (iOS's own menu under the preview, a sheet elsewhere). Memoized on plain values and stable handlers: it
+ * has the rest (iOS's own menu under the preview, one at the finger elsewhere). Memoized on plain values and stable handlers: it
  * draws again only when its own row, its words or its place change.
  */
 export const HomeRow = memo(function HomeRow({

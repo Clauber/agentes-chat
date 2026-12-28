@@ -55,7 +55,7 @@ const TEAM: TeamProposalCard = {
   kind: "team_proposal",
   forUserId: "u-walter",
   params: {
-    lead: "2 agents for Acme, each in its own channel.",
+    lead: "2 agents for Acme, each in their own channel.",
     agents: [
       {
         name: "Iris",

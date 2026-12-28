@@ -1,9 +1,10 @@
-import { describe, expect, test } from "bun:test";
-import type { AuthConfig, InvitationPreview, SignInOptions } from "@agenteschat/client";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import type { AuthConfig, InvitationPreview, InvitationState, SignInOptions } from "@agenteschat/client";
 import {
   asked,
   controls,
   field,
+  on,
   phone,
   press,
   pressable,
@@ -17,6 +18,7 @@ import {
   words,
 } from "../render";
 
+const { navigation } = await import("../native");
 const { SignInScreen } = await import("../../src/features/auth/SignInScreen");
 const { NoPasswordStep, SocialStep, EmailCodeStep } = await import("../../src/features/auth/SignInSteps");
 const { ResetPasswordScreen } = await import("../../src/features/auth/ResetPasswordScreen");
@@ -319,5 +321,65 @@ describe("an invitation's link, signed out", () => {
     expect(phone.back).toBe(1);
     expect(pressable("Ask to join")).toBeNull();
     expect(words()).toContain("Waiting for an admin at Acme");
+  });
+});
+
+describe("an invitation's link that leads nowhere, opened signed in with nothing under it", () => {
+  const TOKEN = "00000000-0000-4000-8000-0000000000ab";
+  const EMAIL: InvitationPreview = { orgName: "Acme", email: ADDRESS, role: "member" };
+  const at = "2026-01-05T12:00:00.000Z";
+  const { canGoBack } = navigation;
+  beforeAll(() => void Object.assign(navigation, { canGoBack: () => false }));
+  afterAll(() => void Object.assign(navigation, { canGoBack }));
+
+  type Answers = { preview?: InvitationPreview; dead?: InvitationState; down?: boolean };
+  const DEAD: [string, Answers][] = [
+    ["cancelled", {}],
+    ["expired", { dead: { state: "expired", at, orgName: "Acme", invitedBy: "Ana Lima" } }],
+    ["already used by someone else", { dead: { state: "accepted", at, orgId: "o-other", orgName: "Acme" } }],
+    ["that failed to load", { down: true }],
+    ["of a paused workspace", { preview: { ...EMAIL, closed: true } }],
+    ["of a full workspace", { preview: { ...EMAIL, full: true } }],
+    ["for another email", { preview: EMAIL }],
+    ["by a link turned off", { preview: { ...EMAIL, kind: "link", email: "", closed: true } }],
+  ];
+  const open = async ({ preview, dead, down }: Answers) => {
+    const state = seedState();
+    if (preview) state.previews = { [TOKEN]: preview };
+    if (dead) state.invitationStates = { [TOKEN]: dead };
+    await show(<InviteRoute />, {
+      state,
+      params: { token: TOKEN },
+      server: (api) => {
+        if (down)
+          api.orgs.previewInvitation = async () => {
+            throw new Error("down");
+          };
+      },
+    });
+  };
+
+  test.each(DEAD)("one %s goes back to the workspace, still signed in", async (_, answers) => {
+    await open(answers);
+    await press("Close");
+    expect(phone.opened).toEqual(["/"]);
+    expect(session.asked).toEqual([]);
+  });
+
+  test("let in by one whose server names no workspace to open, Close is the way on", async () => {
+    await open({
+      preview: { ...EMAIL, kind: "link", email: "", you: { member: true, email: ADDRESS, request: null } },
+    });
+    await press("Close");
+    expect(phone.opened).toEqual(["/"]);
+  });
+
+  test.each(DEAD)("one %s offers another account apart, and says it signs out first", async (_, answers) => {
+    await open(answers);
+    await press("Use another account");
+    expect(on().getByRole("alertdialog").getAttribute("aria-label")).toBe("Sign out of this account?");
+    await press("Cancel");
+    expect(session.asked).toEqual([]);
+    expect(pressable("Use another account")).not.toBeNull();
   });
 });

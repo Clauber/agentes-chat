@@ -136,11 +136,14 @@ export function parseWikiLinks(text: string): WikiLinkRef[] {
 
 /** Live pages for these slugs (current slug or an earlier one), by requested slug. */
 export async function pagesBySlug(db: Executor, orgId: string, slugs: string[]) {
+  return pagesOf(slugs, slugs.some(Boolean) ? await pagesBySlugRead(db, orgId, slugs) : []);
+}
+
+/** The rows `pagesOf` reads, a query to await or to read with others (`readTogether`). */
+export function pagesBySlugRead(db: Executor, orgId: string, slugs: string[]) {
   const wanted = [...new Set(slugs)].filter(Boolean);
-  const out = new Map<string, { id: string; slug: string; title: string; restricted: boolean }>();
-  if (wanted.length === 0) return out;
   const literal = `{${wanted.map((s) => `"${s}"`).join(",")}}`; // slugs are [a-z0-9-]
-  const rows = await db
+  return db
     .select({
       id: wikiPages.id,
       slug: wikiPages.slug,
@@ -153,12 +156,20 @@ export async function pagesBySlug(db: Executor, orgId: string, slugs: string[]) 
       and(
         eq(wikiPages.orgId, orgId),
         isNull(wikiPages.deletedAt),
-        or(inArray(wikiPages.slug, wanted), sql`${wikiPages.aliases} && ${literal}::text[]`),
+        // With no link to look up, none of the workspace's pages is read.
+        sql`cardinality(${literal}::text[]) > 0`,
+        or(sql`${wikiPages.slug} = any(${literal}::text[])`, sql`${wikiPages.aliases} && ${literal}::text[]`),
       ),
     );
+}
+
+/** `pagesBySlug` from its rows. */
+export function pagesOf(slugs: string[], rows: Awaited<ReturnType<typeof pagesBySlugRead>>) {
+  const wanted = new Set(slugs);
+  const out = new Map<string, { id: string; slug: string; title: string; restricted: boolean }>();
   // A current slug wins over another page's old one.
-  for (const r of rows) for (const a of r.aliases) if (wanted.includes(a) && !out.has(a)) out.set(a, r);
-  for (const r of rows) if (wanted.includes(r.slug)) out.set(r.slug, r);
+  for (const r of rows) for (const a of r.aliases) if (wanted.has(a) && !out.has(a)) out.set(a, r);
+  for (const r of rows) if (wanted.has(r.slug)) out.set(r.slug, r);
   return out;
 }
 
@@ -239,15 +250,20 @@ export async function withWikiLinks<T extends { body: string; meta: Record<strin
   orgId: string,
   list: T[],
 ): Promise<T[]> {
-  const parsed = list.map((m) => parseWikiLinks(m.body));
-  if (parsed.every((p) => p.length === 0)) return list;
-  const pages = await pagesBySlug(
-    db,
-    orgId,
-    parsed.flat().map((r) => r.slug),
-  );
+  const links = list.map((m) => parseWikiLinks(m.body));
+  if (links.every((l) => l.length === 0)) return list;
+  const slugs = links.flat().map((r) => r.slug);
+  return linkedTo(list, links, await pagesBySlug(db, orgId, slugs));
+}
+
+/** `withWikiLinks` from each message's links and the pages they name; a message with none is the same object. */
+export function linkedTo<T extends { meta: Record<string, unknown> }>(
+  list: T[],
+  links: WikiLinkRef[][],
+  pages: ReturnType<typeof pagesOf>,
+): T[] {
   return list.map((m, i) => {
-    const refs = parsed[i] ?? [];
+    const refs = links[i] ?? [];
     if (refs.length === 0) return m;
     const wikiLinks = refs.map((r) => resolved(r, pages));
     return { ...m, meta: { ...m.meta, wikiLinks } };

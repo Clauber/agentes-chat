@@ -70,6 +70,7 @@ import {
   agentsBusy,
   type CallEnd,
   captionOf,
+  endedByFailure,
   endTellsServer,
   faceEventOf,
   type IdlePhase,
@@ -569,7 +570,13 @@ async function connectMedia(join: CallJoin, how: { speaker: boolean } | { again:
     onMembers: (members) => {
       if (!live() || !current) return;
       const mine = members.find((m) => m.identity === current?.me);
-      set({ members, mySpeech: mySpeechAfter(current.mySpeech, Boolean(mine?.speaking), Date.now()) });
+      // Left alone: silence with company never counts, so the quiet time starts here, as on the web (`call-idle.ts`).
+      const leftAlone = peopleIn(current.members) > 1 && peopleIn(members) <= 1;
+      set({
+        members,
+        mySpeech: mySpeechAfter(current.mySpeech, Boolean(mine?.speaking), Date.now()),
+        ...(leftAlone ? { lastActiveAt: Date.now() } : {}),
+      });
       // Someone who left and came back (or just came, while deafened) is a new participant, at full volume.
       for (const m of members)
         if (m.identity !== current.me && volumeOf(m.identity, current) === 0) room?.setVolume(m.identity, 0);
@@ -821,7 +828,16 @@ async function letGo(was: CallSession, reason: CallEnd) {
   const { orgId, callId, channelId } = was;
   const meId = parseCallIdentity(was.me)?.id ?? "";
   const seat =
-    reason === "moved" ? undefined : holdMySeat({ orgId, callId, channelId, meId, ended: reason === "ended" });
+    reason === "moved"
+      ? undefined
+      : holdMySeat({
+          orgId,
+          callId,
+          channelId,
+          meId,
+          ended: reason === "ended",
+          hungUp: endTellsServer(reason) && !endedByFailure(reason),
+        });
   if (!endTellsServer(reason)) seat?.();
   set({ status: "ended", end: reason, idle: "awake", droppedAt: null });
   const r = room;
@@ -852,7 +868,7 @@ async function letGo(was: CallSession, reason: CallEnd) {
         (call) => seatHeld(call, was.me),
         () => false,
       ));
-    if (!seatElsewhere) await calls.leave(orgId, callId, ago);
+    if (!seatElsewhere) await calls.leave(orgId, callId, ago, endedByFailure(reason));
   });
 }
 

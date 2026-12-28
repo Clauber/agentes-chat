@@ -21,6 +21,7 @@ import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import { useCallback, useEffect, useMemo } from "react";
+import { isSavedOnly } from "@/lib/snapshot";
 import { useOrg } from "@/providers/org";
 import { busyChannels, type WorkItem, workingNow } from "../agents/logic";
 import { waitingApprovals } from "../approvals/logic";
@@ -141,6 +142,7 @@ export function useConversations() {
     loading: channels.isLoading || dms.isLoading || threads.isLoading || agentsLoading,
     // The server didn't answer: nothing to show (`failed`), or the kept rows weren't loaded again (`stale`).
     failed: lists.some((q) => q.isError && !q.data),
+    error: lists.find((q) => q.isError && !q.data)?.error,
     stale: lists.some((q) => q.isError && q.data),
     /** Both lists' reads, for a screen that says when they aren't coming (`useUnanswered`). */
     reads: lists,
@@ -242,6 +244,13 @@ export function useWaitingApprovals() {
   const approvals = useApprovals(useOrgId()).data ?? NO_APPROVALS;
   return useOverTime((now) => waitingApprovals(approvals, now), sameApprovals);
 }
+
+/**
+ * Whether the requests at hand are only what the phone kept of them (`isSavedOnly`): one missing there may be decided or
+ * still wait. It looks at when they were read, so a screen hears the server's answer also when that changes none.
+ */
+export const onlyKept = (orgId: string, requests: { dataUpdatedAt: number }): boolean =>
+  requests.dataUpdatedAt > 0 && isSavedOnly(keys.approvals(orgId));
 
 /** The badge of Atividade: what waits on you (the inbox's own count, live through `notification.counts`). */
 export function useWaitingCount() {

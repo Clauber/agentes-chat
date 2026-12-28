@@ -47,8 +47,8 @@ struct ChatView: View {
         ForEach(state.voices, id: \.clientId) { _ in
           Mine(text: "", pending: true, media: "voice")
         }
-        if state.sendFailed {
-          Text("Didn't go through. Try again.")
+        if let end = state.notSent {
+          Text(end == .held ? "Not sent. Allow sending to AI on your iPhone first." : "Didn't go through. Try again.")
             .font(Brand.small)
             .foregroundStyle(Palette.waiting)
             .frame(maxWidth: .infinity, alignment: .trailing)

@@ -21,7 +21,7 @@ import { bodyLimit } from "hono/body-limit";
 import { storedResponse } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
-import { LiveSelection } from "./schemas";
+import { LiveSelection, PostedQuotes } from "./schemas";
 
 const tags = ["Chat"];
 
@@ -103,6 +103,10 @@ export function voiceRoutes(deps: AppDeps) {
                   description:
                     "JSON of a typed message's `liveRef` ({ artifactId, selection? }): in a live file's conversation (ADR 0199), what was selected in the file, posted as the message's `meta.liveRef`. Only that conversation's own file (400 `message.live_ref`).",
                 }),
+                quotes: z.string().max(200_000).optional().openapi({
+                  description:
+                    "JSON array of a typed message's `quotes` ({ text, messageId } or { text, artifactId }): the passages quoted in `text`, with the same checks. Stored as the message's `meta.quotes`.",
+                }),
                 openThread: z.enum(["true", "false"]).optional().openapi({
                   description:
                     'Sent from the thread panel ("Responder"), with `threadId`, as a typed message\'s `openThread`.',
@@ -152,6 +156,16 @@ export function voiceRoutes(deps: AppDeps) {
           throw new ValidationError("liveRef is a JSON { artifactId, selection? }", "message.live_ref");
         liveRef = parsed.data;
       }
+      let quoted: unknown = null;
+      try {
+        quoted = JSON.parse(form.quotes ?? "[]");
+      } catch {
+        quoted = null;
+      }
+      const quotes = PostedQuotes.safeParse(quoted);
+      if (!quotes.success) {
+        throw new ValidationError("quotes is a JSON array of { text, messageId } or { text, artifactId }");
+      }
       let peaks: unknown = [];
       try {
         peaks = JSON.parse(form.peaks ?? "[]");
@@ -172,6 +186,7 @@ export function voiceRoutes(deps: AppDeps) {
           attachments: attachments.data,
           liveRef,
           openThread: form.openThread === "true",
+          quotes: quotes.data,
         });
         deps.wakeWorkers?.();
         return c.json(accepted, 202);

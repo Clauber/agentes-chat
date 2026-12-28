@@ -43,6 +43,8 @@ export interface CreateLiveFileInput {
   title: string;
   channelId?: string | null;
   threadId?: string | null;
+  /** The Drive folder it is made in; without one, the Drive's top. */
+  folderId?: string | null;
 }
 
 /** Someone in a live file now, as the Drive's and messages' cards show them (hidden people never come). */
@@ -157,8 +159,10 @@ export interface LiveSelection {
   point?: { x: number; y: number };
   /** A document's quoted words (at most 200 characters). */
   text?: string;
-  /** A document's block id. */
+  /** A document's block id: the first, when it goes over several. */
   block?: string;
+  /** The last of them. */
+  toBlock?: string;
   /** A picture's, a video frame's or a PDF page's point (no `w`, `h`) or area, in fractions (ADR 0208). */
   mark?: { x: number; y: number; w?: number; h?: number };
   /** A video's moment, in seconds. */
@@ -276,8 +280,10 @@ export function liveSelectionOf(raw: unknown): LiveSelection | undefined {
   }
   const quote = text(o.text, 200);
   const block = text(o.block, 64);
+  const toBlock = text(o.toBlock, 64);
   if (quote) sel.text = quote;
   if (block) sel.block = block;
+  if (block && toBlock && toBlock !== block) sel.toBlock = toBlock;
   const frac = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1 ? v : undefined);
   const mark = o.mark && typeof o.mark === "object" ? (o.mark as Record<string, unknown>) : null;
   const mx = frac(mark?.x);

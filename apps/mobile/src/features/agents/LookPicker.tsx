@@ -2,8 +2,7 @@ import { gradientOf, isHexColor } from "@agenteschat/ui/agent/engine";
 import { LinearGradient } from "expo-linear-gradient";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
 import {
   AgentAvatar,
   Button,
@@ -14,14 +13,15 @@ import {
   PictureCarousel,
   PressScale,
   Text,
-  useTheme,
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { AGENT_ACCESSORIES, AGENT_COLORS, AGENT_EYES } from "../shared/logic";
-import { goBack, PushedHeader, tapHaptic } from "../shared/parts";
+import { PaperScreen } from "../shared/PaperScreen";
+import { goBack, tapHaptic } from "../shared/parts";
 import { ColorSheet } from "./ColorSheet";
 import { type FullLook, shuffleLook } from "./edit";
+import { RAINBOW } from "./LookTray";
 import { chooseLook, closeLookPart, type LookPart, openLookPart, useLookPart } from "./look-part";
 
 /**
@@ -170,8 +170,6 @@ function Swatches({
  */
 export function LookPartScreen() {
   const { t } = useTranslation();
-  const { colors: c } = useTheme();
-  const insets = useSafeAreaInsets();
   const pick = useLookPart();
   // Opened with no form under it (its address on its own): nothing to choose for.
   useEffect(() => {
@@ -206,12 +204,8 @@ export function LookPartScreen() {
   const shown = all[index];
   const title = pick?.part === "accessory" ? t("look.accessory") : t("look.eyes");
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader title={title} solid={false} grouped />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.page, { paddingBottom: 24 + insets.bottom }]}
-      >
+    <PaperScreen title={title}>
+      <View style={styles.page}>
         {shown ? (
           <View style={styles.pick}>
             <PictureCarousel
@@ -252,20 +246,16 @@ export function LookPartScreen() {
             />
           </View>
         ) : null}
-      </ScrollView>
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
 /** The look's slides: shorter than a camera's room, the agent alone in the middle. */
 const LOOK_ASPECT = 3 / 4;
 
-/** The ninth swatch before a custom color is picked: the presets' tops, as a rainbow. */
-const RAINBOW = ["#f58aa6", "#f3c25c", "#5fcf8b", "#8cc3ff", "#ae8cf7"] as const;
-
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  page: { paddingHorizontal: 16, paddingTop: 4 },
+  page: { paddingHorizontal: 16 },
   pick: { gap: SPACE[3] },
   about: { gap: SPACE[1] },
   center: { textAlign: "center" },

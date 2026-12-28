@@ -1,8 +1,8 @@
-import { RICH_MAX_LEVEL, type RichList } from "@agenteschat/live/rich";
+import { normalizeHref, RICH_MAX_LEVEL, type RichList } from "@agenteschat/live/rich";
 import { lift, toggleMark, wrapIn } from "prosemirror-commands";
 import type { Attrs, MarkType, NodeType, Node as PMNode, ResolvedPos } from "prosemirror-model";
 import { type Command, type EditorState, NodeSelection, Selection, TextSelection } from "prosemirror-state";
-import { markEverywhere, markValue, normalizeHref, type RichTypeMark } from "../rich/commands";
+import { markEverywhere, markValue, type RichTypeMark } from "../rich/commands";
 import { M, N } from "./schema";
 
 /**

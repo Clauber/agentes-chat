@@ -44,7 +44,7 @@ test("a model newer than the catalog is priced by its family's newest row, then 
   expect(estimatedPriceRow("o5-nano")).toBe("gpt-6-luna");
   expect(estimatedPriceRow("gemini-4-flash-lite")).toBe("gemini-3.5-flash-lite");
   expect(estimatedPriceRow("gemini-4-flash")).toBe("gemini-3.8-flash");
-  expect(estimatedPriceRow("gemini-4-pro")).toBe("gemini-4-argon");
+  expect(estimatedPriceRow("gemini-4-pro")).toBe("gemini-4-carbon");
   // A newer flash-lite row never prices a new flash.
   const lite = MODEL_CATALOG["gemini-3.5-flash-lite"];
   if (!lite) throw new Error("no flash-lite row");

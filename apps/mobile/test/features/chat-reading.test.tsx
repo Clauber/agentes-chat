@@ -2,7 +2,7 @@ import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { type ApiClient, ApiError, useLeaveChannel } from "@agenteschat/client";
 import { useState } from "react";
 import { act, fireEvent } from "../../../../packages/ui/node_modules/@testing-library/react";
-import { meWithRole, withChatPrefs } from "../../../web/test/fake-api";
+import { LODI_ID, meWithRole, seedDm, withChatPrefs, withRightHand } from "../../../web/test/fake-api";
 import {
   above,
   Before,
@@ -51,8 +51,8 @@ function News() {
 /** Not yet placed: a trace of it, no more. */
 const HIDDEN = 0.05;
 /** How much of the conversation shows: next to nothing until it is placed. */
-const shown = (some = /newest|Achei a causa/) =>
-  Math.min(...[...above(on().getAllByText(some)[0] as Element)].map((at) => styleOf(at).opacity ?? 1));
+const showing = (el: Element) => Math.min(...[...above(el)].map((at) => styleOf(at).opacity ?? 1));
+const shown = (some = /newest|Achei a causa/) => showing(on().getAllByText(some)[0] as Element);
 /** Where the list was sent, and how much of it showed then. */
 const watchMoves = (then = () => {}) => {
   const { moves } = chatList;
@@ -547,6 +547,15 @@ describe("opening", () => {
     expect(words()).toContain("Say hi in #eng");
     expect(held).toBe(0);
     holds.mockRestore();
+  });
+
+  test("where nobody wrote yet the right hand says hello once: no trace of it shows through from the list", async () => {
+    const state = withRightHand(seedState());
+    const channelId = seedDm(state, { type: "agent", id: LODI_ID });
+    state.messages = [];
+    await openChat({ state, channelId });
+    const hellos = on().getAllByText("Hi, I'm Lodi. I'll build the team with you.");
+    expect(hellos.map(showing).filter((much) => much > 0)).toEqual([1]);
   });
 });
 

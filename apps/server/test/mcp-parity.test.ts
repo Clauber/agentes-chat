@@ -449,8 +449,14 @@ const GAP_STEP = "not in the MCP yet: this step";
 const GAP_THREADS = "not in the MCP yet: thread archive, close, move, reopen and return";
 const GAP_WEBHOOKS = "not in the MCP yet: incoming webhooks (GitHub, Sentry)";
 
+const OWN_SAFETY = "the person's own word: their yes to AI, a report and a block, never said for them by an AI";
+
 /** Write routes that stay in the app, with why. The `GAP_` ones are owed: the next tool actions to add. */
 const APP_ONLY: Record<string, string> = {
+  "PUT /api/app/me/ai-sharing": OWN_SAFETY,
+  "POST /messages/:messageId/report": OWN_SAFETY,
+  "PUT /me/blocks/:userId": OWN_SAFETY,
+  "DELETE /me/blocks/:userId": OWN_SAFETY,
   // A large file in parts (ADR 0328): bytes on their way from a device. An AI app sends its files with upload_file.
   "POST /uploads": "bytes from a device, in parts",
   "POST /uploads/:uploadId/links": "bytes from a device, in parts",

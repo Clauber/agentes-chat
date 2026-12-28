@@ -1052,10 +1052,132 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
     );
   });
 
+  test("one agent's folders, picker and revoke stay scoped after refresh", async () => {
+    const other = { id: "agent-atlas", name: "Atlas", handle: "atlas" };
+    const access = {
+      folders: [
+        { path: LOJA, agents: [ADA_ID, other.id] },
+        { path: DOCS, agents: [other.id] },
+        { path: "/shared", agents: ["*"] },
+      ],
+      tools: { claude: true, codex: false, commands: true },
+    };
+    const { state, m, machines, socket } = await open({
+      folderPick: true,
+      agents: [{ id: ADA_ID, name: "Ada", handle: "ada" }, other],
+      access,
+    });
+    const card = screen().getByRole("region", { name: "Pastas liberadas" });
+    const select = () => within(card).getByRole("combobox");
+    const chooseAgent = async (name: string) => {
+      await click(select());
+      await click(screen().getByRole("option", { name }));
+    };
+    expect(select().textContent).toContain("Todos os agentes");
+    expect(folderRow(DOCS)).toBeTruthy();
+    await chooseAgent("Ada");
+    expect(folderRow(LOJA)).toBeTruthy();
+    expect(folderRow(DOCS)).toBeNull();
+    expect(card.querySelector("[data-shared-folder]")).toBeTruthy();
+    await click(within(card).getByRole("button", { name: "Liberar uma pasta" }));
+    await settle(4);
+    expect(state.calls.filter((c) => c.method === "machines.askFolder").map((c) => c.args)).toEqual([
+      [ORG_ID, m.id, { agentId: ADA_ID }],
+    ]);
+    expect(within(card).getByRole("status")).toBeTruthy();
+    const updateFolders = async (folders: typeof access.folders) => {
+      machines.patch(m.id, { access: { ...access, folders } });
+      await act(async () => socket.push(orgEvent({ type: "machine.updated", machineId: m.id, access: true })));
+      await settle(4);
+    };
+    await updateFolders([...access.folders, { path: "/atlas", agents: [other.id] }]);
+    expect(select().textContent).toContain("Ada");
+    expect(within(card).getByRole("status")).toBeTruthy();
+    await updateFolders([...access.folders, { path: "/projects", agents: [ADA_ID] }]);
+    expect(within(card).queryByRole("status")).toBeNull();
+    await updateFolders(access.folders);
+    expect(within(card).queryByRole("status")?.textContent).toBeUndefined();
+    const menu = await openMenu(within(folderRow(LOJA)).getByRole("button", { name: "Ações de loja-v5" }));
+    expect(within(menu).queryByRole("menuitem", { name: "Remover para todos" })).toBeNull();
+    expect(within(menu).queryByRole("menuitem", { name: "Só para Atlas" })).toBeNull();
+    await click(within(menu).getByRole("menuitem", { name: "Só para Ada" }));
+    const dialog = screen().getByRole("dialog", { name: "Tirar loja-v5 de Ada?" });
+    await click(within(dialog).getByRole("button", { name: "Remover" }));
+    await settle(4);
+    expect(reduceCalls(state)).toEqual([[ORG_ID, m.id, { removeFolder: { path: LOJA, agentId: ADA_ID } }]]);
+    expect(folderRow(LOJA)).toBeNull();
+    await chooseAgent("Atlas");
+    expect(within(card).queryByRole("status")).toBeNull();
+    expect(folderRow(LOJA)).toBeTruthy();
+    expect(folderRow(DOCS)).toBeTruthy();
+    await click(within(card).getByRole("button", { name: "Liberar uma pasta" }));
+    await settle(4);
+    expect(state.calls.filter((c) => c.method === "machines.askFolder").at(-1)?.args).toEqual([
+      ORG_ID,
+      m.id,
+      { agentId: other.id },
+    ]);
+  });
+
+  test("an agent removed from this computer never broadens its selected folder request", async () => {
+    const { state, m, machines, socket } = await open({ folderPick: true });
+    const card = screen().getByRole("region", { name: "Pastas liberadas" });
+    await click(within(card).getByRole("combobox"));
+    await click(screen().getByRole("option", { name: "Ada" }));
+    machines.patch(m.id, { agents: [] });
+    await act(async () => socket.push(orgEvent({ type: "machine.updated", machineId: m.id, access: true })));
+    await settle(4);
+    expect(within(card).getByRole("combobox").textContent).toContain("Ada");
+    const ask = within(card).getByRole("button", { name: "Liberar uma pasta" });
+    expect(ask.hasAttribute("disabled")).toBe(true);
+    await click(ask);
+    expect(state.calls.filter((c) => c.method === "machines.askFolder")).toEqual([]);
+  });
+
+  test("changing computers starts with all agents and no picker wait", async () => {
+    const { m, machines, router, services } = await open({ folderPick: true });
+    const card = screen().getByRole("region", { name: "Pastas liberadas" });
+    await click(within(card).getByRole("combobox"));
+    await click(screen().getByRole("option", { name: "Ada" }));
+    await click(within(card).getByRole("button", { name: "Liberar uma pasta" }));
+    await settle(4);
+    const next = machines.pair(mac({ name: "Other computer", folderPick: true }));
+    await act(async () => services.queryClient.invalidateQueries({ queryKey: keys.machines(ORG_ID) }));
+    await act(async () => {
+      await router.navigate({
+        to: "/org/$orgId/settings/computers/$machineId",
+        params: { orgId: ORG_ID, machineId: next.id },
+      });
+    });
+    await settle(6);
+    const nextCard = screen().getByRole("region", { name: "Pastas liberadas" });
+    expect(within(nextCard).getByRole("combobox").textContent).toContain("Todos os agentes");
+    expect(within(nextCard).queryByRole("status")).toBeNull();
+    expect(folderRow(DOCS)).toBeTruthy();
+    expect(next.id).not.toBe(m.id);
+  });
+
   test("Liberar uma pasta: the app on the computer opens its folder picker there, and the card waits for the folder", async () => {
     const { state, m, machines, socket } = await open({ folderPick: true });
-    const grant = screen().getByRole("region", { name: "Para liberar mais" });
-    expect(grant.textContent).toContain("O app do agentes.chat abre a escolha de pasta no");
+    const grant = screen().getByRole("region", { name: "Pastas liberadas" });
+    const guidance = `O app do agentes.chat abre a escolha de pasta no ${m.name}, para quem estiver lá escolher.`;
+    expect(grant.textContent).not.toContain(guidance);
+    const ask = within(grant).getByRole("button", { name: "Liberar uma pasta" });
+    expect(ask.getAttribute("aria-description")).toBe(guidance);
+    expect(document.querySelector(".ac-tip")).toBeNull();
+    await act(async () => fireEvent.pointerEnter(ask, { pointerType: "mouse" }));
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(document.querySelector(".ac-tip")?.textContent).toBe(guidance);
+    await key(ask, "Escape");
+    expect(document.querySelector(".ac-tip")).toBeNull();
+    await act(async () => {
+      fireEvent.pointerLeave(ask, { pointerType: "mouse" });
+      fireEvent.keyDown(document.body, { key: "Tab" });
+      ask.focus();
+    });
+    expect(document.querySelector(".ac-tip")?.textContent).toBe(guidance);
+    await act(async () => ask.blur());
+    expect(document.querySelector(".ac-tip")).toBeNull();
     // The command is for a computer without the app: none here.
     expect(grant.querySelector("details")).toBeNull();
     expect(grant.textContent).not.toContain("agentes-runner");
@@ -1166,7 +1288,15 @@ describe("the computer page: pause, folders and tools (ADR 0036)", () => {
   });
 
   test("read-only for someone who is neither an admin nor who connected it", async () => {
-    const { state } = await open({ canManage: false, workspace: null, pairedBy: { id: "u-joao", name: "João" } });
+    const { state } = await open({
+      canManage: false,
+      folderPick: true,
+      workspace: null,
+      pairedBy: { id: "u-joao", name: "João" },
+    });
+    const folders = screen().getByRole("region", { name: "Pastas liberadas" });
+    expect(within(folders).queryByRole("combobox")).toBeNull();
+    expect(within(folders).queryByRole("button", { name: "Liberar uma pasta" })).toBeNull();
     expect(document.body.textContent).toContain("Só João e os admins mudam o que este computador libera.");
     expect(document.body.textContent).not.toContain("Daqui você vê");
     expect(screen().queryByRole("button", { name: "Ações de loja-v5" })).toBeNull();
@@ -1359,8 +1489,11 @@ describe("realtime: machines and agent computers", () => {
     applyMachineEvent(qc, ORG_ID, { type: "machine.updated", machineId: "m1", name: "Sala 2" } as never);
     expect(qc.getQueryData<Machine[]>(keys.machines(ORG_ID))?.[0]?.name).toBe("Sala 2");
     expect(qc.getQueryData<AgentComputer>(keys.computer(ORG_ID, ADA_ID))?.target).toMatchObject({ name: "Sala 2" });
+    qc.setQueryData(keys.machines(ORG_ID), qc.getQueryData(keys.machines(ORG_ID)));
     applyMachineEvent(qc, ORG_ID, { type: "machine.deleted", machineId: "m1" } as never);
     expect(qc.getQueryData<Machine[]>(keys.machines(ORG_ID))).toEqual([]);
+    // The others are asked again: one's page may name the removed computer.
+    expect(qc.getQueryState(keys.machines(ORG_ID))?.isInvalidated).toBe(true);
     expect(applyMachineEvent(qc, ORG_ID, { type: "agent.typing" })).toBe(false);
   });
 

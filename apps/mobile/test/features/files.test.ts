@@ -9,7 +9,6 @@ import { localRatio } from "../../src/features/files/local-files";
 import {
   ALBUM_TALLEST,
   albumCounts,
-  albumEdge,
   albumItemHeight,
   albumOffsets,
   albumRoute,
@@ -42,7 +41,6 @@ import {
   videoHeight,
   viewerControls,
   viewerHeading,
-  viewerMenu,
   viewerToolbar,
   whereKnown,
   withExtension,
@@ -408,7 +406,7 @@ describe("viewer", () => {
     expect(whereKnown({ id: "a", title: "Video do lancamento" })).toBe(false);
     expect(whereKnown({ id: "a", title: "take.mkv" })).toBe(false);
     expect(whereKnown({ id: "a", title: "Plan", kind: "document" })).toBe(true);
-    for (const f of ["drive/DriveCard.tsx", "search/SearchResults.tsx", "chat/FileRefText.tsx"])
+    for (const f of ["drive/useFileDoors.ts", "search/SearchResults.tsx", "chat/FileRefText.tsx"])
       expect(src(`features/${f}`)).toContain("useOpenFile");
   });
 
@@ -448,12 +446,12 @@ describe("viewer", () => {
     expect(fileRoute({ id: "d", version: 4, title: "log.txt" }).params).toEqual({ id: "d", v: "4" });
     // Every place that opens a file goes through it: no screen pushes the viewer or the file screen by itself.
     for (const file of [
-      "features/drive/DriveCard.tsx",
+      "features/drive/useFileDoors.ts",
       "features/files/MessageFiles.tsx",
       "features/search/SearchResults.tsx",
       "features/chat/FileRefText.tsx",
-      "features/issues/IssueScreen.tsx",
-      "features/agents/AgentProfileScreen.tsx",
+      "features/issues/TaskLinks.tsx",
+      "features/agents/open-did.ts",
     ]) {
       const source = src(file);
       // `openFile`, or `useOpenFile` where only a name is known (its details come first when the name says nothing),
@@ -462,8 +460,6 @@ describe("viewer", () => {
       expect({ file, opens }).toEqual({ file, opens: true });
       expect({ file, own: /pathname: "\/(images|file\/\[id\])"/.test(source) }).toEqual({ file, own: false });
     }
-    // The Drive's grid and a message's pictures and videos are the viewer's pages, in the order they show.
-    expect(src("features/drive/DriveScreen.tsx")).toContain("siblings={shownRefs}");
   });
 
   test("past its limits a zoom gives a little and comes back; past its edges a picture resists, never stops dead", () => {
@@ -604,25 +600,6 @@ describe("a document's head", () => {
     });
   });
 
-  test("the viewer's ⋯: keeping it, where it lives, who sees it, in that order and only what applies", () => {
-    const keys = (view: Parameters<typeof viewerMenu>[0], inDrive: boolean, canShow: boolean) =>
-      viewerMenu(view, inDrive, canShow).map((c) => `${c.section}:${c.key}`);
-    expect(keys("image", true, true)).toEqual([
-      "keep:photos",
-      "keep:copyImage",
-      "keep:download",
-      "where:show",
-      "where:drive",
-      "who:share",
-    ]);
-    // Over its own conversation there is nothing to show it in; a video has no picture to copy.
-    expect(keys("video", true, false)).toEqual(["keep:photos", "keep:download", "where:drive", "who:share"]);
-    expect(keys("image", false, false)).toEqual(["keep:photos", "keep:copyImage", "keep:download"]);
-    expect(keys("other", false, true)).toEqual(["keep:download", "where:show"]);
-    // Its details not come yet: only what works from the message's reference.
-    expect(keys(null, true, true)).toEqual(["keep:download"]);
-  });
-
   test("the viewer's strip: the one in sight at its own shape in the middle, its neighbours thin and even", () => {
     const { thin, apart, around, min, max } = STRIP.ios;
     const frames = stripFrames(5, 2, 1.5, 195, "ios");
@@ -701,12 +678,5 @@ describe("an album's own screen", () => {
   test("counts its pictures and videos", () => {
     expect(albumCounts(["image", "video", undefined, "image"])).toEqual({ photos: 3, videos: 1 });
     expect(albumCounts(["video", "video"])).toEqual({ photos: 0, videos: 2 });
-  });
-
-  test("fades under the bar down to where the first item rests, the status bar held", () => {
-    // The bar 106 tall with a 62-point status bar, the first item 8 under it: the band ends on the item's top edge.
-    expect(albumEdge(106, 62, 8)).toEqual({ band: 114, hold: 62 / 114 });
-    expect(albumEdge(0, 62, 8)).toBeNull();
-    expect(albumEdge(40, 62, 8)?.hold).toBe(1);
   });
 });

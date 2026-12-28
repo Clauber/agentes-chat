@@ -1,3 +1,21 @@
+diff --git a/src/components/KeyboardAwareScrollView/index.tsx b/src/components/KeyboardAwareScrollView/index.tsx
+index 0f37d92..43baed8 100644
+--- a/src/components/KeyboardAwareScrollView/index.tsx
++++ b/src/components/KeyboardAwareScrollView/index.tsx
+@@ -587,7 +587,12 @@ const KeyboardAwareScrollView = forwardRef<
+       (current, previous) => {
+         if (
+           current?.target === previous?.target &&
+-          current?.layout.height !== previous?.layout.height
++          current?.layout.height !== previous?.layout.height &&
++          // agentes: a field that takes the focus as it comes in (Android) is
++          // told with no size, then with its size but not its place yet, which
++          // comes with its first selection. Followed there, the page went to
++          // its top.
++          previous?.layout.height !== 0
+         ) {
+           // input has changed layout - let's check if we need to scroll
+           // may happen when you paste text, then onSelectionChange will be
 diff --git a/src/components/KeyboardChatScrollView/index.tsx b/src/components/KeyboardChatScrollView/index.tsx
 index 935bc71..b87b7cc 100644
 --- a/src/components/KeyboardChatScrollView/index.tsx

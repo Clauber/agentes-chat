@@ -218,11 +218,17 @@ export async function parseWhen(
     }
     return done(momentReading(`${iso[1]}-${iso[2]}-${iso[3]}T${iso[4]}:${iso[5]}`, input.timezone, now));
   }
-  const reading = reader
-    ? await reader
-        .readMoment({ orgId: input.orgId, text: raw.slice(0, 300), timezone: input.timezone, now })
-        .catch(() => ({ error: "unreadable" as const }))
-    : ({ error: "unreadable" } as const);
+  // A workspace with no model of its own to read words still takes a date and time.
+  if (!reader)
+    return {
+      ok: false,
+      error:
+        "Couldn't read the time in words. Send it as the local date and time instead: \"2026-10-16T09:00\" is Oct 16, 2026 at 9am in the person's time zone.",
+      code: "when.unreadable",
+    };
+  const reading = await reader
+    .readMoment({ orgId: input.orgId, text: raw.slice(0, 300), timezone: input.timezone, now })
+    .catch(() => ({ error: "unreadable" as const }));
   if ("error" in reading) {
     return reading.error === "time_missing"
       ? { ok: false, error: 'The time of day is missing (for example, "at 9am").', code: "when.time_missing" }

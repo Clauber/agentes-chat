@@ -24,7 +24,7 @@ test("the people card applies each row as the web does: the shared words and key
   // Nothing takes a second press while a change is on its way, and nothing shows before the members list.
   expect(card).toContain("disabled={busy}");
   // A row never offers Aplicar before it can name the roles it gives or takes.
-  expect(card).toContain("if (!people || !known.isSuccess) return null;");
+  expect(card).toContain("if (!people || !known.isSuccess) return <SkeletonList rows={1} />;");
 });
 
 test("a change the review left out offers to make it to whoever may make it, on every card, as the web does", () => {

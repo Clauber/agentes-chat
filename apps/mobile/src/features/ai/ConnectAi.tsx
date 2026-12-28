@@ -9,14 +9,13 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, SkeletonList, useToast } from "@/ui";
 import { useAiAccountsOnScreen } from "../island/island";
 import { useOpenDm } from "../new/useOpenDm";
-import { useColors, useDirectory, useMeId, useOwnerRoles } from "../shared/hooks";
+import { useDirectory, useMeId, useOwnerRoles } from "../shared/hooks";
 import { ownerNameIn } from "../shared/owner";
-import { PushedHeader } from "../shared/parts";
+import { PaperScreen } from "../shared/PaperScreen";
 import { AddAccount } from "./AddAccount";
 import { HaveStep, HomeStep } from "./ConnectHome";
 import { KeyStep } from "./ConnectKey";
@@ -64,7 +63,6 @@ export function ConnectAiPushed({ page }: { page: PushedPage["page"] }) {
 
 function ConnectAiScreen({ flowId, depth, view }: { flowId: string; depth: number; view?: PushedPage }) {
   const { t } = useTranslation();
-  const c = useColors();
   const live = useConnectAi(flowId);
   // Pronto takes the flow's pages away together: a page still sliding off once the flow ended keeps what it showed.
   const last = useRef(live);
@@ -73,12 +71,8 @@ function ConnectAiScreen({ flowId, depth, view }: { flowId: string; depth: numbe
   // The account it signs in again is this page's own.
   useAiAccountsOnScreen(flow?.ask.again !== undefined);
   if (!flow)
-    // Opened by its address alone, with no flow under it: the bar and its back, nothing to ask.
-    return (
-      <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-        <PushedHeader title={t("connectAi.title.any")} solid={false} grouped />
-      </View>
-    );
+    // Opened by its address alone, with no flow under it: its name and the way back, nothing to ask.
+    return <PaperScreen title={t("connectAi.title.any")} />;
   return <FlowPage flowId={flowId} flow={flow} depth={depth} {...(view ? { view } : {})} />;
 }
 
@@ -232,5 +226,3 @@ function AgainStep({ f, accountId, gone }: { f: Flow; accountId: string; gone: R
     </CoverStep>
   );
 }
-
-const styles = StyleSheet.create({ screen: { flex: 1 } });

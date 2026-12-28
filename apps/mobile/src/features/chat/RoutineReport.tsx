@@ -113,9 +113,14 @@ function RestStart({ text, says }: { text: string; says: ReportSays }) {
   const look = useRowLook();
   const [first] = blocksOf(text);
   const inline = first?.kind === "paragraph" ? first.inline : null;
+  const size = reportRestOf(look.text ?? PAGE_TEXT.md);
   return (
-    <Text variant="body" tone="ink2" numberOfLines={2} style={reportRestOf(look.text ?? PAGE_TEXT.md)} {...FIT}>
-      {inline && cuts(inline) ? <Spans inline={inline} everyone={says.everyone === true} /> : plainInline(text)}
+    <Text variant="body" tone="ink2" numberOfLines={2} style={size} {...FIT}>
+      {inline && cuts(inline) ? (
+        <Spans inline={inline} everyone={says.everyone === true} line={{ ...size, cap: CHAT_TEXT_MAX_SCALE }} />
+      ) : (
+        plainInline(text)
+      )}
     </Text>
   );
 }
@@ -145,7 +150,12 @@ function Facts({ facts, says }: { facts: Report["facts"]; says: ReportSays }) {
             </View>
             <Text variant="body" tone="ink" style={[size, styles.value]} {...FIT}>
               {value?.kind === "paragraph" ? (
-                <Spans inline={value.inline} channelRefs={says.channelRefs} everyone={says.everyone === true} />
+                <Spans
+                  inline={value.inline}
+                  channelRefs={says.channelRefs}
+                  everyone={says.everyone === true}
+                  line={{ ...size, cap: CHAT_TEXT_MAX_SCALE }}
+                />
               ) : (
                 fact.value
               )}

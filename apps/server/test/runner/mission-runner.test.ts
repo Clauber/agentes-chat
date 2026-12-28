@@ -317,7 +317,7 @@ test("cache: an unsure look is retried soon, never kept for the TTL; hello never
   expect(looks).toBe(before);
 });
 
-test("permission profile: work allows git, tests and builds; every push asks the prompt tool; merges and deploys are denied", () => {
+test("permission profile: work allows git, tests and builds; pushes, merges and deploys ask the prompt tool; reading denies them", () => {
   const prefix = missionBranchPrefix(MISSION);
   expect(prefix).toBe("agentes/000000bb/");
   expect(missionBranchPrefix(MISSION, "agentes/custom/")).toBe("agentes/custom/");
@@ -344,10 +344,15 @@ test("permission profile: work allows git, tests and builds; every push asks the
     expect(p.ask?.slice(0, PUSH_ASK_RULES.length)).toEqual([...PUSH_ASK_RULES]);
   }
   // Inline code too reaches the prompt tool in a work turn, so the server decides it; a plan turn denies it.
-  expect(work.ask).toEqual([...PUSH_ASK_RULES, ...INLINE_CODE_DENY_RULES]);
+  expect(work.ask).toEqual(expect.arrayContaining([...INLINE_CODE_DENY_RULES]));
   expect(plan.deny).toEqual(expect.arrayContaining([...INLINE_CODE_DENY_RULES]));
+  // Where work is done, the prompt tool says how to ask for these (ADR 0053 §3): a deny rule would win and only say
+  // "denied". An agent that asks before every change works through the same rules.
+  const working = [work, claudePermissionSettings("work", [], undefined, { asksFirst: true }).permissions];
+  const reading = [plan, claudePermissionSettings("chat").permissions, claudePermissionSettings("files").permissions];
   for (const rule of [
     "Bash(git merge *)",
+    "Bash(git -C * merge *)",
     "Bash(gh pr merge *)",
     "Bash(vercel deploy *)",
     "Bash(eas submit *)",
@@ -374,9 +379,14 @@ test("permission profile: work allows git, tests and builds; every push asks the
     "Bash(docker push*)",
     "Bash(gh release create*)",
   ]) {
-    expect(work.deny).toContain(rule);
-    expect(plan.deny).toContain(rule);
+    for (const p of working) {
+      expect(p.ask).toContain(rule);
+      expect(p.deny).not.toContain(rule);
+    }
+    for (const p of reading) expect(p.deny).toContain(rule);
   }
+  // Nobody can approve a printed token.
+  for (const p of [...working, ...reading]) expect(p.deny).toContain("Bash(gh auth token*)");
   expect(plan.allow).toContain("mcp__agentes");
   expect(plan.allow).toContain("Bash(git log *)");
   expect(plan.allow.some((r) => r.startsWith("Bash(git commit") || r.startsWith("Bash(npm"))).toBe(false);
@@ -390,9 +400,6 @@ test("permission profile: work allows git, tests and builds; every push asks the
   expect(plan.allow.some((r) => r.startsWith("Bash(python"))).toBe(false);
   expect(work.allow).toContain("Bash(git -C * commit *)");
   expect(work.allow).toContain("Bash(mkdir *)");
-  // `-C <path>` spellings are denied like the plain ones.
-  expect(work.deny).toContain("Bash(git -C * merge *)");
-  expect(plan.deny).toContain("Bash(git -C * merge *)");
 });
 
 test.skipIf(!posix)(
@@ -413,8 +420,8 @@ test.skipIf(!posix)(
     expect(work.command).toContain("--permission-mode acceptEdits");
     expect(work.command).toContain(`--settings '${path.join(home, "tasks", id(1), "settings.json")}'`);
     const settings = JSON.parse(readFileSync(path.join(home, "tasks", id(1), "settings.json"), "utf8"));
-    expect(settings.permissions.ask).toEqual([...PUSH_ASK_RULES, ...INLINE_CODE_DENY_RULES]);
-    expect(settings.permissions.deny).toContain("Bash(git merge *)");
+    expect(settings.permissions.ask).toEqual(expect.arrayContaining([...PUSH_ASK_RULES, "Bash(git merge *)"]));
+    expect(settings.permissions.deny).toContain("Bash(gh auth token*)");
     // Its prompts say they come from a mission's task, and which branches are its own (the mission's and the agent's).
     const mcp = JSON.parse(readFileSync(path.join(home, "tasks", id(1), "mcp.json"), "utf8"));
     expect(mcp.mcpServers.agentes.env).toMatchObject({

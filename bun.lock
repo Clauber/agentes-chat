@@ -259,6 +259,7 @@
       "dependencies": {
         "@1password/sdk": "0.5.0",
         "@agenteschat/db": "workspace:*",
+        "@agenteschat/tokens": "workspace:*",
         "@noble/ciphers": "^2.4.0",
         "@noble/hashes": "^2.4.0",
         "@sentry/core": "10.76.2",
@@ -440,6 +441,7 @@
   },
   "patchedDependencies": {
     "react-native-gesture-handler@3.3.0": "patches/react-native-gesture-handler@3.3.0.patch",
+    "react-native-reanimated@4.7.2": "patches/react-native-reanimated@4.7.2.patch",
     "react-native-keyboard-controller@1.22.9": "patches/react-native-keyboard-controller@1.22.9.patch",
     "react-native-screens@4.30.0": "patches/react-native-screens@4.30.0.patch",
     "i18next@26.4.5": "patches/i18next@26.4.5.patch",

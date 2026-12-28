@@ -138,6 +138,20 @@ function lockFolder(folder: string): () => void {
  */
 const DURABLE_START = [...PGlite.defaultStartParams.filter((p) => p !== "-F"), "-c", "wal_sync_method=fsync"];
 
+/**
+ * PGlite is one Postgres process with no checkpointer beside it: neither `checkpoint_timeout` nor `max_wal_size`
+ * starts a checkpoint, so the write-ahead log of a server that stays up would grow until the disk is full
+ * (ADR 0060 §2). The adapter asks for one once this much log was written since the last.
+ */
+export const CHECKPOINT_AFTER_BYTES = 128 * 1024 * 1024;
+/** How often, at most, the log written since the last checkpoint is measured. */
+export const CHECKPOINT_LOOK_MS = 1_000;
+/** After a checkpoint fails, how long until it's tried again. */
+const CHECKPOINT_RETRY_MS = 60_000;
+const CHECKPOINT_DUE = `SELECT pg_current_wal_insert_lsn() - redo_lsn >= ${CHECKPOINT_AFTER_BYTES} AS due FROM pg_control_checkpoint()`;
+/** The most log a checkpoint keeps to write over again (Postgres's own default is 1 GB). */
+const LOG_KEPT = ["-c", "max_wal_size=256MB"];
+
 type EmscriptenOptions = Parameters<NodeFS["init"]>[1];
 type PostgresModule = Parameters<NonNullable<EmscriptenOptions["preRun"]>[number]>[0];
 
@@ -208,17 +222,24 @@ const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
  * The database of one folder. PGlite answers within the same turn of the event loop, and hands its next
  * waiter the turn at once, so queries queued together (a page's requests, a migration, a busy worker) would
  * hold timers and sockets back until they all end: each query and transaction starts a turn after the one
- * before it, and so does each query inside a transaction. Closing it lets another process open the folder.
+ * before it, and so does each query inside a transaction. It also checkpoints the database while it's used.
+ * Closing it lets another process open the folder.
  */
 class FolderPGlite extends PGlite {
   #last: Promise<unknown> = Promise.resolve();
   #started = false;
+  #closing = false;
+  #lookAt = 0;
 
   constructor(
     folder: string,
     private readonly unlock: () => void,
   ) {
-    super({ fs: new DurableNodeFS(folder), extensions: PGLITE_EXTENSIONS, startParams: DURABLE_START });
+    super({
+      fs: new DurableNodeFS(folder),
+      extensions: PGLITE_EXTENSIONS,
+      startParams: [...DURABLE_START, ...LOG_KEPT],
+    });
     this.waitReady.then(
       () => {
         this.#started = true;
@@ -234,7 +255,28 @@ class FolderPGlite extends PGlite {
     if (!this.#started) return work();
     const run = this.#last.then(nextTurn).then(work);
     this.#last = run.catch(() => undefined);
+    this.#checkpointWhenDue();
     return run;
+  }
+
+  /**
+   * Queued behind the work that was just asked for, so it runs between transactions, never inside one. The looks
+   * are spaced by `performance.now()`: by the computer's clock, one set back would stop them until it caught up.
+   */
+  #checkpointWhenDue() {
+    if (this.#closing || performance.now() < this.#lookAt) return;
+    this.#lookAt = performance.now() + CHECKPOINT_LOOK_MS;
+    this.#last = this.#last.then(nextTurn).then(async () => {
+      try {
+        if (this.#closing) return;
+        const { rows } = await super.query<{ due: boolean }>(CHECKPOINT_DUE);
+        if (rows[0]?.due && !this.#closing) await super.exec("CHECKPOINT");
+      } catch (error) {
+        if (this.#closing) return;
+        this.#lookAt = performance.now() + CHECKPOINT_RETRY_MS;
+        console.warn("The database could not be checkpointed, so its log keeps growing:", error);
+      }
+    });
   }
 
   override query<T>(query: string, params?: unknown[], options?: QueryOptions): Promise<Results<T>> {
@@ -262,6 +304,8 @@ class FolderPGlite extends PGlite {
   }
 
   override async close() {
+    // Closing checkpoints by itself; one still queued has nothing to do.
+    this.#closing = true;
     try {
       await super.close();
     } finally {

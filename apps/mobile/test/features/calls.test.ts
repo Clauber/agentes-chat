@@ -10,6 +10,7 @@ import {
   activityDue,
   agentsBusy,
   answerHref,
+  CALL_END_WORDS,
   callClock,
   callDropOf,
   callDropWords,
@@ -20,6 +21,7 @@ import {
   callRecapOf,
   captionOf,
   chipText,
+  endedByFailure,
   endTellsServer,
   faceEventOf,
   faceGaze,
@@ -104,6 +106,11 @@ describe("how a call ends here", () => {
     expect(endTellsServer("ended")).toBe(false);
     // A leave now would take the newer device's seat away.
     expect(endTellsServer("moved")).toBe(false);
+  });
+
+  test("only a call that failed or was lost gives the seat back with nobody hanging up", () => {
+    const ends = Object.keys(CALL_END_WORDS) as (keyof typeof CALL_END_WORDS)[];
+    expect(ends.filter(endedByFailure)).toEqual(["failed", "lost"]);
   });
 });
 

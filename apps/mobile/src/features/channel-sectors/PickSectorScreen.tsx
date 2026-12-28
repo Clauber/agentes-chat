@@ -11,7 +11,7 @@ import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SkeletonList } f
 import { router } from "@/ui/navigation";
 import { Gap, SettingsPage } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
-import { useOrgId } from "../shared/hooks";
+import { useErrorToast, useOrgId } from "../shared/hooks";
 import { PromptForm } from "../shared/PromptForm";
 import { successHaptic, Tile } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
@@ -46,6 +46,7 @@ function PickSector({ channelId }: { channelId: string }) {
   const channels = useChannels(orgId);
   const view = useSidebarView(orgId);
   const setView = useSetSidebarView(orgId);
+  const failed = useErrorToast();
   const sections = view.sections ?? [];
   const channel = channels.data?.find((c) => c.id === channelId);
   const all = channels.data ?? [];
@@ -54,13 +55,13 @@ function PickSector({ channelId }: { channelId: string }) {
   const at = mine.indexOf(channelId);
   const pick = (sectionId: string | null) => {
     if (sectionId !== current) {
-      setView((now) => ({ ...now, sections: placeInSection(now.sections ?? [], channelId, sectionId) }));
+      setView((now) => ({ ...now, sections: placeInSection(now.sections ?? [], channelId, sectionId) }), failed);
       successHaptic();
     }
     router.back();
   };
   const step = (delta: -1 | 1) =>
-    setView((now) => ({ ...now, sections: moveChannelBy(now.sections ?? [], channelId, delta) }));
+    setView((now) => ({ ...now, sections: moveChannelBy(now.sections ?? [], channelId, delta) }), failed);
   const create = () =>
     sheet.open(
       <PromptForm
@@ -70,7 +71,7 @@ function PickSector({ channelId }: { channelId: string }) {
         submitLabel={t("sidebarSections.new")}
         limit={{ max: SIDEBAR_SECTION_NAME_MAX, fix: t("mobile.sections.tooLong") }}
         onSubmit={(name) => {
-          setView((now) => ({ ...now, sections: addSection(now.sections ?? [], name, [channelId]).sections }));
+          setView((now) => ({ ...now, sections: addSection(now.sections ?? [], name, [channelId]).sections }), failed);
           successHaptic();
           sheet.close();
           router.back();
@@ -101,7 +102,7 @@ function PickSector({ channelId }: { channelId: string }) {
           ))}
         </GroupedList>
       ) : channels.isError ? (
-        <LoadFailed onRetry={() => void channels.refetch()} />
+        <LoadFailed error={channels.error} onRetry={() => void channels.refetch()} />
       ) : (
         <SkeletonList rows={3} />
       )}

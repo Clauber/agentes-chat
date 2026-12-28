@@ -13,9 +13,9 @@ import {
 import { type AppLocale, readyLocales } from "@agenteschat/i18n/locale";
 import type { SoundStyle } from "@agenteschat/ui/sfx";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Platform, StyleSheet, View } from "react-native";
+import { Linking, Platform } from "react-native";
 import { fullScreenHeld, openFullScreenSettings } from "@/features/calls/system-ring";
 import { setLiveActivityOn, useLiveActivityOn } from "@/features/live-activity/switch";
 import { pushPermission, unregisterPush } from "@/lib/push";
@@ -25,6 +25,9 @@ import { deviceLocale, readLocaleState, rememberLocale, setLocale } from "@/prov
 import { useOrg } from "@/providers/org";
 import { usePush } from "@/providers/push";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, type IconName, SkeletonList, useToast } from "@/ui";
+import { router } from "@/ui/navigation";
+import { closeOptionPick, openOptionPick } from "../dashboards/option-pick";
+import { Gap } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { Page } from "./parts";
 
@@ -117,7 +120,7 @@ export function NotificationsPage() {
   const heldBack = useMemo(() => active && fullScreenHeld(), [active]);
   return (
     <Page title={t("mobile.me.notifications")}>
-      <View style={styles.gap} />
+      <Gap />
       <GroupedList>
         <GroupedRow
           label={t("mobile.me.notificationsPhone")}
@@ -152,11 +155,11 @@ export function NotificationsPage() {
       </GroupedList>
       {prefs.isLoading ? (
         <>
-          <View style={styles.gap} />
+          <Gap />
           <SkeletonList rows={4} />
         </>
       ) : prefs.isError && !prefs.data ? (
-        <LoadFailed onRetry={() => void prefs.refetch()} />
+        <LoadFailed error={prefs.error} onRetry={() => void prefs.refetch()} />
       ) : null}
       {prefs.data ? (
         <>
@@ -181,10 +184,9 @@ export function NotificationsPage() {
                 }}
                 toggle={c.on}
                 onPress={() =>
-                  set.mutate(
-                    { category: c.id, on: !c.on },
-                    { onError: () => toast({ title: t("noticePrefs.failed"), icon: "x" }) },
-                  )
+                  void set
+                    .mutateAsync({ category: c.id, on: !c.on })
+                    .catch(() => toast({ title: t("noticePrefs.failed"), icon: "x" }))
                 }
               />
             ))}
@@ -224,31 +226,36 @@ export function StartPage() {
   const { orgId } = useOrg();
   const set = useSetStart(orgId);
   const { mine, page, channel } = useStartChoice();
+  useEffect(() => () => closeOptionPick(), []);
   const choose = (next: StartPageId, channelId: string | null = null) =>
     set.mutate({ page: next, channelId }, { onError: () => toast({ title: t("mobile.me.startFailed"), icon: "x" }) });
   return (
     <Page title={t("mobile.me.start")}>
-      <View style={styles.gap} />
+      <Gap />
       <GroupedList>
         <GroupedRow label={t("mobile.me.startHome")} checked={page === "home"} onPress={() => choose("home")} />
         <GroupedRow label={t("mobile.me.startLast")} checked={page === "last"} onPress={() => choose("last")} />
+        {mine.length > 0 ? (
+          <GroupedRow
+            label={t("mobile.me.startChannels")}
+            {...(channel ? { value: channel.name } : {})}
+            chevron
+            onPress={() => {
+              openOptionPick({
+                title: t("mobile.me.startChannels"),
+                options: mine.map((c) => ({
+                  key: c.id,
+                  label: c.name,
+                  icon: c.visibility === "public" ? ("hash" as const) : ("lock" as const),
+                })),
+                value: channel?.id ?? null,
+                apply: (id) => choose("channel", id),
+              });
+              router.push("/option-pick");
+            }}
+          />
+        ) : null}
       </GroupedList>
-      {mine.length > 0 ? (
-        <>
-          <GroupedHeader>{t("mobile.me.startChannels")}</GroupedHeader>
-          <GroupedList>
-            {mine.map((c) => (
-              <GroupedRow
-                key={c.id}
-                icon="hash"
-                label={c.name}
-                checked={channel?.id === c.id}
-                onPress={() => choose("channel", c.id)}
-              />
-            ))}
-          </GroupedList>
-        </>
-      ) : null}
       <GroupedFooter>{t("mobile.me.startHint")}</GroupedFooter>
     </Page>
   );
@@ -263,7 +270,7 @@ export function ActivityPage() {
   const on = org?.showActivity === true;
   return (
     <Page title={t("mobile.me.activity")}>
-      <View style={styles.gap} />
+      <Gap />
       <GroupedList>
         <GroupedRow
           label={t("mobile.me.activityShow")}
@@ -288,7 +295,7 @@ export function AgentStylePage() {
     set.mutate(next, { onError: () => toast({ title: t("settings.account.activityFailed"), icon: "x" }) });
   return (
     <Page title={t("settings.account.agentStyle")}>
-      <View style={styles.gap} />
+      <Gap />
       <GroupedList>
         <GroupedRow
           label={t("settings.account.agentStyleSimple")}
@@ -335,7 +342,7 @@ export function LanguagePage({ signedIn = true }: { signedIn?: boolean }) {
   const { choice, pick } = useLanguageChoice(signedIn);
   return (
     <Page title={t("mobile.me.language")}>
-      <View style={styles.gap} />
+      <Gap />
       <GroupedList>
         {readyLocales().map((l) => (
           <GroupedRow key={l.code} label={l.native} checked={choice === l.code} onPress={() => pick(l.code)} />
@@ -344,7 +351,3 @@ export function LanguagePage({ signedIn = true }: { signedIn?: boolean }) {
     </Page>
   );
 }
-
-const styles = StyleSheet.create({
-  gap: { height: 14 },
-});

@@ -15,6 +15,8 @@ struct Talk: Equatable {
     case working(String)
     case answered
     case failed
+    /// Not sent: the person allows sending to AI companies on the iPhone first (ADR 0346).
+    case held
   }
 
   var agentId: String
@@ -23,6 +25,16 @@ struct Talk: Equatable {
   var voiceMs: Int? = nil
   var reply: String = ""
   var phase: Phase = .idle
+}
+
+/// How a send from the wrist ended.
+enum SendEnd: Equatable {
+  case went
+  case failed
+  /// Not sent: the person allows sending to AI companies on the iPhone first (ADR 0346).
+  case held
+
+  init(_ error: Error) { self = error as? WatchError == .sharing ? .held : .failed }
 }
 
 /// A conversation open on the wrist: its latest messages, and what you sent that hasn't come back yet.
@@ -34,7 +46,8 @@ struct ChatState: Equatable {
   var sending: [String] = []
   /// Voice messages sent from the wrist, shown at the end until their messages come (with their words).
   var voices: [PendingVoice] = []
-  var sendFailed = false
+  /// Why the last send didn't go; nil once another goes.
+  var notSent: SendEnd?
   /// The last message marked read from the wrist.
   var readUpTo: String?
 }
@@ -251,7 +264,7 @@ final class WatchStore {
     guard !words.isEmpty else { return false }
     withAnimation(.snappy) {
       chats[channelId, default: ChatState()].sending.append(words)
-      chats[channelId]?.sendFailed = false
+      chats[channelId]?.notSent = nil
     }
     if demo { return true }
     guard let api else { return false }
@@ -263,7 +276,7 @@ final class WatchStore {
     } catch {
       withAnimation(.snappy) {
         chats[channelId]?.sending.removeAll { $0 == words }
-        chats[channelId]?.sendFailed = true
+        chats[channelId]?.notSent = SendEnd(error)
       }
       return false
     }
@@ -274,15 +287,16 @@ final class WatchStore {
     let pending = PendingVoice(clientId: take.clientId, durationMs: take.durationMs, at: Date())
     withAnimation(.snappy) {
       chats[channelId, default: ChatState()].voices.append(pending)
-      chats[channelId]?.sendFailed = false
+      chats[channelId]?.notSent = nil
     }
     if demo { return }
-    if await upload(take, orgId: orgId, channelId: channelId) {
+    let end = await upload(take, orgId: orgId, channelId: channelId)
+    if end == .went {
       await loadChat(orgId: orgId, channelId: channelId)
     } else {
       withAnimation(.snappy) {
         chats[channelId]?.voices.removeAll { $0.clientId == take.clientId }
-        chats[channelId]?.sendFailed = true
+        chats[channelId]?.notSent = end
       }
     }
   }
@@ -300,11 +314,10 @@ final class WatchStore {
   }
 
   /// Sends a take, trying again on a blip (the same id makes a resend the same message); the recording is thrown away
-  /// once it went or for good. True when the server took it; voice turned off in the workspace turns its microphone
-  /// into writing.
-  private func upload(_ take: VoiceTake, orgId: String, channelId: String) async -> Bool {
+  /// once it went or for good. Voice turned off in the workspace turns its microphone into writing.
+  private func upload(_ take: VoiceTake, orgId: String, channelId: String) async -> SendEnd {
     defer { try? FileManager.default.removeItem(at: take.file) }
-    guard let api, let audio = try? Data(contentsOf: take.file) else { return false }
+    guard let api, let audio = try? Data(contentsOf: take.file) else { return .failed }
     let language = session?.locale ?? Locale.preferredLanguages.first
     for attempt in 0..<3 {
       if attempt > 0 { try? await Task.sleep(nanoseconds: UInt64(attempt) * 1_500_000_000) }
@@ -312,19 +325,19 @@ final class WatchStore {
         try await api.sendVoice(
           orgId: orgId, channelId: channelId, audio: audio, durationMs: take.durationMs, peaks: take.peaks,
           clientId: take.clientId, language: language)
-        return true
+        return .went
       } catch WatchError.server(409) {
         withAnimation(.snappy) { voice[orgId] = false }
-        return false
+        return .failed
       } catch WatchError.offline {
         continue
       } catch WatchError.server(let status) where status >= 500 {
         continue
       } catch {
-        return false
+        return SendEnd(error)
       }
     }
-    return false
+    return .failed
   }
 
   // MARK: Talking to an agent
@@ -363,7 +376,7 @@ final class WatchStore {
       talks[agent.id]?.phase = .working("queued")
       await follow(sent, agent: agent, channel: channel)
     } catch {
-      talks[agent.id]?.phase = .failed
+      talks[agent.id]?.phase = SendEnd(error) == .held ? .held : .failed
     }
   }
 
@@ -376,10 +389,20 @@ final class WatchStore {
       talks[agent.id]?.phase = .working("running")
       return
     }
-    guard let api, let channel = try? await conversation(with: agent),
-      await upload(take, orgId: agent.orgId, channelId: channel)
-    else {
+    guard let api else {
       talks[agent.id]?.phase = .failed
+      return
+    }
+    let channel: String
+    do {
+      channel = try await conversation(with: agent)
+    } catch {
+      talks[agent.id]?.phase = SendEnd(error) == .held ? .held : .failed
+      return
+    }
+    let end = await upload(take, orgId: agent.orgId, channelId: channel)
+    guard end == .went else {
+      talks[agent.id]?.phase = end == .held ? .held : .failed
       return
     }
     let deadline = Date().addingTimeInterval(VoiceLimits.wait(take.durationMs))

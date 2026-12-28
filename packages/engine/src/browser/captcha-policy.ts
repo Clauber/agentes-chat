@@ -296,7 +296,7 @@ export function captchaRefusalMessage(reason: CaptchaPolicyRefusal | "provider_u
     no_provider: "No verification provider is configured. Use the browser handoff instead.",
     provider_unavailable: "The configured verification provider is unavailable. Use the browser handoff instead.",
     domain: "This site is not approved for automatic verification. Use the browser handoff instead.",
-    browser_scope: "This agent cannot use its browser for automatic verification.",
+    browser_scope: "This agent cannot use their browser for automatic verification.",
     disclosure:
       "The provider needs data this workspace has not approved. Review the verification policy or use the handoff.",
     challenge_attempts:

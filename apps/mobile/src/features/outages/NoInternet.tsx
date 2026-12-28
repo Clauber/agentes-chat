@@ -38,7 +38,7 @@ export function useUsualConnection(lent: Lent | null | undefined) {
                   title: t("chat.noInternet.usedUsual"),
                   action: {
                     label: t("chat.noInternet.undo"),
-                    onPress: () => update.mutate({ id: lent.machineId, only: true }, { onError: fail }),
+                    onPress: () => void update.mutateAsync({ id: lent.machineId, only: true }).catch(fail),
                   },
                 }
               : {
@@ -95,6 +95,6 @@ export function UsualConnectionRow({ lent }: { lent: Lent }) {
   const { t } = useTranslation();
   const usual = useUsualConnection(lent);
   return usual.may ? (
-    <GroupedRow label={t("chat.noInternet.useUsual")} accent disabled={usual.pending} onPress={usual.press} />
+    <GroupedRow label={t("chat.noInternet.useUsual")} disabled={usual.pending} onPress={usual.press} />
   ) : null;
 }

@@ -2,13 +2,17 @@ import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { countQueries, eq, schema } from "@agenteschat/db";
 import {
   accountablePerson,
+  activeRunsIn,
   createAgent,
   createAgentRuns,
   createOrganization,
+  drainOutbox,
   enableCaches,
+  enqueue,
   insertMessage,
   messageRoot,
   NEW_AGENT_DEFAULTS,
+  openDm,
   personOfMessage,
   type RoutineBrief,
   routineBriefOf,
@@ -303,5 +307,58 @@ describe("the outside-content envelope", () => {
     expect(block.match(/<\/?external_data/g)?.length).toBe(2);
     expect(block).toContain("[marker removed]");
     expect(untrustedBlock("event", "a".repeat(50), 10)).toContain("[… 40 more characters cut]");
+  });
+});
+
+describe("who asked for a run, for the people of its conversation", () => {
+  /** What the conversation's list of runs and the run's own first event say of who asked. */
+  const said = async (messageId: string) => {
+    const run = await runFor(messageId);
+    await f.db.update(schema.agentRuns).set({ status: "queued" }).where(eq(schema.agentRuns.id, run.id));
+    const events = f.listen(run.channelId);
+    const [listed] = await activeRunsIn(f.db, f.org.id, run.channelId);
+    await enqueue(f.db, { orgId: f.org.id, kind: "agent_run.execute", payload: { runId: run.id } });
+    await drainOutbox(f.db, f.handlers);
+    const event = events.find((e) => e.type === "agent.run" && e.runId === run.id && e.status === "running");
+    expect(event).toBeDefined();
+    return { listed: listed?.askedById, event: event?.askedById };
+  };
+
+  test("the person who wrote the request, also through an agent's message that started it", async () => {
+    f = await setup();
+    expect(await said((await byPerson("@dev is the build green?")).id)).toEqual({
+      listed: f.owner.id,
+      event: f.owner.id,
+    });
+    const ask = await byPerson("@dev check the release notes");
+    // A stopped reply gone on with, or a part handed to another agent.
+    const reply = await byAgent("@dev the second half is yours", (await runFor(ask.id)).id);
+    expect(await said(reply.id)).toEqual({ listed: f.owner.id, event: f.owner.id });
+  });
+
+  test("nobody, where the people there can't read the request: asked in a DM, or deleted since", async () => {
+    f = await setup();
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const quiet = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "ask in general how the launch goes",
+    });
+    const passedOn = await byAgent("@dev how does the launch go?", (await runFor(quiet.id)).id);
+    expect(await said(passedOn.id)).toEqual({ listed: null, event: undefined });
+    const ask = await byPerson("@dev check the release notes");
+    const reply = await byAgent("@dev the second half is yours", (await runFor(ask.id)).id);
+    await f.db.update(schema.messages).set({ deletedAt: new Date() }).where(eq(schema.messages.id, ask.id));
+    expect(await said(reply.id)).toEqual({ listed: null, event: undefined });
+  });
+
+  test("nor for a line the workspace wrote that names a person", async () => {
+    f = await setup();
+    const line = await byAgent("A comment on the pull request", null, {
+      notice: { kind: "github_event", text: "A comment on the pull request", refs: { personId: f.owner.id } },
+    });
+    expect(await personOfMessage(f.db, f.org.id, line.id)).toBe(f.owner.id);
+    expect(await said(line.id)).toEqual({ listed: null, event: undefined });
   });
 });

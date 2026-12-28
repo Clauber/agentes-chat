@@ -24,7 +24,7 @@ const words = (lng: "pt-BR" | "en") => (key: string) => {
 };
 const t = words("pt-BR");
 
-describe("settings found by name (Você's magnifier, the Buscar tab)", () => {
+describe("settings found by name (at the foot of the workspace's, and in the app's search)", () => {
   test("IA e uso opens on the accounts; the AI charts on how much was used, also in a personal workspace", () => {
     for (const mode of ["team", "personal"] as const) {
       const entries = settingsIndex({ org: org(["read"], { mode }), others: 0 });
@@ -39,6 +39,12 @@ describe("settings found by name (Você's magnifier, the Buscar tab)", () => {
       expect(found("contas de IA")?.entry.href).toBe("/ai-accounts");
       expect(found("consumo")).toMatchObject({ name: "Consumo", entry: { href: "/usage" } });
     }
+  });
+
+  test("the workspace's people are People, and the word members still finds them", () => {
+    const entries = settingsIndex({ org: org(["read"], { mode: "team" }), others: 3 });
+    const [found] = findSettings("members", prepareSettings(entries, words("en")));
+    expect([found?.name, found?.entry.href]).toEqual(["People", "/me/members"]);
   });
 
   test("every name, place and word it reads exists in both languages", () => {
@@ -89,11 +95,12 @@ describe("settings found by name (Você's magnifier, the Buscar tab)", () => {
         .find((e) => e.id === id)
         ?.path.map(t)
         .join(" › ");
-    expect(where("notifications")).toBe("Você › Preferências");
+    expect(where("notifications")).toBe("Você");
+    expect(where("activity")).toBe("Você › Aparência");
     expect(where("deleteAccount")).toBe("Você › Conta");
-    expect(where("vault")).toBe("Configurações");
-    expect(where("roles")).toBe("Configurações › Pessoas");
-    expect(where("aiAccounts")).toBe("Configurações › IA e uso");
+    expect(where("roles")).toBe("Configurações");
+    expect(where("vault")).toBe("Configurações › IA e agentes");
+    expect(where("aiAccounts")).toBe("Configurações › IA e agentes › IA e uso");
     // Who approves for me: Advanced's first row, as the web's list, no longer a preference of Você.
     expect(where("approvals")).toBe("Configurações › Avançado");
     // A personal workspace (ADR 0159 §3): its short list under Configurações, the rest under Avançado.
@@ -111,16 +118,15 @@ describe("settings found by name (Você's magnifier, the Buscar tab)", () => {
     expect(names("conta")).toContain("Apagar conta");
     // Accents and case aside, and every word must be somewhere.
     expect(names("NOTIFICACOES")).toEqual(["Notificações"]);
-    // The theme is a row of Aparência now: found by its own name.
     expect(names("tema escuro")).toEqual(["Tema"]);
     for (const q of ["senhas", "senha", "login", "chave", "cofre", "vault", "password"])
       expect(names(q)).toContain("Cofre");
     expect(names("senhas")[0]).toBe("Cofre");
     expect(names("")).toEqual([]);
     expect(names("zzz")).toEqual([]);
-    // Sons and the theme change in their menu: no screen to push.
+    // The theme changes in a menu: no screen to push.
     const look = findSettings("tema", index)[0]?.entry;
-    expect(look?.pick).toBe("appearance");
+    expect(look?.pick).toBe("theme");
     expect(look?.href).toBeUndefined();
   });
 

@@ -1,17 +1,19 @@
-import { keys, useApi } from "@agenteschat/client";
+import { keys, useApi, useVault } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { matchesName } from "@agenteschat/client/lib/text";
+import { deleteWords, serverKeysOf } from "@agenteschat/client/lib/vault";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { Button, EmptyState, GroupedFooter, GroupedHeader, GroupedList, Text, useToast } from "@/ui";
+import { Button, GroupedFooter, GroupedHeader, GroupedList, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { SettingsPage } from "../settings/parts";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
+import { AgentMissing } from "./AgentMissing";
 
 /** Opens "Delete" for an agent. */
 export const openAgentDelete = (id: string) => router.push({ pathname: "/agent-delete", params: { id } });
@@ -29,13 +31,14 @@ export function DeleteAgentScreen({ id }: { id: string }) {
   const orgId = useOrgId();
   const found = useDirectory().anyAgent(id);
   const agent = found?.former === "deleted" ? undefined : found;
+  const serverKeys = serverKeysOf(useVault(orgId).data?.items, id);
   const [typed, setTyped] = useState("");
   const purge = useMutation({ mutationFn: () => api.agents.purge(orgId, id) });
 
   if (!agent) {
     return (
       <SettingsPage title={t("agentPage.delete.button")}>
-        <EmptyState icon="agent" title={t("mobile.agentEdit.missing")} />
+        <AgentMissing />
       </SettingsPage>
     );
   }
@@ -57,6 +60,10 @@ export function DeleteAgentScreen({ id }: { id: string }) {
     <SettingsPage title={t("agentPage.delete.title", g)} locked={purge.isPending}>
       {/* What it means, in one line: its messages stay. */}
       <GroupedFooter>{t("agentPage.delete.help")}</GroupedFooter>
+      {/* The keys it made for this person's servers go too, and leave a line there only they can remove. */}
+      {serverKeys.length > 0 ? (
+        <GroupedFooter>{deleteWords(t, t("agentPage.delete.serverKeys", g), serverKeys)}</GroupedFooter>
+      ) : null}
       {/* What to type stays in sight over the field (a placeholder went as the first letter came), the name in it. */}
       <GroupedHeader>{t("agentPage.delete.typeName", g)}</GroupedHeader>
       {/* A field row of the page, the list its surface, as every field of the agent's pages. */}

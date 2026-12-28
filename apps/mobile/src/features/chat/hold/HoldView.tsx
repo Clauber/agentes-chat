@@ -1,4 +1,4 @@
-import { usePinMessage, useResolveComment, useToggleReaction } from "@agenteschat/client";
+import { usePinMessage, useResolveComment, useTakesReports } from "@agenteschat/client";
 import {
   BlendMode,
   Canvas,
@@ -62,6 +62,7 @@ import { ANDROID_MENU_CORNER } from "@/ui/rhythm";
 import { useSaveAll } from "../../files/actions";
 import { useOrgId } from "../../shared/hooks";
 import { QUICK_REACTIONS } from "../logic";
+import { useReact } from "../row-reactions";
 import { type MessageAction, messageActionsOf, reactionToggleOf } from "../sheets";
 import { PILL_EMOJI_X } from "./flight";
 import {
@@ -112,8 +113,8 @@ const REACTIONS = ANDROID
   : { height: 52, pad: 6, size: 42, apart: 2, plus: 36, plusApart: 4, plusIcon: 22 };
 /**
  * The menu as each system draws its own: iOS's (24 corners, 7 above and under its rows of 44, the icon 18 in and 13
- * from its words, a hairline 18 in with 6 around it) and Material 3's (16 corners, 8 above and under its rows of 48,
- * 12 in and between, a full-width divider with 8 around it).
+ * from its words, a hairline 18 in with 6 around it) and the app's own on Android (`ComposeMenu`'s corners,
+ * 8 above and under its rows of 48, 12 in and between, a full-width divider with 8 around it).
  */
 const MENU = ANDROID
   ? {
@@ -246,7 +247,7 @@ export function HoldView({ held }: { held: Held }) {
   const qc = useQueryClient();
   const orgId = useOrgId();
   const m = held.context.message;
-  const toggle = useToggleReaction(orgId, m.id).mutate;
+  const toggle = useReact(m.id);
   // Asked of the promise: the menu is gone before either is answered.
   const pin = usePinMessage(orgId).mutateAsync;
   const resolve = useResolveComment(orgId).mutateAsync;
@@ -348,6 +349,7 @@ export function HoldView({ held }: { held: Held }) {
   });
   useEffect(() => () => settling.current.forEach(clearTimeout), []);
 
+  const reports = useTakesReports();
   const actions = messageActionsOf(held.context, close, {
     t,
     orgId,
@@ -358,6 +360,7 @@ export function HoldView({ held }: { held: Held }) {
     toggle,
     pin,
     resolve,
+    reports,
   });
   // The album's own, first under Reply: see them all (its screen, or the lightbox for two or three), save them all.
   const album = held.album;
@@ -1124,7 +1127,7 @@ function MenuCard({
         style={[
           styles.card,
           { borderRadius: MENU.radius, paddingVertical: MENU.pad },
-          ANDROID ? { backgroundColor: colors.chrome } : null,
+          ANDROID ? { backgroundColor: colors.lift } : null,
         ]}
       >
         {ANDROID ? null : (
@@ -1302,7 +1305,9 @@ function Reaction({
   const { colors, reducedMotion } = useTheme();
   const pop = reducedMotion ? undefined : POPS[order];
   const grown = useAnimatedStyle(() => ({
-    transform: [{ scale: withSpring(holdHover.value === hoverKey ? GROWN : 1, { damping: 18, stiffness: 320 }) }],
+    transform: [
+      { scale: withSpring(holdHover.value === hoverKey ? GROWN : 1, { damping: 18, stiffness: 320, mass: 1 }) },
+    ],
   }));
   return (
     <Animated.View onLayout={onLayout} style={[{ marginLeft: apart }, grown]}>

@@ -5,10 +5,11 @@ import { useRouterState } from "@tanstack/react-router";
 import {
   createContext,
   type ReactNode,
-  type TouchEvent,
+  type RefObject,
   useCallback,
   useContext,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -50,7 +51,13 @@ export function useMediaQuery(query: string) {
   );
 }
 
+interface RightPanel {
+  open: boolean;
+  toggle: () => void;
+}
+
 interface NavDrawer {
+  rightPanel: RefObject<RightPanel | null>;
   /** The sidebar is a drawer (narrow screen). */
   compact: boolean;
   open: boolean;
@@ -58,14 +65,12 @@ interface NavDrawer {
   /** `restoreFocus`: back to the button that opened it (Esc, the scrim), not after navigating. */
   close: (options?: { restoreFocus?: boolean }) => void;
   toggle: () => void;
-  /** Handlers for the sidebar: a link closes it; swiping left closes it. */
+  /** A link followed inside the sidebar closes the drawer. */
   navProps: {
     id: string;
     "data-open": boolean;
     tabIndex: -1;
     onClick: (e: { target: EventTarget }) => void;
-    onTouchStart: (e: TouchEvent) => void;
-    onTouchEnd: (e: TouchEvent) => void;
   };
 }
 
@@ -74,7 +79,19 @@ const NavDrawerContext = createContext<NavDrawer | null>(null);
 /** The drawer state, or null outside the workspace shell. */
 export const useNavDrawer = () => useContext(NavDrawerContext);
 
-/** Swipes shorter than this (px) don't close the drawer. */
+/** The current conversation owns the right swipe target, even when its toggle lives in a menu. */
+export function useSwipePanel(panel: RightPanel | null) {
+  const rightPanel = useNavDrawer()?.rightPanel;
+  useLayoutEffect(() => {
+    if (!rightPanel || !panel) return;
+    rightPanel.current = panel;
+    return () => {
+      if (rightPanel.current === panel) rightPanel.current = null;
+    };
+  }, [rightPanel, panel]);
+}
+
+/** How far a finger must move horizontally to open or close a sidebar. */
 const SWIPE = 48;
 
 /**
@@ -82,11 +99,11 @@ const SWIPE = 48;
  * page. Closes on Esc, on the scrim, on a swipe to the left and whenever the
  * page changes; the page behind is inert while it's open.
  */
-export function NavDrawerProvider({ children }: { children: ReactNode }) {
+export function NavDrawerProvider({ children, enabled = true }: { children: ReactNode; enabled?: boolean }) {
   const compact = useMediaQuery(COMPACT_QUERY);
   const [open, setOpen] = useState(false);
+  const rightPanel = useRef<RightPanel | null>(null);
   const opener = useRef<HTMLElement | null>(null);
-  const touch = useRef<{ x: number; y: number } | null>(null);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   // Where focus goes once the page behind is reachable again.
@@ -113,8 +130,87 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
 
   // Wide again: the sidebar is back in the layout.
   useEffect(() => {
-    if (!compact) setOpen(false);
-  }, [compact]);
+    if (!compact || !enabled) setOpen(false);
+  }, [compact, enabled]);
+
+  // One gesture per swipe. An open drawer owns the whole screen, including its scrim.
+  // Leave native scrolling, text selection, horizontal strips and modal gestures alone.
+  useEffect(() => {
+    if (!compact || !enabled) return;
+    const shell = document.getElementById(NAV_ID)?.parentElement;
+    if (!shell) return;
+    let start: { x: number; y: number; id: number } | null = null;
+    const cancel = () => {
+      start = null;
+    };
+    // The members sheet handles swipes inside it. Its scrim and the portaled agent sidebar need the drawer's listener.
+    const blocked = () =>
+      Array.from(document.querySelectorAll(OPEN_LAYER)).some((layer) => !layer.matches(".members-sheet")) ||
+      window.getSelection()?.toString();
+    const begin = (e: globalThis.TouchEvent) => {
+      cancel();
+      const point = e.touches[0];
+      const target = e.target;
+      if (!point || e.touches.length !== 1 || e.defaultPrevented || !(target instanceof Element) || blocked()) return;
+      if (target.closest(".members-sheet")) return;
+      if (!shell.contains(target) && !target.closest(".dm-side--float, .thread-panel__scrim:has(+ .dm-side--float)")) {
+        return;
+      }
+      if (
+        target.closest(
+          'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="slider"], video, canvas, [inert]',
+        )
+      )
+        return;
+      for (let el: Element | null = target; el && el !== shell; el = el.parentElement) {
+        const style = window.getComputedStyle(el);
+        if (style.touchAction === "none") return;
+        if (el.scrollWidth > el.clientWidth + 1 && /auto|scroll/.test(style.overflowX)) return;
+      }
+      start = { x: point.clientX, y: point.clientY, id: point.identifier };
+    };
+    const move = (e: globalThis.TouchEvent) => {
+      const p = e.touches[0];
+      if (!start || !p) return;
+      const dx = p.clientX - start.x;
+      const dy = Math.abs(p.clientY - start.y);
+      if (e.touches.length !== 1 || e.defaultPrevented || (open && dx > 12) || (dy > 12 && dy > Math.abs(dx))) cancel();
+    };
+    const end = (e: globalThis.TouchEvent) => {
+      const from = start;
+      cancel();
+      const p = e.changedTouches[0];
+      if (
+        pathname !== lastPath.current ||
+        !from ||
+        !p ||
+        p.identifier !== from.id ||
+        e.touches.length ||
+        e.defaultPrevented ||
+        blocked()
+      )
+        return;
+      const dx = p.clientX - from.x;
+      if (Math.abs(dx) < SWIPE || Math.abs(dx) <= (open ? 1 : 1.5) * Math.abs(p.clientY - from.y)) return;
+      if (open) {
+        if (dx < 0) close({ restoreFocus: true });
+        return;
+      }
+      const panel = rightPanel.current;
+      if (dx > 0 && !panel?.open) return show();
+      if (panel && (dx > 0 || !panel.open)) panel.toggle();
+    };
+    document.addEventListener("touchstart", begin, { passive: true });
+    document.addEventListener("touchmove", move, { passive: true });
+    document.addEventListener("touchcancel", cancel);
+    document.addEventListener("touchend", end, { passive: true });
+    return () => {
+      document.removeEventListener("touchstart", begin);
+      document.removeEventListener("touchmove", move);
+      document.removeEventListener("touchcancel", cancel);
+      document.removeEventListener("touchend", end);
+    };
+  }, [compact, enabled, open, show, close, pathname]);
 
   // Esc closes it, before the page sees the key (Esc in a channel would stop an agent). A menu or
   // dialog opened from the drawer closes first.
@@ -153,6 +249,7 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<NavDrawer>(
     () => ({
+      rightPanel,
       compact,
       open,
       show,
@@ -165,18 +262,6 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
         onClick: (e) => {
           // Following a link closes it even when the page doesn't change (the current channel).
           if (open && e.target instanceof Element && e.target.closest("a[href]")) close();
-        },
-        onTouchStart: (e) => {
-          const t = e.touches[0];
-          touch.current = t ? { x: t.clientX, y: t.clientY } : null;
-        },
-        onTouchEnd: (e) => {
-          const start = touch.current;
-          const t = e.changedTouches[0];
-          touch.current = null;
-          if (!open || !start || !t) return;
-          const dx = t.clientX - start.x;
-          if (dx < -SWIPE && Math.abs(dx) > Math.abs(t.clientY - start.y)) close();
         },
       },
     }),

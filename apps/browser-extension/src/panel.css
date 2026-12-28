@@ -141,7 +141,7 @@ main > .ac-pixel-spinner {
 }
 .toolbar-mark {
   display: inline;
-  vertical-align: -0.19em;
+  vertical-align: calc(var(--cap-top) - var(--cap-mid) - 9px);
 }
 .site,
 .destination {

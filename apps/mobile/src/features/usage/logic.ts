@@ -99,12 +99,6 @@ export function shareColumns(values: readonly number[], columns: number) {
 /** "Todas as contas" in the account picker: a key no source has (the web's select says it with "" too). */
 export const ALL_ACCOUNTS = "";
 
-/**
- * Where a pushed page rests at its top, so a pick down the page brings the account's view from its start: iOS insets
- * the page by its bar (it rests at minus the bar's height); Android, and a pane's own bar (ADR 0212), lay it out below.
- */
-export const restOffset = (ios: boolean, pane: boolean, bar: number) => (ios && !pane ? -bar : 0);
-
 /** Before the first request, keep a month's live work, spend or configured limits visible. */
 export const hasPeopleUsage = (
   rows: readonly Pick<PeopleUsage["people"][number], "runs" | "monthUsd" | "limitUsd" | "now">[],

@@ -1,0 +1,62 @@
+{
+  "ios": {
+    "version": "0.1.39",
+    "notes": {
+      "en-US": [
+        "Calls",
+        "- Your microphone works in calls on iPhone. In earlier versions agents and people couldn't hear you.",
+        "- A call rings until the person or the agent has really joined.",
+        "- When an agent shares its screen in a call, everyone in the call sees it. Pinch to zoom in.",
+        "- Bring anyone in the workspace into a direct call. They never see the conversation.",
+        "- Choose how fast an agent speaks.",
+        "",
+        "Calendar",
+        "- A small month with the days ahead, and Join on what is on now.",
+        "",
+        "Chat",
+        "- Continue an answer that was cut off midway."
+      ],
+      "pt-BR": [
+        "Chamadas",
+        "- O seu microfone funciona nas chamadas no iPhone. Nas versões anteriores, agentes e pessoas não ouviam você.",
+        "- A chamada toca até a pessoa ou o agente entrar de verdade.",
+        "- Quando um agente mostra a tela numa chamada, todos nela veem. Use dois dedos para ampliar.",
+        "- Traga qualquer pessoa do workspace para uma chamada direta. Ela nunca vê a conversa.",
+        "- Escolha a velocidade da fala do agente.",
+        "",
+        "Calendário",
+        "- Um mês pequeno com os próximos dias, e Entrar no que está acontecendo agora.",
+        "",
+        "Chat",
+        "- Continue uma resposta que parou no meio."
+      ]
+    }
+  },
+  "android": {
+    "version": "0.1.40",
+    "notes": {
+      "en-US": [
+        "Conversations",
+        "- A new conversations screen, and a quicker way to start one.",
+        "- Links and code inside bold or italic text show correctly.",
+        "- Lists inside lists keep their shape.",
+        "",
+        "Calls",
+        "- With the app open, a call from any of your workspaces rings.",
+        "- During a call, a notification shows it is on, with a button to hang up.",
+        "- A missed direct call leaves a note in the conversation, with a button to call back."
+      ],
+      "pt-BR": [
+        "Conversas",
+        "- Tela de conversas nova, e um jeito mais rápido de começar uma conversa.",
+        "- Links e códigos dentro de negrito ou itálico aparecem certos.",
+        "- Listas dentro de listas mantêm o formato.",
+        "",
+        "Chamadas",
+        "- Com o app aberto, toca a chamada de qualquer workspace seu.",
+        "- Durante uma chamada, uma notificação mostra que ela está ativa e tem o botão para desligar.",
+        "- Chamada direta perdida deixa um aviso na conversa, com o botão para ligar de volta."
+      ]
+    }
+  }
+}

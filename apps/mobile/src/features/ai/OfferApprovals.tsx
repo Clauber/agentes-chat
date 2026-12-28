@@ -17,6 +17,7 @@ import { parseInline } from "../chat/logic";
 import { Spans } from "../chat/MessageSpans";
 import { useDirectory } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
+import { onlyKept } from "../shared/queries";
 import { OfferShell } from "./OfferShell";
 
 /**
@@ -39,8 +40,10 @@ export function OfferApprovals({ card }: { card: ApprovalsCard }) {
   const listed = rows.flatMap((a) => a ?? []);
   const routine = card.digest ? digestGroups(listed).routine : [];
   const sourceOf = useApprovalSources(routine);
-  const next = rows.find((a) => a?.status === "pending");
-  const open = () => router.push(`/approval/${next?.id ?? ""}` as never);
+  // The next one still waiting, or else one the phone didn't keep: until the server answers, nothing says how it ended.
+  const unsure = onlyKept(orgId, approvals) ? card.approvalIds.find((_, i) => !rows[i]) : undefined;
+  const next = rows.find((a) => a?.status === "pending")?.id ?? unsure;
+  const open = () => router.push(`/approval/${next ?? ""}` as never);
   if (routine.length > 0) {
     const count = routine.length;
     // Under each row, where its requests act in words: a connector's place, else its service's name (the pill draws no
@@ -93,12 +96,12 @@ export function OfferApprovals({ card }: { card: ApprovalsCard }) {
                     <Text variant="footnote">{row.count > 1 ? `${row.title} × ${row.count}` : row.title}</Text>
                     {under ? (
                       <Text variant="footnote" tone="muted">
-                        <Spans inline={parseInline(under)} />
+                        <Spans inline={parseInline(under)} line="footnote" />
                       </Text>
                     ) : null}
                     {row.why ? (
                       <Text variant="footnote" tone="muted">
-                        <Spans inline={parseInline(row.why)} />
+                        <Spans inline={parseInline(row.why)} line="footnote" />
                       </Text>
                     ) : null}
                   </View>

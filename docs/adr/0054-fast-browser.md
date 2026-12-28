@@ -226,3 +226,12 @@ Also worth trying, each when measured:
 - Vision depends on a preview feature of Jev. It is off when the runner is older or Jev isn't configured, and everything else works without it.
 - Runner protocol 17: the Mac app needs a release for the one-round-trip path and images.
 - The same layer is the base for desktop computer use.
+
+## Addendum (2026-12-27): a plan on a server with no judge
+
+Without a Jev key and a small model, a plan stopped at its first `expect` and at its first `read` with a `find` ("Jev has no key now"), on every AI: a turn of the agent's model for each. Now:
+
+- an `expect` or an `until` whose words stand on one line of the screen is met with no judge (`4460`, `Order saved`); one in quotes that isn't there is not met; any other says that a check in quotes always works;
+- a `read` with a `find` brings the page's own text, the lines with the question's words first, and the plan goes on, as `browser_read` already did.
+
+A target in words still needs a judge: without one, only a number or an exact name is acted on.

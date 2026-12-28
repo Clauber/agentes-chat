@@ -1,7 +1,7 @@
 import type { OS } from "./type-scale";
 
 /**
- * A large title that scrolls away (`LargeTitleScreen`, `PushedLargeTitle`): it fades out over the first `gone` points
+ * A large title that scrolls away (`LargeTitleScreen`, `PaperScreen`): it fades out over the first `gone` points
  * of scroll while the bar's own title fades in, and it never rests half faded, as the system's large titles don't.
  * Pure, so the tests read the rule.
  */

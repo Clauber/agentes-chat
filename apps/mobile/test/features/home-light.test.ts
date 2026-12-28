@@ -19,7 +19,6 @@ describe("a long home stays light", () => {
     // Home rows and the inbox: no collation on every change.
     expect(src("chats/logic.ts")).toContain("if (a.at && b.at) return latestFirst(a.at, b.at);");
     const inbox = src("activity/logic.ts");
-    expect(inbox).toContain("latestFirst(a.updatedAt, b.updatedAt)");
     expect(inbox).toContain("[...list].sort((a, b) => latestFirst(at(a), at(b)))");
     expect(inbox).not.toContain("localeCompare");
   });

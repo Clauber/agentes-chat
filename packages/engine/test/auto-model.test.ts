@@ -305,6 +305,8 @@ describe("one decision, mapped per brain", () => {
     expect(modelForTier("anthropic", "large")).toBe("claude-opus-5-5");
     expect(modelForTier("openai", "small")).toBe("gpt-6-luna");
     expect(modelForTier("openai", "large")).toBe("gpt-6.2-sol");
+    // Argon refuses a Google project made since 2026-12-15.
+    expect(modelForTier("gemini", "large")).toBe("gemini-4-carbon");
     expect(modelForTier("nobody", "large")).toBeNull();
   });
 

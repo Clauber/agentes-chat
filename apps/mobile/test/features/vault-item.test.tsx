@@ -1,9 +1,13 @@
 import { expect, test } from "bun:test";
 import type { ApiClient, VaultItem } from "@agenteschat/client";
-import { show, words } from "../render";
+import { ADA_ID } from "../../../web/test/fake-api";
+import { press, show, words } from "../render";
 
+const { OptionPickScreen } = await import("../../src/features/dashboards/OptionPickScreen");
 const { VaultAccessScreen } = await import("../../src/features/vault/VaultAccessScreen");
 const { VaultItemScreen } = await import("../../src/features/vault/VaultItemScreen");
+
+const { DeleteAgentScreen } = await import("../../src/features/agents/DeleteAgentScreen");
 
 const NOW = new Date().toISOString();
 const team: VaultItem = {
@@ -50,7 +54,45 @@ test("a team's key with a personal one of the same name says whose agents use", 
   expect(words()).toContain(line);
 });
 
+const PASTE =
+  "(umask 077; mkdir -p ~/.ssh; printf '\\n%s\\n' 'ssh-ed25519 AAAAexample ada-agentes' >> ~/.ssh/authorized_keys)";
+const serverKey: VaultItem = {
+  ...team,
+  id: "vi-server-key",
+  kind: "server_key",
+  title: "Chave de servidor da Ada",
+  keyName: "SERVER_KEY_ADA",
+  serverLine: { paste: PASTE, ending: "ada-agentes" },
+  createdByAgentId: ADA_ID,
+};
+
+test("a server key's page shows the line to paste, whole, with Copy", async () => {
+  const { server } = vault([serverKey]);
+  await show(<VaultItemScreen id={serverKey.id} />, {
+    server: (api) => {
+      server(api);
+      Object.assign(api.vault ?? {}, { item: async () => ({ ...serverKey, uses: [] }) });
+    },
+  });
+  expect(words()).toContain(PASTE);
+  expect(words()).toContain("Copy");
+  expect(words()).toContain("Paste this line on each server Ada should work on.");
+  expect(words()).toContain("Server key");
+});
+
+test("deleting an agent says which line it leaves on the person's servers", async () => {
+  await show(<DeleteAgentScreen id={ADA_ID} />, vault([serverKey]));
+  expect(words()).toContain("Also remove the line ending in “ada-agentes” from your servers.");
+});
+
 test("a role in an item's access says how many people hold it", async () => {
-  await show(<VaultAccessScreen itemId={team.id} />, vault([team]));
+  const both = (
+    <>
+      <VaultAccessScreen itemId={team.id} />
+      <OptionPickScreen />
+    </>
+  );
+  await show(both, vault([team]));
+  await press("Roles");
   expect(words()).toMatch(/\d+ members?/);
 });

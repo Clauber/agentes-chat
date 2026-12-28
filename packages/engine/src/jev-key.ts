@@ -3,7 +3,10 @@ import { and, type Database, type Executor, eq, gte, schema, sql } from "@agente
 import { type AuditEntry, auditEveryOrg } from "./audit";
 import { openSecret, sealSecret } from "./crypto";
 import { ConflictError, ValidationError } from "./errors";
+import { JevOffError } from "./jev-off";
 import { monthStartUtc } from "./usage";
+
+export { JevOffError };
 
 const { instanceSecrets, usageRecords } = schema;
 
@@ -85,14 +88,6 @@ export interface JevKey {
 
 /** A fixed key (evals, tests), or the installation's. */
 export type JevKeySource = string | Pick<JevKey, "key" | "report" | "usable">;
-
-/** No Jev key to call with now: the next step decides. */
-export class JevOffError extends Error {
-  constructor() {
-    super("Jev has no key now");
-    this.name = "JevOffError";
-  }
-}
 
 const NAME = "typesafe";
 const AAD = `instance-secret|${NAME}`;

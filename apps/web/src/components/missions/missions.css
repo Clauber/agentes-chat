@@ -1014,6 +1014,12 @@ a.mi-pr:hover {
   border-radius: 50%;
   background: var(--faint);
 }
+/* On the first line's capitals: 1 of the line's padding, less half its own 4. */
+@supports (top: 1lh) {
+  .mi-md__li::before {
+    top: calc(0.5lh - var(--cap-mid) - 1px);
+  }
+}
 .mi-md__check {
   position: relative;
   display: flex;

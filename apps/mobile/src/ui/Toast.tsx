@@ -146,32 +146,15 @@ export function useToast(): ToastFn {
 }
 
 /**
- * How much less than the keyboard's height a riding anchor published inside rises by when it doesn't say itself
- * (`ToastAnchor.keyboardLift`): the `opened` offset of the `KeyboardStickyView` it is drawn in, for a bar that publishes
- * itself and knows nothing of the view that carries it (a settings form's docked `BottomBar`). None: the whole height.
- */
-const KeyboardLiftContext = createContext(0);
-
-/**
- * Android: a riding anchor published inside (`useToastAnchor`) rises by the keyboard's height less `lift`, the `opened`
- * offset of the `KeyboardStickyView` around it, unless it says otherwise. Draws nothing of its own; iOS reads none.
- */
-export function ToastKeyboardLift({ lift, children }: { lift: number; children: ReactNode }) {
-  return <KeyboardLiftContext.Provider value={lift}>{children}</KeyboardLiftContext.Provider>;
-}
-
-/**
  * Publishes what sits at the bottom of the screen (`ToastAnchor`) while the caller is mounted and passes one; null
  * while it has nothing there (a tab root under a pushed screen). Android's snackbar keeps over the one that stands
  * highest with the keyboard taken into account (`snackbarFloor`), and over the system's navigation when there is none.
- * A riding one with no `keyboardLift` of its own takes the sticky view's around it (`ToastKeyboardLift`). iOS's toast
- * comes from the top and reads none.
+ * iOS's toast comes from the top and reads none.
  */
 export function useToastAnchor(anchor: ToastAnchor | null) {
-  const carried = useContext(KeyboardLiftContext);
   const height = anchor?.height;
   const rides = anchor?.ridesKeyboard === true;
-  const lift = rides ? (anchor?.keyboardLift ?? carried) : 0;
+  const lift = rides ? (anchor?.keyboardLift ?? 0) : 0;
   useEffect(() => {
     if (!ANDROID || height === undefined) return;
     return publishAnchor({ height, ridesKeyboard: rides, keyboardLift: lift });
@@ -446,7 +429,8 @@ function ToastView({ item, replaced, onGone }: { item: Shown; replaced: boolean;
             <Icon name={item.icon ?? "check"} size={18} color={toneColor(colors, tone)} />
           )}
           <View style={styles.words}>
-            <Text variant="subhead" numberOfLines={1} style={styles.title}>
+            {/* Two lines either way: the title takes the second where nothing stands under it, as Android's does. */}
+            <Text variant="subhead" numberOfLines={item.subtitle ? 1 : 2} style={styles.title}>
               <CodeWords text={item.title} />
             </Text>
             {item.subtitle ? (

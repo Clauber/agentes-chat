@@ -314,7 +314,7 @@ export interface StickerPickerLabels {
   clearSearch: string;
   /** Nothing found. */
   empty: string;
-  /** The team has no agent yet, so no stickers: how to get some ("Add an agent to get its stickers."). */
+  /** The team has no agent yet, so no stickers: how to get some ("Add an agent to get their stickers."). */
   noAgents: string;
   /** Each mood's name ("Comemorando"). */
   moods: Record<StickerMood, string>;

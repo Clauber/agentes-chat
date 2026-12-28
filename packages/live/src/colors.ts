@@ -43,18 +43,28 @@ export function hexRgb(color: string): [number, number, number] | null {
   return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
 }
 
-/** WCAG relative luminance of a hex color (0 black .. 1 white); null when it isn't a hex color. */
+/** A color written in hex (as `hexRgb` reads it) or as `rgb(a)(…)`: [r, g, b, alpha 0..1], or null. */
+export function colorChannels(color: string): [number, number, number, number] | null {
+  const hex = hexRgb(color);
+  if (hex) return [...hex, 1];
+  const m = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+)(%?))?\s*\)$/i.exec(color.trim());
+  if (!m) return null;
+  const alpha = m[4] === undefined ? 1 : Number(m[4]) / (m[5] ? 100 : 1);
+  return [Number(m[1]), Number(m[2]), Number(m[3]), alpha];
+}
+
+/** WCAG relative luminance of a color (0 black .. 1 white), its alpha left out; null when it can't be read. */
 export function relativeLuminance(color: string): number | null {
-  const rgb = hexRgb(color);
-  if (!rgb) return null;
-  const [r, g, b] = rgb.map((c) => {
+  const channels = colorChannels(color);
+  if (!channels) return null;
+  const [r, g, b] = channels.slice(0, 3).map((c) => {
     const s = c / 255;
     return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
   }) as [number, number, number];
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
-/** WCAG contrast ratio between two hex colors (1..21); 1 when either isn't a hex color. */
+/** WCAG contrast ratio between two colors (1..21); 1 when either can't be read. */
 export function contrastRatio(a: string, b: string): number {
   const la = relativeLuminance(a);
   const lb = relativeLuminance(b);

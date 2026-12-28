@@ -104,8 +104,18 @@ export interface LiveRun {
    * keeps the count.
    */
   workingSince?: number;
+  /**
+   * For the working line only (`runsOnLine`): it hasn't taken in the newest message there. Set as the line is drawn,
+   * never in the store.
+   */
+  behind?: "other" | "next";
   /** The message that started it (its live row goes right after it). */
   triggerMessageId?: string | null;
+  /**
+   * Who asked for this work, as the server says it: the message that started it can be an agent's, or older than the
+   * messages here. Unknown from an older server, and for work asked for in another conversation.
+   */
+  askedById?: string | null;
   /** Last event seen for this run (a run silent for minutes may be orphaned on the server). */
   lastEventAt?: number;
   runId: string;
@@ -549,13 +559,18 @@ function backgroundRun(state: StreamsState, event: StreamEvent): StreamsState | 
   // The server flags a work run's end too (`run.finished`, `run.canceled`): that end still drops it aside.
   const ends = event.type === "run.finished" || event.type === "run.canceled";
   if (state.background?.[runId]) return ends ? aside(state, runId, event) : state;
-  // Long work moving there: its row goes, and what it was doing stays aside for its line.
+  const moved = toBackground(state, runId);
+  return ends ? aside(moved, runId, event) : moved;
+}
+
+/** Long work moving there: its row goes, and what it was doing stays aside for its line. */
+function toBackground(state: StreamsState, runId: string): StreamsState {
   const { [runId]: row, ...runs } = state.runs;
   return {
     ...state,
     runs,
     background: { ...state.background, [runId]: true },
-    ...(row && !ends ? { aside: { ...state.aside, [runId]: trimAside(row) } } : {}),
+    ...(row ? { aside: { ...state.aside, [runId]: trimAside(row) } } : {}),
   };
 }
 
@@ -921,6 +936,7 @@ function applyEvent(state: StreamsState, event: StreamEvent): StreamsState {
         // Its reason in words from the first event that says it failed, never its stored code until `run.finished`.
         ...(event.errorCode ? { errorCode: event.errorCode, errorParams: event.errorParams } : {}),
         ...(event.triggerMessageId ? { triggerMessageId: event.triggerMessageId } : {}),
+        ...(event.askedById ? { askedById: event.askedById } : {}),
         ...(event.startedAt ? { startedAt: Date.parse(event.startedAt) } : {}),
         // An event that says when it started opens the row counting from there; a row already open keeps its count.
         ...(event.startedAt && !current ? { workingSince: Date.parse(event.startedAt) } : {}),
@@ -1014,6 +1030,7 @@ function goOn(
     lastEventAt: now,
     said: true,
     ...(r?.triggerMessageId ? { triggerMessageId: r.triggerMessageId } : {}),
+    ...(r?.askedById ? { askedById: r.askedById } : {}),
     ...(r?.replyInThread !== undefined ? { replyInThread: r.replyInThread } : {}),
     ...(r?.steerNow?.length ? { steerNow: r.steerNow } : {}),
     ...(r?.stopping ? { stopping: true, canceledBy: r.canceledBy ?? null } : {}),
@@ -1148,6 +1165,7 @@ export function reconcileRuns(
           [a.runId]: {
             ...r,
             ...(a.triggerMessageId ? { triggerMessageId: a.triggerMessageId } : {}),
+            ...(a.askedById ? { askedById: a.askedById } : {}),
             ...(refreshPlace ? { threadId: activeRunThreadId(a), replyInThread: a.replyInThread } : {}),
             ...(startedAt ? { startedAt } : {}),
             ...(workingSince !== undefined ? { workingSince } : {}),
@@ -1166,13 +1184,13 @@ export function reconcileRuns(
       workingSince: served ?? startedAt ?? now,
       lastEventAt: now,
       ...(a.triggerMessageId ? { triggerMessageId: a.triggerMessageId } : {}),
+      ...(a.askedById ? { askedById: a.askedById } : {}),
       ...(a.replyInThread !== undefined ? { replyInThread: a.replyInThread } : {}),
     });
   }
-  // Marked here too: its live events after a reload or a reconnect may not say so (`backgroundRun`).
-  const quiet = active.filter((a) => a.background && !s.background?.[a.runId]);
-  if (quiet.length)
-    s = { ...s, background: { ...s.background, ...Object.fromEntries(quiet.map((a) => [a.runId, true as const])) } };
+  // Marked here too: its live events after a reload or a reconnect may not say so (`backgroundRun`). One heard before
+  // this list answered had made a row, which its end would no longer reach.
+  for (const a of active) if (a.background && !s.background?.[a.runId]) s = toBackground(s, a.runId);
   return s;
 }
 

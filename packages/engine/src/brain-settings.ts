@@ -635,8 +635,11 @@ export interface BrainOption {
   /**
    * `partial`: Codex on a Windows computer without MXC, in Codex's own `unelevated` sandbox: its commands write only in
    * the agent's folders, but the internet is kept from them only in part (ADR 0053's addendum of 2026-11-24).
+   * `held`: Gemini on a Linux computer where its CLI's terminal sandbox doesn't start, so its own commands never run
+   * (ADR 0143's addendum of 2026-12-27), and AppArmor is why: the computer's page has the command. `blocked`: the same,
+   * for another reason.
    */
-  sandbox?: "partial";
+  sandbox?: "partial" | "held" | "blocked";
   /**
    * Antigravity: the newest Gemini (`ANTIGRAVITY_NEON`) isn't among its models, and why: the computer's agentes.chat
    * is too old to bring a CLI that runs it (`app_old`), its CLI predates it where the computer's setup installs it
@@ -743,7 +746,7 @@ export function brainOptions(
     cliOption(machine, "cursor"),
     cliOption(machine, "opencode"),
     cliOption(machine, "grok"),
-    cliOption(machine, "antigravity"),
+    cliOption(machine, "antigravity", chat),
     cliOption(machine, "devin"),
   ];
 }
@@ -755,8 +758,10 @@ export function brainOptions(
 function cliOption(
   machine: MachineLike | null,
   kind: "cursor" | "opencode" | "grok" | "antigravity" | "devin",
+  chat = false,
 ): BrainOption {
   const tools = machine?.access?.tools;
+  const agy = kind === "antigravity" && !chat ? machine?.executors?.antigravity : undefined;
   let reason: BrainUnavailable | undefined;
   if (!machine) reason = "no_computer";
   else if (!tools && !machine.execAllowed) reason = "exec_off";
@@ -791,6 +796,7 @@ function cliOption(
     available: !reason,
     ...(reason ? { reason } : {}),
     ...(outdated ? { outdated } : {}),
+    ...(!reason && agy?.sandbox === "none" ? { sandbox: agy.path ? ("held" as const) : ("blocked" as const) } : {}),
     models,
     defaultModel: null,
     ...(missing ? { missing } : {}),
@@ -988,7 +994,7 @@ async function agentBrainAccess(db: Database, userId: string, orgId: string, age
   const admin = managesAgent(agent, userId, membership);
   const which: BrainScope | undefined = isRightHand(agent) ? (scope === "mine" ? "mine" : "workspace") : undefined;
   if (which !== "mine" && !admin && !ownsAgent(agent, userId, membership.roleIds)) {
-    throw new ForbiddenError("Only an admin or the agent's owner can see who thinks for it", "agent.not_owner");
+    throw new ForbiddenError("Only an admin or the agent's owner can see who thinks for the agent", "agent.not_owner");
   }
   return { agent, admin, membership, scope: which };
 }

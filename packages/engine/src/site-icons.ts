@@ -1,7 +1,9 @@
 import { siteDomain } from "@agenteschat/adapters";
 import { type Database, desc, eq, inArray, lt, schema, sql } from "@agenteschat/db";
+import type { MarkSurface } from "@agenteschat/tokens/mark-surface";
 import { findSiteIcon, recheckSiteIcon, type SiteIconNet, serviceSiteIcon } from "./site-icon-find";
 import { KNOWN_SITES } from "./site-icon-known";
+import { iconOn } from "./site-icon-picture";
 
 const { siteIcons } = schema;
 
@@ -35,12 +37,17 @@ const WHOLE_LOOK_EVERY = 7;
 /** Whoever takes a site's turn has this long before another process may. */
 const TURN_MS = 2 * 60_000;
 
+const tagged = (image: Uint8Array) => ({ image, etag: `"${Bun.hash(image).toString(36)}"` });
+
 /** A site's icon; `none`: looked for, and it has none; `unknown`: nobody named the site yet, or it is on its way. */
 export type SiteIconAnswer = { image: Uint8Array; etag: string } | "none" | "unknown";
 
 export interface SiteIcons {
-  /** What is kept for a domain (`siteDomain`). Never makes the server ask a site anything. */
-  icon(domain: string): Promise<SiteIconAnswer>;
+  /**
+   * What is kept for a domain (`siteDomain`). Never makes the server ask a site anything. `on`: the surface it is drawn
+   * on, for a mark that would vanish there (`iconOn`), worked out once while it is in memory.
+   */
+  icon(domain: string, on?: MarkSurface): Promise<SiteIconAnswer>;
   /** Whether a domain is a well-known site, whose icon may be fetched because a link to it is on a screen. */
   wellKnown(domain: string): boolean;
   /**
@@ -73,6 +80,7 @@ export function createSiteIcons(deps: SiteIconDeps): SiteIcons {
   const limits = SITE_ICON_LIMITS;
   const kept = new Map<string, { answer: SiteIconAnswer; until: number }>();
   const named = new Map<string, number>();
+  const turned = new WeakMap<object, Partial<Record<MarkSurface, Promise<SiteIconAnswer>>>>();
   let active = 0;
 
   /** Takes the turn of one site whose time came: the ones never looked at first. */
@@ -140,29 +148,34 @@ export function createSiteIcons(deps: SiteIconDeps): SiteIcons {
     await Promise.all(Array.from({ length: Math.max(0, free) }, worker));
   };
 
+  const read = async (domain: string): Promise<SiteIconAnswer> => {
+    const hit = kept.get(domain);
+    if (hit && hit.until > now()) {
+      kept.delete(domain);
+      kept.set(domain, hit);
+      return hit.answer;
+    }
+    const [row] = await db
+      .select({ image: siteIcons.image, checkedAt: siteIcons.checkedAt })
+      .from(siteIcons)
+      .where(eq(siteIcons.domain, domain));
+    const image = row?.image ? new Uint8Array(Buffer.from(row.image, "base64")) : null;
+    const answer: SiteIconAnswer = image ? tagged(image) : row?.checkedAt ? "none" : "unknown";
+    kept.delete(domain);
+    if (kept.size >= limits.kept) kept.delete(kept.keys().next().value as string);
+    kept.set(domain, { answer, until: now() + (answer === "unknown" ? limits.unknownMs : limits.keptMs) });
+    return answer;
+  };
+
   return {
     wellKnown: (domain) => KNOWN_SITES.has(domain),
-    async icon(domain) {
-      const hit = kept.get(domain);
-      if (hit && hit.until > now()) {
-        kept.delete(domain);
-        kept.set(domain, hit);
-        return hit.answer;
-      }
-      const [row] = await db
-        .select({ image: siteIcons.image, checkedAt: siteIcons.checkedAt })
-        .from(siteIcons)
-        .where(eq(siteIcons.domain, domain));
-      const image = row?.image ? new Uint8Array(Buffer.from(row.image, "base64")) : null;
-      const answer: SiteIconAnswer = image
-        ? { image, etag: `"${Bun.hash(image).toString(36)}"` }
-        : row?.checkedAt
-          ? "none"
-          : "unknown";
-      kept.delete(domain);
-      if (kept.size >= limits.kept) kept.delete(kept.keys().next().value as string);
-      kept.set(domain, { answer, until: now() + (answer === "unknown" ? limits.unknownMs : limits.keptMs) });
-      return answer;
+    async icon(domain, on) {
+      const answer = await read(domain);
+      if (!on || typeof answer === "string") return answer;
+      const sides = turned.get(answer) ?? {};
+      turned.set(answer, sides);
+      sides[on] ??= iconOn(answer.image, on).then((image) => (image ? tagged(image) : answer));
+      return sides[on];
     },
     async name(hosts) {
       const since = now() - limits.namedMs;

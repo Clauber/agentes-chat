@@ -4,7 +4,7 @@
  * draws it on a canvas (`engine.ts`); the phone app reproduces it in a shader
  * and tests it against these functions (ADR 0035).
  */
-import { type AgentColorName, EYE_COLOR, gradientOf, spriteBody, spriteGrid } from "../agent/engine.js";
+import { type AgentColorName, DEFAULT_SKY, EYE_COLOR, gradientOf, spriteBody, spriteGrid } from "../agent/engine.js";
 import { BAYER, bayerAt } from "./bayer";
 
 // The dither lives on its own (`./bayer.ts`) so code shared with the client can take it without the agents' engine.
@@ -65,10 +65,14 @@ export function pixelOf(color: string): number {
   return ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0;
 }
 
-/** A full sky in an agent's color: deep to near white (sky → the landing's tones). */
+/**
+ * A full sky in an agent's color: deep to near white. `sky` is the landing's own, unless the workspace has an accent
+ * (`setSkyColors`): its agents wear that, and so does the sky over their computers.
+ */
 export function agentTones(color: AgentColorName = "sky"): string[] {
-  if (color === "sky") return SKY_TONES;
-  const [top, bottom] = gradientOf(color);
+  const pair = gradientOf(color);
+  if (pair === DEFAULT_SKY) return SKY_TONES;
+  const [top, bottom] = pair;
   const deep = mix(bottom, "#000000", 0.42);
   return [
     deep,

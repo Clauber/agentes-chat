@@ -55,6 +55,8 @@ export const RESET_KEEPS = [
   "organization_settings",
   "org_sandbox_settings",
   "organization_members",
+  // Who blocked whom (ADR 0347) is between people, who stay.
+  "person_blocks",
   "presence_connections",
   "organization_member_roles",
   "org_roles",

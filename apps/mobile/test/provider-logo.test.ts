@@ -4,6 +4,7 @@ import { brainLine } from "@agenteschat/client/lib/brain";
 import { KEY_MARKS, PLAN_MARKS } from "@agenteschat/client/lib/no-ai";
 import { keyStepHint, PROVIDERS } from "@agenteschat/client/lib/providers";
 import { resources } from "@agenteschat/i18n";
+import { markOnDark } from "@agenteschat/tokens/mark-surface";
 import { type MarkId, markOf, PROVIDER_MARKS } from "@agenteschat/ui/brand/marks";
 import i18next, { type TFunction } from "i18next";
 import { featureKeysEn } from "../src/features/i18n/keys.en";
@@ -111,6 +112,9 @@ describe("the marks as the phone draws them", () => {
     expect(minimax?.shapes[0]?.fill).toBe(`url(#${MARK_GRADIENT})`);
     // A one-color mark takes the ink it is given, with no color of its own.
     expect(markShapes("codex", "light", INK)?.shapes).toEqual([{ d: pathOf("openai"), fill: INK }]);
+    // Zed's blue sinks into a dark tile: lifted there, its own on light.
+    expect(markShapes("zed", "light", INK)?.shapes[0]?.fill).toBe("#084CCF");
+    expect(markShapes("zed", "dark", INK)?.shapes[0]?.fill).toBe(markOnDark("#084CCF"));
     // OpenRouter's glyph too, in Ink on a light theme and Cloud on a dark one, as its brand page gives it.
     expect(markShapes("openrouter", "dark", INK)?.shapes).toEqual([{ d: pathOf("openrouter"), fill: INK }]);
     expect(markShapes("newplan", "light", INK)).toBeNull();

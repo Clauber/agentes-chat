@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { cutText, plainWords } from "../format";
+import { JevOffError } from "../jev-off";
 import type { Judge, JudgeAnswer } from "../judge";
 import {
   clipLines,
@@ -102,6 +103,10 @@ const leftOut = (omitted: number, of: number) =>
       }
     : {};
 
+/** Why a check has no answer on a server with no judge, and how the next one gets one. */
+const UNCHECKED =
+  'nothing here can judge that in your words: a check for text the screen shows, in quotes ("Order saved"), always works';
+
 /** A vision check reads the page's text from the top, up to this much of it. */
 const IMAGE_TEXT_CHARS = 60_000;
 
@@ -122,7 +127,7 @@ export async function checkCondition(input: ConditionInput): Promise<ConditionRe
         changes: input.changes,
         words: input.focus ? `${condition} ${input.focus}` : condition,
       });
-  const answers = await input.judge.ask({
+  const asked = input.judge.ask({
     orgId: input.orgId,
     agentId: input.agentId,
     runId: input.runId,
@@ -150,6 +155,22 @@ export async function checkCondition(input: ConditionInput): Promise<ConditionRe
       },
     },
   });
+  let answers: Record<string, JudgeAnswer>;
+  try {
+    answers = await asked;
+  } catch (error) {
+    // Nobody to weigh it, and a line of the screen reads just like it ("4460", "Order saved"): it shows.
+    if (
+      condition.length <= LITERAL_MAX &&
+      plainWords(condition) &&
+      linesWith(input.observation.lines, condition).length
+    )
+      return { met: true, p: 1 };
+    if (!(error instanceof JevOffError)) throw error;
+    // Words in quotes need no judge to say they aren't there (yet).
+    if (literal) return { met: false, p: 0 };
+    throw new Error(UNCHECKED);
+  }
   const p = answers.holds?.noul ?? 0;
   if (p >= TRUE_AT) return { met: true, p };
   if (p < FALSE_BELOW) return { met: false, p };

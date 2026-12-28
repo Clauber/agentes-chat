@@ -1,5 +1,6 @@
 import { type ApiClient, ApiError, createHttpApi } from "@agenteschat/client";
 import type { QueryClient } from "@tanstack/react-query";
+import { settleSharing } from "@/features/ai-sharing/ask";
 import { appHeaders, cookieNow, readCookie, refreshCookie } from "./auth";
 import { serverOf } from "./server-choice";
 
@@ -20,6 +21,7 @@ export const startupRequestCount = (): number => startupRequests;
 export const createApi = (place: string): ApiClient =>
   createHttpApi({
     baseUrl: serverOf(place),
+    onRefused: settleSharing(place),
     headers: () => {
       if (now() - loadedAt <= STARTUP_MS) startupRequests += 1;
       const cookie = cookieNow(place);

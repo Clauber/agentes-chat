@@ -100,6 +100,10 @@ test("each row's state comes from live data: proposals, approvals, or what was a
   expect(states).toEqual(["open", "done", "open", "done", "open"]);
   const decided = { ...live, approvals: [approval("ap1", "approved"), approval("ap2", "refused")] };
   expect(teamWeekRowState(card, card.rows[0] as never, decided)).toBe("done");
+  // One left out of what the phone kept may still wait; the server's own list has every one that does.
+  const kept = { ...live, approvals: [approval("ap1", "approved")] };
+  expect(teamWeekRowState(card, card.rows[0] as never, { ...kept, partial: true })).toBe("open");
+  expect(teamWeekRowState(card, card.rows[0] as never, kept)).toBe("done");
   const refused = { ...live, proposals: [proposal("p2", "refused")] };
   expect(teamWeekRowState(card, card.rows[2] as never, refused)).toBe("gone");
   // Approvals are read and decided one by one, never in "Aplicar N sugestões".
@@ -255,14 +259,14 @@ test("an agent's week far off its usual: one row under its face, in every langua
   const [redo] = rows as [TeamWeekRow];
   const en = tOf("en");
   expect(teamWeekRowText(en, "en", rows[0] as never, names)).toEqual({
-    title: "Asked to redo its work 7 times this week",
-    line: "Usually 1 a week. Applying asks for a change to its instructions.",
+    title: "Asked to redo their work 7 times this week",
+    line: "Usually 1 a week. Applying asks for a change to their instructions.",
     action: "Propose a change",
   });
   expect(teamWeekRowText(en, "en", rows[1] as never, names).title).toBe("Took 12 min for a typical run this week");
   expect(teamWeekRowText(en, "en", rows[2] as never, names).line).toContain("$1.00");
   expect(teamWeekRowMessage(en, rows[0] as never, names, "en")).toBe(
-    "Ada: Asked to redo its work 7 times this week. Usually 1 a week. Look into why and propose a change to its instructions.",
+    "Ada: Asked to redo their work 7 times this week. Usually 1 a week. Look into why and propose a change to their instructions.",
   );
   const pt = tOf("pt-BR");
   expect(teamWeekRowText(pt, "pt-BR", rows[0] as never, names).title).toBe(

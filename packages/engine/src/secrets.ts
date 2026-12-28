@@ -489,7 +489,10 @@ async function onRequestComputer<T>(
     ctx,
     async (computer) => {
       if (computer.machineId !== row.machineId) {
-        throw new ConflictError("The agent changed computers since it asked. Ask it again.", "secret.computer_changed");
+        throw new ConflictError(
+          "The agent changed computers since they asked. Ask them again.",
+          "secret.computer_changed",
+        );
       }
       return fn(computer);
     },

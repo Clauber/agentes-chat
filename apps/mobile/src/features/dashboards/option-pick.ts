@@ -14,9 +14,11 @@ export interface PickChoice {
   sub?: string | undefined;
   /** Lines `sub` may take (default 2). */
   subLines?: number | undefined;
-  /** An icon's tile before it. */
+  /** A line icon before it. */
   icon?: IconName | undefined;
-  /** Anything else before it (an app's logo), in place of the tile. */
+  /** An app's own logo in the icon's place. */
+  logo?: ReactNode;
+  /** Anything else before it (a face, a role's mark). */
   leading?: ReactNode;
   /** The header it is listed under; options with the same one in a row share it. */
   group?: string | undefined;

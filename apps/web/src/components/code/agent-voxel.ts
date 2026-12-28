@@ -121,8 +121,14 @@ function rampsOf(color: string, night: boolean) {
     { hex: K, ramp: 2, level: 3 },
     { hex: k, ramp: 2, level: 5 },
     { hex: R, ramp: 3, level: 5 },
-    // The headset's band on a dark page, in the eyes' greys.
-    ...(night ? [{ hex: accessoryInk("H", true), ramp: 1, level: 3 }] : []),
+    // The headset on a dark page: its band in the eyes' greys, its cup and its arm at the light end of its own.
+    ...(night
+      ? [
+          { hex: accessoryInk("H", true), ramp: 1, level: 3 },
+          { hex: accessoryInk("K", true), ramp: 2, level: 8 },
+          { hex: accessoryInk("k", true), ramp: 2, level: 9 },
+        ]
+      : []),
   ];
   return { ramps, inks };
 }

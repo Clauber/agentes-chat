@@ -62,6 +62,7 @@ import {
   CodingLaunchRejected,
   type CodingModelQuestion,
   type CodingProject,
+  CodingRefused,
   type CodingSession,
   type PendingCodingLaunch,
 } from "./provider";
@@ -861,7 +862,12 @@ async function changeTask(
     if (input.action === "send") session = await provider.send(prior, input.prompt, Bun.randomUUIDv7());
     else if (input.action === "stop") session = await provider.stop(prior);
     else session = poll && task.state === "completed" ? prior : await provider.read(prior);
-  } catch {
+  } catch (error) {
+    if (error instanceof CodingRefused) {
+      // The session is where it was. Free the task for whoever asks next, with nothing to announce.
+      await settle(deps, row, { state: task.state, session: prior });
+      throw error;
+    }
     // A lost acknowledgement is ambiguous. Reconcile with reads only. Never resend a command in the worker.
     const saved = await settle(deps, row, { state: "disconnected", session: prior });
     if (input.action !== "refresh")

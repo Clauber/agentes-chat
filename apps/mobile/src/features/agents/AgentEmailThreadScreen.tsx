@@ -173,7 +173,14 @@ export function AgentEmailThreadScreen({
   const more = moreAction(title, menu, { label: t("common.more"), cancel: t("common.cancel") });
   return (
     <SettingsPage
-      title={title}
+      // Its subject. Nothing while it is read: the page's name and its words come at once.
+      title={
+        conversation
+          ? isolate(sentLine(conversation.subject) || t("approval.email.noSubject"))
+          : thread.isPending
+            ? ""
+            : title
+      }
       onRefresh={refresh}
       {...(more ? { actions: [more] } : {})}
       {...(asks
@@ -208,9 +215,6 @@ export function AgentEmailThreadScreen({
     >
       {conversation ? (
         <>
-          <Text variant="title2" accessibilityRole="header" selectable style={styles.subject}>
-            {isolate(sentLine(conversation.subject) || t("approval.email.noSubject"))}
-          </Text>
           {conversation.state !== "waiting" ? null : ask ? (
             <View style={styles.asks}>
               <EmailNotes>
@@ -269,7 +273,7 @@ export function AgentEmailThreadScreen({
       ) : thread.isPending && thread.fetchStatus === "paused" ? (
         <LoadFailed title={t("common.offline")} onRetry={() => void thread.refetch()} />
       ) : thread.isError ? (
-        <LoadFailed onRetry={() => void thread.refetch()} />
+        <LoadFailed error={thread.error} onRetry={() => void thread.refetch()} />
       ) : (
         <SkeletonList rows={3} />
       )}
@@ -545,7 +549,6 @@ function HeldEmail({ threadId, item, agent }: { threadId: string; item: AgentEma
 }
 
 const styles = StyleSheet.create({
-  subject: { paddingHorizontal: SPACE[4], paddingTop: SPACE[4] },
   asks: { paddingTop: SPACE[3] },
   outside: { paddingHorizontal: SPACE[4], paddingTop: SPACE[3] },
   email: { padding: SPACE[4], gap: SPACE[3] },

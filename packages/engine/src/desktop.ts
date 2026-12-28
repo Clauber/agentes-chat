@@ -849,7 +849,7 @@ export async function stopAgentHold(
   const { db } = deps;
   if (!(await mayStopHolds(db, userId, orgId, agentId))) {
     throw new ForbiddenError(
-      "Only people who may use this agent's computer, and admins, can stop what it keeps running",
+      "Only people who may use this agent's computer, and admins, can stop what the agent keeps running",
     );
   }
   const row = await liveHold(deps, orgId, agentId, holdId);

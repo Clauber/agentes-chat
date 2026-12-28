@@ -45,6 +45,29 @@ export const DeleteAgent: StoryObj = screen(agentPage("?tab=settings&sec=danger"
   },
 });
 
+/** The same for an agent that made a key for this person's servers: it goes too, and its line there is theirs to remove. */
+export const DeleteAgentWithServerKey: StoryObj = {
+  ...screen(agentPage("?tab=settings&sec=danger"), {
+    prepare: (api) => {
+      const serverKey = {
+        id: "vi-server-key",
+        kind: "server_key",
+        createdByAgentId: ADA_ID,
+        serverLine: { paste: "", ending: "ada-agentes" },
+      };
+      const vault = {
+        overview: async () => ({ items: [serverKey], connections: [], sources: [], canManageTeam: true }),
+      };
+      (api as { vault?: unknown }).vault = { ...api.vault, ...vault };
+    },
+    play: async () => {
+      await pressLast("Delete");
+      await page().findByText(/ada-agentes/, {}, { timeout: 5000 });
+    },
+  }),
+  tags: ["long-text"],
+};
+
 /** An agent's setup checklist in its DM: a step's Choose opens that step's dialog. */
 export const SetupStep: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {
   state: (s: FakeState) => {

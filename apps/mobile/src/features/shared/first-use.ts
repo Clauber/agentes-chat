@@ -18,12 +18,15 @@ export function firstUseCopy(place: EmptyPlace, acts: boolean, personal = false)
   } as const;
 }
 
-/** A page has room for a title and a hint. In a section the surrounding content already provides the context. */
-export function loadFailure(size: "inline" | "panel" | "page" = "inline") {
+/**
+ * A page has room for a title and a hint. In a section the surrounding content already provides the context. With the
+ * cause known (`caused`) it stands under the short title at every size, in place of the guess about the connection.
+ */
+export function loadFailure(size: "inline" | "panel" | "page" = "inline", caused = false) {
   return {
     size,
-    title: size === "page" ? "mobile.common.loadFailedTitle" : "mobile.common.loadFailed",
-    subtitle: size === "page" ? "mobile.common.loadFailedHint" : null,
+    title: size === "page" || caused ? "mobile.common.loadFailedTitle" : "mobile.common.loadFailed",
+    subtitle: size === "page" || caused ? "mobile.common.loadFailedHint" : null,
     variant: size === "inline" ? "secondary" : "primary",
   } as const;
 }

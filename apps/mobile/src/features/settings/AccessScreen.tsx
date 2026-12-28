@@ -15,12 +15,11 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import {
   EmptyState,
+  GROUPED_ROW,
   GroupedFooter,
   GroupedHeader,
   GroupedList,
   GroupedRow,
-  ROW_TILE,
-  rowFace,
   SkeletonList,
   useToast,
 } from "@/ui";
@@ -35,9 +34,6 @@ import { errorHaptic } from "../shared/parts";
 import { resourceName, useAgentsAccess, useConnectedById } from "./hooks";
 import { AREA_ICON, accessFacts } from "./logic";
 import { Gap, ReadOnlyNote, SettingsPage } from "./parts";
-
-/** A face in the rows' leading column, as the other lists of agents. */
-const FACE = rowFace(36);
 
 /**
  * Agentes e acesso (administrators), as the web's: the agents, each with the apps it uses, on the row a connection has
@@ -63,13 +59,13 @@ export function AccessScreen() {
   const locked = !admin || (all.length > 0 && list.length === 0);
   const refresh = () => Promise.allSettled([agents.refetch(), qc.invalidateQueries({ queryKey: keys.access(orgId) })]);
   return (
-    <SettingsPage title={t("settings.section.access")} largeTitle {...(locked ? {} : { onRefresh: refresh })}>
+    <SettingsPage title={t("settings.section.access")} {...(locked ? {} : { onRefresh: refresh })}>
       {locked ? (
         <ReadOnlyNote />
       ) : access.unavailable ? (
         <GroupedFooter>{t("access.unavailable")}</GroupedFooter>
       ) : agents.isError && !agents.data ? (
-        <LoadFailed onRetry={() => void agents.refetch()} />
+        <LoadFailed error={agents.error} onRetry={() => void agents.refetch()} />
       ) : agents.isPending || access.loading ? (
         <SkeletonList rows={4} />
       ) : list.length === 0 ? (
@@ -89,7 +85,7 @@ export function AccessScreen() {
               return (
                 <GroupedRow
                   key={a.id}
-                  leading={<AgentFace agentId={a.id} size={FACE} live={false} />}
+                  leading={<AgentFace agentId={a.id} size={GROUPED_ROW.lead} live={false} />}
                   label={a.name}
                   labelLines={0}
                   {...(tree ? { sub: appsOf(tree), subLines: 0 } : {})}
@@ -163,7 +159,7 @@ export function AgentAccessScreen({ agentId }: { agentId: string }) {
       <GroupedRow
         key={r.id}
         {...(r.connectionId
-          ? { leading: <ConnectorIcon def={item?.def ?? null} image={item?.image} label={label} size={ROW_TILE} /> }
+          ? { logo: <ConnectorIcon def={item?.def ?? null} image={item?.image} label={label} size="row" /> }
           : { icon: AREA_ICON[r.area ?? ""] ?? "circle" })}
         label={label}
         labelLines={0}
@@ -184,13 +180,13 @@ export function AgentAccessScreen({ agentId }: { agentId: string }) {
   return (
     <SettingsPage title={name}>
       {agents.isError && !agents.data ? (
-        <LoadFailed onRetry={() => void agents.refetch()} />
+        <LoadFailed error={agents.error} onRetry={() => void agents.refetch()} />
       ) : agents.data && !agent ? (
         <EmptyState size="inline" title={t("common.gone")} />
       ) : agent && !manages ? (
         <ReadOnlyNote />
       ) : access.isError && !access.data ? (
-        <LoadFailed onRetry={() => void access.refetch()} />
+        <LoadFailed error={access.error} onRetry={() => void access.refetch()} />
       ) : !access.data ? (
         <SkeletonList rows={4} />
       ) : (

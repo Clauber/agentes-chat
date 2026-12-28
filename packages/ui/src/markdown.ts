@@ -550,7 +550,21 @@ const plainProse = (text: string) =>
  * bodies (marks and addresses take room, hence the margin).
  */
 export function plainLine(source: string, shown = Number.POSITIVE_INFINITY): string {
-  return parseMarkdown(source.slice(0, shown * 8), { breaks: true })
+  return lineOf(parseMarkdown(source.slice(0, shown * 8), { breaks: true }));
+}
+
+/**
+ * The line a reply quotes a message by: what its author says themselves. A passage it quotes from somebody else would
+ * read as theirs under their name; a message that is only quotes is told by them. The whole text is read, since long
+ * passages may come before the first word of its own.
+ */
+export function ownLine(source: string): string {
+  const blocks = parseMarkdown(source, { breaks: true });
+  return lineOf(blocks.filter((b) => b.type !== "quote")) || lineOf(blocks);
+}
+
+function lineOf(blocks: MdBlock[]): string {
+  return blocks
     .flatMap((b) => {
       if (b.type === "code") return [b.text];
       if (b.type === "paragraph" || b.type === "heading") return [plainProse(b.text)];

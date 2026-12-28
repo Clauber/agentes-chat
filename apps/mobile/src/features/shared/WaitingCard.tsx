@@ -1,180 +1,173 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
-import { Button, Icon, type IconName, Pressable, Sky, Text } from "@/ui";
-import { AskButtons } from "../chat/asks";
+import {
+  Button,
+  DecisionEdges,
+  DecisionKeys,
+  DecisionMade,
+  type DecisionOutcome,
+  DecisionRow,
+  ICON_BUTTON_SIZE,
+  PAGE_X,
+  Pressable,
+  Text,
+  textLineOf,
+  useFontScale,
+} from "@/ui";
+import { OnCard } from "@/ui/on-card";
+import { SPACE } from "@/ui/rhythm";
+import { REQUEST_RADIUS } from "./bubble-part";
+import { CardDots, type CardMenu, DOTS_END } from "./CardDots";
 import { AgentFace } from "./Face";
-import { useColors, useDirectory } from "./hooks";
-import { agentLook } from "./logic";
-import { useSurface } from "./parts";
+import { useColors } from "./hooks";
 
-/** The leading face: an agent's (on its sky), or what stands for whoever asks (a server's mark, people's faces). */
-const FACE = 36;
+/** How tall what leads the card is: an agent's face, or what stands for whoever asks (`leading`). */
+export const WAITING_FACE = 32;
 
 export interface WaitingCardProps {
-  /** The agent asking: its face leads the card and its sky tints the card's top (gray when none asks). */
+  /** The agent asking: its face leads the card. */
   agentId?: string | null;
-  /** Leads the card when no agent asks (a connector's mark, the faces of who asks to join), FACE points wide. */
+  /** Leads the card when no agent asks (a computer's tile, the faces of who wants to join), `WAITING_FACE` tall. */
   leading?: ReactNode;
-  /** Who asks ("Ada", "TikTok"); the kind goes under it. */
+  /** Who asks ("Ada", "TikTok"). */
   name?: string;
-  /**
-   * What it is, with its icon, under the name. None on an approval, whose title says what it asks (as the
-   * conversation's card, which has no kind line).
-   */
-  kind?: { icon: IconName; label: string };
+  /** Under the name, quiet: where and when ("#marketing · 2 min ago"), or what kind of thing it is. */
+  from?: string;
   title?: string;
-  /** Under the title: why it was asked in muted, then what it goes through (`WaitingSource`), what it costs. */
+  /** How many of the title's lines show. 0 shows all of them. */
+  titleLines?: number;
+  /** Under the title, in muted: why, where it acts, what it costs. */
   children?: ReactNode;
-  /** At the top line's right: where and when ("#marketing · 19:58"). Nothing counts down on it (ADR 0273). */
-  where?: string;
-  /**
-   * The one action, wide under the request: the screen's one primary on the card that decides something, else
-   * secondary (`variant`), so a page of cards has one primary.
-   */
-  action?: { label: string; onPress: () => void; variant?: "primary" | "secondary" } | null;
-  /** The decision taken on the card itself (the chat's `AskButtons`), in place of `action`. */
+  /** The ⋯ at the end of the first line. */
+  menu?: CardMenu | null;
+  /** The one way to answer it, for what takes more than a yes or a no: it opens where it is answered. */
+  action?: { label: string; onPress: () => void } | null;
+  /** The answer given on the card itself (a `DecisionRow`), in place of `action`. */
   decision?: ReactNode;
+  /** Decided here a moment ago: the key that did it says how it went (`useDecisionMade`). */
+  made?: DecisionOutcome | null;
+  /** A touch on its words. */
   onPress?: () => void;
+  /** What a screen reader says of the words, when it isn't the words themselves. */
   accessibilityLabel?: string;
-  /** Under the card's foot, after a hairline ("e mais 2 esperando você"). */
-  footer?: ReactNode;
 }
 
 /**
- * One thing waiting on you, as Atividade and an agent's profile show it, read as the chat's request
- * card: the card with its cut corner (square top left, as the chat's bubbles and blocks), the asking agent's sky faint across
- * the top (gray when no agent asks), its face with the name (15, regular: the request is the card's one bold) and
- * the kind under it (its icon quiet: no "waiting for you" mark, the card itself is the ask) and, at the right, where
- * and when; then the request in words (17 semibold), why in muted, what it goes through on one quiet line, the
- * decision (or its one action) wide under it. No deadline: nothing counts down on a request (ADR 0273). With no words
- * beside the face (no name, no kind, no where: an approval on its agent's profile, under its name), there is no top
- * line and the title leads, as on the conversation's card with nothing on its top line.
+ * One thing waiting on you, on a screen's paper (ADR 0339): a soft card of its own, in the shape and with the keys of
+ * the conversation's request card (ADR 0273), whose corner is its keys' and the 8 they stand from its edges. Who asks
+ * leads it, with where and when under the name and its ⋯ at the end. Then what it takes in words, the card's one strong
+ * line, and why in muted. The answer is last, its main key the one strong button. A touch on the words opens it whole.
+ *
+ * It takes the room it is given: in a strip, whose cards are as tall as the tallest, the words take what is over, so
+ * every card's answer stands on one line at the foot. With nobody to name (an approval on its own agent's page) the
+ * title leads.
  */
 export function WaitingCard({
   agentId,
   leading,
   name,
-  kind,
+  from,
   title,
+  titleLines = 3,
   children,
-  where,
+  menu,
   action,
   decision,
+  made,
   onPress,
   accessibilityLabel,
-  footer,
 }: WaitingCardProps) {
   const c = useColors();
-  const dir = useDirectory();
-  const surface = useSurface();
-  const agent = agentId ? dir.agentById.get(agentId) : undefined;
-  const foot =
+  const scale = useFontScale();
+  const keys = useMemo(() => ({ fill: c.lift, lift: `inset 0px 0px 0px 0.5px ${c.line2}` }), [c]);
+  const answer =
     decision ??
     (action ? (
-      <AskButtons
-        primary={
-          <Button
-            variant={action.variant ?? "primary"}
-            size="card"
-            wide
-            label={action.label}
-            onPress={action.onPress}
-          />
-        }
-      />
+      <DecisionRow main={<Button variant="primary" size="ask" wide label={action.label} onPress={action.onPress} />} />
     ) : null);
+  const headed = Boolean(name || from);
+  // The ⋯ stands in the middle of the first line, whatever that is, out of the words' press.
+  const first = headed
+    ? Math.max(WAITING_FACE, textLineOf("cardTitle", scale).height + textLineOf("footnote", scale).height)
+    : textLineOf("title", scale).height;
+  const top = headed ? SPACE[3] : SPACE[4];
+  const clear = menu ? styles.clear : null;
   return (
-    <View style={[styles.card, surface]}>
-      <View style={styles.clip}>
-        {/* The asking agent's sky; a gray one when no agent asks (a server, people), so every card reads the same. */}
-        <Sky
-          color={agent ? agentLook(agent).color : "graphite"}
-          depth={0.55}
-          fade={0.15}
-          surface="raised"
-          style={styles.sky}
-        />
-        <Pressable
-          onPress={onPress}
-          disabled={!onPress}
-          accessibilityRole={onPress ? "button" : undefined}
-          accessibilityLabel={accessibilityLabel}
-          style={({ pressed }) => [styles.body, pressed && styles.pressed]}
-        >
-          {name || kind || where ? (
-            <View style={styles.hd}>
-              {agentId ? <AgentFace agentId={agentId} size={FACE} live={false} /> : leading}
-              <View style={styles.grow}>
-                {name ? (
-                  <Text variant="small" tone="ink2" numberOfLines={1}>
-                    {name}
-                  </Text>
-                ) : null}
-                {kind ? (
-                  <View style={styles.kind}>
-                    <Icon name={kind.icon} size={13} color={c.muted} />
-                    <Text variant="cardKind" numberOfLines={1} style={styles.shrink}>
-                      {kind.label}
-                    </Text>
+    <OnCard.Provider value>
+      <DecisionKeys.Provider value={keys}>
+        <DecisionEdges.Provider value={EDGES}>
+          <View style={[styles.card, { backgroundColor: c.raised }]}>
+            <Pressable
+              onPress={onPress}
+              disabled={!onPress}
+              accessibilityRole={onPress ? "button" : undefined}
+              accessibilityLabel={accessibilityLabel}
+              style={({ pressed }) => [
+                styles.words,
+                { paddingTop: top },
+                answer ? null : styles.last,
+                pressed && styles.pressed,
+              ]}
+            >
+              {headed ? (
+                <View style={[styles.head, clear]}>
+                  {agentId ? <AgentFace agentId={agentId} size={WAITING_FACE} live={false} /> : leading}
+                  <View style={styles.grow}>
+                    {name ? (
+                      <Text variant="cardTitle" numberOfLines={1}>
+                        {name}
+                      </Text>
+                    ) : null}
+                    {from ? (
+                      <Text variant="footnote" tone="muted" numberOfLines={1}>
+                        {from}
+                      </Text>
+                    ) : null}
                   </View>
-                ) : null}
-              </View>
-              {where ? (
-                <Text variant="footnote" tone="faint" numberOfLines={1} style={[styles.when, styles.where]}>
-                  {where}
-                </Text>
+                </View>
               ) : null}
-            </View>
-          ) : null}
-          {title ? (
-            <Text variant="cardTitle" numberOfLines={3}>
-              {title}
-            </Text>
-          ) : null}
-          {children}
-        </Pressable>
-        {foot ? <View style={styles.ft}>{foot}</View> : null}
-        {footer ? <View style={[styles.footer, { borderTopColor: c.line2 }]}>{footer}</View> : null}
-      </View>
-    </View>
+              {title || children ? (
+                <View style={styles.said}>
+                  {title ? (
+                    <Text variant="title" numberOfLines={titleLines || undefined} style={headed ? null : clear}>
+                      {title}
+                    </Text>
+                  ) : null}
+                  {children}
+                </View>
+              ) : null}
+            </Pressable>
+            {answer ? (
+              <DecisionMade.Provider value={made ?? null}>
+                <View style={styles.answer}>{answer}</View>
+              </DecisionMade.Provider>
+            ) : null}
+            {menu ? (
+              <View style={[styles.dots, { top: top + (first - ICON_BUTTON_SIZE) / 2 }]}>
+                <CardDots menu={menu} />
+              </View>
+            ) : null}
+          </View>
+        </DecisionEdges.Provider>
+      </DecisionKeys.Provider>
+    </OnCard.Provider>
   );
 }
 
-/** What a waiting card's request goes through, on one quiet line as the chat's card says it: its mark, its details. */
-export function WaitingSource({ mark, text }: { mark?: ReactNode; text: string }) {
-  return (
-    <View style={styles.source}>
-      {mark ? <View style={styles.sourceMark}>{mark}</View> : null}
-      <Text variant="footnote" tone="faint" numberOfLines={1} style={styles.grow}>
-        {text}
-      </Text>
-    </View>
-  );
-}
-
-/** The cut corner: square-ish top left, the rest round (the conversation's one shape: its bubbles and cards). */
-const RADIUS = 20;
-const CUT = 6;
+/** The card's room at its sides and under its last line, which its answer's keys take back to stand 8 from the edges. */
+const EDGES = { x: PAGE_X, y: SPACE[4] };
 
 const styles = StyleSheet.create({
-  card: { borderRadius: RADIUS, borderTopLeftRadius: CUT },
-  clip: { borderRadius: RADIUS, borderTopLeftRadius: CUT, overflow: "hidden", paddingBottom: 14 },
-  sky: { position: "absolute", top: 0, left: 0, right: 0, height: 56, opacity: 0.5 },
-  body: { paddingHorizontal: 16, paddingTop: 14, gap: 8 },
-  hd: { flexDirection: "row", alignItems: "center", gap: 12 },
-  kind: { flexDirection: "row", alignItems: "center", gap: 4 },
-  // The source line as the chat's card draws it: its mark, its details faint on one line.
-  source: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "stretch", minHeight: 24 },
-  sourceMark: { flexShrink: 0 },
-  // The decision under the request, as the chat card's foot (its 8 + 4 points above).
-  ft: { paddingHorizontal: 16, paddingTop: 12 },
-  // The deadline under the decision, from the card's edge (as the chat's card).
-  when: { fontVariant: ["tabular-nums"] },
-  // Where and when never take the name's room: at most half the line. On the name's line, not between it and the
-  // kind under it.
-  where: { flexShrink: 1, maxWidth: "50%", alignSelf: "flex-start", paddingTop: 1 },
-  footer: { marginTop: 12, marginHorizontal: 16, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  // As wide as what holds it. Its height is what it says; in a strip's row it is stretched to the tallest card's.
+  card: { width: "100%", borderRadius: REQUEST_RADIUS, borderCurve: "continuous" },
+  words: { flexGrow: 1, paddingHorizontal: EDGES.x, paddingBottom: SPACE[3], gap: SPACE[3] },
+  last: { paddingBottom: EDGES.y },
+  head: { flexDirection: "row", alignItems: "center", gap: SPACE[3] },
+  // The room the ⋯ takes from the first line, and 8 between them.
+  clear: { paddingRight: DOTS_END + ICON_BUTTON_SIZE + SPACE[2] - EDGES.x },
+  said: { gap: SPACE[1] },
+  answer: { paddingHorizontal: EDGES.x, paddingBottom: EDGES.y },
+  dots: { position: "absolute", right: DOTS_END },
   grow: { flex: 1, minWidth: 0 },
-  shrink: { flexShrink: 1 },
-  pressed: { opacity: 0.85 },
+  pressed: { opacity: 0.6 },
 });

@@ -41,7 +41,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
               "**Abrir ao iniciar a sessão** liga sozinho depois da configuração.",
               "Num Mac, escolha a sua conta em **Iniciar sessão automaticamente como**, em **Ajustes do Sistema\u00a0›\u00a0Usuários e Grupos**, para o app abrir depois de reiniciar. O FileVault desliga o início de sessão automático.",
               "Num Mac, ligue **Iniciar automaticamente após falta de energia** em **Ajustes do Sistema\u00a0›\u00a0Energia**.",
-              "Um Mac fica acordado enquanto o servidor roda e **Acessar pelo celular e pela equipe** está ligado. No Windows e no Linux, desligue o repouso nos ajustes de energia do sistema.",
+              "Um Mac fica acordado enquanto o servidor roda e **Acesso de outros aparelhos** está ligado. No Windows e no Linux, desligue o repouso nos ajustes de energia do sistema.",
             ],
           },
         ],
@@ -66,7 +66,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "reach",
         heading: "Pelo celular e pela equipe",
         blocks: [
-          "**Acessar pelo celular e pela equipe** coloca o agentes.chat no Tailscale, uma rede particular dos seus aparelhos: o seu celular e quem você convidar entram nela, e mais ninguém chega ao agentes.chat. O Tailscale é grátis: https://tailscale.com/download. Com isso desligado, o agentes.chat funciona só neste computador.",
+          "**Acesso de outros aparelhos** coloca o agentes.chat no Tailscale, uma rede particular dos seus aparelhos: o seu celular e quem você convidar entram nela, e mais ninguém chega ao agentes.chat. O Tailscale é grátis: https://tailscale.com/download. Com isso desligado, o agentes.chat funciona só neste computador.",
           "Se este computador já compartilha outra coisa na porta 443 do Tailscale, o agentes.chat usa a 8443, e o endereço dele termina em `:8443`.",
         ],
       },
@@ -74,7 +74,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "password",
         heading: "Entrar de outros aparelhos",
         blocks: [
-          "A conta dona começa sem senha: o app faz o seu login neste computador. Para entrar pelo navegador de outro computador, crie uma em **Configurações\u00a0›\u00a0Sua conta**. Enquanto não criar, **Configurações\u00a0›\u00a0Este computador\u00a0›\u00a0Servidor neste computador** avisa, e **Criar uma senha** abre essa página. O app do celular se conecta escaneando o QR code em **No celular**, em **Configurações\u00a0›\u00a0Este computador\u00a0›\u00a0Servidor neste computador**. Para isso, **Acessar pelo celular e pela equipe** precisa estar ligado.",
+          "A conta dona começa sem senha: o app faz o seu login neste computador. Para entrar pelo navegador de outro computador, crie uma em **Configurações\u00a0›\u00a0Sua conta**. Enquanto não criar, **Configurações\u00a0›\u00a0Este computador\u00a0›\u00a0Servidor neste computador** avisa, e **Criar uma senha** abre essa página. O app do celular se conecta escaneando o QR code em **No celular**, em **Configurações\u00a0›\u00a0Este computador\u00a0›\u00a0Servidor neste computador**. Para isso, **Acesso de outros aparelhos** precisa estar ligado.",
           "Quando o dono apaga a conta, em **Configurações\u00a0›\u00a0Sua conta**, ela some de vez 7 dias depois, e os workspaces em que só ele estava vão junto. Até lá, entre e aperte **Restaurar conta** para trazer a conta de volta. Depois que ela some, se não sobrar nenhuma conta, o app abre a janela de boas-vindas para criar um novo dono. Se outras pessoas ainda têm conta, cada uma entra com o próprio e-mail.",
         ],
       },
@@ -1159,6 +1159,21 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
             ],
           },
           "Os mesmos links ficam em **Configurações\u00a0›\u00a0Apps do agentes.chat**.",
+        ],
+      },
+      {
+        id: "agents-email",
+        heading: "O e-mail dos seus agentes",
+        blocks: [
+          "No agentes.chat Cloud, e em um servidor em que quem o administra ativou isso, cada agente tem um endereço de e-mail próprio. Ele fica na página do agente, em **E-mail**, com o que chegou, o que o agente enviou e o spam.",
+          {
+            list: [
+              "**Perguntas de fora**: o agente responde por conta própria quando a pergunta é simples. Quando a resposta usa algo de dentro do workspace, uma pessoa lê o e-mail inteiro antes, e ele só sai com a aprovação dela. Isso vale também para um agente em **Nunca perguntar**. Em **Sempre perguntar**, todo e-mail espera aprovação.",
+              "**Um agente privado** só responde a quem é de fora em conversas que ele mesmo começou. Os outros e-mails ficam sem resposta em **E-mail**, e uma linha na caixa de entrada de quem decide pelo agente avisa disso, sem alerta no celular.",
+              "**Para desligar**: **Configurações de e-mail** nessa página, ou **Configurações\u00a0›\u00a0E-mail dos agentes** para vários agentes de uma vez. Quem escreve não é avisado, e o que chega enquanto está desligado não é guardado. Para continuar lendo sem que o agente responda a quem é de fora, deixe o e-mail ligado e mude **Quem pode escrever**.",
+              "**O endereço continua o mesmo** quando o agente ou o workspace muda de nome. Só um domínio próprio dá endereços novos aos agentes (**Configurações\u00a0›\u00a0E-mail dos agentes**, para administradores), e os antigos continuam recebendo.",
+            ],
+          },
         ],
       },
       {

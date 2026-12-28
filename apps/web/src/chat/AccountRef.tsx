@@ -39,7 +39,7 @@ export function AccountRef({ account }: { account: RunAccount }) {
           aria-label={t("accountRef.label", { name })}
           aria-haspopup="dialog"
         >
-          {found && <ProviderLogo id={accountMark(found.account)} size="xs" />}
+          {found && <ProviderLogo id={accountMark(found.account)} size="xs" className="ac-pillmark" />}
           {name}
         </button>
       }

@@ -5,7 +5,8 @@ setupDom();
 
 import { ApiError, type Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { linkCards } from "../stories/chat/link-cards";
+import { createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -127,4 +128,21 @@ describe("a link's card", () => {
       screenEdge.restore();
     }
   });
+
+  // The geometry check lays these screens out: what hangs under my message ends on my bubble's edge (`ownedge`).
+  for (const style of ["bubbles", "comfortable", "left"] as const)
+    test(`every page read has its card under its message (${style})`, async () => {
+      const state = withChatPrefs(linkCards(seedState()), { channelStyle: style });
+      const screenEdge = watchNearScreen();
+      try {
+        await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+        await settle(8);
+        await act(async () => screenEdge.near());
+        await settle(4);
+        const cards = (id: string) => document.querySelectorAll(`[data-message-id="${id}"] .link-preview`).length;
+        expect(["cards-theirs", "cards-mine", "cards-short", "cards-several"].map(cards)).toEqual([1, 1, 1, 3]);
+      } finally {
+        screenEdge.restore();
+      }
+    });
 });

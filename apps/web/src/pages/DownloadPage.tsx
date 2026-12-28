@@ -62,7 +62,7 @@ export function DownloadPage({ initial, initialArm }: { initial?: InstallSystem;
           <div>
             <h1 className="dlp__title">
               {t("install.page.title")}
-              <span className="dlp__beta">
+              <span className="dlp__beta ac-iconline">
                 <Icon name="bolt" size={14} />
                 {t("install.page.beta")}
               </span>

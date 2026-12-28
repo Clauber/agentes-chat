@@ -24,6 +24,10 @@
     "./camera/scenes": "./src/camera/scenes.ts",
     "./camera/hand": "./src/camera/hand.ts",
     "./camera/office": "./src/camera/office.ts",
+    "./person/engine": {
+      "types": "./src/person/engine.d.ts",
+      "default": "./src/person/engine.js"
+    },
     "./computer/portrait": {
       "types": "./src/computer/portrait.d.ts",
       "default": "./src/computer/portrait.js"

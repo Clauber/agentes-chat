@@ -29,7 +29,6 @@ import {
   LIST_AVATAR,
   ListRow,
   PressScale,
-  RefreshControl,
   RoleMark,
   RowPressable,
   SCREEN_X,
@@ -46,7 +45,7 @@ import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useOrgId, usePullRefresh } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
+import { PaperScreen } from "../shared/PaperScreen";
 import { Tile, useSurface } from "../shared/parts";
 import { type ChartColumn, chartRows, rolesFirst, teamSections } from "./logic";
 
@@ -83,6 +82,9 @@ export function TeamScreen() {
   const pull = usePullRefresh(() =>
     Promise.allSettled([team.refetch(), groups.refetch(), channels.refetch(), members.refetch(), roles.refetch()]),
   );
+  // Without its roles the chart would stand under nameless heads.
+  const reads = [team, roles];
+  const lost = reads.filter((q) => q.isError && !q.data);
   const lodi = rightHandOf(dir.agents);
   const agents = (team.data?.agents ?? []).filter((a) => a.id !== lodi?.id);
   const people = new Set((members.data ?? []).map((m) => m.userId));
@@ -112,7 +114,7 @@ export function TeamScreen() {
     .filter(Boolean)
     .join(" · ");
   return (
-    <PushedLargeTitle
+    <PaperScreen
       title={t("team.title")}
       {...(arranges
         ? {
@@ -121,14 +123,20 @@ export function TeamScreen() {
             ],
           }
         : {})}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+      pull={pull}
     >
-      {team.isPending ? (
+      {lost.length > 0 ? (
+        // A team that didn't load is not an empty one: what happened, and the way to ask again.
+        <LoadFailed
+          error={lost[0]?.error}
+          onRetry={() => {
+            for (const q of lost) void q.refetch();
+          }}
+          size="page"
+        />
+      ) : reads.some((q) => q.isPending) || channels.isPending ? (
         // The rows' own shape while the team loads, never an empty chart counting nobody.
         <SkeletonList rows={4} />
-      ) : team.isError && !team.data ? (
-        // A team that didn't load is not an empty one: what happened, and the way to ask again.
-        <LoadFailed onRetry={() => void team.refetch()} size="page" />
       ) : (
         <TeamBody
           lodi={lodi}
@@ -137,6 +145,7 @@ export function TeamScreen() {
           rooms={rooms}
           outside={outside}
           agents={agents}
+          channels={channels}
           channelName={channelName}
           sectors={sectors}
           groups={groups}
@@ -145,7 +154,7 @@ export function TeamScreen() {
           roles={roles.data?.roles}
         />
       )}
-    </PushedLargeTitle>
+    </PaperScreen>
   );
 }
 
@@ -157,6 +166,7 @@ function TeamBody({
   rooms,
   outside,
   agents,
+  channels,
   channelName,
   sectors,
   groups,
@@ -170,6 +180,7 @@ function TeamBody({
   rooms: ReturnType<typeof mapColumns>;
   outside: TeamAgent[];
   agents: TeamAgent[];
+  channels: ReturnType<typeof useChannels>;
   channelName: (id: string) => string;
   sectors: ReturnType<typeof teamSections>;
   groups: ReturnType<typeof useAgentGroups>;
@@ -196,7 +207,12 @@ function TeamBody({
         </>
       ) : null}
 
-      {rooms.length > 0 || outside.length > 0 ? (
+      {channels.isError && !channels.data ? (
+        <>
+          <SectionHeader title={t("team.sectors.channels")} />
+          <LoadFailed error={channels.error} onRetry={() => void channels.refetch()} />
+        </>
+      ) : rooms.length > 0 || outside.length > 0 ? (
         <>
           <SectionHeader title={t("team.sectors.channels")} count={rooms.length} />
           <View style={styles.grid}>
@@ -231,7 +247,7 @@ function TeamBody({
         <SectionHeader title={t("team.view.sectors")} {...(sectors.length > 0 ? { count: sectors.length } : {})} />
       ) : null}
       {groups.isError && !groups.data ? (
-        <LoadFailed onRetry={() => void groups.refetch()} />
+        <LoadFailed error={groups.error} onRetry={() => void groups.refetch()} />
       ) : !groups.data ? null : sectors.length === 0 ? (
         // What setores give, and the first one for who may make it (the bar's "+" too).
         <EmptyState
@@ -270,6 +286,7 @@ function TeamBody({
               divider={i > 0}
               leading={<Tile icon="members" size={LIST_AVATAR} />}
               title={s.title ?? ""}
+              titleLines={2}
               sub={who || t("team.sectors.nobody")}
               subLines={1}
               time={t("team.agents", { count: s.agents.length })}
@@ -335,7 +352,7 @@ function OrgChart({
           >
             <AgentFace agentId={lodi.id} size={LEAD} live={false} />
             <View style={styles.grow}>
-              <Text variant="title" numberOfLines={1}>
+              <Text variant="title" numberOfLines={2}>
                 {lodi.name}
               </Text>
               <Text variant="footnote" tone="muted" numberOfLines={1}>
@@ -372,7 +389,7 @@ function OrgChart({
                   {i > 0 ? <View style={[styles.nodeLine, stem, { left: rail + depth * INDENT + AGENT + 8 }]} /> : null}
                   <AgentFace agentId={a.id} size={AGENT} mode={a.busy ? "run" : "idle"} live={false} />
                   <View style={styles.grow}>
-                    <Text variant="footnote" tone="ink" style={styles.semibold} numberOfLines={1}>
+                    <Text variant="footnote" tone="ink" style={styles.semibold} numberOfLines={2}>
                       {a.name}
                     </Text>
                     {a.role.trim() ? (
@@ -446,7 +463,7 @@ function ColumnHead({
   ) : (
     <View style={styles.person}>
       {mark}
-      <Text variant="footnote" tone="ink" style={styles.semibold} numberOfLines={1}>
+      <Text variant="footnote" tone="ink" style={styles.semibold} numberOfLines={2}>
         {name}
       </Text>
       <Text variant="footnote" tone="faint" numberOfLines={1}>
@@ -488,7 +505,7 @@ function ChannelCard({
     <PressScale
       onPress={() => router.push(chatHref(channelId))}
       accessibilityRole="button"
-      accessibilityLabel={`#${name}, ${agents.map((a) => a.name).join(", ")}`}
+      accessibilityLabel={`${name}, ${agents.map((a) => a.name).join(", ")}`}
       fill={false}
       style={[
         styles.card,
@@ -498,8 +515,8 @@ function ChannelCard({
       ]}
       contentStyle={styles.cardIn}
     >
-      <Text variant="title" numberOfLines={1}>
-        {`#${name}`}
+      <Text variant="title" numberOfLines={2}>
+        {name}
       </Text>
       <FacePile size={AGENT} ground={c.raised} more={more} atWork={agents.map((a) => a.busy)}>
         {agents.slice(0, CHANNEL_FACES).map((a) => (

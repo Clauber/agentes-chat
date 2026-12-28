@@ -10,6 +10,7 @@ import {
   changeState,
   proposalSections,
   proposalTarget,
+  proposalWhy,
   proposerOf,
   removalOf,
   reviewWords,
@@ -21,6 +22,7 @@ import { useTranslation } from "react-i18next";
 import { proposalOutcome, SettingChange } from "@/components/ChatCards";
 import { useDirectory } from "@/hooks/useDirectory";
 import { inlineWords } from "@/lib/markdown";
+import { MemoryState } from "@/pages/MemoryPage";
 import { useOrg } from "./org-context";
 import { ProseDiff } from "./ProseDiff";
 import { RequestCard, RequestMore, useWaitsOnViewer } from "./RequestCard";
@@ -89,6 +91,11 @@ function ChangeBubble({ rows }: { rows: Proposal[] }) {
   const deleting = asking && removalOf(rows) === "delete";
   const texts = proposalSections(rows).flatMap((g) => (g.kind === "text" ? [g] : []));
   const words = addedWords(texts[0]?.lines);
+  const outsideRow = rows.find((p) => p.whyCode === "outside");
+  const outside = outsideRow ? proposalWhy(t, outsideRow) : null;
+  const outsideWaiting = rows.some(
+    (p, i) => p.whyCode === "outside" && (states[i] === "ask" || states[i] === "waiting"),
+  );
   const settings = rows.filter((p) => !hasText(p));
   const stands = rows.map((p, i) => stateWords(t, i18n.language, p, states[i] as ChangeState, me.user.id));
   // A line per row when they ended apart, or when each changes a setting of its own.
@@ -124,6 +131,13 @@ function ChangeBubble({ rows }: { rows: Proposal[] }) {
   const changes = (
     <>
       {words && <p className={cx("ag-chg__words", words.gone && "is-gone")}>{inlineWords(words.text)}</p>}
+      {outside && (
+        <div className="ag-chg__note">
+          <MemoryState icon="alert" waiting={outsideWaiting}>
+            {outside}
+          </MemoryState>
+        </div>
+      )}
       {deleting && <p className="ag-chg__words">{t("rightHand.remove.deleteHelp")}</p>}
       {!each && !deleting && settings.length > 0 && (
         <div className="ag-chg__set">

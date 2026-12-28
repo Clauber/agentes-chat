@@ -63,9 +63,7 @@ describe("a list gives its edges back: the next screen's bar keeps the system's 
   test("every sheet handed a list is drawn with that look", () => {
     // The sheets a screen opens: each spreads `useSheetProps`, which carries the look.
     const handed = ALL.filter((path) => read(path).includes("scrollableRef={"));
-    expect(handed.sort()).toEqual(
-      ["src/features/me/AccountPage.tsx", "src/features/shared/SheetHost.tsx", "src/ui/Sheet.tsx"].sort(),
-    );
+    expect(handed.sort()).toEqual(["src/features/shared/SheetHost.tsx", "src/ui/Sheet.tsx"]);
     for (const path of handed) {
       const src = read(path);
       expect(src).toContain("useSheetProps(");

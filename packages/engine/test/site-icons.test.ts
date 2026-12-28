@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import { siteDomain } from "@agenteschat/adapters";
 import { eq, schema } from "@agenteschat/db";
+import { dark } from "@agenteschat/tokens";
+import { contrastRatio } from "@agenteschat/tokens/accent";
 import { createSiteIcons, SITE_ICON_LIMITS } from "../src";
+import { decodePng } from "../src/office/pdf-images";
 import { declaredIcons } from "../src/site-icon-find";
 import { KNOWN_SITES } from "../src/site-icon-known";
-import { rgbaPng, SITE_ICON_MAX_BYTES, siteIconPicture } from "../src/site-icon-picture";
+import { iconOn, rgbaPng, SITE_ICON_MAX_BYTES, siteIconPicture } from "../src/site-icon-picture";
 import { type Fixture, setup } from "./fixtures";
 
 // ADR 0278 §9: websites' icons, from the site itself, by its registrable domain alone.
@@ -28,6 +31,24 @@ const square = (side: number, rgba = [200, 30, 30, 255]) =>
     side,
     side,
   );
+/** A disc in `ink`: on see-through ground, or on a `tile` of its own. */
+function glyph(ink: string, tile?: string, side = 48) {
+  const at = (hex: string) => [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+  const pixels = Array.from({ length: side * side }, (_, i) => {
+    const drawn = Math.hypot((i % side) - side / 2, Math.floor(i / side) - side / 2) < side / 4;
+    // The tile's own corners are see-through.
+    const corner = (i % side) + Math.floor(i / side) < 6;
+    return drawn || (tile && !corner) ? [...at(drawn ? ink : (tile as string)), 255] : [0, 0, 0, 0];
+  });
+  return rgbaPng(Uint8Array.from(pixels.flat()), side, side);
+}
+/** The color in the middle of a picture. */
+async function inkOf(image: Uint8Array) {
+  const picture = decodePng(await new Bun.Image(image).png().bytes());
+  if (!picture) throw new Error("no picture");
+  const at = (Math.floor(picture.height / 2) * picture.width + Math.floor(picture.width / 2)) * 3;
+  return `#${[...picture.rgb.subarray(at, at + 3)].map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
 const png = (side = 48) => new Response(square(side) as Uint8Array<ArrayBuffer>, { headers: { etag: '"v1"' } });
 const page = (head: string) =>
   new Response(`<html><head>${head}</head><body></body></html>`, { headers: { "content-type": "text/html" } });
@@ -208,6 +229,29 @@ describe("kept", () => {
     await icons.runDue();
     expect(await icons.icon("kept.com")).toEqual(first);
     expect((await rowOf("kept.com"))?.misses).toBe(1);
+  });
+
+  test("one that would vanish on a surface is turned for it; any other is the same picture on both", async () => {
+    const { icons, name } = iconsOver({
+      "https://mark.com/favicon.ico": () => new Response(glyph("#24292f") as Uint8Array<ArrayBuffer>),
+      "https://tile.com/favicon.ico": () => new Response(glyph("#ffffff", "#000000") as Uint8Array<ArrayBuffer>),
+    });
+    await name("mark.com", "tile.com");
+    const own = await icons.icon("mark.com");
+    expect(await icons.icon("mark.com", "light")).toBe(own);
+    const turned = await icons.icon("mark.com", "dark");
+    if (typeof turned === "string" || typeof own === "string") throw new Error("no icon");
+    expect(turned.etag).not.toBe(own.etag);
+    expect(await inkOf(own.image)).toBe("#24292f");
+    expect(contrastRatio(await inkOf(turned.image), dark.raised2)).toBeGreaterThan(7);
+    // Worked out once.
+    expect(await icons.icon("mark.com", "dark")).toBe(turned);
+    const tile = await icons.icon("tile.com");
+    expect(await icons.icon("tile.com", "dark")).toBe(tile);
+    expect(await icons.icon("unheard.com", "dark")).toBe("unknown");
+    // A file with no see-through pixel has a ground of its own, however dark, and what can't be read stays as it is.
+    expect(await iconOn(square(48, [20, 20, 20, 255]), "dark")).toBeNull();
+    expect(await iconOn(Buffer.from("no picture"), "dark")).toBeNull();
   });
 
   test("a miss waits a day, then longer each time, a month at most", async () => {

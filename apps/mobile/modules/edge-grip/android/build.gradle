@@ -1,0 +1,17 @@
+// What a finger drags near a side of an Android screen (ADR 0339): a local Expo module, linked by `expo prebuild` from
+// apps/mobile/modules. It keeps the system's back gesture off what it covers (`src/ui/EdgeGrip.tsx`).
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'chat.agentes'
+version = '1.0.0'
+
+android {
+  namespace "chat.agentes.edgegrip"
+  defaultConfig {
+    versionCode 1
+    versionName '1.0.0'
+  }
+}

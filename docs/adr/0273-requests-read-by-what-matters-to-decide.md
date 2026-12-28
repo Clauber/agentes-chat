@@ -5,7 +5,9 @@
   Amended 2026-12-13: in a conversation a request is one more of the agent's messages, one width, no sky or face
   (addendum). Amended 2026-12-14: one anatomy for every request, its decision side by side (addendum), and its second
   round: a request reads its title first and is the agent's bubble itself in Bubbles, its decision halves of the card,
-  what a message is and the work behind it quiet on the name's line (addendum).
+  what a message is and the work behind it quiet on the name's line (addendum). Amended 2026-12-27 by ADR 0339: on the
+  phone a request's sheet says its details and its whole text in place, so `RequestScreens.tsx` and its two routes are
+  gone, and capsules are no longer only a request's two buttons.
 - Date: 2026-12-01
 - Code: client `lib/approval-words.ts` (`approvalTitle`, `approvalDoing`, GitHub titles), `lib/approval-review.ts`
   (`approvalPlace`, `whereOnCard`, `approvalDetail`, `approvalChange`, `approvalWarning`), `lib/approval-kind.ts`
@@ -16,7 +18,7 @@
   `pages/ApprovalsPage.tsx`, `pages/ChannelPage.tsx` (`RequestHeadContext`); ui `components/Message.tsx` (`cardHead`);
   phone
   `features/chat/asks.tsx` (`AskCard`), `chat/cards.tsx`, `chat/SecretCard.tsx`, `approvals/ApprovalSheet.tsx`,
-  `approvals/RequestScreens.tsx` (routes `approval-details/[id]`, `approval-text/[id]`), `activity/ActivityScreen.tsx`,
+  `approvals/{RequestPaper,RequestDetails}.tsx`, `activity/ActivityScreen.tsx`,
   `shared/WaitingCard.tsx`, `ai/OfferApprovals.tsx`, `task-manager/TaskScreen.tsx`; tests
   `apps/web/test/approval-cards.test.tsx`, `vault.test.tsx`, `agent-proposal.test.tsx`, `apps/mobile/test/features/approval-review-phone.test.ts`,
   `approval-card-fold.test.ts`, `packages/client/test/approval-review.test.ts`
@@ -348,7 +350,7 @@ names nobody shows its time alone. The same on the web, the phone and an outside
 
 Code: `packages/client/src/lib/calendar.ts` (`proposalDetail`, `proposalConfirmText`, `proposalConfirmedText`), web
 `components/calendar/ProposalCard.tsx`, `pages/CalendarPage.tsx`, phone `features/ai/OfferCard.tsx`,
-`features/calendar/CalendarScreen.tsx`, `packages/engine/src/surfaces/questions.ts`; tests
+`features/calendar/EventBlock.tsx`, `packages/engine/src/surfaces/questions.ts`; tests
 `packages/client/test/calendar-lib.test.ts`, `apps/web/test/action-card.test.tsx`,
 `packages/engine/test/surfaces-questions.test.ts`.
 
@@ -467,3 +469,18 @@ field's start, a box of its own with an empty half beside it.
    web and the phone, when it says the agent's own words.
 
 Code: web `components/request-dock.css`, `components/RequestCard.tsx`; phone `features/chat/asks.tsx`.
+
+## Addendum 2026-12-26: one line and its button share a row
+
+An offer to open a screen says one short step, and its button stood alone on a row under it: a card mostly empty.
+
+1. **A note that is one line** (an offer's reason, or a sentence, with no title over it) **ends that line with its
+   button**, the words centred on it, while both fit. When they don't, the button goes under the words: from their edge
+   on a wide screen, as wide as the card on a phone. The kit's action line, on the web and the phone.
+2. **A note with a title and a sentence, and every request to decide**, keep the row of actions under the words.
+3. **A note with no words** (an offer with no reason) **is as wide as its button** and the room around it, the one card
+   narrower than the others. On a phone the button fills the card, as in the cards over and under it. The geometry
+   check's `emptycard` holds this for every card in a message.
+
+Code: web `components/RequestCard.tsx` (`RequestNote`), `request-card.css` (`.rq__line`); phone
+`features/chat/asks.tsx` (`AskNote`), `ui/ActLine.ts` (`LONE_LINE`).

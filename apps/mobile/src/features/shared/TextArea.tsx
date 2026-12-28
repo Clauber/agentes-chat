@@ -4,6 +4,7 @@ import type { Ref } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, type TextInputInstance, type TextInputProps } from "react-native";
 import { Text, useSystemText } from "@/ui";
+import { useFieldFace } from "@/ui/useFieldFace";
 import { useColors } from "./hooks";
 
 /**
@@ -21,7 +22,7 @@ export const overLimit = (value: string | undefined, limit: TextLimit | undefine
   limit !== undefined && tooLongToSend(value ?? "", limit.max);
 
 /**
- * A multi-line field on a raised surface (sheets: reason to refuse, a new
+ * A multi-line field (sheets: reason to refuse, a new
  * agent, a task, a mission's goal). The design system has the composer and
  * the search field but no plain text area, so it is composed here. `ref`: the
  * field, for a screen that focuses it (an idea added to a text). It grows with
@@ -35,12 +36,15 @@ export function TextArea({
   minHeight = 84,
   maxHeight,
   limit,
+  plain = false,
   ref,
   ...props
 }: Omit<TextInputProps, "ref"> & {
   minHeight?: number;
   maxHeight?: number;
   limit?: TextLimit;
+  /** A sheet that is this text alone: no box around it, its words on the sheet's own edge. */
+  plain?: boolean;
   ref?: Ref<TextInputInstance | null>;
 }) {
   const c = useColors();
@@ -49,7 +53,9 @@ export function TextArea({
   const words = useSystemText("body");
   const length = (props.value ?? "").trim().length;
   const over = overLimit(props.value, limit);
+  const face = useFieldFace(over);
   const near = limit !== undefined && length >= limit.max * LIMIT_NEAR;
+  const line = plain ? null : styles.line;
   const overLine =
     limit && over
       ? limit.fix
@@ -65,24 +71,22 @@ export function TextArea({
         placeholderTextColor={c.faint}
         {...props}
         style={[
-          styles.field,
+          plain ? styles.plain : [styles.field, face],
           words,
           {
             minHeight,
             maxHeight: props.scrollEnabled === false ? undefined : (maxHeight ?? Math.max(minHeight, 280)),
-            backgroundColor: c.raised,
             color: c.ink,
-            borderColor: over ? c.danger : c.line,
           },
           style,
         ]}
       />
       {overLine ? (
-        <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite" style={styles.line}>
+        <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite" style={line}>
           {overLine}
         </Text>
       ) : near && limit ? (
-        <Text variant="footnote" style={[styles.line, styles.count]}>
+        <Text variant="footnote" style={[line, styles.count]}>
           {formatInt(i18n.language, length)} / {formatInt(i18n.language, limit.max)}
         </Text>
       ) : null}
@@ -92,13 +96,14 @@ export function TextArea({
 
 const styles = StyleSheet.create({
   field: {
-    borderRadius: 14,
     borderWidth: StyleSheet.hairlineWidth,
     // The words where a row's and a one-line field's start (16 in), under the label over the field.
     paddingHorizontal: 16,
     paddingTop: 12,
     paddingBottom: 12,
   },
+  // Android's field has room of its own around its words.
+  plain: { padding: 0 },
   // Under the field's words, as far in as they are.
   line: { paddingHorizontal: 16 },
   count: { alignSelf: "flex-end", fontVariant: ["tabular-nums"] },

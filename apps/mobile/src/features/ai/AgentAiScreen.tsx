@@ -14,7 +14,7 @@ import {
 } from "@agenteschat/client/lib/ai-accounts";
 import { type AiChoice, type AiChoiceRow, giveBackLogin, loginHolders } from "@agenteschat/client/lib/ai-choice";
 import { brainLine, thinksWith } from "@agenteschat/client/lib/brain";
-import { advancedContents, effortLevelsFor, viewSpeedFits } from "@agenteschat/client/lib/brain-advanced";
+import { advancedContents, effortLevelsFor } from "@agenteschat/client/lib/brain-advanced";
 import { computerNameOf } from "@agenteschat/client/lib/computer";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName, namesText } from "@agenteschat/client/lib/format";
@@ -28,27 +28,19 @@ import { limitOffers, planState } from "@agenteschat/ui/plan-state";
 import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, ScrollView, StyleSheet, View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
-  Glass,
+  Dock,
+  type DockShape,
+  GROUPED_ROW,
   GroupedFooter,
   GroupedHeader,
   GroupedList,
   GroupedRow,
-  insetPastFold,
-  motion,
   ProviderLogo,
-  padPastFold,
-  RefreshControl,
-  SCREEN_X,
   SkeletonList,
   Text,
-  useFoldRoom,
-  useReducedMotion,
-  useTheme,
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -57,7 +49,7 @@ import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, usePullRefresh } from "../shared/hooks";
 import { changesAgentAi } from "../shared/owner";
-import { PushedHeader } from "../shared/parts";
+import { PaperScreen } from "../shared/PaperScreen";
 import { AgentAccountPicker } from "./AgentAccountPicker";
 import { openAgentAdvanced } from "./AgentAdvancedScreen";
 import { AiChoiceFields } from "./AiChoice";
@@ -175,21 +167,15 @@ function AgentAiHero({ agentId }: { agentId: string }) {
 
 function AgentAiLocked({ agentId }: { agentId: string }) {
   const { t } = useTranslation();
-  const c = useColors();
-  const insets = useSafeAreaInsets();
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader title={t("mobile.intentAgents.thinks")} solid={false} grouped />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
-      >
+    <PaperScreen title={t("mobile.intentAgents.thinks")}>
+      <View style={styles.in}>
         <AgentAiHero agentId={agentId} />
         <Note icon="lock" inset>
           {t("agentPage.lock.admins")}
         </Note>
-      </ScrollView>
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
@@ -198,9 +184,7 @@ function AgentAiPage({ agentId }: { agentId: string }) {
   const { orgId, org } = useOrg();
   const hold = usePlanHold(orgId, org);
   const api = useApi();
-  const c = useColors();
   const toast = useToast();
-  const insets = useSafeAreaInsets();
   const dir = useDirectory();
   const meId = useMeId();
   const agent = dir.agentById.get(agentId);
@@ -549,15 +533,8 @@ function AgentAiPage({ agentId }: { agentId: string }) {
     : null;
 
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader title={t("mobile.intentAgents.thinks")} solid={false} grouped />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        {...(allowed
-          ? { refreshControl: <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} /> }
-          : {})}
-        contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
-      >
+    <PaperScreen title={t("mobile.intentAgents.thinks")} pull={allowed ? pull : undefined}>
+      <View style={styles.in}>
         <AgentAiHero agentId={agentId} />
         {hold ? <PlanHoldNote org={org} inset /> : null}
         {view?.computer?.machineId && view.brain !== "model" ? (
@@ -570,7 +547,7 @@ function AgentAiPage({ agentId }: { agentId: string }) {
         ) : brain.isPending ? (
           <SkeletonList rows={3} />
         ) : !view ? (
-          <LoadFailed onRetry={() => void brain.refetch()} />
+          <LoadFailed error={brain.error} onRetry={() => void brain.refetch()} />
         ) : (
           <>
             {/* Where it goes at its limit is read on a tap: the rows say what it thinks with now. */}
@@ -612,11 +589,15 @@ function AgentAiPage({ agentId }: { agentId: string }) {
                 </GroupedList>
               </>
             ) : null}
-            {/* Modelo and Esforço: the one choice every picker shares (`AiChoiceFields`), with something to think. */}
+            {/* Modelo, Esforço and Velocidade: the one choice every picker shares (`AiChoiceFields`), with something to think. */}
             {choice.selected ? (
               <>
                 <Gap />
-                <AiChoiceFields target={{ kind: "agent", agentId }} parts={["model", "effort"]} disabled={switching} />
+                <AiChoiceFields
+                  target={{ kind: "agent", agentId }}
+                  parts={["model", "effort", "speed"]}
+                  disabled={switching}
+                />
                 {modelLimit || model?.needs ? (
                   <GroupedFooter>
                     {[modelLimit, model?.needs ? t(`brain.modelHow.${model.needs}`) : null].filter(Boolean).join("\n")}
@@ -633,14 +614,12 @@ function AgentAiPage({ agentId }: { agentId: string }) {
                 sub={advancedContents(t, {
                   kind: view.brain,
                   autoModel: isAuto(view.brain === "model" ? agent?.model : view.effectiveModel),
-                  speed: viewSpeedFits(view),
                 })}
                 chevron
                 onPress={() => openAgentAdvanced(agentId)}
               />
               {followUp && followUp.team.length > 0 ? (
                 <GroupedRow
-                  accent
                   label={t("agentPage.work.brain.v2.alsoSwitch")}
                   sub={t("agentPage.work.brain.v2.alsoUses", {
                     count: followUp.team.length,
@@ -668,110 +647,63 @@ function AgentAiPage({ agentId }: { agentId: string }) {
             ) : null}
           </>
         )}
-      </ScrollView>
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
 /** The agent's face over what it thinks with, the AI's mark on its corner. */
 const HERO_FACE = 76;
 
-/** How far the dock travels to leave the screen, past its own height. */
-const DOCK_OUT = 28;
 /**
- * Android docks the effort in Material 3's bottom bar (16 at its sides, 12 over it and under it, the bars' tone, across
- * the screen's foot) instead of a capsule floating over the list.
- */
-const DOCKED = Platform.OS === "android";
-/** Between the list's last row and the effort's bar over it. */
-const DOCK_CLEAR = 16;
-
-/**
- * The effort, floating over the model list in the thumb's reach, whatever is scrolled under it (on Android docked in
- * the bottom bar across the screen's foot, `DOCKED`). It slides away with "Automático", which picks the effort too.
- * Folded like a book, it keeps to the half past the fold, so it never sits across the curve (ADR 0212).
+ * The effort of the model picked, in the glass at the page's foot (`Dock`): in the thumb's reach, whatever is scrolled
+ * under it. It leaves with "Automático", which picks the effort too. `onHeight`: how tall its row is, with the letters
+ * as large as the person has them.
  */
 function EffortDock({
   agentId,
   scope,
   shown,
+  height,
   onHeight,
 }: {
   agentId: string;
-  scope?: BrainScope;
+  scope: BrainScope | undefined;
   shown: boolean;
+  height: number;
   onHeight: (h: number) => void;
 }) {
-  const { colors, shadows } = useTheme();
-  const reduced = useReducedMotion();
-  const insets = useSafeAreaInsets();
-  const foldSide = useFoldRoom();
   const dir = useDirectory();
   const { orgId } = useOrg();
   const view = useAgentBrain(orgId, agentId, true, false, scope).data;
   const effort = useEffortChoice(agentId, view?.effort, scope);
   const catalog = useModels().data?.models;
-  const out = useSharedValue(shown ? 0 : 1);
-  const height = useSharedValue(0);
-  // A drawer's slide (`motion.sheet`); with reduced motion it is simply there or gone.
-  useEffect(() => {
-    out.set(reduced ? (shown ? 0 : 1) : withSpring(shown ? 0 : 1, motion.sheet));
-  }, [shown, reduced, out]);
-  const slid = useAnimatedStyle(() => ({
-    transform: [{ translateY: out.get() * (height.get() + insets.bottom + DOCK_OUT) }],
-  }));
-  const row = (
-    <EffortRow
-      value={effort.value}
-      onChange={effort.change}
-      levels={
-        view
-          ? effortLevelsFor(
-              view.brain,
-              view.brain === "model" ? dir.agentById.get(agentId)?.model : view.effectiveModel,
-              view.options,
-              { catalog, provider: view.accounts.find((a) => a.id === view.account)?.provider },
-            )
-          : []
+  const levels = view
+    ? effortLevelsFor(
+        view.brain,
+        view.brain === "model" ? dir.agentById.get(agentId)?.model : view.effectiveModel,
+        view.options,
+        { catalog, provider: view.accounts.find((a) => a.id === view.account)?.provider },
+      )
+    : [];
+  const shape: DockShape | null = shown
+    ? {
+        key: "effort",
+        height,
+        content: (
+          <View onLayout={(e) => onHeight(Math.round(e.nativeEvent.layout.height))}>
+            <EffortRow
+              value={effort.value}
+              onChange={effort.change}
+              levels={levels}
+              kind={view?.brain}
+              disabled={view?.canEdit !== true}
+            />
+          </View>
+        ),
       }
-      kind={view?.brain}
-      disabled={view?.canEdit !== true}
-    />
-  );
-  return (
-    <Animated.View
-      pointerEvents={shown ? "auto" : "none"}
-      accessibilityElementsHidden={!shown}
-      importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
-      onLayout={(e) => {
-        height.set(e.nativeEvent.layout.height);
-        onHeight(e.nativeEvent.layout.height);
-      }}
-      style={[
-        ...(DOCKED
-          ? [
-              styles.docked,
-              // A card's surface in both themes: the bars' tone was a band in dark and the page's own gray in light.
-              { paddingBottom: insets.bottom + 12, backgroundColor: colors.raised },
-              foldSide && padPastFold(foldSide, SCREEN_X),
-            ]
-          : [
-              styles.dock,
-              { bottom: insets.bottom + 8, boxShadow: shadows.e2 },
-              foldSide && insetPastFold(foldSide, SCREEN_X),
-            ]),
-        slid,
-      ]}
-    >
-      {DOCKED ? (
-        row
-      ) : (
-        <Glass liquid intensity={70} style={[styles.dockGlass, { borderColor: colors.line2 }]}>
-          {row}
-        </Glass>
-      )}
-    </Animated.View>
-  );
+    : null;
+  return <Dock shape={shape} />;
 }
 
 /**
@@ -781,8 +713,6 @@ function EffortDock({
 export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: BrainScope }) {
   const { t } = useTranslation();
   const { orgId } = useOrg();
-  const c = useColors();
-  const insets = useSafeAreaInsets();
   const dir = useDirectory();
   const g = agentGrammar(dir.agentById.get(agentId)?.name ?? "");
   const brain = useAgentBrain(orgId, agentId, true, false, scope);
@@ -806,25 +736,24 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
   const mark = (plan && view?.accounts.find((a) => a.id === view.account)?.provider) || (view?.brain ?? "");
   const hasModels = view !== undefined && view.brain !== "model";
   const fixed = hasModels && !isAuto(picked ?? view.effectiveModel);
-  const [dock, setDock] = useState(0);
+  const [dock, setDock] = useState<number>(GROUPED_ROW.minHeight);
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader title={t("agentPage.work.brain.planModel")} solid={false} grouped />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-        // The list's end clears the effort over it: the floating capsule's room (iOS), or the docked bar's whole height
-        // (Android, the navigation bar's inset in it).
-        contentContainerStyle={[
-          styles.in,
-          { paddingBottom: fixed && DOCKED ? dock + DOCK_CLEAR : insets.bottom + 24 + (fixed ? dock : 0) },
-        ]}
-      >
+    <PaperScreen
+      title={t("agentPage.work.brain.planModel")}
+      pull={pull}
+      dockHeight={fixed ? dock : 0}
+      dock={
+        hasModels ? (
+          <EffortDock agentId={agentId} scope={scope} shown={fixed} height={dock} onHeight={setDock} />
+        ) : undefined
+      }
+    >
+      <View style={styles.in}>
         {brain.isPending ? (
           <SkeletonList rows={4} />
         ) : !view || view.brain === "model" ? (
           // An agent on an API key has no plan's models to pick here: what opened this can't be shown, as a failed load.
-          <LoadFailed onRetry={() => void brain.refetch()} />
+          <LoadFailed error={brain.error} onRetry={() => void brain.refetch()} />
         ) : (
           modelSections(rows).map((s) => (
             <Fragment key={s.maker ?? ""}>
@@ -841,7 +770,7 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
                       {...(r.note ? { hint: { name: t("common.about", { label: r.label }), text: r.note } } : {})}
                       {...(isAuto(r.value)
                         ? { icon: "sparkle" as const }
-                        : { leading: <ProviderLogo id={r.maker ?? mark} size="row" /> })}
+                        : { logo: <ProviderLogo id={r.maker ?? mark} size="row" /> })}
                       checked={checked}
                       disabled={!view.canEdit}
                       onPress={() => {
@@ -866,29 +795,15 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
             {freeHint}
           </Note>
         ) : null}
-      </ScrollView>
-      {hasModels ? <EffortDock agentId={agentId} scope={scope} shown={fixed} onHeight={setDock} /> : null}
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  in: { paddingHorizontal: 16, paddingTop: 8 },
+  in: { paddingHorizontal: 16 },
   hero: { alignItems: "center", gap: 12, paddingTop: 8, paddingBottom: 4 },
   center: { textAlign: "center" },
   // The AI's mark on the face's corner, ringed in the page's gray so it reads apart from the face.
   badge: { position: "absolute", right: -6, bottom: -6, padding: 4, borderRadius: 12 },
-  // Floating over the list on the screen's own sides, as everything else on it.
-  dock: { position: "absolute", left: SCREEN_X, right: SCREEN_X, borderRadius: 28 },
-  dockGlass: {
-    paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 10,
-    borderRadius: 28,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  // Android's docked bar across the screen's foot (its bottom room, the navigation bar's inset and 12, set inline).
-  docked: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: SCREEN_X, paddingTop: 12 },
 });

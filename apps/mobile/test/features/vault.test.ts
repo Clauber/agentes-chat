@@ -16,7 +16,6 @@ import type { TFunction } from "i18next";
 import {
   accessProblem,
   accessSentence,
-  agentOn,
   agentsSummary,
   codeLength,
   connectInput,
@@ -49,7 +48,6 @@ import {
   sourceErrorKey,
   textParam,
   titleOf,
-  toggleAgent,
   usageFacts,
   usageWords,
   type VaultForm,
@@ -199,17 +197,11 @@ describe("who has access", () => {
     expect(defaultAccess("personal", "a1")).toEqual(access({ agentIds: ["a1"] }));
   });
 
-  test("a personal item has no audience, and the agents' switches keep their list under All agents", () => {
+  test("a personal item has no audience, and keeps its agents", () => {
     const shared = access({ everyone: true, roleIds: ["r1"], userIds: ["u2"], agentIds: ["a1"] });
     expect(forScope(shared, "personal")).toEqual(access({ agentIds: ["a1"] }));
     const team = access({ roleIds: ["r1"] });
     expect(forScope(team, "team")).toBe(team);
-    const on = toggleAgent(access(), "a1");
-    expect(on.agentIds).toEqual(["a1"]);
-    expect(toggleAgent(on, "a1").agentIds).toEqual([]);
-    expect(agentOn(access({ allAgents: true }), "a9")).toBe(true);
-    expect(agentOn(on, "a1")).toBe(true);
-    expect(agentOn(on, "a2")).toBe(false);
   });
 
   test("saves only a change, in any order, and within the server's caps", () => {

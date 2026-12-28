@@ -440,7 +440,7 @@ describe("todoLine", () => {
 
   test("on the agent's computer: a path from the root is the folder it worked in, anything else an MCP server", () => {
     expect(line(en, { kind: "computer", label: "/work/room", agents: ["ada"] })).toBe(
-      "Ada worked in the folder /work/room. To work there again, give the agent access to it on its computer.",
+      "Ada worked in the folder /work/room. To work there again, give the agent access to it on their computer.",
     );
     expect(line(en, { kind: "computer", label: "C:\\work\\room", agents: ["ada"] })).toStartWith(
       "Ada worked in the folder C:\\work\\room.",

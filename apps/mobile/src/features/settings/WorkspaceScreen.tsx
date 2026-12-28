@@ -13,19 +13,21 @@ import { computerEdition } from "@agenteschat/client/lib/computer";
 import { can } from "@agenteschat/client/lib/permissions";
 import { settingsSectionNameKey } from "@agenteschat/client/lib/personal-view";
 import type { TFunction } from "i18next";
-import { Fragment } from "react";
+import { Fragment, useRef } from "react";
 import { useTranslation } from "react-i18next";
+import type { KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useOrg } from "@/providers/org";
-import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, haptics } from "@/ui";
-import { ROW_TILE } from "@/ui/IconTile";
+import { confirmAction, DOCK, Dock, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, haptics } from "@/ui";
 import { router } from "@/ui/navigation";
+import { SPACE } from "@/ui/rhythm";
 import { OrgAvatar } from "../shared/OrgAvatar";
+import { useSearchDock } from "../shared/SearchDock";
 import { useLitPage, useOpenPage } from "../shared/SplitPanes";
+import { FoundSettings } from "./found";
 import { usePersonalView } from "./hooks";
 import {
   areaValues,
   groupLabel,
-  loneGroup,
   PERSONAL_ICON,
   personalSections,
   SECTION_SHORT,
@@ -34,33 +36,47 @@ import {
   type SettingsGroup,
   visibleSections,
 } from "./logic";
-import { confirmAction, Gap, SettingsPage } from "./parts";
+import { Gap, SettingsPage } from "./parts";
 
 /**
- * The workspace's settings, a screen pushed from Você on the grouped gray, as the phone's own settings: the web's
- * entries as groups, each thing once. Workspace: the workspace itself (its mark, its name, what Geral holds) and GIFs.
- * Pessoas, IA e uso, Conectores, Avançado: one neutral tile and one short value per row (a count or a state), the
- * area's own screen says the rest. Owners get "Apagar <nome>" alone in red at the end, behind the
- * system's alert (one firm haptic as it confirms), then the proof and the hold. A list of places to go, so it takes the
- * pushed lists' large title. Opened often, so nothing animates here beyond the rows' press highlight and the
- * platform's push. A personal workspace gets its short list instead
- * (ADR 0159 §3, `PersonalSettingsList`). On a large screen (ADR 0212) this is the left pane of `SettingsScreen`: a row
+ * The workspace's settings (ADR 0339), a page named after it: the web's entries in the phone's groups, each thing once,
+ * with a neutral tile and one short value (a count or a state); the area's own screen says the rest. Its glass finds
+ * any of them by name, and the person's own too, in the place of the rows. A personal workspace gets its short list
+ * instead (ADR 0159 §3, `PersonalRows`). On a large screen (ADR 0212) this is the left pane of `SettingsScreen`: a row
  * opens its screen beside the list (`useOpenPage`) and stays lit while it shows (`useLitPage`).
  */
 export function WorkspaceScreen() {
-  const { personal, others } = usePersonalView();
-  return personal ? <PersonalSettingsList others={others} /> : <TeamSettingsList />;
-}
-
-/** A team's workspace settings: every section this person opens, in the phone's groups, then deleting it. */
-function TeamSettingsList() {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const { personal, others } = usePersonalView();
+  const page = useRef<KeyboardAwareScrollViewRef>(null);
+  const search = useSearchDock(t("mobile.settingsSearch.placeholder"), () => page.current?.scrollTo({ y: 0 }));
   return (
-    <SettingsPage title={t("settings.title")} largeTitle>
+    <SettingsPage
+      title={personal ? t("settings.title") : (org?.name ?? "")}
+      scroll={page}
+      dock={<Dock shape={search.shape} />}
+      dockHeight={DOCK.height}
+    >
+      {search.q.trim() ? (
+        <FoundSettings q={search.q} onClear={search.clear} />
+      ) : personal ? (
+        <PersonalRows others={others} />
+      ) : (
+        <TeamRows />
+      )}
+    </SettingsPage>
+  );
+}
+
+/** A team's: every section this person opens, in the phone's groups, then deleting it. */
+function TeamRows() {
+  const { org } = useOrg();
+  return (
+    <>
       <SectionGroups areas={visibleSections(org)} />
       <DeleteWorkspaceRow />
-    </SettingsPage>
+    </>
   );
 }
 
@@ -70,7 +86,7 @@ function TeamSettingsList() {
  * as in a team's; then Advanced, a screen of its own with every other section, delegated approvals and deleting the
  * workspace. Nothing here changes what anyone may open.
  */
-function PersonalSettingsList({ others }: { others: number | undefined }) {
+function PersonalRows({ others }: { others: number | undefined }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const { main } = personalSections(org, others);
@@ -79,7 +95,7 @@ function PersonalSettingsList({ others }: { others: number | undefined }) {
   const open = useOpenPage();
   const lit = useLitPage();
   return (
-    <SettingsPage title={t("settings.title")} largeTitle>
+    <>
       <Gap />
       <GroupedList>
         <GroupedRow
@@ -113,13 +129,13 @@ function PersonalSettingsList({ others }: { others: number | undefined }) {
           onPress={() => open("/settings/advanced")}
         />
       </GroupedList>
-    </SettingsPage>
+    </>
   );
 }
 
 /**
- * Sections in the phone's groups, each with its header: the workspace itself by its mark and name, the rest by a
- * neutral tile, a short name and one value. A group with no rows draws nothing.
+ * Sections in the phone's groups, each with its name: Geral by the workspace's mark, the rest by a neutral tile, with a
+ * short name and one value. A group with no rows draws nothing.
  */
 export function SectionGroups({
   areas,
@@ -132,7 +148,6 @@ export function SectionGroups({
   const { t } = useTranslation();
   const { org } = useOrg();
   const values = useAreaValues(areas);
-  const name = org?.name ?? "";
   // Pushed as always (Advanced's own rows too); beside the settings' list on a large screen (ADR 0212), lit while it
   // shows.
   const open = useOpenPage();
@@ -143,35 +158,24 @@ export function SectionGroups({
         const rows = areas.filter((s) => s.group === group);
         if (rows.length === 0) return null;
         const title = group === untitled ? null : groupLabel(group);
-        const label = (s: SettingsEntry) => t(SECTION_SHORT[s.id] ?? `settings.section.${s.id}`);
-        const lone = loneGroup(title && t(title), rows.map(label));
         return (
           <Fragment key={group}>
-            {title && !lone ? <GroupedHeader>{t(title)}</GroupedHeader> : <Gap />}
+            {title ? <GroupedHeader>{t(title)}</GroupedHeader> : <Gap />}
             <GroupedList>
-              {rows.map((s) =>
-                s.id === "general" ? (
-                  <GroupedRow
-                    key={s.id}
-                    // The size of the other rows' tiles, so the workspace's mark lines up with them.
-                    leading={<OrgAvatar logo={org?.logo} size={ROW_TILE} />}
-                    label={name}
-                    {...lit(s.href)}
-                    chevron
-                    onPress={() => open(s.href)}
-                  />
-                ) : (
-                  <GroupedRow
-                    key={s.id}
-                    icon={s.icon}
-                    label={label(s)}
-                    {...(values[s.id] ? { value: values[s.id], figure: FIGURE(s.id) } : {})}
-                    {...lit(s.href)}
-                    chevron
-                    onPress={() => open(s.href)}
-                  />
-                ),
-              )}
+              {rows.map((s) => (
+                <GroupedRow
+                  key={s.id}
+                  // In the icons' own column, so its words start where every other card's do.
+                  {...(s.id === "general"
+                    ? { logo: <OrgAvatar logo={org?.logo} size={SPACE[6]} /> }
+                    : { icon: s.icon })}
+                  label={t(SECTION_SHORT[s.id] ?? `settings.section.${s.id}`)}
+                  {...(values[s.id] ? { value: values[s.id], figure: FIGURE(s.id) } : {})}
+                  {...lit(s.href)}
+                  chevron
+                  onPress={() => open(s.href)}
+                />
+              ))}
             </GroupedList>
           </Fragment>
         );
@@ -189,7 +193,6 @@ export function confirmDeleteWorkspace(t: TFunction, name: string) {
     title: t("deleteOrg.title", { name }),
     text: t("mobile.settings.deleteAlert"),
     action: t("mobile.settings.deleteAction"),
-    cancel: t("common.cancel"),
     onConfirm: () => {
       // One firm tap as the destructive step is taken, in the same moment the next screen comes.
       haptics.medium();
@@ -204,7 +207,6 @@ export function confirmResetWorkspace(t: TFunction, name: string) {
     title: t("resetOrg.title", { name }),
     text: t("resetOrg.now"),
     action: t("resetOrg.submit"),
-    cancel: t("common.cancel"),
     onConfirm: () => {
       haptics.medium();
       router.push("/settings/reset");

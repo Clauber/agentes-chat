@@ -136,7 +136,7 @@ describe("one call is its own line, with no 'Usou 1 ferramenta' to open", () => 
 });
 
 describe("a lone quick read that only fed the answer shows no card", () => {
-  test("live: checking its usage shows while it runs, then goes; a second step brings the block", async () => {
+  test("live: checking their own usage shows while it runs, then goes; a second step brings the block", async () => {
     const api = createFakeApi(seedState());
     await renderPage(<Live work={[call("1", "get_my_usage", { running: true })]} done={false} />, { api, org: true });
     expect(document.querySelector(".ac-tools__row b")?.textContent).toBe("Conferindo o próprio uso…");

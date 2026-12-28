@@ -424,11 +424,17 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
     [meId, orgId, qc, store, videos],
   );
 
-  /** Gives my seat up on the server (`first`: unless that says it is my other device's), off every list from now on. */
+  /**
+   * Gives my seat up on the server, off every list from now on. `first`: unless that says it is my other device's.
+   * `failed`: this device couldn't connect, nobody hung up.
+   */
   const giveUpSeat = useCallback(
-    (at: { orgId: string; channelId: string; callId: string }, first?: () => Promise<boolean>) => {
-      void giveUpMySeat(holdMySeat({ ...at, meId }), async (ago) => {
-        if (!(await first?.())) await api.calls.leave(at.orgId, at.callId, ago);
+    (
+      at: { orgId: string; channelId: string; callId: string },
+      { first, failed = false }: { first?: () => Promise<boolean>; failed?: boolean } = {},
+    ) => {
+      void giveUpMySeat(holdMySeat({ ...at, meId, hungUp: !failed }), async (ago) => {
+        if (!(await first?.())) await api.calls.leave(at.orgId, at.callId, ago, failed);
       });
     },
     [api, meId],
@@ -445,7 +451,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
             (call) => seatHeld(call, me),
             () => false,
           );
-        giveUpSeat({ orgId: callOrg ?? orgId, channelId, callId }, status === "lost" ? elsewhere : undefined);
+        giveUpSeat({ orgId: callOrg ?? orgId, channelId, callId }, status === "lost" ? { first: elsewhere } : {});
       }
       finish(reason);
     },
@@ -526,7 +532,8 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
         // Started on the server but never connected here: leave it, or it rings and holds a seat for nobody. A seat my
         // other device holds stays with it.
         const started = store.get().callId;
-        if (started && !seatElsewhere.current) giveUpSeat({ orgId: callOrg, channelId, callId: started });
+        if (started && !seatElsewhere.current)
+          giveUpSeat({ orgId: callOrg, channelId, callId: started }, { failed: true });
         const problem = problemOf(error);
         // The server's no to this person: its reason, never their connection.
         const refused = problem === "connect" && error instanceof ApiError && error.status === 403;

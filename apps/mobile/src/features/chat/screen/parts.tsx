@@ -1,4 +1,4 @@
-import { useMarkChannelRead, useMarkThreadRead, useThreadActivity } from "@agenteschat/client";
+import { type ReplyRef, useMarkChannelRead, useMarkThreadRead, useThreadActivity } from "@agenteschat/client";
 import { listNames } from "@agenteschat/client/lib/activity";
 import { askNow } from "@agenteschat/client/lib/ask-now";
 import { isGone } from "@agenteschat/client/lib/errors";
@@ -34,6 +34,7 @@ import {
   useReducedMotion,
   useTheme,
 } from "@/ui";
+import type { ComposerWords } from "@/ui/Composer";
 import { composerGlass } from "@/ui/field-surface";
 import { usePane } from "@/ui/pane";
 import { LoadFailed } from "../../shared/FirstUse";
@@ -119,7 +120,7 @@ export function NoAnswer({
         {isGone(error) ? (
           <EmptyState size="page" icon="chat" title={t("common.gone")} />
         ) : (
-          <LoadFailed size="page" busy={asking} onRetry={ask} />
+          <LoadFailed size="page" error={error} busy={asking} onRetry={ask} />
         )}
       </ScrollView>
     </Animated.View>
@@ -189,7 +190,7 @@ export const ChatComposer = memo(function ChatComposer({
   /** The agent this conversation is with, if one (its face listens in the field). */
   agentId: string | null;
   /** The message a voice take answers. */
-  replyTo: string | null;
+  replyTo: ReplyRef | null;
   authorId: string;
   voiceOn: boolean;
   onVoiceSent: () => void;
@@ -203,7 +204,9 @@ export const ChatComposer = memo(function ChatComposer({
   // Measuring builds only (`perf-bench`): the field's voice is timed apart from the rest of the dock.
   if (PERF_BENCH) markChatOpening("composer");
   const glass = composerGlass(liquidHere, useTheme());
+  const field = useRef<ComposerWords>(null);
   const voice = useVoiceComposer({
+    field,
     orgId,
     channelId,
     threadId,
@@ -218,7 +221,7 @@ export const ChatComposer = memo(function ChatComposer({
     onRecording,
   });
   if (PERF_BENCH) markChatOpening("voice");
-  return <Composer {...composer} voice={voice} liquid />;
+  return <Composer {...composer} words={field} voice={voice} liquid />;
 });
 
 const ANDROID = Platform.OS === "android";

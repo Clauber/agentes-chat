@@ -1025,7 +1025,7 @@ export const SIMPLE_TOKEN_FILE = `${SIMPLE_HOME}/${HOST_TOKEN_FILE}`;
 
 /** What the question about simple mode says: why not each agent its own user, and what sharing one means. */
 export const SIMPLE_MODE_WHY = [
-  "This machine can't give each agent a user of its own: its systemd isn't built with BPF_FRAMEWORK (Ubuntu's isn't; Debian 13's is).",
+  "This machine can't give each agent a user of their own: its systemd isn't built with BPF_FRAMEWORK (Ubuntu's isn't; Debian 13's is).",
   `In simple mode all agents work as one user, ${SIMPLE_USER}, without sudo: they can see each other's folders, but not yours or the server's.`,
 ];
 
@@ -1618,8 +1618,8 @@ function computerStep(c: ComputerPlan): string {
     : c.simple
       ? `this machine in simple mode, every agent as the user ${SIMPLE_USER} (no sudo), commands ${c.commands ? "on" : "off"}`
       : c.lite
-        ? "this machine, each agent a user of its own, in the terminal (no screens or browsers)"
-        : "this machine, each agent a user of its own with a screen";
+        ? "this machine, each agent a user of their own, in the terminal (no screens or browsers)"
+        : "this machine, each agent a user of their own with a screen";
   return `agents' computer: ${who} (HOST_COMPUTER_TOKEN, also in ${HOST_TOKEN_FILE})`;
 }
 

@@ -836,8 +836,10 @@ async function boot(
         ping: database.ping,
         sockets: () => realtime.sockets(),
         limits: {
-          eventLoopMs: config.LOAD_SHED_EVENT_LOOP_MS,
-          dbWaitMs: config.LOAD_SHED_DB_WAIT_MS,
+          // The built-in desktop database (PGlite) runs on this same thread with a single local user: turning away
+          // reads and sockets during its own spikes only makes loading messages and switching accounts stall.
+          eventLoopMs: database.client ? config.LOAD_SHED_EVENT_LOOP_MS : 0,
+          dbWaitMs: database.client ? config.LOAD_SHED_DB_WAIT_MS : 0,
           sockets: config.LOAD_SHED_MAX_SOCKETS,
         },
         log,
@@ -1040,8 +1042,8 @@ async function boot(
     const drainMs =
       config.SHUTDOWN_RUN_DRAIN_MS ?? (config.INSTALL_MODE === "desktop" ? DESKTOP_RUN_DRAIN_MS : RUN_DRAIN_MS);
     // One by one, so no computer is away for more than its own dial. The runs go on meanwhile, so this comes out of
-    // their time to finish below. People's apps go one by one too, over all of that time: each reads what is on its
-    // screen again, and all of them at once would fill the next process's database pool.
+    // their time to finish below. People's apps go one by one too, over all of that time: an older one reads what is on
+    // its screen again, and all of them at once would fill the next process's database pool.
     const handingFrom = Date.now();
     const appsGone = handOverMs > 0 ? realtime.leaveOneByOne(drainMs) : undefined;
     if (handOverMs > 0) {

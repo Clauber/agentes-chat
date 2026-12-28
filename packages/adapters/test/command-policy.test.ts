@@ -9,6 +9,7 @@ import {
   badActorCode,
   badActorReason,
   badActorRefusal,
+  CODEX_PICTURES_MESSAGE,
   commandKind,
   commandWords,
   DELETE_BRANCHES_POINTER,
@@ -40,6 +41,7 @@ import {
   SECRET_BASH_DENY_RULES,
   SECRET_MESSAGE,
   SECRET_READ_DENY_RULES,
+  SENSITIVE_ASK_RULES,
   SYSTEM_RUNNER_HOME,
   secretRead,
   shellWords,
@@ -440,6 +442,93 @@ describe("the deny list reads normalized arguments", () => {
     ]) {
       expect([command, denied(command)]).toEqual([command, false]);
     }
+  });
+
+  test("a merge, a deploy or a publish behind something else is still one; a text that only names it isn't", () => {
+    for (const command of [
+      "x=$(gh pr merge 1)",
+      "echo `git merge topic`",
+      'git commit -m "$(git merge topic)"',
+      "if true; then git merge topic; fi",
+      "for b in a b; do git merge $b; done",
+      "while read b; do git merge $b; done < list",
+      "case $x in a) git merge a;; esac",
+      "ship() { fly deploy; }; ship",
+      "! git merge topic",
+      "diff <(git merge topic) out",
+      "timeout 60 npm publish",
+      "GIT_EDITOR=true git merge topic",
+      "echo topic | xargs git merge",
+      "find . -name '*.yml' -exec kubectl delete -f {} \\;",
+      "bash -c 'git merge topic'",
+      'sh -c "cd app && npm publish"',
+      "bash <<'EOF'\nvercel deploy\nEOF",
+      "eval git merge topic",
+      "noglob git merge topic",
+      "nocorrect noglob nice npm publish",
+      "exec -a name gh pr merge 1",
+      "exec -cl npm publish",
+      "coproc gh pr merge 1",
+      "PATH+=:bin gh pr merge 1",
+      "a[0]=1 npm publish",
+      'a["k v"]+=1 npm publish',
+      "a[$(id -u)]=1 npm publish",
+      "PATH=$(npm bin):$PATH npm publish",
+      "A=1 PATH=`npm bin`:$PATH npm publish",
+      // An apostrophe in a comment opens no quote that would hide the next line.
+      "# don't stop here\nx=$(git merge topic)",
+    ]) {
+      expect([command, denied(command)]).toEqual([command, true]);
+    }
+    for (const command of [
+      "echo 'git merge topic'",
+      "grep -rn 'gh pr merge' docs",
+      "git commit -m 'docs: when to run npm publish'",
+      "git commit -m \"$(cat <<'EOF'\nfix: say how to ask before gh pr merge\n\nDon't deny git merge; ask.\nEOF\n)\"",
+      "for f in *.md; do grep -c 'gh pr merge' $f; done",
+      "x=$(git merge-base a b)",
+      "if git diff --quiet; then git log --merges; fi",
+      "noglob grep -rn gh pr merge docs",
+      "a[0]=1 echo gh pr merge 1",
+      "echo open=$(gh pr list | wc -l)left gh pr merge 1",
+      "PATH=$(npm bin):$PATH eslint npm publish",
+    ]) {
+      expect([command, denied(command)]).toEqual([command, false]);
+    }
+  });
+
+  test("whatever Claude Code's `ask` rules hand our prompt tool in a work turn is refused with how to ask, wrapped too", () => {
+    // Past an allow rule, only these rules stop such a command: one the prompt tool didn't know would just run.
+    for (const rule of SENSITIVE_ASK_RULES) {
+      const command = rule.slice("Bash(".length, -1).replaceAll("*", " x ").replace(/\s+/g, " ").trim();
+      expect([rule, ruleMatches(rule, "Bash", { command })]).toEqual([rule, true]);
+      for (const c of [
+        command,
+        `x=$(${command})`,
+        `timeout 60 ${command}`,
+        `if true; then ${command}; fi`,
+        `noglob ${command}`,
+        `nocorrect ${command}`,
+        `exec -a name ${command}`,
+        `coproc ${command}`,
+        `A+=x ${command}`,
+        `a[0]=1 ${command}`,
+        `PATH=$(npm bin):$PATH ${command}`,
+      ]) {
+        const verdict = localVerdict("Bash", { command: c }, scope, "work");
+        expect([c, verdict?.behavior === "deny" && verdict.message]).toEqual([
+          c,
+          expect.stringContaining("To ask them, run the same command with run_code"),
+        ]);
+      }
+    }
+  });
+
+  test("a long command full of nested scripts is read in time, and a merge at its end still waits", () => {
+    const line = `${"if true; then x=$(echo a | xargs echo); fi; ".repeat(1_500)}git merge topic`;
+    const started = performance.now();
+    expect(denied(line)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(5_000);
   });
 });
 
@@ -888,6 +977,14 @@ describe("what the computer decides by itself (`localVerdict`)", () => {
     expect(
       localVerdict("Read", { file_path: `${account}/projects/-Users-w-agentes-ada/x.jsonl` }, scope, "work"),
     ).toEqual(secret);
+  });
+
+  test("the pictures Codex made, in its sign-in's folder: refused, and told where their copies are", () => {
+    const made = "/Users/w/.agentes-runner/accounts/codex/acct-1/generated_images/thread-1/exec-1.png";
+    const refused = { behavior: "deny" as const, message: CODEX_PICTURES_MESSAGE, code: "secret" };
+    expect(verdict(`cp ${made} slide.png`)).toEqual(refused);
+    expect(localVerdict("Read", { file_path: made }, scope, "work")).toEqual(refused);
+    expect(badActorRefusal("it touches secrets", `cp ${made} slide.png`).message).toContain(CODEX_PICTURES_MESSAGE);
   });
 
   test("an inline script with a reversed bracket range (`rows[n-1]`) is decided, not an error", () => {
@@ -1466,6 +1563,8 @@ describe('the kind "Aprovar sempre" keeps for a command', () => {
       "gh pr checks 12 && gh pr merge 12",
       "gh pr merge 12 && gh pr merge 13",
       'bash -c "gh pr merge 12"',
+      "find . -exec git merge topic \\;",
+      "watch gh pr merge 12",
       "cd $(gh pr merge 12) && npm test",
       "cd app > log && gh pr merge 12",
       "",
@@ -1756,7 +1855,7 @@ describe("plugins (ADR 0280)", () => {
       ["heygen auth logout", heygen],
     ] as const) {
       expect([command, named(command)]).toEqual([command, kind]);
-      // Claude Code's own deny list holds it too, so a mission never runs it (it asks through our prompt tool).
+      // Claude Code's own rules hold it too, so an allow rule never runs it.
       expect([command, onDenyList(command)]).toEqual([command, true]);
       expect([command, localVerdict("Bash", { command }, agentScope, "work", ASK_AGAIN)]).toEqual([
         command,

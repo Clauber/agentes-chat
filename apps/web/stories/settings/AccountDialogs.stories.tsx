@@ -14,6 +14,7 @@ const meta = {
         "components/AccountSettings.tsx",
         "components/AddPassword.tsx",
         "components/AppIconPicker.tsx",
+        "components/moderation/BlockedPeople.tsx",
         "components/DeleteAccount.tsx",
         "components/DeleteWorkspace.tsx",
         "components/ApprovalsLevelDialog.tsx",
@@ -65,6 +66,18 @@ export const AddPassword: StoryObj = rowDialog("Add a password", (s) => {
   if (s.me) s.me.user = { ...s.me.user, hasPassword: false };
   return s;
 });
+
+const blocking = (userIds: string[]) => (s: FakeState) => {
+  if (s.me) s.me.user = { ...s.me.user, aiSharing: true };
+  s.personBlocks = userIds;
+  return s;
+};
+
+/** Blocked people: each with the way back. */
+export const BlockedPeople: StoryObj = rowDialog("Blocked people", blocking(["u-joao"]));
+
+/** Nobody blocked: how it is done, under it. */
+export const BlockedNobody: StoryObj = rowDialog("Blocked people", blocking([]));
 
 /** Appearance › This device's app icon: the icons, then the workspace's agents drawn as one. */
 export const AppIcon: StoryObj = rowDialog("App icon", undefined, APPEARANCE);

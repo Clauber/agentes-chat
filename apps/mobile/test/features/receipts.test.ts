@@ -114,9 +114,12 @@ describe("receipts under an agent's reply", () => {
   });
 
   test("icons per kind and bold runs of the sentence", () => {
-    expect(receiptIcon("issue.created")).toBe("issue");
-    expect(receiptIcon("memory.saved")).toBe("brain");
-    expect(receiptIcon("routine.updated")).toBe("clock");
+    expect(receiptIcon(action({ kind: "issue.created" }))).toBe("issue");
+    expect(receiptIcon(action({ kind: "memory.saved" }))).toBe("brain");
+    expect(receiptIcon(action({ kind: "routine.updated" }))).toBe("clock");
+    const file = (variant: string) =>
+      receiptIcon(action({ kind: "workspace.changed", params: { action: "drive_file", variant } }));
+    expect([file("delete"), file("restore"), file("share")]).toEqual(["trash", "undo", "shield"]);
     expect(boldRuns("Criei a issue <b>#23</b> · Prompt")).toEqual([
       { text: "Criei a issue ", bold: false },
       { text: "#23", bold: true },
@@ -127,8 +130,8 @@ describe("receipts under an agent's reply", () => {
 
   test("every kind the app knows has its icon; one it doesn't yet gets the plain check", () => {
     expect(Object.keys(RECEIPT_ICONS).sort()).toEqual([...AGENT_ACTION_KINDS].sort());
-    expect(receiptIcon("channel.created")).toBe("hash");
-    expect(receiptIcon("something.new" as AgentActionKind)).toBe("checkc");
+    expect(receiptIcon(action({ kind: "channel.created" }))).toBe("hash");
+    expect(receiptIcon(action({ kind: "something.new" as AgentActionKind }))).toBe("checkc");
   });
 });
 

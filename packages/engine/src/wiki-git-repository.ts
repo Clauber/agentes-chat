@@ -225,9 +225,30 @@ export async function withGitIndex<T>(
     // Older Git ignores the DNS pin. Refuse it before the first network request.
     if (!(await command(["help", "--config"])).toLowerCase().split("\n").includes("http.curloptresolve"))
       throw commandFailed();
-    await command(["init", "--quiet", "--bare", "--template="]);
-    await command(["remote", "add", "origin", target.remote]);
-    const refs = decode(await git(cwd, ["ls-remote", "--refs", "origin"], { env, max: MAX_TREE_BYTES }));
+    const refs = decode(await git(cwd, ["ls-remote", "--refs", target.remote], { env, max: MAX_TREE_BYTES }));
+    // A SHA-1 repository can't fetch from a SHA-256 one or push to it: the index takes the remote's format.
+    if (refs) {
+      const format = /^[0-9a-f]{64}\t/.test(refs) ? "sha256" : "sha1";
+      await command(["init", "--quiet", "--bare", "--template=", `--object-format=${format}`]);
+      await command(["remote", "add", "origin", target.remote]);
+    } else {
+      // An empty remote lists no id to tell the format by. Only a clone learns it, from Git 2.41 on.
+      await git(
+        cwd,
+        [
+          "clone",
+          "--quiet",
+          "--bare",
+          "--template=",
+          "--depth=1",
+          "--no-tags",
+          "--filter=blob:none",
+          target.remote,
+          ".",
+        ],
+        { env },
+      );
+    }
     let head: string | null = null;
     if (refs) {
       if (!refs.split("\n").some((line) => line.endsWith(`\t${ref}`)))

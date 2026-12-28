@@ -10,9 +10,9 @@ import {
 } from "@agenteschat/client/lib/request-headers";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
+import { Pressable, StyleSheet, type TextInputInstance, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { Button, fieldText, Icon, IconButton, Text, TOOL_H, TOUCH, useTheme } from "@/ui";
+import { Button, CODE_INPUT, Icon, IconButton, Text, TextField, TOOL_H, TOUCH, useTheme } from "@/ui";
 import { tapHaptic } from "../shared/parts";
 import { headerNamesText } from "./logic";
 
@@ -51,7 +51,6 @@ export function RequestHeaders({
   const full = rows.length >= MAX_REQUEST_HEADERS;
   const line = savedHeadersLine(rows, dropSaved, unreadable !== null);
   const tooMany = t("errors.connector.headersTooMany", { max: MAX_REQUEST_HEADERS });
-  const field = [styles.field, { backgroundColor: c.raised, color: c.ink, borderColor: c.line }];
   const set = (id: number, patch: Partial<RequestHeader>) =>
     onChange(
       rows.map((row) => (row.id === id ? { ...row, ...patch } : row)),
@@ -128,34 +127,31 @@ export function RequestHeaders({
                   return (
                     <Animated.View key={row.id} entering={appear} style={styles.entry}>
                       <View style={styles.row}>
-                        <TextInput
+                        <TextField
+                          bare
+                          label={t("connectFlow.headers.nameOf", { n: i + 1 })}
                           value={row.name}
                           onChangeText={(name) => set(row.id, { name })}
                           placeholder={HEADER_NAME_EXAMPLE}
-                          placeholderTextColor={c.faint}
                           maxLength={MAX_HEADER_NAME}
-                          autoCapitalize="none"
-                          autoCorrect={false}
-                          autoComplete="off"
-                          spellCheck={false}
+                          {...CODE_INPUT}
                           returnKeyType="next"
                           submitBehavior="submit"
                           onSubmitEditing={() => values.current.get(row.id)?.focus()}
-                          accessibilityLabel={t("connectFlow.headers.nameOf", { n: i + 1 })}
-                          style={[field, styles.name, wrong?.field === "name" ? { borderColor: c.danger } : null]}
+                          invalid={wrong?.field === "name"}
+                          style={styles.name}
                         />
-                        <TextInput
+                        <TextField
+                          bare
+                          secret
                           ref={(input) => {
                             values.current.set(row.id, input);
                           }}
+                          label={t("connectFlow.headers.valueOf", { n: i + 1 })}
                           value={row.value}
                           onChangeText={(value) => set(row.id, { value })}
-                          secureTextEntry
-                          autoCapitalize="none"
-                          autoCorrect={false}
-                          autoComplete="off"
-                          accessibilityLabel={t("connectFlow.headers.valueOf", { n: i + 1 })}
-                          style={[field, styles.value, wrong?.field === "value" ? { borderColor: c.danger } : null]}
+                          invalid={wrong?.field === "value"}
+                          style={styles.value}
                         />
                         <IconButton
                           icon="x"
@@ -220,12 +216,5 @@ const styles = StyleSheet.create({
   value: { flex: 2, minWidth: 0 },
   // The remove button's column, kept over the labels so each stands over its field.
   removeRoom: { width: TOOL_H },
-  field: {
-    borderRadius: 14,
-    borderWidth: StyleSheet.hairlineWidth,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    ...fieldText("body"),
-  },
   add: { gap: 6 },
 });

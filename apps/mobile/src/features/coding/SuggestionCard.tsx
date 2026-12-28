@@ -117,8 +117,7 @@ export function CodeSuggestionCard({ message, suggestion }: { message: Message; 
             primary={
               <Button
                 variant="primary"
-                size="card"
-                wide
+                size="ask"
                 label={t("codeSessions.suggestion.here")}
                 loading={here.isPending}
                 disabled={busy}

@@ -1,8 +1,11 @@
 import type { DmTarget } from "@agenteschat/client";
-import { addDm } from "@agenteschat/client";
+import { addDm, useBlockedPeople } from "@agenteschat/client";
+import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import {
   audienceNotice,
   canTalk,
+  editsAgent,
+  managesAgent,
   othersPrivateAgent,
   planKeepsOut,
   seesDetails,
@@ -12,10 +15,10 @@ import { greetingSuggestions } from "@agenteschat/client/lib/chat";
 import { errorCode, isGone } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
-import { Avatar, Button, EmptyState } from "@agenteschat/ui";
+import { Avatar, Button, EmptyState, OPEN_LAYER } from "@agenteschat/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, useRef } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { CallButton } from "@/calls/CallButton";
@@ -26,6 +29,7 @@ import { ModelPickerButton, type ModelPickerForm } from "@/components/ai/ModelPi
 import { DmMoreMenu, type HeaderOpeners } from "@/components/ConversationMenu";
 import { ComputerButton } from "@/components/computer/ComputerDialog";
 import { ErrorState } from "@/components/Loading";
+import { BlockedNote } from "@/components/moderation/BlockedHere";
 import { COMPACT_QUERY, NavToggle, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { PlanOwnerOnlyNote } from "@/components/PlanOwnerOnly";
@@ -38,6 +42,7 @@ import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useLineFit } from "@/hooks/useLineFit";
 import { useAgentPresence } from "@/hooks/usePresence";
+import { composes } from "@/lib/keys";
 import { usePageTitle } from "@/lib/page-title";
 import { prefetchConversation } from "@/lib/prefetch";
 import { ChannelPage, ChannelSkeleton, type DmSideControl } from "./ChannelPage";
@@ -45,7 +50,7 @@ import { ChannelPage, ChannelSkeleton, type DmSideControl } from "./ChannelPage"
 /** A direct message with an agent or a person: the channel layout with its own header and empty state. */
 export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMessageId?: string }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const api = useApi();
   const qc = useQueryClient();
   const dir = useDirectory(org.id);
@@ -67,6 +72,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   const agent = "agentId" in target ? dir.agentById.get(target.agentId) : undefined;
   const person = "userId" in target ? dir.memberById.get(target.userId) : undefined;
   const name = agent?.name ?? person?.name ?? "";
+  const blocked = useBlockedPeople(org.id);
   // "Lodi · Acme": who it is with names the tab.
   usePageTitle([name]);
   const rightHand = isRightHand(agent);
@@ -119,6 +125,11 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   const role = agent ? agent.role || `@${agent.handle}` : "";
   // My roles don't write to agents in DMs (ADR 0085 addendum of 2026-12-02): the history stays, the composer gives way.
   const noDm = Boolean(agent) && !writesDm(org, agent);
+  const canOpenSettings = Boolean(
+    agent &&
+      seesDetails(agent) &&
+      (managesAgent(agent) || ownsAgentAs(agent, me.user.id, dir.rolesOf(me.user.id)) || editsAgent(agent)),
+  );
   // The right hand (ADR 0137) says what it is in place of an owner; its first message says how it works.
   const agentLine = agent
     ? rightHand
@@ -143,6 +154,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   }) => (
     <header className="channel__header">
       <NavToggle />
+      {agent && canOpenSettings && <AgentSettingsShortcut agentId={agent.id} />}
       {/* Who it is with and the header's glyphs, on one row while the glyphs' words can give way (`DmHeadLine`). */}
       <DmHeadLine
         fit={Boolean(agent)}
@@ -274,6 +286,8 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
           ) : agent && planKeepsOut(agent) ? (
             // Its audience takes me, but its plan answers only its owner: why, and the way out, before I write.
             <PlanOwnerOnlyNote agent={agent} />
+          ) : person && blocked.has(person.userId) ? (
+            <BlockedNote userId={person.userId} name={name} />
           ) : undefined,
         emptyText: agent ? (
           <>
@@ -359,6 +373,33 @@ function DmHeadLine({
       </div>
     </div>
   );
+}
+
+/** `Cmd+.` / `Ctrl+.` in an agent's DM: toggles the agent's panel on its Settings tab. */
+function AgentSettingsShortcut({ agentId }: { agentId: string }) {
+  const openPanel = useOpenAgentPanel();
+  const toggle = useEffectEvent(() => openPanel?.(agentId, "settings"));
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.repeat ||
+        composes(e) ||
+        e.altKey ||
+        e.shiftKey ||
+        !(e.metaKey || e.ctrlKey) ||
+        !(e.key === "." || (e.code === "Period" && !/^[a-z]$/i.test(e.key)))
+      )
+        return;
+      if (document.querySelector(OPEN_LAYER)) return;
+      if (e.target instanceof Element && e.target.closest(".xterm, [data-control]")) return;
+      e.preventDefault();
+      toggle();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+  return null;
 }
 
 /**

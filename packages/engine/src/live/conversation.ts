@@ -1,4 +1,16 @@
-import { and, type Database, type Executor, eq, isNull, rowsOf, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  type Database,
+  type Executor,
+  eq,
+  isAnyOf,
+  isNull,
+  readTogether,
+  rowsOf,
+  type SQL,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import { type ArtifactDeps, fileRefOf, type LiveArtifactKind, liveFileAccess } from "../artifacts";
 import { caches } from "../cache";
 import { NotFoundError, ValidationError } from "../errors";
@@ -39,7 +51,7 @@ export interface FileConversationRef {
 /**
  * What a person had selected in the file when they wrote (`meta.liveRef.selection`), as the apps describe it: a range
  * of a sheet, a slide, canvas shapes, a point on the canvas (a comment pinned there, in world units), a quote of a
- * document and its block; on a picture, a video or a PDF (ADR 0208) a mark (a point or an area, in fractions of the
+ * document and its blocks; on a picture, a video or a PDF (ADR 0208) a mark (a point or an area, in fractions of the
  * picture, the video's frame or the page), the video's moment, the PDF's page, the version it was made on and the
  * two pictures the app took of it; on a page, the element (its CSS path, its words in `text`, its markup).
  */
@@ -54,8 +66,10 @@ export interface LiveAskSelection {
   point?: { x: number; y: number };
   /** A document's quoted words (at most 200 characters). */
   text?: string;
-  /** A document's block id. */
+  /** A document's block id: the first, when it goes over several. */
   block?: string;
+  /** The last of them. */
+  toBlock?: string;
   /** A point (`w` and `h` absent) or an area of a picture, a video's frame or a PDF's page, in fractions (0 to 1). */
   mark?: { x: number; y: number; w?: number; h?: number };
   /** A video's moment, in seconds. */
@@ -142,7 +156,10 @@ export function cleanSelection(raw: LiveAskSelection | undefined): LiveAskSelect
   if (x !== null && y !== null) out.point = { x, y };
   const text = textOf(raw.text, 200);
   if (text) out.text = text;
-  if (typeof raw.block === "string" && ID.test(raw.block)) out.block = raw.block;
+  if (typeof raw.block === "string" && ID.test(raw.block)) {
+    out.block = raw.block;
+    if (typeof raw.toBlock === "string" && ID.test(raw.toBlock) && raw.toBlock !== raw.block) out.toBlock = raw.toBlock;
+  }
   const mark = cleanMark(raw.mark);
   if (mark) out.mark = mark;
   if (typeof raw.time === "number" && Number.isFinite(raw.time) && raw.time >= 0 && raw.time <= MAX_TIME_S) {
@@ -288,7 +305,7 @@ export function liveRefLine(meta: Record<string, unknown> | null | undefined): s
     slide ? `slide id ${slide}` : "",
     s.shapes?.length ? `shapes ${s.shapes.slice(0, 20).join(", ")}` : "",
     s.point ? `a comment pinned at x ${s.point.x}, y ${s.point.y}` : "",
-    s.block ? `block ${s.block}` : "",
+    s.toBlock ? `blocks ${s.block} to ${s.toBlock}` : s.block ? `block ${s.block}` : "",
     isMediaKind(ref.kind) && isPinned(s) ? markWords(ref.kind, s) : "",
   ].filter(Boolean);
   const label = untrustedBlock("what the person selected, as their app names it", s.label, 200);
@@ -543,27 +560,20 @@ export interface FileConversationSummary extends FileConversationRef {
 
 const LIVE_RUN = sql`('queued', 'running', 'waiting_approval', 'waiting_input')`;
 
-/** The conversations of these files that have one, in one query (a page of the Drive), by file id. */
-export async function fileConversationSummaries(
-  db: Executor,
-  orgId: string,
-  artifactIds: readonly string[],
-): Promise<Map<string, FileConversationSummary>> {
-  const out = new Map<string, FileConversationSummary>();
+/** The conversations of these files that have one, in one query (a page of the Drive), for `fileConversationsOf`. */
+export function fileConversationsRead(orgId: string, artifactIds: readonly string[]) {
   const ids = [...new Set(artifactIds.filter((id) => /^[0-9a-f-]{36}$/i.test(id)))];
-  if (ids.length === 0) return out;
   const shown = sql`m.org_id = f.org_id and m.channel_id = f.conversation_channel_id
     and m.thread_id = f.conversation_root_id and m.deleted_at is null and not ${quietNoticeSql(sql`m.meta`)}`;
-  const found = rowsOf<{
+  return sql<{
     id: string;
     channel_id: string;
     root_id: string;
-    count: number | string;
-    last_at: Date | string | null;
-    participants: { type: "person" | "agent"; id: string }[] | string | null;
-    working: boolean | string;
-  }>(
-    await db.execute(sql`select f.id, f.conversation_channel_id as channel_id, f.conversation_root_id as root_id,
+    count: number;
+    last_at: string | null;
+    participants: { type: "person" | "agent"; id: string }[];
+    working: boolean;
+  }>`select f.id, f.conversation_channel_id as channel_id, f.conversation_root_id as root_id,
         s.count, s.last_at,
         (select coalesce(json_agg(json_build_object('type', p.author_type, 'id', p.who) order by p.first), '[]')
           from (select m.author_type, coalesce(m.author_user_id, m.author_agent_id::text) as who,
@@ -575,17 +585,27 @@ export async function fileConversationSummaries(
       from ${artifacts} f
       cross join lateral (select count(*)::int as count, max(m.created_at) as last_at from ${messages} m
         where ${shown}) s
-      where f.org_id = ${orgId}::uuid and f.id = any(${`{${ids.join(",")}}`}::uuid[])
-        and f.conversation_channel_id is not null and f.conversation_root_id is not null`),
-  );
-  for (const r of found) {
+      where ${isAnyOf(sql`f.id`, ids, { check: sql`f.org_id = ${orgId}::uuid` })}
+        and f.conversation_channel_id is not null and f.conversation_root_id is not null`;
+}
+
+type FileConversationRow = ReturnType<typeof fileConversationsRead> extends SQL<infer T> ? T : never;
+
+export async function fileConversationSummaries(db: Executor, orgId: string, artifactIds: readonly string[]) {
+  return fileConversationsOf((await readTogether(db, { talks: fileConversationsRead(orgId, artifactIds) })).talks);
+}
+
+/** Each file's conversation, by file id. */
+export function fileConversationsOf(rows: FileConversationRow[]): Map<string, FileConversationSummary> {
+  const out = new Map<string, FileConversationSummary>();
+  for (const r of rows) {
     out.set(r.id, {
       channelId: r.channel_id,
       rootId: r.root_id,
-      count: Number(r.count),
+      count: r.count,
       lastAt: r.last_at === null ? null : new Date(r.last_at).toISOString(),
-      participants: typeof r.participants === "string" ? JSON.parse(r.participants) : (r.participants ?? []),
-      working: r.working === true || r.working === "t",
+      participants: r.participants,
+      working: r.working,
     });
   }
   return out;

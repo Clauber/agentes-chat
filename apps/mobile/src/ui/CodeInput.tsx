@@ -5,6 +5,7 @@ import { haptics } from "./haptics";
 import { systemText } from "./Text";
 import { useTheme } from "./theme";
 import { CHROME_MAX_SCALE, weights } from "./type-scale";
+import { useFieldFace } from "./useFieldFace";
 
 export interface CodeInputProps {
   /** How many digits the code has (one box each). */
@@ -41,7 +42,8 @@ export function CodeInput({
   onSubmit,
   submitOnComplete = false,
 }: CodeInputProps) {
-  const { colors, fieldEdges } = useTheme();
+  const { colors, fieldEdges, paper } = useTheme();
+  const face = useFieldFace();
   const input = useRef<TextInputInstance | null>(null);
   const [focused, setFocused] = useState(false);
   const digits = value.replace(/\D/g, "").slice(0, max);
@@ -60,7 +62,7 @@ export function CodeInput({
         {Array.from({ length }, (_, i) => {
           const char = digits[i] ?? "";
           const next = focused && i === Math.min(digits.length, length - 1);
-          const edge = error ? colors.danger : next ? colors.ink : colors.line2;
+          const edge = error ? colors.danger : next ? colors.ink : paper ? face.borderColor : colors.line2;
           return (
             <View
               // biome-ignore lint/suspicious/noArrayIndexKey: the boxes are positions, in order
@@ -68,11 +70,11 @@ export function CodeInput({
               style={[
                 styles.box,
                 {
-                  backgroundColor: colors.raised,
+                  backgroundColor: face.backgroundColor,
                   borderColor: edge,
                   borderWidth: next || error ? 1.5 : StyleSheet.hairlineWidth,
                 },
-                !next && !error && fieldEdges?.border,
+                !next && !error && !paper && fieldEdges?.border,
               ]}
             >
               <RNText

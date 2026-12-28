@@ -1109,7 +1109,7 @@ export async function setAgentLearnsSkills(db: Database, actorId: string, orgId:
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
   if (!agent) throw new NotFoundError("Agent not found");
   if (!editsAgent(agent, actorId, membership))
-    throw new ForbiddenError("Only who can edit the agent changes how it learns");
+    throw new ForbiddenError("Only who can edit the agent changes how the agent learns");
   await db.update(agents).set({ learnsSkills: on, updatedAt: new Date() }).where(eq(agents.id, agentId));
   await recordAudit(db, {
     orgId,

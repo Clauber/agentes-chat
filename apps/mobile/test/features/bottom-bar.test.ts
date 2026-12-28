@@ -49,10 +49,10 @@ describe("where the bar's parts stand", () => {
     expect(barRoom("android", 24, parts)).toBe(parts.top);
   });
 
-  test("only Conversas' list keeps its own room under the iPhone's top bar, so there the system adds none", () => {
+  test("the lists under a drawn title keep their own room under the iPhone's bar, so there the system adds none", () => {
     const own = (os: "ios" | "android") =>
       [...Object.values(BAR_ROUTE), "search"].filter((tab) => keepsOwnInsets(os, tab));
-    expect(own("ios")).toEqual(["(chats)"]);
+    expect(own("ios")).toEqual(["(chats)", "drive", "agents", "activity"]);
     // There it would take the room of Material's bar away on a wide window.
     expect(own("android")).toEqual([]);
   });

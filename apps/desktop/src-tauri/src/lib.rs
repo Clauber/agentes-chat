@@ -27,6 +27,7 @@ mod dock;
 mod graphics;
 mod health;
 mod host_sync;
+mod listening;
 mod local_server;
 mod main_window;
 mod menus;
@@ -47,6 +48,7 @@ mod servers;
 mod sign_in_sheet;
 #[cfg(target_os = "windows")]
 mod snap;
+mod sound;
 mod tailscale;
 mod title_bar;
 mod tray;
@@ -548,7 +550,7 @@ fn bring_forward(app: &AppHandle) {
 fn bring_forward(_app: &AppHandle) {}
 
 #[tauri::command]
-fn set_tray_state(app: AppHandle, state: String) -> Result<(), String> {
+async fn set_tray_state(app: AppHandle, state: String) -> Result<(), String> {
     tray::set_state(&app, &state)
 }
 
@@ -988,6 +990,10 @@ pub fn run() {
     vitals::started();
     // Before any thread starts: WebKitGTK reads how to draw once.
     graphics::choose();
+    // The AppImage's GStreamer hook asks for a process per plugin, and an AppImage reads its plugins again at each
+    // opening: the first clip on screen held the page for seconds. One process reads them all.
+    #[cfg(target_os = "linux")]
+    std::env::remove_var("GST_REGISTRY_REUSE_PLUGIN_SCANNER");
     // Taken once: a later reopen for an update keeps a start at login in the background.
     let reopened = std::env::var_os(REOPENED_VAR).is_some() || std::env::args().any(|a| a == REOPENED_ARG);
     std::env::remove_var(REOPENED_VAR);
@@ -1029,6 +1035,7 @@ pub fn run() {
         .manage(main_window::Notices::default())
         .manage(ring::Ringing::default())
         .manage(workspaces::Workspaces::default())
+        .manage(listening::Listening::default())
         .manage(app_layer::Layer::default())
         .manage(main_window::HealthPublished::default())
         .manage(menus::Zoom::default())

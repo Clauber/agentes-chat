@@ -49,6 +49,10 @@ opens a chat with the selected agent.
 If you leave `t3_pending_request` off or require approval for it, answer in T3 Code. Native permission prompts and
 forms with several answers always stay there. Open the session from its details when T3 supplies a link.
 
+T3 Code refuses messages, answers and stops from here for a session with more access than the connection. That
+happens when someone switches a session from **Supervised** to another mode, such as **Full access**. Set it back to
+**Supervised** in T3 Code, or go on with it there. Its progress still shows here.
+
 Each launch requests a separate worktree. For a project with a Git remote, the base is the remote's default
 branch as recorded in the checkout (usually `origin/HEAD`). For a local project, the base is `HEAD`. If T3 Code
 rejects the base, check that the reference resolves to a commit in the project on the connected computer.
@@ -186,6 +190,8 @@ Manage which repositories the connection can access in the coding app.
 - When work is active, you can let it finish or explicitly stop it before closing or archiving.
   If the coding app cannot confirm the stop, the conversation stays available. Check the session
   before trying again.
+- The pull request shown is the one T3 Code links to the session. Without one, a link in the session's answer counts
+  only when it is of the project's own repository.
 - A GitHub pull request link works on its own. To see merge and CI updates and the lines added and removed
   in the pull request, connect a workspace GitHub account, grant the agent pull request read access and
   include the repository. Checks and commit statuses need read

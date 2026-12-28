@@ -4,8 +4,10 @@ import android.animation.ValueAnimator
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
+import android.os.Build
 import android.util.LruCache
 import android.view.Choreographer
 import android.view.View
@@ -179,6 +181,8 @@ class PixelPictureView(context: Context, appContext: AppContext) : ExpoView(cont
   private var opens = emptyList<Double>()
   private var opening: ValueAnimator? = null
   private var came = false
+  private val shift = Matrix()
+  private var stood = 0f
 
   init {
     clipChildren = false
@@ -272,7 +276,22 @@ class PixelPictureView(context: Context, appContext: AppContext) : ExpoView(cont
       val along = drift[2] - drift[0] * SkyClock.gone
       x = along - way * floor(along / way) - drift[3]
     }
-    cells.translationX = (x * points()).roundToInt().toFloat()
+    stand((x * points()).roundToInt().toFloat())
+  }
+
+  /**
+   * By a matrix where the system takes one (Android 10): a view whose `translationX` changes tells whoever reads the
+   * screen that it changed, and a screen reader heard it from the clouds ten times a second.
+   */
+  private fun stand(x: Float) {
+    if (x == stood) return
+    stood = x
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      shift.setTranslate(x, 0f)
+      cells.setAnimationMatrix(shift)
+    } else {
+      cells.translationX = x
+    }
   }
 
   private fun points(): Float = resources.displayMetrics.density

@@ -4,10 +4,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Fragment, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
-import Animated, { FadeInDown, FadeOut } from "react-native-reanimated";
-import { Icon, OPTION_ROW, PressScale, RowPressable, Text, useTheme, useToast } from "@/ui";
+import { Icon, OPTION_ROW, PressScale, RowPressable, Text, useTheme } from "@/ui";
 import { Face } from "../shared/Face";
-import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
+import { useDirectory, useErrorToast, useMeId, useOrgId } from "../shared/hooks";
+import { ComposerPopover } from "./ComposerPopover";
 import { type MentionOption, mentionOptions, splitMatch } from "./mentions";
 
 /**
@@ -50,12 +50,12 @@ export function MentionPicker({
   everyone?: boolean;
 }) {
   const { t, i18n } = useTranslation();
-  const { colors: c, reducedMotion } = useTheme();
+  const { colors: c } = useTheme();
   const orgId = useOrgId();
   const meId = useMeId();
   const dir = useDirectory();
   const qc = useQueryClient();
-  const toast = useToast();
+  const failed = useErrorToast();
   const add = useAddChannelMember(orgId);
   const people = useMemo(() => [...dir.memberById.values()], [dir.memberById]);
   const options = mentionOptions({ query, agents: dir.agents, people, meId, members, peopleOnly });
@@ -71,24 +71,12 @@ export function MentionPicker({
           // No toast: the conversation's own line says who joined, for everyone.
           pick(o.handle);
         },
-        onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
+        onError: failed,
       },
     );
 
   return (
-    <Animated.View
-      entering={reducedMotion ? undefined : CARD_IN}
-      exiting={reducedMotion ? undefined : CARD_OUT}
-      accessibilityRole="list"
-      accessibilityLabel={t("mobile.mention.list")}
-      style={[
-        styles.card,
-        {
-          backgroundColor: c.raised,
-          boxShadow: `0px 0px 0px 0.5px ${c.line2}, 0px 12px 30px -12px rgba(0, 0, 0, 0.3)`,
-        },
-      ]}
-    >
+    <ComposerPopover label={t("mobile.mention.list")}>
       {all ? (
         <RowPressable
           onPress={() => pick(all)}
@@ -167,20 +155,16 @@ export function MentionPicker({
           </Fragment>
         );
       })}
-    </Animated.View>
+    </ComposerPopover>
   );
 }
 
-/** The card comes in as the keys bring it and goes as they take it away: built once, never while it redraws. */
-const CARD_IN = FadeInDown.duration(160);
-const CARD_OUT = FadeOut.duration(100);
 /** A row's inset, its face and the gap to the name: the hairline above starts where the name does. */
 const INSET = 14;
 const FACE = OPTION_ROW.face;
 const GAP = 10;
 
 const styles = StyleSheet.create({
-  card: { marginHorizontal: 2, marginBottom: 8, borderRadius: 20, overflow: "hidden", paddingBottom: 4 },
   heading: { paddingTop: 10, paddingHorizontal: INSET, paddingBottom: 4, fontWeight: "600" },
   row: {
     flexDirection: "row",

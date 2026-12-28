@@ -1,6 +1,6 @@
 import { TABLE_PREVIEW_ROWS, tablePreviewed, tableTsv } from "@agenteschat/client/lib/table";
 import * as ScreenOrientation from "expo-screen-orientation";
-import { memo, useEffect, useMemo } from "react";
+import { memo, type ReactNode, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -15,11 +15,13 @@ import { useWordsSurface } from "./look";
 import { cellText, Table } from "./MessageSpans";
 
 type TableBlock = Pick<Extract<Block, { kind: "table" }>, "header" | "rows" | "align">;
+/** A table for the whole screen. `draw`: its cells' words as the page it stood in writes them (`Table`). */
+type OpenedTable = TableBlock & { draw?: (cell: Inline[]) => ReactNode };
 
 /** The table open in full screen (a route can't carry a table in its URL), as the code's is. */
-let opened: TableBlock | null = null;
+let opened: OpenedTable | null = null;
 
-function openTable(table: TableBlock) {
+export function openTable(table: OpenedTable) {
   opened = table;
   router.push("/table");
 }
@@ -112,7 +114,15 @@ export function TableScreen() {
         subtitle={t("mobile.table.rows", { count: table.rows.length })}
         actions={[{ icon: "copy", sf: "doc.on.doc", label: t("mobile.table.copy"), onPress: copy }]}
       />
-      <Table header={table.header} rows={table.rows} align={table.align} surface={c.bg} full bottom={insets.bottom} />
+      <Table
+        header={table.header}
+        rows={table.rows}
+        align={table.align}
+        draw={table.draw}
+        surface={c.bg}
+        full
+        bottom={insets.bottom}
+      />
     </View>
   );
 }

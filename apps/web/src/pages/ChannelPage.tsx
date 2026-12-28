@@ -84,6 +84,7 @@ import {
   useDeleteMessage,
   useDmReads,
   useDms,
+  useFoldedPeople,
   useFollowUps,
   useHeldPlaces,
   useJoinChannel,
@@ -98,7 +99,9 @@ import {
   useRoster,
   useSendVoice,
   useSettings,
+  useSteerStore,
   usesBrowser,
+  useTakesReports,
   useTaskManager,
   useThreadActivity,
   useThreadInfo,
@@ -122,6 +125,7 @@ import {
   lineStep,
   runElapsed,
   someoneTypes,
+  turnAtWork,
   waitsForWords,
 } from "@agenteschat/client/lib/activity";
 import type { AgentTab } from "@agenteschat/client/lib/agent-edit";
@@ -188,6 +192,7 @@ import {
   questionWorkTitle,
   replyToWorkHere,
   visibleRequestIds,
+  type WorkBelow,
   withoutMovedRequests,
   workAnchorBody,
   workFailuresShown,
@@ -235,11 +240,20 @@ import {
   forgetQuotes,
   insertQuote,
   MAX_QUOTES,
+  messageSource,
+  onDraftQuotes,
+  openDraftQuotes,
   passageOf,
+  quotedDraft,
+  quotesAlone,
+  recallQuotes,
+  rememberedQuotes,
   rememberQuote,
+  withField,
+  writeInField,
 } from "@agenteschat/client/lib/quotes";
 import { reachOf } from "@agenteschat/client/lib/reach";
-import { localMeta, outsideQuotesOf, replyOf } from "@agenteschat/client/lib/reply";
+import { localMeta, outsideQuotesOf, replyOf, sentWith } from "@agenteschat/client/lib/reply";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import {
   isReminderMessage,
@@ -271,6 +285,7 @@ import { micShown, ownText, voiceOf } from "@agenteschat/client/lib/voice";
 import { type ConversationWait, waitingOpen } from "@agenteschat/client/lib/waiting";
 import { barApp, barStep, makingImage, splitCanceled, type ToolLine } from "@agenteschat/client/lib/work";
 import { CodeConversation, useShowsWork } from "@agenteschat/client/lib/work-context";
+import { runsOnLine } from "@agenteschat/client/lib/working-line";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
   AffixInput,
@@ -330,11 +345,13 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   Children,
+  type ComponentProps,
   createContext,
   Fragment,
   memo,
   type ReactElement,
   type ReactNode,
+  type RefObject,
   Suspense,
   startTransition,
   useCallback,
@@ -369,12 +386,13 @@ import { tokenizeBody } from "@/chat/body";
 import { ChatMedia } from "@/chat/ChatMedia";
 import { ChatVoice, voicePlays } from "@/chat/ChatVoice";
 import { ClippedBody } from "@/chat/ClippedBody";
+import { DraftQuotes } from "@/chat/DraftQuotes";
 import { ForwardedBlock, ForwardedFrom } from "@/chat/Forwarded";
 import { LinkPreviews } from "@/chat/LinkPreviews";
 import { LongDraftNotice } from "@/chat/LongDraftNotice";
 import { useConversationLook, useConversationWallpaper } from "@/chat/look";
 import { MessageBody } from "@/chat/MessageBody";
-import { AnsweredLine, PassageCard, ReplyCard } from "@/chat/OriginalCard";
+import { PassageCard, ReplyCard } from "@/chat/OriginalCard";
 import { firstTimelineRow, READING_TOP_PAD, readingLanding } from "@/chat/reading";
 import {
   blockRowByRun,
@@ -445,7 +463,7 @@ import {
   useReplyConsults,
 } from "@/components/ConsultGroup";
 import { CorrectionAsk } from "@/components/CorrectionAsk";
-import { type ChannelActions, ChannelActionsContext, useChannelActions } from "@/components/channel-actions";
+import { type ChannelActions, ChannelActionsContext, useChannelActions, useFolds } from "@/components/channel-actions";
 import { CodeSessionLinkCard } from "@/components/code/CodeSessionLinkCard";
 import { CodeSuggestionCard } from "@/components/code/CodeSuggestionCard";
 import { CodingRef } from "@/components/code/CodingRef";
@@ -509,7 +527,8 @@ import {
 } from "@/components/missions/MissionCards";
 import { MissionCommandCard } from "@/components/missions/MissionCommandCard";
 import { NewMissionDialog } from "@/components/missions/MissionDialogs";
-import { NavToggle } from "@/components/NavDrawer";
+import { FoldedMessage } from "@/components/moderation/BlockedHere";
+import { NavToggle, useSwipePanel } from "@/components/NavDrawer";
 import { ChannelAccessChoice, channelNameError, typedName } from "@/components/NewChannelDialog";
 import { FailedRunFix, KeyGuardDialog, NoAiBanner, NoAiCard, useNoAiAutoOpen } from "@/components/NoAi";
 import { NoInternetFoot } from "@/components/NoInternet";
@@ -641,6 +660,7 @@ import { ThreadPage } from "./ThreadPage";
 
 /** A live file beside the conversation: its editors come when one first opens (or in the background before). */
 const FilePanel = lazyDialog(() => import("@/components/live/FilePanel").then((m) => m.FilePanel));
+const ReportDialog = lazyDialog(() => import("@/components/moderation/ReportDialog").then((m) => m.ReportDialog));
 const MessageHistoryDialog = lazyDialog(() =>
   import("@/chat/MessageHistoryDialog").then((m) => m.MessageHistoryDialog),
 );
@@ -811,12 +831,16 @@ function highlightMessage(scroller: HTMLElement | null, messageId: string) {
   return true;
 }
 
+const NO_QUOTES: readonly DraftQuote[] = [];
+
 /**
  * The composer with its text (`DraftStore`): a key typed draws this box and what depends on the text (the hint to
  * finish a handed task, the too-long notice, the send button's hold), never the conversation around it.
  */
 function DraftComposer({
   draft,
+  quoteKey,
+  quotedBefore,
   handed,
   uploading,
   finishingHint,
@@ -828,10 +852,17 @@ function DraftComposer({
   escAgain,
   edit,
   channels,
+  commands,
   onSend,
+  textareaRef,
   ...props
-}: Omit<ComposerProps, "value" | "onChange" | "sendBlocked" | "notice"> & {
+}: Omit<ComposerProps, "value" | "onChange" | "sendBlocked" | "notice" | "quotes" | "textareaRef"> & {
+  textareaRef: RefObject<HTMLTextAreaElement | null>;
   draft: DraftStore;
+  /** The draft its quotes are kept by (`rememberedQuotes`). */
+  quoteKey: string;
+  /** What a message being edited quotes. */
+  quotedBefore: readonly DraftQuote[];
   /** Text handed here to finish ("…para este cliente:"): `finishingHint` shows until the first key. */
   handed: string | undefined;
   uploading: boolean;
@@ -848,6 +879,12 @@ function DraftComposer({
   edit: Partial<ComposerProps> | null;
 }) {
   const text = useDraftText(draft);
+  const kept = useSyncExternalStore(onDraftQuotes, () => rememberedQuotes(quoteKey));
+  // The passages are cards over the field, which holds the words after the last one.
+  const { slices, prefix, field } = useMemo(
+    () => quotedDraft(text, [...quotedBefore, ...kept]),
+    [text, kept, quotedBefore],
+  );
   const untold = nobodyAnswersSeen.useFresh(silent ?? "") && silent !== undefined;
   const finishing = handed !== undefined && /:\s*$/.test(handed) && text === handed;
   const tooLong = tooLongToSend(text);
@@ -874,18 +911,24 @@ function DraftComposer({
           <NobodyAnswersHint />
         ) : undefined)
       }
-      onSend={(...sent) => {
+      onSend={(_, opts) => {
         if (saysSilent) nobodyAnswersSeen.mark(silent);
-        onSend(...sent);
+        onSend(draft.get().trim(), opts);
       }}
-      value={text}
-      onChange={(v) => {
+      value={field}
+      onChange={(words) => {
+        const v = withField(prefix, words);
         draft.set(v);
         if (!edit) onTyped(v);
       }}
+      quotes={prefix ? <DraftQuotes slices={slices} onChange={draft.set} field={textareaRef} /> : undefined}
       sendBlocked={uploading || tooLong}
       notice={tooLong ? longNotice(text) : undefined}
+      // A command starts the message: after a quote a "/" is a word.
+      commands={prefix ? undefined : commands}
       {...edit}
+      canSendEmpty={prefix !== "" || (edit ?? props).canSendEmpty}
+      textareaRef={textareaRef}
     />
   );
 }
@@ -897,9 +940,9 @@ function DraftComposer({
 function QuoteBar({ reply, onCancel }: { reply?: ReplyRef; onCancel: () => void }) {
   const { t } = useTranslation();
   return (
-    <div className="composer-quote ac-iconline" data-esc-layer="">
+    <div className={cx("composer-quote", reply ? "composer-quote--card" : "ac-iconline")} data-esc-layer="">
       {reply ? (
-        <AnsweredLine reply={reply} />
+        <ReplyCard reply={reply} own={false} answering />
       ) : (
         <>
           <Icon name="edit" size={16} />
@@ -1208,6 +1251,7 @@ function ChannelView({
   );
   const setDraft = draft.set;
   const quoteKey = draftKeyOf(channel.id, thread?.id);
+  useState(() => openDraftQuotes(quoteKey, draft.get()));
   // A first task handed with a blank at its end ("…para este cliente:"): a hint to finish it, gone at the first key.
   const [handed, setHanded] = useState(() => (draftKey ? peekDraft(draftKey) : undefined));
   // Stopping is immediate, nothing asked (what it did stays, "Continuar" picks it up): the composer's
@@ -1267,6 +1311,8 @@ function ChannelView({
   const cancelEdit = useRef(edit.cancel);
   cancelEdit.current = edit.cancel;
   const editing = edit.message !== null;
+  /** Whose passages the box keeps (`rememberedQuotes`): what I was writing never takes the ones of a message being edited. */
+  const boxKey = edit.message ? `edit:${edit.message.id}` : quoteKey;
   // Before the panel's Esc, whose close the bar holds back (`data-esc-layer`), and before the composer's, which stops
   // an agent: spent here, they see it taken.
   useEffect(() => {
@@ -1520,7 +1566,11 @@ function ChannelView({
     if (!prefill || !fileHere) return;
     const words = prefill.text;
     // What was typed stays after the agent's @; the same request twice doesn't write it twice.
-    setDraft((now) => (now.trim() ? (now.startsWith(words.trim()) ? now : `${words}${now}`) : words));
+    setDraft((now) =>
+      writeInField(now, rememberedQuotes(quoteKey), (typed) =>
+        typed.trim() ? (typed.startsWith(words.trim()) ? typed : `${words}${typed}`) : words,
+      ),
+    );
     fileHere.tookPrefill();
     requestAnimationFrame(() => {
       const box = composer.current;
@@ -1968,17 +2018,19 @@ function ChannelView({
   }, [thread, channelList, channelMessages.data, threadMessages.data, threadsView]);
   const loaded = (id: string) =>
     timeline.flatMap((i) => (i.kind === "message" && i.message.id === id ? [i.message] : []))[0];
+  const quotedBefore = ((edit.message && (loaded(edit.message.id) ?? edit.message))?.meta?.quotes ??
+    NO_QUOTES) as readonly DraftQuote[];
+  /** The passages known to the draft the box shows. */
+  const inBox = () => [...quotedBefore, ...rememberedQuotes(boxKey)];
   // The message being answered, with what it says now.
   const answered = quote && (loaded(quote.id) ?? quote);
   const answerMeta = (files: ArtifactRef[]) =>
     localMeta(answered, answered ? dir.authorName(answered.author, answered.meta) : "", files);
   const answering = replyOf(answerMeta([]));
   /** A passage's source with its author, as the server will write it: the card is whole before the server answers. */
-  const withAuthor = (q: DraftQuote) => {
-    const from = q.source.kind === "message" ? loaded(q.source.messageId) : undefined;
-    if (!from) return q;
-    const { author, threadId } = from;
-    return { ...q, source: { ...q.source, threadId, author, authorName: dir.authorName(author, from.meta) } };
+  const withAuthor = (source: DraftQuote["source"]): DraftQuote["source"] => {
+    const from = source?.kind === "message" ? loaded(source.messageId) : undefined;
+    return from ? { ...source, ...messageSource(from, dir.authorName(from.author, from.meta)) } : source;
   };
 
   const liveFileIds = useMemo(() => {
@@ -3069,10 +3121,11 @@ function ChannelView({
     document.addEventListener("paste", paste);
     return () => document.removeEventListener("paste", paste);
   }, [takesFiles]);
-  // A draft past the length limit goes as a text file instead, which agents open like any other.
+  // A draft past the length limit goes as a text file instead, which agents open like any other. What it quotes stays
+  // in the box, with where it is from.
   const draftAsFile = () => {
     addFiles([new File([draft.get()], t("channel.tooLong.fileName"), { type: "text/plain" })]);
-    setDraft("");
+    setDraft(quotesAlone(quoteKey, draft.get()));
   };
   const { attached, uploading } = composerFiles;
 
@@ -3085,6 +3138,12 @@ function ChannelView({
     editOf?: string;
   } | null>(null);
   if (keyAsk && keyAsk.editOf !== edit.message?.id) setKeyAsk(null);
+  /** "Citar": the passages `text` still quotes go in `meta`, each with where it came from, and leave the draft. */
+  const takeQuotes = (meta: Record<string, unknown>, text: string) => {
+    const quotes = draftQuotes(quoteKey, text);
+    if (quotes.length > 0) meta.quotes = quotes.map((q) => ({ ...q, source: withAuthor(q.source) }));
+    forgetQuotes(quoteKey);
+  };
   const onSend = (text: string, opts?: { interrupt?: boolean; keyChecked?: boolean }) => {
     if (!editing && (uploading || (!text && attached.length === 0))) return;
     const found = opts?.keyChecked ? null : looksLikeApiKey(text);
@@ -3117,10 +3176,7 @@ function ChannelView({
     setDraft("");
     const meta = answerMeta(attached);
     setQuote(null);
-    // "Citar": the passages still quoted in the words, each with where it came from.
-    const quotes = draftQuotes(quoteKey, text);
-    if (quotes.length > 0) meta.quotes = quotes.map(withAuthor);
-    forgetQuotes(quoteKey);
+    takeQuotes(meta, text);
     if (askOnce.length > 0) meta[ASK_ONCE] = askOnce;
     setAskOnce([]);
     setOffer(null);
@@ -3206,6 +3262,7 @@ function ChannelView({
             const sentFiles = files.filter((f) => f.status === "done" && f.ref);
             const uploading = setInterval(() => sendTyping(undefined, "voice", true), 1000);
             const meta = answerMeta(attached);
+            if (text) takeQuotes(meta, text);
             const openThread = Boolean(thread && chrome?.openThread);
             // A failed send keeps the recording, with what was typed and attached, on its own "Não enviada" row.
             withAbout((liveRef) => {
@@ -3444,32 +3501,40 @@ function ChannelView({
     return () => window.removeEventListener("keydown", onKey);
   }, [adjusting]);
 
+  const folded = useFoldedPeople(org.id, channel.id);
+  const takesReports = useTakesReports();
+  const [reporting, setReporting] = useState<MessageType | null>(null);
   // The rows read these through context: the value stays the same object across renders (a keystroke
   // in the composer must not redraw every message); each call reaches this render's handlers.
   const latestActions = useRef<Required<ChannelActions>>(null as never);
   latestActions.current = {
     kind,
+    folded,
+    report: setReporting,
     canMoveWork: canAttach,
     insertMention: (handle) => {
-      box.set((d) => `${d.trim() ? `${d.trim()} ` : ""}@${handle} `);
+      box.set((d) => writeInField(d, inBox(), (words) => `${words.trim() ? `${words.trim()} ` : ""}@${handle} `));
       composer.current?.focus();
     },
     quote: (passage, source) => {
       const field = composer.current;
       if (!field) return;
       const now = box.get();
-      if (draftQuotes(quoteKey, now).length >= MAX_QUOTES) {
+      if (draftQuotes(boxKey, now).length >= MAX_QUOTES) {
         toast.show(t("channel.quoteFull", { max: MAX_QUOTES }), "error");
         return;
       }
       // At the caret the box kept; a box never typed in (its caret at 0 with words) takes it at the end.
-      const caret = field.selectionEnd === 0 && now ? now.length : field.selectionEnd;
+      const over = now.length - field.value.length;
+      const caret = field.selectionEnd === 0 && now ? now.length : over + field.selectionEnd;
       const next = insertQuote(now, caret, passage);
-      rememberQuote(quoteKey, passage, source);
+      // A message being edited keeps only the sources it had: a passage added to it is saved as its words alone.
+      rememberQuote(boxKey, passage, editing ? null : withAuthor(source), now);
       box.set(next.text);
       requestAnimationFrame(() => {
         field.focus({ preventScroll: true });
-        field.setSelectionRange(next.caret, next.caret);
+        // The quote is a card over the field: the words left in it are the ones after it.
+        field.setSelectionRange(0, 0);
       });
     },
     retry: (local) => {
@@ -3497,10 +3562,11 @@ function ChannelView({
         list?.filter((m) => m.id !== local.id),
       );
       edit.stop();
+      recallQuotes(quoteKey, local);
       setDraft((now) => joinDrafts(local.body, now));
       composer.current?.focus();
     },
-    resend: (body) => send(body, null, UNTYPED),
+    resend: (body, of) => send(body, thread?.id ?? null, { ...UNTYPED, ...sentWith(of?.meta, thread?.id ?? null) }),
     focusComposer: () => composer.current?.focus(),
     fillComposer: (text) => {
       edit.stop();
@@ -3599,7 +3665,7 @@ function ChannelView({
       quote: canAttach ? (text, source) => now().quote(text, source) : undefined,
       retry: (local) => now().retry(local),
       editUnsent: (local) => now().editUnsent(local),
-      resend: (body) => now().resend(body),
+      resend: (body, of) => now().resend(body, of),
       focusComposer: () => now().focusComposer(),
       fillComposer: (text) => now().fillComposer(text),
       followBottom: () => now().followBottom(),
@@ -3619,9 +3685,11 @@ function ChannelView({
       replyToMission: (missionId, label) => now().replyToMission(missionId, label),
       edit: canEdit ? (message) => now().edit(message) : undefined,
       remove: canRemove ? (message) => now().remove(message) : undefined,
+      report: takesReports ? setReporting : undefined,
       kind,
+      folded,
     };
-  }, [channelAgents, channel.name, inThread, replies, canAttach, canEdit, canRemove, kind]);
+  }, [channelAgents, channel.name, inThread, replies, canAttach, canEdit, canRemove, takesReports, kind, folded]);
 
   // A DM with an agent (not one of its threads): its side column.
   const agentDm = Boolean(chrome?.dmAgentId) && !thread;
@@ -3661,6 +3729,8 @@ function ChannelView({
           toggle: () => toggleColumn(dmSidebar),
         }
       : null;
+  const channelSide = { open: !paneOpen && membersColumn.open, toggle: () => toggleColumn(membersColumn) };
+  useSwipePanel(chrome ? side : channelSide);
   // It takes over from the conversation's skeleton (`ChannelSkeleton`): no second entrance of the whole view.
   const [continues] = useState(skeletonOnScreen);
   // Beside the conversation: a DM's details, else a channel's members, unless a file docked there takes the room.
@@ -3748,8 +3818,8 @@ function ChannelView({
                     queueMachine={queueMachine}
                     people={channelPeople}
                     agents={channelAgents}
-                    columnOpen={!paneOpen && membersColumn.open}
-                    onColumn={() => toggleColumn(membersColumn)}
+                    columnOpen={channelSide.open}
+                    onColumn={channelSide.toggle}
                     onSearch={openSearch}
                     searching={searchOpen}
                   />
@@ -4155,6 +4225,8 @@ function ChannelView({
                                 <DraftComposer
                                   key={edit.message?.id ?? ""}
                                   draft={box}
+                                  quoteKey={boxKey}
+                                  quotedBefore={quotedBefore}
                                   edit={
                                     editing
                                       ? {
@@ -4450,6 +4522,7 @@ function ChannelView({
                   {sideColumn}
                 </SideSheet>
               )}
+              {reporting && <ReportDialog message={reporting} onClose={() => setReporting(null)} />}
               {consultId && (
                 /* Rows from more than the two people of a DM: they keep their names there too. */
                 <MessageLookContext.Provider value={namedLook}>
@@ -5506,9 +5579,11 @@ function useWorkHere({ channelId, threadId, visible, pendingAsks, consultBlocks,
   const ids = typingIn({ [channelId]: typing ?? {} }, channelId, now - TYPING_LINGER_MS, me.user.id, threadId);
   const agentName = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
   const personName = (id: string) => dir.memberById.get(id)?.name;
-  const entries = barEntries([...works, ...runs], [], agentName, personName, consults);
+  const steer = useSteerStore();
+  const line = runsOnLine<LiveRun & Partial<WorkBelow>>([...works, ...runs], messages, me.user.id, steer);
+  const entries = barEntries(line, [], agentName, personName, consults);
   const people = barEntries([], ids, agentName, personName);
-  return { runs, works, entries, people, now };
+  return { runs, line, entries, people, now };
 }
 
 /**
@@ -5618,12 +5693,12 @@ function ActivityBar({
 function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) => void }) {
   const { t, i18n } = useTranslation();
   const look = useContext(MessageLookContext);
-  const { runs, works, entries, now } = useWorkHere(here);
+  const { runs, line, entries, now } = useWorkHere(here);
   const agents = entries.filter((e) => e.type === "agent");
   const lead = agents[0];
   // The time, the step and the app are one agent's: with several, the line can't say whose.
-  const work = agents.length === 1 && lead ? works.find((r) => r.agentId === lead.id) : undefined;
-  const solo = work ?? (agents.length === 1 && lead ? runs.find((r) => r.agentId === lead.id) : undefined);
+  const solo = agents.length === 1 && lead ? turnAtWork(line, lead.id) : undefined;
+  const workAnchor = solo?.anchorId;
   const step = solo && lead && !lead.consult ? barStep(t, solo, i18n.language, now) : null;
   const app = solo && step !== null ? barApp(solo, now) : null;
   // One agent's question or hand-off still out (ADR 0095 addendum): the consulted agent's state, its time, and "Ver",
@@ -5639,7 +5714,7 @@ function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) 
       ? () => openTalk(consult.id as string)
       : undefined;
   // Long work: its card up there, with its task, its latest steps and its Stop.
-  const seeWork = work && step !== null && actions?.jumpTo ? () => actions.jumpTo?.(work.anchorId) : undefined;
+  const seeWork = workAnchor && step !== null && actions?.jumpTo ? () => actions.jumpTo?.(workAnchor) : undefined;
   const see = seeConsult ?? seeWork;
   const consultTip =
     consult?.kind === "note" && lead
@@ -5650,7 +5725,7 @@ function WorkingTail({ onSeeAsk, ...here }: WorkHere & { onSeeAsk: (id: string) 
   const openBrowser = browsing ? () => requestBrowserCard({ agentId: browsing.agentId }) : undefined;
   // Its last code and that code's output, from its first command until its reply: "See code" stays between two
   // commands (and the code stays open, showing the last one), or the row would change under the pointer each time.
-  const code = solo && !work && step !== null ? lastCodeCall(solo) : undefined;
+  const code = solo && !workAnchor && step !== null ? lastCodeCall(solo) : undefined;
   const [codeOpenFor, setCodeOpenFor] = useState<string | null>(null);
   const codeOpen = Boolean(code) && codeOpenFor === solo?.runId;
   if (entries.length === 0) return null;
@@ -5780,7 +5855,19 @@ function WorkingApp({ app }: { app: ToolLine }) {
  * answer while it works (its steps, its words arriving, how to stop it): the same component, so the
  * final message takes over in place (`RunBlock`).
  */
-export const TimelineMessage = memo(function TimelineMessage({
+export const TimelineMessage = memo(function TimelineMessage(props: ComponentProps<typeof MessageLine>) {
+  const { message } = props;
+  const [shown, setShown] = useState(false);
+  if (!useFolds(message.author) || message.deleted) return <MessageLine {...props} />;
+  // Somebody I blocked (ADR 0347): one line until I ask for it, then with its author's name, which no line above says.
+  return shown ? (
+    <MessageLine {...props} grouped={false} run="solo" />
+  ) : (
+    <FoldedMessage message={message} onShow={() => setShown(true)} />
+  );
+});
+
+const MessageLine = memo(function MessageLine({
   message: m,
   grouped,
   entering,

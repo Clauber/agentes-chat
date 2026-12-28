@@ -2,9 +2,9 @@ import { createContext, useContext } from "react";
 import type { Home } from "./settle";
 
 /**
- * The menu under Conversas (`MenuHost`), as what opens it knows it: the workspace's name over the list and a pull to
- * the right on the home. It keeps one identity while the window keeps its width, so nothing that reads it is drawn
- * again as the menu opens and closes.
+ * The menu under the app's places (`MenuHost`), as what opens it knows it: the name in a place's bar and a pull to the
+ * right on its list. It keeps one identity while the window keeps its width, so nothing that reads it is drawn again as
+ * the menu opens and closes.
  */
 export interface MenuControl extends Home {
   open: () => void;

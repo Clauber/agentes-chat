@@ -244,6 +244,7 @@ export function fakeRunner(hub: MachineHub, options: FakeRunnerOptions = {}) {
         return ok({ size: files.get(req.path)?.byteLength });
       case "read": {
         const data = files.get(req.path);
+        if (data && data.byteLength > req.maxBytes) return fail("too_large", "File exceeds the inline read limit");
         return ok({ base64: data ? Buffer.from(data).toString("base64") : null, size: data?.byteLength ?? 0 });
       }
       case "list":

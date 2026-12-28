@@ -1,4 +1,4 @@
-import type { Agent, AgentCopy, Channel } from "@agenteschat/client";
+import type { Agent, Channel } from "@agenteschat/client";
 import {
   useArchiveChannel,
   useDms,
@@ -11,11 +11,11 @@ import {
   useRoles,
   useUnarchiveChannel,
 } from "@agenteschat/client";
+import { agentCopyLeft, agentCopyName } from "@agenteschat/client/lib/agent-copy";
 import { hidesAgentPage } from "@agenteschat/client/lib/agent-facts";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { duplicatesAgent, editsAgent, managesAgent, startsDm } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { joinNames } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { leavesChannel, managesChannel } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
@@ -284,19 +284,6 @@ export function useChannelMenu() {
   };
 }
 
-/** The most characters an agent's name takes (`AgentFields` on the server). */
-const AGENT_NAME_MAX = 80;
-
-/** What a copy may go without, as the app calls each. */
-const COPY_PART = {
-  group: "agentPage.fields.group",
-  reports_to: "team.reportsTo.label",
-  mailbox: "mail.routine.mailbox",
-  database: "database.name",
-  computer: "agentPage.fields.machine",
-  ai: "rightHand.field.ai_account",
-} as const satisfies Record<AgentCopy["left"][number], string>;
-
 /** "Duplicar" in an agent's menus: the copy's page opens, where its person names it. */
 export function useAgentCopy() {
   const { t } = useTranslation();
@@ -309,23 +296,15 @@ export function useAgentCopy() {
     allowed: (a: Parameters<typeof duplicatesAgent>[1]) => duplicatesAgent(org, a, me.user.id, myRoleIds),
     pending: duplicate.isPending,
     run: (a: Pick<Agent, "id" | "name">) => {
-      const room = AGENT_NAME_MAX - t("rolesPage.copyName", { name: "" }).length;
       // Not `mutate`'s callbacks: they are dropped with the component, and an agent's card closes as its menu runs this.
-      duplicate
-        .mutateAsync({ agentId: a.id, name: t("rolesPage.copyName", { name: a.name.slice(0, room).trimEnd() }) })
-        .then(
-          ({ agent: copy, left }) => {
-            if (left.length > 0) {
-              const what = joinNames(
-                left.map((part) => t(COPY_PART[part])),
-                t,
-              );
-              toast.show(t("agentPage.duplicateLeft", { what }), "neutral");
-            }
-            void navigate({ to: "/org/$orgId/agents/$agentId", params: { orgId: org.id, agentId: copy.id } });
-          },
-          (e) => toast.show(errorText(t, e), "error"),
-        );
+      duplicate.mutateAsync({ agentId: a.id, name: agentCopyName(t, a.name) }).then(
+        ({ agent: copy, left }) => {
+          const without = agentCopyLeft(t, left);
+          if (without) toast.show(without, "neutral");
+          void navigate({ to: "/org/$orgId/agents/$agentId", params: { orgId: org.id, agentId: copy.id } });
+        },
+        (e) => toast.show(errorText(t, e), "error"),
+      );
     },
   };
 }

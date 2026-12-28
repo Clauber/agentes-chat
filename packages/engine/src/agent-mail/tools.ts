@@ -5,6 +5,7 @@ import {
   MailAuthError,
   MailError,
   type PubSub,
+  urlsIn,
 } from "@agenteschat/adapters";
 import { and, desc, type Executor, eq, gte, ne, or, type SQL, schema, sql } from "@agenteschat/db";
 import type { ArtifactDeps } from "../artifacts";
@@ -263,6 +264,7 @@ function ownMailTools(o: {
         const found = items.map((item) => `Thread id: ${item.threadId ?? "none yet"}\n${checked(item, snippet(item))}`);
         return {
           content: [own, ...(found.length > 0 ? found : ["No emails found."]), aside].filter(Boolean).join("\n\n"),
+          ...sentLinks(items),
         };
       },
     },
@@ -289,7 +291,7 @@ function ownMailTools(o: {
           if (item?.threadId !== threadId) return { content: NO_EMAIL, isError: true };
           if (start > 0 && start >= (item.text ?? "").length)
             return { content: "This email's text ends before that.", isError: true };
-          return { content: checked(item, shown(item, EMAIL_CHARS, start), stranger) };
+          return { content: checked(item, shown(item, EMAIL_CHARS, start), stranger), ...sentLinks([item]) };
         }
         const newest = !UUID.test(threadId)
           ? []
@@ -301,9 +303,10 @@ function ownMailTools(o: {
               .limit(THREAD_EMAILS);
         if (newest.length === 0) return { content: "There is no such thread here.", isError: true };
         const max = Math.max(1000, Math.min(EMAIL_CHARS, Math.floor(THREAD_CHARS / newest.length)));
+        const links = sentLinks(newest);
         const emails = newest.reverse().map((item) => checked(item, shown(item, max), stranger));
         const aside = tellsAside ? await setAside(db, agentId, eq(agentMailItems.threadId, threadId)) : null;
-        return { content: [...emails, ...(aside ? [aside] : [])].join("\n\n") };
+        return { content: [...emails, ...(aside ? [aside] : [])].join("\n\n"), ...links };
       },
     },
   );
@@ -535,6 +538,18 @@ const level = (ctx: ToolContext) => approvalsLevelOf(ctx.db, ctx.orgId, ctx.agen
 /** An email for the model with what its checks found above it; the agent's own as it is. */
 const checked = (item: AgentMailItem, text: string, stranger = false) =>
   item.direction === "in" ? `${stranger ? checksForYou(checksLine(item)) : checksLine(item)}\n${text}` : text;
+
+const SENT_LINKS = 20;
+
+/**
+ * The links people outside wrote in these emails, for the outbound check (`addResult`): their sender knows all they
+ * carry. Never those of an email from inside, which an agent may have written.
+ */
+function sentLinks(items: AgentMailItem[]): Pick<ToolOutput, "data"> {
+  const theirs = items.filter((item) => item.direction === "in" && !item.internal);
+  const links = [...new Set(theirs.flatMap((item) => urlsIn(item.text ?? "")))].filter((u) => u.includes("?"));
+  return links.length > 0 ? { data: { sentLinks: links.slice(0, SENT_LINKS) } } : {};
+}
 
 /** A search result: enough of the text to hold a code. */
 const snippet = (item: AgentMailItem) =>

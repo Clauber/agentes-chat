@@ -5,10 +5,9 @@ import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { EmptyState, GroupedFooter, GroupedList, GroupedRow, Text, useToast } from "@/ui";
+import { confirmAction, EmptyState, GroupedFooter, GroupedList, GroupedRow, RowBones, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
-import { RowBones } from "../roles/parts";
-import { confirmAction, Gap, SettingsPage } from "../settings/parts";
+import { Gap, SettingsPage } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useMeId } from "../shared/hooks";
 import { goBack, successHaptic } from "../shared/parts";
@@ -53,7 +52,7 @@ export function PhoneScreen({ phoneId }: { phoneId: string }) {
             </GroupedList>
           </>
         ) : list.isError && !list.data ? (
-          <LoadFailed onRetry={() => void list.refetch()} />
+          <LoadFailed error={list.error} onRetry={() => void list.refetch()} />
         ) : (
           <EmptyState title={t("mobile.devices.page.notFound")} subtitle={t("mobile.devices.page.notFoundText")} />
         )}
@@ -95,7 +94,6 @@ export function PhoneScreen({ phoneId }: { phoneId: string }) {
         : t("mobile.devices.page.forgetTitle", { name: p.name }),
       text: wifi ? t("mobile.devices.iphone.wifi.stopText", { host }) : t("mobile.devices.page.forgetText", { host }),
       action: wifi ? t("mobile.devices.iphone.wifi.stop") : t("mobile.devices.page.forget"),
-      cancel: t("common.cancel"),
       onConfirm: () =>
         forget.mutate(p.id, {
           onSuccess: () => {
@@ -181,7 +179,7 @@ export function PhoneScreen({ phoneId }: { phoneId: string }) {
                 icon="stop"
                 label={t("mobile.devices.page.stop", { name: holder.agentName ?? holder.userName ?? "" })}
                 disabled={stop.isPending}
-                // Asked first: what runs on the phone now stops, and can't be taken back.
+                // Asked first: to have the phone back, the agent has to ask for it again.
                 onPress={() =>
                   confirmAction({
                     title: t("mobile.devices.page.stopTitle", {
@@ -189,8 +187,7 @@ export function PhoneScreen({ phoneId }: { phoneId: string }) {
                       name: holder.agentName ?? holder.userName ?? "",
                     }),
                     text: t("mobile.devices.page.stopText"),
-                    action: t("taskManager.confirm.stop", { count: 1 }),
-                    cancel: t("common.cancel"),
+                    action: t("mobile.devices.notice.stop"),
                     onConfirm: () =>
                       stop.mutate(p.id, {
                         onSuccess: () =>

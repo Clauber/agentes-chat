@@ -73,11 +73,12 @@ describe("the readable column on a large screen", () => {
     expect(readableSide(1366)).toBe(323);
     // The page components keep their content in it; covers stay edge to edge.
     const read = (f: string) => readFileSync(join(import.meta.dir, "../src", f), "utf8");
-    expect(read("features/shared/PushedLargeTitle.tsx")).toContain("<ReadableColumn>{children}</ReadableColumn>");
+    expect(read("features/shared/PaperScreen.tsx")).toContain("<ReadableColumn>{children}</ReadableColumn>");
     expect(read("ui/LargeTitleScreen.tsx")).toContain("<ReadableColumn>{children}</ReadableColumn>");
-    expect(read("features/settings/parts.tsx")).toContain("paddingHorizontal: BODY_SIDE + side");
     // The screens before the app (sign-in, sign-up, invites, the first run, the server's address): the sky edge to edge.
     expect(read("ui/auth/AuthScaffold.tsx")).toContain("paddingHorizontal: 16 + side");
-    expect(read("features/agents/AgentProfileScreen.tsx")).toContain("<View style={[styles.prof, sides]}>");
+    expect(read("features/shared/SkyPage.tsx")).toContain(
+      "<View style={{ paddingHorizontal: side }}>{children}</View>",
+    );
   });
 });

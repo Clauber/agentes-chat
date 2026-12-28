@@ -5,13 +5,14 @@ import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, EmptyState, GroupedHeader, GroupedList, RefreshControl, SkeletonList } from "@/ui";
+import { Button, EmptyState, GroupedHeader, GroupedList, SCREEN_X, SkeletonList } from "@/ui";
 import { router } from "@/ui/navigation";
+import { SPACE } from "@/ui/rhythm";
 import { boardHref } from "../links/logic";
 import { useOpenDm } from "../new/useOpenDm";
 import { LoadFailed, useEmptyLook } from "../shared/FirstUse";
 import { useDirectory, useOrgId, usePullRefresh } from "../shared/hooks";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
+import { PaperScreen } from "../shared/PaperScreen";
 import { HOME } from "./logic";
 import { BoardRow } from "./parts";
 
@@ -62,11 +63,10 @@ export function DashboardsScreen() {
       </View>
     ) : null;
   return (
-    <PushedLargeTitle
+    <PaperScreen
       title={t("dashboards.title")}
       {...(first ? {} : { actions: [{ icon: "plus", sf: "plus", label: t("dashboards.new"), onPress: openNewBoard }] })}
-      grouped
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
+      pull={pull}
     >
       <View style={styles.in}>
         <GroupedList>
@@ -80,7 +80,7 @@ export function DashboardsScreen() {
           // Loading: the rows' own shape, never a spinner.
           <SkeletonList rows={4} />
         ) : list.isError && !list.data ? (
-          <LoadFailed onRetry={() => void list.refetch()} />
+          <LoadFailed error={list.error} onRetry={() => void list.refetch()} />
         ) : any ? (
           <>
             {group(t("dashboards.groups.workspace"), groups.workspace)}
@@ -109,12 +109,12 @@ export function DashboardsScreen() {
           />
         ) : null}
       </View>
-    </PushedLargeTitle>
+    </PaperScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  in: { paddingHorizontal: 16, paddingTop: 4 },
+  in: { paddingHorizontal: SCREEN_X, paddingTop: SPACE[4] },
   // Two buttons that wrap to a second line before they leave the screen.
   firstActs: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8, flexShrink: 1 },
 });

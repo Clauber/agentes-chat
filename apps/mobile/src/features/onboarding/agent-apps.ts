@@ -19,7 +19,7 @@ import {
 import { connectedItems } from "@agenteschat/client/lib/connected";
 import { MAILBOX_APP } from "@agenteschat/client/lib/first-areas";
 import { toYmd } from "@agenteschat/client/lib/format";
-import { MAIL_BRANDS, setMailLevel } from "@agenteschat/client/lib/mail";
+import { choiceOf, MAIL_BRANDS, setMailLevel } from "@agenteschat/client/lib/mail";
 import { connectorName } from "@agenteschat/client/lib/scopes";
 import { useQueryClient } from "@tanstack/react-query";
 import * as WebBrowser from "expo-web-browser";
@@ -105,7 +105,7 @@ export function useAppsState(orgId: string, agentId: string | null) {
       : [];
   const connectedOf = (app: AgentApp): { account: string } | null => {
     if (app.mailbox) {
-      const box = (mail.data ?? []).find((m: MailAccount) => m.provider === "gmail");
+      const box = (mail.data ?? []).find((m: MailAccount) => choiceOf(m) === "gmail");
       return box ? { account: box.address } : null;
     }
     const item = items.filter((i) => i.def?.id === app.id).at(-1);

@@ -24,7 +24,7 @@ import {
   unnamedAccount,
   withSub,
 } from "@agenteschat/client/lib/ai-accounts";
-import { advancedContents, effortOf, viewSpeedFits } from "@agenteschat/client/lib/brain-advanced";
+import { effortOf, viewSpeedFits } from "@agenteschat/client/lib/brain-advanced";
 import { computerNameOf, setupView } from "@agenteschat/client/lib/computer";
 import { maintenanceNamed, maintenanceOf } from "@agenteschat/client/lib/computer-maintenance";
 import { contextChoices, isContextLimit } from "@agenteschat/client/lib/context-limits";
@@ -503,7 +503,6 @@ export function useBrainState(view: AgentBrain, opts: { added: readonly MachineA
   );
   // "Usar em outros agentes" accepts today's presets. An older stored cap belongs to this agent alone.
   const shownContext = isContextLimit(savedContext) && contextOptions.includes(savedContext) ? savedContext : null;
-  const moreLine = advancedContents(t, { kind, autoModel: isAuto(modelNow), speed: speedOn });
   // The computers this brain runs on: a choice of its own only where there are several.
   const runsOn = kind === "model" ? [] : machines.filter((m) => m.options.some((o) => o.kind === kind && o.available));
 
@@ -550,7 +549,6 @@ export function useBrainState(view: AgentBrain, opts: { added: readonly MachineA
     savedContext,
     shownContext,
     contextOptions,
-    moreLine,
     runsOn,
     effort: effortOf(kind, view.effort),
     models: all,

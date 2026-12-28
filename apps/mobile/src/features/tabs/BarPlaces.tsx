@@ -76,7 +76,8 @@ export const BarPlaces = memo(function BarPlaces({
   const goTo = useGoToPlace();
   const draw = useRef<((place: BarTab) => void) | null>(null);
   const tab = useBarState(control, (s) => s.tab);
-  const away = useBarState(control, (s) => s.searching || s.folded);
+  // Aside for the search or for a list being read, or under what "New" opened.
+  const away = useBarState(control, (s) => s.searching || s.folded || s.make !== null);
   const at = useMemo(() => placesAcross(width), [width]);
   const on = tab === null ? -1 : BAR_TABS.indexOf(tab);
 

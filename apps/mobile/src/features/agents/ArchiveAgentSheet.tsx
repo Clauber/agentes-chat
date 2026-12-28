@@ -13,21 +13,34 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { surfaceMarkUrl } from "@agenteschat/client/lib/surface-links";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { serverUrl } from "@/lib/server";
-import { Button, GroupedFooter, GroupedList, GroupedRow, type IconName, useToast } from "@/ui";
+import {
+  Button,
+  GROUPED_ROW,
+  GroupedFooter,
+  GroupedList,
+  GroupedRow,
+  type IconName,
+  SHEET_PICTURE,
+  SheetFoot,
+  SheetTitle,
+  SkeletonList,
+  Text,
+  useToast,
+} from "@/ui";
 import { iconUri } from "../connectors/logic";
 import { AgentFace } from "../shared/Face";
+import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
-import { SheetTitle } from "../shared/PromptForm";
 
 /**
  * "Arquivar agente" on the phone, as the web's dialog: what depends on the agent, a group a list, its count at the
  * row's end and a few names under it; under each group that would stop, its own row with who takes over (the suggested
- * agent first, a sheet of the choices on a tap); what happens to the rest under their words; what stays; then Arquivar
- * over Cancelar. Nothing depending on it: the short confirm. A server without the read archives as before. `onDone`
- * closes the sheet it is in.
+ * agent first, the choices on a tap); what happens to the rest under their words; what stays; then Arquivar at the foot.
+ * Nothing depending on it: the short confirm. A server without the read archives as before. `onDone` closes the sheet it
+ * is in.
  */
 export function ArchiveAgentSheet({ agent, onDone }: { agent: { id: string; name: string }; onDone: () => void }) {
   const { t } = useTranslation();
@@ -88,7 +101,9 @@ export function ArchiveAgentSheet({ agent, onDone }: { agent: { id: string; name
       });
     return (
       <GroupedRow
-        {...(who ? { leading: <AgentFace agentId={who.id} size={28} live={false} /> } : { icon: "pause" as const })}
+        {...(who
+          ? { leading: <AgentFace agentId={who.id} size={GROUPED_ROW.lead} live={false} /> }
+          : { icon: "pause" as const })}
         label={who ? label(who) : nobody}
         menu
         onPress={pick}
@@ -203,30 +218,32 @@ export function ArchiveAgentSheet({ agent, onDone }: { agent: { id: string; name
   return (
     <View style={styles.sheet}>
       <SheetTitle
-        leading={<AgentFace agentId={agent.id} size={40} />}
+        leading={<AgentFace agentId={agent.id} size={SHEET_PICTURE} />}
         title={t("agentPage.archive.title", g)}
-        {...(intro ? { subtitle: intro } : {})}
       />
-      {impact.isPending ? <ActivityIndicator style={styles.wait} /> : null}
+      {intro ? (
+        <Text variant="body" tone="ink2">
+          {intro}
+        </Text>
+      ) : null}
+      {impact.isPending ? <SkeletonList rows={2} /> : null}
+      {impact.isError && !seen ? <LoadFailed error={impact.error} onRetry={() => void impact.refetch()} /> : null}
       {groups}
       {seen ? <GroupedFooter>{t("agentPage.archive.kept")}</GroupedFooter> : null}
-      <View style={styles.acts}>
+      <SheetFoot>
         <Button
           variant="secondary"
           danger
           wide
           label={t("agentPage.archive.button")}
-          disabled={impact.isPending}
+          disabled={impact.isPending || (impact.isError && !seen)}
           onPress={confirm}
         />
-        <Button variant="ghost" wide label={t("common.cancel")} onPress={onDone} />
-      </View>
+      </SheetFoot>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   sheet: { gap: 16 },
-  wait: { paddingVertical: 24 },
-  acts: { gap: 8, paddingTop: 8 },
 });

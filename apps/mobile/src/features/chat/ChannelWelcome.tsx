@@ -11,7 +11,6 @@ import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import { WorkspaceSky } from "@/sky/Sky";
 import {
-  ACT_LINE,
   Button,
   FacePile,
   haptics,
@@ -263,11 +262,9 @@ export function ChannelWelcome({
     const title = t(`sky.welcome.${dayPart(new Date().getHours())}`, { name });
     const when = t("sky.welcome.lastVisit", { when: whenAt(t, i18n.language, new Date(since).toISOString()) });
     const did =
-      activity.count === 0
-        ? t("sky.welcome.quiet")
-        : activity.agentIds.length === 1
-          ? t("sky.welcome.activityOne", { names, count: activity.count })
-          : t("sky.welcome.activityMany", { names, count: activity.count });
+      activity.agentIds.length === 1
+        ? t("sky.welcome.activityOne", { names, count: activity.count })
+        : t("sky.welcome.activityMany", { names, count: activity.count });
     const firstId = activity.firstId;
     const read =
       firstId && onRead
@@ -301,29 +298,24 @@ export function ChannelWelcome({
               </View>
               <IconButton icon="x" plate small label={t("sky.welcome.dismiss")} onPress={() => putAway()} />
             </View>
-            {/* The faces or the glyph lead each fact, outside its words and their way there: "Ler" that wraps goes
-                under the words, from their edge. */}
-            <View style={styles.fact}>
-              <View style={styles.factLead}>
-                {crew.length > 0 ? (
+            {/* The faces or the glyph lead each fact, outside its words; its way there ends its first line. */}
+            {activity.count > 0 ? (
+              <View style={styles.fact}>
+                <View style={styles.factLead}>
                   <FacePile size={FACT_FACE} ground={colors.raised} more={more}>
                     {crew.map((id) => (
                       <AgentFace key={id} agentId={id} size={FACT_FACE} framed />
                     ))}
                   </FacePile>
-                ) : (
-                  <View style={[styles.glyph, { backgroundColor: colors.tonal }]}>
-                    <Icon name="message" size={16} color={colors.muted} />
-                  </View>
-                )}
+                </View>
+                <View style={styles.factLine}>
+                  <Text variant="subhead" style={styles.factWords}>
+                    {did}
+                  </Text>
+                  {read ? <Button variant="text" size="sm" label={t("sky.welcome.read")} onPress={read} /> : null}
+                </View>
               </View>
-              <View style={[ACT_LINE.row, styles.factLine]}>
-                <Text variant="subhead" style={[ACT_LINE.text, styles.factWords]}>
-                  {did}
-                </Text>
-                {read ? <Button variant="text" size="sm" label={t("sky.welcome.read")} onPress={read} /> : null}
-              </View>
-            </View>
+            ) : null}
             {waiting > 0 ? (
               <View style={styles.fact}>
                 <View style={styles.factLead}>
@@ -331,8 +323,8 @@ export function ChannelWelcome({
                     <Icon name="checkc" size={16} color={colors.muted} />
                   </View>
                 </View>
-                <View style={[ACT_LINE.row, styles.factLine]}>
-                  <Text variant="subhead" style={[ACT_LINE.text, styles.factWords]}>
+                <View style={styles.factLine}>
+                  <Text variant="subhead" style={styles.factWords}>
                     {t("sky.welcome.approvals", { count: waiting })}
                   </Text>
                   <Button variant="text" size="sm" label={t("sky.welcome.see")} onPress={seeWaiting} />
@@ -407,7 +399,7 @@ export function ChannelWelcome({
                   onPress={() => void openDm({ agentId: host })}
                 />
               ) : null}
-              <Button variant="ghost" wide label={t("members.arrival.team")} onPress={() => router.push("/team")} />
+              <Button variant="text" wide label={t("members.arrival.team")} onPress={() => router.push("/team")} />
             </View>
           }
         </View>
@@ -439,8 +431,8 @@ const styles = StyleSheet.create({
   fact: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingHorizontal: 8, paddingVertical: 4 },
   // The faces or the glyph, and the words' first line, on the small button's middle.
   factLead: { height: BUTTON_SIZES.sm.height, justifyContent: "center" },
-  factLine: { flex: 1, minWidth: 0, columnGap: 16, rowGap: 0 },
-  factWords: { paddingTop: (BUTTON_SIZES.sm.height - FACT_LINE) / 2 },
+  factLine: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", columnGap: 16 },
+  factWords: { flex: 1, minWidth: 0, paddingTop: (BUTTON_SIZES.sm.height - FACT_LINE) / 2 },
   glyph: {
     width: FACT_FACE,
     height: FACT_FACE,

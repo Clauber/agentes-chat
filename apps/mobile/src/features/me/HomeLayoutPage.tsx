@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { readValueSync, STORED } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
-import { GroupedHeader, GroupedList, GroupedRow } from "@/ui";
+import { GROUPED_ROW, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
 import { ReorderList } from "@/ui/ReorderList";
 import {
   DEFAULT_LAYOUT,
@@ -20,14 +20,12 @@ import {
 } from "../chats/home-layout";
 import { homeViewChoiceOf, homeViewOf } from "../chats/logic";
 import { setHomeLayout, useHomeLayout } from "../chats/useHomeLayout";
+import { Gap } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { Page } from "./parts";
 
 type Item = HomePart | typeof LAST_PART;
-
-/** The right hand's face before its field's switch, the size of a row's icon tile. */
-const FACE = 30;
 
 /**
  * Personalizar Conversas, pushed from Você › Preferências, a part's held header or a team's view menu: the right hand's
@@ -73,7 +71,7 @@ export function HomeLayoutPage() {
           <GroupedHeader>{t("mobile.homeLayout.top")}</GroupedHeader>
           <GroupedList>
             <GroupedRow
-              leading={<AgentFace agentId={field.id} size={FACE} live={false} />}
+              leading={<AgentFace agentId={field.id} size={GROUPED_ROW.lead} live={false} />}
               label={t("mobile.homeLayout.field", { name: field.name })}
               sub={t("mobile.homeLayout.fieldHint", { name: field.name })}
               subLines={0}
@@ -83,7 +81,7 @@ export function HomeLayoutPage() {
           </GroupedList>
         </>
       ) : (
-        <View style={styles.gap} />
+        <Gap />
       )}
       <GroupedHeader>{t("mobile.homeLayout.parts")}</GroupedHeader>
       <GroupedList>
@@ -111,7 +109,11 @@ export function HomeLayoutPage() {
         <>
           <View style={styles.reset} />
           <GroupedList>
-            <GroupedRow label={t("mobile.homeLayout.reset")} accent onPress={() => setHomeLayout(DEFAULT_LAYOUT)} />
+            <GroupedRow
+              icon="undo"
+              label={t("mobile.homeLayout.reset")}
+              onPress={() => setHomeLayout(DEFAULT_LAYOUT)}
+            />
           </GroupedList>
         </>
       )}
@@ -120,7 +122,6 @@ export function HomeLayoutPage() {
 }
 
 const styles = StyleSheet.create({
-  gap: { height: 14 },
   // "Voltar ao padrão" alone, a block's step under the footer.
   reset: { height: 28 },
 });

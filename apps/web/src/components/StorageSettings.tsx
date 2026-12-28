@@ -63,6 +63,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AskAgentButton } from "@/components/AskAgentButton";
 import { BillingLinkButton } from "@/components/BillingLinkButton";
+import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { Step } from "@/components/devices/Step";
 import { StorageMeter, useBillingAccess } from "@/components/Limits";
 import { ErrorState, LoadingCards } from "@/components/Loading";
@@ -118,20 +119,10 @@ function PathCode({ path }: { path: string }) {
  */
 function ProviderMark({ provider, size = 20 }: { provider: StorageProvider; size?: 14 | 16 | 20 }) {
   if (provider === "other") return <Icon name="database" size={size} className="storage-mark" />;
-  const mark = MARKS[provider];
   return (
-    <span
-      className="storage-mark storage-mark--brand"
-      aria-hidden="true"
-      style={
-        {
-          "--connector-icon": `url("${mark.iconUrl}")`,
-          "--connector-color": mark.brandColor,
-          width: size,
-          height: size,
-        } as CSSProperties
-      }
-    />
+    <span className="storage-mark" style={{ width: size, height: size }}>
+      <ConnectorIcon def={MARKS[provider]} label={provider} size="line" />
+    </span>
   );
 }
 

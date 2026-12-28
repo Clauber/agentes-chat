@@ -78,6 +78,7 @@ import { SPACE } from "@/ui/rhythm";
 import { SetupWait } from "../computer/SetupWait";
 import { ToolOffWayOut } from "../devices/ToolOneClick";
 import { CommandBlock } from "../settings/parts";
+import { LoadFailed } from "../shared/FirstUse";
 import { useMeId } from "../shared/hooks";
 import { AddAccount } from "./AddAccount";
 import { offersKeyNow } from "./logic";
@@ -151,7 +152,8 @@ export function usePlanGates(orgId: string, agentId: string | undefined, poll: n
   const retry = useCallback(() => {
     for (const again of [brainAgain, accountsAgain, setupAgain]) void again();
   }, [brainAgain, accountsAgain, setupAgain]);
-  return { gateOf, view, row, failed, retry, edition, catching };
+  const error = brain.error ?? ai.error ?? setupQ.error;
+  return { gateOf, view, row, failed, error, retry, edition, catching };
 }
 
 export type PlanGates = ReturnType<typeof usePlanGates>;
@@ -177,7 +179,22 @@ export function useGatesWithoutAgent(orgId: string, machineId: string | undefine
       ...(machineId ? { machineId } : {}),
       standing: org?.standing,
     });
-  return { at, edition, accounts: ai.data?.accounts, loading: ai.isPending, pinned: machineId !== undefined };
+  // A read that failed with nothing to show ends the page's wait with a retry, as `usePlanGates`.
+  const reads = [ai, machines, setupQ];
+  const failed = reads.some((q) => q.isError && !q.data);
+  const retry = () => {
+    for (const q of reads) if (q.isError) void q.refetch();
+  };
+  return {
+    at,
+    edition,
+    accounts: ai.data?.accounts,
+    loading: ai.isPending,
+    failed,
+    error: reads.find((q) => q.error)?.error,
+    retry,
+    pinned: machineId !== undefined,
+  };
 }
 
 type GatesWithoutAgent = ReturnType<typeof useGatesWithoutAgent>;
@@ -249,7 +266,7 @@ function CliMissingCard({
       variant="secondary"
       label={t("common.cancel")}
       disabled={pending}
-      onPress={() => run.cancel.mutate()}
+      onPress={() => run.cancel.mutate(undefined, { onError: fail })}
     />
   ) : (
     <View style={styles.gap}>
@@ -473,6 +490,7 @@ export function PlanWithoutAgent({
     : (gates.accounts ?? []).filter(
         (a) => a.mine && a.machineId === computer?.machineId && planOfAccount(a) === choice,
       );
+  if (gates.failed) return <LoadFailed error={gates.error} onRetry={gates.retry} />;
   return (
     <View style={styles.gap}>
       <GateWait
@@ -577,7 +595,7 @@ export function PlanSteps({
   const machines = useMachines(orgId, edition !== null);
   const kind = kindOf(choice);
   const coding = isPlanId(choice);
-  const [failedAccount, setFailedAccount] = useState<MachineAccount | null>(null);
+  const [notAssigned, setNotAssigned] = useState<{ account: MachineAccount; error: unknown } | null>(null);
   const [saving, setSaving] = useState(false);
   const [other, setOther] = useState(false);
   // A sign-in begun here keeps its steps while its computer is offline: they say Reconectando, and it goes on.
@@ -604,7 +622,7 @@ export function PlanSteps({
   // The sign-in ended: the agent thinks with that account right away (no confirming tap).
   const assign = async (a: MachineAccount) => {
     setSaving(true);
-    setFailedAccount(null);
+    setNotAssigned(null);
     try {
       qc.setQueryData(
         keys.agentBrain(orgId, agentId),
@@ -612,8 +630,8 @@ export function PlanSteps({
       );
       refresh();
       onDone(a);
-    } catch {
-      setFailedAccount(a);
+    } catch (error) {
+      setNotAssigned({ account: a, error });
     } finally {
       setSaving(false);
     }
@@ -626,33 +644,21 @@ export function PlanSteps({
       );
       refresh();
       onDone(null);
-    } catch {
-      toast({ title: t("agentPage.work.failed"), icon: "x" });
+    } catch (error) {
+      toast({ title: errorText(t, error), icon: "x" });
     }
   };
 
-  if (gates.failed)
-    return (
-      <InfoCard
-        icon="x"
-        action={<Button size="sm" variant="secondary" label={t("common.retry")} onPress={gates.retry} />}
-      >
-        {t("common.loadFailed")}
-      </InfoCard>
-    );
+  if (gates.failed) return <LoadFailed error={gates.error} onRetry={gates.retry} />;
   if (saving) return <SkeletonList rows={2} />;
-  if (failedAccount) {
+  if (notAssigned)
     return (
-      <InfoCard
-        icon="x"
-        action={
-          <Button size="sm" variant="secondary" label={t("common.retry")} onPress={() => void assign(failedAccount)} />
-        }
-      >
-        {t("connectAi.assignFailed", { label: failedAccount.label, agent: agentName })}
-      </InfoCard>
+      <LoadFailed
+        title={t("connectAi.assignFailed", { label: notAssigned.account.label, agent: agentName })}
+        error={notAssigned.error}
+        onRetry={() => void assign(notAssigned.account)}
+      />
     );
-  }
 
   const ready = gate.state === "ready";
   const hold = holdText(t, org?.standing);
@@ -736,7 +742,7 @@ export function PlanSteps({
             return (
               <GroupedRow
                 key={a.id}
-                leading={<ProviderLogo id={a.provider ?? a.kind} size="row" />}
+                logo={<ProviderLogo id={a.provider ?? a.kind} size="row" />}
                 label={accountTitle(t, a)}
                 labelLines={0}
                 faint={unnamedAccount(a)}

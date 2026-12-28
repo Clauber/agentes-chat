@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import {
   type AiStatus,
   applyReceiptEvent,
@@ -197,8 +195,6 @@ describe("the agents' receipt line under a person's message", () => {
     });
     expect(receiptLine(again.m1)?.action).not.toBe("retry");
     expect(receiptLine(again.m1)?.alert).not.toBe(true);
-    const src = readFileSync(join(import.meta.dir, "..", "..", "src", "features/chat/AgentReceipts.tsx"), "utf8");
-    expect(src).toContain('loading={action === "retry" && retrying}');
     expect((await translator("pt-BR"))("receipts.retrying")).toBe("Tentando de novo…");
     expect((await translator("en"))("receipts.retrying")).toBe("Trying again…");
   });
@@ -428,7 +424,7 @@ describe("the agents' receipt line under a person's message", () => {
     });
     expect(markLabel(en, steer("waiting"), names)).toBe("Ada reads it at the next pause");
     expect(markLabel(en, { kind: "steer", agentId: "ada", state: "waiting", words: "computer" }, names)).toBe(
-      "Ada reads it when it gets the computer",
+      "Ada reads it when they get the computer",
     );
     expect(markLabel(en, steer("held"), names)).toBe("Ada reads it after your decision");
     expect(markLabel(pt, steer("now"), names)).toBe("Ada parou para ler");

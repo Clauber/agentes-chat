@@ -426,7 +426,7 @@ describe("a finger on a message", () => {
 
   test.each([
     ["Message pinned", true],
-    ["That didn't work", false],
+    ["Something went wrong", false],
   ])("a pin's answer is said after the menu is gone: %s; its mark stays only with a yes", async (says, yes) => {
     const state = seedState();
     state.messages = [message({ body: "words of João" })];

@@ -684,10 +684,11 @@ export const ACCESSORY_PALETTE = {
   J: "#1d1d1b",
 };
 /**
- * The letters that change on a dark ground: the headset's band and its cup's outer edge, the parts that run beside the
- * body. Near black there, they vanish, and the headset is what tells the built-in assistant from an agent with no look.
+ * The letters that change on a dark ground, where near black vanishes. The headset's band and its cup's outer edge, the
+ * parts that run beside the body, go light: the headset is what tells the built-in assistant from an agent with no look.
+ * What the hat, the cap, the headphones and the antenna are made of goes gray, still darker than the lights around it.
  */
-const ACCESSORY_DARK = { H: "#c9ced6", J: "#c9ced6" };
+const ACCESSORY_DARK = { H: "#c9ced6", J: "#c9ced6", K: "#646b78", k: "#949ba8", G: "#5b657a" };
 /** An accessory letter's color, on a light ground or a dark one. */
 export const accessoryInk = (ch, dark = false) => (dark && ACCESSORY_DARK[ch]) || ACCESSORY_PALETTE[ch] || "#000000";
 export const ACCESSORY_CHECK = { c: ["K", "k"], h: ["Y", "y"], s: ["R", "r"], m: ["N", "n"] };

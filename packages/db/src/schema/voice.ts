@@ -60,6 +60,8 @@ export const voiceClips = pgTable(
     openThread: boolean().notNull().default(false),
     /** Where the take came from when not an app (an outside chat surface, ADR 0187): the message's `meta.via`. */
     via: jsonb().$type<Record<string, unknown>>(),
+    /** Recorded in an app that asks before anything goes to AI companies (ADR 0346): asked again as it is posted. */
+    sharingAsked: boolean().notNull().default(false),
     status: text().$type<"pending" | "sent" | "dropped">().notNull().default("pending"),
     messageId: uuid(),
     /** Which engine made the words, and what they cost us. Never shown. */

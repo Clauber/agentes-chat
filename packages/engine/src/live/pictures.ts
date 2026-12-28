@@ -52,7 +52,7 @@ export const PICTURE_OP_WORDS =
 
 /** When to use which picture (the edit tools and the prompt's live files line say it the same way). */
 export const PICTURE_CHOICE =
-  "Which picture: an SVG you write for icons, logos, diagrams and simple illustrations; a picture from the web (image_search, then url) when someone asks for a real photo or a specific existing image; generate_image for new artwork or photos when it is offered; shapes and notes only for a diagram people will keep editing piece by piece.";
+  "Which picture: an SVG you write for icons, logos, diagrams and simple illustrations; a picture from the web (image_search, then url) when someone asks for a real photo or a specific existing image; a generated picture for new artwork or photos, when you can make one; shapes and notes only for a diagram people will keep editing piece by piece.";
 
 type Json = Record<string, unknown>;
 const str = (v: unknown) => (typeof v === "string" ? v : "");

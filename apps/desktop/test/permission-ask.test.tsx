@@ -174,7 +174,7 @@ test("Screen Recording: the app asks before macOS, and its one button raises mac
     expect([...el.querySelectorAll(".dk-sh__how li")].map((li) => li.textContent)).toEqual([
       "Open System Settings\u00a0›\u00a0Privacy & Security\u00a0›\u00a0Screen & System Audio Recording.",
       "Turn on agentes.chat. Not in the list? Click +, then choose agentes.chat in Applications.",
-      "When macOS asks, choose Quit & Reopen: agentes.chat opens again here, and the agent goes on by itself.",
+      "When macOS asks, choose Quit & Reopen: agentes.chat opens again here, and the agent continues on their own.",
     ]);
     expect(host.mac.screenAsks).toBe(0);
     await act(async () => button(el, "Allow")?.click());
@@ -187,7 +187,7 @@ test("reopened by macOS with it on: the sheet says so and that the agent goes on
   sheet(
     async (el, host) => {
       await until(() => el.querySelector("h1")?.textContent === "Screen Recording is on");
-      expect(el.textContent).toContain("Dev goes on with what it was doing.");
+      expect(el.textContent).toContain("Dev goes on with what they were doing.");
       await act(async () => button(el, "Done")?.click());
       expect(host.mac.setup).toBeNull();
       expect(host.mac.screenAsks).toBe(0);

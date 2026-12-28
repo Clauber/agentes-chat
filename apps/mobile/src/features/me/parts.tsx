@@ -3,36 +3,22 @@ import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import * as ImagePicker from "expo-image-picker";
 import { type ReactNode, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, StyleSheet, View } from "react-native";
-import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
+import { StyleSheet } from "react-native";
 import { LayoutAnimationConfig } from "react-native-reanimated";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
-import { Locked, RefreshControl, useToast } from "@/ui";
-import { DRAG_DISMISS } from "@/ui/auth/AuthScaffold";
-import { NavBarScrim, useScrolledBar } from "@/ui/navigation";
-import { usePane } from "@/ui/pane";
-import { ToastAnchorInView } from "@/ui/Toast";
+import { Locked, SCREEN_X, useToast } from "@/ui";
 import { chooseAction } from "../settings/parts";
-import { useColors, useDirectory, useMeId, usePullRefresh } from "../shared/hooks";
-import { type HeaderWordAction, PushedHeader, successHaptic } from "../shared/parts";
+import { useDirectory, useMeId, usePullRefresh } from "../shared/hooks";
+import { PaperScreen } from "../shared/PaperScreen";
+import { type HeaderWordAction, successHaptic } from "../shared/parts";
 import { type AccountDraft, PHOTO_MAX_BASE64, photoContentType } from "./logic";
 
 const NOTHING_TO_READ = () => Promise.resolve();
 
-/** Between the footer's button and what is under it: the keyboard, or the screen's foot with no home indicator. */
-const FOOTER_GAP = 12;
-const ANDROID = Platform.OS === "android";
-
 /**
- * One screen of Você's (Conta, Membros, Notificações…), pushed with the platform's push: the native bar (its back
- * button and edge swipe, the title, a word that saves on the right) over the grouped gray, which scrolls under it
- * (on Android the bar takes the bars' tone once it does, as `SettingsPage`'s).
- * A focused field scrolls clear of the keyboard on both systems (with the keyboard library's provider on, Android no
- * longer resizes the window by itself), and a drag down the page takes the keyboard with it. `footer`: a button that
- * stays at the bottom and rides the keyboard (as `SettingsPage`'s docked action), the page scrolling above it; the home
- * indicator's room under it drops behind the keyboard, so it sits as close over the keyboard as over the screen's
- * foot (on Android the snackbar keeps over it). `onRefresh`: a list read from the server is read again on a pull.
+ * One screen of Você's (Conta, Membros, Notificações…): a page (`PaperScreen`) whose rows and cards stand 16 in.
+ * `footer`: its one action, at its foot and over the keyboard. `onRefresh`: a list read from the server is read again on
+ * a pull.
  */
 export function Page({
   title,
@@ -51,53 +37,13 @@ export function Page({
   onRefresh?: () => Promise<unknown>;
   children?: ReactNode;
 }) {
-  const c = useColors();
-  const insets = useSafeAreaInsets();
   const pull = usePullRefresh(onRefresh ?? NOTHING_TO_READ);
-  // In a pane (ADR 0212) the bar is the pane's: no navigator's bar to tone.
-  const onScroll = useScrolledBar(usePane() === null);
-  // The footer's room under its button: the home indicator's, or 12 where there is none. Android's is Material 3's
-  // docked bar, 12 under its button over the navigation bar's inset (it reaches behind the navigation bar).
-  const footerBottom = ANDROID ? insets.bottom + FOOTER_GAP : Math.max(insets.bottom, FOOTER_GAP);
-  // With the keyboard up, what of it drops behind the keyboard: 12 stays between the button and the keyboard.
-  const behind = footerBottom - FOOTER_GAP;
-  // What the docked footer covers over the keyboard, kept clear of a focused field.
-  const [footerHeight, setFooterHeight] = useState(0);
-  const docked = footer ? Math.max(0, footerHeight - behind) : 0;
   return (
-    <View style={[styles.fill, { backgroundColor: c.grouped }]}>
-      <PushedHeader title={title} solid={false} grouped {...(action ? { action } : {})} />
-      <KeyboardAwareScrollView
-        bottomOffset={docked + 24}
-        style={styles.fill}
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={DRAG_DISMISS}
-        {...(onScroll ? { onScroll } : {})}
-        {...(onRefresh
-          ? { refreshControl: <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} /> }
-          : {})}
-        contentContainerStyle={[styles.body, { paddingBottom: footer ? 24 : 24 + insets.bottom }]}
-      >
-        {/* What is there as the screen opens doesn't fade in; what loads while it is watched does (`Loaded`). */}
-        <Locked when={locked}>
-          <LayoutAnimationConfig skipEntering>{children}</LayoutAnimationConfig>
-        </Locked>
-      </KeyboardAwareScrollView>
-      {footer ? (
-        <KeyboardStickyView offset={{ opened: behind }} onLayout={(e) => setFooterHeight(e.nativeEvent.layout.height)}>
-          {/* On the page's gray in both themes (the bars' tone stood out as a band in dark only): over the keyboard, the
-              page scrolls under it. */}
-          <View style={[styles.footer, { paddingBottom: footerBottom, backgroundColor: c.grouped }]}>{footer}</View>
-          {/* Android: the snackbar keeps over the footer while the page is in view, and rides the keyboard with it. */}
-          {ANDROID ? <ToastAnchorInView height={footerHeight} ridesKeyboard keyboardLift={behind} /> : null}
-        </KeyboardStickyView>
-      ) : (
-        // Android lays the page out under a clear navigation bar: rows scrolling under three-button navigation get the
-        // band the system would draw there, so its buttons stay readable (none with gesture navigation, nor on iOS).
-        <NavBarScrim color={c.grouped} />
-      )}
-    </View>
+    <PaperScreen title={title} action={action} foot={footer} pull={onRefresh ? pull : undefined}>
+      <Locked when={locked} style={styles.body}>
+        <LayoutAnimationConfig skipEntering>{children}</LayoutAnimationConfig>
+      </Locked>
+    </PaperScreen>
   );
 }
 
@@ -222,8 +168,4 @@ export function useChangePhoto() {
   return { changePhoto, uploading };
 }
 
-const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  body: { paddingHorizontal: 16, paddingTop: 4 },
-  footer: { paddingHorizontal: 16, paddingTop: 12 },
-});
+const styles = StyleSheet.create({ body: { paddingHorizontal: SCREEN_X } });

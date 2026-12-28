@@ -52,6 +52,8 @@ const ORDER =
 const NUMBERS =
   "Ask support for yesterday's numbers.\n\nWithout them we can't tell the clients how many were affected.";
 
+const WAVE = Array.from({ length: 48 }, (_, i) => 0.25 + 0.6 * Math.abs(Math.sin(i * 0.7)));
+
 export const CARD = {
   reply: idAt(60),
   mine: idAt(59),
@@ -69,6 +71,7 @@ export const CARD = {
   longWord: idAt(29),
   rightToLeft: idAt(28),
   outside: idAt(27),
+  voiceQuote: idAt(26),
 } as const;
 
 /** #eng with every message that answers or quotes another one. */
@@ -123,6 +126,10 @@ export function withOriginalCards(state: FakeState): FakeState {
           url: "https://social.example.com/someone_else/status/900",
         },
       ],
+    }),
+    said(26, ME, `${quoteLines("Ten minutes is short.")}\n\nTwenty is what we agreed on.`, {
+      voice: { clipId: "clip-quote", durationMs: 4200, peaks: WAVE, text: quoteLines("Ten minutes is short.") },
+      quotes: [passage(idAt(50), JOAO, "João", "Ten minutes is short.")],
     }),
   ];
   return state;

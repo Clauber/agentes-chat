@@ -52,7 +52,7 @@ export function CardTitle({ children, hint }: { children: ReactNode; hint?: Hint
 
 /**
  * One row: optional lead, a title with its ⓘ and one line under it, the control at the end. The line under the
- * title is for a state ("Turn on reach first."); what a setting does goes in the ⓘ. The end is a line of actions
+ * title is for a state ("Turn on access first."); what a setting does goes in the ⓘ. The end is a line of actions
  * (`ac-acts`): a ghost or icon button there reaches out to the same edge as a switch or a button.
  */
 export function PrefRow({

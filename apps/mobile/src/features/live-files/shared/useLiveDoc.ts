@@ -1,4 +1,4 @@
-import { type LiveKind, type LiveRoom, type LiveRoomView, useLiveRoom } from "@agenteschat/client";
+import { type LiveKind, type LiveRoom, type LiveRoomView, useAiSharing, useLiveRoom } from "@agenteschat/client";
 import type { PeerUser } from "@agenteschat/live/awareness";
 import { useIsFocused } from "expo-router";
 import { useEffect, useMemo, useRef } from "react";
@@ -27,6 +27,8 @@ export interface LiveDoc extends LiveRoomView {
   orgId: string;
   /** This person, as the file's presence names them (null while the account loads). */
   me: PeerUser | null;
+  /** This screen is in sight, with the app in front: out of it the file lets its connection go by itself. */
+  inSight: boolean;
 }
 
 /** How long a screen out of sight keeps the file open (a quick look at another screen keeps it). */
@@ -136,16 +138,28 @@ export function useLiveDoc(fileId: string, options: { kind?: LiveKind | null; aw
   const active = useAppActive(INACTIVE_GRACE_MS);
   const who = useRef(Symbol("live-screen")).current;
   const awayMs = options.awayMs ?? LIVE_AWAY_MS;
+  const inSight = focused && active;
   useEffect(() => {
     if (!room) return;
     // In the background the system suspends the app: the socket goes at once, and the file catches up on return.
-    want(room, who, focused && active, active ? awayMs : 0);
-  }, [room, who, focused, active, awayMs]);
+    want(room, who, inSight, active ? awayMs : 0);
+  }, [room, who, inSight, active, awayMs]);
   useEffect(() => {
     if (!room) return;
     return () => want(room, who, false, LIVE_AWAY_MS);
   }, [room, who]);
 
+  // Allowed sending to AI companies with the file open (ADR 0346): it opened to read, and opens again to edit at once.
+  const { asks } = useAiSharing();
+  const asked = useRef(asks);
+  useEffect(() => {
+    const allowed = asked.current && !asks;
+    asked.current = asks;
+    if (!allowed || !room) return;
+    room.pause();
+    if (wanting.get(room)?.size) room.resume();
+  }, [asks, room]);
+
   useKeptChanges(room, server);
-  return { ...view, orgId, me };
+  return { ...view, orgId, me, inSight };
 }

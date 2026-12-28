@@ -446,6 +446,7 @@ export function worksBelow(
       startedAt: since,
       workingSince: since,
       anchorId: w.anchorMessageId,
+      askedById: w.requestedByUserId,
     });
   }
   return out;

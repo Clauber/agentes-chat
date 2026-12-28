@@ -1,10 +1,8 @@
 import {
-  ApiError,
   cardsInto,
   catchUpLatestTo,
   type Message,
   type MessagePin,
-  type ReplyRef,
   readThreadBackTo,
   type SearchHit,
   type useApi,
@@ -12,13 +10,13 @@ import {
 } from "@agenteschat/client";
 import { canTalk } from "@agenteschat/client/lib/audience";
 import { DEFAULT_TEXT_SIZE } from "@agenteschat/client/lib/chat-look";
-import { errorText } from "@agenteschat/client/lib/errors";
+import { errorText, isGone } from "@agenteschat/client/lib/errors";
 import type { WorkMove } from "@agenteschat/client/lib/long-work";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigation } from "expo-router";
 import { type ComponentProps, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { useTranslation } from "react-i18next";
-import type { useToast } from "@/ui";
+import { SHEET_PICTURE, type useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useChatOpener } from "../../chats/split";
 import { chatHref, consultationHref } from "../../links/logic";
@@ -28,11 +26,12 @@ import { Face, OpensAgent } from "../../shared/Face";
 import { ChannelTile } from "../../shared/parts";
 import type { useSheet } from "../../shared/SheetHost";
 import { usePresenceWord } from "../../status/hooks";
-import { PersonStatusCard } from "../../status/StatusCard";
+import { PersonStatus } from "../../status/PersonStatus";
 import { ConversationSwitcher } from "../ConversationSwitcher";
 import { ReactionPicker } from "../hold/ReactionPicker";
 import { mayBeCut, pinTarget, textOf } from "../logic";
 import { channelMembersHrefs } from "../members";
+import type { QuotedMessage } from "../OriginalCard";
 import { PinsSheet } from "../PinsSheet";
 import { ReturnsSheet } from "../Returns";
 import { SelectTextSheet } from "../SelectTextSheet";
@@ -96,7 +95,7 @@ export function useConversationActions({
   personDm: string | null;
   leavePlace: () => void;
   /** A passage into the field as a quote of the message it comes from (`useChatSend`'s `quoteText`). */
-  quoteText: (passage: string, messageId: string) => void;
+  quoteText: (passage: string, message: Message) => void;
   openNewMission: (goal?: string, homeThreadId?: string | null) => void;
   openRemind: (input?: { text?: string; message?: Message }) => void;
   follow: Pick<FollowEnd, "aimAt" | "letGo" | "listRef" | "movement" | "openedMessages" | "shownRows" | "toEnd">;
@@ -172,8 +171,7 @@ export function useConversationActions({
       <SelectTextSheet
         message={m}
         look={{ style, text: text ?? textOf(style, DEFAULT_TEXT_SIZE) }}
-        onClose={() => sheet.close()}
-        onQuote={canReply ? (passage) => sheet.close(() => quoteText(passage, m.id)) : undefined}
+        onQuote={canReply ? (passage) => sheet.close(() => quoteText(passage, m)) : undefined}
       />,
     ),
   );
@@ -228,7 +226,7 @@ export function useConversationActions({
         return;
       }
       // A page that didn't come says so: the message may well be there.
-      const gone = error === undefined || (error instanceof ApiError && error.status === 404);
+      const gone = error === undefined || isGone(error);
       toast({ title: gone ? t("channel.jumpMissing") : t("common.loadFailed"), icon: "x" });
     };
     // A page read around it that still doesn't show it: deleted or not visible.
@@ -302,7 +300,7 @@ export function useConversationActions({
     return () => clearTimeout(timer);
   }, [flashId]);
   const onQuote = useCallback(
-    (reply: ReplyRef) => {
+    (reply: QuotedMessage) => {
       // A thread's reply isn't a row of the conversation: it is on the thread's screen.
       if (!isThread && reply.threadId) {
         router.push(chatHref(channelId, reply.threadId, reply.messageId));
@@ -407,6 +405,7 @@ export function useConversationActions({
           kind: "conversation",
           channelId,
           agentId: dmAgentId,
+          personId: personDm,
           onPins: openPins,
           onMembers:
             channel && !dm
@@ -438,14 +437,15 @@ export function useConversationActions({
             leading={
               dm ? (
                 <OpensAgent agentId={dm.with.id}>
-                  <Face who={{ type: dm.with.type, id: dm.with.id }} size={36} live={false} />
+                  <Face who={{ type: dm.with.type, id: dm.with.id }} size={SHEET_PICTURE} live={false} />
                 </OpensAgent>
               ) : (
-                <ChannelTile channelId={channelId} />
+                <ChannelTile channelId={channelId} size={SHEET_PICTURE} />
               )
             }
             agentId={dmAgentId}
-            about={personDm ? <PersonStatusCard userId={personDm} /> : undefined}
+            personId={personDm}
+            about={personDm ? <PersonStatus userId={personDm} /> : undefined}
             onPins={openPins}
             onMembers={options.onMembers}
             onSearch={options.onSearch}

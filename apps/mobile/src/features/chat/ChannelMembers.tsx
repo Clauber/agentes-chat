@@ -31,14 +31,15 @@ import { LayoutAnimationConfig } from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
 import {
   Button,
+  confirmAction,
   EmptyState,
+  GROUPED_ROW,
   GroupedFooter,
   GroupedHeader,
   GroupedList,
   GroupedRow,
   type IconName,
   Locked,
-  RefreshControl,
   SCREEN_X,
   SearchField,
   SkeletonList,
@@ -46,19 +47,27 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useCallPresence } from "../calls/queries";
-import { chooseAction, confirmAction, Gap, SettingsPage } from "../settings/parts";
+import { chatHref } from "../links/logic";
+import { chooseAction, Gap, SettingsPage } from "../settings/parts";
 import { AgentFace, Face, OpensAgent } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
-import { useColors, useDirectory, useMeId, useNow, useOrgId, useOwnsAgent, usePullRefresh } from "../shared/hooks";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
+import {
+  useColors,
+  useDirectory,
+  useErrorToast,
+  useMeId,
+  useNow,
+  useOrgId,
+  useOwnsAgent,
+  usePullRefresh,
+} from "../shared/hooks";
+import { PaperScreen } from "../shared/PaperScreen";
 import { goBack, Loaded, successHaptic, tapHaptic, useLatest } from "../shared/parts";
 import { usePresenceOf } from "../status/hooks";
 import { addTargets, channelMembersHrefs } from "./members";
 
 /** Above this many members the list gets a search field (as the web's channel details). */
 const SEARCH_FROM = 8;
-/** A face in a members row: the lists' size, in GroupedRow's 36 column. */
-const FACE = 30;
 
 type Kind = "person" | "agent";
 interface Who {
@@ -134,7 +143,6 @@ function useRemoveMember(channelId: string, channelName: string) {
         agentGrammar(w.name),
       ),
       action: t("channelMembers.removeConfirm"),
-      cancel: t("common.cancel"),
       onConfirm: () => remove.mutate(w, after ? { onSuccess: () => after() } : {}),
     });
   return { ask, pending: remove.isPending };
@@ -271,12 +279,7 @@ export function ChannelMembersScreen({ channelId }: { channelId: string }) {
   });
 
   return (
-    <PushedLargeTitle
-      title={t("shell.members")}
-      grouped
-      keyboard
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-    >
+    <PaperScreen title={t("shell.members")} pull={pull}>
       {/* The settings pages' body (`SettingsPage`): their sides, and what was there as it opened doesn't fade in. */}
       <Locked when={removal.pending} style={styles.page}>
         <LayoutAnimationConfig skipEntering>
@@ -305,7 +308,7 @@ export function ChannelMembersScreen({ channelId }: { channelId: string }) {
           {roster.isPending ? (
             <SkeletonList rows={4} />
           ) : roster.isError ? (
-            <LoadFailed onRetry={() => void roster.refetch()} />
+            <LoadFailed error={roster.error} onRetry={() => void roster.refetch()} />
           ) : needle && shown.length === 0 ? (
             <EmptyState
               size="inline"
@@ -319,7 +322,7 @@ export function ChannelMembersScreen({ channelId }: { channelId: string }) {
               {groups.map((g) =>
                 g.rows.length > 0 ? (
                   <Fragment key={g.key}>
-                    <GroupedHeader>{`${label[g.key]} · ${g.count}`}</GroupedHeader>
+                    <GroupedHeader note={String(g.count)}>{label[g.key]}</GroupedHeader>
                     <GroupedList>
                       {g.rows.map((w) => {
                         const mine = w.kind === "person" && w.id === meId;
@@ -357,7 +360,7 @@ export function ChannelMembersScreen({ channelId }: { channelId: string }) {
           {editable ? null : <GroupedFooter>{t("channelMembers.readOnly")}</GroupedFooter>}
         </LayoutAnimationConfig>
       </Locked>
-    </PushedLargeTitle>
+    </PaperScreen>
   );
 }
 
@@ -398,7 +401,14 @@ const RosterRow = memo(function RosterRow({
   leading: boolean;
 }) {
   const face = (
-    <Face who={{ type: kind, id }} size={FACE} live={false} presence ring={ring} mode={working ? "run" : "idle"} />
+    <Face
+      who={{ type: kind, id }}
+      size={GROUPED_ROW.lead}
+      live={false}
+      presence
+      ring={ring}
+      mode={working ? "run" : "idle"}
+    />
   );
   const what = opens;
   const tap =
@@ -411,7 +421,6 @@ const RosterRow = memo(function RosterRow({
       leading={kind === "agent" ? <OpensAgent agentId={id}>{face}</OpensAgent> : face}
       label={label}
       // A long name wraps once, an address keeps its line whole: who it is never ends in "…" early.
-      labelLines={2}
       sub={sub}
       subIcon={subIcon}
       subLines={2}
@@ -432,6 +441,8 @@ function ChannelOwnActions({ channel }: { channel: Channel }) {
   const toast = useToast();
   const mute = useMuteChannel(orgId);
   const leave = useLeaveChannel(orgId);
+  const api = useApi();
+  const qc = useQueryClient();
   const roster = useRoster(orgId, channel.id);
   const failed = (e: unknown) => toast({ title: errorText(t, e, i18n.language), icon: "x" });
   // The channel leaves my lists before the server answers: this screen and the conversation under it go at once, and
@@ -440,10 +451,27 @@ function ChannelOwnActions({ channel }: { channel: Channel }) {
   const go = () => {
     successHaptic();
     router.dismiss(2);
-    leave
-      .mutateAsync(channel.id)
-      .then(() => toast({ title: t("channel.left", { channel: channel.name }), icon: "check" }), failed);
+    leave.mutateAsync(channel.id).then(
+      () =>
+        toast({
+          title: t("channel.left", { channel: channel.name }),
+          icon: "check",
+          // A private one only comes back through someone in it.
+          ...(channel.visibility === "private"
+            ? {}
+            : { action: { label: t("channelCategories.undo"), onPress: back } }),
+        }),
+      failed,
+    );
   };
+  const back = () =>
+    void api.chat
+      .join(orgId, channel.id)
+      .then(async () => {
+        await qc.invalidateQueries({ queryKey: keys.channels(orgId) });
+        router.push(chatHref(channel.id));
+      })
+      .catch(failed);
   const ask = () => {
     if (channel.visibility !== "private") return go();
     const alone = (roster.data ?? []).filter((m) => m.type !== "agent").length === 1;
@@ -451,7 +479,6 @@ function ChannelOwnActions({ channel }: { channel: Channel }) {
       title: t("channel.leaveTitle", { channel: channel.name }),
       text: t(alone ? "channel.leaveLast" : "channel.leavePrivate"),
       action: t(alone ? "channel.leaveLastConfirm" : "channel.leaveConfirm"),
-      cancel: t("common.cancel"),
       onConfirm: go,
     });
   };
@@ -496,6 +523,7 @@ export function ChannelAgentScreen({ channelId, agentId }: { channelId: string; 
   const dir = useDirectory();
   const meId = useMeId();
   const toast = useToast();
+  const failed = useErrorToast();
   const refresh = useRefresh(channelId);
   const roster = useRoster(orgId, channelId);
   const routing = useAiStatus(orgId).data?.routing;
@@ -518,9 +546,9 @@ export function ChannelAgentScreen({ channelId, agentId }: { channelId: string; 
       setAutoReply(on);
     },
     onSuccess: refresh,
-    onError: () => {
+    onError: (err) => {
       setAutoReply(null);
-      toast({ title: t("mobile.app.failed"), icon: "x" });
+      failed(err);
     },
   });
   // The channel's responsible agent: one at a time, set here for this one or taken back.
@@ -558,7 +586,7 @@ export function ChannelAgentScreen({ channelId, agentId }: { channelId: string; 
       {roster.isPending ? (
         <SkeletonList rows={3} />
       ) : roster.isError ? (
-        <LoadFailed onRetry={() => void roster.refetch()} />
+        <LoadFailed error={roster.error} onRetry={() => void roster.refetch()} />
       ) : member ? (
         <>
           <Gap />
@@ -566,7 +594,7 @@ export function ChannelAgentScreen({ channelId, agentId }: { channelId: string; 
           {agent && opensDetails(agent) ? (
             <GroupedList>
               <GroupedRow
-                leading={<AgentFace agentId={agentId} size={FACE} live={false} />}
+                leading={<AgentFace agentId={agentId} size={GROUPED_ROW.lead} live={false} />}
                 label={t("profile.viewProfile")}
                 chevron
                 onPress={() => router.push(`/agent/${agentId}`)}
@@ -604,7 +632,6 @@ export function ChannelAgentScreen({ channelId, agentId }: { channelId: string; 
               <GroupedList>
                 <GroupedRow
                   label={t("channelMembers.lead")}
-                  labelLines={2}
                   hint={{
                     name: t("common.about", { label: t("channelMembers.lead") }),
                     text: t("channelMembers.leadHelp"),
@@ -759,7 +786,7 @@ export function AddChannelMembersScreen({ channelId }: { channelId: string }) {
         <>
           <GroupedList>
             <GroupedRow
-              leading={<Face who={{ type: "agent", id: rightRow.id }} size={FACE} live={false} />}
+              leading={<Face who={{ type: "agent", id: rightRow.id }} size={GROUPED_ROW.lead} live={false} />}
               label={rightRow.name}
               sub={t("channelMembers.rightHand", { handle: rightRow.handle })}
               subLines={3}
@@ -772,7 +799,7 @@ export function AddChannelMembersScreen({ channelId }: { channelId: string }) {
         <SkeletonList rows={4} />
       ) : roster.isError ? (
         // Who is in already didn't load: listing everyone would offer to add them again.
-        <LoadFailed onRetry={() => void roster.refetch()} />
+        <LoadFailed error={roster.error} onRetry={() => void roster.refetch()} />
       ) : rows.length === 0 ? (
         <EmptyState
           size="inline"
@@ -798,7 +825,7 @@ export function AddChannelMembersScreen({ channelId }: { channelId: string }) {
             return (
               <GroupedRow
                 key={key}
-                leading={<Face who={{ type: w.kind, id: w.id }} size={FACE} live={false} />}
+                leading={<Face who={{ type: w.kind, id: w.id }} size={GROUPED_ROW.lead} live={false} />}
                 label={w.name}
                 {...(w.line ? { sub: w.line } : {})}
                 checked={selected.has(key)}

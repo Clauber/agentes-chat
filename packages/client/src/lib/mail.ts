@@ -56,7 +56,7 @@ export function mailErrorOf(error: unknown): MailConnectError {
 
 /** The catalog card a connected mailbox belongs to. */
 export function choiceOf(account: Pick<MailAccount, "provider" | "preset">): MailChoice {
-  if (account.provider === "gmail") return "gmail";
+  if (account.provider === "gmail" || account.preset === "gmail") return "gmail";
   if (account.provider === "outlook") return "outlook";
   return account.preset === "icloud" ? "icloud" : "other";
 }

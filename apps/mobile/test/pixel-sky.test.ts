@@ -1,6 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import { AGENT_GRADIENTS, gradientOf } from "@agenteschat/ui/agent/engine";
 import { contrastRatio } from "../src/lib/nav";
+import { LIGHT_ART } from "../src/sky/clear-sky";
 import {
+  agentDeepest,
   BAR_CLOUDS,
   barCloudAt,
   CLOUD_ART,
@@ -48,9 +51,28 @@ describe("the workspace's sky in cells", () => {
         for (const tone of skyTones(hour, page.bg)) expect(contrastRatio(page.ink, tone)).toBeGreaterThan(4.5);
   });
 
+  test("an agent's name reads over its own sky, in both themes, whatever its color", () => {
+    // The palette's and the ends of what a person may pick by hand.
+    for (const color of [...Object.keys(AGENT_GRADIENTS), "#000000", "#ffffff", "#ffe600", "#7a0019"])
+      for (const [page, dark] of [
+        [appColors("light"), false],
+        [appColors("dark"), true],
+      ] as const) {
+        const tones = skyTones("day", page.bg, agentDeepest(gradientOf(color), dark));
+        const least = Math.min(...tones.map((tone) => contrastRatio(page.ink, tone)));
+        expect({ color, dark, reads: least > 4.5 }).toEqual({ color, dark, reads: true });
+      }
+  });
+
   test("a cloud's rows are all as wide", () => {
     for (const [shape, art] of Object.entries(CLOUD_ART))
       expect({ shape, wide: new Set(art.map((row) => row.length)).size }).toEqual({ shape, wide: 1 });
+  });
+
+  test("the sun and the moon take the same room, so a change of theme moves nothing under them", () => {
+    const [sun, moon] = [LIGHT_ART.sun, LIGHT_ART.moon].map((art) => art.map((row) => row.length));
+    expect(new Set(sun).size).toBe(1);
+    expect(moon).toEqual(sun);
   });
 
   test("no star stands where the sky melts into the page", () => {

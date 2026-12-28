@@ -1,7 +1,8 @@
 import type { ConnectorDef, CustomServer } from "@agenteschat/client";
+import { markTones } from "@agenteschat/client/lib/brand-look";
 import { codingStoreBrand, isT3Server } from "@agenteschat/client/lib/coding-store";
-import { CONNECTOR_MARK, OWN_MARK, SERVER_ICON } from "@agenteschat/client/lib/connected";
-import { Icon } from "@agenteschat/ui";
+import { CONNECTOR_MARK, OWN_MARK, SERVER_ICON, serverIconPath } from "@agenteschat/client/lib/connected";
+import { Icon, useDarkTheme } from "@agenteschat/ui";
 import { type CSSProperties, useState } from "react";
 
 // A module of its own: the cards that show a service's mark (the Home's first steps, a run's tools) don't bring the
@@ -10,6 +11,15 @@ import { type CSSProperties, useState } from "react";
 /** One mark for a connection's tile and the cover behind it. */
 export function connectionMark(def: Pick<ConnectorDef, "iconUrl" | "brandColor"> | null, server?: CustomServer | null) {
   return server && isT3Server(server) ? codingStoreBrand("t3") : def;
+}
+
+/** What a one-color mark's mask reads: its file and its color on each theme (none: the ink). */
+export function markStyle(iconUrl: string | null, brandColor: string | null | undefined) {
+  const tones = markTones(brandColor);
+  return {
+    "--connector-icon": `url("${iconUrl}")`,
+    ...(tones ? { "--connector-color": tones.light, "--connector-color-dark": tones.dark } : {}),
+  } as CSSProperties;
 }
 
 /**
@@ -34,22 +44,18 @@ export function ConnectorIcon({
   server?: CustomServer | null | undefined;
 }) {
   const [failed, setFailed] = useState<string | null>(null);
+  const dark = useDarkTheme();
   const def = connectionMark(catalog, server);
   const cls = `connector-icon${size === "md" ? "" : ` connector-icon--${size}`}`;
   // Only a file of ours goes into the CSS `url()`.
   if (def?.iconUrl && CONNECTOR_MARK.test(def.iconUrl)) {
-    const style = {
-      "--connector-icon": `url("${def.iconUrl}")`,
-      ...(def.brandColor && /^#[0-9a-fA-F]{6}$/.test(def.brandColor) ? { "--connector-color": def.brandColor } : {}),
-    } as CSSProperties;
     return (
       <span className={`${cls} connector-icon--brand`} aria-hidden="true">
-        <span className="connector-icon__mark" style={style} />
+        <span className="connector-icon__mark" style={markStyle(def.iconUrl, def.brandColor)} />
       </span>
     );
   }
-  const own =
-    def?.iconUrl && OWN_MARK.test(def.iconUrl) ? def.iconUrl : image && SERVER_ICON.test(image) ? image : null;
+  const own = def?.iconUrl && OWN_MARK.test(def.iconUrl) ? def.iconUrl : serverIconPath(image, dark ? "dark" : "light");
   // A saved call keeps the icon its server had then, and a newer icon deletes that file: the plug instead.
   if (own && own !== failed) {
     return (

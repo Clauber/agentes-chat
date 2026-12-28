@@ -9,13 +9,17 @@ import {
   createChannel,
   createIssue,
   createRoutine,
+  drainOutbox,
   executeRoutineRun,
   fireRoutineEvent,
   ingestMail,
   insertMessage,
+  openDm,
+  postPersonMessage,
   type RoutineDeps,
   stopRoutineRun,
   updateIssue,
+  WORK_IN_BACKGROUND_TOOL,
   webhookEvent,
 } from "../src";
 import { lockBriefly, MAX_QUEUED_RUNS, queueEventRun, requeueEventRun } from "../src/routine-events";
@@ -177,6 +181,49 @@ describe("issue.created", () => {
       events: [{ issueId: mine.id }, { issueId: theirs.id }],
       dedupeKeys: [`issue:${mine.id}`, `issue:${theirs.id}`],
     });
+  });
+
+  test("never fires for the card of work a person asked for in a direct conversation", async () => {
+    f = await setup({
+      workTools: true,
+      reply: (_req, call) =>
+        call === 1
+          ? {
+              chunks: [],
+              toolUses: [
+                {
+                  name: WORK_IN_BACKGROUND_TOOL,
+                  input: {
+                    title: "Refazer o carrossel",
+                    say: "Vou refazer. Te aviso aqui.",
+                    next_update_minutes: 10,
+                    card: true,
+                    plan: [{ text: "Refazer" }],
+                  },
+                },
+              ],
+            }
+          : { chunks: ["Pronto: carrossel refeito."] },
+    });
+    // Another administrator's routine, which sees every task (ADR 0151).
+    const bia = await addMember(f.db, f.org.id, "admin", "bia");
+    const watcher = await channelRoutine(f, { trigger: { type: "event", event: "issue.created" } }, bia.id);
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+      body: "refaz o carrossel",
+    });
+    await drainOutbox(f.db, f.handlers);
+
+    const [card] = await f.db.select().from(schema.issues);
+    expect(card).toMatchObject({ title: "Refazer o carrossel", status: "done" });
+    expect(await runsOf(watcher.id)).toHaveLength(0);
+
+    // A task a person makes still does.
+    await createIssue({ db: f.db, pubsub: f.pubsub }, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Trocar a capa",
+      channelId: f.general.id,
+    });
+    expect(await runsOf(watcher.id)).toHaveLength(1);
   });
 
   test("only routines whose creator can see the issue fire", async () => {

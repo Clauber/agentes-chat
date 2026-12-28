@@ -376,7 +376,7 @@ describe("the line under 'Vou cuidar disso' (phone and web share it)", () => {
     expect(serverBody(en, "fallback", resumed)).toBe("Work resumed.");
     expect(serverBody(en, "fallback", stopped)).toBe("Stopped by Bia after 12 min.");
     expect(serverBody(en, "fallback", stuck)).toBe(
-      "This background work didn't finish (12 min): stopped because it got stuck.",
+      "This background work didn't finish (12 min): stopped because the agent got stuck.",
     );
   });
 

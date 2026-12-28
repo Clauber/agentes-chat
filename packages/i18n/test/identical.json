@@ -729,7 +729,6 @@
       "usagePoster.receipt.tokens",
       "usagePoster.receipt.total",
       "agentPage.voice.paces.normal",
-      "dashboards.edit.manyRoles",
       "agentEmail.folder.spam"
     ],
     "fr": [
@@ -1327,7 +1326,6 @@
       "usagePoster.receipt.total",
       "calendar.agents",
       "agentPage.voice.paces.normal",
-      "routines.form.agent",
       "agentEmail.folder.spam",
       "agentEmail.date",
       "agentEmail.domain.records.type"
@@ -1905,7 +1903,6 @@
       "usagePoster.receipt.agent",
       "usagePoster.receipt.tokens",
       "agentPage.voice.paces.normal",
-      "routines.form.agent",
       "agentEmail.folder.spam",
       "agentEmail.domain.field",
       "agentEmail.domain.records.name",
@@ -3132,7 +3129,6 @@
       "usagePoster.receipt.tokens",
       "routines.panel.model",
       "calendar.agents",
-      "routines.form.agent",
       "agentEmail.folder.spam",
       "agentEmail.folder.inbox",
       "agentEmail.domain.records.type",
@@ -4674,7 +4670,6 @@
       "usagePoster.agent",
       "usagePoster.receipt.agent",
       "routines.panel.model",
-      "routines.form.agent",
       "agentEmail.folder.spam",
       "publicLink.reportLink"
     ],
@@ -4901,6 +4896,7 @@
       "coding.commit",
       "drive.kind.diff",
       "drive.type.diffs",
+      "drive.type.documents",
       "files.type.pdf",
       "invitePeople.ok",
       "me.account.save",
@@ -5077,9 +5073,11 @@
       "calendar.line"
     ],
     "de": [
+      "agent.computerLive",
       "arrival.tour.live",
       "dashboards.example.status1",
       "dashboards.example.share1",
+      "issues.show.team",
       "live.doc.styles.code",
       "devices.status.offline",
       "devices.os.android",
@@ -5227,6 +5225,8 @@
       "calendar.line"
     ],
     "nl": [
+      "agent.computerLive",
+      "issues.show.team",
       "me.help",
       "arrival.tour.live",
       "dashboards.example.rank1",
@@ -5324,6 +5324,7 @@
       "aiHub.choice.api",
       "aiHub.missionAi",
       "taskManager.sections.later",
+      "routines.later",
       "taskManager.routine",
       "voice.nowPlayingFile",
       "settings.machine.agents",

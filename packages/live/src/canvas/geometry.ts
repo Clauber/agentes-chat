@@ -1,6 +1,7 @@
 /**
  * Plane geometry for canvases and slides (ADR 0196 §2): boxes in world (or slide) units, y down, rotation in degrees
- * clockwise around a box's center.
+ * clockwise around a box's center. What says "worklet" also runs on the phone's UI thread, where an arrow follows the
+ * finger that moves what it is tied to: each of those is written after what it uses, and uses nothing but those.
  */
 
 export interface Box {
@@ -31,6 +32,7 @@ export function isBox(value: unknown): value is Box {
 
 /** Whether an end (of an arrow, a path) is a box rather than a bare point. */
 export function isBoxEnd(end: Box | Point): end is Box {
+  "worklet";
   return typeof (end as Partial<Box>).w === "number" && typeof (end as Partial<Box>).h === "number";
 }
 
@@ -66,20 +68,25 @@ export function union(boxes: readonly Box[]): Box | null {
 }
 
 export function center(box: Box): Point {
+  "worklet";
   return { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+}
+
+/** A point turned by `deg` degrees around another. */
+export function turnPoint(point: Point, about: Point, deg: number): Point {
+  if (!deg) return { x: point.x, y: point.y };
+  const a = (deg * Math.PI) / 180;
+  const dx = point.x - about.x;
+  const dy = point.y - about.y;
+  return {
+    x: about.x + dx * Math.cos(a) - dy * Math.sin(a),
+    y: about.y + dx * Math.sin(a) + dy * Math.cos(a),
+  };
 }
 
 /** Whether the point is inside the box (edges included), turned by `rot` degrees around its center. */
 export function containsPoint(box: Box, point: Point, rot = 0): boolean {
-  let { x, y } = point;
-  if (rot) {
-    const c = center(box);
-    const a = (-rot * Math.PI) / 180;
-    const dx = x - c.x;
-    const dy = y - c.y;
-    x = c.x + dx * Math.cos(a) - dy * Math.sin(a);
-    y = c.y + dx * Math.sin(a) + dy * Math.cos(a);
-  }
+  const { x, y } = turnPoint(point, center(box), -rot);
   return x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
 }
 
@@ -170,8 +177,20 @@ export function snapLines(
   return { dx, dy, guides };
 }
 
-/** Where the line from a box's center towards `toward` leaves the box (the point itself for a point). */
-function anchor(end: Box | Point, toward: Point): Point {
+/** A line from one end to the other. */
+export interface Segment {
+  x1: number;
+  y1: number;
+  x2: number;
+  y2: number;
+}
+
+/**
+ * Where the line from a box's center towards `toward` leaves the box, `air` units outside it (the point itself for a
+ * point).
+ */
+function anchor(end: Box | Point, toward: Point, air: number): Point {
+  "worklet";
   if (!isBoxEnd(end)) return { x: end.x, y: end.y };
   const c = center(end);
   const dx = toward.x - c.x;
@@ -179,25 +198,25 @@ function anchor(end: Box | Point, toward: Point): Point {
   if (dx === 0 && dy === 0) return c;
   const tx = dx === 0 ? Number.POSITIVE_INFINITY : Math.abs(end.w / 2 / dx);
   const ty = dy === 0 ? Number.POSITIVE_INFINITY : Math.abs(end.h / 2 / dy);
-  const t = Math.min(tx, ty, 1);
+  const border = Math.min(tx, ty, 1);
+  const t = border < 1 ? border + air / Math.hypot(dx, dy) : border;
   return { x: c.x + dx * t, y: c.y + dy * t };
 }
 
-/** An arrow between two boxes (or points): from border to border along the line between their centers. */
-export function arrowPath(from: Box | Point, to: Box | Point): { x1: number; y1: number; x2: number; y2: number } {
+/** The room the apps leave between a shape and the end of an arrow tied to it, in world units. */
+export const ARROW_AIR = 6;
+
+/**
+ * An arrow between two boxes (or points): from border to border along the line between their centers, each end `air`
+ * units off the border it leaves.
+ */
+export function arrowPath(from: Box | Point, to: Box | Point, air = 0): Segment {
+  "worklet";
   const a = isBoxEnd(from) ? center(from) : from;
   const b = isBoxEnd(to) ? center(to) : to;
-  const start = anchor(from, b);
-  const end = anchor(to, a);
+  const start = anchor(from, b, air);
+  const end = anchor(to, a, air);
   return { x1: start.x, y1: start.y, x2: end.x, y2: end.y };
-}
-
-/** A line from one end to the other. */
-export interface Segment {
-  x1: number;
-  y1: number;
-  x2: number;
-  y2: number;
 }
 
 /** How an arrow runs (`ArrowRoute` in types.ts, repeated here so geometry imports nothing). */
@@ -220,10 +239,17 @@ export interface RoutedArrow {
 /** How far a curved arrow bows out from the straight line between its ends, as a share of that line's length. */
 const CURVE_BOW = 0.25;
 
-const round2 = (v: number) => Math.round(v * 100) / 100;
-const pt = (p: Point) => `${round2(p.x)} ${round2(p.y)}`;
+const round2 = (v: number) => {
+  "worklet";
+  return Math.round(v * 100) / 100;
+};
+const pt = (p: Point) => {
+  "worklet";
+  return `${round2(p.x)} ${round2(p.y)}`;
+};
 
 function unit(dx: number, dy: number): Point {
+  "worklet";
   const len = Math.hypot(dx, dy);
   return len > 1e-9 ? { x: dx / len, y: dy / len } : { x: 1, y: 0 };
 }
@@ -238,6 +264,7 @@ export function routeArrow(
   route: Route = "straight",
   trim: { start?: number; end?: number } = {},
 ): RoutedArrow {
+  "worklet";
   const s = { x: line.x1, y: line.y1 };
   const e = { x: line.x2, y: line.y2 };
   const dx = e.x - s.x;
@@ -294,6 +321,7 @@ export function routeArrow(
 
 /** An arrow head's three corners: its tip, pointing along `dir` (a unit vector), `size` long. */
 export function arrowHeadPoints(tip: Point, dir: Point, size: number): [Point, Point, Point] {
+  "worklet";
   const base = { x: tip.x - dir.x * size, y: tip.y - dir.y * size };
   const half = size * 0.45;
   return [
