@@ -107,7 +107,7 @@ private struct Answer: View {
         if talk.phase != .answered {
           Text(phaseWords)
             .font(Brand.small)
-            .foregroundStyle(talk.phase == .failed || waitsOnYou ? Palette.waiting : .secondary)
+            .foregroundStyle(talk.phase == .failed || talk.phase == .held || waitsOnYou ? Palette.waiting : .secondary)
         }
       }
       Spacer(minLength: 0)
@@ -124,7 +124,7 @@ private struct Answer: View {
   private var faceMode: FaceMode {
     switch talk.phase {
     case .answered: return .glad
-    case .failed: return .rest
+    case .failed, .held: return .rest
     case .working("running"): return .run
     default: return .think
     }
@@ -139,6 +139,7 @@ private struct Answer: View {
     case .working("waiting_input"): return "Waiting on you"
     case .working: return "Working on it…"
     case .failed: return "Didn't go through. Try again."
+    case .held: return "Not sent. Allow sending to AI on your iPhone first."
     default: return ""
     }
   }

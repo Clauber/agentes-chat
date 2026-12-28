@@ -1,5 +1,14 @@
-import { type ArtifactRef, keys, type LiveRef, type Message, parseResponse } from "@agenteschat/client";
+import {
+  ApiError,
+  type ArtifactRef,
+  keys,
+  type LiveRef,
+  type Message,
+  parseResponse,
+  type ReplyRef,
+} from "@agenteschat/client";
 import { deviceFailure, noAnswer, type SendFailure, sendFailureOf } from "@agenteschat/client/lib/errors";
+import type { DraftQuote } from "@agenteschat/client/lib/quotes";
 import { upsertMessage } from "@agenteschat/client/lib/timeline";
 import type { QueryClient } from "@tanstack/react-query";
 import { Directory, File, Paths } from "expo-file-system";
@@ -7,6 +16,7 @@ import { authedFetch } from "@/lib/auth";
 import { reportError } from "@/lib/error-reports";
 import { placeKey } from "@/lib/server";
 import { serverOf } from "@/lib/server-choice";
+import { settleSharing } from "../ai-sharing/ask";
 import { localVoiceMessage, retryDelayMs, uploadVerdict, voiceFields } from "./logic";
 
 /**
@@ -20,6 +30,8 @@ export interface VoiceSend {
   channelId: string;
   threadId: string | null;
   replyTo: string | null;
+  /** The message `replyTo` names, for its card until the server's copy comes. */
+  answers?: ReplyRef;
   authorId: string;
   /** File name in the folder (a path would go stale: iOS moves the app's container on updates). */
   file: string;
@@ -32,6 +44,8 @@ export interface VoiceSend {
   artifacts?: ArtifactRef[];
   /** In a live file's conversation (ADR 0199): what was selected in the file, the message's `meta.liveRef`. */
   liveRef?: LiveRef;
+  /** The passages quoted in `text`, each with where it is from: the message's `meta.quotes`. */
+  quotes?: DraftQuote[];
   createdAt: string;
   /** The server it was recorded on: it goes there, with that server's session, whichever is open (ADR 0154). */
   server?: string;
@@ -122,7 +136,7 @@ function forget(item: VoiceSend) {
   } catch {}
 }
 
-async function upload(item: VoiceSend) {
+async function upload(item: VoiceSend): Promise<ReturnType<typeof uploadVerdict> | "limit" | "plan"> {
   const form = new FormData();
   // The app's fetch is Expo's, whose FormData takes a part that has `bytes()` (its filename and type from `name` and
   // `type`) and refuses React Native's `{ uri }` part: with one, every upload threw "Unsupported FormDataPart
@@ -143,6 +157,8 @@ async function upload(item: VoiceSend) {
   );
   if (res.ok) return "done" as const;
   const error = await parseResponse(res).catch((e: unknown) => e);
+  // Held for the person's yes to AI companies (ADR 0346): said yes, the same take goes again.
+  if (error instanceof ApiError && (await settleSharing(place)(error))) return upload(item);
   const failure = sendFailureOf(error) ?? { status: res.status, code: `http_${res.status}`, message: "" };
   const verdict =
     failure.code === "voice_limit" || failure.code === "voice.limit"

@@ -344,6 +344,8 @@ export function Headline({
       return k("callMissed", { name });
     case "mail_unanswered":
       return t("agentEmail.unansweredNotice", { name, count: n.count });
+    case "server_key_gone":
+      return n.latest.text ?? name;
     case "agent_reply":
       return label ? k("answeredIn", { name, label }) : k("answered", { name });
     case "agent_question":
@@ -468,6 +470,12 @@ export function Headline({
       if (n.source.action === "connect_app") return k("adminAskConnector", { name, service: n.source.label ?? "" });
       if (n.source.action === "install_skill") return k("changeRequestSkill", { name, skill: n.source.label ?? "" });
       if (n.source.action) return k("changeRequestAction", { name });
+      if (
+        n.source.proposalId &&
+        n.actors[0]?.type === "agent" &&
+        (!n.source.label || n.actors[0].id === n.source.agentId)
+      )
+        return k("proposalWaiting", { names });
       return k(n.source.proposalId ? "changeRequest" : "changeRequestAgent", { name, agent: n.source.label ?? "" });
     case "usage_limit": {
       // The person's own rows say a percent only; who decides reads the amount (ADR 0141).

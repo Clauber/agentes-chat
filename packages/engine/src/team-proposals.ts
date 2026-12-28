@@ -920,9 +920,9 @@ export async function adjustTeamAgent(
   const current = card.params.agents[at];
   if (!current) throw new NotFoundError("No such agent on this card", "team_proposal.no_agent");
   const name = patch.name !== undefined ? str(patch.name) : current.name;
-  if (!name || name.length > 80) throw new ValidationError("Give it a name of up to 80 characters.");
+  if (!name || name.length > 80) throw new ValidationError("Give the agent a name of up to 80 characters.");
   const line = patch.line !== undefined ? str(patch.line).slice(0, 300) : current.line;
-  if (!line) throw new ValidationError("Say in one line what it does.");
+  if (!line) throw new ValidationError("Say in one line what the agent does.");
   // Empty keeps it in its DM with the person, with no channel (ADR 0159).
   const channel = patch.channel !== undefined ? str(patch.channel).replace(/^#/, "").toLowerCase() : current.channel;
   if (channel && (!CHANNEL_NAME_PATTERN.test(channel) || channel.startsWith("dm-"))) {

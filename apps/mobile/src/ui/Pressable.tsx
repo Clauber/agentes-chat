@@ -23,7 +23,7 @@ export function Pressable({
         tap.landed(e);
         onTouchStart?.(e);
       }}
-      {...(onLongPress ? { onLongPress } : {})}
+      {...(onLongPress ? { onLongPress: tap.holds(onLongPress) } : {})}
       {...(onPress ? { onPress: tap.only(onPress, onLongPress, holdAfter(rest)) } : {})}
     />
   );

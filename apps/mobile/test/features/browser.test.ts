@@ -7,7 +7,8 @@ import {
   type LiveRun,
   machineProfiles,
 } from "@agenteschat/client";
-import { sortWaiting, waitingCardOf } from "../../src/features/activity/logic";
+import { sortWaiting } from "@agenteschat/client/lib/notifications";
+import { waitingCardOf } from "../../src/features/activity/logic";
 import {
   browserGranted,
   cardStateOf,

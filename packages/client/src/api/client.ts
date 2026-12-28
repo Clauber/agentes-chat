@@ -8,6 +8,7 @@ import type { CodeApi } from "../code/api";
 import type { DashboardsApi } from "../dashboards/api";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { OnboardingStepId } from "../lib/onboarding";
+import type { PostedQuote } from "../lib/quotes";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
 import type { Seat } from "../lib/seat";
 import type { ServerRelease } from "../lib/server-release";
@@ -294,6 +295,7 @@ import type {
   MessageCard,
   MessageCards,
   MessagePin,
+  MessageReportReason,
   MessageVersion,
   Mission,
   MissionBrain,
@@ -571,6 +573,8 @@ export interface ApiClient {
         liveRef?: { artifactId: string; selection?: unknown };
         /** Sent from the thread panel ("Responder"): the server marks the thread opened by the reply, as for text. */
         openThread?: boolean;
+        /** The passages quoted in `text`, as `chat.post` takes them; an older server ignores them. */
+        quotes?: PostedQuote[];
       },
     ): Promise<{ clipId: string }>;
   };
@@ -610,6 +614,8 @@ export interface ApiClient {
     updateMe(input: { locale: AppLocale; auto?: boolean }): Promise<void>;
     /** My own area, asked once during the onboarding, or `skipped` (`PUT /me/work-area`). */
     setWorkArea(area: WorkAreaAnswer): Promise<void>;
+    /** What I send from a phone where agents are may go to AI companies (`PUT /me/ai-sharing`), on every phone. */
+    setAiSharing(on: boolean): Promise<void>;
     /** Whether the server sends product analytics about me (`PUT /me/product-analytics`), on every device. */
     setProductAnalytics(on: boolean): Promise<void>;
     /**
@@ -1398,7 +1404,7 @@ export interface ApiClient {
          */
         liveRef?: LiveRefInput;
         /** "Citar": the passages quoted in `body`, in order, each with its message or file. Stored as `meta.quotes`. */
-        quotes?: { text: string; messageId?: string; artifactId?: string }[];
+        quotes?: PostedQuote[];
         /**
          * "Encaminhar" (ADR 0337): a message I can read, passed on here with `body` as my comment (may be empty). The
          * server stores `meta.forwarded` and brings its files. 404 `message.forward_not_found`, 403
@@ -2037,6 +2043,15 @@ export interface ApiClient {
     ): Promise<OwnOAuthClient>;
     /** Removes it; a 409 `connector.oauth_client_in_use` while accounts sign in with it. */
     removeOwnClient(orgId: string, issuer: string): Promise<void>;
+  };
+  /** Reporting a message and blocking a person (ADR 0347). */
+  moderation: {
+    /** To whoever runs the server: the server sends the words it keeps, never ones from here. */
+    report(orgId: string, messageId: string, reason: MessageReportReason): Promise<void>;
+    /** The people I blocked in this workspace, the latest first. Nobody else reads them. */
+    blocks(orgId: string): Promise<{ userIds: string[] }>;
+    block(orgId: string, userId: string): Promise<void>;
+    unblock(orgId: string, userId: string): Promise<void>;
   };
   dms: {
     /** My direct conversations, with unread counts. */

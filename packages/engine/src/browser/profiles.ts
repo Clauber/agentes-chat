@@ -432,7 +432,7 @@ export async function setAgentBrowserProfile(
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId)));
   if (!agent) throw new NotFoundError("Agent not found");
   if (!managesAgent(agent, actorId, membership) && !ownsAgent(agent, actorId, membership.roleIds)) {
-    throw new ForbiddenError("Only an admin or the agent's owner can choose its browser");
+    throw new ForbiddenError("Only an admin or the agent's owner can choose the agent's browser");
   }
   let name: string | null = null;
   if (profileId) {

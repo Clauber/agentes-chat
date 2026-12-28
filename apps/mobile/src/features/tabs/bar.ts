@@ -1,3 +1,4 @@
+import { DOCK, footGround, footOver } from "@/ui/dock-shape";
 import type { GroundStops } from "@/ui/tab-foot";
 import type { TabGlyph } from "@/ui/tabGlyphs";
 import type { OS } from "@/ui/type-scale";
@@ -32,27 +33,23 @@ export const BAR_ROUTE = {
  * and more, its glyph in the middle; `step` is from one's middle to the next's.
  */
 export const BAR = {
-  side: 20,
-  field: 48,
+  side: DOCK.side,
+  field: DOCK.height,
   plate: { width: 66, height: 40 },
   step: 80,
   /** Between the field and the places, and between the field and the keyboard. */
-  gap: 8,
+  gap: DOCK.keys.gap,
 } as const;
 
 /** How far the field comes down once the places step aside: onto their own place. */
 export const TRAVEL = BAR.plate.height + BAR.gap;
 
-/** With no inset under it (an iPhone with a button, a phone whose system bar is hidden). */
-const LEAST_FOOT = 12;
-
 /**
  * Where the bar's parts stand over the screen's bottom edge, on a phone whose bottom inset is `inset`: the foot of the
- * places, the foot of the field and the bar's top. The iPhone's home indicator is a line in the middle of its inset, so
- * the places reach 8 into it, as the system's own bars do; Android's inset holds its gesture bar or its three buttons.
+ * places, the foot of the field and the bar's top.
  */
 export function barParts(os: OS, inset: number): { places: number; field: number; top: number } {
-  const places = inset <= 0 ? LEAST_FOOT : os === "ios" ? Math.max(LEAST_FOOT, inset - 8) : inset + 4;
+  const places = footOver(os, inset);
   const field = places + TRAVEL;
   return { places, field, top: field + BAR.field };
 }
@@ -165,34 +162,5 @@ export function placesShow(fold: number, search: number): number {
   return Math.max(0, 1 - Math.max(fold, search) * 1.7);
 }
 
-/** The page's color at the foot of a list, by how far over the bar's top each stop stands (`[over, alpha]`). */
-const GROUND = {
-  // Rows still pass under the glass's upper edge: it is glass because something is seen through it. By the line of the
-  // field's words they are nearly gone, and none is cut in half below it.
-  glass: [
-    [10, 0],
-    [-8, 0.2],
-    [-18, 0.6],
-    [-28, 0.88],
-    [-BAR.field, 1],
-  ],
-  // A field with a fill of its own: the rows are gone by the time they reach it. Its round ends show what is behind
-  // them, and a face passing there drew a colored corner on the field.
-  solid: [
-    [40, 0],
-    [20, 0.4],
-    [4, 0.9],
-    [-6, 1],
-  ],
-} as const satisfies Record<string, readonly (readonly [number, number])[]>;
-
 /** What the bar stands on over a list (`FootGround`). */
-export function barGround(parts: BarParts, glass: boolean): GroundStops {
-  const stops = glass ? GROUND.glass : GROUND.solid;
-  const height = parts.top + stops[0][0];
-  return {
-    height,
-    alphas: [...stops.map(([, alpha]) => alpha), 1],
-    locations: [...stops.map(([over]) => (stops[0][0] - over) / height), 1],
-  };
-}
+export const barGround = (parts: BarParts, glass: boolean): GroundStops => footGround(parts.top, glass);

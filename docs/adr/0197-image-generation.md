@@ -87,3 +87,10 @@ also write an SVG or find a real photo when that fits better.
 maps through `currentImageModelId` (`RETIRED_IMAGE_MODELS`) to GPT Image 2.5 Flare, which stands first for OpenAI.
 `gpt-image-2` (direct and OpenRouter) retires on 2027-02-10: it stays selectable and is marked deprecated with that
 date and its direct replacement.
+
+*Amended 2026-12-27.* An agent that thinks with Codex makes pictures with Codex's own image tool first, and calls
+`generate_image` only when a person asks for it or for one of its models, or when its own tool fails or reaches its
+limit. The rule above ("prefer ours") made a GPT agent try the workspace's image AI on every picture, and with a dead
+key there each picture began with a failure. Those pictures are paid by the ChatGPT plan and stay out of the
+workspace's budget. A routine's run has no reply to carry them: the agent uploads the one it picks before `hand_off`
+(or uses `generate_image`, without Run code). A brain with no image tool of its own (Claude Code, a model by key) keeps `generate_image`.

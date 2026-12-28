@@ -1,5 +1,5 @@
 import type { PubSub } from "@agenteschat/adapters";
-import { and, asc, type Database, desc, eq, gte, inArray, isNull, lt, schema, sql } from "@agenteschat/db";
+import { and, asc, type Database, desc, eq, gte, inArray, isNull, lt, planOnce, schema, sql } from "@agenteschat/db";
 import { MODEL_TIERS, type ModelTier, nanoUsdToUsd } from "@agenteschat/providers";
 import { othersPersonalTools } from "./agent-audit";
 import { renameInboxes } from "./agent-mail/addresses";
@@ -371,10 +371,12 @@ export async function orgOverview(db: Database, actorId: string, orgId: string, 
     // The agents the person's lists name (`listsAgentTo`, the ones they edit included), the right hand (ADR 0137)
     // included: the sidebar lists it under this count with the others.
     .where(
-      and(
-        eq(agents.orgId, orgId),
-        isNull(agents.archivedAt),
-        listsAgentSql("agents", sql`${actorId}::text`, membership),
+      planOnce(
+        and(
+          eq(agents.orgId, orgId),
+          isNull(agents.archivedAt),
+          listsAgentSql("agents", sql`${actorId}::text`, membership),
+        ),
       ),
     );
   const [pending] = await db
@@ -522,7 +524,7 @@ export async function setAgentChannels(
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   const admin = managesAgent(agent, actorId, membership);
   if (!admin && !ownsAgent(agent, actorId, membership.roleIds)) {
-    throw new ForbiddenError("Only an admin or the agent's owner can change where it works");
+    throw new ForbiddenError("Only an admin or the agent's owner can change where the agent works");
   }
   if (input.length > 0 && isRightHand(agent)) throw rightHandPermanent("added to a channel");
   const wanted = new Map(input.map((c) => [c.channelId, c.autoReply]));
@@ -558,14 +560,14 @@ export async function setAgentChannels(
   // An agent joins a live file's conversation only when it may work on the file (`admitFileAgents`, ADR 0199 §2).
   if (adding.some((c) => c.kind === "file")) {
     throw new ValidationError(
-      "An agent joins a file's conversation when someone there names it",
+      "An agent joins a file's conversation when someone there names them",
       "channel.file_conversation",
     );
   }
   // And a task's only through a mention there (ADR 0145, `admitTaskAgents`).
   if (adding.some((c) => c.kind === "task")) {
     throw new ValidationError(
-      "An agent joins a task's conversation when someone there names it",
+      "An agent joins a task's conversation when someone there names them",
       "channel.task_conversation",
     );
   }

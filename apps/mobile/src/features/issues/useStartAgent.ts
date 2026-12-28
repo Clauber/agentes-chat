@@ -2,8 +2,7 @@ import { type Issue, useStartAgentOnTask } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
-import { useToast } from "@/ui";
+import { confirmAction, useToast } from "@/ui";
 import { useDirectory, useOrgId } from "../shared/hooks";
 
 /**
@@ -29,14 +28,15 @@ export function useStartAgent() {
         if (done) toast({ title: done, agentId });
       },
       (error: unknown) =>
-        Alert.alert(
-          options.created ? t("issues.form.notStarted", { number: issue.number, ...g }) : t("issues.notStarted", g),
-          errorText(t, error),
-          [
-            { text: t("common.close"), style: "cancel" },
-            { text: t("issues.form.askAgain"), onPress: () => run(issue, agentId, options, true) },
-          ],
-        ),
+        confirmAction({
+          title: options.created
+            ? t("issues.form.notStarted", { number: issue.number, ...g })
+            : t("issues.notStarted", g),
+          text: errorText(t, error),
+          action: t("issues.form.askAgain"),
+          destructive: false,
+          onConfirm: () => run(issue, agentId, options, true),
+        }),
     );
   };
   return { run, pending: start.isPending };

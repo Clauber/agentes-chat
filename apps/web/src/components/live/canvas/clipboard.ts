@@ -1,71 +1,16 @@
 import { richText } from "@agenteschat/live";
-import type { PeerUser } from "@agenteschat/live/awareness";
-import {
-  type ArrowEnd,
-  addShape,
-  ancestorsOf,
-  descendantsOf,
-  frameAt,
-  type NewShape,
-  type Point,
-  readShapes,
-  type ShapeView,
-  shapeIndex,
-  union,
-} from "@agenteschat/live/canvas";
-import type * as Y from "yjs";
-import { arrowLine } from "./edit-math";
+import { type CanvasClip, type ClipShape, union } from "@agenteschat/live/canvas";
 
 /**
- * Copying shapes between canvases and within one (ADR 0196 §2): the shapes as plain data, with what they need to come
- * back whole somewhere else (what's inside a copied frame, the arrows between copied shapes, where an arrow's ends
- * were in case what they were tied to stays behind). Pictures belong to their file (ADR 0196 §8): pasted into another
- * canvas they are copied into it first (`assetsToCopy`, then `withAssets`).
+ * What copied shapes (`copyShapes`) travel as between canvases, browsers and other apps (ADR 0196 §2). Pictures belong
+ * to their file (ADR 0196 §8): pasted into another canvas they are copied into it first (`assetsToCopy`, then
+ * `withAssets`).
  */
 
 /** The clipboard type our shapes travel under (besides HTML and plain text, for other apps and browsers). */
 export const CLIP_TYPE = "application/x-agentes-canvas";
 /** Where the same data hides in the HTML copy (browsers that drop custom types keep the HTML). */
 const HTML_ATTR = "data-agentes-canvas";
-
-export interface ClipShape extends ShapeView {
-  /** An arrow's ends where they were, for an end whose shape wasn't copied. */
-  ends?: { from: Point; to: Point };
-}
-
-export interface CanvasClip {
-  v: 1;
-  /** The canvas they came from (its pictures are its own). */
-  file: string;
-  shapes: ClipShape[];
-}
-
-/**
- * The shapes to copy for a selection: the chosen ones, everything inside chosen frames, and the arrows whose two ends
- * are among them; never a placeholder (it belongs to its request). In drawing order.
- */
-export function copyShapes(doc: Y.Doc, fileId: string, ids: readonly string[]): CanvasClip | null {
-  const shapes = readShapes(doc);
-  const byId = shapeIndex(shapes);
-  const chosen = new Set(ids.filter((id) => byId.has(id)));
-  for (const id of descendantsOf(chosen, shapes)) chosen.add(id);
-  for (const s of shapes) {
-    if (s.type !== "arrow" || chosen.has(s.id)) continue;
-    const tied = (end: ArrowEnd | undefined) => !!end && "shape" in end && chosen.has(end.shape);
-    if (tied(s.from) && tied(s.to)) chosen.add(s.id);
-  }
-  const out: ClipShape[] = [];
-  for (const s of shapes) {
-    if (!chosen.has(s.id) || s.type === "pending") continue;
-    const clip: ClipShape = { ...s };
-    if (s.type === "arrow") {
-      const line = arrowLine(s, byId);
-      if (line) clip.ends = { from: { x: line.x1, y: line.y1 }, to: { x: line.x2, y: line.y2 } };
-    }
-    out.push(clip);
-  }
-  return out.length ? { v: 1, file: fileId, shapes: out } : null;
-}
 
 /** The words of copied shapes, for apps that take plain text. */
 export function clipText(clip: CanvasClip): string {
@@ -108,7 +53,9 @@ export function readClip(data: { json?: string | null; html?: string | null }): 
     try {
       const value = JSON.parse(text) as Partial<CanvasClip>;
       if (value?.v !== 1 || typeof value.file !== "string" || !Array.isArray(value.shapes)) return null;
-      return { v: 1, file: value.file, shapes: value.shapes.filter((s) => s && typeof s.id === "string") };
+      const known = <T extends { id: string }>(list: readonly T[]) => list.filter((x) => x && typeof x.id === "string");
+      const groups = Array.isArray(value.groups) ? known(value.groups) : [];
+      return { v: 1, file: value.file, shapes: known(value.shapes), ...(groups.length ? { groups } : {}) };
     } catch {
       return null;
     }
@@ -134,7 +81,10 @@ export function assetsToCopy(clip: CanvasClip, fileId: string): string[] {
   return [...new Set(clip.shapes.flatMap((s) => (s.type === "image" && s.asset ? [s.asset] : [])))];
 }
 
-/** The clip with its pictures' ids swapped for their copies here (pictures that couldn't be copied are left out). */
+/**
+ * The clip with its pictures' ids swapped for their copies here (pictures that couldn't be copied are left out). An
+ * agent's screen is a plain group here: its markup is the other canvas's too.
+ */
 export function withAssets(clip: CanvasClip, fileId: string, copies: ReadonlyMap<string, string>): CanvasClip {
   if (clip.file === fileId) return clip;
   const shapes: ClipShape[] = [];
@@ -149,7 +99,8 @@ export function withAssets(clip: CanvasClip, fileId: string, copies: ReadonlyMap
     const gen = s.gen ? { ...s.gen, from: undefined } : undefined;
     shapes.push({ ...s, asset, ...(gen ? { gen } : {}) });
   }
-  return { v: 1, file: fileId, shapes };
+  const groups = clip.groups?.map(({ screen: _screen, ...group }) => group);
+  return { v: 1, file: fileId, shapes, ...(groups ? { groups } : {}) };
 }
 
 /** The box around a clip's shapes. */
@@ -167,77 +118,4 @@ export function clipBounds(clip: CanvasClip) {
       return [{ x: s.x, y: s.y, w: s.w, h: s.h }];
     }),
   );
-}
-
-const DROPPED_KEYS = ["id", "z", "ends", "parent", "text", "type"] as const;
-
-/**
- * Puts a clip's shapes on the canvas, moved by (`dx`, `dy`), as new shapes with new ids: frames before what's inside
- * them, arrows last and tied to the new copies of their shapes (an end whose shape didn't come stays where it was).
- * A shape whose frame didn't come goes into the frame under it, if any. One transaction, so one undo step. Returns
- * the new ids of the top-level shapes (what to select): not the arrows tied at both ends to pasted shapes, which go
- * wherever those go. `by`: who pastes, whom the copies say made them (the apps' own edits carry no author).
- */
-export function pasteClip(
-  doc: Y.Doc,
-  clip: CanvasClip,
-  dx: number,
-  dy: number,
-  origin: unknown,
-  by?: PeerUser,
-): string[] {
-  const byOld = new Map(clip.shapes.map((s) => [s.id, s]));
-  const depth = (s: ClipShape) => ancestorsOf(s.id, byOld).length;
-  const ordered = [
-    ...clip.shapes.filter((s) => s.type === "frame").sort((a, b) => depth(a) - depth(b)),
-    ...clip.shapes.filter((s) => s.type !== "frame" && s.type !== "arrow"),
-    ...clip.shapes.filter((s) => s.type === "arrow"),
-  ];
-  const made = new Map<string, string>();
-  const top: string[] = [];
-  doc.transact(() => {
-    for (const s of ordered) {
-      if (s.type === "pending") continue;
-      const rest: Record<string, unknown> = { ...s };
-      for (const key of DROPPED_KEYS) delete rest[key];
-      const shape = { type: s.type, ...rest } as NewShape;
-      if (s.text) shape.text = s.text;
-      if (by) shape.by = by;
-      const parent = s.parent ? made.get(s.parent) : undefined;
-      let follows = false;
-      if (s.type === "arrow") {
-        const end = (e: ArrowEnd | undefined, fallback: Point | undefined): ArrowEnd | null => {
-          if (e && "shape" in e && made.has(e.shape)) return { shape: made.get(e.shape) as string };
-          const p = e && !("shape" in e) ? e : fallback;
-          return p ? { x: p.x + dx, y: p.y + dy } : null;
-        };
-        const from = end(s.from, s.ends?.from);
-        const to = end(s.to, s.ends?.to);
-        if (!from || !to) continue;
-        follows = "shape" in from && "shape" in to;
-        shape.from = from;
-        shape.to = to;
-        delete shape.x;
-        delete shape.y;
-        delete shape.w;
-        delete shape.h;
-      } else {
-        shape.x = s.x + dx;
-        shape.y = s.y + dy;
-        if (parent) shape.parent = parent;
-        else {
-          const under = frameAt(doc, s.x + dx + s.w / 2, s.y + dy + s.h / 2);
-          if (under) shape.parent = under;
-        }
-      }
-      try {
-        const id = addShape(doc, shape, origin);
-        made.set(s.id, id);
-        if (!parent && !follows) top.push(id);
-      } catch {
-        // A shape this canvas can't hold (past its limits): the rest still come.
-      }
-    }
-  }, origin);
-  return top;
 }

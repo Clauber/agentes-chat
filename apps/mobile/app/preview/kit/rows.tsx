@@ -8,7 +8,7 @@ import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ActivityRow } from "@/features/activity/ActivityScreen";
+import { ActivityRow } from "@/features/activity/ActivityRow";
 import { SetupAsks } from "@/features/agents/setup/SetupCard";
 import { WorkspaceRowData } from "@/features/chat/row-data";
 import { ConversationItem } from "@/features/chats/ConversationRowView";
@@ -42,6 +42,7 @@ import { useOrgId } from "@/providers/org";
 import {
   Card,
   Count,
+  GROUPED_ROW,
   GroupedHeader,
   GroupedList,
   GroupedRow,
@@ -282,7 +283,7 @@ function SwipedRow({
 
 /** The Inbox's rows, as its day lists them: one line, two, three, and the workspace's restriction under its title. */
 function Inbox() {
-  const act = useNotificationAction(useOrgId()).mutate;
+  const act = useNotificationAction(useOrgId()).mutateAsync;
   return (
     <>
       <SectionHeader title="Caixa de entrada · Hoje" />
@@ -389,7 +390,7 @@ function OtherRows() {
             onPress={() => {}}
           />
           <GroupedRow
-            leading={<Face who={{ type: "person", id: "preview-person" }} size={30} live={false} />}
+            leading={<Face who={{ type: "person", id: "preview-person" }} size={GROUPED_ROW.lead} live={false} />}
             label="Bia"
             sub="bia@example.com"
             more
@@ -419,7 +420,6 @@ function OtherRows() {
             {
               key: "atlas",
               leading: <Face who={{ type: "agent", id: "preview-agent-atlas" }} size={32} live={false} />,
-              avatar: true,
               label: "Atlas",
               hint: "Analista de vendas",
               oneLine: true,
@@ -526,7 +526,7 @@ function PeopleRows() {
       <GroupedHeader>Mensagens fixadas</GroupedHeader>
       <GroupedList>
         <GroupedRow
-          leading={<Face who={{ type: "agent", id: "preview-agent-leo" }} size={30} live={false} />}
+          leading={<Face who={{ type: "agent", id: "preview-agent-leo" }} size={GROUPED_ROW.lead} live={false} />}
           label="Leo"
           sub="Seis pacotes pra três pessoas dá 2 pra cada um."
           value="9:41"
@@ -578,7 +578,7 @@ function OrderRows() {
       <GroupedHeader>Contas</GroupedHeader>
       <GroupedList>
         <GroupedRow
-          leading={<ProviderLogo id="anthropic" size="row" />}
+          logo={<ProviderLogo id="anthropic" size="row" />}
           label="Trabalho"
           labelLines={2}
           sub="Claude Max · Mac do estúdio"

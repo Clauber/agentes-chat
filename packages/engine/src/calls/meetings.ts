@@ -191,7 +191,7 @@ function seatRefusal(answer: Exclude<SeatAnswer, "starting">, platform: MeetingP
       return workspaceFull();
     case "already_there":
       return new ConflictError(
-        "Lodi is already in this meeting, sent from another workspace. The recap goes to whoever sent it.",
+        "Lodi is already in this meeting, sent from another workspace. The recap goes to whoever sent Lodi.",
         "meeting.other_workspace",
       );
     // Nothing of the other workspace: its host's yes was for Lodi there, and this one learns no more than that.
@@ -549,7 +549,7 @@ async function requireShowable(
       throw new ConflictError("That agent has no screen to show.", "meeting.no_screen");
     if (!(await somethingToShow(hub, { db, orgId, agentId: t.id, channelId })))
       throw new ConflictError(
-        "Nothing is open on that agent's screen, or its computer didn't answer.",
+        "Nothing is open on that agent's screen, or their computer didn't answer.",
         "meeting.no_screen",
       );
     return;

@@ -243,3 +243,12 @@ the first fails, and the first answer wins. Its vectors are compared with the fi
 Documents stay with the first server: one it fails on is found by its words until its job gets the vector. Failures
 are counted per server, so the second's answers never hide that the first is down, and usage rows keep the second's
 name for the model in `requested_model`. Voyage has no second server.
+
+## Addendum (2026-12-27): a search never answers with the request itself
+
+An agent takes the words it searches from the message it is answering, so that message matched every one of them: it
+came back as the only result, and the search by any of the words, which would have found what was said before, never
+ran. In the same request to three agents (a client's deadline, asked about in the client's channel weeks later), one
+answered that nothing was found. `search_context` now leaves out the message being answered, the ones that came while the run
+worked and what the run itself has said (`saidBeforeThis`), and an earlier tool call that shares one word no longer counts as a result that stops the
+search by any word.

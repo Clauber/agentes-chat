@@ -8,9 +8,13 @@ import { radius } from "@agenteschat/tokens";
  */
 export const RADIUS = radius;
 
+/** A soft card's corner on a screen's paper (`Paper`, ADR 0339), whatever it holds: a list, a fact, a preview. */
+export const SOFT_RADIUS = 24;
+
 /**
- * A pressable control's corner: 30% of its height, the house rule on every platform (the web's `--control-r-*`: 32 →
- * 10, 40 → 12, 48 → 14). A capsule is only for a label nobody presses.
+ * The corner of a control that is a square or a plate: 30% of its height, the house rule on every platform (the web's
+ * `--control-r-*`: 32 → 10, 40 → 12, 48 → 14). What a finger presses alone (a button, a field, a segmented choice) is a
+ * capsule on the phone (ADR 0339).
  */
 export const controlRadius = (height: number) => Math.round(height * 0.3);
 

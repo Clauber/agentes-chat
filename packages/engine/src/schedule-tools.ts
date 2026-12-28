@@ -246,7 +246,7 @@ const EVENT_WORDS: Record<RoutineEvent, string> = {
   "github.pr_updated": "new commits are pushed to a pull request on GitHub",
   "github.pr_comment": "someone comments on a pull request on GitHub",
   "github.pr_closed": "a pull request is merged or closed on GitHub",
-  "issue.created": "a task is created here",
+  "issue.created": "a task is created here (not the card an agent's own background work gets)",
   "issue.updated": "a task here is changed (its description, status, assignees…) by a person or another routine",
   "deploy.succeeded": "a deploy succeeds",
   "email.received": "new mail arrives",
@@ -586,7 +586,7 @@ export const SCHEDULE_INPUT = {
   minLength: 1,
   maxLength: 300,
   description:
-    'When it runs, in the workspace\'s time zone: words in any language ("dias úteis às 9h") or a 5-field cron expression ("0 9 * * 1-5"). Cron always works for what repeats; one date goes in words ("25/12 às 9h"), since a cron with a day and a month runs again every year.',
+    'When it runs, in the workspace\'s time zone: a 5-field cron expression, "0 9 * * 1" for Mondays at 9am, "0 18 * * 1-5" for weekdays at 6pm. Only what cron can\'t say goes in words, in any language: "every 2 weeks on Monday at 9am", or one date ("25/12 às 9h"), since a cron with a day and a month runs again every year.',
 };
 
 const TRIGGER_SCHEMA = {
@@ -874,12 +874,13 @@ export function createScheduleToolSource(
     {
       name: "create_routine",
       description:
-        'Create a routine: work you do on your own, in the background, on a schedule ("toda segunda às 9h", "dias úteis às 18h", "every hour") or when something happens (`trigger`). Each run gets `prompt` as its instructions and nobody watches it: it reports by handing its findings off to the conversation it reports to, where you then tell the people. It can do what you can (search the web, use your computer and browser, tell or ask other agents, post where the person can); in connected apps its ordinary writes run without asking, and a send, a delete, a payment or an invite asks a person first, except the ones its job needs that you list in `own_actions` (the person asked for them, so setting it up approves them). That is this conversation by default; set `channel` (its name, with or without #) when the person wants it in a channel ("manda no #general"). `report` says when it speaks. Choose who performs it: when the person wants a specific other agent to do the work ("faz o @theo postar…", "have @theo send…"), set `agent` to that agent, so the routine is its own work, never yours relaying the ask each run. When the person says "when a new email arrives" or "when a new error comes in", use `trigger` (an email filter or an event), never a schedule that checks again and again; "when another service calls it" or "by webhook" is a webhook trigger. A routine that waits for one thing says in its `prompt` what that is and to end the routine once it happened. A routine runs at most every 15 minutes. Only admins or your owner can create routines; the person sees it with Undo.',
+        'Create a routine: work you do on your own, in the background, on a schedule (every Monday at 9am, every hour) or when something happens (`trigger`). Each run gets `prompt` as its instructions and nobody watches it: it reports by handing its findings off to the conversation it reports to, where you then tell the people. It can do what you can (search the web, use your computer and browser, tell or ask other agents, post where the person can); in connected apps its ordinary writes run without asking, and a send, a delete, a payment or an invite asks a person first, except the ones its job needs that you list in `own_actions` (the person asked for them, so setting it up approves them). That is this conversation by default; set `channel` (its name, with or without #) when the person wants it in a channel ("manda no #general"). `report` says when it speaks. Choose who performs it: when the person wants a specific other agent to do the work ("faz o @theo postar…", "have @theo send…"), set `agent` to that agent, so the routine is its own work, never yours relaying the ask each run. When the person says "when a new email arrives" or "when a new error comes in", use `trigger` (an email filter or an event), never a schedule that checks again and again; "when another service calls it" or "by webhook" is a webhook trigger. A routine that waits for one thing says in its `prompt` what that is and to end the routine once it happened. A routine runs at most every 15 minutes. Only admins or your owner can create routines; the person sees it with Undo.',
       scope: SCHEDULE_SCOPE,
       inputSchema: {
         type: "object",
         properties: {
           schedule: SCHEDULE_INPUT,
+          timezone: { type: "string", maxLength: 64, description: 'Another time zone than theirs ("Europe/Lisbon")' },
           trigger: TRIGGER_SCHEMA,
           prompt: { type: "string", minLength: 1, maxLength: ROUTINE_PROMPT_MAX },
           title: { type: "string", maxLength: 120 },
@@ -917,9 +918,10 @@ export function createScheduleToolSource(
               isError: true,
             };
           }
+          const timezone = str(input.timezone).trim();
           const trigger: RoutineTriggerInput = rawTrigger
             ? await triggerOf(ctx, rawTrigger)
-            : { type: "schedule", phrase: str(input.schedule) };
+            : { type: "schedule", phrase: str(input.schedule), ...(timezone ? { timezone } : {}) };
           const never = await neverFires(ctx, trigger, "Not created");
           if (never) return never;
           const performer = await performerOf(ctx, input.agent);
@@ -1111,7 +1113,7 @@ export function createScheduleToolSource(
     {
       name: "update_routine",
       description:
-        'Change a routine (id from list_routines) when the person asks: yours, or another agent\'s when the person may manage it. `title` renames it, `channel` moves where it reports ("manda no #general" — then nothing comes to the old conversation; "dm" is the direct message with the person), `prompt` replaces its instructions (that routine\'s only: a person\'s rule that holds beyond it, a permission or where to send things, is `remember` kind rule), `schedule` its time ("dias úteis às 9h", "weekdays at 9am") or `trigger` what starts it (an email filter, a webhook with the HTTP `methods` it answers, or an event instead of a schedule), `report` when it speaks, `own_actions` what it does in connected apps without asking, `model` what its runs think with, once the person picked one, `active` pauses or resumes it, `agent` hands it to another agent that should do the work. Only who created it, the agent\'s owner or an admin can change it; the person sees it with Undo.',
+        "Change a routine (id from list_routines) when the person asks: yours, or another agent's when the person may manage it. `title` renames it, `channel` moves where it reports (\"manda no #general\" — then nothing comes to the old conversation; \"dm\" is the direct message with the person), `prompt` replaces its instructions (that routine's only: a person's rule that holds beyond it, a permission or where to send things, is `remember` kind rule), `schedule` its time or `trigger` what starts it (an email filter, a webhook with the HTTP `methods` it answers, or an event instead of a schedule), `report` when it speaks, `own_actions` what it does in connected apps without asking, `model` what its runs think with, once the person picked one, `active` pauses or resumes it, `agent` hands it to another agent that should do the work. Only who created it, the agent's owner or an admin can change it; the person sees it with Undo.",
       scope: SCHEDULE_SCOPE,
       inputSchema: {
         type: "object",

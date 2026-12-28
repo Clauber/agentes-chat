@@ -108,7 +108,7 @@ export async function emailAgent(db: Database, actorId: string, orgId: string, a
   const agent = await getAgent(db, orgId, agentId);
   if (agent && readsEmail(agent, actorId, membership)) return agent;
   if (!agent || hidesAgentPage(agent, actorId, membership)) throw new NotFoundError("Agent not found");
-  throw new ForbiddenError(`Only who edits ${agent.name} reads and sets its email`, "agent_mail.not_allowed", {
+  throw new ForbiddenError(`Only who edits ${agent.name} reads and sets the agent's email`, "agent_mail.not_allowed", {
     agentName: agent.name,
   });
 }

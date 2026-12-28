@@ -15,9 +15,12 @@ export const NEW_KINDS: readonly LiveKind[] = ["document", "spreadsheet", "slide
 
 /**
  * Makes a live file and opens it (ADR 0196 §9, ADR 0200): an untitled document, spreadsheet, presentation or canvas, in
- * the Drive or in a conversation, whose page opens with its title selected to be named.
+ * the Drive (in `folderId`, the folder open there) or in a conversation, whose page opens with its title selected to be
+ * named.
  */
-export function useNewLiveFile(where: { channelId?: string | null; threadId?: string | null } = {}) {
+export function useNewLiveFile(
+  where: { channelId?: string | null; threadId?: string | null; folderId?: string | null } = {},
+) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const navigate = useNavigate();
@@ -26,7 +29,13 @@ export function useNewLiveFile(where: { channelId?: string | null; threadId?: st
   const make = (kind: LiveKind) => {
     if (create.isPending) return;
     create.mutate(
-      { kind, title: t(`live.kinds.untitled.${kind}`), channelId: where.channelId, threadId: where.threadId },
+      {
+        kind,
+        title: t(`live.kinds.untitled.${kind}`),
+        channelId: where.channelId,
+        threadId: where.threadId,
+        folderId: where.folderId,
+      },
       {
         onSuccess: (made) => {
           markJustCreated(made.id);
@@ -48,17 +57,20 @@ export function NewFileMenu({
   size = "md",
   align = "end",
   iconOnly = false,
+  folderId = null,
   onNewFolder,
 }: {
   size?: "sm" | "md";
   align?: "start" | "end";
   /** Its plus alone (a phone's header, beside Upload): "Novo" stays its name. */
   iconOnly?: boolean;
+  /** The folder open in the Drive, where the file is made; null: its top. */
+  folderId?: string | null;
   /** Where the Drive lets this person make folders: "New folder" first, apart from the files. */
   onNewFolder?: () => void;
 }) {
   const { t } = useTranslation();
-  const { make, busy } = useNewLiveFile();
+  const { make, busy } = useNewLiveFile({ folderId });
   return (
     <Menu
       align={align}

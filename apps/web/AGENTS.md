@@ -66,6 +66,7 @@ exists; a job that isn't here gets its line when it gets its first dialog. [`tes
 | An agent asks for something in the chat | `RequestCard`; an offer or a note, `RequestNote`: the main button first, the quiet one after |
 | Read what a message said before an edit | Edited, by its time: `MessageHistoryDialog` |
 | Send a message on to other conversations | Forward in the message's menu: `ForwardDialog` |
+| Report a message, block a person | Report in the message's menu: `ReportDialog`; `BlockDialog` from the direct conversation's menu or after a report, undone where it says so or in Settings |
 | Ask before something that can't be undone | the kit's `Dialog size="sm"`, Cancel and a `danger` button named by its verb |
 | Stop a routine's run | `useStopRoutine()`, which asks first; an answer in a chat stops at once |
 | Say what happened | a toast with Undo where it can be undone, never a second question |

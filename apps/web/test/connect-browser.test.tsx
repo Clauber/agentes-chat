@@ -241,7 +241,7 @@ describe("the page that connects the browser it opens in", () => {
 
   test("from the extension, signed out: the desktop app goes on with it, and signing in here comes back to it", async () => {
     const { heading } = await open("/?open=browser", false);
-    expect(heading()).toBe("Go on in the app");
+    expect(heading()).toBe("Continue in the app");
     expect(link("Open the app")).toBe(
       `agenteschat://desktop/signed-in?server=${encodeURIComponent(SERVER)}&open=browser`,
     );

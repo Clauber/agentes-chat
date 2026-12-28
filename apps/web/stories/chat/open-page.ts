@@ -3,6 +3,7 @@ import { type FakeState, LODI_ID, NOW, seedDm, withRightHand } from "../../test/
 
 /** Made-up reasons for Lodi's offers to open a screen. */
 export const OPEN_PAGE_WHY = {
+  appearance: "Pick a larger text size.",
   vault: "Share the GitHub token with Ada in the Vault, so she can open pull requests while you're away.",
   roles: "Let the Reviewers role merge pull requests, so Ada's changes can ship.",
   // Near the longest the tool takes (300 characters).

@@ -396,7 +396,7 @@ export function givesLine(
 
 /** A link's name on Convites: its cargos, or Membro with none. */
 export const linkTitle = (t: TFunction, roles: readonly OrgRole[], link: Pick<InviteLink, "roleIds">) =>
-  cargoWords(t, roles, link.roleIds ?? [], false);
+  t("invites.linkTitle", { name: cargoWords(t, roles, link.roleIds ?? [], false) });
 
 /**
  * A link's state on Convites, as the web's row says it: the people it took ("0 de 1 pessoa", "4 pessoas entraram"),

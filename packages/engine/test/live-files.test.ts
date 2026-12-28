@@ -7,6 +7,7 @@ import {
   artifactFile,
   createArtifact,
   createChannel,
+  createFolder,
   createLiveFile,
   deleteArtifact,
   getArtifact,
@@ -75,6 +76,19 @@ describe("making one", () => {
     await expect(
       createLiveFile(f.artifactDeps, owner(), f.org.id, { kind: "table" as never, title: "No" }),
     ).rejects.toBeInstanceOf(ValidationError);
+  });
+
+  test("made with a folder open, it stays in that folder; one that isn't the workspace's makes nothing", async () => {
+    const reports = await createFolder(f.artifactDeps, owner(), f.org.id, { name: "Reports", parentId: null });
+    for (const kind of ["spreadsheet", "document"] as const) {
+      const made = await createLiveFile(f.artifactDeps, owner(), f.org.id, { kind, title: kind, folderId: reports.id });
+      expect(made).toMatchObject({ folderId: reports.id, inDrive: true });
+    }
+    const files = () => f.db.select({ id: schema.artifacts.id }).from(schema.artifacts);
+    const before = (await files()).length;
+    const lost = { kind: "slides" as const, title: "Lost", folderId: crypto.randomUUID() };
+    await expect(createLiveFile(f.artifactDeps, owner(), f.org.id, lost)).rejects.toBeInstanceOf(NotFoundError);
+    expect(await files()).toHaveLength(before);
   });
 
   test("an agent's lands in its run's conversation, filled before version 1; a fill past the limits is refused", async () => {

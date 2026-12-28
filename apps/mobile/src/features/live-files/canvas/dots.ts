@@ -1,18 +1,20 @@
 /**
- * The canvas's dotted plane on the phone (ADR 0196 §2): one runtime shader, so a pan or a pinch redraws it on the UI
- * thread for every frame at no cost however many dots there are. A dot sits on every whole multiple of the spacing
- * from `off` (points), `r` points across half, in `color` (straight RGBA, 0..1).
+ * The canvas's ground on the phone (ADR 0196 §2): one runtime shader, so a pan or a pinch redraws it on the UI thread
+ * for every frame at no cost however many dots there are. A dot sits on every whole multiple of the spacing from `off`
+ * (points), `r` points across half, in `color` (straight RGBA, 0..1); with `grid` at 1 lines run through them instead.
  */
 export const DOTS_SHADER = `
 uniform float2 off;
 uniform float spacing;
 uniform float r;
+uniform float grid;
 uniform float4 color;
 
 half4 main(float2 p) {
   float2 m = mod(p - off, spacing);
   float2 d = min(m, spacing - m);
-  float a = clamp(r + 0.5 - length(d), 0.0, 1.0) * color.a;
+  float far = mix(length(d), min(d.x, d.y), grid);
+  float a = clamp(r + 0.5 - far, 0.0, 1.0) * color.a;
   return half4(color.rgb * a, a);
 }
 `;

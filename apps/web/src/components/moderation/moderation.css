@@ -1,0 +1,14 @@
+/* What blocking does: a line each, what it leaves to me quiet under it. */
+.block-does {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.block-does__note {
+  display: block;
+  font-size: var(--text-sm);
+  color: var(--muted);
+}

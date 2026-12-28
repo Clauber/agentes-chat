@@ -46,4 +46,4 @@ export {
 } from "./ops";
 export * from "./schema";
 export * from "./types";
-export { blockElement, readBlockNode, readBlocks, writeBlocks } from "./yjs";
+export { blockElement, docRunAttributes, docRunOf, readBlockNode, readBlocks, writeBlocks } from "./yjs";

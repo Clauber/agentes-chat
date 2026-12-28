@@ -346,7 +346,7 @@ export function LockArt({
             </View>
             <View style={[styles.choice, { backgroundColor: colors.sunken }]}>
               <Text variant="caption" style={styles.semibold}>
-                {t("arrival.welcome.routines.refuse")}
+                {t("approval.refuse")}
               </Text>
             </View>
           </View>

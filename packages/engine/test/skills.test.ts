@@ -1217,6 +1217,27 @@ describe("runtime", () => {
       const offset = Number(/call this again with offset (\d+)\]/.exec(first)?.[1]);
       expect(await read(name, { ...input, offset })).toContain("Last step: sign it.");
     }
+    // Codex keeps 40,000 bytes of a result and drops the middle of a longer one: a page through the bridge fits whole.
+    const bridged = { ...ctx, bridge: { machineId: "m1" } } as unknown as ToolContext;
+    const load = tools.find((t) => t.name === "load_skill");
+    const open = async (offset: number) => (await load?.execute({ name: skill.name, offset }, bridged))?.content ?? "";
+    const page = await open(0);
+    expect(Buffer.byteLength(page)).toBeLessThan(40_000);
+    // Said before the text too, so half a skill is never followed as the whole.
+    expect(page.indexOf("Not the whole text")).toBeLessThan(page.indexOf("# Guide"));
+
+    // In Japanese a character is three bytes: still within the limit, and its pages put together lose nothing.
+    const long = `${"合計を確認する。".repeat(4000)}終わり`;
+    await f.db.update(schema.skills).set({ body: long }).where(eq(schema.skills.id, skill.id));
+    let whole = "";
+    for (let offset = 0; offset < long.length; offset = whole.length) {
+      const next = await open(offset);
+      expect(Buffer.byteLength(next)).toBeLessThan(40_000);
+      const text = /[合計を確認する。終わり]{20,}|終わり/.exec(next)?.[0] ?? "";
+      expect(text).not.toBe("");
+      whole += text;
+    }
+    expect(whole).toBe(long);
   });
 
   test("read_skill_file shows an image to a model brain; a PDF is described; files too large say so", async () => {

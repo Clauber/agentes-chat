@@ -45,9 +45,9 @@ type CoverRow = typeof approvalCovers.$inferSelect;
 
 const coverGroup = (orgId: string, fromUserId: string) => `approval_cover:${orgId}:${fromUserId}`;
 
-/** Covers not past their end, with whether the covered person is out now. */
-async function liveCovers(db: Executor, orgId: string, where: ReturnType<typeof eq>, now: Date) {
-  const rows = await db
+/** Covers not past their end, with the covered person's status: a query to await or to read with others (`readTogether`). */
+export const liveCoversRead = (db: Executor, orgId: string, where: ReturnType<typeof eq>, now: Date) =>
+  db
     .select({
       cover: approvalCovers,
       availability: organizationMembers.availability,
@@ -64,25 +64,29 @@ async function liveCovers(db: Executor, orgId: string, where: ReturnType<typeof 
     .where(
       and(eq(approvalCovers.orgId, orgId), where, or(isNull(approvalCovers.endsAt), gt(approvalCovers.endsAt, now))),
     );
-  return rows.map((r) => ({ cover: r.cover, out: availabilityNow(r, now) === "out" }));
-}
 
-const activeOf = ({ cover, out }: { cover: CoverRow; out: boolean }): ActiveCover | null =>
-  cover.mode === "always" || out
+type LiveCover = Awaited<ReturnType<typeof liveCoversRead>>[number];
+
+/** The cover if it is in force now: `always`, or the covered person is out. */
+export function activeOf(row: LiveCover, now: Date): ActiveCover | null {
+  const { cover } = row;
+  const out = availabilityNow(row, now) === "out";
+  return cover.mode === "always" || out
     ? { fromUserId: cover.fromUserId, toUserId: cover.toUserId, risky: cover.risky, fromOut: out }
     : null;
+}
 
 /** The covers `toUserId` decides through now. */
 export async function activeCoversTo(db: Executor, orgId: string, toUserId: string, now = new Date()) {
-  const rows = await liveCovers(db, orgId, eq(approvalCovers.toUserId, toUserId), now);
-  return rows.map(activeOf).filter((c): c is ActiveCover => c !== null);
+  const rows = await liveCoversRead(db, orgId, eq(approvalCovers.toUserId, toUserId), now);
+  return rows.flatMap((r) => activeOf(r, now) ?? []);
 }
 
 /** The covers of these people in force now. */
 export async function activeCoversFrom(db: Executor, orgId: string, fromUserIds: string[], now = new Date()) {
   if (fromUserIds.length === 0) return [];
-  const rows = await liveCovers(db, orgId, inArray(approvalCovers.fromUserId, fromUserIds), now);
-  return rows.map(activeOf).filter((c): c is ActiveCover => c !== null);
+  const rows = await liveCoversRead(db, orgId, inArray(approvalCovers.fromUserId, fromUserIds), now);
+  return rows.flatMap((r) => activeOf(r, now) ?? []);
 }
 
 const viewOf = (row: CoverRow, userId: string, active: boolean): CoverView => ({
@@ -97,13 +101,13 @@ const viewOf = (row: CoverRow, userId: string, active: boolean): CoverView => ({
 export async function getMyCovers(db: Database, userId: string, orgId: string, now = new Date()): Promise<MyCovers> {
   await requirePermission(db, userId, orgId, "read");
   const [mine, theirs] = await Promise.all([
-    liveCovers(db, orgId, eq(approvalCovers.fromUserId, userId), now),
-    liveCovers(db, orgId, eq(approvalCovers.toUserId, userId), now),
+    liveCoversRead(db, orgId, eq(approvalCovers.fromUserId, userId), now),
+    liveCoversRead(db, orgId, eq(approvalCovers.toUserId, userId), now),
   ]);
   const [own] = mine;
   return {
-    cover: own ? viewOf(own.cover, own.cover.toUserId, activeOf(own) !== null) : null,
-    covering: theirs.map((r) => viewOf(r.cover, r.cover.fromUserId, activeOf(r) !== null)),
+    cover: own ? viewOf(own.cover, own.cover.toUserId, activeOf(own, now) !== null) : null,
+    covering: theirs.map((r) => viewOf(r.cover, r.cover.fromUserId, activeOf(r, now) !== null)),
   };
 }
 

@@ -20,7 +20,17 @@ import {
 } from "react-native-reanimated";
 import { readValueSync, STORED, writeValue } from "@/lib/storage";
 import { type FieldEdges, fieldEdges } from "./field-surface";
-import { type AppColors, appColors, appShadows, paintSky, type Scheme, skyAccent, withAccent } from "./palette";
+import {
+  type AppColors,
+  appColors,
+  appShadows,
+  pageColors,
+  paintSky,
+  type Scheme,
+  sheetColors,
+  skyAccent,
+  withAccent,
+} from "./palette";
 import type { OS } from "./type-scale";
 
 /**
@@ -86,7 +96,7 @@ export const motion = {
   pop: { damping: 13, stiffness: 260, mass: 0.7 },
   /**
    * What moves to a new place (a row that reorders, a section under one that closes): settles with no overshoot, and
-   * a finger can interrupt it. In damping and stiffness, for `LinearTransition.springify()`.
+   * a finger can interrupt it. In damping, stiffness and mass, for `LinearTransition.springify()` (`CLOSES_UP`).
    */
   nav: { damping: 30, stiffness: 260, mass: 1 },
   /** A celebration (a face that hops, a pixel that pops): one clear overshoot. Rare. */
@@ -96,13 +106,15 @@ export const motion = {
 export interface Theme {
   scheme: Scheme;
   colors: AppColors;
+  /** On a screen's or a sheet's paper (`Paper`), where a field and a card are a soft fill with no line around it. */
+  paper: boolean;
   /** A stronger rim when the system asks for extra contrast. Light keeps the platform's native edges. */
   fieldEdges: FieldEdges;
   moreContrast: boolean;
   reducedTransparency: boolean;
   /**
    * The elevations as `boxShadow`s. On Android they have no ring and `top` (iOS's inset highlight) is empty, which a
-   * `boxShadow` list after a comma skips.
+   * `boxShadow` list after a comma skips; on a screen's paper (`Paper`) so is `e1`, a card's own.
    */
   shadows: { e1: string; e2: string; e3: string; top: string };
   radius: typeof radii;
@@ -124,6 +136,7 @@ export function makeTheme(
   return {
     scheme,
     colors: appColors(scheme, os),
+    paper: false,
     fieldEdges: fieldEdges(scheme, moreContrast),
     moreContrast,
     reducedTransparency,
@@ -200,6 +213,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 export function ThemeColorsOverride({ colors, children }: { colors: AppColors; children: ReactNode }) {
   const theme = useTheme();
   const value = useMemo(() => ({ ...theme, colors }), [theme, colors]);
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
+}
+
+/**
+ * The paper a part of the app is drawn on (ADR 0339): a screen's or a sheet's. A card on it is one soft step with no
+ * edge and no shadow of its own, so the resting elevation (`e1`, and iOS's lit top edge) is none there; what floats
+ * over it keeps its own (`e2`, `e3`). A conversation has neither: its cards are messages, on the page's own white.
+ */
+export function Paper({ sheet = false, children }: { sheet?: boolean; children: ReactNode }) {
+  const theme = useTheme();
+  const value = useMemo<Theme>(
+    () => ({
+      ...theme,
+      paper: true,
+      colors: (sheet ? sheetColors : pageColors)(theme.colors, theme.scheme),
+      shadows: { ...theme.shadows, e1: "", top: "" },
+    }),
+    [theme, sheet],
+  );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

@@ -3,6 +3,20 @@
     "failed": "잘 안 됐어요. 다시 시도해 주세요.",
     "send": "보내기"
   },
+  "aiSharing": {
+    "title": "AI로 보내기를 허용할까요?",
+    "text": "에이전트가 답할 수 있도록, 에이전트가 있는 곳에서 보내는 내용과 내 이름, 주변 대화가 AI 회사로 전달돼요.",
+    "who": "누가 받고 어떻게 쓰는지 보기",
+    "allowSend": "허용하고 보내기",
+    "allow": "허용",
+    "notNow": "나중에",
+    "held": "보내지 않았어요. 아직 AI를 허용하지 않았어요.",
+    "review": "검토",
+    "viewOnly": "에이전트가 이 파일을 읽어요. 여기서 편집하려면 AI로 보내기를 허용해 주세요.",
+    "allowed": "AI로 보내기 허용",
+    "allowedNote": "허용하지 않으면 에이전트가 있는 곳에 메시지를 보낼 수 없어요. 이미 보낸 것은 되돌릴 수 없어요.",
+    "whoGets": "누가 받나요"
+  },
   "categories": {
     "up": "위로 이동",
     "down": "아래로 이동",
@@ -51,7 +65,6 @@
   },
   "chart": {
     "table": "표",
-    "item": "항목",
     "share": "공유",
     "gone": "이 차트는 더 이상 열려 있지 않아요."
   },
@@ -102,7 +115,7 @@
   "menu": {
     "title": "메뉴",
     "close": "메뉴 닫기",
-    "more": "더 보기",
+    "forToday_other": "오늘 {{count}}개",
     "allWorkspaces": "모두 보기",
     "unreadElsewhere": "다른 워크스페이스에 읽지 않은 메시지가 있음"
   },
@@ -218,7 +231,6 @@
         "question": "질문",
         "mission": "미션"
       },
-      "review": "검토",
       "more_other": "외 {{count}}건이 나를 기다려요",
       "open": "나를 기다리는 일 보기"
     },
@@ -298,6 +310,8 @@
     "create": "만들기",
     "routineHint": "에이전트가 일정에 맞춰 알아서 해요",
     "wikiPage": "Wiki 페이지",
+    "event": "일정",
+    "talk": "누군가와 대화하기",
     "inviteHint": "이메일 또는 링크로",
     "agent": {
       "question": "어떤 일을 하나요?"
@@ -321,6 +335,7 @@
     "waiting": "받는 중…",
     "nothing": "공유할 항목이 없어요",
     "nothingHint": "보낼 항목을 열고 공유를 탭하세요.",
+    "noneTakes": "여기에는 내 메시지를 받는 에이전트가 없습니다",
     "noAgents": "아직 에이전트가 없어요",
     "noAgentsHint": "에이전트를 만들면 여기에 나타나서 바로 받을 수 있어요.",
     "createAgent": "에이전트 만들기"
@@ -768,25 +783,38 @@
   },
   "threads": {
     "title": "스레드",
+    "ask": "아직 안 끝난 것은?",
     "section": {
       "missions": "미션",
       "threads": "스레드"
     }
+  },
+  "picks": {
+    "all": "모두 선택",
+    "stop": "선택 그만하기"
   },
   "agents": {
     "title": "에이전트",
     "splitEmpty": "에이전트 페이지가 여기에 열려요.",
     "subtitle_other": "팀에 {{count}}명 · {{working}}명 작업 중",
     "free": "대기 중",
-    "workingLabel": "{{name}}, 작업 중",
     "new": "새 에이전트",
     "create": "에이전트 만들기",
     "created": "{{name}}이(가) 팀에 합류했어요",
-    "noGroupSection": "부서 없음",
     "workingSection": "작업 중",
-    "teamSection": "팀",
-    "teamSectionPersonal": "내 에이전트",
-    "managerQuiet": "진행 중인 작업이 없어요",
+    "filter": {
+      "label": "표시할 에이전트",
+      "all": "전체",
+      "free": "대기 중",
+      "archived": "보관됨",
+      "noneFree": "지금 대기 중인 에이전트가 없어요"
+    },
+    "order": {
+      "title": "에이전트 보기",
+      "sector": "부서별",
+      "recent": "최근 대화순",
+      "name": "이름순"
+    },
     "state": {
       "noAi": "연결된 AI 없음",
       "connect": "연결",
@@ -801,13 +829,13 @@
     "sectorBackup": "대리: {{name}}"
   },
   "agentEdit": {
+    "reports": "{{name}}에게 보고하는 에이전트: {{names}}",
     "missing": "이 에이전트는 더 이상 없어요.",
     "saved": "변경 사항을 저장했어요",
     "adminsOnly": "역할과 지침은 이 에이전트를 편집할 수 있는 사람만 바꿀 수 있어요. 이름은 관리자만 바꿀 수 있어요.",
     "discardTitle": "변경 사항을 버릴까요?",
     "discardText": "바꾼 내용이 아직 저장되지 않았어요.",
-    "discard": "버리기",
-    "keepEditing": "계속 편집"
+    "discard": "버리기"
   },
   "newAgent": {
     "planHint": "또는 내 AI 요금제를 연결하세요. 그러면 {{name}}이(가) 키 비용 없이 요금제로 생각해요.",
@@ -840,9 +868,16 @@
     "owner": "소유자: {{name}}",
     "cantTalk": "이 에이전트는 나와 함께 일하지 않아요.",
     "now": "지금",
+    "computerLive": "실시간",
+    "asleep": "자는 중",
+    "lastTime": "마지막 작업 {{when}}",
     "does": "하는 일",
     "canUse": "사용할 수 있는 것",
+    "toolsOn": "{{on}} / {{total}}",
     "month": "이번 달",
+    "monthDone_other": "개의 작업 완료",
+    "monthPerDay": "하루 평균 {{n}}개",
+    "lookSaved": "{{name}} 모습이 새로워졌어요.",
     "ofMonthBudget": "/ 이번 달 예산",
     "exhaustedF": "{{name}}이(가) 이번 달 예산을 모두 썼어요.",
     "exhaustedM": "{{name}}이(가) 이번 달 예산을 모두 썼어요.",
@@ -878,6 +913,8 @@
       "agent_reply_other": "{{names}}이(가) 답했어요",
       "dm_other": "{{names}}이(가) 메시지를 보냈어요",
       "agent_question_other": "{{names}}이(가) 질문해요",
+      "call_incoming": "{{names}}의 전화가 왔어요",
+      "call_missed": "{{names}}의 부재중 전화가 있어요",
       "issue_assigned_other": "나에게 온 작업",
       "issue_comment_other": "{{names}}이(가) 작업에 댓글을 남겼어요",
       "issue_status_other": "{{names}}이(가) 작업을 변경했어요",
@@ -927,8 +964,8 @@
       "plan_lent_other": "{{names}} 님이 내 {{plan}} 플랜을 {{agent}}에 연결했어요",
       "plan_lent_female_other": "{{names}} 님이 내 {{plan}} 플랜을 {{agent}}에 연결했어요",
       "plan_serves_other": "내 {{plan}}이(가) 이제 workspace 전체를 지원해요",
-      "plan_model_dropped_other": "{{model}} 모델이 {{plan}}에서 빠졌어요. {{names}}은(는) 당분간 {{runs}}을(를) 써요",
       "plan_near_limit": "{{plan}}이(가) 한도의 {{percent}}%를 사용했어요",
+      "plan_model_dropped_other": "{{model}} 모델이 {{plan}}에서 빠졌어요. {{names}}은(는) 당분간 {{runs}}을(를) 써요",
       "audience_narrowed_other": "이제 {{names}}와 대화할 수 있는 사람은 나뿐이에요. 다른 사람의 플랜이 빠졌어요",
       "computer_disk_full_other": "컴퓨터 디스크가 거의 찼어요",
       "computer_no_chrome_other": "컴퓨터에 Google Chrome이 필요해요. google.com/chrome에서 받으세요",
@@ -991,8 +1028,6 @@
     "added": "{{name}}이(가) 채널에 참여했어요"
   },
   "settingsSearch": {
-    "open": "설정 검색",
-    "title": "검색",
     "placeholder": "설정에서 검색",
     "workspace": "워크스페이스 설정",
     "words": {
@@ -1015,9 +1050,9 @@
       "language": "언어, 한국어, 영어",
       "about": "버전, 라이선스",
       "aiAccounts": "키, API, 공급자, 요금제, 모델",
-      "general": "이름, 로고, 시간대, 컨텍스트",
+      "general": "이름, 로고, 색상, 시간대, 컨텍스트",
       "media": "GIF, 스티커",
-      "members": "사람, 팀",
+      "members": "멤버, 사람, 팀",
       "invites": "초대, 초대장, 링크",
       "roles": "권한, 역할",
       "usage": "비용, 지출, 요금제, 토큰, 예산, AI 사용량 차트, 소비량, 모델",
@@ -1084,8 +1119,6 @@
     "issues": "작업",
     "issuesWithMe_other": "나와 관련된 작업 {{count}}개",
     "connectors": "앱",
-    "preferences": "환경설정",
-    "yourAgents": "내 에이전트",
     "newAgent": "새로 만들기",
     "thinksWith": "사용하는 AI",
     "on": "켜짐",
@@ -1107,7 +1140,6 @@
     "workspaceMore_other": "외 {{count}}개",
     "workspaceMoreElsewhere_other": "외 {{count}}개, 다른 서버에 있어요",
     "workspaceMoreServers_other": "외 {{count}}개, 여러 서버에 있어요",
-    "allAgents": "모두 보기",
     "work": "업무",
     "dashboards": "대시보드",
     "agentStyle": "에이전트가 말하는 방식",
@@ -1115,8 +1147,7 @@
     "workspacesFoot": "각 워크스페이스에 로그인한 상태로 모든 알림을 받습니다.",
     "workspacesUnreachable": "지금은 응답이 없어요",
     "addWorkspace": "워크스페이스 추가",
-    "addWorkspaceCreate": "새 워크스페이스 만들기",
-    "addWorkspaceCreateSub": "agentes.chat에서",
+    "addWorkspaceCreate": "agentes.chat에 새 워크스페이스",
     "workspacesHoldHint": "길게 눌러 워크스페이스 전환",
     "addWorkspaceTeamShort": "서버에 로그인",
     "addWorkspaceTeamSubShort": "주소 또는 컴퓨터의 QR 코드",
@@ -1135,7 +1166,6 @@
     },
     "account": {
       "title": "계정",
-      "save": "확인",
       "changePhoto": "사진 변경",
       "fromLibrary": "보관함에서 선택",
       "fromCamera": "사진 찍기",
@@ -1249,12 +1279,13 @@
     "viewList": "목록",
     "viewBoard": "보드",
     "search": "작업 검색",
+    "ask": "팀에 부탁하기",
     "list": {
-      "mine": "내 작업",
       "in_progress": "진행 중",
       "in_review": "검토 중",
       "todo": "할 일",
-      "doneToday": "오늘 완료"
+      "doneToday": "오늘 완료",
+      "doneBefore": "이전에 완료"
     },
     "unreadElsewhere": "읽지 않음, 아래에 없는 작업",
     "filters": "작업 필터",
@@ -1278,10 +1309,6 @@
       "canceled": "취소됨"
     },
     "until": "마감 {{date}}",
-    "createdBy": "{{name}}이(가) 만듦",
-    "fromMessage": "메시지에서",
-    "fromAgent": "에이전트 요청에서",
-    "fromWebhook": "{{provider}}에서",
     "workingFor_other": "{{count}}분째 작업 중",
     "justStarted": "방금 시작함",
     "waitsYou": "나를 기다리고 있어요",
@@ -1292,17 +1319,14 @@
     "removeFileText": "파일은 Drive에 그대로 남아요.",
     "subIssues": "하위 작업",
     "talk": "채팅",
+    "addDescription": "설명 작성",
     "finish": "완료로 표시",
     "reopen": "다시 열기",
     "finished": "#{{number}} 완료",
     "reopened": "#{{number}} 다시 열림",
     "changed": "작업이 업데이트됐어요",
-    "moved": "#{{number}}을(를) {{column}}(으)로 옮겼어요",
     "more": "더 많은 옵션",
     "actions": {
-      "status": "열",
-      "priority": "우선순위",
-      "assignee": "담당자",
       "cancel": "작업 취소",
       "canceled": "#{{number}} 취소됨",
       "cancelTitle": "작업 #{{number}}을(를) 취소할까요?",
@@ -1325,8 +1349,13 @@
         "friday": "금요일",
         "nextWeek": "일주일 후"
       },
-      "created": "작업 #{{number}}을(를) 만들었어요",
-      "createFailed": "작업을 만들지 못했어요."
+      "created": "작업 #{{number}}을(를) 만들었어요"
+    },
+    "show": {
+      "team": "팀",
+      "all": "전체",
+      "mine": "내 작업",
+      "done": "완료"
     }
   },
   "drive": {
@@ -1357,20 +1386,22 @@
       "file": "파일"
     },
     "by": "{{name}} · {{when}}",
-    "noResults": "이 필터에 맞는 항목이 없어요.",
-    "more": "더 보기"
+    "editing_other": "{{names}} 편집 중",
+    "noResults": "이 종류는 아직 없습니다",
+    "more": "더 보기",
+    "latest": "최근 파일",
+    "allFolders_other": "폴더 {{count}}개 모두 보기"
   },
   "constellation": {
     "openHint": "하늘에서 탭한 항목을 열어요"
   },
   "memory": {
     "title": "메모리",
+    "line": "에이전트가 배운 것",
     "search": "메모리 검색",
-    "all": "전체",
-    "recent": "방금 배운 것",
-    "mostUsed": "가장 많이 쓴 것",
+    "ask": "기억할 내용 알려 주기",
+    "tell": "모든 에이전트를 위해 기억해 줘: {{text}}",
     "gone": "이 메모리는 더 이상 없어요.",
-    "of": "{{name}}의 메모리",
     "uses_other": "{{count}}번 사용됨",
     "confirmed": "사람이 확인함",
     "details": "기술 세부 정보",
@@ -1395,6 +1426,7 @@
     "undoneByYou": "내가 되돌림"
   },
   "wiki": {
+    "noPages": "아직 페이지가 없어요.",
     "graph": "연결",
     "links_other": "링크 {{count}}개",
     "linksOut": "링크한 페이지",
@@ -1414,7 +1446,6 @@
     "discardTitle": "저장하지 않고 나갈까요?",
     "discardText": "여기에 쓴 내용은 사라져요.",
     "discard": "버리기",
-    "keepWriting": "계속 쓰기",
     "conflictText": "저장된 버전이 이제 v{{version}}이에요. 차이를 보고 어느 쪽을 남길지 고르세요.",
     "conflictDiff": "차이: 저장된 버전 → 내 버전",
     "createAndWrite": "만들고 쓰기",
@@ -1423,33 +1454,49 @@
   },
   "routines": {
     "create": "만들기",
+    "ask": "{{name}}에게 루틴 맡기기",
+    "later": "이후",
+    "active_other": "활성 루틴 {{count}}개",
     "when": {
       "custom": "직접 설정",
       "write": "직접 입력",
       "day": "날짜",
       "monthDay": "{{day}}일",
       "lastDay": "마지막 날"
-    }
+    },
+    "sentence": {
+      "posts": "{{when}}, {{agent}}이(가) {{where}}에 게시, {{report}}",
+      "whenNew": "새로운 내용이 있을 때만",
+      "always": "매번",
+      "someAgent": "에이전트",
+      "reminds": "{{when}}, {{agent}}이(가) {{where}}에 리마인더 전송",
+      "updates": "{{when}}, {{agent}}이(가) {{where}} 위젯 업데이트",
+      "byDm": "DM",
+      "inDrive": "Drive 문서"
+    },
+    "lastTimes": "최근 실행",
+    "askAbout": "루틴 “{{name}}”에 대해: {{text}}"
   },
   "calendar": {
-    "proposalBy": "{{name}}의 제안",
-    "withNames": "참석자: {{names}}",
-    "confirm": "확정",
     "tomorrow": "내일",
-    "earlier": "오늘 지난 일정",
     "line": "{{what}}, {{more}}",
     "event": "일정",
     "call": "통화",
     "callIn": "{{place}}에서 통화",
     "callWith": "{{name}}님과 통화",
     "taskDue": "작업 마감",
-    "allDay": "하루 종일",
     "areIn_other": "{{names}}님이 통화 중",
     "lodiJoins": "{{name}} 참여",
     "callInChannel": "채널에서 통화",
-    "nothingThatDay": "예정된 일이 없어요.",
+    "nothingThatDay": "예정된 일 없음",
+    "nextUp": "다음: {{what}}, {{when}}",
+    "suggests": "{{name}}의 제안 시간",
+    "suggestsWith": "{{name}}의 제안 시간, 참석자: {{names}}",
+    "ask": "{{name}}에게 일정 맡기기",
     "repeats": "반복",
     "going": "참석하나요?",
+    "youGo": "참석 예정",
+    "youDont": "참석하지 않음",
     "timeRange": "{{from}}~{{to}}",
     "dayRange": "{{from}}~{{to}}",
     "noAnswer": "아직 응답 없음",
@@ -1507,8 +1554,7 @@
     "allSteps_other": "단계 {{count}}개 모두 보기",
     "stopAll_other": "작업 {{count}}개 모두 중지",
     "request": "요청",
-    "stopTitle": "“{{title}}”을(를) 중지할까요?",
-    "stopBody": "{{name}}이(가) 지금 멈추고 지금까지 한 일을 대화에 알려요."
+    "stopTitle": "“{{title}}”을(를) 중지할까요?"
   },
   "homeNow": {
     "working_other": "{{count}}명 작업 중",
@@ -1548,7 +1594,7 @@
     "open": "열기",
     "clear": {
       "title": "나를 기다리는 일이 없어요",
-      "text": "에이전트가 나를 찾으면 여기에 먼저 나타나요."
+      "text": "팀이 알아서 진행하고 있어요"
     },
     "next": {
       "title": "다음: {{name}}",
@@ -1557,12 +1603,12 @@
       "today": "오늘 {{time}}",
       "tomorrow": "내일 {{time}}",
       "later": "{{day}} {{time}}"
-    }
+    },
+    "prefs": "알림 받을 내용"
   },
   "intentAgents": {
     "waitingSection": "내 확인 대기",
     "waitingMore_other": "{{title}} · 외 {{count}}건이 나를 기다려요",
-    "waitingLabel": "{{name}}, 내 확인 대기",
     "owner": "소유자: {{name}}",
     "ownerYou": "소유자: 나",
     "did": {
@@ -1669,7 +1715,6 @@
     "switch": "컴퓨터 전환",
     "dismiss": "알림 닫기",
     "rowWaiting": "{{computer}} 대기 중",
-    "rowWaitingLabel": "{{name}}, {{computer}} 대기 중",
     "waiting": {
       "routines_other": "루틴 {{count}}개 대기 중",
       "conversations_other": "대화 {{count}}개 대기 중",
@@ -1682,7 +1727,6 @@
       "who": "옮길 에이전트",
       "hint": "{{computer}}에서 이미 파일을 바꾼 작업은 그 컴퓨터를 기다려요.",
       "submit_other": "에이전트 {{count}}명 전환",
-      "later": "나중에",
       "on": "켜짐",
       "cloudTag": "항상 켜짐",
       "managedDesc": "이 워크스페이스 전용 · 에이전트마다 사용자 한 명",
@@ -2048,7 +2092,6 @@
       "internet_shared": "이제 에이전트가 {{device}}의 인터넷으로 웹사이트를 열어요",
       "allowOnce": "한 번 허용",
       "always": "{{name}} 항상 허용",
-      "no": "아니요",
       "stop": "중지",
       "stopTitle": "{{device}} 사용을 중지할까요?"
     },
@@ -2067,7 +2110,7 @@
   "connectors": {
     "title": "앱",
     "nonePicked": "아직 선택하지 않음",
-    "search": "검색하거나 주소 붙여넣기",
+    "ask": "무엇을 연결할까요?",
     "connected": "연결됨",
     "seeAll": "모두 보기",
     "adminsOnly": "{{org}}의 관리자만 앱을 연결할 수 있어요. 관리자에게 요청하세요.",
@@ -2099,7 +2142,6 @@
       "custom": "직접 설정"
     },
     "safe": "삭제와 게시는 항상 먼저 나에게 물어봐요.",
-    "done": "완료",
     "disconnect": "연결 해제",
     "disconnected": "{{name}} 연결을 해제했어요.",
     "usedBy_other": "{{names}}이(가) 사용 중",
@@ -2155,6 +2197,7 @@
     "blocked": "확인 화면이 열리지 않았어요. 다른 네트워크로 시도해 보세요."
   },
   "invitePeople": {
+    "noChannels": "아직 채널이 없어요.",
     "optional": "선택 사항",
     "ok": "확인",
     "noteHelp": "내 이름과 함께 이메일에 표시돼요. 최대 {{max}}자예요.",
@@ -2241,13 +2284,12 @@
     "home": "채팅으로 가기"
   },
   "settings": {
-    "edit": "워크스페이스 편집",
+    "onWebsite": "웹사이트가 열려요",
     "group": {
-      "org": "워크스페이스",
-      "people": "사람"
+      "agents": "AI와 에이전트",
+      "connections": "연결"
     },
     "section": {
-      "members": "멤버",
       "roles": "역할",
       "access": "에이전트 접근 권한",
       "connectors": "앱"
@@ -2317,7 +2359,6 @@
     "orderChanged": "옮기는 동안 역할 목록이 바뀌었어요. 새로고침하고 다시 시도하세요.",
     "none": "아직 역할이 없어요. 일부 사람에게 더 주려면 역할을 만드세요.",
     "tooMany": "이 워크스페이스에는 이미 역할이 100개 있어요. 새로 만들려면 하나를 삭제하세요.",
-    "loadFailed": "역할을 불러오지 못했어요. {{cause}}",
     "nobody": "없음",
     "reach": {
       "permissions_other": "권한 {{count}}개",
@@ -2447,6 +2488,9 @@
     }
   },
   "vault": {
+    "env": {
+      "tapToSee": "키를 탭하면 값을 볼 수 있어요."
+    },
     "newItem": "새 항목",
     "search": "Vault 검색",
     "missing": "사라짐",
@@ -2599,10 +2643,6 @@
       "onlyYou": "나만",
       "everyone": "워크스페이스의 모든 사람",
       "everyoneText": "여기 있는 누구나 볼 수 있고, 에이전트가 그 사람을 위해 사용해요.",
-      "everyoneIn": "예",
-      "everyoneOut": "아니요",
-      "levelIn": "접근 가능",
-      "levelOut": "접근 권한 없음",
       "managersHelp": "워크스페이스의 키를 관리하는 사람은 팀 항목을 항상 볼 수 있어요.",
       "managersOnly": "키를 관리하는 사람만",
       "inRole": "{{role}} 역할의 사람",
@@ -2647,6 +2687,7 @@
   },
   "status": {
     "title": "상태",
+    "write": "상태 입력",
     "doing": "지금 하는 일",
     "placeholder": "회의 중, 점심 중…",
     "noEmoji": "이모지 없음",
@@ -2914,11 +2955,6 @@
     },
     "here": {
       "title": "지금 여기 있는 사람",
-      "faces_other": "여기에 {{count}}명 더 있어요. 누군지 보기",
-      "group": {
-        "editing": "편집 중",
-        "viewing": "보는 중"
-      },
       "editing": "편집 중",
       "viewing": "보는 중",
       "editingAt": "{{where}} 편집 중",
@@ -2927,8 +2963,7 @@
       "onSlide": "슬라이드 {{n}}에 있음",
       "editingShapes_other": "항목 {{count}}개 편집 중",
       "followingName": "{{name}} 따라가는 중",
-      "stop": "중지",
-      "aloneHint": "이 파일을 여는 사람이 여기에 표시돼요."
+      "stop": "중지"
     },
     "card": {
       "sheets_other": "시트 {{count}}개",
@@ -2941,15 +2976,17 @@
       "editing": "{{cell}} 편집 중",
       "placeholder": "값이나 = 입력",
       "empty": "비어 있음",
+      "col": "{{name}}열",
+      "row": "{{n}}행",
+      "nextCol": "다음 열",
+      "prevCol": "이전 열",
       "cancel": "원래대로 두기",
       "done": "완료",
       "typeKey": "{{key}} 입력",
-      "stats": "합계 {{sum}} · 평균 {{average}} · 개수 {{count}}",
-      "countOnly": "개수 {{count}}",
-      "cantDo": "여기서는 할 수 없어요",
       "copied": "복사했어요",
       "newSheet": "새 시트",
       "sheetWord": "시트",
+      "renameSheet": "시트 이름 바꾸기",
       "duplicateSheet": "시트 복제",
       "copyOf": "{{name}}(사본)",
       "deleteSheet": "시트 삭제",
@@ -2963,6 +3000,8 @@
         "rowsBelow_other": "아래에 {{count}}행 삽입",
         "colsLeft_other": "왼쪽에 {{count}}열 삽입",
         "colsRight_other": "오른쪽에 {{count}}열 삽입",
+        "rowsCols": "행과 열",
+        "sort": "정렬",
         "sortUp": "오름차순 정렬(A→Z)",
         "sortDown": "내림차순 정렬(Z→A)",
         "deleteRows_other": "{{count}}행 삭제",
@@ -3007,7 +3046,7 @@
       "openHint": "슬라이드를 열어요",
       "editHint": "글자를 편집해요",
       "place": "슬라이드 {{n}}/{{count}}",
-      "placeHidden": "슬라이드 {{n}}/{{count}} · 발표할 때 숨김",
+      "skipped": "발표할 때 숨김",
       "deleteTitle": "슬라이드 {{n}}을(를) 삭제할까요?",
       "deleteText": "파일에 있는 모두에게서 사라져요. 실행 취소로 되돌릴 수 있어요.",
       "notesPlaceholder": "이 슬라이드에서 할 말을 적어 보세요",
@@ -3015,16 +3054,14 @@
       "tools": {
         "text": "텍스트",
         "photo": "사진",
-        "sending": "보내는 중…"
+        "sending": "보내는 중…",
+        "add": "추가"
       }
     },
     "text": {
       "title": "텍스트",
-      "noteTitle": "노트",
-      "done": "완료",
       "placeholder": "텍스트를 입력하세요",
-      "titlePlaceholder": "제목을 입력하세요",
-      "hint": "한 줄이 한 문단이에요."
+      "titlePlaceholder": "제목을 입력하세요"
     },
     "show": {
       "nothing": "모든 슬라이드가 숨겨져 있어서 보여 줄 것이 없어요.",
@@ -3051,11 +3088,9 @@
         "star": "별",
         "line": "선"
       },
-      "penHint": "손가락으로 그리세요. 두 손가락으로 캔버스를 움직여요.",
-      "arrowHint": "한 곳에서 다른 곳으로 드래그하세요",
       "commentHint": "댓글을 달 곳을 탭하세요",
       "pin": "{{name}}의 댓글 {{n}}",
-      "addToSelection": "이것도 선택",
+      "several": "다른 것도 선택",
       "emptyText": "메모나 사진을 추가하거나 대화에서 에이전트에게 부탁하세요."
     },
     "talk": {
@@ -3072,6 +3107,18 @@
       "imported": "<0>{{name}}</0>이(가) {{file}}에서 가져왔어요",
       "variationsText": "이 이미지의 변형을 만들어 줘"
     },
+    "dock": {
+      "ask": "{{name}}에게 변경 부탁하기",
+      "askShort": "변경 부탁하기",
+      "sentTo": "{{name}}에게 보냄",
+      "sent": "보냄",
+      "notSent": "보내지 못했어요"
+    },
+    "now": {
+      "document_other": "{{names}} 작성 중",
+      "canvas_other": "{{names}} 그리는 중",
+      "here_other": "{{names}} 보는 중"
+    },
     "doc": {
       "styles": {
         "paragraph": "본문",
@@ -3086,7 +3133,6 @@
       "italic": "기울임꼴",
       "bullets": "글머리 기호 목록",
       "numbers": "번호 매기기 목록",
-      "quote": "인용",
       "link": "링크 추가",
       "linkChoose": "먼저 링크를 걸 글자를 선택하세요",
       "linkBad": "그 주소는 링크로 쓸 수 없어요",
@@ -3095,15 +3141,15 @@
       "placeholder": "여기에 쓰세요",
       "add": "문단 추가",
       "editHint": "이 부분을 편집해요",
-      "notHere": "이 부분은 컴퓨터에서 편집해요"
+      "chooseHint": "여기까지 선택해요",
+      "deleted": "삭제했어요"
     }
   },
   "aiHub": {
+    "ownerSignsIn": "{{name}}님이 다시 로그인해야 해요.",
     "order": "사용 순서",
     "orderSub": "한도에 도달하면 에이전트가 다음 계정으로 이어갑니다.",
-    "skipped": "건너뜀",
     "orderGroup": "{{plan}} · {{computer}}",
-    "noOrder": "한 컴퓨터에 계정이 두 개 있으면 순서가 여기에 표시됩니다.",
     "keyFallback": "모든 요금제가 한도에 도달하면 API 키로 계속",
     "keyFallbackHint": "마지막 계정 다음에는 사용량만큼 청구되는 워크스페이스 API 키로 이어갑니다. 미션은 키로 넘어가지 않아요.",
     "keyFallbackLocked": "관리자만 변경할 수 있어요.",

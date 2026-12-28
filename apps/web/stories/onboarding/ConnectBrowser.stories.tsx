@@ -67,4 +67,4 @@ export const Connected: StoryObj = opened("Browser connected", { state: "connect
 export const Busy: StoryObj = opened("This browser is already connected", { state: "connected" });
 export const Expired: StoryObj = opened("This request expired.", undefined, { ...INVITE, until: NOW.getTime() - 1 });
 /** From the extension, signed out: which agents may use the browser is chosen in the app. */
-export const FromExtension: StoryObj = opened("Go on in the app", { state: "ready" }, null);
+export const FromExtension: StoryObj = opened("Continue in the app", { state: "ready" }, null);

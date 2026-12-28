@@ -105,6 +105,7 @@ export const CONNECTOR_BRANDS: Record<string, { file: string; color: string | nu
   tiktok: { file: "tiktok", color: null },
   descript: { file: "descript", color: "#F73B3B" },
   runway: { file: "runway", color: null },
+  kling: { file: "kling", color: null },
   huggingface: { file: "huggingface", color: null },
   apollo: { file: "apollo", color: null },
   mailchimp: { file: "mailchimp", color: null },
@@ -351,8 +352,9 @@ const MAILBOXES: {
   {
     label: "Gmail",
     description: "Read, organize and answer Gmail email.",
-    offered: (m) => m.composio,
-    holds: (a) => a.provider === "gmail",
+    // By OAuth with Composio; by app password, as its own card, on a server without it (ADR 0038 addendum).
+    offered: (m) => m.composio || (m.imap && m.presets.some((p) => p.id === "gmail")),
+    holds: (a) => a.provider === "gmail" || a.preset === "gmail",
   },
   {
     label: "Outlook",

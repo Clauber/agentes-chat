@@ -22,6 +22,8 @@ import {
   GroupedRow,
   Locked,
   ProviderLogo,
+  SheetFoot,
+  SheetTitle,
   SkeletonList,
   Text,
   useToast,
@@ -31,7 +33,6 @@ import { openAddress, openConnection } from "../connectors/connect";
 import { LoadFailed } from "../shared/FirstUse";
 import { useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
-import { SheetTitle } from "../shared/PromptForm";
 import { copyText, useLatest } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 
@@ -93,7 +94,7 @@ export function CodingSettings({ agentId, agentName, onChat }: Props) {
         label={t("coding.app")}
         labelLines={0}
         {...(current.provider
-          ? { value: codingAppLabel(current.provider), leading: <ProviderLogo id={current.provider} size="row" /> }
+          ? { value: codingAppLabel(current.provider), logo: <ProviderLogo id={current.provider} size="row" /> }
           : {
               value: t("coding.autoApp"),
               icon: "terminal" as const,
@@ -183,12 +184,12 @@ function CodingEditor({
           />
           {editor.apps.map(({ value, label, disabled }) => {
             const info = codingApps[value];
-            const leading = <ProviderLogo id={value} size="row" />;
+            const logo = <ProviderLogo id={value} size="row" />;
             if (info.target === "mcp" && !codingTargets(current, value).length) {
               return (
                 <GroupedRow
                   key={value}
-                  leading={leading}
+                  logo={logo}
                   label={canConnect ? t("connectFlow.connectTitle", { name: label }) : label}
                   labelLines={0}
                   {...(canConnect
@@ -203,7 +204,7 @@ function CodingEditor({
             return (
               <GroupedRow
                 key={value}
-                leading={leading}
+                logo={logo}
                 label={label}
                 disabled={disabled}
                 checked={provider === value}
@@ -245,7 +246,9 @@ function CodingEditor({
           ) : null}
         </GroupedList>
         {editor.connected && projects.isLoading ? <SkeletonList rows={1} /> : null}
-        {editor.connected && projects.isError ? <LoadFailed onRetry={() => void projects.refetch()} /> : null}
+        {editor.connected && projects.isError ? (
+          <LoadFailed error={projects.error} onRetry={() => void projects.refetch()} />
+        ) : null}
         {loaded && !available ? (
           <LoadFailed title={t("coding.setupNoProjects")} onRetry={() => void projects.refetch()} />
         ) : null}
@@ -279,24 +282,22 @@ function CodingEditor({
           </Text>
         ) : null}
       </Locked>
-      {changed ? (
-        <Button
-          variant="primary"
-          wide
-          loading={save.isPending}
-          disabled={!editor.canSave}
-          label={t("common.save")}
-          onPress={() => save.mutate(undefined, { onSuccess: () => sheet.close(onSaved) })}
-        />
-      ) : example && onChat ? (
-        <Button variant="primary" wide label={t("coding.startChat")} onPress={() => sheet.close(onChat)} />
+      {changed || (example && onChat) ? (
+        <SheetFoot>
+          {changed ? (
+            <Button
+              variant="primary"
+              wide
+              loading={save.isPending}
+              disabled={!editor.canSave}
+              label={t("common.save")}
+              onPress={() => save.mutate(undefined, { onSuccess: () => sheet.close(onSaved) })}
+            />
+          ) : (
+            <Button variant="primary" wide label={t("coding.startChat")} onPress={() => sheet.close(onChat)} />
+          )}
+        </SheetFoot>
       ) : null}
-      <Button
-        variant="ghost"
-        wide
-        label={t(changed ? "common.cancel" : "common.close")}
-        onPress={() => sheet.close()}
-      />
     </>
   );
 }

@@ -264,6 +264,7 @@ them.
    workspace does. `call.ring` says whether the person takes such notifications there (`alert`): with "waiting on me"
    turned off, the app itself rings and the system is told nothing, as in the open workspace.
 
-Not covered: another server, or another account on the same one, is still a count in the desktop app (ADR 0154). Someone
-with browser push on and the desktop app open on one computer hears another workspace from both at once, since §7's wait
-looks at the app open in the notification's own workspace. The number on the app's icon counts the open workspace.
+Another server, or another account on the same one, is told by the desktop app itself (ADR 0154, addendum of 2026-12-27).
+Not covered: someone with browser push on and the desktop app open on one computer hears another workspace from both at
+once, since §7's wait looks at the app open in the notification's own workspace. The number on the app's icon counts the
+open workspace.

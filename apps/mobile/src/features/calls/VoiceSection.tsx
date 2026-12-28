@@ -14,7 +14,6 @@ import {
   Button,
   EmptyState,
   GroupedFooter,
-  GroupedHeader,
   GroupedList,
   GroupedRow,
   PictureCarousel,
@@ -26,7 +25,7 @@ import { router } from "@/ui/navigation";
 import { firstArrival } from "@/ui/picture-carousel";
 import { SPACE } from "@/ui/rhythm";
 import { useFailed } from "../routines/hooks";
-import { SettingsPage } from "../settings/parts";
+import { Gap, SettingsPage } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
@@ -56,8 +55,9 @@ function voiceName(t: TFunction, label: { word: string; nth: number | null }) {
 }
 
 /**
- * "Voice and calls" on an agent's page (ADR 0297), where calls are on: its voice (picked, with a sample of each, on a
- * screen of its own), how fast it speaks and how it reacts on camera (calm, natural, expressive). Who manages the agent changes them.
+ * An agent's "Voice and calls" (ADR 0297), a screen of its own from its page's menu, where calls are on: its voice
+ * (picked, with a sample of each, on another screen), how fast it speaks and how it reacts on camera (calm, natural,
+ * expressive). Who manages the agent changes them.
  */
 export function VoiceSection({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
@@ -90,7 +90,6 @@ export function VoiceSection({ agent }: { agent: Agent }) {
     });
   return (
     <>
-      <GroupedHeader>{t("mobile.phoneCall.voice.title")}</GroupedHeader>
       <GroupedList>
         <GroupedRow
           icon="sound"
@@ -181,32 +180,35 @@ export function VoicePickScreen({ agentId }: { agentId: string }) {
       {voices.isPending ? (
         <SkeletonList rows={8} />
       ) : voices.isError && !voices.data ? (
-        <LoadFailed onRetry={() => void voices.refetch()} />
+        <LoadFailed error={voices.error} onRetry={() => void voices.refetch()} />
       ) : !voices.data?.length ? (
         <EmptyState icon="sound" title={t("mobile.phoneCall.voice.none")} />
       ) : (
-        <GroupedList>
-          {voiceLabels(voices.data).map((label) => {
-            const v = voices.data.find((x) => x.id === label.id) as VoiceOption;
-            const name = voiceName(t, label);
-            return (
-              <GroupedRow
-                key={v.id}
-                label={name}
-                checked={chosen === v.id}
-                disabled={set.isPending}
-                onPress={() => {
-                  if (chosen !== v.id) set.mutate({ voiceId: v.id }, { onError: failed });
-                }}
-                action={{
-                  label: t(playing === v.id ? "mobile.phoneCall.voice.stop" : "mobile.phoneCall.voice.play"),
-                  said: t("mobile.phoneCall.voice.playSaid", { voice: name }),
-                  onPress: () => void play(v),
-                }}
-              />
-            );
-          })}
-        </GroupedList>
+        <>
+          <Gap />
+          <GroupedList>
+            {voiceLabels(voices.data).map((label) => {
+              const v = voices.data.find((x) => x.id === label.id) as VoiceOption;
+              const name = voiceName(t, label);
+              return (
+                <GroupedRow
+                  key={v.id}
+                  label={name}
+                  checked={chosen === v.id}
+                  disabled={set.isPending}
+                  onPress={() => {
+                    if (chosen !== v.id) set.mutate({ voiceId: v.id }, { onError: failed });
+                  }}
+                  action={{
+                    label: t(playing === v.id ? "mobile.phoneCall.voice.stop" : "mobile.phoneCall.voice.play"),
+                    said: t("mobile.phoneCall.voice.playSaid", { voice: name }),
+                    onPress: () => void play(v),
+                  }}
+                />
+              );
+            })}
+          </GroupedList>
+        </>
       )}
     </SettingsPage>
   );
@@ -299,10 +301,10 @@ export function CameraPickScreen({ agentId }: { agentId: string }) {
         />
       </GroupedList>
       <GroupedFooter>{t("agentPage.camera.sub", { name: agent?.name ?? "" })}</GroupedFooter>
+      <Gap />
       <GroupedList>
         <GroupedRow
           label={t("agentPage.camera.shareOffice")}
-          labelLines={2}
           toggle={sharing}
           disabled={set.isPending}
           onPress={() => set.mutate({ shareOffice: !sharing }, { onError: failed })}

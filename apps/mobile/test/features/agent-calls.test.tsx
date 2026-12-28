@@ -197,7 +197,7 @@ test("the agent's switch shows only where agents may call people, and is saved",
     const state = withCalls({ agentCalls });
     await show(<BrakesSection agent={await agentFor(state, ADA_ID)} />, { state });
     if (!agentCalls) {
-      expect(words()).toContain("Agents it may call");
+      expect(words()).toContain("Agents this one may call");
       expect(pressable(name)).toBeNull();
     } else {
       await press(name);

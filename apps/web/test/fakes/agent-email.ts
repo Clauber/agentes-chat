@@ -96,7 +96,7 @@ export function createFakeAgentEmail(
     const found = fake.settings.get(agentId);
     if (!agent || !found) throw new ApiError(404, "not_found", "Agent not found");
     if (agent.canEdit === false)
-      throw new ApiError(403, "agent_mail.not_allowed", "Only who edits the agent reads and sets its email");
+      throw new ApiError(403, "agent_mail.not_allowed", "Only who edits the agent reads and sets the agent's email");
     return found;
   };
   /** The folders a conversation is in, by its emails; one the test gave none for, by its line. */

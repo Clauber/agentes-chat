@@ -6,14 +6,15 @@ import {
   type RoutineTemplateOption,
   routineTemplateOptions,
 } from "@agenteschat/client/lib/routine-templates";
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { Button, GroupedHeader, GroupedList, GroupedRow, type IconName, Text } from "@/ui";
+import { Button, GroupedList, GroupedRow, type IconName, Text } from "@/ui";
 import { router } from "@/ui/navigation";
+import { SPACE } from "@/ui/rhythm";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
-import { openOptionPick } from "../dashboards/option-pick";
 import { useOrgId } from "../shared/hooks";
+import { type PickOption, pickOne } from "../shared/PickerSheet";
 
 const AREA_ICON: Record<RoutineTemplateArea, IconName> = {
   team: "members",
@@ -27,9 +28,8 @@ const AREA_ICON: Record<RoutineTemplateArea, IconName> = {
 };
 
 /**
- * The web's "Começar de um modelo": a row that pushes the app's picker over the form, a search over the templates by
- * area (screens, never a sheet). One that needs an app says which, in the list and, once picked, under the row, where
- * one not connected yet has its way there. The form ends the pick when it closes.
+ * "Começar de um modelo": a row that opens the templates, by area, with a search over them. One that needs an app says
+ * which, in the list and, once picked, under the row, where one not connected yet has its way there.
  */
 export function TemplatePicker({
   value,
@@ -42,37 +42,29 @@ export function TemplatePicker({
   const orgId = useOrgId();
   const catalog = useCatalog().data?.connectors;
   const options = useMemo(() => routineTemplateOptions(t, catalog), [t, catalog]);
-  // The picker's choice reaches the form's latest `onPick` (the form may have changed since it was pushed).
-  const latest = useRef(onPick);
-  useLayoutEffect(() => {
-    latest.current = onPick;
-  });
-  const open = () => {
-    openOptionPick({
-      title: t("routines.presets.title"),
+  const open = async () => {
+    const key = await pickOne({
+      title: t("routines.presets.list"),
       value: value ?? null,
-      search: true,
-      searchLabel: t("routines.presets.searchPlaceholder"),
-      options: options.map((o) => {
+      // What was written may be asked about first.
+      acts: true,
+      options: options.map((o, i): PickOption => {
         const app = o.apps[0];
         return {
           key: o.value,
           label: o.label,
           sub: o.needs ? `${o.text}\n${o.needs}` : o.text,
-          subLines: 4,
-          group: o.group,
+          subLines: 0,
           keywords: o.keywords,
-          ...(app
-            ? { leading: <ConnectorIcon def={app} label={app.label} size={30} /> }
-            : { icon: o.template.kind === "email" ? ("mail" as const) : AREA_ICON[o.template.area] }),
+          ...(o.group === options[i - 1]?.group ? {} : { section: o.group }),
+          leading: app
+            ? { kind: "logo", logo: <ConnectorIcon def={app} label={app.label} size="row" /> }
+            : { kind: "icon", name: o.template.kind === "email" ? "mail" : AREA_ICON[o.template.area] },
         };
       }),
-      apply: (key) => {
-        const picked = options.find((o) => o.value === key);
-        if (picked) latest.current(picked);
-      },
     });
-    router.push("/option-pick");
+    const picked = options.find((o) => o.value === key);
+    if (picked) onPick(picked);
   };
   const chosen = options.find((o) => o.value === value);
   const needsApps = Boolean(chosen?.apps.length);
@@ -85,9 +77,13 @@ export function TemplatePicker({
     noAppWorks(chosen.apps, connectedItems(connections.data, servers.data, catalog ?? []));
   return (
     <>
-      <GroupedHeader>{t("routines.presets.title")}</GroupedHeader>
       <GroupedList>
-        <GroupedRow icon="sparkle" label={chosen?.label ?? t("routines.presets.placeholder")} chevron onPress={open} />
+        <GroupedRow
+          icon="sparkle"
+          label={chosen?.label ?? t("routines.presets.title")}
+          chevron
+          onPress={() => void open()}
+        />
       </GroupedList>
       {chosen && needsApps ? (
         <View style={styles.needs}>
@@ -96,22 +92,16 @@ export function TemplatePicker({
               <ConnectorIcon key={d.id} def={d} label={d.label} size={24} />
             ))}
           </View>
-          <Text variant="footnote" tone="faint">
-            {chosen.needs}
+          <Text variant="small" tone="muted">
+            {missing ? `${chosen.needs}\n${t("routines.presets.connectFirst")}` : chosen.needs}
           </Text>
           {missing ? (
-            <>
-              <Text variant="footnote" tone="faint">
-                {t("routines.presets.connectFirst")}
-              </Text>
-              <Button
-                variant="secondary"
-                size="sm"
-                icon="bolt"
-                label={t("mail.routine.openConnectors")}
-                onPress={() => router.push("/connectors/store")}
-              />
-            </>
+            <Button
+              variant="secondary"
+              size="sm"
+              label={t("mail.routine.openConnectors")}
+              onPress={() => router.push("/connectors/store")}
+            />
           ) : null}
         </View>
       ) : null}
@@ -120,6 +110,6 @@ export function TemplatePicker({
 }
 
 const styles = StyleSheet.create({
-  needs: { paddingTop: 7, paddingHorizontal: 16, gap: 6, alignItems: "flex-start" },
-  marks: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
+  needs: { paddingTop: SPACE[2], paddingHorizontal: SPACE[1], gap: SPACE[2], alignItems: "flex-start" },
+  marks: { flexDirection: "row", flexWrap: "wrap", gap: SPACE[2] },
 });

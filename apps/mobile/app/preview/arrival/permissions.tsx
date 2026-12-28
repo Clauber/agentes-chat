@@ -1,6 +1,6 @@
 import { PermissionsView } from "@/features/arrival/PermissionsView";
 import { PREVIEW_HAND, PREVIEW_KINDS, usePreviewPage } from "@/features/arrival/preview";
-import { SheetSurface } from "@/ui/SheetSurface";
+import { SheetContent } from "@/ui";
 
 const nothing = () => undefined;
 
@@ -8,7 +8,7 @@ const nothing = () => undefined;
 export default function PreviewArrivalPermissions() {
   const { kind } = usePreviewPage();
   return (
-    <SheetSurface fit>
+    <SheetContent>
       <PermissionsView
         kind={kind}
         index={PREVIEW_KINDS.indexOf(kind)}
@@ -17,6 +17,6 @@ export default function PreviewArrivalPermissions() {
         busy={false}
         onContinue={nothing}
       />
-    </SheetSurface>
+    </SheetContent>
   );
 }

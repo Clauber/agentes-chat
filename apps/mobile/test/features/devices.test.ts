@@ -255,7 +255,7 @@ describe("notices, waits and facts", async () => {
     expect(lent).toMatchObject({ kind: "device.internet_shared", machineId: "k1", device: "Sam's MacBook" });
     if (lent) {
       expect(deviceNoticeTitle(en, lent, "", "", "")).toBe(
-        "Agents now open websites through the internet of Sam's MacBook",
+        "Agents now open websites through Sam's MacBook's internet connection",
       );
       expect(deviceNoticeTitle(pt, lent, "", "", "")).toBe(
         "Agora os agentes abrem sites pela internet de Sam's MacBook",

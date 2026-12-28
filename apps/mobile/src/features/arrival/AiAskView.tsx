@@ -47,7 +47,7 @@ export function AiAskView({
         {AI_CHOICES.map((choice) => (
           <GroupedRow
             key={choice}
-            leading={<ProviderLogo id={planMark(choice)} size="row" />}
+            logo={<ProviderLogo id={planMark(choice)} size="row" />}
             label={planLabel(t, choice)}
             sub={t(`connectAi.plan.${choice}.tiers`)}
             subLines={2}
@@ -64,7 +64,7 @@ export function AiAskView({
           onPress={onMore}
         />
       </GroupedList>
-      <Button variant="ghost" wide label={t("onboarding.flow.ai.later")} onPress={onLater} />
+      <Button variant="ghost" wide label={t("onboarding.hire.later")} onPress={onLater} />
     </>
   );
 }

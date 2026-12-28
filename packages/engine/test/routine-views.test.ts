@@ -3,10 +3,13 @@ import { eq, schema } from "@agenteschat/db";
 import {
   addChannelMember,
   calendarRange,
+  createAgent,
   createChannel,
+  createDashboard,
   createRoutine,
   getRoutineView,
   insertMessage,
+  insertWidget,
   listRoutineRuns,
   listRoutines,
   MAX_ACTIVE_ROUTINES,
@@ -63,7 +66,13 @@ async function routineRun(
   return run as typeof schema.routineRuns.$inferSelect;
 }
 
-async function usage(runId: string, tokens: number, billedTo: string, costNanoUsd = 0) {
+async function usage(
+  runId: string,
+  tokens: number,
+  billedTo: string,
+  costNanoUsd = 0,
+  extra: Partial<typeof schema.usageRecords.$inferInsert> = {},
+) {
   await f.db.insert(schema.usageRecords).values({
     orgId: f.org.id,
     agentId: f.agent.id,
@@ -75,12 +84,152 @@ async function usage(runId: string, tokens: number, billedTo: string, costNanoUs
     outputTokens: 0,
     costNanoUsd,
     billedTo,
+    ...extra,
   });
 }
 
 const daily = (phrase = "todo dia às 9h") => ({ type: "schedule" as const, phrase });
 
+async function histories(id: string, person: string) {
+  return [
+    (await getRoutineView(f.db, person, f.org.id, id)).recentRuns,
+    await listRoutineRuns(f.db, person, f.org.id, id),
+  ];
+}
+
 describe("routine views", () => {
+  test("history keeps the actual agent models after edits, apart from auxiliary calls and missing models", async () => {
+    f = await setup();
+    const routine = await createRoutine(routineDeps(), f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      prompt: "Summarize the day.",
+      target: { type: "channel", channelId: f.general.id },
+      trigger: daily(),
+    });
+    const done = await agentRun("done");
+    const recorded = await routineRun(routine.id, 1, { status: "silent", agentRunId: done.id });
+    for (const model of ["actual-before-edit", "actual-before-edit", "actual-fallback"])
+      await usage(done.id, 10, "org", 5, { model, requestedModel: "requested-only" });
+    await usage(done.id, 10, "org", 5, { kind: "summary", model: "auxiliary-summary" });
+    await usage(done.id, 10, "org", 5, { kind: "router", model: "auxiliary-router" });
+    await usage(done.id, 10, "org", 5, { kind: "voice", model: "auxiliary-voice" });
+    await usage(done.id, 0, "org", 0, { provider: "web", model: "fetch" });
+    for (const model of ["", "  ", "\t\n", "unknown", "codex", "another-runner"])
+      await usage(done.id, 10, "plan", 5, { provider: model === "another-runner" ? model : "codex", model });
+    const missing = await agentRun("done");
+    const unknown = await routineRun(routine.id, 2, { status: "silent", agentRunId: missing.id });
+    await usage(missing.id, 5, "plan", 0, { provider: "claude_code", model: "claude_code" });
+    const noUsage = await agentRun("done");
+    const empty = await routineRun(routine.id, 3, { status: "silent", agentRunId: noUsage.id });
+    await updateRoutine(routineDeps(), f.owner.id, f.org.id, routine.id, { model: "claude-haiku-5-5" });
+    const recent = await getRoutineView(f.db, f.owner.id, f.org.id, routine.id);
+    const full = await listRoutineRuns(f.db, f.owner.id, f.org.id, routine.id);
+    for (const history of [recent.recentRuns, full]) {
+      expect(history.find((r) => r.id === recorded.id)).toMatchObject({
+        models: ["actual-before-edit", "actual-fallback"],
+      });
+      expect(history.find((r) => r.id === unknown.id)).not.toHaveProperty("models");
+      expect(history.find((r) => r.id === empty.id)).not.toHaveProperty("models");
+    }
+    expect(recent.usage).toMatchObject({ tokens: 125, costNanoUsd: 60 });
+    const [agent] = await f.db.select().from(schema.agents).where(eq(schema.agents.id, f.agent.id));
+    expect(agent?.model).toBe(f.agent.model);
+  });
+
+  test("reading a summary alone does not grant model access in either history", async () => {
+    f = await setup();
+    const reader = await addMember(f.db, f.org.id, "member", "reader");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: reader.id });
+    const routine = await createRoutine(routineDeps(), f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      prompt: "Digest.",
+      target: { type: "channel", channelId: f.general.id },
+      trigger: daily(),
+    });
+    const done = await agentRun("done");
+    await routineRun(routine.id, 1, { status: "silent", agentRunId: done.id, summary: "The record." });
+    await usage(done.id, 10, "org", 0, { model: "inherited-model" });
+    for (const history of await histories(routine.id, reader.id)) {
+      expect(history[0]?.summary).toBe("The record.");
+      expect(history[0]).not.toHaveProperty("models");
+    }
+    const outsider = await addMember(f.db, f.org.id, "member", "outsider");
+    for (const history of await histories(routine.id, outsider.id)) {
+      expect(history[0]?.summary).toBe("");
+      expect(history[0]).not.toHaveProperty("models");
+    }
+    for (const history of await histories(routine.id, f.owner.id))
+      expect(history[0]).toMatchObject({ models: ["inherited-model"] });
+  });
+
+  test("losing access to the original agent hides its models even after a routine moves", async () => {
+    f = await setup();
+    const reader = await addMember(f.db, f.org.id, "member", "reader");
+    const routine = await createRoutine(routineDeps(), f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      prompt: "Digest.",
+      target: { type: "channel", channelId: f.general.id },
+      trigger: daily(),
+    });
+    const done = await agentRun("done");
+    await routineRun(routine.id, 1, { status: "silent", agentRunId: done.id });
+    await usage(done.id, 10, "org", 0, { model: "inherited-model" });
+    await f.db
+      .update(schema.agents)
+      .set({ ownerUserId: reader.id, audienceMode: "owner" })
+      .where(eq(schema.agents.id, f.agent.id));
+    await f.db.update(schema.routines).set({ createdByUserId: reader.id }).where(eq(schema.routines.id, routine.id));
+    for (const history of await histories(routine.id, reader.id))
+      expect(history[0]).toMatchObject({ models: ["inherited-model"] });
+    const other = await addMember(f.db, f.org.id, "member", "other");
+    await f.db.update(schema.agents).set({ ownerUserId: other.id }).where(eq(schema.agents.id, f.agent.id));
+    for (const history of await histories(routine.id, reader.id)) expect(history[0]).not.toHaveProperty("models");
+    const next = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Next", handle: "next" },
+      { model: f.agent.model },
+    );
+    await f.db.update(schema.agents).set({ ownerUserId: reader.id }).where(eq(schema.agents.id, next.id));
+    await f.db.update(schema.routines).set({ agentId: next.id }).where(eq(schema.routines.id, routine.id));
+    for (const history of await histories(routine.id, reader.id)) expect(history[0]).not.toHaveProperty("models");
+  });
+
+  test("a widget viewer cannot read recorded models after losing permission to edit its board", async () => {
+    f = await setup();
+    const creator = await addMember(f.db, f.org.id, "member", "creator");
+    await f.db.update(schema.agents).set({ ownerUserId: creator.id }).where(eq(schema.agents.id, f.agent.id));
+    const deps = routineDeps();
+    const board = await createDashboard(deps, creator.id, f.org.id, {
+      title: "Metrics",
+      audience: "workspace",
+      editPolicy: "viewers",
+    });
+    const widget = await insertWidget(deps, {
+      orgId: f.org.id,
+      dashboardId: board.id,
+      agentId: f.agent.id,
+      title: "Sales",
+      prompt: "Sales today.",
+      format: "kpi",
+      schedule: "hour",
+      spec: { kind: "kpi", value: 1 },
+      createdByUserId: creator.id,
+    });
+    const id = widget.routineId ?? "";
+    const done = await agentRun("done");
+    await routineRun(id, 1, { status: "silent", agentRunId: done.id });
+    await usage(done.id, 10, "org", 0, { model: "widget-model" });
+    for (const history of await histories(id, creator.id))
+      expect(history[0]).toMatchObject({ models: ["widget-model"] });
+    await f.db
+      .update(schema.dashboards)
+      .set({ ownerUserId: f.owner.id, editPolicy: "owner" })
+      .where(eq(schema.dashboards.id, board.id));
+    for (const history of await histories(id, creator.id)) expect(history[0]).not.toHaveProperty("models");
+  });
+
   test("readers see prompt, records and links; outsiders see outcomes only, and no prompt for a private routine", async () => {
     f = await setup();
     const finance = await createChannel(f.db, f.owner.id, f.org.id, { name: "financeiro", visibility: "private" });

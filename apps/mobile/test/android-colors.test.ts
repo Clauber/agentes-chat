@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { contrastRatio } from "../src/lib/nav";
-import { appColors, appShadows, cardEdge, disabledButton, sheetColors, UNDRAWN } from "../src/ui/palette";
+import { appColors, appShadows, cardEdge, disabledButton, pageColors, sheetColors, UNDRAWN } from "../src/ui/palette";
 
 const SCHEMES = ["light", "dark"] as const;
 /** A ring: a layer with no blur that only spreads (the hairline edge iOS draws around a raised surface). */
@@ -16,17 +16,16 @@ const over = (rgba: string, behind: string) => {
 test("disabled actions and holds stay legible on a page, a card and a sheet, including in dark mode", () => {
   for (const os of ["ios", "android"] as const) {
     for (const scheme of SCHEMES) {
-      const c = appColors(scheme, os);
-      const sheet = sheetColors(c, scheme);
-      const off = disabledButton(c, true);
-      expect(disabledButton(c, false)).toBeNull();
-      // A spinner always keeps the active fill under it, even when the form also locked the action.
-      expect(disabledButton(c, true, true)).toBeNull();
-      if (!off) throw new Error("Missing disabled colors");
-      expect(off.text).not.toBe(c.ink);
-      for (const behind of [c.bg, c.grouped, c.raised, sheet.bg, sheet.raised]) {
-        const background = over(off.fill, behind);
-        expect(contrastRatio(off.text, background)).toBeGreaterThanOrEqual(4.5);
+      const colors = appColors(scheme, os);
+      for (const c of [colors, pageColors(colors, scheme), sheetColors(colors, scheme)]) {
+        const off = disabledButton(c, true);
+        expect(disabledButton(c, false)).toBeNull();
+        // A spinner always keeps the active fill under it, even when the form also locked the action.
+        expect(disabledButton(c, true, true)).toBeNull();
+        if (!off) throw new Error("Missing disabled colors");
+        expect(off.text).not.toBe(c.ink);
+        for (const behind of [c.bg, c.raised])
+          expect(contrastRatio(off.text, over(off.fill, behind))).toBeGreaterThanOrEqual(4.5);
       }
     }
   }
@@ -39,14 +38,14 @@ test("words kept but not drawn have no ink, in a color a text on Android doesn't
 });
 
 describe("Android's colors (Material 3's roles where iOS's system colors stood)", () => {
-  test("secondary words and a row's marks in the muted ink, badges in the theme's danger, light's tonal fill stronger; nothing else moves", () => {
+  test("secondary words in the muted ink, badges in the theme's danger, light's tonal fill stronger; nothing else moves", () => {
     for (const scheme of SCHEMES) {
       const ios = appColors(scheme);
       const android = appColors(scheme, "android");
-      expect([android.label2, android.label3, android.badge]).toEqual([ios.muted, ios.muted, ios.danger]);
+      expect([android.label2, android.badge]).toEqual([ios.muted, ios.danger]);
       expect({ scheme, sameTonal: android.tonal === ios.tonal }).toEqual({ scheme, sameTonal: scheme === "dark" });
       // The bars' tone, the press, the separator and every other color stay as they are.
-      const moved = { label2: "", label3: "", badge: "", tonal: "" };
+      const moved = { label2: "", badge: "", tonal: "" };
       expect({ ...android, ...moved }).toEqual({ ...ios, ...moved });
       // iOS keeps its system colors.
       expect(appColors(scheme, "ios")).toEqual(ios);
@@ -72,10 +71,9 @@ describe("Android's colors (Material 3's roles where iOS's system colors stood)"
         expect({ scheme, behind, field, card }).toEqual({ scheme, behind, field: true, card: true });
       }
     }
-    // Light's rows lie flat on the white page and the gray sheet: the tonal fill stands apart from both.
+    // Light's tonal fill stands apart from the white page.
     const light = appColors("light", "android");
-    for (const behind of [light.bg, light.grouped])
-      expect({ behind, ok: contrastRatio(over(light.tonal, behind), behind) >= 1.35 }).toEqual({ behind, ok: true });
+    expect(contrastRatio(over(light.tonal, light.bg), light.bg)).toBeGreaterThanOrEqual(1.35);
   });
 });
 

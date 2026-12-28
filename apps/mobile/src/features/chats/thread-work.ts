@@ -16,7 +16,8 @@ export function askThreadWork(
 ) {
   const working = threads.filter(hasThreadWork);
   if (working.length === 0) return go(false);
-  Alert.alert(t("threads.work.titleMany", { count: working.length }), undefined, [
+  const title = threads.length === 1 ? t("threads.work.title") : t("threads.work.titleMany", { count: working.length });
+  Alert.alert(title, undefined, [
     { text: t("common.cancel"), style: "cancel" },
     { text: t(`threads.work.stop.${action}`), style: "destructive", onPress: () => go(true) },
     { text: t(`threads.work.later.${action}`), onPress: () => go(false) },

@@ -1,7 +1,7 @@
-import type { Box, ShapeView } from "@agenteschat/live/canvas";
+import { type Box, dragCrop, fullImageBox, type ShapeView } from "@agenteschat/live/canvas";
 import { type CSSProperties, type PointerEvent, useRef } from "react";
 import { boxToScreen, type Camera } from "./camera";
-import { dragCrop, fullImageBox, HANDLES, type Handle } from "./edit-math";
+import { HANDLE_DIR, HANDLES, type Handle, MIN_SIDE } from "./edit-math";
 
 /**
  * Cropping a picture on the canvas (ADR 0196 §2): the whole picture shows faint around the window that keeps a part of
@@ -38,7 +38,7 @@ export function CropOverlay({
     if (!d || d.id !== e.pointerId) return;
     e.stopPropagation();
     const delta = { x: (e.clientX - d.x) / cam.z, y: (e.clientY - d.y) / cam.z };
-    onChange(dragCrop(d.base, full, d.handle, delta));
+    onChange(dragCrop(d.base, full, d.handle === "move" ? null : HANDLE_DIR[d.handle], delta, MIN_SIDE));
   };
   const end = (e: PointerEvent<HTMLElement>) => {
     if (drag.current?.id !== e.pointerId) return;

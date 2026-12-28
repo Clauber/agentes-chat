@@ -1,5 +1,6 @@
 import { createContext, useContext, useRef } from "react";
 import { type GestureResponderEvent, type PressableProps, ScrollView } from "react-native";
+import { touchLanded, touchTold } from "./touched";
 
 /** How far a finger goes and still taps (points). Farther, it was moving the list. */
 const TAP_SLOP = 16;
@@ -30,6 +31,8 @@ export const OverList = createContext(false);
  *
  * It tells a tap from a hold too (`rested`). React Native counts a long press from when it hears the finger land, and a
  * busy phone hears it land and lift at once: a conversation held for a second opened, in place of its menu.
+ *
+ * And it keeps what the finger pressed or held (`touched`), for the menu that opens to grow from it.
  */
 export function useTap({ always = false, aside = false }: { always?: boolean; aside?: boolean } = {}) {
   // React Native's own word for the scroll view a part stands in: null in none.
@@ -55,6 +58,7 @@ export function useTap({ always = false, aside = false }: { always?: boolean; as
     landed: (e: GestureResponderEvent) => {
       const { identifier, pageX, pageY, timestamp } = e.nativeEvent;
       from.current[String(identifier)] = { x: pageX, y: pageY, time: timestamp };
+      touchLanded(e);
     },
     slid,
     rested,
@@ -67,8 +71,14 @@ export function useTap({ always = false, aside = false }: { always?: boolean; as
       ) =>
       (e: GestureResponderEvent) => {
         if (slid(e)) return;
-        if (hold && rested(e) >= after) hold(e);
-        else run(e);
+        const told = hold && rested(e) >= after ? hold : run;
+        touchTold(e, told === hold);
+        told(e);
       },
+    /** What a hold does, told while the finger is still down. */
+    holds: (run: (e: GestureResponderEvent) => void) => (e: GestureResponderEvent) => {
+      touchTold(e, true);
+      run(e);
+    },
   };
 }

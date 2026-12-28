@@ -141,6 +141,9 @@ export function agentTasksOf(
 export const doneTodayOf = (ended: readonly EndedTask[], agentId: string) =>
   ended.filter((e) => e.agentId === agentId && endedState(e) === "done").length;
 
+/** A task's own screen. */
+export const taskScreenHref = (runId: string) => `/task-manager/${runId}` as const;
+
 /** An agent's tasks screen, opened from a conversation (its tasks there are tagged "aqui"). */
 export function agentTasksHref(agentId: string, from: Place | null) {
   if (!from) return `/agent-tasks/${agentId}` as const;

@@ -46,6 +46,12 @@ export const users = pgTable("users", {
    */
   workArea: text(),
   /**
+   * What the person sends from a phone where agents are may go to AI companies (ADR 0346): the phone app asks once, and
+   * the server refuses it without a yes. Null until they choose; the date is the yes's. Not a Better Auth field.
+   */
+  aiSharing: boolean(),
+  aiSharingAt: timestamp({ withTimezone: true }),
+  /**
    * This server sends product analytics about the person (`ANALYTICS_API_URL`, ADR 0274: the onboarding's steps and
    * what they do in the workspaces, under this account's id, with its e-mail and language): what the person chose, in the
    * onboarding or under Settings › Your account. Null until they choose: `productAnalyticsAsk` says then. A server

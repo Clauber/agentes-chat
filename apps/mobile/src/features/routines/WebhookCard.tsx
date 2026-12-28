@@ -1,6 +1,7 @@
 import {
   ROUTINE_HOOK_METHODS,
   type Routine,
+  type RoutineHook,
   type RoutineHookCall,
   type RoutineRun,
   useRoutineAction,
@@ -19,22 +20,25 @@ import {
 } from "@agenteschat/client/lib/routines";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, TextInput } from "react-native";
 import {
+  confirmAction,
   fieldText,
   GROUPED_ROW,
   GroupedFooter,
   GroupedHeader,
   GroupedList,
   GroupedRow,
+  SheetTitle,
   SkeletonList,
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
-import { CommandBlock, confirmAction } from "../settings/parts";
+import { CommandBlock, Gap } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useMeId, useOrgId } from "../shared/hooks";
+import { useSheet } from "../shared/SheetHost";
 import { useFailed } from "./hooks";
 
 /** The changes that break the services calling the address, each asked first: what stops working. */
@@ -57,36 +61,88 @@ const QUESTIONS = {
 } as const;
 
 /**
- * A webhook routine's address (ADR 0106), the web's panel for the phone, for who manages it: the address to copy and
- * a new one (the old stops at once), the signing secret (shown once, replaced or turned off), an example call,
- * Testar, and the latest calls, each opening the agent's message of the run it went into.
+ * A webhook routine's address (ADR 0106), for who manages it: to copy, and to try. What the address takes and who may
+ * call it open from it in a tray (`HookTray`).
  */
-export function WebhookCard({ routine: r, runs }: { routine: Routine; runs: RoutineRun[] }) {
-  const { t, i18n } = useTranslation();
+export function WebhookCard({ routine: r, runs }: { routine: Routine; runs: readonly RoutineRun[] }) {
+  const { t } = useTranslation();
   const orgId = useOrgId();
   const toast = useToast();
   const failed = useFailed();
+  const sheet = useSheet();
   const hook = useRoutineHook(orgId, r.id);
   const action = useRoutineHookAction(orgId, r.id);
-  const save = useRoutineAction(orgId);
-  const meId = useMeId();
-  const [secret, setSecret] = useState<string | null>(null);
-  const [pasting, setPasting] = useState(false);
   const data = hook.data;
   // While the address loads, its rows' shape; if it can't, why, with Retry.
   if (!data) {
     return (
       <>
         <GroupedHeader>{t("routines.webhook.address")}</GroupedHeader>
-        {hook.isError ? <LoadFailed onRetry={() => void hook.refetch()} /> : <SkeletonList rows={2} />}
+        {hook.isError ? (
+          <LoadFailed error={hook.error} onRetry={() => void hook.refetch()} />
+        ) : (
+          <SkeletonList rows={2} />
+        )}
       </>
     );
   }
-  const run = (what: "address" | "secret" | "unsign" | "test" | "onAndTest") =>
+  const test = () =>
+    action.mutate(r.active ? "test" : "onAndTest", {
+      onSuccess: () => toast({ title: t("routines.webhook.tested"), icon: "send" }),
+      onError: failed,
+    });
+  return (
+    <>
+      <GroupedHeader>{t("routines.webhook.address")}</GroupedHeader>
+      <CommandBlock command={data.url} copiedTitle={t("routines.webhook.copied")} sensitive />
+      <GroupedFooter>{t(hookAccessKey(r))}</GroupedFooter>
+      <Gap />
+      <GroupedList>
+        <GroupedRow
+          icon="send"
+          label={t(r.active ? "routines.webhook.test" : "routines.webhook.turnOnAndTest")}
+          disabled={action.isPending}
+          onPress={test}
+        />
+        <GroupedRow
+          icon="gear"
+          label={t("common.more")}
+          chevron
+          onPress={() => sheet.open(<HookTray routine={r} data={data} runs={runs} />)}
+        />
+      </GroupedList>
+    </>
+  );
+}
+
+/**
+ * The rest of an address: the signing secret (shown once, replaced or turned off), whose calls these are, the methods it
+ * answers, how its calls wait for each other, an example of one, the latest ones, each opening the agent's message of the
+ * run it went into, and a new address in its place (the old stops at once). `data`: as the page read it.
+ */
+function HookTray({
+  routine: r,
+  data: read,
+  runs,
+}: {
+  routine: Routine;
+  data: RoutineHook;
+  runs: readonly RoutineRun[];
+}) {
+  const { t, i18n } = useTranslation();
+  const orgId = useOrgId();
+  const toast = useToast();
+  const failed = useFailed();
+  const data = useRoutineHook(orgId, r.id).data ?? read;
+  const action = useRoutineHookAction(orgId, r.id);
+  const save = useRoutineAction(orgId);
+  const meId = useMeId();
+  const [secret, setSecret] = useState<string | null>(null);
+  const [pasting, setPasting] = useState(false);
+  const run = (what: "address" | "secret" | "unsign") =>
     action.mutate(what, {
       onSuccess: (done) => {
-        if (what === "test" || what === "onAndTest") toast({ title: t("routines.webhook.tested"), icon: "send" });
-        else if (what === "address") toast({ title: t("routines.webhook.replaced"), icon: "check" });
+        if (what === "address") toast({ title: t("routines.webhook.replaced"), icon: "check" });
         else setSecret(done.secret ?? null);
       },
       onError: failed,
@@ -108,26 +164,11 @@ export function WebhookCard({ routine: r, runs }: { routine: Routine; runs: Rout
       title: t(QUESTIONS[what].title),
       text: t(QUESTIONS[what].text),
       action: t(QUESTIONS[what].action),
-      cancel: t("mobile.common.cancel"),
       onConfirm: () => run(what),
     });
   return (
     <>
-      <GroupedHeader>{t("routines.webhook.address")}</GroupedHeader>
-      <CommandBlock command={data.url} copiedTitle={t("routines.webhook.copied")} sensitive />
-      <GroupedFooter>
-        {t("common.joinSentences", { a: t("routines.webhook.addressHelp"), b: t(hookAccessKey(r)) })}
-      </GroupedFooter>
-      <View style={styles.gap} />
-      <GroupedList>
-        <GroupedRow
-          icon="undo"
-          label={t("routines.webhook.replace")}
-          disabled={action.isPending}
-          onPress={() => ask("address")}
-        />
-      </GroupedList>
-
+      <SheetTitle title={t("routines.form.kind.webhook")} subtitle={t("routines.webhook.addressHelp")} />
       <GroupedHeader
         hint={{
           name: t("common.about", { label: t("routines.webhook.signature") }),
@@ -175,7 +216,7 @@ export function WebhookCard({ routine: r, runs }: { routine: Routine; runs: Rout
         </>
       ) : null}
 
-      <View style={styles.gap} />
+      <Gap />
       <GroupedList>
         <GroupedRow
           label={t("routines.webhook.trustedSwitch")}
@@ -231,15 +272,6 @@ export function WebhookCard({ routine: r, runs }: { routine: Routine; runs: Rout
         // The example carries the address, which starts the agent, and the signing secret while it is shown.
         sensitive
       />
-      <View style={styles.gap} />
-      <GroupedList>
-        <GroupedRow
-          icon="send"
-          label={t(r.active ? "routines.webhook.test" : "routines.webhook.turnOnAndTest")}
-          disabled={action.isPending}
-          onPress={() => run(r.active ? "test" : "onAndTest")}
-        />
-      </GroupedList>
 
       <GroupedHeader>{t("routines.webhook.calls")}</GroupedHeader>
       <GroupedList>
@@ -248,6 +280,15 @@ export function WebhookCard({ routine: r, runs }: { routine: Routine; runs: Rout
         ))}
       </GroupedList>
       {data.calls.length === 0 ? <GroupedFooter>{t("routines.webhook.noCalls")}</GroupedFooter> : null}
+      <Gap />
+      <GroupedList>
+        <GroupedRow
+          icon="undo"
+          label={t("routines.webhook.replace")}
+          disabled={action.isPending}
+          onPress={() => ask("address")}
+        />
+      </GroupedList>
     </>
   );
 }
@@ -364,6 +405,7 @@ function PasteSecret({ routine: r, onDone }: { routine: Routine; onDone: () => v
 /** One call: how it ended, its size, Teste, when; it opens the agent's message of its run when there is one. */
 function CallRow({ call, run, locale }: { call: RoutineHookCall; run: RoutineRun | undefined; locale: string }) {
   const { t } = useTranslation();
+  const sheet = useSheet();
   const link = run ? runMessageLink(run) : null;
   const href = link ? chatHref(link.channelId, link.threadId) : null;
   const sub = [
@@ -378,12 +420,11 @@ function CallRow({ call, run, locale }: { call: RoutineHookCall; run: RoutineRun
       {...(sub ? { sub } : {})}
       value={whenAt(t, locale, call.at)}
       chevron={Boolean(href)}
-      {...(href ? { onPress: () => router.push(href) } : {})}
+      {...(href ? { onPress: () => sheet.close(() => router.push(href)) } : {})}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  gap: { height: 10 },
   input: { minHeight: GROUPED_ROW.minHeight, paddingHorizontal: GROUPED_ROW.padX, paddingVertical: GROUPED_ROW.padY },
 });

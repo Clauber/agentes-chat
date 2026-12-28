@@ -7,6 +7,7 @@ import { accentSky } from "@agenteschat/tokens/accent";
 import { cleanup } from "@testing-library/react";
 import { bodyTones, DEFAULT_SKY, drawnKey, gradientOf, setSkyColors } from "../src/agent/engine.js";
 import { workspaceSky } from "../src/sky/accent";
+import { agentTones, SKY_TONES } from "../src/sky/math";
 
 const PURPLE = accentSky("#7c3aed");
 
@@ -30,6 +31,13 @@ describe("drawings keyed by what `sky` draws as, not by its name (ADR 0193)", ()
     expect(gradientOf(PURPLE)).toEqual(PURPLE);
     setSkyColors(PURPLE);
     expect(bodyTones(PURPLE)).toEqual(bodyTones("sky"));
+  });
+
+  test("the sky over an agent's computer wears the accent its agent wears", () => {
+    expect(agentTones("sky")).toEqual(SKY_TONES);
+    setSkyColors(PURPLE);
+    const [top, bottom] = PURPLE;
+    expect([agentTones("sky")[4], agentTones("sky")[2]]).toEqual([top, bottom]);
   });
 
   test("a workspace's own sky: its accent's pair, or the default blue, whatever workspace is active", () => {

@@ -38,8 +38,13 @@ const UPLOAD = "takes a file the person uploads from their device";
 const INSTALL = "install-level settings of the server (self-hosted), not a workspace's";
 const OWN_SUMMARY = "a summary the app shows one person alone: asked in the chat, any agent sums it up there";
 const OWN_WORDS = "the person's own words in the chat: Lodi speaks as itself, never as the person";
+const OWN_SAFETY = "the person's own word: their yes to AI, a report and a block, never said for them by an AI";
 
 const LODI_APP_ONLY: Record<string, string> = {
+  "PUT /api/app/me/ai-sharing": OWN_SAFETY,
+  "POST /messages/:messageId/report": OWN_SAFETY,
+  "PUT /me/blocks/:userId": OWN_SAFETY,
+  "DELETE /me/blocks/:userId": OWN_SAFETY,
   // A large file in parts (ADR 0328): bytes on their way from a device, never an agent's.
   "POST /uploads": "bytes from a device, in parts",
   "POST /uploads/:uploadId/links": "bytes from a device, in parts",

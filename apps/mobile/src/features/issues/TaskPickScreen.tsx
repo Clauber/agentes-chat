@@ -8,15 +8,13 @@ import { GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, Ico
 import { AGENT_SEARCH_FROM, agentsMatching } from "../dashboards/logic";
 import { Gap, SettingsPage } from "../settings/parts";
 import { Face } from "../shared/Face";
+import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { goBack } from "../shared/parts";
 import { useWhoSeesDraft, WhoSeesRows } from "../shared/WhoSees";
 import { columnChoices, stageCustomized } from "./logic";
 import { ProjectDot, useColumnLabel } from "./parts";
 import { closeTaskPick, sameActor, type TaskPick, taskPickNow, toggleActor } from "./pick";
-
-/** A face filling the rows' leading column (36 on iOS, Android's 40), as the "Nobody" tile beside it does. */
-const FACE = GROUPED_ROW.lead;
 
 /**
  * A task's field, pushed from where it is set (ADR 0135: screens, never a list opened in place): who does it, its
@@ -74,7 +72,7 @@ function WhoPick({ pick }: { pick: Extract<TaskPick, { what: "who" }> }) {
   const row = (who: Actor | null, label: string, sub?: string | null) => (
     <GroupedRow
       key={who ? `${who.type}:${who.id}` : "nobody"}
-      {...(who ? { leading: <Face who={who} size={FACE} live={false} /> } : { icon: "circle" as const })}
+      {...(who ? { leading: <Face who={who} size={GROUPED_ROW.lead} live={false} /> } : { icon: "circle" as const })}
       label={label}
       {...(sub ? { sub } : {})}
       checked={who ? list.some((a) => sameActor(a, who)) : list.length === 0}
@@ -130,7 +128,8 @@ function WhoPick({ pick }: { pick: Extract<TaskPick, { what: "who" }> }) {
 function ProjectPick({ pick }: { pick: Extract<TaskPick, { what: "project" | "projectFilter" }> }) {
   const { t } = useTranslation();
   const c = useColors();
-  const projects = useIssueProjects(useOrgId()).data?.projects ?? [];
+  const list = useIssueProjects(useOrgId());
+  const projects = list.data?.projects ?? [];
   const rows: ProjectRow[] =
     pick.what === "project"
       ? [
@@ -164,6 +163,7 @@ function ProjectPick({ pick }: { pick: Extract<TaskPick, { what: "project" | "pr
         ].map((r) => ({ ...r, on: r.key === pick.value, choose: () => pick.apply(r.key) }));
   return (
     <SettingsPage title={t("issues.projects.label")}>
+      {list.isError && !list.data ? <LoadFailed error={list.error} onRetry={() => void list.refetch()} /> : null}
       <Gap />
       <GroupedList>
         {rows.map((r) => (

@@ -26,13 +26,13 @@ import {
   InfoHint,
   Locked,
   RADIUS,
+  RowBones,
   SearchField,
   Segmented,
   Text,
   useToast,
 } from "@/ui";
 import { FoldedBody } from "../chat/FoldedBody";
-import { RowBones } from "../roles/parts";
 import { useColors, useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { errorHaptic, successHaptic } from "../shared/parts";
@@ -230,7 +230,6 @@ function ServerTools({
                   ? t("common.retry")
                   : t("toolReview.refresh")
             }
-            accent
             disabled={refresh.isPending}
             onPress={lookAgain}
           />
@@ -248,7 +247,7 @@ export function RefreshToolsRow({ server }: { server: CustomServer }) {
   return (
     <GroupedRow
       label={refresh.isPending ? t("mobile.connectors.review.refreshing") : t("mobile.connectors.readAgain")}
-      accent
+      icon="replay"
       disabled={refresh.isPending}
       onPress={() =>
         refresh.mutate(server.id, {
@@ -460,13 +459,12 @@ function ToolGroups({
       ) : null}
       {groups.map((g) => (
         <View key={g.level}>
-          <GroupedHeader>{`${t(`connectorUse.group.${g.level}`)} · ${g.tools.length}`}</GroupedHeader>
+          <GroupedHeader note={String(g.tools.length)}>{t(`connectorUse.group.${g.level}`)}</GroupedHeader>
           <GroupedList>
             {g.tools.map(({ tool, match }) => (
               <GroupedRow
                 key={tool.name}
                 label={tool.label}
-                labelLines={2}
                 faint={g.level === "off"}
                 // "Nova" first; a tool found by its technical name shows that name under it.
                 {...(isNew(tool, touched)
@@ -582,7 +580,6 @@ function ToolList({
       <GroupedRow
         key={tool.name}
         label={tool.label}
-        labelLines={2}
         faint={level === "off"}
         {...under}
         value={t(`toolReview.short.${level}`)}

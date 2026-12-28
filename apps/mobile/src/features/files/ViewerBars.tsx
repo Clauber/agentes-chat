@@ -28,7 +28,7 @@ import type { LightboxItem } from "../lightbox/store";
 import { FileTalkLine } from "../live-files/talk/TalkLine";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { savedAt, useCopyImage, useFileActions, useSavedWhen } from "./actions";
-import { fileInfo, type ViewerMenuKey, viewerMenu } from "./logic";
+import { fileInfo, fileMenuOf } from "./logic";
 import { ViewerStrip } from "./ViewerStrip";
 
 const ANDROID = Platform.OS === "android";
@@ -97,7 +97,7 @@ export function ViewerBars(props: ViewerBarsProps) {
  * back, the title at its start, the ⋮). Bottom: the message's words (scrolled past a few lines, never cut), the strip
  * of the album's pictures (`ViewerStrip`), then Send a copy, the file's conversation and Reply (iOS: glass; Android:
  * Material 3's floating toolbar, with Save to Photos). A video's page has no words and no strip: its controls sit
- * just above the bottom row (`useViewerBottom`). The ⋯ holds the rest (`viewerMenu`).
+ * just above the bottom row (`useViewerBottom`). The ⋯ holds the rest (`fileMenuOf`).
  */
 function BarContent({
   detail,
@@ -153,21 +153,20 @@ function BarContent({
       ? t(`mobile.files.type.${info.type}`)
       : `${t(`mobile.files.type.${info.type}`)} · ${formatBytes(i18n.language, info.size)}`
     : undefined;
-  const choices: Record<ViewerMenuKey, Omit<RowMenuItem, "section">> = {
-    photos: { icon: "photos", label: t("mobile.files.savePhotos"), onPress: () => void actions.savePhotos() },
-    copyImage: { icon: "copy", label: t("contextMenu.copyImage"), onPress: () => void copyImage() },
-    download: { icon: "download", label: t("artifacts.download"), sub: size, onPress: () => void actions.download() },
-    show: { icon: "message", label: t("mobile.files.showInChat"), onPress: () => onShow?.() },
-    drive: {
-      icon: "drive",
-      label: t("mobile.files.drive"),
-      onPress: () => (onDrive ? onDrive(actions.drive) : actions.drive()),
-    },
-    share: { icon: "person", label: t("share.button"), sub: who ?? undefined, onPress: actions.shareSheet },
-  };
-  const menu: RowMenuItem[] = viewerMenu(info?.view ?? null, detail?.inDrive !== false, Boolean(onShow)).map(
-    ({ key, section }) => ({ ...choices[key], section, disabled: busy }),
-  );
+  // Send a copy is the bar's own button.
+  const menu: RowMenuItem[] = fileMenuOf(info?.view ?? null, detail?.inDrive !== false, {
+    photos: () => void actions.savePhotos(),
+    copyImage: () => void copyImage(),
+    download: () => void actions.download(),
+    show: onShow,
+    drive: () => (onDrive ? onDrive(actions.drive) : actions.drive()),
+    share: actions.shareSheet,
+  }).map((c) => ({
+    ...c,
+    label: t(c.label),
+    sub: c.key === "download" ? size : c.key === "share" ? (who ?? undefined) : undefined,
+    disabled: busy,
+  }));
 
   const share = (
     <Tool

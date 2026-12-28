@@ -7,9 +7,10 @@ import { matchesWords } from "@agenteschat/ui/search";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { Button, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, rowFace, SearchField, useToast } from "@/ui";
+import { Button, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, SearchField, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { SettingsPage } from "../settings/parts";
+import { NoMatch } from "../shared/FirstUse";
 import { successHaptic } from "../shared/parts";
 import { moveRole, OWNER_ROLE, orderChanged, orderSteps, ROLES_MAX, ROLES_SEARCH_FROM, reachLine } from "./logic";
 import { CargoMark, rolesHref, useFail, useRolesData, Waiting } from "./parts";
@@ -100,7 +101,7 @@ export function RolesScreen() {
     return (
       <GroupedRow
         key={role.id}
-        leading={<CargoMark role={role} size={rowFace(30)} />}
+        leading={<CargoMark role={role} />}
         label={name}
         labelLines={0}
         sub={reachLine(t, role, everyone, data.areas)}
@@ -175,7 +176,7 @@ export function RolesScreen() {
           </GroupedHeader>
           <GroupedList>
             <GroupedRow
-              leading={<CargoMark role={everyone} size={rowFace(30)} />}
+              leading={<CargoMark role={everyone} />}
               label={roleName(t, everyone)}
               sub={reachLine(t, everyone, everyone, data.areas)}
               subLines={2}
@@ -190,15 +191,16 @@ export function RolesScreen() {
         </>
       ) : null}
       <GroupedHeader
+        note={String(list.length + 1)}
         hint={{ name: t("common.about", { label: title }), text: t("mobile.roles.orderHint") }}
         aside={headerWord}
       >
-        {`${title} · ${list.length + 1}`}
+        {title}
       </GroupedHeader>
       <GroupedList>
         {showOwner ? (
           <GroupedRow
-            leading={<CargoMark role={OWNER_ROLE} size={rowFace(30)} />}
+            leading={<CargoMark role={OWNER_ROLE} />}
             label={ownerName}
             sub={t("mobile.roles.reach.owner")}
             subLines={2}
@@ -215,14 +217,7 @@ export function RolesScreen() {
       {/* Why the bar's + is off, under the list it counts. */}
       {full && manages ? <GroupedFooter>{t("mobile.roles.tooMany")}</GroupedFooter> : null}
       {list.length === 0 ? <GroupedFooter>{t("mobile.roles.none")}</GroupedFooter> : null}
-      {query.trim() && shown.length === 0 && !showOwner ? (
-        <>
-          <GroupedFooter>{t("common.noMatch", { q: query.trim() })}</GroupedFooter>
-          <GroupedList>
-            <GroupedRow icon="x" label={t("filters.clearSearch")} onPress={() => setQuery("")} />
-          </GroupedList>
-        </>
-      ) : null}
+      {query.trim() && shown.length === 0 && !showOwner ? <NoMatch q={query} onClear={() => setQuery("")} /> : null}
     </SettingsPage>
   );
 }

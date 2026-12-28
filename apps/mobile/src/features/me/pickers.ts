@@ -1,34 +1,17 @@
 import { SOUND_VOLUMES, type SoundVolume } from "@agenteschat/client/lib/sounds";
 import { useTranslation } from "react-i18next";
-import { type SoundChoice, setSoundChoice, setSoundVolume, useSoundChoice, useSoundPrefs } from "@/lib/sounds";
+import { setSoundVolume, useSoundPrefs } from "@/lib/sounds";
 import { type ThemePreference, useTheme } from "@/ui";
 import { pickOne } from "../shared/PickerSheet";
-import { useSoundLabel } from "./PreferencePages";
 
 /**
- * Sons (its style and volume) and Aparência, a few fixed choices each, change through the app's picker (the one in use checked), with no
- * screen of their own: from their rows in Você, and from a setting found by the search. Their values, as the rows
- * show them.
+ * A few fixed choices that change in the app's menu, the one in use checked: how loud the sounds are, from their page,
+ * and the app's theme from a setting found by its name (Você draws the three, `ThemeCards`).
  */
 export function useMePickers() {
   const { t } = useTranslation();
   const theme = useTheme();
-  const sounds = useSoundChoice();
   const { volume } = useSoundPrefs();
-  const styleLabel = useSoundLabel();
-  const pickSound = () => {
-    const choices: SoundChoice[] = ["tactile", "sky", "pixel", "off"];
-    void pickOne({
-      title: t("mobile.me.sounds"),
-      value: sounds,
-      options: choices.map((choice) => ({
-        key: choice,
-        label: choice === "off" ? t("mobile.me.soundsOff") : styleLabel(choice),
-      })),
-    }).then((key) => {
-      if (key) setSoundChoice(key as SoundChoice);
-    });
-  };
   const pickVolume = () => {
     void pickOne({
       title: t("settings.sounds.volume"),
@@ -41,21 +24,14 @@ export function useMePickers() {
   const pickTheme = () => {
     const choices: ThemePreference[] = ["system", "light", "dark"];
     void pickOne({
-      title: t("mobile.me.appearance"),
+      title: t("shell.theme"),
       value: theme.preference,
       options: choices.map((choice) => ({ key: choice, label: t(`mobile.theme.${choice}`) })),
     }).then((key) => {
       if (key) theme.setPreference(key as ThemePreference);
     });
   };
-  return {
-    pickSound,
-    pickVolume,
-    pickTheme,
-    soundValue: sounds === "off" ? t("mobile.me.soundsOff") : styleLabel(sounds),
-    volumeValue: t(VOLUME_LABEL[volume]),
-    themeValue: t(`mobile.theme.${theme.preference}`),
-  };
+  return { pickVolume, pickTheme, volumeValue: t(VOLUME_LABEL[volume]) };
 }
 
 const VOLUME_LABEL = {

@@ -325,10 +325,9 @@ describe("Android pushes from the native tabs", () => {
   const next = { name: "chat/[channelId]", key: "next" };
   const held = { stackPresentation: "transparentModal" } as const;
 
-  test("opening a cold link keeps the native toolbar above the page, even as it changes tone", () => {
+  test("opening a cold link keeps the native toolbar above the page", () => {
     expect(androidStackProps(false, [tabs], chat)).toEqual({});
     expect(androidStackProps(false, [tabs, chat], chat)).toEqual({});
-    expect(androidStackProps(false, [tabs, chat], chat, "gray")).toEqual({ headerConfig: { backgroundColor: "gray" } });
   });
 
   test("the tab stays in view even when the first frame sees the previous state", () => {
@@ -337,14 +336,6 @@ describe("Android pushes from the native tabs", () => {
     expect(androidStackProps(true, [tabs, chat, next], chat)).toEqual(held);
     expect(androidStackProps(true, [tabs, chat, next], next)).toEqual({});
     expect(androidStackProps(true, [tabs, chat], next)).toEqual({});
-  });
-
-  test("painting the header preserves the native presentation and clears only the tint at the top", () => {
-    const page = { name: "me/index", key: "me" };
-    const headerConfig = { backgroundColor: "gray" };
-    expect(androidStackProps(true, [tabs, page], page, "gray")).toEqual({ ...held, headerConfig });
-    expect(androidStackProps(true, [tabs, page], page)).toEqual(held);
-    expect(androidStackProps(true, [page, chat], chat, "gray")).toEqual({ headerConfig });
   });
 
   test("the root, restored pages, viewer and other navigators don't keep a backdrop", () => {

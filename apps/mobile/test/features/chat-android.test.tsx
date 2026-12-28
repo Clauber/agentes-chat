@@ -5,12 +5,24 @@ import { audio, phone } from "../native";
 const { Platform } = await import("react-native");
 Object.assign(Platform, { OS: "android" });
 const { controls, on, press, seedState, words } = await import("../render");
-const { flickDown, heldOnGlide, letGo, message, openChat, pass, record, touchMic, voiceUploads, withHold, withVoice } =
-  await import("../chat");
+const {
+  flickDown,
+  heldOnGlide,
+  letGo,
+  message,
+  openChat,
+  pass,
+  record,
+  systemBack,
+  touchMic,
+  voiceUploads,
+  withHold,
+  withVoice,
+} = await import("../chat");
 
 const sheets = () => on().queryAllByRole("dialog").length;
 
-test('the "+"\'s next steps stack over it, a flick down goes back to it; the files picker waits for it to be gone', async () => {
+test('the "+"\'s next steps take its place in the same sheet, back returns to it and a flick down closes all of it; the files picker waits for it to be gone', async () => {
   await openChat();
   await press("Attach and more");
   const plus = controls();
@@ -18,10 +30,14 @@ test('the "+"\'s next steps stack over it, a flick down goes back to it; the fil
   for (const step of ["GIFs", "Remind me later"]) {
     await press(new RegExp(`^${step}`));
     await pass();
-    expect(sheets()).toBe(2);
-    await flickDown();
+    expect([sheets(), controls().includes("File")]).toEqual([1, false]);
+    await systemBack();
     expect(controls()).toEqual(plus);
   }
+  await press("GIFs");
+  await flickDown();
+  expect(sheets()).toBe(0);
+  await press("Attach and more");
   let under = -1;
   phone.picks = new Proxy([], {
     get(files, key) {

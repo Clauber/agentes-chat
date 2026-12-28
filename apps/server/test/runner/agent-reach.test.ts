@@ -1,8 +1,8 @@
 import { afterEach, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, realpathSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { CLI_HOME_ONLY } from "@agenteschat/adapters/machine-protocol";
-import { agentsCopy, agentsReach, type RunAs } from "../../runner/agent-reach";
+import { agentsCopy, agentsProgram, agentsReach, type RunAs } from "../../runner/agent-reach";
 import { AGENT_USERS_FILE, PROBE_AGENT_UID } from "../../runner/agent-users";
 import { cachedExecutors, codexCandidates, type RunResult, setCliPick } from "../../runner/executors";
 import { removeDirs, tempDir } from "./helpers";
@@ -90,6 +90,17 @@ test("each agent is asked as its own user with its own PATH, only when the share
   const shared = computer({ "/usr/local/bin/codex": "all" });
   expect(await agentsReach({ codex: found.codex }, home, shared.run)).toEqual({ codex: found.codex });
   expect(shared.asked).toHaveLength(1);
+});
+
+test("the program behind a command is the one on every agent's PATH, never one in an agent's own folder", () => {
+  const dir = tempDir("reach-bin-");
+  dirs.push(dir);
+  const [shared, copies] = [path.join(dir, "bin"), path.join(dir, "copies")];
+  for (const d of [shared, copies]) mkdirSync(d);
+  expect(agentsProgram("some-cli", [shared])).toBeNull();
+  writeFileSync(path.join(copies, "some-cli"), "#!/bin/sh\n", { mode: 0o755 });
+  symlinkSync(path.join(copies, "some-cli"), path.join(shared, "some-cli"));
+  expect(agentsProgram("some-cli", [shared])).toBe(realpathSync(path.join(copies, "some-cli")));
 });
 
 test("a check that can't tell keeps what root found, and a CLI root lacks isn't asked about", async () => {

@@ -1,17 +1,13 @@
 import {
   type Dashboard,
   type DashboardSummary,
-  editorsSummary,
-  editorsText,
   useDecideDashboardProposal,
   type WidgetFormat,
   type WidgetSchedule,
   widgetSizeHint,
-  withEditRoles,
 } from "@agenteschat/client";
 import { isWidgetSize, sizeText, WIDGET_SCHEDULES, WIDGET_SIZES, type WidgetSize } from "@agenteschat/ui/widgets/spec";
 import { Canvas } from "@shopify/react-native-skia";
-import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, ScrollView, StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
@@ -21,16 +17,12 @@ import {
   Disclosure,
   EmptyState,
   GROUPED_ROW,
-  GroupedFooter,
-  GroupedHeader,
-  GroupedList,
   GroupedRow,
   Icon,
   type IconName,
   MEDIA_ROW,
   MediaRow,
   ROW_MARK,
-  RoleMark,
   RowPressable,
   Segmented,
   SkeletonList,
@@ -40,33 +32,19 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
-import { router } from "@/ui/navigation";
 import { useFontScale } from "@/ui/text-scale";
 import { leadBox } from "@/ui/type-scale";
 import { useFailed } from "../routines/hooks";
-import { Gap } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
+import { PaperScreen } from "../shared/PaperScreen";
 import { pickOne } from "../shared/PickerSheet";
-import { PushedHeader, successHaptic, useSurface } from "../shared/parts";
+import { successHaptic, useSurface } from "../shared/parts";
 import { DitherShape } from "./Dither";
-import { closeEditRoles, openEditRoles } from "./edit-roles";
 import { useAgentLook, useCustomRoles } from "./hooks";
-import {
-  type AudienceDraft,
-  editorsChoices,
-  roleNamesOf,
-  roundRectPath,
-  thumbRects,
-  widgetTones,
-  withAudience,
-  withEditors,
-  withRoles,
-} from "./logic";
-import { usePickMenu } from "./menu";
-import { closeOptionPick, openOptionPick } from "./option-pick";
+import { roleNamesOf, roundRectPath, thumbRects, widgetTones } from "./logic";
 import { footprint } from "./organize-logic";
 
 /** Pieces the dashboards' screens share (ADR 0135). */
@@ -89,11 +67,9 @@ export function MissingScreen({
   gone: string;
 }) {
   const { t } = useTranslation();
-  const { colors: c } = useTheme();
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader title={title} solid={false} grouped />
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.missing}>
+    <PaperScreen title={title}>
+      <View style={styles.missing}>
         {state === "loading" ? (
           <SkeletonList rows={3} />
         ) : state === "failed" ? (
@@ -101,8 +77,8 @@ export function MissingScreen({
         ) : (
           <EmptyState size="panel" icon="search" title={t("mobile.notFound.title")} subtitle={gone} />
         )}
-      </ScrollView>
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
@@ -446,140 +422,8 @@ export function SizeFootprint({ size }: { size: WidgetSize }) {
   );
 }
 
-/**
- * Who sees and who edits a board (Share and New dashboard): the whole workspace, some roles, or only you. With roles,
- * a row under the choice names the ones picked and pushes the app's picker to check them (picking "Cargos" with none
- * yet opens it at once). Then, unless it's only yours, who edits it: a row saying who that opens the app's picker
- * (whoever sees it, only you and admins, or "Some roles", a pushed screen to check them). Under it, what showing a
- * board exposes.
- */
-export function AudienceFields({
-  draft,
-  onChange,
-}: {
-  draft: AudienceDraft;
-  onChange: (draft: AudienceDraft) => void;
-}) {
-  const { t } = useTranslation();
-  const roles = useCustomRoles();
-  const pickMenu = usePickMenu();
-  // The roles' screens write back here while they are open; leaving the form ends them.
-  useEffect(
-    () => () => {
-      closeEditRoles();
-      closeOptionPick();
-    },
-    [],
-  );
-  /** The roles that see it, checked on the app's picker, pushed. `base`: the draft as it is when it opens. */
-  const openSeers = (base: AudienceDraft) => {
-    openOptionPick({
-      many: true,
-      title: t("dashboards.audience.roles"),
-      values: base.roleIds,
-      options: roles.map((r) => ({
-        key: r.id,
-        label: r.name,
-        leading: <RoleMark color={r.color} icon={r.icon} size={22} />,
-      })),
-      apply: (ids) => onChange(withRoles(base, ids)),
-    });
-    router.push("/option-pick");
-  };
-  const pick = (audience: AudienceDraft["audience"]) => {
-    const next = withAudience(draft, audience);
-    onChange(next);
-    if (audience === "roles" && next.roleIds.length === 0 && roles.length > 0) openSeers(next);
-  };
-  const openRoles = () => {
-    openEditRoles({
-      audience: draft.audience,
-      roleIds: draft.roleIds,
-      editRoleIds: draft.editPolicy === "roles" ? draft.editRoleIds : [],
-      apply: (ids) => onChange(withEditRoles(draft, ids)),
-    });
-    router.push("/board-edit-roles");
-  };
-  const openEditors = () =>
-    pickMenu(
-      t("dashboards.edit.label"),
-      editorsChoices(roles.length).map((key) => ({
-        key,
-        label: key === "roles" ? t("dashboards.edit.someRoles") : t(`dashboards.edit.${key}`),
-      })),
-      draft.editPolicy,
-      (key) => (key === "roles" ? openRoles() : onChange(withEditors(draft, key))),
-    );
-  const seers = roleNamesOf(draft.roleIds, roles);
-  return (
-    <>
-      {/* What showing it exposes, behind the header's ⓘ: only who asks needs it. */}
-      <GroupedHeader
-        hint={{ name: t("common.about", { label: t("dashboards.audience.label") }), text: t("widgets.exposure") }}
-      >
-        {t("dashboards.audience.label")}
-      </GroupedHeader>
-      <GroupedList>
-        <GroupedRow
-          icon="globe"
-          label={t("dashboards.audience.workspace")}
-          checked={draft.audience === "workspace"}
-          onPress={() => pick("workspace")}
-        />
-        <GroupedRow
-          icon="members"
-          label={t("dashboards.audience.roles")}
-          checked={draft.audience === "roles"}
-          onPress={() => pick("roles")}
-        />
-        <GroupedRow
-          icon="lock"
-          label={t("dashboards.audience.private")}
-          checked={draft.audience === "private"}
-          onPress={() => pick("private")}
-        />
-      </GroupedList>
-      {draft.audience === "roles" ? (
-        roles.length === 0 ? (
-          <GroupedFooter>{t("dashboards.audience.noRoles")}</GroupedFooter>
-        ) : (
-          <>
-            <Gap />
-            <GroupedList>
-              <GroupedRow
-                icon="members"
-                label={seers.length > 0 ? seers.join(", ") : t("dashboards.edit.someRoles")}
-                labelLines={2}
-                {...(seers.length === 0
-                  ? { sub: t("dashboards.errors.rolesRequired"), subTone: "amber" as const }
-                  : {})}
-                chevron
-                onPress={() => openSeers(draft)}
-              />
-            </GroupedList>
-          </>
-        )
-      ) : null}
-      {draft.audience === "private" ? null : (
-        <>
-          <GroupedHeader>{t("dashboards.edit.label")}</GroupedHeader>
-          <GroupedList>
-            <GroupedRow
-              icon={draft.editPolicy === "viewers" ? "eye" : draft.editPolicy === "owner" ? "lock" : "members"}
-              label={editorsText(t, editorsSummary(draft, roles))}
-              menu
-              onPress={openEditors}
-            />
-          </GroupedList>
-        </>
-      )}
-    </>
-  );
-}
-
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  missing: { paddingHorizontal: 16, paddingTop: 8 },
+  missing: { paddingHorizontal: 16 },
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1 },
   semibold: { fontWeight: "600" },

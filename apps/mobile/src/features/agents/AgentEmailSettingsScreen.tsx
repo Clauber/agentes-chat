@@ -72,7 +72,7 @@ export function AgentEmailSettingsScreen({ id }: { id: string }) {
     >
       {!shown ? (
         settings.isError ? (
-          <LoadFailed onRetry={() => void settings.refetch()} />
+          <LoadFailed error={settings.error} onRetry={() => void settings.refetch()} />
         ) : (
           <SkeletonList rows={4} />
         )
@@ -164,7 +164,7 @@ export function AgentEmailSettingsScreen({ id }: { id: string }) {
                       submitBehavior="submit"
                       onSubmitEditing={add}
                     />
-                    {typed.trim() ? <GroupedRow icon="plus" accent label={t("mail.list.add")} onPress={add} /> : null}
+                    {typed.trim() ? <GroupedRow icon="plus" label={t("mail.list.add")} onPress={add} /> : null}
                   </GroupedList>
                   {wrong ? <Problem text={t("mail.list.invalid")} /> : null}
                 </>

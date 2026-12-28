@@ -58,6 +58,7 @@ import {
 import { dropKeylessKeyEvents, tolerateForeignDomEdits } from "./lib/dom-guard";
 import { announceConfirmation, emailConfirmedToast } from "./lib/email-confirmation";
 import { catchEarlyErrors, reportError, setErrorScope, startErrorReports } from "./lib/error-reports";
+import { restoreImagePaste } from "./lib/linux-paste";
 import { askStylesAgain } from "./lib/missed-styles";
 import { pageScrollReset } from "./lib/page-scroll";
 import { rememberPublicUrl } from "./lib/public-origin";
@@ -155,13 +156,16 @@ if (platform) {
 // while, only decoration does (`data-sight`, ADR 0228).
 followWindowSeen();
 offerReloadCuts();
+// Linux's web view leaves a copied picture out of a paste.
+if (platform === "linux") restoreImagePaste();
 watchSight();
 // Focus rings only while the keys move the focus (`data-pointer` on <html>, read by the stylesheet).
 trackInput();
 // Every `title` and icon-only control says its words in the product's tooltip, not the browser's.
 installTitleTips();
 const toasts = createToastStore();
-// The app's sounds (ADR 0070): a click or a key switches audio on; the person's choice is in Sua conta.
+// The app's sounds (ADR 0070): a click or a key switches audio on, and the desktop app needs neither; the person's
+// choice is in Sua conta.
 installSounds();
 // The app icon this device picked (ADR 0179): the tab's, or the desktop app's Dock.
 startAppIcon();

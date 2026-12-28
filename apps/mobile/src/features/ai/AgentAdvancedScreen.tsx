@@ -1,4 +1,4 @@
-import type { AgentBrain, AgentBrainInput, BrainSpeed } from "@agenteschat/client";
+import type { AgentBrain, AgentBrainInput } from "@agenteschat/client";
 import { useAgentBrain, useAiAccounts, useModels } from "@agenteschat/client";
 import { ownSignInListed, signInPlan } from "@agenteschat/client/lib/ai-accounts";
 import { EVERYONE_AUDIENCE } from "@agenteschat/client/lib/audience";
@@ -8,25 +8,22 @@ import {
   effortLevelsFor,
   effortOf,
   isAdvancedDefault,
-  SPEEDS,
-  viewSpeedFits,
 } from "@agenteschat/client/lib/brain-advanced";
 import { autoContextLine, contextChoices, contextSize, isContextLimit } from "@agenteschat/client/lib/context-limits";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { planModel, planOf } from "@agenteschat/client/lib/plans";
 import { isAuto } from "@agenteschat/client/lib/providers";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { GroupedHeader, GroupedList, GroupedRow, SkeletonList } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useWidenAsk } from "../chat/ReachLines";
 import { Gap, moreAction } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
-import { useColors, useDirectory } from "../shared/hooks";
-import { PushedHeader } from "../shared/parts";
-import { EffortRow, useBrainChoice, useEffortChoice } from "./EffortRow";
+import { useDirectory } from "../shared/hooks";
+import { PaperScreen } from "../shared/PaperScreen";
+import { EffortRow, useEffortChoice } from "./EffortRow";
 import { accountKindOf, advancedResetInput, agentAccounts, agentChain } from "./logic";
 import { PlanReplies, usePlanHold } from "./parts";
 import { useSaveBrain } from "./useSaveBrain";
@@ -34,8 +31,7 @@ import { useSaveBrain } from "./useSaveBrain";
 /*
  * An agent's "Mais opções" on the phone (ADR 0086), the web's "More options" of "Quem pensa" as a screen of its own,
  * opened from "Pensa com" by its owner or an admin: how it thinks (effort on its computer, its row with a fixed
- * model and a row that says "Automático" picks it otherwise; Velocidade where it applies; the context window, any
- * brain), who it answers ("Atende outras pessoas") and "Só esta conta" where its account could move on at a limit;
+ * model and a row that says "Automático" picks it otherwise; the context window, any brain), who it answers ("Atende outras pessoas") and "Só esta conta" where its account could move on at a limit;
  * then the same AI in other agents ("Usar em outros agentes") and the accounts' own screen. Each choice saves at once,
  * like the rest of "Pensa com"; "Voltar ao padrão" puts them all back.
  */
@@ -48,7 +44,8 @@ export const advancedOf = (view: AgentBrain, options?: readonly number[]): Advan
   const tokens = view.contextTokens ?? null;
   return {
     effort: effortOf(view.brain, view.effort),
-    speed: viewSpeedFits(view) ? view.speed : "standard",
+    // "Pensa com" has Velocidade: nothing here says it or puts it back.
+    speed: "standard",
     contextTokens: tokens !== null && (!options || options.includes(tokens)) ? tokens : null,
     onlyOwner: view.onlyOwner,
   };
@@ -57,7 +54,7 @@ export const advancedOf = (view: AgentBrain, options?: readonly number[]): Advan
 /** The settings as saved, with the changes still on their way over them: each row shows its pick on the tap. */
 const withPending = (view: AgentBrain, now: Advanced, pending: AgentBrainInput): Advanced => ({
   effort: pending.effort === undefined ? now.effort : effortOf(view.brain, pending.effort),
-  speed: pending.speed ?? now.speed,
+  speed: now.speed,
   contextTokens:
     pending.contextTokens === undefined
       ? now.contextTokens
@@ -72,8 +69,6 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
   const hold = usePlanHold(orgId, org);
-  const c = useColors();
-  const insets = useSafeAreaInsets();
   const dir = useDirectory();
   const agent = dir.agentById.get(agentId);
   const ask = useWidenAsk(agent);
@@ -122,7 +117,6 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
   const may = view?.canEdit === true;
   // As stored (Automático included), not as the summary reads it.
   const effort = useEffortChoice(agentId, pending.effort !== undefined ? pending.effort : view?.effort);
-  const speed = useBrainChoice<BrainSpeed>(agentId, shown?.speed ?? "standard", (value) => ({ speed: value }));
 
   /**
    * Saves at once and says what the row on "Pensa com" will say now (or `done`). The row shows its pick on the tap and
@@ -174,21 +168,12 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
   );
 
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader
-        title={t("agentPage.work.brain.v2.more")}
-        solid={false}
-        grouped
-        {...(more ? { actions: [more] } : {})}
-      />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
-      >
+    <PaperScreen title={t("agentPage.work.brain.v2.more")} {...(more ? { actions: [more] } : {})}>
+      <View style={styles.in}>
         {brain.isPending ? (
           <SkeletonList rows={4} />
         ) : !view || !now || !shown ? (
-          <LoadFailed onRetry={() => void brain.refetch()} />
+          <LoadFailed error={brain.error} onRetry={() => void brain.refetch()} />
         ) : (
           <>
             {kind || view.brain === "model" ? (
@@ -218,29 +203,6 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
                       disabled={!view.canEdit}
                     />
                   )}
-                </GroupedList>
-              </>
-            ) : null}
-            {viewSpeedFits(view) ? (
-              <>
-                <GroupedHeader
-                  hint={{
-                    name: t("common.about", { label: t("agentPage.work.brain.speed") }),
-                    text: t("agentPage.work.brain.speedText"),
-                  }}
-                >
-                  {t("agentPage.work.brain.speed")}
-                </GroupedHeader>
-                <GroupedList>
-                  {SPEEDS.map((s) => (
-                    <GroupedRow
-                      key={s}
-                      label={t(`agentPage.work.brain.speeds.${s}`)}
-                      checked={speed.value === s}
-                      disabled={!view.canEdit}
-                      onPress={() => s !== speed.value && speed.change(s)}
-                    />
-                  ))}
                 </GroupedList>
               </>
             ) : null}
@@ -343,13 +305,12 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
             ) : null}
           </>
         )}
-      </ScrollView>
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  in: { paddingHorizontal: 16, paddingTop: 8 },
+  in: { paddingHorizontal: 16 },
   // On a grouped row's edges, as the rows around it.
 });

@@ -142,12 +142,14 @@ export async function setAgentRepositories(
   if (!agent) throw new NotFoundError("Agent not found");
   const admin = managesAgent(agent, actorId, membership);
   if (!admin && !ownsAgent(agent, actorId, membership.roleIds)) {
-    throw new ForbiddenError("Only an admin or the agent's owner can change its repositories");
+    throw new ForbiddenError("Only an admin or the agent's owner can change the agent's repositories");
   }
   const { list, invalid } = cleanRepoList(repositories);
   if (invalid.length > 0) throw new ValidationError(`Not a repository (owner/name or owner/*): ${invalid.join(", ")}`);
   if (!admin && !withinRepos(await agentRepositoryList(db, orgId, agentId), list)) {
-    throw new ForbiddenError("Only an admin can give an agent more repositories. Its owner can only take some away.");
+    throw new ForbiddenError(
+      "Only an admin can give an agent more repositories. The agent's owner can only take some away.",
+    );
   }
   if (list.length > MAX_AGENT_REPOSITORIES) {
     throw new ValidationError(`At most ${MAX_AGENT_REPOSITORIES} repositories per agent`);
@@ -227,7 +229,7 @@ export async function setAgentMergeRepositories(
   const agent = await getAgent(db, orgId, agentId);
   if (!agent) throw new NotFoundError("Agent not found");
   if (!managesAgent(agent, actorId, membership) && !ownsAgent(agent, actorId, membership.roleIds)) {
-    throw new ForbiddenError("Only an admin or the agent's owner can change where it merges without asking");
+    throw new ForbiddenError("Only an admin or the agent's owner can change where the agent merges without asking");
   }
   const { list, invalid } = cleanRepoList(repositories);
   const whole = list.filter((entry) => entry.endsWith("/*"));

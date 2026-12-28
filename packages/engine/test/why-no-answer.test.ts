@@ -59,7 +59,9 @@ test("why_no_answer says what routing decided and each agent's way out, never th
   expect(out.isError).toBeUndefined();
   expect(out.content).toContain("Verdict: nobody_picked.");
   expect(out.content).toContain("Nothing in this workspace reads messages that mention nobody");
-  expect(out.content).toContain('@ada: answers here only when mentioned. Way out: mention it, or turn on "On its own"');
+  expect(out.content).toContain(
+    '@ada: answers here only when mentioned. Way out: mention it, or turn on "On their own"',
+  );
   expect(out.content).not.toContain("certificado");
 
   // An app that waits on it hears of the agent it was sent to alone, and of who may talk to that agent only as the

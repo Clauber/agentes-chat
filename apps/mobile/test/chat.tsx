@@ -12,6 +12,7 @@ import {
   flickDown as flick,
   gesturesOf,
   given,
+  goesBack,
   goTo,
   isOn,
   longPresses,
@@ -174,6 +175,12 @@ export const running = (channelId: string, over: Partial<ActiveRun> = {}): Activ
 /** Closes the sheet on top with a flick down. */
 export async function flickDown() {
   await act(async () => flick());
+  await pass();
+}
+
+/** Goes back with Android's own gesture or button. */
+export async function systemBack() {
+  await act(async () => goesBack());
   await pass();
 }
 

@@ -33,6 +33,7 @@ import {
   updateWikiPage,
   ValidationError,
   WIKI_FOLDER_HIDDEN_HERE,
+  WIKI_NO_MATCH,
   WIKI_PAGE_HIDDEN_HERE,
   type WikiActor,
   wikiGraph,
@@ -469,7 +470,7 @@ describe("agents with a restricted page", () => {
     expect(read.isError).toBe(true);
     expect(read.content).not.toContain("40%");
     const found = await tool("search_wiki").execute({ query: "margem" }, theirs);
-    expect(found.content).toBe("No wiki pages match.");
+    expect(found.content).toBe(WIKI_NO_MATCH);
     const edit = await tool("update_wiki_page").execute({ page: "margens", mode: "append", content: "Mudei." }, theirs);
     expect(edit.isError).toBe(true);
     expect((await getWikiPage(f.db, person(f.owner.id), f.org.id, "margens")).body).not.toContain("Mudei");

@@ -239,7 +239,7 @@ function AlertForm({ widget: w, title }: { widget: WidgetDetail; title: string }
     <FormPage title={title} ready={ready} busy={update.isPending} onSave={save}>
       <Gap />
       <GroupedList>
-        <GroupedRow label={t("widgets.alert.label")} labelLines={2} toggle={on} onPress={() => setOn((v) => !v)} />
+        <GroupedRow label={t("widgets.alert.label")} toggle={on} onPress={() => setOn((v) => !v)} />
       </GroupedList>
       <GroupedFooter>{t("widgets.alert.hint")}</GroupedFooter>
       {on ? (

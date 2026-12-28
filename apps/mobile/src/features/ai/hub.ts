@@ -37,7 +37,7 @@ export function hubTitle(t: TFunction, a: Titled): string {
 export type StateTone = "danger" | "amber" | "muted";
 
 /**
- * What an account's own line says, when anything: signed out, at its limit (until when), close to it ("semana 88%"),
+ * What an account's own line says, when anything: signed out, at its limit (until when), close to it ("Weekly 88% used"),
  * or only its owner's agents use it. Null while it is fine and open to everyone: the row has two lines then.
  */
 export function hubState(
@@ -53,7 +53,7 @@ export function hubState(
     const { state, until } = planState(a.usage, now.getTime());
     if (state === "limited") return { text: text.limited(until), tone: "danger" };
     const top = planWindows(a.usage, now.getTime()).filter(planOwn)[0];
-    if (state === "almost" && top) return { text: `${text.short(top)} ${top.used}%`, tone: "amber" };
+    if (state === "almost" && top) return { text: `${text.window(top)} ${text.used(top.used)}`, tone: "amber" };
   }
   if (a.permissions?.use.mode === "owner")
     return a.mine
@@ -225,7 +225,11 @@ export function choiceText(t: TFunction, row: AiChoiceRow, locale: string, now =
     sub: row.usable
       ? accountFacts(t, a)
       : t(`aiAccounts.useReason.${row.reason ?? "not_allowed"}`, { owner: firstName(a.ownerName ?? "") }),
-    ...(state && state.tone !== "muted" ? { value: state.text } : top ? { value: `${top.used}%` } : {}),
+    ...(state && state.tone !== "muted"
+      ? { value: state.text }
+      : top
+        ? { value: planMeterText(t, locale, now).used(top.used) }
+        : {}),
     keywords: [a.provider ? providerLabel(a.provider) : t(`aiAccounts.connect.${a.kind}`), a.ownerName ?? ""].join(" "),
     mark: a.provider ?? a.kind,
   };

@@ -15,24 +15,24 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
-  Button,
+  confirmAction,
   EmptyState,
+  GROUPED_ROW,
   GroupedFooter,
   GroupedHeader,
   GroupedList,
   GroupedRow,
-  rowFace,
+  SHEET_PICTURE,
+  SheetTitle,
   SkeletonList,
   useToast,
 } from "@/ui";
-import { confirmAction } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
-import { SheetTitle } from "../shared/PromptForm";
 import { errorHaptic, successHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { ConnectorIcon } from "./ConnectorIcon";
@@ -58,12 +58,17 @@ export function MailboxSheet({ accountId }: { accountId: string }) {
   const account = accounts.data?.find((a) => a.id === accountId);
   // The shape of what is coming, never a bare spinner; one that didn't load says so.
   if (!account)
-    return accounts.isError ? (
-      <LoadFailed onRetry={() => void accounts.refetch()} />
-    ) : accounts.data ? (
-      <EmptyState size="inline" title={t("common.gone")} />
-    ) : (
-      <SkeletonList rows={2} />
+    return (
+      <>
+        <SheetTitle />
+        {accounts.isError ? (
+          <LoadFailed error={accounts.error} onRetry={() => void accounts.refetch()} />
+        ) : accounts.data ? (
+          <EmptyState size="inline" title={t("common.gone")} />
+        ) : (
+          <SkeletonList rows={2} />
+        )}
+      </>
     );
   // One's own mailbox is its person's to change; one left with no person, who manages connectors'.
   const acts = connectionActs(account, me, can(org, "manage_connectors"));
@@ -83,18 +88,17 @@ export function MailboxSheet({ accountId }: { accountId: string }) {
       onError: () => fail(t("mobile.connectors.disconnectFailed", { name: account.address })),
     });
   };
-  const mark = <ConnectorIcon def={MAIL_BRANDS[choice] ?? null} label={account.label} size={52} check />;
-  // Its tools are the next step, a sheet over this one (a flick down comes back), never this sheet's content swapped
-  // in place.
+  const mark = <ConnectorIcon def={MAIL_BRANDS[choice] ?? null} label={account.label} size={SHEET_PICTURE} />;
+  // Its tools are this sheet's next page, with the way back.
   const openTools = () =>
     sheet.push(
-      <View style={styles.body}>
-        <SheetTitle leading={mark} title={t("connectors.tools")} subtitle={account.address} />
+      <>
+        <SheetTitle title={t("connectors.tools")} subtitle={account.address} />
         <MailReview account={account} onNext={sheet.back} onScreen />
-      </View>,
+      </>,
     );
   return (
-    <View style={styles.body}>
+    <>
       <SheetTitle
         leading={mark}
         title={t(`mail.choice.${choice}.name`)}
@@ -117,7 +121,6 @@ export function MailboxSheet({ accountId }: { accountId: string }) {
           />
         </GroupedList>
       ) : null}
-      <Button variant="primary" wide label={t("mobile.connectors.done")} onPress={sheet.close} />
       {acts.remove ? (
         // Disconnecting, alone in red after the system's confirmation.
         <GroupedList>
@@ -129,7 +132,6 @@ export function MailboxSheet({ accountId }: { accountId: string }) {
               confirmAction({
                 title: t("connectors.disconnectTitle", { name: account.address }),
                 action: t("mobile.connectors.disconnect"),
-                cancel: t("common.cancel"),
                 onConfirm: leave,
               })
             }
@@ -137,7 +139,7 @@ export function MailboxSheet({ accountId }: { accountId: string }) {
         </GroupedList>
       ) : null}
       {error ? <Problem key={error} text={error} /> : null}
-    </View>
+    </>
   );
 }
 
@@ -158,7 +160,7 @@ function WhoUses({ accountId }: { accountId: string }) {
             key={a.id}
             agentId={a.id}
             accountId={accountId}
-            leading={<AgentFace agentId={a.id} size={rowFace(36)} live={false} />}
+            leading={<AgentFace agentId={a.id} size={GROUPED_ROW.lead} live={false} />}
           />
         ))}
       </GroupedList>
@@ -221,7 +223,3 @@ function AgentMailLevel({ agentId, accountId, leading }: { agentId: string; acco
     />
   );
 }
-
-const styles = StyleSheet.create({
-  body: { gap: 14 },
-});

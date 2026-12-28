@@ -225,11 +225,6 @@ function AppSheets() {
       full: sheet([1]),
       newMessage: sheet(NEW_SHEET_DETENTS),
       shareTo: sheet([0.72, 1]),
-      switchComputer: sheet([0.8, 1]),
-      computerSetup: sheet([0.7, 1]),
-      workspaces: sheet([0.76, 1]),
-      newChannel: sheet([0.45, 1]),
-      fileShare: sheet([0.7, 1]),
       // A web view is no nested scroller on Android: a drag down its conversation would pull the sheet away.
       supportChat: Platform.OS === "android" ? { ...sheet([1]), draggable: false } : sheet([1]),
     }),
@@ -244,19 +239,22 @@ function AppSheets() {
       {/* "New" over the tabs as the system's new message: two thirds at rest, the whole screen once typing. */}
       <Sheet.Screen name="new" options={o.newMessage} />
       <Sheet.Screen name="share-to" options={o.shareTo} />
-      <Sheet.Screen name="forward" options={o.full} />
-      <Sheet.Screen name="switch-computer/[machineId]" options={o.switchComputer} />
-      <Sheet.Screen name="computer-setup" options={o.computerSetup} />
+      {/* "Encaminhar" from a message's menu: the conversations a message goes to, found by typing. */}
+      <Sheet.Screen name="forward" options={full} />
+      {/* Reporting a message and blocking a person (ADR 0347), each sized to what it says. */}
+      <Sheet.Screen name="report-message" options={auto} />
+      <Sheet.Screen name="block-person" options={auto} />
+      <Sheet.Screen name="switch-computer/[machineId]" options={auto} />
+      <Sheet.Screen name="computer-setup" options={auto} />
       {/* The workspaces as a sheet, from a long press on the workspace's mark in the bar (ADR 0154). */}
-      <Sheet.Screen name="workspaces-sheet" options={o.workspaces} />
+      <Sheet.Screen name="workspaces-sheet" options={auto} />
       {/* Another workspace (ADR 0154): a short sheet fitted to its rows. */}
       <Sheet.Screen name="me/add-workspace" options={auto} />
       <Sheet.Screen name="push-ask" options={auto} />
-      {/* A request to approve, sized to what it holds, over any screen; its details and the whole of what it changes
-          over it, each a sheet of its own (a sheet sized to its content holds no stack). */}
+      {/* A request to approve, sized to what it holds, over any screen. */}
       <Sheet.Screen name="approval/[id]" options={auto} />
-      <Sheet.Screen name="approval-details/[id]" options={full} />
-      <Sheet.Screen name="approval-text/[id]" options={full} />
+      {/* An event, over the day it is on. */}
+      <Sheet.Screen name="calendar/event" options={auto} />
       {/* The welcome (ADR 0264's addendum), opened in turn by `useArrival`: each sheet sized to what it holds, the
           tour as tall as its tallest page (a page of the screen's height left an empty band over its foot). */}
       <Sheet.Screen name="arrival-ai" options={auto} />
@@ -265,9 +263,9 @@ function AppSheets() {
       <Sheet.Screen name="arrival-tour" options={auto} />
       {/* Sized to its form, its button in sight: at half the screen its last choice and its button were under the edge. */}
       <Sheet.Screen name="wiki-new" options={auto} />
-      <Sheet.Screen name="new-channel" options={o.newChannel} />
+      <Sheet.Screen name="new-channel" options={auto} />
       <Sheet.Screen name="new-chat" options={full} />
-      <Sheet.Screen name="file-share" options={o.fileShare} />
+      <Sheet.Screen name="file-share" options={auto} />
       {/* Contact us and Send feedback, from Você's Help. */}
       <Sheet.Screen name="support-chat" options={o.supportChat} />
       <Sheet.Screen name="feedback" options={auto} />

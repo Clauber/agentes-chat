@@ -3,6 +3,7 @@
 - Status: Accepted (built: db, engine, server, the shared client, the web and the phone app)
 - Date: 2026-11-04
 - Extends: ADR 0083 (groups of agents: they are shown as setores), 0137 (the right hand: the team map's drag is its settings card), 0141 (usage per person: shown on Equipe too)
+- Amended by: 0339 (§3: on the phone Equipe opens from the menu, the filters of Agentes and Você, its row over the list is gone, and Agentes lists by setor itself)
 - Code: db `packages/db/src/schema/agents.ts` (`agent_groups.color`, `icon`, `lead_user_id`, `backup_user_id`), migration `0219_sectors.sql`; engine `agent-groups.ts` (`AgentGroupView`, `AgentGroupPatch`, `lookOf`), `team.ts` (`getTeam`: `channelIds`), `team-map.ts` (`proposeChannelMove`); server `routes/app/agents.ts` (the groups' new fields, `channelIds` on `GET …/team`, `POST …/team/channel-move`); client `api/types.ts` (`AgentGroup`, `AgentGroupPatch`, `TeamAgent.channelIds`), `api/queries.ts` (`useProposeChannelMove`, `useAgentGroupAction`), `lib/team-views.ts` (`filterTeam`, `sortTeam`, `reportsTo`, `chartByPerson`, `mapColumns`, `sectorReach`, `sectorGap`); web `pages/TeamPage.tsx`, `team.css`, `components/team/*` (`TeamList`, `TeamChart`, `TeamMap`, `TeamSectors`, `TeamUsage`, `shared`), `AgentGroups.tsx` (the dialog's color and icon), `Sidebar.tsx` (a setor's mark on its header), `PeopleUsage.tsx` (`PeopleTab` exported); phone `features/team/*` (`TeamScreen`, `TeamEntry`, `logic.ts`), `app/(app)/team.tsx`, `features/agents/AgentsScreen.tsx`
 
 ## Context

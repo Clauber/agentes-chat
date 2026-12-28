@@ -727,7 +727,7 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
     restarting.add(agentId);
     try {
       if (!profileIdOfKey(agentId) && !(await agentUsesScreen(deps.db, state.orgId, agentId)))
-        throw new ForbiddenError("This agent can't use its browser");
+        throw new ForbiddenError("This agent can't use their browser");
       await openBrowser(state.orgId, agentId, state.machineId, null);
     } catch (error) {
       deps.log?.warn("browser didn't open for a viewer", { agentId, error: String(error) });
@@ -1289,7 +1289,7 @@ export function createBrowserLive(deps: BrowserLiveDeps) {
     async restart(userId: string, orgId: string, agentId: string) {
       await requireBrowserControl(deps.db, userId, orgId, agentId);
       if (!(await agentUsesScreen(deps.db, orgId, agentId)))
-        throw new ForbiddenError("This agent can't use its browser");
+        throw new ForbiddenError("This agent can't use their browser");
       const machineId = await browserMachineOf(deps.db, orgId, agentId);
       if (!machineId) throw new ValidationError("This agent has no computer");
       const agent = await getAgentCached(deps.db, orgId, agentId);

@@ -1,4 +1,4 @@
-import { and, desc, type Executor, eq, gt, isNull, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
+import { and, desc, type Executor, eq, gt, isNull, planOnce, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
 import { messageRoot, samePrincipal, UUID } from "./authority";
 import { CONFIDENTIAL_STUB, confidentialThreadSql } from "./confidential";
 import { ago, cutText, fromNow } from "./format";
@@ -213,8 +213,8 @@ export async function hasOpenRequest(db: Executor, caller: Caller) {
   const q = openRequestQueries(db, caller);
   const [row] = rowsOf<{ open: boolean }>(
     await db.execute(
-      sql`select (exists(${q.handoffs}) or exists(${q.secrets}) or exists(${q.questions}) or exists(${q.changes})
-        or exists(${q.approvals})) as open`,
+      planOnce(sql`select (exists(${q.handoffs}) or exists(${q.secrets}) or exists(${q.questions}) or exists(${q.changes})
+        or exists(${q.approvals})) as open`),
     ),
   );
   return row?.open === true;

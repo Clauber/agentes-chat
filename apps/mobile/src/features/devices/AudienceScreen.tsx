@@ -6,8 +6,17 @@ import { isEveryone, sortRoles } from "@agenteschat/client/lib/roles";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
-import { EmptyState, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, RoleMark, useToast } from "@/ui";
-import { RowBones } from "../roles/parts";
+import {
+  EmptyState,
+  GROUPED_ROW,
+  GroupedFooter,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  RoleMark,
+  RowBones,
+  useToast,
+} from "@/ui";
 import { Gap, SettingsPage } from "../settings/parts";
 import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
@@ -39,7 +48,7 @@ export function DeviceAudienceScreen({ deviceId }: { deviceId: string }) {
             </GroupedList>
           </>
         ) : list.isError && !list.data ? (
-          <LoadFailed onRetry={() => void list.refetch()} />
+          <LoadFailed error={list.error} onRetry={() => void list.refetch()} />
         ) : (
           <EmptyState title={t("mobile.devices.page.notFound")} subtitle={t("mobile.devices.page.notFoundText")} />
         )}
@@ -159,7 +168,7 @@ function AudienceForm({
             {roleList.map((r) => (
               <GroupedRow
                 key={r.id}
-                leading={<RoleMark color={r.color} icon={r.icon} size={22} />}
+                leading={<RoleMark color={r.color} icon={r.icon} />}
                 label={r.name}
                 checked={audience.roleIds.includes(r.id)}
                 many
@@ -171,7 +180,7 @@ function AudienceForm({
             {people.map((m) => (
               <GroupedRow
                 key={m.userId}
-                leading={<Face who={{ type: "person", id: m.userId }} size={26} live={false} />}
+                leading={<Face who={{ type: "person", id: m.userId }} size={GROUPED_ROW.lead} live={false} />}
                 label={m.name}
                 checked={audience.userIds.includes(m.userId)}
                 many

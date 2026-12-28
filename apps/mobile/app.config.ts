@@ -299,7 +299,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // removed by ./plugins/with-android-no-location-service).
       "expo-location",
       {
-        locationWhenInUsePermission: "To share your location with an agent, only when you tap Share on its request.",
+        locationWhenInUsePermission: "To share your location with an agent, only when you tap Share on their request.",
         locationAlwaysAndWhenInUsePermission: false,
         locationAlwaysPermission: false,
         motionUsagePermission: false,

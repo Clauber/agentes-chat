@@ -39,6 +39,33 @@ function Checks({ auto }: { auto: boolean }) {
   return <span>{useUpdateCheck(auto).state.latest?.version ?? "none"}</span>;
 }
 
+test("a look for a newer version ends with the window that asked", async () => {
+  const fetch = globalThis.fetch;
+  let signal: AbortSignal | null | undefined;
+  globalThis.fetch = ((_url: string, init?: RequestInit) => {
+    signal = init?.signal;
+    return new Promise((_, refuse) => signal?.addEventListener("abort", () => refuse(signal?.reason)));
+  }) as unknown as typeof globalThis.fetch;
+  const host = createFakeHost("app", "first");
+  const el = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(el);
+  try {
+    await act(async () =>
+      root.render(
+        <AppProvider host={host} store={new DesktopStore(host)}>
+          <Checks auto={true} />
+        </AppProvider>,
+      ),
+    );
+    expect(signal?.aborted).toBe(false);
+    await act(async () => root.unmount());
+    expect(signal?.aborted).toBe(true);
+  } finally {
+    globalThis.fetch = fetch;
+    el.remove();
+  }
+});
+
 test("a newer version is looked for at once, soon again while that fails, and by itself only where asked to", async () => {
   const [fetch, timeout] = [globalThis.fetch, globalThis.setTimeout];
   const release = { version: "9.9.9", url: "https://app.agentes.chat/api/desktop/download/9.9.9/agentes.dmg" };

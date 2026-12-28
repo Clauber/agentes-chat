@@ -45,7 +45,7 @@ export function useFileActions(detail: ArtifactDetail | undefined) {
           return localCopy(api, orgId, file);
         },
         downloadFile,
-        () => toast({ title: t("mobile.settings.import.preparing"), icon: "down" }),
+        () => toast({ title: t("mobile.settings.import.preparing"), icon: "download" }),
       );
       if (saved) {
         successHaptic();
@@ -139,7 +139,7 @@ export function useSaveAll() {
   const save = async (files: readonly FileRef[]) => {
     if (busy || files.length === 0) return;
     setBusy(true);
-    toast({ title: t("mobile.files.album.saving"), icon: "down" });
+    toast({ title: t("mobile.files.album.saving"), icon: "download" });
     let saved = 0;
     try {
       for (const ref of files) {

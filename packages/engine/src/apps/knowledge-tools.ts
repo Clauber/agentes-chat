@@ -249,7 +249,7 @@ export function registerKnowledgeTools(deps: AppsToolDeps, p: AppPrincipal, tool
     {
       scope: "manage",
       title: "Manage the wiki, skills and files",
-      description: `Wiki pages, skills, Drive files, folders and live files, as ${p.personName}. wiki_*: slug (or slugs), with title, folder, on, locked, everyone or role_ids, user_ids, agent_ids, editors, agent_editor_ids. wiki_save_message and wiki_append_message: channel_id, message_id. skill_*: skill, with title, locked, auto_update, agents_improve, url, step. file_*: file_id (or file_ids), with title, text (Markdown) or base64 and mime, folder_id, sharing, access. folder_*: file_id is the folder, name, folder_id its parent. live_*: file_id, with kind, title, version, text, agent. Purges, deletes and wiki_bulk_trash need confirm. Each action's fields go in fields, listed by describe_actions.`,
+      description: `Wiki pages, skills, Drive files, folders and live files, as ${p.personName}. wiki_*: slug (or slugs), with title, folder, on, locked, everyone or role_ids, user_ids, agent_ids, editors, agent_editor_ids. wiki_save_message and wiki_append_message: channel_id, message_id. skill_*: skill, with title, locked, auto_update, agents_improve, url, step. file_*: file_id (or file_ids), with title, text (Markdown) or base64 and mime, folder_id, sharing, access. folder_*: file_id is the folder, name, folder_id its parent. live_*: file_id, with kind, title, folder_id, version, text, agent. Purges, deletes and wiki_bulk_trash need confirm. Each action's fields go in fields, listed by describe_actions.`,
       input: areaInput(ACTIONS),
       readOnly: false,
       destructive: true,
@@ -569,6 +569,7 @@ export function registerKnowledgeTools(deps: AppsToolDeps, p: AppPrincipal, tool
                   kind: needArgs(args, a, "kind").kind,
                   title: needArgs(args, a, "title").title,
                   channelId: args.channel_id ?? null,
+                  folderId: args.folder_id ?? null,
                 }),
               );
             case "live_rename":

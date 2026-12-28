@@ -63,6 +63,27 @@ describe("deleting an agent (ADR 0082)", () => {
     expect(document.body.textContent).toContain("A Ada foi apagada.");
   });
 
+  test("her key for the person's server goes too, and the dialog says which line to take off the server", async () => {
+    const api = createFakeApi(seedState());
+    const key = (id: string, agentId: string, ending: string) => ({
+      id,
+      kind: "server_key",
+      createdByAgentId: agentId,
+      serverLine: { paste: "", ending },
+    });
+    const items = [key("vi-1", ADA_ID, "ada-agentes"), key("vi-2", "another-agent", "atlas-agentes")];
+    const overview = async () => ({ items, connections: [], sources: [], canManageTeam: true });
+    api.vault = { ...api.vault, overview } as unknown as NonNullable<typeof api.vault>;
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings&sec=danger`, { api });
+    await settle(8);
+    await click(screen().getByRole("button", { name: "Apagar" }));
+    const dialog = screen().getByRole("dialog", { name: "Apagar a Ada de vez?" });
+    expect(dialog.textContent).toContain(
+      "As chaves de servidor da Ada também são apagadas. Tire também a linha que termina em “ada-agentes” dos seus servidores.",
+    );
+    expect(dialog.textContent).not.toContain("atlas-agentes");
+  });
+
   test("an old message still names a deleted agent; its card says it left, with nothing to do", async () => {
     const state = adaDeleted();
     // A question she asked, answered before she went.

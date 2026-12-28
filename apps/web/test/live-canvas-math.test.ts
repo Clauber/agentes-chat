@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
-import { addShape, initLiveDoc, LOCAL, readShapes, SYSTEM } from "@agenteschat/live";
-import { type Box, center, type ShapeView, shapeIndex } from "@agenteschat/live/canvas";
+import { addShape, initLiveDoc, LOCAL, readShapes } from "@agenteschat/live";
+import {
+  type Box,
+  center,
+  copyShapes,
+  groupShapes,
+  type ShapeView,
+  setScreen,
+  shapeIndex,
+} from "@agenteschat/live/canvas";
 import type { TFunction } from "i18next";
 import * as Y from "yjs";
 import {
@@ -17,38 +25,23 @@ import {
   visibleWorld,
   zoomCameraAt,
 } from "@/components/live/canvas/camera";
+import { assetsToCopy, clipBounds, clipPayload, readClip, withAssets } from "@/components/live/canvas/clipboard";
 import {
-  assetsToCopy,
-  clipBounds,
-  clipPayload,
-  copyShapes,
-  pasteClip,
-  readClip,
-  withAssets,
-} from "@/components/live/canvas/clipboard";
-import {
-  arrowLine,
   boxFrom,
-  cropFrom,
-  dragCrop,
-  fullImageBox,
   handlePoint,
-  hitShape,
   marqueeHits,
   resizeBox,
   rotationAt,
-  routePoints,
   scaleGroup,
   thinStroke,
-  topLevelOf,
 } from "@/components/live/canvas/edit-math";
 import { selectionOf } from "@/components/live/canvas/selection";
 import { canvasShortcuts, headsFor, headsOf, PEN_WIDTHS, penSizeOf } from "@/components/live/canvas/tools";
 
 /**
  * The canvas editor's own math, apart from the screen (ADR 0196 §2): the camera (zoom at a point, fit, follow someone
- * else's view), what a press or a marquee takes, how a box follows its handles (turned boxes too), copying and pasting
- * shapes with what they carry, and the selection's words for Ask an agent.
+ * else's view), what a marquee takes, how a box follows its handles (turned boxes too), what copied shapes travel as,
+ * and the selection's words for Ask an agent.
  */
 
 const near = (a: number, b: number, digits = 6) => expect(a).toBeCloseTo(b, digits);
@@ -189,85 +182,22 @@ describe("handles", () => {
   });
 });
 
-describe("what a press and a marquee take", () => {
-  function scene() {
+describe("what a marquee takes", () => {
+  test("what it touches, frames only whole, and nothing inside a frame it takes", () => {
     const doc = canvasDoc();
     const frame = addShape(doc, { type: "frame", x: 0, y: 0, w: 600, h: 400, name: "Ideas" }, LOCAL);
     const note = addShape(doc, { type: "note", x: 40, y: 40, w: 200, h: 200, parent: frame }, LOCAL);
     const other = addShape(doc, { type: "note", x: 900, y: 40, w: 200, h: 200 }, LOCAL);
-    const arrow = addShape(doc, { type: "arrow", from: { shape: note }, to: { shape: other } }, LOCAL);
-    return { doc, frame, note, other, arrow, ...snapshot(doc) };
-  }
-
-  test("the topmost shape under the pointer; a frame's inside is room unless nothing else is there", () => {
-    const { list, byId, frame, note, other } = scene();
-    expect(hitShape(list, byId, { x: 100, y: 100 }, 1)).toEqual({ id: note, part: "body" });
-    expect(hitShape(list, byId, { x: 400, y: 300 }, 1)).toEqual({ id: frame, part: "frameInside" });
-    expect(hitShape(list, byId, { x: 1, y: 200 }, 1)).toEqual({ id: frame, part: "frameEdge" });
-    expect(hitShape(list, byId, { x: 1000, y: 100 }, 1)).toEqual({ id: other, part: "body" });
-    expect(hitShape(list, byId, { x: 2000, y: 2000 }, 1)).toBeNull();
-  });
-
-  test("an arrow is taken near its line, a few screen pixels whatever the zoom", () => {
-    const { list, byId, arrow } = scene();
-    const line = arrowLine(byId.get(arrow) as ShapeView, byId);
-    if (!line) throw new Error("the arrow has no line");
-    const mid = { x: (line.x1 + line.x2) / 2, y: (line.y1 + line.y2) / 2 };
-    expect(hitShape(list, byId, { x: mid.x, y: mid.y + 4 }, 1)?.id).toBe(arrow);
-    expect(hitShape(list, byId, { x: mid.x, y: mid.y + 4 }, 4)?.id).not.toBe(arrow);
-    // Bound ends leave their shapes' borders, a little outside them.
-    expect(line.x1).toBeGreaterThan(240);
-    expect(line.x2).toBeLessThan(900);
-  });
-
-  test("a marquee takes what it touches, frames only whole, and nothing inside a frame it takes", () => {
-    const { list, byId, frame, note, other } = scene();
+    const { list, byId } = snapshot(doc);
     expect(marqueeHits(list, byId, { x: 30, y: 30, w: 50, h: 50 })).toEqual([note]);
     const all = marqueeHits(list, byId, { x: -10, y: -10, w: 1200, h: 500 });
     expect(all).toContain(frame);
     expect(all).toContain(other);
     expect(all).not.toContain(note);
-    expect(topLevelOf([frame, note, other], list)).toEqual([frame, other]);
   });
 });
 
 describe("copy and paste", () => {
-  test("a frame comes with what is inside it; arrows come when both their ends do; placeholders never", () => {
-    const doc = canvasDoc();
-    const frame = addShape(doc, { type: "frame", x: 0, y: 0, w: 600, h: 400, name: "Ideas" }, LOCAL);
-    const note = addShape(doc, { type: "note", x: 40, y: 40, w: 200, h: 200, parent: frame, text: "Olá" }, LOCAL);
-    const text = addShape(doc, { type: "text", x: 300, y: 40, w: 200, h: 40, parent: frame, text: "Ideia" }, LOCAL);
-    const outside = addShape(doc, { type: "note", x: 900, y: 40, w: 200, h: 200 }, LOCAL);
-    addShape(doc, { type: "arrow", from: { shape: note }, to: { shape: text } }, LOCAL);
-    addShape(doc, { type: "arrow", from: { shape: note }, to: { shape: outside } }, LOCAL);
-    addShape(doc, { type: "pending", x: 40, y: 260, w: 100, h: 100, parent: frame, prompt: "a fox" }, SYSTEM);
-
-    const clip = copyShapes(doc, "file-a", [frame]);
-    if (!clip) throw new Error("nothing copied");
-    expect(clip.shapes.map((s) => s.type).sort()).toEqual(["arrow", "frame", "note", "text"]);
-    expect(clipBounds(clip)).toEqual({ x: 0, y: 0, w: 600, h: 400 });
-
-    const undo = new Y.UndoManager([doc.getMap("shapes")], { trackedOrigins: new Set([LOCAL]) });
-    const before = readShapes(doc).length;
-    const top = pasteClip(doc, clip, 1000, 0, LOCAL);
-    const after = snapshot(doc);
-    expect(after.list.length).toBe(before + 4);
-    expect(top).toHaveLength(1);
-    const copy = after.byId.get(top[0] as string);
-    expect(copy).toMatchObject({ type: "frame", x: 1000, name: "Ideas" });
-    // The copies sit in the new frame and the arrow joins the new note and text.
-    const inside = after.list.filter((s) => s.parent === copy?.id);
-    expect(inside.map((s) => s.type).sort()).toEqual(["note", "text"]);
-    const ids = new Set(inside.map((s) => s.id));
-    const tied = (end: ShapeView["from"]) => !!end && "shape" in end && ids.has(end.shape);
-    expect(after.list.some((s) => s.type === "arrow" && tied(s.from) && tied(s.to))).toBe(true);
-    expect(inside.find((s) => s.type === "note")?.text?.[0]?.runs[0]?.text).toBe("Olá");
-    // One step of undo takes the whole paste back.
-    undo.stopCapturing();
-    undo.undo();
-    expect(readShapes(doc).length).toBe(before);
-  });
-
   test("shapes travel in the HTML copy too, and pictures from another canvas are copied in first", () => {
     const doc = canvasDoc();
     const image = addShape(
@@ -295,6 +225,20 @@ describe("copy and paste", () => {
     // A picture that couldn't be copied stays behind; the rest still come.
     expect(withAssets(clip, "file-b", new Map()).shapes.map((s) => s.type)).toEqual(["note"]);
   });
+
+  test("a group travels too; an agent's screen is a plain group elsewhere, its markup being the first canvas's", () => {
+    const doc = canvasDoc();
+    const page = addShape(doc, { type: "shape", x: 0, y: 0, w: 390, h: 800 }, LOCAL);
+    const group = groupShapes(doc, [page], { name: "Home" }, LOCAL);
+    const source = "6f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f";
+    setScreen(doc, group, { source, x: 0, y: 0, w: 390, engine: "browser" }, LOCAL);
+    const clip = copyShapes(doc, "file-a", [page]);
+    if (!clip) throw new Error("nothing copied");
+    expect(readClip({ html: clipPayload(clip).html })).toEqual(clip);
+    expect(clipBounds(clip)).toEqual({ x: 0, y: 0, w: 390, h: 800 });
+    expect(withAssets(clip, "file-a", new Map()).groups?.[0]?.screen?.source).toBe(source);
+    expect(withAssets(clip, "file-b", new Map()).groups).toStrictEqual([{ id: group, name: "Home" }]);
+  });
 });
 
 describe("the selection in words", () => {
@@ -315,17 +259,6 @@ describe("the selection in words", () => {
 });
 
 describe("the tools' own math (ADR 0196 §2)", () => {
-  const shape = (over: Partial<ShapeView>): ShapeView => ({
-    id: "s",
-    type: "note",
-    x: 0,
-    y: 0,
-    w: 100,
-    h: 100,
-    z: "a",
-    ...over,
-  });
-
   test("a pen stroke keeps its corners and drops the points on a straight run, at most so many numbers", () => {
     // A straight run with a corner: the middle points of each run go.
     const points = [0, 0, 10, 0.1, 20, 0, 30, 0, 30, 10, 30, 20];
@@ -338,52 +271,6 @@ describe("the tools' own math (ADR 0196 §2)", () => {
     expect(kept.length).toBe(400);
     expect(kept.slice(0, 2)).toEqual([0, 0]);
     expect(kept.slice(-2)).toEqual([4999, 10]);
-  });
-
-  test("a pen stroke is taken near its line, not anywhere in its box", () => {
-    const ring = shape({ id: "ring", type: "draw", points: [0, 0, 100, 0, 100, 100, 0, 100, 0, 0] });
-    const list = [ring];
-    const byId = shapeIndex(list) as ReadonlyMap<string, ShapeView>;
-    expect(hitShape(list, byId, { x: 50, y: 1 }, 1)?.id).toBe("ring");
-    expect(hitShape(list, byId, { x: 50, y: 50 }, 1)).toBeNull();
-  });
-
-  test("a curved arrow runs through its bow; an elbow through its corners", () => {
-    const line = { x1: 0, y1: 0, x2: 100, y2: 0 };
-    expect(routePoints(line, undefined)).toEqual([
-      { x: 0, y: 0 },
-      { x: 100, y: 0 },
-    ]);
-    const curve = routePoints(line, "curve");
-    expect(curve.length).toBeGreaterThan(8);
-    // It bows a quarter of its length off the line at its control point: half that at its middle.
-    const mid = curve[Math.floor(curve.length / 2)] as { x: number; y: number };
-    near(Math.abs(mid.y), 12.5, 3);
-    const elbow = routePoints({ x1: 0, y1: 0, x2: 100, y2: 40 }, "elbow");
-    expect(elbow).toEqual([
-      { x: 0, y: 0 },
-      { x: 50, y: 0 },
-      { x: 50, y: 40 },
-      { x: 100, y: 40 },
-    ]);
-  });
-
-  test("a crop's window moves and resizes inside the whole picture; applied, it is the box and the part shown", () => {
-    const picture = { x: 100, y: 100, w: 200, h: 100, crop: { x: 0.5, y: 0, w: 0.5, h: 1 } };
-    const full = fullImageBox(picture);
-    expect(full).toEqual({ x: -100, y: 100, w: 400, h: 100 });
-    const rect = { x: 100, y: 100, w: 200, h: 100 };
-    // Moved whole: never past the picture's edge.
-    expect(dragCrop(rect, full, "move", { x: 500, y: 0 })).toEqual({ x: 100, y: 100, w: 200, h: 100 });
-    expect(dragCrop(rect, full, "move", { x: -50, y: 30 })).toEqual({ x: 50, y: 100, w: 200, h: 100 });
-    // A side's handle: the other side stays; it never goes under the smallest side or past the edge.
-    expect(dragCrop(rect, full, "w", { x: -400, y: 0 })).toEqual({ x: -100, y: 100, w: 400, h: 100 });
-    expect(dragCrop(rect, full, "e", { x: -500, y: 0 })).toEqual({ x: 100, y: 100, w: 16, h: 100 });
-    const kept = cropFrom({ x: 0, y: 100, w: 100, h: 50 }, full);
-    expect(kept.box).toEqual({ x: 0, y: 100, w: 100, h: 50 });
-    expect(kept.crop).toEqual({ x: 0.25, y: 0, w: 0.25, h: 0.5 });
-    // The whole picture again: no crop.
-    expect(cropFrom(full, full).crop).toBeNull();
   });
 
   test("an arrow's heads in one word and back; pen sizes by their nearest width", () => {

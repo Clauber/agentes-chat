@@ -34,8 +34,8 @@ describe("loading is the list's shape, a failure asks again", () => {
     }
     // A usage view that didn't load says so with the way to ask again, never a line of words alone.
     expect(source("usage/AgentUsageScreen.tsx")).toContain(
-      '<LoadFailed onRetry={() => void usage.refetch()} size="page" />',
+      '<LoadFailed error={usage.error} onRetry={() => void usage.refetch()} size="page" />',
     );
-    expect(source("usage/people.tsx").match(/<LoadFailed onRetry=/g)).toHaveLength(2);
+    expect(source("usage/people.tsx").match(/<LoadFailed error=\{usage\.error\} onRetry=/g)).toHaveLength(2);
   });
 });

@@ -140,6 +140,7 @@ export const selectionKey = (s: LiveSelection | null | undefined) =>
         s.point,
         s.text,
         s.block,
+        s.toBlock,
         s.mark,
         s.time,
         s.page,

@@ -68,15 +68,17 @@ test("words of a panel a message carries are quoted with the panel as their sour
   await select(card, "Revisão do projeto");
   await act(async () => fireEvent.click(screen().getByRole("button", { name: /Citar/ })));
   await settle(2);
-  expect(composer().value).toBe("> Revisão do projeto\n");
+  const cards = () => [...document.querySelectorAll(".draft-quotes .fwd")];
+  // A panel has no author: its card has only the words.
+  expect(cards().map((c) => c.textContent)).toEqual(["Citação 1Revisão do projeto"]);
 
   const words = document.querySelector('[data-message-id="p-1"] .ac-msg__text') as HTMLElement;
   await act(async () => composer().setSelectionRange(composer().value.length, composer().value.length));
   await select(words, "com o prazo");
   await act(async () => fireEvent.keyDown(document.body, { key: "q" }));
   await settle(2);
-  expect(composer().value).toBe("> Revisão do projeto\n\n> com o prazo\n");
-  expect(draftQuotes(draftKeyOf(ENG_ID), composer().value)).toEqual([
+  expect(cards()[1]?.textContent).toMatch(/Ada.*com o prazo$/);
+  expect(draftQuotes(draftKeyOf(ENG_ID), "> Revisão do projeto\n\n> com o prazo\n")).toMatchObject([
     { text: "Revisão do projeto", source: { kind: "file", artifactId: panel.id } },
     { text: "com o prazo", source: { kind: "message", messageId: "p-1" } },
   ]);

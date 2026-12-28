@@ -1,5 +1,6 @@
 import { usePreventRemove } from "expo-router";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "react";
+import { useSheetWay } from "@/ui/tray";
 
 /**
  * What a screen held does as it would go: it asks, or nothing. `repeat` lets it go. `away`: more than a step back takes
@@ -31,10 +32,12 @@ export function leaveHeldScreens(go: () => void) {
 
 /**
  * While `on`, this screen doesn't go: back, the edge's swipe or a link that takes it off the stack call `onLeave`
- * instead, and so does whatever is about to put another workspace on screen (`leaveHeldScreens`).
+ * instead, and so does whatever is about to put another workspace on screen (`leaveHeldScreens`). In a sheet, it is its
+ * page that doesn't go, and the sheet that asks: by the time its route would be held, it has left the screen.
  */
 export function useHoldScreen(on: boolean, onLeave: OnLeave) {
   const letGo = usePreventRemove(on, onLeave);
+  const { hold } = useSheetWay();
   const latest = useRef(onLeave);
   useLayoutEffect(() => {
     latest.current = onLeave;
@@ -50,8 +53,12 @@ export function useHoldScreen(on: boolean, onLeave: OnLeave) {
         },
       });
     held.push(ask);
-    return () => letGoOf(ask);
-  }, [on, letGo]);
+    const free = hold?.((go) => ask({ repeat: go }));
+    return () => {
+      letGoOf(ask);
+      free?.();
+    };
+  }, [on, letGo, hold]);
 }
 
 /**

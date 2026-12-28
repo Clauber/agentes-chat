@@ -7,7 +7,7 @@ import { Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { appVersionText, onReportsStarted, reportError, reportsOn } from "@/lib/error-reports";
 import { PERF_BENCH } from "@/lib/perf-bench";
-import { Button, EmptyState, IconButton, Text } from "@/ui";
+import { Button, EmptyState, IconButton, slopOf, Text } from "@/ui";
 import { noteError } from "../preview/tour";
 import { useColors } from "./hooks";
 import { copyText, MONO } from "./parts";
@@ -76,7 +76,12 @@ export function ScreenError({ error, retry }: ErrorBoundaryProps) {
           {t("empty.appVersion", { version })}
         </Text>
         {words ? (
-          <Pressable accessibilityRole="button" accessibilityState={{ expanded: open }} onPress={() => setOpen(!open)}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ expanded: open }}
+            hitSlop={slopOf(34)}
+            onPress={() => setOpen(!open)}
+          >
             <Text variant="footnote" tone="muted" style={styles.toggle}>
               {t("empty.crashDetails")}
             </Text>

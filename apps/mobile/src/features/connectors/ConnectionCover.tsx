@@ -11,9 +11,8 @@ import { CoverBarBackdrop, CoverParallax, FadingHeaderTitle, useCoverScroll } fr
 import { NavBarScrim } from "@/ui/navigation";
 import { PushedHeader } from "../shared/parts";
 import { BrandArt } from "./BrandArt";
-import { ConnectorIcon } from "./ConnectorIcon";
+import { ConnectorIcon, MARK_SHADOW } from "./ConnectorIcon";
 import { connectionBrand, MCP_MARK } from "./logic";
-import { MARK_SHADOW } from "./ServicePage";
 
 /** The connection's art behind the bar and its mark, going into the page under it. */
 const SKY = 300;

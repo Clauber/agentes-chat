@@ -23,7 +23,6 @@ import {
   useSidebarView,
   useThreadInfo,
   useThreadMutation,
-  type useToggleReaction,
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatInt } from "@agenteschat/client/lib/format";
@@ -53,6 +52,7 @@ import {
   type IconName,
   PressScale,
   type SFSymbolName,
+  SheetTitle,
   SkeletonList,
   Text,
   useToast,
@@ -67,17 +67,19 @@ import { setPinDraft } from "../dashboards/logic";
 import { setForwarding } from "../forward/draft";
 import { chatHref } from "../links/logic";
 import { messageTalkFile } from "../live-files/talk/hooks";
+import { useBlockRow } from "../moderation/BlockedHere";
+import { reportable, setReporting } from "../moderation/draft";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
-import { type Directory, useColors, useDirectory, useOrgId } from "../shared/hooks";
+import { type Directory, useColors, useDirectory, useErrorToast, useOrgId } from "../shared/hooks";
 import { genderOf, previewOf } from "../shared/logic";
-import { SheetTitle } from "../shared/PromptForm";
-import { type ActionItem, ActionList, copyText, successHaptic, Tile, tapHaptic } from "../shared/parts";
+import { type ActionItem, ActionList, copyText, successHaptic, tapHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { useWallpaperName } from "./ChatWallpaper";
 import { reactionName, reactionPills, threadMenuSubtitle } from "./logic";
 import { OpenThreadsSheet } from "./OpenThreadsSheet";
 import { answeredReport } from "./routine-report";
+import type { useReact } from "./row-reactions";
 import { wallpaperHrefs } from "./wallpaper-logic";
 
 // ── Long press on a message ──────────────────────────────────────────────────
@@ -121,12 +123,14 @@ export interface MessageActionHands {
   dir: Pick<Directory, "nameOf">;
   toast: ReturnType<typeof useToast>;
   qc: QueryClient;
-  /** Adds or takes back a reaction of mine (`useToggleReaction`). */
-  toggle: ReturnType<typeof useToggleReaction>["mutate"];
+  /** Adds or takes back a reaction of mine (`useReact`). */
+  toggle: ReturnType<typeof useReact>;
   /** Pins or unpins (`usePinMessage`). */
   pin: ReturnType<typeof usePinMessage>["mutateAsync"];
   /** Resolves a comment on a picture, a video or a PDF, or opens it again (`useResolveComment`, ADR 0208). */
   resolve: ReturnType<typeof useResolveComment>["mutateAsync"];
+  /** Somebody reads the reports made on this server (`useTakesReports`, ADR 0347). */
+  reports?: boolean;
 }
 
 /**
@@ -153,7 +157,7 @@ export function messageActionsOf(
     onMoveWork,
     onReport,
   } = context;
-  const { t, orgId, meId, dir, toast, qc, toggle, pin, resolve } = hands;
+  const { t, orgId, meId, dir, toast, qc, toggle, pin, resolve, reports = false } = hands;
   const pinned = Boolean(m.pinned);
   const togglePin = () => {
     close();
@@ -161,9 +165,9 @@ export function messageActionsOf(
     // The mark shows at once, and goes if the server refuses it (`usePinMessage`).
     pin({ channelId: m.channelId, messageId: m.id, pinned: next }).then(
       () => toast({ title: t(next ? "mobile.pins.pinned" : "mobile.pins.unpinned"), icon: "pin" }),
-      (e) => {
+      (e: unknown) => {
         const full = e instanceof ApiError && e.code === "pins.limit";
-        toast({ title: t(full ? "mobile.pins.full" : "mobile.app.failed"), icon: "x" });
+        toast({ title: full ? t("mobile.pins.full") : errorText(t, e), icon: "x" });
       },
     );
   };
@@ -178,7 +182,7 @@ export function messageActionsOf(
       messageId: m.id,
       resolved: !resolved,
       by: { type: "person", id: meId ?? "" },
-    }).catch(() => toast({ title: t("mobile.app.failed"), icon: "x" }));
+    }).catch((err: unknown) => toast({ title: errorText(t, err), icon: "x" }));
   };
   const agentName = m.author.type === "agent" ? dir.nameOf(m.author) : "";
   const rootId = m.threadId ?? m.id;
@@ -269,8 +273,8 @@ export function messageActionsOf(
       ? [
           {
             key: "select",
-            icon: "quote" as const,
-            symbol: "text.quote" as const,
+            icon: "choose" as const,
+            symbol: "selection.pin.in.out" as const,
             label: t("channel.selectText"),
             // Its sheet opens once the menu is gone.
             onPress: () => close(() => onSelectText(m)),
@@ -388,6 +392,24 @@ export function messageActionsOf(
           },
         ]
       : []),
+    // Somebody else's, red and last (ADR 0347). `report` above is a routine's own.
+    ...(reports && !m.local && reportable(m, meId)
+      ? [
+          {
+            key: "denounce",
+            icon: "flag" as const,
+            symbol: "flag" as const,
+            label: t("moderation.report.action"),
+            danger: true,
+            // Its sheet opens once the menu is gone.
+            onPress: () =>
+              close(() => {
+                setReporting(m);
+                router.push("/report-message");
+              }),
+          },
+        ]
+      : []),
   ];
   const groups = [answer, keep, rest].filter((g) => g.length > 0);
   return { text, react, groups };
@@ -442,7 +464,13 @@ export function PlusActions({
             contentStyle={[styles.tileIn, { backgroundColor: c.raised }]}
           >
             <Icon name={x.icon} size={24} />
-            <Text variant="caption" tone="ink2" numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
+            <Text
+              variant="caption"
+              tone="ink2"
+              numberOfLines={2}
+              maxFontSizeMultiplier={CHROME_MAX_SCALE}
+              style={styles.tileWords}
+            >
               {x.label}
             </Text>
           </PressScale>
@@ -494,6 +522,8 @@ export interface OptionRow {
   /** A switch in the sheet, the system's checkmark in the menu. */
   checked?: boolean | undefined;
   disabled?: boolean | undefined;
+  /** In the danger color, as the systems' own: blocking a person. */
+  danger?: boolean | undefined;
   onPress: () => void;
 }
 
@@ -506,6 +536,7 @@ const sheetItem = (row: OptionRow): ActionItem => ({
   ...(row.trailing ? { trailing: row.trailing } : {}),
   ...(row.checked !== undefined ? { checked: row.checked } : {}),
   ...(row.disabled !== undefined ? { disabled: row.disabled } : {}),
+  ...(row.danger ? { danger: true } : {}),
   onPress: row.onPress,
 });
 
@@ -520,6 +551,7 @@ export const optionMenuItem = (row: OptionRow, section: string): HeaderMenuItem 
   ...(row.sub ? { sub: row.sub } : {}),
   ...(row.checked !== undefined ? { checked: row.checked } : {}),
   ...(row.disabled ? { disabled: true } : {}),
+  ...(row.danger ? { destructive: true } : {}),
   section,
   onPress: row.onPress,
 });
@@ -548,6 +580,7 @@ export function useThreadOptionRows(of: ThreadOptionsOf | null): [OptionRow[], O
   const orgId = useOrgId();
   const dir = useDirectory();
   const toast = useToast();
+  const fail = useErrorToast();
   const sheet = useSheet();
   const qc = useQueryClient();
   const api = useApi();
@@ -569,16 +602,15 @@ export function useThreadOptionRows(of: ThreadOptionsOf | null): [OptionRow[], O
     follow.mutate(
       { threadId: thread.id, following: next },
       {
-        onError: () => {
+        onError: (err) => {
           put(!next);
-          fail();
+          fail(err);
         },
       },
     );
   };
   const name = mission ? (dir.agentById.get(mission.agentId)?.name ?? "") : "";
   const g = genderOf(name);
-  const fail = () => toast({ title: t("mobile.app.failed"), icon: "x" });
   const run = (action: "close" | "reopen" | "archive") =>
     mutate.mutate(
       { type: "action", thread, action },
@@ -777,11 +809,7 @@ export function ThreadOptions(of: ThreadOptionsOf) {
   const subtitle = threadMenuSubtitle(t, thread, Boolean(mission));
   return (
     <>
-      <SheetTitle
-        leading={<Tile icon={mission ? "target" : "reply"} />}
-        title={title}
-        {...(subtitle ? { subtitle } : {})}
-      />
+      <SheetTitle title={title} {...(subtitle ? { subtitle } : {})} />
       <ActionList items={first.map(sheetItem)} />
       <ActionList items={second.map(sheetItem)} />
     </>
@@ -795,6 +823,8 @@ export interface ChannelOptionsOf {
   channelId: string;
   /** An agent's DM: "Profile". */
   agentId?: string | null | undefined;
+  /** A person's DM: blocking them, or undoing it (ADR 0347). */
+  personId?: string | null | undefined;
   onPins: () => void;
   /** A channel: who is in it (and, for admins, adding and removing). */
   onMembers?: (() => void) | undefined;
@@ -851,6 +881,7 @@ export function useChannelOptionRows(of: ChannelOptionsOf | null): OptionRow[] {
   const dm = useQuery({ ...dmsQuery(api, orgId), select: isDm, enabled: of !== null }).data === true;
   const ownWallpaper = conversationWallpaperOf(org?.chatPrefs, channelId);
   const nameOf = useWallpaperName();
+  const block = useBlockRow(of?.personId ?? null);
   if (!of) return [];
   const { agentId, onPins, onMembers, onSearch } = of;
   const section = sectionName ?? t("mobile.sections.none");
@@ -968,6 +999,17 @@ export function useChannelOptionRows(of: ChannelOptionsOf | null): OptionRow[] {
           },
         ]
       : []),
+    ...(block
+      ? [
+          {
+            ...block,
+            onPress: () => {
+              sheet.close();
+              block.onPress();
+            },
+          },
+        ]
+      : []),
   ];
 }
 
@@ -1011,9 +1053,9 @@ export function MissionSummaryView({ missionId }: { missionId: string }) {
   });
   return (
     <>
-      <SheetTitle leading={<Tile icon="sparkle" />} title={t("mobile.plus.summary")} />
+      <SheetTitle title={t("mobile.plus.summary")} />
       {summary.isError ? (
-        <LoadFailed onRetry={() => void summary.refetch()} />
+        <LoadFailed error={summary.error} onRetry={() => void summary.refetch()} />
       ) : !summary.data ? (
         <SkeletonList rows={2} />
       ) : (
@@ -1034,13 +1076,16 @@ export function MissionSummaryView({ missionId }: { missionId: string }) {
 const styles = StyleSheet.create({
   tiles: { flexDirection: "row", gap: 8 },
   tileBtn: { flex: 1 },
+  tileWords: { textAlign: "center" },
   // The four share the list's width and edges (its sides are theirs), each a flat raised square as the list is.
   tileIn: {
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    height: 76,
+    minHeight: 76,
+    flexGrow: 1,
     paddingHorizontal: 4,
+    paddingVertical: 8,
     borderRadius: 18,
     borderCurve: "continuous",
   },

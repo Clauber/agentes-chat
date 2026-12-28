@@ -20,7 +20,6 @@ const PACED: Partial<Record<DitherKind, number>> = {
   team: 20,
   workspace: 8,
   computer: 20,
-  ask: 20,
   // A call tile's rings cross a cell in about two display frames: half the rate still moves them evenly.
   ripples: 30,
 };
@@ -29,7 +28,7 @@ const PACED: Partial<Record<DitherKind, number>> = {
 export const drawingFps = (kind: DitherKind): number => PACED[kind] ?? 0;
 
 /** Drawings that only decorate. What tells of something going on (a voice, a picture being made, time left) isn't. */
-const DECOR: ReadonlySet<DitherKind> = new Set(["sky", "team", "workspace", "computer", "ask"]);
+const DECOR: ReadonlySet<DitherKind> = new Set(["sky", "team", "workspace", "computer"]);
 
 /** Whether a drawing rests while a list moves, a screen slides or its cover is out of sight (`useDrawingClock`). */
 export const drawingRests = (kind: DitherKind): boolean => DECOR.has(kind);

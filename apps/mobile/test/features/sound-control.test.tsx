@@ -79,7 +79,7 @@ test("with earbuds connected it says so by their name, and lists where else the 
   expect(controls()).toEqual(["Ada's earbuds"]);
   await press("Ada's earbuds");
   await until(() => expect(words()).toContain("Output device"));
-  expect(controls()).toEqual(["Phone", "Speaker", "Ada's earbuds"]);
+  expect(controls()).toEqual(["Close", "Phone", "Speaker", "Ada's earbuds"]);
   await press("Phone");
   expect(asked).toEqual(["earpiece"]);
 });

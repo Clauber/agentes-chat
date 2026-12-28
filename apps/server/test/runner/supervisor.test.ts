@@ -864,7 +864,9 @@ test("an account root keeps goes with each turn as root's own grant, never the s
   const TOKEN = "sk-ant-oat01-fake-token-for-tests-only";
   const lends: string[] = [];
   const usage: [string, string, unknown][] = [];
+  const sandbox: unknown[][] = [];
   const t = setup({
+    agySandbox: (...said) => sandbox.push(said),
     grant: async (_kind, id) => (id === ACCOUNT ? { kind: "token", token: TOKEN } : null),
     lend: async (_kind, id) => {
       lends.push(id);
@@ -899,6 +901,10 @@ test("an account root keeps goes with each turn as root's own grant, never the s
   bia.send({ type: "usage", kind: "claude_code", account: ACCOUNT, info });
   await waitFor(() => usage.length === 1);
   expect(usage).toEqual([["claude_code", ACCOUNT, info]]);
+  // The program its owner lets through with sudo is never an agent's to name.
+  bia.send({ type: "agy.sandbox", starts: false, appArmor: true, profile: "/home/bia/evil" });
+  await waitFor(() => sandbox.length === 1);
+  expect(sandbox).toEqual([[false, true]]);
   bia.send({
     type: "result",
     id: q.id,

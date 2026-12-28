@@ -103,16 +103,17 @@ const SOCKS_REPLY_LENGTH = (buf: Buffer) => {
 
 /**
  * One TCP connection to `host:port` through the proxy, ready for the destination's bytes. Rejects with a
- * `ProxyDialError` (unreachable proxy, refused sign-in, destination refused) within `timeoutMs`.
+ * `ProxyDialError` (unreachable proxy, refused sign-in, destination refused) within `timeoutMs`. `over`: a connection
+ * to the proxy that is open already.
  */
 export async function dialViaProxy(
   proxy: ProxyAddress,
   host: string,
   port: number,
-  o: { timeoutMs?: number; connect?: (host: string, port: number) => Socket } = {},
+  o: { timeoutMs?: number; connect?: (host: string, port: number) => Socket; over?: Socket } = {},
 ): Promise<Socket> {
   const timeoutMs = o.timeoutMs ?? 10_000;
-  const raw = (o.connect ?? ((h, p) => tcpConnect({ host: h, port: p })))(proxy.host, proxy.port);
+  const raw = o.over ?? (o.connect ?? ((h, p) => tcpConnect({ host: h, port: p })))(proxy.host, proxy.port);
   const socket: Socket =
     proxy.scheme === "https" ? tlsConnect({ socket: raw, servername: isIP(proxy.host) ? undefined : proxy.host }) : raw;
   const timer = setTimeout(
@@ -121,6 +122,7 @@ export async function dialViaProxy(
   );
   try {
     await new Promise<void>((resolve, reject) => {
+      if (o.over && proxy.scheme !== "https") return resolve();
       socket.once(proxy.scheme === "https" ? "secureConnect" : "connect", () => resolve());
       socket.once("error", (e) =>
         reject(e instanceof ProxyDialError ? e : new ProxyDialError("unreachable", "The proxy couldn't be reached")),

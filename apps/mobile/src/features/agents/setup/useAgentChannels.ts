@@ -10,5 +10,7 @@ export function useAgentChannels() {
   return {
     list: (channels.data ?? []).filter((ch) => !dmIds.has(ch.id)),
     ready: channels.isSuccess && !dms.isPending,
+    failed: channels.isError && !channels.data,
+    retry: () => void channels.refetch(),
   };
 }

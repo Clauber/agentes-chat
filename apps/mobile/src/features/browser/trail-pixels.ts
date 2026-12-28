@@ -12,7 +12,8 @@ import type { CellRun } from "../../computer/cells";
 export type { CellRun };
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
-const bayer = (x: number, y: number) => BAYER[((y & 3) << 2) | (x & 3)] ?? 0.5;
+/** Where a cell of the 4×4 Bayer order turns from one tone to the next, 0 to 1. */
+export const bayer = (x: number, y: number) => BAYER[((y & 3) << 2) | (x & 3)] ?? 0.5;
 
 /** Points per cell of the step columns (the web's `CELL`). */
 export const TRAIL_CELL = 2;

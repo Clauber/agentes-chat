@@ -39,28 +39,30 @@ import { Trans, useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
-  EmptyState,
+  GROUPED_ROW,
   GroupedFooter,
   GroupedHeader,
   GroupedList,
   GroupedRow,
   ProviderLogo,
-  SectionHeader,
+  RowBones,
   Text,
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { openAgentEdit } from "../agents/AgentEditScreen";
+import { AgentMissing } from "../agents/AgentMissing";
 import { BudgetField } from "../agents/BudgetSection";
+import { PartFailed } from "../agents/page/PartFailed";
 import { AiChoiceFields, addAiExtra } from "../ai/AiChoice";
 import { openConnectAi } from "../ai/NoAiCard";
 import { openPage, PlanHoldNote, usePlanHold } from "../ai/parts";
-import { openComputer } from "../computer/AgentComputerRow";
+import { openComputer } from "../computer/open";
 import { useAgentComputer } from "../computer/useAgentComputer";
 import { computerIcon } from "../outages/logic";
 import { useFailed } from "../routines/hooks";
 import { usePersonalView } from "../settings/hooks";
-import { Gap, SettingsPage } from "../settings/parts";
+import { Gap, PartHeader, SettingsPage } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { type Directory, useDirectory, useEdition, useMeId } from "../shared/hooks";
 import { type PickOption, pickOne } from "../shared/PickerSheet";
@@ -83,14 +85,14 @@ export function RightHandSettingsScreen() {
   if (!agent)
     return (
       <SettingsPage title={t("settings.section.right_hand")}>
-        <EmptyState icon="agent" title={t("mobile.agentEdit.missing")} />
+        <AgentMissing />
       </SettingsPage>
     );
   return (
     // The budget's number pad and the guidance have no key that closes them: the system's bar over the keyboard does.
     <SettingsPage title={agent.name} subtitle={t("rightHand.label")} toolbar>
       <Computer agentId={agent.id} name={agent.name} />
-      <SectionHeader title={t("rightHand.settings.groupMine")} />
+      <PartHeader>{t("rightHand.settings.groupMine")}</PartHeader>
       <GroupedHeader>{t("rightHand.settings.mine")}</GroupedHeader>
       <RightHandMine agent={agent} />
       <RightHandApprovalsGroup />
@@ -98,7 +100,7 @@ export function RightHandSettingsScreen() {
       {managesAgent(agent) ? (
         <>
           {/* Who sees the group, after its name: only who manages it (the server's `canManage`). */}
-          <SectionHeader title={`${t("rightHand.settings.groupWorkspace")} · ${t("rightHand.settings.groupAdmins")}`} />
+          <PartHeader>{`${t("rightHand.settings.groupWorkspace")} · ${t("rightHand.settings.groupAdmins")}`}</PartHeader>
           <Form agent={agent} />
         </>
       ) : null}
@@ -268,10 +270,18 @@ export function RightHandMine({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
   const { orgId } = useOrg();
   const meId = useMeId();
-  const view = useAgentBrain(orgId, agent.id).data;
+  const brain = useAgentBrain(orgId, agent.id);
   const platform = usePlatformKey(orgId).data === true;
-  const status = mineStatus(view, meId ?? "", platform, agent.brain?.maker);
-  if (!status) return null;
+  const status = mineStatus(brain.data, meId ?? "", platform, agent.brain?.maker);
+  if (!status) {
+    if (brain.isError) return <PartFailed error={brain.error} onRetry={() => void brain.refetch()} />;
+    return (
+      <GroupedList>
+        <RowBones name={34} oneLine />
+        <RowBones name={42} oneLine />
+      </GroupedList>
+    );
+  }
   const hint = {
     name: t("common.about", { label: t("rightHand.settings.mine") }),
     text: t("rightHand.settings.mineHelp", agentGrammar(agent.name)),
@@ -333,7 +343,7 @@ function WorkspaceAi({ agent, dir }: { agent: Agent; dir: Directory }) {
                 return (
                   <GroupedRow
                     key={u.id}
-                    leading={<ProviderLogo id={u.own.kind} size="row" />}
+                    logo={<ProviderLogo id={u.own.kind} size="row" />}
                     label={ownSignInTitle(t, u.own)}
                     sub={t("rightHand.unusable.computerOnly", { ...g, computer: u.own.computer })}
                     subLines={0}
@@ -343,7 +353,7 @@ function WorkspaceAi({ agent, dir }: { agent: Agent; dir: Directory }) {
               return (
                 <GroupedRow
                   key={u.id}
-                  leading={<ProviderLogo id={u.account.provider ?? u.account.kind} size="row" />}
+                  logo={<ProviderLogo id={u.account.provider ?? u.account.kind} size="row" />}
                   label={accountTitle(t, u.account)}
                   sub={
                     owner
@@ -424,7 +434,7 @@ function Form({ agent }: { agent: Agent }) {
       </GroupedHeader>
       <GroupedList>
         <GroupedRow
-          leading={<AgentFace agentId={agent.id} size={36} live={false} />}
+          leading={<AgentFace agentId={agent.id} size={GROUPED_ROW.lead} live={false} />}
           label={agent.name}
           sub={`@${agent.handle}`}
           chevron
@@ -584,7 +594,7 @@ function OwnRows({ name }: { name: string }) {
       : [];
   return (
     <>
-      <SectionHeader title={t("rightHand.settings.own.title", g)} />
+      <GroupedHeader>{t("rightHand.settings.own.title", g)}</GroupedHeader>
       <GroupedList>
         <GroupedRow
           icon="clock"

@@ -17,6 +17,7 @@ import {
 import { realFoldersFor } from "./access";
 import { agentAccountHome, agentAccountsDir, grantOf, lentAccounts } from "./accounts";
 import { dropAgySignIns } from "./agy-home";
+import type { AgySandboxState } from "./agy-sandbox";
 import { BrainManager, readyRoom, turnContext } from "./brain";
 import { CodexAppServers } from "./brain-codex-app";
 import { idleCliCandidate, reclaimIdleCli } from "./brain-route";
@@ -466,6 +467,14 @@ export class WorkerLink {
     this.write(JSON.stringify({ type: "codex.auth", account, auth } satisfies WorkerLinkFrame));
   }
 
+  /** Whether the Antigravity CLI's terminal sandbox starts here for an agent's user, for root to tell the server. */
+  agySandbox(state: AgySandboxState) {
+    const { starts, profile } = state;
+    this.write(
+      JSON.stringify({ type: "agy.sandbox", starts, appArmor: profile !== undefined } satisfies WorkerLinkFrame),
+    );
+  }
+
   /** A Grok Build sign-in root keeps, refreshed by this agent's Grok: root takes it only for a turn it sent here. */
   grokAuth(account: string, auth: string) {
     this.write(JSON.stringify({ type: "grok.auth", account, auth } satisfies WorkerLinkFrame));
@@ -596,6 +605,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     noteRateLimit: (account: string, info: unknown) => link.usage("claude_code", account, info),
     codexAuth: (account: string, auth: string) => link.codexAuth(account, auth),
     grokAuth: (account: string, auth: string) => link.grokAuth(account, auth),
+    agySandbox: (state: AgySandboxState) => link.agySandbox(state),
   };
   const tasks = new TaskManager({
     mcp: mcpCommand,

@@ -49,6 +49,7 @@ const OWN_TITLES = new Set([
   "delete_branches",
   BRANCH_PUSH,
   "vault_make_password",
+  "vault_make_server_key",
 ]);
 
 /** GitHub's actions whose server title says what they touch (engine `connectors/catalog.ts`), by their own name. */

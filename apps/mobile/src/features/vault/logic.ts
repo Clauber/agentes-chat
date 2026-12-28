@@ -31,13 +31,16 @@ import type { IconName } from "@/ui";
 export type VaultTab = "team" | "personal" | "connections";
 export type VaultKindFilter = "all" | VaultItemKind;
 
+/** What a person saves here (a certificate's file is saved on the web, and only an agent makes a server key). */
 export const VAULT_KINDS: readonly VaultItemKind[] = ["login", "key", "contact"];
+const LISTED_KINDS: readonly VaultItemKind[] = ["login", "key", "certificate", "server_key", "contact"];
 
 /** Each kind's icon (the web's: a globe for a login, a key, a person for contact details). */
 export const KIND_ICON: Record<VaultItemKind, IconName> = {
   login: "globe",
   key: "key",
   certificate: "shield",
+  server_key: "server",
   contact: "person",
 };
 
@@ -121,7 +124,7 @@ export function vaultList(
 /** The kinds a tab holds, in the app's order (the kind filter shows only with more than one). */
 export function kindsIn(items: readonly VaultItem[], tab: Exclude<VaultTab, "connections">): VaultItemKind[] {
   const there = new Set(items.filter((i) => i.scope === tab).map((i) => i.kind));
-  return VAULT_KINDS.filter((k) => there.has(k));
+  return LISTED_KINDS.filter((k) => there.has(k));
 }
 
 // ── Access ──────────────────────────────────────────────────────────────────
@@ -145,16 +148,6 @@ export function defaultAccess(scope: VaultScope, askingAgentId?: string | null):
 export function forScope(access: VaultAccess, scope: VaultScope): VaultAccess {
   return scope === "personal" ? { ...access, everyone: false, roleIds: [], userIds: [] } : access;
 }
-
-/** Turns one agent on or off (with "All agents" on, the list underneath is kept for when it goes off). */
-export function toggleAgent(access: VaultAccess, agentId: string): VaultAccess {
-  const on = access.agentIds.includes(agentId);
-  return { ...access, agentIds: on ? access.agentIds.filter((id) => id !== agentId) : [...access.agentIds, agentId] };
-}
-
-/** Whether an agent may use it, as the switches show. */
-export const agentOn = (access: Pick<VaultAccess, "allAgents" | "agentIds">, agentId: string) =>
-  access.allAgents || access.agentIds.includes(agentId);
 
 /** Whether two accesses say the same (the access screen saves only a change). */
 export function sameAccess(a: VaultAccess, b: VaultAccess): boolean {
@@ -326,7 +319,7 @@ export function titleOf(form: VaultForm): string {
   const typed = form.title.trim();
   if (typed) return typed;
   if (form.kind === "login") return hostOf(websiteOrigin(form.website));
-  if (form.kind === "key") return form.keyName.trim();
+  if (form.kind !== "contact") return form.keyName.trim();
   return form.contact.fullName?.trim() || form.contact.company?.trim() || "";
 }
 
@@ -348,7 +341,7 @@ export function formProblem(form: VaultForm, isNew: boolean): FormProblem | null
     if (!websiteOrigin(form.website)) return "website";
     if (isNew && !form.secret) return "secret";
   }
-  if (form.kind === "key") {
+  if (form.kind === "key" || form.kind === "server_key") {
     const name = form.keyName.trim();
     if (!SECRET_NAME.test(name)) return "keyName";
     if (reservedKeyName(name)) return "keyReserved";
@@ -402,7 +395,8 @@ export function itemPatch(item: VaultItem, form: VaultForm): VaultItemPatch {
   const patch: VaultItemPatch = {};
   const description = form.description.trim();
   if (description !== item.description) patch.description = description;
-  if (item.kind === "key" && form.keyName.trim() !== (item.keyName ?? "")) patch.keyName = form.keyName.trim();
+  if ((item.kind === "key" || item.kind === "server_key") && form.keyName.trim() !== (item.keyName ?? ""))
+    patch.keyName = form.keyName.trim();
   if (item.connectionId) return patch;
   const title = titleOf(form);
   if (title && title !== item.title) patch.title = title;
@@ -604,7 +598,7 @@ export const vaultHref = {
   envReview: "/settings/vault-env-review",
   itemAccess: (id: string) => `/settings/vault-access?${param("id", id)}`,
   connectionAccess: (id: string) => `/settings/vault-access?${param("connection", id)}`,
-  /** One access for the items chosen on the list (the ids reach it in `openBulkAccess`, never in the link). */
+  /** One access for the items chosen on the list (the ids reach it in `openDraftAccess`, never in the link). */
   bulkAccess: "/settings/vault-access?bulk=1",
   connect: (kind: string) => `/settings/vault-connect?${param("kind", kind)}`,
   reconnect: (kind: string, connectionId: string) =>

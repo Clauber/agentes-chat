@@ -10,6 +10,7 @@ import {
   useWaitingOnMe,
 } from "@agenteschat/client";
 import { clockAt, formatUsd, joinNames } from "@agenteschat/client/lib/format";
+import { serverBody } from "@agenteschat/client/lib/message-body";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { teamWeekOn, teamWeekWhen } from "@agenteschat/client/lib/right-hand-prefs";
@@ -34,7 +35,6 @@ import {
   teamWeekRowState,
   teamWeekRowText,
   teamWeekSectionKey,
-  teamWeekTitleKey,
 } from "@agenteschat/client/lib/team-week";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -63,11 +63,13 @@ import { useFontScale } from "@/ui/text-scale";
 import { leadBox } from "@/ui/type-scale";
 import { ApplyProposal, ReviewWhy, UndoProposal } from "../agents/InstructionProposalCard";
 import { proposalOutcome } from "../agents/logic";
+import { AskButtons } from "../chat/asks";
 import { useCardTop, useMessageCardFrame } from "../chat/look";
 import { chatHref } from "../links/logic";
 import { useFailed } from "../routines/hooks";
 import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
+import { onlyKept } from "../shared/queries";
 import { teamWeekControls } from "./logic";
 import { openRightHandSettings } from "./SettingsScreen";
 
@@ -145,6 +147,7 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
     state: teamWeekRowState(card, row, {
       proposals,
       approvals: approvals.data,
+      partial: onlyKept(orgId, approvals),
       waiting: waiting.data?.items.map((i) => i.id),
     }),
   }));
@@ -180,7 +183,8 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
                 : chatHref(place.channelId)) as never,
       );
     else if (row.kind === "approvals") {
-      const next = row.approvalIds.find((id) => approvals.data?.find((a) => a.id === id)?.status === "pending");
+      const status = (id: string) => approvals.data?.find((a) => a.id === id)?.status;
+      const next = row.approvalIds.find((id) => status(id) === "pending") ?? row.approvalIds.find((id) => !status(id));
       router.push(`/approval/${next ?? row.approvalIds[0]}` as never);
     } else
       await act.mutateAsync({
@@ -202,12 +206,14 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
     }
   };
   return (
-    // Its week ("How the team's week went, Oct 28 to Nov 3") is the message's text, above.
     <View style={cardTop}>
       {frame.face}
       <View style={[styles.card, frame.style, { paddingHorizontal: edges.x, paddingTop: edges.y }]}>
         <View style={styles.head}>
-          <Text variant="cardKind">{t(teamWeekTitleKey(card))}</Text>
+          {/* The message's own words, with its dates. */}
+          <Text variant="cardTitle" style={styles.fill}>
+            {serverBody(t, message.body, message.meta ?? undefined, locale)}
+          </Text>
           {suggested.length > 0 && !dismissed ? (
             <Text variant="footnote" style={[styles.semibold, { color: c.amber }]}>
               {t("teamWeek.suggestions", { count: suggested.length })}
@@ -333,23 +339,31 @@ function WeekCard({ message, card }: { message: Message; card: TeamWeekCard }) {
         ) : null}
         <View style={styles.foot}>
           {/* What the marked rows do, in one tap: gone once nothing open is left marked. */}
-          {!dismissed && marked.length > 0 ? (
-            <Button
-              variant="primary"
-              wide
-              label={teamWeekApplyLabel(t, marked)}
-              loading={applying}
-              onPress={() => void applyAll()}
+          {!dismissed && open.length > 0 ? (
+            <AskButtons
+              primary={
+                marked.length > 0 ? (
+                  <Button
+                    variant="primary"
+                    size="ask"
+                    label={teamWeekApplyLabel(t, marked)}
+                    loading={applying}
+                    onPress={() => void applyAll()}
+                  />
+                ) : null
+              }
+              secondary={
+                <Button
+                  variant="ghost"
+                  size="ask"
+                  label={t("teamWeek.notNow")}
+                  disabled={applying || act.isPending}
+                  onPress={() => act.mutate({ messageId: message.id, act: { dismiss: true } }, { onError: failed })}
+                />
+              }
             />
           ) : null}
           <View style={styles.controls}>
-            {!dismissed && open.length > 0 ? (
-              <RowAction
-                label={t("teamWeek.notNow")}
-                disabled={applying || act.isPending}
-                onPress={() => act.mutate({ messageId: message.id, act: { dismiss: true } }, { onError: failed })}
-              />
-            ) : null}
             {prefs ? (
               <PressScale
                 fill={false}

@@ -1,4 +1,4 @@
 import { router } from "@/ui/navigation";
 
-/** A personal workspace's agent: its Advanced, what one person rarely needs, on a screen of its own (ADR 0159 §3). */
+/** An agent's Advanced, on a screen of its own: what saves on its own, off the edit form. */
 export const openAgentMore = (id: string) => router.push(`/agent-more/${id}` as never);

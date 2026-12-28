@@ -6,6 +6,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Share, StyleSheet, View } from "react-native";
 import { Button, fonts, GroupedFooter, Text } from "@/ui";
+import { SPACE } from "@/ui/rhythm";
 import { useNow } from "../shared/hooks";
 import { Page } from "./parts";
 
@@ -41,8 +42,16 @@ export function ComputerSignInPage() {
   // Past the hourly cap a retry fails the same way: when a new one can be made, and no button.
   const limited = deviceSignInLimitText(t, code.error);
 
+  const share = data && !localOnly && !code.isError && (
+    <Button
+      variant="primary"
+      wide
+      label={t("mobile.me.computerSignIn.share")}
+      onPress={() => void Share.share({ message: signInLink(data.server, data.token) }).catch(() => undefined)}
+    />
+  );
   return (
-    <Page title={t("mobile.me.computerSignIn.title")}>
+    <Page title={t("mobile.me.computerSignIn.title")} {...(share ? { footer: share } : {})}>
       {localOnly ? (
         <GroupedFooter>
           {t("common.joinSentences", { a: t("openOnPhone.localOnlyComputer"), b: t("openOnPhone.localOnlyHow") })}
@@ -84,13 +93,7 @@ export function ComputerSignInPage() {
               }`}
             </Text>
           </View>
-          <Button
-            variant="primary"
-            wide
-            label={t("mobile.me.computerSignIn.share")}
-            onPress={() => void Share.share({ message: signInLink(data.server, data.token) }).catch(() => undefined)}
-          />
-          <Text variant="footnote" tone="faint">
+          <Text variant="footnote" tone="faint" style={styles.steps}>
             {t("openOnPhone.privateComputer")}
           </Text>
         </View>
@@ -100,7 +103,7 @@ export function ComputerSignInPage() {
 }
 
 const styles = StyleSheet.create({
-  box: { alignItems: "center", gap: 16, paddingHorizontal: 16, paddingTop: 24 },
+  box: { alignItems: "center", gap: SPACE[4], paddingHorizontal: SPACE[1], paddingTop: SPACE[6] },
   code: { fontFamily: fonts.mono, letterSpacing: 3 },
   steps: { alignSelf: "stretch", gap: 8 },
 });

@@ -8,6 +8,7 @@ import {
 import { useLocalSearchParams } from "expo-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ErrorLine } from "@/features/auth/invite-parts";
 import { Quiet } from "@/features/auth/sign-in-parts";
 import { connectToServer, problemText } from "@/features/server";
 import { connectHandoff } from "@/lib/connect-handoff";
@@ -140,9 +141,9 @@ export default function Connect() {
         </Text>
       ) : null}
       {stuck || problem ? (
-        <Text tone="danger" variant="small" style={CENTER}>
-          {refused ? t("mobile.auth.connect.tokenFailed") : slow ? t("mobile.auth.connect.signInSlow") : problem}
-        </Text>
+        <ErrorLine
+          error={refused ? t("mobile.auth.connect.tokenFailed") : slow ? t("mobile.auth.connect.signInSlow") : problem}
+        />
       ) : null}
       {stuck ? (
         <Button variant="primary" wide label={t("mobile.common.continue")} onPress={() => landOn("/sign-in")} />

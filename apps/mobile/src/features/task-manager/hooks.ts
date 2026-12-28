@@ -1,12 +1,10 @@
-import { type ManagedTask, useStopTasks, useTaskManager } from "@agenteschat/client";
+import { useStopTasks, useTaskManager } from "@agenteschat/client";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { todayStart } from "@agenteschat/client/lib/task-manager";
 import { useIsFocused } from "expo-router";
-import type { TFunction } from "i18next";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert } from "react-native";
-import { haptics, useToast } from "@/ui";
+import { confirmAction, haptics, useToast } from "@/ui";
 import { useOrgId } from "../shared/hooks";
 import { agentTasksOf, doneTodayOf, type Place } from "./logic";
 
@@ -58,14 +56,15 @@ export function useAgentTasks(
 }
 
 /**
- * "Parar": stops tasks (with the reason the agent reads) and keeps them "Parando…" until they leave the list. Nothing
- * asked for one task; several are confirmed first by the screen that offers them.
+ * "Parar": stops an agent's tasks and keeps them "Parando…" until they leave the list. One stops at once: Continue
+ * picks it up. Several, or one that asked other agents (`helpers`, which stop with it), are asked first: Continue
+ * brings back one at a time.
  */
 export function useStopper() {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const toast = useToast();
-  const { mutate } = useStopTasks(orgId);
+  const { mutateAsync } = useStopTasks(orgId);
   const [stopping, setStopping] = useState<ReadonlySet<string>>(() => new Set());
   const release = useCallback((runIds: readonly string[]) => {
     setStopping((was) => {
@@ -75,51 +74,36 @@ export function useStopper() {
     });
   }, []);
   const stop = useCallback(
-    (runIds: readonly string[], reason?: string, chain?: boolean) => {
+    (runIds: readonly string[], name: string, helpers = 0) => {
       if (runIds.length === 0) return;
-      haptics.firm();
-      setStopping((was) => new Set([...was, ...runIds]));
-      const why = reason?.trim();
-      mutate(
-        { runIds: [...runIds], ...(why ? { reason: why } : {}), ...(chain ? { chain } : {}) },
-        {
-          onSuccess: (result) => {
+      const one = runIds.length === 1;
+      const go = () => {
+        haptics.firm();
+        setStopping((was) => new Set([...was, ...runIds]));
+        void mutateAsync({ runIds: [...runIds], ...(one || helpers > 0 ? { chain: true } : {}) }).then(
+          (result) => {
             if (result.failed > 0) toast({ title: t("taskManager.failed"), icon: "x" });
             setTimeout(() => release(runIds), STOPPING_HOLD_MS);
           },
-          onError: () => {
+          () => {
             toast({ title: t("taskManager.failed"), icon: "x" });
             release(runIds);
           },
-        },
-      );
+        );
+      };
+      if (one && helpers === 0) return go();
+      const count = runIds.length + helpers;
+      confirmAction({
+        title:
+          helpers > 0
+            ? t("taskManager.confirm.chainTitle", { name, count: helpers })
+            : t("taskManager.confirm.title", { name, count }),
+        text: helpers > 0 ? t("taskManager.confirm.chainBody") : t("taskManager.confirm.body", agentGrammar(name)),
+        action: t("taskManager.confirm.stop", { count }),
+        onConfirm: go,
+      });
     },
-    [mutate, release, toast, t],
+    [mutateAsync, release, toast, t],
   );
   return { stopping, stop };
-}
-
-/**
- * "Parar" asked by one alert, the system's: what stops and what the agent does; a task that asked other agents stops
- * them too. A task's screen and the work-along line's long press ask it.
- */
-export function askToStop(
-  t: TFunction,
-  task: Pick<ManagedTask, "runId" | "helpers">,
-  title: string,
-  agentName: string,
-  stop: (runIds: readonly string[], reason?: string, chain?: boolean) => void,
-) {
-  Alert.alert(
-    t("mobile.taskManager.stopTitle", { title }),
-    task.helpers ? t("taskManager.confirm.chainBody") : t("mobile.taskManager.stopBody", agentGrammar(agentName)),
-    [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("taskManager.confirm.stop", { count: 1 + (task.helpers ?? 0) }),
-        style: "destructive",
-        onPress: () => stop([task.runId], undefined, true),
-      },
-    ],
-  );
 }

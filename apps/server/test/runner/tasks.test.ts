@@ -2,7 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { MISSION_DENY_RULES, PUSH_ASK_RULES } from "@agenteschat/adapters/command-policy";
+import { PUSH_ASK_RULES } from "@agenteschat/adapters/command-policy";
 import {
   type AccountKind,
   PERMISSION_PROMPT_TOOL,
@@ -576,7 +576,7 @@ test.skipIf(!posix || !hasGit)(
 );
 
 test.skipIf(!posix)(
-  "a Claude Code task outside a mission keeps the owner's settings plus the deny list, and every push asks our prompt tool",
+  "a Claude Code task outside a mission keeps the owner's settings; every push, merge and deploy asks our prompt tool, and a printed token is denied",
   async () => {
     const { make, home } = setup();
     const tasks = make({ mcp: { socketPath: path.join(home, "mcp.sock"), command: ["/opt/agentes-runner"] } });
@@ -586,8 +586,11 @@ test.skipIf(!posix)(
     const dir = path.join(home, "tasks", id(34));
     expect(started.command).toContain(`--settings '${path.join(dir, "settings.json")}'`);
     const settings = JSON.parse(readFileSync(path.join(dir, "settings.json"), "utf8"));
-    expect(settings.permissions.ask).toEqual([...PUSH_ASK_RULES]);
-    expect(settings.permissions.deny).toEqual([...MISSION_DENY_RULES]);
+    expect(settings.permissions.ask).toEqual(
+      expect.arrayContaining([...PUSH_ASK_RULES, "Bash(gh pr merge *)", "Bash(vercel deploy *)"]),
+    );
+    expect(settings.permissions.deny).toContain("Bash(gh auth token*)");
+    expect(settings.permissions.deny).not.toContain("Bash(gh pr merge *)");
     // No allow list of ours: the owner's own settings decide the rest, as before.
     expect(settings.permissions.allow).toBeUndefined();
     const mcp = JSON.parse(readFileSync(path.join(dir, "mcp.json"), "utf8"));

@@ -8,23 +8,15 @@ import {
 import { chartBlockToWidgetSpec, sizeToLayout, type WidgetSize } from "@agenteschat/ui/widgets/spec";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import {
-  EmptyState,
-  Filters,
-  GroupedFooter,
-  GroupedHeader,
-  GroupedList,
-  GroupedRow,
-  Locked,
-  useTheme,
-  useToast,
-} from "@/ui";
+import { StyleSheet, View } from "react-native";
+import { EmptyState, Filters, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, Locked, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useFailed } from "../routines/hooks";
+import { Gap } from "../settings/parts";
+import { LoadFailed } from "../shared/FirstUse";
 import { useOrgId } from "../shared/hooks";
-import { goBack, PushedHeader, successHaptic } from "../shared/parts";
+import { PaperScreen } from "../shared/PaperScreen";
+import { goBack, successHaptic } from "../shared/parts";
 import { useAgentLook } from "./hooks";
 import { destinationsOf, HOME, pinDraftNow, realBoardId, sizeFor } from "./logic";
 import { closeOptionPick, openOptionPick } from "./option-pick";
@@ -39,8 +31,6 @@ import { WidgetCard } from "./WidgetView";
  */
 export function PinScreen() {
   const { t } = useTranslation();
-  const { colors: c } = useTheme();
-  const insets = useSafeAreaInsets();
   const orgId = useOrgId();
   const toast = useToast();
   const failed = useFailed();
@@ -104,17 +94,11 @@ export function PinScreen() {
     );
   };
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
-      <PushedHeader
-        title={t("widgets.pin.label")}
-        solid={false}
-        grouped
-        action={{ label: t("dashboards.newWidget.pin"), disabled: !ready, onPress: submit }}
-      />
-      <ScrollView
-        contentInsetAdjustmentBehavior="automatic"
-        contentContainerStyle={[styles.in, { paddingBottom: 24 + insets.bottom }]}
-      >
+    <PaperScreen
+      title={t("widgets.pin.label")}
+      action={{ label: t("dashboards.newWidget.pin"), disabled: !ready, onPress: submit }}
+    >
+      <View style={styles.in}>
         <Locked when={pin.isPending}>
           {draft && chart ? (
             <>
@@ -149,13 +133,13 @@ export function PinScreen() {
                 </>
               ) : null}
 
-              <View style={styles.gap} />
+              <Gap />
               <GroupedList>
                 <SizeRow value={sized} onChange={setSize} />
               </GroupedList>
               <GroupedFooter>{widgetSizeHint(t, sized)}</GroupedFooter>
 
-              <View style={styles.gap} />
+              <Gap />
               <GroupedList>
                 {/* Size, this and where it goes alike: no tiles, as New widget's rows. */}
                 <GroupedRow
@@ -167,7 +151,7 @@ export function PinScreen() {
               </GroupedList>
               {keep ? (
                 <>
-                  <View style={styles.gap} />
+                  <Gap />
                   <View style={styles.bleed}>
                     <ScheduleChoice value={schedule} onChange={setSchedule} without="manual" />
                   </View>
@@ -180,29 +164,31 @@ export function PinScreen() {
                 </>
               ) : null}
 
-              <View style={styles.gap} />
+              <Gap />
               <GroupedList>
                 {/* With My Home alone, nothing to pick: the row says where it goes. */}
-                <GroupedRow
-                  label={t("dashboards.newWidget.destination")}
-                  value={where}
-                  {...(destinations.length > 1 ? { chevron: true, onPress: openDestinations } : {})}
-                />
+                {list.isError && !list.data ? (
+                  <LoadFailed error={list.error} onRetry={() => void list.refetch()} />
+                ) : (
+                  <GroupedRow
+                    label={t("dashboards.newWidget.destination")}
+                    value={where}
+                    {...(destinations.length > 1 ? { chevron: true, onPress: openDestinations } : {})}
+                  />
+                )}
               </GroupedList>
             </>
           ) : (
             <EmptyState size="panel" icon="chart" title={t("dashboards.errors.blockNotFound")} />
           )}
         </Locked>
-      </ScrollView>
-    </View>
+      </View>
+    </PaperScreen>
   );
 }
 
 const styles = StyleSheet.create({
-  screen: { flex: 1 },
-  in: { paddingHorizontal: 16, paddingTop: 8 },
+  in: { paddingHorizontal: 16 },
   preview: { paddingTop: 4 },
   bleed: { marginHorizontal: -16 },
-  gap: { height: 14 },
 });

@@ -2,6 +2,8 @@
 
 - Status: Accepted
 - Date: 2026-10-14
+- Amended by: 0339 (addenda of 2026-12-13 and 2026-12-17: the phone's app store is tiles, what is connected first, with
+  one glass at its foot that looks for an app)
 
 ## Decision
 

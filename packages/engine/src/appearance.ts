@@ -85,7 +85,7 @@ export async function setAgentAppearance(
     .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)));
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");
   if (!options.checked && !ownsOrManagesAgent(agent, actorId, membership)) {
-    throw new ForbiddenError("Only the agent's owner or an admin can change its look");
+    throw new ForbiddenError("Only the agent's owner or an admin can change the agent's look");
   }
   const look = appearance === null ? null : validateAppearance(appearance);
   const [updated] = await db

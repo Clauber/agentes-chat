@@ -874,7 +874,9 @@ describe("markdown", () => {
     ]);
   });
   test("blocks: consecutive quote lines are one quote, a bare > a paragraph break inside it", () => {
-    expect(blocksOf("> a\n>\n> b")).toEqual([{ kind: "quote", inline: [{ kind: "text", text: "a\n\nb" }] }]);
+    expect(blocksOf("> a\n>\n> b")).toEqual([
+      { kind: "quote", inline: [{ kind: "text", text: "a\n\nb" }], text: "a\n\nb" },
+    ]);
     expect(blocksOf(">\n> só\n>\nDepois.").map((b) => b.kind)).toEqual(["quote", "paragraph"]);
   });
   test("blocks: <details> is one collapsed block whose body stays Markdown; a fenced one is code (ADR 0147)", () => {

@@ -61,7 +61,7 @@ const TOURS: Record<string, TourStep[]> = {
     { name: "peek-held", ms: PEEK_STEP_MS },
     { name: "done", ms: 0 },
   ],
-  // The sheets' close side by side: "New" at its two thirds and "Share" (`SheetBar`). Each rests long enough for its
+  // The sheets' close side by side: "New" at its two thirds and "Share" (`SheetTitle`). Each rests long enough for its
   // picture on a busy runner; one closes before the next opens, quietly (no picture of that).
   close: [
     { name: "cl-new", ms: SHEET_REST, run: () => router.push("/preview/new" as never) },

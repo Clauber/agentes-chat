@@ -9,15 +9,15 @@ import {
 } from "@agenteschat/client";
 import { joinable } from "@agenteschat/client/lib/channel-access";
 import { channelCardFacts, resolveChannelRef } from "@agenteschat/client/lib/channel-refs";
-import { errorText } from "@agenteschat/client/lib/errors";
+import { errorText, isGone } from "@agenteschat/client/lib/errors";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback } from "react";
-import { Text as RNText, StyleSheet, View } from "react-native";
-import { Button, Icon, Text, useToast } from "@/ui";
+import { Text as RNText, StyleSheet } from "react-native";
+import { Button, SheetFoot, SheetTitle, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { chatHref } from "../links/logic";
+import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useOrgId } from "../shared/hooks";
-import { SheetTitle } from "../shared/PromptForm";
 import { useSheetIfAny } from "../shared/SheetHost";
 import { LinkWords } from "./LinkWords";
 import { useRowEnv } from "./row-env";
@@ -60,7 +60,16 @@ export function ChannelRefText({
   const id = ref.id;
   const archived = !ref.known && lookup.data?.archived === true;
   const openCard = () => {
-    if (sheet) sheet.open(<ChannelCardSheet channelId={id} name={shown} archived={archived} onDone={sheet.close} />);
+    if (sheet)
+      sheet.open(
+        <ChannelCardSheet
+          channelId={id}
+          name={shown}
+          archived={archived}
+          joins={ref.known ? joinable(ref.known) : false}
+          onDone={sheet.close}
+        />,
+      );
   };
   const card = sheet
     ? {
@@ -101,13 +110,14 @@ export function ChannelRefText({
 
 /**
  * A channel's card in a sheet: what it is, who is in it, and Join or Open (the web's hover card); an archived one, Restaurar
- * for who may bring it back. Its name and Open show at once (the message already knows them); what the card adds (its
- * facts, its topic, Join) comes in when it loads, never a spinner in their place.
+ * for who may bring it back. Its name and its buttons show at once (the list already knows them); what the card adds (its
+ * facts, its topic) comes in when it loads, never a spinner in their place.
  */
 function ChannelCardSheet({
   channelId,
   name,
   archived: archivedHere,
+  joins: joinsHere,
   onDone,
 }: {
   channelId: string;
@@ -115,6 +125,8 @@ function ChannelCardSheet({
   name: string;
   /** Known archived already (the message's pill is struck through): no Open while the card loads. */
   archived: boolean;
+  /** The list says it's one to join: Entrar is there before the card says so, and Abrir doesn't move for it. */
+  joins: boolean;
   onDone: () => void;
 }) {
   const { t, language } = useRowEnv();
@@ -129,34 +141,23 @@ function ChannelCardSheet({
     onDone();
     router.push(chatHref(channelId));
   };
-  if (!c) {
-    return (
-      <>
-        <SheetTitle
-          leading={<Icon name={archivedHere ? "archive" : "hash"} size={20} />}
-          title={name}
-          {...(card.isError ? { subtitle: t("channelRefs.gone") } : {})}
-        />
-        {card.isError || archivedHere ? null : (
-          <View style={styles.actions}>
-            <Button variant="secondary" wide label={t("channelRefs.open")} onPress={openIt} />
-          </View>
-        )}
-      </>
-    );
-  }
+  const failed = (error: unknown) => toast({ title: errorText(t, error, language), icon: "x" });
+  // Only the server's own "not found" means it's gone. Anything else may be asked again, its name still here.
+  const gone = !c && isGone(card.error);
+  const lost = !c && card.isError && !gone;
+  const archived = c?.archived ?? archivedHere;
+  const joins = c ? joinable(c) : joinsHere;
+  const kind = archived ? t("channelRefs.archived") : c?.visibility === "private" ? t("newChannel.private") : null;
+  const facts = gone ? t("channelRefs.gone") : [kind, c ? channelCardFacts(t, c) : null].filter(Boolean).join(" · ");
   return (
     <>
-      <SheetTitle
-        leading={<Icon name={c.archived ? "archive" : c.visibility === "private" ? "lock" : "hash"} size={20} />}
-        title={c.name}
-        subtitle={c.archived ? `${t("channelRefs.archived")} · ${channelCardFacts(t, c)}` : channelCardFacts(t, c)}
-      />
-      {c.topic ? <Text variant="body">{c.topic}</Text> : null}
-      {c.archived && restorable ? (
-        <View style={styles.actions}>
+      <SheetTitle title={`#${c?.name ?? name}`} {...(facts ? { subtitle: facts } : {})} />
+      {c?.topic ? <Text variant="body">{c.topic}</Text> : null}
+      {lost ? <LoadFailed error={card.error} onRetry={() => void card.refetch()} /> : null}
+      {archived && c && restorable ? (
+        <SheetFoot>
           <Button
-            variant="secondary"
+            variant="primary"
             wide
             label={t("channel.restore")}
             loading={restore.isPending}
@@ -166,30 +167,31 @@ function ChannelCardSheet({
                   toast({ title: t("channel.restored", { channel: c.name }), icon: "check" });
                   openIt();
                 },
-                onError: (error) => toast({ title: errorText(t, error, language), icon: "x" }),
+                onError: failed,
               })
             }
           />
-        </View>
+        </SheetFoot>
       ) : null}
-      {c.archived ? null : (
-        <View style={styles.actions}>
-          {joinable(c) ? (
+      {archived || gone || lost ? null : (
+        <SheetFoot>
+          {joins ? (
             <Button
               variant="primary"
               wide
               label={t("channelRefs.join")}
               loading={join.isPending}
-              onPress={() =>
-                join.mutate(undefined, {
-                  onSuccess: openIt,
-                  onError: (error) => toast({ title: errorText(t, error, language), icon: "x" }),
-                })
-              }
+              onPress={() => join.mutate(undefined, { onSuccess: openIt, onError: failed })}
             />
           ) : null}
-          <Button variant="secondary" wide label={t("channelRefs.open")} onPress={openIt} />
-        </View>
+          <Button
+            variant={joins ? "secondary" : "primary"}
+            wide
+            label={t("channelRefs.open")}
+            disabled={join.isPending}
+            onPress={openIt}
+          />
+        </SheetFoot>
       )}
     </>
   );
@@ -198,5 +200,4 @@ function ChannelCardSheet({
 const styles = StyleSheet.create({
   ref: { fontWeight: "700" },
   archived: { textDecorationLine: "line-through" },
-  actions: { gap: 8 },
 });

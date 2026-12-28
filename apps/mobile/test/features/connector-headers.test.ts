@@ -6,6 +6,7 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { heldWhole } from "@agenteschat/client/lib/format";
 import { MAX_REQUEST_HEADERS } from "@agenteschat/client/lib/request-headers";
 import { headerNamesText, needsKeyText } from "../../src/features/connectors/logic";
+
 import { translator } from "./fixtures";
 
 const src = (file: string) => readFileSync(join(import.meta.dir, "../../src/features/connectors", file), "utf8");
@@ -98,9 +99,12 @@ describe("the screen that connects a server by address", () => {
   test("closed until asked for, a value typed as a secret, and at the most rows no more are added, with why", () => {
     expect(form).toContain("accessibilityState={{ expanded: open }}");
     expect(sheet).toContain("useState(savedHeaders.length > 0 || problem !== null);");
-    const value = form.slice(form.indexOf("value={row.value}"), form.indexOf("<IconButton"));
-    expect(value).toContain("secureTextEntry");
-    expect(value).toContain('autoComplete="off"');
+    const value = form.slice(
+      form.lastIndexOf("<TextField", form.indexOf("value={row.value}")),
+      form.indexOf("<IconButton"),
+    );
+    // The kit's secret field: dots in its place, and nothing the phone learns or fills in.
+    expect(value).toMatch(/^\s*secret$/m);
     // A name longer than the server takes can't be typed: its refusal would name no way out.
     expect(form.slice(form.indexOf("value={row.name}"), form.indexOf("value={row.value}"))).toContain(
       "maxLength={MAX_HEADER_NAME}",

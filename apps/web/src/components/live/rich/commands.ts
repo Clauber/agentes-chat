@@ -1,4 +1,4 @@
-import { isRichColor, isRichHref, RICH_MAX_LEVEL, type RichAlign, type RichList } from "@agenteschat/live/rich";
+import { isRichColor, normalizeHref, RICH_MAX_LEVEL, type RichAlign, type RichList } from "@agenteschat/live/rich";
 import { baseKeymap, toggleMark } from "prosemirror-commands";
 import { InputRule, inputRules } from "prosemirror-inputrules";
 import { keymap } from "prosemirror-keymap";
@@ -236,19 +236,6 @@ export function setRichLink(href: string | null): Command {
     dispatch(tr.scrollIntoView());
     return true;
   };
-}
-
-/** An address as typed ("acme.com", "ada@acme.com") as a link we keep, or null. */
-export function normalizeHref(text: string): string | null {
-  const value = text.trim();
-  if (!value) return null;
-  if (isRichHref(value)) return value;
-  if (/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(value)) return `mailto:${value}`;
-  if (/^[^\s:/]+\.[^\s:]+/.test(value)) {
-    const https = `https://${value}`;
-    return isRichHref(https) ? https : null;
-  }
-  return null;
 }
 
 /** With nothing selected and no link around the caret: the address itself, linked. */

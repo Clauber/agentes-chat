@@ -5,7 +5,9 @@
 - Extends: 0145 (a task's conversation is a chat thread of its own), 0196 (live files), 0157 (who sees a file), 0029
   (threads), 0071 (agent replies notify)
 - Amends: 0196 §6 ("Ask an agent" posts in the file's own conversation)
-- Amended by: 0208 (pictures, videos and PDFs have one too, with comments pinned on a place)
+- Amended by: 0208 (pictures, videos and PDFs have one too, with comments pinned on a place), 0339 (§3 a document's
+  selection over several blocks says the last one too, `toBlock`; §9 on the phone the line is a glass where one asks
+  the file's agent without leaving the file)
 - Code: engine `packages/engine/src/live/conversation.ts` (`ensureFileConversation`, `openFileConversation`,
   `admitFileAgents`, `fileConversationSummaries`, `fileConversationBrief`, `fileConversationOf`, `cleanSelection`,
   `liveRefFor`, `liveRefOf`, `liveRefLine`, `conversationFileId`), `task-access.ts` (`fileConversationReaderSql`,
@@ -184,8 +186,7 @@ blocks between lines of text is a later step.
   (`quotesLine`). A message quoting only one agent's words is for that agent, as a quote reply is.
 - In a document, "Citar" sits beside "Ask the agent" over the selection and goes into the file's conversation's
   composer, and the selection's bar over that composer ("Sobre …") goes, since the quote says it.
-- Not yet: the sent message's quotes don't show their source line or open the original, a voice message doesn't carry
-  `quotes`, the phone's live documents have no "Citar", and a passage of a file isn't checked against the file's words.
+- Not yet: the phone's live documents have no "Citar", and a passage of a file isn't checked against the file's words.
 
 ## Addendum (2026-12-14): a message of one picture, video, PDF or page talks in its comments
 
@@ -210,3 +211,25 @@ comments alone.
   page opens by its link, the channel's Details → Threads lists it on the web, and the message's menu opens it on the
   phone ("Abrir thread").
 - Messages with two or more files, or with a live file or any other kind, keep their thread.
+
+## Addendum (2026-12-26): a quote in the message box is the card it is once sent
+
+The draft no longer shows the `>` lines of a quoted passage. Over the field, the web, the desktop app and the phone
+draw each passage as the card a sent message has for it: the author's face and name, when it was written, two lines of
+it, and what is said about it (the last one's is what the field holds). A card opens the passage whole, with its
+comment to change, the way to its message, and Remove quote; on the web Delete on a focused card takes it out.
+
+- **The draft is the same Markdown**, kept, counted and sent as before. `quotedDraft` (`packages/client/src/lib/quotes.ts`)
+  reads it as cards and field each time, and only remembered passages on lines of their own are cards.
+- **A card says only what is known.** The author and the date are the message's, read as it is quoted
+  (`messageSource`). A passage from a file has none. A draft found when the app starts has its quote blocks as cards of
+  their words alone (`openDraftQuotes`): the sources go with the app, as before. Lines typed by hand stay text until then.
+  The same words quoted from two messages in one draft are nobody's: the lines don't say whose, so neither card names
+  anyone and neither source is sent.
+- **It follows its message** (`requoteDrafts`): deleted, the card says only that; edited past the passage, it says
+  Edited. What happened while its conversation was closed is read when it opens again (`catchUpChannel`). The phone now
+  applies a message's edit and delete live, as the web does. The post still carries the words, and
+  the server still leaves out the source of a deleted message.
+- On the phone a passage in a sent message is that card too (`PassageCard`).
+- What the message being written answers stands over the field as that card too, on the web and the phone (`ReplyCard`
+  with `answering`), with the way to the original and its × beside it.

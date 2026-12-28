@@ -227,8 +227,8 @@ export function createFakeCalls(
       record("calls.media", callId, request.op);
       throw new ApiError(409, "call.media_gone", "This call's media is elsewhere");
     },
-    leave: async (_orgId, callId) => {
-      record("calls.leave", callId);
+    leave: async (_orgId, callId, _ago, failed) => {
+      record("calls.leave", callId, ...(failed ? ["failed"] : []));
       const call = find(callId);
       set(call, { participants: call.participants.filter((p) => !(p.kind === "person" && p.id === me())) });
     },

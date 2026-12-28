@@ -4,7 +4,8 @@
  * selection, other people's and agents' ranges, a formula's references while it is typed, and the fill handle. Only
  * what is on screen is read and drawn, so a sheet of 100,000 cells scrolls as fast as an empty one.
  */
-import { colName } from "@agenteschat/live/spreadsheet";
+import { colorChannels } from "@agenteschat/live";
+import { type CellTheme, cellFill, cellInk, cellLine, colName } from "@agenteschat/live/spreadsheet";
 import {
   type Axis,
   type CellPos,
@@ -21,17 +22,12 @@ import {
 import type { DrawCell, GridSource } from "./source";
 
 /** The colors and font the grid draws with, read from the page's tokens (they follow the theme). */
-export interface GridTheme {
-  dark: boolean;
-  /** Cells. */
-  cell: string;
+export interface GridTheme extends CellTheme {
   /** Headers. */
   header: string;
   line: string;
   lineStrong: string;
-  ink: string;
   muted: string;
-  danger: string;
   /** The person's own selection fill. */
   selFill: string;
   /** A selected row's or column's header. */
@@ -88,83 +84,11 @@ type Ctx = CanvasRenderingContext2D;
 
 // ── Colors ────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-/** `#rgb`, `#rrggbb` or `rgb(a)(…)` to its channels (0–255) and alpha; null when unreadable. */
-export function parseColor(text: string): [number, number, number, number] | null {
-  const s = text.trim();
-  const hex = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s);
-  if (hex) {
-    const h = hex[1] as string;
-    const full = h.length === 3 ? [...h].map((x) => x + x).join("") : h;
-    return [
-      Number.parseInt(full.slice(0, 2), 16),
-      Number.parseInt(full.slice(2, 4), 16),
-      Number.parseInt(full.slice(4, 6), 16),
-      1,
-    ];
-  }
-  const rgb = /^rgba?\(\s*([\d.]+)[\s,]+([\d.]+)[\s,]+([\d.]+)(?:[\s,/]+([\d.]+%?))?\s*\)$/i.exec(s);
-  if (rgb) {
-    const a = rgb[4];
-    const alpha = a === undefined ? 1 : a.endsWith("%") ? Number.parseFloat(a) / 100 : Number.parseFloat(a);
-    return [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), alpha];
-  }
-  return null;
-}
-
-/** WCAG relative luminance of a color (0 black, 1 white); 1 when unreadable. */
-export function luminance(color: string): number {
-  const c = parseColor(color);
-  if (!c) return 1;
-  const lin = (v: number) => {
-    const x = v / 255;
-    return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
-  };
-  return 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
-}
-
-/** `a` mixed with `b`: `share` of `a`. */
-export function mix(a: string, b: string, share: number): string {
-  const x = parseColor(a);
-  const y = parseColor(b);
-  if (!x || !y) return a;
-  const ch = (i: number) => Math.round((x[i] as number) * share + (y[i] as number) * (1 - share));
-  return `rgb(${ch(0)}, ${ch(1)}, ${ch(2)})`;
-}
-
 /** A color with an alpha. */
 export function withAlpha(color: string, alpha: number): string {
-  const c = parseColor(color);
+  const c = colorChannels(color);
   if (!c) return color;
   return `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${Math.max(0, Math.min(1, alpha * c[3]))})`;
-}
-
-/** A cell's fill as drawn: as chosen in the light theme, softened toward the page in the dark one so it doesn't glare. */
-export function fillOf(bg: string, theme: GridTheme): string {
-  return theme.dark ? mix(bg, theme.cell, 0.55) : bg;
-}
-
-/**
- * A cell's text color: the one it was given, unless it would vanish on what is behind it (black text on the dark
- * theme's cells); automatic text picks dark or light by its fill.
- */
-export function textColorOf(cell: DrawCell, theme: GridTheme): string {
-  if (cell.kind === "error") return theme.danger;
-  const bg = cell.style?.bg ? fillOf(cell.style.bg, theme) : theme.cell;
-  const chosen = cell.color ?? cell.style?.fc;
-  const back = luminance(bg);
-  if (chosen) {
-    const fore = luminance(chosen);
-    const contrast = (Math.max(fore, back) + 0.05) / (Math.min(fore, back) + 0.05);
-    if (contrast >= 1.6) return chosen;
-  }
-  if (!cell.style?.bg) return theme.ink;
-  // Automatic text on a fill: whichever of the dark and the light ink stands out more on it, so a light fill softened
-  // by the dark theme never carries light text.
-  const contrastOn = (ink: string) => {
-    const fore = luminance(ink);
-    return (Math.max(fore, back) + 0.05) / (Math.min(fore, back) + 0.05);
-  };
-  return contrastOn("#151514") >= contrastOn("#f4f4f1") ? "#151514" : "#f4f4f1";
 }
 
 // ── Text ──────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -404,7 +328,7 @@ function drawCells(ctx: Ctx, frame: GridFrame, pane: Pane): void {
         mergesDrawn.add(merge);
         const box = rangeBox(merge, rows, cols, view);
         const head = source.cell(merge.r1, merge.c1);
-        ctx.fillStyle = head?.style?.bg ? fillOf(head.style.bg, theme) : theme.cell;
+        ctx.fillStyle = head?.style?.bg ? cellFill(head.style.bg, theme) : theme.cell;
         ctx.fillRect(box.x, box.y, box.w, box.h);
         if (head?.text && !isEditing(frame, merge.r1, merge.c1)) {
           placed.push({
@@ -425,7 +349,7 @@ function drawCells(ctx: Ctx, frame: GridFrame, pane: Pane): void {
       const left = x(c);
       const width = cols.size(c);
       if (cell.style?.bg) {
-        ctx.fillStyle = fillOf(cell.style.bg, theme);
+        ctx.fillStyle = cellFill(cell.style.bg, theme);
         ctx.fillRect(left, top, width, height);
       }
     }
@@ -556,8 +480,7 @@ function drawBorders(ctx: Ctx, frame: GridFrame, pane: Pane): void {
         : { x: screenX(cols, c, view), y: screenY(rows, r, view), w: cols.size(c), h: rows.size(r) };
       const side = (s: { w: number; c?: string } | undefined, draw: (w: number) => void) => {
         if (!s) return;
-        // A border colored black stays visible on the dark theme's cells.
-        ctx.fillStyle = s.c && (!theme.dark || luminance(s.c) > 0.05) ? s.c : theme.ink;
+        ctx.fillStyle = cellLine(s.c, theme);
         draw(s.w === 3 ? 3 : s.w === 2 ? 2 : 1);
       };
       const x0 = snap(box.x, dpr);
@@ -579,7 +502,8 @@ function drawText(ctx: Ctx, frame: GridFrame, p: Placed): void {
   const align = alignOf(p.cell);
   const valign = p.cell.style?.va ?? "b";
   ctx.font = font;
-  ctx.fillStyle = textColorOf(p.cell, theme);
+  const { kind, color, style } = p.cell;
+  ctx.fillStyle = cellInk({ color: color ?? style?.fc, fill: style?.bg, error: kind === "error" }, theme);
   ctx.textBaseline = "alphabetic";
   const lineH = Math.round(px * 1.25);
   const lines = p.cell.style?.w ? wrapLines(ctx, font, p.text, Math.max(8, p.w - 2 * CELL_PAD_X)) : [p.text];

@@ -113,7 +113,7 @@ describe("Who can edit: what it names", () => {
   });
 
   test("its summary: its owner first, then the people and roles, as the audience's; nobody else named", () => {
-    expect(editorsSummary(t, iara(), nameOf)).toBe("Only whoever looks after it");
+    expect(editorsSummary(t, iara(), nameOf)).toBe("Only whoever looks after the agent");
     expect(editorsSummary(t, iara({ editors: { userIds: ["u-bruno"], roleIds: [] } }), nameOf)).toBe(
       "Ana Souza and Bruno Lima",
     );
@@ -137,7 +137,7 @@ describe("Who can edit: what it names", () => {
       "Ana Souza and Bruno Lima",
     );
     expect(editorsSummary(t, iara({ editors: { userIds: ["u-gone"], roleIds: [] } }), nameOf)).toBe(
-      "Only whoever looks after it",
+      "Only whoever looks after the agent",
     );
     // With no owner: the people alone.
     expect(editorsSummary(t, iara({ ownerUserId: null, editors: { userIds: ["u-bruno"], roleIds: [] } }), nameOf)).toBe(

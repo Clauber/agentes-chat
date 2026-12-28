@@ -86,7 +86,7 @@ export function UsageTab({
       ) : overview.isLoading ? (
         <SkeletonList rows={3} />
       ) : (
-        <LoadFailed onRetry={() => void overview.refetch()} />
+        <LoadFailed error={overview.error} onRetry={() => void overview.refetch()} />
       )}
       {usesApi ? <ApiCard data={usage.data} /> : null}
       {composio.data && showsComposioUsage(composio.data) ? (

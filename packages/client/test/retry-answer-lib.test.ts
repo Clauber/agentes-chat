@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 import type { ApiClient } from "../src/api/client";
 import { ApiError } from "../src/api/http";
 import type { Message } from "../src/api/types";
+import { sentWith } from "../src/lib/reply";
 import { retryAnswer } from "../src/lib/retry-answer";
 
 const message = { id: "m1", body: "resume o canal" } as Message;
@@ -95,4 +96,27 @@ test("a voice message that can't start over is never sent again as text, nor dro
     () => resent++,
   );
   expect(resent).toBe(0);
+});
+
+test("words going again take what they answer and quote with them, never a deleted message nor anything else", () => {
+  const replyTo = { messageId: "m-1", threadId: null, author: { type: "person", id: "u-1" }, authorName: "Zoe" };
+  const quotes = [{ text: "one", source: { kind: "message", messageId: "m-2" } }];
+  const reply = { ...replyTo, excerpt: "Lunch?" };
+  expect(sentWith({ replyTo: reply, quotes, artifacts: [{ id: "a-1" }], runId: "r-1" }, null)).toEqual({
+    replyTo: reply,
+    quotes,
+  });
+  expect(sentWith({ replyTo: { ...reply, excerpt: "", deleted: true } }, null)).toEqual({});
+  expect(sentWith(undefined, null)).toEqual({});
+});
+
+test("words going again into a thread answer only a message of that thread, which is what the server takes", () => {
+  const ref = { author: { type: "person", id: "u-1" }, authorName: "Zoe", excerpt: "Lunch?" };
+  const root = { ...ref, messageId: "m-root", threadId: null };
+  const inThread = { ...ref, messageId: "m-3", threadId: "m-root" };
+  const outside = { ...ref, messageId: "m-1", threadId: null };
+  expect(sentWith({ replyTo: root }, "m-root").replyTo).toEqual(root);
+  expect(sentWith({ replyTo: inThread }, "m-root").replyTo).toEqual(inThread);
+  // The thread's first message answered one of the channel: its words go again without it.
+  expect(sentWith({ replyTo: outside }, "m-root")).toEqual({});
 });

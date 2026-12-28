@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { pushPermission } from "@/lib/push";
 import { usePush } from "@/providers/push";
-import { Button, SheetScreen, Text, useToast } from "@/ui";
+import { Button, SheetFoot, SheetScreen, SheetTitle, Text, useToast } from "@/ui";
 import { AppIconPicture } from "../me/AppIconPage";
 import { APP_ICON_PICTURES, useAppIcon } from "../me/app-icon";
 import { useDirectory } from "../shared/hooks";
@@ -22,7 +22,7 @@ const EXAMPLES = [
 /**
  * Our notifications sheet, before the system's prompt (Conversas opens it: `@agenteschat/client/lib/push-offer`): three
  * notifications as they will arrive, from the workspace's own agents (a request to approve, work done, being
- * called), what they are for, "Ativar avisos" (the system's prompt) and "Agora não".
+ * called), what they are for and "Ativar avisos" (the system's prompt). Its × is the "not now".
  */
 export function PushAskSheet({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -54,6 +54,7 @@ export function PushAskSheet({ onClose }: { onClose: () => void }) {
 
   return (
     <SheetScreen fit>
+      <SheetTitle title={t("mobile.push.ask.title")} />
       <View style={styles.stack} accessible accessibilityLabel={t("mobile.push.ask.examples")}>
         {EXAMPLES.map((x, i) => (
           <Example
@@ -65,13 +66,9 @@ export function PushAskSheet({ onClose }: { onClose: () => void }) {
           />
         ))}
       </View>
-      <Text variant="title2" accessibilityRole="header" style={styles.center}>
-        {t("mobile.push.ask.title")}
-      </Text>
-      <View style={styles.acts}>
+      <SheetFoot>
         <Button variant="primary" wide label={t("mobile.push.ask.on")} loading={asking} onPress={turnOn} />
-        <Button variant="ghost" wide label={t("mobile.push.ask.later")} disabled={asking} onPress={onClose} />
-      </View>
+      </SheetFoot>
     </SheetScreen>
   );
 }
@@ -105,13 +102,11 @@ function Example({ title, body, time, opacity }: { title: string; body: string; 
 }
 
 const styles = StyleSheet.create({
-  stack: { gap: 8, paddingBottom: 6 },
-  example: { flexDirection: "row", alignItems: "center", gap: 10, borderRadius: 18, padding: 11, paddingRight: 13 },
+  stack: { gap: 8 },
+  example: { flexDirection: "row", alignItems: "center", gap: 12, borderRadius: 18, padding: 12 },
   // The app's icon at a notification's size, its corners like the home screen's.
   icon: { width: 34, height: 34, borderRadius: 8 },
   exampleText: { flex: 1, minWidth: 0, gap: 1 },
   exampleTop: { flexDirection: "row", alignItems: "baseline", gap: 8 },
   grow: { flex: 1, minWidth: 0 },
-  center: { textAlign: "center", paddingHorizontal: 8 },
-  acts: { gap: 6, marginTop: 6 },
 });

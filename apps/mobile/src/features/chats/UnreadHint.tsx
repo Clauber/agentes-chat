@@ -14,7 +14,6 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, {
   type AnimatedRef,
-  cubicBezier,
   type SharedValue,
   useAnimatedReaction,
   useAnimatedStyle,
@@ -34,7 +33,7 @@ import {
   useReducedMotion,
 } from "@/ui";
 import { SPACE, TOOL_H } from "@/ui/rhythm";
-import { OnGlass, Rises, useFieldGlass, useFieldSurface } from "@/ui/useFieldSurface";
+import { LEAVES, OnGlass, Rises, useFieldGlass, useFieldSurface } from "@/ui/useFieldSurface";
 import { useLeaving } from "@/ui/useLeaving";
 import { useColors } from "../shared/hooks";
 import type { HomeLayout } from "./home-layout";
@@ -225,7 +224,7 @@ function Pill({ edge, stays, onPress }: { edge: Edge; stays: boolean; onPress: (
     </>
   );
   return (
-    <Animated.View style={glass ? null : [LEAVE, { opacity: stays ? 1 : 0 }]}>
+    <Animated.View style={glass ? null : [LEAVES, { opacity: stays ? 1 : 0 }]}>
       {/* The one at the top fades in where it stands: it would rise away from the list. */}
       <Rises glass={glass} {...(edge === "above" ? { entering: FADE_IN, from: 0 } : {})}>
         <PressScale
@@ -251,12 +250,6 @@ function Pill({ edge, stays, onPress }: { edge: Edge; stays: boolean; onPress: (
     </Animated.View>
   );
 }
-
-const LEAVE = {
-  transitionProperty: "opacity" as const,
-  transitionDuration: motion.fast,
-  transitionTimingFunction: cubicBezier(0.23, 1, 0.32, 1),
-};
 
 const styles = StyleSheet.create({
   place: { position: "absolute", alignSelf: "center" },

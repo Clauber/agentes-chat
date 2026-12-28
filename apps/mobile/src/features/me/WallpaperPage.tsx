@@ -37,7 +37,7 @@ import { type WallpaperTarget, wallpaperHrefs, wallpaperKey } from "../chat/wall
 import { pickWallpaperPhoto, setPickedWallpaperPhoto } from "../chat/wallpaper-photo";
 import { useDirectory } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
+import { PaperScreen } from "../shared/PaperScreen";
 import { ChatPreview, SAMPLE_HUE } from "./ChatLookPage";
 
 const ANDROID = Platform.OS === "android";
@@ -191,7 +191,7 @@ export function WallpaperPage({ target }: { target: WallpaperTarget }) {
   const tileWidth = Math.floor((screenWidth - SCREEN_X * 2 - GAP * 3) / 4);
   const photoOn = chosen?.kind === "photo" ? chosen : null;
   return (
-    <PushedLargeTitle title={title} grouped>
+    <PaperScreen title={title}>
       <View style={styles.body}>
         {/* One chat's wallpaper says whose it is; the page for all of them needs no line. */}
         {one ? (
@@ -266,7 +266,7 @@ export function WallpaperPage({ target }: { target: WallpaperTarget }) {
           />
         </GroupedList>
       </View>
-    </PushedLargeTitle>
+    </PaperScreen>
   );
 }
 

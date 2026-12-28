@@ -308,13 +308,15 @@ test("lent only: nothing goes the computer's own way but after the server's \"no
   expect(egressProxyChromeArgs().find((a) => a.startsWith("--proxy-bypass-list="))).not.toContain("anthropic");
 });
 
-test("the Cloud's guard reads what keeps its usual way next to the socket: the AI hosts, none when lent only", async () => {
+test("the Cloud's guard reads what keeps its usual way next to the socket: the AI hosts, none when lent only, and whether a proxy was chosen", async () => {
   const dir = home();
   const read = () => JSON.parse(readFileSync(path.join(dir, EGRESS_RELAY_POLICY), "utf8"));
   writeEgressPolicy(dir, false);
-  expect(read()).toEqual({ only: false, direct: [...EGRESS_DIRECT_HOSTS] });
+  expect(read()).toEqual({ only: false, direct: [...EGRESS_DIRECT_HOSTS], proxy: false });
   writeEgressPolicy(dir, true);
-  expect(read()).toEqual({ only: true, direct: [] });
+  expect(read()).toEqual({ only: true, direct: [], proxy: false });
+  writeEgressPolicy(dir, false, true);
+  expect(read()).toEqual({ only: false, direct: [...EGRESS_DIRECT_HOSTS], proxy: true });
 });
 
 test("the server says whether the workspace uses only lent internet: egress.only", async () => {

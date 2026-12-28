@@ -7,7 +7,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { Disclosure, EventPill, Icon, type IconName, LineIcon, MESSAGE_CARD_X, PressScale, Text, TOUCH } from "@/ui";
 import { router } from "@/ui/navigation";
-import { openComputer } from "../computer/AgentComputerRow";
+import { openComputer } from "../computer/open";
 import { issueState } from "../issues/logic";
 import { StateChip } from "../issues/parts";
 import { chatHref } from "../links/logic";

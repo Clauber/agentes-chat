@@ -168,7 +168,7 @@ export async function setAgentMissionApproval(
   }
   const { agent, allowed } = await mayManageAgent(deps, userId, orgId, agentId);
   if (!allowed) {
-    throw new ForbiddenError("Only an admin or the agent's owner can change its default", "agent.not_owner");
+    throw new ForbiddenError("Only an admin or the agent's owner can change the agent's default", "agent.not_owner");
   }
   const from = agentMissionApproval(agent);
   await deps.db

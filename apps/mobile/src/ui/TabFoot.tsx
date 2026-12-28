@@ -55,10 +55,17 @@ export function FootFollow({
 const DEEP = 600;
 
 /**
- * What our bar stands on over a root's list: the page's color, coming in over the list's foot, so the rows dissolve on
- * their way under it instead of passing sharp between its parts. It goes where the bar goes (`FootBar.lift`).
+ * What our bar, or a page's own glass (`Dock`), stands on over a list: the page's color, coming in over the list's foot,
+ * so the rows dissolve on their way under it instead of passing sharp between its parts. It goes where the bar goes
+ * (`FootBar.lift`).
  */
-export const FootGround = memo(function FootGround({ bar, color }: { bar: FootBar; color: string }) {
+export const FootGround = memo(function FootGround({
+  bar,
+  color,
+}: {
+  bar: Pick<FootBar, "lift" | "ground">;
+  color: string;
+}) {
   const { lift, ground } = bar;
   const colors = useMemo(() => ground.alphas.map((alpha) => withAlpha(color, alpha)), [ground, color]);
   const moved = useAnimatedStyle(() => ({ transform: [{ translateY: -lift.get() }] }), [lift]);

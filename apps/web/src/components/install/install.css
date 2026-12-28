@@ -1353,16 +1353,18 @@
     margin-block-start: calc(var(--cap-top) - var(--title-line) / 2);
   }
 }
+/* As tall as the title's line and hung from its top: `middle` set it under the title's capitals. Theirs, in type over
+   twice its own, stand that much higher over the line's middle. */
 .dlp__beta {
   display: inline-flex;
-  align-items: center;
   gap: 5px;
   margin-left: 10px;
   color: var(--muted);
   font-size: var(--text-sm);
   font-weight: 600;
   letter-spacing: 0;
-  vertical-align: middle;
+  vertical-align: top;
+  translate: 0 calc(-1 * var(--cap-mid));
 }
 .dlp__hero p {
   max-width: 560px;

@@ -954,7 +954,7 @@ describe("OpenClaw", () => {
       .replace("{{who}}", "Pinch")
       .replace("{{label}}", "~/household/bills/");
     expect(line).toBe(
-      "Pinch points to ~/household/bills/ in its instructions, but it didn't come in the import, so the agent can't open it. Add those files to the Drive, or take that path out of the instructions.",
+      "Pinch points to ~/household/bills/ in their instructions, but it didn't come in the import, so the agent can't open it. Add those files to the Drive, or take that path out of the instructions.",
     );
   });
 

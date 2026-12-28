@@ -109,7 +109,7 @@ describe("the approval card in a conversation", () => {
     for (const f of sources) expect([f, read(f).includes("approvalSummary")]).toEqual([f, false]);
     expect(sources.filter((f) => read(f).includes("approvalDetail(")).sort()).toEqual([
       "features/ai/OfferApprovals.tsx",
-      "features/approvals/RequestScreens.tsx",
+      "features/approvals/RequestDetails.tsx",
       "features/approvals/parts.tsx",
       "features/task-manager/TaskScreen.tsx",
     ]);
@@ -118,7 +118,7 @@ describe("the approval card in a conversation", () => {
     expect(ask).toContain("const detail = a.connector ? null : approvalDetail(a, { t });");
     expect(ask).toContain("mark={where.marked ? <ApprovalMark approval={a} size={WHERE_MARK} bare /> : null}");
     expect(ask.indexOf("<WhereLine")).toBeLessThan(ask.indexOf("{detail}"));
-    const details = src("approvals/RequestScreens.tsx");
+    const details = src("approvals/RequestDetails.tsx");
     expect(details).toContain("const detail = !a.connector && !a.email && !command ? approvalDetail(a, { t }) : null;");
     expect(details).toMatch(
       /const facts = approvalTable\(\s*{ \.\.\.a, params },\s*Number\.POSITIVE_INFINITY,\s*nameOf,\s*true,/,

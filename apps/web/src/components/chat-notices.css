@@ -93,7 +93,9 @@
 .cn-github__end {
   display: inline-flex;
   align-items: center;
+  /* "middle" is half an x-height over the baseline: raised to the capitals', as a page title's hint. */
   vertical-align: middle;
+  translate: 0 calc(0.5ex + var(--cap-mid) - var(--cap-top));
   gap: var(--space-3);
   max-width: 100%;
 }

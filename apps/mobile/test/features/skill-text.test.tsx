@@ -79,7 +79,7 @@ test("a text saved, then edited again: going back asks again before it drops the
   await type("Text", "Mine, longer.");
   await swipeBack();
   expect(phone.back).toBe(0);
-  await press("Keep editing");
+  await press("Cancel");
   expect(field("Text").value).toBe("Mine, longer.");
 });
 

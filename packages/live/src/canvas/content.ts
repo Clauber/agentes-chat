@@ -3,15 +3,15 @@ import { LIVE_LIMITS } from "../limits";
 import { overwriteMap } from "../restore";
 import { richLength, richText } from "../rich/text";
 import { readRich } from "../rich/yjs";
-import { arrowPath, union } from "./geometry";
+import { union } from "./geometry";
 import {
+  arrowLine,
   canvasBackground,
   canvasGroupsMapOf,
   canvasMapOf,
   cleanProp,
   finite,
   readShapes,
-  resolveEnd,
   shapeBounds,
   shapeIndex,
   shapesMapOf,
@@ -89,9 +89,8 @@ export function canvasPreview(doc: Y.Doc): CanvasPreview {
     const words = wordsOf(shape).replace(/\s+/g, " ").trim();
     if (words) item.text = words.slice(0, PREVIEW_TEXT);
     if (shape.type === "arrow") {
-      const from = resolveEnd(shape.from, byId);
-      const to = resolveEnd(shape.to, byId);
-      if (from && to) item.line = arrowPath(from, to);
+      const line = arrowLine(shape, byId);
+      if (line) item.line = line;
       if (shape.route && shape.route !== "straight") item.route = shape.route;
       if (shape.heads) item.heads = shape.heads;
     }

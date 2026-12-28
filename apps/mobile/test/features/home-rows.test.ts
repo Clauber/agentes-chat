@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { buildConversations, type ConversationRow } from "../../src/features/chats/logic";
 import type { RowState } from "../../src/features/chats/now";
 import {
@@ -9,13 +7,12 @@ import {
   lineWords,
   type RowContext,
   reuseByKey,
+  reuseValues,
   rowFacts,
   samePlain,
   withOwnWords,
 } from "../../src/features/chats/rowFacts";
 import { agent, at, thread, translator } from "./fixtures";
-
-const src = (path: string) => readFileSync(join(import.meta.dir, "../../src/features", path), "utf8");
 
 const ada = agent({ id: "a-ada", name: "Ada", appearance: { color: "indigo" } });
 const NOW = new Date(2026, 9, 17, 15, 0).getTime();
@@ -165,6 +162,25 @@ describe("a conversation's row says it from plain values, worked out once per sc
     expect(facts.label).toBe(ctx.t("mobile.homeNow.doingLabel", { what: "Corrigir o link" }));
   });
 
+  test("an agent at work: its own words say more than its work's name, the line picked for its run less", async () => {
+    const reads = async (text: string, by: "self" | "auto", what: string | null) => {
+      const shown = {
+        presence: "working",
+        work: null,
+        line: { icon: null, text },
+        status: { status: { by } },
+        noAi: false,
+      };
+      const ctx = await context({ presence: { person: () => null, agent: () => shown as never } });
+      return rowFacts(agentDm(), { kind: "working", work: { kind: "run", what } as never }, ctx).line;
+    };
+    expect(await reads("Lendo os pedidos", "self", "Corrigir o link")).toEqual({
+      kind: "doing",
+      text: "Lendo os pedidos",
+    });
+    expect(await reads("Programando", "auto", "Corrigir o link")).toEqual({ kind: "doing", text: "Corrigir o link" });
+  });
+
   test("an agent in a call says its call over its work, as the web's sidebar", async () => {
     const ctx = await context({ inCall: (id) => (id === ada.id ? "In a call in #standup" : null) });
     const facts = rowFacts(
@@ -174,7 +190,6 @@ describe("a conversation's row says it from plain values, worked out once per sc
     );
     expect(facts.line).toEqual({ kind: "call", text: "In a call in #standup" });
     expect(facts.label).toBe("In a call in #standup");
-    expect(src("chats/ConversationRowView.tsx")).toContain('l.kind === "call"');
   });
 
   test("a channel with a call going on says so on its row, with how many are in it", async () => {
@@ -379,6 +394,9 @@ describe("a conversation's row says it from plain values, worked out once per sc
     const left = withOwnWords(quiet, { ...none, draft: " About the prices:\n\nthe new list " }, ctx.t);
     expect(left.line).toEqual({ kind: "draft", lead: "Draft:", text: "About the prices: the new list" });
     expect(left.label).toBe("Draft: About the prices: the new list");
+    const quoting = withOwnWords(quiet, { ...none, draft: "> the old list\n>\n> and its prices\nStill right?" }, ctx.t);
+    expect(quoting.label).toBe("Draft: Still right?");
+    expect(withOwnWords(quiet, { ...none, draft: "> the old list\n" }, ctx.t).label).toBe("Draft: Quote");
     // The count and the time stay the conversation's.
     expect([left.badge, left.time]).toEqual([quiet.badge, quiet.time]);
     const asked = rowFacts(
@@ -435,5 +453,18 @@ describe("a conversation's row says it from plain values, worked out once per sc
     const third = reuseByKey(second.byKey, [channel({ unreadCount: 3 })]);
     expect(third.list[0]).not.toBe(one);
     expect(samePlain(rowFacts(one, undefined, ctx), rowFacts(again, undefined, ctx))).toBe(true);
+  });
+
+  test("a map worked out again keeps what says the same, and itself when all of it does", () => {
+    const before = new Map([
+      ["ada", { kind: "free" }],
+      ["bia", { kind: "works", since: at(4) }],
+    ]);
+    expect(reuseValues(before, new Map([...before].map(([id, state]) => [id, { ...state }])))).toBe(before);
+    const next = reuseValues(before, new Map([...before, ["ada", { kind: "out" }]]));
+    expect(next.get("ada")).toEqual({ kind: "out" });
+    expect(next.get("bia")).toBe(before.get("bia") as never);
+    // The same ones in another order are another list.
+    expect([...reuseValues(before, new Map([...before].reverse())).keys()]).toEqual(["bia", "ada"]);
   });
 });

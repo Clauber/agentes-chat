@@ -1,4 +1,5 @@
 import { afterAll, expect, setSystemTime, test } from "bun:test";
+import { ApiError } from "@agenteschat/client";
 import { focusManager } from "@tanstack/react-query";
 import { startTransition, use, useReducer, useState } from "react";
 import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
@@ -14,6 +15,7 @@ import {
   settle,
   show,
   toPress,
+  until,
   words,
 } from "../render";
 
@@ -48,6 +50,23 @@ test("a silenced channel that calls for me is marked as read from its row", asyn
   expect(actionsOf(row)).toContain("Mark as read");
   await pressAction(row, "Mark as read");
   expect(asked(state, "dms.markRead")).toHaveLength(1);
+});
+
+test("a conversation the server doesn't mark as read says why", async () => {
+  const state = seedState();
+  const eng = state.channels.find((c) => c.name === "eng");
+  if (!eng) throw new Error("no #eng in the seed");
+  eng.unreadCount = 3;
+  await show(<ChatsScreen />, {
+    state,
+    server: (api) => {
+      api.dms.markRead = async () => {
+        throw new ApiError(400, "read.refused", "This one stays unread.");
+      };
+    },
+  });
+  await pressAction(controls().find((c) => c.startsWith("eng, ")) ?? "", "Mark as read");
+  await until(() => expect(words()).toContain("This one stays unread."));
 });
 
 test("back in the app after a while, the workspace's name says that another one has something new", async () => {

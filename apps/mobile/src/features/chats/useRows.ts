@@ -1,4 +1,4 @@
-import { useChannels } from "@agenteschat/client";
+import { useBlockedPeople, useChannels } from "@agenteschat/client";
 import { WORK_TICK_MS } from "@agenteschat/client/lib/agent-work";
 import { inCallWords } from "@agenteschat/client/lib/call-card";
 import { useMemo, useRef, useState } from "react";
@@ -64,6 +64,7 @@ export function useRowReader(): RowReader {
   // face (ADR 0084 §26).
   const work = useWorkingNow();
   const inCalls = useCallPresence();
+  const blocked = useBlockedPeople(useOrgId());
   const ctx = useMemo<RowContext>(() => {
     const names = new Map((channels ?? []).map((c) => [c.id, c.name]));
     const mine = new Set((channels ?? []).flatMap((c) => (c.isMember ? [c.id] : [])));
@@ -94,8 +95,9 @@ export function useRowReader(): RowReader {
       },
       callIn: (id) => callCounts.get(id) ?? 0,
       joined: (id) => mine.has(id),
+      blocked,
     };
-  }, [t, i18n.language, now, dir, presence, channels, roles, work, org, when, inCalls]);
+  }, [t, i18n.language, now, dir, presence, channels, roles, work, org, when, inCalls, blocked]);
   const [read] = useState(createRowReader);
   return useMemo(
     () => ({ factsOf: read(ctx), waitsOf: (row: ConversationRow, state?: RowState) => waitsOnMe(row, state, ctx) }),

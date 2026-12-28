@@ -220,7 +220,7 @@ async function pageSettings(db: Database, agent: Agent, reader: string) {
       agent.monthlyBudgetNanoUsd === null
         ? "the workspace's default"
         : `US$ ${(agent.monthlyBudgetNanoUsd / NANO_PER_USD).toFixed(2)}`
-    }. GIFs and stickers: ${agent.mediaReplies ? "on" : "off"}. Learns on its own: ${agent.learnsSkills ? "on" : "off"}.${
+    }. GIFs and stickers: ${agent.mediaReplies ? "on" : "off"}. Learns on their own: ${agent.learnsSkills ? "on" : "off"}.${
       agent.archivedAt ? " Archived." : ""
     }`,
   ].join("\n");

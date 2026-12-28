@@ -1,9 +1,4 @@
-import {
-  type AgentComputerFacts,
-  type EntryState,
-  entryButton,
-  surfaceOf,
-} from "@agenteschat/client/lib/agent-computer";
+import { type AgentComputerFacts, surfaceOf } from "@agenteschat/client/lib/agent-computer";
 import { type EtaView, etaLine, type SetupView, setupNoticeStatusKey } from "@agenteschat/client/lib/computer";
 import { DEFAULT_DESKTOP } from "@agenteschat/client/lib/screen-view";
 import { endSentence } from "@agenteschat/client/lib/text";
@@ -53,9 +48,6 @@ export function phoneStage(f: AgentComputerFacts): PhoneStage {
   return f.desktop?.reason === "no_desktop" && !f.browserGranted ? "noScreen" : "unavailable";
 }
 
-/** The entry's one button on the phone: no computer picker (Open says why there is none). */
-export const phoneEntryButton = (s: EntryState): "help" | "open" => (entryButton(s) === "help" ? "help" : "open");
-
 /** "Trocar computador" on an offline computer: only on self-host (the Cloud has no other), for who manages it. */
 export const offersSwitch = (f: Pick<AgentComputerFacts, "edition">, manages: boolean, hasOutage: boolean) =>
   f.edition === "selfhost" && manages && hasOutage;
@@ -72,6 +64,26 @@ export function setupNoticeLine(t: TFunction, view: SetupView, eta: EtaView | nu
   return view.phase === "waiting" && emailed
     ? `${endSentence(t(status))} ${t("computerSetup.email.short")}`
     : t(status);
+}
+
+/**
+ * What stands at the top of a computer's screen over what is on it, of its whole height: its browser's tabs and
+ * address, a window's title.
+ */
+const SCREEN_HEAD = 88 / 900;
+
+/**
+ * Where the last picture of a screen stands in a box: over all of it, from its left and from the top of what is on it.
+ * Drawn small, the browser's own bar is noise over the page. A picture kept of the browser is of its page alone.
+ */
+export function pictureIn(
+  box: { width: number; height: number },
+  picture: { width: number; height: number; kept?: true | undefined },
+): { width: number; height: number; top: number; left: number } {
+  const head = picture.kept ? 0 : SCREEN_HEAD;
+  const scale = Math.max(box.width / picture.width, box.height / (picture.height * (1 - head)));
+  const height = picture.height * scale;
+  return { width: picture.width * scale, height, top: head === 0 ? 0 : -head * height, left: 0 };
 }
 
 /** The full screen's header while the workspace's computer is on its way: the chip's word ("Na fila"). */

@@ -361,16 +361,22 @@ export const PICTURE_IDLE_MS = 30_000;
 export const pictureRefreshMs = (working: boolean, last: DesktopPictureView | undefined) =>
   working && last?.picture && !last.picture.kept ? PICTURE_WORKING_MS : PICTURE_IDLE_MS;
 
+interface PictureOptions {
+  enabled: boolean;
+  working?: boolean;
+  /** As a view opens, not again. */
+  once?: boolean;
+}
+
 /**
- * The last picture of the agent's computer, never a stream: its screen now where one runs, else the last one kept of
- * its browser. Asking starts and wakes nothing. Null for a person who may no longer watch it. `once`: as a view opens,
- * not again.
+ * The last picture of the agent's computer (`useDesktopPicture`), and whether the server has said if there is one: a
+ * view that shows something else without one waits for that, so it never shows the one and then the other.
  */
-export const useDesktopPicture = (
+export function useLastPicture(
   orgId: string,
   agentId: string,
-  options: { enabled: boolean; working?: boolean; once?: boolean },
-): DesktopPictureView["picture"] => {
+  options: PictureOptions,
+): { picture: DesktopPictureView["picture"]; answered: boolean } {
   const api = useApi();
   const seat = useSeat(agentId);
   const q = useQuery({
@@ -382,8 +388,18 @@ export const useDesktopPicture = (
   });
   // React Query keeps the last good answer past a refusal.
   const lost = q.error instanceof ApiError && (q.error.status === 403 || q.error.status === 404);
-  return lost ? null : (q.data?.picture ?? null);
-};
+  return { picture: lost ? null : (q.data?.picture ?? null), answered: !q.isPending };
+}
+
+/**
+ * The last picture of the agent's computer, never a stream: its screen now where one runs, else the last one kept of
+ * its browser. Asking starts and wakes nothing. Null for a person who may no longer watch it.
+ */
+export const useDesktopPicture = (
+  orgId: string,
+  agentId: string,
+  options: PictureOptions,
+): DesktopPictureView["picture"] => useLastPicture(orgId, agentId, options).picture;
 
 /**
  * Xvnc's MaxCutText (its default): a larger clipboard from a viewer is dropped without a word. It counts what noVNC

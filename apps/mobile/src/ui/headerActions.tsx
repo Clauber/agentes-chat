@@ -5,15 +5,17 @@ import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import { ScrollToTopGuard } from "react-native-screens/experimental";
 import { needsHeaderBlur } from "@/lib/nav";
+import { useScreenReaderOn } from "@/lib/screen-reader";
+import { ComposeMenu } from "./ComposeMenu";
 import { Icon } from "./Icon";
 import { IconButton } from "./IconButton";
 import type { IconName } from "./icons.data";
 import type { SFSymbolName } from "./icons.sf";
 import { HeaderSlot, useHeaderSlot } from "./navigation";
 import { PressScale } from "./PressScale";
-import { ANDROID_MENU_CORNER } from "./rhythm";
 import { Text } from "./Text";
 import { useTheme } from "./theme";
+import { forgetTouch } from "./touched";
 import { CHROME_MAX_SCALE } from "./type-scale";
 
 export type { SFSymbolName };
@@ -91,19 +93,6 @@ const IOS = Platform.OS === "ios";
  * so the bar is set again when that changes, as on iOS 26.
  */
 const BADGES = !IOS || !needsHeaderBlur(Platform.OS, Platform.Version);
-
-/**
- * Jetpack Compose's Material 3 views through Expo UI, for what Android draws of its own over the screen from a bar
- * button (its menu). Loaded only there.
- */
-const compose =
-  Platform.OS === "android" ? (require("@expo/ui/jetpack-compose") as typeof import("@expo/ui/jetpack-compose")) : null;
-const composeModifiers =
-  Platform.OS === "android"
-    ? (require("@expo/ui/jetpack-compose/modifiers") as typeof import("@expo/ui/jetpack-compose/modifiers"))
-    : null;
-/** The menu's anchor is the button's whole box (Compose places the menu from its anchor's edges). */
-const ANCHOR = composeModifiers ? [composeModifiers.fillMaxSize()] : [];
 
 /** A count on a button as the bar is set with it: its words and, amber, its fill (`HeaderAction.badge`). */
 interface DescribedBadge {
@@ -261,12 +250,29 @@ export function useHeaderActionOptions({
       })),
     }));
   const signature = JSON.stringify([describe(right), describe(leftActions)]);
+  // A word that can't be pressed yet ("Save" before anything changed) is quiet but still read: over the bar's glass the
+  // system dims one it has off to a shade off the page, whatever its color. So it stays on there and does nothing here,
+  // but where a screen reader has to say it is off.
+  const off = colors.faint;
+  const reader = useScreenReaderOn();
   return useMemo<NativeStackNavigationOptions>(() => {
     const [actions, lefts] = JSON.parse(signature) as Described[][];
-    const press = (i: number) => () => latest.current?.[i]?.onPress();
+    // The system's own bar hears its buttons' taps (iOS), and its menus their rows' (both): what those open grows from
+    // no part of ours.
+    const press = (i: number) => () => {
+      if (IOS) forgetTouch();
+      const action = latest.current?.[i];
+      if (!action?.disabled) action?.onPress();
+    };
     // The row at that place in the latest menu: the same row as long as the menu keeps its rows in their places.
-    const pick = (i: number, j: number) => () => latest.current?.[i]?.menu?.[j]?.onPress();
-    const pressLeft = (i: number) => () => latestLeft.current?.[i]?.onPress();
+    const pick = (i: number, j: number) => () => {
+      forgetTouch();
+      latest.current?.[i]?.menu?.[j]?.onPress();
+    };
+    const pressLeft = (i: number) => () => {
+      if (IOS) forgetTouch();
+      latestLeft.current?.[i]?.onPress();
+    };
     const options: NativeStackNavigationOptions = {};
     if (IOS) {
       // Shares the buttons' glass (no `hidesSharedBackground`): one capsule with them.
@@ -292,7 +298,8 @@ export function useHeaderActionOptions({
           ? () => [
               ...(hasLead ? [leadItem] : []),
               ...actions.map((a, i) =>
-                a.menu
+                // While it is off it opens nothing, and looks as any other button that is.
+                a.menu && !a.disabled
                   ? {
                       type: "menu" as const,
                       label: a.label,
@@ -301,6 +308,8 @@ export function useHeaderActionOptions({
                       ...itemExtras(a),
                       menu: {
                         ...(a.menuTitle ? { title: a.menuTitle } : {}),
+                        // Else the system takes the rows for one choice among several, and ticks the last one picked.
+                        multiselectable: true,
                         items: sectioned(
                           a.menu,
                           a.menu.map((m, j) => ({
@@ -327,7 +336,7 @@ export function useHeaderActionOptions({
                       accessibilityLabel: a.accessibilityLabel ?? a.label,
                       ...(a.text ? {} : { icon: barIcon(a) }),
                       ...itemExtras(a),
-                      disabled: a.disabled,
+                      ...(a.text && a.disabled && !reader ? { labelStyle: { color: off } } : { disabled: a.disabled }),
                       onPress: press(i),
                     },
               ),
@@ -438,110 +447,29 @@ export function useHeaderActionOptions({
           : undefined;
     }
     return options;
-  }, [signature, hasLeft, leftSlot, hasLead, leadSlot, hasTail, tailSlot, colors.ink]);
+  }, [signature, hasLeft, leftSlot, hasLead, leadSlot, hasTail, tailSlot, colors.ink, off, reader]);
 }
 
-/** A menu row's icon: Material 3's list item leading icon (ListTokens.ItemLeadingIconSize). */
-const MENU_ICON = 24;
-
 /**
- * A bar button with a menu on Android: Material 3's menu from the button itself (Jetpack Compose's `DropdownMenu`
- * through Expo UI), as the system's opens from it on iOS. It drops under the button and stays on the screen (at the
- * bar's end, its end on the button's), in the bars' tone (SurfaceContainer), its corners `ANDROID_MENU_CORNER`, with the
- * rest Compose's own (its shadow, rows 112 to 280 wide); each row a 24-point icon and the choice in Label Large. The choice
- * in effect is a selectable row (the check in place of its icon, a tonal fill, read as selected), a destructive one is
- * in the danger color. A pick closes the menu, then does its thing; a tap outside it or back only closes it. The menu's
- * Compose view lies under the button, the button's size, and takes no touch: the button presses as every other one.
+ * A bar button with a menu on Android: Material 3's menu from the button itself (`ComposeMenu`), as the system's opens
+ * from it on iOS. A pick closes the menu, then does its thing; a tap outside it or back only closes it. The button
+ * presses as every other one.
  */
 export function BarMenu({ action, onPick }: { action: Described; onPick: (index: number) => void }) {
-  const { colors, scheme } = useTheme();
   const [open, setOpen] = useState(false);
-  if (!compose) return null;
-  const { Column, DropdownMenu, DropdownMenuItem, Host, HorizontalDivider, RNHostView, SelectableDropdownMenuItem } =
-    compose;
-  const { Text: Label } = compose;
+  if (IOS) return null;
   const menu = action.menu ?? [];
-  const choose = (j: number) => () => {
-    setOpen(false);
-    onPick(j);
-  };
-  // A row's words, in the row's Label Large (Compose's text takes no style from the row: it is set here), in ink or,
-  // destructive, the danger color; its second line (`sub`) under them in Body Small, in the menu's icon color.
-  const label = (m: Omit<HeaderMenuItem, "onPress">) => (
-    <Label color={m.destructive ? colors.danger : colors.ink} style={{ typography: "labelLarge" }}>
-      {m.label}
-    </Label>
-  );
-  const words = (m: Omit<HeaderMenuItem, "onPress">) =>
-    m.sub ? (
-      <Column>
-        {label(m)}
-        <Label color={colors.muted} style={{ typography: "bodySmall" }}>
-          {m.sub}
-        </Label>
-      </Column>
-    ) : (
-      label(m)
-    );
-  // A new group (`section`) starts under Material 3's divider, 8 above and below it.
-  const startsGroup = (j: number) => j > 0 && menu[j]?.section !== menu[j - 1]?.section;
-  // Our icon in the row: React Native's drawing hosted in the Compose row (it is the app's own on Android), in the
-  // menu's icon color or, destructive, the danger color.
-  const glyph = (name: IconName, color: string) => (
-    <RNHostView matchContents>
-      <Icon name={name} size={MENU_ICON} color={color} />
-    </RNHostView>
-  );
-  const tint = (m: Omit<HeaderMenuItem, "onPress">) => (m.destructive ? colors.danger : colors.muted);
   return (
     <View>
-      <View style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Host colorScheme={scheme} style={StyleSheet.absoluteFill}>
-          <DropdownMenu
-            expanded={open}
-            onDismissRequest={() => setOpen(false)}
-            color={colors.chrome}
-            cornerRadius={ANDROID_MENU_CORNER}
-            modifiers={ANCHOR}
-          >
-            <DropdownMenu.Items>
-              {menu.flatMap((m, j) => [
-                ...(startsGroup(j) && composeModifiers
-                  ? [
-                      <HorizontalDivider
-                        key={`divider:${m.label}`}
-                        color={colors.separator}
-                        modifiers={[composeModifiers.padding(0, 8, 0, 8)]}
-                      />,
-                    ]
-                  : []),
-                m.checked !== undefined ? (
-                  <SelectableDropdownMenuItem
-                    key={m.label}
-                    selected={m.checked}
-                    enabled={!m.disabled}
-                    onClick={choose(j)}
-                    colors={{ containerColor: colors.chrome, selectedContainerColor: colors.tonal }}
-                  >
-                    <SelectableDropdownMenuItem.LeadingIcon>
-                      {glyph(m.icon, tint(m))}
-                    </SelectableDropdownMenuItem.LeadingIcon>
-                    <SelectableDropdownMenuItem.SelectedLeadingIcon>
-                      {glyph("check", m.destructive ? colors.danger : colors.ink)}
-                    </SelectableDropdownMenuItem.SelectedLeadingIcon>
-                    <SelectableDropdownMenuItem.Text>{words(m)}</SelectableDropdownMenuItem.Text>
-                  </SelectableDropdownMenuItem>
-                ) : (
-                  <DropdownMenuItem key={m.label} enabled={!m.disabled} onClick={choose(j)}>
-                    <DropdownMenuItem.LeadingIcon>{glyph(m.icon, tint(m))}</DropdownMenuItem.LeadingIcon>
-                    <DropdownMenuItem.Text>{words(m)}</DropdownMenuItem.Text>
-                  </DropdownMenuItem>
-                ),
-              ])}
-            </DropdownMenu.Items>
-          </DropdownMenu>
-        </Host>
-      </View>
+      <ComposeMenu
+        open={open}
+        rows={menu.map(({ section, ...m }, j) => ({ ...m, key: m.label, starts: section !== menu[j - 1]?.section }))}
+        onClose={() => setOpen(false)}
+        onPick={(j) => {
+          setOpen(false);
+          onPick(j);
+        }}
+      />
       {action.text ? (
         <BarTextButton
           label={action.label}

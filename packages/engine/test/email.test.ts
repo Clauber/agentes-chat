@@ -581,7 +581,7 @@ describe("the computer ready email's button: its first step", () => {
     expect(steps({ needsAi: false })).toContain("Next steps\n\n1. Give a first task.");
     expect(steps({ needsAi: false })).toContain("\n2. Watch them work.");
     expect(steps({ hasAgents: false })).toContain(
-      "\n1. Create an agent. It works on this computer from the start.\n2. Connect an AI.",
+      "\n1. Create an agent. They work on this computer from the start.\n2. Connect an AI.",
     );
     expect(steps({ hasAgents: false, needsAi: false })).not.toContain("Connect an AI");
     // Its size is the computer's page's to say: the email keeps to what to do next.

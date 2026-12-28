@@ -8,8 +8,6 @@ import { appLinkFromUrl } from "../../src/features/links/app-links";
 import { fileHref, hrefForPush, hrefFromUrl, notificationHref } from "../../src/features/links/logic";
 import {
   canvasSelection,
-  clampCrop,
-  croppedPicture,
   isInk,
   STROKE_MAX,
   strokeOf,
@@ -18,14 +16,16 @@ import {
 } from "../../src/features/live-files/canvas/logic";
 import {
   askSelection,
+  blockActs,
   blockStyle,
   editable,
+  isBlank,
   listNumbers,
   restyled,
   toggledList,
-  toggledQuote,
 } from "../../src/features/live-files/document/logic";
 import { talkIcon } from "../../src/features/live-files/routes";
+import { dockLine, dockSend } from "../../src/features/live-files/talk/dock";
 import {
   aboutParts,
   aboutWords,
@@ -454,24 +454,6 @@ describe("the canvas's pen bar and crop", () => {
     expect(isInk("#0063d1")).toBe(false);
     expect(isInk("nope")).toBe(false);
   });
-
-  test("a crop keeps the part chosen of what shows, where it was, at its size", () => {
-    const picture = { x: 100, y: 50, w: 400, h: 200 };
-    expect(croppedPicture(picture, { x: 0.25, y: 0, w: 0.5, h: 0.5 })).toEqual({
-      crop: { x: 0.25, y: 0, w: 0.5, h: 0.5 },
-      x: 200,
-      y: 50,
-      w: 200,
-      h: 100,
-    });
-    // Cropped again: inside the crop it had.
-    const again = croppedPicture(
-      { ...picture, crop: { x: 0.5, y: 0.5, w: 0.5, h: 0.5 } },
-      { x: 0.5, y: 0, w: 0.5, h: 1 },
-    );
-    expect(again.crop).toEqual({ x: 0.75, y: 0.5, w: 0.25, h: 0.5 });
-    expect(clampCrop({ x: -1, y: 0.9, w: 3, h: 0.5 })).toEqual({ x: 0, y: 0.9, w: 1, h: 0.09999999999999998 });
-  });
 });
 
 describe("a document's blocks on the phone", () => {
@@ -490,18 +472,47 @@ describe("a document's blocks on the phone", () => {
     expect(editable({ type: "blockquote", id: "q", blocks: [p("um")] })).toBe(true);
   });
 
-  test("its style changes, its words kept; a list and a quote toggle", () => {
+  test("what a screen reader does with a block: all of it for who edits, asking and copying for who reads", () => {
+    const editor = { asks: true, edits: true };
+    const reader = { ...editor, edits: false };
+    expect(blockActs(p("x"), editor)).toEqual(["ask", "copy", "select", "delete"]);
+    expect(blockActs(p("x"), reader)).toEqual(["ask", "copy", "select"]);
+    expect(blockActs(p(""), { ...reader, asks: false })).toEqual(["select"]);
+    const picture: DocBlock = { type: "image", id: "i", asset: "a", alt: "Vitrine" };
+    const line: DocBlock = { type: "horizontal_rule", id: "r" };
+    expect(blockActs(picture, editor)).toEqual(["ask", "select", "delete"]);
+    expect(blockActs(line, editor)).toEqual(["select", "delete"]);
+  });
+
+  test("a document is blank only while its one paragraph says nothing", () => {
+    expect(isBlank([])).toBe(true);
+    expect(isBlank([p("  ")])).toBe(true);
+    expect(isBlank([p("x")])).toBe(false);
+    expect(isBlank([p(""), p("")])).toBe(false);
+    expect(isBlank([{ type: "image", id: "i", asset: "a" }])).toBe(false);
+  });
+
+  test("its style changes, its words kept, and a list toggles", () => {
     expect(restyled(p("Título"), "h2")).toEqual({ type: "heading", id: "b1", level: 2, runs: [{ text: "Título" }] });
     expect(blockStyle(restyled(p("x"), "h1"))).toBe("h1");
     expect(restyled(p("x"), "code")).toEqual({ type: "code_block", id: "b1", text: "x" });
     expect(toggledList(p("x"), "ordered")).toEqual(p("x", { list: "ordered" }));
     expect(toggledList(p("x", { list: "ordered", level: 1 }), "ordered")).toEqual(p("x"));
-    expect(toggledQuote(p("x"))).toEqual({
+    expect(restyled(p("x"), "quote")).toEqual({
       type: "blockquote",
       id: "b1",
       blocks: [{ type: "paragraph", runs: [{ text: "x" }] }],
     });
-    expect(toggledQuote(toggledQuote(p("x")))).toEqual(p("x"));
+    // Words set to a side stay on it, into a quote and out of it too.
+    const centred = p("x", { align: "center" });
+    expect(restyled(centred, "h1")).toEqual({
+      type: "heading",
+      id: "b1",
+      align: "center",
+      level: 1,
+      runs: [{ text: "x" }],
+    });
+    expect(restyled(restyled(centred, "quote"), "paragraph")).toEqual(centred);
   });
 
   test("a numbered list counts along its items, starting again after anything else", () => {
@@ -553,4 +564,23 @@ describe("links and notices open a file at its conversation's message", () => {
     expect(notificationHref({ kind: "thread_reply", source: { artifactId: "f1" } })).toBe("/file/f1");
     expect(hrefForPush({ kind: "mention", ...source })).toBe("/file/f1?m=m1");
   });
+});
+
+test("a file's glass says my own words first, then who works there, then what I haven't read", () => {
+  const working = { agentId: "ada", text: "Ada is writing…" };
+  const unread = { name: "Rita", text: "**Look** at this" };
+  expect(dockLine({ draft: " cut\nthis ", working, unread })).toEqual({ kind: "draft", text: "cut this" });
+  expect(dockLine({ draft: " ", working, unread })).toEqual({ kind: "working", ...working });
+  expect(dockLine({ draft: "", working: null, unread })).toEqual({ kind: "unread", text: "Rita: Look at this" });
+  expect(dockLine({ draft: "", working: null, unread: null })).toEqual({ kind: "hint" });
+});
+
+test("words written in a file's glass call its agent, unless they name someone", () => {
+  const ada = { handle: "ada" };
+  expect(dockSend(" shorter ", ada)).toEqual({ body: "@ada shorter", called: true });
+  // An address names nobody.
+  expect(dockSend("write to me@example.com", ada).called).toBe(true);
+  expect(dockSend("ask @Rita-1 first", ada)).toEqual({ body: "ask @Rita-1 first", called: false });
+  expect(dockSend("@rita, or @Ada?", ada)).toEqual({ body: "@rita, or @Ada?", called: true });
+  expect(dockSend("shorter", null)).toEqual({ body: "shorter", called: false });
 });

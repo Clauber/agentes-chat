@@ -48,11 +48,10 @@ import {
   weights,
 } from "@/ui";
 import { closeToHome, goBack, router } from "@/ui/navigation";
-import { SPACE } from "@/ui/rhythm";
-import { SHEET_TOP } from "@/ui/Sheet";
+import { SHEET_TOP, SPACE } from "@/ui/rhythm";
 import { ThemeSchemeOverride } from "@/ui/theme";
 import { CONTENT_MAX_SCALE } from "@/ui/type-scale";
-import { openComputer } from "../computer/AgentComputerRow";
+import { openComputer } from "../computer/open";
 import { AgentFace, Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { leaveHeldScreens } from "../shared/hold-screen";
@@ -206,7 +205,7 @@ function CallNow({ callId, answer = 0 }: { callId: string; answer?: number }) {
   if (call.isPending) return null;
   // Not mine to see (any more): a guest taken out while it rang, or whose call ended. The last answer stays in the cache.
   if (call.isError && rejoinIsOver(call.error)) return <Ended session={null} call={undefined} />;
-  if (!call.data) return <LoadFailed onRetry={() => void call.refetch()} />;
+  if (!call.data) return <LoadFailed error={call.error} onRetry={() => void call.refetch()} />;
   if (call.data.state === "live") return <Join call={call.data} />;
   return <Ended session={null} call={call.data} />;
 }
@@ -838,7 +837,7 @@ function Stage({
     const actions = tileActions(tile, may)
       .filter((action) => action !== "camera" || !one)
       .map((action) => offer[action]);
-    showActionSheet(name || t("mobile.phoneCall.more"), actions, tile.guest ? t("call.guestMark") : undefined);
+    showActionSheet(name || t("mobile.phoneCall.more"), actions, tile.guest ? { note: t("call.guestMark") } : {});
   };
   /** Who is in the call, raised hands first in the order raised; a pick opens what can be done to them. */
   const people = async () => {

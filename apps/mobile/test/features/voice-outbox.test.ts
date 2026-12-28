@@ -127,3 +127,30 @@ test("a take the server refuses stays with its file and the server's answer, wai
   // Nothing waits: no timer left behind.
   await flushVoice(qc, refused);
 });
+
+test("a take held for the yes to AI companies goes once it comes, and stays on the phone without it", async () => {
+  const { hostSharing } = await import("../../src/features/ai-sharing/ask");
+  const qc = new QueryClient();
+  qc.setQueryData<Message[]>(keys.messages("o1", "ch"), []);
+  const bubble = (clientId: string) =>
+    qc.getQueryData<Message[]>(keys.messages("o1", "ch"))?.find((m) => m.clientId === clientId);
+  const held = () => answer(403, { code: "ai.sharing", message: "Allow sending to AI first" });
+  const says = [true, false];
+  const unhost = hostSharing({ show: (ask) => ask.done(says.shift() ?? false), inFront: () => true });
+  const refused = () => {};
+
+  disk.set("tmp/c.m4a", "take");
+  answers.push(held());
+  queueVoice(qc, "tmp/c.m4a", take("c"), refused);
+  await settle();
+  expect(bubble("c")?.meta?.voiceAccepted).toBe(true);
+
+  disk.set("tmp/d.m4a", "take");
+  answers.push(held());
+  queueVoice(qc, "tmp/d.m4a", take("d"), refused);
+  await settle();
+  expect(bubble("d")).toMatchObject({ local: "failed", sendFailure: { code: "ai.sharing" } });
+  expect(disk.has("docs/voice-outbox/d.m4a")).toBe(true);
+  discardVoice(qc, "d");
+  unhost();
+});

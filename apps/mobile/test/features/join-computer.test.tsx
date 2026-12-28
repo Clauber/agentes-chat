@@ -26,7 +26,7 @@ test("who lets a computer join is told, in the devices and in Activity, that it 
   ] as [Partial<DevicesList>, string, boolean][])
     for (const card of [
       <JoinRequestCard key="list" request={request(os)} />,
-      <DeviceNoticeCard key="notice" item={notice} first />,
+      <DeviceNoticeCard key="notice" item={notice} />,
     ]) {
       await show(card, {
         server: (api) => void fakeDevicesOf.get(api)?.set({ devices: [], requests: [request(os)], ...list }),

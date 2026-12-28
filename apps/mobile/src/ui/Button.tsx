@@ -3,6 +3,7 @@ import { ActivityIndicator, Text as RNText, StyleSheet, type TextStyle, View } f
 import { BUTTON_SIZES_OF, type ButtonMetrics, type ButtonSize } from "./button-sizes";
 import { DecisionKeys } from "./decision-context";
 import { Icon, type IconName } from "./Icon";
+import { OnCard } from "./on-card";
 import { PressScale } from "./PressScale";
 import { disabledButton, UNDRAWN, withAlpha } from "./palette";
 import { SPACE, TOUCH } from "./rhythm";
@@ -98,11 +99,12 @@ const RIPPLE_ALPHA = 0.2;
 const TEXT_PAD = 12;
 
 /**
- * The kit's button, touch first: 50 tall wide or in a form, 34 in a row, its corner 30% of its height, that gives under the finger with a light
- * haptic. Primary is the ink, solid; secondary a tonal fill
- * (`tonal`); ghost and text the ink's words (or the muted color's, `muted`) with no fill. A request's decision in the
- * conversation is its own size (`ask`), its buttons the ink and keys inside one (`DecisionKeys`). On Android it is
- * Material 3's (`BUTTON_SIZES`): it keeps its size and ripples in its words' color, with no haptic.
+ * The kit's button, touch first (`BUTTON_SIZES`): a capsule 52 tall at a screen's or a sheet's foot, 34 in a row (40 on
+ * Android), that gives under the finger with a light haptic; on Android it keeps its size and ripples in its words'
+ * color, with no haptic. Primary is the ink, solid; secondary a soft fill (`tonal`), or a plate where it stands on a
+ * soft card, a gray on the card's own gray being nothing; ghost and text the ink's words (or the muted color's, `muted`)
+ * with no fill. A request's decision in the conversation is its own size (`ask`), its buttons the ink and keys inside
+ * one (`DecisionKeys`).
  */
 export function Button({
   variant,
@@ -125,6 +127,8 @@ export function Button({
   const theme = useTheme();
   const { colors } = theme;
   const s = BUTTON_SIZES[size];
+  const radius = theme.paper ? s.height / 2 : s.radius;
+  const plate = useContext(OnCard) && theme.paper && variant === "secondary";
   const primary = variant === "primary";
   const look = primaryLook(theme);
   const off = disabledButton(colors, disabled, loading);
@@ -147,7 +151,15 @@ export function Button({
           : muted
             ? colors.muted
             : colors.ink;
-  const fill = primary ? (tint ?? colors.ink) : key ? key.fill : variant === "secondary" ? colors.tonal : null;
+  const fill = primary
+    ? (tint ?? colors.ink)
+    : key
+      ? key.fill
+      : plate
+        ? colors.lift
+        : variant === "secondary"
+          ? colors.tonal
+          : null;
   // `text`'s words start where the text above does: no side room on iOS; Material's, pulled back outside, on Android.
   const pullBack = ANDROID && variant === "text";
   const sides = variant === "text" ? (pullBack ? TEXT_PAD : 0) : s.padding;
@@ -170,7 +182,7 @@ export function Button({
       ripple={{ color: textColor === colors.ink ? colors.ripple : withAlpha(textColor, RIPPLE_ALPHA) }}
       style={[
         {
-          borderRadius: s.radius,
+          borderRadius: radius,
           alignSelf: stretch ? "stretch" : centered ? "center" : "flex-start",
         },
         pullBack ? { marginHorizontal: -TEXT_PAD } : null,
@@ -181,8 +193,9 @@ export function Button({
       <View
         style={[
           styles.face,
-          { minHeight: s.height, borderRadius: s.radius, paddingHorizontal: sides },
+          { minHeight: s.height, borderRadius: radius, paddingHorizontal: sides },
           fill ? { backgroundColor: off ? off.fill : fill } : null,
+          plate && !off ? { boxShadow: `inset 0px 0px 0px 0.5px ${colors.line2}` } : null,
         ]}
       >
         {leading ? leading(labelColor) : null}

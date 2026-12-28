@@ -58,9 +58,10 @@ export function NoticePrefsSection() {
               })
             }
           />
-          {/* In the app its notifications are the app's own choice, made in its settings. */}
+          {/* In the app its notifications are the app's own choice, made in its settings. The row names this computer
+              by its system ("This PC", "This Mac"), as "This browser". */}
           {inDesktopApp() && desktopHasSettingsLayer() && (
-            <SettingRow id="notice-mac" title={t("noticePrefs.mac")} hint={t("noticePrefs.macHelp")}>
+            <SettingRow id="notice-mac" title={t("settings.thisDevice.title")} hint={t("noticePrefs.macHelp")}>
               <OpenThisMacButton section="app" focus="notifications">
                 {t("settings.thisDevice.section.app")}
               </OpenThisMacButton>

@@ -43,6 +43,7 @@ import {
   type IconName,
   PressScale,
   SHEET_X,
+  SheetTitle,
   SkeletonList,
   Text,
   useReducedMotion,
@@ -51,16 +52,15 @@ import {
 import { BadgedBarButton } from "@/ui/headerActions";
 import { router } from "@/ui/navigation";
 import { useComputerSays, useWatchableComputer } from "../chat/DmComputerButton";
-import { openComputer } from "../computer/AgentComputerRow";
+import { openComputer } from "../computer/open";
 import { StatusLine } from "../devices/parts";
 import { useDeviceMutation, useDevices } from "../devices/queries";
 import { chooseAction } from "../settings/parts";
 import { AgentFace, OpensAgent } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useNow, useOrgId } from "../shared/hooks";
-import { SheetTitle } from "../shared/PromptForm";
 import { useSheet } from "../shared/SheetHost";
-import { askToStop, useStopper } from "../task-manager/hooks";
+import { useStopper, useTasksToday } from "../task-manager/hooks";
 import { StopButton } from "../task-manager/parts";
 import { machineOfAgents, queuePlace } from "./logic";
 
@@ -147,15 +147,14 @@ export function QueueSheet({ machineId, computer }: { machineId: string; compute
   const now = useNow(30_000);
   const words = useQueueWords();
   const { stopping, stop } = useStopper();
+  const tasks = useTasksToday();
   const sheet = useSheet();
   const act: RowActions = {
     stopping,
-    // Asked first, in the task's own alert (what it is and whose): the work it ends can't be taken back.
-    stop: (runId) => {
-      const view = q.data ? queueView(q.data, meId ?? "") : null;
-      const row = view ? [...view.working, ...view.waiting].find((w) => w.runId === runId) : undefined;
-      if (!row) return;
-      askToStop(t, { runId }, queuePurposeText(t, row.purpose, words.names), words.agentName(row.agentId), stop);
+    // The line doesn't say whether a turn asked other agents, which stop with it: the task manager's list does.
+    stop: async (runId, agentId) => {
+      const list = tasks.data ?? (await tasks.refetch()).data;
+      stop([runId], words.agentName(agentId), list?.tasks.find((x) => x.runId === runId)?.helpers);
     },
     open: (runId) => {
       sheet.close();
@@ -165,7 +164,7 @@ export function QueueSheet({ machineId, computer }: { machineId: string; compute
   const reduced = useReducedMotion();
   if (!q.data) {
     return q.isError ? (
-      <LoadFailed onRetry={() => void q.refetch()} />
+      <LoadFailed error={q.error} onRetry={() => void q.refetch()} />
     ) : (
       // Loading: the line's own rows (a face and two lines), at the sheet's edges as a list's rows, never a spinner.
       <View style={styles.bleed}>
@@ -180,9 +179,11 @@ export function QueueSheet({ machineId, computer }: { machineId: string; compute
   const motion = reduced ? {} : { entering: ROW_IN, exiting: ROW_OUT, layout: LinearTransition };
   return (
     <>
-      <View accessible accessibilityRole="header" accessibilityLabel={t("queue.label", { name: q.data.name })}>
-        <SheetTitle title={q.data.name} subtitle={queueStatusText(t, view, q.data)} />
-      </View>
+      <SheetTitle
+        title={q.data.name}
+        subtitle={queueStatusText(t, view, q.data)}
+        label={`${t("queue.label", { name: q.data.name })}, ${queueStatusText(t, view, q.data)}`}
+      />
       <View style={styles.group}>
         {/* What fills the computer now beside the head, as "In line" says when all of it starts: on a line of its own
             it read as a loose sentence over the rows. */}
@@ -340,7 +341,7 @@ type Words = ReturnType<typeof useQueueWords>;
 /** What a row does for who may: opens its task, stops it. */
 interface RowActions {
   stopping: ReadonlySet<string>;
-  stop: (runId: string) => void;
+  stop: (runId: string, agentId: string) => Promise<void>;
   open: (runId: string) => void;
 }
 
@@ -369,7 +370,7 @@ function ActiveLine({
   act,
   children,
 }: {
-  row: { runId: string; canStop?: boolean };
+  row: { runId: string; agentId: string; canStop?: boolean };
   act: RowActions;
   children: ReactNode;
 }) {
@@ -383,7 +384,7 @@ function ActiveLine({
             compact
             label={t("taskManager.actions.stop")}
             stopping={act.stopping.has(row.runId)}
-            onPress={() => act.stop(row.runId)}
+            onPress={() => void act.stop(row.runId, row.agentId)}
           />
         </View>
       ) : null}

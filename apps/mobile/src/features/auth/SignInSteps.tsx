@@ -232,6 +232,7 @@ export function EmailCodeStep() {
     setWrong(false);
     if (digits.length === CODE_LENGTH) void signIn(digits);
   };
+  const mail = webmailOf(email);
   const resend = async () => {
     if (!(await sendCode())) return;
     setCode("");
@@ -268,6 +269,15 @@ export function EmailCodeStep() {
         </Shake>
       </Locked>
       <ErrorLine error={error} />
+      {mail && !pending ? (
+        <Button
+          variant="secondary"
+          wide
+          icon="mail"
+          label={t("auth.flow.openMail", { app: mail.name })}
+          onPress={() => void Linking.openURL(mail.url)}
+        />
+      ) : null}
       <ResendLine resendAt={resendAt} hidden={pending} onResend={() => void resend()} />
     </AuthScaffold>
   );

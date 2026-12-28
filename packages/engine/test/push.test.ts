@@ -269,7 +269,7 @@ describe("push text", () => {
     expect(alert).toEqual({ title: "Theo: Vendas hoje", body: "As vendas caíram 25% abaixo de ontem." });
     expect(
       renderPush("en", { kind: "widget_failed", waiting: false, title: "Open tickets", reason: "budget_exceeded" }),
-    ).toEqual({ title: "“Open tickets” didn't update", body: "The agent reached its budget for the month." });
+    ).toEqual({ title: "“Open tickets” didn't update", body: "The agent reached their budget for the month." });
     // The agent said why itself: its words.
     expect(
       renderPush("pt-BR", {
@@ -410,7 +410,7 @@ describe("push delivery", () => {
     expect(sent(TOKEN_BIA_EN)).toEqual([
       [
         "Lodi",
-        "You just joined Acme. What do you look after here? Tell me and I set up your first agent with you.",
+        "You just joined Acme. What do you look after here? Tell me and I'll set up your first agent with you.",
         "dm",
       ],
     ]);

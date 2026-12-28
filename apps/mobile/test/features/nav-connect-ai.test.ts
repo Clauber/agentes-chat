@@ -49,7 +49,7 @@ describe("what a flow was opened for", () => {
   });
 
   test("an AI is added, and who uses it asked at the end, unless an agent waits for one", () => {
-    // Asked for as "Adicionar IA", for an order of use, a key, an account signed in again, an agent being made.
+    // Asked for as "Conectar uma IA", for an order of use, a key, an account signed in again, an agent being made.
     for (const ask of [
       { add: "1" },
       { add: "1", agentId: "a1" },

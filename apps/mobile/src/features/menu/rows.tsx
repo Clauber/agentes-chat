@@ -1,31 +1,31 @@
 import type { ReactNode } from "react";
 import { type AccessibilityState, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, { Keyframe, type SharedValue, useAnimatedStyle } from "react-native-reanimated";
-import { CHROME_MAX_SCALE, Icon, type IconName, RowPressable, Text, useFontScale, useTheme } from "@/ui";
-import { ROOMY_ROW } from "@/ui/list-row";
-import { GROUPED_ROW, SPACE } from "@/ui/rhythm";
+import { CHROME_MAX_SCALE, FADE_IN, Icon, type IconName, RowPressable, Text, useFontScale, useTheme } from "@/ui";
+import { SPACE, TOUCH } from "@/ui/rhythm";
 import { motion } from "@/ui/theme";
 import { listTextLayout, weights } from "@/ui/type-scale";
 import { progress, rowShift, rowShows } from "./logic";
 
 /** The menu's side: what its rows' own corners stand in from the panel's edge. */
 export const PANEL_X = SPACE[3];
-/** What leads a row (a workspace's mark, a place's icon) stands in one column, so every word starts on one line. */
-export const LEAD = 40;
-/** A workspace's mark in it: its logo, your photo or the agent mark, all this big. */
-export const MARK = 36;
+/**
+ * What leads a row stands in one column, so every word starts on one line: a workspace's mark (its logo, your photo or
+ * the agent mark) fills it, a place's icon stands in its middle.
+ */
+export const LEAD = 34;
 /** A place's icon in that column. */
-const ICON = 24;
-/** The mark at a row's end: the check on the workspace you are in, the arrow on "More". */
+const ICON = 23;
+/** The check on the workspace you are in. */
 export const END_ICON = 20;
 
-/** A workspace's row, with room for where it lives on a second line, and a place's, as tall as a settings row. */
+/** A workspace's row, 8 over and under its mark, and a place's. */
 export const ROWS = {
-  workspace: { minHeight: 58, radius: 20 },
-  place: { minHeight: GROUPED_ROW.minHeight, radius: 18 },
+  workspace: { minHeight: LEAD + 2 * SPACE[2], radius: 17 },
+  place: { minHeight: Math.max(46, TOUCH), radius: 16 },
 } as const;
 
-/** A mark that takes a row's end pops into place (never as the menu is first drawn: its caller says when). */
+/** A mark that takes a row's end pops into place: its caller says when, never as the menu is first drawn. */
 export const POP_IN = new Keyframe({
   0: { opacity: 0, transform: [{ scale: 0.4 }] },
   100: { opacity: 1, transform: [{ scale: 1 }], easing: motion.easeOut },
@@ -76,8 +76,8 @@ export function MenuRow({
   accessibilityState?: AccessibilityState;
 }) {
   const { minHeight, radius } = ROWS[look];
-  // At the largest text sizes a word takes the lines it needs, as a settings row's.
-  const { labelLines, subLines } = listTextLayout("ios", useFontScale());
+  // A long name takes a second line, and at the largest text sizes the lines it needs, as a settings row's.
+  const { labelLines, subLines } = listTextLayout(useFontScale(), 2, 2);
   return (
     <RowPressable
       onPress={onPress}
@@ -108,12 +108,15 @@ export function PlaceIcon({ name }: { name: IconName }) {
   return <Icon name={name} size={ICON} color={colors.ink} />;
 }
 
-/** What a place holds now, in quiet words at its row's end ("2 at work"). */
+/** The one thing a place says of itself now, in quiet words at its row's end ("3 for today"). */
 export function EndWords({ children }: { children: string }) {
+  const { reducedMotion } = useTheme();
   return (
-    <Text variant="small" numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.end}>
-      {children}
-    </Text>
+    <Animated.View {...(reducedMotion ? {} : { entering: FADE_IN })} style={styles.end}>
+      <Text variant="footnote" tone="muted" numberOfLines={1} maxFontSizeMultiplier={CHROME_MAX_SCALE}>
+        {children}
+      </Text>
+    </Animated.View>
   );
 }
 
@@ -121,7 +124,7 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    gap: ROOMY_ROW.gap,
+    gap: SPACE[3],
     paddingLeft: SPACE[2],
     paddingRight: SPACE[4],
     paddingVertical: SPACE[1],

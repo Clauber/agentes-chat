@@ -41,7 +41,7 @@ import { paysHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import { Button, EventPill, EventPillAction, EventPillText, Text } from "@/ui";
 import { router } from "@/ui/navigation";
-import { AskButtons, AskDone, AskFoot, AskNote, AskWaiting } from "../chat/asks";
+import { AskDone, AskNote, AskWaiting } from "../chat/asks";
 import { openTeamTemplates } from "../right-hand/TeamTemplates";
 import { useFailed } from "../routines/hooks";
 import { useDirectory, useEdition, useMeId, useOwnerRoles } from "../shared/hooks";
@@ -336,21 +336,15 @@ function KeptCard({ message: m, card, hold }: { message: Message; card: NoAiCard
         agentId={card.agentId}
         title={t("noAi.kept.activeTitle")}
         text={mine ? t("noAi.kept.activeLine", { name }) : t("noAi.lockedAdmins")}
-        foot={
+        action={
           mine ? (
-            <AskFoot>
-              <AskButtons
-                primary={
-                  <Button
-                    variant="primary"
-                    size="card"
-                    wide
-                    label={t("connectAi.title.any")}
-                    onPress={() => openConnectAi({ from: m.id })}
-                  />
-                }
-              />
-            </AskFoot>
+            <Button
+              variant="primary"
+              size="card"
+              wide
+              label={t("connectAi.title.any")}
+              onPress={() => openConnectAi({ from: m.id })}
+            />
           ) : null
         }
       />
@@ -367,21 +361,15 @@ function KeptCard({ message: m, card, hold }: { message: Message; card: NoAiCard
           ? t("common.joinSentences", { a: t(`noAi.kept.wait.${code}`), b: t("connectAi.billingWeb") })
           : t("noAi.kept.askAdmin")
       }
-      foot={
+      action={
         state === "held" && noTeam ? (
-          <AskFoot>
-            <AskButtons
-              primary={
-                <Button
-                  variant="primary"
-                  size="card"
-                  wide
-                  label={t(modeKey(org, "teamPlan.start.templates"))}
-                  onPress={() => openTeamTemplates()}
-                />
-              }
-            />
-          </AskFoot>
+          <Button
+            variant="primary"
+            size="card"
+            wide
+            label={t(modeKey(org, "teamPlan.start.templates"))}
+            onPress={() => openTeamTemplates()}
+          />
         ) : null
       }
     />

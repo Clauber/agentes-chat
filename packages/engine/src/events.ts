@@ -201,6 +201,8 @@ export type ChannelEvent =
       runId: string;
       agentId: string;
       status: RunStatus;
+      /** `running`: who asked for it, when the people here can read that request (`askerHere`). */
+      askedById?: string;
       /** Background work (a routine's run): not the conversation's "working" indicator. */
       background?: true;
       /** `waiting_input` parked on a provider outage: it retries by itself, nobody is asked. */

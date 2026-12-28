@@ -8,7 +8,7 @@ import { SPACE } from "@/ui/rhythm";
 import { openAgentEdit } from "../agents/AgentEditScreen";
 import { openConnectAi } from "../ai/NoAiCard";
 import { type PlanShareAction, usePlanShare } from "../chat/PlanOwnerOnly";
-import { openComputer } from "../computer/AgentComputerRow";
+import { openComputer } from "../computer/open";
 import { useDirectory, useMeId, useOrgId, useOwnerRoles } from "../shared/hooks";
 import { ownerNameIn } from "../shared/owner";
 import { useCallsOnOwnAi } from "./queries";

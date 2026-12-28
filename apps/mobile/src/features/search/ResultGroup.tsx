@@ -104,6 +104,7 @@ export const ResultGroup = memo(function ResultGroup({ title, query, items, term
               key={item.key}
               leading={item.leading}
               title={item.label}
+              titleLines={2}
               sub={item.hint}
               subLines={1}
               accessibilityLabel={[item.label, item.hint].filter(Boolean).join(", ")}

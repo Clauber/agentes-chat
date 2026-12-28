@@ -23,6 +23,7 @@ import {
 } from "@agenteschat/db";
 import { mentionsEveryone } from "@agenteschat/i18n/everyone";
 import { currentHandles } from "./agents";
+import { requireAiSharing } from "./ai-sharing";
 import { ARTIFACT_TRASH_DAYS, type ArtifactDeps, deleteArtifact, restoreArtifact } from "./artifacts";
 import { recordAudit } from "./audit";
 import { rewriteHandoffNotes } from "./browser/handoff";
@@ -243,6 +244,7 @@ export async function editMessage(
   if (message.deletedAt) throw new NotFoundError("Message not found");
   if (!can(membership, "post")) throw postRefusal(workspace);
   await requireDmWriter(db, orgId, membership, channel);
+  await requireAiSharing(db, userId, channel.kind === "code" ? undefined : { orgId, channelId: channel.id });
   if (!editable(message) || (await threadIsConfidential(db, orgId, message.threadId ?? message.id))) {
     throw new ConflictError("This message can't be edited", "message.not_editable");
   }

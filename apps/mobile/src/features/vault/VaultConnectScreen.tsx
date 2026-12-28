@@ -47,7 +47,7 @@ export function VaultConnectScreen({ kind, connectionId }: { kind: string; conne
     return (
       <SettingsPage title={t("settings.section.vault")}>
         {vault.isError ? (
-          <LoadFailed onRetry={() => void vault.refetch()} />
+          <LoadFailed error={vault.error} onRetry={() => void vault.refetch()} />
         ) : vault.isSuccess ? (
           <View style={styles.note}>
             <Note icon="x">{t("mobile.vault.connect.unknown")}</Note>

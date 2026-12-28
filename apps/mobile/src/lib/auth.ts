@@ -14,10 +14,12 @@ import { challengeOf, newVerifier } from "./sign-in-proof";
 
 /**
  * What says this is the app, on every request (ADR 0035 §3): the app header, and its version so the server can tell
- * which builds are still in use before it drops what it keeps for older ones.
+ * which builds are still in use before it drops what it keeps for older ones. `X-Agentes-Sharing` says this build asks
+ * the person before what they send goes to AI companies (ADR 0346): the server then holds it back until their yes.
  */
 const APP_IDENTITY: Record<string, string> = {
   "X-Agentes-Client": "mobile",
+  "X-Agentes-Sharing": "1",
   ...(Constants.expoConfig?.version ? { "X-Agentes-App-Version": Constants.expoConfig.version } : {}),
 };
 

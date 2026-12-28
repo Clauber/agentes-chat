@@ -1580,7 +1580,7 @@ test("browser_close restarts the browser even while a person has it: their turn 
     (m) => (m.meta as { bodyCode?: string } | null)?.bodyCode === "browser_restarted",
   );
   expect(lines.map((m) => [m.channelId, m.body])).toEqual([
-    [b.ctx.channelId, `${f.agent.name} restarted its browser. ${f.owner.name}'s control ended.`],
+    [b.ctx.channelId, `${f.agent.name} restarted their browser. ${f.owner.name}'s control ended.`],
   ]);
   // Opening it again works at once: nobody holds it, nothing to read first.
   b.s.reply = page('- button "Entrar" [ref=e1]', "https://www.facebook.com/");

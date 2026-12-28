@@ -205,6 +205,8 @@ struct ChatMessage: Codable, Equatable, Identifiable {
 enum WatchError: Error, Equatable {
   /// No session, or the server refused it (401): the iPhone hands a new one.
   case signedOut
+  /// The person hasn't allowed sending to AI companies yet (403 `ai.sharing`, ADR 0346): they say yes on the iPhone.
+  case sharing
   case server(Int)
   case offline
 }
@@ -232,6 +234,7 @@ struct WatchAPI {
     req.httpMethod = method
     req.setValue(session.cookie, forHTTPHeaderField: "Cookie")
     req.setValue("mobile", forHTTPHeaderField: "X-Agentes-Client")
+    req.setValue("1", forHTTPHeaderField: "X-Agentes-Sharing")
     req.setValue("application/json", forHTTPHeaderField: "Accept")
     req.setValue(session.locale ?? Locale.preferredLanguages.first ?? "en", forHTTPHeaderField: "Accept-Language")
     if let body {
@@ -250,8 +253,17 @@ struct WatchAPI {
     }
     let status = (response as? HTTPURLResponse)?.statusCode ?? 0
     if status == 401 { throw WatchError.signedOut }
+    if status == 403, (try? JSONDecoder().decode(Refusal.self, from: data))?.error.code == "ai.sharing" {
+      throw WatchError.sharing
+    }
     guard (200..<300).contains(status) else { throw WatchError.server(status) }
     return data
+  }
+
+  /// How the server says no.
+  private struct Refusal: Decodable {
+    struct Reason: Decodable { var code: String }
+    var error: Reason
   }
 
   func snapshot() async throws -> WatchSnapshot {
@@ -306,6 +318,7 @@ struct WatchAPI {
     if ours {
       req.setValue(session.cookie, forHTTPHeaderField: "Cookie")
       req.setValue("mobile", forHTTPHeaderField: "X-Agentes-Client")
+      req.setValue("1", forHTTPHeaderField: "X-Agentes-Sharing")
     }
     let (data, response) = try await Self.urlSession.data(for: req)
     guard let status = (response as? HTTPURLResponse)?.statusCode, (200..<300).contains(status) else {

@@ -14,13 +14,17 @@ const open = <T>(use: (repo: GitSnapshot) => Promise<T>, directory = "docs/wiki"
   withGitIndex({ remote: bare, directory, branch }, env, use);
 const noop = async () => {};
 
+function init(format: "sha1" | "sha256") {
+  bare = join(root, `bare-${format}`);
+  source = join(root, `source-${format}`);
+  run(root, "init", "-q", "--bare", `--object-format=${format}`, "-b", "main", bare);
+  run(root, "init", "-q", `--object-format=${format}`, "-b", "main", source);
+  run(source, "remote", "add", "origin", bare);
+}
+
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), "wiki-test-"));
-  bare = join(root, "bare");
-  source = join(root, "source");
-  run(root, "init", "-q", "--bare", "-b", "main", bare);
-  run(root, "init", "-q", "-b", "main", source);
-  run(source, "remote", "add", "origin", bare);
+  init("sha1");
 });
 afterEach(async () => {
   await rm(root, { recursive: true, force: true });
@@ -85,6 +89,22 @@ test("an empty repository can start at its root, a missing branch of a nonempty 
   await open((repo) => repo.publish(new Map([["Start.md", ""]]), noop), ".");
   expect(run(bare, "show", "main:Start.md")).toBe("");
   await expect(open(noop, ".", "typo")).rejects.toMatchObject({ code: "wiki.git_invalid_branch" });
+});
+
+test("a SHA-256 repository syncs, with notes in it or still empty", async () => {
+  init("sha256");
+  const first = await open((repo) => {
+    expect(repo.head).toBeNull();
+    return repo.publish(new Map([["Start.md", "one"]]), noop);
+  });
+  expect(first).toMatch(/^[0-9a-f]{64}$/);
+  const second = await open((repo) => {
+    expect(repo.head).toBe(first);
+    expect(repo.files.get("Start.md")?.body).toBe("one");
+    return repo.publish(new Map([["Start.md", "two"]]), noop);
+  });
+  expect(run(bare, "rev-parse", "main", "main^").trim().split("\n")).toEqual([second as string, first as string]);
+  expect(run(bare, "show", "main:docs/wiki/Start.md")).toBe("two");
 });
 
 test("a changed branch rejects a stale push and keeps its commit", async () => {

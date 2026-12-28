@@ -23,6 +23,8 @@ const FOLDS = { duration: 360, dampingRatio: 1 } as const;
 export const SEARCH_MOVES = { duration: motion.base, easing: motion.easeOut } as const;
 /** With no keyboard on the screen by now (one of its own is connected), the field takes the places' room. */
 const NO_KEYBOARD_MS = 900;
+/** No field's: a keyboard whose field the system doesn't know says -1. */
+export const NO_FIELD = -2;
 
 /** Where the bar's parts are, on the UI thread. */
 export interface BarMotion {
@@ -32,18 +34,21 @@ export interface BarMotion {
   fold: SharedValue<number>;
   /** How far open the search is, 0 to 1. */
   search: SharedValue<number>;
-  /** The keyboard up is the field's own: the field rides it. */
+  /** How much of "New" is open, 0 to 1: its veil, and the "+" that turns into the way out of it. */
+  made: SharedValue<number>;
+  /** The keyboard up is the bar's own: the field rides it, or what is written in its place. */
   rides: SharedValue<boolean>;
-  /** The field's native view, which the keyboard names as it starts to come up. */
+  /** The field's native view, which the keyboard names as it starts to come up, and the one "New" is written in. */
   fieldTag: SharedValue<number>;
+  writeTag: SharedValue<number>;
   /** What the roots stand over (`TabFoot`). */
   foot: FootBar;
 }
 
 /**
  * Moves the bar at the tabs' foot. The places step aside for a list being read and come back (`foldAfter`), never with
- * Reduce Motion or a screen reader on; the search opens over them; the field rides its own keyboard. All of it on the UI
- * thread: JavaScript hears when the places went, not where they are.
+ * Reduce Motion or a screen reader on, nor under "New"; the search opens over them; the field rides its own keyboard. All
+ * of it on the UI thread: JavaScript hears when the places went, not where they are.
  *
  * On the iPhone the keyboard says where it will end as it starts, inside its own animation, so the field has to be known
  * as its owner by then: the event names the focused field, which is ours or isn't, before any focus reaches JavaScript.
@@ -57,12 +62,16 @@ export function useBarMotion(control: BarControl, parts: BarParts, glass: boolea
   const fold = useSharedValue(0);
   const search = useSharedValue(0);
   const rides = useSharedValue(false);
-  const fieldTag = useSharedValue(-1);
+  const made = useSharedValue(0);
+  const fieldTag = useSharedValue(NO_FIELD);
+  const writeTag = useSharedValue(NO_FIELD);
   const list = useSharedValue<ListAt | null>(null);
   const read = useSharedValue<Fold>(IN_PLACE);
   // The search is open: the list in front is its own, and the places stay aside whatever moves under it.
   const held = useSharedValue(false);
   const still = useSharedValue(false);
+  // "New" is open: a list that still rolls under it moves nothing.
+  const making = useSharedValue(false);
   const { height, progress } = keyboard;
 
   const { field } = parts;
@@ -75,7 +84,7 @@ export function useBarMotion(control: BarControl, parts: BarParts, glass: boolea
     {
       onStart: (e) => {
         "worklet";
-        if (e.height > 0) rides.set(e.target === fieldTag.get());
+        if (e.height > 0) rides.set(e.target === fieldTag.get() || e.target === writeTag.get());
       },
       onEnd: (e) => {
         "worklet";
@@ -99,7 +108,7 @@ export function useBarMotion(control: BarControl, parts: BarParts, glass: boolea
   useAnimatedReaction(
     () => list.get(),
     (at) => {
-      if (!at || held.get() || still.get()) return;
+      if (!at || held.get() || still.get() || making.get()) return;
       const was = read.get();
       const now = foldAfter(was, at.y, at.end);
       if (now.aside === was.aside && now.turn === was.turn) return;
@@ -108,7 +117,7 @@ export function useBarMotion(control: BarControl, parts: BarParts, glass: boolea
       fold.set(withSpring(now.aside ? 1 : 0, FOLDS));
       scheduleOnRN(told, now.aside);
     },
-    [fold, read, held, still, told],
+    [fold, read, held, still, making, told],
   );
 
   useEffect(() => {
@@ -134,9 +143,15 @@ export function useBarMotion(control: BarControl, parts: BarParts, glass: boolea
       fold.set(hidden || reduced ? 0 : withSpring(0, FOLDS));
       scheduleOnRN(quiet);
     };
-    let { tab, searching, folded } = control.get();
+    let { tab, searching, folded, make } = control.get();
     return control.subscribe(() => {
       const now = control.get();
+      if ((now.make === null) !== (make === null)) {
+        const on = now.make !== null;
+        making.set(on);
+        made.set(reduced ? Number(on) : withTiming(Number(on), SEARCH_MOVES));
+      }
+      make = now.make;
       const moved = now.tab !== tab;
       const turned = now.searching !== searching;
       const back = folded && !now.folded;
@@ -158,7 +173,7 @@ export function useBarMotion(control: BarControl, parts: BarParts, glass: boolea
         fold.set(reduced ? 0 : withSpring(0, FOLDS));
       }
     });
-  }, [control, reduced, held, read, search, rides, progress, fold]);
+  }, [control, reduced, held, read, search, rides, progress, fold, making, made]);
 
   const ground = useMemo(() => barGround(parts, glass), [parts, glass]);
   return useMemo(
@@ -166,8 +181,10 @@ export function useBarMotion(control: BarControl, parts: BarParts, glass: boolea
       lift,
       fold,
       search,
+      made,
       rides,
       fieldTag,
+      writeTag,
       foot: {
         lift,
         list,
@@ -176,6 +193,6 @@ export function useBarMotion(control: BarControl, parts: BarParts, glass: boolea
         ground,
       },
     }),
-    [lift, fold, search, rides, fieldTag, list, control, ground],
+    [lift, fold, search, made, rides, fieldTag, writeTag, list, control, ground],
   );
 }

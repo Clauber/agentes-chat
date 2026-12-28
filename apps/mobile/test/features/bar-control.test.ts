@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createBarControl } from "../../src/features/tabs/control";
+import { createBarControl, type MakeItem } from "../../src/features/tabs/control";
 
 const watched = () => {
   const bar = createBarControl();
@@ -86,30 +86,67 @@ describe("the bar at the tabs' foot", () => {
     expect(bar.get().words).toBe("x");
   });
 
-  test("the + is the front root's own where it makes something, else the app's", () => {
+  test("the + makes the front root's one thing at once, and opens its own list or all the app has to start", () => {
     const { bar } = watched();
     const ran: string[] = [];
-    const app = () => ran.push("app");
-    bar.create(app);
-    const back = bar.offer({ label: "Criar agente", disabled: false }, () => ran.push("agent"));
+    bar.plus();
+    expect({ make: bar.get().make, makes: bar.makes() }).toEqual({ make: "all", makes: null });
+    bar.leave();
+    const agents = bar.offer({ label: "Criar agente", disabled: false }, { run: () => ran.push("agent") });
     expect(bar.get().create).toEqual({ label: "Criar agente", disabled: false });
-    bar.create(app);
+    bar.plus();
+    expect({ ran, make: bar.get().make }).toEqual({ ran: ["agent"], make: null });
+    agents();
+    const file: MakeItem = { icon: "doc", label: "Documento", onPress: () => ran.push("file") };
+    bar.offer({ label: "Novo arquivo", disabled: false }, { makes: () => [file] });
+    bar.plus();
+    expect({ make: bar.get().make, makes: bar.makes() }).toEqual({ make: "all", makes: [file] });
+  });
+
+  test("another place, the search and a link close what the + opened; a screen closed over the same place keeps it", () => {
+    const { bar } = watched();
+    bar.arrive("chats");
+    const closes = (by: () => void) => {
+      bar.plus();
+      by();
+      return bar.get().make === null;
+    };
+    expect(closes(() => bar.arrive("chats"))).toBe(false);
+    expect(closes(() => bar.arrive("drive"))).toBe(true);
+    expect(closes(bar.open)).toBe(true);
+    expect(closes(bar.linked)).toBe(true);
+    expect(closes(bar.land)).toBe(true);
+  });
+
+  test("a thing picked closes the list, not what is being written there by then, which is ended its own way", () => {
+    const { bar } = watched();
+    bar.plus();
+    bar.picked();
+    expect(bar.get().make).toBeNull();
+    bar.make("write");
+    let ended = 0;
+    const back = bar.writing.hand(() => {
+      ended++;
+    });
+    bar.picked();
+    bar.leave();
+    // Its keyboard goes first: it closes by itself, once that is gone.
+    expect({ ended, make: bar.get().make }).toEqual({ ended: 1, make: "write" });
     back();
-    bar.create(app);
-    expect(ran).toEqual(["app", "agent", "app"]);
-    expect(bar.get().create).toBeNull();
+    bar.leave();
+    expect(bar.get().make).toBeNull();
   });
 
   test("the root that leaves after the next one came takes back only what is its own", () => {
     const { bar } = watched();
     const ran: string[] = [];
-    const drive = bar.offer({ label: "Novo arquivo", disabled: false }, () => ran.push("file"));
+    const drive = bar.offer({ label: "Novo arquivo", disabled: false }, { run: () => ran.push("file") });
     const driveTop = bar.onTop(() => ran.push("drive top"));
-    const agents = bar.offer({ label: "Criar agente", disabled: false }, () => ran.push("agent"));
+    const agents = bar.offer({ label: "Criar agente", disabled: false }, { run: () => ran.push("agent") });
     const agentsTop = bar.onTop(() => ran.push("agents top"));
     drive();
     driveTop();
-    bar.create(() => ran.push("app"));
+    bar.plus();
     bar.toTop();
     expect(ran).toEqual(["agent", "agents top"]);
     agents();

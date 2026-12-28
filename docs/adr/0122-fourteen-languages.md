@@ -104,3 +104,12 @@ AGPL and self-hostable) waits for human translators.
   holds it to the app's labels in each language.
 - Agents read these pages through `product_help` (ADR 0137, addendum of this date), so a product fact is fixed once,
   on its page.
+
+## Addendum (2026-12-27): in English an agent is "they"
+
+- An agent is "they", never it, he or she: in the apps, help, emails and pushes. A computer, routine, skill, plan,
+  account or app stays "it", and so does the AI behind an agent. The legal texts (`packages/i18n/src/legal`) call an
+  agent "it".
+- Where "they" could also be a person or other agents, or nobody is named yet, the sentence says the agent.
+- So English writes no `key_female` (decision 4): i18next falls back to its base key. The languages where words agree with
+  the agent keep theirs. `packages/i18n/test/agent-they.test.ts` holds both. The phone's own strings still have them.

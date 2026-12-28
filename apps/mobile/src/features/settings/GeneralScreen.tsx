@@ -34,21 +34,22 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { MemoryFix } from "../agents/AgentProfileScreen";
+import { SPACE } from "@/ui/rhythm";
 import { WorkspaceApprovalsRow } from "../agents/ApprovalsLevelRow";
+import { MemoryFix } from "../agents/MemoryFix";
 import { useMemoryOriginText, useMemoryRowOrigin } from "../agents/useMemoryOriginText";
 import { ZoneList } from "../me/AccountPage";
 import { PHOTO_MAX_BASE64, photoContentType } from "../me/logic";
 import { useProblemReports } from "../report/ReportProblemButton";
 import { ReportProblemSheet } from "../report/ReportProblemSheet";
 import { LoadFailed } from "../shared/FirstUse";
-import { useColors } from "../shared/hooks";
+import { useColors, useErrorToast } from "../shared/hooks";
 import { OrgAvatar } from "../shared/OrgAvatar";
 import { errorHaptic, goBack, MONO, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { overLimit, TextArea } from "../shared/TextArea";
 import { AccentRow } from "./AccentRow";
-import { CaptchaRecoverySwitch } from "./CaptchaSettingsScreen";
+import { useCaptchaRow } from "./CaptchaSettingsScreen";
 import { missingIdeas, nameOnLeave, withIdea, zoneLabel } from "./logic";
 import { chooseAction, Gap, SettingsPage, Uploading } from "./parts";
 
@@ -80,9 +81,9 @@ function useZonePick(): string | null {
 }
 
 /**
- * "Editar workspace" (the web's Geral), from the workspace's settings: its logo, name and time zone, whether agents
- * check what the team already did, the context every agent reads, the workspace's mode (ADR 0159 §4: who configures
- * it switches it on a screen of its own), and the usage report's switch for the installation's owner. Every change
+ * Geral, from the workspace's settings: its logo, name, time zone and colour, how its agents work (when they ask,
+ * whether they check what the team already did) with the workspace's mode (ADR 0159 §4: who configures it switches it
+ * on a screen of its own), the context every agent reads, and the usage report's switch for the installation's owner. Every change
  * saves by itself (the name when its field is left, the zone when picked, the context while typing), and "Salvo"
  * shows under the title; who can't change them reads them. Its owners delete it from the workspace's page
  * (`WorkspaceScreen`), the last row there. In a personal workspace it is About you (ADR 0159 §3): what the agents know
@@ -322,29 +323,25 @@ export function GeneralScreen() {
     </GroupedField>
   );
   const actionCheck = t(modeKey(org, "settings.actionCheck"));
-  const checks = (
+  const captcha = useCaptchaRow();
+  const works = (
     <GroupedList>
+      {/* The workspace's level reaches private agents too: owners and administrators only (ADR 0085 addendum of
+          2026-11-17). */}
+      {can(org, "administrator") ? <WorkspaceApprovalsRow key="approvals" /> : null}
       <GroupedRow
+        key="check"
         label={actionCheck}
-        labelLines={2}
         hint={{ name: t("common.about", { label: actionCheck }), text: t(modeKey(org, "settings.actionCheckHelp")) }}
         toggle={settings.data?.actionCheck ?? true}
         disabled={!editable || !settings.data}
         onPress={() => save({ actionCheck: !(settings.data?.actionCheck ?? true) })}
       />
-    </GroupedList>
-  );
-  // The workspace's level reaches private agents too: owners and administrators only (ADR 0085 addendum of 2026-11-17).
-  const approvals = can(org, "administrator") ? (
-    <>
-      <WorkspaceApprovalsRow />
-      <Gap />
-    </>
-  ) : null;
-  // Who the workspace is for (ADR 0159 §4): the mode it is in, and for who configures it the screen that switches it.
-  const mode = (
-    <GroupedList>
+      {personal ? null : captcha}
+      {/* Who the workspace is for (ADR 0159 §4): the mode it is in, and for who configures it the screen that switches
+          it. */}
       <GroupedRow
+        key="mode"
         label={t("settings.mode.label")}
         hint={{
           name: t("common.about", { label: t("settings.mode.label") }),
@@ -405,20 +402,14 @@ export function GeneralScreen() {
 
   return (
     <SettingsPage
-      title={
-        personal
-          ? t("settings.section.generalPersonal")
-          : editable
-            ? t("mobile.settings.edit")
-            : t("settings.section.general")
-      }
+      title={t(personal ? "settings.section.generalPersonal" : "settings.section.general")}
       frozen={settingsFrozen(org, "general")}
       readOnly={!editable}
     >
       {/* The form fills from the settings: until they come, the rows' shape (typing into an empty form would be lost). */}
       {!settings.data ? (
         settings.isError ? (
-          <LoadFailed onRetry={() => void settings.refetch()} />
+          <LoadFailed error={settings.error} onRetry={() => void settings.refetch()} />
         ) : (
           <SkeletonList rows={3} />
         )
@@ -432,26 +423,18 @@ export function GeneralScreen() {
             {nameField}
           </GroupedList>
           <Gap />
-          {checks}
-          <Gap />
-          {approvals}
-          {mode}
+          {works}
         </>
       ) : (
         <>
           {logo}
-          <AccentRow editable={editable} />
-          <Gap />
           <GroupedList>
             {nameField}
             {zoneField}
+            <AccentRow key="accent" editable={editable} />
           </GroupedList>
           <Gap />
-          {checks}
-          <Gap />
-          {approvals}
-          {mode}
-          <CaptchaRecoverySwitch />
+          {works}
           {contextPart}
         </>
       )}
@@ -483,7 +466,14 @@ function TeamMemoryList() {
   const originText = useMemoryOriginText();
   const rowOrigin = useMemoryRowOrigin();
   const reviews = can(org, "review_memory");
-  if (!list.data) return null;
+  if (!list.data)
+    return list.isError ? (
+      <>
+        <Gap />
+        <GroupedHeader>{t("teamMemory.title")}</GroupedHeader>
+        <LoadFailed error={list.error} onRetry={() => void list.refetch()} />
+      </>
+    ) : null;
   const fix = (m: Memory) =>
     sheet.open(
       <MemoryFix
@@ -528,11 +518,17 @@ function TeamMemoryList() {
  */
 function UsageStatistics() {
   const { t } = useTranslation();
-  const toast = useToast();
+  const failed = useErrorToast();
   const telemetry = useServerTelemetry();
   const set = useSetServerTelemetry();
   const data = telemetry.data;
-  if (!data) return null;
+  if (!data)
+    return telemetry.isError ? (
+      <>
+        <GroupedHeader>{t("settings.telemetry.title")}</GroupedHeader>
+        <LoadFailed error={telemetry.error} onRetry={() => void telemetry.refetch()} />
+      </>
+    ) : null;
   // What is being saved shows at once: the switch moves as it is tapped, not when the server answers.
   const on = (set.isPending ? set.variables : undefined) ?? (data.enabled && !data.envOff);
   const envOff = data.envOff
@@ -551,7 +547,7 @@ function UsageStatistics() {
           }}
           toggle={on}
           disabled={data.envOff}
-          onPress={() => set.mutate(!on, { onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }) })}
+          onPress={() => set.mutate(!on, { onError: failed })}
         />
         <GroupedRow label={t("settings.telemetry.see")} chevron onPress={() => router.push("/settings/telemetry")} />
       </GroupedList>
@@ -603,7 +599,7 @@ export function TelemetryScreen() {
           </ScrollView>
         </GroupedList>
       ) : telemetry.isError ? (
-        <LoadFailed onRetry={() => void refetch()} />
+        <LoadFailed error={telemetry.error} onRetry={() => void refetch()} />
       ) : telemetry.isLoading ? (
         <SkeletonList rows={3} />
       ) : null}
@@ -641,7 +637,7 @@ const styles = StyleSheet.create({
   input: { flex: 1, paddingVertical: 12, paddingHorizontal: 0 },
   // "Still to say:" where a footer's words start, the ideas' buttons from the field's edge under it.
   ideas: { gap: 8, paddingTop: 10 },
-  ideasLead: { paddingHorizontal: 16 },
+  ideasLead: { paddingHorizontal: SPACE[1] },
   ideaRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   code: { padding: 16 },
   mono: { fontFamily: MONO, fontSize: 12, lineHeight: 17 },

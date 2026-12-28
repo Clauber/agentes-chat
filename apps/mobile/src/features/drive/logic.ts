@@ -1,17 +1,12 @@
-import type {
-  Artifact,
-  ArtifactContent,
-  ArtifactFilters,
-  ArtifactKind,
-  ArtifactLiveContent,
-} from "@agenteschat/client";
-import { documentPreview, parsePatch } from "@agenteschat/client/lib/artifacts";
-import { fileIcon, previewKind } from "@agenteschat/client/lib/files";
+import type { Artifact, ArtifactFilters, ArtifactKind } from "@agenteschat/client";
+import type { DriveSort } from "@agenteschat/client/lib/drive";
+import { fileIcon } from "@agenteschat/client/lib/files";
 import { daysBetween } from "@agenteschat/client/lib/format";
+import type { FileRef } from "../files/logic";
 
 /**
- * The Drive on the phone: the type chips, the sections by day
- * (Hoje, Esta semana, then by month) and what each card's real preview shows. Pure: the screen draws it.
+ * The Drive on the phone (ADR 0339): its types and which of them have a word over the list, what it asks the server
+ * for, and its list's headings. Pure: the screen draws it.
  */
 
 export type DriveType =
@@ -23,7 +18,7 @@ export type DriveType =
   | "images"
   | "tables"
   | "diffs";
-/** The chips in their order: the live files (ADR 0196 §9) after documents, as the New menu lists them. */
+/** In their order: the live files (ADR 0196 §9) after documents, as the New menu lists them. */
 export const DRIVE_TYPES: DriveType[] = [
   "all",
   "documents",
@@ -35,7 +30,30 @@ export const DRIVE_TYPES: DriveType[] = [
   "diffs",
 ];
 
-/** What a card shows before (or without) its content: by kind, uploaded files by their name. */
+/** The types with a word over the list: always these, so no word moves from under the finger that knows its place. */
+export const TYPES_IN_ROW: ReadonlySet<DriveType> = new Set<DriveType>(["all", "documents", "spreadsheets", "images"]);
+
+/**
+ * The other types, in the menu: the ones the Drive holds something of (`counts`, by kind, of the whole Drive; null:
+ * not known, so all of them) and the one in effect (`on`).
+ */
+export function typesInMenu(counts: Partial<Record<ArtifactKind, number>> | null, on: DriveType): DriveType[] {
+  return DRIVE_TYPES.filter(
+    (type) =>
+      !TYPES_IN_ROW.has(type) &&
+      (type === on || !counts || Boolean(driveKinds(type)?.some((kind) => (counts[kind] ?? 0) > 0))),
+  );
+}
+
+/** A file of the Drive as it is opened: at its version, its kind and its name saying what it is before it loads. */
+export const driveRef = (a: Pick<Artifact, "id" | "kind" | "title" | "version">): FileRef => ({
+  id: a.id,
+  version: a.version,
+  title: a.title,
+  kind: a.kind,
+});
+
+/** What a file is before (or without) its content: by kind, uploaded files by their name. */
 export type CardShape = "document" | "table" | "diff" | "image" | "spreadsheet" | "slides" | "canvas" | "file";
 
 export function cardShape(a: Pick<Artifact, "kind" | "title">): CardShape {
@@ -81,9 +99,9 @@ export function matchesType(a: Pick<Artifact, "kind" | "title">, type: DriveType
 }
 
 /**
- * The kinds the server narrows a type chip to: the kinds that can hold that type. An uploaded file is one kind on the
- * server whatever it holds, so a chip that takes files gets them all and the phone keeps the ones its name says are of
- * the type (`matchesType`).
+ * The kinds the server narrows a type to: the kinds that can hold that type. An uploaded file is one kind on the server
+ * whatever it holds, so a type that takes files gets them all and the phone keeps the ones its name says are of the
+ * type (`matchesType`).
  */
 export function driveKinds(type: DriveType): ArtifactKind[] | undefined {
   switch (type) {
@@ -106,14 +124,14 @@ export function driveKinds(type: DriveType): ArtifactKind[] | undefined {
   }
 }
 
-/** What the Drive asks the server for: the words searched and the kinds the chip narrows to. */
+/** What the Drive asks the server for: the words searched and the kinds the type narrows to. */
 export function driveFilters(q: string, type: DriveType): ArtifactFilters {
   const kinds = driveKinds(type);
   return { ...(q ? { q } : {}), ...(kinds ? { kinds } : {}) };
 }
 
 /**
- * What a Drive screen lists (`useArtifacts`, whose key they are): the words and the chip (`driveFilters`), which look
+ * What a Drive screen lists (`useArtifacts`, whose key they are): the words and the type (`driveFilters`), which look
  * through the whole Drive, or with neither, the folder it shows (`folderId`, null: the top level).
  */
 export function driveListFilters(q: string, type: DriveType, folderId: string | null): ArtifactFilters {
@@ -138,27 +156,27 @@ export function keepsLooking(at: {
 
 /**
  * What the Drive shows: the rows' shape while it loads or while it still looks for files of the type (nothing found
- * yet, more pages to read), why it didn't load, nothing (with or without filters), or the grid.
+ * yet, more pages to read), why it didn't load, nothing (with or without filters), or the files.
  */
-export type DriveView = "loading" | "failed" | "empty" | "noMatch" | "grid";
+export type DriveShows = "loading" | "failed" | "empty" | "noMatch" | "files";
 
-export function driveView(at: {
+export function driveShows(at: {
   loading: boolean;
   failed: boolean;
   matched: number;
   hasNextPage: boolean;
   placeholder: boolean;
   filtered: boolean;
-}): DriveView {
+}): DriveShows {
   if (at.failed) return "failed";
   if (at.loading) return "loading";
-  if (at.matched > 0) return "grid";
+  if (at.matched > 0) return "files";
   if (at.placeholder || at.hasNextPage) return "loading";
   return at.filtered ? "noMatch" : "empty";
 }
 
-/** Nothing in it at all (no file, no folder, nothing sought): no search or filters to sift nothing, the empty state alone. */
-export const driveBare = (view: DriveView, folders: number) => view === "empty" && folders === 0;
+/** Nothing in it at all (no file, no folder, nothing sought): no search or types to sift nothing, the empty state alone. */
+export const driveBare = (shows: DriveShows, folders: number) => shows === "empty" && folders === 0;
 
 /**
  * The path under a folder's title: the Drive (`drive`, its name), then the folders above this one, each a way back
@@ -173,125 +191,57 @@ export function folderSteps(
   return steps.length < 2 ? [] : steps;
 }
 
-export type DriveSectionKey = { kind: "today" } | { kind: "week" } | { kind: "month"; year: number; month: number };
+export type DriveSectionLabel =
+  | { kind: "today" }
+  | { kind: "week" }
+  | { kind: "month"; year: number; month: number }
+  | { kind: "type"; type: ArtifactKind };
 
-export interface DriveDaySection {
-  /** Stable key: "today", "week", "2026-09". */
+export interface DriveSection {
+  /** Stable: "today", "week", "2026-09", a kind, or "all". */
   key: string;
-  label: DriveSectionKey;
-  items: Artifact[];
+  /** What stands over it; nothing over a list by name. */
+  label: DriveSectionLabel | null;
+  files: Artifact[];
 }
 
-/**
- * By the last update, newest first: "Hoje", "Esta semana" (the last 7 days), then one section per month.
- */
-export function driveSections(list: Artifact[], now = new Date()): DriveDaySection[] {
-  const sorted = [...list].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
-  const out: DriveDaySection[] = [];
-  for (const a of sorted) {
-    const days = daysBetween(a.updatedAt, now);
-    let key: string;
-    let label: DriveSectionKey;
-    if (days <= 0) {
-      key = "today";
-      label = { kind: "today" };
-    } else if (days < 7) {
-      key = "week";
-      label = { kind: "week" };
-    } else {
-      const d = new Date(a.updatedAt);
-      key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      label = { kind: "month", year: d.getFullYear(), month: d.getMonth() };
-    }
-    const last = out[out.length - 1];
-    if (last?.key === key) last.items.push(a);
-    else out.push({ key, label, items: [a] });
+/** What a file stands under: the day it changed (today, the last 7 days, then its month), its kind, or nothing. */
+function sectionOf(a: Artifact, order: DriveSort, now: Date): Omit<DriveSection, "files"> {
+  if (order === "name") return { key: "all", label: null };
+  if (order === "kind") return { key: a.kind, label: { kind: "type", type: a.kind } };
+  const days = daysBetween(a.updatedAt, now);
+  if (days <= 0) return { key: "today", label: { kind: "today" } };
+  if (days < 7) return { key: "week", label: { kind: "week" } };
+  const at = new Date(a.updatedAt);
+  const [year, month] = [at.getFullYear(), at.getMonth()];
+  return { key: `${year}-${String(month + 1).padStart(2, "0")}`, label: { kind: "month", year, month } };
+}
+
+/** The files, already in their order, under its headings. */
+export function driveSections(files: readonly Artifact[], order: DriveSort, now = new Date()): DriveSection[] {
+  const out: DriveSection[] = [];
+  for (const a of files) {
+    const { key, label } = sectionOf(a, order, now);
+    const last = out.at(-1);
+    if (last?.key === key) last.files.push(a);
+    else out.push({ key, label, files: [a] });
   }
   return out;
 }
 
-export const GRID_GAP = 12;
+/** The folders shown over the files as a page opens; two more than that aren't worth a line of their own. */
+const FOLDERS_FIRST = 6;
+export const foldersShown = <T>(folders: readonly T[]): readonly T[] =>
+  folders.length <= FOLDERS_FIRST + 2 ? folders : folders.slice(0, FOLDERS_FIRST);
 
-/** A card needs space for a short name and its author. At larger text sizes let one file take the row. */
-export function driveColumns(width: number, fontScale: number): 1 | 2 {
-  return (width - GRID_GAP) / 2 < 120 * fontScale ? 1 : 2;
-}
+/** The least a folder's or a file's card takes, at the text's normal size. */
+const CARD_LEAST = 130;
 
-/** The grid's rows, in the order the viewer swipes through them. */
-export function gridRows<T>(items: T[], columns = 2): T[][] {
-  const rows: T[][] = [];
-  for (let i = 0; i < items.length; i += columns) rows.push(items.slice(i, i + columns));
-  return rows;
-}
+/** How many cards stand side by side in this width: two on a phone, one where large text leaves no room for a name. */
+export const cardColumns = (width: number, gap: number, fontScale: number): number =>
+  Math.max(1, Math.floor((width + gap) / (CARD_LEAST * fontScale + gap)));
 
-export const DOC_LINES = 4;
-export const TABLE_ROWS = 4;
-export const TABLE_COLS = 3;
-export const DIFF_LINES = 6;
-
-export type CardPreview =
-  | { kind: "document"; head: string; lines: string[] }
-  | { kind: "table"; columns: string[]; rows: string[][] }
-  | { kind: "diff"; lines: { kind: "add" | "del" | "same"; text: string }[] }
-  | { kind: "image" }
-  /** A live file: its card draws the preview it carries (ADR 0196 §7). */
-  | { kind: "live"; content: ArtifactLiveContent }
-  /** A video: its still over its type's tile (`ext`), which stays while the still is read and when it can't be. */
-  | { kind: "video"; ext: string }
-  | { kind: "file"; ext: string };
-
-const extOf = (name: string) => (/\.([a-z0-9]{1,8})$/i.exec(name)?.[1] ?? "").slice(0, 4).toUpperCase();
-
-/** What a card draws from the item's content (at its version). `title` is the fallback heading. */
-export function cardPreview(title: string, content: ArtifactContent): CardPreview {
-  switch (content.kind) {
-    case "document": {
-      const [head, ...lines] = documentPreview(content.markdown, DOC_LINES + 1);
-      return { kind: "document", head: head ?? title, lines };
-    }
-    case "table": {
-      const columns = content.columns.slice(0, TABLE_COLS);
-      return {
-        kind: "table",
-        columns,
-        rows: content.rows.slice(0, TABLE_ROWS).map((r) => columns.map((_, j) => r[j] ?? "")),
-      };
-    }
-    case "diff": {
-      const lines: { kind: "add" | "del" | "same"; text: string }[] = [];
-      for (const f of content.files) {
-        for (const l of parsePatch(f.patch)) {
-          if (l.kind === "hunk") continue;
-          // The changed lines tell the story; context only between them.
-          if (l.kind === "same" && lines.length === 0) continue;
-          lines.push({ kind: l.kind, text: l.text });
-          if (lines.length === DIFF_LINES) return { kind: "diff", lines };
-        }
-      }
-      return { kind: "diff", lines };
-    }
-    case "file": {
-      const kind = previewKind(content.contentType);
-      if (kind === "image") return { kind: "image" };
-      const ext = extOf(content.name) || extOf(title) || "FILE";
-      return kind === "video" ? { kind: "video", ext } : { kind: "file", ext };
-    }
-    case "diagram":
-      return { kind: "file", ext: "MMD" };
-    case "html":
-    case "block":
-      return { kind: "file", ext: "HTML" };
-    case "poll":
-    case "choices":
-      return { kind: "file", ext: "POLL" };
-    case "spreadsheet":
-    case "slides":
-    case "canvas":
-      return { kind: "live", content };
-  }
-}
-
-/** The kind chip on the preview: `mobile.drive.kind.<key>`. */
+/** What a file is, in a word (`mobile.drive.kind.<key>`): for who hears its row, where its page is only seen. */
 export function kindKey(
   a: Pick<Artifact, "kind" | "title">,
 ): "document" | "table" | "diff" | "image" | "spreadsheet" | "slides" | "canvas" | "file" {

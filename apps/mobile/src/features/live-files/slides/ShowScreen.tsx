@@ -4,7 +4,7 @@ import { useIsFocused } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import PagerView from "react-native-pager-view";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -16,6 +16,7 @@ import {
   PressScale,
   sidesPastFold,
   Text,
+  TOUCH,
   useFoldRoom,
   useReducedMotion,
 } from "@/ui";
@@ -24,10 +25,10 @@ import { useNoCallBar } from "../../calls/bar";
 import { holdFullSize } from "../../calls/session";
 import { useSideways } from "../../computer/useSideways";
 import { liveClosed } from "../logic";
+import { HereIsland } from "../shared/HereIsland";
 import { LiveUnavailable } from "../shared/LiveBar";
 import { usePeerLook } from "../shared/peers";
 import { useLiveDoc } from "../shared/useLiveDoc";
-import { HereIsland } from "./Island";
 import { fitSlide, shownSlides, showStart } from "./logic";
 import { useFilePictures } from "./pictures";
 import { SlideView } from "./SlideView";
@@ -38,12 +39,14 @@ import { useDeck } from "./useDeck";
  * screen, on the system's pager; the phone lies down for it (and stands up again with a button or when it ends). A tap
  * shows or hides the controls: ×, "3 / 12", ‹ ›, the slide's notes and turning the phone. While this person presents,
  * everyone in the file sees it ("Ada está apresentando · Seguir"); with `follow`, this screen goes with whoever
- * presents, until the person swipes themselves.
+ * presents, whom the controls name, until the person swipes themselves.
  */
 export function ShowScreen({ id, at, follow }: { id: string; at: string | null; follow: number | null }) {
   const live = useLiveDoc(id, { kind: "slides" });
   const closed = liveClosed(live);
   const sideways = useSideways(true);
+  const { t } = useTranslation();
+  const insets = useSafeAreaInsets();
   useNoCallBar(true);
   // Under another page (the call's own, answered over it) nobody looks at it: the phone may be at the ear.
   const inFront = useIsFocused();
@@ -52,19 +55,22 @@ export function ShowScreen({ id, at, follow }: { id: string; at: string | null; 
   useEffect(() => {
     sideways.lieDown();
   }, []);
-  if (closed)
-    return (
-      <View style={[styles.screen, styles.middle]}>
-        <StatusBar hidden animated style="light" />
-        <LiveUnavailable reason={closed} />
-      </View>
-    );
+  const ready = !closed && live.room && live.loaded ? live.room : null;
   return (
     <View style={styles.screen}>
       <StatusBar hidden animated style="light" />
-      {live.room && live.loaded ? (
-        <Show room={live.room} fileId={id} at={at} follow={follow} sideways={sideways} />
-      ) : null}
+      {ready ? (
+        <Show room={ready} fileId={id} at={at} follow={follow} sideways={sideways} />
+      ) : (
+        <>
+          <View style={[styles.fill, styles.middle]}>
+            {closed ? <LiveUnavailable reason={closed} /> : <ActivityIndicator color={DIM} />}
+          </View>
+          <View style={[styles.top, { paddingTop: insets.top + 8, paddingLeft: insets.left + 12 }]}>
+            <Round icon="x" label={t("live.slides.present.exit")} onPress={() => goBack()} />
+          </View>
+        </>
+      )}
     </View>
   );
 }
@@ -247,15 +253,20 @@ function Show({
         ))}
       </PagerView>
 
-      {presenter ? (
-        <HereIsland
-          who={presenter.user}
-          words={t("live.slides.present.following", { name: look(presenter.user).name })}
-          action={t("mobile.live.here.stop")}
-          onAction={() => setFollowingOn(false)}
-          top={insets.top + 12}
-        />
-      ) : null}
+      <HereIsland
+        // With the controls, in the count's place: the slide is seen whole once they are gone.
+        here={
+          presenter && chrome
+            ? {
+                who: presenter.user,
+                words: t("live.slides.present.following", { name: look(presenter.user).name }),
+                action: t("mobile.live.here.stop"),
+                onAction: () => setFollowingOn(false),
+              }
+            : null
+        }
+        top={offEdge(insets.top) + 8 + (ROUND - TOUCH) / 2}
+      />
 
       <Animated.View
         pointerEvents={chrome ? "box-none" : "none"}
@@ -274,7 +285,7 @@ function Show({
         >
           <Round icon="x" label={t("live.slides.present.exit")} onPress={() => goBack()} />
           <Text variant="subhead" style={styles.count}>
-            {t("live.slides.present.count", { n: index + 1, total: shown.length })}
+            {presenter ? "" : t("live.slides.present.count", { n: index + 1, total: shown.length })}
           </Text>
           <Round
             icon="swap"

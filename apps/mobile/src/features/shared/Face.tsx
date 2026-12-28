@@ -4,12 +4,20 @@ import { splitAtNames } from "@agenteschat/client/lib/text";
 import type { Expression } from "@agenteschat/ui/agent/engine";
 import { Fragment, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { Text as RNText, StyleSheet, View } from "react-native";
+import { Text as RNText, StyleSheet } from "react-native";
 import type { Gaze } from "@/agent/AgentAvatar";
 import { AuraFace } from "@/agent/AuraFace";
 import type { AgentLookInput } from "@/agent/looks";
 import { type AgentMode, agentLayout, framedByDefault } from "@/agent/poses";
-import { AgentAvatar, type BadgePresence, PersonAvatar, Pressable, WithPresence } from "@/ui";
+import {
+  AgentAvatar,
+  type BadgePresence,
+  type ChipLine,
+  InlineMark,
+  PersonAvatar,
+  Pressable,
+  WithPresence,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { os } from "@/ui/Text";
 import { weightOn, weights } from "@/ui/type-scale";
@@ -363,25 +371,25 @@ function Badged({
 export function AgentWho({
   agentId,
   name,
-  size = 14,
+  line,
   lead = false,
 }: {
   agentId: string | null | undefined;
   name: string;
-  size?: number;
+  /** The line it stands in, as its `Text` sets it. */
+  line: ChipLine;
   lead?: boolean;
 }) {
   // A view inside a line of text sits on the baseline and iOS drops its margins, so the face touched the name: the
-  // room around it is text (a narrow space before, unless it opens the line, and after), and it is lowered to sit on
-  // the words' middle (its bottom on the baseline put it a little high next to lowercase text).
+  // room around it is text (a narrow space before, unless it opens the line, and after).
   // In its sky tile, standing in its middle: bare, the body sits at its box's foot under the room kept for a hat, so
   // the face read as sunk under the words and smaller than it is.
   return (
     <RNText style={whoStyles.who}>
       {lead ? "" : NARROW}
-      <View style={{ width: size, height: size, transform: [{ translateY: Math.round(size * 0.2) }] }}>
-        <AgentFace agentId={agentId} size={size} live={false} framed />
-      </View>
+      <InlineMark line={line} share={1}>
+        {(size) => <AgentFace agentId={agentId} size={size} live={false} framed />}
+      </InlineMark>
       {NARROW}
       {name}
     </RNText>
@@ -392,7 +400,7 @@ export function AgentWho({
 export function withAgentFaces(
   text: string,
   who: { name: string; agentId: string | null | undefined }[],
-  size?: number,
+  line: ChipLine,
 ) {
   const parts = splitAtNames(
     text,
@@ -405,7 +413,7 @@ export function withAgentFaces(
       <Fragment key={i}>{p}</Fragment>
     ) : (
       // biome-ignore lint/suspicious/noArrayIndexKey: same
-      <AgentWho key={i} agentId={who[p]?.agentId} name={who[p]?.name ?? ""} size={size} lead={i === 0} />
+      <AgentWho key={i} agentId={who[p]?.agentId} name={who[p]?.name ?? ""} line={line} lead={i === 0} />
     ),
   );
 }

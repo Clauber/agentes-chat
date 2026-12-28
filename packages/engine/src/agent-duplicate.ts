@@ -120,7 +120,7 @@ export async function duplicateAgent(
     if (!source) throw new NotFoundError("Agent not found");
     if (isRightHand(source)) throw rightHandPermanent("duplicated");
     if (!ownsOrManagesAgent(source, actorId, membership))
-      throw new ForbiddenError("Only the agent's owner or an admin can duplicate it");
+      throw new ForbiddenError("Only the agent's owner or an admin can duplicate the agent");
     // A copy would walk out of the hold of whoever runs this server.
     if (source.operatorHoldAt) throw (await standingRefusal(db, orgId, agentId)) ?? new ForbiddenError();
     const manages = managesAgent(source, actorId, membership);

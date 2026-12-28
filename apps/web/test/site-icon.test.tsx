@@ -1,15 +1,20 @@
-import { afterEach, beforeAll, beforeEach, expect, jest, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, jest, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
 import { readFileSync } from "node:fs";
+import { siteIconPath } from "@agenteschat/adapters/site-domain";
+import { serverIconPath } from "@agenteschat/client/lib/connected";
+import { DarkSurface, Message, type MessageLook, MessageLookContext, MessageText } from "@agenteschat/ui";
 // @ts-expect-error @babel/core ships no types
 import { transformSync } from "@babel/core";
 import { act, cleanup, render } from "@testing-library/react";
 import { reactCompilerPreset } from "@vitejs/plugin-react";
 import { plugin } from "bun";
 import { SiteIcon } from "@/components/browser/SiteIcon";
+import { ConnectorIcon } from "@/components/ConnectorIcon";
+import { Markdown } from "@/lib/markdown";
 
 // The public suffix list, which the tile loads apart from the first screen.
 beforeAll(async () => {
@@ -37,7 +42,7 @@ test("an icon the server is still fetching: the fallback, never a broken picture
   jest.useFakeTimers();
   const { container } = render(<SiteIcon host="www.example.net" fallback={<i className="globe" />} />);
   const img = () => container.querySelector("img");
-  expect(img()?.getAttribute("src")).toBe("/api/site-icons/example.net.webp");
+  expect(img()?.getAttribute("src")).toBe(siteIconPath("example.net", "light"));
 
   await fail(img() as Element);
   expect(img()).toBeNull();
@@ -47,7 +52,7 @@ test("an icon the server is still fetching: the fallback, never a broken picture
   await wait(1_900);
   expect(img()).toBeNull();
   await wait(200);
-  expect(img()?.getAttribute("src")).toBe("/api/site-icons/example.net.webp");
+  expect(img()?.getAttribute("src")).toBe(siteIconPath("example.net", "light"));
   await act(() => void (img() as Element).dispatchEvent(new Event("load")));
   expect(img()).not.toBeNull();
   expect(container.querySelector(".globe")).toBeNull();
@@ -103,4 +108,70 @@ test("as built: a site whose icon isn't there yet stops asking, then asks again"
   expect(container.textContent).toBe("letter");
   await wait(2_000);
   expect(container.querySelector("button")).not.toBeNull();
+});
+
+describe("the icon for the surface under it", () => {
+  const theme = (to: string | undefined) => {
+    if (to) document.documentElement.dataset.theme = to;
+    else delete document.documentElement.dataset.theme;
+  };
+  afterEach(() => {
+    cleanup();
+    theme(undefined);
+  });
+  const asked = (root: HTMLElement) => [...root.querySelectorAll("img")].map((img) => img.getAttribute("src"));
+
+  test("the page's theme, also when it changes, or a surface drawn dark whatever the theme", async () => {
+    const { container } = render(
+      <>
+        <SiteIcon host="example.net" />
+        <DarkSurface.Provider value={true}>
+          <SiteIcon host="example.net" />
+        </DarkSurface.Provider>
+      </>,
+    );
+    const at = (on: "dark" | "light") => siteIconPath("example.net", on);
+    expect(asked(container)).toEqual([at("light"), at("dark")]);
+    await act(async () => {
+      theme("dark");
+      await Bun.sleep(1);
+    });
+    expect(asked(container)).toEqual([at("dark"), at("dark")]);
+  });
+
+  test("an address in my message: the page's in a light bubble, its own in a solid one, whose table is the page's", () => {
+    const mine = (tone: MessageLook["tone"], dark: boolean) => {
+      theme(dark ? "dark" : undefined);
+      const { container, unmount } = render(
+        <MessageLookContext.Provider value={{ style: "bubbles", tone, mine: "#2b74e6", names: true }}>
+          <Message own author="Joana" time="10:00">
+            <MessageText>
+              <Markdown source={"https://example.net/a\n\n| Site |\n|---|\n| https://example.net/b and more |"} />
+            </MessageText>
+          </Message>
+        </MessageLookContext.Provider>,
+      );
+      const surfaces = asked(container).map((src) => new URLSearchParams(src?.split("?")[1]).get("on"));
+      unmount();
+      return surfaces;
+    };
+    expect(mine("light", false)).toEqual(["light", "light"]);
+    expect(mine("light", true)).toEqual(["dark", "dark"]);
+    expect(mine("strong", false)).toEqual(["dark", "light"]);
+    expect(mine("strong", true)).toEqual(["dark", "dark"]);
+    expect(mine("ink", false)).toEqual(["dark", "light"]);
+    expect(mine("ink", true)).toEqual(["light", "dark"]);
+  });
+
+  test("a server's own icon asks for the theme's; our one-color marks carry a color for each", () => {
+    theme("dark");
+    const image =
+      "/api/app/connector-icons/0f8fad5b-d9cb-469f-a165-70867728950e/7c9e6679-7425-40de-944b-e07fc1f90ae7/0123456789abcdef.png";
+    const own = render(<ConnectorIcon def={null} label="Tickets" image={image} />);
+    expect(asked(own.container)).toEqual([serverIconPath(image, "dark")]);
+    const deep = render(<ConnectorIcon def={{ iconUrl: "/connectors/datadog.svg", brandColor: "#632CA6" }} label="" />);
+    const mark = deep.container.querySelector<HTMLElement>(".connector-icon__mark");
+    expect(mark?.style.getPropertyValue("--connector-color")).toBe("#632CA6");
+    expect(mark?.style.getPropertyValue("--connector-color-dark")).toMatch(/^#(?!632CA6)[0-9a-f]{6}$/);
+  });
 });

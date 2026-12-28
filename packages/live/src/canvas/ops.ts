@@ -19,7 +19,7 @@ import { richFromText, richLength } from "../rich/text";
 import type { RichDoc } from "../rich/types";
 import { writeRich } from "../rich/yjs";
 import { arrowPath, type Box, center, type Point, pointsBounds, union } from "./geometry";
-import { placeBoxes } from "./place";
+import { frameUnder, placeBoxes } from "./place";
 import {
   COMMON_PROPS,
   canvasGroupsMapOf,
@@ -634,6 +634,40 @@ export function setParent(doc: Y.Doc, ids: readonly string[], frameId: string | 
       if (frameId === null) {
         if (map.has("parent")) map.delete("parent");
       } else if (map.get("parent") !== frameId) map.set("parent", frameId);
+    }
+  }, origin);
+}
+
+/**
+ * Puts shapes just moved into the frame their middle came to lie on, or out of any. What holds together goes together,
+ * by the middle of all that moved of it: a screen left half over a frame isn't torn apart when that frame moves.
+ */
+export function settleShapes(doc: Y.Doc, ids: readonly string[], origin: unknown): void {
+  const shapes = readShapes(doc, GEOMETRY);
+  const byId = shapeIndex(shapes);
+  const groups = readCanvasGroups(doc);
+  const known = new Set(groups.map((g) => g.id));
+  const together = new Map<string, ShapeView[]>();
+  const frames: string[] = [];
+  for (const id of ids) {
+    const shape = byId.get(id);
+    if (!shape || shape.type === "arrow") continue;
+    if (shape.type === "frame") frames.push(id);
+    const held = shape.group && known.has(shape.group) ? `group ${outermostGroup(groups, shape.group)}` : id;
+    together.set(held, [...(together.get(held) ?? []), shape]);
+  }
+  const skip = new Set([...frames, ...descendantsOf(frames, shapes)]);
+  const lands: [string, string | null][] = [];
+  for (const moved of together.values()) {
+    const box = union(moved.map((shape) => shapeBounds(shape, byId)));
+    const under = box && frameUnder(center(box), shapes, byId, skip);
+    for (const { id, parent } of moved) if ((parent ?? null) !== under) lands.push([id, under]);
+  }
+  if (!lands.length) return;
+  doc.transact(() => {
+    for (const [id, under] of lands) {
+      if (under) shapeMapOf(doc, id)?.set("parent", under);
+      else shapeMapOf(doc, id)?.delete("parent");
     }
   }, origin);
 }

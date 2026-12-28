@@ -11,6 +11,7 @@ import {
   isNotNull,
   isNull,
   or,
+  planOnce,
   rowsOf,
   type SQL,
   schema,
@@ -1110,7 +1111,8 @@ export async function canceledReturns(
   limit = 50,
 ): Promise<CanceledReturn[]> {
   const rows = rowsOf<ReturnRow>(
-    await db.execute(sql`select m.id, m.author_agent_id as agent_id, m.channel_id, c.kind as channel_kind,
+    await db.execute(
+      planOnce(sql`select m.id, m.author_agent_id as agent_id, m.channel_id, c.kind as channel_kind,
         c.name as channel_name, m.thread_id, m.meta->'notice'->'refs' as refs,
         null as reply_message_id, u.name as canceler_name
       from ${channels} c
@@ -1125,6 +1127,7 @@ export async function canceledReturns(
         and (m.meta->'notice'->'refs'->>'canceledAt')::timestamptz >= ${since.toISOString()}::timestamptz
       order by (m.meta->'notice'->'refs'->>'canceledAt')::timestamptz desc
       limit ${limit}`),
+    ),
   );
   return rows.map((r) => {
     const refs = refsOfRow(r);

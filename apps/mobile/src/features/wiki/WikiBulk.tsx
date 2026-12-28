@@ -1,25 +1,21 @@
 import { useWikiBulk, useWikiTrash, type WikiBulkTarget } from "@agenteschat/client";
 import { purgeAtOf } from "@agenteschat/client/lib/drive";
-import { formatShortDate, relativeTime } from "@agenteschat/client/lib/format";
+import { formatShortDate, joinNames, relativeTime } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Alert, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useOrg } from "@/providers/org";
 import {
   Button,
+  confirmAction,
   EmptyState,
-  GROUPED_ROW,
   GroupedFooter,
   GroupedList,
   GroupedRow,
-  Icon,
-  LIST_AVATAR,
-  ListRow,
   Locked,
   padPastFold,
-  RefreshControl,
   SCREEN_X,
   SkeletonList,
   Text,
@@ -27,13 +23,13 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { closeAgentChoose, openAgentChoose } from "../agents/agent-choose";
 import { useFailed } from "../routines/hooks";
-import { Gap, SettingsPage } from "../settings/parts";
-import { AgentFace } from "../shared/Face";
+import { Gap, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useOrgId, usePullRefresh } from "../shared/hooks";
-import { PushedLargeTitle } from "../shared/PushedLargeTitle";
-import { successHaptic, Tile } from "../shared/parts";
+import { PaperScreen } from "../shared/PaperScreen";
+import { successHaptic } from "../shared/parts";
 
 /** The wiki's Lixeira on the phone. */
 export const openWikiTrash = () => router.push("/wiki-trash");
@@ -52,32 +48,30 @@ export function useWikiBulkDelete() {
   const failed = useFailed();
   const bulk = useWikiBulk(orgId);
   const ask = (target: WikiBulkTarget, count: number, title: string, onDone?: () => void) =>
-    Alert.alert(title, t("wiki.bulk.deleteText"), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: t("wiki.bulk.deleteGo", { count }),
-        style: "destructive",
-        onPress: () =>
-          bulk.mutate(
-            { type: "delete", target },
-            {
-              onSuccess: (r) => {
-                successHaptic();
-                toast({
-                  title: [
-                    t("wiki.bulk.deleted", { count: r.count }),
-                    r.kept ? t("wiki.bulk.kept", { count: r.kept }) : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" "),
-                });
-                onDone?.();
-              },
-              onError: failed,
+    confirmAction({
+      title: title,
+      text: t("wiki.bulk.deleteText"),
+      action: t("wiki.bulk.deleteGo", { count }),
+      onConfirm: () =>
+        bulk.mutate(
+          { type: "delete", target },
+          {
+            onSuccess: (r) => {
+              successHaptic();
+              toast({
+                title: [
+                  t("wiki.bulk.deleted", { count: r.count }),
+                  r.kept ? t("wiki.bulk.kept", { count: r.kept }) : "",
+                ]
+                  .filter(Boolean)
+                  .join(" "),
+              });
+              onDone?.();
             },
-          ),
-      },
-    ]);
+            onError: failed,
+          },
+        ),
+    });
   return { ask, pending: bulk.isPending };
 }
 
@@ -124,24 +118,22 @@ export function WikiTrashScreen() {
       },
     );
   const purge = (ids?: string[]) =>
-    Alert.alert(t("wiki.trash.emptyTitle", { count: ids ? ids.length : pages.length }), t("wiki.trash.emptyText"), [
-      { text: t("common.cancel"), style: "cancel" },
-      {
-        text: ids ? t("drive.purge") : t("wiki.trash.empty"),
-        style: "destructive",
-        onPress: () =>
-          bulk.mutate(
-            { type: "purge", ids },
-            {
-              onSuccess: (r) => {
-                setPicked(new Set());
-                toast({ title: t("wiki.trash.purged", { count: r.count }) });
-              },
-              onError: failed,
+    confirmAction({
+      title: t("wiki.trash.emptyTitle", { count: ids ? ids.length : pages.length }),
+      text: t("wiki.trash.emptyText"),
+      action: ids ? t("drive.purge") : t("wiki.trash.empty"),
+      onConfirm: () =>
+        bulk.mutate(
+          { type: "purge", ids },
+          {
+            onSuccess: (r) => {
+              setPicked(new Set());
+              toast({ title: t("wiki.trash.purged", { count: r.count }) });
             },
-          ),
-      },
-    ]);
+            onError: failed,
+          },
+        ),
+    });
   // Pages chosen: what to do with them stays at the screen's foot, over the list.
   const bar =
     picked.size > 0 ? (
@@ -166,35 +158,36 @@ export function WikiTrashScreen() {
       </View>
     ) : null;
   return (
-    // The large title's scroll view is the screen's own first view (the system folds the title as it scrolls): the
-    // chosen pages' bar goes in its dock, never in a view around it.
-    <PushedLargeTitle
-      title={t("wiki.trash.title")}
-      bottomInset={picked.size ? 110 : 24}
-      dock={bar}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
-    >
+    <PaperScreen title={t("wiki.trash.title")} dockHeight={picked.size ? 72 : 0} dock={bar} pull={pull}>
       <Text variant="subhead" tone="muted" style={styles.lead}>
         {t("wiki.trash.text")}
       </Text>
       {/* Loading: the rows' own shape; failed: what happened and the way to ask again; empty: says so. */}
       {trash.isLoading ? <SkeletonList rows={4} /> : null}
-      {trash.isError && !trash.data ? <LoadFailed onRetry={() => void trash.refetch()} /> : null}
+      {trash.isError && !trash.data ? <LoadFailed error={trash.error} onRetry={() => void trash.refetch()} /> : null}
       {trash.isSuccess && pages.length === 0 ? (
         <EmptyState size="panel" icon="trash" title={t("wiki.trash.none")} />
       ) : null}
       {pages.length > 0 ? (
         <Locked when={busy}>
-          {/* The wiki's own rows (its tile, the title, where it was, when it went and the day it goes for good), chosen as
-              the wiki's are. */}
-          {pages.map((p, i) => {
-            const on = picked.has(p.id);
-            return (
-              <ListRow
+          {writes && pages.length > 1 && picked.size < pages.length ? (
+            <>
+              <GroupedList>
+                <GroupedRow
+                  icon="checkc"
+                  label={t("vault.bulk.selectAll", { count: pages.length })}
+                  onPress={() => setPicked(new Set(pages.map((p) => p.id)))}
+                />
+              </GroupedList>
+              <Gap />
+            </>
+          ) : null}
+          <GroupedList>
+            {pages.map((p) => (
+              <GroupedRow
                 key={p.id}
-                divider={i > 0}
-                leading={<Tile icon="file" size={LIST_AVATAR} />}
-                title={p.title}
+                icon="file"
+                label={p.title}
                 sub={[
                   p.folder || t("wiki.root"),
                   p.deletedAt ? t("wiki.trash.deletedWhen", { when: relativeTime(t, i18n.language, p.deletedAt) }) : "",
@@ -204,16 +197,10 @@ export function WikiTrashScreen() {
                 ]
                   .filter(Boolean)
                   .join(" · ")}
-                {...(writes
-                  ? {
-                      trailing: <Icon name={on ? "checkc" : "circle"} size={22} color={on ? c.ink : c.faint} />,
-                      accessibilityState: { selected: on },
-                      onPress: () => toggle(p.id),
-                    }
-                  : {})}
+                {...(writes ? { many: true, checked: picked.has(p.id), onPress: () => toggle(p.id) } : {})}
               />
-            );
-          })}
+            ))}
+          </GroupedList>
           {writes ? (
             <View style={styles.empty}>
               <Button variant="secondary" size="sm" centered label={t("wiki.trash.empty")} onPress={() => purge()} />
@@ -221,7 +208,7 @@ export function WikiTrashScreen() {
           ) : null}
         </Locked>
       ) : null}
-    </PushedLargeTitle>
+    </PaperScreen>
   );
 }
 
@@ -234,14 +221,18 @@ export function WikiAgentsScreen({ ids }: { ids: string[] }) {
   const failed = useFailed();
   const bulk = useWikiBulk(orgId);
   const [all, setAll] = useState(true);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
+  const [picked, setPicked] = useState<string[]>([]);
+  const leave = useUnsavedGuard((!all || picked.length > 0) && !bulk.isSuccess);
+  useEffect(() => () => closeAgentChoose(), []);
+  const names = picked.flatMap((id) => dir.agentById.get(id)?.name ?? []);
   const save = () =>
     bulk.mutate(
-      { type: "agents", ids, agentIds: all ? null : [...picked] },
+      { type: "agents", ids, agentIds: all ? null : picked },
       {
         onSuccess: (r) => {
           successHaptic();
           toast({ title: t("wiki.bulk.agentsSaved", { count: r.count }) });
+          leave();
           router.back();
         },
         onError: failed,
@@ -254,6 +245,7 @@ export function WikiAgentsScreen({ ids }: { ids: string[] }) {
       action={{ label: t("common.save"), onPress: save, disabled: bulk.isPending }}
       busy={bulk.isPending}
     >
+      <Gap />
       <GroupedList>
         <GroupedRow label={t("wiki.audienceAgentsAll")} toggle={all} onPress={() => setAll(!all)} />
       </GroupedList>
@@ -262,24 +254,21 @@ export function WikiAgentsScreen({ ids }: { ids: string[] }) {
         <>
           <Gap />
           <GroupedList>
-            {dir.agents.map((a) => {
-              const on = picked.has(a.id);
-              return (
-                <GroupedRow
-                  key={a.id}
-                  leading={<AgentFace agentId={a.id} size={GROUPED_ROW.lead} live={false} />}
-                  label={a.name}
-                  checked={on}
-                  many
-                  onPress={() => {
-                    const next = new Set(picked);
-                    if (on) next.delete(a.id);
-                    else next.add(a.id);
-                    setPicked(next);
-                  }}
-                />
-              );
-            })}
+            <GroupedRow
+              icon="agent"
+              label={names.length > 0 ? joinNames(names, t) : t("repos.choose")}
+              chevron
+              onPress={() => {
+                openAgentChoose({
+                  title: t("wiki.audienceAgents"),
+                  ids: dir.agents.map((a) => a.id),
+                  picked,
+                  multi: true,
+                  apply: setPicked,
+                });
+                router.push("/agent-choose");
+              }}
+            />
           </GroupedList>
         </>
       )}

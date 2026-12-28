@@ -17,12 +17,11 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, EventPillAction, EventPillText, Text } from "@/ui";
+import { Button, confirmAction, EventPillAction, EventPillText, Text } from "@/ui";
 import { openAgentEdit } from "../agents/AgentEditScreen";
 import { AskDone, AskWaiting } from "../chat/asks";
 import { UsageQueueSheet } from "../queue/UsageQueueSheet";
 import { useFailed } from "../routines/hooks";
-import { confirmAction } from "../settings/parts";
 import { useDirectory, useMeId, useNow } from "../shared/hooks";
 import { useSheetIfAny } from "../shared/SheetHost";
 import { openAgentAi } from "./AgentAiScreen";
@@ -58,7 +57,6 @@ function useDontRun(runId: string | null) {
       title: t("mobile.ai.dontRunTitle"),
       text: t("mobile.ai.dontRunText"),
       action: t("usageCard.dontRun"),
-      cancel: t("common.cancel"),
       onConfirm: () => void cancel(),
     });
   };

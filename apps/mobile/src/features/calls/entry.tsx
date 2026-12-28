@@ -7,6 +7,7 @@ import {
   keys,
   type Me,
   seatAsked,
+  useBlockedDm,
   useChannels,
   useControlTakenOver,
   useDms,
@@ -314,7 +315,9 @@ export function useCallEntry(o: {
   const { start } = useStartCall();
   // An agent that doesn't answer me takes no call of mine either.
   const answersMe = canTalk(useDirectory().agentById.get(o.agentId ?? ""));
-  const shown = answersMe && offersCall({ available, thread: o.thread, dm: o.dm, voice: o.voice });
+  // Nor does somebody I blocked (ADR 0347): there is no call between us, either way.
+  const blocked = useBlockedDm(useOrgId(), o.channelId) !== null;
+  const shown = answersMe && !blocked && offersCall({ available, thread: o.thread, dm: o.dm, voice: o.voice });
   const live = liveCallIn(useLiveCalls(shown).data, o.channelId);
   const cantAnswer = useCallAiBefore(shown && Boolean(o.agentId));
   const inIt = useSessionIn(live?.id);
@@ -382,21 +385,19 @@ export function useCallStrip(channelId: string, enabled: boolean) {
  * On top of the home, while a call goes on in a conversation this person reads and this phone isn't in it: where, who
  * is in it, and Join. One they are in on another device (a computer) says so first, with Join on this phone.
  */
-export function LiveCallNotices() {
+export function useLiveCallNotices() {
   const available = useCallsAvailable();
   const session = useCallSession();
   const meId = useMeId() ?? "";
   const live = useLiveCalls(available).data;
   const here = session && session.status !== "ended" ? session.callId : null;
   const shown = homeCalls(live, meId, here);
-  if (!available || shown.length === 0) return null;
-  return (
-    <View style={styles.homeList}>
-      {shown.map(({ call, elsewhere }) => (
-        <LiveCallNotice key={call.id} call={call} elsewhere={elsewhere} />
-      ))}
+  if (!available) return [];
+  return shown.map(({ call, elsewhere }) => (
+    <View key={call.id} style={styles.homeList}>
+      <LiveCallNotice call={call} elsewhere={elsewhere} />
     </View>
-  );
+  ));
 }
 
 function LiveCallNotice({ call, elsewhere }: { call: CallView; elsewhere: boolean }) {

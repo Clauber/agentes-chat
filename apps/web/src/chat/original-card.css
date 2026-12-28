@@ -62,15 +62,51 @@ html:not([data-pointer]) :is(button.fwd, .fwd__away):focus-visible {
   -webkit-line-clamp: 3;
   line-clamp: 3;
 }
-/* The bar over the message field keeps one line, or the field would move: a long name leaves half of it to the words. */
-.composer-quote > .fwd-from__who {
-  max-width: 50%;
-}
-.composer-quote > .fwd__words {
-  flex: 1;
+/* Quoted in the message box: a card there as a file is, two lines of the passage and what is said about it under them. */
+.draft-quotes {
+  flex: 1 1 100%;
   min-width: 0;
 }
-.composer-quote :is(.fwd__words, .fwd-from__name) {
+.draft-quotes .fwd {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border-radius: var(--composer-file-r);
+  background: var(--tray, var(--sunken));
+}
+/* Inside the card: the row that scrolls would cut a ring around it. */
+html:not([data-pointer]) .draft-quotes .fwd:focus-visible {
+  box-shadow: var(--focus-ring-inset);
+}
+.draft-quotes .fwd__words {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+/* A finger's target, one line too. Where the files slide sideways, so do they, the next one's start in sight. */
+@media (pointer: coarse) {
+  .draft-quotes .fwd {
+    min-height: var(--touch-target);
+  }
+  .draft-quotes .fwd:only-child {
+    justify-content: center;
+  }
+  @container (max-width: 471px) {
+    .draft-quotes .fwd {
+      flex: none;
+    }
+    .draft-quotes .fwd:not(:only-child) {
+      width: 248px;
+    }
+  }
+}
+/* One line whoever wrote it, so the field stands where it would. */
+:is(.draft-quotes, .composer-quote) .fwd-from {
+  flex-wrap: nowrap;
+}
+:is(.draft-quotes, .composer-quote) .fwd-from > :not(.fwd-from__who) {
+  flex: none;
+}
+:is(.draft-quotes, .composer-quote) .fwd-from__name {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
@@ -78,8 +114,61 @@ html:not([data-pointer]) :is(button.fwd, .fwd__away):focus-visible {
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.composer-quote > .composer-reply__close {
-  margin-inline-start: auto;
+.fwd__note {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+  overflow: hidden;
+  margin-top: var(--space-1);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+/* Opened: the passage whole, its lines as they were. */
+.draft-quote {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--form-gap);
+}
+.draft-quote__words {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* A recording's player under a quoted passage: a card's end has none of the room a line of words leaves under it. */
+.md:has(> .md__original:last-child) ~ * {
+  --voice-under: var(--space-2);
+}
+/* What the message being written answers: the card of a passage it quotes, where those stand, its × beside the words. */
+.composer-quote--card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-1);
+  /* As far from the box's sides as those stand: the header's own room is for a line of words. */
+  margin: calc(var(--space-1) / -2) calc(var(--space-2) - var(--composer-words)) 0;
+  padding: 0;
+  padding-inline-end: var(--space-2);
+  border-radius: var(--composer-file-r);
+}
+.composer-quote--card > .fwd {
+  flex: 1;
+  min-width: 0;
+  border-radius: inherit;
+  background: none;
+}
+.composer-quote--card > .composer-reply__close {
+  flex: none;
+  margin-top: var(--space-2);
+}
+@media (pointer: coarse) {
+  .composer-quote--card {
+    padding-inline-end: 0;
+  }
+  .composer-quote--card > .composer-reply__close {
+    width: var(--touch-target);
+    height: var(--touch-target);
+    margin-top: 0;
+  }
 }
 /* An outside post: its words and its author's name each open their page there, the house underline on hover alone. */
 .fwd__away {

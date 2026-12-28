@@ -1,8 +1,10 @@
 import { execFile } from "node:child_process";
+import { realpathSync } from "node:fs";
+import path from "node:path";
 import { CLI_HOME_ONLY, CLI_NAMES, type RunnerInfo } from "@agenteschat/adapters/machine-protocol";
 import { AGENT_PATH, type AgentUser, PROBE_AGENT_UID, readAgentUsers, SETPRIV, systemLauncher } from "./agent-users";
 import { CLI_COMMAND } from "./cli-copies";
-import { execResult, pickedCommand, type RunResult, versionLine } from "./executors";
+import { execResult, isExecutable, pickedCommand, type RunResult, versionLine } from "./executors";
 
 type Executors = NonNullable<RunnerInfo["executors"]>;
 
@@ -54,6 +56,19 @@ export async function agentsVersion(
 export async function agentsCopy(command: string, home: string, run?: RunAs): Promise<string | null> {
   const r = await agentsVersion(command, readAgentUsers(home), run);
   return r.status === 0 && !r.error ? versionLine(r) : null;
+}
+
+/**
+ * The file the agents start `command` at, by root's own look and never by an agent's word: the copy the runner picked,
+ * else the one on the PATH every agent shares. Null when only an agent's own folders have it.
+ */
+export function agentsProgram(command: string, dirs: readonly string[] = AGENT_PATH.split(":")): string | null {
+  const file = pickedCommand(command) ?? dirs.map((dir) => path.join(dir, command)).find(isExecutable);
+  try {
+    return file ? realpathSync(file) : null;
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -4,7 +4,7 @@ import { canTalk, managesAgent } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { defaultPolicy, mailAccessOf, mailboxName, onlyForOwner, toMailLevel } from "@agenteschat/client/lib/mail";
 import { useTranslation } from "react-i18next";
-import { useToast } from "@/ui";
+import { type GroupedRowProps, useToast } from "@/ui";
 import { pickLevel } from "../connectors/pick-level";
 import { useDirectory, useMeId, useOrgId, useOwnsAgent } from "../shared/hooks";
 
@@ -14,6 +14,8 @@ const toLevel = (l: AgentMailbox["level"]): Level => (l === "read_write" ? "writ
 export interface MailboxLine {
   id: string;
   address: string;
+  /** Whether the agent has any access to it. */
+  has: boolean;
   /** Its level in words, the row's value. */
   level: string;
   /** On a mailbox someone else connected: who gives access to it, which is why its level can't be changed here. */
@@ -25,6 +27,17 @@ export interface MailboxLine {
   /** On someone else's, for admins and the agent's owner while it has access: take it away. */
   remove: { label: string; busy: boolean; onPress: () => void } | null;
 }
+
+/** A mailbox as a row: its level picked right there on one's own, an × on someone else's (gone while that saves). */
+export const mailboxRow = (m: MailboxLine): GroupedRowProps => ({
+  icon: "mail",
+  label: m.address,
+  ...(m.sub ? { status: m.sub, subLines: 2 } : {}),
+  ...(m.hint ? { hint: m.hint } : {}),
+  value: m.level,
+  ...(m.onPress ? { menu: true, onPress: m.onPress } : {}),
+  ...(m.remove && !m.remove.busy ? { remove: { label: m.remove.label, onPress: m.remove.onPress } } : {}),
+});
 
 /**
  * The agent's access to each connected mailbox (ADR 0038), as rows for its profile's "Can use" (beside its apps,
@@ -76,6 +89,7 @@ export function useAgentMailboxes(agentId: string, enabled = true): MailboxLine[
     return {
       id: account.id,
       address: account.address || mailboxName(t, account),
+      has: level !== "none",
       level: t(`access.level.${level}`),
       sub: theirs ? (owner ? t("mail.agent.ownerOnly", { name: owner }) : t("mail.agent.ownerOnlyUnknown")) : null,
       hint:

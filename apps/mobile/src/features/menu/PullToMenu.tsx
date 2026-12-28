@@ -6,8 +6,8 @@ import { type MenuControl, useMenu } from "./control";
 import { shelfPull, usePull } from "./usePull";
 
 /**
- * Conversas' frame (`LargeTitleScreen`'s `frame`): the screen inside the pull that uncovers the menu. None where there
- * is no menu under it: a wide window, a pane.
+ * A place's frame (`LargeTitleScreen`'s `frame`): the screen inside the pull that uncovers the menu. None where there is
+ * no menu under it: a wide window, a pane.
  */
 export function useMenuFrame(): ((screen: ReactNode) => ReactNode) | undefined {
   const menu = useMenu();

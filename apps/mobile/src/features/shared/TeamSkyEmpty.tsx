@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring, withTiming } from "react-native-reanimated";
 import { EmptyState, haptics, Icon, Pressable, Sky, Text, useTheme } from "@/ui";
+import { useRowSize } from "@/ui/RoomyPage";
 import { AgentFace } from "./Face";
 import { useColors, useDirectory } from "./hooks";
 
@@ -106,13 +107,14 @@ function HopIn({ on, index, children }: { on: boolean; index: number; children: 
 export function RetryLine({ onRetry }: { onRetry: () => void }) {
   const { t } = useTranslation();
   const c = useColors();
+  const { side } = useRowSize();
   return (
     <Pressable
       onPress={onRetry}
       accessibilityRole="button"
       accessibilityLabel={`${t("common.loadFailed")}. ${t("mobile.common.retry")}`}
       hitSlop={8}
-      style={({ pressed }) => [styles.retry, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.retry, { marginHorizontal: side }, pressed && styles.pressed]}
     >
       <Icon name="wifi" size={16} color={c.muted} />
       <Text variant="subhead" tone="muted" style={styles.retryText}>
@@ -149,7 +151,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 8,
     marginTop: 24,
-    marginHorizontal: 16,
     minHeight: 44,
   },
   retryText: { flexShrink: 1 },

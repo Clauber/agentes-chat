@@ -7,11 +7,11 @@ import { StyleSheet, View } from "react-native";
 import { StickerCanvas, useStickerLive } from "@/agent/StickerCanvas";
 import { appHeaders, useSessionCookie } from "@/lib/auth";
 import { serverUrl } from "@/lib/server";
-import { CHROME_MAX_SCALE, Text } from "@/ui";
+import { CHROME_MAX_SCALE, Icon, Pressable, Text } from "@/ui";
 import { useReducedMotion } from "@/ui/theme";
 import { useColors, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { useKeptWidth, useMessageCardCorners } from "./look";
+import { CUT_CARD, useKeptWidth, useMessageCardCorners } from "./look";
 import { gifBox, MESSAGE_STICKER } from "./media";
 import { useRowDirectory } from "./row-data";
 
@@ -92,10 +92,14 @@ function ChatGif({ media, align }: { media: GifMedia; align: "start" | "end" }) 
   const title = media.title.trim();
   return (
     <View onLayout={onWidth} style={[styles.wrap, align === "end" && styles.end]}>
-      <View
+      <Pressable
         accessible
-        accessibilityRole="image"
-        accessibilityLabel={[off ? t("media.gifGone") : null, gifLabel(t, media.title)].filter(Boolean).join(". ")}
+        disabled={!off}
+        onPress={() => setFailed(null)}
+        accessibilityRole={off ? "button" : "image"}
+        accessibilityLabel={[off ? t("media.gifGone") : null, gifLabel(t, media.title), off ? t("common.retry") : null]
+          .filter(Boolean)
+          .join(". ")}
         style={[
           styles.gif,
           { width: box.width, height: box.height, backgroundColor: c.sunken, borderColor: c.line },
@@ -104,6 +108,7 @@ function ChatGif({ media, align }: { media: GifMedia; align: "start" | "end" }) 
       >
         {cookie === undefined ? null : off ? (
           <View style={styles.offTitle}>
+            <Icon name="replay" size={16} color={c.muted} />
             <Text variant="footnote" tone="ink2" style={[styles.center, styles.gone]}>
               {t("media.gifGone")}
             </Text>
@@ -138,7 +143,7 @@ function ChatGif({ media, align }: { media: GifMedia; align: "start" | "end" }) 
             </Text>
           </View>
         )}
-      </View>
+      </Pressable>
     </View>
   );
 }
@@ -185,11 +190,7 @@ const styles = StyleSheet.create({
   endSelf: { alignSelf: "flex-end" },
   // The app's cut corner ("tato com canto"): a hairline, small top-left corner.
   gif: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderTopLeftRadius: 6,
-    borderTopRightRadius: 14,
-    borderBottomRightRadius: 14,
-    borderBottomLeftRadius: 14,
+    ...CUT_CARD,
     overflow: "hidden",
   },
   offTitle: {

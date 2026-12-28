@@ -344,6 +344,16 @@ describe("image_search", () => {
     expect(asked.searchParams.get("iiurlwidth")).toBe("1920");
   });
 
+  test("a search too busy to answer is a failure, never 'no pictures'", async () => {
+    // How Commons says it: 200, an `error` and no pages.
+    const busy = { error: { code: "cirrussearch-too-busy-error", info: "Search is currently too busy." } };
+    const t = imageTool({ "https://commons.wikimedia.org/w/api.php": () => Response.json(busy) });
+    const out = await t.run({ query: "sky" });
+    expect(out.isError).toBe(true);
+    expect(out.content).toContain("The picture search failed (commons: Search is currently too busy.)");
+    expect(out.content).not.toContain("No pictures found");
+  });
+
   test("Brave first with its key; SearXNG next; Commons when both fail", async () => {
     const brave = imageTool(
       { "https://api.search.brave.com/res/v1/images/search": () => Response.json(BRAVE) },

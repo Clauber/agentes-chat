@@ -3,6 +3,7 @@ import * as ImagePicker from "expo-image-picker";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useToast } from "@/ui";
+import { drawable } from "../../files/redrawn";
 import { uploadPart } from "../../files/upload-part";
 import { useErrorToast } from "../../shared/hooks";
 
@@ -21,20 +22,19 @@ export function usePhotoPick(orgId: string, fileId: string) {
     async (max = 1): Promise<LiveAsset[]> => {
       const res = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ["images"],
-        // Converted to JPEG as it is picked (a library's HEIC is no picture a browser draws).
         quality: 0.85,
         allowsMultipleSelection: max > 1,
         selectionLimit: Math.max(1, max),
         orderedSelection: true,
       });
       if (res.canceled || res.assets.length === 0) return [];
-      setBusy(res.assets.length);
+      setBusy((n) => n + res.assets.length);
       const done: LiveAsset[] = [];
       let lastError: unknown = null;
       for (const a of res.assets) {
         try {
-          const file = { uri: a.uri, name: a.fileName ?? "photo.jpg", type: a.mimeType ?? "image/jpeg" };
-          done.push(await mutateAsync(uploadPart(file)));
+          const photo = { uri: a.uri, name: a.fileName ?? "photo.jpg", type: a.mimeType ?? "image/jpeg" };
+          done.push(await mutateAsync(uploadPart(await drawable(photo))));
         } catch (error) {
           lastError = error;
         } finally {

@@ -3,15 +3,18 @@ import { useHeaderHeight } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { BackHandler, Platform, StyleSheet, View } from "react-native";
-import { KeyboardAwareScrollView, KeyboardStickyView } from "react-native-keyboard-controller";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Animated, { type SharedValue, useAnimatedReaction } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { Text, useTheme } from "@/ui";
+import { dockRoom, Text, useTheme } from "@/ui";
+import { BUTTON_SIZES } from "@/ui/Button";
 import { CoverBarBackdrop, useCoverScroll } from "@/ui/cover";
 import { NavBarScrim } from "@/ui/navigation";
-import { ToastKeyboardLift } from "@/ui/Toast";
-import { BottomBar, PushedHeader } from "../shared/parts";
+import { PageFoot } from "@/ui/PageFoot";
+import { SCROLL_BARS } from "@/ui/scroll-bars";
+import { os } from "@/ui/Text";
+import { PushedHeader } from "../shared/parts";
 
 const ANDROID = Platform.OS === "android";
 /**
@@ -35,7 +38,7 @@ const NO_WAY_BACK = { headerBackVisible: false, gestureEnabled: false };
  * (`line`: whose account, whom they answer; words, or a line of its own), then the page. The bar takes the title once it
  * has scrolled under it; over the night the clock reads in white, and on Android the back arrow too until the bar's band
  * comes over the night. `fields`: the page has a field, scrolled clear of the keyboard on both systems. `foot`: the
- * step's one action, pinned at the screen's foot over the keyboard. `day`: the scene is the day (a key that now thinks,
+ * step's one action, at the screen's foot over the keyboard (`PageFoot`). `day`: the scene is the day (a key that now thinks,
  * ADR 0160, addendum of 2026-12-13), whose light theme takes the page's own ink. `onEnd`: the flow is over, so nothing
  * goes back to a step already done: the bar has no arrow, a swipe does nothing and Android's back leaves as the button at
  * the foot does.
@@ -95,10 +98,8 @@ export function CoverStep({
     });
     return () => sub.remove();
   });
-  // The action rides over the keyboard: what of it stays over the keyboard is kept clear of a focused field.
-  const [footHeight, setFootHeight] = useState(0);
-  const behind = insets.bottom;
-  const room = foot ? Math.max(0, footHeight - insets.bottom) : 0;
+  // The action rides over the keyboard, and a focused field is kept clear of it.
+  const [footHeight, setFootHeight] = useState<number>(BUTTON_SIZES.md.height);
   const content = (
     <>
       {scene(y, barBottom + COVER_SCENE)}
@@ -119,15 +120,16 @@ export function CoverStep({
       </View>
     </>
   );
-  const padding = { paddingBottom: (foot ? 0 : insets.bottom) + 32 };
+  const padding = { paddingBottom: foot ? dockRoom(os, insets.bottom, footHeight) : insets.bottom + 32 };
   return (
-    <View style={[styles.screen, { backgroundColor: c.grouped }]}>
+    <View style={[styles.screen, { backgroundColor: c.bg }]}>
       {fields ? (
         <KeyboardAwareScrollView
           onScroll={onScroll}
           scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
-          bottomOffset={room + FIELD_CLEARANCE}
+          showsVerticalScrollIndicator={SCROLL_BARS}
+          bottomOffset={(foot ? footHeight : 0) + FIELD_CLEARANCE}
           contentContainerStyle={padding}
         >
           {content}
@@ -138,6 +140,7 @@ export function CoverStep({
           scrollEventThrottle={16}
           keyboardShouldPersistTaps="handled"
           automaticallyAdjustKeyboardInsets
+          showsVerticalScrollIndicator={SCROLL_BARS}
           contentContainerStyle={padding}
         >
           {content}
@@ -146,16 +149,11 @@ export function CoverStep({
       {/* What the clear bar becomes once the cover is under it (the system draws it on iOS 26). */}
       <CoverBarBackdrop y={y} from={COVER_SCENE - 30} to={COVER_SCENE + 30} height={barBottom} />
       {foot ? (
-        <KeyboardStickyView offset={{ opened: behind }} onLayout={(e) => setFootHeight(e.nativeEvent.layout.height)}>
-          {/* Android: the snackbar keeps over the action as it rises. */}
-          <ToastKeyboardLift lift={behind}>
-            <BottomBar bottom={insets.bottom} ridesKeyboard>
-              {foot}
-            </BottomBar>
-          </ToastKeyboardLift>
-        </KeyboardStickyView>
+        <PageFoot height={footHeight} onHeight={setFootHeight}>
+          {foot}
+        </PageFoot>
       ) : (
-        <NavBarScrim color={c.grouped} />
+        <NavBarScrim color={c.bg} />
       )}
       {focused && night && (ANDROID ? overNight : !titled) ? <StatusBar style="light" /> : null}
       {/* The system's bar, clear over the cover: no title while the title shows under it. */}

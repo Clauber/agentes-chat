@@ -38,7 +38,7 @@ export const MAP_MEMORIES = 60;
 const DAY = 86_400_000;
 export const LABEL_WIDTH = 112;
 export const STAR_FACE = 34;
-const LABEL_HEIGHT = 38;
+const LABEL_HEIGHT = 40;
 
 const short = (text: string, max = 34) => {
   const one = text.replace(/\s+/g, " ").trim();

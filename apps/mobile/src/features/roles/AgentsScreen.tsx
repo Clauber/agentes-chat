@@ -10,7 +10,7 @@ import { holdsAll, isEveryone, roleLock, roleName, sortRoles, withRow } from "@a
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, rowFace, useToast } from "@/ui";
+import { GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note } from "../ai/parts";
 import { useWidenAsk } from "../chat/ReachLines";
@@ -142,7 +142,7 @@ function AgentRow({ role, agent, roles, locked }: { role: OrgRole; agent: Agent;
   };
   return (
     <GroupedRow
-      leading={<AgentFace agentId={agent.id} size={rowFace(30)} live={false} />}
+      leading={<AgentFace agentId={agent.id} size={GROUPED_ROW.lead} live={false} />}
       label={agent.name}
       labelLines={0}
       sub={agentAudienceLine(t, agent, roles, nameOf)}
@@ -175,7 +175,17 @@ export function AgentWhoScreen({ roleId, agentId }: { roleId: string; agentId: s
   useEffect(() => () => closePersonChoose(), []);
   const title = agent?.name ?? t("audience.section");
   if (!data || !people || !agents.data)
-    return <Waiting title={title} failed={failed || agents.isError} error={loadError ?? agents.error} retry={retry} />;
+    return (
+      <Waiting
+        title={title}
+        failed={failed || agents.isError}
+        error={loadError ?? agents.error}
+        retry={() => {
+          retry();
+          void agents.refetch();
+        }}
+      />
+    );
   const from = data.roles.find((r) => r.id === roleId);
   if (!from || !agent) return <Gone title={title} />;
   const intent = agentIntent(from, agent, data.roles);
@@ -274,7 +284,7 @@ export function AgentWhoScreen({ roleId, agentId }: { roleId: string; agentId: s
                   return (
                     <GroupedRow
                       key={r.id}
-                      leading={<CargoMark role={r} size={rowFace(30)} />}
+                      leading={<CargoMark role={r} />}
                       label={r.name}
                       labelLines={0}
                       sub={count ? t("rolesPage.people", { count }) : t("mobile.roles.nobody")}
@@ -300,7 +310,7 @@ export function AgentWhoScreen({ roleId, agentId }: { roleId: string; agentId: s
             {picked.map((p) => (
               <GroupedRow
                 key={p.userId}
-                leading={<Face who={{ type: "person", id: p.userId }} size={rowFace(30)} live={false} />}
+                leading={<Face who={{ type: "person", id: p.userId }} size={GROUPED_ROW.lead} live={false} />}
                 label={p.name}
                 sub={p.email}
                 subLines={2}
