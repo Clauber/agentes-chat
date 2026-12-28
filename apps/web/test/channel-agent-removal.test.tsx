@@ -110,7 +110,7 @@ describe("removing an agent from the members column", () => {
     });
     await settle(2);
     expect(screen().getByRole("menuitem", { name: "Tirar do canal" })).toBeTruthy();
-    expect(screen().queryByRole("menuitemcheckbox", { name: "Responsável pelo canal" })).toBeNull();
+    expect(screen().queryByRole("menuitemcheckbox", { name: /^Responsável pelo canal/ })).toBeNull();
     expect(screen().queryByRole("menuitemradio")).toBeNull();
   });
 

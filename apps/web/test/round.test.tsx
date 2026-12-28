@@ -350,7 +350,7 @@ describe("Detalhes do canal: membros", () => {
     expect(within(dialog).queryByRole("button", { name: "Adicionar pessoa ou agente" })).toBeNull();
     const menu = await openMenu("Atlas");
     expect(within(menu).getByRole("menuitem", { name: "Tirar do canal" })).toBeTruthy();
-    expect(within(menu).queryByRole("menuitemcheckbox", { name: "Responsável pelo canal" })).toBeNull();
+    expect(within(menu).queryByRole("menuitemcheckbox", { name: /^Responsável pelo canal/ })).toBeNull();
     expect(await mentionOnly(state, menu)).toEqual({ patch: [ORG_ID, ENG_ID, ATLAS_ID, false], put: false });
   });
 });
