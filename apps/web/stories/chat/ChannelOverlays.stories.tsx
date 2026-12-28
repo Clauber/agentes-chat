@@ -2,7 +2,7 @@ import type { AgentAction, MessagePin, RunConsultation } from "@agenteschat/clie
 import { HOVERLESS } from "@agenteschat/ui";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, waitFor, within } from "storybook/test";
-import { PHONE_QUERY } from "@/components/NavDrawer";
+import { COMPACT_QUERY, PHONE_QUERY } from "@/components/NavDrawer";
 import type { FakeState } from "../../test/fake-api";
 import { ADA_ID, ATLAS_ID, ENG_ID, NOW, ORG_ID, screen } from "../app";
 import { dialogOpen, press } from "../plays";
@@ -22,6 +22,7 @@ const meta = {
         "components/CodeBlock.tsx",
         "components/DeleteChannelDialog.tsx",
         "components/LeaveChannelDialog.tsx",
+        "components/members/RemoveChannelMemberDialog.tsx",
       ],
     },
   },
@@ -312,6 +313,32 @@ export const CodeFullScreen: StoryObj = screen(ENG, {
     const [expand] = (await page().findAllByRole("button", { name: "Full screen" }, { timeout: 5000 })).slice(-1);
     await userEvent.click(expand as HTMLElement);
     await dialogOpen();
+  },
+});
+
+const agentMemberMenu = async () => {
+  const compact = window.matchMedia(COMPACT_QUERY).matches;
+  if (compact) await press("Details");
+  const members = await page().findByRole(
+    compact ? "dialog" : "complementary",
+    { name: "Members of #eng" },
+    { timeout: 5000 },
+  );
+  const agent = within(members).getByRole("button", { name: "Profile of Ada" });
+  await userEvent.pointer({ target: agent, keys: "[MouseRight]" });
+  return page().findByRole("menuitem", { name: "Remove from channel" }, { timeout: 5000 });
+};
+
+export const AgentMemberMenu: StoryObj = screen(ENG, {
+  play: async () => {
+    await agentMemberMenu();
+  },
+});
+
+export const RemoveAgentFromChannel: StoryObj = screen(ENG, {
+  play: async () => {
+    await userEvent.click(await agentMemberMenu());
+    await dialogOpen("Remove Ada from #eng?");
   },
 });
 

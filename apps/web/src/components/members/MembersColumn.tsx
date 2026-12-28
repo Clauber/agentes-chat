@@ -53,6 +53,7 @@ import {
   usePresences,
   usePresencesLoaded,
 } from "@/hooks/usePresence";
+import type { MenuEntry } from "@/lib/context-menu";
 import { useStreams } from "@/realtime/context";
 import "./members.css";
 
@@ -65,6 +66,7 @@ interface Lists {
   channelId: string;
   people: Member[];
   agents: Agent[];
+  agentMenu?: (agent: Agent) => MenuEntry[];
   /** Who manages the channel: "Adicionar pessoa ou agente" at the bottom, the channel details' add flow. */
   onAdd?: () => void;
   /** Its members still loading: laid out but unseen, so the rows never push "Adicionar" down as they come. */
@@ -192,6 +194,7 @@ export function MembersSheet({
             channelId={channel.id}
             people={lists.people.filter((m) => matches(m.name, m.handle))}
             agents={lists.agents.filter((a) => matches(a.name, a.handle))}
+            agentMenu={lists.agentMenu}
             {...(lists.onAdd ? { onAdd: lists.onAdd } : {})}
           />
         </div>
@@ -201,7 +204,7 @@ export function MembersSheet({
 }
 
 // The right hand (ADR 0137) is in no channel and isn't listed as a member: an @mention reaches it anywhere.
-function MembersList({ channelId, people, agents, onAdd, pending }: Lists) {
+function MembersList({ channelId, people, agents, onAdd, pending, agentMenu }: Lists) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const presences = usePresences();
@@ -298,6 +301,7 @@ function MembersList({ channelId, people, agents, onAdd, pending }: Lists) {
                     agent={r.agent}
                     channelId={channelId}
                     busy={busy.has(r.agent.id)}
+                    agentMenu={agentMenu}
                     arrival={arrivalProps(arrived, r.agent.id)}
                   />
                 </ErrorBoundary>
@@ -400,10 +404,12 @@ const AgentRow = memo(function AgentRow({
   channelId,
   busy,
   arrival,
+  agentMenu,
 }: {
   agent: Agent;
   channelId: string;
   busy: boolean;
+  agentMenu?: (agent: Agent) => MenuEntry[];
   /** Its marks while it lands (`arrivalProps`). */
   arrival?: ReturnType<typeof arrivalProps>;
 }) {
@@ -465,6 +471,7 @@ const AgentRow = memo(function AgentRow({
   return (
     <ProfileTrigger
       actor={{ type: "agent", id: agent.id }}
+      extra={agentMenu?.(agent)}
       label={t("profile.of", { name: agent.name })}
       describedBy={shows}
       className="members-side__row"

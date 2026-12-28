@@ -11,11 +11,11 @@ import type {
   OrgRole,
   OrgSummary,
 } from "../api/types";
-import { ownerNameOf, ownsAgentAs } from "./agent-owner";
+import { type AgentOwnerLike, ownerNameOf, ownsAgentAs } from "./agent-owner";
 import { engineOfBrain } from "./brain";
 import { firstName, joinNames } from "./format";
 import { agentGrammar } from "./grammar";
-import { can, makesAgents } from "./permissions";
+import { addsAgentsTo, can, makesAgents, managesChannel } from "./permissions";
 import { isRightHand } from "./right-hand";
 import { isEveryone, sortRoles } from "./roles";
 import { modeKey } from "./workspace-mode";
@@ -289,6 +289,20 @@ export const answersOthers = (a: AgentAudience, ownerUserId: string | null) =>
  * of 2026-11-17). Everything about it, its apps and their levels, budget, how much it asks, brakes and owner included.
  */
 export const managesAgent = (agent: { canManage?: boolean } | null | undefined) => agent?.canManage === true;
+
+/** Agent removal mirrors removeChannelMember: channel managers, or eligible placers of their own or managed agent. */
+export const removesAgentFrom = (
+  channel: Parameters<typeof addsAgentsTo>[0],
+  agent: (AgentOwnerLike & { canManage?: boolean }) | null | undefined,
+  meId: string | null | undefined,
+  org: Parameters<typeof addsAgentsTo>[2],
+  myRoleIds: readonly string[] = [],
+) =>
+  managesChannel(channel, meId, org) ||
+  (addsAgentsTo(channel, meId, org) &&
+    !!meId &&
+    !!agent &&
+    (managesAgent(agent) || ownsAgentAs(agent, meId, myRoleIds)));
 
 /** Whether I edit how the agent works (the server's `canEdit`): its instructions, role, skills and routines. */
 export const editsAgent = (agent: { canEdit?: boolean } | null | undefined) => agent?.canEdit === true;

@@ -12,7 +12,7 @@ import {
   useUpdateChannel,
 } from "@agenteschat/client";
 import { WORK_TICK_MS, workForConversation, workLine, workLineText } from "@agenteschat/client/lib/agent-work";
-import { listsAgent, managesAgent, opensDetails } from "@agenteschat/client/lib/audience";
+import { listsAgent, managesAgent, opensDetails, removesAgentFrom } from "@agenteschat/client/lib/audience";
 import { inCallWords } from "@agenteschat/client/lib/call-card";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -56,6 +56,7 @@ import {
   useDirectory,
   useErrorToast,
   useMeId,
+  useMyRoleIds,
   useNow,
   useOrgId,
   useOwnsAgent,
@@ -78,6 +79,7 @@ interface Who {
   email: string;
   autoReply: boolean;
   setsReply: boolean;
+  removes: boolean;
 }
 
 /** Refreshes who is in the channel after a change (the header's faces, the "@" picker, these screens). */
@@ -161,6 +163,7 @@ export function ChannelMembersScreen({ channelId }: { channelId: string }) {
   const { org } = useOrg();
   const dir = useDirectory();
   const meId = useMeId();
+  const myRoleIds = useMyRoleIds();
   const c = useColors();
   const roster = useRoster(orgId, channelId);
   const pull = usePullRefresh(roster.refetch);
@@ -206,6 +209,7 @@ export function ChannelMembersScreen({ channelId }: { channelId: string }) {
     email: m.type === "agent" ? "" : (dir.memberById.get(m.id)?.email ?? ""),
     autoReply: Boolean(m.autoReply),
     setsReply: m.type === "agent" && setsAutoReply(channel, dir.agentById.get(m.id), meId, org),
+    removes: m.type === "agent" && removesAgentFrom(channel, dir.agentById.get(m.id), meId, org, myRoleIds),
   }));
   // The right hand (ADR 0137) is in no channel and isn't listed as a member: an @mention reaches it anywhere.
   const needle = q.trim().toLowerCase();
@@ -261,7 +265,7 @@ export function ChannelMembersScreen({ channelId }: { channelId: string }) {
    * its profile. Not on my own row: taking myself out of my own list reads as a mistake (as on the web).
    */
   const opens = (w: Who, mine: boolean): RowOpens => {
-    if (w.kind === "agent" && (w.setsReply || editable)) return "screen";
+    if (w.kind === "agent" && (w.setsReply || editable || w.removes)) return "screen";
     if (w.kind === "person" && editable && !mine) return "menu";
     if (w.kind === "agent" && opensDetails(dir.anyAgent(w.id))) return "profile";
     return null;
@@ -357,7 +361,9 @@ export function ChannelMembersScreen({ channelId }: { channelId: string }) {
               <ChannelOwnActions channel={channel} />
             </>
           ) : null}
-          {editable ? null : <GroupedFooter>{t("channelMembers.readOnly")}</GroupedFooter>}
+          {editable || all.some((w) => w.removes) ? null : (
+            <GroupedFooter>{t("channelMembers.readOnly")}</GroupedFooter>
+          )}
         </LayoutAnimationConfig>
       </Locked>
     </PaperScreen>
@@ -522,6 +528,7 @@ export function ChannelAgentScreen({ channelId, agentId }: { channelId: string; 
   const api = useApi();
   const dir = useDirectory();
   const meId = useMeId();
+  const myRoleIds = useMyRoleIds();
   const toast = useToast();
   const failed = useErrorToast();
   const refresh = useRefresh(channelId);
@@ -535,6 +542,7 @@ export function ChannelAgentScreen({ channelId, agentId }: { channelId: string; 
   const g = agentGrammar(name);
   const editable = managesChannel(channel, meId, org);
   const setsReply = setsAutoReply(channel, dir.agentById.get(agentId), meId, org);
+  const removable = removesAgentFrom(channel, dir.agentById.get(agentId), meId, org, myRoleIds);
   const removal = useRemoveMember(channelId, channelName);
   // The choice shows at once; the server's answer confirms it, or the old one comes back with what happened.
   const [autoReply, setAutoReply] = useState<boolean | null>(null);
@@ -641,6 +649,10 @@ export function ChannelAgentScreen({ channelId, agentId }: { channelId: string; 
                   onPress={() => setLead(!isLead)}
                 />
               </GroupedList>
+            </>
+          ) : null}
+          {removable ? (
+            <>
               <Gap />
               <GroupedList>
                 <GroupedRow

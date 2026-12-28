@@ -106,6 +106,7 @@ export function ProfileTrigger({
   decorative,
   describedBy,
   side = "bottom",
+  extra,
 }: {
   actor: Actor;
   /** Accessible name of the button ("Perfil de Ada"). */
@@ -118,6 +119,7 @@ export function ProfileTrigger({
   decorative?: boolean;
   /** Where the card opens: the members column opens it to its left. */
   side?: "bottom" | "left";
+  extra?: MenuEntry[];
 }) {
   const { t } = useTranslation();
   // Hover leaves the focus where it is (the box someone types in), a press or a key brings it in.
@@ -139,7 +141,9 @@ export function ProfileTrigger({
   });
   return (
     <>
-      {menuWanted && <ProfileMenuBuilder actor={actor} build={build} openCard={() => button.current?.click()} />}
+      {menuWanted && (
+        <ProfileMenuBuilder actor={actor} build={build} extra={extra} openCard={() => button.current?.click()} />
+      )}
       <Popover
         hover={card}
         label={t("profile.cardLabel")}
@@ -181,10 +185,12 @@ function ProfileMenuBuilder({
   actor,
   build,
   openCard,
+  extra,
 }: {
   actor: Actor;
   build: RefObject<(() => MenuEntry[]) | null>;
   openCard: () => void;
+  extra?: MenuEntry[];
 }) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
@@ -194,7 +200,7 @@ function ProfileMenuBuilder({
     build.current = () => {
       if (actor.type === "agent") {
         const agent = dir.agentById.get(actor.id);
-        return agent ? agentEntries(agent) : [];
+        return agent ? agentEntries(agent, extra) : [];
       }
       const member = dir.memberById.get(actor.id);
       return member ? personEntries(member, openCard) : [];

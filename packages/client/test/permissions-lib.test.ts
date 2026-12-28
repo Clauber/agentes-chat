@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import type { OrgRole } from "../src/api/types";
+import { removesAgentFrom } from "../src/lib/audience";
 import {
   addsAgentsTo,
   addsConnectors,
@@ -26,6 +27,23 @@ import {
 const member = { permissions: ["read", "post"] };
 const manager = { permissions: ["read", "post", "manage_channels"] };
 const room = { createdByUserId: "bia", isMember: true };
+
+test("agent removal needs channel management or placement rights over that agent", () => {
+  const own = { ownerUserId: "bia", canManage: false };
+  const roleOwned = { ownerUserId: null, ownerRoleId: "role-ops", canManage: false };
+  const other = { ownerUserId: "ana", canManage: false };
+  const managed = { ...other, canManage: true };
+  const joined = { ...room, createdByUserId: "ana" };
+  expect(removesAgentFrom(joined, other, "bia", manager)).toBe(true);
+  expect(removesAgentFrom(room, undefined, "bia", member)).toBe(true);
+  expect(removesAgentFrom(joined, own, "bia", member)).toBe(true);
+  expect(removesAgentFrom(joined, roleOwned, "bia", member, ["role-ops"])).toBe(true);
+  expect(removesAgentFrom(joined, managed, "bia", member)).toBe(true);
+  expect(removesAgentFrom(joined, other, "bia", member)).toBe(false);
+  expect(removesAgentFrom(joined, undefined, "bia", member)).toBe(false);
+  expect(removesAgentFrom(joined, own, "bia", { permissions: ["read"] })).toBe(false);
+  expect(removesAgentFrom({ ...joined, isMember: false }, own, "bia", member)).toBe(false);
+});
 
 test("a channel is managed by its creator while in it, or who manages channels, no one else", () => {
   expect(managesChannel(room, "bia", member)).toBe(true);

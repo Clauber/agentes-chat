@@ -136,7 +136,13 @@ import { wentOnOf } from "@agenteschat/client/lib/ai-accounts";
 import { type FoundKey, looksLikeApiKey, withoutApiKeys } from "@agenteschat/client/lib/api-key-text";
 import { asOfNow, cardDeadline } from "@agenteschat/client/lib/approval-card";
 import { artifactRefs, talkFileOf } from "@agenteschat/client/lib/artifacts";
-import { canEditAudience, canTalk, planKeepsOut, unavailableNotice } from "@agenteschat/client/lib/audience";
+import {
+  canEditAudience,
+  canTalk,
+  planKeepsOut,
+  removesAgentFrom,
+  unavailableNotice,
+} from "@agenteschat/client/lib/audience";
 import { agentMissedOf, callRecapOf, callRecordingOf } from "@agenteschat/client/lib/call-card";
 import { accessInput, accessOf, accessValid, type ChannelAccess } from "@agenteschat/client/lib/channel-access";
 import { channelRefsOf } from "@agenteschat/client/lib/channel-refs";
@@ -508,6 +514,11 @@ import { MessageFeedback } from "@/components/MessageFeedback";
 import { MessageMoreMenu, PersonMessageActions, ReplyButton, useMessageMenu } from "@/components/MessageMore";
 import { MessageReceipts, SeenMark } from "@/components/MessageReceipts";
 import { MembersColumn, MembersSheet } from "@/components/members/MembersColumn";
+import {
+  type RemovalTarget,
+  RemoveChannelMemberDialog,
+  useChannelMemberRemoval,
+} from "@/components/members/RemoveChannelMemberDialog";
 import { MissionPanelProvider } from "@/components/missions/MissionBits";
 import {
   AutoApprovedLine,
@@ -622,6 +633,7 @@ import { onAgentPanel, takeAgentPanel } from "@/lib/agent-panel-ask";
 import { holdReload } from "@/lib/app-version";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
 import type { PendingFile } from "@/lib/composer-files";
+import type { MenuEntry } from "@/lib/context-menu";
 import { inTextField, selectingIn } from "@/lib/context-menu";
 import { desktopPlatform, thisMac } from "@/lib/desktop";
 import { reportError } from "@/lib/error-reports";
@@ -1506,6 +1518,26 @@ function ChannelView({
     return () => window.removeEventListener("keydown", onKey);
   }, [chrome?.panel]);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const removal = useChannelMemberRemoval(channel);
+  const agentMemberMenu = useCallback(
+    (agent: Agent): MenuEntry[] =>
+      kind === "channel" &&
+      !chrome &&
+      !thread &&
+      removesAgentFrom(channel, agent, me.user.id, org, dir.rolesOf(me.user.id))
+        ? [
+            {
+              kind: "item",
+              id: "remove-from-channel",
+              label: t("channelMembers.remove"),
+              icon: "close",
+              danger: true,
+              run: () => removal.ask({ kind: "agent", id: agent.id, name: agent.name }),
+            },
+          ]
+        : [],
+    [kind, chrome, thread, channel, me.user.id, org, dir, removal.ask, t],
+  );
   const membersColumn = useMembersColumn();
   const dmSidebar = useDmSidebar();
   // The conversation's page: the docked right column stands beside it, a sheet of its own on the work's (`SideSheet`).
@@ -3771,6 +3803,7 @@ function ChannelView({
         isMember={readable}
         people={channelPeople}
         agents={channelAgents}
+        agentMenu={agentMemberMenu}
         pending={!members.data || dir.loading}
         onClose={() => toggleColumn(membersColumn)}
         {...(addsMembers ? { onAdd: addMembers } : {})}
@@ -4413,6 +4446,7 @@ function ChannelView({
                       </>
                     )}
 
+                    <RemoveChannelMemberDialog channel={channel} removal={removal} />
                     {!chrome?.header && (
                       <ChannelDetails
                         open={detailsOpen}
@@ -4422,6 +4456,8 @@ function ChannelView({
                         }}
                         channel={channel}
                         startAdding={addFirst}
+                        removing={removal.target !== null}
+                        onRemove={removal.ask}
                       />
                     )}
                     {missionDraft !== null && (
@@ -4567,6 +4603,7 @@ function ChannelView({
                   isMember={readable}
                   people={channelPeople}
                   agents={channelAgents}
+                  agentMenu={agentMemberMenu}
                   {...(addsMembers
                     ? {
                         onAdd: () => {
@@ -6905,12 +6942,16 @@ function ChannelDetails({
   onOpenChange,
   channel,
   startAdding = false,
+  removing,
+  onRemove,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   channel: Channel;
   /** Open on adding members (who manages the channel), with no details under it. */
   startAdding?: boolean;
+  removing: boolean;
+  onRemove: (target: RemovalTarget) => void;
 }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
@@ -6964,8 +7005,6 @@ function ChannelDetails({
     if (next.mode === "public" && channel.visibility !== "public") setGoingPublic(true);
     else saveAccess(next);
   };
-  // Who is about to be removed: asked first, in a dialog of its own.
-  const [removing, setRemoving] = useState<{ kind: "person" | "agent"; id: string; name: string } | null>(null);
   // The last description sent: blur and close both save, and closing with the X does both.
   const sentTopic = useRef<string | null>(null);
   useEffect(() => {
@@ -7051,14 +7090,6 @@ function ChannelDetails({
     void qc.invalidateQueries({ queryKey: keys.roster(org.id, channel.id) });
     void qc.invalidateQueries({ queryKey: keys.channelMembers(org.id, channel.id) });
   };
-  const remove = useMutation({
-    mutationFn: (r: { kind: "person" | "agent"; id: string }) =>
-      api.chat.removeMember(org.id, channel.id, r.kind === "agent" ? { agentId: r.id } : { userId: r.id }),
-    onSuccess: () => {
-      refresh();
-      setRemoving(null);
-    },
-  });
   const autoReply = useMutation({
     mutationFn: ({ agentId, on }: { agentId: string; on: boolean }) =>
       api.chat.setAutoReply(org.id, channel.id, agentId, on),
@@ -7080,6 +7111,9 @@ function ChannelDetails({
     autoReply: Boolean(m.autoReply),
     setsReply:
       m.type === "agent" && setsAutoReply(channel, dir.agentById.get(m.id), me.user.id, org, dir.rolesOf(me.user.id)),
+    removes:
+      m.type === "agent" &&
+      removesAgentFrom(channel, dir.agentById.get(m.id), me.user.id, org, dir.rolesOf(me.user.id)),
   }));
   const shown = all.filter((r) => !needle || `${r.name} ${r.handle} ${r.email}`.toLowerCase().includes(needle));
   const agents = shown.filter((r) => r.kind === "agent");
@@ -7133,38 +7167,40 @@ function ChannelDetails({
             </span>
             <span className="small muted">{agentLine(r)}</span>
           </span>
-          {r.setsReply && (
+          {(r.setsReply || r.removes) && (
             <MoreMenu
               label={t("channelMembers.actions", { name: r.name })}
               disabled={autoReply.isPending && autoReply.variables?.agentId === r.id}
             >
-              <MenuRadioGroup
-                label={t("channelMembers.replyHeading", agentGrammar(r.name))}
-                value={r.autoReply ? "alone" : "mention"}
-                onValueChange={(v) => autoReply.mutate({ agentId: r.id, on: v === "alone" })}
-                options={[
-                  {
-                    value: "alone",
-                    label: (
-                      <>
-                        {t("channelMembers.replyAlone", agentGrammar(r.name))}
-                        <span className="ac-menu__desc">{t(replyAloneKey(routing), agentGrammar(r.name))}</span>
-                      </>
-                    ),
-                  },
-                  {
-                    value: "mention",
-                    label: (
-                      <>
-                        {t("channelMembers.replyMention")}
-                        <span className="ac-menu__desc">
-                          {t("channelMembers.replyMentionHelp", { handle: r.handle })}
-                        </span>
-                      </>
-                    ),
-                  },
-                ]}
-              />
+              {r.setsReply && (
+                <MenuRadioGroup
+                  label={t("channelMembers.replyHeading", agentGrammar(r.name))}
+                  value={r.autoReply ? "alone" : "mention"}
+                  onValueChange={(v) => autoReply.mutate({ agentId: r.id, on: v === "alone" })}
+                  options={[
+                    {
+                      value: "alone",
+                      label: (
+                        <>
+                          {t("channelMembers.replyAlone", agentGrammar(r.name))}
+                          <span className="ac-menu__desc">{t(replyAloneKey(routing), agentGrammar(r.name))}</span>
+                        </>
+                      ),
+                    },
+                    {
+                      value: "mention",
+                      label: (
+                        <>
+                          {t("channelMembers.replyMention")}
+                          <span className="ac-menu__desc">
+                            {t("channelMembers.replyMentionHelp", { handle: r.handle })}
+                          </span>
+                        </>
+                      ),
+                    },
+                  ]}
+                />
+              )}
               {editable && (
                 <>
                   <MenuSeparator />
@@ -7181,8 +7217,12 @@ function ChannelDetails({
                   >
                     {t("channelMembers.lead")}
                   </MenuCheckboxItem>
-                  <MenuSeparator />
-                  <MenuItem icon="close" danger onSelect={() => setRemoving({ kind: "agent", id: r.id, name: r.name })}>
+                </>
+              )}
+              {r.removes && (
+                <>
+                  {(r.setsReply || editable) && <MenuSeparator />}
+                  <MenuItem icon="close" danger onSelect={() => onRemove({ kind: "agent", id: r.id, name: r.name })}>
                     {t("channelMembers.remove")}
                   </MenuItem>
                 </>
@@ -7207,7 +7247,7 @@ function ChannelDetails({
           {/* Not on my own row: removing myself from my own list reads as a mistake. */}
           {editable && r.id !== me.user.id && (
             <MoreMenu label={t("channelMembers.actions", { name: r.name })}>
-              <MenuItem icon="close" danger onSelect={() => setRemoving({ kind: "person", id: r.id, name: r.name })}>
+              <MenuItem icon="close" danger onSelect={() => onRemove({ kind: "person", id: r.id, name: r.name })}>
                 {t("channelMembers.remove")}
               </MenuItem>
             </MoreMenu>
@@ -7413,7 +7453,7 @@ function ChannelDetails({
         ) : (
           <>
             {membersList}
-            <DialogFooter note={t("channelMembers.readOnly")}>
+            <DialogFooter note={all.some((r) => r.removes) ? undefined : t("channelMembers.readOnly")}>
               {leavesChannel(channel) && (
                 <Button
                   variant="ghost"
@@ -7433,24 +7473,6 @@ function ChannelDetails({
         onClose={() => setDeleting(false)}
         onDeleted={() => onOpenChange(false)}
       />
-      <Dialog
-        open={open && Boolean(removing)}
-        onOpenChange={(o) => !o && setRemoving(null)}
-        title={t(modeKey(org, "channelMembers.removeTitle"), { name: removing?.name ?? "", channel: channel.name })}
-        description={t(
-          removing?.kind === "agent" ? "channelMembers.removeAgentBody" : "channelMembers.removePersonBody",
-          agentGrammar(removing?.name ?? ""),
-        )}
-        closeLabel={t("common.close")}
-        size="sm"
-      >
-        <DialogFooter>
-          <Button onClick={() => setRemoving(null)}>{t("common.cancel")}</Button>
-          <Button variant="danger" loading={remove.isPending} onClick={() => removing && remove.mutate(removing)}>
-            {t("channelMembers.removeConfirm")}
-          </Button>
-        </DialogFooter>
-      </Dialog>
       <Dialog
         open={open && goingPublic}
         onOpenChange={(o) => !o && setGoingPublic(false)}
