@@ -608,6 +608,7 @@ export function settingsMap(edit = (_file: string, src: string) => src): {
     ["agent:overview", join(WEB, "pages/agent/Work.tsx"), ["WorkDialogs"], { key: "agent.howWorks" }],
     ["right_hand", join(WEB, "pages/AgentPage.tsx"), ["RightHandSettingsSection"]],
     ["channel", join(WEB, "pages/ChannelPage.tsx"), ["ChannelDetails"]],
+    ["channel", join(WEB, "components/members/AddMembersDialog.tsx"), ["AddMembersDialog"]],
     ...[...roots(join(WEB, "pages/SettingsPage.tsx"), "current")].map(
       ([s, names]) => [s, join(WEB, "pages/SettingsPage.tsx"), names] as [string, string, string[]],
     ),

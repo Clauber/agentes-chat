@@ -335,7 +335,7 @@ describe("Detalhes do canal: membros", () => {
     });
   });
 
-  test("an agent's owner sets how it replies here, and nothing else of the channel", async () => {
+  test("an agent's owner can set its replies and remove it from a channel they can place it in", async () => {
     const state = seedState();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     const atlas = state.agents.find((a) => a.id === ATLAS_ID);
@@ -349,7 +349,8 @@ describe("Detalhes do canal: membros", () => {
     ).toEqual(["Opções de Atlas"]);
     expect(within(dialog).queryByRole("button", { name: "Adicionar pessoa ou agente" })).toBeNull();
     const menu = await openMenu("Atlas");
-    expect(within(menu).queryByRole("menuitem", { name: "Tirar do canal" })).toBeNull();
+    expect(within(menu).getByRole("menuitem", { name: "Tirar do canal" })).toBeTruthy();
+    expect(within(menu).queryByRole("menuitemcheckbox", { name: "Responsável pelo canal" })).toBeNull();
     expect(await mentionOnly(state, menu)).toEqual({ patch: [ORG_ID, ENG_ID, ATLAS_ID, false], put: false });
   });
 });
