@@ -93,9 +93,9 @@ test("Gboard can report Enter after committing the correction and newline", asyn
   await key("Backspace");
   await change("1. ");
   await select(3);
-  await change("1. The");
-  await select(6);
   await tell(() => {
+    input.onChangeText?.("1. The");
+    input.onSelectionChange?.({ nativeEvent: { selection: { start: 6, end: 6 } } } as never);
     input.onChangeText?.("1. The\n");
     input.onSelectionChange?.({ nativeEvent: { selection: { start: 7, end: 7 } } } as never);
     input.onKeyPress?.({ nativeEvent: { key: "Enter" } } as never);

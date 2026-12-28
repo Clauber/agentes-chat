@@ -19,9 +19,20 @@ export function ListInput({
     range.current = { start, end };
   }, [props.selection]);
 
+  // Gboard can correct a word and insert the newline before React renders again.
+  const words = useRef(value);
+  useLayoutEffect(() => {
+    words.current = value;
+  }, [value]);
+
+  const update = (next: string) => {
+    words.current = next;
+    onChangeText?.(next);
+  };
+
   const apply = (edit: TextEdit) => {
     range.current = { start: edit.start, end: edit.end };
-    onChangeText?.(edit.value);
+    update(edit.value);
     onListCaret(edit.value.length - edit.end);
   };
 
@@ -34,9 +45,10 @@ export function ListInput({
     pending.current = null;
     const entered = key && !("value" in key);
     const { start, end } = entered ? key : range.current;
-    const at = next.length - (value.length - end) - 1;
-    if (next[at] === "\n" && next.endsWith(value.slice(end))) {
-      const before = next.slice(0, at) + value.slice(start);
+    const previous = words.current;
+    const at = next.length - (previous.length - end) - 1;
+    if (next[at] === "\n" && next.endsWith(previous.slice(end))) {
+      const before = next.slice(0, at) + previous.slice(start);
       const edit = continueList(before, at, at + end - start);
       if (edit && entered) {
         if (range.current === key) stale.current = { caret: at + 1, words: next };
@@ -44,14 +56,14 @@ export function ListInput({
         return;
       }
       // Gboard can commit the newline before Enter in the same batch. A paste has no Enter.
-      if (edit && at === start && before === value) {
+      if (edit && at === start && before === previous) {
         pending.current = edit;
         setTimeout(() => {
           if (pending.current === edit) pending.current = null;
         }, 0);
       }
     }
-    onChangeText?.(next);
+    update(next);
   };
 
   return (
@@ -65,7 +77,7 @@ export function ListInput({
         stale.current = null;
         if (key !== "Enter") return;
         if (prior && "value" in prior) apply(prior);
-        else if (value[range.current.start - 1] !== "\n") pending.current = range.current;
+        else if (words.current[range.current.start - 1] !== "\n") pending.current = range.current;
       }}
       onSelectionChange={(event) => {
         const native = event.nativeEvent.selection;
