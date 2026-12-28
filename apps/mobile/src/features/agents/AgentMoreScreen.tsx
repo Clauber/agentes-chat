@@ -6,8 +6,11 @@ import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { GroupedList, GroupedRow } from "@/ui";
+import { router } from "@/ui/navigation";
 import { Gap, SettingsPage } from "../settings/parts";
 import { useDirectory, useOwnsAgent } from "../shared/hooks";
+import { SheetHostProvider } from "../shared/SheetHost";
+import { AgentArchiveRow } from "./AgentAccessExtras";
 import { AgentMissing } from "./AgentMissing";
 import { AlwaysApproved } from "./AlwaysApproved";
 import { BrakesSection } from "./BrakesSection";
@@ -33,44 +36,47 @@ export function AgentMoreScreen({ agentId }: { agentId: string }) {
   // Who manages it (the server's `canManage`: "Editar qualquer agente" where it reaches).
   const admin = managesAgent(agent);
   const rightHand = isRightHand(agent);
-  if (!agent)
-    return (
-      <SettingsPage title={t("agentPage.tabs.advanced")}>
-        <AgentMissing />
-      </SettingsPage>
-    );
   return (
-    <SettingsPage title={t("agentPage.tabs.advanced")}>
-      {!rightHand ? (
-        <>
-          <BrakesSection agent={agent} />
-          <ReportsToSection agentId={agentId} />
-        </>
-      ) : null}
-      {/* A team's are on the agent's page, in Access. */}
-      {isPersonal(org) ? (
-        <>
-          <AlwaysApproved agentId={agentId} name={name} mayRemove={mine || can(org, "approve_actions")} />
-          <MergeReposSection agentId={agentId} mayEdit={mine || admin} />
-        </>
-      ) : null}
-      {/* Deleting for good asks for its name on a screen of its own (ADR 0082). */}
-      {admin && !rightHand ? (
-        <>
-          <Gap />
-          <GroupedList>
-            <GroupedRow
-              icon="x"
-              label={t("agentPage.delete.action", agentGrammar(name))}
-              sub={t("agentPage.delete.help")}
-              subLines={2}
-              danger
-              chevron
-              onPress={() => openAgentDelete(agentId)}
-            />
-          </GroupedList>
-        </>
-      ) : null}
-    </SettingsPage>
+    <SheetHostProvider>
+      <SettingsPage title={t("agentPage.tabs.advanced")}>
+        {!agent ? (
+          <AgentMissing />
+        ) : (
+          <>
+            {!rightHand ? (
+              <>
+                <BrakesSection agent={agent} />
+                <ReportsToSection agentId={agentId} />
+              </>
+            ) : null}
+            {/* A team's are on the agent's page, in Access. */}
+            {isPersonal(org) ? (
+              <>
+                <AlwaysApproved agentId={agentId} name={name} mayRemove={mine || can(org, "approve_actions")} />
+                <MergeReposSection agentId={agentId} mayEdit={mine || admin} />
+              </>
+            ) : null}
+            <AgentArchiveRow agent={agent} onDone={() => router.dismissTo("/agents")} />
+            {/* Deleting for good asks for its name on a screen of its own (ADR 0082). */}
+            {admin && !rightHand ? (
+              <>
+                <Gap />
+                <GroupedList>
+                  <GroupedRow
+                    icon="x"
+                    label={t("agentPage.delete.action", agentGrammar(name))}
+                    sub={t("agentPage.delete.help")}
+                    subLines={2}
+                    danger
+                    chevron
+                    onPress={() => openAgentDelete(agentId)}
+                  />
+                </GroupedList>
+              </>
+            ) : null}
+          </>
+        )}
+      </SettingsPage>
+    </SheetHostProvider>
   );
 }

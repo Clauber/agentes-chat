@@ -10,6 +10,7 @@ import { useMeId, useNow, useOrgId, useWhen } from "../../shared/hooks";
 import { changesAgentAi } from "../../shared/owner";
 import { useWaitingApprovals } from "../../shared/queries";
 import { openAgentUsage } from "../../usage/parts";
+import { useAgentProfileSectionRows } from "../AgentAccessExtras";
 import { useApprovalsLevelRow } from "../ApprovalsLevelRow";
 import { didLines, profileAiRows, profileFormats } from "../logic";
 import { useAgentRights } from "../rights";
@@ -39,6 +40,7 @@ function Rows({ agent }: { agent: Agent }) {
   const audience = useAudienceRow(agent);
   const owner = useOwnerRow(agent);
   const email = useAgentEmailRow(agent);
+  const sectionRows = useAgentProfileSectionRows(agent);
   const did = useDidCount(agent.id);
   // Alone in a personal workspace, being its owner and the one who talks to it says nothing new (ADR 0159). A list of
   // people always shows.
@@ -58,6 +60,13 @@ function Rows({ agent }: { agent: Agent }) {
             chevron
             onPress={() => openAgentView(agent.id, "memory")}
           />
+        </GroupedList>
+      </Part>
+      <Part headless>
+        <GroupedList moves>
+          {sectionRows.map(({ key, ...row }) => (
+            <GroupedRow key={key} {...row} />
+          ))}
         </GroupedList>
       </Part>
       <Part headless>

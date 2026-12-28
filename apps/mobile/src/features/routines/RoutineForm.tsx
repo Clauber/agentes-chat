@@ -211,7 +211,7 @@ function Form({
 
   // The agent it was begun for, or the first one this person makes routines for, and the first channel, until they pick.
   const agents = useMemo(() => dir.agents.filter(createsRoutinesFor), [dir.agents]);
-  const firstAgent = (agents.find((a) => a.id === forAgent) ?? agents[0])?.id;
+  const firstAgent = (forAgent ? agents.find((a) => a.id === forAgent) : agents[0])?.id;
   // A workspace with no channel (one's own, often) hears it by DM.
   const firstChannel = channels.data && (channels.data[0]?.id ?? TARGET_DM);
   useEffect(() => {

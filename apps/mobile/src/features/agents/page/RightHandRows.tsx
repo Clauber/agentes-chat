@@ -1,10 +1,12 @@
 import { type Agent, useAiStatus, useModelLabel } from "@agenteschat/client";
+import { seesDetails } from "@agenteschat/client/lib/audience";
 import { apiModelName, autoMakerOf } from "@agenteschat/client/lib/providers";
 import { tellsNameStory } from "@agenteschat/client/lib/right-hand";
 import { useTranslation } from "react-i18next";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, ProviderLogo } from "@/ui";
 import { RightHandMine } from "../../right-hand/SettingsScreen";
 import { useOrgId } from "../../shared/hooks";
+import { useAgentProfileSectionRows } from "../AgentAccessExtras";
 import { modelRow } from "../logic";
 import { useAgentEmailRow } from "../useAgentEmailRow";
 import { openAgentView } from "../view-link";
@@ -19,6 +21,7 @@ export function RightHandRows({ agent }: { agent: Agent }) {
   const modelLabel = useModelLabel();
   const maker = autoMakerOf(useAiStatus(useOrgId()).data, agent.id);
   const email = useAgentEmailRow(agent);
+  const sectionRows = useAgentProfileSectionRows(agent);
   const how = t("rightHand.profile.how");
   const permissions = t("rightHand.profile.permissions");
   return (
@@ -27,6 +30,22 @@ export function RightHandRows({ agent }: { agent: Agent }) {
         <GroupedHeader>{t("rightHand.settings.mine")}</GroupedHeader>
         <RightHandMine agent={agent} />
       </Part>
+      {seesDetails(agent) ? (
+        <Part headless>
+          <GroupedList moves>
+            {sectionRows.map(({ key, ...row }) => (
+              <GroupedRow key={key} {...row} />
+            ))}
+            <GroupedRow
+              key="access"
+              icon="key"
+              label={t("agentPage.tabs.access")}
+              chevron
+              onPress={() => openAgentView(agent.id, "access")}
+            />
+          </GroupedList>
+        </Part>
+      ) : null}
       <Part>
         <GroupedHeader
           {...(tellsNameStory(agent)

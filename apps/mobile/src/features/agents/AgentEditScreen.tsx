@@ -1,8 +1,7 @@
-import { useUpdateAgent } from "@agenteschat/client";
+import { type Agent, useUpdateAgent } from "@agenteschat/client";
 import { actsAloneLine, approvalsLevelOf, sensitiveAsks } from "@agenteschat/client/lib/approvals-level";
 import {
   agentsReach,
-  audienceModeKey,
   audienceOf,
   consultableLocked,
   editsAgent,
@@ -25,7 +24,6 @@ import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, View } from "react-native";
-import { useOrg } from "@/providers/org";
 import {
   AgentAvatar,
   fieldText,
@@ -46,6 +44,8 @@ import { Gap, NEXT_FIELD, SettingsPage, useUnsavedGuard } from "../settings/part
 import { useColors, useDirectory, useOrgId, useOwnsAgent } from "../shared/hooks";
 import { FocusLive, successHaptic } from "../shared/parts";
 import { overLimit, TextArea } from "../shared/TextArea";
+import { AgentEditSectionRows, AgentGroupRow } from "./AgentAccessExtras";
+import { AgentGate } from "./AgentGate";
 import { AgentMissing } from "./AgentMissing";
 import { BudgetSection } from "./BudgetSection";
 import { EditorsSection } from "./EditorsSection";
@@ -54,7 +54,9 @@ import { ErrorLine, HandleInput } from "./HandleInput";
 import { LookList } from "./LookPicker";
 import { openAgentMore } from "./more-link";
 import { RoleInput } from "./RoleInput";
-import { openSetupStep } from "./setup/SetupStepScreen";
+import { useAgentEmailRow } from "./useAgentEmailRow";
+import { useAudienceRow } from "./useAudienceRow";
+import { useOwnerRow } from "./useOwnerRow";
 
 const INSTRUCTIONS_LIMIT = { max: FIELD_LIMITS.instructions };
 
@@ -71,11 +73,19 @@ export const openAgentEdit = (id: string) => router.push({ pathname: "/agent-edi
  */
 export function AgentEditScreen({ id }: { id: string }) {
   const { t } = useTranslation();
+  return (
+    <AgentGate id={id} detailsOnly title={t("agent.edit")}>
+      <AgentEditForm id={id} />
+    </AgentGate>
+  );
+}
+
+function AgentEditForm({ id }: { id: string }) {
+  const { t } = useTranslation();
   const c = useColors();
   const toast = useToast();
   const failed = useFailed();
   const dir = useDirectory();
-  const org = useOrg().org;
   const agent = dir.agentById.get(id);
   const update = useUpdateAgent(useOrgId(), id);
   const ask = useWidenAsk(agent);
@@ -88,7 +98,8 @@ export function AgentEditScreen({ id }: { id: string }) {
   // The right hand's name and @ are read where their fields would be.
   const fields = editableFields({ admin, editor: editsAgent(agent), owner, rightHand });
   const onPlan = engineOfBrain(agent?.brain?.kind) !== "agent";
-  const { personal, others } = usePersonalView();
+  const { solo } = usePersonalView();
+  const emailRow = useAgentEmailRow(agent);
   const saved = useMemo<AgentDraft | null>(
     () =>
       agent
@@ -279,22 +290,9 @@ export function AgentEditScreen({ id }: { id: string }) {
 
       {fields.has("look") ? <LookList look={draft.look} onChange={(look) => set("look", look)} /> : null}
 
-      {/* With family in a personal workspace (ADR 0159), who talks to it is a row here for whoever may change
-              it, to its step's screen (otherwise only the setup card opens it). The same audience, one more way in. */}
-      {personal && (others ?? 0) > 0 && !rightHand && agent.setup && (admin || owner) ? (
-        <>
-          <Gap />
-          <GroupedList>
-            <GroupedRow
-              icon="members"
-              label={t("audience.title", agentGrammar(agent.name))}
-              value={t(audienceModeKey(org, modeOf(agent)))}
-              chevron
-              onPress={() => openSetupStep(id, "who")}
-            />
-          </GroupedList>
-        </>
-      ) : null}
+      {!rightHand ? <AgentAccessSettingsRows agent={agent} solo={solo} /> : null}
+
+      {!rightHand ? <AgentGroupRow agent={agent} /> : null}
 
       {/* Only an audience that leaves someone out has anyone to be consulted for, and says whether it holds for agents. */}
       {!rightHand && reach ? (
@@ -360,6 +358,9 @@ export function AgentEditScreen({ id }: { id: string }) {
         </>
       )}
 
+      <Gap />
+      <AgentEditSectionRows agent={agent} emailRow={emailRow} />
+
       {/* Its brakes, who it reports to, deleting it: each saves on its own, apart from this form's Save. */}
       {!rightHand ? (
         <>
@@ -370,6 +371,22 @@ export function AgentEditScreen({ id }: { id: string }) {
         </>
       ) : null}
     </SettingsPage>
+  );
+}
+
+function AgentAccessSettingsRows({ agent, solo }: { agent: Agent; solo: boolean }) {
+  const audienceRow = useAudienceRow(agent);
+  const ownerRow = useOwnerRow(agent);
+  const showAudience = !solo || modeOf(agent) === "people";
+  if (!showAudience && !ownerRow) return null;
+  return (
+    <>
+      <Gap />
+      <GroupedList>
+        {showAudience ? <GroupedRow key="audience" {...audienceRow} /> : null}
+        {ownerRow ? <GroupedRow key="owner" {...ownerRow} /> : null}
+      </GroupedList>
+    </>
   );
 }
 

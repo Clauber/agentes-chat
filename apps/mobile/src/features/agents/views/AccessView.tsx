@@ -38,6 +38,7 @@ import { ConnectorIcon } from "../../connectors/ConnectorIcon";
 import { useOpenDm } from "../../new/useOpenDm";
 import { LoadFailed } from "../../shared/FirstUse";
 import { useErrorToast, useMeId, useOrgId } from "../../shared/hooks";
+import { AgentDatabasesRows } from "../AgentAccessExtras";
 import { mailboxRow, useAgentMailboxes } from "../AgentMailSection";
 import { openAgentTools } from "../AgentToolServersScreen";
 import { AlwaysApproved } from "../AlwaysApproved";
@@ -262,6 +263,11 @@ export function AccessView({ id }: { id: string }) {
           </GroupedList>
           {usesNote ? <GroupedFooter>{usesNote}</GroupedFooter> : null}
         </>
+      ) : null}
+      {agent ? (
+        <View style={styles.apart}>
+          <AgentDatabasesRows agent={agent} />
+        </View>
       ) : null}
       {agent ? (
         <View style={styles.apart}>
