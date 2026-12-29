@@ -3290,6 +3290,17 @@ export const en = {
       asked: "Dashed lines: agents that asked each other in the last day.",
     },
     sectors: {
+      move: {
+        title: "Move to department",
+        choose: "Choose a department",
+        confirm_one: "Move {{count}} agent to {{department}}",
+        confirm_other: "Move {{count}} agents to {{department}}",
+        unavailable: "This department is no longer available. Choose another department.",
+        unchanged: "Already in this department",
+        failed: "Not moved",
+        result: "Moved {{count}} of {{total}}",
+        moved: "Moved",
+      },
       ask: "Talk to {{name}}",
       /** Left in the right hand's composer, not sent. */
       askText: "Help me organize the team into departments.",

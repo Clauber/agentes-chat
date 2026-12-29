@@ -184,6 +184,9 @@ describe("setores on Equipe (ADR 0083, ADR 0148)", () => {
     expect(none.getAttribute("data-drop")).toBe("true");
     await act(async () => fireEvent.drop(none, { dataTransfer }));
     await settle(3);
+    const move = screen().getByRole("dialog", { name: "Mover para setor" });
+    await click(within(move).getByRole("button", { name: "Aplicar a 1 agente" }));
+    await click(within(move).getAllByRole("button", { name: "Fechar" })[0] as HTMLElement);
     expect(calls(state, "agentGroups.move").at(-1)).toEqual([ATLAS_ID, { groupId: null }]);
     expect(group("Sem setor").agents()).toEqual(["Ada", "Atlas"]);
     cleanup();

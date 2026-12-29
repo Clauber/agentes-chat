@@ -2871,6 +2871,17 @@
       "asked": "Gestrichelte Linien: Agenten, die sich am letzten Tag gegenseitig gefragt haben."
     },
     "sectors": {
+      "move": {
+        "title": "In Abteilung verschieben",
+        "choose": "Abteilung auswählen",
+        "confirm_one": "{{count}} Agent nach {{department}} verschieben",
+        "confirm_other": "{{count}} Agenten nach {{department}} verschieben",
+        "unavailable": "Diese Abteilung ist nicht mehr verfügbar. Wähle eine andere.",
+        "unchanged": "Bereits in dieser Abteilung",
+        "failed": "Nicht verschoben",
+        "result": "{{count}} von {{total}} verschoben",
+        "moved": "Verschoben"
+      },
       "ask": "Mit {{name}} sprechen",
       "askText": "Hilf mir, das Team in Abteilungen zu ordnen.",
       "leadLabel": "Leitung",

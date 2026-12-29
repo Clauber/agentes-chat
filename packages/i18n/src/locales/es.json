@@ -2973,6 +2973,18 @@
       "asked": "Líneas discontinuas: agentes que se consultaron entre sí en el último día."
     },
     "sectors": {
+      "move": {
+        "title": "Mover a un departamento",
+        "choose": "Elige un departamento",
+        "confirm_one": "Mover {{count}} agente a {{department}}",
+        "confirm_other": "Mover {{count}} agentes a {{department}}",
+        "unavailable": "Este departamento ya no está disponible. Elige otro.",
+        "unchanged": "Ya está en este departamento",
+        "failed": "No se ha movido",
+        "result": "Movidos {{count}} de {{total}}",
+        "moved": "Movido",
+        "confirm_many": "Mover {{count}} agentes a {{department}}"
+      },
       "ask": "Hablar con {{name}}",
       "askText": "Ayúdame a organizar el equipo en departamentos.",
       "leadLabel": "Responsable",
