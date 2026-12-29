@@ -11,7 +11,7 @@ type PickedAgent = Pick<TeamAgent, "id" | "name">;
 type Move =
   | { kind: "drag"; agents: PickedAgent[]; over?: string | null }
   | { kind: "confirm" | "moving"; agents: PickedAgent[]; target: string | null | undefined; error?: unknown }
-  | { kind: "result"; agents: PickedAgent[]; done: string[]; failed: string[]; error?: unknown };
+  | { kind: "result"; agents: PickedAgent[]; done: string[]; unchanged: string[]; total: number; error?: unknown };
 
 export function useSectorMoves(agents: TeamAgent[], groups: AgentGroup[], enabled: boolean) {
   const { t } = useTranslation();
@@ -69,12 +69,23 @@ export function useSectorMoves(agents: TeamAgent[], groups: AgentGroup[], enable
           : { done: [], failed: [] };
       const refreshed = await Promise.all([sectors.refetch(), team.refetch()]);
       const latest = refreshed[0].data ?? fresh.data ?? [];
-      const remaining = intent.agents.filter((a) => (groupOf(latest, a.id)?.id ?? null) !== target).map((a) => a.id);
-      setPicked(new Set([...result.failed, ...remaining]));
+      const remaining = new Set(changing(latest, intent.agents, target));
+      const unchanged = intent.agents
+        .map((a) => a.id)
+        .filter((id) => !remaining.has(id) && !result.done.includes(id) && !result.failed.includes(id));
+      setPicked((previous) => {
+        const next = new Set(previous);
+        for (const { id } of intent.agents) next.delete(id);
+        for (const id of result.failed) next.add(id);
+        for (const id of remaining) next.add(id);
+        return next;
+      });
       setMove({
         kind: "result",
         agents: intent.agents,
-        ...result,
+        done: result.done,
+        unchanged,
+        total: pending.size,
         error: result.error ?? refreshed.find((r) => r.isError)?.error,
       });
     } catch (error) {
@@ -104,12 +115,12 @@ export function useSectorMoves(agents: TeamAgent[], groups: AgentGroup[], enable
             <Button ref={moveButton} disabled={selected.length === 0 || busy} onClick={() => confirm(selected)}>
               {t("team.sectors.move.title")}
             </Button>
-            {picked.size > 0 && (
+            {selected.length > 0 && (
               <Button disabled={busy} onClick={() => setPicked(new Set())}>
                 {t("team.list.bulk.clear")}
               </Button>
             )}
-            <span role="status">{t("team.agents", { count: picked.size })}</span>
+            <span role="status">{t("team.agents", { count: selected.length })}</span>
           </>
         )}
       </Toolbar>
@@ -133,15 +144,19 @@ export function useSectorMoves(agents: TeamAgent[], groups: AgentGroup[], enable
             <p>{move.agents.map((a) => a.name).join(", ")}</p>
             {move.kind === "result" ? (
               <>
-                <p role="status">
-                  {t("team.sectors.move.result", { count: move.done.length, total: move.agents.length })}
-                </p>
+                <p role="status">{t("team.sectors.move.result", { count: move.done.length, total: move.total })}</p>
                 <ul>
                   {move.agents.map((a) => (
                     <li key={a.id}>
                       {a.name}
                       {": "}
-                      {t(move.done.includes(a.id) ? "team.sectors.move.moved" : "team.sectors.move.failed")}
+                      {t(
+                        move.done.includes(a.id)
+                          ? "team.sectors.move.moved"
+                          : move.unchanged.includes(a.id)
+                            ? "team.sectors.move.unchanged"
+                            : "team.sectors.move.failed",
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -152,7 +167,7 @@ export function useSectorMoves(agents: TeamAgent[], groups: AgentGroup[], enable
                   <Select
                     value={target === null ? NO_GROUP : (target ?? "")}
                     onValueChange={(value) =>
-                      setMove({ ...move, kind: "confirm", target: value === NO_GROUP ? null : value })
+                      setMove({ ...move, kind: "confirm", target: value === NO_GROUP ? null : value, error: undefined })
                     }
                     placeholder={t("team.sectors.move.choose")}
                     options={[
@@ -211,7 +226,6 @@ export function useSectorMoves(agents: TeamAgent[], groups: AgentGroup[], enable
       onDragStart: (e: DragEvent<HTMLElement>) => {
         if (busy) return e.preventDefault();
         const ids = picked.has(agentId) ? selected : agents.filter((a) => a.id === agentId);
-        setPicked(new Set(ids.map((a) => a.id)));
         e.dataTransfer.setData("application/x-agentes-department-agents", JSON.stringify(ids.map((a) => a.id)));
         e.dataTransfer.effectAllowed = "move";
         setMove({ kind: "drag", agents: ids });

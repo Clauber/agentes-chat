@@ -84,12 +84,22 @@ test("a selected drag confirms its concrete count before moving each agent", asy
   expect(within(dialog()).getByRole("status").textContent).toBe("Movidos 2 de 2");
 });
 
-test("a same-department drop does not reorder or write", async () => {
+test("a same-department drop and a cancelled drag preserve the previous selection", async () => {
   const { state } = await start();
+  await click(selected("Atlas"));
   await drop("Ada", "Origem");
   expect(moves(state)).toHaveLength(0);
   expect(screen().queryByRole("dialog")).toBeNull();
   expect(state.agentGroups?.find((g) => g.id === SOURCE)?.agentIds).toEqual([ADA_ID, ATLAS_ID]);
+  expect(selected("Atlas").getAttribute("aria-checked")).toBe("true");
+  expect(selected("Ada").getAttribute("aria-checked")).toBe("false");
+
+  await drop("Ada", "Destino");
+  expect(within(dialog()).getByRole("status").textContent).toBe("Mover 1 agente para Destino");
+  await click(within(dialog()).getByRole("button", { name: "Cancelar" }));
+  expect(moves(state)).toHaveLength(0);
+  expect(selected("Atlas").getAttribute("aria-checked")).toBe("true");
+  expect(selected("Ada").getAttribute("aria-checked")).toBe("false");
 });
 
 test("a destination deleted after confirmation opens never becomes no department", async () => {
@@ -100,6 +110,19 @@ test("a destination deleted after confirmation opens never becomes no department
   await settle(8);
   expect(moves(state)).toHaveLength(0);
   expect(within(dialog()).getByRole("status").textContent).toContain("não está mais disponível");
+});
+
+test("an agent already at the destination is excluded from the confirmed total and marked unchanged", async () => {
+  const { state } = await start([ATLAS_ID]);
+  await click(selected("Ada"));
+  await click(selected("Atlas"));
+  await click(screen().getByRole("button", { name: "Mover para setor" }));
+  await choose("Destino");
+  await click(within(dialog()).getByRole("button", { name: "Aplicar a 1 agente" }));
+  await settle(8);
+  expect(moves(state).map((c) => c.args[1])).toEqual([ADA_ID]);
+  expect(within(dialog()).getByRole("status").textContent).toBe("Movidos 1 de 1");
+  expect(within(dialog()).getByText("Atlas: Já está neste setor")).toBeTruthy();
 });
 
 test("a refreshed membership never expands the confirmed pending set", async () => {

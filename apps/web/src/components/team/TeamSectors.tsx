@@ -79,7 +79,7 @@ export function TeamSectors({ team, groups }: { team: Team; groups: AgentGroup[]
   );
   return (
     <section ref={drag.region} tabIndex={-1} className="team-sectors" aria-label={t("team.view.sectors")}>
-      {drag.tools}
+      {groups.length > 0 && drag.tools}
       {(look.lodi || (arranges && groups.length > 0)) && <div className="team-sectors__bar">{actions}</div>}
       {groups.length === 0 ? (
         <NoSectors lodi={look.lodi} onCreate={arranges ? () => setDialog({ mode: "create" }) : undefined} />
