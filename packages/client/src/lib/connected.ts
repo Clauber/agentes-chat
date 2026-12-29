@@ -158,6 +158,10 @@ export const connectionReplaced = (
       c.connector === connector && !c.revokedAt && c.authType !== GITHUB_APP_AUTH && (c.ownerUserId ?? null) === owner,
   ) ?? null;
 
+/** Whether the team's GitHub is connected through the agentes.chat app alone: it reaches only where that is installed. */
+export const githubAppAlone = (connections: Connection[] | undefined): boolean =>
+  connections?.find((c) => c.connector === "github" && !c.revokedAt && !c.ownerUserId)?.authType === GITHUB_APP_AUTH;
+
 /** What a new sign-in does to the one a connection has, by its account's name when it is known. */
 export const replacesText = (t: TFunction, account: string | null | undefined) =>
   account ? t("connectFlow.replaceAccount", { account: isolate(account) }) : t("connectFlow.replace");

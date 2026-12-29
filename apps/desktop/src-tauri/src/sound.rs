@@ -54,11 +54,9 @@ fn wav(samples: &[u8]) -> Vec<u8> {
 
 /// Whether `player` is done with the sound: it played it, or it had its time.
 fn played(player: &str, args: &[&str], file: &Path) -> bool {
-    let child = Command::new(player)
+    let child = crate::outside::program(&mut Command::new(player))
         .args(args)
         .arg(file)
-        // An AppImage's own libraries (its AppRun sets this), which would mix with the player's.
-        .env_remove("LD_LIBRARY_PATH")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

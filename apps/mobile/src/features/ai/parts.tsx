@@ -27,8 +27,10 @@ import {
   ProviderLogo,
   Text,
   textLineOf,
+  UnderGroup,
   useTheme,
   useToast,
+  useUnderGroup,
 } from "@/ui";
 import { BUTTON_SIZES } from "@/ui/Button";
 import { router } from "@/ui/navigation";
@@ -134,8 +136,8 @@ export const openRenameAiAccount = (machineId: string, accountId: string) =>
 
 /**
  * A line with its icon (the web's `SettingNote`): why something waits, what is safe, what went wrong. `icon` may be
- * a mark of its own, 15 pt (the orbit of work under way). `inset`: on a grouped screen, where it reads as a group's
- * footer: its words start on the groups' headers and footers (16 in from the cards' side), 8 under the card above.
+ * a mark of its own, 15 pt (the orbit of work under way). It starts on the groups' headers and footers; `inset`: right
+ * under a group, as far under it as its footer is.
  */
 export function Note({
   icon,
@@ -149,8 +151,12 @@ export function Note({
   inset?: boolean;
 }) {
   const c = useColors();
+  const { paddingTop, paddingHorizontal } = useUnderGroup();
   return (
-    <View style={[styles.note, inset && styles.noteInset]} accessibilityLiveRegion={live ? "polite" : undefined}>
+    <View
+      style={[styles.note, { paddingHorizontal }, inset && { paddingTop }]}
+      accessibilityLiveRegion={live ? "polite" : undefined}
+    >
       {/* On the words' first line, where the eye reads it, never at the line's top; a mark on its capitals. */}
       {typeof icon === "string" ? (
         <LineIcon name={icon} variant="small" size={15} color={icon === "x" ? c.danger : c.muted} />
@@ -212,7 +218,7 @@ export function PlanReplies({
           onPress={() => onChange(!on)}
         />
       </GroupedList>
-      <View style={styles.foot}>
+      <UnderGroup>
         <InfoHint
           name={t("common.about", { label: t("aiAccounts.share.terms.about") })}
           text={says.text}
@@ -222,7 +228,7 @@ export function PlanReplies({
             {says.line}
           </Text>
         </InfoHint>
-      </View>
+      </UnderGroup>
     </View>
   );
 }
@@ -250,13 +256,14 @@ export function AnswersLine({
   onPress: () => void;
 }) {
   const { t } = useTranslation();
+  const under = useUnderGroup();
   const words = (
     <Text variant="subhead" tone="muted">
       {line}
     </Text>
   );
   return (
-    <View style={[ACT_LINE.row, styles.answers, inset && styles.noteInset]}>
+    <View style={[ACT_LINE.row, styles.answers, inset && under]}>
       <View style={ACT_LINE.text}>
         {text === null ? (
           words
@@ -508,11 +515,7 @@ const FIELD = 46;
 const PASTE_INSET = (FIELD - BUTTON_SIZES.sm.height) / 2;
 
 const styles = StyleSheet.create({
-  note: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingHorizontal: 4 },
-  // As a group's footer (`GroupedFooter`): the same sides and the same room under the card.
-  noteInset: { paddingHorizontal: 16, paddingTop: 8 },
-  // As a group's footer (`GroupedFooter`).
-  foot: { paddingTop: 8, paddingHorizontal: 16 },
+  note: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   answers: { alignItems: "center", columnGap: SPACE[2], rowGap: SPACE[1] },
   grow: { flex: 1, minWidth: 0 },
   card: { borderRadius: 14, overflow: "hidden" },

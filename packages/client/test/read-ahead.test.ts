@@ -194,7 +194,8 @@ test("lines said in a row are one read, taken from the device first, and nothing
     { id: "b", lastId: "b1" },
   ]);
   expect(did).toEqual([]);
-  await wait(AHEAD_GATHER_MS + 60);
+  // As long as a busy machine takes: each read waits on the one before.
+  for (let i = 0; did.length < 3 && i < 100; i++) await wait(AHEAD_GATHER_MS / 5);
   expect(did).toEqual(["a from the device", "a read", "b read"]);
   ahead.follow([{ id: "c", lastId: "c1" }]);
   ahead.stop();

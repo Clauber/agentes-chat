@@ -25,6 +25,7 @@ export interface HoverCard {
     onPointerEnter: (e: PointerEvent<HTMLElement>) => void;
     onPointerLeave: (e: PointerEvent<HTMLElement>) => void;
     onClick: (e: MouseEvent<HTMLElement>) => void;
+    onContextMenu: () => void;
   };
   /** The card's ref and handlers. */
   content: {
@@ -292,6 +293,11 @@ export function useHoverCard(openMs: number): HoverCard {
         if (e.defaultPrevented || card.open !== "hover") return;
         e.preventDefault();
         press(card);
+      },
+      // The trigger's right-click menu takes the card's place: one still waiting would open over the menu's entries.
+      onContextMenu: () => {
+        if (card.open === "press") return;
+        close(card);
       },
     },
     content: {

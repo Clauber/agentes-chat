@@ -54,7 +54,7 @@ export function OriginalAuthor({
 }
 
 /** What stands for an original that was deleted, by the mark of how it came here. */
-function Gone({ icon, ink }: { icon: "quote" | "replyTo"; ink?: string | undefined }) {
+export function Gone({ icon, ink }: { icon: "quote" | "replyTo" | "forward"; ink?: string | undefined }) {
   const { t } = useRowEnv();
   const c = useColors();
   return (

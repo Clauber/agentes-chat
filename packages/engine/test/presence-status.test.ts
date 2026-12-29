@@ -281,6 +281,46 @@ test("the run's line: public channels by name, nothing for a private conversatio
   expect(await statusCandidates(f.db, { ...run, channelId: crypto.randomUUID() }, [])).toEqual([]);
 });
 
+test("the run's line names a routine only when everyone may see where it reports", async () => {
+  f = await setup();
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const [secret] = await f.db
+    .insert(schema.channels)
+    .values({ orgId: f.org.id, name: "segredo", visibility: "private", createdByUserId: f.owner.id })
+    .returning();
+  const run = await runOf(f);
+  const tag = { id: crypto.randomUUID(), name: "Relatório", runId: crypto.randomUUID() };
+  const named = async (runIn: string, meta: Record<string, unknown>) => {
+    await f.db.update(schema.messages).set({ meta }).where(eq(schema.messages.id, run.triggerMessageId));
+    const lines = await statusCandidates(f.db, { ...run, channelId: runIn, background: true }, []);
+    return lines.some((l) => l.kind === "routine" && l.subject === tag.name);
+  };
+  // A firing runs in a room of the routine's own, never where it reports.
+  const fired = (reportsTo: string, extra: Record<string, unknown> = {}) =>
+    named(crypto.randomUUID(), {
+      routine: tag,
+      routineBrief: {
+        routineId: tag.id,
+        routineRunId: tag.runId,
+        name: tag.name,
+        deliverTo: { channelId: reportsTo, threadId: null },
+        ...extra,
+      },
+    });
+  expect(await fired(f.general.id)).toBe(true);
+  expect(await fired(dm.id)).toBe(false);
+  expect(await fired(secret?.id ?? "")).toBe(false);
+  // A Drive file's routine reports to its creator's DM only for want of a conversation.
+  expect(await fired(dm.id, { toDrive: true })).toBe(true);
+  // A widget's routine is named by the widget's title, which may sit on a board closed to who reads the line.
+  const widget = { widgetId: crypto.randomUUID(), dashboardId: crypto.randomUUID() };
+  expect(await fired(dm.id, { widget })).toBe(false);
+  expect(await fired(f.general.id, { widget })).toBe(false);
+  // Called by a message the routine tagged: that conversation is where it reports.
+  expect(await named(f.general.id, { routine: tag })).toBe(true);
+  expect(await named(dm.id, { routine: tag })).toBe(false);
+});
+
 test("Jev's pick shows only when worth it; its weight sets busy; without Jev only a task line; own words kept", async () => {
   f = await setup();
   const run = await runOf(f);

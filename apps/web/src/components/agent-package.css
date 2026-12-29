@@ -163,7 +163,7 @@
   .agent-package__card:last-child:nth-child(3) {
     --start: calc(var(--space-8) - 100%);
   }
-  .agent-package__card:not([data-front="true"]):has(:hover, :focus-visible) {
+  .agent-package__card:not([data-front="true"]):is(:has(:hover), :where(html:not([data-pointer])) :focus-within) {
     --rise: calc(-1 * var(--space-3));
   }
 }

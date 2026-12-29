@@ -1,5 +1,17 @@
 import { providerAppealUrl } from "@agenteschat/adapters";
-import { and, type Executor, eq, inArray, isNull, notInArray, or, type SQL, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  type Executor,
+  eq,
+  getTableColumns,
+  inArray,
+  isNull,
+  notInArray,
+  or,
+  type SQL,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import { serverText } from "@agenteschat/i18n";
 import type { AppLocale } from "@agenteschat/i18n/locale";
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause } from "@agenteschat/providers";
@@ -836,6 +848,9 @@ const foldedInboxSql = sql`(case when jsonb_typeof(${inFlightSql}) = 'array' the
   select u.id from unnest(array(select jsonb_array_elements_text(${inFlightSql})::uuid) || ${agentRuns.pendingMessageIds})
   with ordinality as u(id, n) group by u.id order by min(u.n)) else ${agentRuns.pendingMessageIds} end)`;
 
+/** A sign of life of the worker executing a run, which takes what the bridge keeps in `agent_runs.bridge`. */
+export const beatNow = (now = new Date()) => ({ heartbeatAt: now, bridgeBeat: now });
+
 /**
  * Compare-and-set transition: succeeds only if the run is still in `from`.
  * Returns the updated run, or null when another worker moved it first.
@@ -869,13 +884,21 @@ export async function transitionRun(
           ? sql`((${t}) - ${BOUNDARY_IN_FLIGHT}::text)`
           : Object.fromEntries(Object.entries(t).filter(([k]) => k !== BOUNDARY_IN_FLIGHT));
   }
-  const [row] = await db
+  // What the run held before this move, read under its row's lock: a move that waits for another write of the row
+  // (`roomGate` letting it in) finds what that write left, where an unlocked read would still see the row before it.
+  const held = db
+    .select({ id: agentRuns.id, asked: sql<unknown>`${agentRuns.state} -> 'roomAsk'`.as("asked") })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.id, runId), eq(agentRuns.status, from)))
+    .for("no key update")
+    .as("held");
+  const [moved] = await db
     .update(agentRuns)
     .set({
       status: to,
       updatedAt: now,
       ...(to === "running"
-        ? { startedAt: sql`coalesce(${agentRuns.startedAt}, ${now.toISOString()}::timestamptz)`, heartbeatAt: now }
+        ? { startedAt: sql`coalesce(${agentRuns.startedAt}, ${now.toISOString()}::timestamptz)`, ...beatNow(now) }
         : {}),
       // Back to work after waiting (a person, an approval, its computer): its "thinking for …" counts from here. A
       // first start keeps counting from when the run was created, as the person who wrote to it saw it.
@@ -885,13 +908,20 @@ export async function transitionRun(
       waitingMachineId: null,
       ...set,
     })
-    .where(and(eq(agentRuns.id, runId), eq(agentRuns.status, from)))
-    .returning();
-  // Out of work on a plan sign-in that has runs waiting for it: the first of them takes the slot now.
-  const ask = (row?.transcript as { roomAsk?: { machineId?: string; signIn?: string } } | null)?.roomAsk;
-  if (row && from === "running" && ask?.machineId && ask.signIn)
+    .from(held)
+    .where(eq(agentRuns.id, held.id))
+    .returning({ ...getTableColumns(agentRuns), asked: held.asked });
+  if (!moved) return null;
+  const { asked, ...row } = moved;
+  // Out of work on a plan sign-in that has runs waiting for it: the first of them takes the slot now. A worker that ends
+  // or parks its run says in the transcript what the run held; for one stopped by anyone else, the row does.
+  const ask = (patch.transcript === undefined ? asked : row.transcript?.roomAsk) as
+    | { machineId?: string; signIn?: string }
+    | null
+    | undefined;
+  if (from === "running" && ask?.machineId && ask.signIn)
     await kickSignInLine(db, ask.machineId, ask.signIn).catch(() => {});
-  if (row && isTerminal(to)) {
+  if (isTerminal(to)) {
     await recordRunFinished(
       db,
       row,
@@ -919,7 +949,7 @@ export async function transitionRun(
       await queueTaskWorkEnded(db, row);
     }
   }
-  return row ?? null;
+  return row;
 }
 
 /** A run's browser profile turns end with it (done, failed or canceled; ADR 0110 §4). */

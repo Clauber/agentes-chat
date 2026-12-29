@@ -11,7 +11,7 @@ import {
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { pluginErrorText } from "@agenteschat/client/lib/plugins";
 import { AvatarStack, Button, Dialog, DialogBody, DialogFooter } from "@agenteschat/ui";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { StoreItemOpen } from "@/components/ConnectorCatalog";
@@ -27,7 +27,7 @@ import { useToast } from "@/lib/toast";
  * words, and its agent; what needs the person (their install mid-way, one that stopped or signed out) is the line's
  * button. A line opens the plugin: where it runs, its version, and Remove.
  */
-export function PluginsSection() {
+export function PluginsSection({ agentId, empty }: { agentId?: string; empty?: ReactNode }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -36,11 +36,13 @@ export function PluginsSection() {
   const [flow, setFlow] = useState<PluginFlowState | null>(null);
   const [shown, setShown] = useState<string | null>(null);
   const recipes = catalog.data?.plugins ?? [];
-  const list = (installs.data ?? []).filter((p) => recipes.some((r) => r.id === p.plugin));
+  const list = (installs.data ?? []).filter(
+    (p) => (!agentId || p.agentId === agentId) && recipes.some((r) => r.id === p.plugin),
+  );
   const exists = (key: string) => i18n.exists(key);
   const agentOf = (p: PluginInstall) => dir.anyAgent(p.agentId)?.name ?? t("channel.unknownAgent");
   const open = list.find((p) => p.id === shown) ?? null;
-  if (list.length === 0 && !flow) return null;
+  if (list.length === 0 && !flow) return catalog.isLoading || installs.isLoading ? null : empty;
   return (
     <section className="store-sec" aria-labelledby="sec-plugins">
       <div className="store-sec__head">

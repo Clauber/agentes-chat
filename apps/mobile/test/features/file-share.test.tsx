@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ArtifactDetail } from "@agenteschat/client";
-import { asked, controls, ORG_ID, phone, press, show, until, words } from "../render";
+import { asked, controls, ORG_ID, phone, press, pressable, show, until, words } from "../render";
 
 const { FileShareSheet } = await import("../../src/features/files/ShareSheet");
 
@@ -52,6 +52,23 @@ test("one touch of its switch makes the public link, which is the one to copy un
   await press("Revoke link");
   await until(() => expect(controls()).not.toContain(PUBLIC));
   expect(controls().at(-1)).toBe(INTERNAL);
+});
+
+test("a file whose public link was ended says why, with nothing to make or take back", async () => {
+  await show(<FileShareSheet id="notes" />, {
+    server: (api) => {
+      const { get, upload, inspectLink } = api.artifacts;
+      const file = upload(ORG_ID, new File(["Milk"], "notes.txt", { type: "text/plain" }));
+      api.artifacts.get = async (orgId) => get(orgId, (await file).id);
+      api.artifacts.inspectLink = async (orgId, target) => ({
+        ...(await inspectLink(orgId, target)),
+        ended: { reason: "Terms 5: phishing", cloud: true },
+      });
+    },
+  });
+  await until(() => expect(words()).toContain("Terms 5: phishing"));
+  expect(pressable(/^Public link/)).toBeNull();
+  expect(controls()).toContain(INTERNAL);
 });
 
 test("the link copied, the tray says so and goes", async () => {

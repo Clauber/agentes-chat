@@ -142,8 +142,7 @@ pub fn open_for_window(app: &tauri::AppHandle, state_hash: &str, url: &str, devi
     }
     let busy = global().arm(state_hash, origin, PORT).is_err();
     if !busy {
-        use tauri_plugin_opener::OpenerExt;
-        let _ = app.opener().open_url(page.as_str(), None::<&str>);
+        let _ = crate::outside::open(app, page.as_str());
     }
     answer(busy)
 }

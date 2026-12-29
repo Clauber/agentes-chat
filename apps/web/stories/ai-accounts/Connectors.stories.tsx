@@ -1,3 +1,5 @@
+import type { ApiClient } from "@agenteschat/client";
+import type { CodingMode } from "@agenteschat/client/lib/coding-mode";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import { ADA_ID, ATLAS_ID, type FakeState } from "../../test/fake-api";
@@ -17,6 +19,7 @@ const meta = {
         "components/ConnectFlow.tsx",
         "components/MaestriDialog.tsx",
         "components/ConnectorDialog.tsx",
+        "components/CodingModeRow.tsx",
         "components/ConnectedRow.tsx",
         "components/ReconnectPill.tsx",
         "pages/settings-sections.ts",
@@ -206,6 +209,54 @@ export const WhoWillUseIt: StoryObj = screen(`${STORE}&app=sentry`, { play: open
 
 /** "What they can do": the tools by the level they work at, each group with its count. */
 export const WhatTheyCanDo: StoryObj = screen(GITHUB, { play: openRow(/^What they can do/) });
+
+/**
+ * A T3 Code connection (ADR 0320 addendum of 2026-12-26): its server lists the launch tool, so its dialog has
+ * "Default thread permission". `mode`: what the connection says now.
+ */
+const t3Connection = (mode: CodingMode) => async (api: ApiClient) => {
+  await api.customConnectors.connect(ORG_ID, {
+    serverUrl: "https://oauth.t3.example.com/mcp",
+    label: "T3 Code",
+    returnTo: "/",
+  });
+  const list = api.customConnectors.list;
+  const launch = {
+    name: "t3_thread_launch",
+    label: "Launch a thread",
+    description: "",
+    access: "approval" as const,
+    readOnlyHint: false,
+    firstSeenAt: "2026-12-01T12:00:00.000Z",
+  };
+  api.customConnectors.list = async (orgId, options) =>
+    (await list(orgId, options)).map((server) =>
+      server.label === "T3 Code" ? { ...server, codingMode: server.codingMode ?? mode, tools: [launch] } : server,
+    );
+};
+/** Settings › Apps, the T3 Code connection's dialog, then its permissions' three choices. */
+const openT3Permissions = async () => {
+  const page = within(document.body);
+  await userEvent.click(await page.findByRole("button", { name: /T3 Code/ }, { timeout: 5000 }));
+  await userEvent.click(await page.findByRole("button", { name: /Default thread permission/ }, { timeout: 5000 }));
+  return within(await page.findByRole("dialog", { name: "Default thread permission" }, { timeout: 5000 }));
+};
+
+/** T3 Code's permissions in its connection's dialog: supervised, auto-accept edits, auto or full access. */
+export const T3Permissions: StoryObj = screen(SETTINGS, {
+  prepare: t3Connection("auto"),
+  play: async () => void (await openT3Permissions()),
+});
+
+/** Full access asks once more, with its own button, before it saves. */
+export const T3PermissionsFullAccess: StoryObj = screen(SETTINGS, {
+  prepare: t3Connection("ask"),
+  play: async () => {
+    const dialog = await openT3Permissions();
+    await userEvent.click(await dialog.findByRole("radio", { name: /Full access/ }));
+    await dialog.findByRole("button", { name: "Give full access" });
+  },
+});
 
 /**
  * Opens the store's "Connect by address" and returns the connect dialog. It waits for the store first: Settings › Apps

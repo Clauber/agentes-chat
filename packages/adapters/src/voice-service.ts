@@ -226,6 +226,10 @@ export interface VoiceService {
   config(): Promise<VoiceServiceConfig>;
   /** Opens the call's room; calling it again for the same call is a no-op. */
   createCall(input: { callId: string; orgId: string; kind: "dm" | "channel"; title: string }): Promise<void>;
+  /**
+   * A join to the call's room, which may still be on its way (`createCall` not answered yet). The service opens it, or
+   * answers 404: core then asks for the room again and once more for the join, so that 404 must not end the call.
+   */
   token(
     orgId: string,
     callId: string,
@@ -316,6 +320,8 @@ export function createVoiceService(options: {
   url?: string;
   token?: string;
   fetch?: typeof fetch;
+  /** Told of each request the service didn't answer, or answered with a 5xx, once its tries are over (`status` 0: none). */
+  onFailure?: (failure: { method: string; path: string; status: number; ms: number; error?: string }) => void;
 }): VoiceService | null {
   if (!options.url || !options.token) return null;
   const base = withoutTrailingSlashes(options.url);
@@ -328,6 +334,9 @@ export function createVoiceService(options: {
     const headers: Record<string, string> = { authorization: `Bearer ${token}` };
     if (init.orgId) headers["x-agentes-org"] = init.orgId;
     if (init.body !== undefined) headers["content-type"] = "application/json";
+    const started = Date.now();
+    const failed = (status: number, error?: string) =>
+      options.onFailure?.({ method, path, status, ms: Date.now() - started, ...(error ? { error } : {}) });
     for (let attempt = 0; ; attempt++) {
       let res: Response | null = null;
       try {
@@ -342,12 +351,14 @@ export function createVoiceService(options: {
           await jitter();
           continue;
         }
+        failed(0, (err as Error).message);
         throw new VoiceServiceError(`voice service unreachable: ${(err as Error).message}`, 0);
       }
       if (res.status >= 500 && attempt === 0 && retry) {
         await jitter();
         continue;
       }
+      if (res.status >= 500) failed(res.status);
       return res;
     }
   }

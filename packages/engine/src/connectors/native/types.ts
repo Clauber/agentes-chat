@@ -62,6 +62,12 @@ export interface NativeCall {
   file(id: string, maxBytes?: number): Promise<NativeFile>;
   /** A link of ours to that file the vendor can fetch for an hour, or null when the internet can't reach this server. */
   mediaLink?(id: string): Promise<string | null>;
+  /**
+   * Keeps a file the vendor sent as a file of the run (untrusted, not saved in the Drive for anyone), as an email's
+   * attachment is kept: the answer says where it is and what it holds (text, or pictures for the model). `from` says
+   * where it came from. None: this server keeps no files.
+   */
+  keep?(file: NativeFile, from: string): Promise<ToolOutput>;
 }
 
 export interface NativeTool {

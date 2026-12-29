@@ -31,11 +31,11 @@ import {
   GroupedHeader,
   GroupedList,
   GroupedRow,
+  GroupedTextField,
   IconButton,
   Locked,
   SearchField,
   Segmented,
-  Text,
   useTheme,
 } from "@/ui";
 import { useUnsavedGuard } from "../settings/parts";
@@ -170,18 +170,14 @@ export function EndpointForm({
     <View style={styles.gap}>
       <Locked when={locked} style={styles.gap}>
         <GroupedList>
-          <GroupedField label={t("endpoint.name")}>
-            <TextInput
-              value={draft.name}
-              onChangeText={(name) => set({ name })}
-              placeholder={t("endpoint.namePlaceholder")}
-              placeholderTextColor={c.faint}
-              maxLength={80}
-              autoCorrect={false}
-              accessibilityLabel={t("endpoint.name")}
-              style={input}
-            />
-          </GroupedField>
+          <GroupedTextField
+            label={t("endpoint.name")}
+            value={draft.name}
+            onChangeText={(name) => set({ name })}
+            placeholder={t("endpoint.namePlaceholder")}
+            maxLength={80}
+            autoCorrect={false}
+          />
         </GroupedList>
         <View>
           <GroupedHeader>{t("endpoint.style")}</GroupedHeader>
@@ -193,34 +189,25 @@ export function EndpointForm({
           />
         </View>
         <GroupedList>
-          <GroupedField label={t("endpoint.address")}>
-            <TextInput
-              value={draft.baseURL}
-              onChangeText={(baseURL) => set({ baseURL })}
-              placeholder={endpointBaseExample(draft.style)}
-              placeholderTextColor={c.faint}
-              keyboardType="url"
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              accessibilityLabel={t("endpoint.address")}
-              style={input}
-            />
-          </GroupedField>
-          <GroupedField
+          <GroupedTextField
+            label={t("endpoint.address")}
+            value={draft.baseURL}
+            onChangeText={(baseURL) => set({ baseURL })}
+            placeholder={endpointBaseExample(draft.style)}
+            keyboardType="url"
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+          />
+          <GroupedTextField
             label={t("endpoint.key")}
             hint={{ name: t("common.about", { label: t("endpoint.key") }), text: t("endpoint.keyHelp") }}
-          >
-            <TextInput
-              value={draft.apiKey}
-              onChangeText={(apiKey) => set({ apiKey })}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              accessibilityLabel={t("endpoint.key")}
-              style={input}
-            />
-          </GroupedField>
+            value={draft.apiKey}
+            onChangeText={(apiKey) => set({ apiKey })}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
         </GroupedList>
         <GroupedFooter>{t("endpoint.addressHelp", { example: endpointBaseExample(draft.style) })}</GroupedFooter>
       </Locked>
@@ -263,13 +250,7 @@ export function EndpointForm({
           </GroupedField>
         </GroupedList>
         {/* Under the field, on the footers' edge: what it said about what was typed. */}
-        {typedWrong ? (
-          <GroupedFooter>
-            <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
-              {t("endpoint.modelInvalid")}
-            </Text>
-          </GroupedFooter>
-        ) : null}
+        {typedWrong ? <GroupedFooter wrong>{t("endpoint.modelInvalid")}</GroupedFooter> : null}
         {listError ? (
           <Note icon="x" inset>
             {t("endpoint.listFailed", { error: listError })}
@@ -342,10 +323,8 @@ export function EndpointForm({
                       />
                     </GroupedList>
                     {problem ? (
-                      <GroupedFooter>
-                        <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
-                          {t(problem === "both" ? "endpoint.priceBoth" : "endpoint.priceInvalid")}
-                        </Text>
+                      <GroupedFooter wrong>
+                        {t(problem === "both" ? "endpoint.priceBoth" : "endpoint.priceInvalid")}
                       </GroupedFooter>
                     ) : null}
                   </View>

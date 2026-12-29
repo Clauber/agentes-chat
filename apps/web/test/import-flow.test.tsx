@@ -299,7 +299,7 @@ describe("Configurações → Importar e exportar", () => {
     const steps = () => [...sheet.querySelectorAll(".imp-do .ac-mediarow__head")].map((b) => b.textContent);
     expect(steps()).toEqual([
       "Na conversa com o seu bot, mande:",
-      "Clique em Add it e depois em Authorize.",
+      "Aperte Add it e depois Authorize.",
       "Entre com sua conta do agentes.chat na página que abrir e escolha Tudo o que você pode fazer.",
       "Na conversa, digite @ e escolha agentes.",
       "Cole este pedido no app:",

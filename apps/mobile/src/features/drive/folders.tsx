@@ -8,10 +8,10 @@ import { confirmAction, type HeaderMenuItem, PAGE_X, Pressable, Text, useToast }
 import { router } from "@/ui/navigation";
 import { TOUCH } from "@/ui/rhythm";
 import { useRowDirectory } from "../chat/row-data";
-import { useFileActions } from "../files/actions";
+import { useFileActions, useZipDownload } from "../files/actions";
 import { type FileRuns, fileMenuOf } from "../files/logic";
 import { shareFile } from "../files/source";
-import { useMeId, useOrgId } from "../shared/hooks";
+import { useMeId, useOrgId, useTakesPicksAndZips } from "../shared/hooks";
 import { pickOne, showActionSheet } from "../shared/PickerSheet";
 import { PromptForm } from "../shared/PromptForm";
 import { useSheet } from "../shared/SheetHost";
@@ -45,6 +45,8 @@ export function useFolderActions() {
   const folders = useDriveFolders(orgId);
   const arrange = useDriveArrange(orgId);
   const files = useFileActions(undefined);
+  const zip = useZipDownload();
+  const zips = useTakesPicksAndZips();
   const dir = useRowDirectory();
   const me = useMeId() ?? "";
   const all = folders.data ?? NO_FOLDERS;
@@ -182,6 +184,21 @@ export function useFolderActions() {
       : {}),
   });
 
+  /** A folder and all inside it, as one zip: for whoever sees it, where the server makes one. */
+  const folderDownload = (f: DriveFolder): HeaderMenuItem[] =>
+    zips
+      ? [
+          {
+            label: t("artifacts.download"),
+            icon: "download",
+            sf: "arrow.down.to.line",
+            section: "folder",
+            disabled: zip.busy,
+            onPress: () => void zip.download(() => api.artifacts.zip(orgId, { folders: [f.id] })),
+          },
+        ]
+      : [];
+
   /** What changes a folder, for who adds to the Drive (`onDeleted`, once it is gone). */
   const folderArrange = (f: DriveFolder, onDeleted?: () => void): HeaderMenuItem[] => [
     {
@@ -225,11 +242,13 @@ export function useFolderActions() {
       askName(t("drive.newFolder"), "", t("drive.create"), (name) =>
         arrange.createFolder.mutateAsync({ name, parentId }),
       ),
+    folderDownload,
     folderArrange,
     /** A folder's own menu, at the finger that holds it. `may`: who adds to the Drive arranges it. */
     folderMenu: (f: DriveFolder, may: boolean) =>
       showActionSheet(f.name, [
         { label: t("drive.openFolder"), icon: "drive", onPress: () => openFolder(f.id) },
+        ...folderDownload(f),
         ...(may ? folderArrange(f).map((c, i) => ({ ...c, starts: i === 0 })) : []),
       ]),
     fileRuns,

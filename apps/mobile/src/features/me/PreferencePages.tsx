@@ -13,7 +13,7 @@ import {
 import { type AppLocale, readyLocales } from "@agenteschat/i18n/locale";
 import type { SoundStyle } from "@agenteschat/ui/sfx";
 import { useFocusEffect } from "expo-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Linking, Platform } from "react-native";
 import { fullScreenHeld, openFullScreenSettings } from "@/features/calls/system-ring";
@@ -25,10 +25,9 @@ import { deviceLocale, readLocaleState, rememberLocale, setLocale } from "@/prov
 import { useOrg } from "@/providers/org";
 import { usePush } from "@/providers/push";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, type IconName, SkeletonList, useToast } from "@/ui";
-import { router } from "@/ui/navigation";
-import { closeOptionPick, openOptionPick } from "../dashboards/option-pick";
 import { Gap } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
+import { pickOne } from "../shared/PickerSheet";
 import { Page } from "./parts";
 
 /**
@@ -226,9 +225,20 @@ export function StartPage() {
   const { orgId } = useOrg();
   const set = useSetStart(orgId);
   const { mine, page, channel } = useStartChoice();
-  useEffect(() => () => closeOptionPick(), []);
   const choose = (next: StartPageId, channelId: string | null = null) =>
     set.mutate({ page: next, channelId }, { onError: () => toast({ title: t("mobile.me.startFailed"), icon: "x" }) });
+  const chooseChannel = async () => {
+    const id = await pickOne({
+      title: t("mobile.me.startChannels"),
+      options: mine.map((c) => ({
+        key: c.id,
+        label: c.name,
+        leading: { kind: "icon", name: c.visibility === "public" ? "hash" : "lock" },
+      })),
+      value: channel?.id ?? null,
+    });
+    if (id) choose("channel", id);
+  };
   return (
     <Page title={t("mobile.me.start")}>
       <Gap />
@@ -239,20 +249,8 @@ export function StartPage() {
           <GroupedRow
             label={t("mobile.me.startChannels")}
             {...(channel ? { value: channel.name } : {})}
-            chevron
-            onPress={() => {
-              openOptionPick({
-                title: t("mobile.me.startChannels"),
-                options: mine.map((c) => ({
-                  key: c.id,
-                  label: c.name,
-                  icon: c.visibility === "public" ? ("hash" as const) : ("lock" as const),
-                })),
-                value: channel?.id ?? null,
-                apply: (id) => choose("channel", id),
-              });
-              router.push("/option-pick");
-            }}
+            menu
+            onPress={() => void chooseChannel()}
           />
         ) : null}
       </GroupedList>

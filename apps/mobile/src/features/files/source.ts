@@ -277,7 +277,7 @@ export async function localCopy(
   const source = shareSource(a);
   const file = cacheFile(a, safeFileName(source.name));
   if (source.from === "text") {
-    file.write(source.text);
+    file.writeSync(source.text);
     return { uri: file.uri, source };
   }
   // The original we just uploaded has the right bytes. Avoid asking for a link and downloading
@@ -329,6 +329,18 @@ export async function pdfCopy(api: ApiClient, orgId: string, a: ArtifactDetail):
 
 type LocalCopy = Awaited<ReturnType<typeof localCopy>>;
 
+/**
+ * A zip the server makes as it is asked for, under the name it gives it, where the system's picker takes files from
+ * (`FileExport`: the cache's `files`). The one before it leaves the cache. An older server's export is a .json: Android
+ * would add ".zip" to its name for a zip's type.
+ */
+export async function zipCopy({ url, name }: { url: string; name: string }): Promise<LocalCopy> {
+  const dir = new Directory(Paths.cache, "files", "zip");
+  if (dir.exists) dir.delete();
+  const mime = name.endsWith(".json") ? "application/json" : "application/zip";
+  return { uri: await madeFrom(url, name, dir), source: { from: "download", name, mime } };
+}
+
 /** Save a copy under its real name. The system asks where to put it and handles any name conflict. */
 export async function downloadFile(copy: LocalCopy): Promise<boolean> {
   const picker = requireOptionalNativeModule<{ save(uri: string, mime: string): Promise<boolean> }>("FileExport");
@@ -344,13 +356,12 @@ export function madeFile(name: string, content: string | Uint8Array): string {
   dir.create({ intermediates: true, idempotent: true });
   const file = new File(dir, safeFileName(name));
   if (file.exists) file.delete();
-  file.write(content);
+  file.writeSync(content);
   return file.uri;
 }
 
 /** What the server makes at an address of its own (a workspace's export, a skill's .zip), as a file under this name. */
-export async function madeFrom(url: string, name: string): Promise<string> {
-  const dir = new Directory(Paths.cache, "made");
+export async function madeFrom(url: string, name: string, dir = new Directory(Paths.cache, "made")): Promise<string> {
   dir.create({ intermediates: true, idempotent: true });
   const file = new File(dir, safeFileName(name));
   if (file.exists) file.delete();

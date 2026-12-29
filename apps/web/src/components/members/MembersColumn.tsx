@@ -62,11 +62,12 @@ const OFFLINE_CAP = 100;
 const SWIPE = 48;
 
 interface Lists {
-  channelId: string;
+  channel: Channel;
   people: Member[];
   agents: Agent[];
   /** Who manages the channel: "Adicionar pessoa ou agente" at the bottom, the channel details' add flow. */
   onAdd?: () => void;
+  onRemoveAgent?: (agent: Pick<Agent, "id" | "name">) => void;
   /** Its members still loading: laid out but unseen, so the rows never push "Adicionar" down as they come. */
   pending?: boolean;
 }
@@ -83,7 +84,7 @@ export function MembersColumn({
   pending,
   onClose,
   ...lists
-}: Omit<Lists, "channelId"> & { channel: Channel; isMember: boolean; onClose?: () => void }) {
+}: Omit<Lists, "channel"> & { channel: Channel; isMember: boolean; onClose?: () => void }) {
   const { t } = useTranslation();
   const files = useRecentFiles(channel.id);
   const side = useChannelSideRead(channel.id, isMember);
@@ -103,7 +104,7 @@ export function MembersColumn({
           count={lists.people.length + lists.agents.length}
           className={waiting ? "members-side__sec is-waiting" : "members-side__sec"}
         >
-          <MembersList channelId={channel.id} pending={waiting} {...lists} />
+          <MembersList channel={channel} pending={waiting} {...lists} />
         </SideSection>
       </div>
     </aside>
@@ -119,7 +120,7 @@ export function MembersSheet({
   isMember,
   onClose,
   ...lists
-}: Omit<Lists, "channelId"> & { channel: Channel; isMember: boolean; onClose: () => void }) {
+}: Omit<Lists, "channel"> & { channel: Channel; isMember: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const [find, setFind] = useState("");
   const touch = useRef<number | null>(null);
@@ -189,10 +190,11 @@ export function MembersSheet({
         </div>
         <div className="members-sheet__list">
           <MembersList
-            channelId={channel.id}
+            channel={channel}
             people={lists.people.filter((m) => matches(m.name, m.handle))}
             agents={lists.agents.filter((a) => matches(a.name, a.handle))}
             {...(lists.onAdd ? { onAdd: lists.onAdd } : {})}
+            {...(lists.onRemoveAgent ? { onRemoveAgent: lists.onRemoveAgent } : {})}
           />
         </div>
       </aside>
@@ -201,7 +203,8 @@ export function MembersSheet({
 }
 
 // The right hand (ADR 0137) is in no channel and isn't listed as a member: an @mention reaches it anywhere.
-function MembersList({ channelId, people, agents, onAdd, pending }: Lists) {
+function MembersList({ channel, people, agents, onAdd, onRemoveAgent, pending }: Lists) {
+  const channelId = channel.id;
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const presences = usePresences();
@@ -296,9 +299,10 @@ function MembersList({ channelId, people, agents, onAdd, pending }: Lists) {
                 <ErrorBoundary key={r.agent.id} resetKey={r.agent} fallback={unshownRow}>
                   <AgentRow
                     agent={r.agent}
-                    channelId={channelId}
+                    channel={channel}
                     busy={busy.has(r.agent.id)}
                     arrival={arrivalProps(arrived, r.agent.id)}
+                    {...(onRemoveAgent ? { onRemoveAgent } : {})}
                   />
                 </ErrorBoundary>
               ),
@@ -397,16 +401,19 @@ const PersonRow = memo(function PersonRow({
  */
 const AgentRow = memo(function AgentRow({
   agent,
-  channelId,
+  channel,
   busy,
   arrival,
+  onRemoveAgent,
 }: {
   agent: Agent;
-  channelId: string;
+  channel: Channel;
   busy: boolean;
   /** Its marks while it lands (`arrivalProps`). */
   arrival?: ReturnType<typeof arrivalProps>;
+  onRemoveAgent?: (agent: Pick<Agent, "id" | "name">) => void;
 }) {
+  const channelId = channel.id;
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
@@ -469,6 +476,7 @@ const AgentRow = memo(function AgentRow({
       describedBy={shows}
       className="members-side__row"
       side="left"
+      {...(onRemoveAgent ? { channelRemove: { channel, run: () => onRemoveAgent(agent) } } : {})}
     >
       <span
         id={shows}

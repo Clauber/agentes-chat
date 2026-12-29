@@ -128,7 +128,8 @@ function Pair({ devices }: { devices: MaestriDevices }) {
         <Button
           variant="text"
           size="sm"
-          label={form.advanced ? t("connectorUse.advancedHide") : t("connectorUse.advanced")}
+          label={t("connectorUse.advanced")}
+          expanded={form.advanced}
           onPress={() => form.setAdvanced(!form.advanced)}
         />
         {form.advanced && (

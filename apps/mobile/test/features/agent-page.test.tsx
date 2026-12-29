@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { ApiError, type AppNotification, type BrowserHandoff } from "@agenteschat/client";
+import { type ApiClient, ApiError, type AppNotification, type BrowserHandoff } from "@agenteschat/client";
 import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
 import { fakeBrowserOf, fakeMachinesOf, seedDm } from "../../../web/test/fake-api";
 import { fakeVoiceCalls } from "../../../web/test/fakes/calls";
@@ -27,7 +27,6 @@ import {
 import { approval, notification } from "./fixtures";
 
 const { AgentProfileScreen } = await import("../../src/features/agents/AgentProfileScreen");
-const { RoutineForm } = await import("../../src/features/routines/RoutineForm");
 
 const page = <AgentProfileScreen id={ADA_ID} />;
 const ada = (state: FakeState) => state.agents.find((a) => a.id === ADA_ID) as FakeState["agents"][number];
@@ -35,21 +34,21 @@ const ada = (state: FakeState) => state.agents.find((a) => a.id === ADA_ID) as F
 const doors = () => controls().filter((name) => ["Chat", "Call", "Task", "Routine"].includes(name));
 
 describe("what one starts with an agent from its page", () => {
-  test("a conversation, a call, a task and a routine, each opened for that agent", async () => {
+  test("a conversation, a call, and a task or a routine written right there, already that agent's", async () => {
     const state = seedState();
     state.voiceCalls = fakeVoiceCalls({});
-    const dm = seedDm(state, { type: "agent", id: ADA_ID });
+    const dm = seedDm(state, { type: "agent", id: ATLAS_ID });
     // The phone's own calls (`phoneCallsShape`).
-    await show(page, { state, server: (api) => void Object.assign(api.calls, { addAgent: () => {} }) });
+    const server = (api: ApiClient) => void Object.assign(api.calls, { addAgent: () => {} });
+    await show(<AgentProfileScreen id={ATLAS_ID} />, { state, server });
     expect(doors()).toEqual(["Chat", "Call", "Task", "Routine"]);
+    for (const door of ["Task", "Routine"]) {
+      await press(door);
+      expect(controls()).toEqual(expect.arrayContaining([`${door}, What to make`, "Atlas, Who does it"]));
+      await press("Close");
+    }
     await press("Chat");
-    await press("Task");
-    await press("Routine");
-    expect(phone.opened).toEqual([
-      `/chat/${dm}`,
-      { pathname: "/issues/new", params: { agent: ADA_ID } },
-      { pathname: "/routines/new", params: { agent: ADA_ID } },
-    ]);
+    expect(phone.opened).toEqual([`/chat/${dm}`]);
     await press("Call");
     expect(asked(state, "calls.start").map(([channel]) => channel)).toEqual([dm]);
     // One we already talk in is never asked for.
@@ -83,13 +82,6 @@ describe("what one starts with an agent from its page", () => {
     expect(doors()).toEqual([]);
     expect(pressable("Ask for access")).not.toBeNull();
   });
-});
-
-test("a routine asked on an agent's page is that agent's from the start; one asked elsewhere, the first agent's", async () => {
-  await show(<RoutineForm editId={null} forAgent={ATLAS_ID} />, { state: seedState() });
-  expect(controls()).toContain("Who does it, Atlas");
-  await show(<RoutineForm editId={null} />, { state: seedState() });
-  expect(controls()).toContain("Who does it, Ada");
 });
 
 describe("what an agent waits on me for, on its page", () => {

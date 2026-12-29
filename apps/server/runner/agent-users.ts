@@ -900,9 +900,12 @@ export function ensureContainers(u: AgentUser, run: RunCommand = runSync, etc = 
       return containersFailure(u.uid, result, run);
     // A failed unit stays loaded, and a new one can't take its name.
     run("systemctl", ["reset-failed", unit]);
-  } else if (["active", "activating", "reloading"].includes(state)) {
-    if (same) return null;
+  } else if (["active", "activating", "reloading", "deactivating"].includes(state)) {
+    if (same && state !== "deactivating") return null;
+    // It returns once the service has ended, one already told to end too: until then its name is taken.
     run("systemctl", ["stop", unit]);
+    // A stop that timed out leaves it failed, still holding the name.
+    run("systemctl", ["reset-failed", unit]);
   }
   const r = run(file, [`--description=${description}`, ...args]);
   return r.code === 0 ? null : `${file} failed (${r.code}): ${r.output.slice(0, 300)}`;

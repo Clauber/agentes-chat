@@ -6,7 +6,17 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Platform, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, InkOrbit, RowBones, Segmented } from "@/ui";
+import {
+  Button,
+  GroupedFooter,
+  GroupedHeader,
+  GroupedList,
+  GroupedRow,
+  InkOrbit,
+  RowBones,
+  Segmented,
+  UnderGroup,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note, Step, StepsCard } from "../ai/parts";
 import { CommandBlock, Gap, SettingsPage } from "../settings/parts";
@@ -180,7 +190,9 @@ function AppFlow({ codingApp }: { codingApp?: string }) {
           {other ? (
             <GroupedHeader>{t("devices.computer.title")}</GroupedHeader>
           ) : (
-            <Button variant="text" size="sm" label={t("devices.computer.title")} onPress={() => setOther(true)} />
+            <UnderGroup>
+              <Button variant="text" size="sm" label={t("devices.computer.title")} onPress={() => setOther(true)} />
+            </UnderGroup>
           )}
         </>
       ) : forOrca ? (

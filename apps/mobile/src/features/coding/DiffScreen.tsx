@@ -4,17 +4,8 @@ import type { DiffLine } from "@agenteschat/ui/diff";
 import { memo, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import {
-  DiffView,
-  EmptyState,
-  GROUPED_ROW,
-  GroupedHeader,
-  GroupedList,
-  GroupedRow,
-  SCREEN_X,
-  SkeletonList,
-  Text,
-} from "@/ui";
+import { DiffView, EmptyState, GroupedHeader, GroupedList, GroupedRow, SCREEN_X, SkeletonList, Text } from "@/ui";
+import { SPACE } from "@/ui/rhythm";
 import { LoadFailed } from "../shared/FirstUse";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
 import { PaperList } from "../shared/PaperList";
@@ -118,5 +109,5 @@ const FilePatch = memo(function FilePatch({
 });
 
 const styles = StyleSheet.create({
-  note: { paddingHorizontal: GROUPED_ROW.padX, paddingTop: 16, paddingBottom: 12 },
+  note: { paddingHorizontal: SPACE[1], paddingTop: 16, paddingBottom: 12 },
 });

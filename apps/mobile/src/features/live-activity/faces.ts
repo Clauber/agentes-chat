@@ -66,10 +66,10 @@ export function writeFaces(dir: string, agents: readonly { id: string; look: Age
       if (drawn[agent.id] === key && file.exists) continue;
       const png = facePng(agent.id, agent.look);
       if (!png) continue;
-      file.write(png);
+      file.writeSync(png);
       drawn[agent.id] = key;
       changed = true;
     }
-    if (changed) index.write(JSON.stringify(drawn));
+    if (changed) index.writeSync(JSON.stringify(drawn));
   } catch {}
 }

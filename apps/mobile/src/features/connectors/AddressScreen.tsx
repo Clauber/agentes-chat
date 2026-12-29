@@ -1,5 +1,4 @@
 import { useMembers } from "@agenteschat/client";
-import { brandLook } from "@agenteschat/client/lib/brand-look";
 import { isServerUrl } from "@agenteschat/client/lib/custom-tools";
 import { errorCode } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -12,7 +11,6 @@ import {
   headersToSend,
 } from "@agenteschat/client/lib/request-headers";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -30,11 +28,11 @@ import {
   ProviderLogo,
   Segmented,
   Text,
+  UnderGroup,
   useTheme,
 } from "@/ui";
 import { DRAG_DISMISS } from "@/ui/auth/AuthScaffold";
 import { BUTTON_SIZES } from "@/ui/Button";
-import { CoverBarBackdrop, CoverParallax, useCoverScroll } from "@/ui/cover";
 import { PageFoot } from "@/ui/PageFoot";
 import { SPACE } from "@/ui/rhythm";
 import { SCROLL_BARS } from "@/ui/scroll-bars";
@@ -42,20 +40,17 @@ import { os } from "@/ui/Text";
 import { codingAddress } from "../coding/logic";
 import { NEXT_FIELD } from "../settings/parts";
 import { useOrgId } from "../shared/hooks";
-import { errorHaptic, goBack, PushedHeader } from "../shared/parts";
-import { BrandArt } from "./BrandArt";
+import { PaperBar, usePaper } from "../shared/PaperPage";
+import { errorHaptic, goBack } from "../shared/parts";
+import { BRAND_ART, BRAND_MARK, BrandHero } from "./BrandHero";
 import { KeyField } from "./ConnectForm";
-import { ConnectorIcon, MARK_SHADOW } from "./ConnectorIcon";
+import { ConnectorIcon } from "./ConnectorIcon";
 import { type ConnectEnd, type NeedsKey, useConnectActions } from "./connect";
 import { MCP_MARK, needsKeyText } from "./logic";
 import { OwnClient } from "./OwnClient";
 import { Problem } from "./Problem";
 import { RequestHeaders } from "./RequestHeaders";
 
-/** The art behind the bar and the plug, going into the page under it. */
-const SKY = 300;
-/** The plug over its art, as a service's mark on its page. */
-const MARK = 100;
 /** The plug's mark and its art's colors. */
 const PLUG = { iconUrl: MCP_MARK, brandColor: null };
 
@@ -84,10 +79,9 @@ export function AddressScreen({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const { colors: c, scheme } = useTheme();
+  const { colors: c } = useTheme();
   const insets = useSafeAreaInsets();
-  const headerHeight = useHeaderHeight();
-  const { y, onScroll } = useCoverScroll();
+  const { paper, onScroll } = usePaper();
   const orgId = useOrgId();
   const members = useMembers(orgId).data?.length ?? 0;
   const actions = useConnectActions();
@@ -184,10 +178,14 @@ export function AddressScreen({
     </>
   );
 
+  const title =
+    asksKey && host
+      ? host
+      : app
+        ? t("connectFlow.connectTitle", { name: app.label })
+        : t("connectorUse.byAddress.title");
   return (
     <View style={[styles.fill, { backgroundColor: c.bg }]}>
-      {/* The clear bar over the art: the system's back alone. */}
-      <PushedHeader title="" plate solid={false} />
       <KeyboardAwareScrollView
         style={styles.fill}
         onScroll={onScroll}
@@ -198,36 +196,23 @@ export function AddressScreen({
         bottomOffset={(acts ? foot : 0) + SPACE[6]}
         contentContainerStyle={{ paddingBottom: acts ? dockRoom(os, insets.bottom, foot) : insets.bottom + SPACE[8] }}
       >
-        <View>
-          <CoverParallax y={y} style={styles.sky}>
-            <BrandArt
-              look={brandLook(PLUG.iconUrl, PLUG.brandColor)}
-              template="pattern"
-              surface={c.bg}
-              dark={scheme === "dark"}
-              words="down"
-            />
-          </CoverParallax>
-          <View style={[styles.hero, { paddingTop: insets.top + 56 }]}>
-            <View style={[styles.mark, !app && { boxShadow: MARK_SHADOW }]}>
-              {app ? (
-                <ProviderLogo id={app.id} size="hero" />
-              ) : (
-                <ConnectorIcon def={PLUG} label={host || "+"} size={MARK} />
-              )}
-            </View>
-            <Text variant="display2" style={styles.center} numberOfLines={2}>
-              {asksKey && host
-                ? host
-                : app
-                  ? t("connectFlow.connectTitle", { name: app.label })
-                  : t("connectorUse.byAddress.title")}
-            </Text>
-            <Text variant="small" tone="muted" style={styles.center} numberOfLines={app ? 0 : 3}>
-              {asksKey ? t("connectorUse.asksKey", { host }) : t(app?.setup ?? "connectorUse.byAddress.text")}
-            </Text>
-          </View>
-        </View>
+        <BrandHero
+          paper={paper}
+          brand={PLUG}
+          mark={
+            app ? (
+              <ProviderLogo id={app.id} size="hero" />
+            ) : (
+              <ConnectorIcon def={PLUG} label={host || "+"} size={BRAND_MARK} />
+            )
+          }
+          lifted={!app}
+          title={title}
+        >
+          <Text variant="small" tone="muted" style={styles.center} numberOfLines={app ? 0 : 3}>
+            {asksKey ? t("connectorUse.asksKey", { host }) : t(app?.setup ?? "connectorUse.byAddress.text")}
+          </Text>
+        </BrandHero>
 
         <Locked when={busy} style={styles.groups}>
           {error ? (
@@ -264,14 +249,15 @@ export function AddressScreen({
                 sight at once, under the address. */}
           {needs && way === "key" && !advanced ? keyRows : null}
           {closed ? null : (
-            <View style={styles.more}>
+            <UnderGroup>
               <Button
                 variant="text"
                 size="sm"
-                label={advanced ? t("connectorUse.advancedHide") : t("connectorUse.advanced")}
+                label={t("connectorUse.advanced")}
+                expanded={advanced}
                 onPress={() => setAdvanced(!advanced)}
               />
-            </View>
+            </UnderGroup>
           )}
           {advanced ? (
             <>
@@ -279,6 +265,7 @@ export function AddressScreen({
               <GroupedList>
                 <GroupedTextField
                   label={t("connectFlow.name")}
+                  headed
                   value={label}
                   onChangeText={setLabel}
                   placeholder={host || undefined}
@@ -353,21 +340,16 @@ export function AddressScreen({
           />
         </PageFoot>
       ) : null}
-      <CoverBarBackdrop y={y} from={SKY - headerHeight - 24} to={SKY - headerHeight} height={headerHeight} />
+      <PaperBar paper={paper} title={title} cover={BRAND_ART} />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  sky: { position: "absolute", top: 0, left: 0, right: 0, height: SKY },
-  hero: { alignItems: "center", gap: 4, paddingHorizontal: 16, paddingBottom: 16 },
-  mark: { marginBottom: 8, borderRadius: Math.round(MARK * 0.3) },
   center: { textAlign: "center" },
   // The grouped lists at the screen's sides, under the art.
   groups: { paddingHorizontal: 16 },
   // What isn't a grouped list (what went wrong, the headers, the own app's fields) keeps the lists' rhythm.
   problem: { paddingTop: 16 },
-  // Its words where the groups' headers and footers start, 16 in from the cards.
-  more: { alignItems: "flex-start", paddingTop: 8, paddingHorizontal: 16 },
 });

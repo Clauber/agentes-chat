@@ -64,7 +64,7 @@ export function QuestionScreen({ id }: { id: string }) {
           <LoadFailed error={list.error} onRetry={() => void list.refetch()} />
         ) : (
           // Answered somewhere else in the meantime: nothing waits here.
-          <EmptyState size="inline" title={t("notifications.noneWaiting")} />
+          <EmptyState size="page" icon="chat" title={t("notifications.noneWaiting")} />
         )}
       </PaperScreen>
     );

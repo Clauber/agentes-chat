@@ -1,9 +1,19 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
-import type { ApiClient, CalendarEvent, CalendarRange } from "@agenteschat/client";
+import {
+  type ApiClient,
+  ApiError,
+  type CalendarEvent,
+  type CalendarRange,
+  type ExternalCalendar,
+  type ExternalEvent,
+  type Routine,
+  type RoutineRun,
+} from "@agenteschat/client";
 import { toYmd } from "@agenteschat/client/lib/format";
+import { useState } from "react";
 import { LODI_ID, withRightHand } from "../../../web/test/fake-api";
 import { fakeVoiceCalls } from "../../../web/test/fakes/calls";
-import { pressBack } from "../native";
+import { goTo, pressBack } from "../native";
 import {
   ADA_ID,
   asked,
@@ -11,12 +21,15 @@ import {
   show as draw,
   ENG_ID,
   type FakeState,
+  field,
   meWithRole,
   ORG_ID,
   phone,
   press,
   seedState,
   settle,
+  tell,
+  toPress,
   type,
   words,
 } from "../render";
@@ -34,7 +47,7 @@ const show: typeof draw = async (ui, options = {}) => {
 
 const { CalendarPlace } = await import("../../src/features/calendar/CalendarPlace");
 const { EventTray } = await import("../../src/features/calendar/EventTray");
-const { EventForm, NewEventRoute } = await import("../../src/features/calendar/EventForm");
+const { EventForm } = await import("../../src/features/calendar/EventForm");
 const { OfferCard } = await import("../../src/features/ai/OfferCard");
 
 const MEET = "https://meet.google.com/abc-defg-hij";
@@ -220,7 +233,7 @@ test("its two halves each keep what they show, and a link to a day opens the cal
   expect(controls()).toContain("New routine");
   await press("Schedule");
   await press("New event");
-  expect(phone.opened).toEqual(["/calendar/new?day=2026-11-20"]);
+  expect(controls()).toContain("Nov 20, Start date");
 });
 
 test("words for the right hand say the day in sight, unless it is today or it was taken off", async () => {
@@ -241,10 +254,17 @@ test("words for the right hand say the day in sight, unless it is today or it wa
   expect(await sent("2026-11-18", "Coffee at four")).toEqual(["Coffee at four"]);
 });
 
-test("an hour that was held starts the event it makes", async () => {
-  await show(<NewEventRoute />, { params: { day: "2026-11-20", at: "14:30" } });
-  expect(words()).toContain("Fri, Nov 202:30 PM");
-  expect(words()).toContain("Fri, Nov 203:00 PM");
+test("a finger that stays on an empty hour begins the event of that hour", async () => {
+  const start = new Date(2026, 10, 20, 9).toISOString();
+  const end = new Date(2026, 10, 20, 10).toISOString();
+  await agenda({ params: { day: "2026-11-20" }, server: calendarIs([event({ start, end })]) });
+  const there = toPress(/^Launch review/);
+  const hours = [...document.querySelectorAll("[aria-hidden=true]")].find((el) =>
+    el.nextElementSibling?.contains(there),
+  );
+  // The stand-in's finger is at the top of what it touches: midnight.
+  await press(hours as HTMLElement, { hold: 600 });
+  expect(controls()).toEqual(expect.arrayContaining(["Nov 20, Start date", "12:00 AM, Start"]));
 });
 
 test("an agent's proposal in the chat says where it is held: the service, or the channel of its call", async () => {
@@ -294,6 +314,160 @@ test("an event's tray: when, where with who is in, Join, and Edit and Delete beh
   expect(words()).not.toContain("in the call");
   await press("More options");
   expect(controls()).toEqual(expect.arrayContaining(["Edit", "Delete"]));
+});
+
+const own = (): ExternalEvent => ({
+  id: "g1",
+  title: "Call with a supplier",
+  start: ago(5),
+  end: ago(-40),
+  allDay: false,
+  startDate: null,
+  endDate: null,
+  location: "Room 2",
+  meetUrl: MEET,
+  url: "https://calendar.google.com/event?eid=g1",
+});
+/** The person's own Google Calendar, from a server that reads 63 days of it at most. */
+const googleIs = (external: ExternalCalendar) => (api: ApiClient) => {
+  calendarIs([])(api);
+  api.calendar.external = async (_org, from, to) => {
+    if (Date.parse(to) - Date.parse(from) > 63 * 24 * 60 * MIN) throw new Error("The range is too long");
+    return external;
+  };
+};
+
+test("my own Google Calendar: an event among the day's, and its tray with the way in, the room and Google's page", async () => {
+  const server = googleIs({ events: [own()], reconnectId: null });
+  await agenda({ server });
+  await press(/Call with a supplier/);
+  expect(phone.opened).toHaveLength(1);
+  const params = Object.fromEntries(new URL(String(phone.opened[0]), "https://example.com").searchParams);
+  expect(params.key).toBe("google-g1");
+  await show(<EventTray />, { server, params });
+  expect(words()).toContain("Call with a supplier");
+  expect(words()).toContain("Google Meet");
+  expect(words()).toContain("Room 2");
+  await press("Join");
+  expect(phone.links).toEqual([MEET]);
+  await press("Open in Google Calendar");
+  expect(phone.links.at(-1)).toBe("https://calendar.google.com/event?eid=g1");
+});
+
+test("my Google Calendar's sign-in stopped working: today has the way to its connection, another day doesn't", async () => {
+  await agenda({ server: googleIs({ events: [], reconnectId: "conn-1" }) });
+  await press("Reconnect Google Calendar");
+  expect(phone.opened).toEqual(["/connectors/conn-1"]);
+  await press("Friday, November 20");
+  expect(controls()).not.toContain("Reconnect Google Calendar");
+});
+
+test("a reminder that hasn't come yet opens with all its words, their link, and the conversation it is posted in", async () => {
+  const message = `Compare the two reports.\n\nThe template is at https://example.com/reports\n\n${"One more line of notes. ".repeat(12)}The end.`;
+  const reminder = {
+    id: "r1",
+    message,
+    at: ago(-60),
+    forUserId: "u-walter",
+    channelId: ENG_ID,
+    threadId: null,
+    agentId: ADA_ID,
+    createdBy: "u-joao",
+    canCancel: true,
+  };
+  const server = calendarIs([], { reminders: [reminder] } as never);
+  await agenda({ server });
+  await press(/Compare the two reports/);
+  const params = Object.fromEntries(new URL(String(phone.opened[0]), "https://example.com").searchParams);
+  await show(<EventTray />, { server, params });
+  expect(words()).toContain("The end.");
+  expect(words()).toContain("Today, 1 PM");
+  expect(words()).toContain("Ada");
+  expect(words()).toContain("Set by João");
+  await press("Posts in #eng");
+  expect(phone.opened.at(-1)).toContain(ENG_ID);
+});
+
+test("my Google Calendar signed in to again on the screen over the calendar: back on it, its events are there", async () => {
+  let external: ExternalCalendar = { events: [], reconnectId: "conn-1" };
+  await agenda({
+    server: (api) => {
+      calendarIs([])(api);
+      api.calendar.external = async () => external;
+    },
+  });
+  expect(controls()).toContain("Reconnect Google Calendar");
+  await tell(() => goTo({ focused: false }));
+  external = { events: [own()], reconnectId: null };
+  await tell(() => goTo({ focused: true }));
+  expect(controls()).not.toContain("Reconnect Google Calendar");
+  expect(said("Call with a supplier")).not.toBeNull();
+});
+
+/** The tray, until `trayGoes`: a phone's leaves a moment after it is told to. */
+let trayGoes = () => {};
+function LeavingTray() {
+  const [up, setUp] = useState(true);
+  trayGoes = () => setUp(false);
+  return up ? <EventTray /> : null;
+}
+
+test("an event's Delete that the server refuses once the tray left is said over the day", async () => {
+  let refuse = (_why: Error) => {};
+  const server = (api: ApiClient) => {
+    calendarIs([event({})])(api);
+    api.calendar.remove = () => new Promise((_, no) => (refuse = no));
+  };
+  await show(<LeavingTray />, { server, params: { key: "ev" } });
+  await press("More options");
+  await press("Delete");
+  await press("Delete");
+  await tell(trayGoes);
+  await tell(() => refuse(new Error("offline")));
+  expect(words()).toContain("Something went wrong");
+});
+
+test("a reminder is cancelled from its tray, asked first; a refusal is said after the tray left; not by who may not", async () => {
+  const reminder = {
+    id: "r1",
+    message: "Send the report",
+    at: ago(-60),
+    forUserId: "u-walter",
+    channelId: ENG_ID,
+    threadId: null,
+    agentId: ADA_ID,
+    createdBy: "u-walter",
+    canCancel: true,
+  };
+  const cancelled: string[] = [];
+  let answer = { refuse: (_why: Error) => {} };
+  const server = (mine: boolean) => (api: ApiClient) => {
+    calendarIs([], { reminders: [{ ...reminder, canCancel: mine }] } as never)(api);
+    api.reminders = {
+      ...api.reminders,
+      cancel: (_org: string, id: string) => {
+        cancelled.push(id);
+        return new Promise((_, refuse) => (answer = { refuse }));
+      },
+    } as never;
+  };
+  await show(<LeavingTray />, { server: server(true), params: { key: "reminder-r1" } });
+  await press("More options");
+  await press("Cancel reminder");
+  expect(words()).not.toContain("Reminder cancelled");
+  expect(cancelled).toEqual([]);
+  await press("Cancel reminder");
+  expect(cancelled).toEqual(["r1"]);
+  // Off the calendar at once: the tray goes with its words still in it.
+  expect(phone.back).toBe(1);
+  expect(words()).toContain("Send the report");
+  await tell(trayGoes);
+  await tell(() => answer.refuse(new Error("offline")));
+  expect(words()).toContain("Something went wrong");
+
+  await show(<EventTray />, { server: server(false), params: { key: "reminder-r1" } });
+  expect(words()).toContain("Send the report");
+  expect(controls()).not.toContain("More options");
 });
 
 test("Lodi joins: a switch on a meeting's page that sends the whole guest list, with or without it", async () => {
@@ -418,6 +592,23 @@ test("create a call in a channel, only where there are calls", async () => {
   expect(controls()).not.toContain("Call in a channel");
 });
 
+test("who goes is picked from the people and the agents at once, whoever makes the event left out", async () => {
+  const state = seedState();
+  await create(state);
+  await type("Title", "Daily");
+  await press("Add a person or agent");
+  expect(controls().filter((name) => name.startsWith("Walter"))).toEqual([]);
+  await press(/^João/);
+  await press(/^Ada/);
+  await press("Close");
+  expect(words()).toMatch(/João.*Ada/s);
+  await press("Create");
+  const ada = { type: "agent", id: ADA_ID };
+  expect(asked(state, "calendar.create")).toEqual([
+    [expect.objectContaining({ title: "Daily", participants: [walter, joao, ada] })],
+  ]);
+});
+
 test("what the first look leaves out is one press away, open when the event uses it", async () => {
   await create(seedState());
   expect(controls()).not.toContain("All day");
@@ -459,4 +650,244 @@ test("routines stand by when each runs next: the name, when it repeats and what 
   expect(words()).toContain("15 minutes");
   expect(controls()).not.toContain("Search routines");
   expect(controls().filter((name) => name.includes("Morning digest"))).toHaveLength(1);
+});
+
+/** The workspace's routines are these, each like the seed's first but for what it says. */
+const routinesAre =
+  (...some: Partial<Routine>[]) =>
+  (api: ApiClient) => {
+    const { list } = api.routines;
+    api.routines = {
+      ...api.routines,
+      list: async (org) => {
+        const [one] = await list(org);
+        return some.map((over, i) => ({ ...(one as Routine), agentId: ADA_ID, id: `r${i}`, state: "active", ...over }));
+      },
+    };
+  };
+const runOf = (over: Partial<RoutineRun>): RoutineRun => ({
+  id: "run",
+  at: ago(1),
+  status: "running",
+  code: null,
+  summary: "",
+  brain: "model",
+  link: null,
+  finishedAt: null,
+  ...over,
+});
+const rows = (names: RegExp) => controls().filter((name) => names.test(name));
+
+test("a routine whose run waits its turn says so, never that it works", async () => {
+  await show(<CalendarPlace first="routines" />, {
+    server: routinesAre(
+      { name: "Digest", state: "running", recentRuns: [runOf({ status: "queued" })] },
+      { name: "Triage", state: "running", recentRuns: [runOf({})] },
+    ),
+  });
+  expect(rows(/^Digest/)[0]).toEndWith("Queued");
+  expect(rows(/^Triage/)[0]).toEndWith("Now");
+});
+
+/** What was sent to change the routines, in order, and `refused` answered as the server refuses a change. */
+const changesOf = (refused?: string) => {
+  const sent: [string, string, unknown?][] = [];
+  const answer = (what: string) => async (_org: string, id: string, to?: unknown) => {
+    sent.push([what, id, ...(to === undefined ? [] : [to])] as [string, string, unknown?]);
+    if (id === refused) throw new ApiError(403, "forbidden", "Forbidden");
+    return {} as Routine;
+  };
+  const server = (api: ApiClient) => {
+    api.routines.setActive = answer("active") as ApiClient["routines"]["setActive"];
+    api.routines.remove = answer("remove") as unknown as ApiClient["routines"]["remove"];
+  };
+  return { sent, server };
+};
+const three = [
+  { name: "Digest" },
+  { name: "Triage", state: "running", recentRuns: [runOf({})] },
+  { name: "Not mine", canManage: false },
+  {
+    name: "Report once",
+    active: false,
+    trigger: { type: "once", at: ago(600), timezone: "UTC", description: "" },
+  },
+] satisfies Partial<Routine>[];
+
+test("several routines are picked together and paused, asked first when one of them is running", async () => {
+  const { sent, server } = changesOf();
+  const list = () =>
+    show(<CalendarPlace first="routines" />, {
+      server: (api) => {
+        routinesAre(...three)(api);
+        server(api);
+      },
+    });
+  await list();
+  await press("More options");
+  await press("Select");
+  // Only what this person may change is there to pick, and nothing opens.
+  expect(rows(/^(Digest|Triage|Not mine|Report)/)).toHaveLength(2);
+  expect(controls()).not.toContain("New routine");
+  await press(/^Digest/);
+  expect(words()).toContain("1 routine");
+  await press("Pause");
+  expect(sent).toEqual([["active", "r0", false]]);
+  // Done: the rows open their routines again.
+  expect(controls()).toContain("New routine");
+  await list();
+  await press("More options");
+  await press("Select");
+  await press("Select all");
+  expect(controls()).not.toContain("Select all");
+  await press("Pause");
+  expect(words()).toContain("Runs in progress stop too, and can't be continued.");
+  await press("Cancel");
+  expect(sent).toHaveLength(1);
+  await press("Pause");
+  await press("Pause");
+  expect(sent.slice(1)).toEqual([
+    ["active", "r0", false],
+    ["active", "r1", false],
+  ]);
+  expect(words()).toContain("2 routines paused.");
+  expect(words()).toContain("Runs in progress stopped too.");
+});
+
+test("routines deleted together are asked about once, and the ones that didn't go stay picked, with why", async () => {
+  const { sent, server } = changesOf("r1");
+  await show(<CalendarPlace first="routines" />, {
+    server: (api) => {
+      routinesAre(...three)(api);
+      server(api);
+    },
+  });
+  // One already done is there to pick once it is unfolded, and may only be deleted.
+  await press(/^Done/);
+  await press("More options");
+  await press("Select");
+  await press(/^Report once/);
+  expect(controls()).not.toContain("Pause");
+  await press("Select all");
+  await press("Delete");
+  expect(words()).toContain("Runs in progress stop too");
+  await press("Delete");
+  expect(sent).toEqual([
+    ["remove", "r0"],
+    ["remove", "r1"],
+    ["remove", "r3"],
+  ]);
+  expect(words()).toContain("1 routine didn't change.");
+  expect(words()).toContain("2 routines deleted. You don't have permission for this");
+  expect(controls()).not.toContain("New routine");
+  // Leaving the picking for the agenda ends it.
+  await press("Schedule");
+  await press("Routines");
+  expect(controls()).toContain("New routine");
+});
+
+test("paused routines picked together are resumed, and who changes none has nothing to pick", async () => {
+  const { sent, server } = changesOf();
+  await show(<CalendarPlace first="routines" />, {
+    server: (api) => {
+      routinesAre({ name: "Digest", active: false, state: "paused" })(api);
+      server(api);
+    },
+  });
+  await press("More options");
+  await press("Select");
+  await press(/^Digest/);
+  await press("Resume");
+  expect(sent).toEqual([["active", "r0", true]]);
+  await show(<CalendarPlace first="routines" />, { server: routinesAre({ name: "Digest", canManage: false }) });
+  expect(controls()).not.toContain("More options");
+  await show(<CalendarPlace first="routines" />, {
+    server: routinesAre({ name: "Digest", canManage: false }, { name: "Triage", canManage: false }),
+  });
+  await press("More options");
+  expect(controls()).not.toContain("Select");
+});
+
+test("a routine whose start can't reach it says why in the list, in place of when it starts", async () => {
+  const telegram = (lacks: "bot" | "access" | null) =>
+    ({ type: "event", event: "telegram.message", lacks }) satisfies Routine["trigger"];
+  await show(<CalendarPlace first="routines" />, {
+    server: routinesAre(
+      { name: "Digest", trigger: telegram("bot") },
+      { name: "Triage", trigger: telegram("access") },
+      { name: "Report", trigger: telegram(null) },
+      {
+        name: "Mail",
+        trigger: { type: "email", accountId: "a", folder: "INBOX", filter: {}, status: "needs_reconnect" },
+      },
+    ),
+  });
+  expect(rows(/^Digest/)[0]).toContain("Connect a Telegram bot first.");
+  expect(rows(/^Triage/)[0]).toContain("Ada can't read Telegram yet.");
+  expect(rows(/^Report/)[0]).toContain("When a Telegram message arrives");
+  expect(rows(/^Mail/)[0]).toContain("econnect");
+});
+
+test("the list goes by the next run, or by the week's use with each one's tokens", async () => {
+  const spent = (tokens: number): Routine["usage"] => ({ runs: 1, tokens, costNanoUsd: 0, billedTo: "plan" });
+  await show(<CalendarPlace first="routines" />, {
+    server: routinesAre(
+      { name: "Digest", active: false, state: "paused", nextRunAt: null, usage: spent(9000) },
+      { name: "Report", nextRunAt: ago(-30 * 60), usage: spent(120_000) },
+      { name: "Triage", nextRunAt: ago(-60), usage: spent(0) },
+      { name: "Backup", nextRunAt: ago(-90), usage: spent(0) },
+    ),
+  });
+  const names = () => rows(/^(Digest|Report|Triage|Backup),/).map((name) => name.split(",")[0]);
+  expect(names()).toEqual(["Triage", "Backup", "Report", "Digest"]);
+  await press("More options");
+  await press("Most used this week");
+  expect(names()).toEqual(["Report", "Digest", "Triage", "Backup"]);
+  expect(rows(/^Report/)[0]).toEndWith("120k tokens");
+  // A paused one still says so.
+  expect(rows(/^Digest/)[0]).toMatch(/Paused · .*9,000 tokens$/);
+  expect(rows(/^Triage/)[0]).not.toContain("tokens");
+  await press("More options");
+  await press("Next run");
+  expect(names()).toEqual(["Triage", "Backup", "Report", "Digest"]);
+});
+
+test("picking leaves how many are on as it was, and one routine beside those done has no order", async () => {
+  await show(<CalendarPlace first="routines" />, { server: routinesAre(...three) });
+  expect(words()).toContain("3 active routines");
+  await press("More options");
+  expect(controls()).toContain("Next run");
+  await press("Select");
+  expect(words()).toContain("3 active routines");
+  await show(<CalendarPlace first="routines" />, { server: routinesAre({ name: "Digest" }, ...three.slice(3)) });
+  await press("More options");
+  expect(controls()).toContain("Select");
+  expect(controls()).not.toContain("Next run");
+});
+
+test("while the picked ones change, nothing more is picked", async () => {
+  await show(<CalendarPlace first="routines" />, {
+    server: (api) => {
+      routinesAre({ name: "Digest" }, { name: "Report" })(api);
+      api.routines.setActive = () => new Promise(() => {});
+    },
+  });
+  await press("More options");
+  await press("Select");
+  await press(/^Digest/);
+  await press("Pause");
+  expect(controls()).toContain("Select all (off)");
+});
+
+test("picking routines takes the glass from the one being written, whose words wait", async () => {
+  await show(<CalendarPlace first="routines" />, { server: routinesAre({ name: "Digest" }) });
+  await press("New routine");
+  await type("What should be done, and when?", "Sum up the sales every Friday");
+  await press(/^More options$/);
+  await press("Select");
+  await press(/^Digest/);
+  expect(words()).toContain("1 routine");
+  await press("Stop selecting");
+  await press("New routine");
+  expect(field("What should be done, and when?").value).toBe("Sum up the sales every Friday");
 });

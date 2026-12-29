@@ -545,3 +545,100 @@ test("only a branch name from the T3 thread is retained, including when the work
   expect(JSON.stringify(task)).not.toContain("/private");
   for (let i = 0; i < 3; i++) expect((await provider.read(session)).branch).toBeUndefined();
 });
+
+test("a launch runs in the agent's mode, asking when none is given", async () => {
+  for (const [mode, runtimeMode] of [
+    [undefined, "approval-required"],
+    ["ask", "approval-required"],
+    ["edits", "auto-accept-edits"],
+    ["auto", "auto"],
+    ["full", "full-access"],
+  ] as const) {
+    const { provider, calls } = fixture(ok(turn));
+    await provider.start({ ...input, ...(mode && { mode }) });
+    expect(calls[0]?.[1].runtimeMode).toBe(runtimeMode);
+  }
+});
+
+const escalation = {
+  isError: true,
+  content: JSON.stringify({
+    code: "runtime_mode_escalation_denied",
+    message: "Child runtime mode auto is broader than parent mode approval-required.",
+  }),
+};
+const unsupported = {
+  isError: true,
+  content: JSON.stringify({
+    code: "invalid_request",
+    message: "Provider pi does not offer runtime mode auto, so it would run as approval-required.",
+  }),
+};
+
+test("Auto refused by the provider or the connection's access steps down, never to T3's own default", async () => {
+  const steps = ["auto", "auto-accept-edits", "approval-required"];
+  for (const refusal of [unsupported, escalation]) {
+    for (const refusals of [1, 2]) {
+      const { provider, calls } = fixture(...Array(refusals).fill(refusal), ok(turn));
+      expect(await provider.start({ ...input, mode: "auto" })).toEqual(session);
+      expect(calls.map(([, args]) => args.runtimeMode)).toEqual(steps.slice(0, refusals + 1));
+      // The same request each time, key included: only the mode changes.
+      for (const call of calls)
+        expect(call).toEqual(["t3_thread_launch", { ...calls[0]?.[1], runtimeMode: call[1].runtimeMode }]);
+    }
+    const { provider, calls } = fixture(refusal, refusal, refusal);
+    await expect(provider.start({ ...input, mode: "auto" })).rejects.toMatchObject({ reason: "mode" });
+    expect(calls.map(([, args]) => args.runtimeMode)).toEqual(steps);
+  }
+  // Another failure on the way down may have started the thread, so it stops there.
+  const { provider, calls } = fixture(unsupported, refused);
+  await expect(provider.start({ ...input, mode: "auto" })).rejects.toThrow(/^T3 Code refused t3_thread_launch$/);
+  expect(calls).toHaveLength(2);
+});
+
+test("Full access refused by the provider or the connection's access goes once more in T3's default", async () => {
+  for (const refusal of [unsupported, escalation]) {
+    const { provider, calls } = fixture(refusal, ok(turn));
+    expect(await provider.start({ ...input, mode: "full" })).toEqual(session);
+    const { runtimeMode, ...rest } = calls[0]?.[1] ?? {};
+    expect(runtimeMode).toBe("full-access");
+    // The same request, key included, with no mode of ours.
+    expect(calls[1]).toEqual(["t3_thread_launch", rest]);
+
+    const again = fixture(refusal, refusal);
+    await expect(again.provider.start({ ...input, mode: "full" })).rejects.toMatchObject({ reason: "mode" });
+    expect(again.calls).toHaveLength(2);
+  }
+});
+
+test("a stricter mode is never launched again in another, nor is a launch that failed for another reason", async () => {
+  for (const mode of ["ask", "edits", undefined] as const)
+    for (const refusal of [unsupported, escalation]) {
+      const { provider, calls } = fixture(refusal);
+      await expect(provider.start({ ...input, ...(mode && { mode }) })).rejects.toMatchObject({ reason: "mode" });
+      expect(calls).toHaveLength(1);
+    }
+  // A lost or unknown answer may have started the thread.
+  const { provider, calls } = fixture(refused);
+  await expect(provider.start({ ...input, mode: "auto" })).rejects.toThrow(/^T3 Code refused t3_thread_launch$/);
+  expect(calls).toHaveLength(1);
+});
+
+test("the model picker hides providers by mode only for Supervised and Auto-accept edits", async () => {
+  const provider = { canRunChildTask: true, models: [{ id: "alpha" }] };
+  const providers = [
+    { ...provider, providerInstanceId: "any" },
+    { ...provider, providerInstanceId: "supervised", runtimeModes: ["approval-required"] },
+    {
+      ...provider,
+      providerInstanceId: "open",
+      runtimeModes: ["approval-required", "auto-accept-edits", "full-access"],
+    },
+  ];
+  const call = async () => ({ isError: false, content: JSON.stringify({ providers }) });
+  expect(await t3Models(call)).toEqual(["any/alpha", "supervised/alpha", "open/alpha"]);
+  expect(await t3Models(call, undefined, "edits")).toEqual(["any/alpha", "open/alpha"]);
+  // A provider without these two starts in another mode.
+  expect(await t3Models(call, undefined, "auto")).toEqual(["any/alpha", "supervised/alpha", "open/alpha"]);
+  expect(await t3Models(call, undefined, "full")).toEqual(["any/alpha", "supervised/alpha", "open/alpha"]);
+});

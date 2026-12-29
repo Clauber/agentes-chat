@@ -7,10 +7,11 @@ import { mediaWord } from "@agenteschat/client/lib/media";
 import { latestText } from "@agenteschat/client/lib/message-body";
 import { isCardAsk, workspaceHeadline } from "@agenteschat/client/lib/notifications";
 import { usageLimitLine } from "@agenteschat/client/lib/person-usage";
+import { planNearLimitLine } from "@agenteschat/client/lib/plan-usage";
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { Button, ListRow, SwipeRow, useToast } from "@/ui";
+import { Button, ListRow, ProviderLogo, SwipeRow, useToast } from "@/ui";
 import { useRowSize } from "@/ui/RoomyPage";
 import { SPACE } from "@/ui/rhythm";
 import { TalkRequestActions } from "../chat/TalkAsks";
@@ -98,16 +99,18 @@ export const ActivityRow = memo(function ActivityRow({
       ? [placeOf(n), computerOutageLine(t, n, i18n.language)].filter(Boolean).join(" · ")
       : n.kind === "usage_limit"
         ? usageLimitLine(t, n)
-        : // What the right hand found (ADR 0177 §1) is the title itself: nothing under it says it again.
-          n.kind === "team_watch" || n.kind === "budget_paused"
-          ? ""
-          : failed
-            ? failed.sub
-            : // Where first, then the words, as the web inbox ("#canal · snippet"). A widget's or routine's name is
-              // often its line too: said once ("Assinaturas hoje", not twice).
-              [emojisOf(n).join(" "), [...new Set([placeOf(n), line].filter(Boolean))].join(" · ")]
-                .filter(Boolean)
-                .join(" ");
+        : n.kind === "plan_near_limit"
+          ? (planNearLimitLine(t, i18n.language, n.latest) ?? "")
+          : // What the right hand found (ADR 0177 §1) is the title itself: nothing under it says it again.
+            n.kind === "team_watch" || n.kind === "budget_paused"
+            ? ""
+            : failed
+              ? failed.sub
+              : // Where first, then the words, as the web inbox ("#canal · snippet"). A widget's or routine's name is
+                // often its line too: said once ("Assinaturas hoje", not twice).
+                [emojisOf(n).join(" "), [...new Set([placeOf(n), line].filter(Boolean))].join(" · ")]
+                  .filter(Boolean)
+                  .join(" ");
   const time = clock ? when.time(n.updatedAt) : when.short(n.updatedAt);
   // As Conversas' rows: line 1 who (the names alone, one line, the time on their baseline), line 2 what they did and
   // where. A sentence that doesn't open with the names (or has none) is line 1 itself, on one line too.
@@ -143,7 +146,11 @@ export const ActivityRow = memo(function ActivityRow({
   };
   const faces = n.actors.slice(0, n.count > 1 ? 2 : 1);
   const leading =
-    faces.length === 0 ? (
+    n.kind === "plan_near_limit" ? (
+      <Tile size={size.avatar}>
+        <ProviderLogo id={n.latest.provider ?? "claude_code"} size="row" />
+      </Tile>
+    ) : faces.length === 0 ? (
       <Tile icon={noticeIcon(n)} size={size.avatar} />
     ) : faces.length === 1 ? (
       <Face who={faceOf(faces[0])} size={size.avatar} live={false} />

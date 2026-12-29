@@ -327,6 +327,7 @@ import {
   computerWork,
   continuationVerdict,
   decideTurnEnd,
+  droppedNudge,
   heldNudge,
   heldReplyRead,
   type LearnSignal,
@@ -405,7 +406,7 @@ import {
   publishAccountsChanged,
   touchMachineAccount,
 } from "./machine-accounts";
-import { computerBackSoon, type MachineCaller } from "./machine-hub";
+import { computerBackSoon, type MachineCaller, stopHeldTurn } from "./machine-hub";
 import { TASK_OFFLINE_GRACE_MS } from "./machine-tasks";
 import { wakeForRuns } from "./machine-wake";
 import { getMachine, platformRecovering, reconnectEnds, reconnectedWithin } from "./machines";
@@ -539,6 +540,7 @@ import { noteUpdateWay } from "./runner-update";
 import {
   type AgentRun,
   addRunStep,
+  beatNow,
   brainFailureText,
   COMPUTER_RECOVERING,
   COMPUTER_TOOLS,
@@ -625,7 +627,7 @@ import {
   turnMeans,
 } from "./tools/directory";
 import { type Approval, type InvokeResult, isSensitive, type ToolGateway } from "./tools/gateway";
-import { isOwnMail, toolKind } from "./tools/run-policy";
+import { isOwnMail, toolOnlyReads } from "./tools/run-policy";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, UnlistedWhy } from "./tools/types";
 import { closeDoneTurnThread, postHandOffResult } from "./turn-thread";
@@ -911,6 +913,11 @@ export interface Transcript {
    * next turn drops that way are still judged: a promise only repeated is still unkept.
    */
   addsTo?: true | "promise";
+  /**
+   * The run's work (`workDone`) when it posted the promise that is still its last message. More work since, and a turn
+   * that ends without a word leaves what it found untold (`TurnEnd.owed`).
+   */
+  promisedAt?: number;
   /**
    * A reply held for its wording (`tool_names`, `local_paths`, `language`), or because more was asked in the call before
    * it was heard (`UNHEARD_NOTE`), always one the run would otherwise have posted: unseen, and never merged into its next
@@ -1230,6 +1237,12 @@ export interface Transcript {
   cutSaid?: string;
   /** What the computer brain's turn under way was asked: a turn cut by a crash is sent again with it. */
   turnPrompt?: string;
+  /**
+   * The computer brain's turn under way, until its end is heard: an answer kept where nobody heard it counts for the
+   * turn that has this id alone (`savedTurn`). None either once a person decided what the turn waited for: its answer
+   * only says that it waits.
+   */
+  turnId?: string;
   /**
    * The computer turn under way outlived its worker (`takeOverTurn`): this claim's first turn takes it over on that
    * computer instead of starting one. `beat`: the dead worker's last beat, put back if the turn isn't there any more.
@@ -1700,7 +1713,7 @@ export async function executeRun(deps: EngineDeps, runId: string, options: RunJo
   const beat = () =>
     deps.db
       .update(agentRuns)
-      .set({ heartbeatAt: new Date() })
+      .set(beatNow())
       .where(and(eq(agentRuns.id, runId), eq(agentRuns.status, "running")))
       .catch(() => undefined);
   const heartbeat = setInterval(() => {
@@ -1949,7 +1962,7 @@ async function executeRunInner(
       // recovery sweep can't take it from this worker. A sweep that took it first ended this job.
       await db
         .update(agentRuns)
-        .set({ heartbeatAt: new Date() })
+        .set(beatNow())
         .where(and(eq(agentRuns.id, run.id), eq(agentRuns.status, "running")));
       if (options.owned && !(await options.owned())) return;
       // The attempt before this one may have done more than the transcript says (`sentBeforeCut`).
@@ -2616,6 +2629,10 @@ async function executeRunInner(
     // run back here as a turn cut, told what it did.
     if (transcript?.reattach) {
       if (deps.pubsub) await cancelTurnThere({ db, pubsub: deps.pubsub }, run.orgId, run.id).catch(() => {});
+      // Nobody asked for it since: told once, as the run may be resumed there by the time a computer away is back.
+      const hub = deps.machines;
+      if (hub?.call)
+        void stopHeldTurn(hub as Pick<MachineCaller, "call" | "status">, transcript.reattach.machineId, run.id, 0);
       return turnGone();
     }
     const wait: NonNullable<Transcript["waitingForBrain"]> = {
@@ -3715,6 +3732,7 @@ async function executeRunInner(
       delete transcript.heldWording;
       delete transcript.workDraft;
       delete transcript.addsTo;
+      delete transcript.promisedAt;
     }
     return m;
   };
@@ -4710,6 +4728,7 @@ async function executeRunInner(
     // As a person's message does (`oweAnswer`): what they decided may be what it lacked, unless it is already ending.
     if (byPerson && transcript.stuck?.endAt === undefined) delete transcript.stuck;
     delete transcript.pending;
+    delete transcript.turnId;
     await saveTranscript(db, transcript);
     // What it starts from here counts from zero.
     if (byPerson) await rerootRun(db, run, Bun.randomUUIDv7());
@@ -4730,6 +4749,7 @@ async function executeRunInner(
     delete t.continuation;
     delete t.followThroughVerdict;
     delete t.addsTo;
+    delete t.promisedAt;
     // What they wrote may be what it lacked: its repetition so far no longer counts, unless it is already ending.
     if (t.stuck?.endAt === undefined) delete t.stuck;
     if (!run.background && !t.steeredBy) {
@@ -7762,6 +7782,7 @@ async function executeRunInner(
           runId: run.id,
         });
         transcript.turnPrompt = prompt;
+        if (!taking) transcript.turnId = Bun.randomUUIDv7();
         await saveTranscript(db, transcript);
         if (admitted && !admitted.fromLine) await publishQueueChanged(deps.pubsub, run.orgId, admitted.machineId);
       }
@@ -8202,6 +8223,7 @@ async function executeRunInner(
           delete transcript.interruptedTurn;
           delete transcript.cutSaid;
           delete transcript.reattach;
+          delete transcript.turnId;
           delete transcript.aiWait;
           taking = false;
           delete transcript.roomWaitSince;
@@ -8948,7 +8970,7 @@ async function executeRunInner(
         // tool the turn's list doesn't know) runs alone. Their results still go in in the order the model called them.
         const readsOnly = (use: { name: string }) => {
           const def = toolScope.turnTools?.find((t) => t.name === use.name);
-          return def !== undefined && !def.sensitive && toolKind(def).kind === "read";
+          return def !== undefined && toolOnlyReads(def);
         };
         const groups: (typeof toolUses)[] = [];
         for (const use of ordered) {
@@ -9581,6 +9603,11 @@ async function executeRunInner(
           !viaRoutine &&
           !words &&
           (sentinelOnly || Boolean(noReply) || (!text && (!anythingPosted || pendingOffer))),
+        owed:
+          !silent && !viaRoutine && !words && !said && t.promisedAt !== undefined && work > t.promisedAt
+            ? t.lastPosted
+            : "",
+        lastTurn: capped,
         unreached,
         judged: owesAnswer && !capped ? judged : "",
         mission: Boolean(plan.missionId),
@@ -9741,6 +9768,7 @@ async function executeRunInner(
         unbacked: "unbacked",
         unposted: "unposted",
         uncalled: "uncalled",
+        owed: "owed",
         open_request: "open_request",
         undone: "undone",
         tool_names: "tool_names",
@@ -9791,7 +9819,10 @@ async function executeRunInner(
         const nudge = withLanguageLine(
           // A call it owes is told whole: "that reply already gives them what they asked" is how it was missed.
           shown && decision.rule !== "uncalled"
-            ? shownNudge(decision.nudge)
+            ? // Its words were dropped as a repeat of its last message (`heldWords`): nobody read them.
+              !text && t.lastPosted
+              ? droppedNudge(decision.nudge, t.lastPosted)
+              : shownNudge(decision.nudge)
             : decision.rule === "untried" && !decision.judgeError
               ? heldNudge(decision.nudge)
               : decision.nudge,
@@ -9812,6 +9843,7 @@ async function executeRunInner(
         if (
           decision.rule === "decision" ||
           decision.rule === "answer" ||
+          decision.rule === "owed" ||
           holdUntried ||
           decision.rule === "meanwhile" ||
           decision.rule === "secret" ||
@@ -9844,8 +9876,9 @@ async function executeRunInner(
         if (shown) addsTo = decision.rule === "promise" ? "promise" : true;
       }
       // No words after being asked for them: a computer brain's CLI answered nothing (`cli_empty`, whose line says to
-      // ask again and check that program there); the API's model fails saying how its last call ended.
-      if (!text && !anythingPosted && !silent)
+      // ask again and check that program there); the API's model fails saying how its last call ended. The same when all
+      // people have is its promise and what it did since was never told (`owed_cap`).
+      if (!text && !silent && (!anythingPosted || decision.rule === "owed_cap"))
         return fail(
           isComputerBrain(plan.kind)
             ? `cli_empty: ${BRAIN_NAMES[plan.kind]}`
@@ -9920,19 +9953,24 @@ async function executeRunInner(
           await saveTranscript(db, t);
           continue;
         }
+        const markAdds = () => {
+          if (addsTo) t.addsTo = addsTo;
+          // A promise only repeated keeps the mark of the one people read (`post` drops it).
+          if (addsTo === "promise") t.promisedAt ??= work;
+        };
         const posted =
           text && !repeatsLastPost(text)
             ? await db.transaction(async (tx) => {
                 const m = await post(tx, replyThreadId, text, withFallback(t, withCode(takeMemoryUpdates(t), code)));
                 t.postedUpTo = t.messages.length;
                 t.postedCount++;
-                if (addsTo) t.addsTo = addsTo;
+                markAdds();
                 await addRunStep(tx, run, "message", { messageId: m.id });
                 await saveTranscript(tx, t);
                 return m;
               })
             : null;
-        if (addsTo) t.addsTo = addsTo;
+        markAdds();
         if (posted) {
           const [view] = await withWikiLinks(db, run.orgId, [messageView(posted)]);
           // Not its end: the apps keep its working row while it reads on.
@@ -10285,6 +10323,7 @@ function brainTurnOf(
     ...(model ? { model } : {}),
     ...(plan.session ? { session: sessionSent(plan.session, t.sessionLost) } : {}),
     ...(options.reattach ? { reattach: true as const } : {}),
+    ...(t.turnId ? { turnId: t.turnId } : {}),
     ...(plan.account ? { account: plan.account } : {}),
     ...(plan.effort ? { effort: plan.effort } : {}),
     ...(actsFirst(plan) ? { thinking: plan.thinking } : {}),

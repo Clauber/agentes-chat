@@ -1,5 +1,16 @@
 import { PERMISSION_TOOL, type PubSub } from "@agenteschat/adapters";
-import { and, type Database, type Executor, eq, inArray, isNull, type SQL, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  type Database,
+  type Executor,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  type SQL,
+  schema,
+  sql,
+} from "@agenteschat/db";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { announceAgentStatus, followWork } from "./agent-status";
 import { PLAN_ANSWER_TOOL } from "./ai-accounts/reply";
@@ -61,7 +72,7 @@ import {
   TASK_CANT_ASK,
   type ToolGateway,
 } from "./tools/gateway";
-import { WIDGET_UP_FRONT_MAX, widgetUpFront, withWhy } from "./tools/run-policy";
+import { toolOnlyReads, WIDGET_UP_FRONT_MAX, widgetUpFront, withWhy } from "./tools/run-policy";
 import type { LeftCommand, LiveInput, ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
 import { WEB_READ_TOOLS } from "./web-tools";
 import { withWikiLinks } from "./wiki-links";
@@ -502,7 +513,10 @@ const hasEffects = (e: ToolSideEffects) =>
       e.views?.length,
   );
 
-/** The transcript key where the bridge leaves a computer-brain turn's side effects for the engine. */
+/**
+ * The transcript keys where a server from before `agent_runs.bridge` leaves a computer-brain turn's side effects for
+ * the engine, and where the `agent_runs_bridge` trigger puts them for one.
+ */
 const BRIDGE_EFFECTS = "bridgeEffects";
 /** How many calls the runner made through the bridge during the turn. */
 const BRIDGE_CALLS = "bridgeCalls";
@@ -511,7 +525,7 @@ const USAGE_GRANT = "usageGrant";
 
 /**
  * A bridged call's side effects (a computer brain's tool through the runner
- * bridge): kept on the run (`transcript.bridgeEffects`) until the engine ends
+ * bridge): kept on the run (`agent_runs.bridge`) until the engine ends
  * the turn and takes them (`takeBridgeResult`), exactly as the loop keeps its
  * own (`absorbToolData`): the reply carries the cards, and a `react` closes the
  * turn silently. The memory update is announced now.
@@ -528,50 +542,35 @@ async function recordBridgeEffects(
   const update = outcome.type === "result" ? absorbToolData(effects, outcome.output.data) : null;
   // Its line on the way (`say_now`, ADR 0207) is talk, never counted as work done.
   const executed = outcome.type === "result" && !isSayNow(call.name) ? 1 : 0;
+  // No transcript: the engine never ran this run (it builds one before a computer turn), nothing to keep.
+  const ran = and(eq(agentRuns.id, run.id), isNotNull(agentRuns.transcript));
+  const kept = (calls: number, all?: ToolSideEffects) =>
+    sql`coalesce(${agentRuns.bridge}, '{}'::jsonb) || ${pgSafeStringify(all ? { effects: all } : {})}::jsonb
+      || jsonb_build_object('calls', coalesce((${agentRuns.bridge}->>'calls')::int, 0) + ${calls}::int)`;
   if (!hasEffects(effects)) {
-    if (executed === 0) return;
-    // The usual call leaves nothing to merge: counted in place, the transcript (tens of KB) never leaving the database.
-    const calls = sql`${agentRuns.transcript} -> ${BRIDGE_CALLS}::text`;
-    await deps.db
-      .update(agentRuns)
-      .set({
-        transcript: sql`${agentRuns.transcript} || jsonb_build_object(${BRIDGE_CALLS}::text,
-          case when jsonb_typeof(${calls}) = 'number' then (${calls})::int else 0 end + ${executed}::int)`,
-        updatedAt: new Date(),
-      })
-      .where(and(eq(agentRuns.id, run.id), sql`jsonb_typeof(${agentRuns.transcript}) = 'object'`));
+    if (executed > 0)
+      await deps.db
+        .update(agentRuns)
+        .set({ bridge: kept(executed), updatedAt: new Date() })
+        .where(ran);
     return;
   }
   await deps.db.transaction(async (tx) => {
-    const [row] = await tx
-      .select({ transcript: agentRuns.transcript })
-      .from(agentRuns)
-      .where(eq(agentRuns.id, run.id))
-      .for("update");
-    // No transcript: the engine never ran this run (it builds one before a computer turn), nothing to keep.
-    const t = row?.transcript as Record<string, unknown> | null | undefined;
-    if (!t) return;
-    const kept = { ...((t[BRIDGE_EFFECTS] ?? {}) as ToolSideEffects) };
-    mergeToolEffects(kept, effects);
-    const calls = (typeof t[BRIDGE_CALLS] === "number" ? t[BRIDGE_CALLS] : 0) + executed;
+    const [row] = await tx.select({ bridge: agentRuns.bridge }).from(agentRuns).where(ran).for("update");
+    if (!row) return;
+    const merged = { ...row.bridge?.effects } as ToolSideEffects;
+    mergeToolEffects(merged, effects);
     await tx
       .update(agentRuns)
-      .set({
-        transcript: {
-          ...t,
-          ...(hasEffects(kept) ? { [BRIDGE_EFFECTS]: kept } : {}),
-          ...(calls > 0 ? { [BRIDGE_CALLS]: calls } : {}),
-        },
-        updatedAt: new Date(),
-      })
-      .where(eq(agentRuns.id, run.id));
+      .set({ bridge: kept(executed, merged), updatedAt: new Date() })
+      .where(ran);
   });
   if (update) await publishChannelEvent(deps.pubsub, { type: "memory.updated", ...where, update });
 }
 
 /**
- * The run's transcript to store from the engine's own copy. The bridge keeps a
- * computer brain's side effects on the row (`bridgeEffects`) while the engine
+ * The run's transcript to store from the engine's own copy. A bridge from before
+ * `agent_runs.bridge` keeps side effects in the row's (`bridgeEffects`) while the engine
  * holds that copy, so a save never writes the key from memory: a stale copy
  * would bring files it already took back (the same file twice on the reply) or
  * drop ones kept since. The row's value stays as it is, as for the messages a
@@ -601,18 +600,30 @@ export interface BridgeResult {
 /** Takes (and clears) both the calls and side effects the bridge kept for this run. */
 export async function takeBridgeResult(db: Database, runId: string): Promise<BridgeResult> {
   return db.transaction(async (tx) => {
+    const old = (key: string) => sql<unknown>`${agentRuns.transcript} -> ${key}::text`;
     const [row] = await tx
-      .select({ transcript: agentRuns.transcript })
+      .select({ bridge: agentRuns.bridge, effects: old(BRIDGE_EFFECTS), calls: old(BRIDGE_CALLS) })
       .from(agentRuns)
       .where(eq(agentRuns.id, runId))
       .for("update");
-    const t = row?.transcript as Record<string, unknown> | null | undefined;
-    const kept = t?.[BRIDGE_EFFECTS] as ToolSideEffects | undefined;
-    const calls = typeof t?.[BRIDGE_CALLS] === "number" ? t[BRIDGE_CALLS] : 0;
-    if (!t || (!kept && calls === 0)) return { effects: null, calls: 0 };
-    const { [BRIDGE_EFFECTS]: _taken, [BRIDGE_CALLS]: _counted, ...rest } = t;
-    await tx.update(agentRuns).set({ transcript: rest, updatedAt: new Date() }).where(eq(agentRuns.id, runId));
-    return { effects: kept ?? null, calls };
+    const inTranscript = row?.effects != null || row?.calls != null;
+    if (!row || (!row.bridge && !inTranscript)) return { effects: null, calls: 0 };
+    await tx
+      .update(agentRuns)
+      .set({
+        bridge: null,
+        ...(inTranscript
+          ? { transcript: sql`${agentRuns.transcript} - ${BRIDGE_EFFECTS}::text - ${BRIDGE_CALLS}::text` }
+          : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(agentRuns.id, runId));
+    const effects = { ...(row.effects as ToolSideEffects | null) };
+    mergeToolEffects(effects, row.bridge?.effects as ToolSideEffects | undefined);
+    return {
+      effects: hasEffects(effects) ? effects : null,
+      calls: (typeof row.calls === "number" ? row.calls : 0) + (row.bridge?.calls ?? 0),
+    };
   });
 }
 
@@ -933,6 +944,17 @@ const TASK_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
 const inHand = (name: string) => isSayNow(name) || name === CALL_PERSON_TOOL || name === PERSONAL_BROWSER;
 
 /**
+ * A tool as the bridge lists it. Our own reads say so, by the rule the model loop runs a step's calls side by side with
+ * (ADR 0109, addendum of 2026-12-28). A connected app's don't: that loop holds them to a few at a time for the app's
+ * rate limit, and a CLI holds them to none.
+ */
+const bridgeToolOf = (t: ToolDefinition, upFront: boolean): BrainTool => ({
+  ...brainToolOf(t),
+  ...(upFront ? { upFront } : {}),
+  ...(!t.connectionId && toolOnlyReads(t) ? { readOnly: true } : {}),
+});
+
+/**
  * The tools of a bridge identity, as `BrainTool[]`: a run's (the Tool Gateway
  * list with its scopes, mission tools when in a mission thread) or a mission
  * task's (its own gateway). `machineId` marks the context as a bridge call.
@@ -951,10 +973,10 @@ export async function bridgeToolsFor(deps: RunToolsDeps, id: BridgeIdentity, rea
   const ordered = [...tools.filter((t) => !t.connectionId), ...tools.filter((t) => t.connectionId)];
   const authority = await behind;
   if (!(authority?.kind === "routine" && authority.brief?.widget))
-    return ordered.map((t) => (inHand(t.name) ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)));
+    return ordered.map((t) => bridgeToolOf(t, inHand(t.name)));
   // A widget's refresh (ADR 0135 §5): what it reads with and answers through, in hand from the first round.
   let room = WIDGET_UP_FRONT_MAX;
-  return ordered.map((t) => (widgetUpFront(t) && room-- > 0 ? { ...brainToolOf(t), upFront: true } : brainToolOf(t)));
+  return ordered.map((t) => bridgeToolOf(t, widgetUpFront(t) && room-- > 0));
 }
 
 /** The gateway's own refusals, as codes (the gateway returns them as plain error text). */

@@ -25,6 +25,7 @@
   "sections": {
     "title": "セクション",
     "where": "あなたの一覧での #{{channel}} の場所",
+    "whereAgent": "あなたの一覧での{{name}}の場所",
     "whereHelp": "変わるのはあなたの一覧だけです。セクションは各自で整理します。",
     "none": "セクションなし",
     "order": "セクション内の位置",
@@ -315,6 +316,17 @@
     "inviteHint": "メールまたはリンクで",
     "agent": {
       "question": "何をしますか？"
+    },
+    "kind": "作成するもの",
+    "write": {
+      "task": "何をしますか？",
+      "event": "どんな予定ですか？",
+      "routine": "何を、いつしますか？"
+    },
+    "made": {
+      "task": "タスクを作成しました",
+      "event": "予定を作成しました",
+      "routine": "ルーティンを作成しました"
     }
   },
   "along": {
@@ -444,6 +456,7 @@
     "copied": "コピーしました",
     "seeAgent": "{{name}}を見る",
     "summaryMessage": "チャットをまとめて。私がいない間に何がありましたか？",
+    "summedUp": "{{name}}がチャットをまとめました",
     "noMission": "このチャットにミッションはありません。",
     "missionDone": {
       "pause": "ミッションを一時停止しました",
@@ -847,7 +860,7 @@
         "hermes": "Hermesはターミナルから書き出します（`hermes profile export`）。形式は.tar.gzで、スマートフォンでは開けません。コンピューターで取り込むか、プロフィールの.mdと.yamlファイルをここで選んでください。",
         "openclaw": "OpenClawはエージェントをコンピューターの`~/.openclaw`フォルダに保存します。ワークスペースの.mdファイルをここで選ぶか、コンピューターでフォルダごと取り込んでください。",
         "paperclip": "パッケージのGitHubリンクを下に貼り付けるか、COMPANY.mdとほかの.mdファイルを選んでください。",
-        "agenteschat": "もう一方のワークスペースで: 設定 › インポートとエクスポート › ファイルをダウンロード。その.jsonをここで選んでください。"
+        "agenteschat": "もう一方のワークスペースで: 設定 › インポートとエクスポート › ファイルをダウンロード。「ファイル」アプリでタップすると解凍されます。中のagentes-chat.jsonをここで選んでください。"
       },
       "pick": "ファイルを選ぶ",
       "pasteTitle": "または、ほかのアプリの返答かGitHubリンクを貼り付け",
@@ -964,7 +977,6 @@
       "plan_lent_other": "{{names}}があなたの {{plan}} プランを{{agent}}に接続しました",
       "plan_lent_female_other": "{{names}}があなたの {{plan}} プランを{{agent}}に接続しました",
       "plan_serves_other": "あなたの{{plan}}は workspace 全体で使えるようになりました",
-      "plan_near_limit": "{{plan}}が上限の{{percent}}%を使いました",
       "plan_model_dropped_other": "{{model}}が{{plan}}から外れました。{{names}}は当面{{runs}}を使います",
       "audience_narrowed_other": "{{names}} と話せるのは今はあなただけです。ほかの人のプランが外れました",
       "computer_disk_full_other": "コンピューターのディスクがほぼいっぱいです",
@@ -1125,6 +1137,7 @@
     "off": "オフ",
     "notificationsPhone": "このスマートフォンの通知",
     "chatOpenAtHelp": "前回読んだところに「新着」の線が入り、そのあとに届いたものがわかります。",
+    "linksNone": "ここにはアカウントに連携できるものがありません。",
     "notificationsOnHint": "ブラウザやデスクトップアプリでもオンにしていれば、そちらにも届きます。",
     "notificationsOffHint": "ここで通知を受け取るにはオンにしてください。下の種類はすべてのデバイスに適用されます。",
     "notificationsKindsHint": "アクティビティにはすべてが残ります。この設定はこのワークスペースの、すべてのデバイスに適用されます。",
@@ -1280,9 +1293,15 @@
     "viewBoard": "ボード",
     "search": "タスクを検索",
     "ask": "チームに頼む",
+    "show": {
+      "team": "チーム",
+      "all": "すべて",
+      "mine": "自分",
+      "done": "完了"
+    },
     "list": {
-      "in_progress": "進行中",
       "in_review": "レビュー中",
+      "in_progress": "進行中",
       "todo": "未着手",
       "doneToday": "今日完了",
       "doneBefore": "以前に完了"
@@ -1350,12 +1369,6 @@
         "nextWeek": "1週間後"
       },
       "created": "タスク#{{number}}を作成しました"
-    },
-    "show": {
-      "team": "チーム",
-      "all": "すべて",
-      "mine": "自分",
-      "done": "完了"
     }
   },
   "drive": {
@@ -1431,27 +1444,22 @@
   },
   "wiki": {
     "noPages": "まだページがありません。",
+    "ask": "Wikiに聞く",
+    "askAbout": "このページについて聞く",
+    "tell": "Wikiで調べて：{{text}}",
+    "tellFolder": "Wikiの{{folder}}で調べて：{{text}}",
     "graph": "つながり",
     "links_other": "{{count}}件のリンク",
     "linksOut": "リンク先",
     "continue": "続きを読む",
-    "more": "その他のオプション",
-    "usedBy": "使っているエージェント",
-    "readsWeek_other": "今週{{count}}回読まれました",
     "blank": "空白のページです。",
     "folderGone": "このフォルダにはもうページがありません。",
-    "reads_other": "{{count}}回",
     "taskConflict": "ページが変更されたため、最新の状態にしました。もう一度確認してください。",
     "view": "表示",
     "notSaved": "プレビュー · まだ保存されていません",
     "placeholder": "ここに書いてください。[[ でほかのページにリンクできます。",
     "hideKeyboard": "キーボードを隠す",
     "createLink": "「{{title}}」を作成",
-    "discardTitle": "保存せずに終了しますか？",
-    "discardText": "ここに書いた内容は失われます。",
-    "discard": "破棄",
-    "conflictText": "保存されたバージョンはv{{version}}になりました。差分を見て、残すほうを選んでください。",
-    "conflictDiff": "差分: 保存済み → あなたの版",
     "createAndWrite": "作成して書く",
     "exists": "このタイトルのページはすでに存在します。",
     "openExisting": "ページを開く"
@@ -1507,6 +1515,7 @@
     "task": "タスク",
     "conversation": "会話",
     "deleteAsk": "この予定を削除しますか？",
+    "cancelReminderAsk": "このリマインダーをキャンセルしますか？",
     "starts": "開始",
     "ends": "終了",
     "addPeople": "人またはエージェントを追加"
@@ -1557,8 +1566,7 @@
     "progress": "進み具合",
     "allSteps_other": "{{count}} 件のステップをすべて見る",
     "stopAll_other": "{{count}} 件のタスクをすべて停止",
-    "request": "依頼",
-    "stopTitle": "「{{title}}」を止めますか？"
+    "request": "依頼"
   },
   "homeNow": {
     "working_other": "{{count}}人が作業中",
@@ -2507,11 +2515,6 @@
       "personal": "個人",
       "connections": "接続"
     },
-    "kind": {
-      "login": "ログイン",
-      "key": "キー",
-      "contact": "連絡先"
-    },
     "kinds": {
       "all": "すべて",
       "login": "ログイン",
@@ -2767,12 +2770,6 @@
       "testReal": "実データでテスト",
       "addHome": "ホームに追加",
       "addTo": "{{where}}に追加"
-    },
-    "agentPick": {
-      "search": "エージェントを検索",
-      "note": "各エージェントは、アクセス権のあるアプリだけを読み取ります。",
-      "reads": "{{apps}}を読みます",
-      "noApps": "接続されたアプリなし"
     },
     "notice": {
       "widget_alert_other": "{{names}}がウィジェットでアラートを出しました",

@@ -51,7 +51,7 @@ export function CutList({
   onAccount,
 }: {
   view: UsageOverview;
-  cuts: UsageCuts<UsageWay>;
+  cuts: UsageCuts;
   tones: CutTones;
   sources: OverviewSource[];
   /** The one the page shows alone, and the one a press left there. */
@@ -158,7 +158,7 @@ function CutWords({ cut: c, by, tone, money }: { cut: UsageCut; by: UsageWay; to
 }
 
 /** Every agent, department or model of the period, the folded ones too, with what the API keys charged for who sees money. */
-function EveryCut({ view, cuts }: { view: UsageOverview; cuts: UsageCuts<UsageWay> }) {
+function EveryCut({ view, cuts }: { view: UsageOverview; cuts: UsageCuts }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");

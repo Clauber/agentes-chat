@@ -13,8 +13,6 @@ const { WidgetScreen } = await import("../../src/features/dashboards/WidgetScree
 const { WidgetEditScreen } = await import("../../src/features/dashboards/WidgetEditScreen");
 const { DriveScreen } = await import("../../src/features/drive/DriveScreen");
 const { IssuesScreen } = await import("../../src/features/issues/IssuesScreen");
-const { openTaskPick } = await import("../../src/features/issues/pick");
-const { TaskPickScreen } = await import("../../src/features/issues/TaskPickScreen");
 const { VoicePickScreen } = await import("../../src/features/calls/VoiceSection");
 const { HowItLearns } = await import("../../src/features/memory/HowItLearns");
 const { MemoryScreen } = await import("../../src/features/memory/MemoryScreen");
@@ -27,7 +25,11 @@ const { VaultConnectScreen } = await import("../../src/features/vault/VaultConne
 const { VaultConnectionScreen } = await import("../../src/features/vault/VaultConnectionScreen");
 const { VaultItemScreen } = await import("../../src/features/vault/VaultItemScreen");
 const { VaultScreen } = await import("../../src/features/vault/VaultScreen");
+const { WikiHistoryScreen } = await import("../../src/features/wiki/WikiHistory");
+const { WikiPageScreen } = await import("../../src/features/wiki/WikiPageScreen");
 const { WikiScreen } = await import("../../src/features/wiki/WikiScreen");
+const { WikiTrashScreen } = await import("../../src/features/wiki/WikiTrash");
+const { WikiWriteScreen } = await import("../../src/features/wiki/WikiWrite");
 
 const { AndroidSetupScreen } = await import("../../src/features/devices/AndroidSetupScreen");
 const { ProxyScreen } = await import("../../src/features/devices/ProxySection");
@@ -40,11 +42,6 @@ const { ConversationSwitcher } = await import("../../src/features/chat/Conversat
 const { FolderScreen } = await import("../../src/features/coding/FolderScreen");
 const { PeopleScreen } = await import("../../src/features/coding/PeopleScreen");
 const { ChannelWhoScreen } = await import("../../src/features/roles/ChannelsScreen");
-
-function ProjectsPicked() {
-  openTaskPick({ what: "project", value: null, apply: () => {} });
-  return <TaskPickScreen />;
-}
 
 /** Each screen, and what it reads that didn't answer. */
 const SCREENS: [string, ReactNode, string][] = [
@@ -72,7 +69,10 @@ const SCREENS: [string, ReactNode, string][] = [
   ["routines", <CalendarPlace key="" first="routines" />, "routines.list"],
   ["Drive", <DriveScreen key="" />, "artifacts.page"],
   ["the wiki", <WikiScreen key="" />, "wiki.tree"],
-  ["the projects of a task", <ProjectsPicked key="" />, "issues.projects"],
+  ["a wiki page", <WikiPageScreen key="" slug="deploy" />, "wiki.get"],
+  ["what was changed in a wiki page", <WikiHistoryScreen key="" slug="deploy" />, "wiki.history"],
+  ["a wiki page to write in", <WikiWriteScreen key="" slug="deploy" />, "wiki.get"],
+  ["the wiki's trash", <WikiTrashScreen key="" />, "wiki.trash"],
   ["the voices of an agent", <VoicePickScreen key="" agentId={ADA_ID} />, "calls.voices"],
   ["the memory", <MemoryScreen key="" />, "memory.listAll"],
   ["a board", <BoardScreen key="" id="b1" />, "dashboards.get"],

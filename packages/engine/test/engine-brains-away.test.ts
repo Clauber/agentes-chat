@@ -39,6 +39,7 @@ import {
   invokeToolForRun,
   issueRunToolToken,
   listApprovals,
+  listenForRunCancels,
   listMachineOutages,
   MAX_COMPUTER_DROPS,
   MAX_EARLY_COMPUTER_DROPS,
@@ -1052,6 +1053,10 @@ test("a server stopping politely hands its computer turn back to be taken over: 
   const [row] = await f.db.select().from(schema.agentRuns);
   expect(row?.status).toBe("done");
   expect(row?.transcript).not.toHaveProperty("reattach");
+  // The same turn in both servers' hands, and none under way once its end is heard.
+  expect(run.transcript).toMatchObject({ turnId: seen[0]?.turnId as string });
+  expect(seen[1]?.turnId).toBe(seen[0]?.turnId as string);
+  expect(row?.transcript).not.toHaveProperty("turnId");
   expect((await timeline(f)).at(-1)?.body).toBe("Build pronto.");
 });
 
@@ -1073,6 +1078,77 @@ test("a turn handed back by a stopping server and gone from its computer is sent
   expect(seen[2]?.trigger).toContain("cut off because the server restarted");
   expect(seen[2]?.trigger).toMatch(/with no result recorded: [^\n]*run_code/);
   expect((await f.db.select().from(schema.agentRuns))[0]?.status).toBe("done");
+});
+
+/**
+ * A computer turn asks a person something in the turn number `asks`, and every server that runs it stops before it ends,
+ * that one too. Answered then: what each later turn gets is `then`, in order.
+ */
+async function answeredAfterTheStop(fx: Fixture, asks: number, then: BrainEvent[]) {
+  const machineId = await computerAgent(fx);
+  await fx.db
+    .update(schema.machines)
+    .set({ online: true, lastSeenAt: new Date(), protocol: HELD_TURN_PROTOCOL, connectedReplica: "web" })
+    .where(eq(schema.machines.id, machineId));
+  const { brain, seen } = scriptedComputerBrain(async function* (n, turn) {
+    if (n === asks) {
+      await executeToolForRun(
+        fx.jobDeps,
+        { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId },
+        {
+          id: "ask-1",
+          name: "ask_user",
+          input: { why: "Only you can choose it: the rest of the work follows it.", question: "Qual cor eu uso?" },
+        },
+      );
+    }
+    if (n <= asks) {
+      void drainLocalRuns(0, { graceMs: 0 });
+      yield { type: "error", code: "turn_left", message: "The turn goes on on the computer.", retryable: true };
+    } else yield then[n - asks - 1] as BrainEvent;
+  });
+  const handlers = createJobHandlers({
+    ...fx.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  await post(fx, "@dev pinta a placa");
+  for (let n = 0; n < asks; n++) await drainOutbox(fx.db, handlers, { maxBatches: 1 });
+  await drainOutbox(fx.db, handlers);
+  expect((await fx.db.select().from(schema.agentRuns))[0]?.status).toBe("waiting_input");
+  const [asked] = await fx.db.select().from(schema.agentQuestions);
+  await answerQuestion(fx.jobDeps, fx.owner.id, fx.org.id, asked?.id ?? "", { text: "azul" });
+  await drainOutbox(fx.db, handlers);
+  return { seen, handlers };
+}
+
+test("decided after the server of the turn that asked stopped: the next turn has an id of its own and reads the decision", async () => {
+  f = await setup({ askUser: true });
+  const { seen } = await answeredAfterTheStop(f, 0, [{ type: "done", text: "Usei azul." }]);
+  expect(seen.map((t) => t.reattach ?? false)).toEqual([false, false]);
+  expect(seen[0]?.turnId).toBeString();
+  expect(seen[1]?.turnId).toBeString();
+  expect(seen[1]?.turnId).not.toBe(seen[0]?.turnId as string);
+  expect(seen[1]?.trigger).toContain("azul");
+  expect((await timeline(f)).at(-1)?.body).toBe("Usei azul.");
+});
+
+test("decided while the turn that asked was left on its computer: its kept answer, which only waits, is not looked for, and the turn sent after it reads the decision", async () => {
+  f = await setup({ askUser: true });
+  const { seen, handlers } = await answeredAfterTheStop(f, 1, [
+    { type: "error", code: "turn_gone", message: "The turn stopped on the computer.", retryable: false },
+    { type: "done", text: "Usei azul." },
+  ]);
+  expect((await recoverStaleRuns({ db: f.db, pubsub: f.pubsub })).resumed).toHaveLength(1);
+  await drainOutbox(f.db, handlers);
+  expect(seen.map((t) => t.reattach ?? false)).toEqual([false, true, true, false]);
+  // The same turn in both servers' hands; taken over once more after the decision, it has no id to look by.
+  expect(seen[0]?.turnId).toBeString();
+  expect(seen.map((t) => t.turnId === seen[0]?.turnId)).toEqual([true, true, false, false]);
+  expect(seen[2]?.turnId).toBeUndefined();
+  expect(seen[3]?.turnId).toBeString();
+  expect(seen[3]?.trigger).toContain("azul");
+  expect((await timeline(f)).at(-1)?.body).toBe("Usei azul.");
 });
 
 test("a stopping worker ends only once the turns it left on their computers are back in the queue", async () => {
@@ -1163,6 +1239,38 @@ test("stopped by a person between the two workers, the turn left on the computer
   await cancelRun({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, run.id);
   await until(() => told.length > 0);
   expect(told).toEqual([{ type: "machine.rpc.cancel", rpcId: rpc?.id }]);
+});
+
+test("before: stopped with nobody asking for the turn left on its computer, it worked on there; now that computer is told", async () => {
+  for (const parked of [false, true]) {
+    f = await setup();
+    const told: string[][] = [];
+    const off = listenForRunCancels(f.pubsub, (...stop) => told.push(stop));
+    let machineId: string;
+    if (parked) {
+      // Its worker gave up waiting: the run is parked, the turn still held there.
+      machineId = await computerAgent(f);
+      let online = true;
+      const { brain } = scriptedComputerBrain(async function* () {
+        online = false;
+        yield offline;
+      });
+      const handlers = createJobHandlers({
+        ...f.jobDeps,
+        brains: { claude_code: () => brain },
+        machines: { status: async (id) => statusOf(id, { online }) },
+      });
+      await post(f, "@dev oi");
+      await drainOutbox(f.db, handlers);
+    } else ({ machineId } = await leftByAStoppingServer(f, []));
+    const [run] = await f.db.select().from(schema.agentRuns);
+    expect(run?.status).toBe(parked ? "waiting_input" : "running");
+    await cancelRun({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, run?.id ?? "");
+    await until(() => told.length > 0);
+    expect(told).toEqual([[machineId, run?.id ?? ""]]);
+    off();
+    if (!parked) await f.close();
+  }
 });
 
 test("a computer just gone keeps its turn from the sweep while it may still hold it; one long gone doesn't", async () => {

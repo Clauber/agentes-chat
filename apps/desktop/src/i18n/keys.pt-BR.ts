@@ -458,7 +458,10 @@ export const desktopPtBR = {
     fail: {
       computer: "Este {{device}} não conseguiu se conectar ao agentes.chat.",
       start: "O agentes.chat não iniciou neste {{device}}.",
-      database: "O banco de dados não foi preparado.",
+      database:
+        "O banco de dados não foi preparado. Tente de novo. Se acontecer outra vez, veja se este {{device}} tem espaço livre em disco.",
+      databaseSlow:
+        "O banco de dados levou mais de 30 minutos para ficar pronto, e a preparação parou. Feche outros programas neste {{device}} e tente de novo.",
       account: "A sua conta não foi criada.",
     },
     reason: {

@@ -1,5 +1,4 @@
 import { Stack, useIsFocused } from "expo-router";
-import { useHeaderHeight } from "expo-router/react-navigation";
 import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { BackHandler, Platform, StyleSheet, View } from "react-native";
@@ -7,14 +6,13 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Animated, { type SharedValue, useAnimatedReaction } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { dockRoom, Text, useTheme } from "@/ui";
+import { dockRoom, PAGE_X, SCREEN_X, Text, useTheme } from "@/ui";
 import { BUTTON_SIZES } from "@/ui/Button";
-import { CoverBarBackdrop, useCoverScroll } from "@/ui/cover";
 import { NavBarScrim } from "@/ui/navigation";
 import { PageFoot } from "@/ui/PageFoot";
 import { SCROLL_BARS } from "@/ui/scroll-bars";
 import { os } from "@/ui/Text";
-import { PushedHeader } from "../shared/parts";
+import { groundComes, PaperBar, usePaper } from "../shared/PaperPage";
 
 const ANDROID = Platform.OS === "android";
 /**
@@ -25,10 +23,12 @@ const BAR_HEIGHT = 44;
 export const COVER_SCENE = 112;
 /** The back arrow over the night, in both themes (the clock over it is white too). */
 const NIGHT_INK = "#ffffff";
-/** How far the title scrolls past the cover's foot before the bar takes it as its own. */
-const TITLE_UNDER_BAR = 70;
 /** Between a focused field and the keyboard (or the action over it) when the page scrolls it into view. */
 const FIELD_CLEARANCE = 24;
+/** Half the way over which the bar's ground comes in. */
+const GROUND_HALF = 8;
+/** The page's words start this far under the scene. */
+const UNDER_SCENE = 4;
 /** The bar of a step that ended the flow. */
 const NO_WAY_BACK = { headerBackVisible: false, gestureEnabled: false };
 
@@ -36,8 +36,8 @@ const NO_WAY_BACK = { headerBackVisible: false, gestureEnabled: false };
  * A step under a night cover (every page of Adicionar IA, and "Quem usa?"): the scene edge to edge and up behind the
  * clear bar (`scene`, given the scroll and its whole height), then the step's title, big, with one line under it
  * (`line`: whose account, whom they answer; words, or a line of its own), then the page. The bar takes the title once it
- * has scrolled under it; over the night the clock reads in white, and on Android the back arrow too until the bar's band
- * comes over the night. `fields`: the page has a field, scrolled clear of the keyboard on both systems. `foot`: the
+ * has scrolled under it; over the night the clock reads in white, and on Android the back arrow too, until the bar's
+ * ground comes over it. `fields`: the page has a field, scrolled clear of the keyboard on both systems. `foot`: the
  * step's one action, at the screen's foot over the keyboard (`PageFoot`). `day`: the scene is the day (a key that now thinks,
  * ADR 0160, addendum of 2026-12-13), whose light theme takes the page's own ink. `onEnd`: the flow is over, so nothing
  * goes back to a step already done: the bar has no arrow, a swipe does nothing and Android's back leaves as the button at
@@ -66,26 +66,19 @@ export function CoverStep({
   // A light sky under the bar: the clock and the back arrow keep the theme's own dark ink.
   const night = !(day && scheme === "light");
   const insets = useSafeAreaInsets();
-  // Where the bar ends: on Android the navigator's own (Material 3's 64-point bar under the status bar), on iOS its 44.
-  const headerHeight = useHeaderHeight();
-  const barBottom = ANDROID ? headerHeight : insets.top + BAR_HEIGHT;
-  // The bar's title once the title under the cover has gone under it (set when the scroll crosses that line, never
-  // per frame).
-  const { y, onScroll } = useCoverScroll();
-  const [titled, setTitled] = useState(false);
-  useAnimatedReaction(
-    () => y.value > COVER_SCENE + TITLE_UNDER_BAR,
-    (now, before) => {
-      if (now !== before) scheduleOnRN(setTitled, now);
-    },
-  );
-  // Android: whether the bar still stands over the night, its band (`CoverBarBackdrop`) less than half in.
+  const { paper, onScroll } = usePaper();
+  const { y, bar, gone } = paper;
+  // The scene goes up behind the bar: on Android the navigator's own (Material 3's 64 points under the clock).
+  const cover = (ANDROID ? bar : insets.top + BAR_HEIGHT) + COVER_SCENE;
+  // Whether the bar still stands over the night, its ground less than half in.
+  const turns = groundComes(cover, bar) + GROUND_HALF;
   const [overNight, setOverNight] = useState(true);
   useAnimatedReaction(
-    () => y.value < COVER_SCENE,
+    () => y.value < turns,
     (now, before) => {
       if (now !== before) scheduleOnRN(setOverNight, now);
     },
+    [turns],
   );
   const focused = useIsFocused();
   const tint = useMemo(() => ({ headerTintColor: overNight && night ? NIGHT_INK : c.ink }), [overNight, night, c.ink]);
@@ -102,10 +95,15 @@ export function CoverStep({
   const [footHeight, setFootHeight] = useState<number>(BUTTON_SIZES.md.height);
   const content = (
     <>
-      {scene(y, barBottom + COVER_SCENE)}
-      <View style={styles.body}>
+      {scene(y, cover)}
+      {/* The night stays behind as the page goes up: the page passes over it, on a ground of its own. */}
+      <View style={[styles.body, { backgroundColor: c.bg }]}>
         <View style={styles.intro}>
-          <Text variant="display2" accessibilityRole="header">
+          <Text
+            variant="display2"
+            accessibilityRole="header"
+            onLayout={({ nativeEvent: { layout } }) => gone.set(cover + UNDER_SCENE + layout.y + layout.height - bar)}
+          >
             {title}
           </Text>
           {typeof line !== "string" ? (
@@ -146,8 +144,6 @@ export function CoverStep({
           {content}
         </Animated.ScrollView>
       )}
-      {/* What the clear bar becomes once the cover is under it (the system draws it on iOS 26). */}
-      <CoverBarBackdrop y={y} from={COVER_SCENE - 30} to={COVER_SCENE + 30} height={barBottom} />
       {foot ? (
         <PageFoot height={footHeight} onHeight={setFootHeight}>
           {foot}
@@ -155,9 +151,8 @@ export function CoverStep({
       ) : (
         <NavBarScrim color={c.bg} />
       )}
-      {focused && night && (ANDROID ? overNight : !titled) ? <StatusBar style="light" /> : null}
-      {/* The system's bar, clear over the cover: no title while the title shows under it. */}
-      <PushedHeader title={titled ? title : ""} plate solid={false} />
+      {focused && night && overNight ? <StatusBar style="light" /> : null}
+      <PaperBar paper={paper} title={title} cover={cover} />
       {ANDROID ? <Stack.Screen options={tint} /> : null}
       {ended ? <Stack.Screen options={NO_WAY_BACK} /> : null}
     </View>
@@ -166,7 +161,7 @@ export function CoverStep({
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  body: { paddingHorizontal: 16, paddingTop: 4 },
-  // The step's words under the cover, in the lists' text column, 24 clear of what follows.
-  intro: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24, gap: 8 },
+  body: { paddingHorizontal: SCREEN_X, paddingTop: UNDER_SCENE },
+  // The step's words under the cover, where every page's title starts, 24 clear of what follows.
+  intro: { paddingHorizontal: PAGE_X - SCREEN_X, paddingTop: 16, paddingBottom: 24, gap: 8 },
 });

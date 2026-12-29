@@ -12,27 +12,18 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { formatInt } from "@agenteschat/client/lib/format";
 import { isEveryone, sortRoles } from "@agenteschat/client/lib/roles";
 import { Redirect } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import {
-  GROUPED_ROW,
-  GroupedFooter,
-  GroupedHeader,
-  GroupedList,
-  GroupedRow,
-  RoleMark,
-  SkeletonList,
-  useToast,
-} from "@/ui";
+import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, RoleMark, SkeletonList, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note } from "../ai/parts";
-import { closeOptionPick, openOptionPick, type PickChoice } from "../dashboards/option-pick";
 import { SettingsPage, useUnsavedGuard } from "../settings/parts";
-import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useOrgId } from "../shared/hooks";
+import { type PickOption, pickSeveral } from "../shared/PickerSheet";
 import { goBack, successHaptic } from "../shared/parts";
+import { personOptions } from "../shared/pick-options";
 import { accessProblem, forScope, sameAccess, vaultHref } from "./logic";
 import { AgentRows } from "./parts";
 
@@ -69,8 +60,7 @@ export function VaultBulkAccessScreen() {
 
 /**
  * Who has access to an item (`?id=`) or, by default, to a connection's items (`?connection=`), ADR 0144 §2: for the
- * team's, everyone in the workspace or the roles and people chosen; for both, the agents that may use it. Each list is
- * chosen on a screen of its own, with a search.
+ * team's, everyone in the workspace or the roles and people chosen; for both, the agents that may use it.
  */
 export function VaultAccessScreen({ itemId, connectionId }: { itemId?: string; connectionId?: string }) {
   const { t } = useTranslation();
@@ -168,17 +158,13 @@ function AccessForm({
   };
 
   const roleList = sortRoles((roles.data?.roles ?? []).filter((r) => !isEveryone(r)));
-  useEffect(() => () => closeOptionPick(), []);
-  const choose = (list: "roleIds" | "userIds", title: string, options: PickChoice[]) => {
-    openOptionPick({
-      many: true,
+  const choose = (list: "roleIds" | "userIds", title: string, options: PickOption[]) =>
+    void pickSeveral({
       title,
       options,
       values: draft[list],
       apply: (ids) => setDraft((d) => ({ ...d, [list]: ids })),
     });
-    router.push("/option-pick");
-  };
   const chooseRoles = () =>
     choose(
       "roleIds",
@@ -187,19 +173,14 @@ function AccessForm({
         key: r.id,
         label: r.name,
         sub: t("channel.memberCount", { count: r.people }),
-        leading: <RoleMark color={r.color} icon={r.icon} />,
+        leading: { kind: "node", node: <RoleMark color={r.color} icon={r.icon} /> },
       })),
     );
   const choosePeople = () =>
     choose(
       "userIds",
       t("mobile.vault.access.persons"),
-      [...dir.memberById.values()].map((m) => ({
-        key: m.userId,
-        label: m.name,
-        sub: m.email,
-        leading: <Face who={{ type: "person", id: m.userId }} size={GROUPED_ROW.lead} live={false} />,
-      })),
+      personOptions([...dir.memberById.values()], (m) => m.email),
     );
   const count = (ids: readonly string[]) => (ids.length ? { value: formatInt(i18n.language, ids.length) } : {});
 
@@ -230,7 +211,7 @@ function AccessForm({
                 icon="shield"
                 label={t("mobile.vault.access.roles")}
                 {...count(draft.roleIds)}
-                chevron
+                menu
                 disabled={!roles.data}
                 onPress={chooseRoles}
               />
@@ -240,7 +221,7 @@ function AccessForm({
                 icon="person"
                 label={t("mobile.vault.access.persons")}
                 {...count(draft.userIds)}
-                chevron
+                menu
                 onPress={choosePeople}
               />
             )}

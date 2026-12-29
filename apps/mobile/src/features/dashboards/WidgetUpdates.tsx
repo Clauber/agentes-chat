@@ -22,7 +22,7 @@ interface Said {
  * the card says only that it couldn't (ADR 0135 §22). One with more to say than its row holds opens in a tray.
  */
 export function WidgetUpdates({ widget: w }: { widget: Pick<WidgetHere, "agentId" | "history"> }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const sheet = useSheet();
   const { failure } = useWidgetWords();
   const saidOf = (u: WidgetUpdate): Said => {
@@ -50,7 +50,7 @@ export function WidgetUpdates({ widget: w }: { widget: Pick<WidgetHere, "agentId
       id: u.id,
       at: u.at,
       words: said.words,
-      sub: notes || undefined,
+      sub: notes ? upperFirst(notes, i18n.language) : undefined,
       danger: said.failed,
       onPress: updateRunsOn(said.words, notes) ? () => sheet.open(<UpdateTray at={u.at} said={said} />) : undefined,
     };

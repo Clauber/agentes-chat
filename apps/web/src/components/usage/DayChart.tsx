@@ -10,7 +10,6 @@ import {
   splitsDays,
   type UsageCut,
   type UsageCuts,
-  type UsageWay,
 } from "@agenteschat/client/lib/usage-parts";
 import { ChartTip, RoleMark, useChartCursor, useElementSize } from "@agenteschat/ui";
 import {
@@ -71,7 +70,7 @@ export function DayChart({
   onUnit,
 }: {
   view: UsageOverview;
-  cuts: UsageCuts<UsageWay>;
+  cuts: UsageCuts;
   tones: CutTones;
   /** One agent, department, model or account alone, in its tone. */
   focus: { cut: UsageCut; tone: string } | null;

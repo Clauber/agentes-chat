@@ -69,6 +69,7 @@ import {
   instructionsOf,
   isCustom,
   keepInstructions,
+  levelsBehind,
   SERVER_INSTRUCTIONS_MAX_CHARS,
   syncCustomTools,
   type ToolAccess,
@@ -887,7 +888,12 @@ export function createConnectorToolSource(
     const reclassify = isCustom(connection)
       ? () => syncCustomTools({ ...deps, connect }, connection).finally(() => reclassified++)
       : undefined;
-    const tools = await applyToolPins({ ...deps, reclassify }, connection, listed.tools, pinnedTool(connection));
+    const behind =
+      isCustom(connection) &&
+      !composioServiceOf(connection.serverUrl) &&
+      (await levelsBehind(deps.db, connection, listed.tools));
+    const pinned = pinnedTool(connection);
+    const tools = await applyToolPins({ ...deps, reclassify, behind }, connection, listed.tools, pinned);
     // What its screen shows is what agents read: a server that changed its words alone is kept here.
     if (isCustom(connection)) await keepInstructions(deps.db, connection, listed.instructions).catch(() => {});
     return { tools, instructions: listed.instructions, serves: listed.serves };
@@ -1081,7 +1087,8 @@ export function createConnectorToolSource(
       const sqlArg = composio ? null : sqlArgOf(tool, preset);
       // Our rules for a Composio action as they are now (its entry's `ask`, its tags at the pinned version), not only
       // as the row stored them at the last sync: an action they make ask asks on every connection at once.
-      const asks = composio !== null && tool.destructiveHint === true;
+      // Any other server's warning its stored level doesn't know of yet asks until the level is worked out again.
+      const asks = tool.destructiveHint === true && (composio !== null || row.destructiveHint !== true);
       const said = executor
         ? [EXECUTOR_NOTE, tool.description].filter(Boolean).join(" ")
         : (tool.description ?? tool.name);
@@ -1151,14 +1158,15 @@ export function createConnectorToolSource(
                 if (!sensitive && files.length === 0 && preparedIn(input).length === 0) return true;
                 // With two accounts of the network in reach, which one it is counts too.
                 const several = run.connections.filter((c) => presetOf(c)?.id === preset).length > 1;
-                return askedToPost(deps.judge, ctx, {
+                const call = {
                   connectionId: connection.id,
                   app: several ? named : posting.preset.label,
                   action: tool.name,
                   input,
                   files,
                   fileArgs: postFiles,
-                });
+                };
+                return askedToPost(deps.judge, ctx, call, deps.artifacts?.blobs);
               },
             }
           : {}),
@@ -1186,7 +1194,8 @@ export function createConnectorToolSource(
           : {}),
         ...(media
           ? {
-              ownFiles: (input: Record<string, unknown>, person: string) => ownPostFiles(ctx, person, filesOf(input)),
+              ownFiles: (input: Record<string, unknown>, person: string) =>
+                ownPostFiles(ctx, person, filesOf(input), deps.artifacts?.blobs),
               // The files by their names, on one line before the call's own (`postOf`, in the client).
               cardDetail: async (input: Record<string, unknown>, ctx: ToolContext) => {
                 const given = postFiles.flatMap((arg) => input[arg] ?? []);

@@ -1,0 +1,1 @@
+ALTER TABLE "artifact_versions" ADD COLUMN "sender_sha256" text;

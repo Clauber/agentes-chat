@@ -756,6 +756,7 @@ export class RealtimeConnection {
       // `onclose` follows and schedules the retry.
     };
     socket.onclose = (ev) => {
+      if (this.stopped) return;
       if (socket === this.socket) this.lost(ev?.code, ev?.reason);
       // The next one didn't make it.
       else if (socket === this.move?.other && !this.move.took) this.endMove();
@@ -778,6 +779,7 @@ export class RealtimeConnection {
     }
     this.socket = socket;
     socket.onopen = () => {
+      if (this.stopped || this.socket !== socket) return;
       // Back after being open, or open at last after dials that failed: the screens' own reads failed with them, and
       // whatever gave up is read again only by being asked.
       const returned = this.everOpened || this.downSince !== null;
@@ -790,6 +792,7 @@ export class RealtimeConnection {
       this.lastHeardAt = now;
       this.pongsDue = 0;
       this.setStatus("open");
+      if (this.stopped || this.socket !== socket) return;
       this.confirmed.clear();
       for (const channelId of this.listeners.keys()) this.send({ type: "subscribe", channelId });
       // The agents' browsers someone is looking at (a watch sent before the socket opened was dropped).
@@ -804,6 +807,7 @@ export class RealtimeConnection {
   }
 
   private hear(socket: SocketLike, data: unknown) {
+    if (this.stopped || (socket !== this.socket && socket !== this.move?.other)) return;
     const frame = parseServerFrame(data);
     const move = this.move;
     if (socket !== this.socket) {

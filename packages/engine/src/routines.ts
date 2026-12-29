@@ -11,6 +11,7 @@ import {
   lt,
   lte,
   ne,
+  or,
   rowsOf,
   schema,
   sql,
@@ -1969,28 +1970,75 @@ export async function listRoutines(db: Database, actorId: string, orgId: string,
 }
 
 /**
- * Whether `viewerId` sees a routine at all (its name, schedule, runs): its creator, who manages the agent's routines
- * (`managesRoutinesOf`: who edits the agent, "Criar rotinas" where it reaches) or who the agent answers. A private
- * agent's routines stay hidden from who merely holds "Criar rotinas" or "Editar qualquer agente" (ADR 0085 addendum
- * of 2026-11-17), so an agent hidden from someone doesn't show through its routines on Início, Rotinas or the calendar.
+ * The routines `viewerId` knows exist, as the list, a direct read, the calendar and an agent's answer show them: their
+ * own; those of an agent whose routines they manage (`managesRoutinesOf`: who edits the agent, "Criar rotinas" where it
+ * reaches); and, of an agent that answers them, those reporting where they may know of it. A routine's name often
+ * repeats what was asked for, so one reporting to a direct conversation or a private channel is known only to the people
+ * in it, as its instructions are (ADR 0053 §9). A private agent's routines stay hidden from who merely holds "Criar
+ * rotinas" or "Editar qualquer agente" (ADR 0085 addendum of 2026-11-17).
  */
 export async function routineSeer(
   db: Database,
   orgId: string,
   viewerId: string,
-): Promise<(r: Pick<RoutineRow, "agentId" | "createdByUserId">) => boolean> {
+): Promise<(r: Pick<RoutineRow, "agentId" | "createdByUserId" | "target">) => boolean> {
+  const [{ answers, manages }, conversations] = await Promise.all([
+    seerAgents(db, orgId, viewerId),
+    openConversations(db, orgId, viewerId),
+  ]);
+  return (r) => {
+    if (r.createdByUserId === viewerId || manages.has(r.agentId)) return true;
+    if (!answers.has(r.agentId)) return false;
+    const target = r.target as unknown as RoutineTarget;
+    // `dm` is the creator's own direct conversation with the agent.
+    if (target.type === "dm") return false;
+    const channelId = conversationOf(target);
+    return !channelId || conversations.has(channelId);
+  };
+}
+
+/** The agents `viewerId` sees at all: one that answers them, or whose routines they manage. */
+export async function agentSeer(db: Database, orgId: string, viewerId: string): Promise<(agentId: string) => boolean> {
+  const { answers, manages } = await seerAgents(db, orgId, viewerId);
+  return (agentId) => answers.has(agentId) || manages.has(agentId);
+}
+
+async function seerAgents(db: Database, orgId: string, viewerId: string) {
   const [membership, agentRows] = await Promise.all([
     getMembership(db, viewerId, orgId),
     // The same rows for every viewer, kept a moment (`caches.orgReads`): any change to an agent forgets them.
     caches.orgReads.getOrLoad(`${orgId}:seer`, () => seerRows(db, orgId)) as ReturnType<typeof seerRows>,
   ]);
   const talks = speakerOf(membership);
-  const listed = new Set(
-    agentRows
-      .filter((a) => canTalkTo(a, viewerId, talks) || managesRoutinesOf(a, viewerId, membership))
-      .map((a) => a.id),
-  );
-  return (r) => r.createdByUserId === viewerId || listed.has(r.agentId);
+  const ids = (rows: typeof agentRows) => new Set(rows.map((a) => a.id));
+  return {
+    answers: ids(agentRows.filter((a) => canTalkTo(a, viewerId, talks))),
+    manages: ids(agentRows.filter((a) => managesRoutinesOf(a, viewerId, membership))),
+  };
+}
+
+/** Of the conversations routines report to, those `viewerId` is in, and public channels. */
+async function openConversations(db: Database, orgId: string, viewerId: string) {
+  const rows = await db
+    .select({ id: channels.id })
+    .from(channels)
+    .leftJoin(
+      channelMembers,
+      and(
+        eq(channelMembers.orgId, orgId),
+        eq(channelMembers.channelId, channels.id),
+        eq(channelMembers.userId, viewerId),
+      ),
+    )
+    .where(
+      and(
+        eq(channels.orgId, orgId),
+        sql`${channels.id} in (select (${routines.target}->>'channelId')::uuid from ${routines}
+          where ${routines.orgId} = ${orgId} and ${routines.target}->>'channelId' is not null)`,
+        or(isNotNull(channelMembers.id), and(eq(channels.kind, "channel"), eq(channels.visibility, "public"))),
+      ),
+    );
+  return new Set(rows.map((r) => r.id));
 }
 
 const seerRows = (db: Database, orgId: string) =>
@@ -2014,7 +2062,8 @@ const seerRows = (db: Database, orgId: string) =>
  * The org's routines for an agent's read tool (`list_routines` with `agent`):
  * no person check here, the caller is an agent of the org and filters what it
  * may show (audiences, private conversations). Optionally one agent's only.
- * With `viewerId` (the person behind the run), prompts and run records as that person sees them in Settings › Rotinas.
+ * With `viewerId` (the person behind the run), the routines, prompts and run records that person sees in Settings ›
+ * Rotinas.
  */
 export async function listOrgRoutines(
   db: Database,
@@ -2032,7 +2081,8 @@ export async function listOrgRoutines(
       ),
     )
     .orderBy(routines.createdAt);
-  return views(db, rows, options.viewerId ?? null, undefined, { model: true });
+  const sees = options.viewerId ? await routineSeer(db, orgId, options.viewerId) : null;
+  return views(db, sees ? rows.filter(sees) : rows, options.viewerId ?? null, undefined, { model: true });
 }
 
 async function loadRoutine(db: Database, orgId: string, id: string, options: { deleted?: boolean } = {}) {

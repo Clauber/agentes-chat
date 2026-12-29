@@ -29,6 +29,8 @@ export interface DockShape {
   height: number;
   /** How far from the screen's sides (the page's own, by default). */
   side?: number | undefined;
+  /** Its words have a ground of their own in the glass (`dockVeil`), over a plain page too. */
+  veiled?: boolean | undefined;
   /** What it holds, laid out once at this shape's own size, whatever the glass measures on its way to it. */
   content: ReactNode;
 }
@@ -99,7 +101,7 @@ function Floating({
               glass={glass}
               on={on}
               there={there}
-              veiled={ground === null}
+              veiled={ground === null || shape.veiled === true}
             >
               {shape.content}
             </GlassShape>

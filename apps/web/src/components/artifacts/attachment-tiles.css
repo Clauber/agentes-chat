@@ -245,7 +245,9 @@
   }
   /* A tap opens the picture. A long press brings its context menu. Keep the keyboard actions when focused. */
   @media (hover: none) {
-    .artifact-cards .artifact-tile[data-media]:not(:has(:focus-visible, [data-state="open"])) .artifact-tile__acts {
+    .artifact-cards
+      .artifact-tile[data-media]:not(:where(html:not([data-pointer])) :focus-within, :has([data-state="open"]))
+      .artifact-tile__acts {
       pointer-events: none;
       opacity: 0;
     }

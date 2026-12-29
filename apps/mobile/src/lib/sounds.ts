@@ -115,7 +115,7 @@ function fileFor(style: SoundStyle, name: SoundName, system = false) {
   const file = new File(Paths.cache, `sound-${VERSION}-${style}-${name}${system ? "-system" : ""}.wav`);
   if (!file.exists) {
     const samples = withLeadIn(renderSound(style, name), LEAD_IN_S);
-    file.write(wavBytes(system ? samples.map((v) => v * VOLUME) : samples));
+    file.writeSync(wavBytes(system ? samples.map((v) => v * VOLUME) : samples));
   }
   return file;
 }

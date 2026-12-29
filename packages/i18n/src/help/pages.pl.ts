@@ -410,7 +410,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
               "Użycia, kosztów i historii aktywności",
             ],
           },
-          "Żeby użyć pliku, otwórz **Ustawienia › Import i eksport** w drugiej przestrzeni roboczej i upuść plik .zip. Trafi tam wszystko oprócz wiki i plików, które zostają w pliku .zip. Plik z aplikacji na telefon to .json, bez wiki i bez plików.",
+          "Żeby użyć pliku, otwórz **Ustawienia › Import i eksport** w drugiej przestrzeni roboczej i upuść plik .zip. Trafi tam wszystko oprócz wiki i plików, które zostają w pliku .zip.",
         ],
       },
     ],

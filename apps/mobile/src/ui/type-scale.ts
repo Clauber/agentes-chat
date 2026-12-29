@@ -101,17 +101,28 @@ export function capWithin(own: number | null | undefined, box: number | undefine
 export const stackSegmentCounts = (fontScale: number, items: readonly { count?: number | undefined }[]) =>
   fontScale >= 1.15 && items.length >= 3 && items.some((item) => item.count !== undefined);
 
-/** At the largest text sizes, put icons and switches on their own line when the whole phone
+/** At the largest text sizes, put switches on their own line when the whole phone
  * is less than eleven body characters wide. A landscape or tablet layout can still fit both. */
 export const fullWidthRowText = (width: number, fontScale: number) => fontScale > 1.8 && width < 11 * 17 * fontScale;
+
+/**
+ * Larger letters still, or a narrower phone: a word of 13 letters ("Configurações", about 9 points each at the default
+ * size) no longer fits between a row's icon and the mark at its end, which take 126 of the width with the paddings. The
+ * icon then stands on a line of its own over the words, in every row that has one, or the word would break.
+ */
+export const iconOverWords = (width: number, fontScale: number) =>
+  fontScale > CHROME_MAX_SCALE && width - 126 < 13 * 9 * fontScale;
 
 /** A count or "100%" fits by the chevron. A longer value like "14% used" needs the label's width at large sizes. */
 export const inlineFigure = (fullWidth: boolean, value: string | undefined) => !fullWidth || (value?.length ?? 0) <= 4;
 
-/** At accessibility sizes share the width vertically. Zero lines means no limit in React Native. */
+/**
+ * At accessibility sizes share the width vertically. Zero lines means no limit in React Native. What takes several
+ * lines keeps as many words in larger letters as at the default size.
+ */
 export function listTextLayout(fontScale: number, labelLines = 1, subLines = 1, hasSwitch = false) {
   const expanded = fontScale > CHROME_MAX_SCALE;
-  const lines = (n: number) => (expanded && n > 0 ? Math.max(3, n) : n);
+  const lines = (n: number) => (expanded && n > 0 ? Math.max(3, Math.ceil(n * fontScale)) : n);
   return {
     stacked: expanded,
     // A switch's label must tell the whole effect of changing the setting, even beside a hint.

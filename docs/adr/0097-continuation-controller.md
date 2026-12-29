@@ -179,3 +179,15 @@ Tests: `asked-to-call.test.ts`. Eval: 7 `call-*` cases in `bun run eval:turn-end
 A call's line for the turn-end judge is its argument and the head of its result. `run_code`'s `code` was not among the arguments it shows, and the envelope's own tag took the place of the output, so an answer that came from code read as `unbacked` and the agent ran the whole turn again (6 s became 15 s). The line now shows the code and what it printed (`callLine`).
 
 The line about rereading a reply also names a date the person gave that has already passed: the work is done as asked, with one line saying so. Asked for a post with "order by 20/12" on 27/12, ChatGPT and Gemini never said it (0 of 22 answers) and Claude always did; with the line ChatGPT did in 3 of 3.
+
+## Amendment 2026-12-28: work done past a promise is told, or the run failed
+
+A run posted a line on the way ("the first export is out, I'll run the second and send the totals"), was nudged by `promise`, went on working and ended a turn with no text. The line counted as its answer, so the turn read as `nothing_to_judge` and the run ended as done: what it found was never told, and nothing showed it was missing. It happened with nudges left or spent. A nudge made it likelier: when the turn before had only repeated the promise, `held_reply` dropped its words, yet the next nudge still said "Posted: they have read your reply above" and allowed ending without any text.
+
+1. **Asked once for the answer** (rule `owed`). The transcript keeps the run's work when it posted a promise that is still its last message (`promisedAt`; a promise only repeated keeps the first mark; a new post or a person's message clears it). A turn with no words after more work than that is told that message is all people have, quoted, and to write the answer whole, say what is missing, or say in one line that the message already gives everything. Its own once-flag (`owedNudged`), outside the `count` of the other nudges: each of those needed new work, and this one asks for that work to be told. What brings the run back (`wakes_later`, `comes_back`) or a card waiting for a pick comes first.
+2. **Still nothing, the run failed** (rule `owed_cap`, also when it has no turn left): `cli_empty` or `empty_reply`, the words an empty first answer already has. With receipts to show, they go out on their own line as before.
+3. **Dropped words are never called posted** (`droppedNudge`): the nudge after them quotes the message people did read and asks for the result whole.
+
+Unchanged: a nudged turn that did no more work and wrote nothing ends as done, since it was told it may when its reply is already the answer. So does an agents' DM. A background work, or an ask in a call, whose words are held until it ends (`workDraft`, `held`) still sends those words when it adds none.
+
+Tests: `kept-replies.test.ts` (asked once and answered; asked with both nudges spent; still silent, failed; its message was enough; a follow-up; no more work), `engine-brains.test.ts` (a computer brain) and the rule in `follow-through.test.ts`.

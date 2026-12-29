@@ -742,6 +742,54 @@ describe("the round button from far up", () => {
     expect(list.scrollTop).toBe(list.scrollHeight);
   }, 15_000);
 
+  test("Safari, still bouncing at the top as a page lands: the place is held, no other page is asked for, and the button waits for the end of the bounce", async () => {
+    const supports = spyOn(Object.getPrototypeOf(CSS) as typeof CSS, "supports").mockImplementation(
+      (property: string) => property !== "overflow-anchor",
+    );
+    try {
+      const c = longChannel(400);
+      await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: c.api });
+      await settle(10);
+      const list = layout();
+      await up(list);
+      await waitFor(() => expect(list.scrollTop).toBe(50 * 40));
+      const before = shown()[0] ?? 0;
+      c.held.add("before");
+      const pull = async (to = -30) => {
+        await act(async () => {
+          fireEvent.wheel(list, { deltaY: Math.min(-20, to - list.scrollTop) });
+          list.scrollTop = to;
+          fireEvent.scroll(list);
+        });
+        await settle(4);
+      };
+      await pull(200);
+      await pull();
+      await c.release("before");
+      expect(shown()[0]).toBe(before - 50);
+      // What WebKit would take back is never written: the rows are shown lower instead.
+      expect(list.scrollTop).toBe(-30);
+      expect(list.style.getPropertyValue("--anchor-held")).toBe(`${-50 * 40}px`);
+      const reads = c.reads.length;
+      await pull();
+      expect(c.reads.length).toBe(reads);
+      const seen = glides(list);
+      await act(async () => fireEvent.click(toLatest()));
+      await settle(4);
+      expect(seen).toEqual([]);
+      expect(list.scrollTop).toBe(-30);
+      await act(async () => {
+        list.scrollTop = 0;
+        fireEvent.scroll(list);
+      });
+      await waitFor(() => expect(seen).toEqual([{ from: list.scrollHeight - 2 * 500, to: list.scrollHeight }]));
+      expect(list.dataset.anchorHeld).toBeUndefined();
+      expect(shown()).toEqual([300, 399]);
+    } finally {
+      supports.mockRestore();
+    }
+  }, 15_000);
+
   test("a little above the end: it glides from where it is", async () => {
     const c = longChannel(400);
     await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: c.api });

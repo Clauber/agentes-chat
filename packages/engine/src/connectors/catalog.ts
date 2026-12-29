@@ -565,6 +565,7 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
       list_chats: { scope: "messages.read", ours: true },
       read_messages: { scope: "messages.read", ours: true },
       get_chat: { scope: "messages.read", ours: true },
+      download_file: { scope: "messages.read", ours: true },
       send_message: { scope: "messages.write", ours: true },
       send_file: { scope: "messages.write", ours: true },
       edit_message: { scope: "messages.write", ours: true },

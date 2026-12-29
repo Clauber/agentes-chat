@@ -480,7 +480,7 @@ export function useCallRing(
   useEffect(() => {
     if (said && (!ring || (ring.over && readAt > ring.stopAt))) startRing(said);
     // An older server names no ring, and its word of the end is lost on an app that was away: the call read since has it.
-    if (!said && (data || gone) && ring && !ring.ringId && readAt > ring.at) endRing(ring);
+    if (!said && (data || gone) && ring && (!ring.ringId || ring.pushed) && readAt > ring.at) endRing(ring);
   }, [data, gone, said, ring, readAt]);
   const called = said !== null;
   return { ring: ring ?? said, rings: ring ? !ring.over : called, called };

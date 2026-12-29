@@ -34,9 +34,9 @@ import {
  * the numbers and words of the pictures people share. The server sends numbers; every word is here.
  */
 
-export type UsageBy = "agents" | "models" | "accounts";
-/** Every way to look at the period: `UsageBy`'s, and by department where an app draws them. */
-export type UsageWay = UsageBy | "departments";
+/** The ways to look at the period, in the order the apps offer them. */
+export const USAGE_WAYS = ["agents", "departments", "models", "accounts"] as const;
+export type UsageWay = (typeof USAGE_WAYS)[number];
 
 /** One agent, department, model or account's part of the period: everything the page can say of it alone. */
 export interface UsageCut {
@@ -62,8 +62,8 @@ export interface UsageCut {
   source?: OverviewSource;
 }
 
-export interface UsageCuts<By extends UsageWay = UsageBy> {
-  by: By;
+export interface UsageCuts {
+  by: UsageWay;
   /** The biggest ones, a row and a tone each. */
   shown: UsageCut[];
   /** What the others used, and the agents the viewer doesn't see: one gray part. Null when it is next to nothing. */
@@ -132,15 +132,30 @@ function departmentCuts(t: TFunction, locale: string, agents: readonly UsageCut[
   ];
 }
 
+/** The ways that have something to show: by department once one holds an agent of the period, not only channels. */
+export function usageWays(
+  view: UsageOverview,
+  sources: readonly OverviewSource[],
+  groups: readonly AgentGroup[] | undefined,
+): UsageWay[] {
+  const has: Record<UsageWay, boolean> = {
+    agents: view.agents.length > 0,
+    departments: !!groups?.some((g) => view.agents.some((a) => g.agentIds.includes(a.agentId))),
+    models: view.models.length > 0,
+    accounts: sources.length > 0,
+  };
+  return USAGE_WAYS.filter((way) => has[way]);
+}
+
 /** The period by agent, by department (of `groups`), by model or by account. */
-export function usageCuts<By extends UsageWay>(
+export function usageCuts(
   t: TFunction,
   locale: string,
   view: UsageOverview,
   sources: readonly OverviewSource[],
-  by: By,
+  by: UsageWay,
   groups: readonly AgentGroup[] = [],
-): UsageCuts<By> {
+): UsageCuts {
   const total = Math.max(1, view.tokens);
   const part = (p: { tokens: number; usd?: number | null; estimate?: boolean } & UsagePart) => ({
     tokens: p.tokens,
@@ -218,7 +233,7 @@ function restName(t: TFunction, by: UsageWay, folded: number) {
 /** From as many as this, the full list has a search. */
 const SEARCHABLE = 7;
 /** The full list's rows for a search: every word somewhere in the name, a model's id and maker too. */
-export function matchCuts(cuts: UsageCuts<UsageWay>, query: string) {
+export function matchCuts(cuts: UsageCuts, query: string) {
   const searchable = cuts.all.length >= SEARCHABLE;
   const words = searchable ? norm(query.trim()).split(/\s+/).filter(Boolean) : [];
   const named = cuts.by === "agents" || cuts.by === "departments";
@@ -234,7 +249,7 @@ function usersOf(t: TFunction, view: UsageOverview, ids: readonly string[] | und
 }
 
 /** An older server doesn't say who used each day: the columns show the period's total alone. */
-export const splitsDays = (cuts: UsageCuts<UsageWay>) => cuts.shown.some((c) => c.days.some((n) => n > 0));
+export const splitsDays = (cuts: UsageCuts) => cuts.shown.some((c) => c.days.some((n) => n > 0));
 
 /** The first day of use: one column and nothing to compare it with. */
 export const firstDay = (view: Pick<UsageOverview, "period" | "days" | "before">) =>
@@ -281,7 +296,7 @@ export const recordDay = (days: readonly number[]) =>
   days.reduce((best, n, i) => (n > 0 && n > (days[best] ?? 0) ? i : best), -1);
 
 /** The record day of the period, or of one part alone, and who used it the most: an agent's face, a department's mark. */
-export function recordUse(cuts: UsageCuts<UsageWay>, totals: readonly number[], cut: UsageCut | null) {
+export function recordUse(cuts: UsageCuts, totals: readonly number[], cut: UsageCut | null) {
   const own = cut && splitsDays(cuts) ? cut.days : totals;
   const at = recordDay(own);
   if (at < 0) return null;
@@ -306,7 +321,7 @@ export const dayName = (locale: string, date: string) =>
  * Who used the day in place `i`, the biggest first and the folded ones last, as many as `most`; none where the server
  * doesn't split its days.
  */
-export function dayParts(cuts: UsageCuts<UsageWay>, i: number, most: number) {
+export function dayParts(cuts: UsageCuts, i: number, most: number) {
   if (!splitsDays(cuts)) return [];
   const at = (c: UsageCut) => ({ key: c.key, name: c.name, tokens: c.days[i] ?? 0 });
   const shown = cuts.shown.map(at).sort((a, b) => b.tokens - a.tokens);
@@ -323,8 +338,6 @@ export interface UsageFact {
   key: "record" | "night" | "each" | "cost";
   label: string;
   value: string;
-  /** A smaller line under it. */
-  more?: string;
 }
 
 /** The row of numbers under the chart, of everything or of one part: only what the server said. */

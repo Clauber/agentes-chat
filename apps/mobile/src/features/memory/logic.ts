@@ -1,4 +1,5 @@
 import type { Agent, Memory } from "@agenteschat/client";
+import { memoryTabOf } from "@agenteschat/client/lib/memories";
 import { matchesWords } from "@agenteschat/ui/search";
 import { latestFirst } from "../chats/logic";
 
@@ -16,24 +17,34 @@ export function agentFilters(memories: Memory[], agents: Pick<Agent, "id" | "nam
 export const inAgent = (memories: Memory[], agent: string) =>
   agent === "all" ? memories : memories.filter((m) => m.agentId === agent);
 
-/** What a memory is about: a rule somebody gave, how one likes things done, what is so, how something is done. */
+/**
+ * What a memory is about: a rule somebody gave, how one likes things done, what is so, how something is done. What was
+ * archived stands on its own, whatever it is about.
+ */
 export interface MemoryGroup {
-  key: "rules" | "ways" | "facts" | "howTo";
+  key: "rules" | "ways" | "facts" | "howTo" | "archived";
   items: Memory[];
 }
 
-const groupOf = (m: Memory): MemoryGroup["key"] =>
-  m.howTo || m.playbook
-    ? "howTo"
-    : m.kind === "rule"
-      ? "rules"
-      : m.kind === "fact" || m.kind === "decision"
-        ? "facts"
-        : "ways";
+const TAB = { known: "facts", lessons: "ways", archived: "archived" } as const;
+
+const groupOf = (m: Memory): MemoryGroup["key"] => {
+  const tab = memoryTabOf(m);
+  return tab !== "archived" && (m.howTo || m.playbook) ? "howTo" : tab ? TAB[tab] : "rules";
+};
+
+/**
+ * Whether I may change one: a rule's own answer (`removable`: whoever gave it takes it back too), else `editable`, who
+ * may change what its agent knows. Only an agent's own list says it of its rules.
+ */
+export const mayChange = (m: Pick<Memory, "removable">, editable: boolean) => m.removable ?? editable;
 
 /** The memories by what they are about, the newest first in each; a group with none isn't there. */
 export function memoryGroups(memories: readonly Memory[]): MemoryGroup[] {
-  const groups: MemoryGroup[] = (["rules", "ways", "facts", "howTo"] as const).map((key) => ({ key, items: [] }));
+  const groups: MemoryGroup[] = (["rules", "ways", "facts", "howTo", "archived"] as const).map((key) => ({
+    key,
+    items: [],
+  }));
   const by = new Map(groups.map((g) => [g.key, g.items]));
   for (const m of [...memories].sort((a, b) => latestFirst(a.updatedAt, b.updatedAt))) by.get(groupOf(m))?.push(m);
   return groups.filter((g) => g.items.length > 0);

@@ -112,6 +112,14 @@ export const readRange = (month: Date): { from: string; to: string } => ({
   to: addMonths(month, 2).toISOString(),
 });
 
+/** The longest the server reads of one's own Google Calendar at once is 63 days, and a clock may change in them. */
+const OWN_DAYS = 62;
+/** How much of that range is read of one's own Google Calendar: from its start, so the days before the month are there. */
+export const ownRange = ({ from, to }: { from: string; to: string }): { from: string; to: string } => {
+  const last = addDays(new Date(from), OWN_DAYS).toISOString();
+  return { from, to: last < to ? last : to };
+};
+
 /** A `YYYY-MM-DD` back to its local midnight; null when it isn't one. */
 export function dayOfYmd(ymd: unknown): Date | null {
   if (typeof ymd !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return null;
@@ -229,6 +237,20 @@ export const dayLane = (items: readonly CalItem[], day: Date): CalItem[] =>
     .sort(
       (a, b) => Number(a.kind === "deadline") - Number(b.kind === "deadline") || a.start.getTime() - b.start.getTime(),
     );
+
+/** What says that one's own Google Calendar needs its sign-in again: a thing of the whole day, as its row is drawn. */
+export const RECONNECT = "google-reconnect";
+export const reconnectItem = (t: TFunction, day: Date): CalItem => ({
+  key: RECONNECT,
+  kind: "event",
+  source: "google",
+  title: t("calendar.external.reconnect"),
+  start: day,
+  end: addDays(day, 1),
+  allDay: true,
+  recurring: false,
+  people: [],
+});
 
 /** An hour of the day, in points, at the default text size. */
 export const HOUR = 62;
@@ -368,7 +390,7 @@ const SOON = 2 * 60 * 60_000;
 export function eventTimes(
   t: TFunction,
   locale: string,
-  e: CalendarEvent,
+  e: Pick<CalendarEvent, "start" | "end" | "allDay" | "startDate" | "endDate">,
   now: Date,
 ): { time: string; day: string | null } {
   const today = startOfDay(now);
@@ -411,7 +433,7 @@ export function eventTimes(
  * nothing.
  */
 export function joinOf(
-  e: Pick<CalendarEvent, "call" | "channelId" | "location"> | Pick<CalItem, "call" | "channelId" | "location">,
+  e: Partial<Pick<CalendarEvent, "call" | "channelId" | "location"> | Pick<CalItem, "call" | "channelId" | "location">>,
   calls: boolean,
 ): { channelId: string } | { url: string } | null {
   if (e.call) return calls && e.channelId ? { channelId: e.channelId } : null;
@@ -448,6 +470,9 @@ export function eventsByKey(range: CalendarRange | undefined): Map<string, Calen
 
 /** A recurring event: a change or a delete asks which occurrences. */
 export const isSeries = (e: CalendarEvent | undefined) => Boolean(e?.rule && e.rule.freq !== "once");
+
+/** What an event just made is in the calendar: of one that repeats, its first day (`eventsByKey`). */
+export const madeKey = (e: CalendarEvent) => (isSeries(e) ? `${e.seriesId ?? e.id}@${e.start}` : e.id);
 
 /** What a change of one occurrence of a series says, given which ones it reaches. */
 export const seriesOf = (e: CalendarEvent, scope: SeriesScope) => ({

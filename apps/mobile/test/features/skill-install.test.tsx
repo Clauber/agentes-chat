@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { SKILL_ZIP_BYTES } from "@agenteschat/client/lib/files";
 import { SEVERAL_SKILLS } from "../../../web/test/fakes/skills";
+import { reposOfTheApp, reposOfTheAppToAsk } from "../../pictures/skills";
 import { files, Stacked } from "../native";
 import {
   ADA_ID,
@@ -38,6 +39,8 @@ const bring = async (how: string) => {
   await press("New");
   await press(how);
 };
+/** What the tray that gives a skill to agents says under its title. */
+const WHO = "Each agent turned on uses it whenever a task calls for it.";
 afterEach(() => openedFromCard({ url: "", agentId: "" }));
 
 describe("a link on GitHub", () => {
@@ -65,11 +68,63 @@ describe("a link on GitHub", () => {
     await skills({ state });
     await bring("Bring from a GitHub link");
     expect(controls()).toContain("acme/site, Private");
+    // With an account connected none of theirs is missing.
+    expect(controls()).not.toContain("Connect a GitHub account");
     await type("GitHub link", "skil");
     expect(controls().filter((name) => name.startsWith("acme/"))).toEqual(["acme/skills"]);
     await press("Continue");
     await settle();
     expect(words()).toContain("This link holds 4 skills.");
+  });
+
+  test("through the app alone, the repositories say why some are missing, and an account is connected from there", async () => {
+    const state = seedState();
+    reposOfTheApp(state);
+    await skills({ state });
+    await bring("Bring from a GitHub link");
+    const why = "only repositories where the agentes.chat app is installed show here";
+    expect(words()).toContain(why);
+    // Looked for and not found, that is why. A link is read whatever is listed.
+    await type("GitHub link", "wiki");
+    expect(words()).toContain(why);
+    await type("GitHub link", LINK);
+    expect(words()).not.toContain(why);
+    await type("GitHub link", "");
+    await press("Connect a GitHub account");
+    await settle();
+    expect(asked(state, "connectors.startOAuth").length).toBe(1);
+  });
+
+  test("a page that connecting goes on to isn't left under the tray", async () => {
+    const state = seedState();
+    reposOfTheApp(state);
+    await show(<Stacked first={<SkillsScreen />} screens={{ "/connectors/connect": () => null }} />, {
+      state,
+      // This server signs in to GitHub with a key alone, which a page of its own asks for.
+      server: (api) => {
+        const { catalog } = api.connectors;
+        api.connectors.catalog = async (...args) => {
+          const all = await catalog(...args);
+          return { ...all, connectors: all.connectors.map((def) => ({ ...def, oauthConfigured: false })) };
+        };
+      },
+    });
+    await bring("Bring from a GitHub link");
+    await press("Connect a GitHub account");
+    await settle();
+    expect(phone.opened.at(-1)).toMatch(/^\/connectors\/connect\?def=github/);
+    await swipeBack();
+    expect(controls()).toContain("New");
+    expect(controls()).not.toContain("Paste");
+  });
+
+  test("who doesn't manage apps reads whom to ask for the missing ones", async () => {
+    const state = seedState();
+    reposOfTheAppToAsk(state);
+    await skills({ state });
+    await bring("Bring from a GitHub link");
+    expect(words()).toContain("ask whoever manages apps");
+    expect(controls()).not.toContain("Connect a GitHub account");
   });
 
   test("the one it holds is read before it comes in, and its own page takes this one's place", async () => {
@@ -121,6 +176,32 @@ describe("a link on GitHub", () => {
     expect(asked(second.state, "skills.importPicked").at(-1)).toEqual([ORG_ID, LINK, ["skills/deploy"]]);
   });
 
+  test("installed for the agent whose card opened it, it doesn't ask who will know it: only when one said no", async () => {
+    const card = { url: LINK, agent: ADA_ID };
+    const from = () =>
+      show(<Stacked first={<Install />} screens={{ "/settings/skills/[id]": Skill }} />, { params: card });
+    openedFromCard({ url: LINK, agentId: ADA_ID });
+    await from();
+    await press("Install");
+    await settle();
+    expect(controls()).toContain("Who knows it, Ada");
+    expect(words()).not.toContain(WHO);
+    await from();
+    await press(/Ada/);
+    await press("Install");
+    await settle();
+    expect(words()).toContain(WHO);
+  });
+
+  test("a .zip an agent sent asks who will know it, as a link does", async () => {
+    await show(<Stacked first={<Install />} screens={{ "/settings/skills/[id]": Skill }} />, {
+      params: { file: "file-kit", name: "kit.zip" },
+    });
+    await press("Install");
+    await settle();
+    expect(words()).toContain("Agents with deploy");
+  });
+
   test("an address from outside that names an agent turns nothing on for them", async () => {
     await show(<Install />, { params: { url: LINK, agent: ADA_ID } });
     expect(words()).toContain("Antes de qualquer deploy.");
@@ -144,6 +225,7 @@ describe("a .zip of the phone", () => {
     await settle();
     expect(asked(state, "skills.import")).toEqual([[ORG_ID, { zipBase64: btoa("one") }]]);
     expect(words()).toContain("Skill enviada installed.");
+    expect(words()).toContain("Agents with Skill enviada");
   });
 
   test("with several lists them, and another file starts with none of them picked", async () => {
@@ -159,6 +241,8 @@ describe("a .zip of the phone", () => {
     await press(/^triage/);
     await press("Install 1 skill");
     expect(asked(state, "skills.importPickedZip")).toEqual([[ORG_ID, ["skills/triage"]]]);
+    await settle();
+    expect(words()).toContain("Agents with triage");
   });
 
   test("too big for a skill says so at once, with a link as the way in", async () => {

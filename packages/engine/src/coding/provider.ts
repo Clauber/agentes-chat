@@ -1,5 +1,6 @@
 import { redactCommon } from "@agenteschat/adapters";
 import type { schema } from "@agenteschat/db";
+import type { CodingMode } from "@agenteschat/providers/coding";
 import type { McpCallResult } from "../connectors/mcp";
 import { ConflictError } from "../errors";
 import { validBranch } from "../git/branches";
@@ -38,7 +39,7 @@ export interface CodingModelQuestion {
 
 /** Only a known refusal can be distinguished from a lost reply. Never relay an MCP error body. */
 export class CodingLaunchRejected extends Error {
-  constructor(readonly reason: "worktree" | "missingModel" | "parameters") {
+  constructor(readonly reason: "worktree" | "missingModel" | "mode" | "parameters") {
     super("The coding app rejected the launch");
   }
 }
@@ -81,6 +82,8 @@ export interface CodingProvider {
     prompt: string;
     requestId: string;
     modelSelection?: { instanceId: string; model: string };
+    /** The agent's mode as applied (`codingModeApplied`). Only apps that take one read it; absent is `ask`. */
+    mode?: CodingMode;
   }): Promise<CodingSession>;
   read(session: CodingSession): Promise<CodingSession>;
   send(session: CodingSession, prompt: string, requestId: string): Promise<CodingSession>;

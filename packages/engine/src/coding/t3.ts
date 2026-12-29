@@ -15,6 +15,7 @@ import {
 } from "./provider";
 import { type ListedSession, mcpData } from "./source";
 import { t3Item, t3Patch, t3Step, unsettled } from "./t3-activity";
+import { t3LaunchModes } from "./t3-models";
 import { t3ProjectImport } from "./t3-project-import";
 
 export const t3Adapter = {
@@ -221,18 +222,23 @@ const invalidRequest = z.object({
   code: z.union([z.literal(-32602), z.literal("invalid_request")]),
   message: z.string(),
 });
+const modeDenied = z.object({ code: z.literal("runtime_mode_escalation_denied") });
 function checkLaunchRejection(error: unknown, text: string) {
+  // The mode is above the access approved for this connection in T3 Code.
+  if (modeDenied.safeParse(error).success) throw new CodingLaunchRejected("mode");
   const invalid = invalidRequest.safeParse(error).data;
   // Outside callers have no parent model. Only T3 knows the effective project and environment defaults.
   if (invalid?.message.startsWith("Pass modelSelection: the project has no default model."))
     throw new CodingLaunchRejected("missingModel");
+  // The provider doesn't have the mode.
+  if (invalid?.code === "invalid_request" && invalid.message.includes("does not offer runtime mode"))
+    throw new CodingLaunchRejected("mode");
   if (invalid || text.includes("Invalid parameters for tool 't3_thread_launch'"))
     throw new CodingLaunchRejected(/\bbase ?ref\b/i.test(invalid?.message ?? text) ? "worktree" : "parameters");
 }
 
 // T3 takes no message, answer or stop for a thread that runs with more access than the caller was granted, which
 // happens once someone raises it there. It names the thread's mode and ours in the text, never needed here.
-const aboveAccess = z.object({ code: z.literal("runtime_mode_escalation_denied") });
 const ABOVE_ACCESS =
   "T3 Code refused, and nothing changed there. Someone gave this session more access in T3 Code (such as Full access) than agentes.chat has, so trying or asking for approval again ends the same way. The person can set the session back to Supervised in T3 Code, or write to it there.";
 
@@ -301,7 +307,7 @@ async function t3Call<T>(
   // A refusal or a malformed result may echo credentials or a private prompt.
   if (result.isError) {
     if (name === t3Adapter.actions.start) checkLaunchRejection(data, result.content);
-    if (aboveAccess.safeParse(data).success) throw new CodingRefused(ABOVE_ACCESS, "coding.t3_above_access");
+    if (modeDenied.safeParse(data).success) throw new CodingRefused(ABOVE_ACCESS, "coding.t3_above_access");
     throw new Error(`T3 Code refused ${name}`);
   }
   const parsed = schema.safeParse(data);
@@ -485,27 +491,37 @@ export function t3Provider(callTool: CodingMcpCall): CodingProvider {
       }
       return [...projects.values()];
     },
-    async start({ projectId, project, title, prompt, requestId, modelSelection }) {
+    async start({ projectId, project, title, prompt, requestId, modelSelection, mode }) {
       const remote = project?.remoteName;
-      const opened = await call(
-        t3Adapter.actions.start,
-        {
-          projectId,
-          title,
-          message: prompt,
-          clientRequestId: requestId,
-          runtimeMode: "approval-required",
-          ...(modelSelection && { modelSelection }),
-          // T3 requires baseRef but project_list doesn't name a default branch. Git's remote
-          // HEAD follows that default even when the project checkout is on a feature branch.
-          workspaceStrategy: {
-            type: "worktree",
-            baseRef: remote ? `${remote}/HEAD` : "HEAD",
-            startFromOrigin: !!remote,
+      const launch = (runtimeMode?: string) =>
+        call(
+          t3Adapter.actions.start,
+          {
+            projectId,
+            title,
+            message: prompt,
+            clientRequestId: requestId,
+            ...(runtimeMode && { runtimeMode }),
+            ...(modelSelection && { modelSelection }),
+            // T3 requires baseRef but project_list doesn't name a default branch. Git's remote
+            // HEAD follows that default even when the project checkout is on a feature branch.
+            workspaceStrategy: {
+              type: "worktree",
+              baseRef: remote ? `${remote}/HEAD` : "HEAD",
+              startFromOrigin: !!remote,
+            },
           },
-        },
-        turn.extend({ projectId: id }),
-      );
+          turn.extend({ projectId: id }),
+        );
+      const [first, ...fallbacks] = t3LaunchModes(mode);
+      let launched = launch(first);
+      // T3 refuses a mode before it creates anything, so the same request can go again in the next one.
+      for (const next of fallbacks)
+        launched = launched.catch((error: unknown) => {
+          if (!(error instanceof CodingLaunchRejected) || error.reason !== "mode") throw error;
+          return launch(next);
+        });
+      const opened = await launched;
       if (opened.projectId !== projectId) throw new Error("Unexpected T3 Code project");
       // Persist the handle first. Even a turn that finished during launch needs a read for its answer.
       return { id: opened.threadId, url: threadUrl(opened.link), cursor: opened.runId ?? undefined, state: "working" };

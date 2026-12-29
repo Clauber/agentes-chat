@@ -586,8 +586,7 @@ export function TelemetryScreen() {
   }, [refetch]);
   const report = telemetry.data?.report;
   return (
-    <SettingsPage title={t("settings.telemetry.dialogTitle")}>
-      <GroupedFooter>{t("settings.telemetry.dialogText")}</GroupedFooter>
+    <SettingsPage title={t("settings.telemetry.dialogTitle")} subtitle={t("settings.telemetry.dialogText")}>
       <Gap />
       {report ? (
         <GroupedList>

@@ -114,6 +114,29 @@ export function headingOf(line: string): { level: number; title: string } | null
   return { level, title: title.slice(0, end).trimEnd() };
 }
 
+/** A quote that is one of Obsidian's callouts, as its first line says. */
+export interface Callout {
+  /** Its kind as written, in small letters ("tip", "caution"). */
+  kind: string;
+  /** The one of our three looks that kind takes. */
+  look: "note" | "tip" | "warning";
+  /** "" when it has none. */
+  title: string;
+}
+
+/** A quote's first line as a callout's (`> [!tip] Title`), or null. Shared by the web and the phone app. */
+export function calloutOf(line: string): Callout | null {
+  const mark = /^\[!([\w-]+)\][+-]?/.exec(line);
+  if (!mark) return null;
+  const kind = (mark[1] ?? "").toLowerCase();
+  const look = /^(warning|caution|attention|danger|error|bug|failure|fail|missing|important)$/.test(kind)
+    ? "warning"
+    : /^(tip|hint|success|check|done)$/.test(kind)
+      ? "tip"
+      : "note";
+  return { kind, look, title: line.slice(mark[0].length).trim() };
+}
+
 /**
  * A collapsed block starting at `lines[i]`, written as HTML's `<details>` (ADR 0147: agents put what only some want
  * to read there): `<details>`, a `<summary>…</summary>` (on that line or the next), the body in Markdown, and

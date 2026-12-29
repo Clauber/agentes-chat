@@ -21,7 +21,7 @@ const ACROSS = 5;
 const cornerOf = (face: number) => face * 0.3;
 
 /** The custom color's tile before one is picked: the presets' tops, as a rainbow. */
-export const RAINBOW = ["#f58aa6", "#f3c25c", "#5fcf8b", "#8cc3ff", "#ae8cf7"] as const;
+const RAINBOW = ["#f58aa6", "#f3c25c", "#5fcf8b", "#8cc3ff", "#ae8cf7"] as const;
 
 /**
  * What an agent looks like, tried on: its colors, its eyes and what it wears, each drawn on the agent as it looks now,

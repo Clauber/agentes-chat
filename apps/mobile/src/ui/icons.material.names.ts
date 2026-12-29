@@ -169,6 +169,7 @@ export const MATERIAL_NAMES: Record<IconName, string | null> = {
   captions: "closed_caption",
   speakerphone: "speaker_phone",
   headphones: "headphones",
+  repeat: "repeat",
   hand: "back_hand",
 };
 

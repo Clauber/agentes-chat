@@ -450,7 +450,8 @@
     "fail": {
       "computer": "Questo {{device}} non è riuscito a connettersi ad agentes.chat.",
       "start": "agentes.chat non si è avviato su questo {{device}}.",
-      "database": "Il database non è stato preparato.",
+      "database": "Il database non è stato preparato. Riprova. Se succede di nuovo, controlla che su questo {{device}} ci sia spazio libero su disco.",
+      "databaseSlow": "La preparazione del database ha richiesto più di 30 minuti e la configurazione si è fermata. Chiudi gli altri programmi su questo {{device}} e riprova.",
       "account": "Il tuo account non è stato creato."
     },
     "reason": {

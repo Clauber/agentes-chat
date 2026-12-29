@@ -12,7 +12,7 @@ import { useColors } from "../shared/hooks";
 import { errorHaptic, goBack, successHaptic } from "../shared/parts";
 import { usePersonalView } from "./hooks";
 import { MODE_LINE_ICON } from "./logic";
-import { Gap, Lead, SettingsPage } from "./parts";
+import { Gap, SettingsPage } from "./parts";
 
 /**
  * Switching the workspace between team and personal (ADR 0159 §4), the web's dialog as a pushed screen: from About
@@ -66,6 +66,7 @@ export function ModeScreen() {
   return (
     <SettingsPage
       title={t(`personalMode.${words}.title`)}
+      subtitle={t(`personalMode.${words}.lead`)}
       locked={update.isPending}
       readOnly={!editable}
       // The switch is the page's one action: docked under it, in reach however long the list above it.
@@ -84,8 +85,7 @@ export function ModeScreen() {
           }
         : {})}
     >
-      <Lead>{t(`personalMode.${words}.lead`)}</Lead>
-      {/* What changes is for who can switch: a member reads the lead, the lock in the bar says why. */}
+      {/* What changes is for who can switch: a member reads what the page is for, the lock in the bar says why. */}
       {editable ? (
         <>
           <Gap />

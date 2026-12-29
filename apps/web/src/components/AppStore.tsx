@@ -186,7 +186,11 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
     const only = id && items.find((item) => item.server?.id === id);
     if (only) return setFlow({ step: "open", item: only });
     setShown(false);
-    void navigate({ to: "/org/$orgId/settings/$section", params: { orgId: org.id, section: "connectors" } });
+    void navigate({
+      to: "/org/$orgId/settings/$section",
+      params: { orgId: org.id, section: "connectors" },
+      search: { for: request.forAgentId },
+    });
   };
   const manageComputer = (deviceId?: string) => {
     setShown(false);
@@ -372,6 +376,7 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
             <Link
               to="/org/$orgId/settings/$section"
               params={{ orgId: org.id, section: "connectors" }}
+              search={{ for: request.forAgentId }}
               onClick={() => setShown(false)}
             >
               {t("appStore.manage")}

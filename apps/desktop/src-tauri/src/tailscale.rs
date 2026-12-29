@@ -337,7 +337,7 @@ pub async fn tailscale_open(app: tauri::AppHandle, webview: tauri::Webview, page
             return app.opener().open_path(MAC_APP, None::<&str>).map_err(|e| e.to_string());
         }
         let url = page_url(&page, crate::local_server::https_admin_url(&app), std::env::consts::OS)?;
-        app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string())
+        crate::outside::open(&app, &url)
     })
     .await
     .map_err(|e| e.to_string())?

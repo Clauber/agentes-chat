@@ -356,10 +356,10 @@ describe("grouped text at accessibility sizes", () => {
     expect(listTextLayout(1.4).stacked).toBe(true);
   });
 
-  test("allows room for names and summaries, preserving unlimited lines and longer requested limits", () => {
+  test("allows room for names, as many words of a summary as at the default size, and unlimited lines", () => {
     expect(listTextLayout(1)).toMatchObject({ labelLines: 1, subLines: 1, summaryLines: 2 });
-    expect(listTextLayout(2)).toMatchObject({ labelLines: 3, subLines: 3, summaryLines: 3, stacked: true });
-    expect(listTextLayout(3, 0, 5)).toMatchObject({ labelLines: 0, subLines: 5 });
+    expect(listTextLayout(2)).toMatchObject({ labelLines: 3, subLines: 3, summaryLines: 4, stacked: true });
+    expect(listTextLayout(2, 0, 3)).toMatchObject({ labelLines: 0, subLines: 6 });
   });
 
   test("a switch keeps its full description at every size, whether on or off", () => {

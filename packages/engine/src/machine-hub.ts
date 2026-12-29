@@ -2,6 +2,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   ACCOUNTS_PROTOCOL,
   BROWSER_PROTOCOL,
+  type BrainTurnRequest,
   type BrowserHandoffInfo,
   brainTopic,
   CLAUDE_SHARED_PROTOCOL,
@@ -302,7 +303,11 @@ export interface MachineCaller {
    * How the run's last turn there ended, when the process that asked for it was gone by then and nobody used it: the
    * process holding the socket kept the answer in its row. `waitMs`: how long to wait for one just being written.
    */
-  savedTurn?(machineId: string, runId: string, waitMs?: number): Promise<MachineReplies["brain.turn"] | null>;
+  savedTurn?(
+    machineId: string,
+    turn: Pick<BrainTurnRequest, "runId" | "turnId">,
+    waitMs?: number,
+  ): Promise<MachineReplies["brain.turn"] | null>;
   /** Who a workspace's computers serve changed (a new seat of the right hand): they are told before this resolves. */
   agentsChanged?(orgId: string): Promise<void>;
   /**
@@ -398,6 +403,11 @@ export async function callWhenBack<T>(
  */
 export const HELD_TURN_WAIT_MS = 90_000;
 /**
+ * The longest a runner holds a turn after a drop (its `HELD_STOP_MS`): how long a turn nobody wants any more is told to
+ * stop, once its computer is back.
+ */
+export const HELD_TURN_LONGEST_MS = 5 * 60_000;
+/**
  * Drops one turn, or one command, rides through: a computer that keeps dropping is left to the caller's own wait. Our
  * own server's stops and hand-overs (`serverStop`) aren't its drops.
  */
@@ -492,6 +502,16 @@ export async function stopHeld(
     if (Date.now() >= until) return;
   }
 }
+
+/** `stopHeld` for a run's turn. Asked twice, the second finds nothing there. */
+export const stopHeldTurn = (
+  hub: Pick<MachineCaller, "call" | "status">,
+  machineId: string,
+  runId: string,
+  waitMs = HELD_TURN_LONGEST_MS,
+) =>
+  // The runner reads its run alone to end it.
+  stopHeld(hub, machineId, { op: "brain.turn", runId } as Extract<MachineRequest, { op: "brain.turn" }>, waitMs);
 
 /**
  * How long a person's request waits for a computer in standby to wake: well under the server's 120 s idle timeout
@@ -763,6 +783,9 @@ export function isNewWork(request: MachineRequest) {
     // A command taken over already runs there.
     case "exec":
       return request.reattach === undefined;
+    // So does a turn told to end. One taken over goes on working, which a hold on its workspace or agent is to end.
+    case "brain.turn":
+      return request.reattach !== "stop";
     case "secret":
       return request.action !== "discard" && request.action !== "remove" && request.action !== "activate";
     // Watching a desktop isn't (the runner starts one that isn't running, and it stays on); taking control of it
@@ -2399,7 +2422,9 @@ export function createMachineHub(deps: MachineHubDeps) {
       }
       const id = crypto.randomUUID();
       const timeoutMs = options.timeoutMs ?? requestTimeoutMs(request);
-      const turn = request.op === "brain.turn" ? (request as Extract<MachineRequest, { op: "brain.turn" }>) : null;
+      // A turn's stop is no turn: nobody hears events of it, and it carries its run alone (`stopHeldTurn`).
+      const asked = request.op === "brain.turn" ? (request as Extract<MachineRequest, { op: "brain.turn" }>) : null;
+      const turn = asked?.reattach === "stop" ? null : asked;
       const brain = turn
         ? { runId: turn.runId, token: turn.mcp.token, kind: turn.kind, asker: other?.from }
         : undefined;
@@ -2444,6 +2469,21 @@ export function createMachineHub(deps: MachineHubDeps) {
         // A command reports how it ended (`canceled`); anything else just stops waiting.
         if (request.op !== "exec") {
           cleanup();
+          // A link that is dead already loses the cancel, which nobody knows until it closes unanswered: the turn, held
+          // there, is told over the next one. A canceled run's alone: a paused one is resumed under the same id, and the
+          // turn told to end could be its new one.
+          const { machineId } = conn;
+          if (turn && outlives && machineId)
+            conn.pending.set(id, {
+              outlives: true,
+              settle: () => void conn.pending.delete(id),
+              fail(error) {
+                if (error instanceof MachineDroppedError && error.serverStop) return;
+                void runCanceled(turn.runId).then((over) => {
+                  if (over) void stopHeldTurn(hub, machineId, turn.runId, HELD_TURN_WAIT_MS);
+                });
+              },
+            });
           reject(new MachineRequestError("canceled", "canceled"));
         }
       }
@@ -2694,7 +2734,11 @@ export function createMachineHub(deps: MachineHubDeps) {
     }
   }
 
-  async function savedTurn(machineId: string, runId: string, waitMs = 0) {
+  async function savedTurn(
+    machineId: string,
+    { runId, turnId }: Pick<BrainTurnRequest, "runId" | "turnId">,
+    waitMs = 0,
+  ) {
     for (const until = Date.now() + waitMs; ; await Bun.sleep(rpcPollMs)) {
       const rows = await db
         .select({
@@ -2709,18 +2753,21 @@ export function createMachineHub(deps: MachineHubDeps) {
             eq(machineRpc.machineId, machineId),
             sql`${machineRpc.request}->>'op' = 'brain.turn'`,
             sql`${machineRpc.request}->>'runId' = ${runId}`,
+            sql`${machineRpc.request}->>'turnId' is not distinct from ${turnId ?? null}`,
           ),
         )
         .orderBy(desc(machineRpc.createdAt))
         .limit(SAVED_TURN_ROWS);
-      // The ask that started the last turn, and those that took it over since: an earlier turn's answer is not this one's.
-      const first = rows.findIndex((r) => r.reattach === null);
+      // A server from before `turnId` named no turn. Of its asks, the one that started the last turn, and those that
+      // took it over since: an earlier turn's answer is not this one's.
+      const first = turnId ? rows.length - 1 : rows.findIndex((r) => r.reattach === null);
       if (first === -1) return null;
       const last = rows.slice(0, first + 1).filter((r) => r.reattach !== "stop");
       const reply = last
         .map((r) => (r.status === "done" ? (r.reply as RpcReply | null) : null))
         .flatMap((r) => (r?.ok ? [r.data as MachineReplies["brain.turn"]] : []))
         .find((data) => (data?.final as { type?: string } | undefined)?.type === "done");
+      if (reply && turnId) return reply;
       if (reply) {
         const [used] = await db
           .select({ id: agentRunSteps.id })

@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ApiClient, VaultKeysImportInput } from "@agenteschat/client";
+import { disk } from "../disk";
 import { field, phone, press, pressable, Stacked, show, swipeBack, type, words } from "../render";
 
 const { VaultEnvScreen } = await import("../../src/features/vault/VaultEnvScreen");
@@ -47,4 +48,14 @@ test("pasted keys are kept nowhere once their review closes: opened again withou
   expect(field(/paste/).value).toBe("API_KEY=made-up-value");
   await show(<ReviewRoute />);
   expect(phone.opened).toEqual(["/settings/vault-env?scope=personal"]);
+});
+
+test("a .env file picked is reviewed, and its copy on the phone goes", async () => {
+  const uri = "file:///cache/shop.env";
+  disk.set(uri, new TextEncoder().encode("API_KEY=made-up-value"));
+  await show(<VaultEnvScreen scope="personal" />);
+  phone.picks = [{ uri, name: "shop.env" }];
+  await press(/^Choose/);
+  expect(phone.opened).toEqual([REVIEW]);
+  expect(disk.size).toBe(0);
 });

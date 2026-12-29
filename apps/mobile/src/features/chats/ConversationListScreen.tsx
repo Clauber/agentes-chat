@@ -14,8 +14,9 @@ import { useHidesQuietGeneral } from "./ChatsScreen";
 import { filterRows, type ListFilter } from "./filter";
 import { HomeRow } from "./HomeRow";
 import { NoneLeft } from "./ListFilters";
-import { type ConversationRow, recentRows, rightHandPin, withoutQuietGeneral } from "./logic";
+import { type ConversationRow, onMyList, recentRows, rightHandPin, withoutQuietGeneral } from "./logic";
 import { useRowStates } from "./useHomeNow";
+import { useMyList } from "./useMyList";
 import { useConversationRows, useRowReader } from "./useRows";
 import { useWaitingItems } from "./useWaitingItems";
 
@@ -58,13 +59,15 @@ function ConversationList({ show }: { show: ListFilter }) {
   const dir = useDirectory();
   const hideGeneral = useHidesQuietGeneral();
   // The right hand has its own field on Conversas, never a row here (ADR 0137).
-  const all = withoutQuietGeneral(rightHandPin(list.rows, rightHandOf(dir.agents)).rows, hideGeneral);
   const work = useWorkingNow();
   const waiting = useWaitingItems();
   const stateOf = useRowStates({ rows: list.rows, work, waiting: waiting.items });
+  const waits = (r: ConversationRow) => waitsOf(r, stateOf(r));
+  const { hidden: offList } = useMyList();
+  const mine = onMyList(rightHandPin(list.rows, rightHandOf(dir.agents)).rows, offList, waits);
+  const all = withoutQuietGeneral(mine, hideGeneral);
   // As on the home, what the words look for is looked for in every conversation, the ones left out here too.
-  const rows =
-    show === "all" ? recentRows(all) : filterRows(recentRows(list.rows), show, (r) => waitsOf(r, stateOf(r)));
+  const rows = show === "all" ? recentRows(all) : filterRows(recentRows(list.rows), show, waits);
   const pull = usePullRefresh(list.refetch);
   // The home's own handlers for its rows: the long press's menu, and what the swipe's keys say.
   const { openRowMenu, rowActionsOf, favoriteOf, markOf } = useRowMenus();

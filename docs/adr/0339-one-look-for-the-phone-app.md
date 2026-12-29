@@ -4,14 +4,15 @@
 - Date: 2026-12-27
 - Amends, on the phone: 0035 (its look), 0273 and 0277 (a request's sheet, which buttons are capsules), 0218 §6, 0148
   §3, 0128 §5, 0135 §8, §15 and §16, 0196 §5 and §9, 0199 §9, 0200 §5, 0016 (the app store, addenda of 2026-12-13 and
-  2026-12-17), 0280 §11.
+  2026-12-17), 0280 §11, 0023 (the wiki's pages).
   On every app: 0199 §3 and 0276 §5
 - Code: under `apps/mobile/src`: the kit `ui/{palette,rhythm,radius,type-scale,entrances}.ts`, `ui/Dock.tsx` over
   `ui/dock-shape.ts`, `ui/PageChip.tsx`, `ui/Glass.tsx`, `ui/GlassTabs.tsx`, `ui/SheetHead.tsx`, `ui/tray.ts`,
   `ui/finger-menu.ts`, `ui/scroll-physics.ts`; the moulds
   `features/shared/{PlaceScreen,PaperScreen,PaperList,PaperPage,SkyPage}.tsx`,
   `features/shared/{SheetHost,PickerSheet,WaitingCard}.tsx`; "New" `features/tabs/BarGlass.tsx`,
-  `features/new/MakeGrid.tsx`; the agent's page `features/agents/page/*`; the live files
+  `features/new/MakeGrid.tsx`, and what is written there in one line `features/new/{useWriting,WriteGlass}.tsx` over
+  `write.ts` and `read.ts`; the agent's page `features/agents/page/*`; the live files
   `features/live-files/*`; native modules `modules/{finger-menu,edge-grip}`; `patches/react-native-reanimated@*.patch`
 
 ## Context
@@ -55,7 +56,10 @@ now only the small ones inside a conversation keep their corner of 30%.
 - **A place of two halves** (`CalendarPlace`: the agenda and the routines) has their names in its bar, as one capsule in
   the title's place, and each half stays where one left it. The agenda is a day on its hours under a head that stays:
   its week, which unfolds into the month under the finger, and what the day has with no hour. The hours never move as
-  the head changes. An event opens in a tray over its day, and a time an agent proposes is answered among the hours.
+  the head changes. An event opens in a tray over its day, one of the person's own Google Calendar and a reminder that
+  hasn't come yet too, and a time an agent proposes is answered among the hours.
+  What acts on the whole list of routines (its order, picking several) is in a menu at its head's end: the bar has room
+  for one button beside the two names.
 - **A routine reads as one sentence** (`RoutineSentence`): when it runs, who does it, where it delivers and when it
   posts. Each of those parts is pressed to change it, and its page saves it as it is picked. What a pick can't hold (an
   event and its filters, words of one's own) goes on in the form, which is the same sentence over what isn't saved yet.
@@ -77,6 +81,15 @@ now only the small ones inside a conversation keep their corner of 30%.
   when the next ones do, then what came of the last times. Its glass asks its agent for a change, which shows on that
   page and in no conversation. Held, its card opens what can be done to it. A new widget is still the card one writes on,
   and what else it needs (its agent, its format, its size, how often, its board) is picked where it is pressed.
+- **The wiki** (`features/wiki`) is found by place: the pages pinned in it, then each folder under its name with how
+  many pages it holds and the first ones of them. A page is there to be read. Who wrote it last, who sees it when that
+  isn't everybody and the agents that use it are its chips, a task is ticked where it is read, and what links to it
+  stands under its words. Its glass asks whichever agent writes it for a change, or, for who only reads it, about it.
+- **A long text** (`MarkdownPage`: a wiki page's, a task's description) is written on a page that grows with it, its
+  title going up with the words. The signs it takes are the glass at its foot, which grows into the pages one may link
+  to as `[[` is typed. How it will read is a look away, with the words still there. When somebody saved the page
+  meanwhile, a tray shows where the two differ and one picks which stays. A name the server refuses is asked for again
+  there. Nothing written is lost.
 - **An agent's page** (`SkyPage`): the agent on its sky, what it does now and its computer, what waits, what it does by
   itself, what it uses, its month. Each thing is said once and changed where it is said. It has no message field.
 - **A sheet**: one head with its title and its ×, one foot. A foot has one button, or two side by side with the main
@@ -87,6 +100,14 @@ now only the small ones inside a conversation keep their corner of 30%.
   a tree, people's faces or logos keeps the sheet, and so does a press no finger made (a screen reader's). On Android
   the menu is white, with its check before the words, 8 from the screen's side. A pick is done, and what it opens comes,
   as the menu begins to leave: the end the system tells of comes over a second after the menu is out of sight.
+  One opened while somebody writes leaves the keyboard, and what stands on it, where they are: Android's takes no focus,
+  and the iPhone's opens in a window of its own that is never the key one.
+- **A choice is made where it is pressed** (`pickOne`, `pickSeveral`), over the page or the sheet that asks for it and
+  never on a page of its own: an option, an agent, a person, a project, a column. Where several may be in (who a task is
+  for, an event's guests, who may call an agent) the sheet stays, each touch counts at once and there is nothing to
+  confirm. In a long list who is already in stands first. What the server refuses goes back to the last choice it took.
+  Who sees a task is saved once, with its button, since each change of it is a line of the task's history. A choice
+  keeps a page only where it holds more than names: a role with what it gives, the channels and agents of an invitation.
 
 ### 3. One glass at a page's foot, which takes the shape of what is in one's hands
 
@@ -104,6 +125,20 @@ routine) names its agent and is written to in one's own conversation with them.
 thing one may start (a task, an event, a live file, or what the place in front makes) and the faces one may talk to, the
 last ones first. The field stays where it was, and what is typed in it then finds a person or an agent. A wide window,
 which has no such bar, keeps the sheet with the same things as rows.
+
+A task, an event or a routine is written there in one line, and at the foot of the tasks, the calendar or the agent's
+page one begins it on. Under the words stands what they make, a chip for each thing there is to say of it: who, the day,
+the hour, how often. What the words say of it is marked in the line and in ink on its chip as it is typed, the rest is
+paler, and a touch on any chip changes it. The last thing said counts. What the page has in sight is said from the
+start: its project, its day, the hour that was held, its agent. The phone reads the words itself, by a small table of
+each language (`read-words.ts`), so it answers at every letter and with no connection. It reads less rather than wrong,
+and what it didn't understand stays in the name. "More options" goes on in the whole form with all of it. Once made, the
+same glass says so, with the way there. Closed, or refused by the server, nothing written is lost.
+
+The message field says things of its own the same way. What there is to know about a message before it goes (an agent it
+names isn't in the channel or won't answer, the text is too long, AI isn't allowed yet) is a row of the field's own
+glass, over what it answers and its files, never a bar on top of it. Its mark stands over the "+", its words start where
+the message's do and its close is over the send button.
 
 What one is doing stays under the thumb and the page never jumps. On an iPhone a field asks for the keyboard two frames
 after it is drawn. On both systems it lets go of the keyboard first and the page changes after it. The glass goes up
@@ -176,5 +211,9 @@ Each of these goes when its library does the same:
 - **A bar for each thing at the foot** (the agent, the format, the comments). One over the other they took the room of
   what one came to read, and the thumb had to find its bar.
 - **Asking the agent on another screen.** The conversation is a touch away, but one asks while looking at the thing.
+- **A form for each thing "New" starts.** Six fields stood between a thought and its task, and most were left as they
+  were.
+- **A model that reads the line.** It would understand more of it, a second after each word, at a cost, and not at all
+  with no connection. Who wants that asks an agent.
 - **One native text view for a whole document**, for the system's own selection across paragraphs. It holds no tables
   and no one else's caret, and what others write would be written into the very text one is typing in.

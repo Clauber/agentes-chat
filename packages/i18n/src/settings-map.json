@@ -235,6 +235,7 @@
   {"screen":"connectors","path":["access.kind.connectors"],"personalPath":["settings.section.connectors"],"page":"connectors","card":"connectorUse.who.pick"},
   {"screen":"connectors","path":["access.kind.connectors"],"personalPath":["settings.section.connectors"],"page":"connectors","title":"connectors.who"},
   {"screen":"connectors","path":["access.kind.connectors"],"personalPath":["settings.section.connectors"],"page":"connectors","title":"connectorUse.tools"},
+  {"screen":"connectors","path":["access.kind.connectors"],"personalPath":["settings.section.connectors"],"page":"connectors","title":"coding.mode.title"},
   {"screen":"connectors","path":["access.kind.connectors"],"personalPath":["settings.section.connectors"],"page":"connectors","card":"connectors.renameTitle"},
   {"screen":"connectors","path":["access.kind.connectors"],"personalPath":["settings.section.connectors"],"page":"connectors","card":"connectors.personal.takeOffTitle"},
   {"screen":"integrations","path":["access.kind.connectors","settings.section.integrations"],"personalPath":["settings.section.connectors","settings.section.integrations"],"may":["manage_connectors"],"hint":"settings.sectionText.integrations"},

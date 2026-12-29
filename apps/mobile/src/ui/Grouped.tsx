@@ -7,8 +7,10 @@ import {
   isValidElement,
   type ReactNode,
   type Ref,
+  useCallback,
   useContext,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -48,7 +50,7 @@ import { Text, textLineOf, useFieldText } from "./Text";
 import { SWITCH_H, ToggleSwitch } from "./Toggle";
 import { useFontScale, useRowType } from "./text-scale";
 import { motion, useTheme } from "./theme";
-import { inlineFigure, leadBox, listTextLayout, weights } from "./type-scale";
+import { iconOverWords, inlineFigure, leadBox, listTextLayout, weights } from "./type-scale";
 
 const ANDROID = Platform.OS === "android";
 
@@ -121,6 +123,19 @@ const SheetInset = createContext<number | null>(null);
  * row's words start at one place (the people and "Add someone").
  */
 const WideLead = createContext(false);
+
+/** How a row of a list starts: with something before its words, with a face there (`wide`), moved in under another. */
+interface RowStart {
+  leads: boolean;
+  wide: boolean;
+  nest: number;
+}
+
+/**
+ * How its list takes a row to start, and how the row tells it of more than that. A list reads it off its children, and
+ * one that a component of its own draws (an agent's row, in "Who uses it") says nothing there.
+ */
+const StartsAs = createContext<{ taken: RowStart; tell: (start: RowStart) => void } | null>(null);
 
 /**
  * Lists inside a sheet, on both systems: no card in the tray, the rows lie straight on it. They reach past the body's
@@ -197,11 +212,28 @@ const nests = (props: unknown) => {
   return (p?.tree === "mid" || p?.tree === "end" ? NEST : 0) + (typeof p?.depth === "number" ? p.depth * NEST : 0);
 };
 
-/**
- * What a grouped list's rows stand on: a card's color, or the sheet's own where they lie flat on it. What rings itself in
- * its ground (a group's pair of faces) reads it; outside a grouped list, the page's color.
- */
-export const RowGround = createContext<string | null>(null);
+/** What is read off a row's child and what the row told, together. */
+const joined = (a: RowStart, b: RowStart | undefined): RowStart =>
+  b ? { leads: a.leads || b.leads, wide: a.wide || b.wide, nest: Math.max(a.nest, b.nest) } : a;
+
+/** A row in its list, with how the list takes it to start (`StartsAs`). */
+function InList({
+  id,
+  start: { leads: led, wide, nest },
+  onTold,
+  children,
+}: {
+  id: string;
+  start: RowStart;
+  onTold: (id: string, start: RowStart) => void;
+  children: ReactNode;
+}) {
+  const value = useMemo(
+    () => ({ taken: { leads: led, wide, nest }, tell: (start: RowStart) => onTold(id, start) }),
+    [led, wide, nest, id, onTold],
+  );
+  return <StartsAs.Provider value={value}>{children}</StartsAs.Provider>;
+}
 
 /**
  * A group of rows (ADR 0339), the same on both systems: one soft card a step off the page, with no edge and no shadow,
@@ -213,44 +245,52 @@ export function GroupedList({ moves = false, children }: { moves?: boolean; chil
   const { colors: c, paper, reducedMotion, scheme } = useTheme();
   const bleed = useSheetBleed();
   const sides = useRowSides();
-  const items = Children.toArray(children).filter(isValidElement);
+  const [told, setTold] = useState<Readonly<Record<string, RowStart>>>({});
+  const onTold = useCallback(
+    (id: string, start: RowStart) => setTold((was) => ({ ...was, [id]: joined(start, was[id]) })),
+    [],
+  );
+  const items = Children.toArray(children)
+    .filter(isValidElement)
+    .map((child, i) => {
+      const id = String(child.key ?? i);
+      const read = { leads: leads(child.props), wide: leadsWide(child.props), nest: nests(child.props) };
+      return { id, child, start: joined(read, told[id]) };
+    });
   if (items.length === 0) return null;
-  const wide = items.some((child) => leadsWide(child.props));
+  const wide = items.some(({ start }) => start.wide);
   const words = sides + (wide ? LEAD : ICON_COLUMN) + LEAD_GAP;
   return (
     // The rows it opens with appear with the screen, and when the whole group goes its rows go with it: neither fades.
     <LayoutAnimationConfig skipEntering skipExiting>
-      <RowGround.Provider value={bleed ? c.grouped : c.raised}>
-        <OnCard.Provider value={!bleed}>
-          <WideLead.Provider value={wide}>
-            <Animated.View
-              layout={moves && !reducedMotion ? MOVES_WITH : undefined}
-              style={bleed ?? [styles.list, { backgroundColor: c.raised }, paper ? null : cardEdge(scheme)]}
-            >
-              {items.map((child, i) => (
-                <Animated.View
-                  key={child.key ?? i}
-                  {...(reducedMotion ? {} : moves ? AMONG_OTHERS : { entering: ROW_IN })}
-                >
-                  {i > 0 ? (
-                    <View
-                      style={[
-                        styles.divider,
-                        {
-                          backgroundColor: c.separator,
-                          marginLeft: (leads(child.props) ? words : sides) + nests(child.props),
-                          marginRight: sides,
-                        },
-                      ]}
-                    />
-                  ) : null}
+      <OnCard.Provider value={!bleed}>
+        <WideLead.Provider value={wide}>
+          <Animated.View
+            layout={moves && !reducedMotion ? MOVES_WITH : undefined}
+            style={bleed ?? [styles.list, { backgroundColor: c.raised }, paper ? null : cardEdge(scheme)]}
+          >
+            {items.map(({ id, child, start }, i) => (
+              <Animated.View key={id} {...(reducedMotion ? {} : moves ? AMONG_OTHERS : { entering: ROW_IN })}>
+                {i > 0 ? (
+                  <View
+                    style={[
+                      styles.divider,
+                      {
+                        backgroundColor: c.separator,
+                        marginLeft: (start.leads ? words : sides) + start.nest,
+                        marginRight: sides,
+                      },
+                    ]}
+                  />
+                ) : null}
+                <InList id={id} start={start} onTold={onTold}>
                   {child}
-                </Animated.View>
-              ))}
-            </Animated.View>
-          </WideLead.Provider>
-        </OnCard.Provider>
-      </RowGround.Provider>
+                </InList>
+              </Animated.View>
+            ))}
+          </Animated.View>
+        </WideLead.Provider>
+      </OnCard.Provider>
     </LayoutAnimationConfig>
   );
 }
@@ -265,23 +305,21 @@ export function GroupedPiece({ first, last, children }: { first: boolean; last: 
   const bleed = useSheetBleed();
   const sides = useRowSides();
   return (
-    <RowGround.Provider value={bleed ? c.grouped : c.raised}>
-      <OnCard.Provider value={!bleed}>
-        <View
-          style={
-            bleed ?? [
-              styles.piece,
-              { backgroundColor: c.raised },
-              first ? styles.pieceFirst : null,
-              last ? styles.pieceLast : null,
-            ]
-          }
-        >
-          {first ? null : <View style={[styles.divider, { backgroundColor: c.separator, marginHorizontal: sides }]} />}
-          {children}
-        </View>
-      </OnCard.Provider>
-    </RowGround.Provider>
+    <OnCard.Provider value={!bleed}>
+      <View
+        style={
+          bleed ?? [
+            styles.piece,
+            { backgroundColor: c.raised },
+            first ? styles.pieceFirst : null,
+            last ? styles.pieceLast : null,
+          ]
+        }
+      >
+        {first ? null : <View style={[styles.divider, { backgroundColor: c.separator, marginHorizontal: sides }]} />}
+        {children}
+      </View>
+    </OnCard.Provider>
   );
 }
 
@@ -368,14 +406,26 @@ function HintedHeader({ children, note, aside, hint }: GroupedHeaderProps & { hi
 /** A group's name and its footer stand 4 in from the card's edge, on the page title's line; on a sheet, on its margin. */
 const useHeadSides = () => useContext(SheetInset) ?? SPACE[1];
 
-/** The quiet explanation under a group. */
+/**
+ * The room of what stands right under a group and is more than its footer's words (a line with its icon, a quiet
+ * button): its start on the footer's line, as far under the group (`UnderGroup`).
+ */
+export const useUnderGroup = () => (useContext(SheetInset) === null ? styles.under : styles.sheetUnder);
+
+export function UnderGroup({ children }: { children: ReactNode }) {
+  return <View style={useUnderGroup()}>{children}</View>;
+}
+
+/** The quiet explanation under a group; `wrong`, what is wrong with what it holds, in red and heard as it comes. */
 export function GroupedFooter({
   children,
   hint,
+  wrong = false,
 }: {
   children: ReactNode;
   /** An ⓘ after the footer's one sentence, with the rest of the explanation; its text shows under the sentence. */
   hint?: { name: string; text: string };
+  wrong?: boolean | undefined;
 }) {
   const bleed = useSheetBleed();
   const sides = useHeadSides();
@@ -390,7 +440,7 @@ export function GroupedFooter({
       </View>
     );
   return (
-    <Text variant="footnote" style={room}>
+    <Text variant="footnote" {...(wrong ? { tone: "danger", accessibilityLiveRegion: "polite" } : {})} style={room}>
       {words}
     </Text>
   );
@@ -703,15 +753,15 @@ function Row({
   const glyph = logo ?? (icon ? iconOf(icon, mark, danger ? c.danger : c.ink2) : null);
   // What goes under the label goes under the lead too: the lead, the label and the end share one centred line.
   const flat = media && Boolean(glyph || leading);
-  const separate =
-    fullWidth &&
-    !tree &&
-    !depth &&
-    !action &&
-    !actions &&
-    !buttons &&
-    !remove &&
-    (toggle !== undefined || (chevron && Boolean(glyph)));
+  // At the largest letters a switch goes under the words. Where a word would break beside its icon, the icon goes over
+  // them, a row's that ends in a mark too: one list reads one way.
+  const plain = !tree && !depth && !action && !actions && !buttons && !remove;
+  const leadOver =
+    plain &&
+    iconOverWords(width, fontScale) &&
+    (toggle !== undefined ? Boolean(glyph || leading) : (chevron || menu) && Boolean(glyph));
+  const switchUnder = plain && fullWidth && toggle !== undefined && !leadOver;
+  const separate = leadOver || switchUnder;
   const hasUnder = Boolean(summary || sub || below || belowText);
   // How many lines the label, the value under it and the small line took as laid out: one each until their text says
   // otherwise.
@@ -748,6 +798,7 @@ function Row({
   // A media row's head (its lead, its label and its end) with a label that wraps: on the label's first line.
   const headFirst = flat && laid.label > 1;
   const line = alignToLabel(tall || headFirst, separate) ? textLineOf("body", fontScale) : null;
+  const leadLine = alignToLabel(tall || headFirst, leadOver) ? textLineOf("body", fontScale) : null;
   const onLine = (size: number) => (line ? [leadBox(line, size), styles.onLine] : null);
   // The switch is taller than the label's line: its middle on the line's, overhanging it into the row's padding, so it
   // sits level with a one-line label and the row stays a one-line row's height (from the line's top it hung 3 points
@@ -757,8 +808,8 @@ function Row({
     : null;
   // Words that may wrap: the icon stays centred on the label's first line, as on a one-line row, and takes no more
   // than that line's height.
-  const iconOnLine = line
-    ? { marginTop: line.middle - ICON / 2, marginBottom: line.height - line.middle - ICON / 2 }
+  const iconOnLine = leadLine
+    ? { marginTop: leadLine.middle - ICON / 2, marginBottom: leadLine.height - leadLine.middle - ICON / 2 }
     : null;
   // The ×'s and the row buttons' finger circles likewise: the glyph in each circle's middle, so on the label's line with
   // the row's own marks (from the line's top the circles left the × 4 points over the label and a button 3 under it).
@@ -770,12 +821,21 @@ function Row({
   const tellLine = useContext(RowFirstLine);
   const tallPad = onSheet ? SHEET_ROW.tallPadY : GROUPED_ROW.tallPadY;
   const lineMiddle =
-    tellLine && (tall || headFirst)
-      ? (tall ? tallPad : GROUPED_ROW.padY) + (line ?? textLineOf("body", fontScale)).middle
+    tellLine && (tall || headFirst || switchUnder)
+      ? (tall && !switchUnder ? tallPad : GROUPED_ROW.padY) + textLineOf("body", fontScale).middle
       : null;
   useLayoutEffect(() => {
     tellLine?.(lineMiddle);
   }, [tellLine, lineMiddle]);
+  const startsAs = useContext(StartsAs);
+  const led = Boolean(glyph || leading);
+  const faced = Boolean(leading);
+  const nest = nests({ tree, depth });
+  useLayoutEffect(() => {
+    if (!startsAs) return;
+    const { taken, tell } = startsAs;
+    if ((led && !taken.leads) || (faced && !taken.wide) || nest > taken.nest) tell({ leads: led, wide: faced, nest });
+  }, [startsAs, led, faced, nest]);
   // A pressed row button: the sunken fill on iOS; Android's press is its ripple.
   const pressedFill = ANDROID ? null : { backgroundColor: c.sunken };
   // A level's guide runs down the middle of its row's lead.
@@ -1118,24 +1178,31 @@ function Row({
           style={[styles.guide, { left: guideX + i * NEST, backgroundColor: c.line2 }]}
         />
       ))}
-      {separate ? (
+      {leadOver ? (
         <>
-          {glyph || leading ? (
-            <View style={styles.mediaHead}>
-              {lead}
-              <View style={styles.grow} />
-              {labelAfter}
-              {end}
-            </View>
-          ) : null}
+          <View style={styles.mediaHead}>
+            {lead}
+            <View style={styles.grow} />
+            {labelAfter}
+            {end}
+          </View>
           {labelText}
           {under}
-          {!glyph && !leading ? (
-            <View style={styles.separateEnd}>
-              {labelAfter}
-              {end}
+        </>
+      ) : separate ? (
+        <>
+          <View style={[styles.mediaHead, leadLine ? styles.firstLine : null]}>
+            {lead}
+            <View style={styles.grow}>
+              {labelText}
+              {flat ? null : under}
             </View>
-          ) : null}
+          </View>
+          {flat ? under : null}
+          <View style={styles.separateEnd}>
+            {labelAfter}
+            {end}
+          </View>
         </>
       ) : flat ? (
         <>
@@ -1386,6 +1453,9 @@ const styles = StyleSheet.create({
   sheetAside: { paddingBottom: SPACE[1] },
   footer: { paddingTop: SPACE[2] },
   sheetFooter: { paddingTop: SPACE[1] },
+  under: { paddingTop: SPACE[2], paddingHorizontal: SPACE[1] },
+  // The body's own margin is the footer's line there.
+  sheetUnder: { paddingTop: SPACE[1], paddingHorizontal: 0 },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -1477,7 +1547,10 @@ const styles = StyleSheet.create({
   hintOpen: { paddingBottom: 12 },
 });
 
-/** A labeled editable value in a grouped form. Longer values have the full row below their label. */
+/**
+ * A labeled editable value in a grouped form. Longer values have the full row below their label: several lines, and an
+ * address, which is read from its start and doesn't fit beside one (Android shows the end of what doesn't).
+ */
 export function GroupedTextField({
   label,
   stacked,
@@ -1501,7 +1574,7 @@ export function GroupedTextField({
   const { colors } = useTheme();
   const text = useFieldText("callout");
   const sides = useRowSides();
-  const under = useStacks(label, stacked ?? !!props.multiline);
+  const under = useStacks(label, stacked ?? (!!props.multiline || props.keyboardType === "url"));
   const input = (
     <TextInput
       ref={ref}

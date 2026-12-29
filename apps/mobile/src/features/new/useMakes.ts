@@ -7,8 +7,9 @@ import { router } from "@/ui/navigation";
 import { LIVE_ICON } from "../live-files/routes";
 import { useCreateLive } from "../live-files/shared/useCreateLive";
 import { useDirectory } from "../shared/hooks";
-import { newWikiPage } from "../wiki/WikiScreen";
+import { newWikiPage } from "../wiki/open";
 import { type CreateItem, createItems } from "./logic";
+import { WRITE_KINDS } from "./write";
 
 /** One thing "New" may start. */
 export interface Make {
@@ -31,11 +32,12 @@ export function useMakes(wanted: readonly CreateItem[]): { makes: Make[]; busy: 
   const maker = useCreateLive();
   // Some agent this person may make a routine for (`createsRoutinesFor`: they set up its routines and it answers them).
   const createsRoutines = dir.agents.some((a) => createsRoutinesFor(a));
+  const { task, event, routine } = WRITE_KINDS;
   // The short names reuse labels already translated in every language (a form field's or a screen's name elsewhere).
   const all: Record<CreateItem, Omit<Make, "key">> = {
-    task: { icon: "checkc", label: t("mobile.agent.task"), onPress: () => router.push("/issues/new") },
-    event: { icon: "calendar", label: t("mobile.new.event"), onPress: () => router.push("/calendar/new") },
-    routine: { icon: "clock", label: t("routines.panel.eyebrow"), onPress: () => router.push("/routines/new") },
+    task: { icon: task.icon, label: t(task.name), onPress: () => router.push("/issues/new") },
+    event: { icon: event.icon, label: t(event.name), onPress: () => router.push("/calendar/new") },
+    routine: { icon: routine.icon, label: t(routine.name), onPress: () => router.push("/routines/new") },
     channel: {
       icon: "hash",
       label: isPersonal(org) ? t("mobile.new.channelPersonal") : t("missions.new.channel"),

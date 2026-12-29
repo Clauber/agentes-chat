@@ -124,8 +124,12 @@ export const phone = {
   noSheets: false,
   /** The system opens no menu at the finger. */
   noMenus: false,
+  /** How often the iPhone's keyboard gave way to a menu that wasn't told somebody was writing. */
+  gaveWay: 0,
   /** What the system's files picker hands over: none, the person closed it. */
   picks: [] as { uri: string; name: string; size?: number }[],
+  /** What the app asked of the picker of files, each time. */
+  pickerAsked: [] as unknown[],
   /** The rows a list was told to go to by itself (`scrollToIndex`), in order. */
   rows: [] as number[],
   /** The window's width: a phone's held upright; a large screen's shows two panes. */
@@ -241,8 +245,9 @@ export const leaveMenu = () => systemMenu.get()?.leave();
 const FINGER_MENU = {
   available: true,
   place: async () => ({ x: 0, y: 0, width: 44, height: 44 }),
-  show: async ({ entries }: { entries: MenuEntry[] }) => {
+  show: async ({ entries, overKeys }: { entries: MenuEntry[]; overKeys: boolean }) => {
     if (phone.noMenus) throw new Error("no menu showed");
+    if (now.keyboard && !overKeys) phone.gaveWay++;
     return new Promise<string | null>((done) => {
       const answer = (id: string | null) => {
         systemMenu.set(null);
@@ -286,7 +291,9 @@ export function resetPhone() {
     back: 0,
     noSheets: false,
     noMenus: false,
+    gaveWay: 0,
     picks: [],
+    pickerAsked: [],
     rows: [],
     width: 390,
     height: 844,
@@ -745,6 +752,8 @@ function PlainInput({ ref, value, defaultValue, onChangeText, onSubmitEditing, e
     autoFocus: p.autoFocus,
     disabled: !editable,
     onChange: (e: Any) => onChangeText?.(e.target.value),
+    onSelect: ({ currentTarget: { selectionStart: start, selectionEnd: end } }: Any) =>
+      p.onSelectionChange?.({ nativeEvent: { selection: { start, end } } }),
     onFocus: (e: Any) => {
       lastField = e.currentTarget;
       p.onFocus?.(press());
@@ -1233,7 +1242,7 @@ export const navigation = only("navigation", {
   goBack: router.back,
   getParent: () => undefined,
   getState: () => ({ routes: [{ key: "under", name: "under" }], index: 0 }),
-  isFocused: () => true,
+  isFocused: () => now.focused,
   canGoBack: () => true,
 });
 standIn("expo-router", () => ({
@@ -1367,8 +1376,14 @@ const MENU_PARTS = {
   Text: inside,
   TrailingContent: nothing,
 };
-/** A window of its own over the app, from where it stands. */
-function ComposeMenu({ expanded, onDismissRequest, children }: Props) {
+/** A window of its own over the app, from where it stands. One that takes the focus takes the keyboard down. */
+function ComposeMenu({ expanded, onDismissRequest, properties, children }: Props) {
+  const takesFocus = properties?.focusable !== false;
+  useEffect(() => {
+    if (!expanded || !takesFocus || !now.keyboard) return;
+    hideKeyboard();
+    tell("keyboardDidHide");
+  }, [expanded, takesFocus]);
   useEffect(() => {
     if (!expanded) return;
     systemMenu.set({ rows: children, leave: onDismissRequest });
@@ -1864,9 +1879,17 @@ standIn("react-native-screens/experimental", () => ({ ScrollToTopGuard: View }))
 
 // ---------------------------------------------------------------- the phone's own services
 
+/** The system's "Save to", which refuses what isn't in the cache's `files`, as `modules/file-export` does. */
+const FILE_EXPORT = {
+  save: async (uri: string) => {
+    if (!uri.startsWith("cache/files/")) throw new Error("ERR_EXPORT_SOURCE");
+    phone.shared.push(uri);
+    return true;
+  },
+};
+const NATIVE: Record<string, unknown> = { FingerMenu: FINGER_MENU, EdgeGrip: {}, FileExport: FILE_EXPORT };
 standIn("expo", () => ({
-  requireOptionalNativeModule: (name: string) =>
-    name === "FingerMenu" ? FINGER_MENU : name === "EdgeGrip" ? {} : null,
+  requireOptionalNativeModule: (name: string) => NATIVE[name] ?? null,
   // What Android's way back leaves alone is told from any other view: nothing of it is seen.
   requireNativeView: (name: string) => (name === "EdgeGrip" ? () => <i data-testid="edge-grip" /> : View),
   useEventListener: noop,
@@ -2167,8 +2190,14 @@ class Directory {
     this.uri = addressOf(parts);
   }
   create = noop;
+  delete = noop;
 }
 class File {
+  /** What comes down holds the address it came from. */
+  static downloadFileAsync = async (from: string, to: File) => {
+    to.write(from);
+    return to;
+  };
   uri: string;
   constructor(...parts: unknown[]) {
     this.uri = addressOf(parts);
@@ -2182,8 +2211,13 @@ class File {
   get size() {
     return files.get(this.uri)?.length ?? 0;
   }
-  write = (what: string | Uint8Array) =>
+  writeSync = (what: string | Uint8Array) =>
     void files.set(this.uri, typeof what === "string" ? what : String.fromCharCode(...what));
+  /** As on the phone: only queued. What must be there at once uses `writeSync`. */
+  write = async (what: string | Uint8Array) => {
+    await null;
+    this.writeSync(what);
+  };
   textSync = () => files.get(this.uri) ?? "";
   base64 = async () => btoa(this.textSync());
   bytes = async () => {
@@ -2208,7 +2242,10 @@ standIn("expo-sharing", () => ({
   shareAsync: async (uri: string) => void phone.shared.push(uri),
 }));
 standIn("expo-document-picker", () => ({
-  getDocumentAsync: async () => ({ canceled: phone.picks.length === 0, assets: phone.picks }),
+  getDocumentAsync: async (asked: unknown) => {
+    phone.pickerAsked.push(asked);
+    return { canceled: phone.picks.length === 0, assets: phone.picks };
+  },
 }));
 standIn("expo-media-library", () => ({ usePermissions: () => [null, unasked, unasked] }));
 standIn("expo-camera", () => ({ useCameraPermissions: () => [null, unasked, unasked], CameraView: nothing }));

@@ -53,6 +53,7 @@ import {
   type CodingTask,
   codingTargetLabel,
   type Destination,
+  launchCodingMode,
   resolveCoding,
 } from "./access";
 import { mayMergePull, mergePull, readChecks } from "./github";
@@ -679,9 +680,12 @@ async function launch(
 ) {
   const fresh = await accessOrDisconnect(deps, row);
   if (!fresh) throw new ForbiddenError();
+  // Read at each launch, a resumed one too: a mode narrowed since the request applies at once (ADR 0320 addendum).
+  const mode = await launchCodingMode(deps.db, row);
   let session: CodingSession;
   try {
     session = await fresh.provider.start({
+      mode,
       requestId: row.id,
       title: row.title,
       projectId: project.id,
@@ -693,7 +697,7 @@ async function launch(
     const launchFailure = error instanceof CodingLaunchRejected ? error.reason : "unconfirmed";
     // T3 alone knows whether an environment default applies. This exact refusal precedes thread creation.
     if (row.provider === "t3" && launchFailure === "missingModel" && !modelSelection && row.createdBy) {
-      const choices = await fresh.listModels?.().catch(() => []);
+      const choices = await fresh.listModels?.(undefined, mode).catch(() => []);
       const locale = await lineLocale(deps.db, row.orgId, row.createdBy, row.runId);
       return {
         row: await settle(deps, row, { state: "waiting", session: null }),
@@ -763,7 +767,13 @@ export async function resumeCodingLaunch(
     (row.threadId && (await isThreadArchived(deps.db, row.orgId, row.threadId)))
   )
     return stop();
-  const model = await chosenT3Model(question.answer.trim(), question.choices, access.listModels);
+  const mode = await launchCodingMode(deps.db, row);
+  const { listModels } = access;
+  const model = await chosenT3Model(
+    question.answer.trim(),
+    question.choices,
+    listModels && ((search?: string) => listModels(search, mode)),
+  );
   if (!model) return stop("The model is unavailable or ambiguous. An exact provider/model is needed.");
   const projects = await access.provider.projects().catch(() => []);
   const project = projects.find((p) => p.id === row.projectId);

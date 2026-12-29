@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Message } from "@agenteschat/client";
+import { type Message, withoutMessage } from "@agenteschat/client";
 import {
   aroundLanded,
   latestKept,
@@ -11,8 +11,11 @@ import {
   newerLanded,
   type Older,
   olderBefore,
+  olderChanged,
   olderLanded,
+  olderReread,
   olderView,
+  olderWithout,
 } from "../../src/features/chat/logic";
 
 /** `MESSAGES_PAGE` and the seek's page (`SEEK_PAGE`). */
@@ -71,6 +74,9 @@ class Conversation {
   private seek: string | null = null;
   private around: { id: string; done: boolean } | null = null;
   private aroundRead: (() => void) | null = null;
+  /** The messages deleted here (`leftPlace`), and whether the latest page was ever a whole one. */
+  private left = new Set<string>();
+  private full = false;
 
   constructor(
     private server: Server,
@@ -80,7 +86,7 @@ class Conversation {
     this.render();
   }
 
-  private view = () => olderView(this.older, latestStartOf(this.top));
+  private view = () => olderView(this.older, latestStartOf(this.top), (id) => this.left.has(id));
   get gap() {
     return this.view().gap;
   }
@@ -89,7 +95,7 @@ class Conversation {
     return mergeTimeline(gap ? above : [...above, ...(this.top ?? [])], []);
   }
   /** `before`: where `fetchOlder` reads from; none is `atStart`. */
-  private before = () => olderBefore(this.older, this.view().above, this.top, PAGE);
+  private before = () => olderBefore(this.older, this.view().above, this.top, this.full);
   get atStart() {
     return this.before() === undefined;
   }
@@ -126,6 +132,25 @@ class Conversation {
     this.render();
   }
 
+  /** A message is deleted, on the server and in the lists here (`replied`: its place stays), then brought back. */
+  delete(id: string, replied = false) {
+    const { gap } = this;
+    const was = this.server.all.find((m) => m.id === id) as Message;
+    const tombstone = replied ? { ...was, body: "", deleted: true as const } : undefined;
+    const gone = { messageId: id, ...(tombstone ? { tombstone } : {}) };
+    this.left.add(id);
+    this.server.all = this.server.all.flatMap((m) => (m.id === id ? (tombstone ?? []) : m));
+    if (this.top) this.setTop(withoutMessage(this.top, gone));
+    this.older = olderWithout(this.older, gone, gap);
+    this.render();
+  }
+  restore(id: string) {
+    this.left.delete(id);
+    this.server.all = mergeTimeline([...this.server.all, far(Number(id.slice(4)))], []);
+    this.older = olderChanged(this.older, far(Number(id.slice(4))), this.gap);
+    this.render();
+  }
+
   /** `fetchOlder`: the read it asks for, to land when the test says; null when it asks for none. */
   scrollUp(): (() => void) | null {
     const before = this.before();
@@ -156,6 +181,7 @@ class Conversation {
 
   /** What runs after each render: the seek. */
   private render() {
+    this.full ||= (this.top?.length ?? 0) >= PAGE;
     this.seekStep();
   }
   private seekStep() {
@@ -451,5 +477,98 @@ describe("the conversation's start", () => {
     expect(c.landed).toEqual(["far-280"]);
     expect(span(c)).toBe("far-180..far-399");
     expect(c.gap).toBe(false);
+  });
+});
+
+describe("a message deleted in front of the person", () => {
+  test("a page a row shorter still reads on above it", () => {
+    const c = new Conversation(new Server(150), undefined);
+    c.refetch();
+    c.latestLands();
+    c.delete("far-120");
+    expect(c.atStart).toBe(false);
+    land(c.scrollUp());
+    expect(span(c)).toBe("far-0..far-119 | far-121..far-149");
+    // All there is, a short page has nothing above it.
+    expect(new Conversation(new Server(40), new Server(40).latest()).atStart).toBe(true);
+  });
+
+  test("the latest page's first: the pages above it stay joined, without it", () => {
+    const server = new Server(300);
+    const c = new Conversation(server, server.latest());
+    land(c.scrollUp());
+    c.delete("far-200");
+    expect(span(c)).toBe("far-100..far-199 | far-201..far-299");
+    expect(c.gap).toBe(false);
+    c.restore("far-200");
+    expect(span(c)).toBe("far-100..far-299");
+  });
+
+  test("one in an older page leaves it, and comes back where it was", () => {
+    const server = new Server(300);
+    const c = new Conversation(server, server.latest());
+    land(c.scrollUp());
+    c.delete("far-150");
+    expect(span(c)).toBe("far-100..far-149 | far-151..far-299");
+    c.restore("far-150");
+    expect(span(c)).toBe("far-100..far-299");
+  });
+
+  test("a page asked for before that doesn't bring it back", () => {
+    const server = new Server(300);
+    const c = new Conversation(server, server.latest());
+    const page = c.scrollUp();
+    c.delete("far-150");
+    c.delete("far-200");
+    land(page);
+    expect(span(c)).toBe("far-100..far-149 | far-151..far-199 | far-201..far-299");
+    expect(c.gap).toBe(false);
+  });
+
+  test("with replies, its place stays, with no words", () => {
+    const server = new Server(300);
+    const c = new Conversation(server, server.latest());
+    land(c.scrollUp());
+    c.delete("far-150", true);
+    expect(span(c)).toBe("far-100..far-299");
+    expect(c.list().find((m) => m.id === "far-150")).toMatchObject({ deleted: true, body: "" });
+  });
+
+  test("a changed message says its new words, and one the rows don't reach isn't put above them", () => {
+    const server = new Server(400);
+    const c = new Conversation(server, server.latest());
+    land(c.scrollUp());
+    const edited = { ...far(250), body: "changed", editedAt: "2026-02-01T00:00:00.000Z" };
+    expect(olderChanged(c.older, edited, false).rows.find((m) => m.id === "far-250")?.body).toBe("changed");
+    expect(olderChanged(c.older, far(20), false)).toBe(c.older);
+    // The late answer to an edit doesn't bring back what was deleted since.
+    const { older } = c;
+    const without = olderWithout(older, { messageId: "far-250" }, false);
+    expect(olderChanged(without, edited, false, false)).toBe(without);
+  });
+
+  test("read again after a time with no connection, what came live meanwhile stays over the read", () => {
+    const server = new Server(300);
+    const c = new Conversation(server, server.latest());
+    land(c.scrollUp());
+    const asked = [...c.older.rows, ...server.latest()];
+    const edit = (i: number, body: string) => ({ ...far(i), body, editedAt: `2026-02-01T00:00:0${body.length}.000Z` });
+    // Deleted, edited and brought back while away; then, the read on its way, one more edit and one more delete.
+    const read = server
+      .copy(100, 299)
+      .filter((m) => m.id !== "far-150")
+      .map((m) => (m.id === "far-120" ? edit(120, "away") : m.id === "far-130" ? edit(130, "away") : m));
+    const live = olderWithout(olderChanged(c.older, edit(130, "live since"), false), { messageId: "far-140" }, false);
+    const held = olderWithout(live, { messageId: "far-160" }, false);
+    const said = olderReread(held, {
+      epoch: c.older.epoch,
+      asked: asked.filter((m) => m.id !== "far-160"),
+      read,
+    }).rows;
+    const body = (i: number) => said.find((m) => m.id === `far-${i}`)?.body;
+    expect([120, 130, 140, 150, 160].map(body)).toEqual(["away", "live since", undefined, undefined, "message 160"]);
+    expect(said).toHaveLength(c.older.rows.length - 2);
+    expect(said.map((m) => m.createdAt)).toEqual(said.map((m) => m.createdAt).sort());
+    expect(olderReread(held, { epoch: c.older.epoch + 1, asked, read })).toBe(held);
   });
 });

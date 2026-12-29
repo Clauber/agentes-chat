@@ -221,17 +221,9 @@ rings("Android's call style only where it doesn't throw", () => {
   ]);
 });
 
-rings("a ring with no full screen is a service's own where Android wants it, or where only the app can end it", () => {
-  expect(story("byService 37 not once", "byService 34 not once", "byService 33 not once")).toEqual([
-    "true",
-    "true",
-    "false",
-  ]);
-  expect(story("byService 31 not pushes", "byService 30 not pushes", "byService 36 asked pushes")).toEqual([
-    "true",
-    "false",
-    "false",
-  ]);
+rings("a ring is a service's own where Android wants it, or where only the app can end it, full screen or not", () => {
+  expect(story("byService 37 once", "byService 34 once", "byService 33 once")).toEqual(["true", "true", "false"]);
+  expect(story("byService 31 pushes", "byService 30 pushes")).toEqual(["true", "false"]);
 });
 
 rings("it is an alarm where Android lowers what follows other notifications, but in Do Not Disturb a call", () => {

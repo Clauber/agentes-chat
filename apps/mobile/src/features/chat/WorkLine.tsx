@@ -28,6 +28,7 @@ import {
 import { can } from "@agenteschat/client/lib/permissions";
 import { type RoutineRunRef, routineRunLine } from "@agenteschat/client/lib/routine-run-line";
 import { isRunAtWork } from "@agenteschat/client/lib/routine-view";
+import { routineTitle } from "@agenteschat/client/lib/routines";
 import { plainWords, talkCardFailedFoot, talkCardWorkFoot, talkStateOfWork } from "@agenteschat/client/lib/talk-line";
 import { workNow } from "@agenteschat/client/lib/work";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -44,7 +45,7 @@ import { askToStopRun } from "../routines/hooks";
 import { AgentFace } from "../shared/Face";
 import { useColors, useNow, useOrgId } from "../shared/hooks";
 import { ownsIn } from "../shared/owner";
-import { tapHaptic, useSurface } from "../shared/parts";
+import { tapHaptic, useLatest, useSurface } from "../shared/parts";
 import { AgentTalkCard } from "./AgentTalkCard";
 import { openConsultLine } from "./ConsultGroup";
 import { CHAT_TEXT_MAX_SCALE, chatQuietOf, chatTitleOf, workBubbleText, workCardTop } from "./logic";
@@ -448,6 +449,12 @@ export function RoutineRunBubble({ routineRef }: { routineRef: RoutineRunRef }) 
   const toast = useToast();
   const atWork = run ? isRunAtWork(run.status) : false;
   const now = useNow(atWork ? LIVE_TICK_MS : STILL_TICK_MS);
+  // Stop ends whatever the routine runs by then: not when the run asked about ended meanwhile.
+  const stopRun = useLatest(() => {
+    if (!routine || !atWork) return;
+    haptics.firm();
+    stop.mutate({ type: "stop", id: routine.id }, { onError: () => toast({ title: t("work.stopFailed"), icon: "x" }) });
+  });
   if (!routine || !run) return null;
   const line = routineRunLine(t, run, now, (id) => dir.memberById.get(id)?.name ?? null);
   const result = line.result;
@@ -469,13 +476,15 @@ export function RoutineRunBubble({ routineRef }: { routineRef: RoutineRunRef }) 
           danger: true,
           disabled: stop.isPending,
           onPress: () =>
-            askToStopRun(t, routine, () => {
-              haptics.firm();
-              stop.mutate(
-                { type: "stop", id: routine.id },
-                { onError: () => toast({ title: t("work.stopFailed"), icon: "x" }) },
-              );
-            }),
+            askToStopRun(
+              t,
+              {
+                title: routineTitle(routine),
+                agent: dir.nameOf({ type: "agent", id: routine.agentId }),
+                atLimit: routine.state === "usage_paused",
+              },
+              stopRun,
+            ),
         }
       : undefined;
   return (

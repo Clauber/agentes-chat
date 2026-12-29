@@ -483,7 +483,7 @@ function DockedElsewhere({ item, onSee }: { item: ConversationApproval; onSee: (
 function ApprovalOrigin({ item, onSee }: { item: ConversationApproval; onSee: (item: ConversationApproval) => void }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
-  const origin = useWaitOrigin(useOrgId(), item, t("threads.dm"));
+  const origin = useWaitOrigin(useOrgId(), item, t("threads.dm"), t("channel.deleted"));
   const label = item.fromThread ? t("threads.open") : t("ask.bar.see");
   return (
     <PressScale

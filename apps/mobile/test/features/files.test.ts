@@ -263,6 +263,10 @@ describe("shared copies", () => {
     const long = safeFileName(`${"a".repeat(300)}.pdf`);
     expect(long.length).toBe(120);
     expect(long.endsWith(".pdf")).toBe(true);
+    // As many bytes as a phone's file system holds in a name.
+    const wide = safeFileName(`${"書".repeat(100)}.zip`);
+    expect(new TextEncoder().encode(wide).length).toBe(253);
+    expect(wide.endsWith("書.zip")).toBe(true);
   });
 
   test("where the copy comes from", () => {

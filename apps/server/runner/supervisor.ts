@@ -50,7 +50,15 @@ import type { WrittenCall } from "./mcp";
 import { type NetworkConfig, networkConfig, networkKey } from "./network-state";
 import { type ParkedCli, type ParkedClis, parseParked } from "./parked-clis";
 import { PULL_TIMEOUT_MS } from "./pull";
-import { type FetchLike, FOLDER_ZIP_BYTES, pushStep, UPLOAD_TIMEOUT_MS, uploadUrl } from "./push";
+import {
+  type FetchLike,
+  FOLDER_ZIP_BYTES,
+  PUSH_DIRECT_HEADER,
+  pushStep,
+  UPLOAD_TIMEOUT_MS,
+  uploadUrl,
+  withDirectParts,
+} from "./push";
 import type { ScopeKind } from "./scope-gate";
 import { type ActivatedSecret, activatedSecret, handedSiteSecret, handleSecret, handOffSiteSecret } from "./secrets";
 import { agentCategorySlice, agentSlice, scopeOomPolicy } from "./service";
@@ -257,16 +265,24 @@ export interface BrainReclaimed {
 export type WorkerLinkFrame =
   /** To the worker. */
   | ({ type: "worker.state" } & WorkerState)
-  /** To the worker: its session ends (the server's did); it dials again and says hello. */
-  | { type: "worker.close" }
+  /** To the worker: its session ends (the server's did, `serverLeft`: by its own doing); it dials again and says hello. */
+  | { type: "worker.close"; serverLeft?: true }
   /** To the worker: a person takes control of its agent's desktop, which root sees and the worker's input doesn't. */
   | { type: "desktop.taken" }
   /** To the worker: how its upload went (the server's status and body), or why it didn't go. */
   | { type: "upload.reply"; uploadId: string; status?: number; body?: string; error?: string }
   /** From the worker: a piece of a `push`'s bytes (base64). */
   | { type: "upload.chunk"; uploadId: string; data: string }
-  /** From the worker: every piece was sent; upload them. */
-  | { type: "upload.end"; uploadId: string; contentType: string; name: string; sha256: string; step?: string }
+  /** From the worker: every piece was sent; upload them. `direct`: a part the server's bucket takes (`withDirectParts`). */
+  | {
+      type: "upload.end";
+      uploadId: string;
+      contentType: string;
+      name: string;
+      sha256: string;
+      step?: string;
+      direct?: boolean;
+    }
   /** From the worker: fetch the file of its `pull` request of this id, whose URL root takes from the request itself. */
   | { type: "pull.start"; pullId: string }
   /** To the worker: the server's status for its `pull`; the body's pieces follow. */
@@ -437,8 +453,6 @@ export interface SupervisorOptions {
   grant?: (kind: AccountKind, accountId: string) => Promise<AccountGrant | null>;
   /** What root launched for this agent on a sign-in with its own user: no stop by uid reaches it. */
   stopAccountScopes?: (uid: number) => void;
-  /** Its containers service (ADR 0169), which outlives its worker but not a network it is leaving. */
-  stopContainers?: (uid: number) => void;
   /** A turn's plan usage, for its account (`AccountManager.noteRateLimit`, `noteCodexRateLimits`). */
   usage?: (kind: AccountKind, accountId: string, info: unknown) => void;
   /** A refreshed ChatGPT sign-in root keeps for all agents (`AccountManager.keepCodexAuth`). */
@@ -949,12 +963,12 @@ export class Supervisor {
   }
 
   /** The server's socket is gone: the workers' sessions end too. */
-  detach() {
+  detach(serverLeft = false) {
     this.online = false;
     this.handoffs.clear();
     for (const w of this.workers.values()) {
       if (!w.ready) continue;
-      this.send(w, { type: "worker.close" });
+      this.send(w, { type: "worker.close", ...(serverLeft ? { serverLeft: true } : {}) });
       w.ready = false;
       this.endSession(w, "The computer lost its connection to agentes.chat");
     }
@@ -1106,17 +1120,9 @@ export class Supervisor {
   drainNetwork(): number[] {
     const pending: number[] = [];
     for (const w of this.workers.values()) {
-      if (networkKey(w.user) === networkKey(this.network)) continue;
-      if (!w.proc) {
-        try {
-          w.user = this.withNetwork(w.user);
-        } catch {
-          // No process of this worker holds the old network (a held uid is reported by its pins), and its next
-          // start resolves the network again and fails that work with the reason. Waiting here would hold every
-          // agent's new work behind a launch that can't succeed.
-        }
-        continue;
-      }
+      // One that isn't running holds no network (a held uid is reported by its pins), and its next start resolves it.
+      // Resolved here, the pin saved would claim for the new network what of the agent's still runs on the old one.
+      if (!w.proc || networkKey(w.user) === networkKey(this.network)) continue;
       pending.push(w.user.uid);
       if (this.busy(w)) continue;
       this.retireIdle(w, w.proc, "applying network settings after its work finished");
@@ -1163,7 +1169,6 @@ export class Supervisor {
     w.networkRetiring = true;
     w.ready = false;
     this.opts.stopAccountScopes?.(w.user.uid);
-    this.opts.stopContainers?.(w.user.uid);
     this.endSession(w, why, true);
     this.endShows(w, why);
     for (const waiter of [...w.waiters]) waiter.reject(new RunnerError("dropped", why));
@@ -2196,6 +2201,8 @@ export class Supervisor {
     }
   }
 
+  private readonly uploadFetch = withDirectParts((url, init) => (this.opts.fetch ?? fetch)(url, init));
+
   /** To the request's upload on the server this computer is paired with, with the machine token; from the worker only the file's name, type and hash. */
   private async upload(req: Push, body: Buffer, end: Record<string, unknown>, signal: AbortSignal) {
     const base = uploadUrl(this.opts.server, req.url);
@@ -2204,10 +2211,9 @@ export class Supervisor {
     const step = typeof end.step === "string" ? pushStep(end.step) : { method: "PUT", path: "" };
     if (!step) return { error: "Unknown upload step" };
     const target = `${base}${step.path}`;
-    const doFetch: FetchLike = this.opts.fetch ?? ((url, init) => fetch(url, init));
     const sha256 = typeof end.sha256 === "string" && /^[0-9a-f]{64}$/.test(end.sha256) ? end.sha256 : "";
     try {
-      const res = await doFetch(target, {
+      const res = await this.uploadFetch(target, {
         method: step.method,
         body: body as unknown as RequestInit["body"],
         headers: {
@@ -2217,6 +2223,7 @@ export class Supervisor {
           "x-agentes-file-name": typeof end.name === "string" ? end.name : "",
           "x-agentes-sha256": sha256,
           "x-agentes-upload-id": req.uploadId,
+          ...(end.direct === true && step.method === "PUT" && step.path ? { [PUSH_DIRECT_HEADER]: "1" } : {}),
         },
         signal: AbortSignal.any([AbortSignal.timeout(UPLOAD_TIMEOUT_MS), signal]),
       });

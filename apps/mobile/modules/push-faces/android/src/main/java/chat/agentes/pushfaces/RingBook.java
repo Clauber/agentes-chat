@@ -244,14 +244,14 @@ public final class RingBook {
   }
 
   /**
-   * Whether the ring is a foreground service's notification (`RingService`), with no full screen asked for: the only
-   * other way to a call's own style, without which a ring from Android 16 is no ringtone, and any notification's sound
-   * ends it. Android freezes a process with no such service some 10 s after the push, if it ever showed a screen. So from
-   * Android 14, which doesn't tell a frozen one that the phone was unlocked (`CallRings.unlocked`). And from Android 12
-   * one that goes on by its pushes: frozen, the app couldn't stop it.
+   * Whether the ring is a foreground service's notification (`RingService`), whether the app may ring full screen or not.
+   * Android freezes a process with no such service some 10 s after the push, if it ever showed a screen. Frozen, the app
+   * couldn't stop a ring that goes on by its pushes (from Android 12), nor would Android 14 and later tell it that the
+   * phone was unlocked (`CallRings.unlocked`). And with no full screen it is the only way to a call's own style, without
+   * which a ring from Android 16 is no ringtone, and any notification's sound ends it.
    */
-  static boolean byService(int sdk, boolean asked, boolean byPushes) {
-    return !asked && (sdk >= 34 || sdk >= 31 && byPushes);
+  static boolean byService(int sdk, boolean byPushes) {
+    return sdk >= 34 || sdk >= 31 && byPushes;
   }
 
   /**

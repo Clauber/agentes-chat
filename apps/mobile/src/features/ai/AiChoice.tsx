@@ -302,6 +302,6 @@ export function AskLine({
 }
 
 const styles = StyleSheet.create({
-  // Under its line, on the groups' sides.
-  ask: { paddingHorizontal: 16, paddingTop: 12 },
+  // Under its line, as wide as the groups.
+  ask: { paddingTop: 12 },
 });

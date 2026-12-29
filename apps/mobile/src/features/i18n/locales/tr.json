@@ -25,6 +25,7 @@
   "sections": {
     "title": "Bölüm",
     "where": "#{{channel}} senin listende nerede",
+    "whereAgent": "{{name}} senin listende nerede",
     "whereHelp": "Yalnızca senin listen değişir. Herkes kendi bölümlerini düzenler.",
     "none": "Bölüm yok",
     "order": "Bölümdeki yeri",
@@ -324,6 +325,17 @@
     "inviteHint": "E-posta veya bağlantıyla",
     "agent": {
       "question": "Bu ajan ne yapacak?"
+    },
+    "kind": "Ne oluşturulsun",
+    "write": {
+      "task": "Ne yapılması gerekiyor?",
+      "event": "Ne olacak?",
+      "routine": "Ne yapılsın ve ne zaman?"
+    },
+    "made": {
+      "task": "Görev oluşturuldu",
+      "event": "Etkinlik oluşturuldu",
+      "routine": "Rutin oluşturuldu"
     }
   },
   "along": {
@@ -460,6 +472,7 @@
     "copied": "Kopyalandı",
     "seeAgent": "{{name}} profilini gör",
     "summaryMessage": "Sohbeti benim için özetle: ben yokken neler oldu?",
+    "summedUp": "{{name}} sohbeti özetledi",
     "noMission": "Bu sohbette misyon yok.",
     "missionDone": {
       "pause": "Misyon duraklatıldı",
@@ -875,7 +888,7 @@
         "hermes": "Hermes terminalden dışa aktarır (`hermes profile export`), telefonun açamadığı bir .tar.gz olarak. Bilgisayardan içe aktarın ya da profilin .md ve .yaml dosyalarını burada seçin.",
         "openclaw": "OpenClaw ajanları bilgisayardaki `~/.openclaw` klasöründe tutar. Bir çalışma alanının .md dosyalarını burada seçin ya da tüm klasörü bilgisayardan içe aktarın.",
         "paperclip": "Paketin GitHub bağlantısını aşağıya yapıştırın ya da COMPANY.md ve diğer .md dosyalarını seçin.",
-        "agenteschat": "Diğer çalışma alanında: Ayarlar › İçe ve dışa aktar › Dosyayı indir. Sonra .json dosyasını burada seçin."
+        "agenteschat": "Diğer çalışma alanında: Ayarlar › İçe ve dışa aktar › Dosyayı indir. Dosyalar uygulamasında bir dokunuş arşivi açar: içindeki agentes-chat.json dosyasını burada seçin."
       },
       "pick": "Dosya seç",
       "pasteTitle": "Ya da diğer uygulamanın yanıtını veya bir GitHub bağlantısını yapıştırın",
@@ -1042,7 +1055,6 @@
       "plan_lent_female_other": "{{names}}, {{plan}} planını {{agent}} ajanına bağladı",
       "plan_serves_one": "{{plan}} artık tüm workspace'e hizmet ediyor",
       "plan_serves_other": "{{plan}} artık tüm workspace'e hizmet ediyor",
-      "plan_near_limit": "{{plan}} limitinin %{{percent}} kadarını kullandı",
       "plan_model_dropped_one": "{{model}}, {{plan}} listesinden çıktı. {{names}} şimdilik {{runs}} kullanıyor",
       "plan_model_dropped_other": "{{model}}, {{plan}} listesinden çıktı. {{names}} şimdilik {{runs}} kullanıyor",
       "audience_narrowed_one": "Artık {{names}} ile yalnızca sen konuşabilirsin: başka birinin planı ayrıldı",
@@ -1211,6 +1223,7 @@
     "off": "Kapalı",
     "notificationsPhone": "Bu telefondaki bildirimler",
     "chatOpenAtHelp": "Kaldığınız yerde bir “Yeni” çizgisi sonradan geleni işaretler.",
+    "linksNone": "Burada hesabınıza bağlanacak bir şey yok.",
     "notificationsOnHint": "Açıksa tarayıcıya ve masaüstü uygulamasına da gelir.",
     "notificationsOffHint": "Burada bildirim almak için açın. Aşağıdaki türler tüm cihazlarınız için geçerlidir.",
     "notificationsKindsHint": "Etkinlik her şeyi tutar. Bu ayar, tüm cihazlarınızda bu çalışma alanı için geçerlidir.",
@@ -1373,9 +1386,15 @@
     "viewBoard": "Pano",
     "search": "Görevlerde ara",
     "ask": "Ekipten bir şey iste",
+    "show": {
+      "team": "Ekip",
+      "all": "Tümü",
+      "mine": "Benim için",
+      "done": "Tamamlananlar"
+    },
     "list": {
-      "in_progress": "Devam ediyor",
       "in_review": "İncelemede",
+      "in_progress": "Devam ediyor",
       "todo": "Yapılacak",
       "doneToday": "Bugün tamamlananlar",
       "doneBefore": "Daha önce tamamlananlar"
@@ -1444,12 +1463,6 @@
         "nextWeek": "Bir hafta sonra"
       },
       "created": "#{{number}} numaralı görev oluşturuldu"
-    },
-    "show": {
-      "team": "Ekip",
-      "all": "Tümü",
-      "mine": "Benim için",
-      "done": "Tamamlananlar"
     }
   },
   "drive": {
@@ -1529,30 +1542,23 @@
   },
   "wiki": {
     "noPages": "Henüz sayfa yok.",
+    "ask": "Wiki'ye sor",
+    "askAbout": "Bu sayfa hakkında sor",
+    "tell": "Wiki'ye bak: {{text}}",
+    "tellFolder": "Wiki'de {{folder}} içine bak: {{text}}",
     "graph": "Bağlantılar",
     "links_one": "{{count}} bağlantı",
     "links_other": "{{count}} bağlantı",
     "linksOut": "Bağlantı verdiği sayfalar",
     "continue": "Okumaya devam et",
-    "more": "Diğer seçenekler",
-    "usedBy": "Kullanan ajanlar",
-    "readsWeek_one": "Bu hafta {{count}} okuma",
-    "readsWeek_other": "Bu hafta {{count}} okuma",
     "blank": "Boş sayfa.",
     "folderGone": "Bu klasörde artık sayfa yok.",
-    "reads_one": "{{count}} kez",
-    "reads_other": "{{count}} kez",
     "taskConflict": "Sayfa değişti ve şu an güncel. Tekrar işaretleyin.",
     "view": "Görüntüle",
     "notSaved": "Önizleme · henüz kaydedilmedi",
     "placeholder": "Buraya yazın. [[ başka bir sayfaya bağlantı verir.",
     "hideKeyboard": "Klavyeyi gizle",
     "createLink": "“{{title}}” oluştur",
-    "discardTitle": "Kaydetmeden çıkılsın mı?",
-    "discardText": "Burada yazdıklarınız kaybolacak.",
-    "discard": "At",
-    "conflictText": "Kayıtlı sürüm artık v{{version}}. Farkı görün ve hangisinin kalacağını seçin.",
-    "conflictDiff": "Fark: kayıtlı → sizinki",
     "createAndWrite": "Oluştur ve yaz",
     "exists": "Bu başlıkla bir sayfa zaten var.",
     "openExisting": "Sayfayı aç"
@@ -1610,6 +1616,7 @@
     "task": "Görev",
     "conversation": "Sohbet",
     "deleteAsk": "Bu etkinlik silinsin mi?",
+    "cancelReminderAsk": "Bu hatırlatıcı iptal edilsin mi?",
     "starts": "Başlar",
     "ends": "Biter",
     "addPeople": "Kişi veya ajan ekle"
@@ -1662,8 +1669,7 @@
     "allSteps_other": "{{count}} adımın hepsini gör",
     "stopAll_one": "Görevi durdur",
     "stopAll_other": "{{count}} görevin hepsini durdur",
-    "request": "İstek",
-    "stopTitle": "“{{title}}” durdurulsun mu?"
+    "request": "İstek"
   },
   "homeNow": {
     "working_one": "{{count}} çalışıyor",
@@ -2634,11 +2640,6 @@
       "personal": "Kişisel",
       "connections": "Bağlantılar"
     },
-    "kind": {
-      "login": "Giriş bilgisi",
-      "key": "Anahtar",
-      "contact": "İletişim"
-    },
     "kinds": {
       "all": "Tümü",
       "login": "Giriş bilgileri",
@@ -2900,12 +2901,6 @@
       "testReal": "Gerçek verilerle test et",
       "addHome": "Ana sayfaya ekle",
       "addTo": "Şuraya ekle: {{where}}"
-    },
-    "agentPick": {
-      "search": "Ajan ara",
-      "note": "Her ajan yalnızca erişim verilen uygulamaları okur.",
-      "reads": "{{apps}} okur",
-      "noApps": "Bağlı uygulama yok"
     },
     "notice": {
       "widget_alert_one": "{{names}} bir widget için uyardı",

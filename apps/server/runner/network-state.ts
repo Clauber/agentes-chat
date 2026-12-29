@@ -99,12 +99,14 @@ export function readNetworkTransitions(home: string): NetworkTransition[] {
   }
 }
 
-/** Pins all launches for one UID until its worker, desktop and terminals have drained. */
+/** Each UID's network: the one its launches take until its worker, desktop, terminals and other processes have drained. */
 export class AgentNetworks {
   private readonly pins = new Map<number, NetworkConfig>();
+  /** `left`: a UID leaves an earlier network because nothing that shows holds it: what may still be starting there ends. */
   constructor(
     private current: NetworkConfig,
     saved: UidNetwork[] = [],
+    private readonly left: (uid: number) => void = () => {},
   ) {
     this.current = networkConfig(current);
     for (const row of saved) this.pins.set(row.uid, networkConfig(row));
@@ -116,6 +118,7 @@ export class AgentNetworks {
     const old = this.pins.get(uid);
     const next = old && held ? old : this.current;
     this.pins.set(uid, next);
+    if (old && networkKey(old) !== networkKey(next)) this.left(uid);
     return next;
   }
   seed(uid: number, value: NetworkConfig) {
@@ -127,11 +130,21 @@ export class AgentNetworks {
   snapshot(): UidNetwork[] {
     return [...this.pins].map(([uid, value]) => ({ uid, ...value }));
   }
+  /**
+   * The UIDs still on an earlier network; a pin on one nothing holds goes. A pin on the current network stays, held or
+   * not: what was launched there can show its first process much later (a service whose launcher waits its turn), and
+   * without the pin nothing would say which network that process is on.
+   */
   pending(held: (uid: number) => boolean): number[] {
+    const current = networkKey(this.current);
     const pending: number[] = [];
     for (const [uid, value] of this.pins) {
-      if (!held(uid)) this.pins.delete(uid);
-      else if (networkKey(value) !== networkKey(this.current)) pending.push(uid);
+      if (networkKey(value) === current) continue;
+      if (held(uid)) pending.push(uid);
+      else {
+        this.pins.delete(uid);
+        this.left(uid);
+      }
     }
     return pending;
   }
@@ -176,12 +189,22 @@ export function readNetworkPins(home: string): UidNetwork[] {
   }
 }
 
-/** Legacy desktops started before runtime pins existed can be adopted only in the runner's own namespace. */
-export function desktopUsesHostNetwork(pid: number): boolean {
+/**
+ * Whose network a process is on: the runner's own (`host`, where processes from before pins existed can be adopted),
+ * another one, or none any more, since it ended. One that can't be told is on another.
+ */
+export function processNetwork(pid: number, procRoot = "/proc"): "host" | "other" | "ended" {
+  let network: string;
   try {
-    return readlinkSync(`/proc/${pid}/ns/net`) === readlinkSync(`/proc/${process.pid}/ns/net`);
+    network = readlinkSync(path.join(procRoot, String(pid), "ns/net"));
+  } catch (err) {
+    const code = (err as { code?: string }).code;
+    return code === "ENOENT" || code === "ESRCH" ? "ended" : "other";
+  }
+  try {
+    return network === readlinkSync(path.join(procRoot, String(process.pid), "ns/net")) ? "host" : "other";
   } catch {
-    return false;
+    return "other";
   }
 }
 

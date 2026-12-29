@@ -1,4 +1,4 @@
-import { type Actor, useCalendar, useChannels, useDms } from "@agenteschat/client";
+import { type Actor, useCalendar, useChannels, useDms, useExternalCalendar } from "@agenteschat/client";
 import type { CalItem } from "@agenteschat/client/lib/calendar";
 import { useCallback } from "react";
 import { Linking } from "react-native";
@@ -7,7 +7,7 @@ import { liveCallIn } from "../calls/logic";
 import { useCallsAvailable, useLiveCalls } from "../calls/queries";
 import { openLink } from "../links/open-link";
 import { useOrgId } from "../shared/hooks";
-import { type CallPlace, eventsByKey, joinOf, readRange } from "./logic";
+import { type CallPlace, eventsByKey, joinOf, ownRange, readRange } from "./logic";
 
 /**
  * The event of the calendar's key, read from the same range the calendar read (`from`, `to`, passed in the route), so
@@ -19,6 +19,16 @@ export function useListedEvent(key: string | undefined, from: string | undefined
   const range = useCalendar(orgId, bounds.from, bounds.to);
   const event = key ? eventsByKey(range.data).get(key) : undefined;
   return { range, event, bounds };
+}
+
+/** Whether a key is of an event of the person's own Google Calendar (`toItems`). */
+export const isOwnKey = (key: string | undefined) => key?.startsWith("google-") === true;
+
+/** The one it names, from what the calendar read of it for that range. */
+export function useOwnEvent(key: string | undefined, from: string | undefined, to: string | undefined) {
+  const bounds = ownRange(from && to ? { from, to } : readRange(new Date()));
+  const own = useExternalCalendar(useOrgId(), bounds.from, bounds.to);
+  return { own, event: own.data?.events.find((e) => `google-${e.id}` === key) };
 }
 
 /** The route's own words for that read: the event's key and the range it came from. */

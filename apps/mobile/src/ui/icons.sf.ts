@@ -174,6 +174,7 @@ export const SF_SYMBOLS: Record<IconName, { sf: SFSymbolName; fill?: SFSymbolNam
   // Three waves: the iPhone's own mark for a call's loudspeaker.
   speakerphone: { sf: "speaker.wave.3", fill: "speaker.wave.3.fill" },
   headphones: { sf: "headphones" },
+  repeat: { sf: "repeat" },
   hand: { sf: "hand.raised", fill: "hand.raised.fill" },
 };
 

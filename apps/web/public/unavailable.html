@@ -13,17 +13,21 @@
 [data-theme=dark]{--bg:#0f0f0e;--raised:#1c1c1b;--line:rgba(255, 255, 255, 0.14);--ink:#efefec;--muted:#aaaaa5;--agent:#5aa8ff;--agent2:#8cc3ff;--agent-soft:#11253f}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0f0f0e;--raised:#1c1c1b;--line:rgba(255, 255, 255, 0.14);--ink:#efefec;--muted:#aaaaa5;--agent:#5aa8ff;--agent2:#8cc3ff;--agent-soft:#11253f}}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;min-height:100dvh;display:flex;justify-content:center;padding:96px 16px 34vh;background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-sans);-webkit-font-smoothing:antialiased}
+body{--u:4px;position:relative;margin:0;min-height:100vh;min-height:100dvh;display:flex;justify-content:center;padding:96px 16px max(34vh,calc(76*var(--u)));background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-sans);-webkit-font-smoothing:antialiased}
 .mark{position:absolute;top:24px;left:28px;width:28px;height:28px}
 html[data-desktop] .mark{top:56px}
-main{display:flex;flex-direction:column;align-items:flex-start;gap:12px;width:min(100%,460px);margin:auto 0}
-h1{display:flex;align-items:center;gap:10px;margin:0;font-size:24px;line-height:30px;font-weight:700;letter-spacing:-0.03em;text-wrap:balance}
-p{margin:0;color:var(--muted)}
-.btn{display:inline-flex;align-items:center;height:40px;margin-top:8px;padding:0 14px;border-radius:12px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;line-height:normal;text-decoration:none}
+main{display:flex;flex-direction:column;align-items:center;gap:12px;width:min(100%,380px);margin:auto 0;text-align:center}
+h1{margin:0;font-size:24px;line-height:30px;font-weight:700;letter-spacing:-0.01em;text-wrap:balance}
+p{margin:0;color:var(--muted);text-wrap:pretty}
+/* Lines end between words, not inside one, in the two languages where a browser breaks anywhere. */
+:lang(ja){word-break:auto-phrase}
+:lang(ko){word-break:keep-all;overflow-wrap:anywhere}
+.btn{display:inline-flex;align-items:center;justify-content:center;height:48px;margin-top:8px;padding:0 16px;border-radius:14px;background:var(--ink);color:var(--bg);font-size:14px;font-weight:600;line-height:normal;text-decoration:none}
 .btn:hover{opacity:.88}
+.btn[aria-disabled]{opacity:.6;pointer-events:none}
 .btn:focus-visible{outline:none;box-shadow:0 0 0 2px var(--raised),0 0 0 4px var(--ink)}
-.orbit{width:14px;height:14px;flex:none;fill:currentColor}
-.orbit rect{opacity:.16;animation:orbit .88s step-end infinite}
+.orbit{display:inline-block;width:16px;height:16px;margin-inline-end:10px;vertical-align:calc(0.5cap - 8px);fill:currentColor}
+.orbit rect{opacity:.28;animation:orbit .88s step-end infinite}
 .orbit rect:nth-child(2){animation-delay:.11s}
 .orbit rect:nth-child(3){animation-delay:.22s}
 .orbit rect:nth-child(4){animation-delay:.33s}
@@ -31,16 +35,31 @@ p{margin:0;color:var(--muted)}
 .orbit rect:nth-child(6){animation-delay:.55s}
 .orbit rect:nth-child(7){animation-delay:.66s}
 .orbit rect:nth-child(8){animation-delay:.77s}
-@keyframes orbit{0%{opacity:1}12.5%{opacity:.62}25%{opacity:.38}37.5%,100%{opacity:.16}}
+@keyframes orbit{0%{opacity:1}12.5%{opacity:.62}25%{opacity:.38}37.5%,100%{opacity:.28}}
 @media (prefers-reduced-motion:reduce){.orbit rect{animation:none}.orbit rect:first-child{opacity:1}}
-.sky{position:fixed;left:0;right:0;bottom:0;z-index:-1;height:132px;transform:scaleY(-1);pointer-events:none}
+.sky{position:absolute;left:0;right:0;bottom:0;z-index:-1;height:132px;transform:scaleY(-1);pointer-events:none}
 .sky i{position:absolute;inset:0;-webkit-mask:var(--mask) repeat-x 0 0/24px 132px;mask:var(--mask) repeat-x 0 0/24px 132px}
 .sky i:nth-child(1){background:var(--agent-soft);--mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 22' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h4v13H0zM0 13h2v1h-2zM3 13h1v1h-1zM0 14h4v1H0zM1 15h1v1h-1zM3 15h1v1h-1zM0 16h1v1h-1zM2 16h1v1h-1zM1 17h1v1h-1zM0 18h1v1h-1zM2 18h1v1h-1zM0 20h1v1h-1z'/%3E%3C/svg%3E")}
 .sky i:nth-child(2){background:color-mix(in srgb,var(--agent2) 22%,var(--agent-soft));--mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 22' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h4v7H0zM1 7h1v1h-1zM3 7h1v1h-1zM0 8h3v1h-3zM1 9h1v1h-1zM3 9h1v1h-1zM0 10h1v1h-1zM2 10h1v1h-1zM0 12h1v1h-1z'/%3E%3C/svg%3E")}
 .sky i:nth-child(3){background:color-mix(in srgb,var(--agent2) 44%,var(--agent-soft));--mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 4 22' shape-rendering='crispEdges'%3E%3Cpath d='M0 0h4v1H0zM0 1h2v1h-2zM3 1h1v1h-1zM0 2h1v1h-1zM2 2h2v1h-2zM1 3h1v1h-1zM3 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1z'/%3E%3C/svg%3E")}
+.crew{position:absolute;left:50%;bottom:0;width:calc(88*var(--u));height:calc(72*var(--u));margin-left:calc(-44*var(--u));shape-rendering:crispEdges;pointer-events:none}
+.crew .eyes{shape-rendering:auto}
+.crew .arc{fill:none;stroke:#fff;stroke-width:.88;stroke-linecap:round}
+[data-theme=dark] .crew{--H:#c9ced6;--J:#c9ced6;--K:#646b78;--k:#949ba8;--G:#5b657a}
+@media (prefers-reduced-motion:no-preference){
+.crew .blink{transform-box:fill-box;transform-origin:center;animation:blink 5.3s infinite}
+.crew>g:nth-of-type(2n) .blink{animation-duration:7.1s;animation-delay:-2.6s}
+.crew>g:nth-of-type(3n) .blink{animation-duration:6.2s;animation-delay:-4.4s}
+.crew .work{animation:work 1.4s step-end infinite}
+}
+@keyframes blink{0%,96%,100%{transform:scaleY(1)}98%{transform:scaleY(.12)}}
+@keyframes work{50%{transform:translateY(-1px)}}
 .strip{display:none;position:fixed;top:0;left:0;right:0;height:40px}
 html[data-desktop=mac] .strip{display:block}
-@media (max-width:639px){body{padding-top:72px}}
+@media (max-width:639px){body{padding-top:72px}.mark{left:16px}.btn{align-self:stretch}}
+@media (max-width:359px),(max-height:759px){body{--u:3px}}
+@media (max-height:559px){body{--u:2px;padding-top:72px}}
+@media (max-height:559px) and (min-width:640px){body{padding-top:24px}main{width:560px}}
 </style>
 <script>
 // Before the first paint, as index.html does. Mirrors the app's choices: STORAGE_KEYS.theme
@@ -48,13 +67,15 @@ html[data-desktop=mac] .strip{display:block}
 // (packages/i18n/src/locale.ts), plus the landing's agentes_locale cookie. index.html's boot box picks the same way, from the same 14 languages.
 (() => {
   const html = document.documentElement;
-  const saved = (key) => {
+  // Reading storage or a cookie throws in a sandboxed frame, storage also where the browser blocks it.
+  const read = (from) => {
     try {
-      return localStorage.getItem(key);
+      return from();
     } catch {
       return null;
     }
   };
+  const saved = (key) => read(() => localStorage.getItem(key));
   try {
     let theme = saved("agentes.theme");
     if (theme !== "light" && theme !== "dark") theme = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
@@ -69,7 +90,7 @@ html[data-desktop=mac] .strip{display:block}
   const lang = () => {
     const stored = saved("agentes.locale");
     if (stored && stored !== "auto" && known(stored)) return known(stored);
-    const cookie = /(?:^|;\s*)agentes_locale=([\w-]+)/.exec(document.cookie);
+    const cookie = /(?:^|;\s*)agentes_locale=([\w-]+)/.exec(read(() => document.cookie));
     if (stored !== "auto" && cookie && known(cookie[1])) return known(cookie[1]);
     const tags = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language];
     for (const tag of tags) if (known(tag)) return known(tag);
@@ -90,13 +111,15 @@ html[data-desktop=mac] .strip{display:block}
 <a id="retry" class="btn" href="">Try now</a>
 </main>
 <i class="sky" aria-hidden="true"><i></i><i></i><i></i></i>
+<svg class="crew" viewBox="0 0 88 72" fill="none" aria-hidden="true"><defs><path id="o" d="M4.64 0H11.36A4.64 4.64 0 0 1 16 4.64V11.36A4.64 4.64 0 0 1 11.36 16H0.864A0.864 0.864 0 0 1 0 15.136V4.64A4.64 4.64 0 0 1 4.64 0Z"/><clipPath id="c"><use href="#o"/></clipPath><g id="b" clip-path="url(#c)"><use href="#o" fill="var(--t2)"/><path stroke="var(--t0)" d="M10 13.5h1m1 0h1m1 0h1M9 14.5h1m3 0h1m1 0h1M0 15.5h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h4"/><path stroke="var(--t1)" d="M12 7.5h1m1 0h1M15 8.5h1M2 9.5h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1M1 10.5h1m3 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1M0 11.5h1m1 0h1m1 0h12M1 12.5h1m1 0h1m1 0h3m1 0h7M0 13.5h10m1 0h1m1 0h1m1 0h1M0 14.5h9m1 0h3m1 0h1M1 15.5h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1"/><path stroke="var(--t3)" d="M3 0.5h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h3M0 1.5h1m1 0h14M0 2.5h2m1 0h13M0 3.5h4m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1M0 4.5h7m1 0h3m1 0h1m1 0h1M1 5.5h1m1 0h1m1 0h1m1 0h1m1 0h1M0 6.5h1m1 0h1m1 0h1m1 0h1m3 0h1M0 8.5h1"/><path stroke="var(--t4)" d="M0 0.5h3m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1M1 1.5h1M2 2.5h1"/></g></defs><path stroke="rgba(23,23,22,.16)" d="M39 60.5h1m1 0h7m1 0h1m1 0h1M32 61.5h1m3 0h1m1 0h1m1 0h1m1 0h1m1 0h3m1 0h1m1 0h1m1 0h1m3 0h1"/><path stroke="#c4c4be" d="M34 20.5h20M33 21.5h1M33 22.5h1M33 23.5h1M33 24.5h1M33 25.5h1M33 26.5h1M33 27.5h1M33 28.5h1M33 29.5h1M33 30.5h1M33 31.5h1M33 32.5h1M33 33.5h1M33 34.5h1M33 35.5h1M33 36.5h1M33 37.5h1m18 0h1M33 38.5h1M33 39.5h1M33 40.5h1M33 41.5h1m18 0h1M33 42.5h1M33 43.5h1M33 44.5h1M33 45.5h1m18 0h1M33 46.5h1M33 47.5h1M33 48.5h1M33 49.5h1m18 0h1M33 50.5h1m19 0h1M33 51.5h1m18 0h1M33 52.5h1M33 53.5h1m18 0h1M33 54.5h1m19 0h1M33 55.5h1m8 0h1m1 0h1m5 0h1m1 0h1M33 56.5h1m8 0h3M33 57.5h1m18 0h1M33 58.5h1m19 0h1"/><path stroke="#eeeeea" d="M34 21.5h1m1 0h8m1 0h1m1 0h1M35 22.5h1m1 0h1m1 0h8m1 0h1m1 0h1M34 23.5h1m1 0h1m1 0h8m1 0h1m1 0h1M35 24.5h18M34 25.5h1M35 26.5h1M34 27.5h1m1 0h1m1 0h6m1 0h1m1 0h1m1 0h1M35 28.5h18M34 29.5h1M35 30.5h1M34 31.5h1m1 0h6m1 0h1m1 0h1m1 0h1M35 32.5h1m1 0h1m1 0h8m1 0h1m1 0h1M34 33.5h1m1 0h6m1 0h1m1 0h1m1 0h1M35 34.5h1M34 35.5h2M35 36.5h1M34 37.5h1M35 38.5h1M34 39.5h2M35 40.5h1M34 41.5h6m1 0h1m1 0h1m1 0h1M35 42.5h10m1 0h1M34 43.5h8m1 0h1m1 0h1M35 44.5h1m1 0h1m1 0h1m1 0h1M34 45.5h6m1 0h1m1 0h1M35 46.5h1m1 0h1m1 0h1m1 0h1M34 47.5h8m1 0h1m1 0h1M35 48.5h1m1 0h1m1 0h1m1 0h1M34 49.5h6m1 0h1m1 0h1M35 50.5h1m1 0h1m1 0h1M34 51.5h6m1 0h1m1 0h1m1 0h1M35 52.5h1m1 0h1m1 0h1m1 0h1M34 53.5h6m1 0h1m1 0h1M35 54.5h6m1 0h1m1 0h1m1 0h1M34 55.5h4m1 0h1m1 0h1m3 0h1M35 56.5h1m1 0h5m4 0h1m1 0h1M34 57.5h6m1 0h1m1 0h1M35 58.5h6m1 0h1m1 0h1m1 0h1"/><path stroke="#fbfbf9" d="M35 21.5h1M34 22.5h1m1 0h1m1 0h1M35 23.5h1m1 0h1M34 24.5h1M35 25.5h1M34 26.5h1M35 27.5h1m1 0h1M34 28.5h1M35 29.5h1M34 30.5h1M35 31.5h1M34 32.5h1m1 0h1m1 0h1M35 33.5h1M34 34.5h1M34 36.5h1M35 37.5h1M34 38.5h1M34 40.5h1M34 42.5h1M34 44.5h1M34 46.5h1M34 48.5h1M34 50.5h1M34 52.5h1M34 54.5h1M34 56.5h1m1 0h1M34 58.5h1"/><path stroke="#dcdcd7" d="M44 21.5h1m1 0h1m1 0h6M47 22.5h1m1 0h1m1 0h3M46 23.5h1m1 0h1m1 0h4M53 24.5h1M36 25.5h2m9 0h3m1 0h3M36 26.5h18M44 27.5h1m1 0h1m1 0h1m1 0h4M53 28.5h1M36 29.5h2m9 0h3m1 0h3M36 30.5h18M42 31.5h1m1 0h1m1 0h1m1 0h6M47 32.5h1m1 0h1m1 0h3M42 33.5h1m1 0h1m1 0h1m1 0h6M52 34.5h2M52 35.5h2M52 36.5h2M53 37.5h1M52 38.5h2M52 39.5h2M52 40.5h2M40 41.5h1m1 0h1m1 0h1m1 0h6m1 0h1M45 42.5h1m1 0h7M42 43.5h1m1 0h1m1 0h8M43 44.5h1m1 0h1m1 0h1m1 0h1m1 0h3M40 45.5h1m1 0h1m1 0h8m1 0h1M43 46.5h1m1 0h1m1 0h1m1 0h1m1 0h3M42 47.5h1m1 0h1m1 0h8M43 48.5h1m1 0h1m1 0h1m1 0h1m1 0h3M40 49.5h1m1 0h1m1 0h8m1 0h1M41 50.5h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h2M40 51.5h1m1 0h1m1 0h1m1 0h6m1 0h1M43 52.5h1m1 0h1m1 0h1m1 0h1m1 0h3M40 53.5h1m1 0h1m1 0h8m1 0h1M41 54.5h1m1 0h1m1 0h1m1 0h6M38 55.5h1m1 0h1m5 0h4m1 0h1m1 0h1M45 56.5h1m3 0h5M40 57.5h1m1 0h1m1 0h8m1 0h1M41 58.5h1m1 0h1m1 0h1m1 0h6"/><path stroke="#7d7d77" d="M54 21.5h1M54 22.5h1M54 23.5h1M54 24.5h1M54 25.5h1M54 26.5h1M54 27.5h1M54 28.5h1M54 29.5h1M54 30.5h1M54 31.5h1M54 32.5h1M54 33.5h1M54 34.5h1M54 35.5h1M54 36.5h1M54 37.5h1M54 38.5h1M54 39.5h1M54 40.5h1M54 41.5h1M54 42.5h1M54 43.5h1M54 44.5h1M54 45.5h1M54 46.5h1M54 47.5h1M54 48.5h1M54 49.5h1M54 50.5h1M54 51.5h1M54 52.5h1M54 53.5h1M54 54.5h1M43 55.5h1m10 0h1M54 56.5h1M54 57.5h1M54 58.5h1M34 59.5h20"/><path stroke="#a3a39d" d="M38 25.5h9M38 29.5h9M36 44.5h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1M36 46.5h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1M36 48.5h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1M36 50.5h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1M36 52.5h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1m1 0h1"/><path stroke="#2f7a4f" d="M50 25.5h1M50 29.5h1"/><path stroke="#141413" d="M36 34.5h16M36 35.5h16M36 36.5h2m1 0h13M36 37.5h3m1 0h12M36 38.5h2m1 0h2m3 0h8M36 39.5h16M36 40.5h16"/><path stroke="#5fc48a" d="M38 36.5h1M39 37.5h1M38 38.5h1m2 0h3"/><path stroke="#e0a84a" d="M47 56.5h1"/><path stroke="rgba(95,196,138,.45)" d="M41 36.5h7"/><g transform="translate(36 4)"><path stroke="#000" opacity=".14" d="M1 16.5h14"/><g style="--t0:#7d2842;--t1:#c9406a;--t2:#df6588;--t3:#f58aa6;--t4:#fac5d3"><use href="#o" fill="#983050" transform="translate(0 -0.35) scale(1 0.968)"/><use href="#o" fill="#c9406a" transform="translate(0 0.25) scale(1 0.968)"/><g transform="translate(0 0.85) scale(1 0.968)"><use href="#b"/><g class="eyes blink" fill="#fff"><rect x="5.26" y="7.87" width="1.49" height="1.92" rx="0.74"/><rect x="9.26" y="7.87" width="1.49" height="1.92" rx="0.74"/></g><path stroke="#ffffff" d="M11 -2.5h1m1 0h1M10 -1.5h2m1 0h2M10 0.5h2m1 0h2M11 1.5h1m1 0h1"/><path stroke="#f7c9da" d="M12 -2.5h1M10 -0.5h1m3 0h1M12 1.5h1"/><path stroke="#f2c14e" d="M12 -1.5h1M11 -0.5h3M12 0.5h1"/><path stroke="#3fae6a" d="M12 2.5h1M11 3.5h2"/></g></g></g><g transform="translate(7 46)"><path stroke="#000" opacity=".14" d="M1 16.5h14"/><g class="work" style="--t0:#273185;--t1:#3f4fd6;--t2:#5e6deb;--t3:#7d8bff;--t4:#bec5ff"><use href="#o" fill="#2f3ca1" transform="translate(-0.35 0) scale(0.952 1)"/><use href="#o" fill="#3f4fd6" transform="translate(0.38 0) scale(0.952 1)"/><g transform="translate(1.11 0) scale(0.952 1)"><use href="#b"/><g class="eyes blink" fill="#fff"><rect x="5" y="7.8" width="2.4" height="1.04" rx="0.52"/><rect x="9.07" y="7.8" width="2.26" height="1.04" rx="0.52"/></g><path stroke="var(--G,#23272e)" d="M5 -2.5h2m1 0h3M3 -1.5h3m1 0h6M2 -0.5h12M2 0.5h12"/><path stroke="#7d8796" d="M7 -2.5h1M6 -1.5h1"/><path stroke="var(--K,#1d1d1b)" d="M14 0.5h5"/></g></g></g><g transform="translate(66 46)"><path stroke="#000" opacity=".14" d="M1 16.5h14"/><g style="--t0:#774e07;--t1:#c07d0b;--t2:#daa034;--t3:#f3c25c;--t4:#f9e1ae"><use href="#o" fill="#915e08" transform="translate(1.11 0.68) scale(0.952 0.978)"/><use href="#o" fill="#915e08" transform="translate(0.63 0.34) scale(0.952 0.978)"/><use href="#o" fill="#c07d0b" transform="translate(0.14 0.01) scale(0.952 0.978)"/><g transform="translate(-0.35 -0.32) scale(0.952 0.978)"><use href="#b"/><g class="eyes blink" fill="#fff"><rect x="4.14" y="4.32" width="1.4" height="4.32" rx="0.7"/><rect x="8.1" y="4.32" width="1.49" height="4.32" rx="0.74"/></g><path stroke="#ff6b5e" d="M7 -5.5h2M6 -4.5h4M7 -3.5h2"/><path stroke="var(--k,#3a3a37)" d="M7 -2.5h2M7 -1.5h2M7 -0.5h2"/><path stroke="var(--K,#1d1d1b)" d="M6 0.5h4"/></g></g></g><g transform="translate(23 50)"><path stroke="#000" opacity=".14" d="M1 16.5h14"/><g style="--t0:#003d82;--t1:#0063d1;--t2:#4693e8;--t3:#8cc3ff;--t4:#c6e1ff"><use href="#o" fill="#004a9e" transform="translate(-0.34 0.51) scale(0.969 0.986)"/><use href="#o" fill="#0063d1" transform="translate(0.24 0.11) scale(0.969 0.986)"/><g transform="translate(0.83 -0.29) scale(0.969 0.986)"><use href="#b"/><g class="eyes blink" fill="#fff"><rect x="6.22" y="4.35" width="1.49" height="4.32" rx="0.74"/><rect x="10.25" y="4.35" width="1.42" height="4.32" rx="0.71"/></g><path stroke="var(--H,#3a3a37)" d="M4 -2.5h8M2 -1.5h2m8 0h2M1 -0.5h1m12 0h1M0 0.5h1m14 0h1M0 1.5h1m14 0h1M-1 2.5h1m16 0h1M-1 3.5h1m16 0h1M-1 4.5h1m16 0h1M16 5.5h1"/><path stroke="var(--J,#1d1d1b)" d="M-1 5.5h1M-1 6.5h1M-1 7.5h1M-1 8.5h1M-1 9.5h1"/><path stroke="var(--K,#1d1d1b)" d="M0 5.5h2M1 6.5h1M1 7.5h1M1 8.5h1M0 9.5h2"/><path stroke="#7d8796" d="M0 6.5h1M0 7.5h1M0 8.5h1"/><path stroke="var(--k,#3a3a37)" d="M0 10.5h1M0 11.5h1M1 12.5h1M2 13.5h2"/><path stroke="#5b6270" d="M4 13.5h2"/></g></g></g><g transform="translate(49 50)"><path stroke="#000" opacity=".14" d="M1 16.5h14"/><g style="--t0:#095953;--t1:#0f8f86;--t2:#2eb0a3;--t3:#4cd0c0;--t4:#a6e8e0"><g><use href="#b"/><g class="eyes blink" fill="#fff"><rect x="5.26" y="5.28" width="1.49" height="4.32" rx="0.74"/><rect x="9.26" y="5.28" width="1.49" height="4.32" rx="0.74"/></g><path stroke="#ec6f9a" d="M10 -2.5h2m3 0h2M10 -1.5h3m1 0h3M10 -0.5h3m1 0h3M10 0.5h3m1 0h3M10 1.5h2m3 0h2"/><path stroke="#b9466f" d="M13 -0.5h1"/></g></g></g></svg>
 <div class="strip" data-tauri-drag-region="deep" aria-hidden="true"></div>
 <script>
 // Until the server answers again, this page asks for the address it stands in for, and loads it as soon as the
 // answer isn't a proxy's error (Caddy's 502 to 504, Cloudflare's 52x). One question at a time: the proxy may hold it
-// while the server restarts. location.replace is a GET without the hash, so a form is never sent again. An address
-// under /api/ may be a sign-in's one-time return: the server's health stands in for it, so only the load runs it. A
-// redirect is the server's answer, never followed (to the apps' links or another site, fetch would fail).
+// while the server restarts. The question is an OPTIONS, which runs none of the address's handlers, so a link that
+// works once (a sign-in's return, a connector's) is still unused when the page opens it. Never HEAD: servers answer
+// it with GET's handler. It follows no redirect, which to another site or to an app's own link would fail it.
+// location.replace is a GET without the hash, so a form is never sent again.
 (() => {
   // title, text, paid, retry. The markup is the English.
   const WORDS = {
@@ -124,29 +147,49 @@ html[data-desktop=mac] .strip{display:block}
     });
   }
   if (location.pathname === "/done") byId("paid").hidden = false;
-  const target = location.pathname === "/unavailable.html" ? "/" : location.pathname + location.search;
-  const probe = target.startsWith("/api/") ? "/api/health" : target;
+  // The whole address: a path that starts with two slashes, alone, would lead to another site.
+  const target = location.origin + (location.pathname === "/unavailable.html" ? "/" : location.pathname + location.search);
   const retry = byId("retry");
   retry.href = target;
   retry.addEventListener("click", (event) => {
     event.preventDefault();
+    if (retry.hasAttribute("aria-disabled")) return;
+    retry.setAttribute("aria-disabled", "true");
+    // An address that is a download leaves this page here.
+    setTimeout(() => retry.removeAttribute("aria-disabled"), 10000);
     location.replace(target);
   });
-  let wait = 3000;
+  // An address can answer the question and still fail when it loads, which brings this page back. So each time the
+  // page opens the address by itself, the one that comes back within 5 minutes starts with a longer wait.
+  const OPENED = "agentes.away";
+  let first = 3000;
+  try {
+    const last = JSON.parse(sessionStorage.getItem(OPENED));
+    if (Date.now() - last.at < 300000) first = last.wait;
+  } catch {}
+  const longer = (ms) => Math.min(ms * 1.5, 30000);
+  const open = () => {
+    try {
+      sessionStorage.setItem(OPENED, JSON.stringify({ at: Date.now(), wait: longer(first) }));
+    } catch {}
+    location.replace(target);
+  };
+  let wait = first;
   let timer = 0;
   let asking = false;
   const later = () => {
     asking = false;
     clearTimeout(timer);
-    timer = setTimeout(ask, wait);
-    wait = Math.min(wait * 1.5, 30000);
+    // A quarter sooner or later, so tabs that got this page together don't all ask together.
+    timer = setTimeout(ask, wait * (0.75 + Math.random() / 2));
+    wait = longer(wait);
   };
   function ask() {
     clearTimeout(timer);
     if (asking || document.visibilityState === "hidden") return;
     asking = true;
-    fetch(probe, { cache: "no-store", credentials: "same-origin", redirect: "manual" }).then(
-      (res) => (MISS.includes(res.status) ? later() : location.replace(target)),
+    fetch(target, { method: "OPTIONS", redirect: "manual", cache: "no-store", credentials: "same-origin" }).then(
+      (res) => (MISS.includes(res.status) ? later() : open()),
       later,
     );
   }

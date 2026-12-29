@@ -111,6 +111,17 @@ export async function settle(times = 4) {
   for (let i = 0; i < times; i++) await act(() => new Promise((r) => setTimeout(r, 0)));
 }
 
+/** A part of the app one can leave while the rest of it stays: `go()` takes it away, and what it asked goes on. */
+export function leavable(ui: ReactNode) {
+  let away = () => {};
+  function Place() {
+    const [there, setThere] = useState(true);
+    away = () => setThere(false);
+    return there ? ui : null;
+  }
+  return { place: <Place />, go: () => tell(() => away()) };
+}
+
 /** Leaves the screen drawn: everything on it goes. */
 export const leave = () => cleanup();
 

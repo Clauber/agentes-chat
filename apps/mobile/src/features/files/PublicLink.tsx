@@ -1,5 +1,5 @@
 import { useDriveLink } from "@agenteschat/client";
-import { errorText, knownErrorText } from "@agenteschat/client/lib/errors";
+import { errorText, knownErrorText, restrictionLine } from "@agenteschat/client/lib/errors";
 import { upcomingAt } from "@agenteschat/client/lib/format";
 import type { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
@@ -34,6 +34,8 @@ export function usePublicLink(artifactId: string): PublicLink {
   );
   const link = inspection.data?.link;
   const failed = inspection.isError && !inspection.data;
+  // Ended by whoever runs the server: it says why, with nothing to press.
+  const ended = restrictionLine(t, inspection.data?.ended && "drive.link_ended", inspection.data?.ended);
   // Where the finger left it, while the server catches up; none before it is known.
   const on = pending === "publish" || (link !== undefined && link !== null && pending !== "revoke");
   const flip = () => {
@@ -64,12 +66,14 @@ export function usePublicLink(artifactId: string): PublicLink {
       icon="globe"
       label={t("publicLink.title")}
       sub={
-        failed ? (knownErrorText(t, inspection.error, i18n.language) ?? t("publicLink.failed")) : t("publicLink.file")
+        failed
+          ? (knownErrorText(t, inspection.error, i18n.language) ?? t("publicLink.failed"))
+          : (ended ?? t("publicLink.file"))
       }
       subLines={0}
       {...(failed
         ? { action: { label: t("common.retry"), onPress: () => void inspection.refetch() } }
-        : inspection.data
+        : inspection.data && !ended
           ? { toggle: on, onPress: flip }
           : {})}
     />,

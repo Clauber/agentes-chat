@@ -1,7 +1,7 @@
 import type { PlanAccountUsage, PlanUseKind } from "@agenteschat/client";
 import { useAiAccounts, useApi, usePlanUsage } from "@agenteschat/client";
 import { computerNameOf } from "@agenteschat/client/lib/computer";
-import { formatTokensShort, formatUsd } from "@agenteschat/client/lib/format";
+import { formatTokensShort } from "@agenteschat/client/lib/format";
 import {
   accountKinds,
   accountName,
@@ -75,14 +75,14 @@ export function UsageAccountScreen({ accountKey }: { accountKey: string }) {
         ) : !account ? (
           <LoadFailed error={usage.error} onRetry={() => void usage.refetch()} />
         ) : (
-          <Detail account={account} money={usage.data?.money === true} several={several} />
+          <Detail account={account} several={several} />
         )}
       </View>
     </PaperScreen>
   );
 }
 
-function Detail({ account, money, several }: { account: PlanAccountUsage; money: boolean; several: boolean }) {
+function Detail({ account, several }: { account: PlanAccountUsage; several: boolean }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory();
@@ -95,7 +95,6 @@ function Detail({ account, money, several }: { account: PlanAccountUsage; money:
   const computer = several ? computerNameOf(t, org?.name ?? "", account.machineName, isPersonal(org)) : null;
   const where = accountWhere(t, account, computer);
   const tokens = t("usageViews.monthTokens", { tokens: formatTokensShort(t, i18n.language, account.monthTokens) });
-  const priced = money && typeof account.equivalentUsd === "number";
   const near = account.usage ? planState(account.usage).state !== "ok" : false;
   // Every agent, biggest share first: open, nothing left folded.
   const agents = [...shares.shown, ...shares.rest];
@@ -182,20 +181,7 @@ function Detail({ account, money, several }: { account: PlanAccountUsage; money:
               </GroupedList>
             </>
           ) : null}
-          {account.monthTokens > 0 ? (
-            priced ? (
-              <GroupedFooter
-                hint={{
-                  name: t("common.about", { label: t("usageViews.apiPrice") }),
-                  text: t("usageViews.apiPriceHint"),
-                }}
-              >
-                {`${tokens} · ${t("usageViews.equivalent", { amount: formatUsd(i18n.language, account.equivalentUsd ?? 0) })}`}
-              </GroupedFooter>
-            ) : (
-              <GroupedFooter>{tokens}</GroupedFooter>
-            )
-          ) : null}
+          {account.monthTokens > 0 ? <GroupedFooter>{tokens}</GroupedFooter> : null}
           {where ? <GroupedFooter>{where}</GroupedFooter> : null}
         </>
       ) : null}

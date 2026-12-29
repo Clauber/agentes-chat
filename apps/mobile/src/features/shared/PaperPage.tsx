@@ -14,7 +14,7 @@ import {
   useTheme,
 } from "@/ui";
 import { BarGround } from "@/ui/BarFade";
-import { CoverBarBackdrop, useCoverScroll } from "@/ui/cover";
+import { BAR_MAX_SCALE, CoverBarBackdrop, useCoverScroll } from "@/ui/cover";
 import { chatScrollAnchor } from "@/ui/EdgeBlur";
 import { usePane, useReadableSide } from "@/ui/pane";
 import { SPACE } from "@/ui/rhythm";
@@ -30,6 +30,10 @@ const TAKES = 12;
 const FROM_UNDER = 6;
 /** Over how many points Android's bar takes its ground, once something is under it. */
 const GROUND = 12;
+/** How long before a cover has gone from under the bar its ground starts to come. */
+const COVER_LEFT = 24;
+/** How far a page that opens with an art this tall (`cover`) goes before the ground of its bar comes in over it. */
+export const groundComes = (cover: number, bar: number) => Math.max(0, cover - bar - COVER_LEFT);
 
 /** What the parts of a page share: the title among its words, and the bar that says it once that one is gone. */
 export interface Paper {
@@ -155,6 +159,7 @@ export interface PaperBarEnd {
  * something scrolls there. `always`: a page whose content has no title of its own (a drawing that runs to the screen's
  * edges) says it here from the start. `joined`: what stands right under the bar stays there (a sheet's names and
  * letters), so on Android too the bar is on the page's own color, and not on the tone that parts it from what goes under.
+ * `cover`: the page opens with an art this tall, up behind the bar, which stays clear until the art has gone from there.
  */
 export function PaperBar({
   paper,
@@ -164,11 +169,13 @@ export function PaperBar({
   right,
   always = false,
   joined = false,
+  cover = 0,
 }: {
   paper: Paper;
   title: string;
   always?: boolean;
   joined?: boolean;
+  cover?: number;
 } & PaperBarEnd) {
   const { colors } = useTheme();
   const { row, end: endRoom } = usePageBar();
@@ -180,12 +187,13 @@ export function PaperBar({
     return { opacity: k, transform: [{ translateY: reduced ? 0 : (1 - k) * FROM_UNDER }] };
   }, [y, gone, always, reduced]);
   const end = endRoom((actions?.length ?? 0) + (right ? 1 : 0), action?.label);
+  const from = groundComes(cover, bar);
   return (
     <>
       {IOS || joined ? (
-        <BarGround y={y} bar={bar} color={colors.bg} />
+        <BarGround y={y} bar={bar} color={colors.bg} from={from} />
       ) : (
-        <CoverBarBackdrop y={y} from={0} to={GROUND} height={bar} />
+        <CoverBarBackdrop y={y} from={from} to={from + GROUND} height={bar} />
       )}
       <Animated.View
         pointerEvents="none"
@@ -198,7 +206,7 @@ export function PaperBar({
         <Text
           variant="title"
           numberOfLines={1}
-          maxFontSizeMultiplier={1.2}
+          maxFontSizeMultiplier={BAR_MAX_SCALE}
           {...(always ? { accessibilityRole: "header" as const } : {})}
           style={styles.words}
         >

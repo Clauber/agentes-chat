@@ -86,6 +86,15 @@ class Socket {
 }
 Object.assign(globalThis, { WebSocket: Socket });
 
+// The locked page is a root of its own, with none of the app's routes over it: expo-router throws there.
+const routes = await import("expo-router");
+mock.module("expo-router", () => ({
+  ...routes,
+  useNavigation: () => {
+    throw new Error("Couldn't find a navigation object.");
+  },
+}));
+
 // Each place's own sign-in, told apart by where the phone keeps it.
 const { createAuthClient } = await import("better-auth/react");
 mock.module("@better-auth/expo/client", () => ({ expoClient: (o: { storagePrefix: string }) => o }));

@@ -43,12 +43,12 @@ import { SPACE } from "@/ui/rhythm";
 import { boardHref } from "../links/logic";
 import { useFailed } from "../routines/hooks";
 import { Gap, SettingsPage, useUnsavedGuard } from "../settings/parts";
-import { agentOptions } from "../shared/agent-options";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useNow, useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { goBack, successHaptic } from "../shared/parts";
+import { agentOptions } from "../shared/pick-options";
 import { useAgentLook, useDestination, useWidgetAiWay, useWidgetWords } from "./hooks";
 import {
   asksInCard,

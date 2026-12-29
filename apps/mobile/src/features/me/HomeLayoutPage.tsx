@@ -20,6 +20,7 @@ import {
 } from "../chats/home-layout";
 import { homeViewChoiceOf, homeViewOf } from "../chats/logic";
 import { setHomeLayout, useHomeLayout } from "../chats/useHomeLayout";
+import { useMyList } from "../chats/useMyList";
 import { Gap } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useDirectory, useOrgId } from "../shared/hooks";
@@ -34,7 +35,8 @@ type Item = HomePart | typeof LAST_PART;
  * views) always shows: it is the list of conversations. Other channels, for an administrator who has some, can be
  * hidden and always stands last. Favoritos' switch puts them on their strip of faces; off, as it starts, they lead the
  * list. Where the agents are listed is the view menu's (Setores). "Voltar ao padrão" once
- * anything of this phone's changed. Kept on this phone (`useHomeLayout`), shown on Conversas at once.
+ * anything of this phone's changed. Kept on this phone (`useHomeLayout`), shown on Conversas at once. Last, the agents
+ * the person took off their list, on every device: Show puts one back, as in the web's Customize sidebar.
  */
 export function HomeLayoutPage() {
   const { t } = useTranslation();
@@ -44,6 +46,8 @@ export function HomeLayoutPage() {
   const dir = useDirectory();
   const rightHand = rightHandOf(dir.agents);
   const field = rightHand && canTalk(rightHand) ? rightHand : null;
+  const { hidden, show } = useMyList();
+  const offList = [...dir.agentById.values()].filter((a) => hidden.has(a.id));
   const others = (useChannels(orgId).data ?? []).some((c) => c.seenAsAdmin);
   const hasSectors = (useAgentGroups(orgId).data?.length ?? 0) > 0;
   const view = isPersonal(org)
@@ -86,6 +90,7 @@ export function HomeLayoutPage() {
       <GroupedHeader>{t("mobile.homeLayout.parts")}</GroupedHeader>
       <GroupedList>
         <ReorderList
+          bare
           items={items}
           keyOf={(item) => item}
           movable={layout.order.length}
@@ -117,6 +122,26 @@ export function HomeLayoutPage() {
           </GroupedList>
         </>
       )}
+      {offList.length > 0 ? (
+        <>
+          <GroupedHeader>{t("shell.sidebarSetup.hiddenAgents")}</GroupedHeader>
+          <GroupedList>
+            {offList.map((a) => (
+              <GroupedRow
+                key={a.id}
+                leading={<AgentFace agentId={a.id} size={GROUPED_ROW.lead} live={false} />}
+                label={a.name}
+                labelLines={0}
+                action={{
+                  label: t("shell.sidebarSetup.showAgent"),
+                  said: `${t("contextMenu.showInList")}: ${a.name}`,
+                  onPress: () => show(a.id),
+                }}
+              />
+            ))}
+          </GroupedList>
+        </>
+      ) : null}
     </Page>
   );
 }

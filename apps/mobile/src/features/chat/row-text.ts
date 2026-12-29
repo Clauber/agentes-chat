@@ -55,9 +55,11 @@ function keptFor(m: Message, t: TFunction, language: string, names: boolean): Wo
   const meta = m.meta;
   // What the server wrote itself is said in the person's language; a stopped reply drops the server's note. Where a
   // task ran is said only where the workspace has more than one computer.
-  const said = hidesBody(m)
-    ? ""
-    : reminderBody(splitCanceled(serverBody(t, ownText(m.body, meta), meta, language, names), meta).body, meta);
+  const said = m.deleted
+    ? t("channel.deleted")
+    : hidesBody(m)
+      ? ""
+      : reminderBody(splitCanceled(serverBody(t, ownText(m.body, meta), meta, language, names), meta).body, meta);
   // A long work's anchor once it's over: no promise left, and dimmed (its line says how it ended). The right hand's
   // stand-in line is its pill's sentence (`NoAiCard`): no text above it too.
   const body = callRecapOf(meta) || isStandInLine(meta) ? "" : m.longWork ? workAnchorBody(said, m.longWork) : said;

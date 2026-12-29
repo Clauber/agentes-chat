@@ -111,3 +111,33 @@ through its own search and rarely calls ours.
 With `urls` (point 3), on the same day and one run each: Claude Code read ten given pages in two calls of five and
 Codex and OpenCode asked for theirs together too, so what opens at once no longer hangs on the AI. OpenCode has no
 search of its own: with no search service set, it looked for one for over three minutes.
+
+## Addendum (2026-12-28): any of our reads at the same time
+
+An agent whose work needs several skills asks for them in one step, and Claude Code and Codex still loaded them one
+after another: the runner marked four tools as read only, and `load_skill` wasn't one of them. API brains already ran
+such calls side by side, by the kind the run policy gives each tool.
+
+1. **One rule for every brain.** `toolOnlyReads` (`tools/run-policy.ts`): the policy says the tool reads, and it asks
+   nobody. API brains group a step's calls by it, and the server marks our own tools by it in the list it sends the
+   runner (`_meta` `agentes/readOnly`), which the runner turns into MCP's `readOnlyHint`. A new read is marked by its
+   line in the policy, with no list to keep beside it.
+2. **A connected app's reads stay unmarked.** API brains hold them to four at a time for the app's rate limits; a CLI
+   runs every marked call of a step at once.
+3. **Changes still go one at a time**, and so does a script a skill brings.
+4. **Versions apart.** An older runner passes the mark on without reading it and goes on as before. An older server
+   sends none, so the runner keeps its own four names, which a mission's fixed list needs too.
+
+Measured with the real CLIs against a made-up model and made-up tools, five calls in one step:
+
+| Five `load_skill` in one step | Before | After |
+| --- | --- | --- |
+| Codex 0.164.0, 3 s each | 15.1 s | 3.0 s |
+| Codex 0.180.0, 3 s each | 15.1 s | 3.0 s |
+| Claude Code 2.1.354, 3 s each | 15.1 s | 3.0 s |
+| Codex 0.180.0, 0.2 s each | 1.1 s | 0.2 s |
+| Codex 0.180.0, 0.02 s each | 0.15 s | 0.05 s |
+
+`read_skill_file` gives the same. Five `remember` of 1 s each, a change, still go one at a time: 5.3 s on Codex and 5.4 s
+on Claude Code. What it saves is what the calls take past the slowest one: seconds where the server answers slowly,
+little where it answers at once. An agent that asks for one skill per step gains nothing here.

@@ -298,6 +298,12 @@ describe("Configurações do workspace", () => {
     expect((document.querySelector(".store") as HTMLElement).textContent).toContain("Conecte os apps do seu time");
   });
 
+  test("a missing agent leaves the connected apps unfiltered", async () => {
+    await go(seedState(), "settings/connectors?for=missing-agent");
+    expect(connectedNames()).toContain("GitHub");
+    expect(screen().queryByRole("button", { name: /^Limpar / })).toBeNull();
+  });
+
   test("add a connector from the searchable store with an API key, then see what it does", async () => {
     const { state } = await go(seedState(), "settings/connectors");
     const store = await openStore();
@@ -335,6 +341,8 @@ describe("Configurações do workspace", () => {
     await click(within(store).getByRole("link", { name: "Gerenciar aplicativos" }));
     await settle(6);
     expect(connectedNames()).toContain("Sentry");
+    expect(connectedNames()).toContain("GitHub");
+    expect(screen().queryByRole("button", { name: /^Limpar / })).toBeNull();
   });
 
   test("Google Drive connects through Composio: straight to its page, no address or key of ours", async () => {

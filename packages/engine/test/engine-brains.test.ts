@@ -416,6 +416,41 @@ test("a computer brain that keeps doing real work between promises gets both con
   ]);
 });
 
+test("a computer brain that works past its promise and never writes the answer is asked once, then the run failed", async () => {
+  const promise = "Rodei os testes; vou corrigir o lint.";
+  f = await setup({
+    judge: (kind, _id, state) =>
+      kind === "follow_through" ? (state.reply === promise ? "continue" : "done") : undefined,
+  });
+  await computerAgent(f);
+  const ran = (id: string): BrainEvent => ({
+    type: "tool_call",
+    id,
+    name: "Bash",
+    input: { command: "bun run lint" },
+    executed: { content: "ok" },
+  });
+  const turns: BrainEvent[][] = [
+    [ran("t1"), { type: "done", text: promise }],
+    [ran("t2"), { type: "done", text: "" }],
+    [{ type: "done", text: "" }],
+  ];
+  const { brain, seen } = scriptedComputerBrain((n) => turns[n] ?? [{ type: "done", text: "EXTRA" }]);
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  await post(f, "@dev arruma o lint e os testes");
+  await drainOutbox(f.db, handlers);
+
+  expect(seen.length).toBe(3);
+  expect(seen[2]?.trigger).toContain(promise);
+  const [run] = await f.db.select().from(schema.agentRuns);
+  expect(run?.status).toBe("failed");
+  expect(run?.error).toStartWith("cli_empty: ");
+});
+
 test("computer sessions: the conversation's session goes on while recent and small; a big, idle or routine one starts fresh", async () => {
   f = await setup();
   const machineId = await computerAgent(f);

@@ -167,6 +167,12 @@ export function RoundControl({
         numberOfLines={label.includes(" ") ? 2 : 1}
         adjustsFontSizeToFit
         minimumFontScale={LABEL_MIN_SCALE}
+        // Pressed as the circle is: people press the words too. A screen reader has the one button above.
+        onPress={disabled ? undefined : onPress}
+        suppressHighlighting
+        accessible={false}
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
         style={styles.controlLabel}
       >
         {label}

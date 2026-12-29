@@ -6,8 +6,9 @@
   (what a uid-keyed firewall must count as an agent's), ADR 0057 (what an agent's share holds)
 - Code: runner `agent-users.ts` (`agentSubids`, `ensureSubids`, `rootlessContainers`, `containersCommand`,
   `ensureContainers`, `containersFailure`, `keepContainers`, `stopContainers`, `RUNTIME_DIR`, `DELEGATE`,
-  `CGROUP_KEPT`, `CGROUP_BACK`, `NOSUID_VIEW`, `CONTAINERS_START`, the launcher's `containers`), `supervisor.ts` (`launchWorker`, `stopContainers` at a network's
-  deadline), `daemon.ts` (a desktop or terminal, an agent that left, `containersAllowed`, a brain that changed),
+  `CGROUP_KEPT`, `CGROUP_BACK`, `NOSUID_VIEW`, `CONTAINERS_START`, the launcher's `containers`), `supervisor.ts` (`launchWorker`),
+  `daemon.ts` (`endContainers` at a network's deadline, a desktop or terminal, an agent that left, `containersAllowed`,
+  a brain that changed),
   `accounts.ts` (`withoutContainers`) in `brain-codex.ts`, `brain-codex-app.ts`, `brain-cursor.ts`, `brain-grok.ts`,
   `brain-antigravity.ts`, `brain-route.ts` and `tasks.ts`, `access.ts` (`parseAgents`), `service.ts`
   (`AGENT_TMP_CLEANUP`), `toolchains.ts` (`podman`); adapters `RunnerToolchains.podman`, `MachineAgent.containers`;
@@ -87,7 +88,7 @@ started inside it.
    It gets 5 starts a minute: one that fails at every start then stays failed (no `--collect`), and for that same
    command root doesn't start it again but logs `containers unavailable:` and the last line its steps or its user
    manager wrote. A new command, a restart of the computer or `systemctl reset-failed` on the unit gives it new tries.
-   A network change's deadline stops it (`retireNetworkAgent`), as does an agent leaving the computer. Stopping
+   A network change's deadline stops it, with or without a worker, as does an agent leaving the computer. Stopping
    `agents.slice` (a hold) stops every container. After a reboot it comes back with the agent's next worker, and its
    `restart: always` containers with it.
 9. **None where a sandbox of the CLI's own holds the brain.** Codex's, Cursor's, Grok's and Antigravity's shells run in

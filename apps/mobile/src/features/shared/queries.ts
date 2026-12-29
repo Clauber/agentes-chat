@@ -21,6 +21,7 @@ import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Notifications from "expo-notifications";
 import { useCallback, useEffect, useMemo } from "react";
+import { useTranslation } from "react-i18next";
 import { isSavedOnly } from "@/lib/snapshot";
 import { useOrg } from "@/providers/org";
 import { busyChannels, type WorkItem, workingNow } from "../agents/logic";
@@ -50,6 +51,9 @@ const UNREAD = {};
 /** A workspace's mode as a key: a personal one's channels are listed as group conversations (ADR 0159). */
 const PERSONAL = {};
 const TEAM = {};
+/** A text of the reader's language as one of `keptBy`'s inputs. */
+const texts: Record<string, object> = {};
+const asInput = (text: string) => (texts[text] ??= {});
 
 /**
  * `make()`'s result for these inputs (the query cache's objects, new only when their contents change), made once and
@@ -121,9 +125,10 @@ export function useConversations() {
   const { hidden, loading: agentsLoading } = useHiddenAgents();
   // A personal workspace's channels are group conversations, shown by their agents (ADR 0159).
   const personal = isPersonal(useOrg().org);
+  const gone = useTranslation().t("channel.deleted");
   const rows = keptBy(
     conversations,
-    [channels.data, dms.data, threads.data, work, hidden, personal ? PERSONAL : TEAM],
+    [channels.data, dms.data, threads.data, work, hidden, personal ? PERSONAL : TEAM, asInput(gone)],
     () =>
       buildConversations({
         channels: channels.data ?? [],
@@ -132,6 +137,7 @@ export function useConversations() {
         workingChannels: busyChannels(work),
         hiddenAgents: hidden,
         personal,
+        gone,
       }),
   );
   const lists = [channels, dms];

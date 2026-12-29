@@ -92,6 +92,7 @@ import { useApi } from "@/api/context";
 import { FoldedBody } from "@/chat/FoldedBody";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { brandCover } from "@/components/BrandArt";
+import { CodingModeRow } from "@/components/CodingModeRow";
 import { ConnectorIcon, connectionMark } from "@/components/ConnectorIcon";
 import { useRoutineOffer, useStartRoutine } from "@/components/ConnectRoutine";
 import { FlowTitle } from "@/components/FlowTitle";
@@ -337,6 +338,7 @@ export function ConnectorDialog({
                 value={t("connectors.toolsCount", { count: item.tools })}
                 onOpen={() => setPage("tools")}
               />
+              {item.server && <CodingModeRow server={item.server} name={name} editable={acts.change} />}
               {routine && acts.change && <RoutineRow app={item.def?.id ?? null} />}
             </SettingRows>
             {item.toolsError && <Alert>{t("toolReview.unreadable", { reason: item.toolsError })}</Alert>}

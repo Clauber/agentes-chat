@@ -136,7 +136,7 @@ export function useApproveNow(a: Approval, onApproved?: () => void, told: Told =
     if (always || !high) decisionHaptic("approve");
     // Not `mutate`'s own callbacks, here and in `useRefuseApproval`: the card may have left by the reply (the dock goes
     // on to the next request), and one that failed must still say so.
-    decide.mutateAsync({ id: a.id, decision: "approve", always, ...(reads ? { read: true } : {}) }).then(() => {
+    decide.mutateAsync({ id: a.id, decision: "approve", always, ...(reads ? { read: true } : {}) }).then((decided) => {
       onApproved?.();
       if (isTold(told) && !always) return;
       toast({
@@ -146,7 +146,9 @@ export function useApproveNow(a: Approval, onApproved?: () => void, told: Told =
               title: t("mobile.approval.approved"),
               subtitle: a.runAt
                 ? t("mobile.approval.approvedAhead", { when: nextLabel(i18n.language, a.runAt, zone) })
-                : t(`mobile.approval.approvedSub${g}`, { name }),
+                : decided.agentsPaused
+                  ? t("standing.agentsPaused")
+                  : t(`mobile.approval.approvedSub${g}`, { name }),
             }),
         agentId: a.agentId,
       });

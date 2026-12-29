@@ -18,7 +18,7 @@ import {
 import { type AgentOwnerLike, ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { computerEdition } from "@agenteschat/client/lib/computer";
 import { formerById } from "@agenteschat/client/lib/directory";
-import { errorText } from "@agenteschat/client/lib/errors";
+import { errorText, PartlyContinued, partlyContinuedText } from "@agenteschat/client/lib/errors";
 import { clockHour, formatShortDate, relativeTime, upperFirst } from "@agenteschat/client/lib/format";
 import { namesComputers } from "@agenteschat/client/lib/machines";
 import { onlineManager } from "@tanstack/react-query";
@@ -52,6 +52,14 @@ export { useOrgId };
 export function useEdition(): Edition | null {
   return computerEdition(useComputerSetup(useOrgId()).data, useAuthConfig().data?.workspaceComputer);
 }
+
+/**
+ * Whether the server is new enough to take an app's agents before it is connected and to zip a folder: an older one
+ * gives the app to every agent, or refuses the pick, and has no such download. Told by a field servers send since
+ * v0.1.40, on or off, so a build with no version of its own says it too: v0.1.38 and v0.1.39 do both and don't send it,
+ * and are taken for older ones. No until the server says.
+ */
+export const useTakesPicksAndZips = () => useAuthConfig().data?.askedMeansApproved !== undefined;
 
 /** Puts the first page this phone kept of a tab in the cache, before the tab reads its lists (`hydrateSavedTab`). */
 export function useSavedTab(orgId: string, tab: SnapshotTab | null): void {
@@ -535,7 +543,13 @@ export function useErrorToast() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   return useCallback(
-    (error: unknown) => toast({ title: errorText(t, error, i18n.language), icon: "x" }),
+    (error: unknown) =>
+      toast(
+        // Why the others didn't goes under how many did: together they are cut in a title's two lines.
+        error instanceof PartlyContinued
+          ? { title: partlyContinuedText(t, error), subtitle: errorText(t, error.cause, i18n.language), icon: "x" }
+          : { title: errorText(t, error, i18n.language), icon: "x" },
+      ),
     [t, i18n.language, toast],
   );
 }

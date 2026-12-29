@@ -237,10 +237,7 @@ export function ResendCode({
   );
 }
 
-/**
- * What a member reads on a page only admins change: the lock and its line where the groups' footers start (on the
- * page's edge it stood 12 left of every other line).
- */
+/** What a member reads on a page only admins change: the lock and its line, where the groups' footers start. */
 export function ReadOnlyNote() {
   const { t } = useTranslation();
   return (

@@ -7,7 +7,7 @@ import { createContext, type ReactNode, useCallback, useContext, useEffect, useM
 import { useTranslation } from "react-i18next";
 import { AppState } from "react-native";
 import { answerHref, STILL_HERE_KIND } from "@/features/calls/logic";
-import { registerCallActions, runCallAction } from "@/features/calls/push";
+import { registerCallActions, ringPressed, runCallAction } from "@/features/calls/push";
 import { takeRingAlong } from "@/features/calls/rings";
 import { hereInCall, isCallInFront } from "@/features/calls/session";
 import { registerDeviceActions, runDeviceAction } from "@/features/devices/push";
@@ -246,6 +246,7 @@ export function PushProvider({ children }: { children: ReactNode }) {
           // conversation with no name and no messages. The switch, the close and the push go in one change, once what
           // isn't saved there was asked about (`leaveHeldScreens`).
           const show = () => {
+            ringPressed(response);
             if (orgId) setOrgRef.current?.(orgId);
             if (switching) {
               if (data.callId) takeRingAlong(data.callId);

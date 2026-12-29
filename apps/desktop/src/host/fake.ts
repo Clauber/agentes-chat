@@ -103,9 +103,9 @@ export interface HereOptions {
   /**
    * The step that fails, or whose data is in the folder (the database step): `foreign`, a database another build
    * migrated; `otherApp`, another app's data, which the person may use; `oldProcessor`, a processor the
-   * runner refused.
+   * runner refused; `slowDatabase`, a database not ready within its limit.
    */
-  fail?: SetupStep | "foreign" | "otherApp" | "oldProcessor";
+  fail?: SetupStep | "foreign" | "otherApp" | "oldProcessor" | "slowDatabase";
   /** `?old=1`: this computer's processor can't run the server or agents' work. */
   oldProcessor?: boolean;
   /** Why reach didn't turn on (`?reason=`; HTTPS off by default). */
@@ -884,7 +884,10 @@ export function createFakeHost(
           continue;
         }
         if (
-          (here.fail === "foreign" || here.fail === "otherApp" || here.fail === "oldProcessor") &&
+          (here.fail === "foreign" ||
+            here.fail === "otherApp" ||
+            here.fail === "oldProcessor" ||
+            here.fail === "slowDatabase") &&
           step === "database"
         ) {
           say({ step, state: "failed" });

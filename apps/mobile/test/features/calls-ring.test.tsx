@@ -229,13 +229,27 @@ async function open({ joined = true } = {}) {
   return { join, server };
 }
 let presses = 0;
-/** The ring's own notification pressed: its body, or a button on it. */
-async function pressNotice(r: CallRing, actionIdentifier = "open", more: Record<string, string> = {}) {
+/** The ring's own notification pressed: its body, or a button on it. `whole`: what else a push has, its trigger. */
+async function pressNotice(
+  r: CallRing,
+  actionIdentifier = "open",
+  more: Record<string, string> = {},
+  whole: { trigger?: unknown; date?: number } = {},
+) {
   const data = { kind: "call_incoming", orgId: r.orgId, callId: r.callId, notificationId: r.ringId, ...more };
-  const request = { identifier: more.line ?? `ring-${presses++}`, content: { data } };
-  await act(async () => tell("notification tapped", { actionIdentifier, notification: { request } }));
+  const request = { identifier: more.line ?? `ring-${presses++}`, content: { data }, trigger: whole.trigger };
+  await act(async () => tell("notification tapped", { actionIdentifier, notification: { request, date: whole.date } }));
   await pass();
 }
+/** A push as Android hands it over, and as an iPhone does. */
+const androidPush = (from: object, message = "") => ({
+  trigger: { type: "push", remoteMessage: { data: { sender: JSON.stringify(from), message, subtitle: "Northwind" } } },
+  date: Date.now(),
+});
+const iphonePush = (from: object, body = "", shownAt = Date.now()) => ({
+  trigger: { type: "push", payload: { from, aps: { alert: { title: "A title", subtitle: "Northwind", body } } } },
+  date: shownAt / 1000,
+});
 const opened = () => phone.opened.filter((to) => String(to).startsWith("/call/"));
 const RINGING = ["Decline", "Answer"];
 
@@ -544,6 +558,123 @@ test("the ring's own notification pressed with its screen up: a tap keeps it rin
   expect(asked).toContainEqual(["token", NORTH, CALL]);
   expect(callNow()).toMatchObject({ orgId: NORTH, callId: CALL });
   expect(words()).not.toBe("Home");
+});
+
+const RITA = { id: "u-rita", kind: "person", name: "Rita Alves" };
+const REI = { id: "a-rei", kind: "agent", name: "Rei" };
+const WHY = "Urgent: payments have been failing since 14:10";
+test.each([
+  ["this workspace, Android", ORG_ID, () => androidPush(RITA, "Tap to answer"), "Rita AlvesCalling you"],
+  ["this workspace, an agent on an iPhone", ORG_ID, () => iphonePush(REI, WHY), `Rei${WHY}`],
+  ["another workspace, an agent on Android", NORTH, () => androidPush(REI, WHY), `Rei${WHY}`],
+  ["another workspace, an iPhone", NORTH, () => iphonePush(RITA, "Tap to answer"), "Rita AlvesCalling you"],
+])(
+  "a ring not heard of here yet, pressed: who calls and both buttons before the server answers (%s)",
+  async (_, orgId, pushed, drawn) => {
+    await open();
+    let read: () => void = () => undefined;
+    const slow = new Promise<void>((done) => (read = done));
+    api.get = async () => slow.then(view);
+    const r = ring({ orgId, channelId: "dm-1" });
+    await pressNotice(r, "open", { channelId: "dm-1", dmId: "dm-1" }, pushed());
+    expect(words()).toContain(drawn);
+    expect(controls()).toEqual(RINGING);
+    // The app's sound takes over from the notification's, which goes; heard of again, it starts nothing.
+    expect(told).toEqual([`here ${r.ringId}`]);
+    expect(pushRings({ kind: "call_incoming", callId: CALL, notificationId: r.ringId })).toBeNull();
+    await says(r);
+    expect(sounds).toEqual(["ring"]);
+    expect(opened()).toHaveLength(1);
+    await press("Answer");
+    await pass();
+    expect(asked).toContainEqual(["token", orgId, CALL]);
+    expect(callNow()).toMatchObject({ orgId, callId: CALL });
+    read();
+  },
+);
+
+test("a ring pressed that is over by then goes: as the call says, by its own end, or past its time never begun", async () => {
+  await open();
+  // Answered on another device: the call, read since, no longer rings me.
+  let read: () => void = () => undefined;
+  const slow = new Promise<void>((done) => (read = done));
+  api.get = async () => slow.then(view);
+  myState = "in";
+  const mine = { orgId: ORG_ID, channelId: "dm-1" };
+  await pressNotice(ring(mine), "open", { channelId: "dm-1" }, iphonePush(RITA));
+  expect(controls()).toEqual(RINGING);
+  await act(async () => read());
+  await pass(620);
+  expect(words()).toBe("Home");
+
+  api.get = () => new Promise(() => undefined);
+  const next = ring(mine);
+  await pressNotice(next, "open", { endsAt: next.endsAt }, androidPush(RITA));
+  expect(controls()).toEqual(RINGING);
+  await saysOver(next, "answered");
+  await pass(620);
+  expect(words()).toBe("Home");
+
+  const past = new Date(Date.now() - 1_000).toISOString();
+  for (const [more, whole] of [
+    [{ endsAt: past }, androidPush(RITA)],
+    [{}, iphonePush(RITA, "", Date.now() - 46_000)],
+  ] as const) {
+    await open();
+    sounds = [];
+    await pressNotice(ring(mine), "open", more, whole);
+    expect(controls()).toEqual(["Close"]);
+    expect(sounds).toEqual([]);
+  }
+});
+
+const answerTokens = () => asked.filter(([what]) => what === "token");
+// Neither push says when the ring ends, so nothing told this phone if it did.
+test.each([
+  ["an iPhone, answered on another device", iphonePush, "in"],
+  ["an iPhone, declined on another device", iphonePush, "left"],
+  ["an iPhone, ringing on", iphonePush, "ringing"],
+  ["an Android told of no end, answered on another device", androidPush, "in"],
+] as const)("Answer on a notification joins once the call says it still rings me (%s)", async (_, pushed, state) => {
+  await open();
+  let read: () => void = () => undefined;
+  const slow = new Promise<void>((done) => (read = done));
+  api.get = async () => slow.then(view);
+  myState = state;
+  await pressNotice(ring({ orgId: ORG_ID, channelId: "dm-1" }), "answer", { channelId: "dm-1" }, pushed(RITA));
+  expect(words()).toContain("Connecting");
+  expect(answerTokens()).toEqual([]);
+  await act(async () => read());
+  await pass();
+  if (state === "ringing") expect(answerTokens()).toEqual([["token", ORG_ID, CALL]]);
+  else {
+    expect(answerTokens()).toEqual([]);
+    expect(controls()).toEqual(["Close", "Join the call"]);
+  }
+});
+
+test("Answer on an Android that rings by itself, told of the ring's end, joins before the call is read", async () => {
+  await open();
+  let read: () => void = () => undefined;
+  const slow = new Promise<void>((done) => (read = done));
+  api.get = async () => slow.then(view);
+  const r = ring({ orgId: ORG_ID, channelId: "dm-1" });
+  await pressNotice(r, "answer", { channelId: "dm-1", endsAt: r.endsAt }, androidPush(RITA));
+  expect(answerTokens()).toEqual([["token", ORG_ID, CALL]]);
+  read();
+});
+
+test("a call nothing here knows of shows its page while it is read, with the way out, and why once it can't be", async () => {
+  await open();
+  let refuse: (error: Error) => void = () => undefined;
+  api.get = () => new Promise((_, no) => (refuse = no));
+  await act(async () => router.push(`/call/${CALL}`));
+  await pass();
+  expect(words()).toContain("Loading");
+  expect(controls()).toEqual(["Close"]);
+  await act(async () => refuse(new ApiError(500, "internal", "Down")));
+  await pass();
+  expect(controls()).toEqual(["Try again"]);
 });
 
 test("under one identifier, the ring, Answer on it pushed again and its missed call each open, once", async () => {

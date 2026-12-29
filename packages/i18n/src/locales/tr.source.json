@@ -2835,7 +2835,7 @@
     "value": "Paste it in a new chat."
   },
   "onboarding.import.request.chatgpt-dots.back": {
-    "value": "Download the file they make and drop it here."
+    "value": "Download the file they make and add it here."
   },
   "onboarding.import.request.chatgpt-dots.copied": {
     "value": "Now paste it in a new chat."
@@ -2847,7 +2847,7 @@
     "value": "Paste it in a new conversation in the other app."
   },
   "onboarding.import.request.other.back": {
-    "value": "Bring back what it returns: drop the file here or paste the reply in the field below."
+    "value": "Bring back what it returns: add the file here or paste the reply in the field below."
   },
   "onboarding.import.request.other.copied": {
     "value": "Now paste it in the other app."
@@ -3609,13 +3609,13 @@
     "value": "It's too big to read here. Try just the agents' folder, without the rest."
   },
   "onboarding.import.errors.limit.files": {
-    "value": "Leaving out system files, that's {{have}} files. One import reads up to {{max}}. Drop just the agents' folder, without the rest."
+    "value": "Leaving out system files, that's {{have}} files. One import reads up to {{max}}. Zip just the agents' folder and add that instead."
   },
   "onboarding.import.errors.limit.bytes": {
-    "value": "{{name}} is {{have}}. One import opens up to {{max}}. Drop just the agents' folder, without the rest."
+    "value": "{{name}} is {{have}}. One import opens up to {{max}}. Zip just the agents' folder and add that instead."
   },
   "onboarding.import.errors.limit.unpacked": {
-    "value": "Unpacked, it comes to {{have}}. One import reads up to {{max}}. Drop just the agents' folder, without the rest."
+    "value": "Unpacked, it comes to {{have}}. One import reads up to {{max}}. Zip just the agents' folder and add that instead."
   },
   "onboarding.import.errors.limit.text": {
     "value": "The pasted text is {{have}}. One import reads up to {{max}}. Ask for the export in parts, one agent at a time."
@@ -3636,13 +3636,13 @@
     "value": "The archive has paths that leave its own folder, so it wasn't opened. Zip the folder again and retry."
   },
   "onboarding.import.errors.corrupt": {
-    "value": "Couldn't open the archive: it looks damaged. Zip it again, or drag the folder instead."
+    "value": "Couldn't open the archive: it looks damaged. Zip it again and add the new one."
   },
   "onboarding.import.errors.link": {
     "value": "Couldn't read that link. Check that the repository is public and that the link points to the file or folder."
   },
   "onboarding.import.errors.notGithub": {
-    "value": "For now we only read GitHub links. From anywhere else, download the folder or the .zip and drop it here."
+    "value": "For now we only read GitHub links. From anywhere else, download the .zip and add it here."
   },
   "onboarding.import.errors.unknownPasted": {
     "value": "We don't recognize that text. Paste the other app's whole reply, with the JSON, or copy the request again and ask once more."
@@ -6951,7 +6951,7 @@
     "value": "Supervisor: {{name}}"
   },
   "team.chart.dragSector": {
-    "value": "Drag onto the agent this sector's agents should report to"
+    "value": "Drag onto the agent this department's agents should report to"
   },
   "team.map.lodi": {
     "value": "Organizes the team with you"
@@ -22308,7 +22308,7 @@
     "value": "Whoever invites approves it, and the person gets the invitation by email."
   },
   "members.suggest.dialogTextNoEmail": {
-    "value": "Whoever invites approves it with one click."
+    "value": "Whoever invites people only has to approve it."
   },
   "members.suggest.email": {
     "value": "Email"
@@ -30524,6 +30524,9 @@
   "aiAccounts.useReason.not_allowed": {
     "value": "Not open to your agents"
   },
+  "aiAccounts.useReason.no_computer": {
+    "value": "Needs a computer first"
+  },
   "aiAccounts.unnamed": {
     "value": "Unnamed account"
   },
@@ -32292,7 +32295,7 @@
     "value": "In T3 Code, open Settings → Sharing & access and copy the MCP URL. If your computer is on a private network, turn on T3 Connect."
   },
   "coding.t3Access": {
-    "value": "Connect the app for your team and approve supervised access in T3 Code. Check which agents can use the connection and which tools they can use."
+    "value": "Connect the app for your team and approve access in T3 Code. Check which agents can use the connection and which tools they can use."
   },
   "coding.t3AboveAccess": {
     "value": "T3 Code refused this. The session has more access there than agentes.chat does. Set it back to Supervised or reply in T3 Code."
@@ -33913,21 +33916,6 @@
   },
   "look.parts": {
     "value": "Look parts"
-  },
-  "look.use": {
-    "value": "Use this look"
-  },
-  "look.inUse": {
-    "value": "In use"
-  },
-  "look.position": {
-    "value": "{{n}} of {{total}}"
-  },
-  "look.previousOne": {
-    "value": "Previous"
-  },
-  "look.nextOne": {
-    "value": "Next"
   },
   "look.color": {
     "value": "Color"
@@ -38403,10 +38391,10 @@
     }
   },
   "connectors.howShort.oneClick": {
-    "value": "One click"
+    "value": "You sign in"
   },
   "connectors.howShort.oauthOrKey": {
-    "value": "One click or an API key"
+    "value": "You sign in or use an API key"
   },
   "connectors.howShort.key": {
     "value": "API key"
@@ -42926,9 +42914,6 @@
   "connectorUse.advanced": {
     "value": "Advanced settings"
   },
-  "connectorUse.advancedHide": {
-    "value": "Hide advanced settings"
-  },
   "connectorUse.howIn": {
     "value": "How to sign in"
   },
@@ -43149,13 +43134,13 @@
     "value": "Open {{name}}"
   },
   "connectFlow.keyGuide.planetscale.1": {
-    "value": "In PlanetScale, open your organization's **Settings → Service tokens** and click **New service token**."
+    "value": "In PlanetScale, open your organization's **Settings → Service tokens** and choose **New service token**."
   },
   "connectFlow.keyGuide.planetscale.2": {
-    "value": "Name it, choose when it expires and click **Create service token**. Copy the token that starts with `pscale_tkn_`, not the ID: it's shown only once."
+    "value": "Name it, pick when it expires and choose **Create service token**. Copy the token that starts with `pscale_tkn_`, not the ID: it's shown only once."
   },
   "connectFlow.keyGuide.planetscale.3": {
-    "value": "Click **Edit token permissions**. In Organization access add `read_organization` and `read_databases`. In Database access pick each database and add `read_database` and `read_branch`."
+    "value": "Choose **Edit token permissions**. In Organization access add `read_organization` and `read_databases`. In Database access pick each database and add `read_database` and `read_branch`."
   },
   "connectFlow.keyGuide.planetscale.4": {
     "value": "For agents to run queries, also add `connect_branch`, `connect_production_read_only_branch`, `delete_branch_password` and `delete_production_read_only_branch_password`. Then paste the token below."
@@ -44870,6 +44855,9 @@
   "errors.dmUnavailable": {
     "value": "You can't reach this person here right now."
   },
+  "errors.partlyContinued": {
+    "value": "Only {{done}} of {{total}} tasks went on."
+  },
   "errors.planMove.notPayer": {
     "value": "Only the person who pays for the plan can move it."
   },
@@ -44877,7 +44865,7 @@
     "value": "Pick another workspace to move the plan to."
   },
   "errors.planMove.targetHasPlan": {
-    "value": "That workspace has a plan already. Reload to see your workspaces as they are now."
+    "value": "That workspace has a plan already. Choose another one."
   },
   "errors.planMove.targetDeleting": {
     "value": "That workspace is being deleted. Restore it first, or pick another one."
@@ -44886,7 +44874,7 @@
     "value": "This call ended. Start a new one to talk again."
   },
   "errors.call.unavailable": {
-    "value": "Calls aren't turned on in this workspace right now. Reload to see it as it is now."
+    "value": "Calls aren't turned on in this workspace right now. Try again later."
   },
   "errors.call.updateApp": {
     "value": "Update the agentes.chat app on this phone to join calls."
@@ -44985,7 +44973,7 @@
     "value": "Only whoever sent Lodi to this meeting can ask again."
   },
   "errors.surface.off": {
-    "value": "Linking chat apps was turned off. Reload to see your settings as they are now."
+    "value": "Linking chat apps was turned off. Open your settings again to see them as they are now."
   },
   "errors.surface.notAllowed": {
     "value": "Linking a chat app isn't open to your account yet. Keep using the app here until it opens."
@@ -45045,13 +45033,13 @@
     "value": "They're also in a workspace that isn't yours: only the owners of all of them can make the link."
   },
   "errors.said.gone": {
-    "value": "This isn't here anymore. Refresh the page and try again."
+    "value": "This isn't here anymore. Go back and try again."
   },
   "errors.said.alreadyDone": {
-    "value": "This was already answered or finished. Refresh to see how it stands."
+    "value": "This was already answered or finished. Open it again to see how it stands."
   },
   "errors.said.changed": {
-    "value": "This changed in the meantime. Refresh and try again."
+    "value": "This changed in the meantime. Open it again and try once more."
   },
   "errors.said.tooLateUndo": {
     "value": "This can't be undone anymore. Change it by hand."
@@ -45258,7 +45246,7 @@
     "value": "This card can't be applied as it is. Ask the agent for a new one."
   },
   "errors.said.conflict": {
-    "value": "That can't be done right now. Refresh and try again."
+    "value": "That can't be done right now. Try again in a moment."
   },
   "errors.said.computer": {
     "value": "The computer couldn't do this now. Check that it's on and try again."
@@ -46098,7 +46086,7 @@
     "value": "Only whoever connected this computer turns its tools on. Ask them."
   },
   "errors.machine.ownMcpUnknown": {
-    "value": "That MCP server is no longer on the computer. Reload the page to see the ones it has now."
+    "value": "That MCP server is no longer on the computer. Open this again to see the ones it has now."
   },
   "errors.machine.ownMcpVaultKey": {
     "value": "That Vault key isn't shared with this agent anymore. Share it in Settings, Vault, then pick it again."
@@ -49914,16 +49902,16 @@
     "value": "Open Customize › Connectors on claude.ai or Claude Desktop."
   },
   "apps.dialog.claude.step2": {
-    "value": "Click + Add, then Add custom connector, name it agentes.chat, paste the address and click Continue."
+    "value": "Press + Add, then Add custom connector, name it agentes.chat, paste the address and press Continue."
   },
   "apps.dialog.claude.step3": {
-    "value": "Choose Sign in now, click Add and authorize on the page that opens."
+    "value": "Choose Sign in now, press Add and authorize on the page that opens."
   },
   "apps.dialog.claude.phone": {
     "value": "It shows on your phone once added on the computer."
   },
   "apps.dialog.claude.team": {
-    "value": "On Team and Enterprise plans, the Claude organization's Owner adds the connector in Organization settings › Connectors. Then each person clicks Connect in Customize › Connectors."
+    "value": "On Team and Enterprise plans, the Claude organization's Owner adds the connector in Organization settings › Connectors. Then each person presses Connect in Customize › Connectors."
   },
   "apps.dialog.claude.free": {
     "value": "Claude's free plan has room for one custom connector."
@@ -49959,7 +49947,7 @@
     "value": "In the IDE's GitHub Copilot settings, open <code>mcp.json</code> and paste:"
   },
   "apps.dialog.other.anyStep": {
-    "value": "Paste the address into the app. It opens this page for you to sign in."
+    "value": "Paste the address into the app. It opens a page for you to sign in."
   },
   "apps.dialog.other.anyToken": {
     "value": "Apps without OAuth sign-in use a personal token in the Authorization: Bearer header."
@@ -49971,10 +49959,10 @@
     "value": "Open {{place}}."
   },
   "apps.dialog.step.click": {
-    "value": "Click {{button}}."
+    "value": "Press {{button}}."
   },
   "apps.dialog.step.clickThen": {
-    "value": "Click {{button}}, then {{next}}."
+    "value": "Press {{button}}, then {{next}}."
   },
   "apps.dialog.step.name": {
     "value": "Name it agentes.chat and paste the address."
@@ -49983,7 +49971,7 @@
     "value": "Name it agentes.chat and add a description."
   },
   "apps.dialog.step.nameConnect": {
-    "value": "Name it agentes.chat and click {{button}}."
+    "value": "Name it agentes.chat and press {{button}}."
   },
   "apps.dialog.step.paste": {
     "value": "Paste the address."
@@ -49995,13 +49983,13 @@
     "value": "Choose {{option}} and paste the address."
   },
   "apps.dialog.step.emptySecret": {
-    "value": "Leave the client ID and secret empty and click {{button}}."
+    "value": "Leave the client ID and secret empty and press {{button}}."
   },
   "apps.dialog.step.choose": {
     "value": "Choose {{option}}."
   },
   "apps.dialog.step.chooseThen": {
-    "value": "Choose {{option}}, click {{button}}, then {{next}}."
+    "value": "Choose {{option}}, press {{button}}, then {{next}}."
   },
   "apps.dialog.step.chooseConfig": {
     "value": "Choose {{option}} and paste:"
@@ -50010,7 +49998,7 @@
     "value": "For authentication, choose {{option}}."
   },
   "apps.dialog.step.tick": {
-    "value": "Tick “{{box}}” and click {{button}}."
+    "value": "Tick “{{box}}” and press {{button}}."
   },
   "apps.dialog.step.run": {
     "value": "Run in the terminal:"
@@ -51671,9 +51659,6 @@
   "settings.import.missingFiles": {
     "value": "These files couldn't be read from storage, so they aren't in this .zip:"
   },
-  "settings.import.neverLine": {
-    "value": "Never includes keys, passwords, logins or conversations."
-  },
   "settings.import.whatsIn": {
     "value": "What's in the file"
   },
@@ -52697,12 +52682,6 @@
       "other": "{{month}} · {{count}} people · {{amount}} of AI"
     }
   },
-  "peopleUsage.subPlans": {
-    "value": {
-      "one": "{{month}} · {{count}} person · {{amount}}",
-      "other": "{{month}} · {{count}} people · {{amount}}"
-    }
-  },
   "peopleUsage.periodLabel": {
     "value": "Period"
   },
@@ -52807,12 +52786,6 @@
   },
   "peopleUsage.meter.ofTotal": {
     "value": "<b>{{percent}}</b> of the total"
-  },
-  "peopleUsage.meter.estimate": {
-    "value": "≈ {{amount}} at API prices"
-  },
-  "peopleUsage.meter.approx": {
-    "value": "≈ {{amount}}"
   },
   "peopleUsage.live.title": {
     "value": "Now"
@@ -53102,15 +53075,6 @@
   "usageViews.tokens": {
     "value": "{{tokens}} tokens"
   },
-  "usageViews.equivalent": {
-    "value": "≈ {{amount}} at API prices"
-  },
-  "usageViews.apiPrice": {
-    "value": "the API price"
-  },
-  "usageViews.apiPriceHint": {
-    "value": "When agents use plans, nobody pays by use. This amount is what the same use would cost through the API."
-  },
   "usageViews.moreAgents": {
     "value": {
       "one": "+{{count}} agent",
@@ -53161,9 +53125,6 @@
   },
   "usageViews.agent.apiPart": {
     "value": "{{percent}} through the API"
-  },
-  "usageViews.agent.equivalent": {
-    "value": "At API prices, that would be ≈ {{amount}}."
   },
   "usageViews.agent.daysLabel": {
     "value": "Tokens per day in {{month}}"
@@ -62459,6 +62420,9 @@
   "feedback.attach": {
     "value": "Add a photo or video"
   },
+  "feedback.drop": {
+    "value": "Drop to attach"
+  },
   "feedback.filesHint": {
     "value": "Up to {{images}} photos of {{imageMb}} MB and one video of {{videoMb}} MB, kept for {{days}} days."
   },
@@ -66750,7 +66714,7 @@
     "value": "Checking the account"
   },
   "plugins.flow.goesOn": {
-    "value": "It goes on by itself. You can close this window."
+    "value": "It goes on by itself. You don't have to wait here."
   },
   "plugins.flow.codeSoon": {
     "value": "The code shows here in a few seconds."
@@ -68176,5 +68140,47 @@
   },
   "accountSwitch.wentOn": {
     "value": "Went on with <to></to>"
+  },
+  "coding.launch.mode": {
+    "value": "{{app}} refused the thread permission set on this connection. Choose another one in the connection, or approve more access in {{app}}, and try again."
+  },
+  "coding.mode.title": {
+    "value": "Default thread permission"
+  },
+  "coding.mode.ask.title": {
+    "value": "Supervised"
+  },
+  "coding.mode.ask.description": {
+    "value": "Asks before running commands and changing files."
+  },
+  "coding.mode.auto.title": {
+    "value": "Auto"
+  },
+  "coding.mode.auto.description": {
+    "value": "The AI approves routine actions and asks about risky ones. Where Auto isn't available, threads run in Auto-accept edits or Supervised. OpenCode always asks."
+  },
+  "coding.mode.full.title": {
+    "value": "Full access"
+  },
+  "coding.mode.full.description": {
+    "value": "Runs commands and changes files without asking."
+  },
+  "coding.mode.fullConfirm": {
+    "value": "Threads agents start through this connection will change files and run commands without asking anyone."
+  },
+  "coding.mode.fullAction": {
+    "value": "Give full access"
+  },
+  "coding.mode.approvals": {
+    "value": "Approvals in agentes.chat still apply, and agents set to Always ask still ask for approval."
+  },
+  "coding.audit.mode_changed": {
+    "value": "Set the coding app's permissions to {{mode}}"
+  },
+  "coding.mode.edits.title": {
+    "value": "Auto-accept edits"
+  },
+  "coding.mode.edits.description": {
+    "value": "Approves edits and asks before other actions."
   }
 }

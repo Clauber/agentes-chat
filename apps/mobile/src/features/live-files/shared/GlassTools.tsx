@@ -36,13 +36,16 @@ export const toolsShape = (key: string, content: ReactNode): DockShape => ({
 /** The row over the glass's own while there is one. */
 export const ROW_H = 50;
 
-/** The glass's own row (`children`) with another over it for the tool in use or for what is chosen: inks, colours. */
-export function GlassRows({ over, children }: { over: ReactNode; children: ReactNode }) {
+/**
+ * The glass's own row (`children`) with another over it for the tool in use or for what is chosen: inks, colours.
+ * `tall`: how tall that is, when it isn't one row (`ROW_H`).
+ */
+export function GlassRows({ over, tall = ROW_H, children }: { over: ReactNode; tall?: number; children: ReactNode }) {
   const reduced = useReducedMotion();
   return (
     <View style={styles.rows}>
       {over ? (
-        <Animated.View entering={reduced ? undefined : FADE_IN} style={styles.over}>
+        <Animated.View entering={reduced ? undefined : FADE_IN} style={{ height: tall }}>
           {over}
         </Animated.View>
       ) : null}
@@ -165,7 +168,6 @@ const SLOP = { top: (TOOLS_H - TOOL) / 2, bottom: (TOOLS_H - TOOL) / 2 };
 const styles = StyleSheet.create({
   // Its own row stands at its foot, where it was before the other came over it.
   rows: { flex: 1, justifyContent: "flex-end" },
-  over: { height: ROW_H },
   row: {
     flex: 1,
     flexDirection: "row",

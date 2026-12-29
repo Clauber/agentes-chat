@@ -2068,6 +2068,61 @@ describe("calls in a conversation", () => {
     expect(document.querySelector("main.call-page")).toBeNull();
   });
 
+  test("a direct call rings before the server's answer: leaving or calling elsewhere hangs up at once, and one declined meanwhile says it is over", async () => {
+    const state = seedState();
+    const channelId = seedDm(state, { type: "person", id: "u-joao" });
+    state.voiceCalls = fakeVoiceCalls();
+    const api = createFakeApi(state);
+    let fail: (error: Error) => void = () => {};
+    api.calls.start = () => new Promise((_, reject) => (fail = reject));
+    const { router, sockets } = await renderApp(`/org/${ORG_ID}/dm/person/u-joao`, { api });
+    await settle(6);
+    const socket = sockets.sockets.find((s) => s.url.includes("/api/ws")) ?? sockets.last();
+    await act(async () => socket.open());
+    const call: CallView = {
+      id: "call-dm",
+      channelId,
+      kind: "dm",
+      state: "live",
+      startedAt: NOW.toISOString(),
+      endedAt: null,
+      endReason: null,
+      participants: [
+        { kind: "person", id: state.me?.user.id ?? "", state: "joining", voice: null },
+        { kind: "person", id: "u-joao", state: "ringing", voice: null },
+      ],
+    };
+    const press = async () => {
+      await click(screen().getAllByRole("button", { name: /^Ligar para/ })[0] as HTMLElement);
+      state.voiceCalls = fakeVoiceCalls({ live: [call] });
+      await act(async () =>
+        socket.push({ type: "event", channelId, event: { type: "call.started", channelId, call } }),
+      );
+      await settle(4);
+    };
+    await press();
+    const left = () => state.calls.filter((c) => c.method === "calls.leave").map((c) => c.args);
+    await click(screen().getAllByRole("button", { name: "Sair" })[0] as HTMLElement);
+    expect(left()).toEqual([["call-dm"]]);
+
+    state.voiceCalls = fakeVoiceCalls();
+    await press();
+    await act(async () => router.history.push(`/org/${ORG_ID}/c/${ENG_ID}`));
+    await settle(6);
+    await click(screen().getAllByRole("button", { name: "Iniciar chamada" })[0] as HTMLElement);
+    expect(left()).toEqual([["call-dm"], ["call-dm"]]);
+    await act(async () => router.history.push(`/org/${ORG_ID}/dm/person/u-joao`));
+    await settle(6);
+
+    state.voiceCalls = fakeVoiceCalls();
+    await press();
+    state.voiceCalls = fakeVoiceCalls();
+    await act(async () => fail(new ApiError(409, "call.ended", "This call has ended")));
+    await settle(6);
+    expect(screen().getByText("A chamada terminou.")).toBeTruthy();
+    expect(screen().queryByRole("alert")).toBeNull();
+  });
+
   test("my microphone opens while the server starts the call, and closes at once when that fails or I leave", async () => {
     const devices = Object.getOwnPropertyDescriptor(navigator, "mediaDevices");
     const peer = Object.getOwnPropertyDescriptor(window, "RTCPeerConnection");

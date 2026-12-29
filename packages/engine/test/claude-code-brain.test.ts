@@ -601,14 +601,16 @@ describe("a turn whose computer dropped mid-way (HELD_TURN_PROTOCOL)", () => {
       const { brain, calls, hub } = takingHub(pubsub, false);
       const asks: number[] = [];
       Object.assign(hub, {
-        savedTurn: async (_machineId: string, runId: string, waitMs: number) => {
+        savedTurn: async (_machineId: string, asked: { runId: string; turnId?: string }, waitMs: number) => {
+          expect(asked.turnId).toBe("turn-1");
           asks.push(waitMs);
-          return landed || asks.length > 1 ? { runId, final } : null;
+          return landed || asks.length > 1 ? { runId: asked.runId, final } : null;
         },
       });
-      const events = await collect(brain.run({ ...turn(), reattach: true }, io()));
+      const events = await collect(brain.run({ ...turn(), reattach: true, turnId: "turn-1" }, io()));
       expect(events).toEqual([expect.objectContaining({ type: "done", text: "Done." })]);
       expect(calls).toHaveLength(landed ? 0 : 1);
+      if (!landed) expect(calls[0]).toMatchObject({ turnId: "turn-1", reattach: true });
       // A turn this process starts has no answer saved: nobody asks for one.
       asks.length = 0;
       await collect(brain.run(turn(), io()));
@@ -639,16 +641,22 @@ describe("a turn whose computer dropped mid-way (HELD_TURN_PROTOCOL)", () => {
     expect(calls).toHaveLength(1);
   });
 
-  test("before: canceled while away, the turn ran on there; now the computer, back, is told to stop it", async () => {
-    const pubsub = createMemoryPubSub();
-    const { brain, calls } = droppingHub(pubsub, { held: true, awayMs: 400 });
-    const stop = new AbortController();
-    setTimeout(() => stop.abort(new Error("run canceled")), 100);
-    const events = await collect(brain.run(turn(), io(stop.signal)));
-    expect(events.at(-1)).toEqual(expect.objectContaining({ type: "error", code: "canceled" }));
-    for (const until = Date.now() + 4000; calls.length < 2 && Date.now() < until; ) await Bun.sleep(50);
-    expect((calls[1] as { reattach?: unknown }).reattach).toBe("stop");
-  });
+  test("before: canceled while away, the turn ran on there; now the computer, back, is told to stop it, also once a turn would no longer have waited", async () => {
+    for (const awayMs of [400, 3_500]) {
+      const pubsub = createMemoryPubSub();
+      const { brain, calls } = droppingHub(pubsub, { held: true, awayMs });
+      const stop = new AbortController();
+      setTimeout(() => stop.abort(new Error("run canceled")), 100);
+      const events = await collect(brain.run(turn(), io(stop.signal)));
+      expect(events.at(-1)).toEqual(expect.objectContaining({ type: "error", code: "canceled" }));
+      for (const until = Date.now() + 6000; calls.length < 2 && Date.now() < until; ) await Bun.sleep(50);
+      expect(calls[1]).toMatchObject({
+        op: "brain.turn",
+        runId: (calls[0] as { runId: string }).runId,
+        reattach: "stop",
+      });
+    }
+  }, 15_000);
 
   test("our own restart while away: no stop, the next server takes the turn over", async () => {
     const pubsub = createMemoryPubSub();

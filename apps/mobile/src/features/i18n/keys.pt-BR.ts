@@ -34,6 +34,7 @@ export const featureKeysPtBR = {
   sections: {
     title: "Seção",
     where: "Onde #{{channel}} fica para você",
+    whereAgent: "Onde {{name}} fica para você",
     whereHelp: "Só a sua lista muda. Cada pessoa arruma as próprias seções.",
     none: "Sem seção",
     order: "Lugar na seção",
@@ -359,6 +360,17 @@ export const featureKeysPtBR = {
     agent: {
       question: "O que esse agente vai fazer?",
     },
+    kind: "O que criar",
+    write: {
+      task: "O que precisa ser feito?",
+      event: "O que vai acontecer?",
+      routine: "O que fazer, e quando?",
+    },
+    made: {
+      task: "Tarefa criada",
+      event: "Evento criado",
+      routine: "Rotina criada",
+    },
   },
   /** The line over the tab bar that goes with you while an agent does long work or waits on you. */
   along: {
@@ -500,6 +512,7 @@ export const featureKeysPtBR = {
     copied: "Copiado",
     seeAgent: "Ver {{name}}",
     summaryMessage: "Resume a conversa para mim: o que aconteceu enquanto eu estava fora?",
+    summedUp: "{{name}} resumiu a conversa",
     noMission: "Esta conversa não tem missão.",
     missionDone: {
       pause: "Missão pausada",
@@ -938,7 +951,7 @@ export const featureKeysPtBR = {
           "O OpenClaw guarda os agentes na pasta `~/.openclaw` do computador. Escolha aqui os arquivos .md de um workspace, ou importe a pasta inteira pelo computador.",
         paperclip: "Cole abaixo o link do pacote no GitHub, ou escolha o COMPANY.md e os outros arquivos .md.",
         agenteschat:
-          "No outro workspace: Configurações\u00a0›\u00a0Importar e exportar\u00a0›\u00a0Baixar o arquivo. Depois escolha o .json aqui.",
+          "No outro workspace: Configurações\u00a0›\u00a0Importar e exportar\u00a0›\u00a0Baixar o arquivo. No app Arquivos, um toque descompacta: escolha o agentes-chat.json que está dentro.",
       },
       pick: "Escolher arquivos",
       pasteTitle: "Ou cole a resposta do outro app ou um link do GitHub",
@@ -1118,8 +1131,6 @@ export const featureKeysPtBR = {
       /** An agent's model left its plan's list (`plan_model_dropped`): `runs` the model it uses now. */
       plan_model_dropped_one: "O {{model}} saiu do {{plan}}. {{names}} está usando o {{runs}} por enquanto",
       plan_model_dropped_other: "O {{model}} saiu do {{plan}}. {{names}} está usando o {{runs}} por enquanto",
-      /** A plan almost at its weekly or monthly limit (`plan_near_limit`). */
-      plan_near_limit: "{{plan}} usou {{percent}}% do limite",
       /** Someone else's plan left the agent (`audience_narrowed`): its owner's own plan answers only them. */
       audience_narrowed_one: "Só você fala com {{names}} agora: o plano de outra pessoa saiu",
       audience_narrowed_other: "Só você fala com {{names}} agora: o plano de outra pessoa saiu",
@@ -1295,6 +1306,7 @@ export const featureKeysPtBR = {
     notificationsPhone: "Notificações no celular",
     /** Conversa, under "Ao abrir uma conversa": what the last-read choice shows. */
     chatOpenAtHelp: "Onde você parou, a linha “Novas” marca o que chegou depois.",
+    linksNone: "Nada para vincular à sua conta aqui.",
     notificationsOnHint: "Também chegam no navegador e no app do computador, se estiverem ligadas lá.",
     notificationsOffHint: "Ligue para receber avisos aqui. Os tipos abaixo valem para todos os seus aparelhos.",
     notificationsKindsHint: "A Atividade guarda tudo. Vale para este workspace, em todos os seus aparelhos.",
@@ -1608,30 +1620,23 @@ export const featureKeysPtBR = {
   },
   wiki: {
     noPages: "Nenhuma página ainda.",
+    ask: "Perguntar para a wiki",
+    askAbout: "Perguntar sobre a página",
+    tell: "Veja na wiki: {{text}}",
+    tellFolder: "Veja na wiki, em {{folder}}: {{text}}",
     graph: "Conexões",
     links_one: "{{count}} conexão",
     links_other: "{{count}} conexões",
     linksOut: "Liga para",
     continue: "Continuar lendo",
-    more: "Mais opções",
-    usedBy: "Agentes que usam",
-    readsWeek_one: "{{count}} leitura nesta semana",
-    readsWeek_other: "{{count}} leituras nesta semana",
     blank: "Página em branco.",
     folderGone: "Esta pasta não tem mais páginas.",
-    reads_one: "{{count}} vez",
-    reads_other: "{{count}} vezes",
     taskConflict: "A página mudou e já está atualizada. Marque de novo.",
     view: "Ver",
     notSaved: "Prévia · ainda não salva",
     placeholder: "Escreva aqui. [[ liga outra página.",
     hideKeyboard: "Esconder o teclado",
     createLink: "Criar “{{title}}”",
-    discardTitle: "Sair sem salvar?",
-    discardText: "O que você escreveu aqui se perde.",
-    discard: "Descartar",
-    conflictText: "A versão salva agora é a v{{version}}. Veja a diferença e escolha qual fica.",
-    conflictDiff: "Diferença: salva → sua",
     createAndWrite: "Criar e escrever",
     exists: "Já existe uma página com esse título.",
     openExisting: "Abrir a página",
@@ -1693,6 +1698,7 @@ export const featureKeysPtBR = {
     task: "Tarefa",
     conversation: "Conversa",
     deleteAsk: "Apagar este evento?",
+    cancelReminderAsk: "Cancelar este lembrete?",
     // Novo evento.
     starts: "Começa",
     ends: "Termina",
@@ -1767,8 +1773,6 @@ export const featureKeysPtBR = {
     stopAll_other: "Parar as {{count}} tarefas",
     /** The group over who asked for the task, on its screen. */
     request: "Pedido",
-    /** The question before stopping a routine's run. */
-    stopTitle: "Parar “{{title}}”?",
   },
   // intentional: chats/activity/ui
   homeNow: {
@@ -2775,11 +2779,6 @@ export const featureKeysPtBR = {
       personal: "Pessoal",
       connections: "Conexões",
     },
-    kind: {
-      login: "Login",
-      key: "Chave",
-      contact: "Contato",
-    },
     kinds: {
       all: "Todos",
       login: "Logins",
@@ -3049,13 +3048,6 @@ export const featureKeysPtBR = {
       testReal: "Testar com dados de verdade",
       addHome: "Adicionar ao Início",
       addTo: "Adicionar em {{where}}",
-    },
-    /** "Who looks after it", pushed from New widget's card. */
-    agentPick: {
-      search: "Buscar agentes",
-      note: "Cada agente lê só os apps a que tem acesso.",
-      reads: "Lê {{apps}}",
-      noApps: "Nenhum app conectado",
     },
     notice: {
       widget_alert_one: "{{names}} sinalizou um widget",

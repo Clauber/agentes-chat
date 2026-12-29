@@ -38,6 +38,8 @@ export interface Setup {
   reachOnly?: boolean;
   /** Failed on what the data folder holds, which isn't this app's (`local_server_install`'s "foreign", "otherApp"). */
   foreign?: "foreign" | "otherApp";
+  /** Failed because its database wasn't ready within its limit (`SLOW_DATABASE`). */
+  slowDatabase?: boolean;
 }
 
 export function HereSetup({
@@ -47,6 +49,7 @@ export function HereSetup({
   end,
   reachOnly = false,
   foreign,
+  slowDatabase = false,
   port,
   dir,
   previouslyShared,
@@ -255,7 +258,9 @@ export function HereSetup({
                 {state === "failed" && (
                   <>
                     <span className="dk-honest">
-                      {foreign ? t(`desktop.here.${foreign}`, { folder: dir }) : t(FAIL_TEXT[step])}
+                      {foreign
+                        ? t(`desktop.here.${foreign}`, { folder: dir })
+                        : t(slowDatabase ? "desktop.here.fail.databaseSlow" : FAIL_TEXT[step])}
                     </span>
                     <HereHelp />
                   </>

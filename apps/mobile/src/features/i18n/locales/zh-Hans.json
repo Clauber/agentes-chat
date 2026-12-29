@@ -25,6 +25,7 @@
   "sections": {
     "title": "分区",
     "where": "#{{channel}} 在你列表中的位置",
+    "whereAgent": "{{name}}在你列表中的位置",
     "whereHelp": "只改变你的列表。每个人整理自己的分区。",
     "none": "无分区",
     "order": "在分区中的位置",
@@ -315,6 +316,17 @@
     "inviteHint": "通过邮箱或链接",
     "agent": {
       "question": "它要做什么？"
+    },
+    "kind": "创建什么",
+    "write": {
+      "task": "需要做什么？",
+      "event": "有什么安排？",
+      "routine": "要做什么，什么时候做？"
+    },
+    "made": {
+      "task": "任务已创建",
+      "event": "日程已创建",
+      "routine": "例行工作已创建"
     }
   },
   "along": {
@@ -444,6 +456,7 @@
     "copied": "已复制",
     "seeAgent": "查看 {{name}}",
     "summaryMessage": "帮我总结一下聊天：我不在的时候发生了什么？",
+    "summedUp": "{{name}}总结了聊天",
     "noMission": "这个聊天没有专项任务。",
     "missionDone": {
       "pause": "专项任务已暂停",
@@ -847,7 +860,7 @@
         "hermes": "Hermes 通过终端导出（`hermes profile export`），生成手机无法打开的 .tar.gz 文件。请在电脑上导入，或在这里选择该配置的 .md 和 .yaml 文件。",
         "openclaw": "OpenClaw 将智能体保存在电脑上的 `~/.openclaw` 文件夹中。请在这里选择某个工作区的 .md 文件，或在电脑上导入整个文件夹。",
         "paperclip": "在下方粘贴该包的 GitHub 链接，或选择它的 COMPANY.md 和其他 .md 文件。",
-        "agenteschat": "在另一个工作区中：设置 › 导入和导出 › 下载文件。然后在这里选择该 .json 文件。"
+        "agenteschat": "在另一个工作区中：设置 › 导入和导出 › 下载文件。在“文件”应用中点按一下即可解压：在这里选择其中的 agentes-chat.json。"
       },
       "pick": "选择文件",
       "pasteTitle": "或粘贴另一个应用的回复或 GitHub 链接",
@@ -964,7 +977,6 @@
       "plan_lent_other": "{{names}} 把你的 {{plan}} 套餐连接到了 {{agent}}",
       "plan_lent_female_other": "{{names}} 把你的 {{plan}} 套餐连接到了 {{agent}}",
       "plan_serves_other": "你的 {{plan}} 现在服务整个 workspace",
-      "plan_near_limit": "{{plan}} 已用掉额度的 {{percent}}%",
       "plan_model_dropped_other": "{{model}} 已从 {{plan}} 下架。{{names}} 暂时使用 {{runs}}",
       "audience_narrowed_other": "现在只有你能和 {{names}} 对话：其他人的套餐已移除",
       "computer_disk_full_other": "一台电脑的磁盘快满了",
@@ -1125,6 +1137,7 @@
     "off": "关",
     "notificationsPhone": "此手机上的通知",
     "chatOpenAtHelp": "在你上次停下的地方，“新消息”分隔线会标出之后收到的内容。",
+    "linksNone": "这里没有可关联到你账号的内容。",
     "notificationsOnHint": "如果浏览器和桌面应用中开启了通知，也会在那里收到。",
     "notificationsOffHint": "开启后即可在这里收到通知。以下类型适用于你的所有设备。",
     "notificationsKindsHint": "“动态”会保留所有内容。此设置适用于此工作区，在你的所有设备上生效。",
@@ -1280,9 +1293,15 @@
     "viewBoard": "看板",
     "search": "搜索任务",
     "ask": "向团队提个请求",
+    "show": {
+      "team": "团队",
+      "all": "全部",
+      "mine": "给我的",
+      "done": "已完成"
+    },
     "list": {
-      "in_progress": "进行中",
       "in_review": "审阅中",
+      "in_progress": "进行中",
       "todo": "待办",
       "doneToday": "今天完成",
       "doneBefore": "之前完成"
@@ -1350,12 +1369,6 @@
         "nextWeek": "一周后"
       },
       "created": "任务 #{{number}} 已创建"
-    },
-    "show": {
-      "team": "团队",
-      "all": "全部",
-      "mine": "给我的",
-      "done": "已完成"
     }
   },
   "drive": {
@@ -1431,27 +1444,22 @@
   },
   "wiki": {
     "noPages": "还没有页面。",
+    "ask": "问问 Wiki",
+    "askAbout": "问问这个页面",
+    "tell": "在 Wiki 里查一下：{{text}}",
+    "tellFolder": "在 Wiki 的 {{folder}} 里查一下：{{text}}",
     "graph": "关联",
     "links_other": "{{count}} 个链接",
     "linksOut": "链接到",
     "continue": "继续阅读",
-    "more": "更多选项",
-    "usedBy": "使用它的智能体",
-    "readsWeek_other": "本周阅读 {{count}} 次",
     "blank": "空白页面。",
     "folderGone": "此文件夹中已没有页面。",
-    "reads_other": "{{count}} 次",
     "taskConflict": "页面已更改，现在是最新版本。请再检查一遍。",
     "view": "查看",
     "notSaved": "预览 · 尚未保存",
     "placeholder": "在这里写作。输入 [[ 可链接其他页面。",
     "hideKeyboard": "隐藏键盘",
     "createLink": "创建“{{title}}”",
-    "discardTitle": "不保存就离开？",
-    "discardText": "你在这里写的内容将会丢失。",
-    "discard": "放弃",
-    "conflictText": "已保存的版本现在是 v{{version}}。查看差异，选择保留哪个版本。",
-    "conflictDiff": "差异：已保存 → 你的版本",
     "createAndWrite": "创建并写作",
     "exists": "已存在同名页面。",
     "openExisting": "打开页面"
@@ -1507,6 +1515,7 @@
     "task": "任务",
     "conversation": "对话",
     "deleteAsk": "删除此活动？",
+    "cancelReminderAsk": "取消此提醒？",
     "starts": "开始",
     "ends": "结束",
     "addPeople": "添加人员或智能体"
@@ -1557,8 +1566,7 @@
     "progress": "进度",
     "allSteps_other": "查看全部 {{count}} 个步骤",
     "stopAll_other": "停止全部 {{count}} 个任务",
-    "request": "请求",
-    "stopTitle": "停止“{{title}}”？"
+    "request": "请求"
   },
   "homeNow": {
     "working_other": "{{count}} 个工作中",
@@ -2507,11 +2515,6 @@
       "personal": "个人",
       "connections": "连接"
     },
-    "kind": {
-      "login": "登录信息",
-      "key": "密钥",
-      "contact": "联系信息"
-    },
     "kinds": {
       "all": "全部",
       "login": "登录信息",
@@ -2767,12 +2770,6 @@
       "testReal": "用真实数据测试",
       "addHome": "添加到首页",
       "addTo": "添加到{{where}}"
-    },
-    "agentPick": {
-      "search": "搜索智能体",
-      "note": "每个智能体只读取它有权访问的应用。",
-      "reads": "读取 {{apps}}",
-      "noApps": "没有已连接的应用"
     },
     "notice": {
       "widget_alert_other": "{{names}} 对一个小组件发出了提醒",

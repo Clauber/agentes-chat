@@ -85,6 +85,7 @@ import {
   shownMaintenance,
   shownMoving,
   shownReconnecting,
+  stopHeldTurn,
   TASK_OFFLINE_GRACE_MS,
   type ToolContext,
   TurnLeftError,
@@ -120,7 +121,7 @@ function pair(actorId = f.owner.id, name = "Build box", exec = true) {
 type Request = Extract<ServerFrame, { type: "request" }>;
 
 /** A `brain.turn` request (the fake runner never answers it by itself). */
-const brainTurn = (runId = crypto.randomUUID()) => ({
+const brainTurn = (runId: string = crypto.randomUUID()) => ({
   op: "brain.turn" as const,
   runId,
   kind: "claude_code" as const,
@@ -3815,6 +3816,79 @@ describe("a command whose computer dropped mid-way (HELD_EXEC_PROTOCOL)", () => 
     // Nobody is left to take it over: it ends with the link.
     expect(last.sent).toContainEqual({ type: "cancel", id: c.asks.at(-1)?.id as string });
   }, 20_000);
+
+  test("a turn nobody wants any more: its stop reaches the computer once it is back, paused too, from the process with the link and from another", async () => {
+    const c = await computer();
+    const worker = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "worker", rpcPollMs: 10 });
+    hubs.push(worker);
+    for (const hub of [c.hub, worker]) {
+      const runId = crypto.randomUUID();
+      const told = stopHeldTurn(hub, c.id, runId, 10_000);
+      const runner = await c.link(c.hub, HELD_EXEC_PROTOCOL, { paused: { paused: true, until: null } });
+      const stops = () => runner.sent.filter((s) => s.type === "request" && s.op === "brain.turn");
+      await until(() => stops().length === 1, "the stop");
+      expect(stops()[0]).toMatchObject({ runId, reattach: "stop" });
+      await runner.frame({
+        type: "result",
+        id: stops()[0]?.id,
+        ok: false,
+        error: { code: "internal", message: "Canceled" },
+      });
+      await told;
+      expect(stops()).toHaveLength(1);
+      await runner.disconnect();
+    }
+  }, 20_000);
+
+  test("before: a turn canceled over a link that was dead already worked on there; now the computer, back, is told, never of a paused one", async () => {
+    const c = await computer();
+    const worker = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "worker", rpcPollMs: 10 });
+    hubs.push(worker);
+    const turns = (runner: Awaited<ReturnType<typeof c.link>>) =>
+      runner.sent.filter((s) => s.type === "request" && s.op === "brain.turn") as Request[];
+    const message = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "hi",
+    });
+    for (const hub of [c.hub, worker])
+      for (const how of ["lost", "heard", "paused"] as const) {
+        const [row] = await f.db
+          .insert(schema.agentRuns)
+          .values({
+            orgId: f.org.id,
+            agentId: f.agent.id,
+            channelId: f.general.id,
+            threadRootId: message.id,
+            triggerMessageId: message.id,
+            trigger: "mention",
+            hop: 1,
+            status: how === "paused" ? "waiting_input" : "canceled",
+          })
+          .returning();
+        const first = await c.link();
+        const stop = new AbortController();
+        const turn = brainTurn(row?.id);
+        const run = said(hub.call(c.id, turn, { signal: stop.signal }));
+        await until(() => turns(first).length === 1, "the turn");
+        stop.abort(new Error("run canceled"));
+        expect(await run).toBe("canceled");
+        const id = turns(first)[0]?.id;
+        await until(() => first.sent.some((s) => s.type === "cancel" && s.id === id), "the cancel");
+        const canceled = { ok: false as const, error: { code: "internal", message: "Canceled" } };
+        // Its runner answers a cancel it heard.
+        if (how === "heard") await first.frame({ type: "result", id, ...canceled });
+        await first.disconnect({ code: 1006, reason: "" });
+        const second = await c.link();
+        if (how === "lost") await until(() => turns(second).length === 1, "the stop");
+        else await Bun.sleep(1_500);
+        expect(turns(second).map((r) => r.op === "brain.turn" && [r.runId, r.reattach])).toEqual(
+          how === "lost" ? [[turn.runId, "stop"]] : [],
+        );
+        // Unanswered, it would be asked again over the next link.
+        for (const ask of turns(second)) await second.frame({ type: "result", id: ask.id, ...canceled });
+        await second.disconnect();
+        await f.db.delete(schema.agentRuns).where(eq(schema.agentRuns.id, turn.runId));
+      }
+  }, 25_000);
 
   test("canceled while the link is down: canceled at once, and the computer, back by itself, is told to stop it", async () => {
     const c = await computer();

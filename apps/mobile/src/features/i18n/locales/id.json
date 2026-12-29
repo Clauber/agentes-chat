@@ -25,6 +25,7 @@
   "sections": {
     "title": "Bagian",
     "where": "Tempat #{{channel}} untuk Anda",
+    "whereAgent": "Tempat {{name}} untuk Anda",
     "whereHelp": "Hanya daftar Anda yang berubah. Setiap orang mengatur bagiannya sendiri.",
     "none": "Tanpa bagian",
     "order": "Posisi di bagian",
@@ -315,6 +316,17 @@
     "inviteHint": "Lewat email atau tautan",
     "agent": {
       "question": "Apa yang akan dikerjakannya?"
+    },
+    "kind": "Yang dibuat",
+    "write": {
+      "task": "Apa yang perlu dikerjakan?",
+      "event": "Acara apa?",
+      "routine": "Apa yang dikerjakan, dan kapan?"
+    },
+    "made": {
+      "task": "Tugas dibuat",
+      "event": "Acara dibuat",
+      "routine": "Rutinitas dibuat"
     }
   },
   "along": {
@@ -444,6 +456,7 @@
     "copied": "Disalin",
     "seeAgent": "Lihat {{name}}",
     "summaryMessage": "Rangkum obrolan ini untukku: apa yang terjadi selama aku pergi?",
+    "summedUp": "{{name}} merangkum obrolan",
     "noMission": "Obrolan ini tidak punya misi.",
     "missionDone": {
       "pause": "Misi dijeda",
@@ -847,7 +860,7 @@
         "hermes": "Hermes mengekspor dari terminal (`hermes profile export`), sebagai .tar.gz yang tidak bisa dibuka ponsel. Impor di komputer, atau pilih file .md dan .yaml profilnya di sini.",
         "openclaw": "OpenClaw menyimpan agen di folder `~/.openclaw` di komputer. Pilih file .md dari sebuah ruang kerja di sini, atau impor seluruh folder di komputer.",
         "paperclip": "Tempel tautan GitHub paketnya di bawah, atau pilih COMPANY.md dan file .md lainnya.",
-        "agenteschat": "Di ruang kerja lain: Pengaturan › Impor dan ekspor › Unduh file. Lalu pilih .json-nya di sini."
+        "agenteschat": "Di ruang kerja lain: Pengaturan › Impor dan ekspor › Unduh file. Di aplikasi File, sekali ketuk untuk mengekstraknya: pilih agentes-chat.json di dalamnya."
       },
       "pick": "Pilih file",
       "pasteTitle": "Atau tempel balasan aplikasi lain atau tautan GitHub",
@@ -964,7 +977,6 @@
       "plan_lent_other": "{{names}} menghubungkan paket {{plan}} kamu ke {{agent}}",
       "plan_lent_female_other": "{{names}} menghubungkan paket {{plan}} kamu ke {{agent}}",
       "plan_serves_other": "{{plan}} kamu sekarang melayani seluruh workspace",
-      "plan_near_limit": "{{plan}} sudah memakai {{percent}}% dari batasnya",
       "plan_model_dropped_other": "{{model}} keluar dari {{plan}}. {{names}} memakai {{runs}} untuk sementara",
       "audience_narrowed_other": "Sekarang hanya kamu yang bisa bicara dengan {{names}}: paket milik orang lain sudah dilepas",
       "computer_disk_full_other": "Disk komputer hampir penuh",
@@ -1125,6 +1137,7 @@
     "off": "Mati",
     "notificationsPhone": "Notifikasi di ponsel ini",
     "chatOpenAtHelp": "Di tempat terakhir kamu berhenti, garis “Baru” menandai pesan yang datang sesudahnya.",
+    "linksNone": "Tidak ada yang bisa ditautkan ke akunmu di sini.",
     "notificationsOnHint": "Notifikasi juga masuk ke browser dan aplikasi desktop, jika diaktifkan di sana.",
     "notificationsOffHint": "Aktifkan untuk menerima notifikasi di sini. Jenis di bawah berlaku untuk semua perangkatmu.",
     "notificationsKindsHint": "Aktivitas menyimpan semuanya. Ini berlaku untuk ruang kerja ini, di semua perangkatmu.",
@@ -1280,9 +1293,15 @@
     "viewBoard": "Papan",
     "search": "Cari tugas",
     "ask": "Minta sesuatu ke tim",
+    "show": {
+      "team": "Tim",
+      "all": "Semua",
+      "mine": "Untukku",
+      "done": "Selesai"
+    },
     "list": {
-      "in_progress": "Sedang dikerjakan",
       "in_review": "Sedang ditinjau",
+      "in_progress": "Sedang dikerjakan",
       "todo": "Akan dikerjakan",
       "doneToday": "Selesai hari ini",
       "doneBefore": "Selesai sebelumnya"
@@ -1350,12 +1369,6 @@
         "nextWeek": "Dalam seminggu"
       },
       "created": "Tugas #{{number}} dibuat"
-    },
-    "show": {
-      "team": "Tim",
-      "all": "Semua",
-      "mine": "Untukku",
-      "done": "Selesai"
     }
   },
   "drive": {
@@ -1431,27 +1444,22 @@
   },
   "wiki": {
     "noPages": "Belum ada halaman.",
+    "ask": "Tanya wiki",
+    "askAbout": "Tanya soal halaman ini",
+    "tell": "Lihat di wiki: {{text}}",
+    "tellFolder": "Lihat di wiki, di {{folder}}: {{text}}",
     "graph": "Koneksi",
     "links_other": "{{count}} tautan",
     "linksOut": "Menautkan ke",
     "continue": "Lanjut membaca",
-    "more": "Opsi lainnya",
-    "usedBy": "Agen yang memakainya",
-    "readsWeek_other": "{{count}} kali dibaca minggu ini",
     "blank": "Halaman kosong.",
     "folderGone": "Folder ini sudah tidak berisi halaman.",
-    "reads_other": "{{count}} kali",
     "taskConflict": "Halaman sudah berubah dan kini sudah terbaru. Periksa lagi.",
     "view": "Lihat",
     "notSaved": "Pratinjau · belum disimpan",
     "placeholder": "Tulis di sini. [[ menautkan halaman lain.",
     "hideKeyboard": "Sembunyikan keyboard",
     "createLink": "Buat “{{title}}”",
-    "discardTitle": "Keluar tanpa menyimpan?",
-    "discardText": "Yang kamu tulis di sini akan hilang.",
-    "discard": "Buang",
-    "conflictText": "Versi tersimpan sekarang v{{version}}. Lihat perbedaannya dan pilih mana yang dipertahankan.",
-    "conflictDiff": "Perbedaan: tersimpan → milikmu",
     "createAndWrite": "Buat dan tulis",
     "exists": "Halaman dengan judul ini sudah ada.",
     "openExisting": "Buka halaman"
@@ -1507,6 +1515,7 @@
     "task": "Tugas",
     "conversation": "Percakapan",
     "deleteAsk": "Hapus acara ini?",
+    "cancelReminderAsk": "Batalkan pengingat ini?",
     "starts": "Mulai",
     "ends": "Selesai",
     "addPeople": "Tambah orang atau agen"
@@ -1557,8 +1566,7 @@
     "progress": "Kemajuan",
     "allSteps_other": "Lihat semua {{count}} langkah",
     "stopAll_other": "Hentikan semua {{count}} tugas",
-    "request": "Permintaan",
-    "stopTitle": "Hentikan “{{title}}”?"
+    "request": "Permintaan"
   },
   "homeNow": {
     "working_other": "{{count}} sedang bekerja",
@@ -2507,11 +2515,6 @@
       "personal": "Pribadi",
       "connections": "Koneksi"
     },
-    "kind": {
-      "login": "Login",
-      "key": "Kunci",
-      "contact": "Kontak"
-    },
     "kinds": {
       "all": "Semua",
       "login": "Login",
@@ -2767,12 +2770,6 @@
       "testReal": "Uji dengan data sungguhan",
       "addHome": "Tambah ke Beranda",
       "addTo": "Tambah ke {{where}}"
-    },
-    "agentPick": {
-      "search": "Cari agen",
-      "note": "Setiap agen hanya membaca aplikasi yang boleh ia akses.",
-      "reads": "Membaca {{apps}}",
-      "noApps": "Tidak ada aplikasi terhubung"
     },
     "notice": {
       "widget_alert_other": "{{names}} menandai sebuah widget",

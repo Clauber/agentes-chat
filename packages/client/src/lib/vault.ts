@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import type { VaultAccess, VaultItem, VaultKeysImportInput, VaultScope } from "../vault/types";
+import type { VaultAccess, VaultCertificateInput, VaultItem, VaultKeysImportInput, VaultScope } from "../vault/types";
 import { MAX_SECRET_BYTES } from "./secret-box";
 
 /*
@@ -86,6 +86,28 @@ export const certificateNameOf = (fileName: string) =>
     .replace(/^[^A-Z]+/, "")
     .slice(0, CERTIFICATE_NAME_MAX)
     .replace(/_+$/, "") || "CERTIFICATE";
+
+/** A certificate as a form edits it: its file, read in the app in base64, and its password. Empty strings are "none". */
+export type CertificateDraft = Required<VaultCertificateInput>;
+export const NO_CERTIFICATE: CertificateDraft = { fileName: "", file: "", password: "" };
+
+/** What the server takes: no password at all rather than an empty one. */
+export const certificateInput = ({ fileName, file, password }: CertificateDraft): VaultCertificateInput => ({
+  fileName,
+  file,
+  ...(password ? { password } : {}),
+});
+
+/** Why a picked file can't be a certificate, as the i18n key that says it, or null. */
+export const certificateFileProblem = (name: string, size: number) => {
+  if (!CERTIFICATE_FILE.test(name)) return "errors.vault.certificateType" as const;
+  if (size === 0) return "vault.import.unreadable" as const;
+  return size > CERTIFICATE_MAX_BYTES ? ("errors.vault.certificateTooLarge" as const) : null;
+};
+
+/** The variable after a new file is picked: it follows the file's name until the person types their own. */
+export const certificateKeyName = (typed: string, from: string, to: string) =>
+  !typed || typed === certificateNameOf(from) ? certificateNameOf(to) : typed;
 
 /** The largest file an import reads, and the most keys one import saves (the server checks the same). */
 export const ENV_MAX_BYTES = 512 * 1024;

@@ -150,6 +150,15 @@ export function setMenuReporter(next: typeof reporter) {
   reporter = next;
 }
 
+const RELEASE_SLOP = 5;
+
+function ignoreOpeningRelease(x: number, y: number) {
+  const onRelease = (e: PointerEvent) => {
+    if (Math.hypot(e.clientX - x, e.clientY - y) < RELEASE_SLOP) e.preventDefault();
+  };
+  window.addEventListener("pointerup", onRelease, { capture: true, once: true });
+}
+
 /** `target`: what the right click landed on; with it the menu ends in the report entry. A button's menu has none. */
 export function openContextMenu(x: number, y: number, raw: MenuEntry[], target?: EventTarget | null) {
   const report = reporter;
@@ -171,6 +180,7 @@ export function openContextMenu(x: number, y: number, raw: MenuEntry[], target?:
       : raw,
   );
   if (!entries.length) return;
+  if (target) ignoreOpeningRelease(x, y);
   const invoke = tauriInvoke();
   if (look === "system" && invoke) {
     const { items, runs } = toSystem(entries);

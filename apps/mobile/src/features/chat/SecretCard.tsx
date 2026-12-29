@@ -18,7 +18,7 @@ import {
   secretValueProblem,
   siteHost,
 } from "@agenteschat/client/lib/secret-requests";
-import { secretEndedAt, secretOutcome } from "@agenteschat/client/lib/secret-words";
+import { secretAsksAgain, secretEndedAt, secretOutcome } from "@agenteschat/client/lib/secret-words";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -44,7 +44,7 @@ import { useColors, useOrgId, useWhen } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
 import { codeLength, secretToVaultInput, vaultSaveOffered } from "../vault/logic";
 import { type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore, useExpired } from "./asks";
-import { AskChoices } from "./cards";
+import { AskChoices, AskSecretAgain } from "./cards";
 import { cacheSecret } from "./live";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
@@ -244,6 +244,8 @@ export function SecretCard({ request }: { request: SecretRequest }) {
         note: kept === "saved" ? t("mobile.vault.card.saved") : null,
         actions: r.supersededBy ? (
           <Button variant="text" size="card" label={t("secret.seeNewer")} onPress={() => void showNewer()} />
+        ) : secretAsksAgain(r, mine) ? (
+          <AskSecretAgain request={r} title={label} />
         ) : null,
       };
   // Who will use it is the agent that asked: the line says so, and the card asks nothing more (ADR 0273).

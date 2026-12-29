@@ -91,6 +91,7 @@ import {
   hasUnreadMark,
   keptWhenClosed,
   LIST_MAX,
+  onMyList,
   pinnedRows,
   recentRows,
   rightHandPin,
@@ -101,7 +102,7 @@ import { type PinnedItem, PinnedStrip } from "./PinnedStrip";
 import { PullHand } from "./PullAgent";
 import { usePins } from "./pins";
 import { RecentPlaceRow } from "./RecentPlaceRow";
-import { firstChatOf, useChatOpener } from "./split";
+import { chatSplit, firstChatOf, useChatOpener } from "./split";
 import { TeamPeek } from "./TeamPeek";
 import { teamPeekers } from "./team-peek";
 import { UnreadHint, UnreadRows, WORDS } from "./UnreadHint";
@@ -109,6 +110,7 @@ import { getHomeLayout, setHomeLayout, useHomeLayout } from "./useHomeLayout";
 import { useRowStates } from "./useHomeNow";
 import { openArrange, useHomeViews } from "./useHomeViews";
 import { useListView } from "./useListView";
+import { useMyList } from "./useMyList";
 import { useReadAll } from "./useReadAll";
 import { useConversationRows, useRowReader } from "./useRows";
 import { useWaitingItems } from "./useWaitingItems";
@@ -298,6 +300,7 @@ function Home() {
   const outages = useMachineOutages();
   const offline = useMemo(() => waitingComputerByAgent(outages.outages), [outages.outages]);
   const { hidden } = useHiddenAgents();
+  const { hidden: offList } = useMyList();
   const pull = usePullRefresh(async () => {
     const rest = Promise.allSettled([waiting.refetch(), outages.refetch()]);
     const came = await list.refetch();
@@ -317,10 +320,10 @@ function Home() {
   const starters = useMemo(
     () =>
       agentStarters(
-        dir.agents.filter((a) => !isRightHand(a)),
+        dir.agents.filter((a) => !isRightHand(a) && !offList.has(a.id)),
         hidden,
       ),
-    [dir.agents, hidden],
+    [dir.agents, hidden, offList],
   );
   // What a row or a face says instead of its last message, for the agents never talked to as well (a pinned one stands
   // on the strip).
@@ -328,18 +331,22 @@ function Home() {
   const pins = usePins();
   // The favorites the person chose. Day one's (the agents they made, ADR 0260) are rows of the list already.
   const favorites = pins.chosen ? pins.favorites : NO_FAVORITES;
+  const waits = (r: ConversationRow) => waitsOf(r, stateOf(r));
+  // The agents the person took off their list (ADR 0260's addendum) are on none of the home's parts, unless something
+  // there is for them or it is the conversation open beside the list.
+  const beside = chatSplit.useShown(opener ? orgId : null)?.channelId ?? null;
+  const mine = onMyList(pinned.rows, offList, waits, beside);
   // The list by the person's sections, or by sector: only whole, a few of the conversations need no grouping.
   const grouped = views.view === "sectors";
   // Every conversation by its latest activity, Favoritos leading it, each with a small pin; with their strip turned on,
   // they are in their place among the others (the strip holds the pins).
-  const byActivity = recentRows(withoutQuietGeneral(pinned.rows, hideGeneral));
+  const byActivity = recentRows(withoutQuietGeneral(mine, hideGeneral));
   const recent = pinsShown ? byActivity : favoritesFirst(byActivity, favorites, starters);
   const favorite = useMemo(() => new Set(favorites), [favorites]);
   const pinMark = (r: ConversationRow) => !pinsShown && !grouped && favorite.has(favoriteKeyOf(r) ?? "");
   // What the words over the list look for is looked for in every conversation, the ones the whole list leaves out too:
   // the right hand's, whose place is its own field, and a quiet #general.
   const every = recentRows(list.rows);
-  const waits = (r: ConversationRow) => waitsOf(r, stateOf(r));
   const counts = filterCounts(every, waits);
   // Some of the conversations, standing in the whole list's place while a word chose them.
   const some = listed === "all" || recent.length === 0 ? null : { of: listed, rows: filterRows(every, listed, waits) };
@@ -350,9 +357,9 @@ function Home() {
   // Setores, Agentes and each sector's before the people's).
   const sectors = useMemo(() => {
     if (!grouped) return [];
-    const lead = pinsShown ? [] : pinnedRows(pinned.rows, starters, favorites);
-    return sectorSections(withoutQuietGeneral(pinned.rows, hideGeneral), ownSections ?? [], views.sectors, lead);
-  }, [grouped, views.sectors, pinned.rows, hideGeneral, ownSections, pinsShown, starters, favorites]);
+    const lead = pinsShown ? [] : pinnedRows(mine, starters, favorites);
+    return sectorSections(withoutQuietGeneral(mine, hideGeneral), ownSections ?? [], views.sectors, lead, starters);
+  }, [grouped, views.sectors, mine, hideGeneral, ownSections, pinsShown, starters, favorites]);
   // In the split with nothing open yet, the most recent conversation opens beside the list (the right hand's after
   // every row of Recentes: it is never one of them).
   const first = opener ? firstChatOf(pinned.pin ? [...recent, pinned.pin] : recent) : null;
@@ -439,7 +446,7 @@ function Home() {
   // The faces that move: the pinned ones at work first (the strip leads the list), then the first rows; none of a
   // closed section.
   let live = 0;
-  const strip = (pinsShown ? pinnedRows(pinned.rows, starters, favorites) : []).map((r): PinnedItem => {
+  const strip = (pinsShown ? pinnedRows(mine, starters, favorites) : []).map((r): PinnedItem => {
     const facts = factsOf(r, stateOf(r));
     const moves = !collapsed.includes("pinned") && facts.face === "run" && live < LIVE_ROWS;
     if (moves) live++;

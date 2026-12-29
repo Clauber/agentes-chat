@@ -446,6 +446,7 @@
     "@lodev09/react-native-true-sheet@4.1.0": "patches/@lodev09%2Freact-native-true-sheet@4.1.0.patch",
     "react-native-pdf-light@3.2.1": "patches/react-native-pdf-light@3.2.1.patch",
     "@legendapp/list@3.9.2": "patches/@legendapp%2Flist@3.9.2.patch",
+    "react-native-svg@15.16.0": "patches/react-native-svg@15.16.0.patch",
     "expo-notifications@58.1.5": "patches/expo-notifications@58.1.5.patch",
     "expo-video@58.0.13": "patches/expo-video@58.0.13.patch",
     "react-native@0.88.0": "patches/react-native@0.88.0.patch",

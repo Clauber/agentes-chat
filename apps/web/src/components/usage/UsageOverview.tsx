@@ -21,6 +21,7 @@ import {
   type UsageCut,
   type UsageWay,
   usageCuts,
+  usageWays,
 } from "@agenteschat/client/lib/usage-parts";
 import {
   Button,
@@ -274,16 +275,7 @@ function Period({
   const locale = i18n.language;
   const { org } = useOrg();
   const groups = useAgentGroups(org.id).data;
-  const ways = useMemo(() => {
-    const has: Record<UsageWay, boolean> = {
-      agents: view.agents.length > 0,
-      // A department may hold only channels.
-      departments: !!groups?.some((g) => view.agents.some((a) => g.agentIds.includes(a.agentId))),
-      models: view.models.length > 0,
-      accounts: sources.length > 0,
-    };
-    return (["agents", "departments", "models", "accounts"] as const).filter((by) => has[by]);
-  }, [view, sources, groups]);
+  const ways = useMemo(() => usageWays(view, sources, groups), [view, sources, groups]);
   const [picked, setBy] = useState<UsageWay>("agents");
   const by = ways.includes(picked) ? picked : (ways[0] ?? "agents");
   const [over, setOver] = useState<string | null>(null);

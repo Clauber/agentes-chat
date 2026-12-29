@@ -7,6 +7,7 @@ import {
   cardState,
   cardStateText,
   cardWaits,
+  idleDays,
   isOpen,
   taskAgentId,
 } from "@agenteschat/client/lib/issues";
@@ -198,22 +199,30 @@ const CARD_STATE_ICON: Record<Exclude<CardState["kind"], "running">, IconName> =
 function useCardState(i: Issue) {
   const { t } = useTranslation();
   const state = cardState(i, Boolean(i.conversation?.working));
-  return { state, words: state ? cardStateText(t, state) : null };
+  const days = idleDays(i);
+  const idle = days === null ? null : t("issues.idle.chip", { count: days });
+  return { state, words: state ? cardStateText(t, state) : idle };
 }
 
 /**
  * A state's mark and words, beside who has it on a card. At work, the words alone and quiet: the face of who has it
  * wears its aura (`AssigneeFace`'s `running`, ADR 0084 §26). Stopped, quiet too: nobody works on it and nothing is
- * asked of the person, as the web's card says it.
+ * asked of the person, as the web's card says it. No state: nobody touched it for a month.
  */
-function StateWords({ state, words }: { state: CardState; words: string }) {
+function StateWords({ state, words }: { state: CardState | null; words: string }) {
   const c = useColors();
-  const calls = state.kind !== "stalled" && state.kind !== "running";
+  const calls = state !== null && state.kind !== "stalled" && state.kind !== "running";
   return (
     <View style={[styles.inline, styles.state]}>
-      {state.kind === "running" ? null : (
+      {state?.kind === "running" ? null : (
         <Icon
-          name={state.kind === "blocked" && state.blocked.reason === "failed" ? "info" : CARD_STATE_ICON[state.kind]}
+          name={
+            !state
+              ? "clock"
+              : state.kind === "blocked" && state.blocked.reason === "failed"
+                ? "info"
+                : CARD_STATE_ICON[state.kind]
+          }
           size={14}
           color={calls ? c.ink : c.muted}
         />
@@ -392,7 +401,7 @@ export const BoardCard = memo(function BoardCard({
           {i.backgroundWork.result.text}
         </Text>
       ) : null}
-      {who || state ? (
+      {who || words ? (
         <View style={styles.who}>
           {who && others.length > 0 ? (
             // Several have it: their faces say who, as the web's card does.
@@ -407,7 +416,7 @@ export const BoardCard = memo(function BoardCard({
               </Text>
             </View>
           ) : null}
-          {state && words ? <StateWords state={state} words={words} /> : null}
+          {words ? <StateWords state={state} words={words} /> : null}
         </View>
       ) : null}
     </PressScale>

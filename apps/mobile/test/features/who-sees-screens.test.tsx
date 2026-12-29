@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 import { type Actor, type ApiClient, ApiError, useChannels } from "@agenteschat/client";
-import { type ReactNode, useState } from "react";
 import {
   ADA_ID,
   asked,
@@ -15,6 +14,7 @@ import {
   pressable,
   seedState,
   show,
+  toPress,
   type,
   words,
 } from "../render";
@@ -22,34 +22,12 @@ import {
 const { ChatScreen } = await import("../../src/features/chat/ChatScreen");
 const { IssueScreen } = await import("../../src/features/issues/IssueScreen");
 const { NewIssueForm } = await import("../../src/features/issues/NewIssueForm");
-const { TaskPickScreen } = await import("../../src/features/issues/TaskPickScreen");
-const { WikiNewSheet, WikiWriteScreen } = await import("../../src/features/wiki/WikiWrite");
-const { WhoSeesScreen } = await import("../../src/features/shared/WhoSees");
+const { WikiNewSheet } = await import("../../src/features/wiki/WikiNew");
+const { WikiWriteScreen } = await import("../../src/features/wiki/WikiWrite");
 
-/** A task's screen, its pushed pick opened over it by this button (a row only sends there) and closed by it again. */
-function Pushing({ children }: { children: ReactNode }) {
-  const [picking, setPicking] = useState(false);
-  return (
-    <>
-      {children}
-      <button type="button" onClick={() => setPicking(!picking)}>
-        the pushed screen
-      </button>
-      {picking ? <TaskPickScreen /> : null}
-    </>
-  );
-}
-const NewTask = () => (
-  <Pushing>
-    <NewIssueForm />
-  </Pushing>
-);
-async function pick(row: string, option: string) {
-  await press(row);
-  await press("the pushed screen");
-  await press(option);
-  await press("the pushed screen");
-}
+const SEES = ["Everyone in the workspace", "Only me", "Specific people"];
+/** The one of the three that is chosen, in the tray in front. */
+const chosen = () => SEES.filter((name) => toPress(name).getAttribute("aria-selected") === "true");
 /** A method of the tasks and what it was sent. */
 type Sent = [method: string, ...sent: unknown[]];
 /** What the tasks' methods were sent, by method; `ask` answers for the agent asked to start. */
@@ -80,12 +58,13 @@ const recorded = (ask?: () => Promise<never>) => {
   return { sent, server };
 };
 
-test("a new task goes out for whom its picker says, and one that is limited says so on its screen", async () => {
+test("a new task goes out for whom its tray says, and one that is limited says so on its screen", async () => {
   const { sent, server } = recorded();
-  await show(<NewTask />, { server });
+  await show(<NewIssueForm />, { server });
   await type("Title", "Close the month");
-  await pick("Who sees it", "Only me");
-  expect(phone.opened).toEqual(["/issues/pick"]);
+  await press("Who sees it");
+  await press("Only me");
+  await press("Close");
   expect(pressable("Who sees it, Only me")).not.toBeNull();
   await press("Create");
   expect(sent).toEqual([["create", "Close the month", { mode: "people", userIds: ["u-walter"] }, []]]);
@@ -99,25 +78,51 @@ test("a new task goes out for whom its picker says, and one that is limited says
   expect(controls().filter((name) => name.startsWith("Who sees it"))).toEqual([]);
   await show(<IssueScreen number={129} />, { server: limited });
   await press(/^Who sees it/);
-  expect(phone.opened).toEqual([{ pathname: "/who-sees", params: { number: 129 } }]);
+  expect(chosen()).toEqual(["Only me"]);
 });
-test("who sees a task is changed on its own screen", async () => {
+
+test("who sees a task is changed in its tray, once, whatever was touched on the way", async () => {
   const { sent, server } = recorded();
-  await show(<WhoSeesScreen number={129} />, { server });
+  await show(<IssueScreen number={129} />, { server });
+  await press("More options");
+  await press("Who sees it");
+  expect(chosen()).toEqual(["Everyone in the workspace"]);
+  expect(controls()).toContain("Save (off)");
+  await press("Only me");
   await press("Specific people");
   await press("João");
+  await press("Back");
+  expect(chosen()).toEqual(["Specific people"]);
+  expect(sent).toEqual([]);
   await press("Save");
   expect(sent).toEqual([["audience", { mode: "people", userIds: ["u-walter", "u-joao"] }]]);
-  expect(phone.back).toBe(1);
+  expect(controls()).not.toContain("Save");
+});
+
+test("with everybody else taken off its list a task is for me alone, never for everyone", async () => {
+  const { sent, server } = recorded();
+  await show(<NewIssueForm />, { server });
+  await type("Title", "Close the month");
+  await press("Who sees it");
+  await press("Specific people");
+  await press("João");
+  await press("João");
+  await press("Back");
+  expect(chosen()).toEqual(["Only me"]);
+  await press("Close");
+  await press("Create");
+  expect(sent).toEqual([["create", "Close the month", { mode: "people", userIds: ["u-walter"] }, []]]);
 });
 
 test("an agent that can't start on a task says why, and is asked again: a new task's and one it is given later", async () => {
   const { sent, server } = recorded(async () => {
     throw new ApiError(409, "no_ai", "Ada has no AI");
   });
-  await show(<NewTask />, { server });
+  await show(<NewIssueForm />, { server });
   await type("Title", "Close the month");
-  await pick("Nobody", "Ada");
+  await press("Nobody");
+  await press("Ada");
+  await press("Close");
   await press("Create");
   const ask: Sent = ["ask", ADA_ID];
   /** The agent that couldn't start stays the task's, with whoever has it already. */
@@ -130,14 +135,8 @@ test("an agent that can't start on a task says why, and is asked again: a new ta
   expect(sent.slice(1)).toEqual([ask, kept(), ask, kept()]);
 
   sent.length = 0;
-  const task = (
-    <Pushing>
-      <IssueScreen number={130} />
-    </Pushing>
-  );
-  await show(task, { server });
+  await show(<IssueScreen number={130} />, { server });
   await press("Assignee: João");
-  await press("the pushed screen");
   await press("Ada");
   expect(alert()).toBe("Ada didn't start.");
   await press("Ask again");
@@ -175,9 +174,11 @@ test("an administrator reads a channel they aren't in, and joins it from where t
 test("a new page is written for whom its sheet says, the choice in sight from the start", async () => {
   await show(<WikiNewSheet title="Payroll" />);
   expect(field("Title").value).toBe("Payroll");
-  expect(field("Folder (optional)").value).toBe("");
-  expect(controls()).toEqual(expect.arrayContaining(["Everyone in the workspace", "Only me", "Specific people"]));
+  expect(pressable("Who sees it, Everyone in the workspace")).not.toBeNull();
+  await press("Who sees it");
   await press("Only me");
+  await press("Back");
+  expect(pressable("Who sees it, Only me")).not.toBeNull();
   await press("Create and write");
   const params = { title: "Payroll", folder: "", who: "u-walter" };
   expect(phone.opened).toEqual([{ pathname: "/wiki-write", params }]);

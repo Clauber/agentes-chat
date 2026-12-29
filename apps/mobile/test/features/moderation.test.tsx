@@ -2,8 +2,7 @@ import { expect, test } from "bun:test";
 import { ApiError, type Message } from "@agenteschat/client";
 import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
 import { seedDm } from "../../../web/test/fake-api";
-import { above, layOut, message, openChat, pansOf, pass } from "../chat";
-import { given } from "../native";
+import { holdMessage, message, more, openChat, pass } from "../chat";
 import {
   ADA_ID,
   asked,
@@ -16,7 +15,6 @@ import {
   pressable,
   seedState,
   show,
-  toPress,
   until,
   words,
 } from "../render";
@@ -38,32 +36,12 @@ function knowing(over: Partial<FakeState> = {}) {
   return state;
 }
 
-/** Holds the message that says `text`, up to its menu. */
-async function hold(text: string) {
-  const pan = pansOf(on().getByText(text)).find((p) => p.activateAfterLongPress);
-  await act(async () => pan?.onActivate({ absoluteX: 0, absoluteY: 0 }));
-  await pass();
-  const sized = [...above(toPress("Close"))].find((at) => given.get(at)?.onLayout) as Element;
-  await act(async () => layOut(sized, { width: 390, height: 844 }));
-  await pass();
-}
-
-/** Opens the menu's "More", measured as a phone does. */
-async function more() {
-  await press("More");
-  const sized = [...document.querySelectorAll("*")].filter(
-    (at) => given.get(at)?.onLayout && at.textContent?.includes("Copy message link"),
-  );
-  await act(async () => layOut(sized.at(-1) as Element, { width: 250, height: 300 }));
-  await pass();
-}
-
 test("a message of somebody else is reported from its menu's More", async () => {
   const state = knowing();
   const theirs = message({ body: "Give me your password" });
   state.messages = [theirs];
   await openChat({ state, over: <HoldMenu /> });
-  await hold("Give me your password");
+  await holdMessage("Give me your password");
   await more();
   await press("Report");
   await until(() => expect(phone.opened).toContain("/report-message"));
@@ -74,9 +52,9 @@ test("my own message isn't", async () => {
   const state = knowing();
   state.messages = [message({ body: "My own words", author: { type: "person", id: state.me?.user.id ?? "" } })];
   await openChat({ state, over: <HoldMenu /> });
-  await hold("My own words");
+  await holdMessage("My own words");
   await more();
-  expect(pressable("Select text")).not.toBeNull();
+  expect(pressable("Copy message link")).not.toBeNull();
   expect(pressable("Report")).toBeNull();
 });
 
@@ -84,9 +62,9 @@ test("where nobody would read it, no report is offered", async () => {
   const state = knowing({ authConfig: { feedback: false } });
   state.messages = [message({ body: "Give me your password" })];
   await openChat({ state, over: <HoldMenu /> });
-  await hold("Give me your password");
+  await holdMessage("Give me your password");
   await more();
-  expect(pressable("Select text")).not.toBeNull();
+  expect(pressable("Copy message link")).not.toBeNull();
   expect(pressable("Report")).toBeNull();
 });
 

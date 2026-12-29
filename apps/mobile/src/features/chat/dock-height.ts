@@ -87,9 +87,8 @@ export function createDockHeight(): DockHeight {
 }
 
 /**
- * How far above its resting place the dock rides for the keyboard library's values (`KeyboardStickyView` with
- * `offset={{ opened: lift }}`, the height negative while open): the keyboard's height less the share of the composer's
- * bottom padding hidden behind the keys. A worklet.
+ * The dock rises with the keyboard (negative height), less the space already below it.
+ * A short or floating keyboard must never push it below its resting place.
  */
 export function composerLift(height: number, progress: number, lift: number): number {
   "worklet";

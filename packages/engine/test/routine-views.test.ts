@@ -230,7 +230,7 @@ describe("routine views", () => {
     for (const history of await histories(id, creator.id)) expect(history[0]).not.toHaveProperty("models");
   });
 
-  test("readers see prompt, records and links; outsiders see outcomes only, and no prompt for a private routine", async () => {
+  test("readers see prompt, records and links; outsiders see outcomes only, and no private channel routine", async () => {
     f = await setup();
     const finance = await createChannel(f.db, f.owner.id, f.org.id, { name: "financeiro", visibility: "private" });
     await addChannelMember(f.db, f.owner.id, f.org.id, finance.id, { agentId: f.agent.id });
@@ -274,16 +274,15 @@ describe("routine views", () => {
     });
     expect(mine?.lastRun?.finishedAt).not.toBeNull();
 
-    // A member in neither conversation: outcomes only; the public channel's instructions stay visible.
+    // A member in neither conversation: the private channel's isn't there; the public channel's shows its
+    // instructions and outcomes, without text.
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const asBia = await listRoutines(f.db, bia.id, f.org.id);
-    const hidden = asBia.find((r) => r.id === closed.id);
-    expect(hidden).toMatchObject({ prompt: null, canSeeDetails: false, canManage: false });
-    expect(hidden?.lastRun).toMatchObject({ status: "reported", summary: "", link: null });
-    const shown = asBia.find((r) => r.id === open.id);
-    expect(shown).toMatchObject({ prompt: "Resuma o dia.", canSeeDetails: false });
+    expect(asBia.map((r) => r.id)).toEqual([open.id]);
+    const [shown] = asBia;
+    expect(shown).toMatchObject({ prompt: "Resuma o dia.", canSeeDetails: false, canManage: false });
     expect(shown?.lastRun).toMatchObject({ status: "silent", summary: "" });
-    expect((await listRoutineRuns(f.db, bia.id, f.org.id, closed.id))[0]).toMatchObject({ summary: "", link: null });
+    await expect(listRoutineRuns(f.db, bia.id, f.org.id, closed.id)).rejects.toMatchObject({ code: "not_found" });
 
     // Joining the conversation makes her a reader (not a manager).
     await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });

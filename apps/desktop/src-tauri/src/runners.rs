@@ -249,10 +249,10 @@ impl Runners {
                 return Ok(());
             }
             let dir = runner.dir.to_string_lossy().into_owned();
-            let command = app
-                .shell()
-                .sidecar(SIDECAR)
-                .map_err(|e| e.to_string())?
+            let command = app.shell().sidecar(SIDECAR).map_err(|e| e.to_string())?;
+            #[cfg(target_os = "linux")]
+            let command = command.env_clear().envs(crate::outside::appimage::whole());
+            let command = command
                 .args(["app", "--home", dir.as_str()])
                 // The system's certificates too, as the runner's own services have it (`runnerService`).
                 .env("NODE_USE_SYSTEM_CA", "1");

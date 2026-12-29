@@ -222,6 +222,8 @@ export const settingsSearch = (
   result?: SurfaceLinkResult;
   /** Conectores: the service whose page is open (a store entry's key, or a connection's). */
   service?: string;
+  /** Apps: the agent whose connections are listed. */
+  for?: string;
 } => ({
   connected: typeof search.connected === "string" ? search.connected : undefined,
   outcome: typeof search.outcome === "string" ? search.outcome : undefined,
@@ -241,4 +243,5 @@ export const settingsSearch = (
   surface: typeof search.surface === "string" && search.surface ? search.surface : undefined,
   result: isSurfaceLinkResult(search.result) ? search.result : undefined,
   service: typeof search.service === "string" ? search.service : undefined,
+  for: typeof search.for === "string" ? search.for : undefined,
 });

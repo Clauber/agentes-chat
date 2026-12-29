@@ -8,9 +8,8 @@ import { type FlowView, withQuery } from "./logic";
 /*
  * "Conectar uma IA" (ADR 0061, addendum of 2026-12-21): the one flow that adds an AI, a pushed screen per question (which
  * AI, then that plan's sign-in or the API key), the system's back going one page back. What its pages share lives here,
- * one entry per flow, as the agent picker shares its pick (`dashboards/agent-pick.ts`): a route can't carry it. The
- * first page starts the flow from its address and ends it when it leaves the stack, which takes every page of the flow
- * over it along.
+ * one entry per flow: a route can't carry it. The first page starts the flow from its address and ends it when it leaves
+ * the stack, which takes every page of the flow over it along.
  */
 
 /** What the flow was opened for: the address of its first page (`openConnectAi`, a notification's link). */

@@ -1,4 +1,5 @@
-import { useChannels } from "@agenteschat/client";
+import { useAgentGroups, useChannels } from "@agenteschat/client";
+import { groupOf } from "@agenteschat/client/lib/agent-groups";
 import { startsDm } from "@agenteschat/client/lib/audience";
 import { makesAgents } from "@agenteschat/client/lib/permissions";
 import { searchTerms } from "@agenteschat/client/lib/search-filters";
@@ -60,6 +61,7 @@ export const SearchResults = memo(function SearchResults({ q, onClear }: { q: st
   const createsAgents = makesAgents(org);
   const openDm = useOpenDm();
   const channels = useChannels(orgId);
+  const departments = useAgentGroups(orgId).data;
   const { rows } = useConversations();
   const hits = useSearchHits(orgId, q, SEARCH_KINDS);
   const { avatar } = useRowSize();
@@ -80,9 +82,10 @@ export const SearchResults = memo(function SearchResults({ q, onClear }: { q: st
         people: dir.memberById.values(),
         meId,
         agents: dir.agents,
+        departments,
         opensDm: (a) => startsDm(org, a),
       }),
-    [labels, dir.memberById, meId, dir.agents, org],
+    [labels, dir.memberById, meId, dir.agents, departments, org],
   );
   const talks = useMemo(() => talksOf(rows), [rows]);
   const local = useMemo(() => localResults(q, index, talks), [q, index, talks]);
@@ -146,16 +149,19 @@ export const SearchResults = memo(function SearchResults({ q, onClear }: { q: st
   // page, whose reads start as the finger lands (its DM warms as it opens).
   const agentItems = useMemo<NamedResult[]>(
     () =>
-      local.agents.map((a) => ({
-        key: `a:${a.id}`,
-        leading: <AgentFace agentId={a.id} size={avatar} live={false} />,
-        label: a.name,
-        ...(a.role ? { hint: a.role } : {}),
-        ...(startsDm(org, a)
-          ? { onPress: () => void openDm({ agentId: a.id }, { push: true }) }
-          : { onPress: () => router.push(`/agent/${a.id}`), onWarm: () => warm(`/agent/${a.id}`) }),
-      })),
-    [local.agents, org, openDm, warm, avatar],
+      local.agents.map((a) => {
+        const hint = [a.role, groupOf(departments, a.id)?.name].filter(Boolean).join(" · ");
+        return {
+          key: `a:${a.id}`,
+          leading: <AgentFace agentId={a.id} size={avatar} live={false} />,
+          label: a.name,
+          ...(hint ? { hint } : {}),
+          ...(startsDm(org, a)
+            ? { onPress: () => void openDm({ agentId: a.id }, { push: true }) }
+            : { onPress: () => router.push(`/agent/${a.id}`), onWarm: () => warm(`/agent/${a.id}`) }),
+        };
+      }),
+    [local.agents, departments, org, openDm, warm, avatar],
   );
   const teamItems = useMemo(
     () =>

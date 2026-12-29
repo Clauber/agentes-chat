@@ -1,7 +1,8 @@
 import { useGitHubRepos } from "@agenteschat/client";
 import { githubRepoLink, githubSkillLink, searchRepos } from "@agenteschat/client/lib/skills";
 import * as Clipboard from "expo-clipboard";
-import { useRef, useState } from "react";
+import { useIsFocused } from "expo-router";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { TextInputInstance } from "react-native";
 import {
@@ -18,6 +19,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note } from "../ai/parts";
+import { AppOnlyRepos } from "../connectors/AppOnlyRepos";
 import { useOrgId } from "../shared/hooks";
 import { useKeptText } from "../shared/kept-text";
 import { errorHaptic, Loaded } from "../shared/parts";
@@ -55,6 +57,13 @@ export function LinkTray({ replaces = false }: { replaces?: boolean }) {
   const found = connected ? searchRepos(repos, typed).flatMap((a) => a.repositories) : [];
   const [only, ...others] = found;
   const link = githubSkillLink(typed) ?? (typed && only && others.length === 0 ? githubRepoLink(only.fullName) : null);
+
+  // Connecting an account goes on to pages of its own, which would stand under this tray.
+  const focused = useIsFocused();
+  const { close } = sheet;
+  useEffect(() => {
+    if (!focused) close();
+  }, [focused, close]);
 
   const change = (next: string) => {
     write(next);
@@ -128,6 +137,7 @@ export function LinkTray({ replaces = false }: { replaces?: boolean }) {
       ) : connected && !link && !refused ? (
         <Text variant="small">{typed ? t("common.noMatch", { q: typed }) : t("repos.none")}</Text>
       ) : null}
+      {connected && !githubSkillLink(typed) ? <AppOnlyRepos /> : null}
       <SheetFoot>
         {typed ? (
           <Button

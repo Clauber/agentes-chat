@@ -3,7 +3,7 @@ import { channelOptions } from "@agenteschat/client/lib/channel-refs";
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
 import { ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
-import { Icon, OPTION_ROW, RowPressable, Text, useTheme } from "@/ui";
+import { Icon, type IconName, OPTION_ROW, RowPressable, Text, useTheme } from "@/ui";
 import { SessionLogo } from "../coding/session/SessionLogo";
 import { useOrgId } from "../shared/hooks";
 import { ComposerPopover } from "./ComposerPopover";
@@ -17,7 +17,7 @@ import { ComposerPopover } from "./ComposerPopover";
 export function ChannelPicker({ query, pick }: { query: string; pick: (name: string) => void }) {
   const { t } = useTranslation();
   const { colors: c } = useTheme();
-  const room = useWindowDimensions().height * ROOM;
+  const room = useWindowDimensions().height * PICKER_ROOM;
   const orgId = useOrgId();
   const sessions = sessionsNamed(useMentionableSessions(orgId, query) ?? [], query);
   // The sessions take part of the room, so the card never covers the conversation.
@@ -27,26 +27,15 @@ export function ChannelPicker({ query, pick }: { query: string; pick: (name: str
     <ComposerPopover label={t("mobile.channelRef.list")}>
       <ScrollView keyboardShouldPersistTaps="always" style={[styles.list, { maxHeight: room }]}>
         {options.map((o, i) => (
-          <RowPressable
+          <PickerRow
             key={o.id}
+            first={i === 0}
+            icon={o.visibility === "private" ? "lock" : "hash"}
+            name={`#${o.name}`}
+            line={[o.topic, o.isMember ? null : t("mobile.channelRef.notMember")].filter(Boolean).join(" · ")}
+            said={t("mobile.channelRef.a11y", { name: o.name })}
             onPress={() => pick(o.name)}
-            accessibilityRole="button"
-            accessibilityLabel={t("mobile.channelRef.a11y", { name: o.name })}
-            style={styles.row}
-          >
-            {i > 0 ? <View style={[styles.divider, { backgroundColor: c.line2 }]} /> : null}
-            <Icon name={o.visibility === "private" ? "lock" : "hash"} size={MARK} color={c.muted} />
-            <View style={styles.tx}>
-              <Text variant="body" numberOfLines={1} style={styles.name}>
-                #{o.name}
-              </Text>
-              {o.topic || !o.isMember ? (
-                <Text variant="footnote" tone="muted" numberOfLines={1}>
-                  {[o.topic, o.isMember ? null : t("mobile.channelRef.notMember")].filter(Boolean).join(" · ")}
-                </Text>
-              ) : null}
-            </View>
-          </RowPressable>
+          />
         ))}
         {sessions.map((s, i) => {
           const first = s.app.name !== sessions[i - 1]?.app.name;
@@ -84,8 +73,43 @@ export function ChannelPicker({ query, pick }: { query: string; pick: (name: str
   );
 }
 
-/** The part of the screen it may take: a phone's header, composer and keyboard have the rest. */
-const ROOM = 0.34;
+/** A row of the "#" and the "/" pickers: its mark, its name and a line about it. */
+export function PickerRow({
+  first,
+  icon,
+  name,
+  line,
+  said,
+  onPress,
+}: {
+  first: boolean;
+  icon: IconName;
+  name: string;
+  line: string;
+  said: string;
+  onPress: () => void;
+}) {
+  const { colors: c } = useTheme();
+  return (
+    <RowPressable onPress={onPress} accessibilityRole="button" accessibilityLabel={said} style={styles.row}>
+      {first ? null : <View style={[styles.divider, { backgroundColor: c.line2 }]} />}
+      <Icon name={icon} size={MARK} color={c.muted} />
+      <View style={styles.tx}>
+        <Text variant="body" numberOfLines={1} style={styles.name}>
+          {name}
+        </Text>
+        {line ? (
+          <Text variant="footnote" tone="muted" numberOfLines={1}>
+            {line}
+          </Text>
+        ) : null}
+      </View>
+    </RowPressable>
+  );
+}
+
+/** The part of the screen a picker may take: a phone's header, composer and keyboard have the rest. */
+export const PICKER_ROOM = 0.34;
 /** A row's inset, its mark and the gap to the name: the hairline above starts where the name does. */
 const INSET = 16;
 const MARK = 18;

@@ -15,6 +15,7 @@ import {
   favoriteKey,
   favoritesOf,
   type PinKind,
+  showAgent,
 } from "@agenteschat/client/lib/sidebar-view";
 import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -106,7 +107,9 @@ export function usePins(): {
     }
     at.setView((now) => {
       const from = favoritesOf(now, at.shown.dayOne, at.shown.known);
-      return { ...now, favorites: starred(from, key, isChosen(now)) ?? from };
+      const favorites = starred(from, key, isChosen(now)) ?? from;
+      // Put among the favorites, an agent off my list is wanted in sight again.
+      return { ...(kind === "agents" && favorites.includes(key) ? showAgent(now, id) : now), favorites };
     }, at.failed);
   }, []);
   return useMemo(

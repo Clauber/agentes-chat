@@ -18,6 +18,7 @@
       "default": "./src/agent/engine.js"
     },
     "./agent/aura": "./src/agent/aura.ts",
+    "./agent/crew": "./src/agent/crew.ts",
     "./agent/group": "./src/agent/group.ts",
     "./agent/stickers": "./src/agent/stickers.ts",
     "./camera/catalog": "./src/camera/catalog.ts",

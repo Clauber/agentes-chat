@@ -1,7 +1,9 @@
 import type { Routine, RoutineRun } from "@agenteschat/client";
 import { managesAgent } from "@agenteschat/client/lib/audience";
+import { telegramTrouble } from "@agenteschat/client/lib/routine-telegram";
 import {
   atWorkWords,
+  isInLine,
   isStoppable,
   routineStateTime,
   routineStateWords,
@@ -21,8 +23,9 @@ import { openSwitchComputer } from "../outages/OutageNotice";
 import { useMachineOutages } from "../outages/queries";
 import { AgentFace } from "../shared/Face";
 import { useDirectory, useEdition, useNamesComputers } from "../shared/hooks";
-import { type useRoutineControls, useSay } from "./hooks";
-import { fixFor, hasFired, isDoneOnce, isReminder, isRunning, mailTrouble, STATE_ICON } from "./logic";
+import { type useRoutineControls, useSay, useTrouble } from "./hooks";
+import { fixFor, hasFired, isDoneOnce, isReminder, isRunning, STATE_ICON } from "./logic";
+import { TelegramMark, useOpenTelegram } from "./TelegramTrigger";
 
 type Controls = ReturnType<typeof useRoutineControls>;
 
@@ -36,6 +39,7 @@ export function useStanding(r: Routine, controls: Controls, waits: RoutineRun | 
   const agent = useDirectory().agentById.get(r.agentId);
   const namesComputer = useNamesComputers();
   const outages = useMachineOutages();
+  const openTelegram = useOpenTelegram();
   const busy = controls.action.isPending;
   // "Trocar computador": the outage its run waits on, for whoever manages its agent (the server's `canManage`), where
   // people connect their own computers (a Cloud workspace has one).
@@ -58,10 +62,13 @@ export function useStanding(r: Routine, controls: Controls, waits: RoutineRun | 
           ? { label: t("usageCard.continue"), disabled: block !== null || busy, onPress: controls.continueUsage }
           : null;
   const approval = r.state === "waiting_person" ? waits?.approvalId : null;
-  const mail = mailTrouble(r);
-  const looks = !isDoneOnce(r) && (paused || state.tone === "waiting");
+  const trouble = useTrouble()(r);
+  const telegram = telegramTrouble(r);
+  // One its agent ended asks nothing of anyone, and still says why it is off.
+  const ended = r.state === "paused" && r.pausedReason === "done";
+  const looks = !isDoneOnce(r) && (paused || ended || state.tone === "waiting");
   const switched = r.canManage && !hasFired(r);
-  if (!looks && !mail && !switched) return null;
+  if (!looks && !trouble && !switched) return null;
   return (
     <GroupedList>
       {looks ? (
@@ -77,12 +84,20 @@ export function useStanding(r: Routine, controls: Controls, waits: RoutineRun | 
           {...(approval ? { chevron: true, onPress: () => router.push(`/approval/${approval}`) } : {})}
         />
       ) : null}
-      {mail ? (
+      {trouble ? (
         <GroupedRow
-          key="mail"
-          icon="mail"
-          label={mail === "error" ? t("mail.routine.error") : t("mail.routine.needsReconnect")}
+          key="trouble"
+          {...(telegram ? { logo: <TelegramMark /> } : { icon: "mail" as const })}
+          label={trouble}
           labelLines={0}
+          {...(telegram
+            ? {
+                action:
+                  telegram === "bot"
+                    ? { label: t("mail.routine.openConnectors"), onPress: openTelegram }
+                    : { label: t("mail.routine.giveAccess"), onPress: () => router.push(`/agent/${r.agentId}`) },
+              }
+            : {})}
         />
       ) : null}
       {switched ? (
@@ -122,7 +137,7 @@ export function useRunNow(r: Routine, controls: Controls): ReactElement | null {
     return (
       <OnCard.Provider value>
         <View style={[styles.works, { backgroundColor: colors.tonal }]}>
-          <AgentFace agentId={r.agentId} size={FACE} mode="run" />
+          <AgentFace agentId={r.agentId} size={FACE} mode={isInLine(r) ? "idle" : "run"} />
           <Text variant="small" style={styles.words}>
             {say(atWorkWords(r))}
           </Text>

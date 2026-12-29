@@ -38,7 +38,7 @@ import { readLines } from "./lines";
 import { McpBridge, type McpTaskInfo, mcpSocketPath, type WrittenCall } from "./mcp";
 import { type ParkedCli, parkedClis } from "./parked-clis";
 import { agentWorkspace } from "./paths";
-import { type FetchLike, PUSH_STEP_HEADER } from "./push";
+import { type FetchLike, PUSH_DIRECT_HEADER, PUSH_STEP_HEADER } from "./push";
 import { ENTER_MS, type ScopeKind, type Spawn, spawnGated } from "./scope-gate";
 import { type ActivatedSecret, agentSecrets, handleSecret, secretValue } from "./secrets";
 import { AGENTS_CGROUP, agentCgroup, systemdBooted } from "./service";
@@ -226,11 +226,11 @@ export class WorkerLink {
     };
   };
 
-  private end(handlers: SocketHandlers | null) {
+  private end(handlers: SocketHandlers | null, code = 1000) {
     if (!handlers || this.session !== handlers) return;
     this.session = null;
     this.unanswered("The computer lost its connection to agentes.chat");
-    queueMicrotask(() => handlers.onClose(1000, ""));
+    queueMicrotask(() => handlers.onClose(code, ""));
   }
 
   private write(data: string) {
@@ -246,7 +246,8 @@ export class WorkerLink {
     }
     switch (f?.type) {
       case "worker.close":
-        this.end(this.session);
+        // As a hand-over, never as a stop (1001): the worker dials root, which is here, and has nothing to wait for.
+        this.end(this.session, f.serverLeft === true ? 1012 : 1000);
         return;
       case "worker.state": {
         const state = parseWorkerState(f);
@@ -541,6 +542,7 @@ export class WorkerLink {
           name: headers.get("x-agentes-file-name") ?? "",
           sha256: headers.get("x-agentes-sha256") ?? "",
           ...(headers.has(PUSH_STEP_HEADER) ? { step: headers.get(PUSH_STEP_HEADER) ?? "" } : {}),
+          ...(headers.has(PUSH_DIRECT_HEADER) ? { direct: true } : {}),
         } satisfies WorkerLinkFrame),
       );
     });

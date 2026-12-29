@@ -7,14 +7,14 @@ import {
   matchCuts,
   periodTitle,
   tokensIn,
-  type UsageBy,
   type UsageCut,
   type UsageCuts,
+  type UsageWay,
 } from "@agenteschat/client/lib/usage-parts";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { Button, ProviderLogo, RowPressable, SearchField, Sheet, SheetTitle, Text, TOUCH } from "@/ui";
+import { Button, ProviderLogo, RoleMark, RowPressable, SearchField, Sheet, SheetTitle, Text, TOUCH } from "@/ui";
 import { AgentFace } from "../shared/Face";
 import { NoResults } from "../shared/FirstUse";
 import { AccountRows, LimitLine, SourceLogo } from "./AccountRows";
@@ -23,9 +23,17 @@ import { Swatch } from "./parts";
 
 const LIST_TITLE = {
   agents: "usageOverview.byAgent",
+  departments: "team.chart.bySector",
   models: "usageOverview.byModel",
   accounts: "usageOverview.byAccount",
-} as const satisfies Record<UsageBy, string>;
+} as const satisfies Record<UsageWay, string>;
+
+const SEARCH_LABEL = {
+  agents: "agentPicker.search",
+  departments: "filters.search",
+  models: "models.search",
+  accounts: "filters.search",
+} as const satisfies Record<UsageWay, string>;
 
 const LEAD = 32;
 
@@ -88,17 +96,19 @@ function CutRow({
   onPress,
 }: {
   cut: UsageCut;
-  by: UsageBy;
+  by: UsageWay;
   tone?: string | undefined;
   dim?: boolean;
   selected?: boolean;
-  /** With what it would cost, for who sees money. */
+  /** With what the API keys charged for it, for who sees money. */
   money?: boolean;
   onPress?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const other = c.key === OTHER_MODELS;
+  // A face or a department's mark is its colour. Anything else says its own at the row's end.
+  const coloured = by === "agents" || by === "departments";
   const tokens = formatTokensShort(t, locale, c.tokens);
   const share = money
     ? partLine(locale, c, c.share > 0 ? c.tokens / c.share : 0)
@@ -108,12 +118,13 @@ function CutRow({
     <>
       <View style={styles.lead}>
         {other ? (
-          // An agent's face is its colour; anything else says its own at the row's end.
-          by === "agents" && tone ? (
+          coloured && tone ? (
             <Swatch color={tone} />
           ) : null
         ) : by === "agents" ? (
           <AgentFace agentId={c.key} size={LEAD} live={false} />
+        ) : c.mark ? (
+          <RoleMark {...c.mark} />
         ) : c.source ? (
           <SourceLogo source={c.source} />
         ) : (
@@ -134,7 +145,7 @@ function CutRow({
             {c.sub}
           </Text>
           <View style={styles.share}>
-            {by !== "agents" && tone ? <Swatch color={tone} /> : null}
+            {!coloured && tone ? <Swatch color={tone} /> : null}
             <Text variant="footnote" tone="muted" style={styles.tabular}>
               {share}
             </Text>
@@ -210,13 +221,13 @@ function MoreSheet({
   );
 }
 
-/** Every agent or model of the period, the folded ones too, with what each would cost for who sees money. */
+/** Every part of the period, the folded ones too, with what the API keys charged for each for who sees money. */
 function EveryCut({ view, cuts }: { view: UsageOverview; cuts: UsageCuts }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const [query, setQuery] = useState("");
   const { rows, searchable } = matchCuts(cuts, query);
-  const search = t(cuts.by === "agents" ? "agentPicker.search" : "models.search");
+  const search = t(SEARCH_LABEL[cuts.by]);
   return (
     <MoreSheet
       title={t(LIST_TITLE[cuts.by])}

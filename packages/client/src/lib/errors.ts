@@ -1341,6 +1341,22 @@ export const hasWordsFor = (code: string) => Object.hasOwn(KNOWN, code);
 /** The server knows no session for this request (401): only signing in again helps. */
 export const sessionEnded = (error: unknown) => error instanceof ApiError && error.status === 401;
 
+/** Tasks a press continues in several calls, the server refusing one after `done` of its `total` went on: `cause` says why. */
+export class PartlyContinued extends Error {
+  constructor(
+    readonly done: number,
+    readonly total: number,
+    cause: unknown,
+  ) {
+    super(`${done} of ${total} tasks went on`, { cause });
+    this.name = "PartlyContinued";
+  }
+}
+
+/** How many went on, without why the others didn't (`errorText` says both). */
+export const partlyContinuedText = (t: TFunction, { done, total }: PartlyContinued) =>
+  t("errors.partlyContinued", { done, total });
+
 /** What the request named isn't there anymore (deleted, archived, or never this person's to see): trying again won't help. */
 export const isGone = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 410);
 
@@ -1602,6 +1618,8 @@ export function vaultConnectRefusal(t: TFunction, kind: string, error: unknown, 
  * `maxMb`: the most the caller's request may carry, said when the server or a proxy before it refuses its size.
  */
 export function errorText(t: TFunction, error: unknown, locale?: string, { maxMb }: { maxMb?: number } = {}): string {
+  if (error instanceof PartlyContinued)
+    return t("common.joinSentences", { a: partlyContinuedText(t, error), b: errorText(t, error.cause, locale) });
   if (error instanceof ApiError) {
     const known = knownErrorText(t, error, locale);
     if (known) return known;

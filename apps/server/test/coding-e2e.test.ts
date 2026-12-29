@@ -908,7 +908,7 @@ test("OAuth to chat, approval, asynchronous clarification, PR, failed and recove
     projectId: "store",
     message: brief,
     workspaceStrategy: { type: "worktree", baseRef: "origin/HEAD", startFromOrigin: true },
-    runtimeMode: "approval-required",
+    runtimeMode: "auto",
   });
   expect(await (await member(base + task)).json()).toMatchObject({ canControl: false, targetLabel: null });
   expect((await member(base + task, { json: { action: "stop" } })).status).toBe(403);

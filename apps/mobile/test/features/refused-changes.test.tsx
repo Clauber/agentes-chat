@@ -25,7 +25,6 @@ import { notification } from "./fixtures";
 
 const { Button } = await import("../../src/ui");
 const { ActivityScreen } = await import("../../src/features/activity/ActivityScreen");
-const { chooseAgents } = await import("../../src/features/agents/agent-choose");
 const { ReportsToSection } = await import("../../src/features/agents/ReportsToSection");
 const { CliFetchNote } = await import("../../src/features/ai/CliFetchNote");
 const { EventTray } = await import("../../src/features/calendar/EventTray");
@@ -210,8 +209,7 @@ test("undoing who an agent reports to, its page left, says why when refused", as
     { state },
   );
   await press(/^Reports to/);
-  chooseAgents([ATLAS_ID]);
-  await settle();
+  await press(/^Atlas/);
   expect(asked(state, "agents.setLines")).toHaveLength(1);
   await press("Leave");
   api.agents.setLines = refuse;

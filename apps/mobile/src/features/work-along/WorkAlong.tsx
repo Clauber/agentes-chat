@@ -281,7 +281,7 @@ function useRunMenu() {
   const orgId = useOrgId();
   const dir = useDirectory();
   const tasks = useTaskManager(orgId, { since: todayStart(), enabled: false, pollMs: false });
-  const { stop } = useStopper();
+  const { stopTask } = useStopper();
   return async (lead: WorkItem, runId: string, words: string) => {
     // Android's own feedback for a long press; the selection tick on iOS.
     if (ANDROID) haptics.medium();
@@ -307,8 +307,7 @@ function useRunMenu() {
               icon: "stop" as const,
               label: t("taskManager.actions.stop"),
               destructive: true,
-              onPress: () =>
-                stop([task.runId], dir.anyAgent(task.agentId)?.name ?? t("mobile.along.agent"), task.helpers),
+              onPress: () => stopTask(task, dir.anyAgent(task.agentId)?.name ?? t("mobile.along.agent")),
             },
       ),
       t("mobile.common.cancel"),

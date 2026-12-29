@@ -51,7 +51,7 @@ final class RingBookCheck {
           said.add("" + RingBook.callStyle(Integer.parseInt(s[1]), s[2].equals("asked")));
           break;
         case "byService":
-          said.add("" + RingBook.byService(Integer.parseInt(s[1]), s[2].equals("asked"), s[3].equals("pushes")));
+          said.add("" + RingBook.byService(Integer.parseInt(s[1]), s[2].equals("pushes")));
           break;
         case "asAlarm":
           said.add("" + RingBook.asAlarm(Integer.parseInt(s[1]), s[2].equals("hushed")));

@@ -1180,8 +1180,10 @@ organization can also keep its files in a bucket of its own (**Settings → Stor
 A file can have up to 10 GB (`MAX_FILE_MB`), 1 GB when files are in Postgres. Over 8 MB it goes up in parts, so the
 server never holds one whole, a proxy's body limit (Cloudflare's 100 MB) doesn't stop it, and a dropped connection sends
 again only the part that failed. With a bucket the parts go straight from the browser to it, when the bucket has a CORS
-rule for your address. Without the rule they go through the server, which works too and uses its bandwidth. The rule, on
-Cloudflare R2 (**Settings → CORS policy**; other stores take the same fields):
+rule for your address. Without the rule they go through the server, which works too and uses its bandwidth. An agent's
+computer sends its own parts straight to the server's bucket and needs no rule; one that can't reach it uses the server,
+and so do all of them for an organization with a bucket of its own. The rule, on Cloudflare R2 (**Settings → CORS
+policy**; other stores take the same fields):
 
 ```json
 [

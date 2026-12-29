@@ -13,6 +13,7 @@ name: Android build
 #   PLAY_SERVICE_ACCOUNT_JSON: optional, a Google Play service account allowed to release
 # Variable: ANDROID_VERSION_CODE_BASE, added to the run number (the last version code on Play); production needs it.
 # Variable (optional): APP_ID, the package a fork builds and uploads under; `chat.agentes.app` without it.
+# Variable (optional): RINGS_FULL_SCREEN, 0 for a fork whose own Play account hasn't declared full-screen calls.
 # A secret still set to PLACEHOLDER (made so the names exist) counts as not set.
 on:
   workflow_dispatch:
@@ -71,6 +72,7 @@ permissions:
 # Empty when the variable isn't set, which app.config.ts reads as the default.
 env:
   APP_ID: ${{ vars.APP_ID }}
+  RINGS_FULL_SCREEN: ${{ vars.RINGS_FULL_SCREEN }}
 
 # A preview, a production build and a store step of the same branch don't cancel each other. Store steps wait for one
 # another: one cut in the middle leaves the store half done.

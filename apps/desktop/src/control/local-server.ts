@@ -319,6 +319,9 @@ export const FAIL_TEXT: Record<SetupStep, string> = {
 /** What a setup rejects with when this computer's processor can't run it (`processor.rs`). */
 export const OLD_PROCESSOR = "oldProcessor";
 
+/** What a setup rejects with when its database wasn't ready within its limit, 30 minutes (`local_server.rs`). */
+export const SLOW_DATABASE = "slowDatabase";
+
 /** What "Run agentes.chat on this computer" shows. */
 export type HereView =
   /** The form; `ask`: the owner's name and email (no owner yet). */

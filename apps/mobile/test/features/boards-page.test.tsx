@@ -1,17 +1,21 @@
 import { expect, test } from "bun:test";
 import { ApiError, type Dashboard } from "@agenteschat/client";
+import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
 import { fakeDashboardsOf, LODI_ID, withRightHand } from "../../../web/test/fake-api";
 import type { FakeDashboards } from "../../../web/test/fakes/dashboards";
+import { busy, gesturesOf, given, pans, styleOf } from "../native";
 import {
   ADA_ID,
   ATLAS_ID,
   asked,
   controls,
   type FakeState,
+  on,
   phone,
   press,
   pressAction,
   seedState,
+  settle,
   show,
   type,
   words,
@@ -215,6 +219,36 @@ test("Organize puts a widget a step up and saves the new order with Done", async
   const [, , layout] = asked(state, "dashboards.saveLayout").at(-1) ?? [];
   expect((layout as { widgets: { id: string }[] }).widgets.map((w) => w.id)).toEqual(["month", "today"]);
   expect(phone.back).toBe(1);
+});
+
+test("a widget dragged far past the last one stays right under it, and is saved there", async () => {
+  const state = await open(<OrganizeScreen id="sales" />);
+  const handle = (name: string) => on().getByLabelText(`Move ${name}`);
+  const row = (name: string) => {
+    for (let el: Element | null = handle(name); el; el = el.parentElement) if (given.get(el)?.onLayout) return el;
+    throw new Error(`no row holds ${name}`);
+  };
+  const away = () => ["Sold today", "This month"].map((name) => styleOf(row(name)).transform[0].translateY);
+  await act(async () => {
+    for (const [name, height] of [["Sold today", 60] as const, ["This month", 80] as const])
+      given.get(row(name))?.onLayout({ nativeEvent: { layout: { height } } });
+  });
+  const [pan] = gesturesOf(pans, handle("Sold today"));
+  await act(async () => {
+    pan?.onActivate({ translationY: 0 });
+    pan?.onUpdate({ translationY: 900 });
+  });
+  expect(away()).toEqual([80, -60]);
+  // Let go of, both stay there while the app hasn't heard of it yet, and once it shows the new order.
+  const hears = busy();
+  pan?.onFinalize({});
+  expect(away()).toEqual([80, -60]);
+  await act(async () => hears());
+  await settle();
+  expect(away()).toEqual([80, -60]);
+  await press("Done");
+  const [, , layout] = asked(state, "dashboards.saveLayout").at(-1) ?? [];
+  expect((layout as { widgets: { id: string }[] }).widgets.map((w) => w.id)).toEqual(["month", "today"]);
 });
 
 test("a widget taken out in Organize goes at once, and comes back to its place when the server keeps it", async () => {

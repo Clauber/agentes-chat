@@ -956,6 +956,9 @@ export const FOLDER_PICK_PROTOCOL = 92;
  * the turn again. One sent with `reattach` only takes a turn held there; nothing held, it is answered `not_found`.
  * `reattach: "stop"` takes it and stops it (its run was canceled meanwhile). A turn of another run on the same CLI
  * (agent and session) ends a held one first. A standby (before a sleep) is refused while a turn runs.
+ * Where the server closed the link itself (1001, it stops; 1012, it hands the computer over), a runner may keep the turn
+ * longer (`HELD_STOP_MS`). Past `HELD_TURN_MS` only an ask with `reattach` takes it over: one without it ends the turn
+ * and starts its own.
  */
 export const HELD_TURN_PROTOCOL = 93;
 /**
@@ -1147,9 +1150,19 @@ export const CLI_RELEASES_PROTOCOL = 122;
 /**
  * From this protocol on (ADR 0328), `push` may say `partSize`: a file larger than it goes in parts (`POST` the upload's
  * URL + `/parts`, `PUT` each `/parts/{number}`, `POST` `/finish`), read from the disk one part at a time. An older
- * runner reads the file whole and sends it in one request, so the server asks it for 256 MB at most.
+ * runner reads the file whole and sends it in one request, so the server asks it for 256 MB at most. Where the start's
+ * answer says `direct`, a runner that knows it asks for each part's `PartAddress` (`POST …/parts/{number}/address`) and
+ * sends the part there; one that doesn't, or whose computer can't reach the bucket, sends it to the server.
  */
 export const PUSH_PARTS_PROTOCOL = 123;
+/**
+ * Where one part goes in the server's bucket, and the headers its request carries besides the ones every request has:
+ * signed for that part's bytes and size alone, for minutes.
+ */
+export interface PartAddress {
+  url: string;
+  headers: Record<string, string>;
+}
 /**
  * From this protocol on, `brain.turn` and `brain.warm` read `voice`: an agent's spoken answer in a call, by a process
  * of its own that can use no tool. An older runner would run it as an ordinary turn, so the server never sends it one.
@@ -3477,6 +3490,8 @@ export const STEER_LIMITS = { messages: 20, text: 100_000 } as const;
  */
 export interface BrainTurnRequest {
   runId: string;
+  /** The turn, the same in every ask that takes it over: for our servers, which find its kept answer by it. */
+  turnId?: string;
   /**
    * `cursor`: protocol 36 (`CURSOR_PROTOCOL`); `opencode`: protocol 39 (`OPENCODE_PROTOCOL`); `grok`: 43
    * (`GROK_PROTOCOL`); `antigravity`: 44 (`ANTIGRAVITY_PROTOCOL`); `devin`: 89 (`DEVIN_PROTOCOL`).
@@ -5247,6 +5262,12 @@ export const MCP_ALWAYS_LOAD = "anthropic/alwaysLoad";
  * model writes it (ADR 0341 §7). Only calls of a tool listed with it are ever sent `open`.
  */
 export const MCP_LIVE = "agentes/live";
+
+/**
+ * A tool's `_meta` key the runner reads: the tool only reads, so it is listed to the CLI as MCP's `readOnlyHint` and
+ * the calls of one step run at the same time (ADR 0109, addendum of 2026-12-28). An older runner passes it on as is.
+ */
+export const MCP_READ_ONLY = "agentes/readOnly";
 
 /** Most tools one `mcp.tools` frame carries. */
 export const MCP_TOOLS_MAX = 200;

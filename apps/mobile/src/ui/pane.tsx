@@ -15,7 +15,7 @@ import { type LayoutChangeEvent, StyleSheet, useWindowDimensions, View, type Vie
 import Animated, { type AnimatedStyle, type SharedValue } from "react-native-reanimated";
 import { SafeAreaProvider, useSafeAreaFrame, useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "./Button";
-import { BAR_SUBTITLE, BAR_TITLE, useScrollFade } from "./cover";
+import { BAR_MAX_SCALE, BAR_SUBTITLE, BAR_TITLE, useScrollFade } from "./cover";
 import { Glass } from "./Glass";
 import { BarMenu, type HeaderAction, type HeaderMenuItem, type SFSymbolName } from "./headerActions";
 import { IconButton } from "./IconButton";
@@ -508,7 +508,13 @@ function MaterialPaneBar({ state, top }: { state: PaneBarState; top: number }) {
           {state.title ? (
             <HeaderSlot slot={state.title} />
           ) : state.text ? (
-            <Text variant={BAR_TITLE.variant} numberOfLines={1} accessibilityRole="header" style={BAR_TITLE.style}>
+            <Text
+              variant={BAR_TITLE.variant}
+              numberOfLines={1}
+              maxFontSizeMultiplier={BAR_MAX_SCALE}
+              accessibilityRole="header"
+              style={BAR_TITLE.style}
+            >
               {state.text}
             </Text>
           ) : null}
@@ -516,6 +522,7 @@ function MaterialPaneBar({ state, top }: { state: PaneBarState; top: number }) {
             <Text
               variant={BAR_SUBTITLE.variant}
               numberOfLines={1}
+              maxFontSizeMultiplier={BAR_MAX_SCALE}
               style={[BAR_SUBTITLE.style, { color: state.subtitleColor ?? colors.muted }]}
             >
               {state.subtitle}

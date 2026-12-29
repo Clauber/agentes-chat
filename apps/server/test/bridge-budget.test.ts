@@ -124,10 +124,10 @@ test("a run's list and call through the bridge on warm caches, with every tool s
   expect(called.statements.filter((s, i) => called.statements.indexOf(s) !== i)).toEqual([]);
   // Counted on the run without its transcript being read or rewritten.
   const [row] = await t.db
-    .select({ transcript: schema.agentRuns.transcript })
+    .select({ transcript: schema.agentRuns.transcript, bridge: schema.agentRuns.bridge })
     .from(schema.agentRuns)
     .where(eq(schema.agentRuns.id, runId));
-  expect(row?.transcript).toEqual({ messages: [], bridgeCalls: 2 });
+  expect(row).toEqual({ transcript: { messages: [] }, bridge: { calls: 2 } });
 });
 
 test("the right hand's list and call through the bridge on warm caches: few statements, its computer found again by each", async () => {

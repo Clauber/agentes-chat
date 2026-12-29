@@ -150,7 +150,7 @@ html:not([data-pointer]) .drive-table .drive-row:has(.drive-hit:focus-visible) {
     transform 0.2s var(--spring);
 }
 .drive-card:hover .drive-check,
-.drive-card:has(:focus-visible) .drive-check,
+:where(html:not([data-pointer])) .drive-card:focus-within .drive-check,
 .drive--selecting .drive-card .drive-check,
 .drive-card .drive-check[data-state="checked"] {
   opacity: 1;

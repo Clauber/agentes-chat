@@ -5,6 +5,7 @@ import {
   auditDetailEntries,
   auditHint,
   auditOutcome,
+  auditPhrase,
   auditQueryOf,
   auditReason,
   auditReasonLabel,
@@ -406,4 +407,17 @@ test("an outside collaborator's approval, removal and leaving say who they work 
   // Without it, the sentences as before.
   expect(of("member.left", {}).text).toBe("audit.change.member.left");
   expect(of("join_request.approved", {}).text).not.toContain("outside");
+});
+
+test("a change of an agent's permissions in its coding app names the mode it was set to", () => {
+  const changed = (to: unknown) =>
+    row({
+      actor: { type: "person", id: "u1", name: "Bia" },
+      action: "coding.mode_changed",
+      target: { type: "agent", id: "ag" },
+      details: { from: "ask", to },
+    });
+  expect(auditPhrase(t, changed("full"))).toBe("coding.audit.mode_changed(coding.mode.full.title)");
+  // A value the server never writes is never read as a mode.
+  expect(auditPhrase(t, changed("<b>root</b>"))).not.toContain("<b>");
 });

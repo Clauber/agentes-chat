@@ -1,7 +1,10 @@
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { usePulse, useTheme } from "@/ui";
+import { useFontScale, usePulse, useTheme } from "@/ui";
+import { PAGE_X } from "@/ui/page";
+import { SPACE } from "@/ui/rhythm";
+import { textLineOf } from "@/ui/Text";
 
 /** How much of the width each line takes: a paragraph's, the last one short. */
 const LINES = [0.94, 0.86, 0.9, 0.58] as const;
@@ -32,4 +35,17 @@ export function TextBones({ line, drawn = line * 0.77 }: { line: number; drawn?:
   );
 }
 
-const styles = StyleSheet.create({ line: { justifyContent: "center" } });
+/** The same where a page's text will stand, under its title. */
+export function PageBones() {
+  const { height } = textLineOf("body", useFontScale());
+  return (
+    <View style={styles.page}>
+      <TextBones line={height} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  line: { justifyContent: "center" },
+  page: { paddingHorizontal: PAGE_X, paddingTop: SPACE[2] },
+});

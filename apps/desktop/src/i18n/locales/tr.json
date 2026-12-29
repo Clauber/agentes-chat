@@ -447,7 +447,8 @@
     "fail": {
       "computer": "Bu {{device}} agentes.chat bağlantısı kuramadı.",
       "start": "agentes.chat bu {{device}} üzerinde başlamadı.",
-      "database": "Veritabanı hazırlanamadı.",
+      "database": "Veritabanı hazırlanamadı. Tekrar deneyin. Yine olursa bu {{device}} üzerinde boş disk alanı olduğundan emin olun.",
+      "databaseSlow": "Veritabanının hazırlanması 30 dakikadan uzun sürdü ve kurulum durdu. Bu {{device}} üzerindeki diğer programları kapatıp tekrar deneyin.",
       "account": "Hesabınız oluşturulamadı."
     },
     "reason": {

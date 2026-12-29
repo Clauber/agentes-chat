@@ -73,6 +73,12 @@ export function claudeRouteArgs(o: { systemFile: string; schema: Record<string, 
  */
 export const CODEX_EXEC_NO_ANALYTICS = "analytics.enabled=false";
 
+/**
+ * No `codex exec` of ours asks: what its sandbox refuses stays refused. Said on each one, since Codex stopped forcing it
+ * on `exec` in 0.174.0: left out, a new thread takes Codex's own default, and a resumed one the policy it was begun with.
+ */
+export const CODEX_EXEC_NEVER_ASKS = 'approval_policy="never"';
+
 /** Codex features a route turns off: it reads and answers, nothing else. */
 export const CODEX_ROUTE_OFF = [
   "shell_tool",
@@ -103,6 +109,8 @@ export function codexRouteArgs(o: { model: string; schemaFile: string; lastFile:
     'model_reasoning_effort="low"',
     "-c",
     CODEX_EXEC_NO_ANALYTICS,
+    "-c",
+    CODEX_EXEC_NEVER_ASKS,
     ...CODEX_ROUTE_OFF.flatMap((feature) => ["--disable", feature]),
     "--output-schema",
     o.schemaFile,

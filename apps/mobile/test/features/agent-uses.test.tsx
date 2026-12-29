@@ -39,6 +39,8 @@ async function connected(apps: { uses?: string[]; mine?: string[]; free?: string
   for (const label of apps.free ?? []) await connect(label, false, []);
   // A person's own goes to the agents they answer for.
   const ada = state.agents.find((a) => a.id === ADA_ID);
+  // What asks in an app is its sheet's to test (`agent-app-sheet.test.tsx`).
+  if (ada) ada.approvalsLevel = "never";
   if (apps.mine && ada) ada.ownerUserId = state.me?.user.id ?? null;
   for (const label of apps.mine ?? []) await connect(label, true, [ADA_ID]);
   return { state, access: api.access, customConnectors: api.customConnectors };
@@ -64,6 +66,14 @@ const section = () => {
     all.findIndex((name) => name.startsWith("Thinks with")),
   );
 };
+/** Another level for an app, in the sheet its row opens. */
+const pick = async (app: RegExp, level: string) => {
+  await press(app);
+  await press(/^Level, |^Access, /);
+  await press(level);
+  await press("Close");
+  await settle();
+};
 const saves = (state: FakeState) => asked(state, "access.set");
 const BUILTIN = "Built-in tools, 2 of 5";
 
@@ -83,11 +93,8 @@ describe("what an agent may use, on its page", () => {
     const { access, letGo } = held(made.access);
     await draw({ ...made, access });
     expect(section()).toEqual(["Stock, Read and write", "Shop, Read and write", BUILTIN, "Add an app"]);
-    await press(/^Stock/);
-    await press("Read");
-    await press(/^Shop/);
-    await press("No access");
-    await settle();
+    await pick(/^Stock/, "Read");
+    await pick(/^Shop/, "No access");
     const picked = ["Stock, Read", BUILTIN, "Add an app"];
     expect([section(), saves(made.state).length]).toEqual([picked, 0]);
     for (const saved of [1, 2]) {
@@ -122,9 +129,7 @@ describe("what an agent may use, on its page", () => {
         },
       };
     });
-    await press(/^Stock/);
-    await press("Read");
-    await settle();
+    await pick(/^Stock/, "Read");
     expect(section()[0]).toBe("Stock, Read and write");
     expect(words()).toContain("You don't have permission for this.");
   });
@@ -154,18 +159,16 @@ describe("what an agent may use, on its page", () => {
     const state = seedState();
     meWithRole(state, ["post", "dm_agents", "manage_connectors"]);
     await draw(await connected({ uses: ["Stock"], free: ["Freight"] }, state));
-    expect(section()).toEqual(["Stock, Read and write (off)", BUILTIN]);
+    expect(section()).toEqual(["Stock, Read and write", BUILTIN]);
+    await press(/^Stock/);
+    expect(controls()).toEqual(["Close", "Access, Read and write (off)"]);
   });
 
-  test("my own app she uses says it is mine, and that it works only when I ask", async () => {
+  test("my own app an agent uses says it is mine, and in its sheet that it works only when I ask", async () => {
     await draw(await connected({ uses: ["Stock"], mine: ["Notes"] }));
-    expect(section()).toEqual([
-      "Stock, Read and write",
-      "Notes, Personal, Works only when you ask., Read and write",
-      "About Notes",
-      BUILTIN,
-      "Add an app",
-    ]);
+    expect(section()).toEqual(["Stock, Read and write", "Notes, Personal, Read and write", BUILTIN, "Add an app"]);
+    await press(/^Notes/);
+    expect(words()).toContain("Works only when you ask.");
   });
 
   test("a mailbox stands beside the apps once she has it, not before", async () => {

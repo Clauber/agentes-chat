@@ -38,29 +38,87 @@ const keys = (list: { key: string }[]) => list.map((a) => a.key);
 const actions = (...names: string[]) => names.map((key) => ({ key }));
 
 describe("a held message's menu", () => {
-  test("a text message: answer and keep first, in two groups of three, the rest behind More", () => {
+  test("a text message: Reply, Copy and Select text first, keeping every previously direct action out of More", () => {
     const menu = holdMenuOf(
       actions("reply", "forward", "thread", "copy", "select", "pin", "remind", "mission", "link", "dashboard", "agent"),
     );
     expect(menu.groups.map(keys)).toEqual([
-      ["reply", "thread", "copy"],
-      ["forward", "pin", "remind"],
+      ["reply", "copy", "select"],
+      ["thread", "forward", "pin", "remind"],
     ]);
-    expect(keys(menu.more)).toEqual(["mission", "select", "link", "dashboard", "agent"]);
+    expect(keys(menu.more)).toEqual(["mission", "link", "dashboard", "agent"]);
   });
 
-  test("an album's message: see them all and save them all under Reply, five before More, its caption's copy behind it", () => {
-    const menu = holdMenuOf(
-      actions("reply", "forward", "thread", "copy", "select", "pin", "remind", "mission", "link", "album", "save"),
-    );
+  test("a message that can be changed: Edit leads what comes after its text, on a tall one too, Delete behind More and last", () => {
+    const mine = actions("reply", "edit", "forward", "thread", "copy", "select", "pin", "remind", "link", "delete");
+    const menu = holdMenuOf(mine);
     expect(menu.groups.map(keys)).toEqual([
+      ["reply", "copy", "select"],
+      ["edit", "thread", "forward", "pin"],
+    ]);
+    expect(keys(menu.more)).toEqual(["remind", "link", "delete"]);
+    const tall = holdRowsFor({
+      actions: mine,
+      room: 680,
+      reactions: 56,
+      message: 600,
+      gap: 8,
+      menu: { row: 44, pad: 6, rule: 9 },
+    });
+    expect(holdMenuOf(mine, tall).groups.map(keys)).toEqual([["reply", "copy", "select"], ["edit"]]);
+  });
+
+  test("captioned albums and single photos keep Select text direct without pushing Reply in thread, Forward or Pin to More", () => {
+    const captionedAlbum = actions(
+      "reply",
+      "forward",
+      "thread",
+      "copy",
+      "select",
+      "pin",
+      "remind",
+      "mission",
+      "link",
+      "album",
+      "save",
+    );
+    const albumMenu = holdMenuOf(captionedAlbum);
+    expect(albumMenu.groups.map(keys)).toEqual([
+      ["reply", "copy", "select"],
+      ["album", "save", "thread", "forward"],
+    ]);
+    expect(keys(albumMenu.more)).toEqual(["pin", "remind", "mission", "link"]);
+
+    const captionedPhoto = actions(
+      "reply",
+      "forward",
+      "thread",
+      "copy",
+      "select",
+      "pin",
+      "remind",
+      "mission",
+      "link",
+      "save",
+    );
+    const photoMenu = holdMenuOf(captionedPhoto);
+    expect(photoMenu.groups.map(keys)).toEqual([
+      ["reply", "copy", "select"],
+      ["save", "thread", "forward", "pin"],
+    ]);
+    expect(keys(photoMenu.more)).toEqual(["remind", "mission", "link"]);
+
+    const plainAlbum = holdMenuOf(
+      actions("reply", "forward", "thread", "pin", "remind", "mission", "link", "album", "save"),
+    );
+    expect(plainAlbum.groups.map(keys)).toEqual([
       ["reply", "album", "save"],
       ["thread", "forward"],
     ]);
-    expect(keys(menu.more)).toEqual(["pin", "remind", "copy", "mission", "select", "link"]);
+    expect(keys(plainAlbum.more)).toEqual(["pin", "remind", "mission", "link"]);
   });
 
-  test("never a More that holds one action, never more than the first six before it", () => {
+  test("never a More that holds one action, never more than the first six before it without Select text", () => {
     const one = holdMenuOf(actions("reply", "thread", "copy", "pin", "remind", "mission", "link"));
     expect(one.more).toEqual([]);
     expect(one.groups.flat().map((a) => a.key)).toContain("link");
@@ -69,10 +127,13 @@ describe("a held message's menu", () => {
     expect(keys(many.more)).toEqual(["mission", "link", "agent"]);
   });
 
-  test("as few as asked before More, Reply always first", () => {
-    const menu = holdMenuOf(actions("reply", "thread", "copy", "pin", "remind", "mission", "link"), HOLD_FEWEST);
-    expect(menu.groups.map(keys)).toEqual([["reply", "thread", "copy"]]);
-    expect(keys(menu.more)).toEqual(["pin", "remind", "mission", "link"]);
+  test("as few as asked before More, keeping Reply, Copy and Select text direct", () => {
+    const menu = holdMenuOf(
+      actions("reply", "thread", "copy", "select", "pin", "remind", "mission", "link"),
+      HOLD_FEWEST,
+    );
+    expect(menu.groups.map(keys)).toEqual([["reply", "copy", "select"]]);
+    expect(keys(menu.more)).toEqual(["thread", "pin", "remind", "mission", "link"]);
   });
 
   test("a message still on its way: its one action, one group, no More", () => {
@@ -462,27 +523,83 @@ describe("a picked reaction on its way to its pill", () => {
 });
 
 describe("how many actions the menu shows for the message to stay in sight", () => {
-  const text = actions("reply", "thread", "copy", "select", "pin", "remind", "mission", "link", "agent");
-  const album = actions("reply", "thread", "copy", "pin", "remind", "mission", "link", "album", "save");
+  const plainText = actions("reply", "forward", "thread", "pin", "remind", "mission", "link", "agent");
+  const text = actions("reply", "forward", "thread", "copy", "select", "pin", "remind", "mission", "link", "agent");
+  const threadText = actions("reply", "forward", "copy", "select", "pin", "remind", "link", "agent");
+  const plainAlbum = actions("reply", "forward", "thread", "pin", "remind", "mission", "link", "album", "save");
+  const album = actions(
+    "reply",
+    "forward",
+    "thread",
+    "copy",
+    "select",
+    "pin",
+    "remind",
+    "mission",
+    "link",
+    "album",
+    "save",
+  );
+  const photo = actions("reply", "forward", "thread", "copy", "select", "pin", "remind", "mission", "link", "save");
   // Android's menu: rows of 48, 8 above and under them, a divider of 1 with 8 around it.
   const menu = { row: 48, pad: 8, rule: 17 };
   const at = (list: { key: string }[], message: number) =>
     holdRowsFor({ actions: list, room: 680, reactions: 56, message, gap: 8, menu });
 
-  test("a short message: the most it may show, six, or five with an album", () => {
-    expect(at(text, 60)).toBe(HOLD_FIRST);
-    expect(at(album, 60)).toBe(HOLD_FIRST - 1);
+  test("a short message: six without Select text, seven with Select text, five for an uncaptioned album", () => {
+    expect(at(plainText, 60)).toBe(HOLD_FIRST);
+    expect(at(text, 60)).toBe(HOLD_FIRST + 1);
+    expect(at(plainAlbum, 60)).toBe(HOLD_FIRST - 1);
+    expect(at(album, 60)).toBe(HOLD_FIRST + 1);
+    expect(at(photo, 60)).toBe(HOLD_FIRST + 1);
   });
 
   test("a taller one gives up rows to More, one at a time, Reply's group the last to go", () => {
     // Six and More: 8 + 7 rows of 48 + 2 dividers of 17 + 8 = 386, what 680 leaves past the capsule, 222 and the gaps.
+    expect(at(text, 174)).toBe(7);
+    expect(at(text, 175)).toBe(6);
     expect(at(text, 222)).toBe(6);
     expect(at(text, 223)).toBe(5);
-    expect(at(album, 290)).toBe(4);
+    expect(at(plainAlbum, 290)).toBe(4);
+    expect(at(album, 290)).toBe(5);
+    expect(keys(holdMenuOf(album, at(album, 290)).groups[0] ?? [])).toEqual(["reply", "copy", "select"]);
   });
 
-  test("never under three: a message taller than that shows its start", () => {
-    expect(at(text, 600)).toBe(HOLD_FEWEST);
-    expect(at(album, 2000)).toBe(HOLD_FEWEST);
+  test("tall messages keep every previously direct action out of More alongside Select text", () => {
+    expect(at(plainText, 600)).toBe(HOLD_FEWEST);
+    expect(at(plainAlbum, 2000)).toBe(HOLD_FEWEST);
+    expect(at(text, 600)).toBe(HOLD_FEWEST + 1);
+    expect(at(album, 2000)).toBe(HOLD_FEWEST + 2);
+    expect(at(photo, 2000)).toBe(HOLD_FEWEST + 2);
+    expect(holdMenuOf(text, at(text, 600)).groups.map(keys)).toEqual([["reply", "copy", "select"], ["thread"]]);
+    expect(holdMenuOf(threadText, at(threadText, 600)).groups.map(keys)).toEqual([
+      ["reply", "copy", "select"],
+      ["forward"],
+    ]);
+    expect(holdMenuOf(album, at(album, 2000)).groups.map(keys)).toEqual([
+      ["reply", "copy", "select"],
+      ["album", "save"],
+    ]);
+    expect(holdMenuOf(photo, at(photo, 2000)).groups.map(keys)).toEqual([
+      ["reply", "copy", "select"],
+      ["save", "thread"],
+    ]);
+  });
+
+  test("every action that was direct before stays direct with Select text across short and tall cases", () => {
+    const cases: [string, { key: string }[], number, string[]][] = [
+      ["short text", text, 60, ["reply", "thread", "copy", "forward", "pin", "remind"]],
+      ["tall text", text, 600, ["reply", "thread", "copy"]],
+      ["tall thread text", threadText, 600, ["reply", "copy", "forward"]],
+      ["short captioned album", album, 60, ["reply", "album", "save", "thread", "forward"]],
+      ["tall captioned album", album, 2000, ["reply", "album", "save"]],
+      ["short captioned photo", photo, 60, ["reply", "save", "thread", "forward", "pin"]],
+      ["tall captioned photo", photo, 2000, ["reply", "save", "thread"]],
+    ];
+    for (const [, list, height, baseline] of cases) {
+      const shown = keys(holdMenuOf(list, at(list, height)).groups.flat());
+      for (const key of baseline) expect(shown).toContain(key);
+      expect(shown.slice(0, 3)).toEqual(["reply", "copy", "select"]);
+    }
   });
 });

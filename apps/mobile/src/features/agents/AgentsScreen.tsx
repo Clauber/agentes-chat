@@ -1,4 +1,5 @@
 import type { Agent, AgentGroup } from "@agenteschat/client";
+import { formatInt } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { Stack, useFocusEffect } from "expo-router";
@@ -13,7 +14,6 @@ import { useOrg } from "@/providers/org";
 import {
   type HeaderAction,
   Locked,
-  SectionHeader,
   SkeletonList,
   SkeletonOver,
   StepsAside,
@@ -48,7 +48,7 @@ import { AgentRow, type RowDoors } from "./AgentRow";
 import { useAgentsChanges, usePickable } from "./AgentsBulk";
 import { AgentsFilters } from "./AgentsFilters";
 import { AgentsHandoff, AgentsSplit } from "./AgentsSplit";
-import { ArchivedAgents, useArchivedAgents } from "./ArchivedAgents";
+import { ArchivedAgents, useArchivedAgents, useBringBack } from "./ArchivedAgents";
 import { AtWorkStrip } from "./AtWorkStrip";
 import { ARRIVAL_LOOK_MS, clearArrived, useArrived } from "./arrival";
 import { agentHref, agentSplit, useAgentOpener } from "./split";
@@ -79,10 +79,11 @@ const LIST_OPTIONS = { headerShown: true };
  * it is on (`AtWorkStrip`); under them the words that choose who shows (`AgentsFilters`), then everybody, in Conversas'
  * own rows: who waits on you, the right hand, and the rest by department, by your latest conversation or by name. A row
  * says one thing of its agent and a press opens it: our conversation, or where it waits on you; its face opens its page,
- * and a hold its menu. Several are picked from the words' menu, to change their AI, department or owner together. The
- * bar's "+" makes one. The list opens with a screen of rows and grows as its end comes near. On a large screen
- * (ADR 0212: the iPhone Duo's inner display) an agent's page opens beside the list instead (`AgentsSplit`), each pane
- * with its own bar: the tab's bar would stand over both. A compact window shows the list alone.
+ * and a hold its menu. Several are picked from the words' menu, to change their AI, department or owner together, or
+ * the archived ones to bring them back. The bar's "+" makes one. The list opens with a screen of rows and grows as its
+ * end comes near. On a large screen (ADR 0212: the iPhone Duo's inner display) an agent's page opens beside the list
+ * instead (`AgentsSplit`), each pane with its own bar: the tab's bar would stand over both. A compact window shows the
+ * list alone.
  */
 export function AgentsScreen() {
   const wide = useWide();
@@ -102,7 +103,7 @@ export function AgentsScreen() {
 
 /** Agentes' list (see `AgentsScreen`). */
 function AgentsList() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const { org } = useOrg();
   // Who waits for me is said with what waits in the inbox.
@@ -110,6 +111,7 @@ function AgentsList() {
   const team = useTeam();
   const { agents, states, waiting, groups, talked, dmOf } = team;
   const { archived, refetch: archivedAgain } = useArchivedAgents();
+  const archivedTitle = `${t("mobile.agents.filter.archived")} · ${formatInt(i18n.language, archived.length)}`;
   const pins = usePins();
   const { filter, listed, choose } = useShown(orgId, archived.length > 0);
   const showAll = useCallback(() => choose("all"), [choose]);
@@ -137,9 +139,13 @@ function AgentsList() {
   // Several picked to change together: the ones I manage or answer for.
   const pickable = usePickable();
   const mayPick = useMemo(() => new Set(agents.filter(pickable).map((a) => a.id)), [agents, pickable]);
-  const { picks, begin, end, pick } = usePicks(orgId);
+  const { picks: allPicks, away, begin, end, leave, pick } = usePicks(orgId);
+  // Or archived ones, to come back together: the two never mix, and the words that leave the one end it.
+  const back = away ? allPicks : null;
+  const picks = away ? null : allPicks;
+  const bringBack = useBringBack();
   const { changesOf, busy } = useAgentsChanges(groups);
-  useBackEnds(picks !== null, end);
+  useBackEnds(allPicks !== null, end);
 
   // Beside the list (ADR 0212) the first agent's page shows while none is chosen; before the frame is shown, so the
   // pane doesn't say "nothing open" first.
@@ -211,6 +217,7 @@ function AgentsList() {
   const reduced = useReducedMotion();
   // A server without the task manager shows no way into it.
   const [noManager, setNoManager] = useState(false);
+  const [folded, setFolded] = useState(true);
   const sectorMenu = useSectorMenu();
   const creates = mayCreate(org, "agent");
   const create = { label: t("mobile.agents.create"), onPress: () => router.push("/new-agent") };
@@ -235,16 +242,30 @@ function AgentsList() {
     };
     return { title, onClose: end, actions: [change] };
   };
+  /** And while archived ones are: they come back. */
+  const returning = (ids: ReadonlySet<string>) => {
+    const picked = archived.filter((a) => ids.has(a.id));
+    const restore: HeaderAction = {
+      icon: "undo",
+      sf: "arrow.uturn.backward",
+      text: true,
+      label: t("team.restore"),
+      disabled: picked.length === 0 || bringBack.busy,
+      onPress: () => void bringBack.restore(picked).then((left) => leave(ids, left)),
+    };
+    const title = picked.length > 0 ? t("newChannel.selected", { count: picked.length }) : t("team.list.bulk.select");
+    return { title, onClose: end, actions: [restore] };
+  };
   return (
     <PlaceScreen
       title={t("mobile.agents.title")}
       create={creates && !atFoot ? [tabCreateAction(create)] : undefined}
       pull={pull}
-      picking={picks ? choice(picks) : null}
+      picking={back ? returning(back) : picks ? choice(picks) : null}
       shows={filter}
       grows={{ of: `${orgId} ${listed}`, more }}
     >
-      <BackClears filtered={filter !== "all" && !picks} onWhole={showAll} />
+      <BackClears filtered={filter !== "all" && !allPicks} onWhole={showAll} />
       {team.missing ? (
         <LoadFailed error={team.error} onRetry={() => void team.refetch()} size="page" />
       ) : nobody ? (
@@ -261,16 +282,16 @@ function AgentsList() {
             />
           )}
           {archived.length > 0 ? (
-            <>
-              <SectionHeader title={t("mobile.agents.filter.archived")} />
+            // Folded until asked for, with how many: nobody works with an archived agent.
+            <CollapsibleSection title={archivedTitle} collapsed={folded} onToggle={() => setFolded((was) => !was)}>
               <ArchivedAgents agents={archived} />
-            </>
+            </CollapsibleSection>
           ) : null}
         </>
       ) : (
         <>
           {/* While agents are picked, only what is picked from answers. */}
-          <Locked when={picks !== null}>
+          <Locked when={allPicks !== null}>
             <AtWorkStrip
               key={orgId}
               states={states}
@@ -286,7 +307,10 @@ function AgentsList() {
           <Animated.View layout={reduced ? undefined : MOVES_WITH}>
             <AgentsFilters
               value={filter}
-              onChange={choose}
+              onChange={(next) => {
+                if (back) end();
+                choose(next);
+              }}
               working={agents.filter((a) => isAtWork(states.get(a.id))).length}
               orders={orders}
               order={order}
@@ -294,14 +318,9 @@ function AgentsList() {
               underWay={!noManager}
               team={!isPersonal(org)}
               onPick={
-                picks || mayPick.size === 0
-                  ? null
-                  : () => {
-                      if (filter === "archived") showAll();
-                      begin();
-                    }
+                allPicks || (filter !== "archived" && mayPick.size === 0) ? null : () => begin(filter === "archived")
               }
-              archived={archived.length > 0 && !picks}
+              archived={picks || archived.length === 0 ? null : archivedTitle}
             />
             {team.failed ? <RetryLine onRetry={() => void team.refetch()} /> : null}
             <View>
@@ -327,7 +346,9 @@ function AgentsList() {
               {listed === "all" ? null : (
                 <TakesOver key={listed}>
                   {!part ? (
-                    <ArchivedAgents agents={archived.slice(0, some.rows)} />
+                    <Locked when={bringBack.busy}>
+                      <ArchivedAgents agents={archived.slice(0, some.rows)} picks={back} onPick={pick} />
+                    </Locked>
                   ) : part.sections.length > 0 ? (
                     <TeamRows sections={part.sections}>{rowOf}</TeamRows>
                   ) : (
@@ -371,11 +392,20 @@ function useKeptOrder() {
   return { order, choose };
 }
 
-/** The agents being picked, null while none are: in this workspace alone, whatever it is changed to meanwhile. */
+/**
+ * The agents being picked, null while none are: in this workspace alone, whatever it is changed to meanwhile. `away`:
+ * they are archived ones.
+ */
 function usePicks(orgId: string) {
-  const [held, setHeld] = useState<{ of: string; ids: ReadonlySet<string> } | null>(null);
-  const begin = useCallback(() => setHeld({ of: orgId, ids: new Set() }), [orgId]);
+  const [held, setHeld] = useState<{ of: string; away: boolean; ids: ReadonlySet<string> } | null>(null);
+  const begin = useCallback((away = false) => setHeld({ of: orgId, away, ids: new Set() }), [orgId]);
   const end = useCallback(() => setHeld(null), []);
+  // An answer about `ids` keeps `left` picked, or ends it: nothing once they were let go or others are being picked.
+  const leave = useCallback(
+    (ids: ReadonlySet<string>, left: readonly string[]) =>
+      setHeld((now) => (now?.ids !== ids ? now : left.length > 0 ? { ...now, ids: new Set(left) } : null)),
+    [],
+  );
   const pick = useCallback(
     (id: string) =>
       setHeld((now) => {
@@ -386,7 +416,8 @@ function usePicks(orgId: string) {
       }),
     [],
   );
-  return { picks: held?.of === orgId ? held.ids : null, begin, end, pick };
+  const here = held?.of === orgId ? held : null;
+  return { picks: here?.ids ?? null, away: here?.away ?? false, begin, end, leave, pick };
 }
 
 /** Android's back ends what is going on in the place before it leaves it, while the place is the one in front. */

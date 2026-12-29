@@ -7,7 +7,7 @@ import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { fieldText, GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, Text, useToast } from "@/ui";
+import { fieldText, GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, useToast } from "@/ui";
 import { Page } from "../me/parts";
 import { useUnsavedGuard } from "../settings/parts";
 import { useColors } from "../shared/hooks";
@@ -98,14 +98,7 @@ export function SuggestPersonScreen() {
           />
         </View>
       </GroupedList>
-      {/* Under the address, as the forms' footers: in red, read out as it comes. */}
-      {error ? (
-        <GroupedFooter>
-          <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
-            {error}
-          </Text>
-        </GroupedFooter>
-      ) : null}
+      {error ? <GroupedFooter wrong>{error}</GroupedFooter> : null}
       <GroupedHeader>
         {t("common.joinSentences", { a: t("members.suggest.who"), b: t("members.dialog.optional") })}
       </GroupedHeader>

@@ -300,9 +300,9 @@ address is on for every agent.
 - Migration 0538 adds `agent_mail_reads` and `agent_mail_spam_senders`, `stored_at` and `set_aside` on `agent_mail_items`,
   `mail_set_aside` on `agent_runs`, and `name_servers` on `agent_mail_domains`: who hosts the DNS of a workspace's domain,
   so its records are shown the way that host takes them. Every app of the workspace hears that some email of an agent's changed, never whose.
-- A request's title names every file its email carries (`approvalTitle`): on the phone's cards, in the email of what
-  waits and on an outside chat; a push says as much of it as fits. The web lists them under the title instead. A phone
-  app built before that can't approve an email with files, only refuse it.
+- A request's title names every file its email carries (`approvalTitle`) where nothing lists them: in the email of
+  what waits and on an outside chat; a push says as much of it as fits. On the web and the phone the request lists them
+  under its title instead, one line each. A phone app built before that can't approve an email with files, only refuse it.
 - With one question open in a person's conversation with the agent, their next words there answer it, as with any
   question of the agent's. With questions of two emails open, plain words answer neither: a reply to a card, or the card
   itself, says which.

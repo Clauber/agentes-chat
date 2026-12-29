@@ -55,6 +55,31 @@ fn dot() -> tauri::image::Image<'static> {
     tauri::image::Image::new(rgba.as_slice(), N, N)
 }
 
+/// The app's icon calls for the person (the Dock's bounce, the taskbar button's flash), or stops. Not on GNOME, whose
+/// shell makes a notification of its own of a window marked so, over the page's title ("… is ready"), and shows it in
+/// line with ours: there the app's own notification tells it, and its number is on the launcher.
+pub fn call(window: &tauri::Window, how: Option<UserAttentionType>) {
+    #[cfg(target_os = "linux")]
+    if on_gnome() {
+        return;
+    }
+    let _ = window.request_user_attention(how);
+}
+
+/// The desktop is GNOME's shell.
+#[cfg(target_os = "linux")]
+pub fn on_gnome() -> bool {
+    std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|names| gnome_shell(&names))
+}
+
+/// Ubuntu's names itself `ubuntu:GNOME`. GNOME Flashback and Budgie name GNOME too, over a shell and a window manager of
+/// their own, and own the shell's name on the session bus as well.
+#[cfg(target_os = "linux")]
+fn gnome_shell(names: &str) -> bool {
+    let named = |what: &str| names.split(':').any(|name| name == what);
+    named("GNOME") && !named("GNOME-Flashback") && !named("Budgie")
+}
+
 /// The site's counts (`this_mac` `badge`): the badge, a bounce when more waits than before, and the popover's
 /// "3 waiting for you".
 pub fn set_badge(app: &AppHandle, waiting: u32, unread: u32) {
@@ -82,7 +107,7 @@ pub fn set_badge(app: &AppHandle, waiting: u32, unread: u32) {
         .and_then(|w| w.is_focused().ok())
         .unwrap_or(false);
     if more && !in_front {
-        let _ = window.request_user_attention(Some(UserAttentionType::Informational));
+        call(&window, Some(UserAttentionType::Informational));
     }
 }
 
@@ -103,5 +128,16 @@ mod tests {
         assert_eq!(label(7), "7");
         assert_eq!(label(99), "99");
         assert_eq!(label(100), "99+");
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn gnomes_shell_is_told_from_the_desktops_that_only_name_gnome() {
+        for names in ["GNOME", "ubuntu:GNOME", "GNOME-Classic:GNOME", "pop:GNOME"] {
+            assert!(gnome_shell(names), "{names}");
+        }
+        for names in ["GNOME-Flashback:GNOME", "Budgie:GNOME", "Budgie", "XFCE", "KDE", "X-Cinnamon", ""] {
+            assert!(!gnome_shell(names), "{names}");
+        }
     }
 }

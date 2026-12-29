@@ -107,21 +107,17 @@ export function PageInside({ artifact: a, page, detail, width, height, scale = 1
       </View>
     );
   }
-  const at = { width: width / scale, height: height / scale };
-  const far = scale < READS_FROM;
-  // Hairlines drawn smaller than a screen's thinnest line would come and go by row.
-  const rule = scale < 1 ? 1 : StyleSheet.hairlineWidth;
   const drawn = (
-    <TooFar value={far}>
-      <View style={[at, scale < 1 && { transformOrigin: "left top", transform: flat(scale) }]}>
-        {page.kind === "words" ? (
-          <Words lines={page.lines} height={at.height} rule={rule} caret={page.whole ? caret : undefined} />
+    <Printed width={width} height={height} scale={scale}>
+      {(at) =>
+        page.kind === "words" ? (
+          <Words lines={page.lines} height={at.height} rule={at.rule} caret={page.whole ? caret : undefined} />
         ) : page.kind === "grid" ? (
-          <Grid grid={page} height={at.height} rule={rule} />
+          <Grid grid={page} height={at.height} rule={at.rule} />
         ) : page.kind === "diff" ? (
           <Diff lines={page.lines} height={at.height} />
         ) : page.kind === "board" ? (
-          <CanvasCover preview={page.preview} width={at.width} height={at.height} bare={far} />
+          <CanvasCover preview={page.preview} width={at.width} height={at.height} bare={at.far} />
         ) : (
           <View style={styles.center}>
             <RNText
@@ -131,9 +127,9 @@ export function PageInside({ artifact: a, page, detail, width, height, scale = 1
               {page.letters}
             </RNText>
           </View>
-        )}
-      </View>
-    </TooFar>
+        )
+      }
+    </Printed>
   );
   if (page.kind === "video")
     return (
@@ -151,6 +147,53 @@ export function PageInside({ artifact: a, page, detail, width, height, scale = 1
       </View>
     );
   return drawn;
+}
+
+/** A page of words with no file behind it, a wiki page's: what it is called and how it begins. */
+export function PageOfWords({
+  lines,
+  ...box
+}: {
+  lines: readonly PageLine[];
+  width: number;
+  height: number;
+  scale: number;
+}) {
+  return (
+    <Printed {...box}>{(at) => <Words lines={lines} height={at.height} rule={at.rule} caret={undefined} />}</Printed>
+  );
+}
+
+/** What a page holds, laid out at a card's size and drawn as much smaller as `scale` says. */
+function Printed({
+  width,
+  height,
+  scale,
+  children,
+}: {
+  width: number;
+  height: number;
+  scale: number;
+  children: (at: {
+    width: number;
+    height: number;
+    /** How thick its lines are. */
+    rule: number;
+    /** Its words are too small to read. */
+    far: boolean;
+  }) => ReactNode;
+}) {
+  const at = { width: width / scale, height: height / scale };
+  const far = scale < READS_FROM;
+  // Hairlines drawn smaller than a screen's thinnest line would come and go by row.
+  const rule = scale < 1 ? 1 : StyleSheet.hairlineWidth;
+  return (
+    <TooFar value={far}>
+      <View style={[at, scale < 1 && { transformOrigin: "left top", transform: flat(scale) }]}>
+        {children({ ...at, rule, far })}
+      </View>
+    </TooFar>
+  );
 }
 
 /** Before its content comes: a page not written yet. */

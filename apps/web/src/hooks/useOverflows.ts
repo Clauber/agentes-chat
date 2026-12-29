@@ -41,29 +41,40 @@ function getObserver(): ResizeObserver | null {
         }
       }
     }
-    if (dirty.size === 0) return;
-    // Read phase: measure every dirty box before triggering any React commit or DOM mutation.
-    const updates: Array<{ item: Entry; next: boolean }> = [];
-    for (const item of dirty) {
-      if (!item.el.isConnected) continue;
-      if (item.el.checkVisibility?.({ contentVisibilityAuto: true }) === false) continue;
-      const was = item.getCut();
-      const height = item.el.scrollHeight;
-      const limit = (was ? item.under : item.over) ?? item.el.clientHeight;
-      const next = height > limit + 1;
-      if (next !== was) updates.push({ item, next });
-    }
-    if (updates.length === 0) return;
-    // Single synchronous commit only for rows whose clipped state actually changed, before this frame paints.
-    flushSync(() => {
-      for (const { item, next } of updates) item.applyCut(next);
-    });
+    measure(dirty);
   });
   for (const item of observed.values()) {
     sharedObserver.observe(item.el);
     if (item.child) sharedObserver.observe(item.child);
   }
   return sharedObserver;
+}
+
+function measure(dirty: Iterable<Entry>) {
+  // Read phase: measure every dirty box before triggering any React commit or DOM mutation.
+  const updates: Array<{ item: Entry; next: boolean }> = [];
+  for (const item of dirty) {
+    if (!item.el.isConnected) continue;
+    if (item.el.checkVisibility?.({ contentVisibilityAuto: true }) === false) continue;
+    const was = item.getCut();
+    const height = item.el.scrollHeight;
+    const limit = (was ? item.under : item.over) ?? item.el.clientHeight;
+    const next = height > limit + 1;
+    if (next !== was) updates.push({ item, next });
+  }
+  if (updates.length === 0) return;
+  // Single synchronous commit only for rows whose clipped state actually changed, before this frame paints.
+  flushSync(() => {
+    for (const { item, next } of updates) item.applyCut(next);
+  });
+}
+
+/**
+ * Measures the boxes inside `rows` now, not when the observer above has its turn: which of a page's observers the
+ * browser runs first depends on how the page opened, and one that needs these rows' heights can come before it.
+ */
+export function measureOverflowsIn(rows: readonly Element[]) {
+  measure([...observed.values()].filter(({ el }) => rows.some((row) => row.contains(el))));
 }
 
 /**

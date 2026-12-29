@@ -15,7 +15,6 @@ import {
   type WidgetLook,
 } from "@agenteschat/ui/widgets/look";
 import { exampleWidgetSpec } from "@agenteschat/ui/widgets/spec";
-import { agentPickNow, chooseAgent, closeAgentPick, openAgentPick } from "../../src/features/dashboards/agent-pick";
 import {
   agentsMatching,
   asksInCard,
@@ -70,14 +69,6 @@ import {
   widgetsInOrder,
   widgetTones,
 } from "../../src/features/dashboards/logic";
-import {
-  chooseOption,
-  closeOptionPick,
-  openOptionPick,
-  optionPickNow,
-  PICK_SEARCH_FROM,
-  pickText,
-} from "../../src/features/dashboards/option-pick";
 import { FEATURES } from "../../src/features/i18n/locales";
 import { appLinkFromUrl } from "../../src/features/links/app-links";
 import {
@@ -631,78 +622,15 @@ describe("Who looks after it", () => {
     expect(agentsMatching(agents, "atendímento").map((a) => a.id)).toEqual(["a2"]);
     expect(agentsMatching(agents, "zzz")).toEqual([]);
   });
-
-  test("the picked agent goes back to the card at once, and nothing goes back once it closed", () => {
-    const applied: string[] = [];
-    openAgentPick({ agentId: "a1", apply: (id) => applied.push(id) });
-    chooseAgent("a2");
-    expect(applied).toEqual(["a2"]);
-    expect(agentPickNow()?.agentId).toBe("a2");
-    closeAgentPick();
-    chooseAgent("a3");
-    expect(applied).toEqual(["a2"]);
-    expect(agentPickNow()).toBeNull();
-  });
 });
 
-describe("one of many, on a pushed screen", () => {
+test("a board's screens: no bare spinner", () => {
   const src = (path: string) => readFileSync(join(import.meta.dir, "../../src/features", path), "utf8");
-
-  test("the pick goes back to the form at once, and nothing goes back once the form closed", () => {
-    const applied: string[] = [];
-    openOptionPick({
-      title: "Onde entrega",
-      value: "c1",
-      options: [
-        { key: "c1", label: "#geral" },
-        { key: "dm", label: "DM", sub: "Só você vê" },
-      ],
-      apply: (key) => applied.push(key),
+  for (const name of ["Board", "Organize", "Widget", "WidgetEdit"])
+    expect({ name, spinner: src(`dashboards/${name}Screen.tsx`).includes("ActivityIndicator") }).toEqual({
+      name,
+      spinner: false,
     });
-    chooseOption("dm");
-    expect(applied).toEqual(["dm"]);
-    expect(optionPickNow()).toMatchObject({ value: "dm" });
-    closeOptionPick();
-    chooseOption("c1");
-    expect(applied).toEqual(["dm"]);
-    expect(optionPickNow()).toBeNull();
-  });
-
-  test("a pick of several checks and unchecks, and the form follows each tap", () => {
-    const applied: string[][] = [];
-    openOptionPick({
-      many: true,
-      title: "Cargos",
-      values: ["r1"],
-      options: [
-        { key: "r1", label: "Vendas" },
-        { key: "r2", label: "Suporte" },
-      ],
-      apply: (keys) => applied.push(keys),
-    });
-    chooseOption("r2");
-    chooseOption("r1");
-    expect(applied).toEqual([["r1", "r2"], ["r2"]]);
-    const now = optionPickNow();
-    expect(now?.many ? now.values : null).toEqual(["r2"]);
-    closeOptionPick();
-  });
-
-  test("a search reads an option's words, its line, its group and its keywords, from the picker sheet's count", () => {
-    expect(pickText({ key: "k", label: "Resumo", sub: "Toda manhã", group: "Equipe", keywords: "daily" })).toBe(
-      "Resumo Toda manhã Equipe daily",
-    );
-    expect(pickText({ key: "k", label: "#geral" })).toBe("#geral");
-    expect(PICK_SEARCH_FROM).toBe(9);
-  });
-
-  test("a board's screens: no bare spinner", () => {
-    for (const name of ["Board", "Organize", "Widget", "WidgetEdit"])
-      expect({ name, spinner: src(`dashboards/${name}Screen.tsx`).includes("ActivityIndicator") }).toEqual({
-        name,
-        spinner: false,
-      });
-  });
 });
 
 describe("a widget's look (ADR 0324)", () => {

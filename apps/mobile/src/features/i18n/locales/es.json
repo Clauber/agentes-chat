@@ -25,6 +25,7 @@
   "sections": {
     "title": "Sección",
     "where": "Dónde queda #{{channel}} para ti",
+    "whereAgent": "Dónde queda {{name}} para ti",
     "whereHelp": "Solo cambia tu lista. Cada persona ordena sus propias secciones.",
     "none": "Sin sección",
     "order": "Lugar en la sección",
@@ -333,6 +334,17 @@
     "inviteHint": "Por correo o enlace",
     "agent": {
       "question": "¿Qué va a hacer?"
+    },
+    "kind": "Qué crear",
+    "write": {
+      "task": "¿Qué hay que hacer?",
+      "event": "¿Qué va a pasar?",
+      "routine": "¿Qué hay que hacer y cuándo?"
+    },
+    "made": {
+      "task": "Tarea creada",
+      "event": "Evento creado",
+      "routine": "Rutina creada"
     }
   },
   "along": {
@@ -476,6 +488,7 @@
     "copied": "Copiado",
     "seeAgent": "Ver a {{name}}",
     "summaryMessage": "Resúmeme el chat: ¿qué pasó mientras no estaba?",
+    "summedUp": "{{name}} resumió el chat",
     "noMission": "Este chat no tiene misión.",
     "missionDone": {
       "pause": "Misión en pausa",
@@ -903,7 +916,7 @@
         "hermes": "Hermes exporta desde una terminal (`hermes profile export`), como un .tar.gz que el teléfono no puede abrir. Impórtalo en la computadora o elige aquí los archivos .md y .yaml del perfil.",
         "openclaw": "OpenClaw guarda los agentes en la carpeta `~/.openclaw` de la computadora. Elige aquí los archivos .md de un espacio de trabajo o importa la carpeta completa en la computadora.",
         "paperclip": "Pega abajo el enlace de GitHub del paquete o elige su COMPANY.md y los demás archivos .md.",
-        "agenteschat": "En el otro espacio de trabajo: Configuración › Importar y exportar › Descargar el archivo. Después elige el .json aquí."
+        "agenteschat": "En el otro espacio de trabajo: Configuración › Importar y exportar › Descargar el archivo. En la app Archivos, un toque lo descomprime: elige aquí el agentes-chat.json que hay dentro."
       },
       "pick": "Elegir archivos",
       "pasteTitle": "O pega la respuesta de la otra app o un enlace de GitHub",
@@ -1120,7 +1133,6 @@
       "plan_serves_one": "Tu {{plan}} ahora atiende a todo el workspace",
       "plan_serves_many": "Tu {{plan}} ahora atiende a todo el workspace",
       "plan_serves_other": "Tu {{plan}} ahora atiende a todo el workspace",
-      "plan_near_limit": "{{plan}} usó el {{percent}} % de su límite",
       "plan_model_dropped_one": "{{model}} salió de {{plan}}. {{names}} usa {{runs}} por ahora",
       "plan_model_dropped_many": "{{model}} salió de {{plan}}. {{names}} usa {{runs}} por ahora",
       "plan_model_dropped_other": "{{model}} salió de {{plan}}. {{names}} usa {{runs}} por ahora",
@@ -1297,6 +1309,7 @@
     "off": "Desactivadas",
     "notificationsPhone": "Notificaciones en este teléfono",
     "chatOpenAtHelp": "Donde te quedaste, una línea “Nuevo” marca lo que llegó después.",
+    "linksNone": "Aquí no hay nada que vincular a tu cuenta.",
     "notificationsOnHint": "También llegan al navegador y a la app de escritorio, si están activadas ahí.",
     "notificationsOffHint": "Actívalas para recibir notificaciones aquí. Los tipos de abajo se aplican a todos tus dispositivos.",
     "notificationsKindsHint": "Actividad lo guarda todo. Esto se aplica a este espacio de trabajo, en todos tus dispositivos.",
@@ -1463,9 +1476,15 @@
     "viewBoard": "Tablero",
     "search": "Buscar tareas",
     "ask": "Pedir algo al equipo",
+    "show": {
+      "team": "Del equipo",
+      "all": "Todas",
+      "mine": "Para mí",
+      "done": "Listas"
+    },
     "list": {
-      "in_progress": "En curso",
       "in_review": "En revisión",
+      "in_progress": "En curso",
       "todo": "Por hacer",
       "doneToday": "Completadas hoy",
       "doneBefore": "Completadas antes"
@@ -1535,12 +1554,6 @@
         "nextWeek": "En una semana"
       },
       "created": "Tarea #{{number}} creada"
-    },
-    "show": {
-      "team": "Del equipo",
-      "all": "Todas",
-      "mine": "Para mí",
-      "done": "Listas"
     }
   },
   "drive": {
@@ -1624,32 +1637,23 @@
   },
   "wiki": {
     "noPages": "Todavía no hay páginas.",
+    "ask": "Preguntar a la wiki",
+    "askAbout": "Preguntar por esta página",
+    "tell": "Mira en la wiki: {{text}}",
+    "tellFolder": "Mira en la wiki, en {{folder}}: {{text}}",
     "graph": "Conexiones",
     "links_one": "{{count}} enlace",
     "links_other": "{{count}} enlaces",
     "linksOut": "Enlaza a",
     "continue": "Seguir leyendo",
-    "more": "Más opciones",
-    "usedBy": "Agentes que la usan",
-    "readsWeek_one": "{{count}} lectura esta semana",
-    "readsWeek_many": "{{count}} lecturas esta semana",
-    "readsWeek_other": "{{count}} lecturas esta semana",
     "blank": "Página en blanco.",
     "folderGone": "Esta carpeta ya no tiene páginas.",
-    "reads_one": "{{count}} vez",
-    "reads_many": "{{count}} veces",
-    "reads_other": "{{count}} veces",
     "taskConflict": "La página cambió y ya está actualizada. Revísala de nuevo.",
     "view": "Ver",
     "notSaved": "Vista previa · todavía sin guardar",
     "placeholder": "Escribe aquí. [[ enlaza otra página.",
     "hideKeyboard": "Ocultar el teclado",
     "createLink": "Crear “{{title}}”",
-    "discardTitle": "¿Salir sin guardar?",
-    "discardText": "Lo que escribiste aquí se va a perder.",
-    "discard": "Descartar",
-    "conflictText": "La versión guardada ahora es la v{{version}}. Mira la diferencia y elige cuál se queda.",
-    "conflictDiff": "Diferencia: guardada → la tuya",
     "createAndWrite": "Crear y escribir",
     "exists": "Ya existe una página con este título.",
     "openExisting": "Abrir la página"
@@ -1709,6 +1713,7 @@
     "task": "Tarea",
     "conversation": "Conversación",
     "deleteAsk": "¿Eliminar este evento?",
+    "cancelReminderAsk": "¿Cancelar este recordatorio?",
     "starts": "Empieza",
     "ends": "Termina",
     "addPeople": "Añadir persona o agente"
@@ -1763,8 +1768,7 @@
     "stopAll_one": "Detener la tarea",
     "stopAll_many": "Detener las {{count}} tareas",
     "stopAll_other": "Detener las {{count}} tareas",
-    "request": "Pedido",
-    "stopTitle": "¿Detener “{{title}}”?"
+    "request": "Pedido"
   },
   "homeNow": {
     "working_one": "{{count}} trabajando",
@@ -2757,11 +2761,6 @@
       "personal": "Personal",
       "connections": "Conexiones"
     },
-    "kind": {
-      "login": "Inicio de sesión",
-      "key": "Clave",
-      "contact": "Contacto"
-    },
     "kinds": {
       "all": "Todos",
       "login": "Inicios de sesión",
@@ -3023,12 +3022,6 @@
       "testReal": "Probar con datos reales",
       "addHome": "Agregar a Inicio",
       "addTo": "Agregar a {{where}}"
-    },
-    "agentPick": {
-      "search": "Buscar agentes",
-      "note": "Cada agente lee solo las apps a las que tiene acceso.",
-      "reads": "Lee {{apps}}",
-      "noApps": "Ninguna app conectada"
     },
     "notice": {
       "widget_alert_one": "{{names}} marcó un widget",

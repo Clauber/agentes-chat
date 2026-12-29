@@ -4,7 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { keys, type Message, outbox } from "@agenteschat/client";
-import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import * as React from "react";
 import { JUMP_TO_MESSAGE } from "@/components/NotificationOpen";
 import { ADA_ID, createFakeApi, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
@@ -463,7 +463,7 @@ describe("conversations load fast", () => {
       // The rest of the page, then the page before: its rows land in a transition of their own, above the same row.
       for (let i = 0; i < 8 && !ids().includes("h-30"); i++) {
         await act(async () => {
-          fireEvent.wheel(list);
+          fireEvent.wheel(list, { deltaY: -list.scrollTop });
           fireEvent.scroll(list, { target: { scrollTop: 0 } });
         });
         await settle(2);
@@ -471,10 +471,12 @@ describe("conversations load fast", () => {
           for (const run of held.splice(0)) run();
         });
         await settle(2);
+        // Held on the rows while the wheel's scroll runs: the list is at its top again only after.
+        await waitFor(() => expect(list.dataset.anchorHeld).toBeUndefined());
       }
       expect(ids()).toContain("h-30");
       await act(async () => {
-        fireEvent.wheel(list);
+        fireEvent.wheel(list, { deltaY: -list.scrollTop });
         fireEvent.scroll(list, { target: { scrollTop: 0 } });
       });
       await settle(2);
@@ -498,6 +500,54 @@ describe("conversations load fast", () => {
       ownLayout();
     }
   }, 15_000);
+
+  test.each([
+    { browser: "Safari", pointer: "mouse", ahead: true },
+    { browser: "Safari", pointer: "touch", ahead: false },
+    { browser: "Chrome", pointer: "mouse", ahead: false },
+  ])(
+    "$browser, a $pointer on the list: two screens drawn above the newest: $ahead",
+    async ({ browser, pointer, ahead }) => {
+      const state = seedState();
+      state.messages = [...history(130), ...state.messages];
+      const supports = spyOn(Object.getPrototypeOf(CSS) as typeof CSS, "supports").mockImplementation(
+        (property: string) => browser === "Chrome" || property !== "overflow-anchor",
+      );
+      const ownLayout = layOutList(300);
+      const held: (() => void)[] = [];
+      let transitions: ReturnType<typeof spyOn> | undefined;
+      try {
+        await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
+        await settle(8);
+        const list = screen().getByRole("region", { name: "Mensagens" });
+        const rows = () => list.querySelectorAll<HTMLElement>(".ac-msg");
+        const opened = rows().length;
+        expect(opened * 40 - 300).toBeLessThan(600);
+        transitions = spyOn(React, "startTransition").mockImplementation((run) => void held.push(run));
+        await act(async () => fireEvent.pointerEnter(list, { pointerType: pointer }));
+        await settle(2);
+        expect(held).toHaveLength(ahead ? 1 : 0);
+        if (!ahead) return;
+        // The person scrolls up before they land: what they read stays where it is.
+        const top = rows()[0];
+        list.scrollTop = opened * 40 - 300 - 60;
+        const stood = top?.getBoundingClientRect().top;
+        await act(async () => fireEvent.wheel(list, { deltaY: -60 }));
+        await settle(2);
+        await act(async () => {
+          for (const run of held.splice(0)) run();
+        });
+        await settle(2);
+        expect(rows().length * 40 - 300).toBeGreaterThanOrEqual(600);
+        expect(top?.getBoundingClientRect().top).toBe(stood as number);
+      } finally {
+        transitions?.mockRestore();
+        supports.mockRestore();
+        ownLayout();
+      }
+    },
+    15_000,
+  );
 
   test("opening lands at the latest message (also after the skeleton); layout scrolls never unpin", async () => {
     const state = seedState();

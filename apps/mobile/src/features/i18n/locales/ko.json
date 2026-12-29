@@ -25,6 +25,7 @@
   "sections": {
     "title": "섹션",
     "where": "내 목록에서 #{{channel}}의 위치",
+    "whereAgent": "내 목록에서 {{name}}의 위치",
     "whereHelp": "내 목록만 바뀝니다. 섹션은 각자 정리합니다.",
     "none": "섹션 없음",
     "order": "섹션 안의 위치",
@@ -315,6 +316,17 @@
     "inviteHint": "이메일 또는 링크로",
     "agent": {
       "question": "어떤 일을 하나요?"
+    },
+    "kind": "만들 항목",
+    "write": {
+      "task": "무엇을 해야 하나요?",
+      "event": "어떤 일정인가요?",
+      "routine": "무엇을 언제 할까요?"
+    },
+    "made": {
+      "task": "작업을 만들었어요",
+      "event": "일정을 만들었어요",
+      "routine": "루틴을 만들었어요"
     }
   },
   "along": {
@@ -444,6 +456,7 @@
     "copied": "복사됨",
     "seeAgent": "{{name}} 보기",
     "summaryMessage": "채팅을 요약해 줘. 내가 없는 동안 무슨 일이 있었어?",
+    "summedUp": "{{name}} 님이 채팅을 요약했어요",
     "noMission": "이 채팅에는 미션이 없어요.",
     "missionDone": {
       "pause": "미션 일시 중지됨",
@@ -847,7 +860,7 @@
         "hermes": "Hermes는 터미널에서 내보내요(`hermes profile export`). 휴대폰에서 열 수 없는 .tar.gz 파일이에요. 컴퓨터에서 가져오거나, 여기서 프로필의 .md와 .yaml 파일을 고르세요.",
         "openclaw": "OpenClaw는 컴퓨터의 `~/.openclaw` 폴더에 에이전트를 보관해요. 여기서 워크스페이스의 .md 파일을 고르거나, 컴퓨터에서 폴더 전체를 가져오세요.",
         "paperclip": "아래에 패키지의 GitHub 링크를 붙여넣거나, COMPANY.md와 나머지 .md 파일을 고르세요.",
-        "agenteschat": "다른 워크스페이스에서 설정 › 가져오기 및 내보내기 › 파일 다운로드를 선택하세요. 그런 다음 여기서 .json을 고르세요."
+        "agenteschat": "다른 워크스페이스에서 설정 › 가져오기 및 내보내기 › 파일 다운로드를 선택하세요. 파일 앱에서 탭하면 압축이 풀려요. 안에 있는 agentes-chat.json을 여기서 고르세요."
       },
       "pick": "파일 선택",
       "pasteTitle": "또는 다른 앱의 답변이나 GitHub 링크 붙여넣기",
@@ -964,7 +977,6 @@
       "plan_lent_other": "{{names}} 님이 내 {{plan}} 플랜을 {{agent}}에 연결했어요",
       "plan_lent_female_other": "{{names}} 님이 내 {{plan}} 플랜을 {{agent}}에 연결했어요",
       "plan_serves_other": "내 {{plan}}이(가) 이제 workspace 전체를 지원해요",
-      "plan_near_limit": "{{plan}}이(가) 한도의 {{percent}}%를 사용했어요",
       "plan_model_dropped_other": "{{model}} 모델이 {{plan}}에서 빠졌어요. {{names}}은(는) 당분간 {{runs}}을(를) 써요",
       "audience_narrowed_other": "이제 {{names}}와 대화할 수 있는 사람은 나뿐이에요. 다른 사람의 플랜이 빠졌어요",
       "computer_disk_full_other": "컴퓨터 디스크가 거의 찼어요",
@@ -1125,6 +1137,7 @@
     "off": "꺼짐",
     "notificationsPhone": "이 휴대폰의 알림",
     "chatOpenAtHelp": "읽다 멈춘 곳에 “새 메시지” 줄이 생겨 그 뒤에 온 메시지를 표시해요.",
+    "linksNone": "여기에는 계정에 연결할 것이 없어요.",
     "notificationsOnHint": "브라우저와 데스크톱 앱에서 알림을 켜 두었다면 그곳에도 도착해요.",
     "notificationsOffHint": "여기서 알림을 받으려면 켜 주세요. 아래 종류는 모든 기기에 적용돼요.",
     "notificationsKindsHint": "활동에는 모든 게 남아요. 이 설정은 이 워크스페이스의 모든 기기에 적용돼요.",
@@ -1280,9 +1293,15 @@
     "viewBoard": "보드",
     "search": "작업 검색",
     "ask": "팀에 부탁하기",
+    "show": {
+      "team": "팀",
+      "all": "전체",
+      "mine": "내 작업",
+      "done": "완료"
+    },
     "list": {
-      "in_progress": "진행 중",
       "in_review": "검토 중",
+      "in_progress": "진행 중",
       "todo": "할 일",
       "doneToday": "오늘 완료",
       "doneBefore": "이전에 완료"
@@ -1350,12 +1369,6 @@
         "nextWeek": "일주일 후"
       },
       "created": "작업 #{{number}}을(를) 만들었어요"
-    },
-    "show": {
-      "team": "팀",
-      "all": "전체",
-      "mine": "내 작업",
-      "done": "완료"
     }
   },
   "drive": {
@@ -1431,27 +1444,22 @@
   },
   "wiki": {
     "noPages": "아직 페이지가 없어요.",
+    "ask": "Wiki에 물어보기",
+    "askAbout": "이 페이지에 대해 묻기",
+    "tell": "Wiki에서 찾아봐 줘: {{text}}",
+    "tellFolder": "Wiki의 {{folder}}에서 찾아봐 줘: {{text}}",
     "graph": "연결",
     "links_other": "링크 {{count}}개",
     "linksOut": "링크한 페이지",
     "continue": "이어서 읽기",
-    "more": "더 많은 옵션",
-    "usedBy": "사용하는 에이전트",
-    "readsWeek_other": "이번 주 {{count}}회 읽음",
     "blank": "빈 페이지예요.",
     "folderGone": "이 폴더에는 이제 페이지가 없어요.",
-    "reads_other": "{{count}}회",
     "taskConflict": "페이지가 바뀌어서 지금 최신 상태예요. 다시 확인해 주세요.",
     "view": "보기",
     "notSaved": "미리보기 · 아직 저장 안 됨",
     "placeholder": "여기에 쓰세요. [[로 다른 페이지를 링크해요.",
     "hideKeyboard": "키보드 숨기기",
     "createLink": "“{{title}}” 만들기",
-    "discardTitle": "저장하지 않고 나갈까요?",
-    "discardText": "여기에 쓴 내용은 사라져요.",
-    "discard": "버리기",
-    "conflictText": "저장된 버전이 이제 v{{version}}이에요. 차이를 보고 어느 쪽을 남길지 고르세요.",
-    "conflictDiff": "차이: 저장된 버전 → 내 버전",
     "createAndWrite": "만들고 쓰기",
     "exists": "같은 제목의 페이지가 이미 있어요.",
     "openExisting": "페이지 열기"
@@ -1507,6 +1515,7 @@
     "task": "작업",
     "conversation": "대화",
     "deleteAsk": "이 일정을 삭제할까요?",
+    "cancelReminderAsk": "이 리마인더를 취소할까요?",
     "starts": "시작",
     "ends": "종료",
     "addPeople": "사람 또는 에이전트 추가"
@@ -1557,8 +1566,7 @@
     "progress": "진행 상황",
     "allSteps_other": "단계 {{count}}개 모두 보기",
     "stopAll_other": "작업 {{count}}개 모두 중지",
-    "request": "요청",
-    "stopTitle": "“{{title}}”을(를) 중지할까요?"
+    "request": "요청"
   },
   "homeNow": {
     "working_other": "{{count}}명 작업 중",
@@ -2507,11 +2515,6 @@
       "personal": "개인",
       "connections": "연결"
     },
-    "kind": {
-      "login": "로그인",
-      "key": "키",
-      "contact": "연락처"
-    },
     "kinds": {
       "all": "전체",
       "login": "로그인",
@@ -2767,12 +2770,6 @@
       "testReal": "실제 데이터로 테스트",
       "addHome": "홈에 추가",
       "addTo": "{{where}}에 추가"
-    },
-    "agentPick": {
-      "search": "에이전트 검색",
-      "note": "각 에이전트는 접근 권한이 있는 앱만 읽어요.",
-      "reads": "{{apps}}을(를) 읽어요",
-      "noApps": "연결된 앱 없음"
     },
     "notice": {
       "widget_alert_other": "{{names}}이(가) 위젯에 알림을 보냈어요",

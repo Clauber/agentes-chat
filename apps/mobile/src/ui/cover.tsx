@@ -95,6 +95,9 @@ export const BAR_SUBTITLE: { variant: TextVariant; style: TextStyle | null } = A
   ? { variant: "caption", style: { fontWeight: "500" } }
   : { variant: "caption", style: null };
 
+/** How large a bar's words get with the phone's letters: the bar is as tall at every size. */
+export const BAR_MAX_SCALE = 1.2;
+
 /** A title for the native bar that fades in with the scroll (Início: once the greeting is gone). */
 export function FadingHeaderTitle({
   y,
@@ -110,7 +113,7 @@ export function FadingHeaderTitle({
   const fade = useScrollFade(y, from, to, true);
   return (
     <Animated.View style={fade}>
-      <Text variant={BAR_TITLE.variant} numberOfLines={1} style={BAR_TITLE.style}>
+      <Text variant={BAR_TITLE.variant} numberOfLines={1} maxFontSizeMultiplier={BAR_MAX_SCALE} style={BAR_TITLE.style}>
         {text}
       </Text>
     </Animated.View>

@@ -5,6 +5,7 @@ import {
   useAgentBrain,
   useAgentDetail,
   useApi,
+  useApprovalRules,
   useCatalog,
   useConfirmSetup,
   useConnections,
@@ -73,7 +74,7 @@ import { ConnectorIcon } from "../../connectors/ConnectorIcon";
 import { openTemplatesAfterAbout } from "../../right-hand/FirstRun";
 import { useFailed } from "../../routines/hooks";
 import { resourceName, useConnectedById, useSetLevels } from "../../settings/hooks";
-import { Gap, Lead, SettingsPage, useUnsavedGuard } from "../../settings/parts";
+import { Gap, SettingsPage, useUnsavedGuard } from "../../settings/parts";
 import { Face } from "../../shared/Face";
 import { LoadFailed } from "../../shared/FirstUse";
 import { useDirectory, useMeId, useOwnsAgent } from "../../shared/hooks";
@@ -182,6 +183,7 @@ function AboutYouStep({ typed }: { typed: string | null }) {
   return (
     <SettingsPage
       title={t("agentSetup.firstRun.about.titlePersonal")}
+      subtitle={t("agentSetup.firstRun.about.descPersonal")}
       // Saving: the bar's spinner where Save was, the page locked under it.
       busy={save.isPending}
       action={{
@@ -202,7 +204,6 @@ function AboutYouStep({ typed }: { typed: string | null }) {
           ),
       }}
     >
-      <Lead>{t("agentSetup.firstRun.about.descPersonal")}</Lead>
       <Gap />
       <GroupedList>
         {LIFE_AREAS.map((area) => (
@@ -345,6 +346,7 @@ function AppsStep({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const access = useAgentAccess(orgId, agent.id);
+  const rules = useApprovalRules(orgId, agent.id).data ?? null;
   const items = useConnectedById();
   const setLevels = useSetLevels();
   const { busy, run } = useStepSave(agent, "apps");
@@ -397,7 +399,7 @@ function AppsStep({ agent }: { agent: Agent }) {
             const name = resourceName(t, r, items);
             const item = r.connectionId ? items.get(r.connectionId) : undefined;
             const l = level(r);
-            const asks = asksAt(r, l, agent.approvalsLevel).length > 0;
+            const asks = asksAt(r, l, agent.approvalsLevel, rules).length > 0;
             return (
               <GroupedRow
                 key={r.id}
@@ -481,10 +483,10 @@ function WhereStep({ agent }: { agent: Agent }) {
   return (
     <SettingsPage
       title={t("agentSetup.where.title", g)}
+      subtitle={t("agentSetup.where.desc")}
       busy={busy}
       action={{ label: ok, onPress: () => void save(), disabled: !ready }}
     >
-      <GroupedFooter>{t("agentSetup.where.desc")}</GroupedFooter>
       <Gap />
       {ready ? null : (detail.isError && !detail.data) || visible.failed ? (
         <LoadFailed

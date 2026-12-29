@@ -193,6 +193,7 @@ export async function pruneConfidential(
           .update(agentRuns)
           .set({
             transcript: null,
+            bridge: null,
             // Its code is the server's own word; what follows the colon may be another program's.
             error: sql`case when ${agentRuns.error} ~ '^[a-z_]+(:|$)' then split_part(${agentRuns.error}, ':', 1) end`,
           })

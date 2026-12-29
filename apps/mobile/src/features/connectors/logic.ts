@@ -279,6 +279,8 @@ export interface ConnectTarget {
   def: ConnectorDef | null;
   /** A personal MCP from an installed package. The server also checks org and ownership at sign-in. */
   initialAgentIds?: string[] | undefined;
+  /** The agents a new connection is for, picked before connecting: none given is every agent, `[]` nobody. */
+  giveTo?: string[] | undefined;
   packagePath?: string | undefined;
   mcpUrl?: string | undefined;
   item?: ConnectedItem | undefined;

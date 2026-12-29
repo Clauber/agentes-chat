@@ -2,7 +2,9 @@ import { expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import type { ApiClient, Message, MessageChanges } from "../src/index";
 import {
+  cacheMessage,
   catchUpChannel,
+  changeMessage,
   createHttpApi,
   createRequester,
   keys,
@@ -10,6 +12,7 @@ import {
   NetworkError,
   openConversation,
   READ_TIMEOUT_MS,
+  removeMessage,
 } from "../src/index";
 import { LiveQueryClient } from "../src/lib/live-query-client";
 
@@ -316,6 +319,62 @@ test("over the read of what is new: a message deleted live meanwhile stays gone,
   page = [line(0), ...page.slice(1)];
   expect((await read())[0]?.id).toBe("m-0");
   expect(asked).toEqual(["whole", "new", "new", "whole"]);
+  close();
+});
+
+test("over the read of what is new: what was deleted live while it was out doesn't come back with its answer", async () => {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  const at = (min: number) => `2026-11-08T21:${String(min).padStart(2, "0")}:00.000Z`;
+  const line = (n: number, over: Partial<Message> = {}) =>
+    msg({ id: `m-${n}`, body: `${n}`, createdAt: at(n), ...over });
+  const quoting = (n: number, of: number) =>
+    line(n, {
+      meta: {
+        replyTo: {
+          messageId: `m-${of}`,
+          threadId: null,
+          author: { type: "person", id: "u1" },
+          authorName: "Ada",
+          excerpt: `${of}`,
+        },
+      },
+    });
+  let answer = [line(1), line(3)];
+  let changes: MessageChanges = { messages: [], gone: [] };
+  let meanwhile = () => {};
+  const api = {
+    chat: {
+      messages: async (_o: string, _c: string, options: Parameters<ApiClient["chat"]["messages"]>[2] = {}) => {
+        const read = answer;
+        await Promise.resolve();
+        meanwhile();
+        options.onChanges?.(changes);
+        return read;
+      },
+    },
+  } as unknown as ApiClient;
+  const read = () => qc.fetchQuery({ ...messagesQuery(api, "o1", "c1"), staleTime: 0 });
+  const close = openConversation(qc, "o1", "c1");
+  await read();
+
+  // The server answers before the deletes: m-2 brought back a moment ago, m-4, m-5 and what quotes them.
+  answer = [line(3), line(4), line(5), quoting(6, 5), quoting(7, 3)];
+  changes = { messages: [line(2)], gone: [] };
+  const remove = (n: number) => removeMessage(qc, "o1", { channelId: "c1", threadId: null, messageId: `m-${n}` });
+  meanwhile = () => {
+    // m-4 is posted and deleted live; m-5 and m-2 are deleted without the list having had them.
+    cacheMessage(qc, "o1", line(4));
+    remove(4);
+    remove(5);
+    remove(2);
+    // Deleted and brought back: it stays.
+    remove(3);
+    changeMessage(qc, "o1", line(3));
+  };
+  const list = await read();
+  expect(list.map((m) => m.id)).toEqual(["m-1", "m-3", "m-6", "m-7"]);
+  expect(list[2]?.meta?.replyTo).toMatchObject({ deleted: true, excerpt: "" });
+  expect(list[3]?.meta?.replyTo).toMatchObject({ excerpt: "3" });
   close();
 });
 

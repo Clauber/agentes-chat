@@ -17,7 +17,7 @@ test("what the agents learned stands by what it is, and a press opens it", async
   expect(at).not.toContain(-1);
   expect(at).toEqual(at.toSorted((a, b) => a - b));
   await press(/^João prefere PRs/);
-  expect(phone.opened).toEqual(["/memory/mem-2"]);
+  expect(phone.opened).toEqual([`/memory/mem-2?agent=${ADA_ID}`]);
 });
 
 test("one tells the right hand something to keep, for every agent", async () => {

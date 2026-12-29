@@ -1,4 +1,4 @@
-import type { UsageOverview } from "@agenteschat/client";
+import { type UsageOverview, useAgentGroups } from "@agenteschat/client";
 import { formatTokensShort } from "@agenteschat/client/lib/format";
 import type { OverviewSource } from "@agenteschat/client/lib/usage-overview";
 import {
@@ -7,16 +7,19 @@ import {
   dayParts,
   periodTitle,
   tokensIn,
-  type UsageBy,
   type UsageCut,
   type UsageCuts,
+  type UsageWay,
   usageCuts,
+  usageWays,
 } from "@agenteschat/client/lib/usage-parts";
 import { DOT_DROP } from "@agenteschat/ui/usage/pen";
 import { type ReactNode, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { fonts, Segmented, Text, textLineOf, useFontScale } from "@/ui";
+import { Filters, type FiltersProps, fonts, Segmented, Text, textLineOf, useFontScale } from "@/ui";
+import { CARD_PAD } from "@/ui/rhythm";
+import { useOrgId } from "../shared/hooks";
 import { CutList } from "./CutList";
 import { type CutTones, useCutTones } from "./cut-tones";
 import { DayChart, useDayPlan } from "./DayChart";
@@ -24,19 +27,27 @@ import { dotPieces, dotSize } from "./logic";
 import { openAgentUsage, Swatch, UsageCard } from "./parts";
 import { TokenKinds, UsageFacts, WeekHours } from "./UsageBlocks";
 
+const WAY_LABEL = {
+  agents: "usageOverview.by.agents",
+  departments: "team.view.sectors",
+  models: "usageOverview.by.models",
+  accounts: "usageOverview.by.accounts",
+} as const satisfies Record<UsageWay, string>;
+
 const DAYS_LABEL = {
   agents: "usageOverview.days.byAgent",
+  departments: "usageOverview.days.byDepartment",
   models: "usageOverview.days.label",
   accounts: "usageOverview.days.byAccount",
-} as const satisfies Record<UsageBy, string>;
+} as const satisfies Record<UsageWay, string>;
 
 /** How many parts a day names in the number's place. */
 const DAY_PARTS = 3;
 
 /**
  * The period, as the web's (ADR 0296, addendum of 2026-12-23): its number, its days and who used them, by agent, by
- * model or by account, a tap leaving one of them alone on the page; then its numbers, its hours and what the tokens
- * were.
+ * department, by model or by account, a tap leaving one of them alone on the page; then its numbers, its hours and what
+ * the tokens were.
  */
 export function Period({
   view,
@@ -53,17 +64,12 @@ export function Period({
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
-  const ways = useMemo(
-    () =>
-      (["agents", "models", "accounts"] as const).filter((by) =>
-        by === "agents" ? view.agents.length > 0 : by === "models" ? view.models.length > 0 : sources.length > 0,
-      ),
-    [view, sources],
-  );
-  const [picked, setBy] = useState<UsageBy>("agents");
+  const groups = useAgentGroups(useOrgId()).data;
+  const ways = useMemo(() => usageWays(view, sources, groups), [view, sources, groups]);
+  const [picked, setBy] = useState<UsageWay>("agents");
   const by = ways.includes(picked) ? picked : (ways[0] ?? "agents");
   const [pinned, setPinned] = useState<string | null>(null);
-  const cuts = useMemo(() => usageCuts(t, locale, view, sources, by), [t, locale, view, sources, by]);
+  const cuts = useMemo(() => usageCuts(t, locale, view, sources, by, groups), [t, locale, view, sources, by, groups]);
   const tones = useCutTones(cuts);
   const cut = cuts.shown.find((c) => c.key === pinned) ?? null;
   const tone = cut && tones.alone(cut.key);
@@ -96,14 +102,13 @@ export function Period({
           </Text>
         ) : null}
         {ways.length > 1 ? (
-          <Segmented
-            wide
+          <Ways
             value={by}
             onChange={(key) => {
               setPinned(null);
-              setBy(key as UsageBy);
+              setBy(key as UsageWay);
             }}
-            items={ways.map((key) => ({ key, label: t(`usageOverview.by.${key}`) }))}
+            items={ways.map((key) => ({ key, label: t(WAY_LABEL[key]) }))}
           />
         ) : null}
         <CutList
@@ -124,6 +129,19 @@ export function Period({
         </>
       )}
     </>
+  );
+}
+
+/**
+ * What the period is split by. Four words don't fit a phone's width in most languages, so they stand in a row that
+ * scrolls to the card's edges.
+ */
+function Ways(props: FiltersProps) {
+  if (props.items.length < 4) return <Segmented wide {...props} />;
+  return (
+    <View style={styles.ways}>
+      <Filters {...props} />
+    </View>
   );
 }
 
@@ -263,6 +281,7 @@ const styles = StyleSheet.create({
   link: { fontWeight: "600" },
   number: { flexDirection: "row" },
   dot: { includeFontPadding: false },
+  ways: { marginHorizontal: -CARD_PAD },
   parts: { flexDirection: "row", flexWrap: "wrap", columnGap: 12 },
   part: { flexDirection: "row", alignItems: "center", gap: 4, maxWidth: "100%" },
 });

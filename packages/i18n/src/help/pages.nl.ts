@@ -413,7 +413,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
               "Gebruik, kosten en activiteitengeschiedenis",
             ],
           },
-          "Om het bestand te gebruiken, open je **Instellingen › Importeren en exporteren** in de andere werkruimte en sleep je de .zip erin. Zo komt alles mee behalve de wiki en de bestanden, die in de .zip blijven. Het bestand van de telefoonapp is een .json, zonder wiki en zonder bestanden.",
+          "Om het bestand te gebruiken, open je **Instellingen › Importeren en exporteren** in de andere werkruimte en sleep je de .zip erin. Zo komt alles mee behalve de wiki en de bestanden, die in de .zip blijven.",
         ],
       },
     ],

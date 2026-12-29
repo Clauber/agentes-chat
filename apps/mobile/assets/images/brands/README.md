@@ -10,6 +10,7 @@ The logos of the apps agents are imported from (the onboarding's "Bring your age
 - `openclaw.png`: `openclaw.svg`
 - `paperclip.png`, `paperclip-dark.png`: `paperclip.svg` and `paperclip-dark.svg`
 - `googlemeet.png`, `microsoftteams.png`: `googlemeet.svg` and `microsoftteams.svg`, on the calendar's meetings
+- `googlecalendar.png`: `googlecalendar.svg`, on the events of the person's own Google Calendar
 
 `soniox.png` is Soniox's mark for `ProviderLogo`, the web's file as is.
 

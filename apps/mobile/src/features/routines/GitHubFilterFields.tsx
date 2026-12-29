@@ -7,24 +7,14 @@ import {
   splitPaths,
   splitRepos,
 } from "@agenteschat/client/lib/routine-github";
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput } from "react-native";
-import {
-  fieldText,
-  GROUPED_ROW,
-  GroupedField,
-  GroupedFooter,
-  GroupedHeader,
-  GroupedList,
-  GroupedRow,
-  Text,
-} from "@/ui";
-import { router } from "@/ui/navigation";
-import { closeOptionPick, openOptionPick } from "../dashboards/option-pick";
+import { fieldText, GroupedField, GroupedFooter, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
 import { Gap } from "../settings/parts";
-import { Face } from "../shared/Face";
 import { useColors, useDirectory } from "../shared/hooks";
+import { pickSeveral } from "../shared/PickerSheet";
+import { personOptions } from "../shared/pick-options";
 
 type ListKey = "repos" | "prAuthors" | "paths" | "ignorePaths";
 const SPLIT = { repos: splitRepos, prAuthors: splitLogins, paths: splitPaths, ignorePaths: splitPaths };
@@ -52,7 +42,6 @@ export function GitHubFilterFields({
     () => [...dir.memberById.values()].sort((a, b) => a.name.localeCompare(b.name)),
     [dir.memberById],
   );
-  useEffect(() => () => closeOptionPick(), []);
   const commenters = members.filter((m) => value.commentAuthors.includes(m.userId)).map((m) => m.name);
   const [text, setText] = useState(() => ({
     repos: value.repos.join(", "),
@@ -90,11 +79,7 @@ export function GitHubFilterFields({
           />
         </GroupedField>
       </GroupedList>
-      {bad(key) ? (
-        <Text variant="footnote" tone="danger" style={styles.error} accessibilityLiveRegion="polite">
-          {invalid}
-        </Text>
-      ) : null}
+      {bad(key) ? <GroupedFooter wrong>{invalid}</GroupedFooter> : null}
     </>
   );
   return (
@@ -124,22 +109,15 @@ export function GitHubFilterFields({
             <GroupedRow
               icon="person"
               label={commenters.length > 0 ? joinNames(commenters, t) : t("repos.choose")}
-              chevron
-              onPress={() => {
-                openOptionPick({
-                  many: true,
+              menu
+              onPress={() =>
+                void pickSeveral({
                   title: t("routines.github.commenters"),
-                  options: members.map((m) => ({
-                    key: m.userId,
-                    label: m.name,
-                    ...(m.email ? { sub: m.email } : {}),
-                    leading: <Face who={{ type: "person", id: m.userId }} size={GROUPED_ROW.lead} live={false} />,
-                  })),
+                  options: personOptions(members, (m) => m.email),
                   values: value.commentAuthors,
                   apply: (commentAuthors) => onChange((x) => ({ ...x, commentAuthors })),
-                });
-                router.push("/option-pick");
-              }}
+                })
+              }
             />
           </GroupedList>
           <GroupedFooter>{t("routines.github.commentersHint")}</GroupedFooter>
@@ -173,9 +151,7 @@ export function GitHubFilterFields({
         </GroupedField>
       </GroupedList>
       {capBad ? (
-        <Text variant="footnote" tone="danger" style={styles.error} accessibilityLiveRegion="polite">
-          {t("routines.github.capInvalid", { max: MAX_RUNS_PER_PR })}
-        </Text>
+        <GroupedFooter wrong>{t("routines.github.capInvalid", { max: MAX_RUNS_PER_PR })}</GroupedFooter>
       ) : (
         <GroupedFooter>{t("routines.github.capExample", { max: MAX_RUNS_PER_PR })}</GroupedFooter>
       )}
@@ -185,5 +161,4 @@ export function GitHubFilterFields({
 
 const styles = StyleSheet.create({
   input: { paddingVertical: 2, paddingHorizontal: 0 },
-  error: { paddingTop: 7, paddingHorizontal: 16 },
 });

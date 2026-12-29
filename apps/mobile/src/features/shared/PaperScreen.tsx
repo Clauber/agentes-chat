@@ -38,7 +38,8 @@ export interface PaperScreenProps extends PaperBarEnd {
   grows?: Grows;
   /** The page's one action, at its foot over the keyboard (`PageFoot`). */
   foot?: ReactNode;
-  /** The glass at the page's foot (`Dock`), and the room the page keeps for it: 0 while it says no shape. */
+  /** The glass at the page's foot (`Dock`), and the room the page and a field it writes in keep for it: 0 while it says
+   * no shape. */
   dock?: ReactNode;
   dockHeight?: number;
   /** A form of several fields: iOS's ‹ › and Done over the keyboard (`KeyboardBar`). `done`: Done alone, for one field
@@ -48,6 +49,10 @@ export interface PaperScreenProps extends PaperBarEnd {
   scroll?: Ref<KeyboardAwareScrollViewRef>;
   /** Something in it is held and moved: the page keeps still under the finger. */
   still?: boolean;
+  /** One text longer than the window is written in it, and the page follows its caret alone: Android shows a field that
+   * takes the keyboard from its top, which took the line one touched out of sight. Once the keyboard goes, the page
+   * stays where the writing was. */
+  longField?: boolean;
   onScrollBeginDrag?: () => void;
   /** The content came to rest after a scroll (let go without a glide, or at the glide's end). */
   onScrollEnd?: () => void;
@@ -81,6 +86,7 @@ export function PaperScreen({
   toolbar = false,
   scroll,
   still = false,
+  longField = false,
   onScrollBeginDrag,
   onScrollEnd,
   children,
@@ -99,6 +105,8 @@ export function PaperScreen({
           {...(scroll ? { ref: scroll } : {})}
           style={styles.page}
           scrollEnabled={!still}
+          scrollsChildToFocus={!longField}
+          disableScrollOnKeyboardHide={longField}
           onScroll={onScroll}
           onLayout={onLayout}
           onContentSizeChange={onContentSizeChange}
@@ -108,7 +116,7 @@ export function PaperScreen({
           }}
           onScrollEndDrag={onScrollEnd}
           onMomentumScrollEnd={onScrollEnd}
-          bottomOffset={keys + (foot ? footHeight : 0) + FIELD_CLEARANCE}
+          bottomOffset={keys + stands + FIELD_CLEARANCE}
           extraKeyboardSpace={keys}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={DRAG_DISMISS}

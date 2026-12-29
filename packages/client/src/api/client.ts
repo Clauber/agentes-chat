@@ -1,5 +1,6 @@
 import type { TrackerSend } from "@agenteschat/analytics";
 import type { AppLocale } from "@agenteschat/i18n/locale";
+import type { CodingMode } from "@agenteschat/providers/coding";
 import type { PlanModel } from "@agenteschat/providers/plans";
 import type { PackageCard, PackageChoices, PackageDetails } from "@agenteschat/tokens/agent-package";
 import type { DriveLinkMinutes } from "@agenteschat/tokens/files";
@@ -2029,6 +2030,8 @@ export interface ApiClient {
         useInstructions?: boolean;
       },
     ): Promise<CustomServer>;
+    /** How much a coding app does on its own in the sessions agents start through this connection. */
+    setCodingMode(orgId: string, serverId: string, mode: CodingMode): Promise<CustomServer>;
     disconnect(orgId: string, serverId: string): Promise<void>;
     /**
      * The workspace's own OAuth client for the server at this address, and the redirect URI to register (who manages

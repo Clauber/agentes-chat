@@ -6,7 +6,7 @@ import type {
   AiHubAccount,
   MachineAccount,
 } from "@agenteschat/client";
-import { orderAccounts, runMayMoveTo, shownLabel } from "@agenteschat/client/lib/ai-accounts";
+import { orderAccounts, orderSkipText, runMayMoveTo, shownLabel } from "@agenteschat/client/lib/ai-accounts";
 import { type AiChoice, type AiChoiceRow, accountFacts, accountShortInLine } from "@agenteschat/client/lib/ai-choice";
 import { effortWithModel } from "@agenteschat/client/lib/brain-advanced";
 import { firstName } from "@agenteschat/client/lib/format";
@@ -61,6 +61,20 @@ export function hubState(
       : { text: t("usageViews.serves.only", { name: firstName(a.ownerName ?? "") }), tone: "muted" };
   return null;
 }
+
+/**
+ * An account's own line in the order of use: why agents pass over it, which wants somebody only where they must sign in
+ * again (the web's rule), else its state.
+ */
+export const orderState = (
+  t: TFunction,
+  locale: string,
+  { account, place }: { account: Parameters<typeof hubState>[2]; place: number | null },
+  now = new Date(),
+): { text: string; tone: StateTone } | null =>
+  place === null
+    ? { text: orderSkipText(t, account), tone: account.status === "active" ? "muted" : "amber" }
+    : hubState(t, locale, account, now);
 
 /**
  * Why an account can take no agent of the viewer's now, in the place of its meter on Contas: signed out, on hold by its

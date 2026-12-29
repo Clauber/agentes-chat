@@ -4,7 +4,6 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import {
-  Button,
   CHROME_MAX_SCALE,
   GroupedHeader,
   PAGE_X,
@@ -20,6 +19,7 @@ import { SPACE } from "@/ui/rhythm";
 import { textLineOf } from "@/ui/Text";
 import { useFontScale } from "@/ui/text-scale";
 import { useWhen } from "./hooks";
+import { SeeMore } from "./SeeMore";
 
 /** One of the times something was done. */
 export interface TimesRow {
@@ -55,7 +55,6 @@ export function Times({
   none: string;
   loading?: boolean;
 }) {
-  const { t } = useTranslation();
   const reduced = useReducedMotion();
   const [all, setAll] = useState(false);
   const shown = rows.slice(0, all ? TIMES_MOST : FIRST);
@@ -82,11 +81,7 @@ export function Times({
           </Animated.View>
         ))}
       </LayoutAnimationConfig>
-      {!all && rows.length > FIRST ? (
-        <View style={styles.more}>
-          <Button variant="text" size="sm" muted label={t("channel.long.more")} onPress={() => setAll(true)} />
-        </View>
-      ) : null}
+      {!all && rows.length > FIRST ? <SeeMore onPress={() => setAll(true)} /> : null}
     </View>
   );
 }
@@ -145,5 +140,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "baseline", paddingHorizontal: PAGE_X, paddingVertical: ROW_Y },
   under: { flexDirection: "column", alignItems: "stretch", gap: SPACE[1] },
   words: { flex: 1, minWidth: 0 },
-  more: { paddingHorizontal: PAGE_X },
 });

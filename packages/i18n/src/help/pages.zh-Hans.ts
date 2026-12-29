@@ -408,7 +408,7 @@ export const helpZhHans: Partial<Record<HelpSlug, HelpDocument>> = {
               "用量、费用和活动记录",
             ],
           },
-          "要使用这个文件，请在另一个工作区打开 **设置 › 导入和导出**，然后拖入 .zip 文件。除 Wiki 和文件外，其他内容都会导入，Wiki 和文件留在 .zip 中。手机应用下载的是 .json 文件，不含 Wiki 和文件。",
+          "要使用这个文件，请在另一个工作区打开 **设置 › 导入和导出**，然后拖入 .zip 文件。除 Wiki 和文件外，其他内容都会导入，Wiki 和文件留在 .zip 中。",
         ],
       },
     ],

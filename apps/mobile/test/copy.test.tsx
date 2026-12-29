@@ -158,7 +158,7 @@ const PLAIN = [
   "features/shared/ScreenError.tsx: text",
   "features/vault/VaultItemScreen.tsx: paste",
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the copied expression, as written
-  "features/wiki/WikiScreen.tsx: `[[${p.title}]]`",
+  "features/wiki/useWikiActs.tsx: `[[${p.title}]]`",
 ];
 
 test("whatever is copied is marked a secret, or is known to be none", () => {

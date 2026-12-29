@@ -9,6 +9,7 @@ import { NoMatch } from "./FirstUse";
 /**
  * Agents to choose in a tray, several at once: each one's face, name and role, the chosen ones checked. Each touch
  * counts at once (`onPick`), so there is nothing to confirm. Past a handful, a search stays over them with the title.
+ * `onAll`: a row over them chooses everyone, or lets everyone go.
  */
 export function AgentsTray({
   title,
@@ -16,6 +17,7 @@ export function AgentsTray({
   agents,
   picked,
   onPick,
+  onAll,
 }: {
   title: string;
   subtitle?: string;
@@ -23,11 +25,14 @@ export function AgentsTray({
   picked: readonly string[];
   /** The agent touched, and whether they are chosen from now on. */
   onPick: (agentId: string, on: boolean) => void;
+  /** The agents that change as everyone is chosen, or let go, and which of the two. */
+  onAll?: (agentIds: string[], on: boolean) => void;
 }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const shown = agentsMatching(agents, query);
   const search = t("rolesPage.agents.search");
+  const every = agents.every((a) => picked.includes(a.id));
   return (
     <>
       <SheetTitle
@@ -43,6 +48,21 @@ export function AgentsTray({
       />
       {shown.length > 0 ? (
         <GroupedList>
+          {onAll && agents.length > 1 && !query.trim() ? (
+            <GroupedRow
+              icon="members"
+              label={t("browser.profiles.everyone")}
+              checked={every}
+              many
+              onPress={() => {
+                haptics.selection();
+                onAll(
+                  agents.map((a) => a.id).filter((id) => picked.includes(id) === every),
+                  !every,
+                );
+              }}
+            />
+          ) : null}
           {shown.map((a) => {
             const on = picked.includes(a.id);
             return (

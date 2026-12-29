@@ -33,7 +33,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, Icon, SkeletonList, Text } from "@/ui";
+import { Button, Icon, RoleMark, SkeletonList, Text } from "@/ui";
 import { ApplyProposal, ChangeInChat, UndoProposal } from "../agents/InstructionProposalCard";
 import { proposalOutcome } from "../agents/logic";
 import { AgentProposalView } from "../agents/ProposalCard";
@@ -294,6 +294,7 @@ function WorkspaceActionView({
   // Whoever applies it for someone else reads who asked, in the conversation and in their inbox.
   const asker = mine ? undefined : dir.memberById.get(card.forUserId)?.name;
   const mark = actionCardMark(card);
+  const { words } = card.params;
   // Decided: the same card, and who did it and when where the buttons were.
   let answer: AskAnswer | null = null;
   if (card.state !== "pending") {
@@ -363,7 +364,12 @@ function WorkspaceActionView({
       answer={answer}
       lead={card.params.why || plain}
       well={{
-        tile: <Icon name={mark === "channel" ? "hash" : mark} size={16} />,
+        // A department's own mark, once it has one.
+        tile: words.icon ? (
+          <RoleMark color={words.color ?? "graphite"} icon={words.icon} size={ASK_FACE} />
+        ) : (
+          <Icon name={mark === "channel" ? "hash" : mark} size={16} />
+        ),
         title: plain,
         ...(detail ? { detail } : {}),
       }}

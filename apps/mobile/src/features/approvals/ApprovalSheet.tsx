@@ -44,6 +44,7 @@ import { approvalOwnerOf, ownerNameIn } from "../shared/owner";
 import { showActionSheet } from "../shared/PickerSheet";
 import { TextArea } from "../shared/TextArea";
 import { ApprovalDecision, useApprovalEntries } from "./ApprovalDecision";
+import { EmailFiles, filesApart } from "./EmailFiles";
 import {
   ApprovalMark,
   approvalHeadline,
@@ -162,7 +163,7 @@ function Request({ approval: a }: { approval: Approval }) {
   const channel = useChannels(orgId).data?.find((x) => x.id === a.channelId);
   // What led to it: the message its run answers, to open in its conversation.
   const trigger = useApprovalTrigger(orgId, a.id, Boolean(a.runId)).data;
-  const title = approvalHeadline(t, a, i18n.language);
+  const title = approvalHeadline(t, filesApart(a), i18n.language);
   const why = approvalWords(a);
   const where = useApprovalWhere(a, title);
   const source = useApprovalSource(a);
@@ -254,6 +255,7 @@ function Request({ approval: a }: { approval: Approval }) {
         </Facts>
       ) : null}
       <RequestPaper approval={a} />
+      <EmailFiles files={a.email?.files} />
       <Facts>
         {source.kind === "connector" ? (
           <Fact

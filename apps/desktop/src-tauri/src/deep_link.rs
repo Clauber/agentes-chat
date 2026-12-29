@@ -209,6 +209,12 @@ pub fn setup(app: &AppHandle) {
         let handle = app.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let _ = handle.deep_link().register_all();
+            // The plugin ends by having `xdg-mime` make its file the scheme's, with the AppImage's libraries (outside.rs).
+            if std::env::var_os("APPIMAGE").is_some() {
+                let mut mime = std::process::Command::new("xdg-mime");
+                mime.args(["default", "agentes-desktop-handler.desktop", "x-scheme-handler/agenteschat"]);
+                let _ = crate::outside::program(&mut mime).status();
+            }
         });
     }
 }

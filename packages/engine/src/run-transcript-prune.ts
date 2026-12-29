@@ -64,7 +64,7 @@ export async function pruneEndedRunTranscripts(
           for update skip locked
         ), gone as (
           update agent_runs r
-          set transcript = ${only(sql`r.transcript`, KEPT_KEYS)} || '{"pruned": true}'::jsonb ||
+          set bridge = null, transcript = ${only(sql`r.transcript`, KEPT_KEYS)} || '{"pruned": true}'::jsonb ||
             case when r.transcript ? 'catchUpTriage'
               then jsonb_build_object('catchUpTriage', ${only(sql`(r.transcript -> 'catchUpTriage')`, KEPT_TRIAGE_KEYS)})
               else '{}'::jsonb end || ${prunedHarnessTried(sql`r.transcript`)}

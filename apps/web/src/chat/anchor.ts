@@ -145,12 +145,32 @@ export function anchorOnScreen(list: HTMLElement) {
 export const topInList = (list: HTMLElement, row: HTMLElement) =>
   row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop + (movers.get(list)?.held ?? 0);
 
-/** How long after a touch scroll's last scroll event its momentum is taken to be over. */
+/** How long after the last scroll event a touch scroll's momentum, or a bounce, is taken to be over. */
 export const SCROLL_QUIET_MS = 100;
 
+/** A page busy drawing rows can be this far behind the scroll the person sees: a trackpad's may still run. */
+export const SCROLL_BEHIND_MS = 400;
+
+/** So many frames in a row on time, and the page has heard of every scroll there was. */
+export const FRAMES_CAUGHT_UP = 4;
+const ON_TIME_MS = 34;
+
+/** Going on as fast, the list is at its end so soon: what is held can't wait for the scroll to be over. */
+const NEAR_END_MS = 300;
+
+/** A move smaller than this isn't told from the person's own scroll. */
+const TAKEN_BACK_MIN = 100;
+
 export interface ListMover {
-  /** Scrolls the list by `dy` (down when positive), now or once a touch scroll is quiet. */
+  /** Scrolls the list by `dy` (down when positive), now or once the scroll under way lets it. */
   by(dy: number): void;
+  /**
+   * Whether going elsewhere in the list has to wait for a bounce or a held shift: `go` then runs once that is over (the
+   * last one asked for), else it is the caller's to go now.
+   */
+  waits(go: () => void): boolean;
+  /** Hands over at once what is held, and goes nowhere after: the list leaves the screen, or goes to its end. */
+  leave(): void;
   /** What `by` still holds back: the list reads as scrolled this much further than its `scrollTop`. */
   readonly held: number;
 }
@@ -158,19 +178,36 @@ export interface ListMover {
 interface MoverEnv {
   now(): number;
   later(run: () => void, ms: number): unknown;
+  frame(run: () => void): unknown;
   anchorsScroll(): boolean;
 }
 
-const browserEnv: MoverEnv = { now: () => performance.now(), later: (run, ms) => setTimeout(run, ms), anchorsScroll };
+const browserEnv: MoverEnv = {
+  now: () => performance.now(),
+  later: (run, ms) => setTimeout(run, ms),
+  frame: (run) => requestAnimationFrame(run),
+  anchorsScroll,
+};
 const movers = new WeakMap<HTMLElement, ListMover>();
 
 /**
- * Moves a list by hand without stopping the person's scroll. On iOS, writing `scrollTop` while a finger drags the
- * list or its momentum runs stops it dead: the list stutters. Meanwhile the shift is held as a `translate` on its rows
- * (`--anchor-held` under `data-anchor-held`, layout.css), which moves what is on screen just as far, and handed to
- * `scrollTop` once no finger is down and no scroll came for `SCROLL_QUIET_MS`. Wheels, trackpads and keys move it at
- * once, and so does every touch where the browser anchors scroll itself. One per list: its touch listeners go on with
- * the first call, so call it as the list mounts.
+ * Moves a list by hand without stopping the person's scroll, nor losing the move to it. Meanwhile the shift is held as
+ * a `translate` on the list's rows (`--anchor-held` under `data-anchor-held`, layout.css), which moves what is on screen
+ * just as far, and handed to `scrollTop` when it can be:
+ *
+ * - On iOS, writing `scrollTop` while a finger drags the list or its momentum runs stops it dead: the list stutters.
+ *   Held until no finger is down and no scroll came for `SCROLL_QUIET_MS`.
+ * - In Safari and the desktop app on macOS, a trackpad or a wheel scrolls the list outside the page, which hears of it
+ *   a little later: a place it was at before, still on its way, takes back the `scrollTop` just written. For a frame or
+ *   more, and the list goes blank: its rows are drawn for that other place. For good when it is the gesture's last, and
+ *   what the person read is gone, the list at the top of what had just come above. Held until the scroll is quiet and
+ *   the page keeps up (`FRAMES_CAUGHT_UP`), or only the latter near an end of the list, which would stop the scroll. A
+ *   move taken back all the same is made again before the next frame is drawn.
+ * - There too, a list bouncing at its top takes any `scrollTop` back, or stays blank, drawn at one place and standing at
+ *   another. Held until the bounce is over.
+ *
+ * Moved at once with no such scroll, and always where the browser anchors scroll itself. One per list: its listeners go
+ * on with the first call, so call it as the list mounts.
  */
 export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMover {
   const known = movers.get(list);
@@ -178,9 +215,26 @@ export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMo
   // A finger is down, or the scroll it started still runs.
   let touchScroll = false;
   let fingers = false;
-  let lastMove = 0;
+  let lastMove = Number.NEGATIVE_INFINITY;
+  let lastTop = 0;
+  let lastWheel = Number.NEGATIVE_INFINITY;
+  // The first of the wheels that came one after another since the list last moved.
+  let firstWheel = Number.NEGATIVE_INFINITY;
+  // Pixels a millisecond at the last scroll event, down when positive.
+  let speed = 0;
+  // What the wheel sent since then.
+  let wheeled = 0;
+  // The last move made in `scrollTop`: a scroll event soon after can take it back.
+  let moved: { by: number; until: number } | null = null;
   let waiting = false;
+  let watching = false;
+  let lastFrame = 0;
+  let onTime = 0;
+  // Frames since the last scroll the page heard of.
+  let framesStill = 0;
   let held = 0;
+  // Where the person asked to go meanwhile (`waits`).
+  let next: (() => void) | null = null;
   const paint = () => {
     if (held === 0) {
       delete list.dataset.anchorHeld;
@@ -190,6 +244,53 @@ export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMo
       list.style.setProperty("--anchor-held", `${-held}px`);
     }
   };
+  const write = (dy: number) => {
+    list.scrollTop += dy;
+    lastTop = list.scrollTop;
+    moved = Math.abs(dy) < TAKEN_BACK_MIN ? null : { by: dy, until: env.now() + SCROLL_BEHIND_MS };
+  };
+  // Whether the list is where it would be without that move, and not where the wheel has taken it since. Only a wheel's
+  // scroll does it, not a scroll bar's or a key's.
+  const takenBack = (by: number) => {
+    if (env.now() - lastWheel >= SCROLL_BEHIND_MS) return false;
+    const here = Math.max(0, lastTop + wheeled);
+    const there = Math.max(0, lastTop + wheeled - by);
+    const off = Math.abs(list.scrollTop - there);
+    return off < Math.abs(by) / 2 && off < Math.abs(list.scrollTop - here);
+  };
+  const handOver = () => {
+    if (held === 0) return;
+    // In one go with the translate, which goes first: scrollTop is clamped to the extent the rows span untranslated.
+    const dy = held;
+    held = 0;
+    paint();
+    write(dy);
+  };
+  const finish = () => {
+    handOver();
+    const go = next;
+    next = null;
+    go?.();
+  };
+  // A wheel comes before the scroll it starts. The ones the list still hasn't moved for go elsewhere: to a box of their
+  // own in a row, or sideways.
+  const wheels = () => env.now() - lastWheel < SCROLL_QUIET_MS && env.now() - firstWheel < SCROLL_BEHIND_MS;
+  // Stopped at the top, what a fling still sends moves nothing.
+  const quiet = () => env.now() - lastMove >= SCROLL_QUIET_MS && (list.scrollTop === 0 || !wheels());
+  // A page that never draws on time (a slow computer) has caught up when a while and as many frames brought no scroll.
+  const caughtUp = () =>
+    onTime >= FRAMES_CAUGHT_UP ||
+    (framesStill >= FRAMES_CAUGHT_UP && env.now() - lastMove >= SCROLL_BEHIND_MS && quiet());
+  // At its top or past it, or there before a scroll this fast could stop. Past it with nothing moving: two fingers
+  // resting on the trackpad hold the bounce there.
+  const bounces = () =>
+    list.scrollTop < 0 ||
+    (!quiet() && list.scrollTop <= Math.max(0, -speed) * (env.now() - lastMove + SCROLL_QUIET_MS));
+  // Down, the end is where the rows shown end: past it there is nothing.
+  const nearAnEnd = () =>
+    speed < 0
+      ? list.scrollTop < -speed * NEAR_END_MS
+      : list.scrollHeight - list.clientHeight - list.scrollTop - held < speed * NEAR_END_MS;
   const settle = () => {
     waiting = false;
     if (fingers) return;
@@ -200,26 +301,49 @@ export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMo
       return;
     }
     touchScroll = false;
-    if (held === 0) return;
-    // In one go with the translate, which goes first: scrollTop is clamped to the extent the rows span untranslated.
-    const dy = held;
-    held = 0;
-    paint();
-    list.scrollTop += dy;
+    finish();
+    moved = null;
   };
-  const settleSoon = () => {
-    if (waiting) return;
-    waiting = true;
-    env.later(settle, SCROLL_QUIET_MS);
+  const watch = () => {
+    // A touch took over: `settle` ends it.
+    if (touchScroll || (held === 0 && !next)) {
+      watching = false;
+      return;
+    }
+    const now = env.now();
+    onTime = now - lastFrame <= ON_TIME_MS ? onTime + 1 : 0;
+    lastFrame = now;
+    framesStill++;
+    if (!caughtUp() || bounces() || !(next || quiet() || nearAnEnd())) {
+      env.frame(watch);
+      return;
+    }
+    watching = false;
+    finish();
+  };
+  const finishSoon = () => {
+    if (touchScroll) {
+      if (waiting) return;
+      waiting = true;
+      env.later(settle, SCROLL_QUIET_MS);
+      return;
+    }
+    onTime = 0;
+    framesStill = 0;
+    lastFrame = env.now();
+    if (watching) return;
+    watching = true;
+    env.frame(watch);
   };
   const lift = (e: Event) => {
     fingers = ((e as TouchEvent).touches?.length ?? 0) > 0;
     lastMove = env.now();
-    if (!fingers) settleSoon();
+    if (!fingers) finishSoon();
   };
   // With scroll anchoring (Chromium, Firefox) a write doesn't stop a fling, and a translate changing on the rows would
   // suppress the browser's own adjustment in that frame: moved at once there, as ever.
-  if (!env.anchorsScroll()) {
+  const byHand = !env.anchorsScroll();
+  if (byHand) {
     list.addEventListener(
       "touchstart",
       () => {
@@ -233,7 +357,24 @@ export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMo
     list.addEventListener(
       "scroll",
       () => {
-        if (touchScroll) lastMove = env.now();
+        const now = env.now();
+        if (moved && now < moved.until && takenBack(moved.by)) list.scrollTop += moved.by;
+        else speed = (list.scrollTop - lastTop) / Math.max(1, now - lastMove);
+        wheeled = 0;
+        framesStill = 0;
+        lastTop = list.scrollTop;
+        lastMove = now;
+      },
+      // Before the page's own listener reads where the list is.
+      { passive: true, capture: true },
+    );
+    list.addEventListener(
+      "wheel",
+      (e) => {
+        const now = env.now();
+        if (lastWheel <= lastMove || now - lastWheel >= SCROLL_QUIET_MS) firstWheel = now;
+        lastWheel = now;
+        wheeled += e.deltaY;
       },
       { passive: true },
     );
@@ -241,12 +382,31 @@ export function listMover(list: HTMLElement, env: MoverEnv = browserEnv): ListMo
   const mover: ListMover = {
     by(dy) {
       if (dy === 0) return;
-      if (!touchScroll) {
+      const scrolls = touchScroll || list.scrollTop < 0 || env.now() - Math.max(lastMove, lastWheel) < SCROLL_BEHIND_MS;
+      if (!byHand) {
         list.scrollTop += dy;
+        return;
+      }
+      if (held === 0 && !scrolls) {
+        write(dy);
         return;
       }
       held += dy;
       paint();
+      // A finger down: `lift` ends it.
+      if (!touchScroll) finishSoon();
+    },
+    waits(go) {
+      moved = null;
+      if (held === 0 && (!byHand || touchScroll || !bounces())) return false;
+      next = go;
+      finishSoon();
+      return true;
+    },
+    leave() {
+      next = null;
+      handOver();
+      moved = null;
     },
     get held() {
       return held;

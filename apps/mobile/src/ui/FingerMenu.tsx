@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from "react";
-import { Dimensions, Platform, StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Dimensions, Keyboard, Platform, StyleSheet, View } from "react-native";
+import { useScreenReaderOn } from "@/lib/screen-reader";
 import { ComposeMenu, type MenuRow } from "./ComposeMenu";
 import { fingerMenu, menuPlace, type Place } from "./finger-menu";
 import { sfSymbolOf } from "./icons.sf";
 import { placeOf, type Touch } from "./touched";
+import { trayInFront } from "./tray";
 
 /** A row of the menu at the finger. The system draws a face as a picture (iOS), Compose as the app's own view (`lead`). */
 export interface FingerMenuRow extends MenuRow {
@@ -39,6 +41,7 @@ export async function openFingerMenu(touch: Touch, rows: readonly FingerMenuRow[
     });
   return fingerMenu.show({
     ...at,
+    overKeys: Keyboard.isVisible(),
     entries: rows.map((r) => ({
       id: r.key,
       title: r.label,
@@ -60,47 +63,78 @@ export function closeFingerMenu() {
   else host?.(null);
 }
 
-/** Where Android's menu at the finger is drawn, once at the app's root, over a sheet too. iOS's is the system's. */
+/**
+ * Where Android's menu at the finger is drawn, once at the app's root, over a sheet too. iOS's is the system's.
+ *
+ * A menu that takes the focus takes the keyboard down, and whatever stands on the keyboard with it. So one opened while
+ * somebody writes takes none: a touch elsewhere is caught here, and it goes with the keyboard, whose the way back is
+ * first. A screen reader needs the focus in it, and a sheet, which stands over this, would hear the touch.
+ */
 export function FingerMenuHost() {
   const [menu, setMenu] = useState<Shown | null>(null);
   const up = useRef<Shown | null>(null);
   const [turn, setTurn] = useState(0);
   // Compose hangs the menu from its box as the box stands, so it opens once that is laid out.
   const [open, setOpen] = useState(false);
+  const [overKeys, setOverKeys] = useState(false);
+  const reader = useScreenReaderOn();
   useEffect(() => {
     if (IOS) return;
     host = (next) => {
       up.current?.done(null);
       up.current = next;
       setMenu(next);
+      setOverKeys(next !== null && Keyboard.isVisible() && !reader && !trayInFront());
       setTurn((n) => n + 1);
       setOpen(false);
     };
     return () => {
       host = null;
     };
-  }, []);
-  if (!menu) return null;
-  const { at, rows } = menu;
+  }, [reader]);
   // What was picked is told in a task of its own: React Native puts on the screen what a task drew once the task is
   // over, so the menu would stand there until everything its pick changes was drawn too.
-  const close = (key: string | null) => {
+  const close = useCallback((key: string | null) => {
     const shown = up.current;
     up.current = null;
     setOpen(false);
     setTimeout(() => shown?.done(key));
-  };
+  }, []);
+  const catches = open && overKeys;
+  useEffect(() => {
+    if (!catches) return;
+    const keys = Keyboard.addListener("keyboardDidHide", () => close(null));
+    return () => keys.remove();
+  }, [catches, close]);
+  if (!menu) return null;
+  const { at, rows } = menu;
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+    <View
+      collapsable={false}
+      style={[StyleSheet.absoluteFill, catches ? styles.catches : null]}
+      pointerEvents={catches ? "auto" : "none"}
+      onStartShouldSetResponder={() => true}
+      onResponderGrant={() => close(null)}
+    >
       <View
         key={turn}
         style={[styles.anchor, { left: at.x, top: at.y, width: at.width, height: at.height }]}
         onLayout={() => setOpen(true)}
       >
-        <ComposeMenu open={open} rows={rows} onClose={() => close(null)} onPick={(i) => close(rows[i]?.key ?? null)} />
+        <ComposeMenu
+          open={open}
+          rows={rows}
+          overKeys={overKeys}
+          onClose={() => close(null)}
+          onPick={(i) => close(rows[i]?.key ?? null)}
+        />
       </View>
     </View>
   );
 }
 
-const styles = StyleSheet.create({ anchor: { position: "absolute" } });
+const styles = StyleSheet.create({
+  anchor: { position: "absolute" },
+  // The gestures of what lies under a view with nothing painted on it still hear the finger. Nobody sees this.
+  catches: { backgroundColor: "rgba(0, 0, 0, 0.005)" },
+});

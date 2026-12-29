@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { and, type Database, desc, eq, inArray, lt, schema, sql } from "@agenteschat/db";
+import { and, type Database, desc, eq, inArray, isNotNull, lt, schema, sql } from "@agenteschat/db";
 import type { ToolOutput } from "../../tools/types";
 import type { ConnectionSecret } from "../connections";
 import {
@@ -26,6 +26,8 @@ const API = "https://api.telegram.org";
 export const TELEGRAM_KEEP_DAYS = 30;
 const PHOTO_MAX = 10 * 1024 * 1024;
 const FILE_MAX = 50 * 1024 * 1024;
+/** What Telegram lets a bot download (`getFile`). */
+const DOWNLOAD_MAX = 20 * 1024 * 1024;
 const MESSAGE_MAX = 4096;
 
 interface TgAnswer {
@@ -41,6 +43,50 @@ const tokenOf = (secret: ConnectionSecret) => {
   if (!token) throw new NativeError("connector.needs_reconnect", "The Telegram bot's token is missing: reconnect it.");
   return token;
 };
+
+/**
+ * A file's bytes from Telegram's file server (`getFile`'s `file_path`, good for an hour). Null past `DOWNLOAD_MAX`,
+ * read in pieces so a file that grew is never held whole.
+ */
+async function downloadTelegramFile(http: typeof fetch, secret: ConnectionSecret, path: string) {
+  let res: Response;
+  try {
+    res = await http(`${API}/file/bot${tokenOf(secret)}/${path}`, { signal: AbortSignal.timeout(120_000) });
+  } catch {
+    throw new NativeError("connector.failed", "Telegram didn't send the file. Try again in a minute.");
+  }
+  if (res.status === 401 || res.status === 404) {
+    throw new NativeError("connector.refused", "Telegram no longer has this file (its link lasts an hour): try again.");
+  }
+  if (!res.ok || !res.body)
+    throw new NativeError("connector.failed", "Telegram didn't send the file. Try again in a minute.");
+  if (Number(res.headers.get("content-length") ?? 0) > DOWNLOAD_MAX) {
+    await res.body.cancel().catch(() => {});
+    return null;
+  }
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for await (const part of res.body as unknown as AsyncIterable<Uint8Array>) {
+      size += part.byteLength;
+      if (size > DOWNLOAD_MAX) return null;
+      parts.push(part);
+    }
+  } catch {
+    // A connection that drops, or the time running out, halfway through the body.
+    throw new NativeError(
+      "connector.failed",
+      "The download from Telegram broke off before the whole file came: nothing was kept. Try again in a minute.",
+    );
+  }
+  const bytes = new Uint8Array(size);
+  let at = 0;
+  for (const part of parts) {
+    bytes.set(part, at);
+    at += part.byteLength;
+  }
+  return bytes;
+}
 
 /** One Bot API method. `writes`: a timeout may have happened on Telegram's side. */
 export async function telegramCall<T = unknown>(
@@ -90,6 +136,13 @@ export async function telegramCall<T = unknown>(
   throw new NativeError("connector.refused", `Telegram refused it: "${said}"`);
 }
 
+/** A file a message carries: its `file_id` downloads it, with this bot's token only. */
+interface TgFile {
+  file_id: string;
+  file_name?: string;
+  mime_type?: string;
+  file_size?: number;
+}
 interface TgUser {
   id: number;
   is_bot?: boolean;
@@ -112,10 +165,12 @@ interface TgMessage {
   date: number;
   text?: string;
   caption?: string;
-  photo?: unknown[];
-  document?: { file_name?: string };
-  video?: unknown;
-  voice?: unknown;
+  photo?: (TgFile & { width?: number; height?: number })[];
+  document?: TgFile;
+  video?: TgFile;
+  voice?: TgFile;
+  audio?: TgFile;
+  video_note?: TgFile;
   sticker?: { emoji?: string };
   reply_to_message?: { from?: TgUser };
   entities?: { type: string; offset: number; length: number; user?: TgUser }[];
@@ -137,7 +192,7 @@ const chatTitle = (c: TgChat) =>
 /** What a message holds when it has no text: "[photo]", "[file report.pdf]". */
 function bodyOf(m: TgMessage) {
   const text = m.text ?? m.caption ?? "";
-  const media = m.photo
+  const media = m.photo?.length
     ? "[photo]"
     : m.document
       ? `[file ${m.document.file_name ?? ""}]`.replace(" ]", "]")
@@ -145,10 +200,63 @@ function bodyOf(m: TgMessage) {
         ? "[video]"
         : m.voice
           ? "[voice message]"
-          : m.sticker
-            ? `[sticker ${m.sticker.emoji ?? ""}]`.replace(" ]", "]")
-            : "";
+          : m.audio
+            ? `[audio ${m.audio.file_name ?? ""}]`.replace(" ]", "]")
+            : m.video_note
+              ? "[video message]"
+              : m.sticker
+                ? `[sticker ${m.sticker.emoji ?? ""}]`.replace(" ]", "]")
+                : "";
   return [media, text].filter(Boolean).join(" ");
+}
+
+const EXTENSIONS: Record<string, string> = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+  "video/mp4": ".mp4",
+  "audio/ogg": ".ogg",
+  "audio/mpeg": ".mp3",
+  "audio/mp4": ".m4a",
+  "application/pdf": ".pdf",
+};
+
+/** A kept file, as a message's row and `read_messages` name it. */
+export interface TgKeptFile {
+  id: string;
+  name: string;
+  type: string | null;
+  size: number | null;
+}
+
+/**
+ * The file a message carries, as `download_file` fetches it later: a photo's largest size, else its document, video,
+ * audio, voice or video message. Telegram gives photos, voice and video messages no name: one is made from the
+ * message's id. Stickers aren't kept.
+ */
+export function fileOf(m: TgMessage): TgKeptFile | null {
+  const area = (p: { width?: number; height?: number }) => (p.width ?? 0) * (p.height ?? 0);
+  // `reduce` throws on an empty list, and one bad update would stop every one after it.
+  const photo = m.photo?.length ? m.photo.reduce((a, b) => (area(b) >= area(a) ? b : a)) : undefined;
+  if (photo?.file_id) {
+    return { id: photo.file_id, name: `photo-${m.message_id}.jpg`, type: "image/jpeg", size: photo.file_size ?? null };
+  }
+  const found: [string, TgFile | undefined] | null = m.document
+    ? ["file", m.document]
+    : m.video
+      ? ["video", m.video]
+      : m.audio
+        ? ["audio", m.audio]
+        : m.voice
+          ? ["voice", m.voice]
+          : m.video_note
+            ? ["video-message", m.video_note]
+            : null;
+  const [what, f] = found ?? [null, undefined];
+  if (!what || !f?.file_id) return null;
+  const type = f.mime_type ?? (what === "voice" ? "audio/ogg" : what === "video-message" ? "video/mp4" : null);
+  const name = f.file_name?.trim() || `${what}-${m.message_id}${(type && EXTENSIONS[type]) ?? ""}`;
+  return { id: f.file_id, name: name.slice(0, 200), type, size: f.file_size ?? null };
 }
 
 /** Whether a message is for the bot: a private chat with it, or one that mentions or answers it. */
@@ -180,6 +288,8 @@ export async function ingestTelegramUpdates(
     sender: string | null;
     text: string;
     messageId: number | null;
+    /** The file it carries, for `download_file`: name, type and size, never Telegram's id. */
+    file: { name: string; type: string | null; size: number | null } | null;
   }[]
 > {
   type Row = typeof telegramUpdates.$inferInsert & { updateId: number; addressed: boolean };
@@ -187,9 +297,11 @@ export async function ingestTelegramUpdates(
     const m = u.message ?? u.channel_post ?? u.edited_message ?? u.edited_channel_post;
     const base = { orgId: connection.orgId, connectionId: connection.id, updateId: u.update_id };
     if (m) {
+      const file = fileOf(m);
       return [
         {
           ...base,
+          ...(file ? { fileId: file.id, fileName: file.name, fileType: file.type, fileSize: file.size } : {}),
           chatId: String(m.chat.id),
           chatType: m.chat.type,
           chatTitle: chatTitle(m.chat),
@@ -239,6 +351,7 @@ export async function ingestTelegramUpdates(
       sender: r.senderName ?? null,
       text: r.text ?? "",
       messageId: r.messageId ?? null,
+      file: r.fileName ? { name: r.fileName, type: r.fileType ?? null, size: r.fileSize ?? null } : null,
     }));
 }
 
@@ -348,6 +461,9 @@ const tools: Record<string, NativeTool> = {
           from: r.kind === "sent" ? "the bot" : r.senderName,
           ...(r.senderId && r.kind !== "sent" ? { user_id: r.senderId } : {}),
           text: r.text,
+          ...(r.fileId && r.kind !== "sent"
+            ? { file: { name: r.fileName, type: r.fileType, size: r.fileSize }, download: "download_file" }
+            : {}),
           ...(r.kind === "edited" ? { edited: true } : {}),
           at: r.receivedAt.toISOString(),
         })),
@@ -418,6 +534,62 @@ const tools: Record<string, NativeTool> = {
       const m = await telegramCall<TgMessage>(call.http, call.secret, photo ? "sendPhoto" : "sendDocument", form, true);
       await keepSent(call, str(input.chat_id), m, `[${photo ? "photo" : `file ${file.name}`}] ${str(input.caption)}`);
       return sent(`Sent ${file.name}`, m);
+    },
+  },
+  download_file: {
+    external: true,
+    description:
+      "Download the file someone sent the bot in a message (a photo, document, video, audio or voice message: read_messages shows it as `file`, a routine's event as `file`) so you can read or look at it. It comes back as a file of your run. Telegram lets a bot download up to 20 MB.",
+    input: {
+      properties: {
+        chat_id: chatInput,
+        message_id: { ...messageInput, description: "The message with the file, by its id (from read_messages)." },
+      },
+      required: ["chat_id", "message_id"],
+    },
+    async run(input, call) {
+      if (!call.keep) {
+        throw new NativeError("connector.failed", "This server can't keep files for agents: nothing was downloaded.");
+      }
+      const messageId = Math.trunc(Number(input.message_id));
+      const [row] = await call.db
+        .select({
+          fileId: telegramUpdates.fileId,
+          fileName: telegramUpdates.fileName,
+          fileType: telegramUpdates.fileType,
+          fileSize: telegramUpdates.fileSize,
+        })
+        .from(telegramUpdates)
+        .where(
+          and(
+            eq(telegramUpdates.connectionId, call.connection.id),
+            eq(telegramUpdates.chatId, str(input.chat_id)),
+            eq(telegramUpdates.messageId, messageId),
+            inArray(telegramUpdates.kind, ["message", "edited"]),
+            isNotNull(telegramUpdates.fileId),
+          ),
+        )
+        .orderBy(desc(telegramUpdates.receivedAt))
+        .limit(1);
+      if (!row?.fileId) {
+        return {
+          content: `Message ${messageId} in chat ${str(input.chat_id)} has no file the bot kept (read_messages shows which have one; a file sent before the bot kept files can't be fetched: ask for it again). Nothing was downloaded.`,
+          isError: true,
+        };
+      }
+      const name = row.fileName ?? `file-${messageId}`;
+      const tooBig = `${name} is over the 20 MB Telegram lets a bot download: ask for it another way (a link, or split). Nothing was downloaded.`;
+      if ((row.fileSize ?? 0) > DOWNLOAD_MAX) return { content: tooBig, isError: true };
+      const found = await telegramCall<{ file_path?: string; file_size?: number }>(call.http, call.secret, "getFile", {
+        file_id: row.fileId,
+      });
+      if (!found.file_path || (found.file_size ?? 0) > DOWNLOAD_MAX) return { content: tooBig, isError: true };
+      const bytes = await downloadTelegramFile(call.http, call.secret, found.file_path);
+      if (!bytes) return { content: tooBig, isError: true };
+      return call.keep(
+        { name, contentType: row.fileType ?? "application/octet-stream", bytes },
+        `sent on Telegram to ${call.connection.accountLabel ?? "the bot"}`,
+      );
     },
   },
   edit_message: {

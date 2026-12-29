@@ -206,7 +206,8 @@ already did (ADR 0159 §3a).
    everyone or some people and roles right there (`NewAudience`): the new agent's dialog and its review of a proposal,
    the proposal's own card, the team card, the templates and a package's card. A team's or a package's choice holds
    for each of its agents. The import's preview says its new agents answer only who imports them. Someone alone in a
-   personal workspace isn't asked.
+   personal workspace isn't asked. The phone asks in the same places, on a new agent's card and on the cards that
+   propose one (`features/agents/NewAudience.tsx`); a package's choice there is on its card.
 8. **On the API.** `POST …/agents` as before; `audienceChosen` with `proposal` says the person chose `audience` in the
    review, without which the card's own holds (older apps fill `audience` in by themselves), and from the phone app,
    whose versions that never ask send everyone, an `everyone` without it counts as left out. `audience` on

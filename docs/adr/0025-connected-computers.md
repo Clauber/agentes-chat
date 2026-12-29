@@ -164,7 +164,7 @@ Runner protocol 126 (`HELD_EXEC_PROTOCOL`), added 2026-12-24. A dropped link (a 
 - `POST …/machines/pairings` `{ name }` → `{ code, expiresAt, installCommand }`.
 - `PATCH …/machines/{id}` `{ name }`; `DELETE …/machines/{id}` (the person who paired it or an admin).
 - `PUT …/agents/{agentId}/computer/target` `{ machineId: uuid | null }`.
-- No session (machine token or code): `POST /api/machines/pair`, WebSocket `/api/machines/connect`, `PUT /api/machines/uploads/{uploadId}`, `GET /api/machines/pulls/{pullId}`, `GET /api/machines/install.sh`.
+- No session (machine token or code): `POST /api/machines/pair`, WebSocket `/api/machines/connect`, `PUT /api/machines/uploads/{uploadId}` (in parts: ADR 0328), `GET /api/machines/pulls/{pullId}`, `GET /api/machines/install.sh`.
 
 ## Consequences
 

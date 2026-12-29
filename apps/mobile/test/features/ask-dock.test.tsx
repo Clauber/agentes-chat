@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { generateSecretKeyPair } from "@agenteschat/adapters/secret-box";
 import type { SecretRequest } from "@agenteschat/client";
-import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
+import { act, fireEvent } from "../../../../packages/ui/node_modules/@testing-library/react";
 import { meAsAdmin, withChatPrefs } from "../../../web/test/fake-api";
 import { above, drag, message, openChat, pass } from "../chat";
 import { chatList, styleOf } from "../native";
@@ -46,6 +46,22 @@ describe("the requests over the field", () => {
     await type("New key", "correct horse");
     await act(async () => chatList.props.onStartReached());
     await pass();
+    expect(field("New key").value).toBe("correct horse");
+  });
+
+  test("a list of names over the field takes the open one's room: it is its pill meanwhile, and what was in it stays", async () => {
+    const state = withChatPrefs(seedState(), { dockRequests: true });
+    state.messages = [message({ body: "hello" }), asks("m-new", "New key")];
+    await openChat({ state });
+    await type("New key", "correct horse");
+    expect(controls()).toContain("Fold the request");
+    await act(async () => field(/^Message/).focus());
+    await type(/^Message/, "@");
+    // The phone tells where the caret went after the words.
+    await act(async () => void fireEvent.select(field(/^Message/)));
+    await until(() => expect(controls().some((name) => name.includes("waiting for you"))).toBe(true));
+    await type(/^Message/, "");
+    await until(() => expect(controls()).toContain("Fold the request"));
     expect(field("New key").value).toBe("correct horse");
   });
 

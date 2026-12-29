@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { and, type Database, eq, inArray, schema } from "@agenteschat/db";
+import { and, type Database, type Executor, eq, inArray, schema } from "@agenteschat/db";
 import { recordAudit } from "../audit";
 import { cachesEnabled, TtlCache } from "../cache";
 import { cutText } from "../format";
@@ -36,6 +36,8 @@ export async function applyToolPins(
   deps: {
     db: Database;
     reclassify?: () => Promise<unknown>;
+    /** The levels stored are behind this listing in something no pin holds: they are worked out again too. */
+    behind?: boolean;
     log?: { warn(message: string, data?: Record<string, unknown>): void };
   },
   connection: Pick<ConnectorConnection, "id" | "orgId" | "label" | "accountLabel" | "ownerUserId">,
@@ -45,7 +47,7 @@ export async function applyToolPins(
   const prints = new Map(tools.filter((t) => pinned(t.name)).map((t) => [t.name, toolFingerprint(t)]));
   if (prints.size === 0) return tools;
   const seen = cachesEnabled() ? pinsSeen.get(connection.id) : undefined;
-  if (seen && [...prints].every(([name, print]) => seen.get(name) === print)) return tools;
+  if (!deps.behind && seen && [...prints].every(([name, print]) => seen.get(name) === print)) return tools;
   const rows = await deps.db
     .select()
     .from(pins)
@@ -76,7 +78,7 @@ export async function applyToolPins(
   }
   try {
     // Before a pin is made or moves: a listing that finds the new pin may trust the stored level.
-    if (changed.length > 0 || (fresh.length > 0 && rows.length > 0)) await deps.reclassify?.();
+    if (deps.behind || changed.length > 0 || (fresh.length > 0 && rows.length > 0)) await deps.reclassify?.();
   } catch (error) {
     deps.log?.warn("connector tools changed but could not be classified again", {
       orgId: connection.orgId,
@@ -136,7 +138,7 @@ export async function applyToolPins(
  * keeps its pin): the first text an agent sees is the one the levels were worked out from.
  */
 export async function seedToolPins(
-  db: Database,
+  db: Executor,
   connection: Pick<ConnectorConnection, "id" | "orgId">,
   tools: McpTool[],
 ) {

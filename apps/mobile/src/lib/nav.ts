@@ -47,22 +47,32 @@ export interface NativeStackRoute {
  *
  * Only keep tabs that actually appeared. A cold link has the same stack shape but no outgoing screen.
  * Mounting both fragments together there can cover the toolbar of the incoming conversation.
+ *
+ * A screen drawn opaque never turns see-through while it is up: `opaque` holds the keys of those that were. The tabs
+ * under an opaque screen are detached, and as they come back under a see-through one react-native-screens attaches
+ * every screen above them, the attached one too, which closes the app. It happened to a screen opened in place as it
+ * dropped that mark (`stillHref`, the start screen at launch), and to one left right over the tabs as the screen
+ * under it was taken out.
  */
 export function androidStackProps(
   tabsShown: boolean,
   routes: readonly NativeStackRoute[] | undefined,
   route: NativeStackRoute,
+  opaque: Set<string>,
 ) {
   const overTabs =
     tabsShown &&
     routes?.[0]?.name === "(tabs)" &&
     route.key !== undefined &&
+    !opaque.has(route.key) &&
     route.name !== "(tabs)" &&
     route.name !== "images" &&
     !isStill(route.params) &&
     // The descriptor for a new route can be read while the router still reports the previous stack.
     (routes.length === 1 || routes[1]?.key === route.key);
-  return overTabs ? { stackPresentation: "transparentModal" as const } : {};
+  if (overTabs) return { stackPresentation: "transparentModal" as const };
+  if (route.key !== undefined) opaque.add(route.key);
+  return {};
 }
 
 export { contrastRatio } from "@agenteschat/ui/sky/math";

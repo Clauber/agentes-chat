@@ -518,6 +518,9 @@ export function toolKind(tool: PolicyTool): ToolKind {
   return tool.sensitive ? { kind: "external" } : { kind: "unknown" };
 }
 
+/** It only reads and asks nobody: a step's calls of such tools, next to each other, run at the same time. */
+export const toolOnlyReads = (tool: PolicyTool) => !tool.sensitive && toolKind(tool).kind === "read";
+
 export const REFUSALS = {
   routineElsewhere:
     "This is a routine's background work: it can't manage routines or reminders, propose events, change channels, or ask for secrets or permissions. Put it in hand_off; the people decide. To come back to blocked work yourself, set a follow_up.",
