@@ -2980,6 +2980,18 @@
       "asked": "Linee tratteggiate: agenti che si sono consultati nell'ultimo giorno."
     },
     "sectors": {
+      "move": {
+        "title": "Sposta nel reparto",
+        "choose": "Scegli un reparto",
+        "confirm_one": "Sposta {{count}} agente in {{department}}",
+        "confirm_other": "Sposta {{count}} agenti in {{department}}",
+        "unavailable": "Questo reparto non è più disponibile. Scegline un altro.",
+        "unchanged": "Già in questo reparto",
+        "failed": "Non spostato",
+        "result": "Spostati {{count}} di {{total}}",
+        "moved": "Spostato",
+        "confirm_many": "Sposta {{count}} agenti in {{department}}"
+      },
       "ask": "Parla con {{name}}",
       "askText": "Aiutami a organizzare il team in reparti.",
       "leadLabel": "Responsabile",

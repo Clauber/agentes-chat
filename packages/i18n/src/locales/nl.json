@@ -2875,6 +2875,17 @@
       "asked": "Stippellijnen: agents die elkaar de afgelopen dag iets hebben gevraagd."
     },
     "sectors": {
+      "move": {
+        "title": "Naar afdeling verplaatsen",
+        "choose": "Kies een afdeling",
+        "confirm_one": "{{count}} agent naar {{department}} verplaatsen",
+        "confirm_other": "{{count}} agents naar {{department}} verplaatsen",
+        "unavailable": "Deze afdeling is niet meer beschikbaar. Kies een andere.",
+        "unchanged": "Al in deze afdeling",
+        "failed": "Niet verplaatst",
+        "result": "{{count}} van {{total}} verplaatst",
+        "moved": "Verplaatst"
+      },
       "ask": "Praat met {{name}}",
       "askText": "Help me het team in afdelingen in te delen.",
       "leadLabel": "Hoofd",

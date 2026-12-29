@@ -2770,6 +2770,16 @@
       "asked": "점선: 지난 하루 동안 서로 물어본 에이전트."
     },
     "sectors": {
+      "move": {
+        "title": "부서로 이동",
+        "choose": "부서를 선택하세요",
+        "confirm_other": "에이전트 {{count}}명을 {{department}} 부서로 이동",
+        "unavailable": "이 부서는 더 이상 사용할 수 없습니다. 다른 부서를 선택하세요.",
+        "unchanged": "이미 이 부서에 있습니다",
+        "failed": "이동하지 못함",
+        "result": "{{total}}명 중 {{count}}명 이동",
+        "moved": "이동됨"
+      },
       "ask": "{{name}}과(와) 대화",
       "askText": "팀을 부서로 정리하도록 도와줘.",
       "leadLabel": "담당자",

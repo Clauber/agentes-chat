@@ -2874,6 +2874,17 @@
       "asked": "Kesikli çizgiler: son bir gün içinde birbirine soru soran ajanlar."
     },
     "sectors": {
+      "move": {
+        "title": "Departmana taşı",
+        "choose": "Bir departman seçin",
+        "confirm_one": "{{count}} ajanı {{department}} departmanına taşı",
+        "confirm_other": "{{count}} ajanı {{department}} departmanına taşı",
+        "unavailable": "Bu departman artık kullanılamıyor. Başka bir departman seçin.",
+        "unchanged": "Zaten bu departmanda",
+        "failed": "Taşınmadı",
+        "result": "{{total}} ajandan {{count}} tanesi taşındı",
+        "moved": "Taşındı"
+      },
       "ask": "{{name}} ile konuşun",
       "askText": "Ekibi departmanlara ayırmama yardım et.",
       "leadLabel": "Sorumlu",

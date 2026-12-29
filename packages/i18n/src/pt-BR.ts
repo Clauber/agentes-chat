@@ -3056,6 +3056,17 @@ export const ptBR = {
       asked: "Linhas tracejadas: agentes que se consultaram no último dia.",
     },
     sectors: {
+      move: {
+        title: "Mover para setor",
+        choose: "Escolha um setor",
+        confirm_one: "Mover {{count}} agente para {{department}}",
+        confirm_other: "Mover {{count}} agentes para {{department}}",
+        unavailable: "Este setor não está mais disponível. Escolha outro setor.",
+        unchanged: "Já está neste setor",
+        failed: "Não movido",
+        result: "Movidos {{count}} de {{total}}",
+        moved: "Movido",
+      },
       ask: "Falar com {{name}}",
       askText: "Me ajuda a organizar o time em setores.",
       leadLabel: "Responsável",

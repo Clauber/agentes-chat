@@ -2770,6 +2770,16 @@
       "asked": "虚线：过去一天内互相询问过的智能体。"
     },
     "sectors": {
+      "move": {
+        "title": "移动到部门",
+        "choose": "选择部门",
+        "confirm_other": "将 {{count}} 个智能体移动到{{department}}",
+        "unavailable": "此部门已不可用。请选择其他部门。",
+        "unchanged": "已在此部门",
+        "failed": "未移动",
+        "result": "已移动 {{count}} 个，共 {{total}} 个",
+        "moved": "已移动"
+      },
       "ask": "和 {{name}} 对话",
       "askText": "帮我把团队按部门整理一下。",
       "leadLabel": "负责人",

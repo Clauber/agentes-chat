@@ -7,7 +7,7 @@ import { formatPercent } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { sectorLineChanges, sectorReach, sectorSupervisor } from "@agenteschat/client/lib/team-views";
 import { groupBudget } from "@agenteschat/client/lib/usage-parts";
-import { AvatarStack, Button, Card, codeAndBold, cx, Icon, InfoHint, Select, Tip } from "@agenteschat/ui";
+import { AvatarStack, Button, Card, Checkbox, codeAndBold, cx, Icon, InfoHint, Select, Tip } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,7 +18,6 @@ import {
   GroupMenu,
   GroupNameDialog,
   MergeGroupDialog,
-  useAgentDrag,
 } from "@/components/AgentGroups";
 import { BudgetInput } from "@/components/BudgetInput";
 import { useOrg } from "@/components/org-context";
@@ -27,6 +26,7 @@ import type { MenuEntry } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { useWhen } from "@/pages/RoutinesPage";
 import { useSetReportsTo } from "./ReportsTo";
+import { useSectorMoves } from "./SectorMoves";
 import { ChannelName, NoSectors, SectorMark, sectorStyle, useTeamLookups } from "./shared";
 
 const NOBODY = "none";
@@ -54,11 +54,11 @@ export function TeamSectors({ team, groups }: { team: Team; groups: AgentGroup[]
   const navigate = useNavigate();
   const look = useTeamLookups(groups);
   const arranges = can(org, "manage_agents");
-  const drag = useAgentDrag(groups);
   const [dialog, setDialog] = useState<GroupDialogFor | null>(null);
   const [deleting, setDeleting] = useState<AgentGroup | null>(null);
   const [merging, setMerging] = useState<AgentGroup | null>(null);
   const agents = team.agents.filter((a) => !look.isLodi(a));
+  const drag = useSectorMoves(agents, groups, arranges);
   const placed = new Set(groups.flatMap((g) => g.agentIds));
   const outside = agents.filter((a) => !placed.has(a.id));
   const ask = () => {
@@ -82,7 +82,8 @@ export function TeamSectors({ team, groups }: { team: Team; groups: AgentGroup[]
     </div>
   );
   return (
-    <section className="team-sectors" aria-label={t("team.view.sectors")}>
+    <section ref={drag.region} tabIndex={-1} className="team-sectors" aria-label={t("team.view.sectors")}>
+      {groups.length > 0 && drag.tools}
       {(look.lodi || (arranges && groups.length > 0)) && <div className="team-sectors__bar">{actions}</div>}
       {groups.length === 0 ? (
         <NoSectors lodi={look.lodi} onCreate={arranges ? () => setDialog({ mode: "create" }) : undefined} />
@@ -129,7 +130,7 @@ export function TeamSectors({ team, groups }: { team: Team; groups: AgentGroup[]
                 </div>
                 <span className="ac-mediarow__body muted">{t("team.agents", { count: outside.length })}</span>
               </header>
-              <AgentChips agents={outside} drag={arranges ? drag : null} />
+              <AgentChips agents={outside} drag={drag} />
               {arranges && <p className="muted small team-sector-card__drag">{t("team.sectors.placeHint")}</p>}
             </Card>
           )}
@@ -142,31 +143,41 @@ export function TeamSectors({ team, groups }: { team: Team; groups: AgentGroup[]
   );
 }
 
-type Drag = ReturnType<typeof useAgentDrag>;
+type Drag = ReturnType<typeof useSectorMoves>;
 
 /** A setor's agents as chips; `drag`: the ones the person manages move between setores (the server's `canManage`). */
-function AgentChips({ agents, drag }: { agents: TeamAgent[]; drag: Drag | null }) {
+function AgentChips({ agents, drag }: { agents: TeamAgent[]; drag: Drag }) {
   const { org } = useOrg();
+  const { t } = useTranslation();
   return (
     <span className="team-chips">
-      {agents.map((a) => (
-        <Link
-          key={a.id}
-          to="/org/$orgId/agents/$agentId"
-          params={{ orgId: org.id, agentId: a.id }}
-          className="team-who team-who--chip"
-          data-agent-row={a.id}
-          {...(drag && managesAgent(a) ? drag.row(a.id) : {})}
-        >
-          <AgentAvatar agentId={a.id} name={a.name} size="xs" />
-          {a.name}
-          <span
-            className="team-node__dot"
-            data-busy={a.busy || undefined}
-            style={a.busy ? { background: colorOf(a) } : undefined}
-            aria-hidden="true"
-          />
-        </Link>
+      {agents.filter(drag.matches).map((a) => (
+        <span key={a.id} className="team-sector-agent" data-picked={drag.picked.has(a.id) || undefined}>
+          {drag.enabled && (managesAgent(a) || drag.picked.has(a.id)) && (
+            <Checkbox
+              checked={drag.picked.has(a.id)}
+              disabled={drag.busy}
+              aria-label={t("team.list.bulk.pick", { name: a.name })}
+              onCheckedChange={(on) => drag.pick(a.id, on)}
+            />
+          )}
+          <Link
+            to="/org/$orgId/agents/$agentId"
+            params={{ orgId: org.id, agentId: a.id }}
+            className="team-who team-who--chip"
+            data-agent-row={a.id}
+            {...(drag.enabled && managesAgent(a) ? drag.row(a.id) : {})}
+          >
+            <AgentAvatar agentId={a.id} name={a.name} size="xs" />
+            {a.name}
+            <span
+              className="team-node__dot"
+              data-busy={a.busy || undefined}
+              style={a.busy ? { background: colorOf(a) } : undefined}
+              aria-hidden="true"
+            />
+          </Link>
+        </span>
       ))}
     </span>
   );
@@ -351,7 +362,7 @@ function SectorCard({
             <dt>{t("team.list.agents")}</dt>
             <dd>
               {reach.agents.length > 0 ? (
-                <AgentChips agents={reach.agents} drag={arranges ? drag : null} />
+                <AgentChips agents={reach.agents} drag={drag} />
               ) : (
                 <span className="muted">{t("agentGroups.dropHere")}</span>
               )}

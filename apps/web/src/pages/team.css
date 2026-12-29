@@ -31,6 +31,20 @@
 .team-who--chip[draggable="true"] {
   cursor: grab;
 }
+.team-sector-agent {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  border-radius: var(--radius-sm);
+}
+.team-sector-agent[data-picked] {
+  background: var(--sunken);
+}
+.team-sector-move-status {
+  margin: 0;
+  min-block-size: 22px;
+  overflow-wrap: anywhere;
+}
 .team-chips {
   display: inline-flex;
   flex-wrap: wrap;
