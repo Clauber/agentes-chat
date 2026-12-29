@@ -42,10 +42,8 @@
 }
 .team-sector-move-status {
   margin: 0;
-  min-block-size: 1lh;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  min-block-size: 22px;
+  overflow-wrap: anywhere;
 }
 .team-chips {
   display: inline-flex;
