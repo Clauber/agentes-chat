@@ -53,6 +53,7 @@ import { failedContinuable, inWorkThread, workIsOver, workRequester } from "@age
 import { brainUnavailableOf, messageToolOff } from "@agenteschat/client/lib/machine-outages";
 import { isMediaAfterReply, messageMediaOf } from "@agenteschat/client/lib/media";
 import { memberRoleColor } from "@agenteschat/client/lib/member-groups";
+import { messagePages } from "@agenteschat/client/lib/message-pages";
 import { missionSetupOf } from "@agenteschat/client/lib/missions";
 import { noAiCardOf } from "@agenteschat/client/lib/no-ai";
 import { isTalkerReply, talkerWaited } from "@agenteschat/client/lib/notices";
@@ -137,7 +138,7 @@ import { LocalFiles, MessageFiles } from "../files/MessageFiles";
 import { canCancelUpload, useUploadPercent } from "../files/upload-progress";
 import { consultationHref, routineHref } from "../links/logic";
 import { openLink } from "../links/open-link";
-import { MessageAbout, ResolvedLine } from "../live-files/talk/AboutLine";
+import { MessageAbout, PageAbout, ResolvedLine } from "../live-files/talk/AboutLine";
 import { surfaceTagText } from "../me/surface";
 import { DecisionCard, MissionCard, PlanCard, ReviewCard, SetupFailedCard } from "../missions/cards";
 import { NoInternetFoot } from "../outages/NoInternet";
@@ -224,6 +225,7 @@ import {
   useRowLook,
   WordsSurfaceContext,
 } from "./look";
+import { EditedMark } from "./MessageHistory";
 import { MessageText } from "./MessageText";
 import { type QuotedMessage, ReplyCard } from "./OriginalCard";
 import { PageHead } from "./PageHead";
@@ -355,8 +357,8 @@ function RowBody({
   onRetry,
   onDiscard,
   onQuote,
-  receipt,
-  seenBy,
+  receipt: receiptIn,
+  seenBy: seenByIn,
   readOnly = false,
   canReply = false,
   inThread = false,
@@ -373,6 +375,12 @@ function RowBody({
 }: RowProps) {
   // The app's words, language and clock, read once for every row (`RowEnv`).
   const { t, language, when, fontScale } = useRowEnv();
+  // Deleted, it only keeps its place, for the replies under it (ADR 0336): no mark, no reaction, no menu.
+  const gone = m.deleted === true;
+  const receipt = gone ? undefined : receiptIn;
+  const seenBy = gone ? undefined : seenByIn;
+  // Its writer changed it. A routine's post of the day is added to by its run: nobody rewrote it.
+  const edited = m.author.type === "person" && Boolean(m.editedAt) && !gone && !m.local;
   // Its hold lines the reactions and the menu up with the painted bubble (ADR 0310).
   const holdParts = useHoldParts();
   // Mine and not sent for lack of a connection: it waits and goes by itself when the connection is back.
@@ -478,7 +486,7 @@ function RowBody({
   // Another's message it passes on (ADR 0337): its words a part of this one's, on a plate; a photo or a GIF alone is
   // this message's own, under whose it was.
   const passedOn = forwardedOf(meta);
-  const passedWords = passedOn?.body.trim() ? passedOn : null;
+  const passedWords = passedOn?.deleted || passedOn?.body.trim() ? passedOn : null;
   const passedFrom = passedOn && !passedWords ? passedOn : null;
   const choiceReply = meta?.choiceReply && body ? <ChoiceReply body={body} meta={meta} /> : null;
   const consulted = isAgent && m.author.id ? consultationsOf(meta) : [];
@@ -543,7 +551,7 @@ function RowBody({
   const reacting = useRowReactionToggle(m.id);
   const lastTap = useRef(0);
   const [pop, setPop] = useState<{ x: number; y: number; at: number } | null>(null);
-  const canReact = !readOnly && !m.local;
+  const canReact = !readOnly && !m.local && !gone;
   // The row takes the tap, so the list (`keyboardShouldPersistTaps="handled"`) never puts the keyboard away for it:
   // the row does, as a tap on the conversation does in any chat.
   const onTap = (e: GestureResponderEvent) => {
@@ -708,6 +716,9 @@ function RowBody({
   const quote = asked ? t("call.missed.asked", { words: asked }) : answers;
   // Apart from the height an app that drew a quoted passage whole saved for it: taller, it would keep the words folded.
   const quotesPart = meta?.quotes ? "quotes" : undefined;
+  // Words of another height than they had: measured anew, and kept apart from what they were.
+  const wordsNow = gone ? "gone" : edited ? (m.editedAt ?? undefined) : undefined;
+  const wordsPart = [quotesPart, wordsNow].filter(Boolean).join(":") || undefined;
   // The picture and caption meet at the speaker's side. Replies still lead with what they answer.
   const captioned =
     bubbled &&
@@ -736,6 +747,9 @@ function RowBody({
   const bubblePart = bubbled ? { fill: otherFill, edge: bubbleEdge } : null;
   // About part of a live file (ADR 0199): its line over the message, a tap shows that part in the file.
   const liveRef = messageLiveRef(m);
+  // The pages it is about, sent beside it from the browser extension (ADR 0341).
+  const pages = messagePages(meta);
+  const about = liveRef !== null || pages.length > 0;
   // A comment with a pin on a picture, a video or a PDF, resolved (ADR 0208): who did it, under it.
   const resolved = liveRef && !m.local && isPinnedSelection(liveRef.selection) ? resolvedOf(meta) : null;
   const myHandle = useRowMyHandle();
@@ -788,7 +802,7 @@ function RowBody({
           <ThreadReplyingLink channelId={m.channelId} threadId={m.id} agentIds={replying.split(",")} />
         </View>
       ) : null}
-      {readOnly ? null : (
+      {readOnly || gone ? null : (
         <Reactions
           message={m}
           reactions={reactions}
@@ -905,9 +919,15 @@ function RowBody({
       ? (look.text?.lineHeight ?? 24) * Math.min(fontScale, CHAT_TEXT_MAX_SCALE)
       : 0;
   const stampWords =
-    stamped && !passedWords ? { time: when.time(m.createdAt), marks: Boolean(receipt || seenBy || mine) } : undefined;
+    stamped && !passedWords
+      ? {
+          time: `${edited ? `${t("channel.edited")}\u2002` : ""}${when.time(m.createdAt)}`,
+          marks: !gone && Boolean(receipt || seenBy || mine),
+        }
+      : undefined;
   const timeMark = (ownRow: boolean, spoken: boolean, ink?: string, alone = false) => (
     <View style={[styles.stamp, alone && styles.stampAlone]}>
+      {edited && !alone ? <EditedMark message={m} ink={ink} /> : null}
       <Text
         variant="caption"
         tone="muted"
@@ -918,7 +938,7 @@ function RowBody({
       >
         {when.time(m.createdAt)}
       </Text>
-      {receipt || seenBy || ownRow ? (
+      {receipt || seenBy || (ownRow && !gone) ? (
         <ReceiptMark message={m} mine={ownRow} receipt={receipt} seenBy={seenBy} {...(ink ? { ink } : {})} />
       ) : null}
     </View>
@@ -934,9 +954,16 @@ function RowBody({
         {stamped ? <View style={styles.passedStamp}>{timeMark(mine, true, ink)}</View> : null}
       </>
     ) : null;
+  // Where the words hold no time, under them.
+  const editedLine =
+    edited && !stamped ? (
+      <View style={onRight ? styles.meEnd : styles.editedLine}>
+        <EditedMark message={m} />
+      </View>
+    ) : null;
   // The gap above the row, empty: its hold lifts the message without it (ADR 0310). Someone's mention of me has a
   // plate reaching into its lower half, and a consultation's line stands a turn under what is above.
-  const plated = !onRight && tintsMe && !inBubble && !quoteAbove && liveRef === null;
+  const plated = !onRight && tintsMe && !inBubble && !quoteAbove && !about;
   const emptyTop = lineOver ? Math.min(rowGap, rhythm.turn) : plated ? rowGap - plateGap / 2 : rowGap;
   const bare = !bubbled && !onRight;
   useEffect(() => {
@@ -952,7 +979,7 @@ function RowBody({
           <Text variant="caption" tone="muted">
             {when.time(m.createdAt)}
           </Text>
-          <ReceiptMark message={m} mine receipt={receipt} seenBy={seenBy} />
+          {gone ? null : <ReceiptMark message={m} mine receipt={receipt} seenBy={seenBy} />}
         </SwipeTime>
       ) : null;
     // A voice message stands in my bubble, wherever mine is one (ADR 0100, addendum of 2026-12-14): the player and its
@@ -988,8 +1015,9 @@ function RowBody({
           {quoted}
           {body ? (
             <ClippedMessage
+              key={wordsNow}
               id={m.id}
-              part={quotesPart}
+              part={wordsPart}
               behind={[myFill]}
               ink={solidInk}
               stamp={stampOf(true, solidInk)}
@@ -998,6 +1026,7 @@ function RowBody({
               <MentionedSessions meta={m.meta} readOnly={readOnly}>
                 <MessageText
                   body={body}
+                  muted={gone}
                   selectable={false}
                   accent={accent}
                   channelRefs={channelRefsOf(m.meta)}
@@ -1051,6 +1080,10 @@ function RowBody({
                 </View>
               ) : null}
               {liveRef ? <MessageAbout liveRef={liveRef} messageId={m.id} end /> : null}
+              {pages.map((page, i) => (
+                // biome-ignore lint/suspicious/noArrayIndexKey: the pages are fixed with the message, in order
+                <PageAbout key={i} page={page} end />
+              ))}
               {/* With no words there is no bubble to hold it. */}
               {quote && ((!body && !player && !passedWords) || choiceReply) ? (
                 <View style={styles.meEnd}>
@@ -1059,6 +1092,7 @@ function RowBody({
               ) : null}
               {captioned ? attachments : null}
               {lead}
+              {editedLine}
               {body && !m.local && HTTPS_LINK_RE.test(body) ? (
                 <LinkPreviews body={body} messageId={m.id} align="end" />
               ) : null}
@@ -1093,7 +1127,7 @@ function RowBody({
               <Text variant="caption" tone="muted">
                 {when.time(m.createdAt)}
               </Text>
-              <ReceiptMark message={m} mine receipt={receipt} seenBy={seenBy} />
+              {gone ? null : <ReceiptMark message={m} mine receipt={receipt} seenBy={seenBy} />}
             </View>
           ) : null}
         </SwipeSlide>
@@ -1248,7 +1282,7 @@ function RowBody({
     <MentionedSessions meta={m.meta} readOnly={readOnly}>
       <MessageText
         body={text}
-        muted={workOver}
+        muted={workOver || gone}
         selectable={false}
         {...(stamp ? { stamp } : {})}
         accent={accent}
@@ -1304,8 +1338,9 @@ function RowBody({
     </>
   ) : body ? (
     <ClippedMessage
+      key={wordsNow}
       id={m.id}
-      part={quotesPart}
+      part={wordsPart}
       behind={behindWords}
       lead={talk ? saying(talk.lead) : undefined}
       // In a bubble, where its words end keeps the bubble no taller than them (`useBubbleCap`).
@@ -1493,14 +1528,16 @@ function RowBody({
           <AgentMissedCall message={m} line={missedCall} canWrite={canReply} readOnly={readOnly} />
         </View>
       ) : null}
-      {liveRef ? (
+      {about ? (
         <View style={[styles.aboutAbove, { paddingLeft: aboveInset(look), marginTop: rowGap }]}>
-          <MessageAbout liveRef={liveRef} messageId={m.id} />
+          {liveRef ? <MessageAbout liveRef={liveRef} messageId={m.id} /> : null}
+          {pages.map((page, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the pages are fixed with the message, in order
+            <PageAbout key={i} page={page} />
+          ))}
         </View>
       ) : null}
-      {quote && quoteAbove ? (
-        <QuoteAbove look={look} reply={quote} onJump={onQuote} gap={liveRef ? 0 : rowGap} />
-      ) : null}
+      {quote && quoteAbove ? <QuoteAbove look={look} reply={quote} onJump={onQuote} gap={about ? 0 : rowGap} /> : null}
       <Pressable
         accessible={readAsOne}
         onPress={onTap}
@@ -1519,7 +1556,7 @@ function RowBody({
           rowFrame(rhythm.block, rowGap),
           // On the quote it answers (or the line about a file's part), its plate never over it.
           quoteAbove && styles.replied,
-          liveRef !== null && styles.replied,
+          about && styles.replied,
           pressed && press && { backgroundColor: c.sunken },
         ]}
       >
@@ -1531,7 +1568,7 @@ function RowBody({
             pointerEvents="none"
             style={[
               styles.mentionPlate,
-              mentionPlateFrame(rhythm.block, plateGap, quoteAbove || liveRef !== null),
+              mentionPlateFrame(rhythm.block, plateGap, quoteAbove || about),
               { backgroundColor: `${c.amber}17` },
             ]}
           />
@@ -1653,6 +1690,7 @@ function RowBody({
                       )}
                     </View>
                   ) : null}
+                  {editedLine}
                   {passedFrom ? <ForwardedFrom forwarded={passedFrom} /> : null}
                   {media ? <ChatMedia media={media} liveId={m.id} /> : null}
                   {bubbled && viaFoot ? <ViaLine via={viaFoot} /> : null}
@@ -2430,6 +2468,7 @@ const styles = StyleSheet.create({
   meSlide: { alignSelf: "stretch" },
   // The bubble's time, at its end after the words: 8 off them, its receipt 4 after it, on the line's foot.
   stamp: { flexDirection: "row", alignItems: "flex-end", alignSelf: "flex-end", gap: 4, marginLeft: 8 },
+  editedLine: { alignItems: "flex-start" },
   // The bubble's time under the message it passes on.
   passedStamp: { marginTop: SPACE[1] },
   // Under a picture or a file with no bubble to hold it, where they start, nearer to it than to the turn's next row.

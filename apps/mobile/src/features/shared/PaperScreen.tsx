@@ -17,7 +17,7 @@ import { closeWaitingRows } from "@/ui/swipe-open";
 import { os } from "@/ui/Text";
 import { useNearEnd } from "@/ui/useNearEnd";
 import { useColors } from "./hooks";
-import { PaperAnchor, PaperBar, type PaperBarEnd, PaperHead, usePaper } from "./PaperPage";
+import { PaperAnchor, PaperBar, type PaperBarEnd, PaperHead, type TitleSwitch, usePaper } from "./PaperPage";
 import { FocusLive } from "./parts";
 
 /** Between a focused field and the keyboard, or what rides it, when the page scrolls it into view. */
@@ -26,6 +26,8 @@ const FIELD_CLEARANCE = SPACE[6];
 export interface PaperScreenProps extends PaperBarEnd {
   /** What the page is about. Empty while that isn't known: then the page starts right under the bar. */
   title: string;
+  /** The title names one of several, and a press on it lists them. */
+  switcher?: TitleSwitch | undefined;
   /** Whose it is or where it stands (a role's name, a channel, a skill's version), under the title. */
   subtitle?: string | undefined;
   /** Its facts (`PageChip`), under the title too. */
@@ -36,7 +38,8 @@ export interface PaperScreenProps extends PaperBarEnd {
   grows?: Grows;
   /** The page's one action, at its foot over the keyboard (`PageFoot`). */
   foot?: ReactNode;
-  /** The glass at the page's foot (`Dock`), and the room the page keeps for it: 0 while it says no shape. */
+  /** The glass at the page's foot (`Dock`), and the room the page and a field it writes in keep for it: 0 while it says
+   * no shape. */
   dock?: ReactNode;
   dockHeight?: number;
   /** A form of several fields: iOS's ‹ › and Done over the keyboard (`KeyboardBar`). `done`: Done alone, for one field
@@ -46,6 +49,10 @@ export interface PaperScreenProps extends PaperBarEnd {
   scroll?: Ref<KeyboardAwareScrollViewRef>;
   /** Something in it is held and moved: the page keeps still under the finger. */
   still?: boolean;
+  /** One text longer than the window is written in it, and the page follows its caret alone: Android shows a field that
+   * takes the keyboard from its top, which took the line one touched out of sight. Once the keyboard goes, the page
+   * stays where the writing was. */
+  longField?: boolean;
   onScrollBeginDrag?: () => void;
   /** The content came to rest after a scroll (let go without a glide, or at the glide's end). */
   onScrollEnd?: () => void;
@@ -65,6 +72,7 @@ export interface PaperScreenProps extends PaperBarEnd {
  */
 export function PaperScreen({
   title,
+  switcher,
   subtitle,
   chips,
   actions,
@@ -78,6 +86,7 @@ export function PaperScreen({
   toolbar = false,
   scroll,
   still = false,
+  longField = false,
   onScrollBeginDrag,
   onScrollEnd,
   children,
@@ -96,6 +105,8 @@ export function PaperScreen({
           {...(scroll ? { ref: scroll } : {})}
           style={styles.page}
           scrollEnabled={!still}
+          scrollsChildToFocus={!longField}
+          disableScrollOnKeyboardHide={longField}
           onScroll={onScroll}
           onLayout={onLayout}
           onContentSizeChange={onContentSizeChange}
@@ -105,7 +116,7 @@ export function PaperScreen({
           }}
           onScrollEndDrag={onScrollEnd}
           onMomentumScrollEnd={onScrollEnd}
-          bottomOffset={keys + (foot ? footHeight : 0) + FIELD_CLEARANCE}
+          bottomOffset={keys + stands + FIELD_CLEARANCE}
           extraKeyboardSpace={keys}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode={DRAG_DISMISS}
@@ -124,7 +135,7 @@ export function PaperScreen({
           contentContainerStyle={{ paddingBottom: stands ? dockRoom(os, insets.bottom, stands) : insets.bottom + END }}
         >
           {title ? (
-            <PaperHead paper={paper} title={title} line={subtitle} chips={chips} />
+            <PaperHead paper={paper} title={title} switcher={switcher} line={subtitle} chips={chips} />
           ) : (
             <View style={{ height: paper.bar }}>
               <PaperAnchor />

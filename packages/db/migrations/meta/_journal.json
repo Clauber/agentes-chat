@@ -3578,6 +3578,41 @@
       "when": 1798410005574,
       "tag": "0555_notification_alerted_at",
       "breakpoints": true
+    },
+    {
+      "idx": 556,
+      "version": "7",
+      "when": 1798415815584,
+      "tag": "0556_browser_plans",
+      "breakpoints": true
+    },
+    {
+      "idx": 558,
+      "version": "7",
+      "when": 1798472124988,
+      "tag": "0558_telegram_update_files",
+      "breakpoints": true
+    },
+    {
+      "idx": 559,
+      "version": "7",
+      "when": 1798477370377,
+      "tag": "0559_connection_coding_mode",
+      "breakpoints": true
+    },
+    {
+      "idx": 560,
+      "version": "7",
+      "when": 1798482215905,
+      "tag": "0560_version_sender_sha256",
+      "breakpoints": true
+    },
+    {
+      "idx": 561,
+      "version": "7",
+      "when": 1798499979598,
+      "tag": "0561_run_bridge",
+      "breakpoints": true
     }
   ]
 }

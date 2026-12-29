@@ -122,6 +122,19 @@ describe("Select text, in a sheet of its own", () => {
     expect(quotedPassage("1.\tA capa\n2.\tO lançamento ")).toBe("1. A capa\n2. O lançamento");
   });
 
+  test("inline code carries no backticks, narrow spaces or extra line breaks", () => {
+    const body = "Run `npm run test -- --watch=false` before pushing.";
+    const words = selectWordsOf(body);
+    expect(words.text).toBe("Run npm run test -- --watch=false before pushing.");
+    expect(words.text).not.toContain("`");
+    expect(words.text).not.toContain("\u202f");
+    expect(words.text).not.toContain("\n");
+    expect(words.runs).toEqual([
+      { ...at(words.text, "npm run test -- --watch=false"), mono: true, plate: true, size: "code" },
+    ]);
+    expect(selectableText(body)).toBe("Run npm run test -- --watch=false before pushing.");
+  });
+
   test("a build without the text view shows the words as plain text: blocks apart, list marks kept", () => {
     expect(selectableText("Hi **Ana**, see [the plan](https://example.com).\n\n- one\n- two")).toBe(
       "Hi Ana, see the plan.\n\n• one\n• two",

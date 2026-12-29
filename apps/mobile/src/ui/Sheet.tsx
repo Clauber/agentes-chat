@@ -125,8 +125,8 @@ export function Sheet({ open, onClose, children, onGone, detents, tray: given, l
  * UIKit's own edges (`SHEET_LIST_EDGES`). On Android, Material 3's (`ANDROID_SHEET`): the handle in the muted ink,
  * exactly that color rather than the library's black or white at 40%.
  *
- * Its foot (`SheetFoot`) stands over the end of what scrolls, which the sheet keeps clear of it, and rises with the
- * keyboard, `OVER_KEYS` over it: what ends a form is in reach while it is typed.
+ * Its foot (`SheetFoot`) stands over the end of what scrolls, which the sheet keeps clear of it, on paper of its own
+ * (`FootPaper`), and rises with the keyboard, `OVER_KEYS` over it: what ends a form is in reach while it is typed.
  */
 function useSheetLook() {
   const { colors, scheme } = useTheme();
@@ -138,7 +138,7 @@ function useSheetLook() {
       // With a color of the sheet's own iOS draws no glass: the paper is laid inside it instead.
       ...(liquidHere
         ? { backgroundStyle: { backgroundColor: SHEET_GLASS[scheme] } }
-        : { backgroundColor: inside.grouped, footerStyle: { backgroundColor: inside.grouped } }),
+        : { backgroundColor: inside.grouped }),
       footerOptions: { position: "absolute", keyboardOffset: OVER_KEYS } as const,
       accessibilityOptions: { grabberLabel: t("mobile.a11y.grabber") },
       ...(Platform.OS === "android"

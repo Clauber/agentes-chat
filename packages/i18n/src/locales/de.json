@@ -1180,13 +1180,13 @@
         "chatgpt-dots": {
           "title": "Bitte deinen Dot um einen Export",
           "paste": "Füge sie in einen neuen Chat ein.",
-          "back": "Lade die erstellte Datei herunter und leg sie hier ab.",
+          "back": "Lade die erstellte Datei herunter und füge sie hier hinzu.",
           "copied": "Füge sie jetzt in einen neuen Chat ein."
         },
         "other": {
           "title": "Bitte die andere App um einen Export",
           "paste": "Füge sie in eine neue Unterhaltung in der anderen App ein.",
-          "back": "Bring zurück, was sie liefert: Leg die Datei hier ab oder füge die Antwort unten in das Feld ein.",
+          "back": "Bring zurück, was sie liefert: Füge die Datei hier hinzu oder füge die Antwort unten in das Feld ein.",
           "copied": "Füge sie jetzt in die andere App ein."
         },
         "copyStep": "Kopiere die Anfrage unten.",
@@ -1482,9 +1482,9 @@
         "empty": "Dort gibt es nichts zu lesen. Prüfe, ob du den richtigen Ordner oder die richtige Datei gewählt hast.",
         "tooLarge": "Das ist zu groß, um es hier zu lesen. Versuch es nur mit dem Ordner der Agenten, ohne den Rest.",
         "limit": {
-          "files": "Ohne Systemdateien sind es {{have}} Dateien. Ein Import liest bis zu {{max}}. Zieh nur den Ordner der Agenten hierher, ohne den Rest.",
-          "bytes": "{{name}} hat {{have}}. Ein Import öffnet bis zu {{max}}. Zieh nur den Ordner der Agenten hierher, ohne den Rest.",
-          "unpacked": "Entpackt sind es {{have}}. Ein Import liest bis zu {{max}}. Zieh nur den Ordner der Agenten hierher, ohne den Rest.",
+          "files": "Ohne Systemdateien sind es {{have}} Dateien. Ein Import liest bis zu {{max}}. Pack nur den Ordner der Agenten in eine ZIP-Datei und füge die hinzu.",
+          "bytes": "{{name}} hat {{have}}. Ein Import öffnet bis zu {{max}}. Pack nur den Ordner der Agenten in eine ZIP-Datei und füge die hinzu.",
+          "unpacked": "Entpackt sind es {{have}}. Ein Import liest bis zu {{max}}. Pack nur den Ordner der Agenten in eine ZIP-Datei und füge die hinzu.",
           "text": "Der eingefügte Text hat {{have}}. Ein Import liest bis zu {{max}}. Lass den Export in Teilen machen, einen Agenten nach dem anderen.",
           "file": "{{name}} hat {{have}}. Ein Import liest bis zu {{max}} pro Datei. Lass den Export in Teilen machen, einen Agenten nach dem anderen."
         },
@@ -1492,9 +1492,9 @@
         "newerVersion": "Diese Datei stammt aus einer neueren Version der App, die wir noch nicht lesen können. Solange kannst du Andere App nutzen.",
         "noAgents": "Wir haben die Dateien gelesen, aber keinen Agenten darin gefunden. Prüfe, ob es der Ordner oder die Datei des ganzen Teams ist.",
         "unsafe": "Das Archiv enthält Pfade, die aus seinem eigenen Ordner herausführen, deshalb wurde es nicht geöffnet. Pack den Ordner neu und versuch es noch einmal.",
-        "corrupt": "Das Archiv konnte nicht geöffnet werden: Es sieht beschädigt aus. Pack es neu oder zieh stattdessen den Ordner hierher.",
+        "corrupt": "Das Archiv konnte nicht geöffnet werden: Es sieht beschädigt aus. Pack es neu und füge das neue hinzu.",
         "link": "Dieser Link konnte nicht gelesen werden. Prüfe, ob das Repository öffentlich ist und der Link auf die Datei oder den Ordner zeigt.",
-        "notGithub": "Vorerst lesen wir nur GitHub-Links. Von anderswo lade den Ordner oder die .zip herunter und leg sie hier ab.",
+        "notGithub": "Vorerst lesen wir nur GitHub-Links. Von anderswo lade die .zip herunter und füge sie hier hinzu.",
         "unknownPasted": "Diesen Text erkennen wir nicht. Füge die ganze Antwort der anderen App mit dem JSON ein, oder kopiere die Anfrage noch einmal und frag erneut.",
         "invalidBundle": "Die Datei enthält etwas außerhalb des Formats, das wir importieren können. Wenn sie aus einer anderen App kommt, bitte sie um einen neuen Export.",
         "read": "Die Datei konnte nicht gelesen werden. Versuch es noch einmal oder wähle eine andere.",
@@ -2846,7 +2846,7 @@
       "responsible": "Verantwortlich: {{names}}",
       "lodi": "begleitet alles mit dir",
       "supervisor": "Supervisor: {{name}}",
-      "dragSector": "Auf einen Agenten ziehen, damit die Agenten dieses Bereichs ihm berichten"
+      "dragSector": "Auf einen Agenten ziehen, damit die Agenten dieser Abteilung ihm berichten"
     },
     "map": {
       "lodi": "Organisiert das Team mit dir",
@@ -6356,6 +6356,16 @@
         "draft": "Einen Entwurf speichern"
       },
       "deleteNamed": "{{target}} löschen",
+      "personal_browser": {
+        "payment": "Diese Zahlung bestätigen",
+        "paymentNamed": "„{{target}}“ bestätigen",
+        "access": "Ändern, wer Zugriff hat",
+        "accessNamed": "Zugriff mit „{{target}}“ ändern",
+        "destruction": "Endgültig löschen",
+        "destructionNamed": "„{{target}}“ bestätigen, ohne Weg zurück",
+        "disclosure": "Private Daten senden",
+        "disclosureNamed": "Private Daten mit „{{target}}“ senden"
+      },
       "replaceNamed": "{{target}} ersetzen",
       "replaceNamedWith": "{{target}} durch {{source}} ersetzen",
       "replaceWith": "Eine Datei durch {{source}} ersetzen",
@@ -9125,7 +9135,7 @@
       "button": "Jemanden vorschlagen",
       "dialogTitle": "Jemanden für {{org}} vorschlagen",
       "dialogText": "Wer einlädt, bestätigt ihn, und die Person bekommt die Einladung per E-Mail.",
-      "dialogTextNoEmail": "Wer einlädt, bestätigt ihn mit einem Klick.",
+      "dialogTextNoEmail": "Wer Leute einlädt, muss ihn nur noch bestätigen.",
       "email": "E-Mail",
       "who": "Wer die Person ist",
       "whoPlaceholder": "Freiberufliche Designerin für die neue Website.",
@@ -12568,7 +12578,8 @@
       "held": "Gesperrt",
       "owner_left": "{{owner}} hat den Workspace verlassen",
       "owner_only": "Nur {{owner}} nutzt es",
-      "not_allowed": "Nicht für deine Agenten freigegeben"
+      "not_allowed": "Nicht für deine Agenten freigegeben",
+      "no_computer": "Braucht zuerst einen Computer"
     },
     "unnamed": "Konto ohne Namen",
     "rename": {
@@ -13288,7 +13299,8 @@
     "storeCanCode": "Codeänderungen anfordern und Tests ausführen",
     "storeCanFollow": "Fortschritt verfolgen und Anweisungen senden",
     "t3Setup": "Öffne in T3 Code den Bereich Settings → Sharing & access und kopiere die Adresse unter „MCP URL“. Wenn dein Computer in einem privaten Netzwerk ist, aktiviere T3 Connect.",
-    "t3Access": "Verbinde die App für dein Team und genehmige den beaufsichtigten Zugriff in T3 Code. Prüfe, welche Agenten die Verbindung nutzen dürfen und welche Werkzeuge freigegeben sind.",
+    "t3Access": "Verbinde die App für dein Team und genehmige den Zugriff in T3 Code. Prüfe, welche Agenten die Verbindung nutzen dürfen und welche Werkzeuge freigegeben sind.",
+    "t3AboveAccess": "T3 Code hat das abgelehnt. Die Sitzung hat dort mehr Zugriff als agentes.chat. Stelle sie wieder auf Supervised oder antworte in T3 Code.",
     "askExample": "Korrigiere mit {{app}} die Gesamtsumme im Warenkorb und teste die Änderung.",
     "askHint": "Beispiel für eine Bitte im Chat",
     "agentReply": "Du chattest mit {{agent}}. {{agent}} leitet deine Anfragen an {{app}} weiter und teilt Fragen und Ergebnisse im Thread.",
@@ -13406,6 +13418,7 @@
       "worktree": "{{app}} konnte nicht starten. Der Branch, von dem aus gearbeitet werden soll, wurde nicht gefunden.",
       "chooseModel": "Für {{project}} ist in T3 Code kein Standardmodell festgelegt. Welches Modell soll ich für diese Sitzung verwenden? Du kannst Anbieter/Modell eingeben.",
       "missingModel": "{{app}} konnte die Sitzung ohne Standardmodell nicht starten. Wähle in den Projekteinstellungen ein Modell aus und versuche es erneut.",
+      "mode": "{{app}} hat die Thread-Berechtigung dieser Verbindung abgelehnt. Wähle in der Verbindung eine andere oder genehmige in {{app}} mehr Zugriff und versuche es erneut.",
       "parameters": "{{app}} hat die Sitzungsparameter abgelehnt. Prüfe die Integration vor einem neuen Versuch.",
       "unconfirmed": "{{app}} hat den Start der Sitzung nicht bestätigt. Sieh in der App nach, bevor du es erneut versuchst."
     },
@@ -13424,7 +13437,30 @@
       "started": "Hat eine Programmieraufgabe gestartet",
       "sent": "Hat Anweisungen zu einer Programmieraufgabe gesendet",
       "stopped": "Hat eine Programmieraufgabe gestoppt",
-      "merged": "Hat den PR einer Code-Sitzung zusammengeführt"
+      "merged": "Hat den PR einer Code-Sitzung zusammengeführt",
+      "mode_changed": "Hat die Berechtigungen der Programmier-App auf {{mode}} gesetzt"
+    },
+    "mode": {
+      "title": "Standardberechtigung der Threads",
+      "ask": {
+        "title": "Beaufsichtigt",
+        "description": "Fragt, bevor Befehle laufen und Dateien geändert werden."
+      },
+      "edits": {
+        "title": "Änderungen annehmen",
+        "description": "Genehmigt Änderungen und fragt vor anderen Aktionen."
+      },
+      "auto": {
+        "title": "Automatisch",
+        "description": "Die KI genehmigt Routineaktionen und fragt bei riskanten nach. Wo dieser Modus nicht verfügbar ist, laufen Threads mit „Änderungen annehmen“ oder „Beaufsichtigt“. OpenCode fragt immer."
+      },
+      "full": {
+        "title": "Vollzugriff",
+        "description": "Führt Befehle aus und ändert Dateien ohne Nachfrage."
+      },
+      "fullConfirm": "Threads, die Agenten über diese Verbindung starten, ändern Dateien und führen Befehle aus, ohne jemanden zu fragen.",
+      "fullAction": "Vollzugriff geben",
+      "approvals": "Freigaben in agentes.chat gelten weiterhin, und Agenten auf Immer fragen fragen weiterhin nach Freigabe."
     }
   },
   "codeSessions": {
@@ -13954,11 +13990,6 @@
     "next": "Weiter",
     "change": "Aussehen ändern",
     "parts": "Teile des Aussehens",
-    "use": "Dieses Aussehen verwenden",
-    "inUse": "In Verwendung",
-    "position": "{{n}} von {{total}}",
-    "previousOne": "Zurück",
-    "nextOne": "Weiter",
     "color": "Farbe",
     "eyes": "Augen",
     "accessory": "Accessoire",
@@ -15778,8 +15809,8 @@
       "results_other": "{{count}} Ergebnisse für „{{q}}“"
     },
     "howShort": {
-      "oneClick": "Ein Klick",
-      "oauthOrKey": "Ein Klick oder ein API-Schlüssel",
+      "oneClick": "Du meldest dich an",
+      "oauthOrKey": "Du meldest dich an oder nutzt einen API-Schlüssel",
       "key": "API-Schlüssel",
       "appPassword": "App-Passwort",
       "addressPassword": "Adresse und Passwort"
@@ -17603,7 +17634,6 @@
     "loses_other": "{{names}} verlieren sofort den Zugriff. Verbinde neu, dann sind alle wieder da.",
     "losesMore": "{{names}} und {{count}} weitere verlieren sofort den Zugriff. Verbinde neu, dann sind alle wieder da.",
     "advanced": "Erweiterte Einstellungen",
-    "advancedHide": "Erweiterte Einstellungen ausblenden",
     "howIn": "Wie du dich anmeldest",
     "how": {
       "auto": "Automatisch",
@@ -17697,9 +17727,9 @@
       "title": "So bekommst du den API-Schlüssel",
       "open": "{{name}} öffnen",
       "planetscale": {
-        "1": "Öffne in PlanetScale die **Settings → Service tokens** deiner Organisation und klicke auf **New service token**.",
-        "2": "Gib ihm einen Namen, wähle, wann er abläuft, und klicke auf **Create service token**. Kopiere das Token, das mit `pscale_tkn_` beginnt, nicht die ID: Es wird nur einmal angezeigt.",
-        "3": "Klicke auf **Edit token permissions**. Füge unter Organization access `read_organization` und `read_databases` hinzu. Wähle unter Database access jede Datenbank und füge `read_database` und `read_branch` hinzu.",
+        "1": "Öffne in PlanetScale die **Settings → Service tokens** deiner Organisation und wähle **New service token**.",
+        "2": "Gib ihm einen Namen, leg fest, wann er abläuft, und wähle **Create service token**. Kopiere das Token, das mit `pscale_tkn_` beginnt, nicht die ID: Es wird nur einmal angezeigt.",
+        "3": "Wähle **Edit token permissions**. Füge unter Organization access `read_organization` und `read_databases` hinzu. Wähle unter Database access jede Datenbank und füge `read_database` und `read_branch` hinzu.",
         "4": "Damit Agenten Abfragen ausführen können, füge auch `connect_branch`, `connect_production_read_only_branch`, `delete_branch_password` und `delete_production_read_only_branch_password` hinzu. Füge dann das Token unten ein."
       }
     },
@@ -18441,15 +18471,16 @@
   "errors": {
     "aiSharing": "Erlaube zuerst das Senden an KI, in deinem Konto in der App auf dem Handy.",
     "dmUnavailable": "Du kannst diese Person hier gerade nicht erreichen.",
+    "partlyContinued": "Nur {{done}} von {{total}} Aufgaben gehen weiter.",
     "planMove": {
       "notPayer": "Nur die Person, die den Tarif bezahlt, kann ihn verschieben.",
       "same": "Wähle einen anderen Workspace, in den der Tarif soll.",
-      "targetHasPlan": "Dieser Workspace hat schon einen Tarif. Lade neu, um deine Workspaces aktuell zu sehen.",
+      "targetHasPlan": "Dieser Workspace hat schon einen Tarif. Wähle einen anderen.",
       "targetDeleting": "Dieser Workspace wird gerade gelöscht. Stell ihn zuerst wieder her oder wähle einen anderen."
     },
     "call": {
       "ended": "Dieser Anruf ist beendet. Starte einen neuen, um wieder zu sprechen.",
-      "unavailable": "Anrufe sind in diesem Workspace gerade nicht eingeschaltet. Lade neu, um ihn so zu sehen, wie er jetzt ist.",
+      "unavailable": "Anrufe sind in diesem Workspace gerade nicht eingeschaltet. Versuch es später noch einmal.",
       "updateApp": "Aktualisiere die agentes.chat-App auf diesem Telefon, um Anrufen beizutreten.",
       "agentNotHere": "Nur der eigene Agent dieser Unterhaltung kommt in ihren Anruf. Rufe andere Agenten in ihren eigenen Unterhaltungen an.",
       "agentNotMember": "{{agentName}} ist nicht in diesem Kanal, und nur der Besitzer oder ein Admin kann ihn hinzufügen. Bitte einen von ihnen, ihn zuerst hinzuzufügen.",
@@ -18488,7 +18519,7 @@
       "notSender": "Nur wer Lodi in dieses Meeting geschickt hat, kann noch einmal anfragen."
     },
     "surface": {
-      "off": "Das Verknüpfen von Chat-Apps wurde ausgeschaltet. Lade neu, um deine Einstellungen im aktuellen Stand zu sehen.",
+      "off": "Das Verknüpfen von Chat-Apps wurde ausgeschaltet. Öffne deine Einstellungen noch einmal, um den aktuellen Stand zu sehen.",
       "notAllowed": "Das Verknüpfen einer Chat-App ist für dein Konto noch nicht freigegeben. Nutze bis dahin die App hier.",
       "noAssistant": "Der Assistent in diesem Workspace darf nicht mit dir sprechen. Wähl einen anderen Workspace zum Verknüpfen.",
       "noWorkspace": "Du bist nicht mehr in diesem Workspace. Wähl einen anderen Workspace zum Verknüpfen.",
@@ -18514,9 +18545,9 @@
       "otherWorkspace": "Diese Person ist auch in einem Workspace, der nicht dir gehört: Nur die Inhaber aller dieser Workspaces können den Link erstellen."
     },
     "said": {
-      "gone": "Das gibt es hier nicht mehr. Lade die Seite neu und versuch es noch einmal.",
-      "alreadyDone": "Das wurde schon beantwortet oder beendet. Lade neu, um den Stand zu sehen.",
-      "changed": "Das hat sich inzwischen geändert. Lade neu und versuch es noch einmal.",
+      "gone": "Das gibt es hier nicht mehr. Geh zurück und versuch es noch einmal.",
+      "alreadyDone": "Das wurde schon beantwortet oder beendet. Öffne es noch einmal, um den Stand zu sehen.",
+      "changed": "Das hat sich inzwischen geändert. Öffne es neu und versuch es noch einmal.",
       "tooLateUndo": "Das lässt sich nicht mehr rückgängig machen. Ändere es von Hand.",
       "futureTime": "Wähl einen Zeitpunkt in der Zukunft.",
       "tooFar": "Wähl ein Datum innerhalb eines Jahres.",
@@ -18585,7 +18616,7 @@
       "serverKey": "Dieser Schlüssel steht in den Einstellungen des Servers.",
       "input": "Das hat nicht geklappt. Prüf deine Angaben und versuch es noch einmal.",
       "card": "Diese Karte lässt sich so nicht anwenden. Bitte den Agenten um eine neue.",
-      "conflict": "Das geht gerade nicht. Lade neu und versuch es noch einmal.",
+      "conflict": "Das geht gerade nicht. Versuch es gleich noch einmal.",
       "computer": "Der Computer konnte das gerade nicht tun. Prüf, ob er an ist, und versuch es noch einmal."
     },
     "agentEmail": {
@@ -18933,7 +18964,7 @@
       "targetPaused": "Dieser Computer ist pausiert. Wähl einen anderen.",
       "pausePast": "Wähl eine Zeit in der Zukunft.",
       "notOwner": "Nur wer diesen Computer verbunden hat, schaltet seine Werkzeuge ein. Frag diese Person.",
-      "ownMcpUnknown": "Dieser MCP-Server ist nicht mehr auf dem Computer. Lade die Seite neu, um die aktuellen zu sehen.",
+      "ownMcpUnknown": "Dieser MCP-Server ist nicht mehr auf dem Computer. Öffne das hier noch einmal, um die aktuellen zu sehen.",
       "ownMcpVaultKey": "Dieser Vault-Schlüssel ist nicht mehr mit diesem Agenten geteilt. Teile ihn unter Einstellungen, Vault, und wähle ihn dann erneut.",
       "askSelf": "Es ist dein Computer: schalte es mit dem Button ein.",
       "adminAskSelf": "Das kannst du hier selbst tun.",
@@ -20442,10 +20473,10 @@
       "claude": {
         "lead": "claude.ai, Claude Desktop und Handy: Ein Konnektor funktioniert überall.",
         "step1": "Öffne Customize › Connectors auf claude.ai oder in Claude Desktop.",
-        "step2": "Klicke auf + Add, dann auf Add custom connector, nenne ihn agentes.chat, füge die Adresse ein und klicke auf Continue.",
-        "step3": "Wähle Sign in now, klicke auf Add und bestätige auf der Seite, die sich öffnet.",
+        "step2": "Drücke auf + Add, dann auf Add custom connector, nenne ihn agentes.chat, füge die Adresse ein und drücke auf Continue.",
+        "step3": "Wähle Sign in now, drücke auf Add und bestätige auf der Seite, die sich öffnet.",
         "phone": "Er erscheint auf deinem Handy, sobald er am Computer hinzugefügt ist.",
-        "team": "Bei Team- und Enterprise-Abos fügt der Owner der Claude-Organisation den Konnektor unter Organization settings › Connectors hinzu. Danach klickt jede Person unter Customize › Connectors auf Connect.",
+        "team": "Bei Team- und Enterprise-Abos fügt der Owner der Claude-Organisation den Konnektor unter Organization settings › Connectors hinzu. Danach drückt jede Person unter Customize › Connectors auf Connect.",
         "free": "Das kostenlose Claude-Abo hat Platz für einen eigenen Konnektor."
       },
       "claudeCode": {
@@ -20469,26 +20500,26 @@
         "config": "Öffne in den GitHub-Copilot-Einstellungen der IDE die <code>mcp.json</code> und füge ein:"
       },
       "other": {
-        "anyStep": "Füge die Adresse in die App ein. Sie öffnet diese Seite, damit du dich anmeldest.",
+        "anyStep": "Füge die Adresse in die App ein. Sie öffnet eine Seite, auf der du dich anmeldest.",
         "anyToken": "Apps ohne OAuth-Anmeldung nutzen einen persönlichen Token im Header Authorization: Bearer.",
         "toTokens": "Persönlichen Token erstellen"
       },
       "step": {
         "open": "Öffne {{place}}.",
-        "click": "Klicke auf {{button}}.",
-        "clickThen": "Klicke auf {{button}} und dann auf {{next}}.",
+        "click": "Drücke auf {{button}}.",
+        "clickThen": "Drücke auf {{button}} und dann auf {{next}}.",
         "name": "Nenne ihn agentes.chat und füge die Adresse ein.",
         "nameDescribe": "Nenne ihn agentes.chat und schreib eine Beschreibung.",
-        "nameConnect": "Nenne ihn agentes.chat und klicke auf {{button}}.",
+        "nameConnect": "Nenne ihn agentes.chat und drücke auf {{button}}.",
         "paste": "Füge die Adresse ein.",
         "pasteIn": "Füge die Adresse in {{field}} ein.",
         "choosePaste": "Wähle {{option}} und füge die Adresse ein.",
-        "emptySecret": "Lass Client ID und Secret leer und klicke auf {{button}}.",
+        "emptySecret": "Lass Client ID und Secret leer und drücke auf {{button}}.",
         "choose": "Wähle {{option}}.",
-        "chooseThen": "Wähle {{option}}, klicke auf {{button}} und dann auf {{next}}.",
+        "chooseThen": "Wähle {{option}}, drücke auf {{button}} und dann auf {{next}}.",
         "chooseConfig": "Wähle {{option}} und füge ein:",
         "auth": "Wähle bei der Authentifizierung {{option}}.",
-        "tick": "Hake „{{box}}“ an und klicke auf {{button}}.",
+        "tick": "Hake „{{box}}“ an und drücke auf {{button}}.",
         "run": "Im Terminal ausführen:",
         "orRun": "Oder im Terminal ausführen:",
         "runCommand": "Führe den Befehl {{command}} aus.",
@@ -21150,7 +21181,6 @@
       "download": "Datei herunterladen",
       "holdsLine": "Enthält das Wiki und die Dateien. Nie Schlüssel, Passwörter, Anmeldungen oder Unterhaltungen.",
       "missingFiles": "Diese Dateien konnten nicht aus dem Speicher gelesen werden und fehlen deshalb in dieser .zip:",
-      "neverLine": "Enthält nie Schlüssel, Passwörter, Anmeldungen oder Unterhaltungen.",
       "whatsIn": "Was in der Datei steht"
     },
     "readOnly": "Nur Admins ändern Einstellungen.",
@@ -21581,8 +21611,6 @@
     "about": "Du siehst, wie viel jede Person nutzt und mit welchen Agenten. Was in privaten Unterhaltungen steht, erscheint hier nie.",
     "sub_one": "{{month}} · {{count}} Person · {{amount}} für KI",
     "sub_other": "{{month}} · {{count}} Personen · {{amount}} für KI",
-    "subPlans_one": "{{month}} · {{count}} Person · {{amount}}",
-    "subPlans_other": "{{month}} · {{count}} Personen · {{amount}}",
     "periodLabel": "Zeitraum",
     "period": {
       "month": "Dieser Monat",
@@ -21626,9 +21654,7 @@
       "of": "von {{limit}}",
       "noLimit": "· ohne Limit",
       "ofLimit": "<b>{{percent}}</b> des Limits",
-      "ofTotal": "<b>{{percent}}</b> des Gesamtverbrauchs",
-      "estimate": "≈ {{amount}} zu API-Preisen",
-      "approx": "≈ {{amount}}"
+      "ofTotal": "<b>{{percent}}</b> des Gesamtverbrauchs"
     },
     "live": {
       "title": "Jetzt",
@@ -21754,9 +21780,6 @@
     "usesNow": "nutzt es gerade",
     "monthTokens": "{{tokens}} Tokens diesen Monat",
     "tokens": "{{tokens}} Tokens",
-    "equivalent": "≈ {{amount}} zu API-Preisen",
-    "apiPrice": "den API-Preis",
-    "apiPriceHint": "Wenn Agenten Abos nutzen, zahlt niemand nach Nutzung. Dieser Betrag ist das, was dieselbe Nutzung über die API kosten würde.",
     "moreAgents_one": "+{{count}} Agent",
     "moreAgents_other": "+{{count}} Agenten",
     "paid": "{{amount}} bezahlt",
@@ -21781,7 +21804,6 @@
       "removedPart": "{{percent}} über ein entferntes Konto",
       "oldPart": "{{percent}} über {{brand}}, aus der Zeit vor den Konten",
       "apiPart": "{{percent}} über die API",
-      "equivalent": "Zu API-Preisen wären das ≈ {{amount}}.",
       "daysLabel": "Tokens pro Tag im {{month}}",
       "now": "Jetzt",
       "sharedWith": "geteilt mit {{names}}",
@@ -22256,6 +22278,7 @@
         "why": {
           "app": "eine Nachricht einer Integration hat diesen Lauf gestartet",
           "webhook": "ein Webhook-Aufruf hat diesen Lauf gestartet",
+          "watch": "eine Seite, die der Browser beobachtet, hat diesen Lauf gestartet",
           "notLent": "die Routine leiht {{keys}} nicht aus",
           "computer": "der Computer konnte seine Vault-Schlüssel nicht annehmen",
           "vaultOff": "Vault sehen ist für diesen Agenten aus",
@@ -25779,6 +25802,7 @@
     "aboutThis": "Zu dem, was du angeklickt hast",
     "aboutDrop": "Diesen Ausschnitt nicht senden",
     "attach": "Foto oder Video anhängen",
+    "drop": "Zum Anhängen loslassen",
     "filesHint": "Bis zu {{images}} Fotos mit {{imageMb}} MB und ein Video mit {{videoMb}} MB, {{days}} Tage aufbewahrt.",
     "removeFile": "{{name}} entfernen",
     "uploading": "{{name}} wird gesendet",
@@ -27479,7 +27503,7 @@
         "device": "Anmeldung mit einem Code",
         "check": "Konto wird geprüft"
       },
-      "goesOn": "Es geht von selbst weiter. Du kannst dieses Fenster schließen.",
+      "goesOn": "Es geht von selbst weiter. Du musst hier nicht warten.",
       "codeSoon": "Der Code erscheint hier in ein paar Sekunden.",
       "whenScanned": "Es geht von selbst weiter, sobald das Handy den Code scannt.",
       "whenAccepted": "Es geht von selbst weiter, sobald das Handy es bestätigt.",

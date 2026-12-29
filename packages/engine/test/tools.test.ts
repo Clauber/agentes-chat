@@ -138,6 +138,29 @@ describe("Tool Gateway", () => {
     expect(steps.filter((s) => s.kind === "tool_result")).toHaveLength(5);
   });
 
+  test("a call of what one source alone gives waits for no other source, and any other call finds its own", async () => {
+    f = await setup();
+    const gh = fakeGithub();
+    let answers: (tools: ToolDefinition[]) => void = () => {};
+    let gives = [...gh.tools];
+    const tools = createToolGateway({
+      sources: [
+        { name: "slow", tools: () => new Promise((resolve) => (answers = resolve)) },
+        { name: "github", serves: ["github_get_pr"], tools: async () => gives },
+      ],
+    });
+    const ctx = await ctxOf(f);
+    await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "github:pr.read" }]);
+    const read = () =>
+      tools.invoke(ctx, { toolUseId: crypto.randomUUID(), name: "github_get_pr", input: { repo: "a/b", pr: 7 } });
+    expect(await read()).toMatchObject({ output: { content: "github_get_pr ok: a/b#7" } });
+    // Not its to give any more: the others are asked, as for any name.
+    gives = [];
+    const gone = read();
+    while (!(await Promise.race([gone, Bun.sleep(5)]))) answers([]);
+    expect(await gone).toMatchObject({ output: { isError: true, content: "Unknown tool github_get_pr" } });
+  });
+
   test("a query the database refuses: the agent reads the database's words and code, never the SQL or its values", async () => {
     f = await setup();
     const ctx = await ctxOf(f);

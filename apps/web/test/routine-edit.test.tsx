@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -11,7 +11,10 @@ import { ADA_ID, CATALOG, createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { hintOf, shownText } from "./hint";
 import { openRoutine, renderApp, routineRow, screen, settle } from "./render";
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  setSystemTime();
+});
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
@@ -352,6 +355,8 @@ describe("Rotinas: the routine's page, edited where it is", () => {
     state.calls.filter((c) => c.method === "routines.update").at(-1)?.args[1];
 
   test("the bar holds run controls on both tabs, with labelled settings after the instructions in Details", async () => {
+    // The seed's routine runs on Mondays at 9:00: in the minute before, it says "Runs now" in place of when.
+    setSystemTime(new Date("2026-11-18T15:00:00Z"));
     await open();
     const dialog = await page();
     expect(dialog.className).toContain("ac-details--fill");

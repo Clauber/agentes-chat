@@ -10,7 +10,14 @@ import {
   useDisconnect,
   useGitHubApp,
 } from "@agenteschat/client";
-import { type Level, type LevelState, levelIn, resourcesOf, saveLevels } from "@agenteschat/client/lib/access-levels";
+import {
+  type Level,
+  type LevelState,
+  levelIn,
+  resourcesOf,
+  saveLevels,
+  sharedLevel,
+} from "@agenteschat/client/lib/access-levels";
 import { canEditAudience, managesAgent } from "@agenteschat/client/lib/audience";
 import { type ConnectedItem, connectedItems, itemName } from "@agenteschat/client/lib/connected";
 import { connectChosen, levelChoices, topLevel } from "@agenteschat/client/lib/connector-use";
@@ -170,6 +177,8 @@ export function useWhoAccess(item: ConnectedItem) {
   const set = (ids: string[], on: boolean) => save(levelChanges(ids, on, level, levels));
   /** One agent's own level, picked in its row. */
   const setLevel = (agentId: string, to: Level) => save(levelChangesTo([agentId], level, to));
+  /** One level for every agent picked. */
+  const setLevels = (ids: readonly string[], to: Level) => save(levelChangesTo([...ids], level, to));
   /** "All agents": every agent listed at the connection's top level, one that reads or has a few tools too. */
   const all = () =>
     save(
@@ -188,6 +197,7 @@ export function useWhoAccess(item: ConnectedItem) {
     levels,
     set,
     setLevel,
+    setLevels,
     all,
     busy,
     known,
@@ -263,9 +273,9 @@ function AgentLevelRow({
  * cover: "All agents", which gives every agent listed the connection's whole level, or "Specific agents", which opens
  * "Pick agents"; the one checked is what the agents have now (`whoShown`: all only while each has the whole level).
  * Under "Specific agents" every agent that has it, each with its level ("Read", "Read and write") picked in its row,
- * then the way to pick again. Each change is saved as it is made (no Save). With one agent to give it to, there is no
- * "all" to choose: that agent's row alone, its level picked there as a mailbox's agent's (no access too), or its check
- * when the connection has one level only.
+ * one level for all of them in the row over theirs, then the way to pick again. Each change is saved as it is made (no
+ * Save). With one agent to give it to, there is no "all" to choose: that agent's row alone, its level picked there as a
+ * mailbox's agent's (no access too), or its check when the connection has one level only.
  */
 export function WhoScreen({ connectionId }: { connectionId: string }) {
   const { t } = useTranslation();
@@ -329,6 +339,7 @@ function WhoChoices({ item }: { item: ConnectedItem }) {
   const { mode, using } = whoShown(who.list, who.level, who.levels);
   const all = mode === "all";
   const pick = () => openWhoPick(item.id);
+  const shared = sharedLevel(using.map((a) => who.level(a.id)));
   return (
     <>
       <GroupedList>
@@ -346,8 +357,27 @@ function WhoChoices({ item }: { item: ConnectedItem }) {
           onPress={pick}
         />
       </GroupedList>
+      {all ? null : <Gap />}
       {all ? null : (
         <GroupedList>
+          {using.length > 1 && choices.length > 0 ? (
+            <GroupedRow
+              icon="members"
+              label={t("connectorUse.who.every")}
+              value={shared ? t(`access.level.${shared}`) : t("connectorUse.who.mixed")}
+              menu
+              disabled={who.busy}
+              onPress={() =>
+                void pickLevel(t, t("connectorUse.who.allLevel"), shared, choices).then((to) => {
+                  if (to)
+                    void who.setLevels(
+                      using.map((a) => a.id),
+                      to,
+                    );
+                })
+              }
+            />
+          ) : null}
           {using.map((a) => (
             <AgentLevelRow
               key={a.id}
@@ -417,7 +447,6 @@ function WhoPickList({ item, fresh }: { item: ConnectedItem; fresh: boolean }) {
   const orgId = useOrgId();
   const who = useWhoAccess(item);
   const say = useSayConnected();
-  const [query, setQuery] = useState("");
   // Only the first read is waited for: each check reads the agents' access again too, and the list stays up meanwhile.
   const [read, setRead] = useState(!fresh);
   const [ready, setReady] = useState(false);
@@ -449,6 +478,20 @@ function WhoPickList({ item, fresh }: { item: ConnectedItem; fresh: boolean }) {
     ) : (
       <SkeletonList rows={3} />
     );
+  return <AgentChecks who={who} />;
+}
+
+/**
+ * The agents an app is for, a check each and one for all of them, with a search once the list is long: a new
+ * connection's before it is made (`WhoBeforeSheet`), or an existing one's, saved at each check.
+ */
+export function AgentChecks({
+  who,
+}: {
+  who: Pick<ReturnType<typeof useWhoAccess>, "list" | "level" | "set" | "busy">;
+}) {
+  const { t } = useTranslation();
+  const [query, setQuery] = useState("");
   const q = query.trim();
   const shown = agentsMatching(who.list, q);
   const allOn = shown.every((a) => who.level(a.id) !== "none");

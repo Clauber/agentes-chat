@@ -1698,7 +1698,7 @@ export function WaitingHereBar({
   const dir = useDirectory();
   const { orgId } = useOrg();
   const c = useColors();
-  const origin = useWaitOrigin(orgId, item, t("threads.dm"));
+  const origin = useWaitOrigin(orgId, item, t("threads.dm"), t("channel.deleted"));
   if (!item) return null;
   const notice = waitingNotice(t, item, count, origin, (id) => dir.agentById.get(id)?.name);
   const link = notice.kind === "link";

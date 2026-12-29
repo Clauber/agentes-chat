@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { channelTopic, createFakeVoiceService, type FakeVoiceService, type RealtimeEvent } from "@agenteschat/adapters";
 import { and, eq, schema, sql } from "@agenteschat/db";
+import { systemText } from "@agenteschat/providers";
 import {
   agentUsesScreen,
   answerQuestion,
@@ -31,7 +32,9 @@ import {
   inviteAgent,
   type MachineCaller,
   MachineOfflineError,
+  openDm,
   pauseAgents,
+  postPersonMessage,
   resumeAgents,
   runAuthorityById,
   sayRunAnswer,
@@ -327,6 +330,54 @@ test("a run that asks back on a card says its question in the call, and the agen
   await answerQuestion(f, f.owner.id, f.org.id, q.at(-1)?.id ?? "", { text: "April" });
   await drainOutbox(f.db, handlers);
   expect(voice.nows[1]).toEqual({ paused: null });
+  await endCall(calls, call.id, "empty");
+});
+
+/** A direct conversation with the agent, its run there parked on a question card, and a live call with the agent in it. */
+async function askingInDm(name: string) {
+  const handlers = createJobHandlers({ ...f.jobDeps, calls });
+  const person = await addMember(f.db, f.org.id, "admin", name);
+  const dm = await openDm(f.db, person.id, f.org.id, { agentId: f.agent.id });
+  const asked = await postPersonMessage(f, person.id, f.org.id, dm.id, {
+    body: "What was our MRR, which month was it?",
+  });
+  await drainOutbox(f.db, handlers);
+  const { call } = await startOrJoinCall(calls, person.id, f.org.id, dm.id);
+  await inviteAgent(calls, person.id, f.org.id, call.id, f.agent.id).catch(() => {});
+  await applyVoiceEvents(calls, [
+    { id: `${name}-in`, type: "agent_state", callId: call.id, agentId: f.agent.id, state: "joined", voice: "on" },
+  ]);
+  const said = (text: string) =>
+    voiceHandoff(calls, { callId: call.id, agentId: f.agent.id, speaker: `u:${person.id}`, text });
+  const runOf = async (messageId: string) =>
+    (await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, messageId)))[0];
+  return { call, handlers, asked, said, runOf };
+}
+
+test("what is said out loud while the agent's question is open gets a turn of its own, told of the question", async () => {
+  const { call, handlers, asked, said, runOf } = await askingInDm("dm-asks");
+  expect((await runOf(asked.id))?.status).toBe("waiting_input");
+  const { messageId } = await said("April, and tell me who closed the biggest deal");
+  expect(await runOf(asked.id)).toMatchObject({ status: "waiting_input", pendingMessageIds: [] });
+  await drainOutbox(f.db, handlers);
+  expect((await runOf(messageId))?.status).toBe("done");
+  const read = f.provider.calls.map((c) => c.request).find((r) => JSON.stringify(r.messages).includes("biggest deal"));
+  expect(systemText(read?.system ?? "")).toMatch(/# Your open requests[\s\S]*Which month, March or April\?/);
+  expect(voice.said.at(-1)).toMatchObject({ callId: call.id, text: "Sure." });
+  await endCall(calls, call.id, "empty");
+});
+
+test("what was said out loud as the run was writing its question doesn't wait behind it either", async () => {
+  const { call, asked, said, runOf } = await askingInDm("dm-asks-race");
+  const run = await runOf(asked.id);
+  if (!run) throw new Error("no run");
+  await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
+  const { messageId } = await said("And who closed the biggest deal?");
+  expect(await runOf(asked.id)).toMatchObject({ pendingMessageIds: [messageId] });
+  await f.db.update(schema.agentRuns).set({ status: "waiting_input" }).where(eq(schema.agentRuns.id, run.id));
+  await releaseHeldInbox(f.db, f.pubsub, run.id);
+  expect(await runOf(asked.id)).toMatchObject({ status: "waiting_input", pendingMessageIds: [] });
+  expect(await runOf(messageId)).toBeDefined();
   await endCall(calls, call.id, "empty");
 });
 

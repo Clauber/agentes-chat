@@ -1,9 +1,12 @@
 import {
   type Dashboard,
   frozenBoard,
+  keys,
   useDashboard,
+  useDashboards,
   useHomeDashboard,
   useRoles,
+  useWidget,
   type Widget,
   widgetFailureText,
   widgetWaiting,
@@ -14,17 +17,20 @@ import { maySetAgentAi, noAiLockedLine, planKeyIntent } from "@agenteschat/clien
 import { isEveryone, sortRoles } from "@agenteschat/client/lib/roles";
 import { createWidgetModes, widgetModeKey } from "@agenteschat/client/lib/widget-mode";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
-import { useCallback, useMemo } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { useCallback, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usePlace } from "@/lib/server";
 import { readValueSync, STORED, writeValueSync } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
+import { placesOf, withPlace } from "../me/logic";
 import { useDirectory, useMeId, useNow, useOrgId, useOwnerRoles } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { ownerNameIn } from "../shared/owner";
-import { HOME } from "./logic";
+import { pickOne } from "../shared/PickerSheet";
+import { type BoardChoice, destinationsOf, HOME, heldWidget, realBoardId, SEEN_ICON, type WidgetHere } from "./logic";
 
 const modes = createWidgetModes(
   () => readValueSync(STORED.colorfulWidgets),
@@ -45,12 +51,11 @@ export function useAgentLook(agentId: string | null | undefined): { name: string
 
 /**
  * A board by id, or My Home (`home`): made the first time it is opened. In a workspace being deleted it offers no
- * change (`frozenBoard`), as on the web.
+ * change (`frozenBoard`), as on the web. `id` is null while it isn't known which one. `error`: why there is none.
  */
-export function useBoard(id: string): {
+export function useBoard(id: string | null): {
   board: Dashboard | undefined;
-  loading: boolean;
-  failed: boolean;
+  error: unknown;
   refetch: () => Promise<unknown>;
 } {
   const { orgId, org } = useOrg();
@@ -59,11 +64,80 @@ export function useBoard(id: string): {
   const q = id === HOME ? home : one;
   return {
     board: q.data && frozenBoard(q.data, org),
-    loading: q.isLoading,
-    failed: q.isError && !q.data,
+    error: q.data ? null : q.error,
     refetch: q.refetch,
   };
 }
+
+/**
+ * One widget, for its own page: what the board it was opened from holds of it at once, then its own answer, with its
+ * updates. Taken out, it stays as it last was while the page leaves. It offers no change while it is a test nobody
+ * kept, and in a workspace being deleted. `error`: why its own answer didn't come, or that it is gone.
+ */
+export function useOneWidget(id: string): {
+  widget: WidgetHere | undefined;
+  error: unknown;
+  refetch: () => Promise<unknown>;
+} {
+  const { orgId, org } = useOrg();
+  const qc = useQueryClient();
+  const q = useWidget(orgId, id);
+  const [held] = useState(() =>
+    heldWidget(
+      [
+        qc.getQueryData<Dashboard>(keys.dashboardHome(orgId)),
+        ...qc.getQueriesData<Dashboard>({ queryKey: [...keys.dashboards(orgId), "one"] }).map(([, board]) => board),
+      ],
+      id,
+    ),
+  );
+  const last = useRef(held);
+  last.current = q.data ?? last.current;
+  const w = last.current;
+  return {
+    widget: w && (org?.deletion || w.draft) ? { ...w, canEdit: false } : w,
+    error: q.error,
+    refetch: q.refetch,
+  };
+}
+
+/**
+ * The board a widget being made goes on: the one it was asked for on, until the person picks another of those they edit.
+ * `at`: its id on the server, null until it is known. `pick`: none while there is only My Home to put it on.
+ */
+export function useDestination(first: string) {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const list = useDashboards(orgId);
+  const [picked, setPicked] = useState(first);
+  const all = destinationsOf(list.data);
+  // A board asked for is only known once the list is: it is never My Home before that.
+  const to = all.find((b) => b.id === picked) ?? (list.data ? all[0] : undefined);
+  const home = useHomeDashboard(orgId, to?.id === HOME);
+  const nameOf = (b: BoardChoice) => b.title ?? t("dashboards.home");
+  const pick = async () => {
+    const id = await pickOne({
+      title: t("dashboards.newWidget.destination"),
+      value: to?.id,
+      options: all.map((b) => ({ key: b.id, label: nameOf(b), leading: { kind: "icon", name: SEEN_ICON[b.seen] } })),
+    });
+    if (id) setPicked(id);
+  };
+  return {
+    id: to?.id ?? null,
+    name: to ? nameOf(to) : "",
+    at: to ? realBoardId(to.id, home.data?.id) : null,
+    pick: all.length > 1 ? () => void pick() : undefined,
+    error: list.data ? null : list.error,
+    refetch: list.refetch,
+  };
+}
+
+/** The dashboard last looked at in this workspace on this phone (`HOME` for My Home). */
+export const lastBoardOf = (orgId: string): string | null => placesOf(readValueSync(STORED.lastBoards))[orgId] ?? null;
+
+export const keepLastBoard = (orgId: string, id: string) =>
+  writeValueSync(STORED.lastBoards, withPlace(readValueSync(STORED.lastBoards), orgId, id));
 
 /** The workspace's own roles (not "everyone"), top first: Share's chips and a board's line. */
 export function useCustomRoles() {

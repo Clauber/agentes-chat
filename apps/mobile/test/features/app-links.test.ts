@@ -68,6 +68,8 @@ describe("web addresses → the app's screens", () => {
     expect(to("/agents/a1?tab=email&mail=th1&folder=spam")).toBe("/agent-email-thread/a1?thread=th1&folder=spam");
     expect(to("/agents/a1?tab=email&mail=th1&folder=x%26y")).toBe("/agent-email-thread/a1?thread=th1");
     expect(to("/agents/a1/memory")).toBe("/memory?agent=a1");
+    expect(to("/agents/a1/memory?item=m1")).toBe("/memory/m1?agent=a1");
+    expect(to("/agents/a1/memory?item=..%2Fx")).toBe("/memory?agent=a1");
     expect(to("/agents/new")).toBe("/new-agent");
     expect(to("/approvals?open=ap1")).toBe("/approval/ap1");
     expect(to("/approvals")).toBe("/activity");

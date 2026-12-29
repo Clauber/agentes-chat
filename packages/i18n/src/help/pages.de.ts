@@ -413,7 +413,7 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
               "Nutzung, Kosten und Aktivitätsverlauf",
             ],
           },
-          "Um die Datei zu nutzen, öffne im anderen Workspace **Einstellungen\u00a0›\u00a0Import und Export** und zieh die .zip hinein. So kommt alles mit außer dem Wiki und den Dateien, die in der .zip bleiben. Die Datei der Handy-App ist eine .json, ohne Wiki und ohne Dateien.",
+          "Um die Datei zu nutzen, öffne im anderen Workspace **Einstellungen\u00a0›\u00a0Import und Export** und zieh die .zip hinein. So kommt alles mit außer dem Wiki und den Dateien, die in der .zip bleiben.",
         ],
       },
     ],

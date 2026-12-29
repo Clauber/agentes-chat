@@ -447,7 +447,8 @@
     "fail": {
       "computer": "Dieser {{device}} konnte keine Verbindung zu agentes.chat herstellen.",
       "start": "agentes.chat ist auf diesem {{device}} nicht gestartet.",
-      "database": "Die Datenbank wurde nicht vorbereitet.",
+      "database": "Die Datenbank wurde nicht vorbereitet. Versuch es noch einmal. Wenn es wieder passiert, prüfe, ob auf diesem {{device}} Speicherplatz frei ist.",
+      "databaseSlow": "Die Vorbereitung der Datenbank hat länger als 30 Minuten gedauert, deshalb wurde die Einrichtung angehalten. Schließe andere Programme auf diesem {{device}} und versuch es noch einmal.",
       "account": "Dein Konto wurde nicht erstellt."
     },
     "reason": {

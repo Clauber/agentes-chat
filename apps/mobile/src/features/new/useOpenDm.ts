@@ -10,7 +10,8 @@ import { closeSheetsAndOpen } from "./parts";
 
 /**
  * Opens (or creates) the direct conversation with an agent or a person, closing the sheets on the way. `compose`: the
- * conversation opens ready to type (its composer focused), with `text` in it when given. `replace`: the screen it is opened from gives way to it
+ * conversation opens ready to type (its composer focused), with `text` in it when given
+ * (`join`: over the words left there, which otherwise stay alone). `replace`: the screen it is opened from gives way to it
  * ("New", pushed over the tabs: back from the conversation goes to the tabs, with no pop and push between). `push`:
  * pushed over the screen it is opened from, which back returns to (a list's row). A
  * conversation already in the list opens at once, with no round trip.
@@ -25,7 +26,7 @@ export function useOpenDm() {
   return useCallback(
     (
       target: { agentId: string } | { userId: string },
-      how: { compose?: boolean; text?: string; replace?: boolean; push?: boolean } = {},
+      how: { compose?: boolean; text?: string; join?: boolean; replace?: boolean; push?: boolean } = {},
     ) => {
       const known = qc
         .getQueryData(dmsQuery(api, orgId).queryKey)
@@ -37,7 +38,7 @@ export function useOpenDm() {
       return (known ? Promise.resolve({ channelId: known.channelId }) : api.dms.open(orgId, target))
         .then(({ channelId }) => {
           void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
-          if (how.compose) requestComposerText(channelId, how.text ?? "");
+          if (how.compose) requestComposerText(channelId, how.text ?? "", how.join);
           if (how.replace) router.replace(chatHref(channelId));
           else if (how.push) router.push(chatHref(channelId));
           else if (opener) opener.open({ channelId, threadId: null });

@@ -1,12 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  type AgentGroup,
-  type Machine,
-  type Memory,
-  type TeamAgentDraft,
-  useSkills,
-  type VaultItemDetail,
-} from "@agenteschat/client";
+import type { Machine, Memory, TeamAgentDraft, VaultItemDetail } from "@agenteschat/client";
 import { type ComponentType, useState } from "react";
 import { notification } from "../../../web/test/fakes/notifications";
 import {
@@ -39,6 +32,7 @@ const { handKeyToVault } = await import("../../src/features/chat/key-guard");
 const { NewMissionScreen } = await import("../../src/features/chat/NewMissionScreen");
 const { NewCodingScreen } = await import("../../src/features/coding/NewCodingScreen");
 const { RenameConnectionScreen } = await import("../../src/features/connectors/ConnectionScreen");
+const { IssueDescriptionScreen } = await import("../../src/features/issues/IssueDescriptionScreen");
 const { NewIssueForm } = await import("../../src/features/issues/NewIssueForm");
 const { AccountPage } = await import("../../src/features/me/AccountPage");
 const { FeedbackSheet } = await import("../../src/features/me/FeedbackSheet");
@@ -46,16 +40,14 @@ const { SuggestPersonScreen } = await import("../../src/features/members/Suggest
 const { RoutineForm } = await import("../../src/features/routines/RoutineForm");
 const { RenameMachineScreen } = await import("../../src/features/settings/MachineScreen");
 const { openTeamAdjust, TeamAdjustScreen } = await import("../../src/features/right-hand/TeamAdjustScreen");
-const { InstallSkillScreen, SkillScreen } = await import("../../src/features/settings/SkillsScreen");
 const { StorageScreen } = await import("../../src/features/settings/StorageScreen");
-const { SectorScreen } = await import("../../src/features/team/SectorScreen");
 const { VaultAccessScreen } = await import("../../src/features/vault/VaultAccessScreen");
 const { VaultConnectScreen } = await import("../../src/features/vault/VaultConnectScreen");
 const { VaultEnvScreen } = await import("../../src/features/vault/VaultEnvScreen");
 const { VaultItemScreen } = await import("../../src/features/vault/VaultItemScreen");
 const { VaultNewScreen } = await import("../../src/features/vault/VaultNewScreen");
+const { WikiWriteScreen } = await import("../../src/features/wiki/WikiWrite");
 
-const group = { id: "g1", name: "Support", agentIds: [ADA_ID], position: 0, leadUserId: null, backupUserId: null };
 const machine = { id: "m1", name: "Studio", kind: "own", agents: [] };
 const login = {
   id: "v1",
@@ -104,14 +96,9 @@ const TeamAdjust = () => {
   useState(() => openTeamAdjust({ channelId: ENG_ID, messageId: "m1", agent: draft as unknown as TeamAgentDraft }));
   return <TeamAdjustScreen />;
 };
-const ReportSkill = () => {
-  const report = useSkills(ORG_ID).data?.find((skill) => skill.source === "manual");
-  return report ? <SkillScreen id={report.id} /> : null;
-};
 
 const open = async (Screen: ComponentType) => {
   const state = seedState();
-  state.agentGroups = [group as unknown as AgentGroup];
   state.notifications = [structuredClone(question)];
   for (const agent of state.agents) if (agent.id === ATLAS_ID) agent.setup = { role: null, done: [] };
   return show(<Screen />, {
@@ -148,15 +135,6 @@ const pick = async (person: string) => {
   await press(person);
 };
 
-const writeSkill = async () => {
-  await press("Write");
-  await type("Name", "Weekly report");
-  await type(/When to use/, "On Fridays.");
-  await type("Instructions (Markdown)", "Only what changed.");
-};
-
-const writeOnlyItsText = () => press("Write").then(() => type("Instructions (Markdown)", "Only what changed."));
-
 const suggest = async () => {
   await type("Email", "nina@example.com");
   await type(/^Who they are/, "She runs sales");
@@ -175,7 +153,6 @@ const FORMS: [string, ComponentType, () => Promise<void>, string?][] = [
   ["who edits it", () => <AgentEditorsScreen agentId={ADA_ID} />, () => pick("Walter"), "Save"],
   ["my account", AccountPage, () => type("Your @", "grace"), "Save"],
   ["a computer's name", () => <RenameMachineScreen machineId="m1" />, () => type("Computer name", "Grace"), "Save"],
-  ["a department's name", () => <SectorScreen id="g1" />, () => type("Name", "Grace")],
   ["a connection's name", () => <RenameConnectionScreen id="conn-gh" />, () => type("Name", "Code"), "Save"],
   ["a new mission", () => <NewMissionScreen channelId={ENG_ID} threadId={null} />, () => type(/get done/, "Ship it")],
   ["an agent of a team not made yet", TeamAdjust, () => type("Name", "Grace")],
@@ -183,9 +160,6 @@ const FORMS: [string, ComponentType, () => Promise<void>, string?][] = [
   ["a Vault item", () => <VaultItemScreen id="v1" />, () => type("Name", "Invoices")],
   ["who uses a Vault item", () => <VaultAccessScreen itemId="v1" />, () => press(/^All agents/), "Save"],
   ["a .env pasted for the Vault", () => <VaultEnvScreen scope="personal" />, () => type(/paste/, "API_KEY=made-up")],
-  ["a skill's text", ReportSkill, () => press("Edit").then(() => type("Text", "Only what changed."))],
-  ["a new skill, written by hand", InstallSkillScreen, writeSkill, "Install"],
-  ["a new skill with only its text", InstallSkillScreen, writeOnlyItsText],
   [
     "how a new agent works",
     () => <SetupStepScreen agentId={ATLAS_ID} step="how" />,
@@ -210,6 +184,14 @@ const FORMS: [string, ComponentType, () => Promise<void>, string?][] = [
   ],
   ["a password app's token", () => <VaultConnectScreen kind="passwords" />, () => type("Token", "made-up"), "Connect"],
   ["a new task", NewIssueForm, () => type("Title", "Ship it"), "Create"],
+  ["a task's description", () => <IssueDescriptionScreen number={131} />, () => type("Description", "Ship it"), "Save"],
+  ["a wiki page", () => <WikiWriteScreen slug="deploy" />, () => type(/^Text of/, "Every day."), "Save"],
+  [
+    "a wiki page not made yet",
+    () => <WikiWriteScreen title="Days off" folder="" />,
+    () => type(/^Text of/, "Ask a month ahead."),
+    "Save",
+  ],
   // Who does it and where it delivers are filled in as the lists load: no change of the person's.
   ["a new routine", () => <RoutineForm editId={null} />, () => type("What to do", "Count the orders"), "Create"],
   ["agents pasted to import", NewAgentImportScreen, () => type(PASTE_FIELD, "Nina, sales")],
@@ -279,43 +261,6 @@ test("agents pasted and imported: there is nothing left to discard", async () =>
   await press("Read");
   await press(/^Import/);
   await swipeBack();
-  expect(phone.back).toBe(1);
-});
-
-test("a skill installed from a link leaves without asking about one half written by hand", async () => {
-  await open(InstallSkillScreen);
-  await writeOnlyItsText();
-  await press("GitHub");
-  await type(/./, "https://github.com/acme/skills/tree/main/report");
-  await press("Install");
-  expect(phone.opened).toEqual([expect.stringMatching(/^\/settings\/skills\//)]);
-});
-
-test("several skills installed from a .zip go back to the list without asking about one half written by hand", async () => {
-  const both = ["report", "notes"].map((name) => ({ path: name, name, description: "On Fridays." }));
-  const installed: string[] = [];
-  await show(<InstallSkillScreen initialFile={{ id: "file-1", name: "skills.zip" }} />, {
-    server: (api) => {
-      api.skills.import = async () => ({ choices: both, skipped: [] }) as never;
-      api.skills.importPickedFile = async (_org, _file, paths) => {
-        installed.push(...paths);
-        return both as never;
-      };
-    },
-  });
-  await writeOnlyItsText();
-  await press("Upload .zip");
-  await press("All");
-  await press("Install");
-  expect(installed).toEqual(["report", "notes"]);
-  expect(phone.back).toBe(1);
-});
-
-test("a department deleted leaves without asking about the name typed on it", async () => {
-  await open(() => <SectorScreen id="g1" />);
-  await type("Name", "Grace");
-  await press("Delete department");
-  await press(/Delete/);
   expect(phone.back).toBe(1);
 });
 

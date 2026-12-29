@@ -1,24 +1,31 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { eq, schema } from "@agenteschat/db";
+import { eq, ne, schema } from "@agenteschat/db";
 import type { ModelRequest } from "@agenteschat/providers";
 import { systemText } from "@agenteschat/providers";
 import {
   addChannelMember,
+  addReaction,
   answerQuestion,
   ConflictError,
   cancelRun,
   createAgent,
   createChannel,
+  createWithdrawRequestToolSource,
   dismissQuestion,
   drainOutbox,
+  enqueue,
   expireQuestions,
   insertMessage,
+  insertMessageWithRuns,
   listMessages,
   markThreadConfidential,
   openDm,
   postPersonMessage,
+  stopChecksSettled,
   ValidationError,
 } from "../src";
+import { deliverNotice } from "../src/delivery";
+import { type Notice, PERSON_NOTICES } from "../src/notices";
 import { notifyQuestion } from "../src/notification-producers";
 import { listNotifications } from "../src/notifications";
 import { resolveStaleQuestionNotifications } from "../src/questions";
@@ -241,6 +248,175 @@ describe("ask_user", () => {
     const timeline = await listMessages(f.db, f.owner.id, f.org.id, dm.id);
     expect(timeline.map((m) => m.body)).toEqual(["deploy it", "Qual ambiente?", "staging", "Ok: staging"]);
     expect(timeline.every((m) => m.threadId === null)).toBe(true);
+  });
+
+  /** The questions a request lists as the agent's own, still open. */
+  const listed = (req: ModelRequest) =>
+    /# Your open requests[\s\S]*?withdraw_request/.exec(systemText(req.system))?.[0];
+
+  /** `@dev` asks about "deploy it" and "rename it"; told "staging", it takes the first question back. */
+  const askingTwice = async () => {
+    f = await setup({
+      askUser: true,
+      toolSources: [createWithdrawRequestToolSource()],
+      reply: (req) => {
+        const last = lastText(req);
+        if (last.includes("tool_result")) return { chunks: ["Feito."] };
+        const asked = /- (\S+): a question, "Qual ambiente\?"/.exec(listed(req) ?? "")?.[1];
+        if (last.includes("vai de staging") && asked)
+          return { chunks: [], toolUses: [{ name: "withdraw_request", input: { id: asked, reason: "staging" } }] };
+        const question = last.includes("rename it")
+          ? "Qual nome?"
+          : last.includes("deploy it")
+            ? "Qual ambiente?"
+            : null;
+        if (!question) return { chunks: ["Feito."] };
+        const why = "I need a person's answer before I go on: this decides what I change next.";
+        return { chunks: [], toolUses: [{ name: "ask_user", input: { why, question } }] };
+      },
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    // Two turns of the agent there, each parked on its own question.
+    for (const body of ["deploy it", "rename it"]) {
+      const author = { type: "person" as const, userId: f.owner.id };
+      const { message } = await insertMessageWithRuns(
+        f.db,
+        { orgId: f.org.id, channelId: dm.id, author, body },
+        { startRuns: false, deliver: false },
+      );
+      const id = message.id;
+      const [run] = await f.db
+        .insert(schema.agentRuns)
+        .values({
+          orgId: f.org.id,
+          agentId: f.agent.id,
+          channelId: dm.id,
+          threadRootId: id,
+          triggerMessageId: id,
+          trigger: "dm",
+          hop: 1,
+        })
+        .returning();
+      const kind = "agent_run.execute";
+      await enqueue(f.db, { orgId: f.org.id, kind, payload: { runId: run?.id }, dedupeKey: `${kind}:${run?.id}` });
+      await drainOutbox(f.db, f.handlers);
+    }
+    return dm;
+  };
+
+  test("two turns each wait on a question: words that answer neither get a turn of their own, which settles what they settle", async () => {
+    const dm = await askingTwice();
+    const asking = await questions();
+    const byQuestion = async (text: string) => {
+      const id = asking.find((q) => q.text === text)?.runId;
+      const run = (await runs()).find((r) => r.id === id);
+      return [run?.status, run?.pendingMessageIds];
+    };
+    expect(await byQuestion("Qual ambiente?")).toEqual(["waiting_input", []]);
+    expect(await byQuestion("Qual nome?")).toEqual(["waiting_input", []]);
+    const said = await post("vai de staging, e me conta como está", undefined, dm.id);
+    expect(said.meta.answersQuestionId).toBeUndefined();
+    await stopChecksSettled();
+    const own = async () => (await runs()).filter((r) => !asking.some((q) => q.runId === r.id));
+    expect((await own()).map((r) => r.triggerMessageId)).toEqual([said.id]);
+    await drainOutbox(f.db, f.handlers);
+
+    // It read both questions, took back the one these words settle, and that turn ended without a second answer.
+    const read = f.provider.calls.find((c) => lastText(c.request).includes("vai de staging"))?.request as ModelRequest;
+    expect(listed(read)).toContain("Qual ambiente?");
+    expect(listed(read)).toContain("Qual nome?");
+    expect((await questions()).map((q) => q.status).sort()).toEqual(["canceled", "open"]);
+    expect(await byQuestion("Qual ambiente?")).toEqual(["done", []]);
+    expect(await byQuestion("Qual nome?")).toEqual(["waiting_input", []]);
+    expect((await own()).map((r) => r.status)).toEqual(["done"]);
+    const timeline = await listMessages(f.db, f.owner.id, f.org.id, dm.id);
+    expect(timeline.slice(-2).map((m) => m.body)).toEqual(["vai de staging, e me conta como está", "Feito."]);
+
+    // One question is left: the next words answer it, in the turn that asked.
+    const name = await post("orion", undefined, dm.id);
+    expect(name.meta.answersQuestionId).toBe((await questions()).find((q) => q.text === "Qual nome?")?.id);
+    await drainOutbox(f.db, f.handlers);
+    expect((await runs()).map((r) => r.status)).toEqual(["done", "done", "done"]);
+  });
+
+  const notAnswers: [
+    string,
+    (askId: string) => { replyTo?: string; threadId?: string; meta?: Record<string, unknown> },
+  ][] = [
+    ["quoting another message", (id) => ({ replyTo: id })],
+    ["in the thread under the request", (id) => ({ threadId: id })],
+    ["picked on another card", () => ({ meta: { choiceReply: { id: "c-1" } } })],
+  ];
+  for (const [how, input] of notAnswers)
+    test(`with one question open, a message ${how} can't be the answer: it gets a turn of its own, told of the question`, async () => {
+      f = await setup({
+        askUser: true,
+        toolSources: [createWithdrawRequestToolSource()],
+        reply: (req) => (lastText(req).includes("quanto tempo") ? { chunks: ["Uns 5 minutos."] } : reply(req)),
+      });
+      const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+      const ask = await post("deploy it", undefined, dm.id);
+      await drainOutbox(f.db, f.handlers);
+      const said = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, {
+        body: "quanto tempo leva?",
+        ...input(ask.id),
+      });
+      await drainOutbox(f.db, f.handlers);
+      expect(
+        Object.fromEntries((await runs()).map((r) => [r.triggerMessageId, [r.status, r.pendingMessageIds]])),
+      ).toEqual({
+        [ask.id]: ["waiting_input", []],
+        [said.id]: ["done", []],
+      });
+      expect(listed(f.provider.calls.at(-1)?.request as ModelRequest)).toContain("Qual ambiente?");
+      expect((await questions())[0]?.status).toBe("open");
+    });
+
+  test("a 👍 on what another turn asked in words, while a question is open, is acted on at once", async () => {
+    f = await setup({
+      askUser: true,
+      reply: (req) => {
+        const last = lastText(req);
+        if (last.includes("reacted 👍")) return { chunks: ["Apagados."] };
+        return last.includes("e os logs?") ? { chunks: ["Posso apagar os logs antigos?"] } : reply(req);
+      },
+    });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const ask = await post("deploy it", undefined, dm.id);
+    await drainOutbox(f.db, f.handlers);
+    await postPersonMessage(f, f.owner.id, f.org.id, dm.id, { body: "e os logs?", replyTo: ask.id });
+    await drainOutbox(f.db, f.handlers);
+    const asked = (await listMessages(f.db, f.owner.id, f.org.id, dm.id)).at(-1);
+    expect(asked?.body).toBe("Posso apagar os logs antigos?");
+    await addReaction(f.db, f.owner.id, f.org.id, asked?.id ?? "", "+1", f.pubsub, { goAhead: true });
+    await drainOutbox(f.db, f.handlers);
+    expect((await listMessages(f.db, f.owner.id, f.org.id, dm.id)).at(-1)?.body).toBe("Apagados.");
+    expect((await runs()).find((r) => r.triggerMessageId === ask.id)).toMatchObject({
+      status: "waiting_input",
+      pendingMessageIds: [],
+    });
+    expect((await questions())[0]?.status).toBe("open");
+  });
+
+  test("every notice of what a person said or did gets a turn of its own beside an open question; the system's waits", async () => {
+    f = await setup({ askUser: true, reply });
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const ask = await post("deploy it", undefined, dm.id);
+    await drainOutbox(f.db, f.handlers);
+    const asking = async () => (await runs()).find((r) => r.triggerMessageId === ask.id);
+    const refs = { personId: f.owner.id };
+    const tell = async (notice: Notice) => {
+      const at = { orgId: f.org.id, agentId: f.agent.id, channelId: dm.id, threadId: null, hop: 0, stretchId: null };
+      const told = await deliverNotice(f.db, { ...at, notice, trigger: "dm" });
+      await f.db.update(schema.agentRuns).set({ status: "done" }).where(ne(schema.agentRuns.triggerMessageId, ask.id));
+      return told;
+    };
+    for (const kind of PERSON_NOTICES)
+      expect([kind, (await tell({ kind, text: "Oi", refs })).runs.length]).toEqual([kind, 1]);
+    expect((await asking())?.pendingMessageIds).toEqual([]);
+    const result = await tell({ kind: "wait_result", text: "Done", refs: { runId: (await asking())?.id ?? "" } });
+    expect(result.runs).toEqual([]);
+    expect((await asking())?.pendingMessageIds).toEqual([result.message.id]);
   });
 
   test("a simple request is answered directly; the prompt tells when to ask, the tool what not to ask", async () => {

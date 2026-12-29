@@ -1,18 +1,11 @@
 import type { AgentAccess } from "@agenteschat/client";
 import { useTakeConnectionOffAgent } from "@agenteschat/client";
-import { type AccessResource, toolsAt } from "@agenteschat/client/lib/access-levels";
+import { type AccessResource, toolLabel, toolsAt } from "@agenteschat/client/lib/access-levels";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { Button, Dialog, DialogBody, DialogFooter, SettingRows } from "@agenteschat/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  LevelSetting,
-  levelText,
-  ResourceIcon,
-  resourceName,
-  toolLabel,
-  useConnectedById,
-} from "@/components/AccessLevels";
+import { LevelSetting, levelText, ResourceIcon, resourceName, useConnectedById } from "@/components/AccessLevels";
 import { PersonalOf } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";

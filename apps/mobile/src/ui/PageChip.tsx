@@ -24,6 +24,8 @@ export interface PageChipProps {
   leading?: ReactNode | ((color: string) => ReactNode);
   /** What the page is for ("Present"), in ink: at most one of them. */
   strong?: boolean;
+  /** What could be said here and wasn't, or what it is by itself: its words are paler than what was chosen. */
+  quiet?: boolean;
   /** Where it leads. With none it is a fact, and answers no finger. */
   onPress?: (() => void) | undefined;
   /** What a screen reader says, when it is more than its words. */
@@ -75,15 +77,17 @@ function Inside({ label, leading, color }: Pick<PageChipProps, "label" | "leadin
   );
 }
 
-function FlatChip({ label, leading, strong = false, onPress, said }: PageChipProps) {
+function FlatChip({ label, leading, strong = false, quiet = false, onPress, said }: PageChipProps) {
   const { colors, reducedMotion } = useTheme();
   const height = strong ? STRONG : CHIP;
   const look = [
     styles.chip,
-    strong ? styles.strong : null,
+    strong ? styles.strong : leading ? null : styles.alone,
     { height, borderRadius: height / 2, backgroundColor: strong ? colors.ink : colors.tonal },
   ];
-  const inside = <Inside label={label} leading={leading} color={strong ? colors.bg : colors.ink} />;
+  const inside = (
+    <Inside label={label} leading={leading} color={strong ? colors.bg : quiet ? colors.muted : colors.ink} />
+  );
   return (
     <Animated.View {...(reducedMotion ? null : AMONG_OTHERS)}>
       {onPress ? (
@@ -222,6 +226,8 @@ const styles = StyleSheet.create({
     borderCurve: "continuous",
   },
   strong: { paddingHorizontal: SPACE[4] },
+  // Words with no mark before them, as far from one end as from the other.
+  alone: { paddingStart: SPACE[3] },
   words: { fontWeight: "500" },
   over: { height: CHIP, borderRadius: CHIP / 2, borderCurve: "continuous" },
   strip: { flexDirection: "row", alignItems: "center", gap: SPACE[2] },

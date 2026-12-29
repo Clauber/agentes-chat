@@ -7,6 +7,7 @@ import {
   StorageError,
   type StoredPart,
 } from "./blob";
+import type { PartAddress } from "./machine-protocol";
 
 /** The HTTP transport (global `fetch` by default; a fake S3 server in tests). */
 export type S3Fetch = (url: string, init: RequestInit) => Promise<Response>;
@@ -86,12 +87,18 @@ function locate(s: S3Settings, key: string) {
 }
 
 function decodeXml(s: string) {
-  return s
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&amp;/g, "&");
+  return (
+    s
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      // MinIO writes its quotes by number, in the parts' tags among others.
+      .replace(/&#(?:x([0-9a-f]{1,5})|(\d{1,6}));/gi, (_, hex, dec) =>
+        String.fromCodePoint(hex ? Number.parseInt(hex, 16) : Number(dec)),
+      )
+      .replace(/&amp;/g, "&")
+  );
 }
 
 const encodeXml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -140,6 +147,10 @@ export function createS3BlobStore(
   if (endpoint.protocol !== "https:" && endpoint.protocol !== "http:")
     throw new StorageError("invalid_endpoint", "The endpoint must be an https URL");
 
+  // An http endpoint is never linked to: a page served over https can't load it (mixed content), and it is most
+  // often a bucket on the server's own network. Its files go through the server.
+  const links = options.presign !== false && endpoint.protocol !== "http:";
+
   type Method = "GET" | "PUT" | "POST" | "DELETE" | "HEAD";
   type SendInit = {
     query?: Record<string, string>;
@@ -164,33 +175,44 @@ export function createS3BlobStore(
     }
   }
 
-  async function sendOnce(method: Method, key: string, init: SendInit): Promise<Response> {
+  /** A request with its signature in its headers (`host` and `content-length` are signed, and set by the transport). */
+  function signed(
+    method: Method,
+    key: string,
+    payloadHash: string,
+    init: Pick<SendInit, "query" | "contentType" | "range"> & { length?: number },
+  ): PartAddress {
     const { origin, host, path } = locate(settings, key);
-    const query = init.query ?? {};
     const { amzDate, date } = amzDates(now());
-    const payloadHash = sha256Hex(init.body ?? new Uint8Array());
     const headers: Record<string, string> = {
       host,
       "x-amz-content-sha256": payloadHash,
       "x-amz-date": amzDate,
       ...(init.contentType ? { "content-type": init.contentType } : {}),
       ...(init.range ? { range: `bytes=${init.range.start}-${init.range.end}` } : {}),
+      ...(init.length === undefined ? {} : { "content-length": String(init.length) }),
     };
     const names = Object.keys(headers).sort();
     const canonicalHeaders = names.map((n) => `${n}:${String(headers[n]).trim()}\n`).join("");
     const signedHeaders = names.join(";");
-    const qs = canonicalQuery(query);
+    const qs = canonicalQuery(init.query ?? {});
     const canonicalRequest = [method, path, qs, canonicalHeaders, signedHeaders, payloadHash].join("\n");
     const credential = `${settings.accessKeyId}/${date}/${settings.region}/s3/aws4_request`;
-    const signed = signature(settings, canonicalRequest, amzDate, date);
-    const fields = [`Credential=${credential}`, `SignedHeaders=${signedHeaders}`, `Signature=${signed}`];
-    const authorization = `AWS4-HMAC-SHA256 ${fields.join(", ")}`;
-    // `host` is signed but set by the transport.
-    const sendHeaders = Object.fromEntries(Object.entries(headers).filter(([n]) => n !== "host"));
+    const sum = signature(settings, canonicalRequest, amzDate, date);
+    const fields = [`Credential=${credential}`, `SignedHeaders=${signedHeaders}`, `Signature=${sum}`];
+    const sent = Object.entries(headers).filter(([n]) => n !== "host" && n !== "content-length");
+    return {
+      url: `${origin}${path}${qs ? `?${qs}` : ""}`,
+      headers: { ...Object.fromEntries(sent), authorization: `AWS4-HMAC-SHA256 ${fields.join(", ")}` },
+    };
+  }
+
+  async function sendOnce(method: Method, key: string, init: SendInit): Promise<Response> {
+    const { url, headers } = signed(method, key, sha256Hex(init.body ?? new Uint8Array()), init);
     try {
-      return await http(`${origin}${path}${qs ? `?${qs}` : ""}`, {
+      return await http(url, {
         method,
-        headers: { ...sendHeaders, authorization },
+        headers,
         body: init.body,
         redirect: "manual",
         signal: AbortSignal.timeout(
@@ -211,9 +233,7 @@ export function createS3BlobStore(
     extra: Record<string, string>,
     headers: Record<string, string> = {},
   ): string | null {
-    // An http endpoint is never linked to: a page served over https can't load it (mixed content), and it is most
-    // often a bucket on the server's own network. Its files go through the server.
-    if (options.presign === false || endpoint.protocol === "http:") return null;
+    if (!links) return null;
     const { origin, host, path } = locate(settings, key);
     const { amzDate, date } = amzDates(now());
     const expires = Math.max(1, Math.min(604_800, Math.round(expiresInSeconds)));
@@ -266,6 +286,9 @@ export function createS3BlobStore(
     },
     async signedUrl(upload, number, { expiresInSeconds }) {
       return presign("PUT", upload.key, expiresInSeconds, partQuery(upload, number));
+    },
+    async signedPart(upload, number, { sha256, size }) {
+      return links ? signed("PUT", upload.key, sha256, { query: partQuery(upload, number), length: size }) : null;
     },
     async list(upload) {
       const found: StoredPart[] = [];

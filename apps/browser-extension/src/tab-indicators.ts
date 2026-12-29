@@ -3,7 +3,8 @@ import { nearestPreset } from "@agenteschat/ui/agent/engine";
 type Color = chrome.tabGroups.TabGroup["color"];
 type Look = { name: string; color: string; face: number[] };
 type Mark = { tabId: number; groupId?: number };
-type Owner = Mark & { agentId: string };
+/** `title`: what its group was last called here. */
+type Owner = Mark & { agentId: string; title?: string };
 
 const colors: Record<string, Color> = {
   sky: "blue",
@@ -17,17 +18,19 @@ const colors: Record<string, Color> = {
 };
 
 // Keep the brand visible without splitting a grapheme or allowing a direction override.
-function label(name: string, compact = false) {
+function label(name: string, compact = false, others = 0) {
   const clean = name
     .replace(/\p{Bidi_Control}/gu, "")
     .replace(/\s+/gu, " ")
     .trim();
   if (!clean) return "agentes.chat";
+  // A group's name has little room: with several agents, the count takes the brand's place.
+  const end = others ? ` +${others}` : " - agentes.chat";
   if (compact && clean.length > 18) {
     const letters = Array.from(new Intl.Segmenter().segment(clean), (part) => part.segment);
-    if (letters.length > 18) return `${letters.slice(0, 17).join("")}… - agentes.chat`;
+    if (letters.length > 18) return `${letters.slice(0, 17).join("")}…${end}`;
   }
-  return `${clean} - agentes.chat`;
+  return `${clean}${end}`;
 }
 
 function available(tab: chrome.tabs.Tab) {
@@ -86,13 +89,27 @@ export class TabIndicators {
     });
   }
 
-  private async group(owner: Owner, look: Look) {
+  /** The group says how many share its tab, unless the person renamed it or it holds other tabs too. */
+  private async rename(owner: Owner, look: Look, others: number) {
+    const { tabGroups } = this.browser;
+    const { groupId } = owner;
+    const title = label(look.name, true, others);
+    if (groupId === undefined || owner.title === title) return;
+    if ([...this.owners.values()].some((other) => other !== owner && other.groupId === groupId)) return;
+    const group = await tabGroups.get(groupId);
+    if (group.shared || group.title !== owner.title) return;
+    await tabGroups.update(groupId, { title });
+    owner.title = title;
+  }
+
+  private async group(owner: Owner, look: Look, others: number) {
     const { tabs, tabGroups } = this.browser;
     if (!tabGroups?.update || !tabs.group || !tabs.ungroup) return;
     const { tabId, agentId } = owner;
     const tab = await tabs.get(tabId);
     if (!available(tab)) return;
-    const title = label(look.name, true);
+    const title = label(look.name, true, others);
+    owner.title = title;
     const color = colors[nearestPreset(look.color)] ?? "blue";
     // Never search the person's groups by name. Reuse only a live member's own group in this window.
     let target: number | undefined;
@@ -124,7 +141,8 @@ export class TabIndicators {
     }
   }
 
-  show(tabId: number, agentId: string, look: Look) {
+  /** `others`: the agents that share the tab with this one, named on the toolbar button. */
+  show(tabId: number, agentId: string, look: Look, others: string[] = []) {
     return this.run(async () => {
       const { action } = this.browser;
       const existing = this.owners.get(tabId);
@@ -134,12 +152,12 @@ export class TabIndicators {
       this.owners.set(tabId, owner);
       // The toolbar also identifies pinned tabs, tabs in a personal group and browsers without tab groups.
       await Promise.allSettled([
-        action.setTitle({ tabId, title: label(look.name) }),
+        action.setTitle({ tabId, title: label([look.name, ...others].join(", ")) }),
         look.face.length && typeof ImageData !== "undefined"
           ? action.setIcon({ tabId, imageData: new ImageData(new Uint8ClampedArray(look.face), 48) })
           : undefined,
         // Navigation refreshes the toolbar but respects a group that the person moved or removed.
-        previous ? undefined : this.group(owner, look),
+        previous ? this.rename(owner, look, others.length) : this.group(owner, look, others.length),
       ]);
       if (!previous) await this.save();
     });

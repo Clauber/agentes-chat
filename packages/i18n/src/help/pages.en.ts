@@ -410,7 +410,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
               "Usage, costs and activity history",
             ],
           },
-          "To use the file, open **Settings\u00a0›\u00a0Import and export** in the other workspace and drop the .zip. That brings everything but the wiki and the files, which stay in the .zip. The phone app's file is a .json, with no wiki and no files.",
+          "To use the file, open **Settings\u00a0›\u00a0Import and export** in the other workspace and drop the .zip. That brings everything but the wiki and the files, which stay in the .zip.",
         ],
       },
     ],

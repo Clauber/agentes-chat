@@ -75,26 +75,23 @@ export function listRowBand(os: OS, lead: number, words: ListRowWords): number {
 }
 
 /**
- * A full-title link can give all its width to the words. Keep conversation faces next to their previews. The air
- * between two faces parts the rows on both systems: the iPhone's hairline comes back only at the largest text
+ * The air between two faces parts the rows on both systems: the iPhone's hairline comes back only at the largest text
  * (`fullWidth`), where a row's words take many lines.
  */
-export function listRowAccessories(
+export const listRowAccessories = (
   os: OS,
-  {
-    fullWidth,
-    titleLines,
-    chevron,
-    divider,
-  }: { fullWidth: boolean; titleLines: number; chevron: boolean; divider: boolean },
-) {
-  const separate = fullWidth && titleLines === 0 && chevron;
-  return {
-    separate,
-    showDivider: os === "ios" && divider && fullWidth,
-    showChevron: os === "ios" && chevron,
-  };
-}
+  { fullWidth, chevron, divider }: { fullWidth: boolean; chevron: boolean; divider: boolean },
+) => ({
+  showDivider: os === "ios" && divider && fullWidth,
+  showChevron: os === "ios" && chevron,
+});
+
+/**
+ * At the largest letters a time of some length ("Mon, 19 Oct") leaves the title a word a line beside it: it then goes
+ * under the title. A short one ("13:04", "today") stays at the end of the title's line.
+ */
+export const timeUnderTitle = (fullWidth: boolean, time: string | null | undefined): boolean =>
+  fullWidth && (time ?? "").length > 8;
 
 /** The label's first line can align a row's icon or switch only when the two share a line. */
 export const alignToLabel = (multiline: boolean, separate: boolean) => multiline && !separate;

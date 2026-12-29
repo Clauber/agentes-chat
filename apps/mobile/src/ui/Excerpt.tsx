@@ -49,7 +49,6 @@ export function Excerpt({
     >
       {head ? <View style={[styles.head, { borderBottomColor: colors.separator }]}>{head}</View> : null}
       <View style={whole ? null : [styles.clip, { maxHeight: long ? CUT : CUT + SPARE }]}>
-        {/* Its own height, uncut. */}
         <View onLayout={(e) => setLong(e.nativeEvent.layout.height > CUT + SPARE)}>{children}</View>
         {cut ? <LinearGradient pointerEvents="none" colors={[withAlpha(fill, 0), fill]} style={styles.fade} /> : null}
       </View>
@@ -84,7 +83,10 @@ const styles = StyleSheet.create({
     marginBottom: SPACE[3],
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  clip: { overflow: "hidden" },
+  // Nothing scrolls here: it is how a box cuts what is in it and lets it be as tall as it is. One that only hides hands
+  // its own most height down, so a long text measured no taller than the cut: it was cut with no button to read the
+  // rest, or, a line over it, was found long, cut shorter, found short again, and so on while its tray was open.
+  clip: { overflow: "scroll" },
   fade: { position: "absolute", left: 0, right: 0, bottom: 0, height: 56 },
   more: { alignSelf: "flex-start", marginTop: SPACE[2] },
   moreWords: { fontWeight: "600" },

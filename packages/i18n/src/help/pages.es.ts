@@ -413,7 +413,7 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
               "Uso, costos e historial de actividad",
             ],
           },
-          "Para usar el archivo, abre **Configuración › Importar y exportar** en el otro espacio de trabajo y suelta el .zip. Así llega todo menos la wiki y los archivos, que se quedan en el .zip. El archivo de la app del teléfono es un .json, sin la wiki ni los archivos.",
+          "Para usar el archivo, abre **Configuración › Importar y exportar** en el otro espacio de trabajo y suelta el .zip. Así llega todo menos la wiki y los archivos, que se quedan en el .zip.",
         ],
       },
     ],

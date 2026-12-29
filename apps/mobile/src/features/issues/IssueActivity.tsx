@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { LayoutAnimationConfig } from "react-native-reanimated";
 import { GroupedHeader, LineIcon, PAGE_X, SCREEN_X, SkeletonList, Text, useFontScale, useReducedMotion } from "@/ui";
+import { SocialMark } from "@/ui/auth/SocialMarks";
 import { AMONG_OTHERS } from "@/ui/entrances";
 import { SPACE } from "@/ui/rhythm";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
@@ -13,7 +14,7 @@ import { MessageText } from "../chat/MessageText";
 import { MessageFiles } from "../files/MessageFiles";
 import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
-import { useConnection, useDirectory, useOrgId } from "../shared/hooks";
+import { useColors, useConnection, useDirectory, useOrgId } from "../shared/hooks";
 
 /**
  * "Atividade": what happened to the task, the latest first, each with who did it and when, and the comments of before
@@ -63,16 +64,25 @@ const useWhenAt = () => {
 function Happened({ event: a }: { event: IssueActivity }) {
   const { t } = useTranslation();
   const dir = useDirectory();
+  const c = useColors();
   const when = useWhenAt();
+  // Done on GitHub by somebody with no account here: the author is only who linked the pull request.
+  const login = a.textParams?.login;
   // Beside large letters the time takes too much of the line.
   const under = useFontScale() > CHROME_MAX_SCALE;
   return (
     <View accessible style={styles.row}>
-      <Doer who={a.author} />
+      {login ? (
+        <LineIcon variant="small" size={FACE}>
+          <SocialMark provider="github" color={c.ink2} size={FACE - 4} />
+        </LineIcon>
+      ) : (
+        <Doer who={a.author} />
+      )}
       <View style={[styles.words, under ? null : styles.line]}>
         <Text variant="small" tone="muted" style={under ? null : styles.grow}>
           <Text variant="small" style={styles.name}>
-            {dir.nameOf(a.author)}
+            {login ?? dir.nameOf(a.author)}
           </Text>
           {` ${issueEventText(t, a, (who) => dir.nameOf(who))}`}
           {a.auto ? ` (${t("issues.auto")})` : ""}

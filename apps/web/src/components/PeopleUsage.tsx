@@ -20,10 +20,8 @@ import {
 } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import {
-  capitalize,
   formatDecimal,
   formatInt,
-  formatMonth,
   formatPercent,
   formatShortDate,
   formatUsd,
@@ -39,6 +37,8 @@ import {
   type PeopleChip,
   type PeopleSort,
   type PersonRow,
+  paidText,
+  peopleMonthLine,
   personShare,
   sortPeople,
   USAGE_PERIODS,
@@ -234,10 +234,6 @@ function Share({ of, percent }: ReturnType<typeof personShare>) {
   );
 }
 
-/** What the API keys charged of a person's use, for beside their share of it; none when plans covered it all. */
-const paidText = (t: TFunction, locale: string, usd: number | undefined) =>
-  usd ? t("usageViews.paid", { amount: formatUsd(locale, usd) }) : null;
-
 /** A limit is this month's: in another period a row is that period's use alone. */
 const withoutLimit = (p: PersonRow): PersonRow => ({
   ...p,
@@ -322,7 +318,6 @@ function PeopleView({ switcher, person, onLimits }: { switcher: ReactNode; perso
     data.totalUsd,
     i18n.language,
   );
-  const month = capitalize(formatMonth(i18n.language, new Date(`${data.month}-15T12:00:00`)), i18n.language);
   const head = (by: PeopleSort, label: string, className?: string) => (
     <th className={className} aria-sort={sort.by === by ? (sort.desc ? "descending" : "ascending") : undefined}>
       <button
@@ -344,15 +339,7 @@ function PeopleView({ switcher, person, onLimits }: { switcher: ReactNode; perso
             <span>{t("peopleUsage.title")}</span>
             <InfoHint name={t("common.about", { label: t("peopleUsage.title") })}>{t("peopleUsage.about")}</InfoHint>
           </h3>
-          <span className="muted">
-            {data.totalPaidUsd
-              ? t("peopleUsage.sub", {
-                  month,
-                  count: data.people.length,
-                  amount: formatUsd(i18n.language, data.totalPaidUsd),
-                })
-              : `${month} · ${t("team.people", { count: data.people.length })}`}
-          </span>
+          <span className="muted">{peopleMonthLine(t, i18n.language, data)}</span>
         </div>
         <span className="pu-head__acts">
           <Button

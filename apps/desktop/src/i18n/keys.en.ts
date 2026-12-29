@@ -509,7 +509,11 @@ export const desktopEn = {
     fail: {
       computer: "This {{device}} couldn't connect to agentes.chat.",
       start: "agentes.chat didn't start on this {{device}}.",
-      database: "The database wasn't prepared.",
+      database:
+        "The database wasn't prepared. Try again. If it happens again, check that this {{device}} has free disk space.",
+      /** The database step ran past its limit, 30 minutes. */
+      databaseSlow:
+        "The database took more than 30 minutes to prepare, so setup stopped. Close other programs on this {{device}} and try again.",
       account: "Your account wasn't created.",
     },
     reason: {

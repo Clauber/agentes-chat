@@ -8,8 +8,8 @@ import { PAGE_X, Pressable, Text } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
 import { useErrorToast, useOrgId } from "../shared/hooks";
 import { errorHaptic } from "../shared/parts";
+import { openWikiLink } from "../wiki/open";
 import { WikiDoc } from "../wiki/WikiDoc";
-import { openWikiLink } from "../wiki/WikiScreen";
 import { writeDescription } from "./useTaskEdits";
 
 /**

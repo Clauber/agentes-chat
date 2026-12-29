@@ -33,6 +33,7 @@ import {
   listMachines,
   MACHINE_TOOLS,
   machineCliInstall,
+  machinePartAddress,
   moveAgentsFromMachine,
   NotFoundError,
   openFilePull,
@@ -1406,7 +1407,8 @@ const UploadPartsStart = z.object({
   size: z.number().int().min(1),
   contentType: z.string().max(200).nullable(),
 });
-const UploadPartsFinish = z.object({ sha256: z.string().regex(/^[0-9a-f]{64}$/) });
+/** The hash of one part, or of the whole file at the finish. */
+const UploadHash = z.object({ sha256: z.string().regex(/^[0-9a-f]{64}$/) });
 
 const DeviceBody = z.object({
   name: z.string().max(80).default(""),
@@ -1729,8 +1731,8 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
     uploadStep(c, async (id) => {
       const body = await stepBody(c, UploadPartsStart);
       if (!body) return badStep(c);
-      const { partSize, parts } = await startMachineParts(uploadDeps(), { ...id, ...body });
-      return c.json({ partSize, parts }, 201);
+      const { partSize, parts, direct } = await startMachineParts(uploadDeps(), { ...id, ...body });
+      return c.json({ partSize, parts, direct }, 201);
     }),
   );
   api.put("/machines/uploads/:uploadId/parts/:number", (c) =>
@@ -1740,9 +1742,18 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
       return c.body(null, 204);
     }),
   );
+  // The part straight to the bucket instead, from a runner that asks for it (`direct` in the start's answer).
+  api.post("/machines/uploads/:uploadId/parts/:number/address", (c) =>
+    uploadStep(c, async (id) => {
+      const body = await stepBody(c, UploadHash);
+      if (!body) return badStep(c);
+      const part = { ...id, ...body, number: Number(c.req.param("number")) };
+      return c.json({ address: await machinePartAddress(uploadDeps(), part) }, 200);
+    }),
+  );
   api.post("/machines/uploads/:uploadId/finish", (c) =>
     uploadStep(c, async (id) => {
-      const body = await stepBody(c, UploadPartsFinish);
+      const body = await stepBody(c, UploadHash);
       if (!body) return badStep(c);
       return c.json({ ok: true, ...(await finishMachineParts(uploadDeps(), { ...id, ...body })) }, 200);
     }),

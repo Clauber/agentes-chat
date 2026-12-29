@@ -579,8 +579,8 @@ async function selfTest(tab: Tab, reverse: Tab) {
   await tab.run(`geometry.load(${JSON.stringify(far)})`);
   if (!(await tab.run<boolean>('document.querySelector("p").checkVisibility({ contentVisibilityAuto: true })')))
     wrong.push("a message far off the screen was not laid out");
-  // A conversation's thumb and those inside it are clear until the pointer or the focus is in it, and no message in it is
-  // given their color: one they inherit restyles every message on each Tab.
+  // A conversation's thumb and those inside it are clear until the pointer or the keyboard is in it, and no message in it
+  // is given their color: one they inherit restyles every message on each Tab.
   await tab.resize(WIDTHS[0] as number);
   await tab.reload();
   await tab.run(`geometry.load('<div class="channel__messages"><p>Oi</p><pre>oi</pre></div>')`);
@@ -599,7 +599,12 @@ async function selfTest(tab: Tab, reverse: Tab) {
   await pointAt(-1, -1);
   await tab.run('document.querySelector("pre").tabIndex = 0');
   await tab.run('document.querySelector("pre").focus()');
-  await thumbs("with the focus in it", false);
+  await thumbs("with the focus a click left in it", true);
+  // The frame says a pointer is in use: off, the focus is the keyboard's. Back right after, for the screens this tab lays
+  // out next.
+  await tab.run('document.documentElement.removeAttribute("data-pointer")');
+  await thumbs("with the keyboard in it", false);
+  await tab.run('document.documentElement.setAttribute("data-pointer", "")');
   // The pointer stays where it is left: over the window, the screens after this one would be drawn hovered in this tab
   // and not in its twin.
   if (await tab.run<boolean>('document.documentElement.matches(":hover")'))

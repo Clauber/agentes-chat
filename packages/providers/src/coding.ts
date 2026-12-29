@@ -1,7 +1,7 @@
 /** Public metadata shared by the API, web and phone. Credentials, native tool names and
  * access checks live with the server adapters. Only these ids are valid on the wire. */
 type CodingApp = { label: string; setup: string; aliases?: readonly string[] } & (
-  | { target: "mcp"; access: string; steps?: boolean }
+  | { target: "mcp"; access: string; steps?: boolean; modes?: boolean }
   | { target: "computer"; paired: true }
   | { target: "computer"; paired: false; toolchains: { linux: string; darwin: string } }
 );
@@ -13,6 +13,7 @@ export const codingApps = {
     access: "coding.t3Access",
     aliases: ["t3code"],
     steps: true,
+    modes: true,
   },
   // The bare orca executable on Linux is a screen reader.
   orca: {
@@ -41,6 +42,25 @@ export function isCodingApp(value: unknown): value is CodingAppId {
 
 /** Apps that report each step of a session (ADR 0320). The others only say how its turn stands. */
 export const reportsSteps = (id: CodingAppId) => "steps" in codingApps[id];
+
+/** Apps that take a mode for the sessions an agent starts (ADR 0320, addendum of 2026-12-26). */
+export const takesCodingMode = (id: CodingAppId) => "modes" in codingApps[id];
+
+/**
+ * A coding app connection's mode (ADR 0320, addendum of 2026-12-26): how much the app does on its own in a session an
+ * agent starts. `ask` asks a person in the app before each command and file change, `edits` accepts file edits and asks
+ * before the rest, `auto` (the default) lets the AI approve routine actions and ask about risky ones, `full` runs
+ * everything without asking. Only who may change the connection chooses it.
+ */
+export const CODING_MODES = ["ask", "edits", "auto", "full"] as const;
+export type CodingMode = (typeof CODING_MODES)[number];
+/** What a connection starts with, never a fallback: a launch whose connection or agent is gone is `ask`. */
+export const DEFAULT_CODING_MODE: CodingMode = "auto";
+
+/** At "Sempre perguntar" (ADR 0173) every change asks first, in the coding app too: the mode is never wider. */
+export function codingModeApplied(mode: CodingMode, approvalsLevel: string): CodingMode {
+  return approvalsLevel === "always" ? "ask" : mode;
+}
 
 /** Direct apps use a computer ID. Paired apps require a separate, revocable connection on that computer. */
 type ComputerAppId<Paired extends boolean> = {

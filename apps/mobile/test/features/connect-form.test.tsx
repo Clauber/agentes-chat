@@ -12,6 +12,7 @@ import {
   seedState,
   show,
   submit,
+  toPress,
   type,
   words,
 } from "../render";
@@ -100,7 +101,9 @@ describe("connecting a server by its address", () => {
     await type("Name of header 1", "X-Tenant");
     await press(way);
     await press("Request headers");
-    await press("Hide advanced settings");
+    expect(toPress("Advanced settings").getAttribute("aria-expanded")).toBe("true");
+    await press("Advanced settings");
+    expect(toPress("Advanced settings").getAttribute("aria-expanded")).toBe("false");
     expect(words()).not.toContain("Request headers");
     await connect();
     expect(field("Name of header 1").value).toBe("X-Tenant");
@@ -113,7 +116,7 @@ describe("connecting a server by its address", () => {
     await type("Name of header 1", "X-Tenant");
     await type("Value of header 1", "acme");
     await press("Request headers");
-    await press("Hide advanced settings");
+    await press("Advanced settings");
     await press("Connect");
     expect(words()).toContain(
       "The server didn't accept these headers. Check their values, or connect with an API key.",
@@ -145,7 +148,7 @@ describe("the headers an account already has", () => {
     expect(words()).toContain(STAY);
     await press("Automatic");
     await press("Request headers");
-    await press("Hide advanced settings");
+    await press("Advanced settings");
     await press("Connect");
     refusal = refuse("connector.unreachable");
     await press("Connect");

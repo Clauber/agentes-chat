@@ -364,6 +364,12 @@ export const ICONS = {
   // Where a call sounds: the loudspeaker (the phone sending its sound out), and headphones or earbuds.
   speakerphone: [r(7.5, 3, 9, 18, 2.2), p("M11 17.8h2"), p("M4.4 8.6a6 6 0 0 0 0 6.8M19.6 8.6a6 6 0 0 1 0 6.8")],
   headphones: [p("M4 16V12a8 8 0 0 1 16 0v4"), r(4, 14, 4, 6, 1.6), r(16, 14, 4, 6, 1.6)],
+  // What comes again and again (an event, a routine): the web's (kit `repeat`) on this grid.
+  repeat: [
+    p(
+      "M4.8 11.4V9.6a3.6 3.6 0 0 1 3.6-3.6h10.2M15.6 3 18.6 6 15.6 9M19.2 12.6v1.8a3.6 3.6 0 0 1-3.6 3.6H5.4M8.4 21 5.4 18 8.4 15",
+    ),
+  ],
   // A raised hand in a call: the web's (kit `hand`) on this grid.
   hand: [
     p(

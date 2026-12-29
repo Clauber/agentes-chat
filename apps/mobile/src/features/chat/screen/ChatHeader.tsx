@@ -111,7 +111,7 @@ export function useChatTitle({
             ? t("issues.open", { number: rootWork.number, title: rootWork.title })
             : info
               ? // A thread on a GIF or a sticker has no words of its own to title it (ADR 0091).
-                threadTitle(info) ||
+                threadTitle(info, t("channel.deleted")) ||
                 previewOf(root ? textOrMedia(t, root.body, root.meta) : "") ||
                 t("mobile.chat.thread")
               : ""

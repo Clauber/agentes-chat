@@ -450,7 +450,8 @@
     "fail": {
       "computer": "Este {{device}} no pudo conectarse a agentes.chat.",
       "start": "agentes.chat no se inició en esta {{device}}.",
-      "database": "La base de datos no se preparó.",
+      "database": "La base de datos no se preparó. Inténtalo de nuevo. Si vuelve a pasar, comprueba que quede espacio libre en el disco de este {{device}}.",
+      "databaseSlow": "La base de datos tardó más de 30 minutos en prepararse y la configuración se detuvo. Cierra otros programas de este {{device}} e inténtalo de nuevo.",
       "account": "Tu cuenta no se creó."
     },
     "reason": {

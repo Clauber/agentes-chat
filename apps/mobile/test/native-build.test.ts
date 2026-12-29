@@ -234,23 +234,26 @@ describe("the native build's config", () => {
     for (const file of font[1].fonts) expect(existsSync(join(ROOT, file))).toBe(true);
   });
 
-  test("only the preview app asks for full screen over the lock screen, which Google Play wants declared first", async () => {
+  test("asks for full screen over the lock screen, unless whoever builds the app says no", async () => {
     const FULL_SCREEN = "android.permission.USE_FULL_SCREEN_INTENT";
-    const of = async (variant: string) => {
-      const was = process.env.APP_VARIANT;
-      process.env.APP_VARIANT = variant;
+    const of = async (said?: string) => {
+      const was = process.env.RINGS_FULL_SCREEN;
+      if (said === undefined) delete process.env.RINGS_FULL_SCREEN;
+      else process.env.RINGS_FULL_SCREEN = said;
       try {
-        const built = (await import(`../app.config.ts?${variant}`)) as { default: typeof config };
+        const built = (await import(`../app.config.ts?${said}`)) as { default: typeof config };
         const { permissions = [], blockedPermissions = [] } = built.default({ config: {} } as never).android ?? {};
         return { asks: permissions, kept: blockedPermissions.includes(FULL_SCREEN) ? "out" : "in" };
       } finally {
-        if (was === undefined) delete process.env.APP_VARIANT;
-        else process.env.APP_VARIANT = was;
+        if (was === undefined) delete process.env.RINGS_FULL_SCREEN;
+        else process.env.RINGS_FULL_SCREEN = was;
       }
     };
-    expect(await of("preview")).toEqual({ asks: [FULL_SCREEN], kept: "in" });
+    expect(await of()).toEqual({ asks: [FULL_SCREEN], kept: "in" });
+    // As the workflow passes a repository variable that isn't set.
+    expect(await of("")).toEqual({ asks: [FULL_SCREEN], kept: "in" });
     // Whatever a library's own manifest asks for.
-    expect(await of("production")).toEqual({ asks: [], kept: "out" });
+    expect(await of("0")).toEqual({ asks: [], kept: "out" });
   });
 
   test("calls: the call library's plugin, and Android's call service module", () => {

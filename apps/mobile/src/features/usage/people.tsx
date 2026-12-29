@@ -9,9 +9,9 @@ import {
 } from "@agenteschat/client";
 import { mayAsk } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { formatDecimal, formatShortDate, formatUsd, relativeTime } from "@agenteschat/client/lib/format";
+import { formatShortDate, formatUsd, relativeTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { type PersonRow, personAmount } from "@agenteschat/client/lib/person-usage";
+import { type PersonRow, peopleMonthLine, sortPeople } from "@agenteschat/client/lib/person-usage";
 import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
@@ -21,11 +21,9 @@ import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import {
   Button,
-  Disclosure,
   EmptyState,
   EventPillAction,
   EventPillText,
-  InfoHint,
   MEDIA_ROW,
   MediaRow,
   RowPressable,
@@ -40,7 +38,7 @@ import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
-import { hasPeopleUsage, peopleMonthLine } from "./logic";
+import { hasPeopleUsage, personUse } from "./logic";
 import { PersonDays } from "./PersonUsageScreen";
 import { Meter, UsageCard } from "./parts";
 
@@ -102,38 +100,21 @@ export function PeopleList() {
   if (!hasPeopleUsage(data.people)) return <FirstRequest agent={rightHandOf(dir.agents)} />;
   const agentName = (id: string) => dir.nameOf({ type: "agent", id });
   const tone = (p: PersonRow) => (p.state === "at" ? c.danger : p.state === "near" ? c.warn : undefined);
-  const month = (
-    <Text variant="footnote" tone="muted">
-      {peopleMonthLine(t, i18n.language, data)}
-    </Text>
-  );
   return (
     <UsageCard icon="members" title={t("peopleUsage.title")}>
-      {/* Any person's amount an estimate (≈): what that means is behind the month line's ⓘ. */}
-      {data.people.some((p) => p.estimated) ? (
-        <InfoHint
-          name={t("common.about", { label: t("usageViews.apiPrice") })}
-          text={t("usageViews.apiPriceHint")}
-          variant="footnote"
-        >
-          {month}
-        </InfoHint>
-      ) : (
-        month
-      )}
-      {data.people.map((p, i) => {
-        const amount = personAmount(t, i18n.language, p.estimated, p.monthUsd);
-        const limit =
-          p.limitUsd === null
-            ? t("peopleUsage.meter.noLimit")
-            : t("peopleUsage.meter.of", { limit: formatDecimal(i18n.language, p.limitUsd) });
+      <Text variant="footnote" tone="muted">
+        {peopleMonthLine(t, i18n.language, data)}
+      </Text>
+      {/* By what the rows show: the server's own order is by an amount none of them has. */}
+      {sortPeople(data.people, "usage", true, data.totalUsd, i18n.language).map((p, i) => {
+        const use = personUse(t, i18n.language, p, data);
         const now = nowLine(t, i18n.language, agentName, p);
         return (
           <RowPressable
             key={p.userId}
             hold
             accessibilityRole="button"
-            accessibilityLabel={`${p.name}, ${amount} ${limit}, ${now}, ${t("peopleUsage.drawer.days")}`}
+            accessibilityLabel={`${p.name}, ${use}, ${now}, ${t("peopleUsage.drawer.days")}`}
             onPress={() => router.push({ pathname: "/person-usage/[id]", params: { id: p.userId } })}
             style={[styles.row, i > 0 && { borderTopColor: c.line, borderTopWidth: StyleSheet.hairlineWidth }]}
           >
@@ -141,9 +122,11 @@ export function PeopleList() {
               size="row"
               face={<Face who={{ type: "person", id: p.userId }} size={MEDIA_ROW.row.face} live={false} />}
               name={p.name}
-              end={<Disclosure />}
+              chevron
             >
-              <Text variant="footnote" tone="ink2" style={styles.tabular}>{`${amount} ${limit}`}</Text>
+              <Text variant="footnote" tone="ink2" style={styles.tabular}>
+                {use}
+              </Text>
               {p.limitUsd !== null ? (
                 <Meter value={Math.min(100, p.percent ?? 0)} label={p.name} mark={80} color={tone(p)} />
               ) : null}

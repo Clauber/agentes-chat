@@ -155,6 +155,12 @@ test("native patterns never ask for a wildcard host and the document check inclu
     "https://files.example.com:8090",
   );
   expect(allowedSite("https://files.example.com:8090/home", server, ["example.com"])).toBeNull();
+  // An editor that keeps its text in its address is the same site however long that gets.
+  const text = "a".repeat(5_000);
+  expect(allowedSite(`https://example.com/play?theme=dark#${text}`, server)?.href).toBe(
+    "https://example.com/play?theme=dark",
+  );
+  expect(allowedSite(`https://example.com/play?code=${text}#end`, server)?.href).toBe("https://example.com/play");
   for (const value of [
     undefined,
     "",

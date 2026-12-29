@@ -384,7 +384,7 @@ describe("read_artifact allows what list_artifacts offers", () => {
 });
 
 describe("list_routines shows a person what Settings › Rotinas shows them", () => {
-  test("a routine made in someone's DM keeps its instructions from another person's run", async () => {
+  test("a routine made in someone's DM is unknown to another person's run", async () => {
     f = await setup();
     const bob = await addMember(f.db, f.org.id, "member", "bob");
     await createRoutine({ db: f.db, pubsub: f.pubsub, context: f.context }, f.owner.id, f.org.id, {
@@ -409,9 +409,8 @@ describe("list_routines shows a person what Settings › Rotinas shows them", ()
     };
     expect(await list(f.owner.id)).toContain("query the payroll table");
     const forBob = await list(bob.id);
-    expect(forBob).toContain("Payroll total");
+    expect(forBob).not.toContain("Payroll total");
     expect(forBob).not.toContain("query the payroll table");
-    expect(forBob).toContain("(instructions private");
     // Nobody behind the run: the agent's own view.
     expect(await list(null)).toContain("query the payroll table");
   });

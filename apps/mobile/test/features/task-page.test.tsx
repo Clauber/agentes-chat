@@ -1,5 +1,5 @@
 import { afterEach, expect, setSystemTime, test } from "bun:test";
-import { type ApiClient, ApiError, type Issue, type IssuePatch } from "@agenteschat/client";
+import { type ApiClient, ApiError, type Issue, type IssueColumn, type IssuePatch } from "@agenteschat/client";
 import { message } from "../chat";
 import {
   ADA_ID,
@@ -85,6 +85,64 @@ test("each thing one changes says how it is, and what is picked shows there at o
   await press("Done");
   expect(tile("Column")).toBe("Column: Done");
   expect(sent).toEqual([{ columnId: expect.any(String) }]);
+});
+
+test("beside their faces, the several a task has are named short, and whole to a screen reader", async () => {
+  const state = seedState();
+  for (const m of state.members) m.name = m.userId === JOAO.id ? "João Reis" : "Ana Prado";
+  await open({ assignees: [{ type: "agent", id: ADA_ID }, JOAO, { type: "person", id: "u-walter" }] }, { state });
+  expect(tile("Assignee")).toBe("Assignee: Ada, João Reis, and Ana Prado");
+  expect(words()).toContain("Ada, João, and Ana");
+});
+
+test("a board with more columns than a menu holds lists them by stage", async () => {
+  const board = {
+    todo: ["Ideas", "Next"],
+    in_progress: ["Cutting", "Sewing", "Painting"],
+    in_review: ["Check"],
+    done: ["Shipped", "Paid"],
+    canceled: ["Dropped"],
+  };
+  const columns = Object.entries(board).flatMap(([stage, names]) =>
+    names.map((name, position) => ({ id: name, stage: stage as IssueColumn["stage"], name, position })),
+  );
+  const { sent } = await open(
+    {},
+    {
+      server: (api) => {
+        api.issues.columns = async () => columns;
+      },
+    },
+  );
+  await press("Column: Cutting");
+  expect(words()).toMatch(
+    /To do.*Ideas.*In progress.*Cutting.*Sewing.*In review.*Check.*Done.*Paid.*Canceled.*Dropped/s,
+  );
+  await press("Sewing");
+  expect(sent).toEqual([{ columnId: "Sewing" }]);
+});
+
+test("projects that didn't load are asked for again as one presses, and why they don't come is said", async () => {
+  let down = true;
+  const { sent } = await open(
+    {},
+    {
+      server: (api) => {
+        api.issues.projects = async () => {
+          if (down) throw new ApiError(500, "internal", "Down");
+          return { projects: [{ id: "p-1", name: "Spring", color: "graphite", archived: false, open: 0 }], unfiled: 0 };
+        };
+      },
+    },
+  );
+  await press("More options");
+  await press("Project");
+  expect(words()).toContain("Something went wrong");
+  down = false;
+  await press("More options");
+  await press("Project");
+  await press("Spring");
+  expect(sent).toEqual([{ projectId: "p-1" }]);
 });
 
 afterEach(() => void setSystemTime());
@@ -212,4 +270,28 @@ test("the task's name is written from the page's menu", async () => {
   await settle(4);
   expect(sent).toEqual([{ title: "Shelves for the shop" }]);
   expect(words()).toContain("Shelves for the shop");
+});
+
+test("a merge by somebody with no account here goes by their GitHub name, not by who linked the pull request", async () => {
+  await open(
+    {},
+    {
+      server: (api) => {
+        api.issues.activity = async () => [
+          {
+            id: "merged",
+            kind: "event",
+            event: "pr_merged",
+            author: JOAO,
+            text: "octo-dev merged pull request #42",
+            textCode: "pr_merged",
+            textParams: { login: "octo-dev", number: "42" },
+            createdAt: new Date().toISOString(),
+          },
+        ];
+      },
+    },
+  );
+  expect(words()).toContain("octo-dev merged PR #42");
+  expect(words()).not.toContain("João");
 });

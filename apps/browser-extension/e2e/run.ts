@@ -1,9 +1,20 @@
 import assert from "node:assert/strict";
 import { fixture } from "./fixture";
 import { dark, launch, sessionCookies } from "./launch";
-import { allowHost, picture, sidePanel, toolbar, until } from "./panel";
-import { addPersonalTab, agentGroup, groups, openFromChat, personalLayout } from "./tab-groups";
+import { allowHost, CHIP, picture, sidePanel, until } from "./panel";
+import {
+  addPersonalTab,
+  agentGroup,
+  askBeside,
+  groups,
+  openApp,
+  openFromChat,
+  openSettings,
+  personalLayout,
+} from "./tab-groups";
 
+/** The card a payment asks with, in the panel and in the app. */
+const PAYMENT = "Pagar R$ 120,00";
 const manual = process.env.EXTENSION_MANUAL === "1";
 const t = await fixture();
 const { origin, orgId, model, site, other } = t;
@@ -80,31 +91,28 @@ try {
   console.log(manual ? "Manual pairing" : "No-copy pairing from the dialog in the app, whose button opened the panel");
   await click("Conectar");
   // Ready as it connects, with nothing left to choose anywhere.
-  await has("Posso abrir um site para você.");
+  await has("O que vamos fazer?");
   await page.getByRole("status").filter({ hasText: "Navegador conectado" }).waitFor();
   assert.equal(await page.getByRole("link", { name: "Falar com Dev" }).count(), 1);
   await geometry();
   await picture("02-pronto");
   await page.getByRole("dialog").getByRole("button", { name: "Fechar", exact: true }).last().click();
-  assert(!(await panel.evaluate<boolean>("!!document.querySelector('textarea')")));
   await button("Meu navegador").waitFor();
   console.log("Paired with the agent chosen before the code");
   await openFromChat(ctx, panel, t);
-  await personalLayout(ctx, panel, site);
+  await personalLayout(ctx, panel, site, model);
   const work = await ctx.newPage();
   await work.goto(site);
   await work.bringToFront();
-  toolbar();
-  await has("Compartilhar esta aba");
+  await has("Estúdio Aurora · Hoje");
   await picture("02-escolher");
-  await click("Compartilhar esta aba");
-  await has("Parar de compartilhar");
-  await work.locator("html > div").waitFor();
+  await askBeside(panel, model);
+  await work.locator(CHIP).waitFor();
   await geometry();
   const sharedGroup = await agentGroup(sw, 1);
   await picture("03-compartilhada");
   const opening = ctx.waitForEvent("page", { timeout: 10000 });
-  await click("Conversar no app");
+  await openApp(panel);
   const dm = await opening;
   dm.setDefaultTimeout(12000);
   await dm.waitForURL(`${origin}/org/${orgId}/dm/agent/${t.agentId}`);
@@ -117,11 +125,11 @@ try {
     if (!stayInApp) await work.bringToFront();
   };
   const approval = async (label: string) => {
-    await has("Permitir uma vez");
     await has(label);
+    await has("Recusar");
     await geometry();
   };
-  const allow = () => click("Permitir uma vez");
+  const allow = () => click("Aprovar");
   const answer = async (text: string) => {
     await dm.bringToFront();
     await dm.locator(".channel__messages .ac-msg").filter({ hasText: text }).last().waitFor();
@@ -143,7 +151,7 @@ try {
     const read = () =>
       sw.evaluate<string>(`chrome.scripting.executeScript({
       target:{tabId:${tabId}}, func:()=>{
-        const root = chrome.dom.openOrClosedShadowRoot(document.querySelector("html > div"));
+        const root = chrome.dom.openOrClosedShadowRoot(document.querySelector('${CHIP}'));
         const arrow = root.querySelector(".brw-cur__arrow");
         if (!arrow.getClientRects().length) return "hidden";
         if (root.querySelector(".brw-cur__who b").textContent !== "Dev") return "wrong agent";
@@ -175,7 +183,7 @@ try {
   await reveal();
   await until(async () => (await work.locator("input").inputValue()) === task, "autonomous fill");
   await cursor("input");
-  await has("Trabalhando na aba");
+  await has("Trabalhando nesta aba");
   await picture("04-preencher", 0);
   // The form moves when the list grows. Check the pointer while the button is still at the click location.
   await cursor("button");
@@ -183,7 +191,7 @@ try {
   await work.getByText(task, { exact: false }).waitFor();
   await answer(done);
   assert.equal(model.results.length, 7);
-  assert.equal(await personal.locator("html > div").count(), 0);
+  assert.equal(await personal.locator(CHIP).count(), 0);
   await personal.close();
   assert.deepEqual(await agentGroup(sw, 1), sharedGroup);
   console.log("A personal tab added to the native group remained invisible to the agent");
@@ -211,7 +219,7 @@ try {
   console.log("A screenshot of a tab behind the person's own left theirs in front");
 
   const received = "Capturei a lista de hoje.";
-  model.plan([{ action: "tabs" }, { action: "screenshot" }], received);
+  model.plan([{ action: "tabs", thinkMs: 900 }, { action: "screenshot" }], received);
   await tell("Mostre uma captura da aba compartilhada.");
   await until(async () => model.results.length === 2, "screenshot delivery");
   await answer(received);
@@ -231,7 +239,7 @@ try {
     };
   })()`);
   const interrupted = "Descartei a imagem após a troca de aba.";
-  model.plan([{ action: "tabs" }, { action: "screenshot" }], interrupted);
+  model.plan([{ action: "tabs", thinkMs: 900 }, { action: "screenshot" }], interrupted);
   await tell("Teste a captura enquanto troco de aba.");
   await until(() => sw.evaluate<boolean>("!!globalThis.releaseImage"), "pending screenshot");
   await dm.bringToFront();
@@ -290,20 +298,19 @@ try {
   await answer(followed);
   assert.equal(work.url(), partner);
   assert(!model.results.some((r) => r.isError));
-  assert(model.results.at(-1)?.content.includes(`"site":"${other}"`));
+  assert(model.results.at(-1)?.content.includes(`${other} |`));
   assert.equal(await reviews(), 0);
   await agentGroup(sw, 1);
-  await has(new URL(other).host);
+  await has("Parceiro · Estúdio Aurora");
   await picture("06-outro-site");
   console.log("The grant followed the agent's link to another site without a question");
 
-  // The person's own navigation to another site still ends the sharing. Share the tab again for what follows.
+  // The person's own navigation to another site ends the sharing, right after the agent's too. Share the tab again.
   await work.goto(`${site}/agenda`);
-  await work.locator("html > div").waitFor({ state: "detached" });
+  await work.locator(CHIP).waitFor({ state: "detached" });
   await until(async () => (await groups(sw)).length === 0, "end the sharing on the person's own navigation");
-  toolbar();
-  await click("Compartilhar esta aba");
-  await work.locator("html > div").waitFor();
+  await askBeside(panel, model);
+  await work.locator(CHIP).waitFor();
   await agentGroup(sw, 1);
   console.log("The person's own navigation to another site ended the sharing");
 
@@ -321,21 +328,20 @@ try {
   const denied = "Parei antes de confirmar o pagamento.";
   model.plan([{ action: "tabs" }, { action: "read" }, { action: "press", label: "Valor", key: "Enter" }], denied);
   await tell("Teste a confirmação do formulário de pagamento com Enter.", true);
-  await approval("Confirmar uma transação?");
-  await has("Pagar R$ 120,00");
+  await approval(PAYMENT);
   await reveal();
   await picture("07-seguranca");
-  await click("Negar");
+  await click("Recusar");
   await answer(denied);
   await cursor("hidden");
   assert(model.results.at(-1)?.isError);
   assert.equal(await work.locator("#billing").getAttribute("data-done"), null);
-  assert.equal(await reviews(), 1);
+  assert.equal(await reviews(), 0);
   console.log("Denying an implicit form payment prevented submission");
 
   pay();
   await tell("Confira o botão de pagamento da página de teste.");
-  await approval("Confirmar uma transação?");
+  await approval(PAYMENT);
   await work.evaluate(
     "document.querySelector('#billing button').replaceWith(document.querySelector('#billing button').cloneNode(true))",
   );
@@ -348,7 +354,7 @@ try {
   const changed = "O valor mudou, então parei.";
   pay(changed);
   await tell("Verifique o valor do formulário de teste.");
-  await approval("Confirmar uma transação?");
+  await approval(PAYMENT);
   await work.locator("#billing input").fill("240,00");
   await allow();
   await answer(changed);
@@ -360,23 +366,25 @@ try {
   const flagged = "Confirmei a alteração no formulário de teste.";
   model.plan([{ action: "tabs" }, { action: "read" }, { action: "click", label: "OK", risk: "access" }], flagged);
   await tell("Teste uma ação crítica com um rótulo genérico.");
-  await approval("Permitir alteração de acesso?");
+  await approval("“OK”");
   assert.equal(await work.locator("#billing").getAttribute("data-done"), null);
   await allow();
   await answer(flagged);
   assert.equal(await work.locator("#billing").getAttribute("data-done"), "yes");
-  assert.equal(await reviews(), 4);
+  assert.equal(await reviews(), 0);
   await work.evaluate("document.querySelector('#billing').remove()");
   console.log("An explicit risk on a generic control asked only once");
 
   await work.evaluate(
-    `document.body.insertAdjacentHTML("beforeend",'<input type="password" value="private-example" aria-label="private-label"><label>Anotação<textarea>private-note</textarea><span data-private>private-only</span></label>')`,
+    `document.body.insertAdjacentHTML("beforeend",'<input type="password" value="private-example" aria-label="private-label"><label>Anotação<textarea>o que já escrevi</textarea><span data-private>private-only</span></label>')`,
   );
   const blocked = "Essa página tem campos privados. A captura foi bloqueada.";
   model.plan([{ action: "tabs" }, { action: "read" }, { action: "screenshot" }], blocked);
   await tell("Confira se posso capturar a página com esse formulário.");
   await answer(blocked);
   assert(!model.results[1]?.content.includes("private-"));
+  // What an ordinary field holds is part of the page: the agent helps with what is written there.
+  assert(model.results[1]?.content.includes('"Anotação" = "o que já escrevi"'));
   assert(model.results[2]?.isError);
   assert(!model.results[2]?.images?.length);
   console.log("Secret values and private controls stayed out of the result");
@@ -388,34 +396,42 @@ try {
   const moved = "A página mudou antes da confirmação.";
   pay(moved);
   await tell("Confira a operação antes de mudar de página.");
-  await approval("Confirmar uma transação?");
+  await approval(PAYMENT);
   await work.goto(`${site}/reload`);
+  await work.locator(CHIP).waitFor();
+  await allow();
   await answer(moved);
   assert(model.results.at(-1)?.isError);
   assert.equal(await work.locator("input").inputValue(), "");
-  await work.locator("html > div").waitFor();
+  await work.locator(CHIP).waitFor();
   await cursor("hidden");
-  console.log("Changing the document canceled the pending action and removed the cursor");
+  console.log("After the document changed, the yes given to the old one did nothing");
 
-  // Interrupt an autonomous fill during the cursor's glide, before the worker commits it.
+  // Take over while the agent waits for the page, between one action and the next.
   const paused = "Controle devolvido.";
   model.plan(
-    [{ action: "tabs" }, { action: "read" }, { action: "fill", label: "Nova tarefa", text: "Não executar" }],
+    [
+      { action: "tabs" },
+      { action: "fill", label: "Nova tarefa", text: "Rascunho" },
+      { action: "wait", text: "Isto nunca aparece" },
+      { action: "click", label: "Adicionar" },
+    ],
     paused,
   );
   await tell("Comece outra tarefa na lista.");
-  await cursor("typing");
-  await work.locator("html > div").click();
+  await until(async () => (await work.locator("input").inputValue()) === "Rascunho", "the agent's words");
+  await until(async () => model.steps.length === 1, "the wait to begin");
+  await work.locator(CHIP).click();
   await has("Retomar");
   await answer(paused);
   assert.equal(model.results.length, 3);
   assert(model.results.at(-1)?.isError);
-  assert.equal(await work.locator("input").inputValue(), "");
+  assert.equal(await work.getByRole("listitem").filter({ hasText: "Rascunho" }).count(), 0);
   await geometry();
   assert.deepEqual(await groups(sw), []);
   await picture("08-controle");
   await click("Retomar");
-  await has("Compartilhar esta aba");
+  await until(async () => !(await panel?.text())?.includes("Retomar"), "the agents back");
   console.log("Takeover canceled the autonomous action and stopped sharing");
 
   const beforeSite = await reviews();
@@ -453,7 +469,7 @@ try {
   assert(await sw.evaluate<boolean>("chrome.permissions.contains({origins:['<all_urls>']})"));
   console.log("Opened, navigated, focused, scrolled, selected, pressed and closed a new tab with no question");
 
-  await click("Configurações do navegador");
+  await openSettings(panel);
   await has("Atividade recente");
   assert(!(await panel.text()).includes("Fechar a aba"));
   await click("Atividade recente");
@@ -511,24 +527,28 @@ try {
   await extensions.close();
 
   await work.bringToFront();
-  toolbar();
-  await click("Compartilhar esta aba");
-  await work.locator("html > div").waitFor();
+  await askBeside(panel, model);
+  await work.locator(CHIP).waitFor();
   await addCritical();
   pay();
   await tell("Prepare a operação antes de eu retirar o acesso.");
-  await approval("Confirmar uma transação?");
+  await approval(PAYMENT);
   await page.bringToFront();
   await button("Meu navegador").click();
   await agent.click();
   await button("Salvar").click();
   await has("Navegador conectado");
-  assert(!(await panel.text()).includes("Permitir uma vez"));
-  await work.locator("html > div").waitFor({ state: "detached" });
+  assert(!(await panel.text()).includes("Aprovar"));
+  await work.locator(CHIP).waitFor({ state: "detached" });
   assert.equal(await work.locator("#billing").getAttribute("data-done"), null);
+  // The card is still in the app. A yes there finds no browser to act in.
+  await dm.bringToFront();
+  await dm.getByRole("button", { name: "Aprovar", exact: true }).last().click();
   await until(async () => model.results.at(-1)?.isError, "agent grant revoked");
+  await page.bringToFront();
+  assert.equal(await work.locator("#billing").getAttribute("data-done"), null);
   assert.deepEqual(await groups(sw), []);
-  console.log("Revoking the agent in Devices canceled the live request");
+  console.log("With the agent taken off in Devices, a yes to its card did nothing");
 
   await button("Meu navegador").click();
   await button("Remover").click();

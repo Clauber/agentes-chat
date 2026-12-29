@@ -1,6 +1,6 @@
 import { beforeEach, expect, setSystemTime, test } from "bun:test";
 import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
-import { given, leaveMenu, phone } from "../native";
+import { given, goTo, leaveMenu, phone } from "../native";
 import { controls, on, press, settle, show, toPress } from "../render";
 
 const { pickOne, showActionSheet } = await import("../../src/features/shared/PickerSheet");
@@ -27,6 +27,14 @@ test("a few short choices open from what was pressed, the one in effect marked; 
   await press("Priority");
   await act(async () => leaveMenu());
   expect([answers, controls()]).toEqual([["low", null], ["Priority"]]);
+});
+
+test("one opened while somebody writes leaves their keyboard as it is", async () => {
+  await show(<Button variant="primary" label="Priority" onPress={ask} />);
+  goTo({ keyboard: true });
+  await press("Priority");
+  await press("Low");
+  expect([answers, phone.gaveWay]).toEqual([["low"], 0]);
 });
 
 test("a press no finger made, or one long past, opens the app's sheet", async () => {

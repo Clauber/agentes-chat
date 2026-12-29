@@ -18,6 +18,7 @@ import {
   Chip,
   Count,
   EmptyState,
+  GroupedFooter,
   PAGE_X,
   PlanTrack,
   Section,
@@ -185,7 +186,7 @@ function Mission({ id }: { id: string }) {
           <Card style={styles.progCard}>
             <View style={styles.prog}>
               {proposed ? (
-                <View style={styles.progHead}>
+                <View style={[styles.progHead, styles.middle]}>
                   <View style={styles.grow}>
                     <Chip
                       icon={proposed === "ready" ? "clock" : "doc"}
@@ -368,17 +369,12 @@ function MissionAi({ missionId }: { missionId: string }) {
   return (
     <Section title={t("mobile.aiHub.missionAi")}>
       <AiChoiceFields target={{ kind: "mission", missionId }} lockAccount={!brain.data.canSetBrain} />
-      {brain.data.canSetBrain ? null : (
-        <Text variant="footnote" tone="muted" style={styles.aiNote}>
-          {t("mobile.aiHub.missionLocked")}
-        </Text>
-      )}
+      {brain.data.canSetBrain ? null : <GroupedFooter>{t("mobile.aiHub.missionLocked")}</GroupedFooter>}
     </Section>
   );
 }
 
 const styles = StyleSheet.create({
-  aiNote: { paddingHorizontal: 16, paddingTop: 6 },
   scroll: {},
   head: { paddingHorizontal: PAGE_X },
   progCard: { marginHorizontal: 16, marginTop: 16 },
@@ -390,6 +386,8 @@ const styles = StyleSheet.create({
   shrink: { flexShrink: 1 },
   prog: { padding: CARD_PAD, gap: 10 },
   progHead: { flexDirection: "row", alignItems: "baseline", gap: 8 },
+  // A chip and a face have no baseline to share.
+  middle: { alignItems: "center" },
   chips: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 6, marginTop: 2 },
   // A column: the lone main action takes the page's width (in a row its `wide` stretched it only in height).
   btn: { paddingHorizontal: 16, marginTop: 16 },

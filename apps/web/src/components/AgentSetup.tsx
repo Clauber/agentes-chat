@@ -24,6 +24,7 @@ import {
   type LevelState,
   levelOf,
   resourcesOf,
+  toolLabel,
 } from "@agenteschat/client/lib/access-levels";
 import { channelsAfter, sameAudience } from "@agenteschat/client/lib/agent-edit";
 import { ownerPatchOf, ownerValueOf, ownsAgentAs, ownsAgentMe } from "@agenteschat/client/lib/agent-owner";
@@ -73,14 +74,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  LevelRow,
-  ResourceIcon,
-  resourceName,
-  toolLabel,
-  useConnectedById,
-  useSetLevels,
-} from "@/components/AccessLevels";
+import { LevelRow, ResourceIcon, resourceName, useConnectedById, useSetLevels } from "@/components/AccessLevels";
 import { AudienceChoice } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ModelSelect, modelOptions, NO_OWNER, OwnerSelect } from "@/components/AgentFields";

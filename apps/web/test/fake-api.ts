@@ -880,6 +880,8 @@ export interface FakeState {
   messageVersions?: Record<string, MessageVersion[]>;
   /** What `chat.deleteMessage` took, for `chat.restoreMessage`. */
   deletedMessages?: Message[];
+  /** What `chat.summary` answers, or its refusal. */
+  summary?: { text: string; agentId: string | null } | Error;
   /** Make `chat.answerNow` fail with this error (`ai.still_missing`…). */
   answerNowError?: ApiError;
   /** What `chat.answerNow` says answers the message (default none). */
@@ -2237,6 +2239,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         socialProviders: { google: false, github: true },
         signupOpen: true,
         firstRun: false,
+        askedMeansApproved: false,
         ...(state.surface ? { surface: true } : {}),
         ...state.authConfig,
       }),
@@ -4800,7 +4803,8 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       },
       summary: async (orgId, channelId, threadId) => {
         log("chat.summary", orgId, channelId, threadId);
-        return { text: "", agentId: null };
+        if (state.summary instanceof Error) throw state.summary;
+        return state.summary ?? { text: "", agentId: null };
       },
       answerNow: async (orgId, messageId) => {
         log("chat.answerNow", orgId, messageId);
@@ -5376,7 +5380,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     },
     memory: {
       list: async (_orgId, agentId) => structuredClone(state.memories.filter((m) => m.agentId === agentId)),
-      listAll: async () => structuredClone(state.memories),
+      // As the server: what stands now, no archived one, and nothing on who may take a rule back.
+      listAll: async () =>
+        structuredClone(state.memories.filter((m) => !m.archived).map(({ removable: _, ...m }) => m)),
       edit: async (orgId, id, to) => patchMemory(orgId, id, to),
       setPinned: async (orgId, id, pinned) => patchMemory(orgId, id, { pinned }),
       setArchived: async (orgId, id, archived) => patchMemory(orgId, id, { archived }),

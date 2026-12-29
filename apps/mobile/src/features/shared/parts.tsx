@@ -34,7 +34,7 @@ import {
   useScrollUnderPushedOptions,
   useTheme,
 } from "@/ui";
-import { BAR_SUBTITLE, BAR_TITLE } from "@/ui/cover";
+import { BAR_MAX_SCALE, BAR_SUBTITLE, BAR_TITLE } from "@/ui/cover";
 import { ROW_ICON, ROW_SMALL, useRowPlace } from "@/ui/Grouped";
 import { usePane, usePaneHeader } from "@/ui/pane";
 import { usePaneBack } from "@/ui/pane-back";
@@ -384,7 +384,8 @@ function NativeHeader({
   const wordOff = action?.disabled ?? false;
   const wordOpens = action?.opens ?? false;
   const wordBusy = action?.busy ?? false;
-  const quiet = useScreenReaderOn() ? null : colors.faint;
+  const read = useScreenReaderOn();
+  const inks = useMemo(() => ({ fill: colors.ink, quiet: read ? null : colors.faint }), [colors, read]);
   const actionOptions = useHeaderActionOptions({ right: actions, lead });
   const hasActions = (actions?.length ?? 0) > 0 || lead != null;
   // Stable options: `setOptions` runs when the title or the presence of actions change, not on
@@ -414,7 +415,7 @@ function NativeHeader({
             )
           : text,
       ...(word !== null && IOS
-        ? { unstable_headerRightItems: () => [wordItem(word, wordOff, wordOpens, quiet, () => press.current?.())] }
+        ? { unstable_headerRightItems: () => [wordItem(word, wordOff, wordOpens, inks, () => press.current?.())] }
         : // Said either way: a screen's options merge, so a bar that drops its system buttons for `right` would keep
           // them from the earlier options, and they hide `right` on iOS.
           IOS
@@ -445,7 +446,7 @@ function NativeHeader({
             )
           : undefined,
       ...(hasActions
-        ? withWord(actionOptions, word, wordOff, wordOpens, wordBusy, quiet, () => press.current?.())
+        ? withWord(actionOptions, word, wordOff, wordOpens, wordBusy, inks, () => press.current?.())
         : null),
     }),
     [
@@ -470,7 +471,7 @@ function NativeHeader({
       wordOff,
       wordOpens,
       wordBusy,
-      quiet,
+      inks,
     ],
   );
   // Nothing of its own in the screen, only its options: the navigator finds a screen's list through its first
@@ -499,17 +500,27 @@ const wordVariant = (opens: boolean, disabled: boolean) =>
  * still read, as the bar's other words (`useHeaderActionOptions`): over glass the system dims one it has off to a shade
  * off the page. So it stays on there, in the `quiet` ink, and does nothing here. Null: a screen reader has to say it is
  * off.
+ *
+ * One that saves says its `fill` itself: on the first page the app opens (from a link, a notice), iOS 26 makes the
+ * button before the bar has the theme's ink, and keeps it in the system's blue.
  */
-const wordItem = (label: string, off: boolean, opens: boolean, quiet: string | null, onPress: () => void) => ({
+const wordItem = (label: string, off: boolean, opens: boolean, inks: WordInks, onPress: () => void) => ({
   type: "button" as const,
   label,
   accessibilityLabel: label,
   variant: wordVariant(opens, off),
-  ...(off && quiet ? { labelStyle: { color: quiet } } : { disabled: off }),
+  ...(opens || off ? {} : { tintColor: inks.fill }),
+  ...(off && inks.quiet ? { labelStyle: { color: inks.quiet } } : { disabled: off }),
   onPress: () => {
     if (!off) onPress();
   },
 });
+
+/** What an item of the iPhone's bar fills a word that saves with, and says one that is off in (`wordItem`). */
+interface WordInks {
+  fill: string;
+  quiet: string | null;
+}
 
 /**
  * A word and buttons together on a bar (a task's "Mark done" beside its "…"): on iOS the word at the bar's end, the
@@ -523,7 +534,7 @@ function withWord(
   disabled: boolean,
   opens: boolean,
   busy: boolean,
-  quiet: string | null,
+  inks: WordInks,
   onPress: () => void,
 ): NativeStackNavigationOptions {
   if (word === null) return opts;
@@ -531,10 +542,7 @@ function withWord(
     const items = opts.unstable_headerRightItems;
     return {
       ...opts,
-      unstable_headerRightItems: (props) => [
-        wordItem(word, disabled, opens, quiet, onPress),
-        ...(items?.(props) ?? []),
-      ],
+      unstable_headerRightItems: (props) => [wordItem(word, disabled, opens, inks, onPress), ...(items?.(props) ?? [])],
     };
   }
   const buttons = opts.headerRight;
@@ -604,7 +612,12 @@ function HeaderTitle({
   return (
     <View style={[styles.headerTitle, IOS ? { maxWidth: width - 2 * side } : styles.titleEnd]}>
       {text ? (
-        <Text variant={BAR_TITLE.variant} numberOfLines={1} style={BAR_TITLE.style}>
+        <Text
+          variant={BAR_TITLE.variant}
+          numberOfLines={1}
+          maxFontSizeMultiplier={BAR_MAX_SCALE}
+          style={BAR_TITLE.style}
+        >
           {text}
         </Text>
       ) : (
@@ -617,6 +630,7 @@ function HeaderTitle({
         <Text
           variant={BAR_SUBTITLE.variant}
           numberOfLines={1}
+          maxFontSizeMultiplier={BAR_MAX_SCALE}
           style={[BAR_SUBTITLE.style, { color: lineColor ?? c.muted }]}
         >
           {line}

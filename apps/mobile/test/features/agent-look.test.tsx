@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { type Agent, ApiError, keys } from "@agenteschat/client";
+import { PRIVATE_AUDIENCE } from "@agenteschat/client/lib/audience";
 import type { QueryClient } from "@tanstack/react-query";
 import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
 import { flickDown } from "../native";
@@ -21,6 +22,9 @@ import {
 } from "../render";
 
 const { AgentProfileScreen } = await import("../../src/features/agents/AgentProfileScreen");
+const { AgentEditScreen } = await import("../../src/features/agents/AgentEditScreen");
+const { NewAgentCardScreen } = await import("../../src/features/agents/NewAgentScreen");
+const { startNewAgent } = await import("../../src/features/agents/new-agent-flow");
 
 const page = <AgentProfileScreen id={ADA_ID} />;
 const BEFORE = { color: "rose", eyes: "round", accessory: "hat" };
@@ -104,6 +108,46 @@ test("a color of one's own is the tray's next page, and comes back to the rest w
   await leave();
   await settle();
   expect(saves(state)).toEqual([{ appearance: { color: "#12ab9f", eyes: "happy", accessory: "bow" } }]);
+});
+
+test("in the form its looks are tried on in the same tray, and go with everything else the form saves", async () => {
+  const state = dressed();
+  const { client } = await show(<AgentEditScreen id={ADA_ID} />, { state });
+  expect(controls()).toContain("Save (off)");
+  await press("Look");
+  await press("Violet");
+  await press("Crown");
+  await leave();
+  expect([wears(client), saves(state)]).toEqual([BEFORE, []]);
+  await type("Name", "Grace");
+  await press("Save");
+  await settle();
+  expect(saves(state)).toEqual([
+    { name: "Grace", handle: "grace", appearance: { ...BEFORE, color: "violet", accessory: "crown" } },
+  ]);
+});
+
+test("a new agent is made with the look it was left with", async () => {
+  startNewAgent({
+    what: "Answers customers",
+    suggested: "Lia",
+    from: null,
+    channelId: null,
+    accountId: null,
+    levels: {},
+    mail: {},
+    audience: PRIVATE_AUDIENCE,
+  });
+  const { state } = await show(<NewAgentCardScreen />);
+  await press("Look");
+  await press("Teal");
+  await press("Sleepy");
+  await press("Bow");
+  await leave();
+  await press("Create Lia");
+  expect(asked(state, "agents.create").at(-1)?.[1]).toMatchObject({
+    appearance: { color: "teal", eyes: "sleepy", accessory: "bow" },
+  });
 });
 
 test("who may not change it isn't offered its looks", async () => {

@@ -7,7 +7,7 @@ import {
   secretItemsOutcome,
 } from "@agenteschat/client/lib/secret-items";
 import { secretClosedBy, secretLabel, secretValueProblem, siteHost } from "@agenteschat/client/lib/secret-requests";
-import { secretEndedAt } from "@agenteschat/client/lib/secret-words";
+import { secretAsksAgain, secretEndedAt } from "@agenteschat/client/lib/secret-words";
 import { useQueryClient } from "@tanstack/react-query";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
@@ -17,7 +17,7 @@ import { Button, CODE_INPUT, Locked, Text, TextField } from "@/ui";
 import { useOrgId, useWhen } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
 import { type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore, useExpired } from "./asks";
-import { AskChoices } from "./cards";
+import { AskChoices, AskSecretAgain } from "./cards";
 import { cacheSecret } from "./live";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
@@ -144,6 +144,7 @@ export function SecretItemsCard({ request }: { request: SecretRequest }) {
         refused: r.status === "declined",
         words: secretItemsOutcome(t, r, mine, person, agentName),
         time: endedAt ? when.short(endedAt) : undefined,
+        actions: secretAsksAgain(r, mine) ? <AskSecretAgain request={r} title={label} /> : null,
       };
   return (
     <AskCard

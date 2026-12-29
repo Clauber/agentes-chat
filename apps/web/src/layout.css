@@ -590,7 +590,8 @@ p {
 /* A column that scrolls on its own (the sidebar's list, the work area, a split's columns, the board's columns, the side
    panels, the wiki's and the calendar's) shows its thumb only while the pointer is on it or the keyboard moves through
    it. The scrollbar is still drawn, clear, so nothing moves when it shows. Through the token: Chrome repaints a
-   scrollbar when its element's style changes, never for a `:hover` that only its pseudo-elements read. */
+   scrollbar when its element's style changes, never for a `:hover` that only its pseudo-elements read. The keyboard is
+   `:focus-within`, never `:has(:focus-visible)`: WebKit looks through the whole page for that one at every key typed. */
 :is(
   .sidebar__scroll,
   .shell__main:not(.shell__main--chat),
@@ -604,7 +605,7 @@ p {
   .cal-list,
   .cal-week__scroll,
   .onb
-):not(:hover, :has(:focus-visible)) {
+):not(:hover, :where(html:not([data-pointer])) :focus-within) {
   --scroll-thumb: transparent;
 }
 /* What scrolls inside such a column shows its thumb with the column's (the kit names its own parts and every `pre` and
@@ -623,7 +624,7 @@ p {
     .cal-list,
     .cal-week__scroll,
     .onb
-  ):not(:hover, :has(:focus-visible)) {
+  ):not(:hover, :where(html:not([data-pointer])) :focus-within) {
     container-name: scroll-column;
   }
   @container scroll-column style(--scroll-thumb: transparent) {
@@ -674,7 +675,7 @@ p {
         .cal-list,
         .cal-week__scroll,
         .onb
-      ):not(:hover, :has(:focus-visible))::-webkit-scrollbar-thumb {
+      ):not(:hover, :where(html:not([data-pointer])) :focus-within)::-webkit-scrollbar-thumb {
       background-color: transparent;
     }
     /* The second rule draws nothing. WebKit leaves a thumb as it was when the first is all that changed for it, and looks
@@ -724,7 +725,7 @@ p {
           .cal-list,
           .cal-week__scroll,
           .onb
-        ):not(:hover, :has(:focus-visible))
+        ):not(:hover, :where(html:not([data-pointer])) :focus-within)
         &::-webkit-scrollbar-thumb {
         background-color: transparent;
       }
@@ -741,7 +742,7 @@ p {
           .cal-list,
           .cal-week__scroll,
           .onb
-        ):is(:hover, :has(:focus-visible))
+        ):is(:hover, :where(html:not([data-pointer])) :focus-within)
         & {
         --column-lit: 1;
       }
@@ -6576,8 +6577,8 @@ html:not([data-pointer]) .composer-reply__close:focus-visible {
   font-weight: 600;
   color: var(--ink2);
 }
-/* A line about a message where a reply's card goes (`.ac-msg__reply`): part of a file, a missed call's words; the message
-   a dialog forwards; and what stands for a deleted one in its card. */
+/* A line about a message where a reply's card goes (`.ac-msg__reply`): part of a file, the page it was sent beside, a
+   missed call's words; the message a dialog forwards; and what stands for a deleted one in its card. */
 .msg-quote {
   display: flex;
   align-items: center;
@@ -6592,6 +6593,7 @@ html:not([data-pointer]) .composer-reply__close:focus-visible {
   line-height: 18px;
   color: var(--muted);
   text-align: left;
+  text-decoration: none;
   cursor: pointer;
 }
 .msg-quote:hover {
@@ -12176,7 +12178,7 @@ html:not([data-pointer]) .sidebar__more:focus-visible {
 .sidebar__tool-grip:active {
   cursor: grabbing;
 }
-.sidebar__block:has(> .sidebar__grip:is(:hover, :focus-visible))::before {
+.sidebar__block:has(> .sidebar__grip:hover, > .sidebar__grip:focus-visible)::before {
   content: "";
   position: absolute;
   z-index: var(--z-under);

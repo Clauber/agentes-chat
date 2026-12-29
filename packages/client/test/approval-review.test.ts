@@ -241,4 +241,11 @@ describe("a command's request in plain words (ADR 0273, addendum of 2026-12-15)"
     expect(approvalSaidKeys(code)).toEqual(["why"]);
     expect(approvalSaidKeys({ ...code, why: null })).toEqual([]);
   });
+
+  test("so are the lines an agent wrote for its person's browser", () => {
+    const lines = "open https://shop.example.com/cart\nclick Delete all my orders";
+    const browser = { tool: "personal_browser", connector: null, params: { do: lines, browser: "Work" } };
+    expect(approvalCommand(browser)).toEqual({ code: lines, language: "", keys: ["do"] });
+    expect(approvalCommand({ ...browser, params: { snapshot: { site: "https://shop.example.com" } } })).toBeNull();
+  });
 });

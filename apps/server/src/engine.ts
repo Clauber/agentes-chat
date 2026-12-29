@@ -819,7 +819,12 @@ export function buildEngine(o: EngineOptions) {
         rateLimiter: adapters.rateLimiter,
       }),
       browserTools,
-      createPersonalBrowserToolSource({ pubsub: adapters.pubsub, secret: config.AGENTES_SECRET }),
+      createPersonalBrowserToolSource({
+        pubsub: adapters.pubsub,
+        secret: config.AGENTES_SECRET,
+        judge: context.judge,
+        finds: vision ?? (() => true),
+      }),
       // Reading the web, for every agent and run (ADR 0109): a search service when configured, else the agent's
       // own browser, else DuckDuckGo's HTML page.
       createWebToolSource({

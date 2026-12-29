@@ -209,7 +209,7 @@ describe("Contas: who uses each AI is its row's button", () => {
   test("its name and its state open the same detail: the row is one press", async () => {
     await hub();
     const name = within(row("Trabalho") as HTMLElement).getByRole("button", {
-      name: /^Trabalho Max 5 horas 40% usado/,
+      name: /^Trabalho Max\s· MacBook 5 horas 40% usado/,
     });
     await click(name);
     expect(within(dialog()).getByRole("heading", { name: /Trabalho/ })).toBeTruthy();

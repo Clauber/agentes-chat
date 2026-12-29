@@ -15,7 +15,8 @@ import { useTranslation } from "react-i18next";
 import { type HostInstance, Keyboard, StyleSheet, type TextInputInstance, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
-import Animated, { useAnimatedReaction, useAnimatedRef, useSharedValue } from "react-native-reanimated";
+import type Animated from "react-native-reanimated";
+import { useAnimatedReaction, useAnimatedRef, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import * as Y from "yjs";
@@ -32,7 +33,6 @@ import {
   sfSymbolOf,
   useDockRoom,
   useFirstLoad,
-  usePulse,
   useTheme,
   useToast,
 } from "@/ui";
@@ -47,6 +47,7 @@ import { KeepsKeys, letKeysGo } from "../../shared/KeepsKeys";
 import { PaperBar, PaperHead, usePaper } from "../../shared/PaperPage";
 import { copyText, errorHaptic, FocusLive, useLatest } from "../../shared/parts";
 import { SheetHostProvider } from "../../shared/SheetHost";
+import { TextBones } from "../../shared/TextBones";
 import { FileChips } from "../shared/FileChips";
 import { setFollowing } from "../shared/follow";
 import { type GlassAsk, TOOLS_H } from "../shared/GlassTools";
@@ -562,31 +563,12 @@ const TROUBLE = {
   noAddress: { says: "mobile.live.doc.linkBad", icon: "x" },
 } as const satisfies Record<WritingTrouble, { says: string; icon: IconName }>;
 
-/** The page while the document is on its way: a paragraph's lines where its own will stand. */
+/** The page while the document is on its way. */
 function DocumentBones({ text }: { text: DocPage["text"] }) {
-  const { t } = useTranslation();
-  const { colors: c } = useTheme();
-  const pulse = usePulse();
-  const { line, drawn } = wordsStyle(PARAGRAPH, c, text);
-  return (
-    <Animated.View
-      accessible
-      accessibilityLabel={t("mobile.common.loading")}
-      accessibilityState={{ busy: true }}
-      style={pulse}
-    >
-      {BONES.map((share) => (
-        <View key={share} style={{ height: line, justifyContent: "center" }}>
-          <View
-            style={{ width: `${share * 100}%`, height: drawn * 0.7, borderRadius: drawn, backgroundColor: c.plate }}
-          />
-        </View>
-      ))}
-    </Animated.View>
-  );
+  const { line, drawn } = wordsStyle(PARAGRAPH, useTheme().colors, text);
+  return <TextBones line={line} drawn={drawn} />;
 }
 const PARAGRAPH: DocBlock = { type: "paragraph", runs: [] };
-const BONES = [0.94, 0.86, 0.9, 0.58] as const;
 
 const styles = StyleSheet.create({
   page: { flex: 1 },

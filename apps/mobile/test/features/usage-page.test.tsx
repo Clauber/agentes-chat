@@ -3,6 +3,7 @@ import { fakeUsageOverview } from "../../../web/test/fake-api";
 import { manyUsageRows, usageFirstDay, usageRunsOut } from "../../../web/test/fakes/usage-overview";
 import { motion, spokenActions } from "../native";
 import {
+  ADA_ID,
   controls,
   type FakeState,
   meWithRole,
@@ -67,6 +68,83 @@ test("a press leaves one agent alone on the page, another press gives the page b
   expect(words()).not.toContain(everyone);
   await press("Ada");
   expect(words()).toContain(everyone);
+});
+
+test("the period splits by department once one holds an agent that used something", async () => {
+  const group = (id: string, name: string, agentIds: string[]) => ({
+    id,
+    name,
+    agentIds,
+    channelIds: [],
+    color: "green",
+    icon: "rocket",
+    position: 0,
+    createdAt: new Date().toISOString(),
+  });
+  await open((state) => {
+    state.agentGroups = [group("g-empty", "Sales", []), group("g-eng", "Engineering", [ADA_ID])];
+  });
+  await press("Departments");
+  const rows = () => controls().filter((c) => /^(Ada|Atlas|Engineering|Sales|No department), /.test(c));
+  expect(rows().map((c) => c.split(", ")[0])).toEqual(["Engineering", "No department"]);
+  expect(rows()[0]).toContain("80%");
+  await press("Engineering");
+  expect(words()).toContain("80% of the team's use");
+  await open((state) => {
+    state.agentGroups = [group("g-empty", "Sales", [])];
+  });
+  expect(pressable("Departments")).toBeNull();
+});
+
+test("people go by the part of the use their rows say, never by an amount nobody paid", async () => {
+  const at = new Date().toISOString();
+  const person = (userId: string, name: string, over: object) => ({
+    userId,
+    name,
+    image: null,
+    owner: false,
+    roleIds: [],
+    runs: 4,
+    costUsd: 1,
+    monthUsd: 1,
+    paidUsd: 0,
+    estimated: true,
+    agents: [],
+    limitUsd: null,
+    limitFrom: "default" as const,
+    limitRoleId: null,
+    raiseToUsd: null,
+    percent: null,
+    state: "none" as const,
+    requested: false,
+    reachedAt: null,
+    caresFor: [],
+    created: 0,
+    lastActiveAt: null,
+    now: null,
+    ...over,
+  });
+  const state = seedState();
+  state.peopleUsage = {
+    month: at.slice(0, 7),
+    since: at,
+    until: at,
+    totalUsd: 40,
+    totalPaidUsd: 4,
+    plansOnly: false,
+    limitsOn: false,
+    live: [],
+    people: [
+      person("u-joao", "João", { costUsd: 30, monthUsd: 30, percent: 20, limitUsd: 150, paidUsd: 4 }),
+      person("u-walter", "Walter", { costUsd: 10, monthUsd: 10 }),
+    ],
+  };
+  await show(<UsageScreen opens="people" />, { state });
+  const rows = controls().filter((c) => /^(João|Walter), /.test(c));
+  expect(rows[0]).toStartWith("Walter, 25% of the total, ");
+  expect(rows[1]).toStartWith("João, 20% of the limit · $4.00 paid, ");
+  expect(words()).toContain("2 people · $4.00");
+  expect(words()).not.toContain("$30");
 });
 
 test("a long list folds, and opens whole", async () => {

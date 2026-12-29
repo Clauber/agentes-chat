@@ -180,11 +180,12 @@ export function createDriveLinkToolSource(
             const chosen = target(input);
             // A link the file already has may be in someone's hands: ending it is asked.
             if (!by || !snapshot || !chosen || snapshot.replaces) return false;
-            const already = await askedForLink(deps.judge, ctx, {
+            const call = {
               tool: tool.name,
               file: { id: chosen.artifactId, title: String(snapshot.name) },
               minutes: approvedMinutes({ snapshot }),
-            });
+            };
+            const already = await askedForLink(deps.judge, ctx, call, deps.blobs);
             if (already) approved = { by, snapshot };
             return already;
           },

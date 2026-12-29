@@ -1,4 +1,4 @@
-import { type FormerAgent, useFormerAgents, useUnarchiveAgent } from "@agenteschat/client";
+import { type FormerAgent, useFormerAgents, useUnarchiveAgent, useUnarchiveAgents } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { useMemo } from "react";
@@ -11,7 +11,8 @@ import { chooseAction } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
 import { useColors, useOrgId } from "../shared/hooks";
 import { saidOnce } from "../shared/logic";
-import { successHaptic } from "../shared/parts";
+import { PickMark, successHaptic } from "../shared/parts";
+import { useBulkToast } from "./bulk-toast";
 import { openAgentDelete } from "./DeleteAgentScreen";
 
 /**
@@ -24,8 +25,53 @@ export function useArchivedAgents(): { archived: readonly FormerAgent[]; refetch
   return { archived, refetch };
 }
 
-/** Them as a list: they have no page, so a press asks what to do with one, and a swipe to the right brings it back. */
-export function ArchivedAgents({ agents }: { agents: readonly FormerAgent[] }) {
+/**
+ * Several of them back at once: `restore` says how many came back and names the ones that didn't, which it gives back to
+ * stay picked.
+ */
+export function useBringBack() {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const said = useBulkToast();
+  const { mutateAsync, isPending } = useUnarchiveAgents(useOrgId());
+  const restore = async (picked: readonly FormerAgent[]): Promise<readonly string[]> => {
+    const ids = picked.map((a) => a.id);
+    try {
+      const { done, failed, error } = await mutateAsync(ids);
+      const [one] = picked.filter((a) => done.includes(a.id));
+      if (one) {
+        successHaptic();
+        toast({
+          title:
+            done.length === 1
+              ? t("team.restored", agentGrammar(one.name))
+              : t("team.restoredMany", { count: done.length }),
+          icon: "check",
+        });
+      }
+      if (failed.length > 0) said.failed(failed, error);
+      return failed;
+    } catch (error) {
+      said.failed(ids, error);
+      return ids;
+    }
+  };
+  return { restore, busy: isPending };
+}
+
+/**
+ * Them as a list: they have no page, so a press asks what to do with one, and a swipe to the right brings them back.
+ * `picks`: the ones picked to come back together, while they are being picked.
+ */
+export function ArchivedAgents({
+  agents,
+  picks = null,
+  onPick,
+}: {
+  agents: readonly FormerAgent[];
+  picks?: ReadonlySet<string> | null;
+  onPick?: (agentId: string) => void;
+}) {
   const { t } = useTranslation();
   const c = useColors();
   const { avatar } = useRowSize();
@@ -59,37 +105,53 @@ export function ArchivedAgents({ agents }: { agents: readonly FormerAgent[] }) {
   return (
     <LayoutAnimationConfig skipEntering skipExiting>
       <View collapsable={false}>
-        {agents.map((a) => (
-          <Animated.View key={a.id} {...motions}>
-            <SwipeRow
-              left={{
-                label: t("team.restore"),
-                word: t("mobile.chats.swipe.restore"),
-                icon: "undo",
-                onAction: () => restore(a),
-              }}
-            >
-              {/* The swipe's key stands under the row, so the row is opaque. */}
-              <View style={{ backgroundColor: c.bg }}>
-                <ListRow
-                  onPress={() => ask(a)}
-                  accessibilityRole="button"
-                  accessibilityLabel={saidOnce(a.name, a.role.trim(), stands)}
-                  accessibilityActions={[{ name: "restore", label: t("team.restore") }]}
-                  onAccessibilityAction={() => restore(a)}
-                  opens={false}
-                  leading={<AgentFace agentId={a.id} size={avatar} mode="rest" live={false} />}
-                  title={a.name}
-                  sub={
-                    <Text variant="small" tone="muted" numberOfLines={1} style={[LIST_PREVIEW, styles.words]}>
-                      {a.role.trim() || stands}
-                    </Text>
+        {agents.map((a) => {
+          const row = (
+            <ListRow
+              onPress={() => ask(a)}
+              accessibilityRole="button"
+              accessibilityLabel={saidOnce(a.name, a.role.trim(), stands)}
+              accessibilityActions={[{ name: "restore", label: t("team.restore") }]}
+              onAccessibilityAction={() => restore(a)}
+              {...(picks
+                ? {
+                    onPress: () => onPick?.(a.id),
+                    accessibilityRole: "checkbox" as const,
+                    accessibilityState: { checked: picks.has(a.id) },
+                    accessibilityActions: undefined,
+                    trailing: <PickMark on={picks.has(a.id)} />,
                   }
-                />
-              </View>
-            </SwipeRow>
-          </Animated.View>
-        ))}
+                : {})}
+              opens={false}
+              leading={<AgentFace agentId={a.id} size={avatar} mode="rest" live={false} />}
+              title={a.name}
+              sub={
+                <Text variant="small" tone="muted" numberOfLines={1} style={[LIST_PREVIEW, styles.words]}>
+                  {a.role.trim() || stands}
+                </Text>
+              }
+            />
+          );
+          return (
+            <Animated.View key={a.id} {...motions}>
+              <SwipeRow
+                {...(picks
+                  ? {}
+                  : {
+                      left: {
+                        label: t("team.restore"),
+                        word: t("mobile.chats.swipe.restore"),
+                        icon: "undo" as const,
+                        onAction: () => restore(a),
+                      },
+                    })}
+              >
+                {/* The swipe's key stands under the row, so the row is opaque. */}
+                <View style={{ backgroundColor: c.bg }}>{row}</View>
+              </SwipeRow>
+            </Animated.View>
+          );
+        })}
       </View>
     </LayoutAnimationConfig>
   );

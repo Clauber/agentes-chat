@@ -1,4 +1,5 @@
 {
   "extends": "../../tsconfig.base.json",
+  "compilerOptions": { "lib": ["ES2023"] },
   "include": ["e2e", "../server/src/text-imports.d.ts", "../server/runner/text-modules.d.ts"]
 }

@@ -1,3 +1,4 @@
+import type { CodingMode } from "@agenteschat/providers/coding";
 import type { PackageCard, PackageChoices } from "@agenteschat/tokens/agent-package";
 import { DRIVE_LINK_DEFAULT_MINUTES, type DriveLinkMinutes } from "@agenteschat/tokens/files";
 import { BoundedMap } from "@agenteschat/ui/bounded-map";
@@ -48,6 +49,7 @@ import {
   answerWithin,
   isGone,
   noAnswer,
+  PartlyContinued,
   type SendRetryWait,
   sendFailureOf,
   sendRetries,
@@ -224,6 +226,7 @@ import type {
   Memory,
   Message,
   MessageCards,
+  MessageChanges,
   MessageDeletedEvent,
   MessagePin,
   MessageReportReason,
@@ -679,6 +682,14 @@ export const useMaxFileBytes = () => useAuthConfig().data?.maxFileBytes ?? MAX_U
 /** Whether what a person asked for may go out without a card (`approvalsLevelText`); no until the server says. */
 export const useAskedMeansApproved = () => useAuthConfig().data?.askedMeansApproved === true;
 
+/**
+ * Whether the server starts a new agent private and takes who talks to the agents of a card, a template or a package:
+ * an older one opens them to everyone and drops the pick, or refuses it. No until the server says, by sending
+ * `askedMeansApproved` at all, on or off: it came right after, so every server that sends it does both, a build with
+ * no version of its own included.
+ */
+export const useNewAgentsStartPrivate = () => useAuthConfig().data?.askedMeansApproved !== undefined;
+
 /** Who I am to the support chat (`AuthConfig.supportChat`), read once per session: it only changes with who I am. */
 export function useSupportChatIdentity() {
   const api = useApi();
@@ -780,6 +791,9 @@ const blockedSet = (blocks: { userIds: string[] }): ReadonlySet<string> =>
 
 /** Whether this server knows blocks (ADR 0347): one that asks about AI does, they came together. */
 export const useTakesBlocks = (): boolean => useMe().data?.user.aiSharing !== undefined;
+
+/** Whether this server edits and deletes messages (ADR 0336): one that knows blocks does, as those came later. */
+export const useTakesMessageChanges = useTakesBlocks;
 
 /** The people I blocked here (ADR 0347), the latest first; empty on a server from before blocks. */
 export function usePersonBlocks(orgId: string) {
@@ -2528,6 +2542,45 @@ export function withNewer(kept: readonly Message[], newer: readonly Message[]): 
 }
 
 /**
+ * `list` with what came (`newer`) and what changed in the conversation while nothing reached it (`include=changes`).
+ * `start`: the list as the read was asked for; a message that changed or left live since is newer than the answer, and
+ * stays as it is. Null when only a whole read tells: one brought back before the first message of a list shorter than a
+ * page, or that first one gone (the page would start further down, and pass for one that no longer meets the older
+ * pages).
+ */
+function withMissed(
+  list: Message[],
+  start: readonly Message[],
+  newer: readonly Message[],
+  { messages, gone }: MessageChanges,
+): Message[] | null {
+  const said = (of: readonly Message[], id: string) => {
+    const m = of.find((x) => x.id === id);
+    return m && saysOf(m);
+  };
+  const same = (id: string) => said(list, id) === said(start, id);
+  const top = list.find((m) => !m.local)?.id;
+  if (gone.some((id) => id === top && same(id))) return null;
+  let next = list;
+  for (const messageId of gone) if (same(messageId)) next = withoutMessage(next, { messageId });
+  for (const m of messages) {
+    if (!same(m.id)) continue;
+    next = withChanged(next, m);
+    if (next.some((x) => x.id === m.id)) continue;
+    const first = next.find((x) => !x.local);
+    if (first && first.createdAt < m.createdAt) next = upsertMessage(next, m);
+    else if (start.length < MESSAGES_PAGE) return null;
+  }
+  return withNewer(
+    next,
+    newer.filter((m) => same(m.id)),
+  );
+}
+
+/** For each read of only what is new on its way, the deletes that came live since it was asked for, per query client. */
+const deletedDuringReads = new WeakMap<QueryClient, Set<Omit<MessageDeletedEvent, "type">[]>>();
+
+/**
  * The latest page of a conversation. Cached per channel and fresh for 30 s
  * (real-time events keep it current, and what they missed before the
  * channel's subscription was confirmed is added then), so switching back is
@@ -2537,7 +2590,9 @@ export function withNewer(kept: readonly Message[], newer: readonly Message[]): 
  *
  * A list a screen kept current since its last whole read (open the whole time, its live events applied, nothing
  * marked it out of date: `keptLive`) reads only what came after its newest message, with a margin
- * (`NEWER_READ_MARGIN_MS`), and adds it: the same answer for a fraction of the bytes. Anything else, a saved copy from
+ * (`NEWER_READ_MARGIN_MS`), and adds it, with what was edited, deleted or brought back a moment ago further up
+ * (`withMissed`): the same answer for a fraction of the bytes. What is deleted live while that read is out is deleted
+ * from its answer too, which may be older than the delete. Anything else, a saved copy from
  * an earlier run, a list whose conversation closed in between, one marked out of date (a long time away), reads the
  * whole page, as does a newer read that fills a page (more came than a page holds).
  */
@@ -2551,11 +2606,28 @@ export const messagesQuery = (api: ApiClient, orgId: string, channelId: string) 
       const newest = keptLive(client, orgId, channelId) ? newestKept(start) : null;
       if (newest && start) {
         const after = new Date(Date.parse(newest.createdAt) - NEWER_READ_MARGIN_MS).toISOString();
-        const newer = await api.chat.messages(orgId, channelId, { after, limit: MESSAGES_PAGE, onCards });
-        if (newer.length < MESSAGES_PAGE) {
-          const now = client.getQueryData<Message[]>(queryKey);
-          return withLocalCopies(withNewer(now ?? start, newer), now, outbox.has, start);
-        }
+        let changes: MessageChanges = { messages: [], gone: [] };
+        const deleted: Omit<MessageDeletedEvent, "type">[] = [];
+        const reads = deletedDuringReads.get(client) ?? new Set();
+        deletedDuringReads.set(client, reads.add(deleted));
+        const newer = await api.chat
+          .messages(orgId, channelId, {
+            after,
+            limit: MESSAGES_PAGE,
+            onCards,
+            onChanges: (c) => {
+              changes = c;
+            },
+          })
+          .finally(() => reads.delete(deleted));
+        const now = client.getQueryData<Message[]>(queryKey);
+        // One the list holds again was brought back since.
+        const gone = deleted.filter((e) => !now?.some((m) => m.id === e.messageId && !m.deleted));
+        const left = (answer: Message[]) => gone.reduce(withoutMessage, answer);
+        const list =
+          newer.length < MESSAGES_PAGE &&
+          withMissed(now ?? start, start, left(newer), { ...changes, messages: left(changes.messages) });
+        if (list) return withLocalCopies(list, now, outbox.has, start);
       }
       const read = await api.chat.messages(orgId, channelId, { limit: MESSAGES_PAGE, onCards });
       // Read whole while a screen keeps it current: from now on, until that screen closes, only what is new is read.
@@ -2897,12 +2969,7 @@ export function repliedThread(event: Extract<ChannelEvent, { type: "message.crea
  */
 export function refreshRepliedThread(qc: ReturnType<typeof useQueryClient>, orgId: string, threadId: string) {
   const place = leftPlace(qc, threadId);
-  if (place) {
-    placeMessage(qc, orgId, place);
-    qc.setQueryData<Message[]>(keys.thread(orgId, place.channelId, threadId), (list) =>
-      list && !list.some((m) => m.id === threadId) ? [place, ...list] : list,
-    );
-  }
+  if (place) placeMessage(qc, orgId, place);
   void qc.invalidateQueries({
     queryKey: keys.threads(orgId),
     predicate: (q) => q.queryKey[3] !== "one" || q.queryKey[4] === threadId,
@@ -3069,7 +3136,9 @@ export function withChanged(list: Message[], message: Message, back = true): Mes
   const { id } = message;
   const held = list.find((m) => m.id === id);
   const gone = held?.deleted || (lostForward(held?.meta) && !lostForward(message.meta));
-  if ((gone && !back) || (!held?.deleted && (held?.editedAt ?? "") > (message.editedAt ?? ""))) return list;
+  // The place a deleted one keeps says no edit.
+  const older = !held?.deleted && !message.deleted && (held?.editedAt ?? "") > (message.editedAt ?? "");
+  if ((gone && !back) || older) return list;
   // What a list says of it that the message alone doesn't (the works on a thread's root) stays.
   const own = held ? list.map((m) => (m.id === id ? { ...m, deleted: undefined, ...message } : m)) : list;
   if (wordsGone(message)) return patchCopies(own, id, null, goneReply);
@@ -3094,11 +3163,15 @@ function rereadAround(qc: QueryClient, orgId: string, m: { channelId: string; me
 
 /**
  * `message` where the conversation's loaded lists reach and don't have it: one brought back, or the place a deleted one
- * keeps for its thread. Older than all of them, it comes with its page: as the first row of a list, the page above
- * would be read from there and what came in between never show.
+ * keeps for its thread, whose own list it opens. Older than all of them, it comes with its page: as the first row of a
+ * list, the page above would be read from there and what came in between never show.
  */
 function placeMessage(qc: QueryClient, orgId: string, message: Message) {
   const { id, channelId, threadId, createdAt } = message;
+  if (!threadId)
+    qc.setQueryData<Message[]>(keys.thread(orgId, channelId, id), (list) =>
+      list && !list.some((m) => m.id === id) ? [message, ...list] : list,
+    );
   const key = threadId ? keys.thread(orgId, channelId, threadId) : keys.messages(orgId, channelId);
   const list = qc.getQueryData<Message[]>(key);
   if (!list || list.some((m) => m.id === id)) return;
@@ -3153,6 +3226,7 @@ export const leftPlace = (qc: QueryClient, id: string): Message | undefined => l
 export function removeMessage(qc: QueryClient, orgId: string, event: Omit<MessageDeletedEvent, "type">) {
   const held = cachedMessage(qc, orgId, event.channelId, event.messageId);
   if (held) rememberPlace(qc, held);
+  for (const deleted of deletedDuringReads.get(qc) ?? []) deleted.push(event);
   applyEdits(qc, deletedEdits(orgId, event));
   requoteDrafts(event.messageId, null);
   // Gone from here already, by who deleted it without knowing that it had replies.
@@ -3211,9 +3285,15 @@ export function deletedAs(qc: QueryClient, orgId: string, m: Message): Omit<Mess
 export function useDeleteMessage(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
+  const leaves = optimistic(qc, (m: Message) => deletedEdits(orgId, deletedAs(qc, orgId, m)));
   return useMutation({
     mutationFn: ({ id }: Message) => api.chat.deleteMessage(orgId, id),
-    ...optimistic(qc, (m: Message) => deletedEdits(orgId, deletedAs(qc, orgId, m))),
+    ...leaves,
+    onError: (error, m, context) => {
+      // Kept, a reply to the message that stayed would show it deleted.
+      leftPlaces.get(qc)?.delete(m.id);
+      leaves.onError(error, m, context);
+    },
     onSuccess: (_v, { id, channelId }) => rereadAround(qc, orgId, { channelId, messageId: id }),
   });
 }
@@ -4457,6 +4537,7 @@ export const useApprovalRules = (orgId: string, agentId: string) => {
   return useQuery({
     queryKey: keys.approvalRules(orgId, agentId),
     queryFn: () => api.approvals.rules(orgId, agentId),
+    enabled: agentId !== "",
     staleTime: 30_000,
   });
 };
@@ -6767,6 +6848,13 @@ export function useCustomServerAction(orgId: string) {
       }) => api.customConnectors.saveTools(orgId, id, input),
       onSuccess: done,
     }),
+    /** A coding app's mode (ADR 0320 addendum of 2026-12-26); the dialog says its own failure. */
+    codingMode: useMutation({
+      mutationFn: ({ id, mode }: { id: string; mode: CodingMode }) =>
+        api.customConnectors.setCodingMode(orgId, id, mode),
+      onSuccess: done,
+      meta: { silent: true },
+    }),
     disconnect: useMutation({
       mutationFn: (id: string) => api.customConnectors.disconnect(orgId, id),
       onSuccess: done,
@@ -6806,9 +6894,9 @@ export function useOwnOAuthClient(orgId: string, serverUrl: string, enabled: boo
 
 // ── Memory and proposals (phase 5) ──────────────────────────────────────────
 
-export const useMemory = (orgId: string, agentId: string) => {
+export const useMemory = (orgId: string, agentId: string, enabled = true) => {
   const api = useApi();
-  return useQuery({ queryKey: keys.memory(orgId, agentId), queryFn: () => api.memory.list(orgId, agentId) });
+  return useQuery({ queryKey: keys.memory(orgId, agentId), queryFn: () => api.memory.list(orgId, agentId), enabled });
 };
 
 /** What all the agents know (the viewer's share of it), for the map of the workspace's memory. */
@@ -6917,14 +7005,17 @@ async function changeEach(ids: readonly string[], change: (id: string) => Promis
   return { done, failed, error };
 }
 
-/** Archives (or restores) many of an agent's memories, a few at a time (`changeEach`). */
-export function useArchiveMemories(orgId: string, agentId: string) {
+/**
+ * Archives (or restores) many of an agent's memories, a few at a time (`changeEach`). The agent comes with each call:
+ * Undo is pressed on a notice that outlives the list, once another agent's may be open.
+ */
+export function useArchiveMemories(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ ids, archived }: { ids: readonly string[]; archived: boolean }) =>
+    mutationFn: ({ ids, archived }: { agentId: string; ids: readonly string[]; archived: boolean }) =>
       changeEach(ids, (id) => api.memory.setArchived(orgId, id, archived), 10),
-    onSettled: () =>
+    onSettled: (_result, _error, { agentId }) =>
       Promise.all(
         [keys.memory(orgId, agentId), keys.orgMemories(orgId), keys.teamMemories(orgId)].map((queryKey) =>
           qc.invalidateQueries({ queryKey }),
@@ -10187,14 +10278,20 @@ export function useSetSidebarView(orgId: string) {
       if (qc.isMutating({ mutationKey }) <= 1) qc.setQueryData(key, view);
     },
   });
-  return (change: (now: SidebarView) => SidebarView, onError: (error: unknown) => void = () => {}) => {
+  return (
+    change: (now: SidebarView) => SidebarView,
+    onError: (error: unknown) => void = () => {},
+    onSaved: () => void = () => {},
+  ) => {
     void qc.cancelQueries({ queryKey: key });
     const now = qc.getQueryData<SidebarView>(key) ?? SIDEBAR_VIEW_DEFAULT;
     const next = change(now);
     qc.setQueryData(key, next);
     const changed = Object.entries(next).filter(([part, value]) => value !== now[part as keyof SidebarView]);
     // Servers of before the other parts ask for these two in every save.
-    save.mutateAsync({ agentSort: next.agentSort, pins: next.pins, ...Object.fromEntries(changed) }).catch(onError);
+    save
+      .mutateAsync({ agentSort: next.agentSort, pins: next.pins, ...Object.fromEntries(changed) })
+      .then(onSaved, onError);
   };
 }
 
@@ -11394,14 +11491,26 @@ export function useStopTasks(orgId: string) {
   });
 }
 
+/** The server takes this many runs a call, and a workspace out of credit for days has more to continue. */
+const CONTINUED_AT_ONCE = 100;
+
 /** Continues runs paused near a limit (the task manager's line over them) or stopped for lack of credit. */
 export function useContinueTasks(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (runIds: string[]) => {
-      if (!api.working?.continueTasks) throw new Error("This server can't continue tasks yet");
-      return api.working.continueTasks(orgId, runIds);
+    mutationFn: async (runIds: string[]) => {
+      const { working } = api;
+      if (!working?.continueTasks) throw new Error("This server can't continue tasks yet");
+      let continued = 0;
+      try {
+        for (let i = 0; i < runIds.length; i += CONTINUED_AT_ONCE)
+          continued += (await working.continueTasks(orgId, runIds.slice(i, i + CONTINUED_AT_ONCE))).continued;
+      } catch (error) {
+        // An ended session stays itself: the apps take the person to sign in by it.
+        throw continued === 0 || sessionEnded(error) ? error : new PartlyContinued(continued, runIds.length, error);
+      }
+      return { continued };
     },
     onSettled: () => {
       readList(qc, `${orgId}:task-manager`, { queryKey: keys.taskManager(orgId) });

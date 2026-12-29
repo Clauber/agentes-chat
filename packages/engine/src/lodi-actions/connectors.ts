@@ -257,7 +257,7 @@ const connectorToolsAction: WorkspaceAction = {
     // A tool never classified before goes back to off: nothing puts one back to "not reviewed".
     await saveCustomTools(connectorDeps(deps), actorId, a.orgId, a.targetId, {
       label: await connectionLabel(deps, a.targetId),
-      tools: rows.map((r) => ({ name: r.name, access: want[r.name] ?? "off", label: r.label, confirmed: false })),
+      tools: rows.map((r) => ({ name: r.name, access: want[r.name] ?? "off", label: r.label })),
     });
     return undefined;
   },

@@ -13,7 +13,7 @@ import { notebookPages } from "@agenteschat/client/lib/notebook";
 import { memoryLine } from "@agenteschat/client/lib/proposals";
 import { Fragment } from "react";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import {
   Button,
   confirmAction,
@@ -29,6 +29,7 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { SPACE } from "@/ui/rhythm";
 import { LoadFailed } from "../../shared/FirstUse";
 import { useColors, useErrorToast, useMeId, useMyRoleIds, useOrgId, useWhen } from "../../shared/hooks";
 import { useKeptText } from "../../shared/kept-text";
@@ -84,7 +85,7 @@ export function MemoryView({ id }: { id: string }) {
         sub={rowOrigin(m)}
         // The same screen Memória opens for it (one place to read, fix or forget a memory).
         chevron
-        onPress={() => router.push(`/memory/${m.id}`)}
+        onPress={() => router.push(`/memory/${m.id}?agent=${id}`)}
       />
     );
     if (!editable) return <Fragment key={m.id}>{memory}</Fragment>;
@@ -146,6 +147,18 @@ export function MemoryView({ id }: { id: string }) {
       ) : null}
       {/* What people told it to always do, under what it learned, as the web's Memória. */}
       <GivenRules agentId={id} name={name} rightHand={rightHand} />
+      {/* All it knows, from anyone: in Memory, where it is searched, archived and restored. */}
+      <View style={styles.apart}>
+        <GroupedList>
+          <GroupedRow
+            icon="brain"
+            label={t("memory.title", agentGrammar(name))}
+            labelLines={0}
+            chevron
+            onPress={() => router.push(`/memory?agent=${id}`)}
+          />
+        </GroupedList>
+      </View>
     </TabPage>
   );
 }
@@ -351,3 +364,5 @@ function NotebookEdit({
     </>
   );
 }
+
+const styles = StyleSheet.create({ apart: { marginTop: SPACE[6] } });

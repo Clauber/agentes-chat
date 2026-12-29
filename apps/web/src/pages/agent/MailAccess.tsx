@@ -83,10 +83,16 @@ export const mailAsks = (saved: AgentMailbox | null, approvals: ApprovalsLevel) 
 function SeeInConnectors({ text }: { text: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const { agent } = useAgentEdit();
   return (
     <span className="muted">
       {text}{" "}
-      <Link className="ac-link" to="/org/$orgId/settings/$section" params={{ orgId: org.id, section: "connectors" }}>
+      <Link
+        className="ac-link"
+        to="/org/$orgId/settings/$section"
+        params={{ orgId: org.id, section: "connectors" }}
+        search={{ for: agent.id }}
+      >
         {t("access.openConnectors")}
       </Link>
     </span>

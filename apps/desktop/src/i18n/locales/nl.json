@@ -447,7 +447,8 @@
     "fail": {
       "computer": "Deze {{device}} kon geen verbinding maken met agentes.chat.",
       "start": "agentes.chat is niet gestart op deze {{device}}.",
-      "database": "De database is niet voorbereid.",
+      "database": "De database is niet voorbereid. Probeer het opnieuw. Gebeurt het nog een keer, kijk dan of er schijfruimte vrij is op deze {{device}}.",
+      "databaseSlow": "Het voorbereiden van de database duurde langer dan 30 minuten, dus de installatie is gestopt. Sluit andere programma's op deze {{device}} en probeer het opnieuw.",
       "account": "Je account is niet aangemaakt."
     },
     "reason": {

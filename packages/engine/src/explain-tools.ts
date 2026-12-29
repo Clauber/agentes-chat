@@ -161,6 +161,7 @@ export function explainTools(deps: { ai?: Pick<AiStatusDeps, "gateway" | "machin
             name: routines.name,
             agentId: routines.agentId,
             createdByUserId: routines.createdByUserId,
+            target: routines.target,
             pausedReason: routines.pausedReason,
             active: routines.active,
             failuresInRow: routines.failuresInRow,

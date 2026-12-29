@@ -181,7 +181,8 @@ say the number.
 - **The page** moves to the account an address names (`?as=`) also when the app sends it there without loading it again,
   as it does for a notification of the open server's other account.
 - **A call** there shows its notification at once, with the system's sound, and the app's icon calls again every 3 s
-  until it is answered, declined, missed or 45 s went by. The ring itself is that server's page's, once a click opens it.
+  until it is answered, declined, missed or 45 s went by (not on GNOME, ADR 0265). The ring itself is that server's
+  page's, once a click opens it.
 - **Older ones.** A server from before answers 404: the app keeps to its counts and asks again every five minutes. An app
   from before never asks and counts as it did. A server that is off is tried again within half a minute, after a
   release every app at its own moment, and a server that stops ends its connections one by one.

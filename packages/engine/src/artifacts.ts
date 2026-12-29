@@ -836,7 +836,8 @@ export async function withFileFacts<T extends { id: string; version: number }>(
 /**
  * Message cards with one card per uploaded file's bytes, the first: the same file sent twice (sent again after its
  * answer was lost on the way, a turn sent again, a picture the computer's AI saved and the agent uploaded too) is two
- * Drive files, and people saw two identical cards side by side. An empty file, and a card of anything else, stay.
+ * Drive files, and people saw two identical cards side by side. An empty file, and a card of anything else, stay. The
+ * sender's own hash will do here: a wrong one costs a card of the reply it is in, and its size has to be the same too.
  */
 export async function oncePerContent<T extends { id: string; version: number }>(
   db: Executor,
@@ -848,7 +849,8 @@ export async function oncePerContent<T extends { id: string; version: number }>(
     .select({
       artifactId: artifactVersions.artifactId,
       version: artifactVersions.version,
-      sha: artifactVersions.sha256,
+      sha: sql<string>`coalesce(nullif(${artifactVersions.sha256}, ''), ${artifactVersions.senderSha256}, '')`,
+      size: artifactVersions.size,
     })
     .from(artifactVersions)
     .innerJoin(artifacts, eq(artifacts.id, artifactVersions.artifactId))
@@ -863,7 +865,7 @@ export async function oncePerContent<T extends { id: string; version: number }>(
         ),
       ),
     );
-  const shaOf = new Map(rows.map((r) => [`${r.artifactId}:${r.version}`, r.sha]));
+  const shaOf = new Map(rows.map((r) => [`${r.artifactId}:${r.version}`, r.sha && `${r.sha}:${r.size}`]));
   const shown = new Set<string>();
   return refs.filter((r) => {
     const sha = shaOf.get(`${r.id}:${r.version}`);
@@ -1714,8 +1716,8 @@ interface Stored {
   fileName?: string | null;
 }
 
-/** An object in the workspace's store, as a version records it. */
-export type WrittenBlob = Awaited<ReturnType<typeof writeBlob>>;
+/** An object in the workspace's store, as a version records it. `sha` empty: only its sender's word for it, or none. */
+export type WrittenBlob = Awaited<ReturnType<typeof writeBlob>> & { senderSha?: string | null };
 
 async function writeBlob(deps: ArtifactDeps, orgId: string, artifactId: string, version: number, stored: Stored) {
   const location = await deps.blobs.forOrg(orgId);
@@ -1832,7 +1834,7 @@ async function insertArtifact(
   const { db } = deps;
   const id = input.id ?? Bun.randomUUIDv7();
   const sharing = input.sharing ?? (input.channelId ? CONVERSATION_ALONE : SHARED_WITH_EVERYONE);
-  const blob = input.written ?? (await writeBlob(deps, orgId, id, 1, input.stored));
+  const blob: WrittenBlob = input.written ?? (await writeBlob(deps, orgId, id, 1, input.stored));
   const author = input.author ?? authorOf(actor);
   const row = await db.transaction(async (tx) => {
     const [a] = await tx
@@ -1868,6 +1870,7 @@ async function insertArtifact(
       contentType: blob.contentType,
       size: blob.size,
       sha256: blob.sha,
+      senderSha256: blob.senderSha ?? null,
       fileName: input.stored.fileName ?? null,
       width: blob.width,
       height: blob.height,
@@ -1915,7 +1918,7 @@ export async function insertVersion(
   const { db } = deps;
   const artifactId = current.id;
   const version = current.currentVersion + 1;
-  const blob = input.written ?? (await writeBlob(deps, orgId, artifactId, version, input.stored));
+  const blob: WrittenBlob = input.written ?? (await writeBlob(deps, orgId, artifactId, version, input.stored));
   const author = authorOf(actor);
   const title = input.title?.trim().slice(0, ARTIFACT_LIMITS.titleChars) || current.title;
   const note = input.note?.trim().slice(0, 500) || null;
@@ -1942,6 +1945,7 @@ export async function insertVersion(
       contentType: blob.contentType,
       size: blob.size,
       sha256: blob.sha,
+      senderSha256: blob.senderSha ?? null,
       fileName: input.stored.fileName ?? null,
       width: blob.width,
       height: blob.height,
@@ -2661,7 +2665,8 @@ export async function storedFileOfArtifact(
     storageConfigId: v.storageConfigId,
     blobKey: v.blobKey,
     size: v.size,
-    sha256: v.sha256,
+    // Whoever fetches it checks the bytes against this.
+    sha256: v.sha256 || v.senderSha256,
   };
 }
 
@@ -4708,7 +4713,7 @@ export interface StoredDownload {
 /** Uploads download as they were sent (name and type); the other stored kinds as their stored form. */
 async function storedOf(deps: ArtifactDeps, a: ArtifactRow, v: VersionRow): Promise<StoredDownload> {
   const store = await deps.blobs.forConfig(a.orgId, v.storageConfigId);
-  // Its hash comes a moment after a file uploaded in parts; until then its own id tells it from any other.
+  // A file uploaded in parts may have no hash of ours: its own id tells it from any other.
   const where = { store, key: v.blobKey, size: v.size, sha256: v.sha256 || v.id };
   if (a.kind !== "file") {
     return { ...where, contentType: v.contentType, filename: fileName(a, v.version, EXTENSIONS[a.kind]) };

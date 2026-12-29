@@ -1,3 +1,4 @@
+import { replaceEqualDeep } from "@tanstack/react-query";
 import type { Approval, Message, ReplyRef } from "../api/types";
 import type { LiveRun } from "../realtime/streams";
 import { choiceAnsweredBelow } from "./choices";
@@ -117,6 +118,24 @@ export function mergeTimeline(topLevel: Message[], threads: (Message[] | undefin
   for (const m of topLevel) seen.set(m.id, m);
   for (const thread of threads) for (const m of thread ?? []) seen.set(m.id, m);
   return [...seen.values()].sort(byTime);
+}
+
+/**
+ * `rows` once they were read again, as events may have been missed: each says what the server says now, one it no longer
+ * has leaves, one brought back is there. `asked`: the rows as the read was asked for. One that isn't among them came or
+ * changed live since, later than what the read says. The same list when nothing changed.
+ */
+export function rowsReread(rows: Message[], asked: readonly Message[], read: readonly Message[]): Message[] {
+  const was = new Set(asked);
+  const ids = new Set(asked.map((m) => m.id));
+  const still = new Map(rows.flatMap((m) => (was.has(m) ? [[m.id, m] as const] : [])));
+  const now = read.flatMap((m) => {
+    const held = still.get(m.id);
+    if (held) return [replaceEqualDeep(held, m)];
+    return ids.has(m.id) ? [] : [m];
+  });
+  const next = mergeTimeline([...now, ...rows.filter((m) => !was.has(m))], []);
+  return next.length === rows.length && next.every((m, i) => m === rows[i]) ? rows : next;
 }
 
 export type TimelineItem =

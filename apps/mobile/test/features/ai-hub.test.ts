@@ -13,6 +13,7 @@ import {
   mayChange,
   orderDropOf,
   orderRows,
+  orderState,
   withModel,
   withPicks,
 } from "../../src/features/ai/hub";
@@ -167,6 +168,16 @@ describe("the order of use", () => {
       ["c", 2],
       ["b", null],
     ]);
+  });
+
+  test("one passed over says why, amber only where somebody must sign in again, whatever its plan has left", async () => {
+    const t = await translator("pt-BR");
+    const line = (over: Partial<AiHubAccount>, place: number | null) =>
+      orderState(t, "pt-BR", { account: account(over), place }, NOW);
+    const almost = { usage: week(88) as never };
+    expect(line(almost, null)).toEqual({ text: "Só um agente usa · pulada", tone: "muted" });
+    expect(line({ status: "signed_out" }, null)).toEqual({ text: "Sessão encerrada · pulada", tone: "amber" });
+    expect(line(almost, 1)).toEqual({ text: "Semana 88% usado", tone: "amber" });
   });
 
   test("a drop lands before the row going up, after it going down", () => {

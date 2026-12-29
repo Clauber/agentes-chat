@@ -3580,6 +3580,7 @@ html:not([data-pointer]) .ac-menu__item:focus-visible,
 }
 /* Its items set the menu's width, never its heading: a long name over them (a channel's, 80 characters) wraps there. */
 .ac-menu__heading {
+  flex: none;
   contain: inline-size;
   overflow-wrap: anywhere;
   padding: 6px var(--menu-item-px) 2px;
@@ -3767,14 +3768,12 @@ html:not([data-pointer]) .ac-radio:focus-visible {
 [data-theme="dark"] :is(.ac-option[aria-pressed="true"], .ac-option--picture[data-state="checked"])::after {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23111110' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 12.5 4 4L18 8.5'/%3E%3C/svg%3E");
 }
-html:not([data-pointer]) .ac-option:focus-visible,
-html:not([data-pointer]) .ac-option:has(:focus-visible) {
+html:not([data-pointer]) .ac-option:focus-within {
   outline: none;
   box-shadow: var(--e1), var(--field-ring);
 }
-html:not([data-pointer]) .ac-option[aria-pressed="true"]:has(:focus-visible),
-html:not([data-pointer]) .ac-option[data-state="checked"]:has(:focus-visible),
-html:not([data-pointer]) .ac-option[aria-pressed="true"]:focus-visible {
+html:not([data-pointer]) .ac-option[aria-pressed="true"]:focus-within,
+html:not([data-pointer]) .ac-option[data-state="checked"]:focus-within {
   box-shadow: var(--pressed), var(--field-ring);
 }
 /* A word longer than the card (an address, an account's id) breaks inside it instead of running out of the card. */
@@ -3874,10 +3873,10 @@ html:not([data-pointer]) .ac-option[aria-pressed="true"]:focus-visible {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
-html:not([data-pointer]) .ac-pill:has(:focus-visible) {
+html:not([data-pointer]) .ac-pill:focus-within {
   box-shadow: var(--focus-ring);
 }
-html:not([data-pointer]) .ac-pill:has(:focus-visible) .ac-check {
+html:not([data-pointer]) .ac-pill:focus-within .ac-check {
   box-shadow: none;
 }
 
@@ -4095,6 +4094,11 @@ html:not([data-pointer]) .ac-tab:focus-visible {
    lines, whatever the actions under them). */
 .ac-dialog__titles + .ac-dialog__acts {
   align-self: center;
+}
+/* A lone icon button (a ⋯) always fits beside the title: a long line under the title wraps, and the button never goes to
+   a row of its own. */
+.ac-dialog__titles:has(+ .ac-dialog__acts > .ac-btn--icon:only-child) {
+  flex: 1 1 0%;
 }
 .ac-actline:has(> .ac-dialog__titles > .ac-dialog__sub:not(:empty)) + .ac-dialog__close {
   height: 42px;
@@ -9723,7 +9727,8 @@ article.ac-msg[data-look="bubbles"]:has(> .ac-msg__body > :is(.ac-msgcard, .ac-e
     }
     .ac-msg[data-look="bubbles"]:not(.ac-msg--own):is(
         :hover,
-        :has(:focus-visible, .ac-msg__actions[data-open="true"], [aria-expanded="true"])
+        :where(html:not([data-pointer])) :focus-within,
+        :has(.ac-msg__actions[data-open="true"], [aria-expanded="true"])
       )
       > .ac-msg__body {
       > .ac-msg__text {
@@ -14782,10 +14787,13 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
 /* Touch: hover-only actions and small controls. */
 @media (hover: none) {
   /* A long press opens the row's menu beside the row (Message.tsx `menu`), so the bar is the keyboard's here: a hover a
-     tap leaves behind, or a tap on a control in the row, would put it on the text. A field one types in is :focus-visible
-     after a tap too, so it doesn't count (`:read-write`). */
-  .ac-msg:is(:hover, :focus-within):not(:has(:focus-visible:not(:read-write)))
-  .ac-msg__actions:not([data-open="true"], :has([aria-expanded="true"])) {
+     tap leaves behind, or a tap on a control in the row, would put it on the text. A field one types in doesn't count
+     (`:read-write`). */
+  html[data-pointer]
+    .ac-msg:is(:hover, :focus-within)
+    .ac-msg__actions:not([data-open="true"], :has([aria-expanded="true"])),
+  .ac-msg:is(:hover, :focus-within):not(:has(:focus:not(:read-write)))
+    .ac-msg__actions:not([data-open="true"], :has([aria-expanded="true"])) {
     opacity: 0;
     pointer-events: none;
   }

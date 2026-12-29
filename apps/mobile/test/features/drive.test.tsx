@@ -186,7 +186,7 @@ test("holding a folder offers its actions, and it never moves into itself or a f
   const { state } = await drive(null);
   expect(actionsOf("Reports")).toEqual(["More actions for Reports"]);
   await press("Reports", { hold: 1 });
-  expect(controls()).toEqual(["Open", "Rename", "Move to", "Delete folder"]);
+  expect(controls()).toEqual(["Open", "Download", "Rename", "Move to", "Delete folder"]);
   await press("Move to");
   expect(controls()).toEqual(["Close", "Drive", "Contracts"]);
   await press("Contracts");
@@ -194,7 +194,7 @@ test("holding a folder offers its actions, and it never moves into itself or a f
   const reader = onlyReads();
   await drive(null, { state: reader });
   await press("Reports", { hold: 1 });
-  expect(controls()).toEqual(["Open"]);
+  expect(controls()).toEqual(["Open", "Download"]);
 });
 
 test("a file shown in the Drive from its viewer leaves the viewer and is the one marked there", async () => {

@@ -20,7 +20,7 @@ import type {
   TaskWait,
   WorkingRun,
 } from "@agenteschat/client";
-import { keys, TASK_MANAGER_POLL_MS } from "@agenteschat/client";
+import { ApiError, keys, TASK_MANAGER_POLL_MS } from "@agenteschat/client";
 import { formatTime, formatWeekday, keepWhole } from "@agenteschat/client/lib/format";
 import { usageWhenShort } from "@agenteschat/client/lib/plan-usage";
 import { applyStyles, seen, styleOf } from "@agenteschat/ui/testing";
@@ -808,6 +808,24 @@ describe("the task manager page", () => {
       await click(screen().getByRole("button", { name: "Continuar todas (2)" }));
       await settle(4);
       expect(calls(state)).toEqual([["Notas"], ["Notas", "Fatura"]]);
+    });
+
+    test("a later call refused after others went on says how many did, and why the rest didn't", async () => {
+      const view = busy();
+      view.ended = Array.from({ length: 130 }, (_, i) => stopped(`Tarefa ${i}`));
+      const state = seedState({ taskManager: view });
+      const api = createFakeApi(state);
+      if (!api.working?.continueTasks) throw new Error("no continue");
+      const { continueTasks } = api.working;
+      api.working.continueTasks = (...args) =>
+        calls(state).length < 1
+          ? continueTasks(...args)
+          : Promise.reject(new ApiError(429, "rate_limited", "Too many requests"));
+      await renderApp(`/org/${ORG_ID}/task-manager`, { api });
+      await settle(6);
+      await click(screen().getByRole("button", { name: "Continuar todas (130)" }));
+      await settle(6);
+      expect(document.body.textContent).toContain("Só 100 de 130 tarefas continuaram. Muitas tentativas.");
     });
 
     test("one from the days before is in the same list, which no longer says today; alone, no button for all", async () => {

@@ -336,7 +336,7 @@ function PackageAgentSheet({
   const edit = choice.edits[agent.handle] ?? {};
   const set = (patch: AgentEdit) =>
     setChoice((was) => ({ ...was, edits: { ...was.edits, [agent.handle]: { ...was.edits[agent.handle], ...patch } } }));
-  const field = [styles.field, fieldText("body"), { color: c.ink }];
+  const field = [fieldText("body"), styles.field, { color: c.ink }];
   return (
     <>
       <SheetTitle title={now.name} />

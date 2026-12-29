@@ -34,6 +34,16 @@ export function unansweredCalls(steps: Step[], onComputer: boolean) {
   return [...calls.values()];
 }
 
+/**
+ * How a turn sent again is told of a call that did something, from its result's step: by its name, and as done in part
+ * when it failed with some of it done (`ToolOutput.data.partly`). Null: it did nothing, so it may be made again.
+ */
+export function ranAs(result: Record<string, unknown>, name: string): string | null {
+  if (result.isError !== true) return name;
+  const { partly } = (result.data ?? {}) as { partly?: unknown };
+  return partly === true ? `${name} [only in part: look at what it left before you go on]` : null;
+}
+
 /** What a turn sent again is told of the calls whose outcome nobody recorded (none: nobody knows which, if any). */
 export const outcomeUnknown = (names: string[]) =>
   names.length > 0

@@ -745,6 +745,8 @@ export interface BrainPlan {
   account?: BrainAccount;
   /** How hard the computer brain thinks; absent: the CLI's default. */
   effort?: BrainEffort;
+  /** It acts first, with no thinking before its calls (`autoApplied`, only from "Automático"): read by `actsFirst`. */
+  thinking?: "between_tools";
   /** What the runner last said about the plan it thinks with (`storedPlanUsage`). */
   usage?: PlanUsage;
   /** A mission's main session goes on although the agent's `promptKey` changed since its last run there. */

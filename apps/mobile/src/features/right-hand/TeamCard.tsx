@@ -12,6 +12,7 @@ import {
   useTeamCard,
 } from "@agenteschat/client";
 import { teamProposalOf } from "@agenteschat/client/lib/action-cards";
+import { audiencePatch, startingAudience } from "@agenteschat/client/lib/audience";
 import { joinNames } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isRightHand, RIGHT_HAND_DEFAULT } from "@agenteschat/client/lib/right-hand";
@@ -57,6 +58,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { fullLook } from "../agents/edit";
+import { NewAudienceLine, usePickedAudience } from "../agents/NewAudience";
 import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
 import { type AskAnswer, AskButtons, AskCard, AskFoot } from "../chat/asks";
@@ -392,6 +394,7 @@ function TeamCardView({ message: m, card }: { message: Message; card: TeamPropos
   // Made here and now, on a hold: when the new agents' wave started.
   const [waveFrom, setWaveFrom] = useState<number>();
   const [map, setMap] = useState(false);
+  const [picked, pickAudience] = usePickedAudience(m.id);
   const plan = card.params;
   const status = teamStatus(card);
   // Created while on screen: what comes under the card rises in, in turn (as the web's `ac-arrive`).
@@ -469,6 +472,13 @@ function TeamCardView({ message: m, card }: { message: Message; card: TeamPropos
               }
               folded
             />
+            {decides ? (
+              <NewAudienceLine
+                value={picked ?? startingAudience(card, meId ?? "", plan.audience)}
+                onChange={pickAudience}
+                disabled={busy}
+              />
+            ) : null}
             {open && card.error ? (
               <Text variant="small" tone="danger" accessibilityRole="alert">
                 {teamFailureText(t, card.error, i18n.language)}
@@ -503,7 +513,7 @@ function TeamCardView({ message: m, card }: { message: Message; card: TeamPropos
                     loading={team.create.isPending || card.state === "creating"}
                     disabled={busy}
                     onPress={() =>
-                      team.create.mutate(undefined, {
+                      team.create.mutate(picked && audiencePatch(picked), {
                         onSuccess: ({ card: made, noAi }) => {
                           // Where it went: the faces fly into the back button, the rows come into Conversas once.
                           teamArrivals.add(

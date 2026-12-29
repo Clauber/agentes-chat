@@ -795,6 +795,40 @@ html:not([data-pointer]) .arrival-have__link:focus-visible {
   min-height: 112px;
 }
 
+/* Files dragged over the dialog: one layer over the whole card says they are added on release. It is a child of the
+   card, not of the scrolling body, so a long or scrolled form never cuts it. It reaches the card's edges, so it takes
+   the card's corners: on a phone, where the dialog is a sheet, the top ones alone. */
+.arrival-feedback__drop {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  border-radius: var(--radius-section);
+  background: color-mix(in srgb, var(--surface-raised) 90%, transparent);
+  box-shadow: inset 0 0 0 2px var(--line-strong);
+  pointer-events: none;
+}
+@media (max-width: 640px) {
+  .arrival-feedback__drop {
+    border-radius: var(--radius-section) var(--radius-section) 0 0;
+  }
+}
+.arrival-feedback__drop-in {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-1);
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--ink-muted);
+}
+.arrival-feedback__drop-in b {
+  font-size: var(--text-base);
+  color: var(--ink);
+}
+
 /* What the feedback is about: its name, then its words behind a rule, as a quote. No box inside the dialog. */
 .arrival-about {
   display: flex;

@@ -110,13 +110,13 @@
   opacity: 0;
 }
 .thread-row:hover .thread-row__check,
-.thread-row:has(:focus-visible) .thread-row__check,
+:where(html:not([data-pointer])) .thread-row:focus-within .thread-row__check,
 .thread-row.is-picked .thread-row__check,
 .threads-groups[data-selecting] .thread-row__check {
   opacity: 1;
 }
 .thread-row:hover .thread-row__face,
-.thread-row:has(:focus-visible) .thread-row__face,
+:where(html:not([data-pointer])) .thread-row:focus-within .thread-row__face,
 .thread-row.is-picked .thread-row__face,
 .threads-groups[data-selecting] .thread-row__face {
   opacity: 0;

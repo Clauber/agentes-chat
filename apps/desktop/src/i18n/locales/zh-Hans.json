@@ -444,7 +444,8 @@
     "fail": {
       "computer": "这台{{device}}无法连接到 agentes.chat。",
       "start": "agentes.chat 没有在这台 {{device}} 上启动。",
-      "database": "数据库没有准备好。",
+      "database": "数据库没有准备好。请重试。如果再次出现，请检查这台{{device}}的磁盘是否还有可用空间。",
+      "databaseSlow": "准备数据库用了超过 30 分钟，设置已停止。请关闭这台{{device}}上的其他程序，然后重试。",
       "account": "你的账号没有创建成功。"
     },
     "reason": {

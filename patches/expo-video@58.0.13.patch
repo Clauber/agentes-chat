@@ -1,3 +1,32 @@
+diff --git a/android/src/main/java/expo/modules/video/VideoModule.kt b/android/src/main/java/expo/modules/video/VideoModule.kt
+index c271134..4cd9d44 100644
+--- a/android/src/main/java/expo/modules/video/VideoModule.kt
++++ b/android/src/main/java/expo/modules/video/VideoModule.kt
+@@ -29,10 +29,12 @@ import expo.modules.video.records.VideoSource
+ import expo.modules.video.records.VideoThumbnailOptions
+ import expo.modules.video.utils.runWithPiPMisconfigurationSoftHandling
+ import expo.modules.video.managers.VideoManager
++import kotlinx.coroutines.Dispatchers
+ import kotlinx.coroutines.async
+ import kotlinx.coroutines.awaitAll
+ import kotlinx.coroutines.launch
+ import kotlinx.coroutines.runBlocking
++import kotlinx.coroutines.withContext
+ import kotlin.time.Duration
+ 
+ // https://developer.android.com/guide/topics/media/media3/getting-started/migration-guide#improvements_in_media3
+@@ -349,7 +351,10 @@ class VideoModule : Module() {
+       }
+ 
+       AsyncFunction("generateThumbnailsAsync") Coroutine { ref: VideoPlayer, times: List<Duration>, options: VideoThumbnailOptions? ->
+-        return@Coroutine ref.toMetadataRetriever().safeUse {
++        // agentes: this reads the video over the network, for seconds, and never on the thread that all the app's modules
++        // share: no request of the app starts while that is held.
++        val retriever = withContext(Dispatchers.IO) { ref.toMetadataRetriever() }
++        return@Coroutine retriever.safeUse {
+           val bitmaps = times.map { time ->
+             appContext.backgroundCoroutineScope.async {
+               generateThumbnailAtTime(time, options)
 diff --git a/android/src/main/java/expo/modules/video/playbackService/ExpoVideoPlaybackService.kt b/android/src/main/java/expo/modules/video/playbackService/ExpoVideoPlaybackService.kt
 index 54c0ad03443f101cb2b6370d78bad14ad4cfa9ed..0ae597b351012e7d629328fd046538ba12b0f95c 100644
 --- a/android/src/main/java/expo/modules/video/playbackService/ExpoVideoPlaybackService.kt

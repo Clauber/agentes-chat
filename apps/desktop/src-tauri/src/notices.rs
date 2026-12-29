@@ -86,6 +86,8 @@ pub fn show(app: &AppHandle, notice: Notice) {
 pub fn listen(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     mac::listen(app);
+    #[cfg(target_os = "linux")]
+    wayland::listen();
     let handle = app.clone();
     // With this the plugin reports every click here, and the app may not come forward by itself. Windows reports a
     // click only while the toast is on screen, not from the Action Center: that one brings the app back where it was,
@@ -94,6 +96,89 @@ pub fn listen(app: &AppHandle) {
         let extra = |key: &str| acted.notification().and_then(|n| n.extra().get(key));
         crate::main_window::notice_acted(&handle, acted.action_id(), extra("url"), extra("stop"));
     });
+}
+
+/// On Wayland a window comes in front of another only with a token of the desktop's. A click on a notification has one,
+/// in a signal of its own just before the click's (`ActivationToken`), which the notification plugin drops.
+#[cfg(target_os = "linux")]
+pub mod wayland {
+    use std::ffi::c_char;
+    use std::sync::{Mutex, MutexGuard, OnceLock};
+    use std::time::{Duration, Instant};
+
+    use gtk::gdk;
+    use gtk::gio;
+    use gtk::glib::translate::ToGlibPtr;
+    use gtk::prelude::*;
+    use tauri::AppHandle;
+
+    /// The two signals reach the app on two threads.
+    const LATE: Duration = Duration::from_millis(200);
+    /// An older one is another click's.
+    const FRESH: Duration = Duration::from_secs(1);
+
+    /// The last token told, of any app's notification. Unset away from Wayland.
+    static LAST: OnceLock<Mutex<Option<(Instant, String)>>> = OnceLock::new();
+
+    fn lock(last: &Mutex<Option<(Instant, String)>>) -> MutexGuard<'_, Option<(Instant, String)>> {
+        last.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    extern "C" {
+        /// libgdk-3's: it goes with the next window asked in front.
+        fn gdk_wayland_display_set_startup_notification_id(display: *mut gdk::ffi::GdkDisplay, id: *const c_char);
+    }
+
+    fn display() -> Option<gdk::Display> {
+        gdk::Display::default().filter(|display| display.type_().name().contains("Wayland"))
+    }
+
+    /// On the main thread, as is what it hears.
+    pub fn listen() {
+        const NAME: &str = "org.freedesktop.Notifications";
+        if display().is_none() {
+            return;
+        }
+        let Ok(bus) = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE) else { return };
+        let last = LAST.get_or_init(Mutex::default);
+        bus.signal_subscribe(
+            None,
+            Some(NAME),
+            Some("ActivationToken"),
+            Some("/org/freedesktop/Notifications"),
+            None,
+            gio::DBusSignalFlags::NONE,
+            move |_, _, _, _, _, said| {
+                if let Some((_, token)) = said.get::<(u32, String)>() {
+                    *lock(last) = Some((Instant::now(), token));
+                }
+            },
+        );
+        // It hears for as long as the app runs.
+        std::mem::forget(bus);
+    }
+
+    /// One of ours was clicked: the next window the app asks in front may come. Never from the main thread, which hears
+    /// the token.
+    pub fn clicked(app: &AppHandle) {
+        let Some(last) = LAST.get() else { return };
+        let since = Instant::now();
+        let token = loop {
+            let fresh = lock(last).clone().filter(|(at, _)| at.elapsed() < FRESH);
+            match fresh {
+                Some((_, token)) => break token,
+                None if since.elapsed() > LATE => return,
+                None => std::thread::sleep(Duration::from_millis(10)),
+            }
+        };
+        let _ = app.run_on_main_thread(move || {
+            let Some(display) = display() else { return };
+            // SAFETY: on the main thread, a live Wayland display (`display`) and a string GDK copies.
+            unsafe {
+                gdk_wayland_display_set_startup_notification_id(display.to_glib_none().0, token.to_glib_none().0);
+            }
+        });
+    }
 }
 
 #[cfg(target_os = "macos")]

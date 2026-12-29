@@ -11,7 +11,7 @@ import { Face } from "../shared/Face";
 import type { BlockContext } from "./EventBlock";
 import { LANE_GAP, LANE_ROWS } from "./head-shape";
 import { KIND_HUES } from "./kinds";
-import { shortDate } from "./logic";
+import { RECONNECT, shortDate } from "./logic";
 
 const FACE = 24;
 const RING = 20;
@@ -95,7 +95,7 @@ function AllDay({ item, ctx }: { item: CalItem; ctx: BlockContext }) {
       to={0.985}
       onPress={() => ctx.onOpen(item)}
       accessibilityRole="button"
-      accessibilityLabel={`${item.title}, ${ctx.t("calendar.allDay")}`}
+      accessibilityLabel={item.key === RECONNECT ? item.title : `${item.title}, ${ctx.t("calendar.allDay")}`}
       hitSlop={SLOP}
       ripple={{ color: hue.word }}
       style={[styles.all, { backgroundColor: google ? colors.tonal : hue.tint }]}

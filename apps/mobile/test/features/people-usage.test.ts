@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
+import type { PersonUsage } from "@agenteschat/client";
 import { waitingCardOf } from "@agenteschat/client/lib/notifications";
-import { personAmount, usageLimitLine } from "@agenteschat/client/lib/person-usage";
+import { peopleMonthLine, usageLimitLine } from "@agenteschat/client/lib/person-usage";
 import { notificationHref } from "../../src/features/links/logic";
-import { hasPeopleUsage, peopleMonthLine } from "../../src/features/usage/logic";
+import { hasPeopleUsage, personMonthLine, personUse } from "../../src/features/usage/logic";
 import { notification, translator } from "./fixtures";
 
 // The words as keys with their values, so the line's pieces show without the strings loaded.
@@ -68,27 +69,62 @@ describe("a person's limit in Atividade (ADR 0141)", () => {
   });
 });
 
-describe("Uso por pessoa's amounts on plans (#24)", () => {
-  const month = { month: "2026-11", totalUsd: 12.51, people: [{}, {}] };
+describe("Uso por pessoa: an amount only where the API keys charged it", () => {
   const plain = (s: string) => s.replace(/\s/g, " ");
+  const person = {
+    estimated: true,
+    percent: null as number | null,
+    costUsd: 25.2,
+    monthUsd: 25.2,
+    paidUsd: 0,
+    limitUsd: null as number | null,
+  };
+  const month = { plansOnly: false, totalUsd: 40 };
 
-  test("on plans only, the month says once that it is the API's price and a person's row is its estimate", async () => {
+  test("the month says what was charged, and only how many people when plans covered it", async () => {
     const pt = await translator("pt-BR");
-    const line = plain(peopleMonthLine(pt, "pt-BR", { ...month, plansOnly: true }));
-    expect(line).toBe("Novembro · 2 pessoas · ≈ US$ 12,51 pelo preço da API");
-    expect(line).not.toContain("de IA");
-    expect(plain(personAmount(pt, "pt-BR", true, 3.1))).toBe("≈ US$ 3,10");
-    const en = await translator("en");
-    expect(plain(peopleMonthLine(en, "en", { ...month, plansOnly: true }))).toBe(
-      "November · 2 people · ≈ $12.51 at API prices",
-    );
+    const line = (plans: boolean, paid: { totalPaidUsd?: number }) =>
+      plain(
+        peopleMonthLine(pt, "pt-BR", {
+          month: "2026-11",
+          totalUsd: 40,
+          people: [{ estimated: plans }, { estimated: false }],
+          ...paid,
+        }),
+      );
+    expect(line(true, { totalPaidUsd: 12.51 })).toBe("Novembro · 2 pessoas · US$ 12,51 de IA");
+    expect(line(true, { totalPaidUsd: 0 })).toBe("Novembro · 2 pessoas");
+    // An older server doesn't say what was charged: all of it when nobody used a plan, else no amount is a sure one.
+    expect(line(false, {})).toBe("Novembro · 2 pessoas · US$ 40,00 de IA");
+    expect(line(true, {})).toBe("Novembro · 2 pessoas");
   });
 
-  test("use paid through the API keeps its amount, with no estimate", async () => {
-    const pt = await translator("pt-BR");
-    expect(plain(peopleMonthLine(pt, "pt-BR", { ...month, plansOnly: false }))).toBe(
-      "Novembro · 2 pessoas · US$ 12,51 de IA",
+  test("a row on a plan is a part of the limit, or of everyone's use, with what was charged beside it", async () => {
+    const en = await translator("en");
+    expect(personUse(en, "en", person, month)).toBe("63% of the total");
+    expect(personUse(en, "en", { ...person, percent: 87, limitUsd: 29, paidUsd: 4 }, month)).toBe(
+      "87% of the limit · $4.00 paid",
     );
-    expect(plain(personAmount(pt, "pt-BR", false, 3.1))).toBe("US$ 3,10");
+    expect(personUse(en, "en", { ...person, costUsd: 0.1 }, month)).toBe("<1% of the total");
+    // Paid by the API keys alone: its amount, against the limit.
+    const paid = { ...person, estimated: false, monthUsd: 3.1 };
+    expect(personUse(en, "en", paid, month)).toBe("$3.10 · no limit");
+    expect(personUse(en, "en", { ...paid, limitUsd: 20, percent: 15.5 }, month)).toBe("$3.10 of 20");
+  });
+
+  test("a person's month is their part of the limit, no share of itself without one, or what it cost", async () => {
+    const en = await translator("en");
+    const data = {
+      since: "2026-11-01T00:00:00.000Z",
+      money: true,
+      estimated: true,
+      paidUsd: 4,
+      total: 26,
+      limit: { percent: 87, limitUsd: 30 },
+    } as PersonUsage;
+    const line = (over: Partial<PersonUsage>) => personMonthLine(en, "en", { ...data, ...over });
+    expect(line({})).toBe("November · 87% of the limit · $4.00 paid");
+    expect(line({ limit: { ...data.limit, percent: null, limitUsd: null }, paidUsd: 0 })).toBe("November");
+    expect(line({ estimated: false })).toBe("November · $26.00");
   });
 });

@@ -1,4 +1,5 @@
 import { type Issue, useIssueAction } from "@agenteschat/client";
+import { keepWhole } from "@agenteschat/client/lib/format";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { corners, GroupedHeader, Icon, LineIcon, PAGE_X, RowPressable, SCREEN_X, Text, TOUCH } from "@/ui";
@@ -23,7 +24,7 @@ export function TaskSteps({ issue: i }: { issue: Issue }) {
   return (
     <View>
       <View style={styles.head}>
-        <GroupedHeader note={t("mobile.issues.criteriaOf", progress)}>{t("issues.criteria")}</GroupedHeader>
+        <GroupedHeader note={keepWhole(t("mobile.issues.criteriaOf", progress))}>{t("issues.criteria")}</GroupedHeader>
       </View>
       {i.criteria.map((x) => {
         const agent = x.done && x.doneBy?.type === "agent" ? x.doneBy : null;

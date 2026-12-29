@@ -57,13 +57,15 @@ import { agentBudgetState, withEffectiveBudget } from "../usage";
 import { CALL_AI_JOB, type CallsDeps, callsOnOwnAi, outsideMeetingOf, publishCall } from "./calls";
 import type { CallAgentAi, CallAiCode } from "./types";
 import {
-  nameAt,
+  namedAgents,
   parseAside,
   parseWho,
+  unreadableWho,
   WHO_LIST_SYSTEM,
   WHO_MAX_TOKENS,
   WHO_TIMEOUT_MS,
   type WhoDecision,
+  WhoFailed,
   type WhoInput,
   whoByRule,
   whoPrompt,
@@ -1351,10 +1353,10 @@ export async function unableToAnswer(
         .where(and(eq(callParticipants.callId, call.id), here, eq(sql`trim(${users.name})`, input.speaker.trim())));
   const speaker = named[0]?.id;
   if (!speaker || named.length > 1) return new Set();
-  const said = (name: string) => name === input.possiblySaid || nameAt(input.turn, name) >= 0;
+  const said = namedAgents(input);
   const out = await Promise.all(
-    input.agents.map(async ({ agentId, name }) => {
-      if (said(name)) return [];
+    input.agents.map(async ({ agentId }) => {
+      if (said.includes(agentId)) return [];
       const ai = await voiceAi(deps, call, agentId, speaker).catch(() => null);
       return ai && !ai.on && ai.cannot.code !== "getting_ready" ? [agentId] : [];
     }),
@@ -1377,6 +1379,7 @@ async function decider(deps: VoiceAiDeps, call: CallRow) {
     .from(callParticipants)
     .where(and(eq(callParticipants.callId, call.id), isNotNull(callParticipants.agentId), here))
     .orderBy(asc(callParticipants.joinedAt), asc(callParticipants.id));
+  const place = { alone: seats.length === 1, outside: !!meeting };
   for (const { agentId, invitedByUserId } of seats) {
     if (!agentId || gone(call.id, agentId)) continue;
     const s = seenOf(call.id, agentId);
@@ -1389,13 +1392,18 @@ async function decider(deps: VoiceAiDeps, call: CallRow) {
       const agent = { ...ai.agent, model: model ?? ai.agent.model };
       // A line with no small model of its own decides on the one it speaks with.
       const small = await deps.gateway.hasModelCredential(agent, true);
-      return { agentId, s, ai: { ...ai, agent: small ? agent : ai.agent } };
+      return { agentId, s, ...place, ai: { ...ai, agent: small ? agent : ai.agent } };
     }
     if (ai?.on !== "computer" || !staysOpen(ai.plan) || ai.protocol < VOICE_YIELDS_PROTOCOL) continue;
     const { id } = sessionOf(call, agentId, ai.plan, "who");
     const full = processesOf(agentId).length >= AGENT_PROCESSES;
     if (full && !s.open.has(id)) continue;
-    return { agentId, s, ai: { ...ai, plan: spokenModel({ ...ai.plan, model: AUTO_MODEL }) as ComputerPlan } };
+    return {
+      agentId,
+      s,
+      ...place,
+      ai: { ...ai, plan: spokenModel({ ...ai.plan, model: AUTO_MODEL }) as ComputerPlan },
+    };
   }
   return null;
 }
@@ -1417,8 +1425,9 @@ async function openDecider(deps: VoiceAiDeps, call: CallRow) {
 
 /**
  * Who answers a person's line, on the agents' own AI (`decider`), never the server's key: a rule where none can decide
- * now, or the one asked refuses. Too slow, or `hungUp`: it throws, and nobody answers. What fails here says nothing of
- * the agent's own answers, so its seat shows nothing of it; another agent decides the next lines meanwhile.
+ * now, or the one asked refuses. Too slow, an answer that can't be read, or `hungUp`: it throws. What fails here says
+ * nothing of the agent's own answers, so its seat shows nothing of it. Another agent decides for a while after one
+ * refusal, or two failures in a row.
  */
 export async function decideOnOwnAi(
   deps: VoiceAiDeps,
@@ -1430,7 +1439,7 @@ export async function decideOnOwnAi(
   const signal = hungUp ? AbortSignal.any([late, hungUp]) : late;
   if (signal.aborted) throw left();
   const over = new Promise<never>((_, reject) => {
-    signal.addEventListener("abort", () => reject(hungUp?.aborted ? left() : new Error("No answer in time")), {
+    signal.addEventListener("abort", () => reject(hungUp?.aborted ? left() : new WhoFailed("late")), {
       once: true,
     });
   });
@@ -1443,13 +1452,17 @@ export async function decideOnOwnAi(
       s.deciding = { ...s.deciding, misses: 0, until: Date.now() + ms };
       void openDecider(deps, call).catch(() => {});
     };
+    const missed = () => {
+      if (++s.deciding.misses > 1) passOver(REFUSED_MS);
+    };
     const { call: roster, turn, keys } = whoPrompt(input);
     const told = await askWho(deps, call, by.agentId, ai, roster, turn, signal);
     if (signal.aborted) {
       // Lines asked at once wait on one process: they are late together, for one slow moment.
-      if (!hungUp?.aborted && startedAt >= s.deciding.missedAt) {
+      // In an outside meeting it goes on being asked: the rule would answer lines that only mention it.
+      if (!hungUp?.aborted && !by.outside && startedAt >= s.deciding.missedAt) {
         s.deciding.missedAt = Date.now();
-        if (++s.deciding.misses > 1) passOver(REFUSED_MS);
+        missed();
       }
       return whoByRule(input);
     }
@@ -1458,12 +1471,18 @@ export async function decideOnOwnAi(
       if (ai.on === "computer")
         noteModelRefusal(ai.plan.kind, ai.plan as Pick<BrainTurn, "model" | "session" | "account">, told.failed);
       passOver(code === "busy" || code === "machine_offline" ? CALL_READY_EVERY_MS : REFUSED_MS);
-      return whoByRule(input);
+      return { ...whoByRule(input), failed: code };
+    }
+    const aside = parseAside(told.text);
+    const answer = aside ? [] : parseWho(told.text, keys);
+    if (!answer) {
+      // With no other agent to ask, the rule would give it every line.
+      if (!by.alone) missed();
+      throw unreadableWho(told);
     }
     s.deciding.misses = 0;
     const on = ai.on === "computer" ? "plan" : "key";
-    if (parseAside(told.text)) return { answer: [], aside: true, reason: `${on} aside` };
-    const answer = parseWho(told.text, keys);
+    if (aside) return { answer, aside, reason: `${on} aside` };
     return { answer, reason: `${on} ${answer.length}` };
   };
   return Promise.race([decided(), over]);
@@ -1481,7 +1500,7 @@ async function askWho(
   roster: string,
   turn: string,
   signal: AbortSignal,
-): Promise<{ text: string } | { failed: Failure }> {
+): Promise<{ text: string; stopReason?: string } | { failed: Failure }> {
   if (ai.on === "computer") {
     const { hub } = deps;
     if (!hub) return { failed: failure("machine_offline", "No computers here") };

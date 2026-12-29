@@ -14,12 +14,13 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
-import { KeyboardStickyView, type useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
-import Animated, { type SharedValue } from "react-native-reanimated";
+import type { useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import Animated, { type SharedValue, useAnimatedStyle } from "react-native-reanimated";
 import { markChatOpening, PERF_BENCH } from "@/lib/perf-bench";
 import {
   Button,
   type ComposerProps,
+  Locked,
   liquidHere,
   motion,
   padPastFold,
@@ -29,7 +30,7 @@ import {
   useReducedMotion,
   useTheme,
 } from "@/ui";
-import { ComposerFloat, type ComposerFloatSlot } from "@/ui/Composer";
+import { Composer, ComposerFloat, type ComposerFloatSlot } from "@/ui/Composer";
 import { chatDockAnchor, EDGE_BLUR, EdgeBlur } from "@/ui/EdgeBlur";
 import { composerGlass } from "@/ui/field-surface";
 import { BlockedHere } from "../../moderation/BlockedHere";
@@ -41,7 +42,7 @@ import { WallpaperUnder } from "../ChatWallpaper";
 import { ComposerQuotes } from "../ComposerQuotes";
 import type { useComposerRequest } from "../composer-request";
 import { DockPillRow } from "../DockPill";
-import { dockFade } from "../dock-height";
+import { composerLift, dockFade } from "../dock-height";
 import type { KeyboardValues } from "../list-end";
 import { isPage } from "../logic";
 import { RowLookContext } from "../look";
@@ -50,6 +51,7 @@ import { NoAiBanner } from "../NoAiBanner";
 import type { noAiBanner } from "../no-ai-banner";
 import type { QuotedMessage } from "../OriginalCard";
 import { AgentPlanOwnerOnly } from "../PlanOwnerOnly";
+import { ComposerQuote } from "../QuoteLine";
 import { AgentLocked, AgentNoDm, UnavailableLines } from "../ReachLines";
 import { TeamStalledLine } from "../TeamStalledLine";
 import { withOpacity } from "../turn";
@@ -65,6 +67,8 @@ import type { FollowEnd } from "./useFollowEnd";
 import { LineAskBar, LiveTypingLine, LiveWorkingLine } from "./work-line";
 
 const COMPOSER_INPUT_ID = "chat-composer";
+/** The field a message is edited in takes the keyboard as it comes, once: any number does. */
+const EDIT_FOCUS = 1;
 /** A style handed to an animated view (the capsule's and its neighbours' rest at the dock's sides). */
 type AnimatedViewStyle = ComponentProps<typeof Animated.View>["style"];
 
@@ -132,6 +136,9 @@ export function ChatDock({
   channel,
   capsuleRest,
   placeholder,
+  editing,
+  cancelEdit,
+  saveEdit,
   sendFromField,
   holdFromField,
   working,
@@ -144,7 +151,8 @@ export function ChatDock({
   captionBack,
   quoteInsert,
   replyAt,
-  composerBanner,
+  callStrip,
+  composerNotes,
   composerQuote,
   composerAttachments,
   pending,
@@ -162,6 +170,7 @@ export function ChatDock({
   voiceFromField,
   voiceAsk,
   onRecording,
+  taking,
   admin,
   join,
 }: Pick<
@@ -203,6 +212,9 @@ export function ChatDock({
   Pick<ConversationActions, "seeConsult" | "openBrowserLine" | "returnLine"> &
   Pick<
     ChatSend,
+    | "editing"
+    | "cancelEdit"
+    | "saveEdit"
     | "sendFromField"
     | "holdFromField"
     | "attachFromPanel"
@@ -212,7 +224,7 @@ export function ChatDock({
     | "captionBack"
     | "quoteInsert"
     | "replyAt"
-    | "composerBanner"
+    | "composerNotes"
     | "composerQuote"
     | "composerAttachments"
     | "pending"
@@ -244,6 +256,7 @@ export function ChatDock({
     capsuleRest: AnimatedViewStyle;
     composerFloat: ComposerFloatSlot;
     composerRef: RefObject<ComponentRef<typeof View> | null>;
+    taking: RefObject<boolean>;
     onDockLayout: (e: LayoutChangeEvent) => void;
     /** Measures the dock as a commit lands, before its own layout says it (`useDockFollow`). */
     measureDock: () => void;
@@ -255,6 +268,8 @@ export function ChatDock({
     /** Whether that greeting is on the screen now: it says so itself (most channels have none to show). */
     greeted: ValueStore<boolean>;
     banner: ReturnType<typeof noAiBanner>;
+    /** A call going on in this conversation: who is in it and Join, over the field. */
+    callStrip?: ReactNode;
     awayAsk: ReturnType<typeof useAwayAsk>;
     /** The conversation's messages, whose waiting requests the dock over the composer draws (`AskDock`). */
     asking: readonly Message[];
@@ -276,6 +291,9 @@ export function ChatDock({
   );
   const answered = useMemo(() => composerQuote(onQuote), [composerQuote, onQuote]);
   const room = useFoldRoom();
+  const rise = useAnimatedStyle(() => ({
+    transform: [{ translateY: -composerLift(keyboardAt.height.get(), keyboardAt.progress.get(), lift) }],
+  }));
   // A request waiting out of view, or one that waits elsewhere: a pill over the field, whose place the dock takes back
   // as it starts to fade.
   const pill = useLeaving(
@@ -344,7 +362,7 @@ export function ChatDock({
     </>
   );
   return (
-    <KeyboardStickyView offset={{ opened: lift }} style={styles.composerDock} pointerEvents="box-none">
+    <Animated.View style={[styles.composerDock, rise]} pointerEvents="box-none">
       {/* Right above the composer and its working line, in the same dock: it rides the keyboard with them and
           moves with the box in the same frame when the field grows a line (placed from the box's measured
           height it came a render later). */}
@@ -429,51 +447,88 @@ export function ChatDock({
         ) : null}
         {replacement ?? (
           <Animated.View style={capsuleRest}>
-            <ChatComposer
-              placeholder={placeholder}
-              compactPlaceholder={t(threadId ? "mobile.chat.reply" : "messageRefs.message")}
-              onSend={sendFromField}
-              hold={holdFromField}
-              working={working}
-              // GIFs and stickers in the "+", with the photos, and beside the mic in the empty field.
-              onPlus={plusFromField}
-              onPasteImages={attachFromPanel}
-              plusAnchor={plusAnchor}
-              media={composerMedia}
-              draftKey={draftKeyOf(channelId, threadId)}
-              inputNativeID={COMPOSER_INPUT_ID}
-              float={composerFloat}
-              mentionAt={refQuery}
-              insertMention={insertRef}
-              prefill={prefill ?? captionBack}
-              insert={quoteInsert}
-              quotes={composerQuotes}
-              focusAt={replyAt}
-              banner={composerBanner}
-              quote={answered}
-              attachments={composerAttachments}
-              sendEmpty={pending.length > 0}
-              {...(canAttach ? { onLongAsFile: longFromField } : {})}
-              mention={mentionCard}
-              onType={onType}
-              onText={onText}
-              onFocusField={onFocusField}
-              orgId={orgId}
-              channelId={channelId}
-              threadId={threadId}
-              agentId={dmAgentId}
-              replyTo={answers}
-              authorId={meId ?? ""}
-              voiceOn={voiceOn}
-              onVoiceSent={afterVoice}
-              prepareVoice={voiceFromField}
-              voiceAsk={voiceAsk}
-              onRecording={onRecording}
-            />
+            {editing ? (
+              <Composer
+                key={editing.message.id}
+                liquid
+                placeholder={t("channel.editing")}
+                saves={{ label: t("common.save"), busy: editing.saving }}
+                onSend={(text) => saveEdit(text)}
+                hold={holdFromField}
+                draftKey={editing.draftKey}
+                insert={editing.insert}
+                inputNativeID={COMPOSER_INPUT_ID}
+                float={composerFloat}
+                mentionAt={refQuery}
+                insertMention={insertRef}
+                mention={mentionCard}
+                quotes={composerQuotes}
+                focusAt={EDIT_FOCUS}
+                banner={callStrip}
+                notes={composerNotes}
+                quote={
+                  // The save can't be called back once asked.
+                  <Locked when={editing.saving} keepKeyboard>
+                    <ComposerQuote
+                      alone
+                      title={t("channel.editing")}
+                      cancelLabel={t("common.cancel")}
+                      onCancel={cancelEdit}
+                    />
+                  </Locked>
+                }
+                sendEmpty={editing.sendEmpty}
+              />
+            ) : null}
+            {/* What was being written waits as it was, its files and all. Animated: such a view is never folded away. */}
+            <Animated.View style={editing ? styles.waits : null}>
+              <ChatComposer
+                placeholder={placeholder}
+                compactPlaceholder={t(threadId ? "mobile.chat.reply" : "messageRefs.message")}
+                onSend={sendFromField}
+                hold={holdFromField}
+                working={working}
+                // GIFs and stickers in the "+", with the photos, and beside the mic in the empty field.
+                onPlus={plusFromField}
+                onPasteImages={attachFromPanel}
+                plusAnchor={plusAnchor}
+                media={composerMedia}
+                draftKey={draftKeyOf(channelId, threadId)}
+                {...(editing ? {} : { inputNativeID: COMPOSER_INPUT_ID, float: composerFloat })}
+                mentionAt={refQuery}
+                insertMention={insertRef}
+                prefill={prefill ?? captionBack}
+                insert={quoteInsert}
+                quotes={composerQuotes}
+                focusAt={replyAt}
+                banner={editing ? undefined : callStrip}
+                notes={editing ? undefined : composerNotes}
+                quote={answered}
+                attachments={composerAttachments}
+                sendEmpty={pending.length > 0}
+                {...(canAttach ? { onLongAsFile: longFromField } : {})}
+                mention={mentionCard}
+                onType={onType}
+                onText={onText}
+                onFocusField={onFocusField}
+                orgId={orgId}
+                channelId={channelId}
+                threadId={threadId}
+                agentId={dmAgentId}
+                replyTo={answers}
+                authorId={meId ?? ""}
+                voiceOn={voiceOn}
+                onVoiceSent={afterVoice}
+                prepareVoice={voiceFromField}
+                voiceAsk={voiceAsk}
+                onRecording={onRecording}
+                taking={taking}
+              />
+            </Animated.View>
           </Animated.View>
         )}
       </DockBox>
-    </KeyboardStickyView>
+    </Animated.View>
   );
 }
 
@@ -556,6 +611,7 @@ export function DockBox({
 
 const styles = StyleSheet.create({
   grow: { flex: 1 },
+  waits: { display: "none" },
   edge: { position: "absolute", left: 0, right: 0 },
   composer: { paddingHorizontal: DOCK_SIDE, paddingTop: BOX_TOP },
   readOnly: { textAlign: "center", paddingHorizontal: 16, paddingVertical: 12 },

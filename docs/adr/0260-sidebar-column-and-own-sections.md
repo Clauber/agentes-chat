@@ -268,8 +268,10 @@ web (§3). Você › Personalizar Conversas puts them on their strip of faces in
 4. **The way back.** Personalizar a barra lateral lists who is hidden, each with Mostrar, and a hidden agent's own menu
    (their conversation's ⋯, their card, their row while in sight) has "Mostrar na minha lista". Moving one to a section
    or to Favoritos brings them back too. The right hand can't be hidden (ADR 0137).
-5. **The phone** reads neither yet: it lists such an agent where it did before.
+5. **The phone** has both: "Mover para a seção" and "Esconder desta lista" in a conversation's long press, the agents in
+   Seções among the channels of their section, and Personalizar Conversas with who is hidden.
 
 Code: engine `sidebar-items.ts` (`hiddenAgents`, `SIDEBAR_HIDDEN_LIMIT`); server `routes/app/management.ts`; client
 `lib/sidebar-view.ts` (`hideAgent`, `showAgent`); web `Sidebar.tsx` (`useChannelSections`), `hooks/useSidebarPins.ts`
-(`hiddenEntry`), `SidebarSetup.tsx`.
+(`hiddenEntry`), `SidebarSetup.tsx`; phone `features/chats/logic.ts` (`onMyList`, `sectorSections`), `useMyList.ts`,
+`features/channel-sectors/PickSectorScreen.tsx`.

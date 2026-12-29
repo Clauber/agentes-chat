@@ -11,6 +11,7 @@ import type { PackageCard } from "@agenteschat/tokens/agent-package";
 /** Types of the private web-app API (`/api/app/*`, apps/server/src/routes/app). */
 
 import type { CanvasPreview, DocumentPreview, SheetPreview, SlidesPreview } from "@agenteschat/live";
+import type { CodingMode } from "@agenteschat/providers/coding";
 import type { CodeSuggestion } from "../code/types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { RoleId } from "../lib/new-agent";
@@ -307,7 +308,10 @@ export interface AuthConfig {
   feedbackRelay?: boolean;
   /** The largest file the server takes, in bytes (ADR 0328); absent: a server from before, which takes 256 MB. */
   maxFileBytes?: number;
-  /** What a person asked for may go out without a card at the "risky" level (ADR 0338). Absent: no. */
+  /**
+   * What a person asked for may go out without a card at the "risky" level (ADR 0338). Absent: no, and a server from
+   * before new agents started private (`useNewAgentsStartPrivate`), so it is always sent.
+   */
   askedMeansApproved?: boolean;
   /** Every workspace gets a computer of its own (the Cloud); absent: a server too old to say. */
   workspaceComputer?: boolean;
@@ -4096,6 +4100,11 @@ export interface CustomServer {
   instructions?: { text: string; cut: boolean; maxChars: number } | null;
   /** Agents granted its tools get `instructions` after their own. Older servers leave it out (on). */
   useInstructions?: boolean;
+  /**
+   * A coding app's connection (ADR 0320 addendum of 2026-12-26): how much the app does on its own in a session an
+   * agent starts through it. Older servers leave it out: the row isn't shown.
+   */
+  codingMode?: CodingMode;
   /** Last time someone saved the tools' levels; null = never (the tools still work as they came in). */
   reviewedAt: string | null;
   createdAt: string;
@@ -5354,6 +5363,14 @@ export interface MessageCards {
   blocks: BlockState[];
   /** The approvals the messages' cards ask for, each as its own read gives it. Absent from an older server. */
   approvals?: Approval[];
+}
+
+/** What was edited, deleted or brought back in a channel in the last two minutes (`include=changes`). */
+export interface MessageChanges {
+  /** Its top-level messages as they are now. */
+  messages: Message[];
+  /** The ids of those no longer there. */
+  gone: string[];
 }
 
 export interface ArtifactFilters {
@@ -10476,8 +10493,6 @@ export interface PlanAccountUsage extends PlanAccountInfo {
   kinds?: { kind: PlanUseKind; tokens: number; percent: number | null }[];
   /** Handoffs led the week: the agent that took most of that work, to ask directly. Absent: an older server. */
   hint?: { kind: "handoffs"; agentId: string } | null;
-  /** What the month's tokens would cost through the API: older servers alone send it. */
-  equivalentUsd?: number | null;
 }
 
 /** `GET …/usage/plans`: every plan account by computer, and the API per agent this month. */
@@ -10514,8 +10529,6 @@ export interface AgentUsageSource {
   lastDay: string | null;
   /** The account it thinks with now. */
   now: boolean;
-  /** Plan: what it would cost through the API. Older servers alone send it. */
-  equivalentUsd?: number | null;
   /** API: what it cost (money only). */
   costUsd?: number;
   /** API: this month's spend over the agent's budget. */
@@ -10553,8 +10566,6 @@ export interface AgentPlanUsage {
   month: string;
   money: boolean;
   tokens: number;
-  /** Older servers alone send it (`AgentUsageSource.equivalentUsd`). */
-  equivalentUsd?: number | null;
   sources: AgentUsageSource[];
   /** Every day of the month so far: tokens per source key. */
   days: { date: string; tokens: Record<string, number> }[];

@@ -32,6 +32,8 @@ import { FADE_IN_LATE, FADE_OUT } from "@/ui/entrances";
 import { heldTouch } from "@/ui/held-touch";
 import { useRowSize } from "@/ui/RoomyPage";
 import { HAS_SYSTEM_MENU, type MenuSymbol, SystemMenu, SystemMenuActions } from "@/ui/SystemMenu";
+import { os } from "@/ui/Text";
+import { weights } from "@/ui/type-scale";
 import { useColors } from "../shared/hooks";
 import { showActionSheet } from "../shared/PickerSheet";
 import { HOME_SECTIONS, type HomeSection, parseCollapsed, toggleCollapsed } from "./logic";
@@ -182,7 +184,8 @@ export interface SectionHold {
 /**
  * A section of a list: a small title on its rows' margins, as every other heading of a list (`SectionHeader`), and
  * right after it a chevron that turns when collapsed. Tapping the header collapses or opens it. No count of its rows
- * beside the title (owner's decision: the titles stand alone); closed, an unread count still says what waits in it.
+ * beside the title (owner's decision: the titles stand alone); closed, an unread count still says what waits in it. What
+ * opens folded and is told by how much it holds says so (`count`: a repository's skills).
  *
  * Over conversations the title is quiet: the names are what the list is read by, and a heading a step over them on
  * every group spoke louder than any conversation. On the app's other lists (`Paper`) it is in the ink, as every heading
@@ -201,6 +204,7 @@ export function CollapsibleSection({
   mark,
   kept,
   unread,
+  count,
   children,
 }: {
   title: string;
@@ -212,6 +216,8 @@ export function CollapsibleSection({
   kept?: ReactNode;
   /** Closed, its unread count beside the title; `hot` in red (a DM or a mention calls on me). */
   unread?: { count: number; hot: boolean };
+  /** How many it holds, faint after the title. */
+  count?: number;
   /** Before the title: a sector's mark (`RoleMark`), in Conversas' Setores. */
   mark?: ReactNode;
   collapsed: boolean;
@@ -265,7 +271,7 @@ export function CollapsibleSection({
           }
         : {})}
       accessibilityRole="button"
-      accessibilityLabel={title}
+      accessibilityLabel={count === undefined ? title : `${title}, ${count}`}
       accessibilityState={{ expanded: !collapsed }}
       style={({ pressed }) => [styles.head, { paddingHorizontal: side }, pressed && styles.pressed]}
     >
@@ -279,6 +285,9 @@ export function CollapsibleSection({
       >
         {title}
       </Text>
+      {count === undefined ? null : (
+        <Count value={count} size={os === "ios" ? 15 : 14} weight={weights.medium} color={c.faint} />
+      )}
       {turning}
       {collapsed && unread && unread.count > 0 ? (
         <Count

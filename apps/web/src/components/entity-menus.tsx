@@ -17,7 +17,7 @@ import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { duplicatesAgent, editsAgent, managesAgent, startsDm } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { leavesChannel, managesChannel } from "@agenteschat/client/lib/permissions";
+import { addsAgentsTo, leavesChannel, managesChannel } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { leaves, removes } from "@agenteschat/client/lib/roles";
 import { othersWroteLast } from "@agenteschat/client/lib/unread";
@@ -343,6 +343,7 @@ export function useAgentMenu() {
     extra: MenuEntry[] = [],
     openComputer?: () => void,
     inList = false,
+    channelRemove?: { channel: Channel; run: () => void },
   ): MenuEntry[] => {
     const dm = dms?.find((d) => d.with.id === a.id);
     // Its owner and who manages it land on its settings; who only edits how it works (its "Quem pode editar", ADR 0085
@@ -350,6 +351,11 @@ export function useAgentMenu() {
     // Its owner: the person, or whoever holds the role that answers for it (ADR 0085, addendum of 2026-11-21).
     const settles = managesAgent(a) || ownsAgentAs(a, me.user.id, myRoleIds);
     const edits = settles || editsAgent(a);
+    const removesFromChannel =
+      channelRemove !== undefined &&
+      !isRightHand(a) &&
+      (managesChannel(channelRemove.channel, me.user.id, org) ||
+        (addsAgentsTo(channelRemove.channel, me.user.id, org) && settles));
     const working = Object.values(live.get().streams.runs).filter(
       (r) => r.agentId === a.id && isStoppable(r) && runs.canStop(r),
     );
@@ -448,6 +454,19 @@ export function useAgentMenu() {
               run: () => {
                 for (const r of working) runs.stop(r);
               },
+            },
+          ] satisfies MenuEntry[])
+        : []),
+      ...(removesFromChannel
+        ? ([
+            { kind: "separator" },
+            {
+              kind: "item",
+              id: "remove-from-channel",
+              label: t("channelMembers.remove"),
+              icon: "close",
+              danger: true,
+              run: channelRemove.run,
             },
           ] satisfies MenuEntry[])
         : []),

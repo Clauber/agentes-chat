@@ -24,7 +24,7 @@ import type { QuotedMessage } from "../OriginalCard";
 import { ReportRow } from "../RoutineReport";
 import { useRowDirectory, useRowFolds } from "../row-data";
 import { SwipeReply } from "../SwipeReply";
-import type { MessageActionsContext } from "../sheets";
+import type { MessageActionsContext, MessageChanges } from "../sheets";
 import { ENTER } from "./constants";
 import type { MessageItem } from "./rows";
 
@@ -38,6 +38,7 @@ export interface RowHands {
   onMission: (goal: string, threadId: string) => void;
   onRemind: (m: Message) => void;
   onMoveWork: (change: WorkMove) => void;
+  changes: MessageChanges;
   /** "+" beside a held message's quick reactions: every other emoji (`ReactionPicker`). */
   onMoreReactions: (m: Message) => void;
   onRetry: (m: Message) => void;
@@ -117,7 +118,7 @@ export const ChatMessage = memo(function ChatMessage({
   if (PERF_BENCH) markChatOpening("firstRow");
   const c = useColors();
   const dir = useRowDirectory();
-  const { onReply, onSelectText, onMission, onRemind, onMoveWork, onMoreReactions } = hands;
+  const { onReply, onSelectText, onMission, onRemind, onMoveWork, onMoreReactions, changes } = hands;
   const reply = useCallback(() => onReply(m), [onReply, m]);
   // A page keeps a routine's own report in the message's menu: picked, the message opens with it over its words.
   const opened = useContext(OpenedMessagesContext);
@@ -146,6 +147,7 @@ export const ChatMessage = memo(function ChatMessage({
       onRemind,
       onReply: canReply ? onReply : undefined,
       onMoveWork: canReply ? onMoveWork : undefined,
+      changes,
       // Its words in a sheet to select: copied anywhere, quoted where I can write (`SelectTextSheet`).
       onSelectText,
       onMoreReactions: m.local ? undefined : onMoreReactions,
@@ -163,6 +165,7 @@ export const ChatMessage = memo(function ChatMessage({
       onReply,
       onSelectText,
       onMoreReactions,
+      changes,
       onReport,
     ],
   );
@@ -172,8 +175,8 @@ export const ChatMessage = memo(function ChatMessage({
   const [asked, setAsked] = useState(() => keptOpen(foldedKey(m.id)));
   const grouped = item.grouped && !folds;
   // Held still, it lifts over the conversation (ADR 0310). A message still on its way is held too: its menu holds
-  // what works before the server has it.
-  const hold = useMessageHold({ context: menu, mine: m.author.id === meId, list });
+  // what works before the server has it. The place a deleted one keeps has nothing to do.
+  const hold = useMessageHold({ context: menu, mine: m.author.id === meId, list, off: m.deleted === true });
   // A routine's earlier report of the day is a line (`stackReports`), under the same hold and the same swipe.
   const row =
     item.stack === "first" || item.stack === "line" ? (
@@ -212,7 +215,7 @@ export const ChatMessage = memo(function ChatMessage({
           lift it with its reactions and its actions. A message still on its way can't be swiped, and its menu offers
           only copying its words; the same views stand around it either way, so it isn't drawn again when it turns
           sent. The hold draws the plain view around the row (the row can be a fragment: a pair row, a quote). */}
-      <SwipeReply enabled={canReply && !m.local} onReply={reply} waitFor={hold.gesture}>
+      <SwipeReply enabled={canReply && !m.local && !m.deleted} onReply={reply} waitFor={hold.gesture}>
         <GestureDetector gesture={hold.gesture}>
           <Animated.View style={hold.style}>
             <LayoutAnimationConfig skipExiting>
@@ -228,7 +231,7 @@ export const ChatMessage = memo(function ChatMessage({
           <FanStrip message={m} receipt={fanReceipt} />
         ) : null}
         {m.meta?.everyoneShape ? <EveryoneLine message={m} receipt={fanReceipt} mine={m.author.id === meId} /> : null}
-        {line ? (
+        {line && !m.deleted ? (
           <AgentReceiptLine
             message={m}
             receipt={lineReceipt}

@@ -1,3 +1,4 @@
+import { CODING_MODES } from "@agenteschat/providers/coding";
 import type { TFunction } from "i18next";
 import type { AuditQuery, AuditRow } from "../api/types";
 import { serviceKey, toolActivity } from "./activity";
@@ -109,6 +110,11 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
   if (row.action === "agent.approval_rule_added") return t("audit.change.approvalRuleAdded");
   if (row.action === "agent.approval_rule_removed") return t("audit.change.approvalRuleRemoved");
   const [area = "", rest = ""] = row.action.split(".");
+  if (row.action === "coding.mode_changed") {
+    const to = auditStr(row.details.to);
+    const mode = CODING_MODES.find((m) => m === to);
+    if (mode) return t("coding.audit.mode_changed", { mode: t(`coding.mode.${mode}.title`) });
+  }
   if (area === "coding") {
     const what = (["destination_changed", "started", "sent", "stopped", "merged"] as const).find((s) => s === rest);
     if (what) return t(`coding.audit.${what}`);

@@ -6,7 +6,6 @@ import {
   useAgentEmailActions,
   useAgentEmailSettings,
   useAgentEmailThread,
-  useArtifact,
 } from "@agenteschat/client";
 import {
   type EmailFolder,
@@ -53,7 +52,7 @@ import {
 } from "@/ui";
 import { goBack, router, useListUnder } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
-import { useOpenFile } from "../files/open";
+import { useOpenEmailFile } from "../files/open";
 import { shareMade } from "../files/source";
 import { useOpenDm } from "../new/useOpenDm";
 import { useFailed } from "../routines/hooks";
@@ -477,18 +476,9 @@ function EmailFiles({
 
 /** A file the agent attached, which opens for whoever sees it in the Drive. */
 function SentFile({ file, label }: { file: { id: string; name: string; version: number | null }; label: string }) {
-  const seen = useArtifact(useOrg().orgId, file.id).data;
-  const open = useOpenFile();
-  if (!seen) return <FactLine icon="file">{label}</FactLine>;
-  return (
-    <Button
-      variant="secondary"
-      size="sm"
-      wrap
-      label={label}
-      onPress={() => void open({ id: file.id, title: file.name, ...(file.version ? { version: file.version } : {}) })}
-    />
-  );
+  const open = useOpenEmailFile(file);
+  if (!open) return <FactLine icon="file">{label}</FactLine>;
+  return <Button variant="secondary" size="sm" wrap label={label} onPress={open} />;
 }
 
 /** An email in Spam: why, its text only when the person asks, then the way out, which lets the agent at it. */
@@ -550,7 +540,7 @@ function HeldEmail({ threadId, item, agent }: { threadId: string; item: AgentEma
 
 const styles = StyleSheet.create({
   asks: { paddingTop: SPACE[3] },
-  outside: { paddingHorizontal: SPACE[4], paddingTop: SPACE[3] },
+  outside: { paddingHorizontal: SPACE[1], paddingTop: SPACE[3] },
   email: { padding: SPACE[4], gap: SPACE[3] },
   pressed: { opacity: 0.6 },
   when: { flexDirection: "row", alignItems: "center", gap: SPACE[1] },

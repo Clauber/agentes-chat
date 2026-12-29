@@ -18,7 +18,7 @@ export const TYPING_WARM_EVERY_MS = 2 * 60_000;
 // ponytail: per process; a person's socket sits on one replica, so the same typing reaches one throttle.
 const warmedAt = new Map<string, number>();
 
-type TypingWhere = { orgId: string; channelId: string; threadId: string | null; userId: string };
+export type TypingWhere = { orgId: string; channelId: string; threadId: string | null; userId: string };
 
 /**
  * Who answers what the person is typing there, when one agent obviously does: the agent of a DM with one, or in a

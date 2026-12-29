@@ -2,6 +2,7 @@ import {
   type AgentQuestion,
   type Approval,
   type FileConversation,
+  type SecretRequest,
   sendHelpers,
   type ThreadInfo,
   UNTYPED,
@@ -24,6 +25,7 @@ import {
 } from "@agenteschat/client/lib/agent-work";
 import {
   approvalLine,
+  approvalPhase,
   approveAllScope,
   approvedAlone,
   asOfNow,
@@ -74,6 +76,7 @@ import { BUTTON_SIZES } from "@/ui/Button";
 import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { ApprovalDecision, type DecisionEntry, decisionMenu, useApprovalEntries } from "../approvals/ApprovalDecision";
+import { EmailFileLines, EmailFiles, filesApart } from "../approvals/EmailFiles";
 import { approvalRisk, approveAlwaysGroupEntries, decidedJustNow, waitingApprovals } from "../approvals/logic";
 import {
   ApprovalAheadLine,
@@ -184,6 +187,7 @@ export function useApprovalAnswer(a: Approval): AskAnswer | null {
   const scheduled = aheadPhase(a) === "scheduled" && a.runAt;
   const lines = [
     scheduled ? t("approval.ahead.scheduled", { when: nextLabel(i18n.language, scheduled, zone) }) : null,
+    !waitsOn && approvalPhase(a) === "queued" ? t("standing.agentsPaused") : null,
     a.reason ? t("approval.reasonLine", { reason: a.reason }) : null,
   ].filter((x): x is string => Boolean(x));
   const endedAt = approvalEndedAt(a);
@@ -259,7 +263,7 @@ function DecidedGroup({ items, back }: { items: Approval[]; back: boolean }) {
   const runs = decidedRuns(
     items,
     (a) => approvalHeadline(t, a, i18n.language),
-    (a) => Boolean(line.get(a.id)?.waitsOn),
+    (a) => Boolean(line.get(a.id)?.waitsOn) || approvalPhase(a) === "queued",
   );
   return (
     <Animated.View entering={back && !reduced ? PART_IN : undefined} style={{ gap: rhythm.part }}>
@@ -528,9 +532,10 @@ function ApprovalGroupItem({ approval: a, place }: { approval: Approval; place: 
   const { t, i18n } = useTranslation();
   const c = useColors();
   const reduced = useReducedMotion();
-  const title = approvalHeadline(t, a, i18n.language);
-  const where = useApprovalWhere(a, title);
   const answer = useApprovalAnswer(a);
+  // Decided, its one line names the files too.
+  const title = approvalHeadline(t, answer ? a : filesApart(a), i18n.language);
+  const where = useApprovalWhere(a, title);
   const why = approvalWords(a);
   if (answer) {
     // Replaced by the agent's newer request for the same action (on the card under it), its title quiet too.
@@ -587,6 +592,7 @@ function ApprovalGroupItem({ approval: a, place }: { approval: Approval; place: 
           <WhereLine where={where.card} />
         </View>
       ) : null}
+      <EmailFileLines files={a.email?.files} />
     </Pressable>
   );
 }
@@ -621,7 +627,7 @@ export function ApprovalAsk({
   // Its card says how it went, so no toast does; refusing asks once, in the system's alert, with the reason optional.
   const { approve, pending, high } = useApproveNow(a, () => asks?.settle(a.id), true);
   const { refuse, pending: refusing } = useRefuseApproval(a, () => asks?.settle(a.id), true);
-  const title = approvalHeadline(t, a, i18n.language);
+  const title = approvalHeadline(t, filesApart(a), i18n.language);
   const where = useApprovalWhere(a, title);
   // Its ⋯: "Aprovar sempre", faint with why where it is off for me, and "Mudar quando perguntar".
   const more = useApprovalEntries(a, dir.agentById.get(a.agentId)?.name ?? "", () => approve(true));
@@ -633,6 +639,7 @@ export function ApprovalAsk({
   // The waiting line already names who decides. Without a name, explain who can act here.
   const footShown = !answer && (a.canDecide || !owner || askForMe);
   const plan = planAskOf(a);
+  const ahead = !answer && aheadPhase(a) === "asking" && a.runAt;
   const busy = pending || refusing;
   const details = () => router.push(`/approval/${a.id}`);
   return (
@@ -651,7 +658,14 @@ export function ApprovalAsk({
       }}
       // The agent's why only (its marks kept: code drawn as code), never a generic line under the head.
       lead={approvalWords(a) ?? ""}
-      body={!answer && aheadPhase(a) === "asking" && a.runAt ? <ApprovalAheadLine approval={a} /> : undefined}
+      body={
+        ahead || a.email?.files?.length ? (
+          <>
+            {ahead ? <ApprovalAheadLine approval={a} /> : null}
+            <EmailFiles files={a.email?.files} />
+          </>
+        ) : undefined
+      }
       see={{ label: t("approval.seeDetails"), onPress: details }}
       menu={a.canDecide && !plan ? decisionMenu(t, title, more, { details, disabled: busy }) : null}
       answer={answer}
@@ -684,33 +698,59 @@ export function ApprovalAsk({
 }
 
 /**
+ * Asks the agent in the request's conversation, mentioning them (`body`), as the web's `AskAgentButton`: "Ask me" on a
+ * request only its asker decides, "Ask again" on a secret's that ran out of time. Once sent it stays off.
+ */
+function AskAgentButton({
+  request,
+  label,
+  body,
+}: {
+  request: Pick<Approval, "agentId" | "channelId" | "threadId">;
+  label: string;
+  body: string;
+}) {
+  const { t } = useTranslation();
+  const orgId = useOrgId();
+  const toast = useToast();
+  const meId = useRowMeId();
+  const post = usePostMessage(orgId, request.channelId, {
+    me: { id: meId ?? "" },
+    mentioned: () => [request.agentId],
+    onSent: () => toast({ title: t("approvals.againSent"), icon: "check" }),
+  });
+  return (
+    <Button
+      variant="text"
+      size="sm"
+      label={label}
+      disabled={post.isPending || post.isSuccess}
+      onPress={() => sendHelpers(post).send(body, request.threadId, UNTYPED)}
+    />
+  );
+}
+
+/**
  * "Pedir para mim" (the web's `AskForMe`), quiet under who decides: the agent asks again in my turn, so the new request
  * is mine to decide. Why only its asker decides is in the request's details.
  */
 function AskForMe({ items }: { items: Approval[] }) {
   const { t, i18n } = useTranslation();
   const a = items[0] as Approval;
-  const orgId = useOrgId();
-  const toast = useToast();
-  const meId = useRowMeId();
   const agent = useRowDirectory().agentById.get(a.agentId);
-  const post = usePostMessage(orgId, a.channelId, {
-    me: { id: meId ?? "" },
-    mentioned: () => [a.agentId],
-    onSent: () => toast({ title: t("approvals.againSent"), icon: "check" }),
-  });
   if (!agent) return null;
   const title = items.map((r) => approvalHeadline(t, r, i18n.language)).join(", ");
   const body = t("approval.askForMeBody", { handle: agent.handle, title });
-  return (
-    <Button
-      variant="text"
-      size="sm"
-      label={t("approval.askForMe")}
-      disabled={post.isPending || post.isSuccess}
-      onPress={() => sendHelpers(post).send(body, a.threadId, UNTYPED)}
-    />
-  );
+  return <AskAgentButton request={a} label={t("approval.askForMe")} body={body} />;
+}
+
+/** On a secret request that ran out of time, for who it was for: a message to the agent, where it asked, to open it again. */
+export function AskSecretAgain({ request, title }: { request: SecretRequest; title: string }) {
+  const { t } = useTranslation();
+  const agent = useRowDirectory().agentById.get(request.agentId);
+  if (!agent) return null;
+  const body = t("secret.againBody", { handle: agent.handle, title });
+  return <AskAgentButton request={request} label={t("approvals.again")} body={body} />;
 }
 
 /**

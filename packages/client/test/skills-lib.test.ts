@@ -4,18 +4,24 @@ import { ApiError } from "../src/api/http";
 import type { AppNotification, GitHubRepositories, SkillDetail } from "../src/api/types";
 import { openTarget, workspaceHeadline } from "../src/lib/notifications";
 import {
+  bySkillUse,
   changedByText,
   changesSinceLink,
   githubRepoLink,
+  githubSkillLink,
   hiddenRepoOf,
   hiddenRepoText,
   searchRepos,
+  searchSkills,
   skillBodyToRead,
+  skillLine,
   skillPendingViews,
   skillPickOf,
   skillRefusalText,
+  skillRepo,
   skillSourceViaText,
   skillsInRun,
+  skillTitle,
   skillUpdateWords,
   skillViaText,
   skillWaitingChip,
@@ -42,6 +48,41 @@ test("an agent's skills for one person: those on, the team's and their own, whos
   ];
   expect(skillsInRun(list, "ana").map((s) => s.id)).toEqual(["mine", "deploy"]);
   expect(skillsInRun(list, "bob").map((s) => s.id)).toEqual(["team", "theirs", "deploy"]);
+});
+
+test("a skill for people: the name and the line written for them, its own name and its first line until then", () => {
+  const own = { name: "pr-review", description: "When asked to review a pull request.\nRead the whole diff." };
+  expect(skillTitle(own)).toBe("pr-review");
+  expect(skillLine(own)).toBe("When asked to review a pull request.");
+  const written = { ...own, title: " Review a pull request ", summary: "Reads the diff and says what to fix." };
+  expect(skillTitle(written)).toBe("Review a pull request");
+  expect(skillLine(written)).toBe("Reads the diff and says what to fix.");
+  expect(skillTitle({ ...own, title: "  " })).toBe("pr-review");
+});
+
+test("the list of skills: the most used first, those of one repository together, found by any of their words", () => {
+  const skill = (name: string, more: object = {}) => ({
+    name,
+    description: "",
+    source: "manual" as const,
+    sourceUrl: null,
+    ...more,
+  });
+  const list = [
+    skill("deploy", { title: "Publicar" }),
+    skill("relatorio", { title: "Relatório semanal", weekUses: 2 }),
+    skill("ata", { title: "Ata de reunião", summary: "Escreve o que ficou decidido." }),
+  ];
+  expect([...list].sort(bySkillUse).map((s) => s.name)).toEqual(["relatorio", "ata", "deploy"]);
+  expect(searchSkills(list, " semanal relatorio ").map((s) => s.name)).toEqual(["relatorio"]);
+  expect(searchSkills(list, "decidido").map((s) => s.name)).toEqual(["ata"]);
+  expect(searchSkills(list, "deploy").map((s) => s.name)).toEqual(["deploy"]);
+  const from = (sourceUrl: string, source: "url" | "upload" = "url") => skillRepo({ source, sourceUrl });
+  expect(from("https://github.com/acme/skills/tree/main/deploy")).toBe("acme/skills");
+  expect(from("https://github.com/acme/skills.git")).toBe("acme/skills");
+  expect(from("https://raw.githubusercontent.com/acme/skills/main/deploy/SKILL.md")).toBe("acme/skills");
+  // Replaced by an upload since, it is no repository's any more.
+  expect(from("https://github.com/acme/skills", "upload")).toBeNull();
 });
 
 describe("skills from a private repository (web and phone)", () => {
@@ -131,6 +172,42 @@ describe("skills from a private repository (web and phone)", () => {
     expect(searchRepos(listing, "").map((a) => a.repositories.length)).toEqual([2, 1]);
     expect(searchRepos(undefined, "x")).toEqual([]);
     expect(githubRepoLink("contoso/skills")).toBe("https://github.com/contoso/skills");
+  });
+
+  test.each([
+    [
+      "the link as GitHub gives it",
+      "https://github.com/acme/skills/tree/main/pr-review",
+      "acme/skills/tree/main/pr-review",
+    ],
+    ["without its https", "github.com/acme/skills", "acme/skills"],
+    ["with www and a last slash", "http://www.github.com/acme/skills/", "acme/skills"],
+    ["with what a page put after it", "github.com/acme/skills?tab=readme-ov-file#install", "acme/skills"],
+    ["in a sentence", "Dá uma olhada em https://github.com/acme/skills.", "acme/skills"],
+    ["in a formatted link", "[Skills](https://github.com/acme/skills) da Acme", "acme/skills"],
+    ["only the repository's name", " acme/agent-skills ", "acme/agent-skills"],
+    ["a dot in the name", "github.com/acme/skills.js", "acme/skills.js"],
+  ])("a GitHub link in what was typed or pasted: %s", (_, typed, at) => {
+    expect(githubSkillLink(typed)).toBe(`https://github.com/${at}`);
+  });
+
+  test.each([
+    ["a file's, as GitHub's Raw button gives it", "raw.githubusercontent.com/acme/skills/main/pr-review/SKILL.md"],
+    ["one with what a page put after it", "github.com/acme/skills?tab=readme-ov-file"],
+  ])("a whole link stays as it came: %s", (_, link) => {
+    expect(githubSkillLink(` https://${link}\n`)).toBe(`https://${link}`);
+  });
+
+  test.each([
+    ["nothing", ""],
+    ["a name alone", "skills"],
+    ["an account alone", "https://github.com/acme"],
+    ["another site", "https://gitlab.com/acme/skills"],
+    ["a site that only ends like it", "https://notgithub.com/acme/skills"],
+    ["another of GitHub's sites", "https://docs.github.com/en/rest"],
+    ["words with a slash", "use a skill e/ou o agente"],
+  ])("no GitHub link in %s", (_, typed) => {
+    expect(githubSkillLink(typed)).toBeNull();
   });
 });
 

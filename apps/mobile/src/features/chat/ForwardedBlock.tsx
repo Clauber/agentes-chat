@@ -7,7 +7,7 @@ import { useColors } from "../shared/hooks";
 import { ClippedMessage } from "./ClippedMessage";
 import { WordsSurfaceContext } from "./look";
 import { MessageText } from "./MessageText";
-import { OriginalAuthor, original } from "./OriginalCard";
+import { Gone, OriginalAuthor, original } from "./OriginalCard";
 import { useRowDirectory } from "./row-data";
 import { useRowEnv } from "./row-env";
 
@@ -49,7 +49,7 @@ export function ForwardedFrom({ forwarded: f, ink }: { forwarded: Forwarded; ink
 
 /**
  * A message passed on (ADR 0337), whole, on a plate of its own inside the message that brings it, under what its
- * sender said about it. `on`: the colour behind the plate, one step of which it is.
+ * sender said about it, or that it was deleted since (ADR 0336). `on`: the colour behind the plate, one step of which it is.
  */
 export function ForwardedBlock({
   id,
@@ -71,8 +71,15 @@ export function ForwardedBlock({
 }) {
   const { scheme } = useTheme();
   const fill = mixHex(on, ink ?? (scheme === "dark" ? "#ffffff" : "#000000"), ink ? 0.14 : 0.06);
+  const plate = [original.block, under && styles.under, { backgroundColor: fill }];
+  if (forwarded.deleted)
+    return (
+      <View style={plate}>
+        <Gone icon="forward" ink={ink} />
+      </View>
+    );
   return (
-    <View style={[original.block, under && styles.under, { backgroundColor: fill }]}>
+    <View style={plate}>
       <ForwardedFrom forwarded={forwarded} ink={ink} />
       <WordsSurfaceContext.Provider value={fill}>
         <ClippedMessage id={`${id}-f`} behind={[fill]} ink={ink}>

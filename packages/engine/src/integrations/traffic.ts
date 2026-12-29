@@ -5,11 +5,13 @@ import { ForbiddenError, NotFoundError, TooManyError, ValidationError } from "..
 import { publishChannelEvent, publishMessageCreated } from "../events";
 import { wakeForRuns } from "../machine-wake";
 import { insertMessageWithRuns, messageView } from "../messages";
+import { holdsMessages, RELAYED } from "../run-hold";
+import { handOnMessages } from "../run-inbox";
 import { standingRefusal } from "../standing";
 import { cleanName, INTEGRATION_LIMITS, type IntegrationPrincipal } from "./apps";
 import { appAuthorOf, teamOnlySql } from "./author";
 
-const { agents, channels, messages, users } = schema;
+const { agentRuns, agents, channels, messages, users } = schema;
 
 /**
  * Limits of an integration app's own calls (ADR 0251), on top of its token: everything it calls, and what it posts.
@@ -173,10 +175,16 @@ export async function postAsApp(deps: TrafficDeps, p: IntegrationPrincipal, inpu
   void wakeForRuns(deps.db, p.orgId, message.id, runs);
   const view = messageView(message);
   await publishMessageCreated(deps.pubsub, view);
-  const answering = [
-    ...runs.map((r) => ({ agentId: r.agentId, runId: r.id })),
-    ...steered.map((s) => ({ agentId: s.agentId, runId: s.id })),
-  ];
+  const answering = runs.map((r) => ({ agentId: r.agentId, runId: r.id }));
+  for (const s of steered) {
+    // An app's message answers no question: a run that waits on one hands it on, as with a person's (`afterSteered`).
+    const [run] = await deps.db.select().from(agentRuns).where(eq(agentRuns.id, s.id));
+    const taken =
+      run && (await holdsMessages(deps.db, run, RELAYED))
+        ? await handOnMessages(deps.db, deps.pubsub, run, [message.id]).catch(() => null)
+        : null;
+    answering.push({ agentId: s.agentId, runId: taken?.runId ?? s.id });
+  }
   if (answering.length > 0) {
     await publishChannelEvent(deps.pubsub, {
       type: "message.routed",

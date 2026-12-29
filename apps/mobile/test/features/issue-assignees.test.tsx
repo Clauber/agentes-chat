@@ -2,12 +2,11 @@ import { expect, test } from "bun:test";
 import { ADA_ID, phone, press, Stacked, show, swipeBack, type } from "../render";
 
 const { NewIssueForm } = await import("../../src/features/issues/NewIssueForm");
-const { TaskPickScreen } = await import("../../src/features/issues/TaskPickScreen");
 
 test("a new task given to a person and an agent is the person's too, and the agent starts on it", async () => {
   const made: unknown[] = [];
   const started: unknown[] = [];
-  await show(<Stacked first={<NewIssueForm />} screens={{ "/issues/pick": TaskPickScreen }} />, {
+  await show(<NewIssueForm />, {
     server: (api) => {
       const { create, askAgent } = api.issues;
       api.issues.askAgent = async (...args) => {
@@ -24,7 +23,7 @@ test("a new task given to a person and an agent is the person's too, and the age
   await press("Nobody");
   await press("You");
   await press(/^Ada/);
-  await swipeBack();
+  await press("Close");
   await press("Create");
   expect(made).toMatchObject([{ assignees: [{ type: "person", id: "u-walter" }] }]);
   expect(started).toEqual([ADA_ID]);
@@ -33,7 +32,7 @@ test("a new task given to a person and an agent is the person's too, and the age
 test("a task begun from an agent starts with it on the task, and leaves without a question while nothing is written", async () => {
   const started: unknown[] = [];
   const open = () =>
-    show(<Stacked first={<NewIssueForm />} screens={{ "/issues/pick": TaskPickScreen }} />, {
+    show(<Stacked first={<NewIssueForm />} screens={{}} />, {
       params: { agent: ADA_ID },
       server: (api) => {
         const { askAgent } = api.issues;

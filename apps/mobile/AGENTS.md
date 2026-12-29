@@ -8,9 +8,11 @@ check. [advisory]: nothing fails yet.
 - A screen stands on one of the five moulds: a place (`features/shared/PlaceScreen.tsx`), a page (`PaperScreen.tsx`, or
   `PaperList.tsx` when its rows are too many to be drawn whole; one that scrolls its own way takes their parts from
   `PaperPage.tsx`: `usePaper`, `PaperHead`, `PaperBar`), an agent's page (`SkyPage.tsx`), a sheet (`SheetScreen` with
-  `SheetTitle` and `SheetFoot`, or `useSheet` over a page), a menu at the finger (`pickOne`, `showActionSheet`). What
-  floats at a page's foot is one `Dock` that takes the shape of what is in one's hands, or the page's one action
-  (`foot`), never a second bar. No soft card inside another, no drawn window of another app around a page. [advisory]
+  `SheetTitle` and `SheetFoot`, or `useSheet` over a page), a menu at the finger (`pickOne`, `showActionSheet`). One or
+  several of a list are picked where one pressed (`pickOne`, `pickSeveral`, with the options of
+  `features/shared/pick-options.ts`), never on a page of their own. What floats at a page's foot is one `Dock` that
+  takes the shape of what is in one's hands, or the page's one action (`foot`), never a second bar. No soft card inside
+  another, no drawn window of another app around a page. [advisory]
 - Build screens from `src/ui` (`Button`, `IconButton`, `Toggle`, `Segmented`, `SearchField`, `Grouped`, `ListRow`,
   `Sheet`, `Text`), never a raw `Pressable`, `TextInput` or `Switch` in a feature. [advisory]
 - What none of those draws is pressed through the kit's `Pressable`, not React Native's: where something scrolls, a
@@ -53,7 +55,9 @@ check. [advisory]: nothing fails yet.
   `features/shared/KeepsKeys.tsx`), or what floats over the keyboard jumps. Glass comes and goes by its `on`,
   never by an opacity. [advisory]
 - Words in a box of a set height are given all the height they take (`RichBlock`), and the box cuts what passes it: an
-  iPhone otherwise cuts the last line in the middle of a word. [advisory]
+  iPhone otherwise cuts the last line in the middle of a word. A box with a `maxHeight` hands it down as well, so a long
+  text in it measures no taller than the cut. One that asks how tall its text is, to offer the rest, cuts it with
+  `overflow: "scroll"` (`Excerpt`) or a point past what it asks (`PAST_RULE`). [advisory]
 - Every word through `t()`: no literal JSX text, `accessibilityLabel`, `placeholder` or `title`. [`test/i18n-guard.test.ts`]
   Keys in `src/i18n/keys.en.ts` and `keys.pt-BR.ts` (the app) or `src/features/i18n` (features), every ready language
   too; no semicolon, no em dash. [`test/i18n-keys.test.ts`]

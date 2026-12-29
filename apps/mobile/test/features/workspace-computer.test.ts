@@ -101,7 +101,7 @@ describe("an organization being deleted on the phone", () => {
       import: "settings/ImportScreen.tsx",
       vault: "vault/VaultScreen.tsx",
       roles: "roles/RolesScreen.tsx",
-      skills: "settings/SkillsScreen.tsx",
+      skills: "skills/SkillsScreen.tsx",
     };
     for (const [section, file] of Object.entries(screens)) {
       const greys = read(`features/${file}`).includes(`settingsFrozen(org, "${section}")`);

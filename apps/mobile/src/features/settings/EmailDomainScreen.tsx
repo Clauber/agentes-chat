@@ -373,7 +373,7 @@ function RecordSteps({
         <>
           {count}
           {host && left > 0 ? (
-            <View style={add.length > 0 ? styles.open : styles.openAlone}>
+            <View style={add.length > 0 ? null : styles.openAlone}>
               <Button variant="primary" wide wrap label={open} onPress={() => openLink(host.url(domain.zone))} />
             </View>
           ) : null}
@@ -485,10 +485,9 @@ function useCopied() {
 }
 
 const styles = StyleSheet.create({
-  lead: { paddingHorizontal: SPACE[4], paddingTop: SPACE[4], gap: SPACE[1] },
+  lead: { paddingHorizontal: SPACE[1], paddingTop: SPACE[4], gap: SPACE[1] },
   choice: { gap: SPACE[2] },
-  open: { paddingHorizontal: SPACE[4] },
-  openAlone: { paddingHorizontal: SPACE[4], paddingTop: SPACE[4] },
-  fold: { paddingHorizontal: SPACE[4], paddingTop: SPACE[3] },
+  openAlone: { paddingTop: SPACE[4] },
+  fold: { paddingHorizontal: SPACE[1], paddingTop: SPACE[3] },
   refused: { paddingTop: SPACE[2], gap: SPACE[3] },
 });

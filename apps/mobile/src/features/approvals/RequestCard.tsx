@@ -16,6 +16,7 @@ import { useDirectory, useOrgId, useSince } from "../shared/hooks";
 import { WaitingCard } from "../shared/WaitingCard";
 import { CUT_LINES, fitsStrip, STRIP_LINES } from "../shared/waiting-fit";
 import { ApprovalDecision, decisionMenu, useApprovalEntries } from "./ApprovalDecision";
+import { EmailFileLines, filesApart, useEmailFileLines } from "./EmailFiles";
 import {
   ApprovalMark,
   approvalHeadline,
@@ -58,14 +59,19 @@ export function RequestCard({
   const waited = useRef(a);
   if (a.status === "pending") waited.current = a;
   const asking = waited.current;
-  const title = approvalHeadline(t, asking, i18n.language);
-  const where = useApprovalWhere(asking, title);
+  const named = approvalHeadline(t, asking, i18n.language);
+  // What its title says once the files its email carries have lines of their own.
+  const short = approvalHeadline(t, filesApart(asking), i18n.language);
+  const files = useEmailFileLines(asking.email?.files).map((file) => `${file.name} · ${file.meta}`);
+  const where = useApprovalWhere(asking, named);
   const ahead = useAheadWords(asking);
   const why = approvalWords(asking);
   const plan = planAskOf(asking);
   // What fits is told from its words alone, so a request never shows one way and then the other. A plan's ask has its
   // own answers, which only its card holds: it is always whole.
-  const whole = !width || Boolean(plan) || fitsStrip({ title, words: [where.card, why, ahead] }, width, scale, os);
+  const whole =
+    !width || Boolean(plan) || fitsStrip({ title: short, words: [where.card, why, ahead, ...files] }, width, scale, os);
+  const title = whole ? short : named;
   const reads = !whole || a.readFirst === true;
   const open = () => {
     onOpen?.();
@@ -136,6 +142,7 @@ export function RequestCard({
           <Text variant="subhead">{ahead}</Text>
         </View>
       ) : null}
+      {whole ? <EmailFileLines files={asking.email?.files} /> : null}
     </WaitingCard>
   );
 }

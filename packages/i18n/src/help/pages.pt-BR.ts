@@ -410,7 +410,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
               "Uso, custos e histórico de ações",
             ],
           },
-          "Para usar o arquivo, abra **Configurações\u00a0›\u00a0Importar e exportar** no outro workspace e solte o .zip. Isso traz tudo, menos a wiki e os arquivos, que ficam no .zip. O arquivo do app do celular é um .json, sem a wiki e sem os arquivos.",
+          "Para usar o arquivo, abra **Configurações\u00a0›\u00a0Importar e exportar** no outro workspace e solte o .zip. Isso traz tudo, menos a wiki e os arquivos, que ficam no .zip.",
         ],
       },
     ],

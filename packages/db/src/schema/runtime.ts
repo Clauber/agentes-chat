@@ -219,6 +219,18 @@ export const agentRuns = pgTable(
     /** Bumped by the worker while it executes the run; a stale one means the worker died (recovered on boot). */
     heartbeatAt: timestamp({ withTimezone: true }),
     /**
+     * What the runner bridge keeps of a computer turn's calls until the engine takes it (`takeBridgeResult`): how many
+     * ran, and what they leave for the reply. Beside the transcript, never in it: this is written on every call, and any
+     * write of the transcript writes all of it again.
+     */
+    bridge: jsonb().$type<{ calls?: number; effects?: Record<string, unknown> }>(),
+    /**
+     * `heartbeatAt` as written by a worker that takes `bridge`. A server from before the column beats without it, and
+     * reads what the bridge kept in the transcript: while the two differ, the `agent_runs_bridge` trigger moves it there
+     * (`bridgeCalls`, `bridgeEffects`; migration 0561).
+     */
+    bridgeBeat: timestamp({ withTimezone: true }),
+    /**
      * When the work it is doing now began, for the conversation's "thinking for …": set each time it goes back to
      * work (after waiting for a person, an approval or its computer) and each time it posts and goes on. Null until
      * then: its first stretch began when it was created. Never `startedAt`, which stays at its first start.

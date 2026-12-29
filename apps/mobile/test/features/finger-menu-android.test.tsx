@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { act, fireEvent } from "../../../../packages/ui/node_modules/@testing-library/react";
-import { leaveMenu } from "../native";
+import { goTo, leaveMenu, now, tell } from "../native";
 
 // Before anything of the app loads: some of it asks once which phone it is on.
 const { Platform } = await import("react-native");
@@ -39,4 +39,31 @@ test("a pick is done after the task that closes the menu, which leaves however l
   });
   await settle();
   expect([inTheTask, answers]).toEqual([0, ["high"]]);
+});
+
+test("one opened while somebody writes leaves the keyboard up, and goes when it does", async () => {
+  const answers: (string | null)[] = [];
+  const ask = async () => void answers.push(await pickOne({ title: "Priority", options }));
+  await show(<Button variant="primary" label="Priority" onPress={ask} />);
+  goTo({ keyboard: true });
+  await press("Priority");
+  await press("Low");
+  expect([answers, now.keyboard]).toEqual([["low"], true]);
+  // The way back is the keyboard's first.
+  await press("Priority");
+  await act(async () => tell("keyboardDidHide"));
+  await settle();
+  expect([answers, controls()]).toEqual([["low", null], ["Priority"]]);
+});
+
+test("a screen reader is taken into the menu, whatever the keyboard does", async () => {
+  await show(
+    <Button variant="primary" label="Priority" onPress={() => void pickOne({ title: "Priority", options })} />,
+  );
+  await act(async () => tell("screenReaderChanged", true));
+  goTo({ keyboard: true });
+  await press("Priority");
+  expect([controls(), now.keyboard]).toEqual([["Low", "High"], false]);
+  await press("High");
+  await act(async () => tell("screenReaderChanged", false));
 });

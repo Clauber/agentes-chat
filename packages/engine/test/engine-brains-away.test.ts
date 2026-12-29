@@ -39,6 +39,7 @@ import {
   invokeToolForRun,
   issueRunToolToken,
   listApprovals,
+  listenForRunCancels,
   listMachineOutages,
   MAX_COMPUTER_DROPS,
   MAX_EARLY_COMPUTER_DROPS,
@@ -662,6 +663,48 @@ test("the computer drops mid-turn after a tool ran: the run stops working, resum
   expect((await f.db.select().from(schema.agentRuns))[0]?.status).toBe("done");
 });
 
+/** A form filled in a person's browser up to a line that failed there. */
+const halfDone: ToolSource = {
+  name: "forms",
+  tools: async () => [
+    {
+      name: "fill_form",
+      description: "Fill a form, a line for each field",
+      scope: "",
+      inputSchema: { type: "object", properties: { do: { type: "string" } }, required: ["do"] },
+      execute: async () => ({ content: "Stopped at click “Send”.", isError: true, data: { partly: true } }),
+    },
+  ],
+};
+const IN_PART = "do not repeat: fill_form (set Name = Ada) [only in part: look at what it left before you go on].";
+
+test("a call that failed halfway did something: the turn cut after it is told so, never asked again as new", async () => {
+  f = await setup({ toolSources: [halfDone] });
+  const machineId = await computerAgent(f);
+  const { brain, seen } = scriptedComputerBrain(async function* (n, turn) {
+    if (n > 0) return yield { type: "done", text: "Enviado." };
+    const id = { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId };
+    // What the server did on the page as the run opened, its prompt says.
+    for (const [call, lines] of [
+      [`page-${turn.runId}`, "set Key = C"],
+      ["c-1", "tab a1b2c3d4\nset Name = Ada\nclick Send"],
+    ] as const)
+      await executeToolForRun(f.jobDeps, id, { id: call, name: "fill_form", input: { do: lines } });
+    yield { type: "error", code: "machine_offline", message: "The computer MacBook is offline.", retryable: true };
+  });
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  await post(f, "@dev preenche e envia");
+  await drainOutbox(f.db, handlers);
+  await resumeRunsWaitingForMachine(f.db, machineId);
+  await drainOutbox(f.db, handlers);
+  expect(seen.length).toBe(2);
+  expect(seen[1]?.trigger).toContain(IN_PART);
+});
+
 test("the computer drops mid-turn and is already back: the turn is sent again right away", async () => {
   f = await setup();
   await computerAgent(f);
@@ -750,6 +793,9 @@ test("a computer turn whose server died mid-turn is sent again as cut off, with 
     .where(eq(schema.agentRuns.id, run.id));
   await addRunStep(f.db, run, "tool_call", { toolUseId: "c-1", name: "check_env", input: {} });
   await addRunStep(f.db, run, "tool_result", { toolUseId: "c-1", name: "check_env", isError: false, content: "go" });
+  // One that failed did nothing, unless it says that some of it was done.
+  for (const [name, data] of [["web_fetch"], ["fill_form", { partly: true }]] as const)
+    await addRunStep(f.db, run, "tool_result", { toolUseId: name, name, isError: true, content: "Stopped", data });
   await f.db
     .update(schema.outbox)
     .set({ status: "processing", lockedUntil: new Date(Date.now() + 600_000), lockedBy: "dead" })
@@ -759,7 +805,7 @@ test("a computer turn whose server died mid-turn is sent again as cut off, with 
   await drainOutbox(f.db, handlers);
   expect(seen.length).toBe(1);
   expect(seen[0]?.trigger).toContain("cut off because the server restarted");
-  expect(seen[0]?.trigger).toContain("do not repeat: check_env");
+  expect(seen[0]?.trigger).toContain("do not repeat: check_env, fill_form [only in part");
   expect(seen[0]?.trigger).toContain("tem Go aí?");
   expect((await f.db.select().from(schema.agentRuns))[0]?.status).toBe("done");
   expect((await timeline(f)).at(-1)?.body).toBe("Tem Go 1.23.");
@@ -1007,6 +1053,10 @@ test("a server stopping politely hands its computer turn back to be taken over: 
   const [row] = await f.db.select().from(schema.agentRuns);
   expect(row?.status).toBe("done");
   expect(row?.transcript).not.toHaveProperty("reattach");
+  // The same turn in both servers' hands, and none under way once its end is heard.
+  expect(run.transcript).toMatchObject({ turnId: seen[0]?.turnId as string });
+  expect(seen[1]?.turnId).toBe(seen[0]?.turnId as string);
+  expect(row?.transcript).not.toHaveProperty("turnId");
   expect((await timeline(f)).at(-1)?.body).toBe("Build pronto.");
 });
 
@@ -1028,6 +1078,77 @@ test("a turn handed back by a stopping server and gone from its computer is sent
   expect(seen[2]?.trigger).toContain("cut off because the server restarted");
   expect(seen[2]?.trigger).toMatch(/with no result recorded: [^\n]*run_code/);
   expect((await f.db.select().from(schema.agentRuns))[0]?.status).toBe("done");
+});
+
+/**
+ * A computer turn asks a person something in the turn number `asks`, and every server that runs it stops before it ends,
+ * that one too. Answered then: what each later turn gets is `then`, in order.
+ */
+async function answeredAfterTheStop(fx: Fixture, asks: number, then: BrainEvent[]) {
+  const machineId = await computerAgent(fx);
+  await fx.db
+    .update(schema.machines)
+    .set({ online: true, lastSeenAt: new Date(), protocol: HELD_TURN_PROTOCOL, connectedReplica: "web" })
+    .where(eq(schema.machines.id, machineId));
+  const { brain, seen } = scriptedComputerBrain(async function* (n, turn) {
+    if (n === asks) {
+      await executeToolForRun(
+        fx.jobDeps,
+        { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId },
+        {
+          id: "ask-1",
+          name: "ask_user",
+          input: { why: "Only you can choose it: the rest of the work follows it.", question: "Qual cor eu uso?" },
+        },
+      );
+    }
+    if (n <= asks) {
+      void drainLocalRuns(0, { graceMs: 0 });
+      yield { type: "error", code: "turn_left", message: "The turn goes on on the computer.", retryable: true };
+    } else yield then[n - asks - 1] as BrainEvent;
+  });
+  const handlers = createJobHandlers({
+    ...fx.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  await post(fx, "@dev pinta a placa");
+  for (let n = 0; n < asks; n++) await drainOutbox(fx.db, handlers, { maxBatches: 1 });
+  await drainOutbox(fx.db, handlers);
+  expect((await fx.db.select().from(schema.agentRuns))[0]?.status).toBe("waiting_input");
+  const [asked] = await fx.db.select().from(schema.agentQuestions);
+  await answerQuestion(fx.jobDeps, fx.owner.id, fx.org.id, asked?.id ?? "", { text: "azul" });
+  await drainOutbox(fx.db, handlers);
+  return { seen, handlers };
+}
+
+test("decided after the server of the turn that asked stopped: the next turn has an id of its own and reads the decision", async () => {
+  f = await setup({ askUser: true });
+  const { seen } = await answeredAfterTheStop(f, 0, [{ type: "done", text: "Usei azul." }]);
+  expect(seen.map((t) => t.reattach ?? false)).toEqual([false, false]);
+  expect(seen[0]?.turnId).toBeString();
+  expect(seen[1]?.turnId).toBeString();
+  expect(seen[1]?.turnId).not.toBe(seen[0]?.turnId as string);
+  expect(seen[1]?.trigger).toContain("azul");
+  expect((await timeline(f)).at(-1)?.body).toBe("Usei azul.");
+});
+
+test("decided while the turn that asked was left on its computer: its kept answer, which only waits, is not looked for, and the turn sent after it reads the decision", async () => {
+  f = await setup({ askUser: true });
+  const { seen, handlers } = await answeredAfterTheStop(f, 1, [
+    { type: "error", code: "turn_gone", message: "The turn stopped on the computer.", retryable: false },
+    { type: "done", text: "Usei azul." },
+  ]);
+  expect((await recoverStaleRuns({ db: f.db, pubsub: f.pubsub })).resumed).toHaveLength(1);
+  await drainOutbox(f.db, handlers);
+  expect(seen.map((t) => t.reattach ?? false)).toEqual([false, true, true, false]);
+  // The same turn in both servers' hands; taken over once more after the decision, it has no id to look by.
+  expect(seen[0]?.turnId).toBeString();
+  expect(seen.map((t) => t.turnId === seen[0]?.turnId)).toEqual([true, true, false, false]);
+  expect(seen[2]?.turnId).toBeUndefined();
+  expect(seen[3]?.turnId).toBeString();
+  expect(seen[3]?.trigger).toContain("azul");
+  expect((await timeline(f)).at(-1)?.body).toBe("Usei azul.");
 });
 
 test("a stopping worker ends only once the turns it left on their computers are back in the queue", async () => {
@@ -1118,6 +1239,38 @@ test("stopped by a person between the two workers, the turn left on the computer
   await cancelRun({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, run.id);
   await until(() => told.length > 0);
   expect(told).toEqual([{ type: "machine.rpc.cancel", rpcId: rpc?.id }]);
+});
+
+test("before: stopped with nobody asking for the turn left on its computer, it worked on there; now that computer is told", async () => {
+  for (const parked of [false, true]) {
+    f = await setup();
+    const told: string[][] = [];
+    const off = listenForRunCancels(f.pubsub, (...stop) => told.push(stop));
+    let machineId: string;
+    if (parked) {
+      // Its worker gave up waiting: the run is parked, the turn still held there.
+      machineId = await computerAgent(f);
+      let online = true;
+      const { brain } = scriptedComputerBrain(async function* () {
+        online = false;
+        yield offline;
+      });
+      const handlers = createJobHandlers({
+        ...f.jobDeps,
+        brains: { claude_code: () => brain },
+        machines: { status: async (id) => statusOf(id, { online }) },
+      });
+      await post(f, "@dev oi");
+      await drainOutbox(f.db, handlers);
+    } else ({ machineId } = await leftByAStoppingServer(f, []));
+    const [run] = await f.db.select().from(schema.agentRuns);
+    expect(run?.status).toBe(parked ? "waiting_input" : "running");
+    await cancelRun({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, run?.id ?? "");
+    await until(() => told.length > 0);
+    expect(told).toEqual([[machineId, run?.id ?? ""]]);
+    off();
+    if (!parked) await f.close();
+  }
 });
 
 test("a computer just gone keeps its turn from the sweep while it may still hold it; one long gone doesn't", async () => {

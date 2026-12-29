@@ -47,8 +47,8 @@ const FOLDER: &str = ".agentes";
 const HERE_FILE: &str = "local-server.json";
 /// The ports a new folder may take (apps/server native.ts `NATIVE_PORTS`): not 3000, the Docker install's.
 const PORTS: std::ops::RangeInclusive<u16> = 4310..=4329;
-/// Starts in a row that don't answer `/api/health` in this long, all together, failed: no more tries (a first
-/// start migrates a new database).
+/// Starts in a row that don't answer `/api/health` in this long, all together, failed: no more tries (a new
+/// version's first start migrates the database).
 const ANSWER_WITHIN: Duration = Duration::from_secs(180);
 /// How long the server gets to drain on a stop before it is killed (as `INSTALL_MODE=desktop` it gives runs 2 s, then
 /// 5 s to checkpoint; a person's own `SHUTDOWN_RUN_DRAIN_MS` up to 20 s still fits).
@@ -57,6 +57,12 @@ const STOP_GRACE: Duration = Duration::from_secs(25);
 const MAX_FAILED_STARTS: u32 = 3;
 /// An update's `db dump` and `db restore`, each: never cut short in normal use, but a hung one ends.
 const MOVE_WAIT: Duration = Duration::from_secs(30 * 60);
+/// The setup's `migrate`, which runs every migration there is on a new database: minutes on a slow computer. A cut one
+/// is thrown away and the next starts from nothing, so it is never cut short in normal use, but a hung one ends.
+/// Cancel ends it at any time.
+const FIRST_DATABASE_WAIT: Duration = Duration::from_secs(30 * 60);
+/// What a setup rejects with when its database wasn't ready within `FIRST_DATABASE_WAIT`.
+const SLOW_DATABASE: &str = "slowDatabase";
 /// Stops this close together are worth a notification.
 const STOPS_WINDOW: Duration = Duration::from_secs(600);
 /// Database copies kept in `backups/` (besides "Back up now"'s, of which the two newest stay too).
@@ -684,6 +690,17 @@ impl Launch {
         crate::run_program(&mut self.command(args), wait, stop)
     }
 
+    /// Creates the setup's database, for as long as `wait` (`FIRST_DATABASE_WAIT`). Err: what the setup rejects with
+    /// (`SLOW_DATABASE` when the wait ran out, else the step), and why, for Copy details.
+    fn first_database(&self, wait: Duration, stop: &dyn Fn() -> bool) -> Result<(), (&'static str, String)> {
+        let ran = self.run(&["migrate"], wait, stop).map_err(|e| ("database", format!("migrate: {e}")))?;
+        if ran.code == Some(0) {
+            return Ok(());
+        }
+        let what = if ran.cut == Some(crate::Cut::TooLong) { SLOW_DATABASE } else { "database" };
+        Err((what, format!("migrate ended with {:?} ({:?}): {}", ran.code, ran.cut, ran.err.trim())))
+    }
+
     pub fn spawn(&self) -> io::Result<Child> {
         #[cfg(unix)]
         {
@@ -703,7 +720,7 @@ impl Launch {
 /// `agentes-server <args> --data <folder>` from `entry` (a version's copy, or the app's own files).
 fn server_command(bun: &Path, entry: &Path, folder: &Folder, args: &[&str]) -> Command {
     let mut command = Command::new(bun);
-    crate::no_console(&mut command)
+    crate::outside::program(&mut command)
         .arg(entry)
         .args(args)
         .arg("--data")
@@ -788,7 +805,7 @@ fn stop_pid(pid: u32, grace: Duration, gone: impl Fn() -> bool) {
             std::thread::sleep(Duration::from_millis(100));
         }
         if !gone() {
-            let _ = crate::no_console(&mut Command::new("taskkill"))
+            let _ = crate::outside::program(&mut Command::new("taskkill"))
                 .args(["/PID", &pid.to_string(), "/T", "/F"])
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -826,7 +843,8 @@ fn command_line(pid: u32) -> Option<String> {
         if !pid_alive(pid) {
             return None;
         }
-        let out = Command::new("ps").args(["-o", "command=", "-p", &pid.to_string()]).output().ok()?;
+        let mut ps = Command::new("ps");
+        let out = crate::outside::program(ps.args(["-o", "command=", "-p", &pid.to_string()])).output().ok()?;
         Some(String::from_utf8_lossy(&out.stdout).into_owned())
     }
     #[cfg(windows)]
@@ -1432,7 +1450,7 @@ fn system_name() -> Option<String> {
     #[cfg(all(unix, not(target_os = "macos")))]
     let out = {
         let user = std::env::var("USER").ok()?;
-        Command::new("getent").args(["passwd", &user]).output().ok()?
+        crate::outside::program(Command::new("getent").args(["passwd", &user])).output().ok()?
     };
     #[cfg(unix)]
     {
@@ -2453,8 +2471,9 @@ fn go_on(app: &AppHandle) -> Result<(), String> {
 
 /// Makes the folder and the database, starts the server, makes the owner, makes this computer the agents'
 /// computer, turns reach on when asked, then opens the main window there, signed in. Each step says when it starts
-/// and ends; reach failing never stops the rest. Err: the step that failed, or "cancelled". Nothing of it is kept
-/// (`local-server.json`, the mark's removal, Open at login) until every step is done: `set_up` undoes the rest.
+/// and ends; reach failing never stops the rest. Err: the step that failed, what the database step found ("foreign",
+/// "otherApp", `SLOW_DATABASE`), or "cancelled". Nothing of it is kept (`local-server.json`, the mark's removal, Open
+/// at login) until every step is done: `set_up` undoes the rest.
 fn install(app: &AppHandle, choice: &Choice) -> Result<(), String> {
     let server = app.state::<LocalServer>();
     let _busy = server.busy.lock().unwrap_or_else(|e| e.into_inner());
@@ -2506,12 +2525,10 @@ fn install(app: &AppHandle, choice: &Choice) -> Result<(), String> {
                 .map_err(|e| fail("database", format!("the setup's mark: {e}")))?;
         }
         let launch = Launch { bun, folder: folder.clone(), version: version.clone() };
-        let ran = launch
-            .run(&["migrate"], ANSWER_WITHIN, &|| cancelled(app))
-            .map_err(|e| fail("database", format!("migrate: {e}")))?;
-        if ran.code != Some(0) {
-            return Err(fail("database", format!("migrate ended with {:?} ({:?}): {}", ran.code, ran.cut, ran.err.trim())));
-        }
+        launch.first_database(FIRST_DATABASE_WAIT, &|| cancelled(app)).map_err(|(what, why)| {
+            let failed = fail("database", why);
+            if failed == "cancelled" { failed } else { what.into() }
+        })?;
     }
     // Only on this computer this time: its address is this computer's again before it starts.
     if choice.place == Place::Here && reached(app) {
@@ -2819,7 +2836,13 @@ fn backup(app: &AppHandle) -> Result<String, String> {
     // Under a temporary name until it's whole: a quit in the middle (the night's update) never leaves a cut file
     // that lists as the newest backup.
     let tmp = folder.backups().join(format!("{name}.tmp"));
-    let tar = crate::no_console(&mut Command::new("tar")).arg("-czf").arg(&tmp).arg("-C").arg(&folder.0).args(&parts).status();
+    let tar = crate::outside::program(&mut Command::new("tar"))
+        .arg("-czf")
+        .arg(&tmp)
+        .arg("-C")
+        .arg(&folder.0)
+        .args(&parts)
+        .status();
     let tar = tar.and_then(|s| if s.success() { fs::rename(&tmp, &out).map(|()| s) } else { Ok(s) });
     if !tar.as_ref().is_ok_and(|s| s.success()) {
         let _ = fs::remove_file(&tmp);
@@ -2968,7 +2991,7 @@ fn restore(app: &AppHandle, file: &str) -> Result<(), String> {
     let at = stamp();
     let unpacked = folder.backups().join(format!("restore-{at}.tmp"));
     make_private_dir(&unpacked).map_err(|e| e.to_string())?;
-    let tar = crate::no_console(&mut Command::new("tar")).arg("-xzf").arg(&file).arg("-C").arg(&unpacked).status();
+    let tar = crate::outside::program(&mut Command::new("tar")).arg("-xzf").arg(&file).arg("-C").arg(&unpacked).status();
     if !tar.is_ok_and(|s| s.success()) || !unpacked.join("db").is_dir() {
         let _ = fs::remove_dir_all(&unpacked);
         return Err("unreadable".into());
@@ -4292,9 +4315,51 @@ mod tests {
         let started = Instant::now();
         let ran = launch.run(&["migrate"], Duration::from_millis(300), &|| false).unwrap();
         assert_eq!((ran.code, ran.cut), (None, Some(crate::Cut::TooLong)));
-        let ran = launch.run(&["migrate"], ANSWER_WITHIN, &|| true).unwrap();
+        let ran = launch.run(&["migrate"], FIRST_DATABASE_WAIT, &|| true).unwrap();
         assert_eq!((ran.code, ran.cut), (None, Some(crate::Cut::Stopped)));
         assert!(started.elapsed() < Duration::from_secs(3));
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_first_database_slower_than_a_start_may_be_is_waited_for() {
+        // Both limits in small, 300 times shorter: creating the database takes 1 s, more than a start may (600 ms).
+        let scale = |real: Duration| real / 300;
+        let creating = Duration::from_secs(1);
+        assert!(creating > scale(ANSWER_WITHIN));
+        let root = temp("slow-database");
+        let folder = Folder(root.join(".agentes"));
+        let script = "sleep 1; mkdir -p \"$3/db\"; echo 17 > \"$3/db/PG_VERSION\"";
+        install_version(&folder, &fake_bundle(&root, script), "0.6.0").unwrap();
+        let launch = Launch { bun: "/bin/sh".into(), folder: folder.clone(), version: "0.6.0".into() };
+        // With a start's limit it is cut, and the setup says it took too long, not that the database is broken.
+        let (what, why) = launch.first_database(scale(ANSWER_WITHIN), &|| false).unwrap_err();
+        assert_eq!(what, SLOW_DATABASE);
+        assert!(why.contains("TooLong"), "{why}");
+        assert!(!folder.db().exists());
+        // With its own, it ends.
+        let started = Instant::now();
+        assert_eq!(launch.first_database(scale(FIRST_DATABASE_WAIT), &|| false), Ok(()));
+        assert!(started.elapsed() >= creating);
+        assert!(folder.db().join("PG_VERSION").is_file());
+        // Cancel ends it at once, never as a slow one.
+        let (what, why) = launch.first_database(FIRST_DATABASE_WAIT, &|| true).unwrap_err();
+        assert_eq!(what, "database");
+        assert!(why.contains("Stopped"), "{why}");
+        fs::remove_dir_all(&root).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_first_database_that_fails_says_the_step_and_why() {
+        let root = temp("broken-database");
+        let folder = Folder(root.join(".agentes"));
+        install_version(&folder, &fake_bundle(&root, "echo 'no space left on device' >&2; exit 1"), "0.6.0").unwrap();
+        let launch = Launch { bun: "/bin/sh".into(), folder, version: "0.6.0".into() };
+        let (what, why) = launch.first_database(FIRST_DATABASE_WAIT, &|| false).unwrap_err();
+        assert_eq!(what, "database");
+        assert_eq!(why, "migrate ended with Some(1) (None): no space left on device");
         fs::remove_dir_all(&root).unwrap();
     }
 
@@ -4655,8 +4720,7 @@ mod tests {
         assert_eq!(install_version(&folder, Path::new(&built), "0.0.1").unwrap(), Copied::First);
         let launch = Launch { bun: bun.into(), folder: folder.clone(), version: "0.0.1".into() };
         let started = Instant::now();
-        let ran = launch.run(&["migrate"], ANSWER_WITHIN, &|| false).unwrap();
-        assert_eq!(ran.code, Some(0), "migrate: {}", ran.err);
+        launch.first_database(FIRST_DATABASE_WAIT, &|| false).unwrap();
         eprintln!("migrated in {:?}", started.elapsed());
 
         let mut child = launch.spawn().unwrap();

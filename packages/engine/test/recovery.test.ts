@@ -494,13 +494,16 @@ describe("server restarts", () => {
     expect(await activeRunsIn(f.db, f.org.id, f.general.id)).toEqual([]);
   });
 
-  for (const cut of [false, true])
-    test(`one that died before its first transcript was saved ${cut ? "after a tool began fails" : "starts over"}`, async () => {
+  for (const when of ["", "after a tool began", "with the page beside its request just opened"])
+    test(`one that died before its first transcript was saved ${when} ${when.includes("tool") ? "fails" : "starts over"}`, async () => {
       const { run } = await interruptedRun();
       await orphan(run.id);
       await f.db.update(schema.agentRuns).set({ transcript: null }).where(eq(schema.agentRuns.id, run.id));
       const steps = eq(schema.agentRunSteps.runId, run.id);
+      const cut = when.includes("tool");
       if (!cut) await f.db.delete(schema.agentRunSteps).where(steps);
+      if (when.includes("page"))
+        await addRunStep(f.db, run, "tool_call", { toolUseId: `page-${run.id}`, name: "personal_browser", input: {} });
       const swept = await recoverStaleRuns({ db: f.db, pubsub: f.pubsub });
       expect(swept).toEqual({ resumed: cut ? [] : [run.id], failed: cut ? [run.id] : [], requeued: [] });
       await drainOutbox(f.db, f.handlers);

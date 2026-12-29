@@ -7,6 +7,7 @@ import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useDirectory, useOrgId } from "../shared/hooks";
 import { type PickOption, pickOne } from "../shared/PickerSheet";
+import { agentOptions } from "../shared/pick-options";
 import { type RoutineEventTrigger, useMillionSends, useTargetLabel, useWhenText } from "./hooks";
 import {
   draftTrigger,
@@ -25,14 +26,14 @@ import { HALF_HOURS, nextDays, onceAt, presetOf, withPreset } from "./rule";
 import { fillSentence, type Piece, rulePieces } from "./sentence";
 
 /** What a "when" needs more than a pick for: the person's own words, or what the trigger is about. */
-const WHEN_WAYS = ["write", "event", "email", "webhook", "connector"] as const satisfies ("write" | TriggerKind)[];
+const WHEN_WAYS = ["write", "event", "email", "telegram", "webhook", "connector"] as const satisfies (
+  | "write"
+  | TriggerKind
+)[];
 export type WhenWay = (typeof WHEN_WAYS)[number];
 
 /** The same as a link's own word says it. */
 export const whenWay = (word: string | undefined): WhenWay | null => WHEN_WAYS.find((way) => way === word) ?? null;
-
-/** From this many agents on they are a list with its search, where each one's role tells it apart. */
-const ROLES_FROM = 8;
 
 /**
  * A routine's sentence with what each of its parts offers (ADR 0339), over the draft its page saves as one picks and its
@@ -109,7 +110,7 @@ export function useRoutineSentence({
         ...starts([
           { key: "write", label: t("mobile.routines.when.write") },
           // A reminder is a message at an hour: nothing else starts one.
-          ...(reminder ? [] : routineTriggerOptions(t, mail, millionSends.length > 0))
+          ...(reminder ? [] : routineTriggerOptions(t, mail, millionSends.length > 0, true))
             .filter((o) => o.value !== "schedule")
             .map((o) => ({ key: o.value, label: o.label, labelLines: 0, sub: o.description, subLines: 0 })),
         ]),
@@ -168,12 +169,7 @@ export function useRoutineSentence({
     const agentId = await ask({
       title: t("routines.panel.who"),
       value: d.agentId,
-      options: agents.map((a) => ({
-        key: a.id,
-        label: a.name,
-        ...(agents.length > ROLES_FROM && a.role ? { sub: a.role } : {}),
-        leading: { kind: "agent" as const, agentId: a.id },
-      })),
+      options: agentOptions(agents),
     });
     if (agentId) change?.({ agentId });
   };

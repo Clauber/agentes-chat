@@ -22,6 +22,7 @@ import {
   newEventFields,
   offersLodi,
   opensAt,
+  ownRange,
   readRange,
   shortDate,
   weekDays,
@@ -162,6 +163,19 @@ describe("the month and its weeks", () => {
     const november = { from: new Date(2026, 9, 25).toISOString(), to: new Date(2027, 0, 1).toISOString() };
     expect(readRange(new Date(2026, 10, 1))).toEqual(november);
     expect(readRange(FRIDAY)).toEqual(november);
+  });
+
+  test("one's own Google Calendar is asked for at most the 63 days the server reads, from the same start", () => {
+    for (let month = 0; month < 24; month++) {
+      const range = readRange(new Date(2026, month, 1));
+      const own = ownRange(range);
+      expect(own.from).toBe(range.from);
+      const days = (Date.parse(own.to) - Date.parse(own.from)) / 86_400_000;
+      expect(days).toBeLessThanOrEqual(63);
+      expect(days).toBeGreaterThan(61);
+    }
+    const short = { from: at(1, 0).toISOString(), to: at(9, 0).toISOString() };
+    expect(ownRange(short)).toEqual(short);
   });
 
   test("a day is marked by what it holds, in its order, three at most; a dismissed proposal none", () => {

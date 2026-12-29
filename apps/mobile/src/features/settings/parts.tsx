@@ -237,10 +237,7 @@ export function ResendCode({
   );
 }
 
-/**
- * What a member reads on a page only admins change: the lock and its line where the groups' footers start (on the
- * page's edge it stood 12 left of every other line).
- */
+/** What a member reads on a page only admins change: the lock and its line, where the groups' footers start. */
 export function ReadOnlyNote() {
   const { t } = useTranslation();
   return (
@@ -278,6 +275,8 @@ export function PartHeader({ children }: { children: string }) {
 
 export interface ActionChoice {
   label: string;
+  /** What it holds now, under its name. */
+  sub?: string | undefined;
   /** What leads its row. Every choice of a menu has one, or none does. */
   icon?: IconName;
   destructive?: boolean;
@@ -352,8 +351,10 @@ export function moreAction(
           .filter((i) => !i.disabled)
           .map((i, at, all) => ({
             label: i.label,
+            sub: i.sub,
             icon: i.icon,
             destructive: i.destructive,
+            checked: i.checked,
             starts: at > 0 && i.section !== all[at - 1]?.section,
             onPress: i.onPress,
           })),

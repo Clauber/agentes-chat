@@ -145,7 +145,7 @@ function Threads() {
   const ask = useAskGlass({
     agent: hand,
     hint: t("mobile.threads.ask"),
-    keep: "ask:threads",
+    keep: `ask:threads:${orgId}`,
     send: (words) => say(hand?.id ?? "", words),
   });
   const glass = picked

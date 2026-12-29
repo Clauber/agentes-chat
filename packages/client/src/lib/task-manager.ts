@@ -1,5 +1,6 @@
 import type { TFunction } from "i18next";
 import type {
+  AgentsPause,
   CanceledReturn,
   ComputerSummary,
   EndedTask,
@@ -12,7 +13,7 @@ import type {
 import { type Activity, toolActivity } from "./activity";
 import { maintenanceLine } from "./computer-maintenance";
 import { queueWaitText } from "./computer-queue";
-import { durationText, keepWhole } from "./format";
+import { durationText, keepWhole, timeAgo } from "./format";
 import { agentGrammar } from "./grammar";
 import { stopperOf } from "./notices";
 import { usageWhenShort } from "./plan-usage";
@@ -28,6 +29,14 @@ export type TaskState = "working" | "waiting" | "queued";
 
 /** An admin paused every agent (`TaskWait.code`): the task goes on once an admin resumes them. */
 export const pausedWithAll = (t: Partial<Pick<ManagedTask, "wait">>) => t.wait?.code === "agents_paused";
+
+/** "Ana paused them · 2 min ago"; only when, once their account is gone. */
+export function pausedByText(t: TFunction, paused: AgentsPause, meId: string | null, now: number): string {
+  const ago = keepWhole(timeAgo(t, paused.at, now));
+  if (!paused.by) return ago;
+  if (paused.by.userId === meId) return t("taskManager.pause.byYou", { ago });
+  return t("taskManager.pause.by", { name: paused.by.name, ago });
+}
 
 /** Working, waiting on a person (an ok, an answer), or not started yet. */
 export const taskState = (t: Pick<ManagedTask, "status">): TaskState =>

@@ -7,14 +7,22 @@ import {
   type ArtifactDeps,
   cancelFileUpload,
   createFileArtifact,
+  createUpload,
+  drainOutbox,
   filePartSlot,
   finishFileUpload,
+  finishMachineParts,
   getFileUpload,
+  hashSameSize,
   hashStoredFile,
+  oncePerContent,
   putFilePart,
+  putMachinePart,
   setOrgLimits,
   signFileParts,
   startFileUpload,
+  startMachineParts,
+  storedFileOfArtifact,
   sweepFileUploads,
 } from "../src";
 import { videoSizeIn } from "../src/image-size";
@@ -372,6 +380,86 @@ test("with a bucket, the parts go straight to it by signed links and never throu
   const file = await finish(up.id, d);
   const stored = s3.buckets.get("files")?.get((await versionOf(file.id))?.blobKey ?? "");
   expect(Buffer.compare(stored?.body ?? new Uint8Array(), big)).toBe(0);
+});
+
+describe("a file an agent's computer sends with its hash", () => {
+  const shaOf = (bytes: Uint8Array) => new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
+  /** `big` in parts from the agent's computer, which says its hash is `sha256`; the bytes read back since. */
+  async function fromComputer(sha256: string, bytes = big) {
+    let read = 0;
+    const counted: typeof f.platformBlobs = {
+      ...f.platformBlobs,
+      async get(key) {
+        const got = await f.platformBlobs.get(key);
+        read += got?.body.length ?? 0;
+        return got;
+      },
+      async stream(key, range) {
+        const body = (await f.platformBlobs.get(key))?.body.slice(range?.start ?? 0, range && range.end + 1);
+        read += body?.length ?? 0;
+        return body ? new Blob([body]).stream() : null;
+      },
+    };
+    const d = { db: f.db, artifacts: { ...deps(), blobs: singleStoreResolver(counted) } };
+    const machineId = crypto.randomUUID();
+    const upload = await createUpload(f.db, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      computer: `machine:${machineId}`,
+      machineId,
+      path: "out/filme.bin",
+      maxBytes: MAX,
+    });
+    const at = { uploadId: upload.id, machineId };
+    const { parts } = await startMachineParts(d, { ...at, name: "filme.bin", size: bytes.length, contentType: null });
+    for (let n = 1; n <= parts; n++)
+      await putMachinePart(d, { ...at, number: n, sha256: null }, async () => partOf(bytes, n));
+    const { artifactId } = await finishMachineParts(d, { ...at, sha256 });
+    await drainOutbox(f.db, f.handlers);
+    return { id: artifactId, d: d.artifacts, read: () => read };
+  }
+
+  test("isn't read back for it, and whoever fetches the file checks it against that hash", async () => {
+    f = await setup();
+    const { id, d, read } = await fromComputer(shaOf(big));
+    // Only its start, where a picture's or a video's size is.
+    expect(read()).toBeLessThan(MIB);
+    expect((await versionOf(id))?.sha256).toBe("");
+    expect((await storedFileOfArtifact(d, person(), f.org.id, id)).sha256).toBe(shaOf(big));
+  });
+
+  test("the same file sent twice is one card", async () => {
+    f = await setup();
+    const cards = [await fromComputer(shaOf(big)), await fromComputer(shaOf(big))].map(({ id }) => ({
+      id,
+      version: 1,
+    }));
+    expect(await oncePerContent(f.db, f.org.id, cards)).toEqual(cards.slice(0, 1));
+  });
+
+  test("a hash that isn't the file's never stands for its bytes once they are compared", async () => {
+    f = await setup();
+    const other = big.map((byte, i) => (i === 0 ? byte ^ 1 : byte));
+    const lied = await fromComputer(shaOf(other));
+    const honest = await fromComputer(shaOf(big));
+    const short = await fromComputer(shaOf(big.subarray(1)), big.subarray(1));
+    expect(await hashSameSize(lied.d, f.org.id, [lied.id])).toBe(true);
+    expect((await versionOf(lied.id))?.sha256).toBe(shaOf(big));
+    expect((await versionOf(honest.id))?.sha256).toBe(shaOf(big));
+    // Of another size, it can't be the same file: left unread.
+    expect((await versionOf(short.id))?.sha256).toBe("");
+  });
+
+  test("too much to read while someone waits: unknown, and the job reads it", async () => {
+    f = await setup();
+    const { id, d } = await fromComputer(shaOf(big));
+    await f.db.update(schema.artifactVersions).set({ size: 600 * MIB });
+    expect(await hashSameSize(d, f.org.id, [id])).toBe(false);
+    await drainOutbox(f.db, f.handlers);
+    expect(await hashSameSize(d, f.org.id, [id])).toBe(true);
+    expect((await versionOf(id))?.sha256).toBe(shaOf(big));
+  });
 });
 
 test("a video whose size is written after all its film is measured in a few short reads", async () => {

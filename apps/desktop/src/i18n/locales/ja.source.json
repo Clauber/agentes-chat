@@ -1080,7 +1080,10 @@
     "value": "agentes.chat didn't start on this {{device}}."
   },
   "here.fail.database": {
-    "value": "The database wasn't prepared."
+    "value": "The database wasn't prepared. Try again. If it happens again, check that this {{device}} has free disk space."
+  },
+  "here.fail.databaseSlow": {
+    "value": "The database took more than 30 minutes to prepare, so setup stopped. Close other programs on this {{device}} and try again."
   },
   "here.fail.account": {
     "value": "Your account wasn't created."

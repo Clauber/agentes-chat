@@ -285,16 +285,17 @@ export async function saveProxyFromCard(deps: AgentProxyDeps, actorId: string, o
         )
         .returning({ id: contextItems.id });
       for (const c of noted) await enqueueIndex(deps.db, { orgId, kind: "context_item", sourceId: c.id });
-      // In stored transcripts and an inbox row's quote the password is a JSON string's contents.
+      // In a stored run (its transcript, and what a turn at work keeps for its reply) and an inbox row's quote the
+      // password is a JSON string's contents.
       await deps.db
         .update(agentRuns)
-        .set({ transcript: without(agentRuns.transcript) })
+        .set({ transcript: without(agentRuns.transcript), bridge: without(agentRuns.bridge) })
         .where(
           and(
             eq(agentRuns.orgId, orgId),
             eq(agentRuns.channelId, source.channelId),
             gte(agentRuns.createdAt, since),
-            sql`strpos(${agentRuns.transcript}::text, ${inJson}) > 0`,
+            sql`(strpos(${agentRuns.transcript}::text, ${inJson}) > 0 or strpos(${agentRuns.bridge}::text, ${inJson}) > 0)`,
           ),
         );
       await deps.db

@@ -67,6 +67,8 @@ export interface AgentRow {
   /** The person can check or uncheck it. */
   free: boolean;
   on: boolean;
+  /** The department a new one goes to: the workspace's own of that name, else one made with it. */
+  department: string | null;
 }
 
 /** The agents of the plan, new ones first, each with what happens to it. */
@@ -96,6 +98,7 @@ export function agentRows(
         reason: item.reason ?? blocked.get(id) ?? null,
         asks: asksOf(item, agent?.approvals),
         free,
+        department: item.department ?? null,
         on: item.action === "unchanged" || (free && pick.has(id)),
       };
     });

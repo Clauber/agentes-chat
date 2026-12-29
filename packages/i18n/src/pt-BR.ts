@@ -1238,13 +1238,13 @@ export const ptBR = {
         "chatgpt-dots": {
           title: "Peça para o seu dot exportar",
           paste: "Cole num chat novo.",
-          back: "Baixe o arquivo que ele criar e solte aqui.",
+          back: "Baixe o arquivo que ele criar e adicione aqui.",
           copied: "Agora é só colar num chat novo.",
         },
         other: {
           title: "Peça para o outro app exportar",
           paste: "Cole numa conversa nova no outro app.",
-          back: "Traga o que ele devolver: solte o arquivo aqui ou cole a resposta no campo de baixo.",
+          back: "Traga o que ele devolver: adicione o arquivo aqui ou cole a resposta no campo de baixo.",
           copied: "Agora é só colar no outro app.",
         },
         copyStep: "Copie o pedido abaixo.",
@@ -1559,10 +1559,11 @@ export const ptBR = {
         tooLarge: "É grande demais para ler aqui. Tente só a pasta dos agentes, sem o resto.",
         limit: {
           files:
-            "Fora os arquivos de sistema, são {{have}} arquivos. Uma importação lê até {{max}}. Solte só a pasta dos agentes, sem o resto.",
-          bytes: "O {{name}} tem {{have}}. Uma importação abre até {{max}}. Solte só a pasta dos agentes, sem o resto.",
+            "Fora os arquivos de sistema, são {{have}} arquivos. Uma importação lê até {{max}}. Compacte só a pasta dos agentes e adicione o .zip.",
+          bytes:
+            "O {{name}} tem {{have}}. Uma importação abre até {{max}}. Compacte só a pasta dos agentes e adicione o .zip.",
           unpacked:
-            "Descompactado, ele chega a {{have}}. Uma importação lê até {{max}}. Solte só a pasta dos agentes, sem o resto.",
+            "Descompactado, ele chega a {{have}}. Uma importação lê até {{max}}. Compacte só a pasta dos agentes e adicione o .zip.",
           text: "O texto colado tem {{have}}. Uma importação lê até {{max}}. Peça a exportação por partes, um agente de cada vez.",
           file: "O {{name}} tem {{have}}. Uma importação lê até {{max}} por arquivo. Peça a exportação por partes, um agente de cada vez.",
         },
@@ -1574,9 +1575,9 @@ export const ptBR = {
           "Lemos os arquivos, mas não achamos nenhum agente neles. Confira se é a pasta ou o arquivo do time inteiro.",
         unsafe:
           "O arquivo compactado tem caminhos que saem da própria pasta, então não foi aberto. Compacte a pasta de novo e tente outra vez.",
-        corrupt: "Não deu para abrir o arquivo compactado: parece corrompido. Compacte de novo, ou arraste a pasta.",
+        corrupt: "Não deu para abrir o arquivo compactado: parece corrompido. Compacte de novo e adicione o novo.",
         link: "Não deu para ler esse link. Confira se o repositório é público e se o link aponta para o arquivo ou a pasta.",
-        notGithub: "Por enquanto a gente só lê links do GitHub. De outro lugar, baixe a pasta ou o .zip e solte aqui.",
+        notGithub: "Por enquanto a gente só lê links do GitHub. De outro lugar, baixe o .zip e adicione aqui.",
         unknownPasted:
           "Não reconhecemos esse texto. Cole a resposta inteira do outro app, com o JSON, ou copie o pedido de novo e peça outra vez.",
         invalidBundle:
@@ -6904,6 +6905,16 @@ export const ptBR = {
         draft: "Salvar um rascunho",
       },
       deleteNamed: "Apagar {{target}}",
+      personal_browser: {
+        payment: "Confirmar este pagamento",
+        paymentNamed: "Confirmar “{{target}}”",
+        access: "Mudar quem tem acesso",
+        accessNamed: "Mudar o acesso em “{{target}}”",
+        destruction: "Apagar de vez",
+        destructionNamed: "Confirmar “{{target}}”, sem como desfazer",
+        disclosure: "Enviar dados privados",
+        disclosureNamed: "Enviar dados privados em “{{target}}”",
+      },
       replaceNamed: "Substituir {{target}}",
       replaceNamedWith: "Substituir {{target}} por {{source}}",
       replaceWith: "Substituir um arquivo por {{source}}",
@@ -9948,7 +9959,7 @@ export const ptBR = {
       button: "Sugerir pessoa",
       dialogTitle: "Sugerir alguém para a {{org}}",
       dialogText: "Quem convida aprova, e a pessoa recebe o convite por e-mail.",
-      dialogTextNoEmail: "Quem convida aprova com um clique.",
+      dialogTextNoEmail: "Quem convida só precisa aprovar.",
       email: "E-mail",
       who: "Quem é",
       whoPlaceholder: "Freelancer de design do site novo.",
@@ -13374,6 +13385,8 @@ export const ptBR = {
       owner_left: "{{owner}} saiu do workspace",
       owner_only: "Só {{owner}} usa",
       not_allowed: "Não liberada para os seus agentes",
+      /** The agent has no computer, and a plan thinks on its account's computer (`AiChoiceReason`). */
+      no_computer: "Precisa de um computador antes",
     },
     /** An account of the viewer's that says no email and has no name of theirs yet (Claude's token for all agents). */
     unnamed: "Conta sem nome",
@@ -14166,6 +14179,23 @@ export const ptBR = {
     autoApp: "Automático",
     autoHint: "{{agent}} escolhe entre os apps autorizados. Se quiser um em especial, é só pedir no chat.",
     preference: "App preferido",
+    /** A conexão de um app de programação: quanto o app faz sozinho numa sessão de um agente (ADR 0320, 2026-12-26). */
+    mode: {
+      title: "Permissão padrão das threads",
+      ask: { title: "Supervisionado", description: "Pergunta antes de rodar comandos e mudar arquivos." },
+      edits: { title: "Aceitar edições", description: "Aprova edições e pergunta antes das outras ações." },
+      auto: {
+        title: "Automático",
+        description:
+          "A IA aprova ações de rotina e pergunta sobre as arriscadas. Onde esse modo não está disponível, as threads rodam em Aceitar edições ou Supervisionado. O OpenCode sempre pergunta.",
+      },
+      full: { title: "Acesso total", description: "Roda comandos e muda arquivos sem perguntar." },
+      fullConfirm:
+        "As threads que os agentes abrirem por esta conexão vão mudar arquivos e rodar comandos sem perguntar a ninguém.",
+      fullAction: "Dar acesso total",
+      approvals:
+        "As aprovações do agentes.chat continuam valendo, e agentes em Sempre perguntar continuam pedindo aprovação.",
+    },
     storeT3: "Trabalhe nos seus projetos do T3 Code pelo chat.",
     storeOrca: "Trabalhe em repositórios locais no Orca pelo chat.",
     storeMaestri: "Peça alterações pelo chat aos agentes dos seus espaços de trabalho no Maestri.",
@@ -14216,7 +14246,9 @@ export const ptBR = {
     t3Setup:
       "No T3 Code, abra Settings → Sharing & access e copie a MCP URL. Se o computador estiver em uma rede privada, ative o T3 Connect.",
     t3Access:
-      "Conecte para a equipe e autorize o acesso supervisionado no T3 Code. Confira quais agentes podem usar a conexão e as ferramentas permitidas.",
+      "Conecte para a equipe e autorize o acesso no T3 Code. Confira quais agentes podem usar a conexão e as ferramentas permitidas.",
+    t3AboveAccess:
+      "O T3 Code recusou. Lá, a sessão tem mais acesso que o agentes.chat. Volte a sessão para Supervised ou responda no T3 Code.",
     askExample: "Use o {{app}} para corrigir o total do carrinho e testar o ajuste.",
     askHint: "Exemplo de pedido no chat",
     agentReply:
@@ -14337,6 +14369,7 @@ export const ptBR = {
         "O T3 Code está sem modelo padrão para {{project}}. Qual modelo você quer usar nesta sessão? Você pode digitar provedor/modelo.",
       missingModel:
         "O {{app}} não iniciou a sessão porque falta um modelo padrão. Escolha um nas configurações do projeto e tente de novo.",
+      mode: "O {{app}} recusou a permissão das threads definida nesta conexão. Escolha outra na conexão, ou aprove mais acesso no {{app}}, e tente de novo.",
       parameters: "O {{app}} recusou os parâmetros da sessão. Confira a integração antes de tentar de novo.",
       unconfirmed: "O {{app}} não confirmou se a sessão começou. Confira no app antes de tentar de novo.",
     },
@@ -14352,6 +14385,7 @@ export const ptBR = {
     },
     audit: {
       destination_changed: "Mudou o app de programação ou o projeto do agente",
+      mode_changed: "Mudou as permissões no app de programação para {{mode}}",
       started: "Iniciou uma tarefa de programação",
       sent: "Enviou instruções para uma tarefa de programação",
       stopped: "Parou uma tarefa de programação",
@@ -14975,11 +15009,6 @@ export const ptBR = {
     next: "Próximos",
     change: "Mudar aparência",
     parts: "Partes da aparência",
-    use: "Usar esta aparência",
-    inUse: "Em uso",
-    position: "{{n}} de {{total}}",
-    previousOne: "Anterior",
-    nextOne: "Próximo",
     color: "Cor",
     eyes: "Olhos",
     accessory: "Acessório",
@@ -16908,8 +16937,8 @@ export const ptBR = {
       results_other: "{{count}} resultados para “{{q}}”",
     },
     howShort: {
-      oneClick: "Um clique",
-      oauthOrKey: "Um clique ou chave de API",
+      oneClick: "Você entra na conta",
+      oauthOrKey: "Você entra na conta ou usa uma chave de API",
       key: "Chave de API",
       appPassword: "Senha de app",
       addressPassword: "Endereço e senha",
@@ -18476,7 +18505,6 @@ export const ptBR = {
     /** More agents than the sentence names: `count` is how many more (always 2 or more). */
     losesMore: "{{names}} e mais {{count}} perdem o acesso na hora. Conectando de novo, todos voltam a usar.",
     advanced: "Configurações avançadas",
-    advancedHide: "Ocultar configurações avançadas",
     howIn: "Como entrar",
     how: { auto: "Automático", key: "Chave de API", own: "App OAuth próprio" },
     byAddress: {
@@ -18576,9 +18604,9 @@ export const ptBR = {
       title: "Como pegar a chave de API",
       open: "Abrir {{name}}",
       planetscale: {
-        "1": "No PlanetScale, abra **Settings → Service tokens** da sua organização e clique em **New service token**.",
-        "2": "Dê um nome, escolha quando ele expira e clique em **Create service token**. Copie o token que começa com `pscale_tkn_`, não o ID: ele só aparece uma vez.",
-        "3": "Clique em **Edit token permissions**. Em Organization access, adicione `read_organization` e `read_databases`. Em Database access, escolha cada banco e adicione `read_database` e `read_branch`.",
+        "1": "No PlanetScale, abra **Settings → Service tokens** da sua organização e escolha **New service token**.",
+        "2": "Dê um nome, defina quando ele expira e escolha **Create service token**. Copie o token que começa com `pscale_tkn_`, não o ID: ele só aparece uma vez.",
+        "3": "Escolha **Edit token permissions**. Em Organization access, adicione `read_organization` e `read_databases`. Em Database access, escolha cada banco e adicione `read_database` e `read_branch`.",
         "4": "Para os agentes rodarem consultas, adicione também `connect_branch`, `connect_production_read_only_branch`, `delete_branch_password` e `delete_production_read_only_branch_password`. Depois cole o token abaixo.",
       },
     },
@@ -19280,11 +19308,13 @@ export const ptBR = {
   errors: {
     aiSharing: "Permita o envio para a IA antes, na sua Conta, no app do celular.",
     dmUnavailable: "Não é possível falar com esta pessoa aqui agora.",
+    /** Continue all, when the server refused part of them after others went on; the reason comes after it. `total` is over 100. */
+    partlyContinued: "Só {{done}} de {{total}} tarefas continuaram.",
     /** Moving a plan to another workspace (ADR 0079). */
     planMove: {
       notPayer: "Só quem paga o plano pode mover.",
       same: "Escolha outro workspace para onde mover o plano.",
-      targetHasPlan: "Esse workspace já tem um plano. Recarregue para ver seus workspaces como estão agora.",
+      targetHasPlan: "Esse workspace já tem um plano. Escolha outro.",
       targetDeleting: "Esse workspace está sendo apagado. Restaure antes, ou escolha outro.",
     },
     meeting: {
@@ -19306,7 +19336,7 @@ export const ptBR = {
     },
     call: {
       ended: "Esta chamada terminou. Comece outra para conversar de novo.",
-      unavailable: "As chamadas não estão ligadas neste workspace agora. Recarregue para ver como ele está agora.",
+      unavailable: "As chamadas não estão ligadas neste workspace agora. Tente de novo mais tarde.",
       updateApp: "Atualize o app agentes.chat neste celular para entrar em chamadas.",
       agentNotHere: "Só o agente desta conversa entra na chamada dela. Chame outros agentes nas conversas deles.",
       agentNotMember:
@@ -19333,7 +19363,7 @@ export const ptBR = {
       },
     },
     surface: {
-      off: "A vinculação de apps de chat foi desligada. Recarregue para ver suas configurações como estão agora.",
+      off: "A vinculação de apps de chat foi desligada. Abra suas configurações de novo para ver como estão agora.",
       notAllowed: "Vincular um app de chat ainda não está aberto para sua conta. Continue usando o app aqui até abrir.",
       noAssistant:
         "O assistente deste workspace não está configurado para falar com você. Escolha outro workspace para vincular.",
@@ -19370,9 +19400,9 @@ export const ptBR = {
     },
     /** Refusals in plain words: each server code that needs no line of its own shares one of these. */
     said: {
-      gone: "Isso não está mais aqui. Atualize a página e tente de novo.",
-      alreadyDone: "Isso já foi respondido ou encerrado. Atualize para ver como ficou.",
-      changed: "Isso mudou nesse meio-tempo. Atualize e tente de novo.",
+      gone: "Isso não está mais aqui. Volte e tente de novo.",
+      alreadyDone: "Isso já foi respondido ou encerrado. Abra de novo para ver como ficou.",
+      changed: "Isso mudou nesse meio-tempo. Abra de novo e tente outra vez.",
       tooLateUndo: "Não dá mais para desfazer. Mude à mão.",
       futureTime: "Escolha um horário no futuro.",
       tooFar: "Escolha uma data dentro de um ano.",
@@ -19449,7 +19479,7 @@ export const ptBR = {
       serverKey: "Esta chave está definida nas configurações do servidor.",
       input: "Não deu certo. Confira o que preencheu e tente de novo.",
       card: "Este cartão não pode ser aplicado como está. Peça um novo ao agente.",
-      conflict: "Não dá para fazer isso agora. Atualize e tente de novo.",
+      conflict: "Não dá para fazer isso agora. Tente de novo daqui a pouco.",
       computer: "O computador não conseguiu fazer isso agora. Confira se ele está ligado e tente de novo.",
     },
     agentEmail: {
@@ -19842,8 +19872,7 @@ export const ptBR = {
       targetPaused: "Esse computador está pausado. Escolha outro.",
       pausePast: "Escolha um horário no futuro.",
       notOwner: "Só quem conectou este computador liga as ferramentas dele. Peça a essa pessoa.",
-      ownMcpUnknown:
-        "Esse servidor MCP não está mais no computador. Recarregue a página para ver os que ele tem agora.",
+      ownMcpUnknown: "Esse servidor MCP não está mais no computador. Abra de novo para ver os que ele tem agora.",
       ownMcpVaultKey:
         "Essa chave do Cofre não está mais compartilhada com este agente. Compartilhe em Configurações, Cofre, e escolha de novo.",
       askSelf: "O computador é seu: ligue com o botão.",
@@ -21437,10 +21466,10 @@ export const ptBR = {
         step1:
           "Abra Personalizar\u00a0›\u00a0Conectores (Customize\u00a0›\u00a0Connectors) no claude.ai ou no Claude Desktop.",
         step2:
-          "Clique em + Adicionar e em Adicionar conector personalizado (Add custom connector), dê o nome agentes.chat, cole o endereço e clique em Continuar.",
-        step3: "Escolha Entrar agora (Sign in now), clique em Adicionar e autorize na página que abrir.",
+          "Aperte + Adicionar e Adicionar conector personalizado (Add custom connector), dê o nome agentes.chat, cole o endereço e aperte Continuar.",
+        step3: "Escolha Entrar agora (Sign in now), aperte Adicionar e autorize na página que abrir.",
         phone: "Ele aparece no celular depois de adicionado no computador.",
-        team: "Em planos Team e Enterprise, o dono da organização no Claude adiciona o conector em Configurações da organização\u00a0›\u00a0Conectores. Depois cada pessoa clica em Conectar em Personalizar\u00a0›\u00a0Conectores.",
+        team: "Em planos Team e Enterprise, o dono da organização no Claude adiciona o conector em Configurações da organização\u00a0›\u00a0Conectores. Depois cada pessoa aperta Conectar em Personalizar\u00a0›\u00a0Conectores.",
         free: "No plano grátis do Claude, cabe um conector personalizado.",
       },
       claudeCode: {
@@ -21464,26 +21493,26 @@ export const ptBR = {
         config: "Nas configurações do GitHub Copilot no IDE, abra o <code>mcp.json</code> e cole:",
       },
       other: {
-        anyStep: "Cole o endereço no app. Ele abre esta página para você entrar.",
+        anyStep: "Cole o endereço no app. Ele abre uma página para você entrar.",
         anyToken: "Apps sem login OAuth usam um token pessoal no cabeçalho Authorization: Bearer.",
         toTokens: "Criar um token pessoal",
       },
       step: {
         open: "Abra {{place}}.",
-        click: "Clique em {{button}}.",
-        clickThen: "Clique em {{button}} e depois em {{next}}.",
+        click: "Aperte {{button}}.",
+        clickThen: "Aperte {{button}} e depois {{next}}.",
         name: "Dê o nome agentes.chat e cole o endereço.",
         nameDescribe: "Dê o nome agentes.chat e escreva uma descrição.",
-        nameConnect: "Dê o nome agentes.chat e clique em {{button}}.",
+        nameConnect: "Dê o nome agentes.chat e aperte {{button}}.",
         paste: "Cole o endereço.",
         pasteIn: "Cole o endereço em {{field}}.",
         choosePaste: "Escolha {{option}} e cole o endereço.",
-        emptySecret: "Deixe o client ID e o secret vazios e clique em {{button}}.",
+        emptySecret: "Deixe o client ID e o secret vazios e aperte {{button}}.",
         choose: "Escolha {{option}}.",
-        chooseThen: "Escolha {{option}}, clique em {{button}} e depois em {{next}}.",
+        chooseThen: "Escolha {{option}}, aperte {{button}} e depois {{next}}.",
         chooseConfig: "Escolha {{option}} e cole:",
         auth: "Na autenticação, escolha {{option}}.",
-        tick: "Marque “{{box}}” e clique em {{button}}.",
+        tick: "Marque “{{box}}” e aperte {{button}}.",
         run: "Rode no terminal:",
         orRun: "Ou rode no terminal:",
         runCommand: "Rode o comando {{command}}.",
@@ -22169,7 +22198,6 @@ export const ptBR = {
       download: "Baixar o arquivo",
       holdsLine: "Leva a wiki e os arquivos. Nunca chaves, senhas, logins nem conversas.",
       missingFiles: "Não deu para ler estes arquivos no armazenamento, então eles não estão neste .zip:",
-      neverLine: "Nunca leva chaves, senhas, logins nem conversas.",
       whatsIn: "O que vai no arquivo",
     },
     readOnly: "Só admins mudam as configurações.",
@@ -22603,8 +22631,6 @@ export const ptBR = {
     about: "Você vê quanto cada pessoa usa e com quais agentes. O conteúdo das conversas privadas não aparece aqui.",
     sub_one: "{{month}} · {{count}} pessoa · {{amount}} de IA",
     sub_other: "{{month}} · {{count}} pessoas · {{amount}} de IA",
-    subPlans_one: "{{month}} · {{count}} pessoa · {{amount}}",
-    subPlans_other: "{{month}} · {{count}} pessoas · {{amount}}",
     periodLabel: "Período",
     period: { month: "Este mês", last7: "Últimos 7 dias", last30: "Últimos 30 dias", lastMonth: "Mês passado" },
     role: "Cargo",
@@ -22641,8 +22667,6 @@ export const ptBR = {
       /** Someone who used a plan, which has no amount: their part of their monthly limit, else of everyone's use. */
       ofLimit: "<b>{{percent}}</b> do limite",
       ofTotal: "<b>{{percent}}</b> do total",
-      estimate: "≈ {{amount}} pelo preço da API",
-      approx: "≈ {{amount}}",
     },
     live: { title: "Agora", routineOf: "Rotina de {{name}}" },
     from: {
@@ -22769,10 +22793,6 @@ export const ptBR = {
     usesNow: "usa agora",
     monthTokens: "{{tokens}} tokens este mês",
     tokens: "{{tokens}} tokens",
-    equivalent: "≈ {{amount}} pelo preço da API",
-    apiPrice: "o preço da API",
-    apiPriceHint:
-      "Quando os agentes usam planos, ninguém paga por uso. Este valor é o que o mesmo uso custaria pela API.",
     moreAgents_one: "+{{count}} agente",
     moreAgents_other: "+{{count}} agentes",
     paid: "{{amount}} pagos",
@@ -22800,7 +22820,6 @@ export const ptBR = {
       removedPart: "{{percent}} numa conta removida",
       oldPart: "{{percent}} no {{brand}}, de antes das contas",
       apiPart: "{{percent}} pela API",
-      equivalent: "Pelo preço da API, seria ≈ {{amount}}.",
       daysLabel: "Tokens por dia em {{month}}",
       now: "Agora",
       sharedWith: "divide com {{names}}",
@@ -23415,6 +23434,7 @@ export const ptBR = {
         why: {
           app: "uma mensagem de uma integração iniciou esta execução",
           webhook: "uma chamada de webhook iniciou esta execução",
+          watch: "uma página que o navegador vigia iniciou esta execução",
           notLent: "a rotina não empresta {{keys}}",
           computer: "o computador não recebeu as chaves do Cofre",
           vaultOff: "Ver o Cofre está desligado para este agente",
@@ -27268,6 +27288,7 @@ export const ptBR = {
     aboutThis: "Sobre o que você clicou",
     aboutDrop: "Não enviar este trecho",
     attach: "Anexar foto ou vídeo",
+    drop: "Solte para anexar",
     filesHint: "Até {{images}} fotos de {{imageMb}} MB e um vídeo de {{videoMb}} MB, guardados por {{days}} dias.",
     removeFile: "Tirar {{name}}",
     uploading: "Enviando {{name}}",
@@ -28988,7 +29009,7 @@ export const ptBR = {
         device: "Entrando com um código",
         check: "Conferindo a conta",
       },
-      goesOn: "Segue sozinho. Pode fechar esta janela.",
+      goesOn: "Segue sozinho. Não precisa esperar aqui.",
       codeSoon: "O código aparece aqui em alguns segundos.",
       whenScanned: "Segue sozinho quando o celular ler o código.",
       whenAccepted: "Segue sozinho quando o celular aceitar.",

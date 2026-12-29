@@ -4,6 +4,7 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { daysBetween, formatShortDate, relativeTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { filterMemories, inMemoryTab, type MemoryTab, memoryTabOf } from "@agenteschat/client/lib/memories";
 import { memoryLine } from "@agenteschat/client/lib/proposals";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { excerpt } from "@agenteschat/client/lib/text";
@@ -48,8 +49,6 @@ import { workArea } from "@/lib/work-area";
 import { AgentNotFound } from "./agent/pieces";
 import "./memory.css";
 
-export type MemoryTab = "known" | "lessons" | "archived";
-
 /** Where a memory came from, in the app's language ("Escrito por Walter em #eng · 12 out"); else the server's text. */
 export function memorySource(t: TFunction, language: string, m: Memory) {
   const o = m.origin;
@@ -68,23 +67,6 @@ export function memorySource(t: TFunction, language: string, m: Memory) {
       : "";
   const date = formatShortDate(language, o.at, false, "UTC");
   return `${how}${where} · ${date}`;
-}
-
-export function inMemoryTab(m: Memory, tab: MemoryTab) {
-  if (tab === "archived") return m.archived;
-  if (m.archived) return false;
-  return tab === "lessons"
-    ? m.kind === "lesson" || m.kind === "preference"
-    : m.kind === "fact" || m.kind === "decision";
-}
-
-/** The tab that lists a memory; none for a rule in force (rules have their own card on the agent's page). */
-export const memoryTabOf = (m: Memory): MemoryTab | null =>
-  (["archived", "lessons", "known"] as const).find((tab) => inMemoryTab(m, tab)) ?? null;
-
-export function filterMemories(list: Memory[], tab: MemoryTab, query: string) {
-  const q = query.trim().toLowerCase();
-  return list.filter((m) => inMemoryTab(m, tab) && (!q || `${m.text} ${m.source}`.toLowerCase().includes(q)));
 }
 
 export const KIND_ICON: Record<MemoryKind, IconName> = {
@@ -207,11 +189,11 @@ function MemoryView({ agent, item }: { agent: Agent; item?: string }) {
   useLandOn(page, item, Boolean(linked));
   const items = filterMemories(all, tab, q);
   const toast = useToast();
-  const many = useArchiveMemories(org.id, agent.id);
+  const many = useArchiveMemories(org.id);
   const picks = useSelection(useMemo(() => items.map((m) => m.id), [items]));
   const archiveMany = (ids: readonly string[], archived: boolean, undo = true) =>
     many.mutate(
-      { ids, archived },
+      { agentId: agent.id, ids, archived },
       {
         onSuccess: ({ done, failed, error }) => {
           // The ones left stay picked, to try again.

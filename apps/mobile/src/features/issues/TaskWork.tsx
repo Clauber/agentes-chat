@@ -1,6 +1,6 @@
 import { type Issue, useAiStatus, useIssueAction } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { relativeTime } from "@agenteschat/client/lib/format";
+import { keepUnits, relativeTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { isOpen, taskSteps } from "@agenteschat/client/lib/issues";
 import { aiStateOf } from "@agenteschat/client/lib/no-ai";
@@ -42,6 +42,13 @@ function WorkFrame({ head, children }: { head: ReactNode; children?: ReactNode }
   );
 }
 
+/** The agent's face on the first line of the head's words, however many they take. */
+const HeadFace = ({ children }: { children: ReactNode }) => (
+  <LineIcon variant="cardTitle" size={FACE}>
+    {children}
+  </LineIcon>
+);
+
 /** The agent's work: its live steps (an orbit on the current one), what it waits for, or that it stopped. */
 export function WorkCard({ issue: i }: { issue: Issue }) {
   const { t, i18n } = useTranslation();
@@ -70,7 +77,7 @@ export function WorkCard({ issue: i }: { issue: Issue }) {
         ? t("mobile.issues.waitsYou")
         : mins < 1
           ? t("mobile.issues.justStarted")
-          : t("mobile.issues.workingFor", { count: mins });
+          : keepUnits(t("mobile.issues.workingFor", { count: mins }));
   // What a person reads: never an engine-only step (the silent `pass`), nor the task's own number.
   const steps = taskSteps(w.steps, i.number);
   const last = steps.at(-1);
@@ -80,16 +87,18 @@ export function WorkCard({ issue: i }: { issue: Issue }) {
     <WorkFrame
       head={
         <>
-          <Face
-            who={{ type: "agent", id: w.agentId }}
-            size={FACE}
-            mode={state === "running" ? "run" : state === "stalled" ? "rest" : "idle"}
-          />
-          <Text variant="cardTitle" numberOfLines={1} style={styles.name}>
+          <HeadFace>
+            <Face
+              who={{ type: "agent", id: w.agentId }}
+              size={FACE}
+              mode={state === "running" ? "run" : state === "stalled" ? "rest" : "idle"}
+            />
+          </HeadFace>
+          <Text variant="cardTitle" style={[styles.grow, styles.name]}>
             {name}
-          </Text>
-          <Text variant="small" tone={state === "waiting" ? "ink" : "muted"} style={styles.grow} numberOfLines={1}>
-            {sub}
+            <Text variant="small" tone={state === "waiting" ? "ink" : "muted"} style={styles.state}>
+              {`\u2002${sub}`}
+            </Text>
           </Text>
         </>
       }
@@ -190,7 +199,9 @@ export function WaitingCard({ issue: i }: { issue: Issue }) {
     <WorkFrame
       head={
         <>
-          <Face who={agent} size={FACE} mode="idle" />
+          <HeadFace>
+            <Face who={agent} size={FACE} mode="idle" />
+          </HeadFace>
           <Text variant="cardTitle" style={styles.grow}>
             {t("issues.after.waits", { ...agentGrammar(name), number: after.number })}
           </Text>
@@ -227,9 +238,9 @@ export function WaitingCard({ issue: i }: { issue: Issue }) {
 const FACE = 24;
 const styles = StyleSheet.create({
   card: { marginHorizontal: SCREEN_X, marginTop: SPACE[4], padding: CARD_PAD, gap: SPACE[2] },
-  head: { flexDirection: "row", alignItems: "center", gap: SPACE[2] },
-  // A long name gives way to the state after it rather than pushing it off the card.
-  name: { flexShrink: 1, fontWeight: "600" },
+  head: { flexDirection: "row", alignItems: "flex-start", gap: SPACE[2] },
+  name: { fontWeight: "600" },
+  state: { fontWeight: "400" },
   grow: { flex: 1, minWidth: 0 },
   acts: { flexDirection: "row", flexWrap: "wrap", gap: SPACE[2], marginTop: SPACE[1] },
   steps: { gap: SPACE[2] },

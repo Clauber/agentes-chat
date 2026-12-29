@@ -178,6 +178,7 @@ export function AskField({
   agentId,
   hint,
   words,
+  most,
   over,
   onWords,
   onHeight,
@@ -187,6 +188,8 @@ export function AskField({
   agentId: string | null;
   hint: string;
   words: string;
+  /** How many letters it takes, where that is fewer than a message's. */
+  most?: number | undefined;
   /** What the words are about, over them. */
   over?: ReactNode;
   onWords: (words: string) => void;
@@ -215,6 +218,7 @@ export function AskField({
         onWords(next);
       }}
       hint={hint}
+      maxLength={most}
       onHeight={onHeight}
       onClose={ends}
       over={over}
@@ -272,17 +276,23 @@ export function AskSaid({ how, to, onOpen }: { how: AskEnd; to: string | null; o
   return <GlassSaid how={how} words={words} onOpen={onOpen} />;
 }
 
-/** What a glass says once something went from it, what else there is to know under the words, and the way to it. */
+/**
+ * What a glass says once something went from it, what else there is to know under the words, and the way to it, where
+ * there is one.
+ */
 export function GlassSaid({
   how,
   words,
   sub = null,
   onOpen,
+  onTall,
 }: {
   how: AskEnd;
   words: string;
   sub?: string | null;
-  onOpen: () => void;
+  onOpen?: () => void;
+  /** How tall its words are, for a glass that follows them. */
+  onTall?: (height: number) => void;
 }) {
   const { t } = useTranslation();
   const { colors } = useTheme();
@@ -294,7 +304,7 @@ export function GlassSaid({
       <View style={[styles.done, { backgroundColor: fill }]}>
         <Icon name={MARKS[how]} size={14} color={how === "waits" ? colors.ink2 : colors.bg} weight="semibold" />
       </View>
-      <View style={styles.fill}>
+      <View style={styles.fill} onLayout={onTall && ((e) => onTall(Math.round(e.nativeEvent.layout.height)))}>
         <Text variant="cardTitle" numberOfLines={2} maxFontSizeMultiplier={CHROME_MAX_SCALE} style={styles.strong}>
           {words}
         </Text>
@@ -304,15 +314,15 @@ export function GlassSaid({
           </Text>
         ) : null}
       </View>
-      <Button variant="secondary" size="sm" centered label={t("island.open")} onPress={onOpen} />
+      {onOpen ? <Button variant="secondary" size="sm" centered label={t("island.open")} onPress={onOpen} /> : null}
     </View>
   );
 }
 
-/** Where the words went, once they are there. */
+/** What became of the words, once they are there, and the way to where they went, when it isn't the page itself. */
 export interface AskSent {
   how: AskEnd;
-  open: () => void;
+  open?: () => void;
 }
 
 export interface AskGlass {
@@ -322,6 +332,8 @@ export interface AskGlass {
   rest: (end?: ReactNode) => DockShape;
   /** The place to write, with `words` in it unless some were left there. */
   write: (words?: string) => void;
+  /** Out of the place to write, the words kept for the next time: the page's glass is for something else for a moment. */
+  close: () => void;
 }
 
 /** What the glass holds over the page's own: the place to write, then what became of the words. */
@@ -343,6 +355,9 @@ export function useAskGlass({
   about = null,
   keep: key,
   send,
+  said,
+  allowed,
+  most,
   long,
 }: {
   agent: Pick<Agent, "id" | "name"> | null | undefined;
@@ -352,9 +367,18 @@ export function useAskGlass({
   short?: string;
   /** What the page shows now that the words are about (a day of the calendar), unless they are of all of it. */
   about?: string | null;
-  /** Where the words not sent yet are kept (`drafts`): a key of the page's own, or that of the conversation they go to. */
+  /**
+   * Where the words not sent yet are kept (`drafts`): a key of the page's own in this workspace (who is asked is of it
+   * alone), or that of the conversation they go to.
+   */
   keep: string;
   send: (words: string, about: string | null) => Promise<AskSent>;
+  /** Said once the words went, where what comes of them shows on the page itself: there is nowhere to go then. */
+  said?: string;
+  /** Whether this person may ask here, when it isn't who may write in a conversation. */
+  allowed?: boolean;
+  /** How many letters it takes, where that is fewer than a message's. */
+  most?: number;
   /** Words too long for one message, left where they are kept: opens the field that says so and takes them as a file. */
   long?: () => void;
 }): AskGlass | null {
@@ -427,7 +451,7 @@ export function useAskGlass({
     return () => clearTimeout(id);
   }, [now]);
 
-  const writes = can(org, "post") && !org?.deletion;
+  const writes = (allowed ?? can(org, "post")) && !org?.deletion;
   const agentId = agent?.id ?? null;
   const to = agent?.name ?? null;
   const shape = useMemo<DockShape | null>(() => {
@@ -436,16 +460,19 @@ export function useAskGlass({
       return {
         key: `said-${now.how}`,
         height: DOCK.height,
-        content: (
-          <AskSaid
-            how={now.how}
-            to={to}
-            onOpen={() => {
-              setNow(null);
-              void now.went.then((sent) => sent?.open());
-            }}
-          />
-        ),
+        content:
+          said && now.how === "sent" ? (
+            <GlassSaid how="sent" words={said} />
+          ) : (
+            <AskSaid
+              how={now.how}
+              to={to}
+              onOpen={() => {
+                setNow(null);
+                void now.went.then((sent) => sent?.open?.());
+              }}
+            />
+          ),
       };
     return {
       key: "write",
@@ -458,6 +485,7 @@ export function useAskGlass({
           hint={hint}
           about={about}
           words={now.words}
+          most={most}
           onWords={(words) => drafts.set(key, words)}
           onHeight={setTall}
           onSend={(words, of) => sends(words, of, false)}
@@ -465,7 +493,7 @@ export function useAskGlass({
         />
       ),
     };
-  }, [now, tall, agentId, to, hint, about, key, sends, close]);
+  }, [now, tall, agentId, to, said, hint, about, most, key, sends, close]);
   const mine = left.replace(/\s+/g, " ").trim();
   const rest = useCallback(
     (end?: ReactNode): DockShape => ({
@@ -485,7 +513,7 @@ export function useAskGlass({
     }),
     [agentId, mine, hint, short, t, colors, write],
   );
-  return writes && (agent || alone) ? { shape, rest, write } : null;
+  return writes && (agent || alone) ? { shape, rest, write, close } : null;
 }
 
 /** What a soft button in the glass reaches past itself, up and down. */

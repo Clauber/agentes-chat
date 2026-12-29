@@ -453,7 +453,8 @@
     "fail": {
       "computer": "Urządzenie {{device}} nie mogło połączyć się z agentes.chat.",
       "start": "agentes.chat nie uruchomił się na tym urządzeniu ({{device}}).",
-      "database": "Baza danych nie została przygotowana.",
+      "database": "Baza danych nie została przygotowana. Spróbuj ponownie. Jeśli to się powtórzy, sprawdź, czy na tym {{device}} jest wolne miejsce na dysku.",
+      "databaseSlow": "Przygotowanie bazy danych trwało ponad 30 minut, więc konfiguracja została zatrzymana. Zamknij inne programy na tym {{device}} i spróbuj ponownie.",
       "account": "Twoje konto nie zostało utworzone."
     },
     "reason": {

@@ -444,7 +444,8 @@
     "fail": {
       "computer": "이 {{device}}에서 agentes.chat에 연결할 수 없어요.",
       "start": "이 {{device}}에서 agentes.chat이 시작되지 않았어요.",
-      "database": "데이터베이스가 준비되지 않았어요.",
+      "database": "데이터베이스가 준비되지 않았어요. 다시 시도해 주세요. 또 이런 일이 생기면 이 {{device}}의 디스크에 여유 공간이 있는지 확인해 주세요.",
+      "databaseSlow": "데이터베이스를 준비하는 데 30분이 넘게 걸려서 설정을 멈췄어요. 이 {{device}}에서 다른 프로그램을 닫고 다시 시도해 주세요.",
       "account": "계정이 만들어지지 않았어요."
     },
     "reason": {

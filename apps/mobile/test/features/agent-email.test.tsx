@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type AgentEmailItem, type AgentEmailThread, type ApiClient, ApiError } from "@agenteschat/client";
+import { PRIVATE_AUDIENCE } from "@agenteschat/client/lib/audience";
 import { isolate } from "@agenteschat/client/lib/format";
 import { environmentManager } from "@tanstack/react-query";
 import { fakeAgentEmailOf } from "../../../web/test/fake-api";
@@ -911,6 +912,7 @@ describe("a new agent", () => {
       accountId: null,
       levels: {},
       mail: {},
+      audience: PRIVATE_AUDIENCE,
     });
     const { state } = await show(<NewAgentCardScreen />, { server: withMail() });
     expect(words()).toContain("lia@acme.agents.example.com");

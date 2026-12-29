@@ -207,7 +207,7 @@ WhatsApp connect through Composio's own apps, in another change.
 
    | Service | Scope (`id:`) | Tools | Asks |
    | --- | --- | --- | --- |
-   | Telegram | `messages.read` | `list_chats`, `read_messages`, `get_chat` | no |
+   | Telegram | `messages.read` | `list_chats`, `read_messages`, `get_chat`, `download_file` | no |
    | | `messages.write` | `send_message`, `send_file` (from the Drive), `edit_message`, `pin_message` | no |
    | | | `delete_message`, `ban_member` | yes, "Aprovar sempre" offered |
    | | | `create_invite_link` (lets people in) | yes, every time |
@@ -339,6 +339,30 @@ WhatsApp connect through Composio's own apps, in another change.
   moved to Enterprise by X, which `CONNECTOR_X_CALLS_PER_MONTH` doesn't change. The way out then is a workspace's own X
   app, sealed per workspace as the server's GitHub App is per server, which this ADR doesn't build.
 - One account per service per workspace until agencies ask for more.
+
+## Addendum (2026-12-01): the files people send the bot reach the agent
+
+Before this, a message with a photo, a document or a voice message reached the agent as `[photo]` or `[file name]`
+and nothing more: `ingestTelegramUpdates` kept the marker and dropped the file. A person who sent the bot a receipt
+got an agent that knew a picture came and couldn't look at it.
+
+- **What is kept.** `telegram_updates` gains `file_id`, `file_name`, `file_type` and `file_size` (migration
+  `0558_telegram_update_files`). `fileOf` reads them from the message: a photo's largest size, else its document,
+  video, audio, voice or video message; a name is made from the message's id where Telegram gives none
+  (`photo-20.jpg`). Stickers aren't kept. Only the bot's own token downloads a `file_id`, so storing it beside the
+  message gives nobody else a way to the file. Audio and video messages, which read as nothing before, now read as
+  `[audio name]` and `[video message]`.
+- **What the agent sees.** `read_messages` adds `file` (name, type, size) to a message that has one, and a
+  `telegram.message` routine's event adds the same `file`. Telegram's id never reaches the model.
+- **`download_file`** (`messages.read`, external, nothing asked: it reads what was already sent to the bot) takes the
+  chat and the message, calls `getFile` and fetches `https://api.telegram.org/file/bot…/{file_path}`. Telegram lets a
+  bot download up to 20 MB: past that, the tool says so before asking Telegram anything, and a download that grows past
+  it stops. The file is kept as an email's attachment is (`mail/tools.ts`): a file of the run (`byProduct`),
+  untrusted, through a new `NativeCall.keep` that `connectors/native/index.ts` gives a service file, so the service
+  still imports no engine module. The answer carries the file's text (cut at 20,000 characters) or its pictures for a
+  model brain, as `read_artifact` reads it.
+- **Before this change.** Files sent before it have no `file_id`: the tool says the file wasn't kept and to ask for it
+  again.
 
 ## Addendum (2026-12-15): Microsoft Clarity on its Data Export API
 

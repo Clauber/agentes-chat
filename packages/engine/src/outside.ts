@@ -32,16 +32,17 @@ const CONVERSATION_WINDOW = 30;
 /**
  * A message that carries outside content: all of it (`meta.readOutside`), or someone else's words beside the person's
  * own (`meta.outsideContext`, the posts a message from a surface replied to or quoted, ADR 0322;
- * `meta.choiceReply.outside`, the question of the card it answers; `meta.forwarded`, a message passed on that carried
- * some, ADR 0337).
+ * `meta.pages`, the pages it was sent beside, ADR 0341; `meta.choiceReply.outside`, the question of the card it
+ * answers; `meta.forwarded`, a message passed on that carried some, ADR 0337).
  */
 export const carriesOutside = (meta: Record<string, unknown>) =>
   meta.readOutside === true ||
   meta.outsideContext !== undefined ||
+  meta.pages !== undefined ||
   cardReplyOf(meta)?.outside === true ||
   forwardedOf(meta)?.outside === true;
 const carriesOutsideSql = (meta: unknown) => sql`(${meta}->>'readOutside' = 'true' or ${meta} ? 'outsideContext'
-  or coalesce(${meta}->'choiceReply'->>'outside', '') = 'true'
+  or ${meta} ? 'pages' or coalesce(${meta}->'choiceReply'->>'outside', '') = 'true'
   or coalesce(${meta}->'forwarded'->>'outside', '') = 'true')`;
 
 /**

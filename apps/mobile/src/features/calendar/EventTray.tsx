@@ -8,7 +8,7 @@ import {
   useChannels,
   useIssues,
 } from "@agenteschat/client";
-import { canEditEvent, eventLink, eventZoneNote, myRsvp } from "@agenteschat/client/lib/calendar";
+import { type CalItem, canEditEvent, eventZoneNote, myRsvp, toItems } from "@agenteschat/client/lib/calendar";
 import { itemKind } from "@agenteschat/client/lib/calendar-kind";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { joinNames, toYmd } from "@agenteschat/client/lib/format";
@@ -17,7 +17,7 @@ import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { browserTimezone } from "@agenteschat/client/lib/routines";
 import { eventMeeting } from "@agenteschat/ui/meeting-link";
 import { useLocalSearchParams } from "expo-router";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -43,50 +43,83 @@ import { ROW_ICON } from "@/ui/Grouped";
 import { router } from "@/ui/navigation";
 import { SHEET_X } from "@/ui/rhythm";
 import { useMeetingWays } from "../calls/queries";
+import { MessageText } from "../chat/MessageText";
 import { chatHref } from "../links/logic";
-import { openLink } from "../links/open-link";
 import { fromApiRule } from "../routines/rule";
 import { chooseAction } from "../settings/parts";
 import { Face } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useErrorToast, useMeId, useNow, useOrgId } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
-import { listedParams, useCallPlaces, useJoin, useListedEvent, useWhoIsIn } from "./hooks";
-import { KindIcon } from "./KindIcon";
+import { sameActor } from "../shared/pick-options";
+import { isOwnKey, listedParams, useCallPlaces, useJoin, useListedEvent, useOwnEvent, useWhoIsIn } from "./hooks";
+import { OwnEvent, placeRow, ReminderWords } from "./ItemTrays";
 import { eventTimes, isSeries, joinsNow, offersLodi, repeatWord, seriesOf, whereText } from "./logic";
-import { sameActor } from "./people-pick";
 
 /** Who goes, at the row's end: this many faces, this tall. */
 const FACES = 4;
 const FACE = 26;
 
 /**
- * An event in a tray over its calendar: when and where it is, who goes with their faces, the switch that sends the
- * coordinator to an outside meeting, what it is about and what it belongs to, and at the foot the one thing left to do:
- * say whether one goes, or go in. Its ⋯ has Edit (the form of a new event, filled in) and Delete, asked first; a change
- * of a recurring event asks which occurrences it reaches.
+ * What a touch on the calendar opens in a tray over its day: one of the workspace's events, one of the person's own
+ * Google Calendar, or a reminder.
  */
 export function EventTray() {
-  const { key, from, to } = useLocalSearchParams<{ key?: string; from?: string; to?: string }>();
-  const { t } = useTranslation();
+  const { key } = useLocalSearchParams<{ key?: string }>();
+  return isOwnKey(key) ? <OwnTray /> : <ListedTray />;
+}
+
+type Asked = { key?: string; from?: string; to?: string };
+
+function OwnTray() {
+  const { key, from, to } = useLocalSearchParams<Asked>();
+  const { own, event } = useOwnEvent(key, from, to);
+  return <Tray query={own}>{event ? <OwnEvent event={event} /> : null}</Tray>;
+}
+
+function ListedTray() {
+  const { key, from, to } = useLocalSearchParams<Asked>();
   const { range, event, bounds } = useListedEvent(key, from, to);
   // Deleted from here, it is off the calendar at once: the tray goes with what it had.
   const [leaves, setLeaves] = useState<CalendarEvent | null>(null);
+  const [cancelled, setCancelled] = useState<CalItem | null>(null);
   const shown = leaves ?? event;
   const Shown = shown?.issueId ? EventOfTask : Event;
+  const reminder = shown
+    ? undefined
+    : (cancelled ?? toItems(range.data).find((it) => it.kind === "reminder" && it.key === key));
   return (
-    <SheetScreen fit>
+    <Tray query={range}>
       {shown ? (
         <Shown event={shown} edit={listedParams(key ?? "", bounds.from, bounds.to)} onLeave={setLeaves} />
-      ) : range.isLoading ? (
-        <View style={styles.bleed}>
-          <SkeletonList rows={3} />
-        </View>
-      ) : range.isError ? (
-        <LoadFailed error={range.error} onRetry={() => void range.refetch()} />
-      ) : (
-        <EmptyState size="inline" title={t("common.gone")} />
-      )}
+      ) : reminder ? (
+        <ReminderWords item={reminder} onLeave={setCancelled} />
+      ) : null}
+    </Tray>
+  );
+}
+
+/** The tray with what it holds, or why it holds nothing. */
+function Tray({
+  query,
+  children,
+}: {
+  query: { isLoading: boolean; isError: boolean; error: unknown; refetch: () => unknown };
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <SheetScreen fit>
+      {children ??
+        (query.isLoading ? (
+          <View style={styles.bleed}>
+            <SkeletonList rows={3} />
+          </View>
+        ) : query.isError ? (
+          <LoadFailed error={query.error} onRetry={() => void query.refetch()} />
+        ) : (
+          <EmptyState size="inline" title={t("common.gone")} />
+        ))}
     </SheetScreen>
   );
 }
@@ -105,6 +138,12 @@ function EventOfTask(props: EventProps) {
   return <Event {...props} task={issues.data?.find((i) => i.id === props.event.issueId) ?? null} />;
 }
 
+/**
+ * An event of the workspace: when and where it is, who goes with their faces, the switch that sends the coordinator to
+ * an outside meeting, what it is about and what it belongs to, and at the foot the one thing left to do: say whether one
+ * goes, or go in. Its ⋯ has Edit (the form of a new event, filled in) and Delete, asked first; a change of a recurring
+ * event asks which occurrences it reaches.
+ */
 function Event({ event, edit, onLeave, task = null }: EventProps & { task?: Issue | null }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
@@ -142,10 +181,10 @@ function Event({ event, edit, onLeave, task = null }: EventProps & { task?: Issu
   const remove = () => {
     const run = (scope?: SeriesScope) => {
       onLeave(event);
-      action.mutate(
-        { type: "remove", id: event.id, ...(scope ? { series: seriesOf(event, scope) } : {}) },
-        { onError },
-      );
+      // The promise's own answer: a mutation's callbacks go with the tray, which leaves before the server answers.
+      action
+        .mutateAsync({ type: "remove", id: event.id, ...(scope ? { series: seriesOf(event, scope) } : {}) })
+        .catch(onError);
       close?.();
     };
     if (isSeries(event)) askScope(t("calendar.series.deleteTitle"), run, true);
@@ -156,7 +195,7 @@ function Event({ event, edit, onLeave, task = null }: EventProps & { task?: Issu
   const waits = mine === "needs_action" && !over;
   const answer = (status: "accepted" | "declined") => {
     if (status === mine) return;
-    action.mutate({ type: "respond", id: event.id, status }, { onError });
+    action.mutateAsync({ type: "respond", id: event.id, status }).catch(onError);
     successHaptic();
     // The one thing it asked: said, the tray goes.
     if (!waits) return;
@@ -197,7 +236,6 @@ function Event({ event, edit, onLeave, task = null }: EventProps & { task?: Issu
     isSeries(event) && event.rule ? repeatWord(t, locale, fromApiRule(event.rule, toYmd(new Date(event.start)))) : null;
   const kind = itemKind({ ...event, kind: "event" });
   const place = placeOf(event.call ? event.channelId : null);
-  const link = eventLink(event.location);
   const isMe = (p: Actor) => p.type === "person" && p.id === meId;
   // Oneself first, then who called it, then the rest in the order they were asked.
   const going = [...guests.filter(isMe), event.createdBy, ...guests].filter(
@@ -263,17 +301,7 @@ function Event({ event, edit, onLeave, task = null }: EventProps & { task?: Issu
               : {})}
           />
         ) : null}
-        {event.location ? (
-          <GroupedRow
-            key="location"
-            {...(kind === "meet" || kind === "teams"
-              ? { logo: <KindIcon kind={kind} size={ROW_ICON} /> }
-              : { icon: link ? ("link" as const) : ("pin" as const) })}
-            label={whereText(t, event.call ? "event" : kind, event.location)}
-            labelLines={0}
-            {...(link ? { onPress: () => openLink(link.href), chevron: true } : {})}
-          />
-        ) : null}
+        {event.location ? placeRow(t, "location", event.location, event.call ? "event" : kind) : null}
         {going.length > 1 ? (
           <GroupedRow
             key="who"
@@ -346,11 +374,7 @@ function Event({ event, edit, onLeave, task = null }: EventProps & { task?: Issu
           />
         ) : null}
       </GroupedList>
-      {event.description ? (
-        <Text variant="body" tone="ink2" selectable>
-          {event.description}
-        </Text>
-      ) : null}
+      {event.description ? <MessageText body={event.description} /> : null}
       {event.joinError && !over ? (
         <Text variant="footnote" tone="danger">
           {errorText(t, new ApiError(409, event.joinError, ""), locale)}

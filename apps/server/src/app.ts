@@ -520,12 +520,14 @@ export function createApp(options: AppOptions) {
   // process); writes carry on. A full socket count turns new sockets away only.
   const overloaded = options.overloaded;
   if (overloaded) {
+    const busy = () => ![null, "sockets"].includes(overloaded());
     app.use("/api/app/*", async (c, next) => {
       // A link a person opened (a provider's OAuth return with its one-time code, a download, an invite) is no read.
       const read = c.req.method === "GET" && !isPageRequest(c.req.raw.headers, "GET");
-      const why = read ? overloaded() : null;
-      return why && why !== "sockets" ? busyResponse() : next();
+      return read && busy() ? busyResponse() : next();
     });
+    // Asked at each page people open with the browser extension's panel beside it: nobody waits for it.
+    app.use("/api/browser-devices/page", async (_c, next) => (busy() ? busyResponse() : next()));
   }
   if (options.readsAtOnce) {
     const inLine = readsInLine(options.readsAtOnce);

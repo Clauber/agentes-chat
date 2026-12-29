@@ -209,6 +209,8 @@ export function useAiChoice(orgId: string, target: AiChoiceTarget): AiChoiceStat
     current,
     // An agent's plan thinks on its computer; Lodi's on any.
     ...(target.kind === "agent" ? { machineId: view?.computer?.machineId ?? null } : {}),
+    // Only once the view is there: before it, no computer reads the same as a view not loaded yet.
+    ...(target.kind === "agent" && view && view.computer === null ? { noComputer: true as const } : {}),
     ...(target.kind === "agent" && view
       ? { usable: new Set(view.accounts.filter((a) => a.usable ?? a.serves !== "owner").map((a) => a.id)) }
       : {}),

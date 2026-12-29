@@ -153,7 +153,7 @@ describe("IA e uso: the viewer's own accounts", () => {
     const [work, mm] = rows();
     // Its name, its plan alone (the viewer's own), its window closest to the limit, then who uses it.
     expect(rowTitle(work)).toBe("Trabalho");
-    expect(rowSub(work)).toBe("Team");
+    expect(rowSub(work)).toBe("Team · MacBook");
     expect(rowState(work)).toContain("5 horas 84% usado");
     expect(within(work as HTMLElement).getAllByRole("meter")).toHaveLength(1);
     expect(rowUses(work).textContent).toContain("1 agente");

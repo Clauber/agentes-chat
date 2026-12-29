@@ -15,9 +15,7 @@ import { lockedMentions, type TalkLine, talkLinesOf, talkRefusal } from "@agente
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, LineIcon, liquidHere, ROW_CARD_INSET, RowAction, Text, useTheme, useToast } from "@/ui";
-import { ComposerBackdrop } from "@/ui/Composer";
-import { composerGlass } from "@/ui/field-surface";
+import { Button, ComposerNote, LineIcon, ROW_CARD_INSET, RowAction, Text, useTheme, useToast } from "@/ui";
 import { useOrgId } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
 import { CUT_CARD, useCardTop, useMessageCardFrame } from "./look";
@@ -198,41 +196,27 @@ export function lockedIn(text: string, agents: readonly Agent[], talks: boolean)
   return talks ? lockedMentions(text, agents) : [];
 }
 
-/** Over the field while the draft names agents that don't answer me: said before sending, one line each. */
-export function TalkComposerHint({ agents }: { agents: readonly Agent[] }) {
-  const glass = composerGlass(liquidHere, useTheme());
-  if (agents.length === 0) return null;
-  return (
-    <View style={[styles.hint, glass && styles.glassHint]} accessibilityLiveRegion="polite">
-      {glass ? <ComposerBackdrop radius={16} /> : null}
-      {agents.map((a) => (
-        <HintLine key={a.id} agent={a} />
-      ))}
-    </View>
-  );
-}
+/** In the field while the draft names agents that don't answer me: said before sending, a note each. */
+export const TalkComposerHint = ({ agents }: { agents: readonly Agent[] }) =>
+  agents.map((a) => <HintLine key={a.id} agent={a} />);
 
-/** One agent's line: its plan's, with the way out (`usePlanShare`), else that I may ask after sending. */
+/** One agent's note: its plan's, with the way out (`usePlanShare`), else that I may ask after sending. */
 function HintLine({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
-  const { colors } = useTheme();
   const share = usePlanShare(agent);
   return (
-    <View style={styles.hintRow}>
-      <LineIcon name="lock" size={13} color={colors.muted} variant="footnote" />
-      <View style={styles.grow}>
-        <Text variant="footnote" tone="muted">
-          {share ? share.text : t("talkAsk.composer", { name: agent.name })}
-        </Text>
-        {share && share.actions.length > 0 ? (
-          <View style={styles.acts}>
-            {share.actions.map((a) => (
+    <ComposerNote
+      icon="lock"
+      acts={
+        share && share.actions.length > 0
+          ? share.actions.map((a) => (
               <RowAction key={a.label} label={a.label} strong={a.primary} disabled={share.busy} onPress={a.onPress} />
-            ))}
-          </View>
-        ) : null}
-      </View>
-    </View>
+            ))
+          : null
+      }
+    >
+      {share ? share.text : t("talkAsk.composer", { name: agent.name })}
+    </ComposerNote>
   );
 }
 
@@ -256,8 +240,4 @@ const styles = StyleSheet.create({
   act: { paddingLeft: 15 + 8, alignItems: "flex-start" },
   acts: { flexDirection: "row", flexWrap: "wrap", columnGap: 16 },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
-  hint: { gap: 4, paddingBottom: 6 },
-  glassHint: { paddingHorizontal: 12, paddingVertical: 8, marginBottom: 4 },
-  hintRow: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
-  grow: { flex: 1, minWidth: 0 },
 });

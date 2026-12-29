@@ -65,6 +65,13 @@ export interface SearchQuery {
    * its title. Vector hits then only reorder those: alone they bring nothing.
    */
   minTextRank?: number;
+  /**
+   * A page's address without its protocol, `www.`, query or last slash (`crm.example.com/deals/7`): the documents with a
+   * link to that page match, whatever the link carries after `?` or `#`. A backend that can't reads `text` alone.
+   */
+  link?: string;
+  /** False: no document close to the words stands in when none has them, nor is it looked for (it reads thousands). */
+  typos?: boolean;
   /** Vector hits farther than this cosine distance are dropped (default 0.75, i.e. similarity < 0.25). */
   maxDistance?: number;
   /** Only documents whose source was created at or after `after` and before `before` (ADR 0123). */
@@ -269,6 +276,17 @@ const wordsQuery = (words: string[], op: "&" | "|", prefix: boolean) =>
     || ${prefix ? sql.raw(`case when char_length(w) >= ${PREFIX_MIN} then ':*' else '' end`) : sql.raw("''")}, ${` ${op} `})
     from unnest(${`{${words.map((w) => `"${w}"`).join(",")}}`}::text[]) w))`;
 
+/**
+ * The documents with a link to a page. Postgres keeps an address as one word with whatever touches it (a Markdown link's
+ * `)`, a sentence's full stop, the query): each ending is asked for, so `/deals/70` and `/deals/7/files` are other words.
+ */
+const linkQuery = (address: string) => {
+  const word = (s: string) => `'${s.toLowerCase().replace(/['\\]/g, "$&$&")}'`;
+  const pages = ["", "www."].flatMap((www) => [`${www}${address}`, `${www}${address}/`]);
+  const words = pages.flatMap((page) => [word(page), ...[..."?#.,;:!)]'*~"].map((end) => `${word(page + end)}:*`)]);
+  return sql`${words.join(" | ")}::tsquery`;
+};
+
 /** Below this `word_similarity` a typo fallback hit is noise ("anucio" against "anúncio" is 0.5). */
 const FUZZY_MIN = 0.5;
 // ponytail: the typo fallback reads only the newest documents in scope, as no index serves the comparison; a trigram GIN
@@ -397,14 +415,17 @@ export function createPostgresSearchResolver(
           const allWords = [...new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])];
           // `exact`: the words as typed (websearch syntax with `all`). `loose`, what a document must match: the same
           // with long words as prefixes too, except where a phrase or an excluded word is (a bag of words loses them).
-          const exact = useAny
-            ? wordsQuery(anyWords, "|", false)
-            : sql`websearch_to_tsquery('simple', search_fold(${text}))`;
-          const loose = useAny
-            ? wordsQuery(anyWords, "|", true)
-            : allWords.length > 0 && !/"|(?:^|\s)-\S/.test(text)
-              ? sql`(${exact} || ${wordsQuery(allWords, "&", true)})`
-              : exact;
+          const typed = sql`websearch_to_tsquery('simple', search_fold(${text}))`;
+          // On an IP, or a host of one word with a port, an address is kept in pieces: it is found as typed.
+          const link = q.link ? sql`(${linkQuery(q.link)} || ${typed})` : null;
+          const exact = link ?? (useAny ? wordsQuery(anyWords, "|", false) : typed);
+          const loose =
+            link ??
+            (useAny
+              ? wordsQuery(anyWords, "|", true)
+              : allWords.length > 0 && !/"|(?:^|\s)-\S/.test(text)
+                ? sql`(${exact} || ${wordsQuery(allWords, "&", true)})`
+                : exact);
           // Ranks read `hit` (the text query below): a document's stored words.
           const words = sql.raw("hit.fts");
           // A word found as typed counts twice (in `exact` and `loose`): it ranks above one found by its prefix.
@@ -505,7 +526,7 @@ export function createPostgresSearchResolver(
           // context (`minTextRank`), which must stay empty when nothing fits.
           const fuzzyRows = async () => {
             const typed = contentWords(text).join(" ");
-            if (!typed || q.minTextRank || !(await trigrams())) return [];
+            if (!typed || q.minTextRank || q.typos === false || !(await trigrams())) return [];
             const close = sql`select id, similarity from (
                 select id, word_similarity(search_fold(${typed}), search_fold(title || ' ' || body)) as similarity
                 from (select ${t.id} as id, ${t.title} as title, left(${t.body}, 2000) as body from ${t}

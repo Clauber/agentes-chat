@@ -10,12 +10,14 @@ import {
   listRowPlaces,
   pastTwoLines,
   ROOMY_ROW,
+  timeUnderTitle,
   valueUnder,
 } from "../src/ui/list-row";
 import { PAGE_X } from "../src/ui/page";
 import {
   CONTENT_MAX_SCALE,
   fullWidthRowText,
+  iconOverWords,
   leadBox,
   type OS,
   readingMiddle,
@@ -177,6 +179,18 @@ describe("a list row's face, dot and chevron stand on its words' first line, nev
     expect(fullWidthRowText(768, 3.1)).toBe(false);
   });
 
+  test("a row's icon leaves its place beside the words only where a long word would break there", () => {
+    // Every size there is on Android's usual width, and up to the third accessibility one on an iPhone's.
+    expect([1, 1.3, 1.8, 2].map((k) => iconOverWords(360, k))).toEqual([false, false, false, false]);
+    expect([1, 1.35, 33 / 17, 40 / 17].map((k) => iconOverWords(402, k))).toEqual([false, false, false, false]);
+    // iOS's largest, and a small or zoomed screen at large letters.
+    expect(iconOverWords(402, 53 / 17)).toBe(true);
+    expect(iconOverWords(320, 2)).toBe(true);
+    expect(iconOverWords(320, 1.3)).toBe(false);
+    // Unfolded, or on a tablet, there is room at any size.
+    expect(iconOverWords(768, 53 / 17)).toBe(false);
+  });
+
   test("a row's name and preview take a second line at the accessibility sizes, their words growing up to double", () => {
     // iOS's largest ordinary size still says a line of each; its first accessibility one is 28/17.
     expect([1, 1.35].map((k) => rowLines(k))).toEqual([1, 1]);
@@ -267,6 +281,13 @@ test("a name asked whole goes under its label once the row's end would wrap it, 
   expect(valueUnder(long, long, 1)).toBe(long);
   // Another account picked, or another width, is measured at the row's end anew.
   expect(valueUnder(long, "Conta do time", 1)).toBeNull();
+});
+
+test("only a long time leaves the title's line, and only at the largest letters", () => {
+  expect(timeUnderTitle(true, "Mon, 19 Oct")).toBe(true);
+  expect(timeUnderTitle(true, "13:04")).toBe(false);
+  expect(timeUnderTitle(true, undefined)).toBe(false);
+  expect(timeUnderTitle(false, "Mon, 19 Oct")).toBe(false);
 });
 
 test("a field's label whose word is longer than its column goes above the value", () => {

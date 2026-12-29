@@ -1,3 +1,4 @@
+import { LinearGradient } from "expo-linear-gradient";
 import {
   Children,
   isValidElement,
@@ -14,13 +15,16 @@ import {
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
+import { barFadeStops } from "./bar-fade";
 import { DecisionRow } from "./Decision";
 import { IconButton, SOFT_BUTTON } from "./IconButton";
 import { InfoHint } from "./InfoHint";
+import { withAlpha } from "./palette";
 import { SHEET_GAP, SHEET_PICTURE, SHEET_TOP, SHEET_X } from "./rhythm";
 import { OnSheet, useSheetBody } from "./SheetContent";
 import { TakesOver } from "./TakesOver";
 import { Text } from "./Text";
+import { useTheme } from "./theme";
 import {
   FIRST_PAGE,
   SheetWayContext,
@@ -225,11 +229,49 @@ function PinnedFoot({ tray }: { tray: Tray }) {
   const { slots } = useTrayTop(tray);
   const foot = useSlot(slots.foot);
   const room = useFootRoom();
-  return foot ? <View style={room}>{foot}</View> : null;
+  return foot ? (
+    <View style={room}>
+      <FootPaper />
+      {foot}
+    </View>
+  ) : null;
 }
+
+/** The way in of a foot's paper, over the gap above its buttons: from its foot up, whole to nothing. */
+const COMES_IN = barFadeStops(0);
+const FROM = { x: 0, y: 1 };
+const TO = { x: 0, y: 0 };
+
+/**
+ * What a foot stands on: the sheet's own paper, so what scrolls under it dissolves in the gap above its buttons instead
+ * of passing behind them. The iPhone's blur alone let the words be read through a soft button, and through one that is
+ * off. It goes on under the foot, for when it rides up over the keyboard.
+ */
+function FootPaper() {
+  const { grouped } = useTheme().colors;
+  const comesIn = useMemo(() => COMES_IN.alphas.map((alpha) => withAlpha(grouped, alpha)), [grouped]);
+  return (
+    <View pointerEvents="none" style={styles.paper}>
+      <LinearGradient
+        colors={comesIn as [string, string, ...string[]]}
+        locations={COMES_IN.locations as [number, number, ...number[]]}
+        start={FROM}
+        end={TO}
+        style={styles.comesIn}
+      />
+      <View style={[styles.under, { backgroundColor: grouped }]} />
+    </View>
+  );
+}
+
+/** How far a foot's paper goes on under it: past the home indicator's room, and a keyboard's. */
+const DEEP = 600;
 
 const styles = StyleSheet.create({
   edge: { alignSelf: "stretch" },
+  paper: { position: "absolute", top: 0, left: 0, right: 0, bottom: -DEEP },
+  comesIn: { height: SHEET_GAP },
+  under: { flex: 1 },
   pinned: { paddingTop: SHEET_TOP, paddingHorizontal: SHEET_X, paddingBottom: SHEET_GAP },
   head: { gap: SHEET_GAP },
   row: { flexDirection: "row", alignItems: "flex-start", gap: SHEET_GAP, minHeight: SOFT_BUTTON },

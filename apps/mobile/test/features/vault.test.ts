@@ -11,7 +11,7 @@ import type {
 } from "@agenteschat/client";
 import { codeSendable } from "@agenteschat/client/lib/secret-requests";
 import { webSettingsUrl } from "@agenteschat/client/lib/server";
-import { vaultNoAgents } from "@agenteschat/client/lib/vault";
+import { defaultAccess, vaultNoAgents } from "@agenteschat/client/lib/vault";
 import type { TFunction } from "i18next";
 import {
   accessProblem,
@@ -22,7 +22,6 @@ import {
   connectionLine,
   connectionState,
   connectMissing,
-  defaultAccess,
   editProblem,
   emptyForm,
   firstTab,
@@ -190,13 +189,6 @@ describe("the Vault's tabs and rows", () => {
 });
 
 describe("who has access", () => {
-  test("defaults: personal for the owner's agents, the team's for everyone and no agent, a card's for its agent", () => {
-    expect(defaultAccess("personal")).toEqual(access({ allAgents: true }));
-    expect(defaultAccess("team")).toEqual(access({ everyone: true }));
-    expect(defaultAccess("team", "a1")).toEqual(access({ everyone: true, agentIds: ["a1"] }));
-    expect(defaultAccess("personal", "a1")).toEqual(access({ agentIds: ["a1"] }));
-  });
-
   test("a personal item has no audience, and keeps its agents", () => {
     const shared = access({ everyone: true, roleIds: ["r1"], userIds: ["u2"], agentIds: ["a1"] });
     expect(forScope(shared, "personal")).toEqual(access({ agentIds: ["a1"] }));

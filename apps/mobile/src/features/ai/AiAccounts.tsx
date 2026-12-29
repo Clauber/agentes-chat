@@ -540,6 +540,6 @@ const styles = StyleSheet.create({
   bare: { borderWidth: 0, borderRadius: 0, backgroundColor: "transparent" },
   below: { gap: SPACE[2], paddingTop: SPACE[1] },
   // On the header's edge, above the group like a second header line.
-  terms: { paddingHorizontal: SPACE[4], paddingBottom: SPACE[2] },
+  terms: { paddingHorizontal: SPACE[1], paddingBottom: SPACE[2] },
   place: { minWidth: 24, textAlign: "center", fontVariant: ["tabular-nums"], fontWeight: "600" },
 });

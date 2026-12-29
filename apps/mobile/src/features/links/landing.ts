@@ -65,14 +65,21 @@ export const routesUp = <R>(stack: StackNow<R> | undefined): readonly R[] =>
   stack ? stack.routes.slice(0, (stack.index ?? stack.routes.length - 1) + 1) : [];
 
 /**
- * Whether the screen `key` of a stack stands right over its tabs. A stack that doesn't hold it yet (what a screen being
- * pushed reads as it is first drawn) is about to: what is on top now will be under it.
+ * The screen right under `key` in a stack. A stack that doesn't hold it yet (what a screen being pushed reads as it is
+ * first drawn) is about to: what is on top now will be under it.
  */
-export function overTabs(stack: StackNow<Pick<StackRoute, "key" | "name">> | undefined, key: string): boolean {
+export function routeUnder<R extends Pick<StackRoute, "key">>(
+  stack: StackNow<R> | undefined,
+  key: string,
+): R | undefined {
   const routes = routesUp(stack);
   const at = routes.findIndex((r) => r.key === key);
-  return (at < 0 ? routes.at(-1) : routes[at - 1])?.name === "(tabs)";
+  return at < 0 ? routes.at(-1) : routes[at - 1];
 }
+
+/** Whether the screen `key` of a stack stands right over its tabs. */
+export const overTabs = (stack: StackNow<Pick<StackRoute, "key" | "name">> | undefined, key: string): boolean =>
+  routeUnder(stack, key)?.name === "(tabs)";
 
 type Routes = (StackRoute | Omit<StackRoute, "key">)[];
 

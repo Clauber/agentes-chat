@@ -15,8 +15,11 @@ interface FingerMenuModule {
   available: boolean;
   /** Where a view stands, in a sheet too. */
   place(tag: number): Promise<Place | null>;
-  /** iOS: the system's menu from that place, answered with the pick's id, or null. Rejects when it showed none. */
-  show(ask: Place & { entries: MenuEntry[] }): Promise<string | null>;
+  /**
+   * iOS: the system's menu from that place, answered with the pick's id, or null. Rejects when it showed none.
+   * `overKeys`: somebody is writing, and their keyboard stays as it is.
+   */
+  show(ask: Place & { overKeys: boolean; entries: MenuEntry[] }): Promise<string | null>;
   /** iOS: the menu up goes, with no pick. */
   close(): Promise<void>;
 }

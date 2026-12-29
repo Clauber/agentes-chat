@@ -9,6 +9,18 @@ pass, the conventions that matter, and how contributions are licensed.
 - **Bugs and concrete feature requests:** issues (please use the issue forms).
 - **Security problems:** never a public issue. See [SECURITY.md](SECURITY.md).
 
+## What we don't take
+
+Some parts of agentes.chat are services that agentes.chat Cloud runs: voice and video calls, WhatsApp
+and captcha solving, for example. We keep those services out of this repository, so a pull request that
+adds one is closed, however good it is. Where a service speaks a public contract (for calls,
+[ADR 0298](docs/adr/0298-calls.md)), you're free to build your own on it, as a project of your own.
+
+Fixes to code that is already here are always welcome, also where that code talks to one of those services.
+
+If you aren't sure where your idea falls, ask in
+[Discussions](https://github.com/agentes-chat/agentes-chat/discussions) before you write the code.
+
 ## Run it for development
 
 You need [Bun](https://bun.sh) (the version in `packageManager` in `package.json`) and a PostgreSQL

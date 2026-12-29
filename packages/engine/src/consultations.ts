@@ -47,6 +47,8 @@ import {
 import { routineBriefOfRun } from "./background";
 import { BRAIN_PLAN_NAMES, isComputerBrain } from "./brains/types";
 import { type BrakeOutcome, brakeWakes, callableAgents, endsAsking, LATER_JOB, notCallableText } from "./brakes";
+import { sharedRequest } from "./browser/device-parts";
+import { PERSONAL_BROWSER } from "./browser/types";
 import { canceledBy, stopRun } from "./cancel";
 import { isConfidential, isConfidentialRun, threadIsConfidential } from "./confidential";
 import { getChannelCached } from "./context";
@@ -942,8 +944,19 @@ async function dropWake(db: Executor, row: Pick<AgentConsultationRow, "orgId" | 
  * asker's trigger message, or still working in the asker's thread. Active →
  * "it's on it, wait". For a finished run, share its reply and where it was posted if one is visible.
  * A failed or canceled run is no reason not to ask. Null when there is none.
+ *
+ * Sent to both from the browser's panel (ADR 0341 §7), each has it in a conversation of its own and they share a page:
+ * there the other one hears it with its next answer, while what came back from here would start a turn that has no
+ * request of the person's and so no browser.
  */
 async function sameRequestRun(db: Database, ctx: ToolContext, targetAgentId: string): Promise<ToolOutput | null> {
+  const mate = (await sharedRequest(ctx))?.team.find(({ id }) => id === targetAgentId);
+  if (mate) {
+    const [name] = mate.name.split(" ");
+    return {
+      content: `Nothing was sent: ${mate.name} got this same request and is on the same page as you, where they hear you at once. Tell them there, with the line say ${name}: WHAT THEY NEED TO KNOW in your next ${PERSONAL_BROWSER} call. If they ended already its answer says so, and then it is yours to do.`,
+    };
+  }
   const [run] = await db
     .select({
       id: agentRuns.id,

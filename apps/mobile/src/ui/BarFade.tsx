@@ -44,9 +44,20 @@ const GROUND_IN = 16;
  * iOS: what a bar over a title drawn in the page stands on once the page goes under it (`y` from its rest), as a
  * conversation's does (`BarFade`). The system's own ended in a hairline that cut the rows where the bar has a title of
  * the system's, was a gray box on a black page, and with none let the words through under the page's own small title.
+ * `from`: how far the page goes before that, over a cover.
  */
-export function BarGround({ y, bar, color }: { y: SharedValue<number>; bar: number; color: string }) {
-  const seen = useScrollFade(y, 0, GROUND_IN, true);
+export function BarGround({
+  y,
+  bar,
+  color,
+  from = 0,
+}: {
+  y: SharedValue<number>;
+  bar: number;
+  color: string;
+  from?: number;
+}) {
+  const seen = useScrollFade(y, from, from + GROUND_IN, true);
   return (
     <Animated.View pointerEvents="none" style={[styles.ground, { top: 0, height: bar + BAR_FADE }, seen]}>
       <BarFade color={color} bar={bar} />

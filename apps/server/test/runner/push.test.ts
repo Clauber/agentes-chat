@@ -1,9 +1,9 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { readZip } from "@agenteschat/engine";
-import { contentTypeFor, type FetchLike, pushPath } from "../../runner/push";
+import { contentTypeFor, type FetchLike, pushPath, withDirectParts } from "../../runner/push";
 import { errorCode, removeDirs, tempDir } from "./helpers";
 
 const dirs: string[] = [];
@@ -279,6 +279,127 @@ test("push a file past one part: started, each part read and tried again alone, 
   const one = capture();
   await pushPath({ ...opts, partSize: 10, fetch: one.fetch });
   expect(one.calls.map((c) => c.method)).toEqual(["PUT"]);
+});
+
+describe("parts straight to the server's bucket", () => {
+  const BUCKET = "https://files.example.com";
+  /** `partsServer` whose bucket takes parts, unless `bucket` answers otherwise; every request in order. */
+  function world(bucket: (method: string) => Response | null = () => null, direct = true) {
+    const size = 10;
+    const server = partsServer(size);
+    const calls: string[] = [];
+    const stored: Uint8Array[] = [];
+    const http: FetchLike = async (url, init) => {
+      if (new URL(url).origin === BUCKET) {
+        calls.push(`${init.method} bucket`);
+        expect(JSON.stringify([url, init.headers])).not.toContain("agm_x");
+        const other = bucket(init.method ?? "");
+        if (other) return other;
+        if (init.method !== "PUT") return new Response(null, { status: 403 });
+        stored.push((init.body as Uint8Array).slice());
+        return new Response(null, { status: 200, headers: { etag: '"1"' } });
+      }
+      calls.push(`${init.method} ${url.split("/u1/")[1]}`);
+      if (url.endsWith("/address")) {
+        expect(init.headers).toMatchObject({ authorization: "Bearer agm_x" });
+        const { sha256 } = JSON.parse(init.body as string) as { sha256: string };
+        return Response.json({ address: { url: `${BUCKET}/k?partNumber=1`, headers: { "x-signed-for": sha256 } } });
+      }
+      const res = await server.fetch(url, init);
+      if (!url.endsWith("/parts")) return res;
+      return Response.json({ ...((await res.json()) as object), ...(direct ? { direct } : {}) });
+    };
+    return { http, calls, stored, server };
+  }
+  async function send(fetch: FetchLike) {
+    const ws = tempDir();
+    dirs.push(ws);
+    writeFileSync(path.join(ws, "a.bin"), "0123456789");
+    const url = "https://agentes.test/api/machines/uploads/u1";
+    return pushPath({
+      ...{ workspaceReal: ws, token: "agm_x", path: "a.bin", url, uploadId: "u1", maxBytes: 1000, partSize: 4 },
+      fetch,
+      wait: async () => {},
+    });
+  }
+  const asked = (n: number) => [`POST parts/${n}/address`, "PUT bucket"];
+
+  test("each part goes there by its own address, and the server only starts and finishes", async () => {
+    const w = world();
+    expect(await send(withDirectParts(w.http))).toMatchObject({ size: 10, sha256: sha(Buffer.from("0123456789")) });
+    expect(w.calls).toEqual([
+      "POST parts",
+      "POST parts/1/address",
+      "HEAD bucket",
+      "PUT bucket",
+      ...asked(2),
+      ...asked(3),
+      "POST finish",
+    ]);
+    expect(Buffer.concat(w.stored).toString()).toBe("0123456789");
+    expect(w.server.got).toEqual([]);
+  });
+
+  test("a bucket this computer can't reach, or that refuses it midway: the rest goes through the server, for an hour", async () => {
+    let clock = 1_000_000;
+    let blocked = true;
+    const w = world(() => {
+      if (blocked) throw new Error("connect refused");
+      return null;
+    });
+    const fetch = withDirectParts(w.http, () => clock);
+    await send(fetch);
+    expect(w.calls).toEqual([
+      ...["POST parts", "POST parts/1/address", "HEAD bucket"],
+      ...["PUT parts/1", "PUT parts/2", "PUT parts/3", "POST finish"],
+    ]);
+    expect(Buffer.concat(w.server.got).toString()).toBe("0123456789");
+    blocked = false;
+    await send(fetch);
+    expect(w.stored).toEqual([]);
+    clock += 61 * 60_000;
+    await send(fetch);
+    expect(w.stored).toHaveLength(3);
+
+    let puts = 0;
+    const midway = world((method) => (method === "PUT" && ++puts === 2 ? new Response(null, { status: 403 }) : null));
+    await send(withDirectParts(midway.http));
+    expect(midway.stored.map((b) => Buffer.from(b).toString())).toEqual(["0123"]);
+    expect(Buffer.concat(midway.server.got).toString()).toBe("456789");
+  });
+
+  test("a page that says 200 in the bucket's place keeps nothing: every part goes through the server", async () => {
+    const w = world(() => new Response("<html>Blocked</html>", { status: 200 }));
+    const fetch = withDirectParts(w.http);
+    await send(fetch);
+    expect(w.calls.filter((c) => c === "PUT bucket")).toHaveLength(1);
+    expect(Buffer.concat(w.server.got).toString()).toBe("0123456789");
+    await send(fetch);
+    expect(w.calls.filter((c) => c.endsWith("bucket"))).toHaveLength(2);
+  });
+
+  test("a bucket that fails for a moment loses that part alone", async () => {
+    let puts = 0;
+    const w = world((method) => (method === "PUT" && ++puts === 2 ? new Response(null, { status: 503 }) : null));
+    await send(withDirectParts(w.http));
+    expect(w.stored.map((b) => Buffer.from(b).toString())).toEqual(["0123", "89"]);
+    expect(Buffer.concat(w.server.got).toString()).toBe("4567");
+  });
+
+  test("a part the server gives no address for goes through it, in the middle of a file too", async () => {
+    const w = world();
+    const none: FetchLike = async (url, init) =>
+      url.endsWith("parts/2/address") ? Response.json({ address: null }) : w.http(url, init);
+    await send(withDirectParts(none));
+    expect(w.stored.map((b) => Buffer.from(b).toString())).toEqual(["0123", "89"]);
+    expect(Buffer.concat(w.server.got).toString()).toBe("4567");
+  });
+
+  test("a server that says nothing of its bucket is asked nothing new", async () => {
+    const w = world(undefined, false);
+    await send(withDirectParts(w.http));
+    expect(w.calls).toEqual(["POST parts", "PUT parts/1", "PUT parts/2", "PUT parts/3", "POST finish"]);
+  });
 });
 
 test("push in parts: a zipped folder too; a refusal is said at once, and a part that never passes stops it", async () => {

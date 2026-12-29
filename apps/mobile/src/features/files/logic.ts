@@ -369,18 +369,15 @@ export function safeFileName(name: string, fallback = "file"): string {
     .replace(/^[.\s]+/, "")
     .replace(/[.\s]+$/, "");
   const base = cleaned || fallback;
-  const MAX = 120;
-  if (base.length <= MAX) return base;
+  // A phone's file system holds 255 bytes of a name, which 86 characters of some scripts already pass.
+  const fits = (text: string) => text.length <= 120 && new TextEncoder().encode(text).length <= 255;
+  if (fits(base)) return base;
   const ext = extensionOf(base);
+  const tail = ext ? `.${ext}` : "";
   // Never half of an emoji, which no path can hold.
-  const cut = (text: string, max: number) =>
-    text
-      .slice(0, max)
-      .replace(/[\uD800-\uDBFF]$/, "")
-      .trim();
-  if (!ext) return cut(base, MAX);
-  const stem = base.slice(0, base.length - ext.length - 1);
-  return `${cut(stem, MAX - ext.length - 1)}.${ext}`;
+  const stem = Array.from(base.slice(0, base.length - tail.length)).slice(0, 120);
+  while (stem.length > 0 && !fits(stem.join("") + tail)) stem.pop();
+  return stem.join("").trim() + tail;
 }
 
 /** The web Drive opened at this file (`filePath`), the address a file's link carries. */

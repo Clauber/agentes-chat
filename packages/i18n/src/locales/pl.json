@@ -1242,13 +1242,13 @@
         "chatgpt-dots": {
           "title": "Poproś swoją kropkę o eksport",
           "paste": "Wklej to w nowym czacie.",
-          "back": "Pobierz plik, który utworzy, i upuść go tutaj.",
+          "back": "Pobierz plik, który utworzy, i dodaj go tutaj.",
           "copied": "Teraz wklej to w nowym czacie."
         },
         "other": {
           "title": "Poproś drugą aplikację o eksport",
           "paste": "Wklej to w nowej rozmowie w drugiej aplikacji.",
-          "back": "Przynieś to, co zwróci: upuść plik tutaj albo wklej odpowiedź w polu poniżej.",
+          "back": "Przynieś to, co zwróci: dodaj plik tutaj albo wklej odpowiedź w polu poniżej.",
           "copied": "Teraz wklej to w drugiej aplikacji."
         },
         "copyStep": "Skopiuj prośbę poniżej.",
@@ -1612,9 +1612,9 @@
         "empty": "Nie ma tam nic do odczytania. Sprawdź, czy wybrano właściwy folder lub plik.",
         "tooLarge": "To za dużo, żeby odczytać to tutaj. Spróbuj z samym folderem agentów, bez reszty.",
         "limit": {
-          "files": "Bez plików systemowych to {{have}} plików. Jeden import czyta do {{max}}. Upuść tylko folder agentów, bez reszty.",
-          "bytes": "{{name}} ma {{have}}. Jeden import otwiera do {{max}}. Upuść tylko folder agentów, bez reszty.",
-          "unpacked": "Po rozpakowaniu to {{have}}. Jeden import czyta do {{max}}. Upuść tylko folder agentów, bez reszty.",
+          "files": "Bez plików systemowych to {{have}} plików. Jeden import czyta do {{max}}. Spakuj tylko folder agentów i dodaj ten .zip.",
+          "bytes": "{{name}} ma {{have}}. Jeden import otwiera do {{max}}. Spakuj tylko folder agentów i dodaj ten .zip.",
+          "unpacked": "Po rozpakowaniu to {{have}}. Jeden import czyta do {{max}}. Spakuj tylko folder agentów i dodaj ten .zip.",
           "text": "Wklejony tekst ma {{have}}. Jeden import czyta do {{max}}. Poproś o eksport w częściach, po jednym agencie.",
           "file": "{{name}} ma {{have}}. Jeden import czyta do {{max}} na plik. Poproś o eksport w częściach, po jednym agencie."
         },
@@ -1622,9 +1622,9 @@
         "newerVersion": "Ten plik pochodzi z nowszej wersji aplikacji, której jeszcze nie odczytujemy. Na razie możesz użyć opcji Inna aplikacja.",
         "noAgents": "Odczytaliśmy pliki, ale nie znaleźliśmy w nich żadnego agenta. Sprawdź, czy to folder lub plik całego zespołu.",
         "unsafe": "Archiwum zawiera ścieżki wychodzące poza jego folder, więc nie zostało otwarte. Spakuj folder ponownie i spróbuj jeszcze raz.",
-        "corrupt": "Nie udało się otworzyć archiwum: wygląda na uszkodzone. Spakuj je ponownie albo przeciągnij folder.",
+        "corrupt": "Nie udało się otworzyć archiwum: wygląda na uszkodzone. Spakuj je ponownie i dodaj nowe.",
         "link": "Nie udało się odczytać tego linku. Sprawdź, czy repozytorium jest publiczne i czy link wskazuje na plik lub folder.",
-        "notGithub": "Na razie odczytujemy tylko linki do GitHub. Z innych miejsc pobierz folder lub .zip i upuść go tutaj.",
+        "notGithub": "Na razie odczytujemy tylko linki do GitHub. Z innych miejsc pobierz .zip i dodaj go tutaj.",
         "unknownPasted": "Nie rozpoznajemy tego tekstu. Wklej całą odpowiedź drugiej aplikacji, z JSON-em, albo skopiuj prośbę ponownie i poproś jeszcze raz.",
         "invalidBundle": "Plik zawiera coś spoza formatu, który możemy zaimportować. Jeśli pochodzi z innej aplikacji, poproś ją o ponowny eksport.",
         "read": "Nie udało się odczytać pliku. Spróbuj ponownie lub wybierz inny.",
@@ -6791,6 +6791,16 @@
         "draft": "Zapisać wersję roboczą"
       },
       "deleteNamed": "Usuń {{target}}",
+      "personal_browser": {
+        "payment": "Potwierdź tę płatność",
+        "paymentNamed": "Potwierdź „{{target}}”",
+        "access": "Zmień, kto ma dostęp",
+        "accessNamed": "Zmień dostęp przez „{{target}}”",
+        "destruction": "Usuń na zawsze",
+        "destructionNamed": "Potwierdź „{{target}}”, bez możliwości cofnięcia",
+        "disclosure": "Wyślij prywatne dane",
+        "disclosureNamed": "Wyślij prywatne dane przez „{{target}}”"
+      },
       "replaceNamed": "Zamień {{target}}",
       "replaceNamedWith": "Zamień {{target}} na {{source}}",
       "replaceWith": "Zamień plik na {{source}}",
@@ -9775,7 +9785,7 @@
       "button": "Zaproponuj kogoś",
       "dialogTitle": "Zaproponuj kogoś do {{org}}",
       "dialogText": "Osoba, która zaprasza, zatwierdza propozycję, a zaproszenie przychodzi e-mailem.",
-      "dialogTextNoEmail": "Osoba, która zaprasza, zatwierdza ją jednym kliknięciem.",
+      "dialogTextNoEmail": "Osoba, która zaprasza, musi ją tylko zatwierdzić.",
       "email": "E-mail",
       "who": "Kim jest",
       "whoPlaceholder": "Freelancerka od designu do nowej strony.",
@@ -13504,7 +13514,8 @@
       "held": "Wstrzymane",
       "owner_left": "{{owner}} opuścił(a) workspace",
       "owner_only": "Używa go tylko {{owner}}",
-      "not_allowed": "Niedostępne dla twoich agentów"
+      "not_allowed": "Niedostępne dla twoich agentów",
+      "no_computer": "Najpierw potrzebny komputer"
     },
     "unnamed": "Konto bez nazwy",
     "rename": {
@@ -14266,7 +14277,8 @@
     "storeCanCode": "Prosić o zmiany w kodzie i uruchamiać testy",
     "storeCanFollow": "Śledzić postępy i wysyłać instrukcje",
     "t3Setup": "W T3 Code otwórz Settings → Sharing & access i skopiuj adres URL serwera MCP. Jeśli komputer jest w sieci prywatnej, włącz T3 Connect.",
-    "t3Access": "Połącz aplikację dla zespołu i zezwól na nadzorowany dostęp w T3 Code. Sprawdź, którzy agenci mogą korzystać z połączenia i jakie narzędzia są dozwolone.",
+    "t3Access": "Połącz aplikację dla zespołu i zezwól na dostęp w T3 Code. Sprawdź, którzy agenci mogą korzystać z połączenia i jakie narzędzia są dozwolone.",
+    "t3AboveAccess": "T3 Code odrzucił to działanie. Sesja ma tam szerszy dostęp niż agentes.chat. Przywróć tryb Supervised albo odpowiedz w T3 Code.",
     "askExample": "Użyj {{app}}, aby poprawić sumę w koszyku i przetestować zmianę.",
     "askHint": "Przykładowa prośba na czacie",
     "agentReply": "Rozmawiasz z {{agent}}. {{agent}} przekazuje Twoje prośby do {{app}} i udostępnia pytania oraz wyniki w tym wątku.",
@@ -14404,6 +14416,7 @@
       "worktree": "{{app}} nie może zacząć. Nie znaleziono gałęzi, od której ma pracować.",
       "chooseModel": "W T3 Code nie ustawiono domyślnego modelu dla projektu {{project}}. Którego modelu użyć w tej sesji? Możesz wpisać dostawca/model.",
       "missingModel": "Nie udało się rozpocząć sesji w {{app}}, bo brakuje modelu domyślnego. Wybierz go w ustawieniach projektu i spróbuj ponownie.",
+      "mode": "Uprawnienie wątków ustawione w tym połączeniu zostało odrzucone w {{app}}. Wybierz inne w połączeniu albo zatwierdź szerszy dostęp w {{app}} i spróbuj ponownie.",
       "parameters": "Odrzucono parametry sesji w {{app}}. Sprawdź integrację przed ponowną próbą.",
       "unconfirmed": "Brak potwierdzenia rozpoczęcia sesji w {{app}}. Sprawdź to w aplikacji przed ponowną próbą."
     },
@@ -14422,7 +14435,30 @@
       "started": "Rozpoczęto zadanie programistyczne",
       "sent": "Wysłano instrukcje do zadania programistycznego",
       "stopped": "Zatrzymano zadanie programistyczne",
-      "merged": "Scalono PR sesji kodowania"
+      "merged": "Scalono PR sesji kodowania",
+      "mode_changed": "Zmieniono uprawnienia aplikacji do programowania na {{mode}}"
+    },
+    "mode": {
+      "title": "Domyślne uprawnienie wątków",
+      "ask": {
+        "title": "Z nadzorem",
+        "description": "Pyta przed uruchomieniem poleceń i zmianą plików."
+      },
+      "edits": {
+        "title": "Akceptuj edycje",
+        "description": "Zatwierdza edycje i pyta przed innymi działaniami."
+      },
+      "auto": {
+        "title": "Automatycznie",
+        "description": "AI zatwierdza rutynowe działania i pyta o ryzykowne. Gdy ten tryb jest niedostępny, wątki działają w trybie Akceptuj edycje lub Z nadzorem. OpenCode zawsze pyta."
+      },
+      "full": {
+        "title": "Pełny dostęp",
+        "description": "Uruchamia polecenia i zmienia pliki bez pytania."
+      },
+      "fullConfirm": "Wątki, które agenci rozpoczną przez to połączenie, będą zmieniać pliki i uruchamiać polecenia, nie pytając nikogo.",
+      "fullAction": "Daj pełny dostęp",
+      "approvals": "Zgody w agentes.chat nadal obowiązują, a agenci z ustawieniem Zawsze pytaj nadal proszą o zgodę."
     }
   },
   "codeSessions": {
@@ -14976,11 +15012,6 @@
     "next": "Następny",
     "change": "Zmień wygląd",
     "parts": "Elementy wyglądu",
-    "use": "Użyj tego wyglądu",
-    "inUse": "W użyciu",
-    "position": "{{n}} z {{total}}",
-    "previousOne": "Poprzedni",
-    "nextOne": "Następny",
     "color": "Kolor",
     "eyes": "Oczy",
     "accessory": "Dodatek",
@@ -16984,8 +17015,8 @@
       "results_other": "{{count}} wyniku dla „{{q}}”"
     },
     "howShort": {
-      "oneClick": "Jedno kliknięcie",
-      "oauthOrKey": "Jedno kliknięcie albo klucz API",
+      "oneClick": "Logujesz się",
+      "oauthOrKey": "Logujesz się albo używasz klucza API",
       "key": "Klucz API",
       "appPassword": "Hasło do aplikacji",
       "addressPassword": "Adres i hasło"
@@ -18849,7 +18880,6 @@
     "loses_other": "{{names}} od razu tracą dostęp. Po ponownym połączeniu wszyscy znów go używają.",
     "losesMore": "{{names}} i jeszcze {{count}} od razu tracą dostęp. Po ponownym połączeniu wszyscy znów go używają.",
     "advanced": "Ustawienia zaawansowane",
-    "advancedHide": "Ukryj ustawienia zaawansowane",
     "howIn": "Jak się zalogować",
     "how": {
       "auto": "Automatycznie",
@@ -18943,9 +18973,9 @@
       "title": "Jak zdobyć klucz API",
       "open": "Otwórz {{name}}",
       "planetscale": {
-        "1": "W PlanetScale otwórz **Settings → Service tokens** swojej organizacji i kliknij **New service token**.",
-        "2": "Nadaj mu nazwę, wybierz, kiedy wygaśnie, i kliknij **Create service token**. Skopiuj token zaczynający się od `pscale_tkn_`, nie ID: pokazuje się tylko raz.",
-        "3": "Kliknij **Edit token permissions**. W Organization access dodaj `read_organization` i `read_databases`. W Database access wybierz każdą bazę i dodaj `read_database` oraz `read_branch`.",
+        "1": "W PlanetScale otwórz **Settings → Service tokens** swojej organizacji i wybierz **New service token**.",
+        "2": "Nadaj mu nazwę, ustal, kiedy wygaśnie, i wybierz **Create service token**. Skopiuj token zaczynający się od `pscale_tkn_`, nie ID: pokazuje się tylko raz.",
+        "3": "Wybierz **Edit token permissions**. W Organization access dodaj `read_organization` i `read_databases`. W Database access wybierz każdą bazę i dodaj `read_database` oraz `read_branch`.",
         "4": "Aby agenci mogli uruchamiać zapytania, dodaj też `connect_branch`, `connect_production_read_only_branch`, `delete_branch_password` i `delete_production_read_only_branch_password`. Potem wklej token poniżej."
       }
     },
@@ -19733,15 +19763,16 @@
   "errors": {
     "aiSharing": "Najpierw zezwól na wysyłanie do AI, na swoim koncie w aplikacji na telefonie.",
     "dmUnavailable": "Nie możesz teraz skontaktować się tutaj z tą osobą.",
+    "partlyContinued": "Wznowiono tylko {{done}} z {{total}} zadań.",
     "planMove": {
       "notPayer": "Tylko osoba, która płaci za plan, może go przenieść.",
       "same": "Wybierz inną przestrzeń roboczą, do której przeniesiesz plan.",
-      "targetHasPlan": "Ta przestrzeń robocza ma już plan. Odśwież, aby zobaczyć aktualny stan swoich przestrzeni.",
+      "targetHasPlan": "Ta przestrzeń robocza ma już plan. Wybierz inną.",
       "targetDeleting": "Ta przestrzeń robocza jest usuwana. Najpierw ją przywróć albo wybierz inną."
     },
     "call": {
       "ended": "To połączenie się zakończyło. Rozpocznij nowe, aby znów porozmawiać.",
-      "unavailable": "Połączenia nie są teraz włączone w tym workspace. Odśwież, aby zobaczyć, jak wygląda teraz.",
+      "unavailable": "Połączenia nie są teraz włączone w tym workspace. Spróbuj ponownie później.",
       "updateApp": "Zaktualizuj aplikację agentes.chat na tym telefonie, aby dołączać do rozmów.",
       "agentNotHere": "Do połączenia tej rozmowy dołącza tylko jej własny agent. Dzwoń do innych agentów z ich własnych rozmów.",
       "agentNotMember": "{{agentName}} nie ma na tym kanale, a dodać go może tylko jego właściciel lub admin. Poproś jedno z nich, aby najpierw go dodało.",
@@ -19780,7 +19811,7 @@
       "notSender": "Ponownie poprosić może tylko osoba, która wysłała Lodi na to spotkanie."
     },
     "surface": {
-      "off": "Łączenie aplikacji czatu zostało wyłączone. Odśwież stronę, aby zobaczyć aktualne ustawienia.",
+      "off": "Łączenie aplikacji czatu zostało wyłączone. Otwórz ustawienia ponownie, aby zobaczyć aktualne.",
       "notAllowed": "Łączenie aplikacji czatu nie jest jeszcze dostępne dla twojego konta. Do tego czasu korzystaj z aplikacji tutaj.",
       "noAssistant": "Asystent w tej przestrzeni roboczej nie ma ustawionej rozmowy z tobą. Wybierz inną przestrzeń roboczą do połączenia.",
       "noWorkspace": "Nie należysz już do tej przestrzeni roboczej. Wybierz inną przestrzeń roboczą do połączenia.",
@@ -19806,9 +19837,9 @@
       "otherWorkspace": "Ta osoba jest też w workspace, który nie jest twój: link mogą utworzyć tylko właściciele wszystkich z nich."
     },
     "said": {
-      "gone": "Tego już tu nie ma. Odśwież stronę i spróbuj ponownie.",
-      "alreadyDone": "To już ma odpowiedź lub się zakończyło. Odśwież, żeby zobaczyć stan.",
-      "changed": "W międzyczasie to się zmieniło. Odśwież i spróbuj ponownie.",
+      "gone": "Tego już tu nie ma. Wróć i spróbuj ponownie.",
+      "alreadyDone": "To już ma odpowiedź lub się zakończyło. Otwórz to ponownie, żeby zobaczyć stan.",
+      "changed": "W międzyczasie to się zmieniło. Otwórz to ponownie i spróbuj jeszcze raz.",
       "tooLateUndo": "Tego nie można już cofnąć. Zmień to ręcznie.",
       "futureTime": "Wybierz czas w przyszłości.",
       "tooFar": "Wybierz datę w ciągu roku.",
@@ -19877,7 +19908,7 @@
       "serverKey": "Ten klucz jest w ustawieniach serwera.",
       "input": "Nie udało się. Sprawdź, co wpisano, i spróbuj ponownie.",
       "card": "Tej karty nie można zastosować w obecnej postaci. Poproś agenta o nową.",
-      "conflict": "Teraz nie można tego zrobić. Odśwież i spróbuj ponownie.",
+      "conflict": "Teraz nie można tego zrobić. Spróbuj ponownie za chwilę.",
       "computer": "Komputer nie mógł tego teraz zrobić. Sprawdź, czy jest włączony, i spróbuj ponownie."
     },
     "agentEmail": {
@@ -20225,7 +20256,7 @@
       "targetPaused": "Ten komputer jest wstrzymany. Wybierz inny.",
       "pausePast": "Wybierz godzinę w przyszłości.",
       "notOwner": "Narzędzia tego komputera włącza tylko osoba, która go podłączyła. Poproś ją.",
-      "ownMcpUnknown": "Tego serwera MCP nie ma już na komputerze. Odśwież stronę, aby zobaczyć te, które ma teraz.",
+      "ownMcpUnknown": "Tego serwera MCP nie ma już na komputerze. Otwórz to ponownie, aby zobaczyć te, które ma teraz.",
       "ownMcpVaultKey": "Ten klucz z Vault nie jest już udostępniony temu agentowi. Udostępnij go w Ustawieniach, Vault, a potem wybierz ponownie.",
       "askSelf": "To Twój komputer: włącz to przyciskiem.",
       "adminAskSelf": "Możesz to zrobić tutaj sam.",
@@ -21785,10 +21816,10 @@
       "claude": {
         "lead": "claude.ai, Claude Desktop i telefon: jeden konektor działa wszędzie.",
         "step1": "Otwórz Customize › Connectors w claude.ai lub Claude Desktop.",
-        "step2": "Kliknij + Add, potem Add custom connector, nazwij go agentes.chat, wklej adres i kliknij Continue.",
-        "step3": "Wybierz Sign in now, kliknij Add i autoryzuj na stronie, która się otworzy.",
+        "step2": "Naciśnij + Add, potem Add custom connector, nazwij go agentes.chat, wklej adres i naciśnij Continue.",
+        "step3": "Wybierz Sign in now, naciśnij Add i autoryzuj na stronie, która się otworzy.",
         "phone": "Po dodaniu na komputerze pojawi się też na telefonie.",
-        "team": "W planach Team i Enterprise konektor dodaje Owner organizacji Claude w Organization settings › Connectors. Potem każda osoba klika Connect w Customize › Connectors.",
+        "team": "W planach Team i Enterprise konektor dodaje Owner organizacji Claude w Organization settings › Connectors. Potem każda osoba naciska Connect w Customize › Connectors.",
         "free": "Darmowy plan Claude ma miejsce na jeden własny konektor."
       },
       "claudeCode": {
@@ -21812,26 +21843,26 @@
         "config": "W ustawieniach GitHub Copilot w IDE otwórz <code>mcp.json</code> i wklej:"
       },
       "other": {
-        "anyStep": "Wklej adres w aplikacji. Otworzy tę stronę, żebyś się zalogował(a).",
+        "anyStep": "Wklej adres w aplikacji. Otworzy ona stronę, na której się zalogujesz.",
         "anyToken": "Aplikacje bez logowania OAuth używają tokena osobistego w nagłówku Authorization: Bearer.",
         "toTokens": "Utwórz token osobisty"
       },
       "step": {
         "open": "Otwórz {{place}}.",
-        "click": "Kliknij {{button}}.",
-        "clickThen": "Kliknij {{button}}, a potem {{next}}.",
+        "click": "Naciśnij {{button}}.",
+        "clickThen": "Naciśnij {{button}}, a potem {{next}}.",
         "name": "Nazwij go agentes.chat i wklej adres.",
         "nameDescribe": "Nazwij go agentes.chat i dodaj opis.",
-        "nameConnect": "Nazwij go agentes.chat i kliknij {{button}}.",
+        "nameConnect": "Nazwij go agentes.chat i naciśnij {{button}}.",
         "paste": "Wklej adres.",
         "pasteIn": "Wklej adres w polu {{field}}.",
         "choosePaste": "Wybierz {{option}} i wklej adres.",
-        "emptySecret": "Zostaw client ID i secret puste i kliknij {{button}}.",
+        "emptySecret": "Zostaw client ID i secret puste i naciśnij {{button}}.",
         "choose": "Wybierz {{option}}.",
-        "chooseThen": "Wybierz {{option}}, kliknij {{button}}, a potem {{next}}.",
+        "chooseThen": "Wybierz {{option}}, naciśnij {{button}}, a potem {{next}}.",
         "chooseConfig": "Wybierz {{option}} i wklej:",
         "auth": "W uwierzytelnianiu wybierz {{option}}.",
-        "tick": "Zaznacz „{{box}}” i kliknij {{button}}.",
+        "tick": "Zaznacz „{{box}}” i naciśnij {{button}}.",
         "run": "Uruchom w terminalu:",
         "orRun": "Albo uruchom w terminalu:",
         "runCommand": "Uruchom polecenie {{command}}.",
@@ -22505,7 +22536,6 @@
       "download": "Pobierz plik",
       "holdsLine": "Zawiera wiki i pliki. Nigdy kluczy, haseł, logowań ani rozmów.",
       "missingFiles": "Nie udało się odczytać tych plików z magazynu, więc nie ma ich w tym pliku .zip:",
-      "neverLine": "Nigdy nie zawiera kluczy, haseł, logowań ani rozmów.",
       "whatsIn": "Co jest w pliku"
     },
     "readOnly": "Ustawienia zmieniają tylko administratorzy.",
@@ -22966,10 +22996,6 @@
     "sub_few": "{{month}} · {{count}} osoby · {{amount}} na AI",
     "sub_many": "{{month}} · {{count}} osób · {{amount}} na AI",
     "sub_other": "{{month}} · {{count}} osoby · {{amount}} na AI",
-    "subPlans_one": "{{month}} · {{count}} osoba · {{amount}}",
-    "subPlans_few": "{{month}} · {{count}} osoby · {{amount}}",
-    "subPlans_many": "{{month}} · {{count}} osób · {{amount}}",
-    "subPlans_other": "{{month}} · {{count}} osoby · {{amount}}",
     "periodLabel": "Okres",
     "period": {
       "month": "Ten miesiąc",
@@ -23013,9 +23039,7 @@
       "of": "z {{limit}}",
       "noLimit": "· bez limitu",
       "ofLimit": "<b>{{percent}}</b> limitu",
-      "ofTotal": "<b>{{percent}}</b> całości",
-      "estimate": "≈ {{amount}} po cenach API",
-      "approx": "≈ {{amount}}"
+      "ofTotal": "<b>{{percent}}</b> całości"
     },
     "live": {
       "title": "Teraz",
@@ -23145,9 +23169,6 @@
     "usesNow": "używa go teraz",
     "monthTokens": "{{tokens}} tokenów w tym miesiącu",
     "tokens": "{{tokens}} tokenów",
-    "equivalent": "≈ {{amount}} po cenach API",
-    "apiPrice": "cenę API",
-    "apiPriceHint": "Gdy agenci korzystają z planów, nikt nie płaci za użycie. Ta kwota to koszt takiego samego użycia przez API.",
     "moreAgents_one": "+{{count}} inny agent",
     "moreAgents_few": "+{{count}} innych agentów",
     "moreAgents_many": "+{{count}} innych agentów",
@@ -23172,7 +23193,6 @@
       "removedPart": "{{percent}} na usuniętym koncie",
       "oldPart": "{{percent}} na {{brand}}, sprzed kont",
       "apiPart": "{{percent}} przez API",
-      "equivalent": "Po cenach API wyniosłoby to ≈ {{amount}}.",
       "daysLabel": "Tokeny dziennie w okresie {{month}}",
       "now": "Teraz",
       "sharedWith": "wspólne z: {{names}}",
@@ -23681,6 +23701,7 @@
         "why": {
           "app": "to uruchomienie rozpoczęła wiadomość z integracji",
           "webhook": "to uruchomienie rozpoczęło wywołanie webhooka",
+          "watch": "to uruchomienie rozpoczęła strona, którą obserwuje przeglądarka",
           "notLent": "rutyna nie użycza {{keys}}",
           "computer": "komputer nie mógł przyjąć kluczy z Vault",
           "vaultOff": "Wgląd w Vault jest wyłączony dla tego agenta",
@@ -27378,6 +27399,7 @@
     "aboutThis": "O tym, co kliknięto",
     "aboutDrop": "Nie wysyłaj tego fragmentu",
     "attach": "Dodaj zdjęcie lub wideo",
+    "drop": "Upuść, aby dodać",
     "filesHint": "Do {{images}} zdjęć po {{imageMb}} MB i jedno wideo do {{videoMb}} MB, przechowywane przez {{days}} dni.",
     "removeFile": "Usuń {{name}}",
     "uploading": "Wysyłanie {{name}}",
@@ -29131,7 +29153,7 @@
         "device": "Logowanie kodem",
         "check": "Sprawdzanie konta"
       },
-      "goesOn": "Dalej pójdzie samo. Możesz zamknąć to okno.",
+      "goesOn": "Dalej pójdzie samo. Nie musisz tu czekać.",
       "codeSoon": "Kod pojawi się tu za kilka sekund.",
       "whenScanned": "Pójdzie dalej samo, gdy telefon zeskanuje kod.",
       "whenAccepted": "Pójdzie dalej samo, gdy telefon to zaakceptuje.",

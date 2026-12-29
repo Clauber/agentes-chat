@@ -85,6 +85,15 @@ import {
   stallNote,
   stallWords,
 } from "./brain-silence";
+import {
+  actsFirst,
+  EXTRA_BODY,
+  extraBody,
+  keepsActing,
+  REFUSED_ACTING,
+  STOPPED_ACTING,
+  STOPPED_NOTE,
+} from "./brain-thinking";
 import { DEBUG_LOG_MIN_CLAUDE, debugLogMark, slowTurn, turnEvidence } from "./cli-debug";
 import { withGitBash } from "./cli-install";
 import { coAuthorLines, commitAuthorEnv } from "./co-authors";
@@ -119,12 +128,14 @@ import {
   FILES_TOOLS,
   filesToolsBreach,
   hiddenToolsBreach,
+  LIVE_TOOLS,
   type McpTaskInfo,
   missionBranchPrefix,
   NO_MCP_RESULT_FILES_ENV,
   newMcpToken,
   redactDeep,
   turnAsks,
+  type WrittenCall,
   withHiddenTools,
 } from "./mcp";
 import { isInside, resolveForAgent, runTmpEnv } from "./paths";
@@ -547,6 +558,13 @@ export class ClaudeStreamParser {
   compacting = false;
   /** Blocks of the main conversation's answer that started streaming and haven't ended (`content_block_start`). */
   openBlocks = 0;
+  /** Told of a call that can start as it is written (`LIVE_TOOLS`), at each line of it and at its end. */
+  onWriting?: (call: WrittenCall) => void;
+  /** Told of each call of the main conversation as it opens, by its whole name, its input still to come. */
+  onCall?: (name: string) => void;
+  private written: Omit<WrittenCall, "after"> | null = null;
+  /** The calls of the message being written, from their first word to their result. */
+  private readonly unanswered = new Set<string>();
 
   private tools = new Map<string, InFlightTool>();
   /**
@@ -568,7 +586,7 @@ export class ClaudeStreamParser {
   private rateLimitSeen = false;
   private limitSent = false;
   /** The turn used a tool (ours or Claude Code's own): a cut now loses work the API couldn't see. */
-  private worked = false;
+  worked = false;
   private resetsAt?: string;
   private authFailed = false;
   /** What the turn's provider errors said last (`api_retry`, an error frame, a refused plan): `cause` on its error. */
@@ -597,6 +615,7 @@ export class ClaudeStreamParser {
     this.subCalls.clear();
     this.compacting = false;
     this.openBlocks = 0;
+    this.unanswered.clear();
     this.sawDelta = false;
     this.streamedMessage = null;
     this.turnModel = undefined;
@@ -669,8 +688,12 @@ export class ClaudeStreamParser {
         const e = isObj(ev.event) ? ev.event : {};
         const delta = isObj(e.delta) ? e.delta : {};
         if (main && (e.type === "message_start" || e.type === "message_stop")) this.openBlocks = 0;
-        if (main && e.type === "content_block_start") this.openBlocks++;
+        if (main && e.type === "content_block_start") {
+          this.openBlocks++;
+          if (isObj(e.content_block) && e.content_block.type === "tool_use") this.onCall?.(str(e.content_block.name));
+        }
         if (main && e.type === "content_block_stop") this.openBlocks = Math.max(0, this.openBlocks - 1);
+        if (main) this.writes(e, delta);
         if (main && e.type === "message_start") {
           this.streamedMessage = isObj(e.message) ? str(e.message.id) || null : null;
           const m = isObj(e.message) ? realModel(e.message.model) : "";
@@ -692,6 +715,8 @@ export class ClaudeStreamParser {
         // Claude Code's own frame for a provider's error (its `error` word set): its text is the provider's answer.
         if (typeof ev.error === "string") {
           const said = content.map((b) => (isObj(b) && b.type === "text" ? str(b.text) : "")).join("\n");
+          // Sent again thinking (`onLive`): nobody reads a refusal the turn gets past.
+          if (REFUSED_ACTING.test(said) || STOPPED_ACTING.test(said)) return { events: [] };
           const failure = providerFailure({ error: ev.error, text: said });
           if (failure.cause || failure.httpStatus) this.failure = failure;
         } else {
@@ -702,6 +727,8 @@ export class ClaudeStreamParser {
           this.stats.firstAssistantAt ??= this.now();
         }
         const messageId = isObj(ev.message) ? str(ev.message.id) : "";
+        // Another answer, said whole: the one that streamed broke, and Claude Code asked again without streaming.
+        if (messageId !== this.streamedMessage) this.cutWriting();
         if (messageId && isObj(ev.message) && isObj(ev.message.usage)) {
           const u = ev.message.usage;
           this.uncached.set(messageId, num(u.input_tokens));
@@ -750,6 +777,7 @@ export class ClaudeStreamParser {
           if (!isObj(block) || block.type !== "tool_result") continue;
           boundary = true;
           const id = str(block.tool_use_id);
+          this.unanswered.delete(id);
           const call = this.tools.get(id);
           if (!call) continue;
           this.tools.delete(id);
@@ -787,6 +815,44 @@ export class ClaudeStreamParser {
       default:
         return { events: [] };
     }
+  }
+
+  /** A call of ours in the main conversation's answer, as its input streams. */
+  private writes(e: Record<string, unknown>, delta: Record<string, unknown>) {
+    const { written } = this;
+    if (e.type === "content_block_delta") {
+      const piece = delta.type === "input_json_delta" ? str(delta.partial_json) : "";
+      if (!written || !piece) return;
+      written.json += piece;
+      // A line's end is two characters in JSON, and they can come apart.
+      if (written.json.slice(-piece.length - 1).includes("\\n")) this.tell(written);
+      return;
+    }
+    if (e.type === "content_block_stop") {
+      this.written = null;
+      if (written) this.tell(written, "whole");
+      return;
+    }
+    if (e.type === "message_start" || e.type === "content_block_start") this.cutWriting();
+    if (e.type === "message_start") this.unanswered.clear();
+    const block = isObj(e.content_block) ? e.content_block : {};
+    const [id, name] = [str(block.id), str(block.name)];
+    if (block.type !== "tool_use" || !id) return;
+    const tool = name.startsWith(OUR_TOOL_PREFIX) ? name.slice(OUR_TOOL_PREFIX.length) : "";
+    if (LIVE_TOOLS.has(tool)) this.written = { id, tool, json: "" };
+    this.unanswered.add(id);
+  }
+
+  private tell(written: Omit<WrittenCall, "after">, end?: WrittenCall["end"]) {
+    const after = [...this.unanswered].filter((id) => id !== written.id);
+    this.onWriting?.({ ...written, after, ...(end ? { end } : {}) });
+  }
+
+  /** Nothing more comes of the call it was in the middle of: the model began again, or its process went. */
+  cutWriting() {
+    const { written } = this;
+    this.written = null;
+    if (written) this.tell(written, "cut");
   }
 
   /**
@@ -1810,6 +1876,8 @@ interface TurnOutcome {
   died?: boolean;
   /** Steered messages (`uuid`s) the turn never said it read: the CLI would run them unheard, so the process goes. */
   unread?: string[];
+  /** What the steered messages it did read say. */
+  heard?: string[];
   /** Ended while work it moved to the background still ran: the CLI answers it on its own later (draining). */
   draining?: boolean;
   /** The CLI said nothing for longer than the phase it was in allows, and was stopped (`died` too). */
@@ -1896,8 +1964,9 @@ export function runTurnOnProcess(
     let watch: ReturnType<typeof setInterval> | null = null;
     /** An `api_retry` said the CLI waits until then before trying again: quiet till then was announced. */
     let quietUntil = 0;
-    /** Steered messages written to this turn and not yet said read. */
-    const outstanding = new Set<string>();
+    /** Steered messages written to this turn and not yet said read, by `uuid`, and what the read ones say. */
+    const outstanding = new Map<string, string>();
+    const heard: string[] = [];
     /**
      * Answers of results that came while steered messages were still queued: they lead the final one (none when the
      * server takes each answer as it comes, `eachAnswer`).
@@ -1974,7 +2043,7 @@ export function runTurnOnProcess(
         for (const m of messages) {
           const priority = m.urgent && support.now ? "now" : "next";
           proc.write(userMessageLine(input(m.text), { uuid: m.uuid, priority, origin: { kind: "human" } }));
-          outstanding.add(m.uuid);
+          outstanding.set(m.uuid, m.text);
         }
         if (urgent) opts.onUrgent?.();
         return { status: "accepted", accepted: messages.map((m) => m.uuid) };
@@ -2039,13 +2108,15 @@ export function runTurnOnProcess(
       if (backgroundWait) clearTimeout(backgroundWait);
       if (watch) clearInterval(watch);
       proc.turn = null;
+      proc.parser.cutWriting();
       if (stalled && !out.final) {
         out = { ...out, died: true, stalled };
         flush();
         opts.emit({ type: "stalled", ...stalled, resumed: !opts.lastTry });
         opts.onCancel?.();
       }
-      if (outstanding.size) out = { ...out, unread: [...outstanding] };
+      if (outstanding.size) out = { ...out, unread: [...outstanding.keys()] };
+      if (heard.length) out = { ...out, heard };
       flush();
       proc.onLine(null);
       offExit();
@@ -2085,7 +2156,11 @@ export function runTurnOnProcess(
       for (const e of parsed.events) {
         if (e.type === "steer_read") {
           // Only ours (the list may name messages this turn never sent).
-          const ours = e.uuids.filter((u) => outstanding.delete(u));
+          const ours = e.uuids.filter((u) => {
+            const text = outstanding.get(u);
+            if (text) heard.push(text);
+            return outstanding.delete(u);
+          });
           if (ours.length) {
             flush();
             opts.emit({ type: "steer_read", uuids: ours });
@@ -2214,6 +2289,8 @@ export interface BrainManagerOptions {
   mcp?: { socketPath: string; command: string[] };
   /** A process's run began: the bridge asks for that run's tool list now, while the CLI starts (`McpBridge.prefetch`). */
   prefetchTools?: (processId: string) => void;
+  /** A process's model is writing a call the bridge can start on (`McpBridge.writing`). */
+  writing?: (processId: string, call: WrittenCall) => void;
   /** The runner's home (its accounts among it): turns never read it. */
   runnerHome?: string;
   /**
@@ -2275,6 +2352,10 @@ interface Live {
   /** The model and effort it runs on now: started with, or switched to since (`switchLive`). */
   model?: string;
   effort?: BrainEffort;
+  /** Its requests ask for no thinking before a call now (`brain-thinking.ts`). */
+  acts: boolean;
+  /** The env of the runner's own `--settings`, sent whole with each change of it (`setActing`). */
+  settingsEnv?: Record<string, string>;
   /** What `ran` remembers for it: the session, in its account. */
   ranKey: string;
   /** Where its session's first system text is kept (`sessionSystem`). */
@@ -2352,6 +2433,8 @@ export interface DelegatedTurn {
   setAside(file: string): void;
   /** Opens or updates the process's bridge; resolves once the worker has it. A null `token` closes it. */
   bridge(frame: DelegatedFrame): Promise<void>;
+  /** The CLI's model is writing a call of the worker's tools (`McpBridge.writing`). */
+  writing(process: string, call: WrittenCall): void;
   cancel(session: string): void;
   detach(session: string): void;
   /** A background task's CLI: what its tools are told, and each line it prints, for the task's logs. */
@@ -2490,6 +2573,8 @@ export class BrainManager {
   private readonly ran = new Set<string>();
   /** Claude Code versions that left a control request of ours unanswered: they get a new process at once instead. */
   private readonly silentControls = new Set<string>();
+  /** The API refused a turn that acts first (`REFUSED_ACTING`): the turns after it think as usual. */
+  private refusedActing = false;
   private closed = false;
   /** The pids `onParked` last heard. */
   private parked: number[] = [];
@@ -3223,7 +3308,8 @@ export class BrainManager {
   private async switchLive(live: Live, req: BrainTurnRequest, ctx: BrainTurnContext): Promise<boolean> {
     const model = turnModel(req);
     const effort = isBrainEffort(req.effort) ? req.effort : undefined;
-    if (live.model === model && live.effort === effort) return true;
+    const acts = this.acts(req, live.settingsEnv);
+    if (live.model === model && live.effort === effort && live.acts === acts) return true;
     const version = live.proc.cliVersion ?? "?";
     if (this.silentControls.has(version)) return false;
     live.busy = true;
@@ -3233,21 +3319,11 @@ export class BrainManager {
       const ms = this.opts.controlReplyMs ?? CONTROL_REPLY_MS;
       const said =
         model === live.model ? "ok" : await live.proc.control({ subtype: "set_model", model: model ?? null }, ms);
-      const appliedEffort =
-        said !== "ok" || effort === live.effort
-          ? said
-          : await live.proc.control({ subtype: "apply_flag_settings", settings: { effortLevel: effort ?? null } }, ms);
-      // A CLI whose `--effort` outranks the flag layer still says success: only `get_settings` shows the effort in force.
-      const saidEffort =
-        appliedEffort !== "ok" || effort === live.effort
-          ? appliedEffort
-          : await live.proc.control({ subtype: "get_settings" }, ms, (r) =>
-              isObj(r.applied) ? r.applied.effort === effort : false,
-            );
+      const saidEffort = said === "ok" ? await this.setEffort(live, effort, ms) : said;
       if (saidEffort === "ok") {
         live.model = model;
-        live.effort = effort;
-        return true;
+        // One that can't be told to act first thinks as usual; one that can't be told to think again starts over.
+        if (acts === live.acts || (await this.setActing(live, acts, ms)) || acts) return true;
       }
       if (saidEffort === "silent") this.silentControls.add(version);
       this.log(
@@ -3257,6 +3333,38 @@ export class BrainManager {
     } finally {
       live.busy = false;
     }
+  }
+
+  /** An open process's next requests at this effort, once it says it is the one in force. */
+  private async setEffort(
+    live: Live,
+    effort: BrainEffort | undefined,
+    ms = this.opts.controlReplyMs ?? CONTROL_REPLY_MS,
+  ) {
+    if (effort === live.effort) return "ok";
+    const settings = { effortLevel: effort ?? null };
+    const said = await live.proc.control({ subtype: "apply_flag_settings", settings }, ms);
+    if (said !== "ok") return said;
+    // A CLI whose `--effort` outranks the flag layer still says success: only `get_settings` shows the effort in force.
+    const applied = await live.proc.control({ subtype: "get_settings" }, ms, (r) =>
+      isObj(r.applied) ? r.applied.effort === effort : false,
+    );
+    if (applied === "ok") live.effort = effort;
+    return applied;
+  }
+
+  /** This turn acts first (`actsFirst`), on a CLI and an API that never refused it. */
+  private acts(req: BrainTurnRequest, settingsEnv: Record<string, string> | undefined) {
+    return !this.refusedActing && actsFirst(req, settingsEnv, this.opts.claudeVersion?.());
+  }
+
+  /** An open process's next requests go without thinking first, or with it again; false when the CLI didn't take it. */
+  private async setActing(live: Live, acts: boolean, ms = this.opts.controlReplyMs ?? CONTROL_REPLY_MS) {
+    const env = { ...live.settingsEnv, [EXTRA_BODY]: extraBody(acts) };
+    const said = await live.proc.control({ subtype: "apply_flag_settings", settings: { env } }, ms);
+    if (said === "ok") live.acts = acts;
+    else this.log(`Claude Code ${live.proc.cliVersion ?? "?"} didn't take ${acts ? "acting first" : "thinking again"}`);
+    return said === "ok";
   }
 
   /**
@@ -3399,14 +3507,18 @@ export class BrainManager {
           ...(runToken && isRunToolToken(runToken) ? { serverToken: runToken } : {}),
         });
       }
+      // Past our tools it thinks again: the CLI's own may call other models, which refuse a request that acts first.
+      live.proc.parser.onCall = (name) => {
+        if (live.acts && !keepsActing(name)) void this.setActing(live, false);
+      };
       sent?.();
       // Resume was asked, but this process started a new session: it reads the conversation so far, not only what's new.
       const fresh = live.fresh ? freshPromptOf(req) : undefined;
       live.fresh = false;
       if (fresh) ctx.emit({ type: "session_fresh" });
       const prompt = turnPrompt(live, fresh ? { ...req, prompt: fresh } : req);
-      const lead = [told, stalledBefore ? stallNote(stalledBefore) : ""].filter(Boolean).join("\n\n");
-      const out = await runTurnOnProcess(live.proc, lead ? `${lead}\n\n${prompt}` : prompt, {
+      const text = [told, stalledBefore ? stallNote(stalledBefore) : "", prompt].filter(Boolean).join("\n\n");
+      const opts: Parameters<typeof runTurnOnProcess>[2] = {
         emit: ctx.emit,
         signal: ctx.signal,
         deltaMs: this.opts.deltaMs,
@@ -3433,7 +3545,25 @@ export class BrainManager {
         ...(this.opts.steerFollowUpMs !== undefined ? { followUpMs: this.opts.steerFollowUpMs } : {}),
         ...(this.opts.steerBackgroundWaitMs !== undefined ? { backgroundWaitMs: this.opts.steerBackgroundWaitMs } : {}),
         ...(req.answers === "each" ? { eachAnswer: true } : {}),
-      });
+      };
+      const acted = live.acts;
+      let out = await runTurnOnProcess(live.proc, text, opts);
+      const said = acted && out.final?.type === "error" ? out.final.message : "";
+      const refused = REFUSED_ACTING.test(said);
+      if (refused || STOPPED_ACTING.test(said)) {
+        const by = refused ? "the API refused" : "the model's safeguards stopped";
+        this.log(`[${ctx.agent.handle}] ${by} a turn that acts first; sending it again, thinking a little`);
+        // The API's no is to every such turn, the safeguards' to this one.
+        if (refused) this.refusedActing = true;
+        if (!(await this.setActing(live, false))) {
+          this.drop(live, "settings");
+          return { died: true };
+        }
+        // A person is watching the page it acts on: at the effort of hard work it thinks for minutes first.
+        await this.setEffort(live, "low");
+        const again = [live.proc.parser.worked ? STOPPED_NOTE : "", text, ...(out.heard ?? [])];
+        out = await runTurnOnProcess(live.proc, again.filter(Boolean).join("\n\n"), opts);
+      }
       if (live.proc.breach) {
         this.log(`[${ctx.agent.handle}] turn stopped: ${live.proc.breach}`);
         this.drop(live);
@@ -3793,7 +3923,10 @@ export class BrainManager {
               ? {}
               : { env: accountSettingsEnv(undefined, model, process.env, true) }),
         };
-    writeFileSync(settingsFile, JSON.stringify(settings), { mode: fileMode });
+    // Never on a one-shot: a turn sent again after it stalled or died thinks as usual, and nothing can take it back there.
+    const acts = persistent && this.acts(req, settings.env);
+    const withBody = acts ? { ...settings, env: { ...settings.env, [EXTRA_BODY]: extraBody(true) } } : settings;
+    writeFileSync(settingsFile, JSON.stringify(withBody), { mode: fileMode });
     // Starting in one of its checkouts (`repos/owner/name`), the agent keeps its whole folder (its other checkouts).
     const addDirs =
       mode === "chat" || delegated
@@ -3860,6 +3993,8 @@ export class BrainManager {
       ...(repoPrint !== undefined ? { repoPrint } : {}),
       model: turnModel(req),
       effort: isBrainEffort(req.effort) ? req.effort : undefined,
+      acts,
+      ...(settings.env ? { settingsEnv: settings.env } : {}),
       ranKey,
       keptSystem,
       dir,
@@ -3885,6 +4020,7 @@ export class BrainManager {
     // Compacted in an earlier process that closed or crashed before the next turn read the conversation again.
     if (resume && started.kept && existsSync(compactedMark(keptSystem))) proc.parser.compacted = true;
     proc.parser.onCompacted = () => this.keepCompacted(live);
+    proc.parser.onWriting = (call) => (bridged ? bridged.to.writing(id, call) : this.opts.writing?.(id, call));
     proc.onIdleLine = () => this.noteParked();
     if (persistent) this.live.set(key, live);
     // Crashed while idle: forgotten; the next turn starts it again (resumed).

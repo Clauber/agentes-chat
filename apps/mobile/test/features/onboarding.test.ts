@@ -29,9 +29,10 @@ test("the import logos are the web's marks, each rendered for the phone at 96 px
   const web = (name: string) => Bun.file(new URL(`../../../web/public/brands/${name}`, import.meta.url).pathname);
   // Each mark is the web's SVG (a dark one where the maker has one), rendered for the phone at 96 px (the PNG
   // header's width and height). No other import logo is left in the folder (Gemini's mark there is the AI
-  // pickers', VS Code's the AI apps', Meet's and Teams' the calendar's).
+  // pickers', VS Code's the AI apps', Google Calendar's, Meet's and Teams' the calendar's).
   const notImports = new Set([
     "gemini.png",
+    "googlecalendar.png",
     "googlemeet.png",
     "maestri.png",
     "microsoftteams.png",

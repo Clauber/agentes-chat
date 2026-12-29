@@ -6,7 +6,9 @@ const src = (path: string) => readFileSync(join(import.meta.dir, "../../src", pa
 
 describe("the keyboard comes up only for a tap", () => {
   test.each([
+    "features/wiki/WikiNew.tsx",
     "features/wiki/WikiWrite.tsx",
+    "features/wiki/MarkdownPage.tsx",
     "features/new/NewChannelForm.tsx",
     "features/new/NewScreen.tsx",
     "features/new/NewChatPicker.tsx",

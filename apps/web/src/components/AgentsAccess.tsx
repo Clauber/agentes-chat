@@ -14,6 +14,7 @@ import {
   type Level,
   levelOf,
   levelWord,
+  toolLabel,
 } from "@agenteschat/client/lib/access-levels";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { runCodeNote } from "@agenteschat/client/lib/brain";
@@ -28,7 +29,6 @@ import {
   PersonalTag,
   ResourceIcon,
   resourceName,
-  toolLabel,
   useConnectedById,
 } from "@/components/AccessLevels";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -220,7 +220,7 @@ function AgentAccessDialog({ agent, onClose }: { agent: Agent; onClose: () => vo
               {apps.map(row)}
             </ul>
           ) : (
-            <NoConnectors look={lookOf(agent) ?? true} />
+            <NoConnectors look={lookOf(agent) ?? true} agentId={agent.id} />
           ))}
         {builtins.length > 0 && (
           <Disclosure

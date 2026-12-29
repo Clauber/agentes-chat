@@ -834,7 +834,7 @@ describe("installing a skill from a link or a .zip", () => {
     expect(dialog.textContent).toContain("Use um link do GitHub");
     await type(
       within(dialog).getByRole("textbox", { name: "Link do GitHub" }),
-      "https://github.com/acme/skills/tree/main/deploy",
+      "Dá uma olhada: github.com/acme/skills/tree/main/deploy",
     );
     await click(within(dialog).getByRole("button", { name: "Instalar" }));
     await settle(8);
@@ -1168,6 +1168,13 @@ describe("agent skills", () => {
     await settle(8);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/skills`);
     expect(router.state.location.search).toEqual({ for: ADA_ID });
+    const picker = () => within(skillsPage()).getByRole("combobox", { name: "Para" });
+    expect(picker().textContent).toContain("Ada");
+
+    await click(screen().getByRole("button", { name: "Mais" }));
+    await click(within(screen().getByRole("dialog", { name: "Mais" })).getByRole("link", { name: "Skills" }));
+    await settle(8);
+    expect(picker().textContent).toContain("Todos os agentes");
   });
 
   test("Skills for one agent: what it already knows, and Ensinar for the rest", async () => {

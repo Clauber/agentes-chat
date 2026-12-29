@@ -11,12 +11,14 @@ import {
   leadLogin,
   usesButton,
 } from "@agenteschat/client/lib/ai-hub";
+import { computerNameOf } from "@agenteschat/client/lib/computer";
 import { joinNames } from "@agenteschat/client/lib/format";
 import { hasAiToAdd } from "@agenteschat/client/lib/no-ai";
 import { accountName, accountWhose, planMeterText } from "@agenteschat/client/lib/plan-usage";
 import { planName, planOf } from "@agenteschat/client/lib/plans";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { whoName } from "@agenteschat/client/lib/who-uses";
+import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { planLine } from "@agenteschat/ui/plan-state";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -133,7 +135,7 @@ function Accounts({
         logo={<ProviderLogo id={a.provider ?? a.kind} size="row" off={a.status !== "active"} />}
         label={hubTitle(t, a)}
         labelLines={0}
-        sub={accountFacts(t, a)}
+        sub={accountFacts(t, a, undefined, computerNameOf(t, org?.name ?? "", a.computer, isPersonal(org)))}
         subLines={0}
         below={stop ? <StateLine {...stop} /> : meter(newestUsage(logins))}
         {...(button ? { action: { ...button, onPress: () => openWhoUses({ account: a.id }) } } : {})}

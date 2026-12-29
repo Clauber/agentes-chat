@@ -18,13 +18,11 @@ import {
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { useCallback } from "react";
 import { useTranslation } from "react-i18next";
-import { GROUPED_ROW, type HeaderMenuItem, RoleMark, useToast } from "@/ui";
-import { router } from "@/ui/navigation";
+import { type HeaderMenuItem, RoleMark, useToast } from "@/ui";
 import { openAgentAi } from "../ai/AgentAiScreen";
 import { openAgentsAi } from "../ai/AgentSetupScreen";
-import { closeOptionPick, openOptionPick, type PickChoice } from "../dashboards/option-pick";
-import { Face } from "../shared/Face";
 import { useDirectory, useMeId, useMyRoleIds, useOrgId, useOwnerRoles } from "../shared/hooks";
+import { type PickOption, pickOne } from "../shared/PickerSheet";
 import { useBulkToast } from "./bulk-toast";
 
 /*
@@ -81,82 +79,83 @@ export function useAgentsChanges(groups: readonly AgentGroup[]): {
       can.length === 0 ? toast({ title: note(key) ?? "", icon: "lock" }) : open();
 
     const sector = () =>
-      pick("cannotSector", () => {
-        openOptionPick({
+      pick("cannotSector", async () => {
+        const key = await pickOne({
           title: t("team.list.bulk.sector"),
-          value: null,
           note: note("cannotSector"),
           options: [
             ...groups.map((g) => ({ key: g.id, label: g.name })),
-            { key: NO_GROUP, label: t("agentGroups.none") },
+            { key: NO_GROUP, label: t("agentGroups.none"), section: "" },
           ],
-          apply: (key) => {
-            closeOptionPick();
-            const groupId = key === NO_GROUP ? null : key;
-            const ids = can.map((a) => a.id).filter((id) => (groupOf(groups, id)?.id ?? null) !== groupId);
-            const before = sectorsBefore(groups, ids);
-            const name = groups.find((g) => g.id === groupId)?.name ?? "";
-            run(
-              ids,
-              () => bulk.mutateAsync({ type: "sector", changes: ids.map((agentId) => ({ agentId, groupId })) }),
-              ({ done }) =>
-                t(groupId ? "team.list.bulk.movedTo" : "team.list.bulk.movedOut", {
-                  count: done.length,
-                  names: names(done),
-                  sector: name,
-                }),
-              ({ done }) =>
-                bulk.mutateAsync({ type: "sector", changes: before.filter((b) => done.includes(b.agentId)) }),
-            );
-          },
         });
-        router.push("/option-pick");
+        if (!key) return;
+        const groupId = key === NO_GROUP ? null : key;
+        const ids = can.map((a) => a.id).filter((id) => (groupOf(groups, id)?.id ?? null) !== groupId);
+        const before = sectorsBefore(groups, ids);
+        const name = groups.find((g) => g.id === groupId)?.name ?? "";
+        run(
+          ids,
+          () => bulk.mutateAsync({ type: "sector", changes: ids.map((agentId) => ({ agentId, groupId })) }),
+          ({ done }) =>
+            t(groupId ? "team.list.bulk.movedTo" : "team.list.bulk.movedOut", {
+              count: done.length,
+              names: names(done),
+              sector: name,
+            }),
+          ({ done }) => bulk.mutateAsync({ type: "sector", changes: before.filter((b) => done.includes(b.agentId)) }),
+        );
       });
 
     const owner = () =>
-      pick("cannotOwner", () => {
-        const roleOptions: PickChoice[] = ownerRoles(roles ?? []).map((r) => ({
-          key: roleOwnerValue(r.id),
-          label: r.name,
-          leading: <RoleMark color={r.color} icon={r.icon} />,
-          group: t("audience.roles"),
-        }));
-        const people: PickChoice[] = [...dir.memberById.values()].map((m) => ({
-          key: m.userId,
-          label: m.userId === meId ? t("newAgent.you", { name: m.name }) : m.name,
-          leading: <Face who={{ type: "person", id: m.userId }} size={GROUPED_ROW.lead} live={false} />,
-          ...(roleOptions.length > 0 ? { group: t("audience.people") } : {}),
-        }));
-        openOptionPick({
+      pick("cannotOwner", async () => {
+        const roleOptions = ownerRoles(roles ?? []).map(
+          (r, i): PickOption => ({
+            key: roleOwnerValue(r.id),
+            label: r.name,
+            leading: { kind: "node", node: <RoleMark color={r.color} icon={r.icon} /> },
+            ...(i === 0 ? { section: t("audience.roles") } : {}),
+          }),
+        );
+        const people = [...dir.memberById.values()].map(
+          (m, i): PickOption => ({
+            key: m.userId,
+            label: m.userId === meId ? t("newAgent.you", { name: m.name }) : m.name,
+            leading: { kind: "person", userId: m.userId },
+            ...(i === 0 && roleOptions.length > 0 ? { section: t("audience.people") } : {}),
+          }),
+        );
+        const key = await pickOne({
           title: t("team.list.bulk.owner"),
-          value: null,
           note: note("cannotOwner"),
           options: [
             ...roleOptions,
             ...people,
-            { key: NOBODY, label: t("newAgent.noOwnerOption"), sub: t("newAgent.noOwnerShort"), icon: "members" },
+            {
+              key: NOBODY,
+              label: t("newAgent.noOwnerOption"),
+              sub: t("newAgent.noOwnerShort"),
+              leading: { kind: "icon", name: "members" },
+              section: "",
+            },
           ],
-          apply: (key) => {
-            closeOptionPick();
-            const patch = ownerPatchOf(key, NOBODY);
-            const changing = can.filter((a) => ownerValueOf(a, NOBODY) !== key);
-            const ids = changing.map((a) => a.id);
-            const before = ownersBefore(changing);
-            const who = patch.ownerRoleId
-              ? roles?.find((r) => r.id === patch.ownerRoleId)?.name
-              : patch.ownerUserId
-                ? dir.memberById.get(patch.ownerUserId)?.name
-                : null;
-            run(
-              ids,
-              () => bulk.mutateAsync({ type: "owner", changes: ids.map((agentId) => ({ agentId, ...patch })) }),
-              (r) => ownerSaid(t, r, who, names),
-              (r) => bulk.mutateAsync(ownersBack(before, r)),
-              (done) => t("team.list.bulk.ownerUndone", { count: done.length, names: names(done) }),
-            );
-          },
         });
-        router.push("/option-pick");
+        if (!key) return;
+        const patch = ownerPatchOf(key, NOBODY);
+        const changing = can.filter((a) => ownerValueOf(a, NOBODY) !== key);
+        const ids = changing.map((a) => a.id);
+        const before = ownersBefore(changing);
+        const who = patch.ownerRoleId
+          ? roles?.find((r) => r.id === patch.ownerRoleId)?.name
+          : patch.ownerUserId
+            ? dir.memberById.get(patch.ownerUserId)?.name
+            : null;
+        run(
+          ids,
+          () => bulk.mutateAsync({ type: "owner", changes: ids.map((agentId) => ({ agentId, ...patch })) }),
+          (r) => ownerSaid(t, r, who, names),
+          (r) => bulk.mutateAsync(ownersBack(before, r)),
+          (done) => t("team.list.bulk.ownerUndone", { count: done.length, names: names(done) }),
+        );
       });
 
     return [

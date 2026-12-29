@@ -15,17 +15,18 @@ import {
   hasOrder,
   orderAcrossMakers,
   orderDrop,
-  orderSkipText,
   orderStep,
   signInNote,
 } from "@agenteschat/client/lib/ai-accounts";
 import { accountFacts } from "@agenteschat/client/lib/ai-choice";
 import { accountAgentIds } from "@agenteschat/client/lib/ai-hub";
+import { computerNameOf } from "@agenteschat/client/lib/computer";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { firstName } from "@agenteschat/client/lib/format";
 import { groupUsageAccounts, holderOf, notSharedText } from "@agenteschat/client/lib/plan-usage";
 import { planOf } from "@agenteschat/client/lib/plans";
 import { isEveryone, roleName } from "@agenteschat/client/lib/roles";
+import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import { PLAN_TONE } from "@agenteschat/ui/plan-state";
 import { useQueryClient } from "@tanstack/react-query";
 import * as WebBrowser from "expo-web-browser";
@@ -66,12 +67,12 @@ import {
   AUDIENCE_MODES,
   audienceLabel,
   audienceOf,
-  hubState,
   hubTitle,
   mayChange,
   type OrderRow,
   orderDropOf,
   orderRows,
+  orderState,
   PERMISSIONS,
   type Permission,
   type StateTone,
@@ -134,7 +135,7 @@ function useHub() {
  */
 export function AiAccountScreen({ accountId }: { accountId: string }) {
   const { t, i18n } = useTranslation();
-  const { orgId } = useOrg();
+  const { orgId, org } = useOrg();
   const toast = useToast();
   const { ai, hub } = useHub();
   const dir = useDirectory();
@@ -233,7 +234,7 @@ export function AiAccountScreen({ accountId }: { accountId: string }) {
   return (
     <SettingsPage
       title={hubTitle(t, a)}
-      subtitle={accountFacts(t, a, true)}
+      subtitle={accountFacts(t, a, true, computerNameOf(t, org?.name ?? "", a.computer, isPersonal(org)))}
       {...(menu.length > 0
         ? {
             actions: [
@@ -513,8 +514,11 @@ export function AccountOrderScreen() {
   };
   const groups = order.data?.groups ?? [];
   return (
-    <SettingsPage title={t("mobile.aiHub.order")} onRefresh={() => order.refetch()}>
-      <GroupedFooter>{t("mobile.aiHub.orderSub")}</GroupedFooter>
+    <SettingsPage
+      title={t("mobile.aiHub.order")}
+      subtitle={t("mobile.aiHub.orderSub")}
+      onRefresh={() => order.refetch()}
+    >
       {order.isPending ? <SkeletonList rows={3} /> : null}
       {order.isError && !order.data ? <LoadFailed error={order.error} onRetry={() => void order.refetch()} /> : null}
       {order.isSuccess && !hasOrder(groups) ? <GroupedFooter>{t("aiHub.order.none")}</GroupedFooter> : null}
@@ -616,9 +620,7 @@ function OrderAccountRow({
 }) {
   const { t } = useTranslation();
   const a = row.account;
-  const state = hubState(t, locale, a);
-  const skipped = row.place === null;
-  const stateText = skipped ? orderSkipText(t, a) : state?.text;
+  const state = orderState(t, locale, row);
   const place = (
     <Text variant="callout" tone="muted" style={styles.place}>
       {row.place ?? ""}
@@ -642,10 +644,10 @@ function OrderAccountRow({
       leadingSaid={row.place?.toString()}
       label={hubTitle(t, a)}
       labelLines={0}
-      faint={skipped}
+      faint={row.place === null}
       sub={accountFacts(t, a, false)}
       subLines={0}
-      {...(stateText ? { below: <StateLine text={stateText} tone={state?.tone ?? "amber"} /> } : {})}
+      {...(state ? { below: <StateLine {...state} /> } : {})}
       disabled={disabled || steps.length === 0}
       {...(steps.length > 0 ? { onPress: () => void pickSteps(hubTitle(t, a), steps) } : {})}
     />

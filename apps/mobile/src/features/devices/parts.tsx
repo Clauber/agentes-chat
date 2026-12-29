@@ -11,7 +11,7 @@ import { errorText } from "@agenteschat/client/lib/errors";
 import { computerShape } from "@agenteschat/client/lib/machines";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, TextInput, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import { ComputerIcon, ComputerPortrait } from "@/computer/ComputerPortrait";
 import { useOrg } from "@/providers/org";
 import {
@@ -19,10 +19,10 @@ import {
   Chip,
   CodeWords,
   DecisionRow,
-  fieldText,
   GroupedField,
   GroupedList,
   GroupedRow,
+  GroupedTextField,
   Icon,
   InkOrbit,
   Text,
@@ -251,7 +251,6 @@ export function DeviceDescriptionField({
 }) {
   const { t } = useTranslation();
   const toast = useToast();
-  const c = useColors();
   const [text, setText] = useState(description);
   const label = t("devices.description.title");
   if (!mayManage)
@@ -274,23 +273,16 @@ export function DeviceDescriptionField({
     });
   };
   return (
-    <GroupedField
+    <GroupedTextField
       label={label}
       hint={{ name: t("common.about", { label }), text: t("devices.description.hint") }}
-      stacked
-    >
-      <TextInput
-        value={text}
-        onChangeText={setText}
-        onEndEditing={save}
-        maxLength={DEVICE_DESCRIPTION_MAX}
-        multiline
-        placeholder={t("devices.description.placeholder")}
-        placeholderTextColor={c.faint}
-        accessibilityLabel={label}
-        style={[fieldText("callout"), styles.input, { color: c.ink }]}
-      />
-    </GroupedField>
+      value={text}
+      onChangeText={setText}
+      onEndEditing={save}
+      maxLength={DEVICE_DESCRIPTION_MAX}
+      multiline
+      placeholder={t("devices.description.placeholder")}
+    />
   );
 }
 
@@ -324,7 +316,6 @@ function PhoneName({ phone }: { phone: Pick<PhoneDevice, "id" | "name" | "mayMan
 }
 
 const styles = StyleSheet.create({
-  input: { flex: 1, paddingVertical: 12, paddingHorizontal: 0 },
   hero: { alignItems: "center", gap: 8, paddingTop: 24, paddingBottom: 24, paddingHorizontal: 16 },
   heroTitle: { flexDirection: "row", alignItems: "center", gap: 8, maxWidth: "100%" },
   tick: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center" },

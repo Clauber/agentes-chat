@@ -1,4 +1,4 @@
-import { type CatchUpClosed, keys, type Message, useApi } from "@agenteschat/client";
+import { type CatchUpClosed, keys, type Message, useApi, useRetryUsageQueue } from "@agenteschat/client";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { clockAt } from "@agenteschat/client/lib/format";
 import { planOfKind } from "@agenteschat/client/lib/no-ai";
@@ -6,6 +6,7 @@ import {
   answerAnywayOpen,
   mayAnswerAnyway,
   mayContinueUsage,
+  planLimitNote,
   usagePauseCardOf,
   usagePauseText,
   usageWaitFix,
@@ -17,12 +18,12 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, confirmAction, EventPillAction, EventPillText, Text } from "@/ui";
+import { Button, confirmAction, EventPillAction, EventPillText, Text, useToast } from "@/ui";
 import { openAgentEdit } from "../agents/AgentEditScreen";
 import { AskDone, AskWaiting } from "../chat/asks";
 import { UsageQueueSheet } from "../queue/UsageQueueSheet";
 import { useFailed } from "../routines/hooks";
-import { useDirectory, useMeId, useNow } from "../shared/hooks";
+import { useDirectory, useMeId, useNow, useOwnsAgent } from "../shared/hooks";
 import { useSheetIfAny } from "../shared/SheetHost";
 import { openAgentAi } from "./AgentAiScreen";
 import { openConnectAi } from "./NoAiCard";
@@ -102,11 +103,12 @@ export function AnswerAnywayButton({
   const { orgId } = useOrg();
   const dir = useDirectory();
   const meId = useMeId();
+  const owns = useOwnsAgent();
   const failed = useFailed();
   const [pending, setPending] = useState(false);
   if (!answerAnywayOpen(closed)) return null;
   const agent = dir.agentById.get(agentId ?? "");
-  const may = mayAnswerAnyway(closed, meId, agent?.ownerUserId, managesAgent(agent));
+  const may = mayAnswerAnyway(closed, meId, owns(agent) ? meId : null, managesAgent(agent));
   return (
     <Button
       variant="text"
@@ -130,8 +132,9 @@ export function AnswerAnywayButton({
 
 /**
  * Under an agent's "I'll answer when the plan resets" (the web's): one waiting pill, the waiting square and who waits
- * until when, everything else behind its ⋯: the way out for whoever may take it, "Ver fila" and "Não rodar". Once the
- * catch-up was skipped as already handled, "Responder mesmo assim" until someone presses it.
+ * until when, everything else behind its ⋯: "Try now" at a plan's limit, which asks the plan again, the way out for
+ * whoever may take it (one more account, or another AI they have), "Ver fila" and "Não rodar". Once the catch-up was
+ * skipped as already handled, "Responder mesmo assim" until someone presses it.
  */
 export function UsageWaitCancel({ message: m }: { message: Message }) {
   const { t, i18n } = useTranslation();
@@ -141,11 +144,16 @@ export function UsageWaitCancel({ message: m }: { message: Message }) {
   const now = useNow(60_000);
   const wait = m.author.type === "agent" ? usageWaitOf(m.meta) : null;
   const dontRun = useDontRun(wait?.runId ?? null);
+  const retry = useRetryUsageQueue(useOrg().orgId, m.author.id ?? "");
+  const toast = useToast();
+  const failed = useFailed();
+  const owns = useOwnsAgent();
   const skipped = wait?.closed && !wait.continuedByUserId ? wait.closed : null;
   if (!wait || (!skipped && (wait.canceled || wait.ended))) return null;
   const agentId = m.author.id ?? "";
   const author = dir.agentById.get(agentId);
-  const owner = author?.ownerUserId;
+  // Its owner: the person, or whoever holds the role that answers for it (ADR 0085, addendum of 2026-11-21).
+  const owner = owns(author) ? meId : null;
   // Who manages the agent (the server's `canManage`), as on its page.
   const admin = managesAgent(author);
   const openQueue =
@@ -168,7 +176,7 @@ export function UsageWaitCancel({ message: m }: { message: Message }) {
       </View>
     );
   }
-  const fix = agentId ? usageWaitFix(m.meta, { admin, owner: owner === meId }) : null;
+  const fix = agentId ? usageWaitFix(m.meta, { admin, owner: owner !== null }) : null;
   // At a plan's limit, one more account of its AI for it, on that plan's page when it is Claude's or ChatGPT's.
   const brain = author?.brain;
   const plan = !brain?.provider && (brain?.kind === "claude_code" || brain?.kind === "codex") ? brain.kind : null;
@@ -176,16 +184,24 @@ export function UsageWaitCancel({ message: m }: { message: Message }) {
     if (fix === "addAccount") openConnectAi({ add: "1", agentId, ...(plan ? { plan: planOfKind(plan) } : {}) });
     else (fix === "raiseBudget" ? openAgentEdit : openAgentAi)(agentId);
   };
-  const mayStop = !!wait.runId && !dontRun.pending && mayContinueUsage(wait, meId, owner, admin);
+  const may = !dontRun.pending && !retry.isPending && mayContinueUsage(wait, meId, owner, admin);
+  // Refused again it looks as before, so the toast says the press was heard. Not tried at all, the error says why.
+  // Also once the note scrolled away or the conversation was left, where `mutate`'s own callbacks say nothing.
+  const tryNow = () =>
+    void retry.mutateAsync().then(({ resumed }) => {
+      if (resumed > 0) toast({ title: t("usageCard.trying"), agentId });
+    }, failed);
   return (
     <AskWaiting
       forMe={!!fix}
       mark="square"
       words={usageWaitTitle(t, i18n.language, m.meta, wait, author?.name ?? t("channel.unknownAgent"), new Date(now))}
       more={[
+        ...(may && planLimitNote(m.meta) ? [{ label: t("usageCard.tryNow"), onPress: tryNow }] : []),
         ...(fix ? [{ label: t(`usageCard.${fix}`), onPress: openFix }] : []),
+        ...(fix === "addAccount" ? [{ label: t("usageCard.chooseBrain"), onPress: () => openAgentAi(agentId) }] : []),
         ...(openQueue ? [{ label: t("queue.see"), onPress: openQueue }] : []),
-        ...(mayStop
+        ...(may && wait.runId
           ? [
               {
                 label: wait.count > 1 ? t("usageCard.dontRunThese", { count: wait.count }) : t("usageCard.dontRun"),
@@ -211,6 +227,7 @@ export function UsagePauseCard({ message: m }: { message: Message }) {
   const { orgId } = useOrg();
   const dir = useDirectory();
   const meId = useMeId();
+  const owns = useOwnsAgent();
   const failed = useFailed();
   const [pending, setPending] = useState(false);
   const card = usagePauseCardOf(m.meta);
@@ -219,7 +236,7 @@ export function UsagePauseCard({ message: m }: { message: Message }) {
   const agent = dir.agentById.get(card.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
   const { title, line } = usagePauseText(t, i18n.language, card, name);
-  const may = mayContinueUsage(card, meId, agent?.ownerUserId, managesAgent(agent));
+  const may = mayContinueUsage(card, meId, owns(agent) ? meId : null, managesAgent(agent));
   const by = card.continuedByUserId;
   const time = card.continuedAt ? clockAt(i18n.language, card.continuedAt) : "";
   const go = async () => {

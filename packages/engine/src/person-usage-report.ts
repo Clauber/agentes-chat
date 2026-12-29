@@ -16,6 +16,7 @@ import {
   suggestedRaise,
 } from "./person-usage";
 import { apiNano } from "./plan-usage";
+import { routineSeer } from "./routines";
 import { monthStartUtc } from "./usage";
 
 const {
@@ -242,13 +243,24 @@ async function placesOf(
   for (const c of chans) if (c.kind === "channel" && c.visibility === "public" && !c.archivedAt) readable.add(c.id);
   const routineNames = new Map<string, string>();
   const bg = runs.filter((r) => r.background).map((r) => r.id);
-  if (bg.length)
-    for (const r of await db
-      .select({ runId: routineRuns.agentRunId, name: routines.name })
-      .from(routineRuns)
-      .innerJoin(routines, eq(routines.id, routineRuns.routineId))
-      .where(and(eq(routineRuns.orgId, orgId), inArray(routineRuns.agentRunId, bg))))
-      if (r.runId) routineNames.set(r.runId, r.name);
+  if (bg.length) {
+    const [ran, sees] = await Promise.all([
+      db
+        .select({
+          runId: routineRuns.agentRunId,
+          name: routines.name,
+          agentId: routines.agentId,
+          createdByUserId: routines.createdByUserId,
+          target: routines.target,
+        })
+        .from(routineRuns)
+        .innerJoin(routines, eq(routines.id, routineRuns.routineId))
+        .where(and(eq(routineRuns.orgId, orgId), inArray(routineRuns.agentRunId, bg))),
+      routineSeer(db, orgId, viewerId),
+    ]);
+    // A routine the viewer doesn't know of stays unnamed: its work shows as any other in that place.
+    for (const r of ran) if (r.runId && sees(r)) routineNames.set(r.runId, r.name);
+  }
   const visible = runs.filter((r) => {
     const c = byId.get(r.channelId);
     return c && c.kind !== "dm" && readable.has(r.channelId);

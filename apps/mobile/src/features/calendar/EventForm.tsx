@@ -27,7 +27,7 @@ import { rightHandOf } from "@agenteschat/client/lib/right-hand";
 import { browserTimezone, zoneDisplayName } from "@agenteschat/client/lib/routines";
 import { eventMeeting, LOCATION_MAX } from "@agenteschat/ui/meeting-link";
 import { useLocalSearchParams } from "expo-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -46,10 +46,12 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
-import { goBack, router } from "@/ui/navigation";
+import { goBack } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { useCallsAvailable, useMeetingWays } from "../calls/queries";
 import { ZoneSheet } from "../me/AccountPage";
+import { NAME_MOST } from "../new/write";
+import { wholeOf } from "../new/written";
 import { HALF_HOURS } from "../routines/rule";
 import { chooseAction, NEXT_FIELD, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { Face } from "../shared/Face";
@@ -57,32 +59,26 @@ import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { successHaptic } from "../shared/parts";
+import { sameActor } from "../shared/pick-options";
 import { overLimit, TextArea } from "../shared/TextArea";
+import { TitleArea } from "../shared/TitleArea";
 import { pickDay } from "./DayPick";
 import { useCallPlaces, useListedEvent } from "./hooks";
 import { KindIcon } from "./KindIcon";
-import {
-  dayOfYmd,
-  isSeries,
-  minutesOf,
-  newEventFields,
-  offersLodi,
-  repeatWord,
-  seriesOf,
-  shortDate,
-  whereText,
-} from "./logic";
-import { closePeoplePick, openPeoplePick, sameActor } from "./people-pick";
+import { dayOfYmd, isSeries, newEventFields, offersLodi, repeatWord, seriesOf, shortDate, whereText } from "./logic";
+import { useGuestsPick } from "./useGuestsPick";
 
+const TITLE_LIMIT = { max: NAME_MOST.event };
 const DESCRIPTION_LIMIT = { max: FIELD_LIMITS.eventDescription };
 const BACK = "/calendar";
 /** The icon of where it is held. */
 const ICON = 22;
 
-/** "Novo evento", from the calendar's "+" (`?day=`: the day in sight) or an hour of it held (`?at=`: "09:30"). */
+/** "Novo evento", whole: blank, or going on with what was written of it in one line (`?written=`). */
 export function NewEventRoute() {
-  const { day, at } = useLocalSearchParams<{ day?: string; at?: string }>();
-  return <EventForm event={null} day={dayOfYmd(day) ?? new Date()} at={minutesOf(at)} />;
+  const { written } = useLocalSearchParams<{ written?: string }>();
+  const [begun] = useState(() => wholeOf("event", written));
+  return <EventForm event={null} begun={begun} day={new Date()} />;
 }
 
 /** "Editar evento", pushed from an event's page: the event read from the list's range (`key`, `from`, `to`). */
@@ -111,13 +107,13 @@ export function EditEventRoute() {
  */
 export function EventForm({
   event,
+  begun = null,
   day,
-  at = null,
 }: {
   event: CalendarEvent | null;
+  /** A new one that has something already. */
+  begun?: EventFields | null;
   day: Date;
-  /** The minutes of the day a new one starts at, when they were chosen already. */
-  at?: number | null;
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
@@ -128,10 +124,11 @@ export function EventForm({
   const meId = useMeId();
   const { orgId, org } = useOrg();
   const action = useCalendarAction(orgId);
-  const [fields, setFields] = useState(() => {
+  const [saved] = useState(() => {
     const zone = browserTimezone() || (meId && dir.memberById.get(meId)?.timezone) || "UTC";
-    return event ? eventFields(event, zone) : newEventFields({ day, at, zone });
+    return event ? eventFields(event, zone) : newEventFields({ day, zone });
   });
+  const [fields, setFields] = useState(begun ?? saved);
   const set = (patch: Partial<EventFields>) => setFields((prev) => ({ ...prev, ...patch }));
   const { title, location, description, allDay, startDay, endDay, startTime, endTime, people, callIn } = fields;
   const [showZone, setShowZone] = useState(false);
@@ -155,10 +152,12 @@ export function EventForm({
       : null;
   const { duration } = eventRange(fields);
   const ready =
-    title.trim().length > 0 && duration > 0 && !overLimit(description, DESCRIPTION_LIMIT) && !action.isPending;
-  const [opened] = useState(() => JSON.stringify(fields));
-  const leave = useUnsavedGuard(JSON.stringify(fields) !== opened);
-  useEffect(() => () => closePeoplePick(), []);
+    title.trim().length > 0 &&
+    duration > 0 &&
+    !overLimit(title, TITLE_LIMIT) &&
+    !overLimit(description, DESCRIPTION_LIMIT) &&
+    !action.isPending;
+  const leave = useUnsavedGuard(JSON.stringify(fields) !== JSON.stringify(saved));
 
   const submit = () => {
     if (!ready) return;
@@ -250,10 +249,7 @@ export function EventForm({
         onPress: () => set({ rule: repeatEvent(rule, p) }),
       })),
     );
-  const addPeople = () => {
-    openPeoplePick({ value: people, organizer: event?.createdBy, apply: (people) => set({ people }) });
-    router.push("/calendar/people" as never);
-  };
+  const pickGuests = useGuestsPick(event?.createdBy ?? null);
   const pickCall = async () => {
     const icon = (ch: Channel): IconName => (ch.voice ? "sound" : ch.visibility === "private" ? "lock" : "hash");
     const picked = await pickOne({
@@ -301,17 +297,14 @@ export function EventForm({
     >
       <View style={styles.fields}>
         <GroupedList>
-          <TextArea
+          <TitleArea
             key="title"
-            value={title}
-            onChangeText={(title) => set({ title })}
+            title={title}
+            onTitle={(title) => set({ title })}
             placeholder={t("calendar.form.title")}
             accessibilityLabel={t("calendar.form.title")}
-            multiline={false}
-            minHeight={52}
-            maxLength={200}
+            limit={TITLE_LIMIT}
             style={[styles.inGroup, titleText]}
-            {...NEXT_FIELD}
           />
         </GroupedList>
         <View>
@@ -394,7 +387,12 @@ export function EventForm({
                   }}
                 />
               ))}
-            <GroupedRow key="add" icon="plus" label={t("mobile.calendar.addPeople")} onPress={addPeople} />
+            <GroupedRow
+              key="add"
+              icon="plus"
+              label={t("mobile.calendar.addPeople")}
+              onPress={() => void pickGuests(people, (people) => set({ people }))}
+            />
             {lodiSwitch ? (
               <GroupedRow
                 key="lodi"

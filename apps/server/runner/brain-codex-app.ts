@@ -41,7 +41,7 @@ import {
   unwrapShell,
 } from "./brain-codex";
 import { exitWithin, type IdleCli, YIELD_EXIT_MS } from "./brain-route";
-import { CodexPluginWatch, openPlugins } from "./codex-plugins";
+import { CodexPluginWatch, emptyDirectory, openPlugins } from "./codex-plugins";
 import { type CodexWindowsSandbox, codexLaunch, codexWindowsConfig } from "./codex-windows";
 import { ConsoleDecoder } from "./console-text";
 import { killTree } from "./exec";
@@ -1162,7 +1162,10 @@ export class CodexAppServers implements CodexAppRunner {
       this.log(`codex app-server didn't start: ${launch.error}`);
       return null;
     }
-    if (input.account) openPlugins(input.account.home);
+    if (input.account) {
+      openPlugins(input.account.home);
+      emptyDirectory(input.account.home);
+    }
     const plugins = new CodexPluginWatch({
       home: codexHomeOf(input.account),
       account: !!input.account,

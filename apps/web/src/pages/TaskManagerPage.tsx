@@ -10,7 +10,7 @@ import { useCancelFollowUp, useContinueTasks, usePauseAgents, useTaskManager } f
 import { returnClock, returnWhen } from "@agenteschat/client/lib/agent-work";
 import { listsAgent } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { dayLabel, daysBetween, formatLineTime, keepWhole, timeAgo } from "@agenteschat/client/lib/format";
+import { dayLabel, daysBetween, formatLineTime } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
   type AgentTasks,
@@ -27,6 +27,7 @@ import {
   helpersOf,
   hiddenCount,
   opensInChat,
+  pausedByText,
   returnCanceledText,
   returnPlace,
   shownCauses,
@@ -711,7 +712,6 @@ function CapacityStrip({
   const openTask = useOpenTask();
   const count = causes.length + lined.length + (paused ? 1 : 0);
   if (count === 0) return null;
-  const ago = paused ? keepWhole(timeAgo(t, paused.at, now)) : "";
   const row = (cause: WaitCause) => {
     const first = cause.tasks[0] as ManagedTask;
     const words = causeWords(t, i18n.language, cause, computers);
@@ -749,11 +749,7 @@ function CapacityStrip({
                 {
                   key: "paused",
                   name: t("taskManager.pause.title"),
-                  fact: !paused.by
-                    ? ago
-                    : paused.by.userId === me.user.id
-                      ? t("taskManager.pause.byYou", { ago })
-                      : t("taskManager.pause.by", { name: paused.by.name, ago }),
+                  fact: pausedByText(t, paused, me.user.id, now),
                   lead: <Icon name="pause" size={18} />,
                   act: t("taskManager.pause.resume"),
                   onAct: onResume,

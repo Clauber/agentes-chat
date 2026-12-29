@@ -206,7 +206,7 @@ describe("a secret an agent asks for", () => {
         <>
           <SecretCard request={{ ...request, status }} />
           <Button label="End" variant="primary" onPress={() => setStatus("expired")} />
-          <Button label="Ask again" variant="primary" onPress={() => setStatus("pending")} />
+          <Button label="Reopen" variant="primary" onPress={() => setStatus("pending")} />
         </>
       );
     };
@@ -214,7 +214,7 @@ describe("a secret an agent asks for", () => {
     await type("Pages", "correct horse");
     await press("End");
     expect(on().queryByLabelText("Pages")).toBeNull();
-    await press("Ask again");
+    await press("Reopen");
     expect(field("Pages").value).toBe("");
   });
 

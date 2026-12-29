@@ -28,7 +28,7 @@ mock.module("expo-file-system", () => {
     textSync() {
       return disk.get(this.uri) ?? "";
     }
-    write(text: string) {
+    writeSync(text: string) {
       disk.set(this.uri, text);
     }
     delete() {

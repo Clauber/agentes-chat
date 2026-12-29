@@ -1000,15 +1000,38 @@ test("ensureContainers: started when it isn't, left when it runs as it would sta
   // In a namespace now: what runs there stops, and it starts again through the network hook.
   calls.length = 0;
   expect(ensureContainers({ ...user, networkLauncher: ROOT_TOOL }, run, etc)).toBeNull();
-  expect(calls[1]).toEqual(["systemctl", "stop", "agentes-containers-21003.service"]);
-  expect(calls[2]?.[1]).not.toBe(description);
-  expect(calls[2]).toContain(ROOT_TOOL);
+  const stopped = [
+    ["systemctl", "stop", "agentes-containers-21003.service"],
+    ["systemctl", "reset-failed", "agentes-containers-21003.service"],
+  ];
+  expect(calls.slice(1, 3)).toEqual(stopped);
+  expect(calls[3]?.[1]).not.toBe(description);
+  expect(calls[3]).toContain(ROOT_TOOL);
+  // Already told to end: waited for, then started again, though its command is the same.
+  shown = shown.replace("active", "deactivating");
+  calls.length = 0;
+  expect(ensureContainers(user, run, etc)).toBeNull();
+  expect(calls.slice(0, 3)).toEqual([show, ...stopped]);
+  expect(calls[3]?.[1]).toBe(description);
   const refused: RunCommand = (f) =>
     f === "systemctl" ? { code: 0, output: "ActiveState=inactive\n" } : { code: 1, output: "Unit was already loaded" };
   expect(ensureContainers(user, refused, etc)).toBe("/usr/bin/systemd-run failed (1): Unit was already loaded");
   calls.length = 0;
   stopContainers(21003, run);
   expect(calls).toEqual([["systemctl", "stop", "--no-block", "agentes-containers-21003.service"]]);
+});
+
+test("ensureContainers: a stop that timed out leaves the name free for the new service", () => {
+  const user = { id: ANA.id, user: "ag-a1b2c3d4", uid: 21003 };
+  // As systemd does when a container ignores SIGTERM: the stop returns, and the unit stays loaded as failed.
+  let taken = false;
+  const run: RunCommand = (file, args) => {
+    if (file !== "systemctl") return taken ? { code: 1, output: "Unit was already loaded" } : { code: 0, output: "" };
+    if (args[0] === "stop") taken = true;
+    if (args[0] === "reset-failed") taken = false;
+    return { code: 0, output: args[0] === "show" ? "ActiveState=deactivating\n" : "" };
+  };
+  expect(ensureContainers(user, run, etcWithSubids(user))).toBeNull();
 });
 
 test("ensureContainers: an upgrade that changes only the step making the agent's /tmp leaves a running service as it is", () => {
@@ -1224,6 +1247,7 @@ test("keepContainers: none for an agent whose brain's shell has a sandbox of its
   expect(calls.map((c) => c.slice(0, 2))).toEqual([
     ["systemctl", "show"],
     ["systemctl", "stop"],
+    ["systemctl", "reset-failed"],
     ["/usr/bin/systemd-run", expect.stringMatching(/^--description=/)],
   ]);
 });

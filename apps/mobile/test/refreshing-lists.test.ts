@@ -8,7 +8,7 @@ const LISTS: [file: string, busy: string][] = [
   ["features/settings/AuditScreen.tsx", "audit.isPlaceholderData"],
   ["features/activity/ActivityScreen.tsx", "list.isPlaceholderData"],
   ["features/drive/DriveScreen.tsx", "list.isPlaceholderData"],
-  ["features/issues/IssuesScreen.tsx", "issues.isPlaceholderData"],
+  ["features/issues/IssuesScreen.tsx", "listed.isPlaceholderData"],
   ["features/search/SearchFilters.tsx", "hits.isPlaceholderData"],
 ];
 

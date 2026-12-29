@@ -1,4 +1,5 @@
 import { PERMISSION_TOOL, type PubSub } from "@agenteschat/adapters";
+import { ownAnswer, STILL_BEING_DONE } from "@agenteschat/adapters/browser-device";
 import { and, type Database, desc, eq, inArray, isNull, or, schema, sql } from "@agenteschat/db";
 import { localeInfo } from "@agenteschat/i18n/locale";
 import type { ModelMessage, SystemBlock } from "@agenteschat/providers";
@@ -6,6 +7,7 @@ import { getAgentCached } from "./agents";
 import { unreachableWhy } from "./audience";
 import { accountablePerson, runAuthority } from "./authority";
 import { endsAsking } from "./brakes";
+import { PERSONAL_BROWSER } from "./browser/types";
 import { CALL_PERSON_TOOL, INVITE_TO_CALL_TOOL } from "./calls/tool-names";
 import { CONFIDENTIAL_NOT_SHOWN, CONFIDENTIAL_OUTBOUND, isConfidential } from "./confidential";
 import { type ContextBlock, getChannelCached } from "./context";
@@ -83,6 +85,8 @@ export interface ContinuationState {
   unpostedNudged?: boolean;
   /** It was told once to make the call it was asked for (`UNCALLED_NUDGE`): the next such turn end stands. */
   callNudged?: boolean;
+  /** It was told once that it never wrote the answer it promised (`owedNudge`): the next such turn end fails the run. */
+  owedNudged?: boolean;
 }
 
 export type ContinuationVerdict =
@@ -143,6 +147,25 @@ export const heldNudge = (nudge: string) =>
  */
 export const shownNudge = (nudge: string) =>
   `Posted: they have read your reply above. ${nudge} If that reply already gives them what they asked, end your turn without any text. Otherwise write only what you add: it goes out below it, so never repeat it.`;
+
+/** The run's last message as a nudge quotes it: enough to tell a line on the way from an answer. */
+const QUOTED_MAX_CHARS = 600;
+const quoted = (message: string) =>
+  `"${message.length > QUOTED_MAX_CHARS ? `${message.slice(0, QUOTED_MAX_CHARS)}…` : message}"`;
+
+/**
+ * The same nudge when what the turn wrote was dropped, since it only repeated its last message (`heldWords`): nobody
+ * read it, so it never hears that they did, nor that it may end without any text.
+ */
+export const droppedNudge = (nudge: string, last: string) =>
+  `Not posted: what you just wrote adds nothing to your last message, which is still all they have read: ${quoted(last)}. ${nudge} What you write next goes out below that message: write the result whole.`;
+
+/**
+ * What a run reads, once, when it said it would do more, went on working and ended without a word: what it found is
+ * only in its own work, and the message that promised it would stand as the answer.
+ */
+export const owedNudge = (last: string) =>
+  `You said you would do more, went on working and ended without writing anything. Your last message is all they have read: ${quoted(last)}. Write the answer to what they asked now, whole, with what you found. If you couldn't finish, say what you have and what is missing. If that message already gives them everything, say so in one line.`;
 
 /** What a run posts after a reply it held back: its new words alone, both, or only the held ones. */
 export type HeldReplyRead = "reply" | "both" | "held";
@@ -623,6 +646,10 @@ export async function languageHold(
   return language && language !== "en" ? languageNudge(language, rows.length > 0 ? "people" : "instructions") : "";
 }
 
+/** What a run reads when what its calls left behind needs it once more (`ToolDefinition.left`): its reply is not posted. */
+export const undoneNudge = (how: string) =>
+  `Not posted: something of yours is still open.\n${how}\nSee to it now with your tools, then answer. Nobody saw that reply: write your answer whole.`;
+
 /**
  * What a run reads, once, when its reply says something was made, sent or done that none of its calls did (ADR 0167):
  * its reply is not posted, since it claims a result nobody gets.
@@ -975,14 +1002,24 @@ export function callLine(name: string, input: unknown, result?: { content: strin
   const asked = Array.isArray(i.questions)
     ? i.questions.map((q) => (q as { question?: unknown } | null)?.question).filter((q) => typeof q === "string")
     : [];
-  const arg = ["query", "url", "command", "q", "prompt", "question", "message", "text", "path", "name"]
+  // A plan in the person's browser is a whole piece of work in one call: cut like the others, work that was done reads
+  // as only claimed, or as still to do.
+  const plan = name === PERSONAL_BROWSER;
+  const arg = (
+    plan ? ["do"] : ["query", "url", "command", "q", "prompt", "question", "message", "text", "path", "name"]
+  )
     .map((k) => i[k])
     .concat(name === RUN_CODE_TOOL ? i.code : undefined)
     .concat(asked.join(" / "), Array.isArray(i.urls) ? i.urls.join(" ") : "")
     .find((v): v is string => typeof v === "string" && v.trim() !== "");
-  const said = result ? oneLineCut(result.content.slice(0, 600).replace(ENVELOPE_TAG, " "), 90) : "";
-  const outcome = !result ? "" : ` → ${result.isError ? "failed: " : ""}${said || "(empty)"}`;
-  return `${name}${arg ? `(${oneLineCut(arg, 80)})` : ""}${outcome}`;
+  const [asks, says] = plan ? [600, 900] : [80, 90];
+  const content = (plan ? result?.content : result?.content.slice(0, 600))?.replace(ENVELOPE_TAG, " ") ?? "";
+  // What a plan had left as it was answered is over when a turn ends (`ToolDefinition.left`): read as still being done,
+  // finished work is sent back. What colleagues did in the same tab is none of its own work, and what the page shows
+  // now, which proves the reply, no longer fits after it.
+  const said = plan ? ownAnswer(content).replace(STILL_BEING_DONE, "Done right after:") : content;
+  const outcome = !result ? "" : ` → ${result.isError ? "failed: " : ""}${oneLineCut(said, says) || "(empty)"}`;
+  return `${name}${arg ? `(${oneLineCut(arg, asks)})` : ""}${outcome}`;
 }
 
 const oneLineCut = (text: string, max: number) => cutText(text.replace(/\s+/g, " ").trim(), max);
@@ -1105,6 +1142,13 @@ export interface TurnEnd {
   /** Addressed directly, it wrote nothing (or only the silence word). */
   unanswered: boolean;
   /**
+   * It promised more in its last message, worked since, and this turn wrote nothing: that message, all people have of
+   * its work ("" or none: it owes nothing).
+   */
+  owed?: string;
+  /** The run has no turn left after this one. */
+  lastTurn?: boolean;
+  /**
    * Its answer names agents or people outside the conversation (`unreachedNote`, "" none): the mention reached nobody.
    * Judged: a hand-off or a message by that mention goes on with this note, a mention that only names them ends as
    * judged.
@@ -1131,6 +1175,8 @@ export interface TurnEnd {
    * says once whether it still needs them before ending.
    */
   openRequest?: string;
+  /** What came to nothing of the work its calls had left under way (`ToolDefinition.left`, "" none). */
+  undone?: string;
   /** A widget's run whose data `update_widget` hasn't taken (ADR 0135 §5): it is told once (`WIDGET_NUDGE`). */
   widgetOwed?: boolean;
   /** Something durable other than its own returns brings it back (`wakesLater`), read only when the judgment would run. */
@@ -1180,6 +1226,8 @@ export async function decideTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
  * it.
  */
 const UNPOSTED = new Set([
+  "owed",
+  "owed_cap",
   "pause",
   "stuck",
   "widget",
@@ -1194,6 +1242,7 @@ const UNPOSTED = new Set([
   "unbacked_cap",
   "unposted",
   "ask_elsewhere",
+  "undone",
 ]);
 
 /** A person's conversation only: another agent may use a tool's name, read its computer's shared folder, or English. */
@@ -1216,8 +1265,23 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   if (t.bound) return { outcome: "done", rule: t.bound };
   // Quiet or not, a widget's run speaks only through update_widget: without it, nobody gets anything.
   if (t.widgetOwed && canNudge) return { outcome: "continue", rule: "widget", nudge: WIDGET_NUDGE };
+  if (t.undone && canNudge) return { outcome: "continue", rule: "undone", nudge: undoneNudge(t.undone) };
   if (t.quiet) return { outcome: "done", rule: "quiet" };
   if (t.decided && canNudge) return { outcome: "continue", rule: "decision", nudge: decisionNudge(t.decided) };
+  // Its work went on past its promise and reached nobody. Asked once for the answer, whatever nudges it had before: each
+  // of them needed new work, and this is where that work is told. Still none, the run failed, never done.
+  if (t.owed && !t.waitsForChoice) {
+    const [wakes, returns, comesBack] = await Promise.all([
+      t.wakesLater().catch(() => false),
+      t.returns ? t.returns().catch(() => []) : [],
+      t.comesBack ? t.comesBack().catch(() => false) : false,
+    ]);
+    if (wakes || returns.length > 0) return { outcome: "waiting", rule: "wakes_later" };
+    if (comesBack) return { outcome: "waiting", rule: "comes_back" };
+    return t.state.owedNudged || t.lastTurn
+      ? { outcome: "done", rule: "owed_cap" }
+      : { outcome: "continue", rule: "owed", nudge: owedNudge(t.owed) };
+  }
   if (t.unanswered && canNudge) return { outcome: "continue", rule: "answer", nudge: ANSWER_NUDGE };
   if (t.openRequest && !t.state.requestNudged)
     return { outcome: "continue", rule: "open_request", nudge: t.openRequest };
@@ -1385,6 +1449,7 @@ export function advance(state: ContinuationState, d: TurnEndDecision, executed: 
   if (d.rule === "ask") return { ...rest, askNudged: true, askPending: true };
   if (d.rule === "secret") return { ...rest, secretNudged: true };
   if (d.rule === "open_request") return { ...rest, requestNudged: true };
+  if (d.rule === "owed") return { ...rest, owedNudged: true };
   // A reply held for its wording answers no ask: one it was told to ask still becomes the question card.
   if (d.rule === "local_paths") return { ...state, pathsNudged: true };
   if (d.rule === "tool_names") return { ...state, toolsNudged: true };

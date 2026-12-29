@@ -309,9 +309,27 @@ const RoomEvent = z.discriminatedUnion("kind", [
   }),
 ]);
 
-export const VoiceRoom = z.object({ callId: z.uuid(), events: z.array(RoomEvent).min(1).max(50) }).openapi("VoiceRoom");
+/**
+ * Each event of a request is read by itself. The voice service drops a refused request whole, what was said in it
+ * included, so an event core doesn't know (a kind newer than this server) or can't take (a line too long) is left out
+ * and the others go on.
+ */
+const readable = <T extends z.ZodType>(event: T, list: z.ZodArray<T>) =>
+  z.preprocess((sent) => (Array.isArray(sent) ? sent.filter((e) => event.safeParse(e).success) : sent), list);
 
-export const VoiceEvents = z.object({ events: z.array(VoiceEventSchema).max(200) }).openapi("VoiceEvents");
+/** The kinds of the events `VoiceEvents` left out, each once. */
+export function unreadKinds(sent: unknown[]): string[] {
+  const unread = sent.filter((e) => !VoiceEventSchema.safeParse(e).success);
+  return [...new Set(unread.map((e) => String((e as { type?: unknown } | null)?.type).slice(0, 40)))];
+}
+
+export const VoiceRoom = z
+  .object({ callId: z.uuid(), events: readable(RoomEvent, z.array(RoomEvent).min(1).max(50)) })
+  .openapi("VoiceRoom");
+
+export const VoiceEvents = z
+  .object({ events: readable(VoiceEventSchema, z.array(VoiceEventSchema).max(200)) })
+  .openapi("VoiceEvents");
 
 export const VoiceOk = z.object({ ok: z.literal(true) }).openapi("VoiceOk");
 

@@ -290,11 +290,11 @@ const styles = StyleSheet.create({
   amount: { minWidth: 64, textAlign: "right" },
   budget: { gap: SPACE[2] },
   input: {
+    ...fieldText("body"),
     minHeight: 46,
     borderRadius: 13,
     paddingHorizontal: SPACE[4],
     paddingVertical: SPACE[2],
-    ...fieldText("body"),
   },
   start: { alignSelf: "flex-start" },
 });

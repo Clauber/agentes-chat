@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button } from "@/ui";
+import { SPACE } from "@/ui/rhythm";
 import { Meter } from "../settings/parts";
 import { useErrorToast } from "../shared/hooks";
 import { Note } from "./parts";
@@ -29,7 +30,7 @@ export function CliFetchNote({ machineId, cli }: { machineId: string; cli: strin
           {line.text}
         </Note>
         {line.percent !== null ? (
-          <View style={styles.bar}>
+          <View style={styles.under}>
             <Meter value={line.percent} max={100} label={line.text} />
           </View>
         ) : null}
@@ -41,7 +42,7 @@ export function CliFetchNote({ machineId, cli }: { machineId: string; cli: strin
       <Note icon="x" inset live>
         {line.text}
       </Note>
-      <View style={styles.action}>
+      <View style={styles.under}>
         <Button
           variant="secondary"
           size="sm"
@@ -57,6 +58,5 @@ export function CliFetchNote({ machineId, cli }: { machineId: string; cli: strin
 
 const styles = StyleSheet.create({
   block: { gap: 8 },
-  bar: { paddingHorizontal: 16 },
-  action: { paddingHorizontal: 16, alignItems: "flex-start" },
+  under: { paddingHorizontal: SPACE[1] },
 });

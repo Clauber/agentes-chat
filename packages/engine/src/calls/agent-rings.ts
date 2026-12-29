@@ -581,11 +581,11 @@ export async function startAgentCall(
     dedupeKey: `${CALL_SWEEP_JOB}:${id}`,
     runAt: new Date(now.getTime() + EMPTY_GRACE_MS + 1000),
   });
-  await seatAgent(deps, call, agent.id, personId);
   try {
+    await seatAgent(deps, call, agent.id, personId);
     await voiceAgent(deps, call, agent, personId);
   } catch {
-    // It ended with the agent gone (`agentGone`), which left the message.
+    // It ended, by then or with the agent gone (`agentGone`), which left the message.
     return { called: false, why: "failed", left: true };
   }
   await followAgentRing(deps, id);

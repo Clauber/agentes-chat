@@ -158,6 +158,7 @@ function Settings({
   tab,
   create,
   service,
+  forAgentId,
 }: {
   /** The section a link names; none (`/settings`): Geral for who opens it, else their first one. */
   section?: SettingsSection;
@@ -185,6 +186,7 @@ function Settings({
   create?: boolean;
   /** Conectores: the service whose page is open. */
   service?: string;
+  forAgentId?: string;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -283,6 +285,7 @@ function Settings({
           mail={mail}
           account={account}
           service={service}
+          forAgentId={forAgentId}
         />
       )}
       {current === "storage" && <StorageSection />}

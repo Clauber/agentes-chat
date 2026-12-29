@@ -1,4 +1,3 @@
-import type { AccessTool } from "@agenteschat/client";
 import { keys, refreshConnectionUsers, useCatalog, useConnections, useCustomServers } from "@agenteschat/client";
 import {
   type AccessResource,
@@ -7,15 +6,13 @@ import {
   type LevelState,
   levelWord,
   saveLevels,
+  toolLabel,
   toolsAt,
 } from "@agenteschat/client/lib/access-levels";
 import { type ConnectedItem, connectedItems, itemName } from "@agenteschat/client/lib/connected";
 import { joinNames, namesText } from "@agenteschat/client/lib/format";
 import type { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { addsConnectors } from "@agenteschat/client/lib/permissions";
-import { builtinToolText } from "@agenteschat/client/lib/scopes";
-import { labelIsName } from "@agenteschat/client/lib/tool-labels";
-import { partsOf, toolName } from "@agenteschat/client/lib/tool-review";
 import {
   type AgentAppearance,
   Button,
@@ -95,19 +92,6 @@ export function ResourceIcon({
     return <ConnectorIcon def={item?.def ?? null} image={item?.image} label={name} />;
   }
   return <GlyphTile icon={AREA_ICON[resource.area ?? ""] ?? "settings"} />;
-}
-
-/**
- * A tool in words, "Ler arquivo" for `github_get_file_contents` (`toolName`: the catalog, else its verb and nouns); a
- * custom tool's label when someone named it; built-ins translated.
- */
-export function toolLabel(t: TFunction, r: AccessResource, tool: AccessTool) {
-  if (r.kind === "builtin") return builtinToolText(t, tool).label;
-  if (r.custom && !labelIsName(tool.label, tool.name)) return tool.label;
-  const prefix = r.connector && !r.custom ? `${r.connector.replaceAll("-", "_")}_` : "";
-  // A numbered connection's tools (`linear_2_create_issue`) lose the number too.
-  const own = prefix && tool.name.startsWith(prefix) ? tool.name.slice(prefix.length).replace(/^\d+_/, "") : tool.name;
-  return toolName(t, partsOf(own), own);
 }
 
 /**
@@ -300,7 +284,7 @@ export function PersonalTag() {
 }
 
 /** No connector in the workspace yet, on an agent's access: the way to it, or who has it. */
-export function NoConnectors({ look }: { look: AgentAppearance | true }) {
+export function NoConnectors({ look, agentId }: { look: AgentAppearance | true; agentId: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const admin = addsConnectors(org);
@@ -312,7 +296,7 @@ export function NoConnectors({ look }: { look: AgentAppearance | true }) {
       actions={
         admin && (
           <Button asChild variant="primary" icon="plus">
-            <AppStoreLink>{t("connectors.add")}</AppStoreLink>
+            <AppStoreLink forAgentId={agentId}>{t("connectors.add")}</AppStoreLink>
           </Button>
         )
       }

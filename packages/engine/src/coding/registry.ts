@@ -1,6 +1,7 @@
 import type { AgentScope } from "@agenteschat/adapters";
 import {
   type CodingAppId,
+  type CodingMode,
   codingAppIds,
   type DirectCodingAppId,
   isDirectCodingApp,
@@ -89,7 +90,7 @@ export function bindCodingMcp(
     ...(models &&
       models.access === "read" &&
       !models.asks && {
-        listModels: (search?: string) => t3Models(call, search),
+        listModels: (search?: string, mode?: CodingMode) => t3Models(call, search, mode),
       }),
     asks: (op: "start" | "send" | "stop") => !!allowed(actions[op])?.asks || (op === "send" && !!pending?.asks),
     provider: adapter.create(async (name, args) => {

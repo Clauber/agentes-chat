@@ -410,7 +410,11 @@ async function boot(
     // Product analytics' collector (ADR 0274): the apps' events and the workspaces' own, only with `ANALYTICS_API_URL`.
     productAnalytics: createProductAnalyticsSender(productAnalyticsOf(config)),
     // Calls with agents (ADR 0298), only with `VOICE_SERVICE_URL` and its token.
-    voice: createVoiceService({ url: config.VOICE_SERVICE_URL, token: config.VOICE_SERVICE_TOKEN }),
+    voice: createVoiceService({
+      url: config.VOICE_SERVICE_URL,
+      token: config.VOICE_SERVICE_TOKEN,
+      onFailure: (failure) => log.warn("voice service didn't answer", failure),
+    }),
   };
   // Product analytics is optional (ADR 0274 §5): a value it can't use is named here, never a refusal to start.
   const unusedAnalytics = unusedAnalyticsSettings(process.env, config);
@@ -861,6 +865,7 @@ async function boot(
       browserLive: engine.browserLive,
       streams: engine.streams,
       talker: engine.talker,
+      warmWhileTyping: engine.warmWhileTyping,
       router: engine.router,
       jevKey: engine.jevKey,
       gifKey: gifKey ?? undefined,

@@ -29,7 +29,7 @@ import { CLI_FLOORS, CLI_UPDATE_COMMAND, cliVersionProblem, type FloorCli } from
 import { autoContextFor } from "@agenteschat/providers/context-limits";
 import { planModel, planOf } from "@agenteschat/providers/plans";
 import { getAgentCached } from "../agents";
-import { isShutdown } from "../cancel";
+import { isPause, isShutdown } from "../cancel";
 import { fetchesCli } from "../cli-fetch";
 import type { CodeSetup } from "../git/machine";
 import type { OwnMcpFields, OwnMcpWithheld } from "../local-mcp";
@@ -41,7 +41,7 @@ import {
   type MachineCallOptions,
   MachineRequestError,
   type MachineStatus,
-  stopHeld,
+  stopHeldTurn,
   TurnLeftError,
 } from "../machine-hub";
 import {
@@ -458,7 +458,7 @@ export async function callTurnThroughDrops(
   let until = 0;
   const stopping = () => call.signal?.aborted === true && isShutdown(call.signal.reason);
   const saved = async (waitMs = 0) =>
-    (reattach && (await hub.savedTurn?.(machineId, request.runId, waitMs).catch(() => null))) || null;
+    (reattach && (await hub.savedTurn?.(machineId, request, waitMs).catch(() => null))) || null;
   const ended = await saved();
   if (ended) return ended;
   for (let drops = 0; ; ) {
@@ -498,7 +498,11 @@ export async function callTurnThroughDrops(
         if (stopping()) {
           const status = await hub.status(machineId).catch(() => null);
           if (reattach || (status?.protocol ?? 0) >= HELD_TURN_PROTOCOL) throw new TurnLeftError();
-        } else void stopHeld(hub, machineId, { op: "brain.turn", ...request }, waitMs);
+        } else {
+          // A paused run comes back under the same id: told for longer, its next turn there could be the one that ends.
+          const paused = isPause(call.signal?.reason);
+          void stopHeldTurn(hub, machineId, request.runId, paused ? waitMs : undefined);
+        }
         throw new MachineRequestError("canceled", "canceled");
       }
       if (!back)
@@ -743,6 +747,7 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
         const apart = (status?.protocol ?? 0) >= CONVERSATION_PROTOCOL;
         const request: BrainTurnRequest = {
           runId: turn.runId,
+          ...(turn.turnId ? { turnId: turn.turnId } : {}),
           kind: "claude_code",
           session: { id: session.id, resume: session.resume },
           cwd: code?.cwd || session.cwd,
@@ -757,6 +762,7 @@ export function createClaudeCodeBrain(deps: ClaudeCodeBrainDeps): Brain {
           ...(session.codeSession && !held.locked ? { codeSession: true } : {}),
           ...(permissions ? { permissions } : {}),
           ...accountFields(status?.protocol, turn),
+          ...(turn.thinking ? { thinking: turn.thinking } : {}),
           ...contextFields(status?.protocol, turn, "claude_code"),
           ...(turn.personWaiting ? { personWaiting: true } : {}),
           ...(turn.inCall ? { inCall: true } : {}),

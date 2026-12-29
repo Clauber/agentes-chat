@@ -23,7 +23,12 @@ opens a chat with the selected agent.
    and paste the MCP URL.
    A person who manages apps connects it for the team. If the team already has a connection, open it
    under **Settings → Apps** to share it with more agents without signing in again.
-3. Authorize supervised work in T3 Code. Check which agents can use the connection and the access each
+3. Approve **Full access** in T3 Code. That is the most a thread can be given, not how each one runs: the
+   connection's **Default thread permission** decides that, and it starts at **Auto**. If an AI has
+   no Auto, or you approved less access, the thread runs in **Auto-accept edits** or, if T3 Code refuses that too, in
+   **Supervised**. Auto never opens a thread with more freedom than Auto. Only a connection set to **Full access** falls
+   back to T3 Code's own default, within the access you approved. Choose **Supervised** in the connection to be asked
+   every time. Check which agents can use the connection and the access each
    one has. The team connection can initially include every agent. Limit it to those who need it.
    Under **Review access**, verify the tools below. Start with approval for changes.
 4. Optionally set a default model in T3 Code for the project or the environment. The project's choice
@@ -37,7 +42,7 @@ opens a chat with the selected agent.
 | --- | --- | --- |
 | `t3_project_list` | Read | Choose a project |
 | `t3_thread_read` | Read | Get the result, outstanding questions, pull request and what the session did, step by step |
-| `t3_thread_launch` | Approval or write | Start a supervised thread in a worktree |
+| `t3_thread_launch` | Approval or write | Start a thread in a worktree, in the connection's default thread permission |
 | `t3_thread_send` | Approval or write | Continue in that thread |
 | `t3_thread_interrupt` | Approval or write | Request a stop |
 | `orchestrator_capabilities` | Optional read | Offer up to four available models when there is no default. Without this permission, enter `provider/model` in the answer. |
@@ -48,6 +53,10 @@ opens a chat with the selected agent.
 
 If you leave `t3_pending_request` off or require approval for it, answer in T3 Code. Native permission prompts and
 forms with several answers always stay there. Open the session from its details when T3 supplies a link.
+
+T3 Code refuses messages, answers and stops from here for a session with more access than the connection. That
+happens when someone switches a session from **Supervised** to another mode, such as **Full access**. Set it back to
+**Supervised** in T3 Code, or go on with it there. Its progress still shows here.
 
 Each launch requests a separate worktree. For a project with a Git remote, the base is the remote's default
 branch as recorded in the checkout (usually `origin/HEAD`). For a local project, the base is `HEAD`. If T3 Code
@@ -186,6 +195,8 @@ Manage which repositories the connection can access in the coding app.
 - When work is active, you can let it finish or explicitly stop it before closing or archiving.
   If the coding app cannot confirm the stop, the conversation stays available. Check the session
   before trying again.
+- The pull request shown is the one T3 Code links to the session. Without one, a link in the session's answer counts
+  only when it is of the project's own repository.
 - A GitHub pull request link works on its own. To see merge and CI updates and the lines added and removed
   in the pull request, connect a workspace GitHub account, grant the agent pull request read access and
   include the repository. Checks and commit statuses need read

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { type Database, rowsOf, schema, sql, tracingLogger } from "@agenteschat/db";
 import { createTestDatabase } from "@agenteschat/db/testing";
 import { PGlite } from "@electric-sql/pglite";
-import { createPostgresSearchResolver, type SearchIndex } from "../src";
+import { createPostgresSearchResolver, type SearchIndex, type SearchQuery } from "../src";
 import { backfillFoldedSearch, foldedTsv } from "../src/search";
 
 let db: Database;
@@ -31,7 +31,7 @@ beforeEach(async () => {
 });
 afterEach(() => close());
 
-const find = async (text: string, extra: { match?: "all" | "any"; minTextRank?: number } = {}) =>
+const find = async (text: string, extra: Partial<Pick<SearchQuery, "match" | "minTextRank" | "typos" | "link">> = {}) =>
   (await index.query({ text, visibleChannelIds: [], ...extra })).map((h) => h.snippet);
 
 /** The statements `work` runs: Drizzle hands its logger each one and its parameters. */
@@ -78,6 +78,32 @@ test("a typo finds the closest documents when the words match nothing; never in 
   expect(await find("anucio", { match: "any" })).toContain("o anúncio da campanha foi aprovado");
   expect(await find("xylofone quixotic")).toEqual([]);
   expect(await find("planejamneto", { match: "any", minTextRank: 0.01 })).toEqual([]);
+  // Whoever wants only what holds the words doesn't pay for a comparison with all the rest.
+  expect(await find("planejamneto", { typos: false })).toEqual([]);
+});
+
+test("a page is found in every text with a link to it, however the link ends, and never in another page's", async () => {
+  const [org] = await db.select().from(schema.organizations);
+  if (!org) throw new Error("no org");
+  const page = "crm.example.com/deals/7";
+  const links = [
+    `https://${page}`,
+    `Closed: https://www.${page}/.`,
+    `[the deal](https://${page})`,
+    `**https://${page}**, signed`,
+    `(see https://${page}?tab=notes&x=1)`,
+    `HTTPS://CRM.example.com/deals/7#history`,
+  ];
+  const others = [`https://${page}0`, `https://${page}/files`, `https://old.${page}`, `https://${page}-b?tab=notes`];
+  const doc = (body: string) => ({ orgId: org.id, kind: "message" as const, body, createdAt: new Date() });
+  await index.upsert([...links, ...others].map((b) => ({ ...doc(b), sourceId: crypto.randomUUID(), channelIds: [] })));
+  expect((await find(`"${page}"`, { link: page, typos: false })).sort()).toEqual([...links].sort());
+  // A team's own tools are often on none of the internet's names.
+  const inside = ["192.168.0.10:3000/deals/12", "jira:8080/browse/ABC-12", "xn--e1afmkfd.xn--p1ai/deals/14"];
+  const told = inside.map((address) => ({ ...doc(`It is at http://${address} now`), channelIds: [] }));
+  await index.upsert(told.map((d) => ({ ...d, sourceId: crypto.randomUUID() })));
+  for (const link of inside)
+    expect(await find(`"${link}"`, { link, typos: false })).toEqual([`It is at http://${link} now`]);
 });
 
 test("the typo fallback reads the newest documents in date order, never the whole workspace's", async () => {

@@ -9,6 +9,7 @@ import { deliverNoticeToRun } from "../run-resume";
 import type { CallCheck, ToolContext, ToolDefinition } from "../tools/types";
 import type { CodingDeps } from "./access";
 import { controlCodingLink, findCodingLink, refreshCodingLink } from "./links";
+import { CodingRefused } from "./provider";
 import { codingRefsOf } from "./refs";
 import { mentionedCodingSession, sessionHere } from "./sessions";
 import { sessionAppOf } from "./steps";
@@ -104,6 +105,7 @@ export function writeSessionTool(deps: CodingDeps, ctx: ToolContext): ToolDefini
         await follow(deps, call.orgId, { id, runId: call.runId, since: Date.now(), n: 0 }, state);
         return { content: "Sent. When its turn ends, or it asks something, you are told here." };
       } catch (error) {
+        if (error instanceof CodingRefused) return { content: error.message, isError: true };
         const refused = error instanceof ForbiddenError || error instanceof NotFoundError;
         return {
           content: refused

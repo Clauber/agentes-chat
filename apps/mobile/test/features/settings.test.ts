@@ -22,7 +22,6 @@ import {
   areaValues,
   exportFileName,
   grantCommand,
-  isGithubSkillLink,
   machineFacts,
   missingIdeas,
   NO_COMPUTER,
@@ -37,10 +36,7 @@ import {
   SETTINGS_SECTIONS,
   s3FormOf,
   s3Missing,
-  searchSkills,
   seenText,
-  skillLine,
-  skillSourceKey,
   stepAt,
   storageKey,
   toS3Input,
@@ -330,51 +326,10 @@ describe("Geral", () => {
   });
 });
 
-describe("Skills", () => {
-  const skills = [
-    { name: "Relatório", description: "Quando pedirem um resumo da semana" },
-    { name: "Deploy", description: "Publicar a versão nova" },
-  ];
-
-  test("search by name or what it's for, accents aside", () => {
-    expect(searchSkills(skills, "relatorio")).toEqual([skills[0]]);
-    expect(searchSkills(skills, "versão")).toEqual([skills[1]]);
-    expect(searchSkills(skills, "  ")).toEqual(skills);
-  });
-
-  test("where a skill came from, and only GitHub links install", () => {
-    expect(skillSourceKey({ source: "url", sourceUrl: "https://github.com/acme/skills/tree/main/deploy" })).toBe(
-      "github",
-    );
-    expect(skillSourceKey({ source: "url", sourceUrl: "https://example.com/skill.zip" })).toBe("url");
-    expect(skillSourceKey({ source: "manual", sourceUrl: null })).toBe("manual");
-    expect(isGithubSkillLink(" https://github.com/acme/skills ")).toBe(true);
-    expect(isGithubSkillLink("https://github.com/acme")).toBe(false);
-    expect(isGithubSkillLink("https://gitlab.com/acme/skills")).toBe(false);
-  });
-
-  test("its facts in the list", async () => {
-    const t = await translator("pt-BR");
-    const s = { source: "url" as const, sourceUrl: "https://github.com/acme/s", version: 3, defaultForNewAgents: true };
-    expect(skillLine(t, s, 2)).toBe("GitHub · Em agentes novos · 2 agentes usam");
-    // Made here, its version: its page says them.
-    expect(skillLine(t, { ...s, source: "manual", defaultForNewAgents: false }, 0)).toBe("Nenhum agente usa");
-    expect(skillLine(t, { ...s, source: "manual", defaultForNewAgents: false }, null)).toBe("");
-    expect(skillLine(t, { ...s, autoUpdate: true }, null)).toBe("GitHub · Em agentes novos · Atualiza sozinha");
-    const waiting = { scripts: ["run.sh"], at: "2026-11-03T10:00:00Z", dismissed: false };
-    expect(skillLine(t, { ...s, autoUpdate: true, pendingUpdate: waiting }, null)).toBe(
-      "GitHub · Em agentes novos · Atualização esperando",
-    );
-    expect(skillLine(t, { ...s, pendingUpdate: { ...waiting, edited: true } }, null)).toBe(
-      "GitHub · Em agentes novos · Link e agentes mudaram",
-    );
-  });
-
-  test("a long install's line moves on and stays on the last step", () => {
-    expect(stepAt(0, 0, 3)).toBe(0);
-    expect(stepAt(0, 2600, 3)).toBe(1);
-    expect(stepAt(0, 60_000, 3)).toBe(2);
-  });
+test("a long install's line moves on and stays on the last step", () => {
+  expect(stepAt(0, 0, 3)).toBe(0);
+  expect(stepAt(0, 2600, 3)).toBe(1);
+  expect(stepAt(0, 60_000, 3)).toBe(2);
 });
 
 describe("Computadores", () => {

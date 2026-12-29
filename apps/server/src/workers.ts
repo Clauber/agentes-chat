@@ -98,6 +98,7 @@ import {
   type SiteIcons,
   settleAllUnanswered,
   settlePlanNearLimits,
+  stopHeldTurn,
   sweepBrowserDevices,
   sweepEndedInboxes,
   sweepExpiredVoice,
@@ -990,7 +991,11 @@ export function startWorkers(deps: WorkerDeps) {
 
   const offWake = deps.pubsub.subscribe(WAKE_TOPIC, () => void ticks.get("outbox")?.());
   // A person canceled a run: the instance executing it aborts it.
-  const offCancel = listenForRunCancels(deps.pubsub);
+  const { machines: hub } = deps;
+  const offCancel = listenForRunCancels(
+    deps.pubsub,
+    hub && ((machineId, runId) => void stopHeldTurn(hub, machineId, runId)),
+  );
 
   return {
     /** Process the outbox now instead of waiting for the next interval. */

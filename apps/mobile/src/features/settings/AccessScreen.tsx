@@ -1,4 +1,11 @@
-import { type AgentAccess, keys, useAgentAccess, useAgents, useQuickLevels } from "@agenteschat/client";
+import {
+  type AgentAccess,
+  keys,
+  useAgentAccess,
+  useAgents,
+  useApprovalRules,
+  useQuickLevels,
+} from "@agenteschat/client";
 import {
   type AccessResource,
   accessParts,
@@ -118,6 +125,7 @@ export function AgentAccessScreen({ agentId }: { agentId: string }) {
   const access = useAgentAccess(orgId, agentId, manages);
   const items = useConnectedById();
   const quick = useQuickLevels(orgId, agentId);
+  const rules = useApprovalRules(orgId, agentId).data ?? null;
   const name = agent?.name ?? "";
 
   const refused = (e: unknown) => {
@@ -154,7 +162,7 @@ export function AgentAccessScreen({ agentId }: { agentId: string }) {
     const item = r.connectionId ? items.get(r.connectionId) : undefined;
     // While a level is on its way, the one asked for.
     const level = quick.asked[r.id] ?? levelOf(r);
-    const { line, hint } = accessFacts(t, r, level, agent?.brain?.kind, i18n.language, agent?.approvalsLevel);
+    const { line, hint } = accessFacts(t, r, level, agent?.brain?.kind, i18n.language, agent?.approvalsLevel, rules);
     return (
       <GroupedRow
         key={r.id}

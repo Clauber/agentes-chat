@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
 import { above } from "../chat";
 import { animate, motion as preference, pressBack, styleOf } from "../native";
-import { ADA_ID, controls, field, meWithRole, phone, press, seedState, settle, show } from "../render";
+import { ADA_ID, controls, field, meWithRole, phone, press, seedState, settle, show, type } from "../render";
 
 const { useAnimatedRef } = await import("react-native-reanimated");
 const { TeamPeek } = await import("../../src/features/chats/TeamPeek");
@@ -154,14 +154,34 @@ test("the + opens what there is to start and who to talk to, in the field's own 
       "Ada",
     ]),
   );
-  await press("Event");
-  expect(phone.opened.at(-1)).toBe("/calendar/new");
+  await press("Channel");
+  expect(phone.opened.at(-1)).toBe("/new-channel");
   expect(control.get().make).toBeNull();
   await press("New");
   await press("Ada");
   await settle(4);
   expect(phone.opened.at(-1)).toMatch(/^\/chat\//);
   expect(control.get().make).toBeNull();
+});
+
+test("a line is written in the bar's own glass, and whatever ends it from outside leaves its words for next time", async () => {
+  const { control } = await overChats();
+  const begin = async () => {
+    await press("New");
+    await press("Task");
+    expect(control.get().make).toBe("write");
+    return field(/needs to be done/).value;
+  };
+  expect(await begin()).toBe("");
+  await type(/needs to be done/, "Order the shelves");
+  // Android's back, a touch on what is seen under it, a link to a place.
+  for (const out of [pressBack, control.leave, control.linked]) {
+    await act(async () => void out());
+    await settle();
+    expect(control.get().make).toBeNull();
+    expect(controls()).toContain("New");
+    expect(await begin()).toBe("Order the shelves");
+  }
 });
 
 test("nobody is offered what they may not start, and who to talk to is there all the same", async () => {

@@ -263,15 +263,20 @@ describe("Perfil: o que pode usar", () => {
         },
       ],
     } as unknown as AgentAccess;
-    const { lines, asks } = usesOf(access);
+    const lines = usesOf(access);
     expect(lines.map((l) => [l.label, l.level])).toEqual([
       [{ text: "GitHub" }, "write"],
       [{ text: "Sentry" }, "read"],
       [{ area: "drive" }, "write"],
     ]);
-    expect(asks).toBe(true);
-    expect(usesOf(access, "never").asks).toBe(false);
-    expect(usesOf(null)).toEqual({ lines: [], asks: false });
+    const asks = (...of: Parameters<typeof usesOf> extends [unknown, ...infer More] ? More : never) =>
+      usesOf(access, ...of).map((l) => l.asks);
+    expect(asks()).toEqual([1, 0, 0]);
+    expect(asks("never")).toEqual([0, 0, 0]);
+    // Not read yet, nothing is said to ask that a rule may approve. At "always" no rule is read.
+    expect(asks("risky", {}, null)).toEqual([0, 0, 0]);
+    expect(asks("always", {}, null)).toEqual([1, 0, 0]);
+    expect(usesOf(null)).toEqual([]);
     // Each line carries the levels its picker offers: an app with a read tool all three.
     expect(lines[0]?.levels).toEqual(["none", "read", "write"]);
   });
@@ -316,7 +321,7 @@ describe("Perfil: o que pode usar", () => {
   });
 
   test("a level on its way shows at once: an app just given is on the list, one taken off is off it", () => {
-    const shown = (asked: Record<string, Level>) => usesOf(workspace, null, asked).lines.map((l) => [l.key, l.level]);
+    const shown = (asked: Record<string, Level>) => usesOf(workspace, null, asked).map((l) => [l.key, l.level]);
     expect(shown({})).toEqual([["connector:c1", "read"]]);
     expect(shown({ "connector:c1": "write", "connector:c2": "read" })).toEqual([
       ["connector:c1", "write"],

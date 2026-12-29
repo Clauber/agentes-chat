@@ -610,9 +610,7 @@ export function registerConnectorTools(deps: AppsToolDeps, p: AppPrincipal, tool
           useInstructions: args.use_server_instructions,
           tools: server.tools.flatMap((t): ToolDecisionInput[] => {
             const g = given.get(t.name);
-            if (g) return [{ name: t.name, access: g.class, label: g.label ?? t.label, confirmed: true }];
-            // The rest stay as they are: their names, and a guessed level nobody set stays marked new.
-            return t.access ? [{ name: t.name, access: t.access, label: t.label, confirmed: false }] : [];
+            return g ? [{ name: t.name, access: g.class, label: g.label ?? t.label, confirmed: true }] : [];
           }),
         });
         return done({

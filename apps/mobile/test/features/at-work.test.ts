@@ -13,7 +13,7 @@ import {
 import type { TeamState } from "../../src/features/agents/team-list";
 import { cardSeen, workCardFacts } from "../../src/features/agents/work-card";
 import type { WaitingItem } from "../../src/features/chats/waiting";
-import { at, managedTask, translator } from "./fixtures";
+import { at, managedTask, pausedWithAllWait, translator } from "./fixtures";
 
 const work = (agentId: string, minutes: number, over: Partial<WorkItem> = {}): WorkItem => ({
   key: `r:${agentId}-run`,
@@ -191,6 +191,18 @@ describe("what a card says", async () => {
     });
     const stopped = { ...done, status: "canceled", stoppedBy: { userId: "me", name: "Me" } } as EndedTask;
     expect(card({ kind: "free" }, [], [stopped], first.seen).facts.stands).toBe("You stopped it");
+  });
+
+  test("an admin pauses every agent under one's eyes: the same words, Paused", () => {
+    const held = managedTask({
+      ...task,
+      status: "waiting_input",
+      held: "computer_busy",
+      work: null,
+      wait: pausedWithAllWait,
+    });
+    const { facts } = card({ kind: "free" }, [held], [], card(works(run)).seen);
+    expect(facts).toMatchObject({ stands: "Paused", what: "Check the prices", on: false, calls: false });
   });
 
   test("it comes to wait on me: what it asks, and the press opens that", () => {

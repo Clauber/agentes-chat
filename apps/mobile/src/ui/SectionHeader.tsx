@@ -150,11 +150,12 @@ const m3 = StyleSheet.create({
   h: { alignItems: "center" },
   // Material's title small: 14/20 medium.
   title: { fontWeight: weights.medium },
-  // Its words where the header's edge is (pulled out by its own 12), its ripple kept to its round shape.
+  // Its words where the header's edge is (pulled out by its own 12), at the title's right or under its start once the
+  // title takes the whole line; its ripple kept to its round shape.
   action: {
     minHeight: TEXT_BUTTON.height,
     paddingHorizontal: TEXT_BUTTON.padX,
-    marginRight: -TEXT_BUTTON.padX,
+    marginHorizontal: -TEXT_BUTTON.padX,
     marginVertical: -(TEXT_BUTTON.height - TEXT_BUTTON.line) / 2,
     borderRadius: TEXT_BUTTON.height / 2,
     overflow: "hidden",

@@ -202,7 +202,7 @@ function CallNow({ callId, answer = 0 }: { callId: string; answer?: number }) {
   if (ring && rang.current)
     return <Ring ring={ring} over={!rings} there={there} answer={answers.current ? answer : 0} onOver={closePage} />;
   if (mine) return <Ended session={mine} call={call.data} elsewhere={elsewhere} alone={alone.current} />;
-  if (call.isPending) return null;
+  if (call.isPending) return <Opening answers={answers.current} />;
   // Not mine to see (any more): a guest taken out while it rang, or whose call ended. The last answer stays in the cache.
   if (call.isError && rejoinIsOver(call.error)) return <Ended session={null} call={undefined} />;
   if (!call.data) return <LoadFailed error={call.error} onRetry={() => void call.refetch()} />;
@@ -442,6 +442,21 @@ function useWhole(who: { kind: "person" | "agent"; id: string } | null, saved?: 
         <Face who={{ type: "person", id: who.id }} size={size} />
       ),
   };
+}
+
+/** Not read yet, and nothing here knows of it: the call's page all the same, with the way out of it. */
+function Opening({ answers }: { answers: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <RingPage
+      {...useWhole(null)}
+      actions={<RoundControl icon="x" label={t("mobile.phoneCall.close")} onPress={closePage} />}
+    >
+      <Text variant="callout" tone="muted" style={styles.centred}>
+        {t(answers ? "mobile.phoneCall.connecting" : "mobile.common.loading")}
+      </Text>
+    </RingPage>
+  );
 }
 
 function Join({ call }: { call: CallView }) {

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import type { BrowserContext, Worker } from "playwright-core";
-import type { fixture } from "./fixture";
-import { picture, type sidePanel, toolbar, until } from "./panel";
+import type { fixture, TestModel } from "./fixture";
+import { CHIP, picture, type sidePanel, until } from "./panel";
 
 type Panel = Awaited<ReturnType<typeof sidePanel>>;
 type Group = { id: number; title: string; color: string; tabs: number[] };
@@ -24,16 +24,48 @@ export async function agentGroup(sw: Worker, count: number) {
   return group;
 }
 
+let asks = 0;
+/** What a person does to give the agent the page in front: they ask for something beside it. */
+export async function askBeside({ enter, press, has }: Panel, model: TestModel, text = "Fique nesta aba comigo") {
+  const answer = `Combinado, pedido ${++asks}.`;
+  model.plan([], answer);
+  await enter("textarea", text);
+  await press("Enter");
+  await has(answer);
+  if (model.error) throw model.error;
+}
+/** A menu closes as the window's focus moves between a tab and the panel: it is opened again. */
+async function more({ click, text }: Panel, item: string) {
+  await until(async () => {
+    if (!(await text()).includes(item)) await click("Mais");
+    return click(item, 1_500).then(
+      () => true,
+      () => false,
+    );
+  }, item);
+}
+/** `title`: the page in front, which the panel follows a moment after the tab does. */
+export async function leaveTab(panel: Panel, title: string) {
+  await panel.has(title);
+  await more(panel, "Tirar os agentes desta aba");
+}
+export async function openSettings(panel: Panel) {
+  await more(panel, "Configurações do navegador");
+}
+export async function openApp(panel: Panel) {
+  await more(panel, "Abrir no app");
+}
+
 /**
  * Start in the DM with no shared tab. The agent opens two real pages on its own, with no site question, then uses the
  * second one's live controls (ADR 0304, addendum of 2026-12-14).
  */
 export async function openFromChat(ctx: BrowserContext, panel: Panel, t: Awaited<ReturnType<typeof fixture>>) {
   const { site, agentId, orgId, origin, model } = t;
-  const { sw, click, has, evaluate } = panel;
+  const { sw, has, evaluate } = panel;
   assert.deepEqual(await groups(sw), []);
   const opening = ctx.waitForEvent("page");
-  await click("Conversar no app");
+  await openApp(panel);
   const dm = await opening;
   await dm.waitForURL(`${origin}/org/${orgId}/dm/agent/${agentId}`);
   const composer = dm.locator(".ac-composer textarea:visible").first();
@@ -81,14 +113,15 @@ export async function openFromChat(ctx: BrowserContext, panel: Panel, t: Awaited
   assert.equal(model.results.length, 9);
   assert(model.results.at(-1)?.content.includes(task));
   assert.equal(await evaluate<number>("window.reviews.size"), 0);
-  await has("2 abas compartilhadas");
   await picture("15-resposta");
 
+  // The panel shows the conversation that began in the app.
+  await has(done);
   await tomorrow.bringToFront();
-  await click("Parar de compartilhar");
+  await leaveTab(panel, "Amanhã ·");
   assert.deepEqual(await agentGroup(sw, 1), one);
   await today.bringToFront();
-  await click("Parar de compartilhar");
+  await leaveTab(panel, "Hoje ·");
   await until(async () => (await groups(sw)).length === 0, "remove the final group without closing its tabs");
   assert(!today.isClosed() && !tomorrow.isClosed());
   // Every site stays the installation's own grant: the extension keeps it after the last tab.
@@ -112,12 +145,12 @@ export async function addPersonalTab(ctx: BrowserContext, sw: Worker, site: stri
   await sw.evaluate(`chrome.tabs.group({tabIds:${id},groupId:${groupId}})`);
   const group = await agentGroup(sw, 2);
   assert(group.tabs.includes(id));
-  assert.equal(await page.locator("html > div").count(), 0);
+  assert.equal(await page.locator(CHIP).count(), 0);
   return page;
 }
 
-export async function personalLayout(ctx: BrowserContext, panel: Panel, site: string) {
-  const { sw, has, click } = panel;
+export async function personalLayout(ctx: BrowserContext, panel: Panel, site: string, model: TestModel) {
+  const { sw } = panel;
   const page = await ctx.newPage();
   await page.goto(`${site}/pesquisa`);
   await page.bringToFront();
@@ -125,13 +158,11 @@ export async function personalLayout(ctx: BrowserContext, panel: Panel, site: st
   const title = () => sw.evaluate<string>(`chrome.action.getTitle({tabId:${tabId}})`);
   const original = await title();
   const share = async () => {
-    toolbar();
-    await click("Compartilhar esta aba");
-    await has("Parar de compartilhar");
+    await askBeside(panel, model);
     assert.equal(await title(), "Dev - agentes.chat");
   };
   const stop = async () => {
-    await click("Parar de compartilhar");
+    await leaveTab(panel, await page.title());
     await until(async () => (await title()) === original, "restore the original toolbar title");
   };
   const id = await sw.evaluate<number>(`chrome.tabs.group({tabIds:${tabId}})`);

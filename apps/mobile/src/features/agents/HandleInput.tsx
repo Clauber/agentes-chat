@@ -50,16 +50,6 @@ export function HandleInput({
   );
 }
 
-/** What keeps a field from going through, in the danger color, read out when it shows. */
-export function ErrorLine({ text }: { text: string }) {
-  const c = useColors();
-  return (
-    <Text variant="footnote" style={{ color: c.danger }} accessibilityLiveRegion="polite">
-      {text}
-    </Text>
-  );
-}
-
 const styles = StyleSheet.create({
   row: {
     flexDirection: "row",

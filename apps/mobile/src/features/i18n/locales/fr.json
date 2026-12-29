@@ -25,6 +25,7 @@
   "sections": {
     "title": "Section",
     "where": "Où #{{channel}} se trouve pour vous",
+    "whereAgent": "Où {{name}} se trouve pour vous",
     "whereHelp": "Seule votre liste change. Chacun range ses propres sections.",
     "none": "Aucune section",
     "order": "Place dans la section",
@@ -333,6 +334,17 @@
     "inviteHint": "Par e-mail ou lien",
     "agent": {
       "question": "Que va-t-il faire ?"
+    },
+    "kind": "Élément à créer",
+    "write": {
+      "task": "Que faut-il faire ?",
+      "event": "Que va-t-il se passer ?",
+      "routine": "Que faut-il faire, et quand ?"
+    },
+    "made": {
+      "task": "Tâche créée",
+      "event": "Événement créé",
+      "routine": "Routine créée"
     }
   },
   "along": {
@@ -476,6 +488,7 @@
     "copied": "Copié",
     "seeAgent": "Voir {{name}}",
     "summaryMessage": "Résume-moi la discussion : que s'est-il passé pendant mon absence ?",
+    "summedUp": "{{name}} a résumé la discussion",
     "noMission": "Cette discussion n'a pas de mission.",
     "missionDone": {
       "pause": "Mission en pause",
@@ -903,7 +916,7 @@
         "hermes": "Hermes exporte depuis un terminal (`hermes profile export`), en .tar.gz que le téléphone ne peut pas ouvrir. Importez-le sur l'ordinateur ou choisissez ici les fichiers .md et .yaml du profil.",
         "openclaw": "OpenClaw garde les agents dans le dossier `~/.openclaw` de l'ordinateur. Choisissez ici les fichiers .md d'un espace de travail ou importez tout le dossier sur l'ordinateur.",
         "paperclip": "Collez le lien GitHub du paquet ci-dessous ou choisissez son COMPANY.md et les autres fichiers .md.",
-        "agenteschat": "Dans l'autre espace de travail : Paramètres › Importer et exporter › Télécharger le fichier. Choisissez ensuite le .json ici."
+        "agenteschat": "Dans l'autre espace de travail : Paramètres › Importer et exporter › Télécharger le fichier. Dans l'app Fichiers, un toucher le décompresse : choisissez ici le fichier agentes-chat.json qu'il contient."
       },
       "pick": "Choisir des fichiers",
       "pasteTitle": "Ou collez la réponse de l'autre app ou un lien GitHub",
@@ -1120,7 +1133,6 @@
       "plan_serves_one": "Votre {{plan}} sert désormais tout le workspace",
       "plan_serves_many": "Votre {{plan}} sert désormais tout le workspace",
       "plan_serves_other": "Votre {{plan}} sert désormais tout le workspace",
-      "plan_near_limit": "{{plan}} a utilisé {{percent}} % de sa limite",
       "plan_model_dropped_one": "{{model}} a quitté {{plan}}. {{names}} utilise {{runs}} pour l’instant",
       "plan_model_dropped_many": "{{model}} a quitté {{plan}}. {{names}} utilise {{runs}} pour l’instant",
       "plan_model_dropped_other": "{{model}} a quitté {{plan}}. {{names}} utilise {{runs}} pour l’instant",
@@ -1297,6 +1309,7 @@
     "off": "Désactivé",
     "notificationsPhone": "Notifications sur ce téléphone",
     "chatOpenAtHelp": "Là où vous vous êtes arrêté, une ligne « Nouveau » marque ce qui est arrivé ensuite.",
+    "linksNone": "Rien à lier à votre compte ici.",
     "notificationsOnHint": "Elles arrivent aussi dans le navigateur et l'app de bureau, si elles y sont activées.",
     "notificationsOffHint": "Activez-les pour recevoir les notifications ici. Les types ci-dessous s'appliquent à tous vos appareils.",
     "notificationsKindsHint": "L'activité garde tout. Ceci s'applique à cet espace de travail, sur tous vos appareils.",
@@ -1463,9 +1476,15 @@
     "viewBoard": "Tableau",
     "search": "Rechercher des tâches",
     "ask": "Demander quelque chose à l'équipe",
+    "show": {
+      "team": "Équipe",
+      "all": "Toutes",
+      "mine": "Pour moi",
+      "done": "Terminées"
+    },
     "list": {
-      "in_progress": "En cours",
       "in_review": "En revue",
+      "in_progress": "En cours",
       "todo": "À faire",
       "doneToday": "Terminées aujourd'hui",
       "doneBefore": "Terminées avant"
@@ -1535,12 +1554,6 @@
         "nextWeek": "Dans une semaine"
       },
       "created": "Tâche #{{number}} créée"
-    },
-    "show": {
-      "team": "Équipe",
-      "all": "Toutes",
-      "mine": "Pour moi",
-      "done": "Terminées"
     }
   },
   "drive": {
@@ -1601,6 +1614,12 @@
     "forgetTitle": "Oublier ce souvenir ?",
     "forgetText": "{{name}} cessera de l'utiliser dans les prochaines conversations."
   },
+  "skills": {
+    "linkOrName": "Lien ou nom du dépôt",
+    "installMany_one": "Installer {{count}} compétence",
+    "installMany_many": "Installer {{count}} compétences",
+    "installMany_other": "Installer {{count}} compétences"
+  },
   "proposals": {
     "title": "Améliorations des agents",
     "emptyTitle": "Rien n'a encore changé",
@@ -1618,32 +1637,23 @@
   },
   "wiki": {
     "noPages": "Aucune page pour l'instant.",
+    "ask": "Interroger le wiki",
+    "askAbout": "Une question sur cette page ?",
+    "tell": "Regarde dans le wiki : {{text}}",
+    "tellFolder": "Regarde dans le wiki, dans {{folder}} : {{text}}",
     "graph": "Connexions",
     "links_one": "{{count}} lien",
     "links_other": "{{count}} liens",
     "linksOut": "Renvoie vers",
     "continue": "Continuer la lecture",
-    "more": "Plus d'options",
-    "usedBy": "Agents qui l'utilisent",
-    "readsWeek_one": "{{count}} lecture cette semaine",
-    "readsWeek_many": "{{count}} lectures cette semaine",
-    "readsWeek_other": "{{count}} lectures cette semaine",
     "blank": "Page vide.",
     "folderGone": "Ce dossier n'a plus de pages.",
-    "reads_one": "{{count}} fois",
-    "reads_many": "{{count}} fois",
-    "reads_other": "{{count}} fois",
     "taskConflict": "La page a changé et elle est maintenant à jour. Vérifiez-la à nouveau.",
     "view": "Aperçu",
     "notSaved": "Aperçu · pas encore enregistré",
     "placeholder": "Écrivez ici. [[ crée un lien vers une autre page.",
     "hideKeyboard": "Masquer le clavier",
     "createLink": "Créer « {{title}} »",
-    "discardTitle": "Partir sans enregistrer ?",
-    "discardText": "Ce que vous avez écrit ici sera perdu.",
-    "discard": "Abandonner",
-    "conflictText": "La version enregistrée est maintenant la v{{version}}. Voyez la différence et choisissez celle qui reste.",
-    "conflictDiff": "Différence : enregistrée → la vôtre",
     "createAndWrite": "Créer et écrire",
     "exists": "Une page avec ce titre existe déjà.",
     "openExisting": "Ouvrir la page"
@@ -1703,6 +1713,7 @@
     "task": "Tâche",
     "conversation": "Conversation",
     "deleteAsk": "Supprimer cet événement ?",
+    "cancelReminderAsk": "Annuler ce rappel ?",
     "starts": "Début",
     "ends": "Fin",
     "addPeople": "Ajouter une personne ou un agent"
@@ -1757,8 +1768,7 @@
     "stopAll_one": "Arrêter la tâche",
     "stopAll_many": "Arrêter les {{count}} tâches",
     "stopAll_other": "Arrêter les {{count}} tâches",
-    "request": "Demande",
-    "stopTitle": "Arrêter « {{title}} » ?"
+    "request": "Demande"
   },
   "homeNow": {
     "working_one": "{{count}} au travail",
@@ -2751,11 +2761,6 @@
       "personal": "Personnel",
       "connections": "Connexions"
     },
-    "kind": {
-      "login": "Identifiant",
-      "key": "Clé",
-      "contact": "Coordonnées"
-    },
     "kinds": {
       "all": "Tout",
       "login": "Identifiants",
@@ -2951,30 +2956,29 @@
   "dashboards": {
     "create": "Créer",
     "routineTarget": "son widget",
+    "ask": "Une question sur les chiffres ?",
+    "askAbout": "À propos du tableau de bord « {{name}} » : {{text}}",
+    "publish": {
+      "workspace": "Publier ce tableau de bord pour tout l'espace de travail ?",
+      "roles": "Montrer ce tableau de bord à {{roles}} ?",
+      "now": "Vous seul le voyez aujourd'hui.",
+      "act": "Publier",
+      "show": "Montrer"
+    },
     "pin": {
       "which": "Quel graphique"
     },
     "organize": {
-      "holdHint": "Maintenez appuyé et faites glisser pour le déplacer.",
       "up": "Monter",
       "down": "Descendre",
-      "position": "{{at}} sur {{count}}",
       "saved": "Tableau de bord organisé"
-    },
-    "edit": {
-      "saved": "Tableau de bord enregistré"
     },
     "pinned": "Épinglé en haut",
     "unpinned": "Désépinglé",
     "widget": {
-      "refreshing": "{{name}} le met à jour.",
-      "scheduleSaved": "Il se met maintenant à jour {{schedule}}",
-      "alertSaved": "Alerte enregistrée",
-      "removed": "Widget retiré. Sa routine s'est arrêtée.",
-      "routine": "Sa routine",
+      "fresh": "Mis à jour {{ago}}, de nouveau {{next}}",
       "title": "Titre",
       "titlePlaceholder": "Un nom court pour le widget",
-      "titleSaved": "Titre enregistré",
       "screenAdd": "Ajouter à l’écran d’accueil",
       "screenTitle": "Widget de l’écran d’accueil",
       "screenPrivacy": "Ce widget apparaîtra dans la galerie de widgets du téléphone. Toute personne qui voit votre écran d’accueil pourra lire ses données.",
@@ -3018,12 +3022,6 @@
       "testReal": "Tester avec de vraies données",
       "addHome": "Ajouter à l’accueil",
       "addTo": "Ajouter à {{where}}"
-    },
-    "agentPick": {
-      "search": "Rechercher des agents",
-      "note": "Chaque agent ne lit que les apps auxquelles il a accès.",
-      "reads": "Lit {{apps}}",
-      "noApps": "Aucune app connectée"
     },
     "notice": {
       "widget_alert_one": "{{names}} a signalé un widget",

@@ -18,19 +18,23 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, useToast } from "@/ui";
-import { router } from "@/ui/navigation";
-import { chooseAction, NEXT_FIELD, SettingsPage, useUnsavedGuard } from "../settings/parts";
+import { NAME_MOST } from "../new/write";
+import { wholeOf } from "../new/written";
+import { chooseAction, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { Face } from "../shared/Face";
 import { useDirectory, useErrorToast, useMeId, useOrgId } from "../shared/hooks";
 import { goBack, successHaptic } from "../shared/parts";
+import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { overLimit, TextArea } from "../shared/TextArea";
-import { useWhoSeesLabel } from "../shared/WhoSees";
+import { TitleArea } from "../shared/TitleArea";
+import { useWhoSeesLabel, WhoWillSeeTray } from "../shared/WhoSees";
 import { columnOfIssue } from "./logic";
 import { ProjectDot, useColumnLabel } from "./parts";
-import { audienceReady, openTaskPick, type TaskPick } from "./pick";
 import { pickDue } from "./pick-due";
 import { useStartAgent } from "./useStartAgent";
+import { useTaskPicks } from "./useTaskPicks";
 
+const TITLE_LIMIT = { max: NAME_MOST.task };
 const DESCRIPTION_LIMIT = { max: FIELD_LIMITS.issueDescription };
 const close = () => goBack("/issues");
 
@@ -39,13 +43,21 @@ const close = () => goBack("/issues");
  * (`SettingsPage`: a focused field scrolls clear of the keyboard on both systems, the bar over the keyboard walks
  * the fields): the title (the person taps it: the keyboard never comes up on its own), a description, who does it
  * (several at once, ADR 0188; the first agent picked is asked right away, as on the web: it starts and the status moves
- * on its own), its project, the priority, the due date and who sees it. Who does it, the project and who sees it are
- * picked on their own pushed screen (`TaskPickScreen`), the priority and the due date in the app's menu of choices:
- * nothing opens inside the form. From a board column's "+" (`column`), it goes in that column; from a
- * project's tasks (`project`), it starts in that project; from an agent (`agent`), with it on the task.
+ * on its own), its project, the priority, the due date and who sees it, each picked where it is pressed. From a board
+ * column's "+" (`column`), it goes in that column; from a project's tasks (`project`), it starts in that project; from
+ * an agent (`agent`), with them on the task; from the line it was begun in (`written`), it goes on with what was there.
  */
 export function NewIssueForm() {
+  return (
+    <SheetHostProvider>
+      <TaskForm />
+    </SheetHostProvider>
+  );
+}
+
+function TaskForm() {
   const { t, i18n } = useTranslation();
+  const sheet = useSheet();
   const locale = i18n.language;
   const toast = useToast();
   const failed = useErrorToast();
@@ -57,23 +69,28 @@ export function NewIssueForm() {
   const ai = useAiStatus(orgId);
   const columns = useIssueColumns(orgId);
   const columnLabel = useColumnLabel();
-  const from = useLocalSearchParams<{ column?: string; project?: string; agent?: string }>();
+  const from = useLocalSearchParams<{ column?: string; project?: string; agent?: string; written?: string }>();
+  const [begun] = useState(() => wholeOf("task", from.written));
   const projects = pickableProjects(useIssueProjects(orgId).data?.projects ?? []);
-  const [projectId, setProjectId] = useState<string | null>(from.project ?? null);
+  const [projectId, setProjectId] = useState<string | null>(begun?.projectId ?? from.project ?? null);
   const project = projects.find((p) => p.id === projectId) ?? null;
   const column = from.column ? columns.data?.find((c) => c.id === from.column) : undefined;
-  const [title, setTitle] = useState("");
-  const [text, setText] = useState("");
+  const [title, setTitle] = useState(begun?.title ?? "");
+  const [text, setText] = useState(begun?.description ?? "");
   // Until somebody is picked, the agent it was begun from, once the workspace's agents are known.
-  const [picked, setPicked] = useState<Actor[] | null>(null);
+  const [picked, setPicked] = useState<Actor[] | null>(begun?.who ?? null);
   const who: Actor[] =
     picked ?? (from.agent && dir.agentById.has(from.agent) ? [{ type: "agent", id: from.agent }] : []);
-  const [priority, setPriority] = useState<IssuePriority>("normal");
-  const [due, setDue] = useState<string | null>(null);
+  const [priority, setPriority] = useState<IssuePriority>(begun?.priority ?? "normal");
+  const [due, setDue] = useState<string | null>(begun?.due ?? null);
   const [audience, setAudience] = useState<AudienceChoice>(EVERYONE);
   const seesLabel = useWhoSeesLabel();
+  const { pickWho, pickProject } = useTaskPicks();
   const ready =
-    title.trim().length > 0 && !overLimit(text, DESCRIPTION_LIMIT) && !action.isPending && audienceReady(audience);
+    title.trim().length > 0 &&
+    !overLimit(title, TITLE_LIMIT) &&
+    !overLimit(text, DESCRIPTION_LIMIT) &&
+    !action.isPending;
   // A back swipe with a task half written asks first, as the web's dialog keeps it from a stray click.
   const leave = useUnsavedGuard(title.trim() !== "" || text.trim() !== "");
   const whoName = (a: Actor | null) =>
@@ -119,12 +136,6 @@ export function NewIssueForm() {
     );
   };
 
-  // A field with many choices is picked on its own pushed screen; a short fixed list (priority, due date) in the
-  // app's menu of choices, its row marked as one.
-  const pickOn = (pick: TaskPick) => {
-    openTaskPick(pick);
-    router.push("/issues/pick");
-  };
   const pickPriority = () =>
     chooseAction(
       t("issues.form.priority"),
@@ -147,15 +158,12 @@ export function NewIssueForm() {
       toolbar
     >
       <View style={styles.fields}>
-        <TextArea
-          value={title}
-          onChangeText={setTitle}
+        <TitleArea
+          title={title}
+          onTitle={setTitle}
           placeholder={t("mobile.issues.form.titlePlaceholder")}
           accessibilityLabel={t("issues.form.title")}
-          multiline={false}
-          minHeight={50}
-          maxLength={300}
-          {...NEXT_FIELD}
+          limit={TITLE_LIMIT}
         />
         <TextArea
           value={text}
@@ -180,8 +188,8 @@ export function NewIssueForm() {
               leading={only ? <Face who={only} size={GROUPED_ROW.lead} live={false} /> : undefined}
               icon={only ? undefined : "agent"}
               value={whoRole || undefined}
-              chevron
-              onPress={() => pickOn({ what: "who", value: who, apply: setPicked })}
+              menu
+              onPress={() => void pickWho(who, setPicked)}
             />
           </GroupedList>
           {starter ? (
@@ -201,11 +209,11 @@ export function NewIssueForm() {
             ) : null}
             {projects.length > 0 ? (
               <GroupedRow
-                leading={<ProjectDot color={project?.color} />}
+                logo={<ProjectDot color={project?.color} />}
                 label={t("issues.projects.label")}
                 value={project?.name ?? t("issues.projects.none")}
-                chevron
-                onPress={() => pickOn({ what: "project", value: project, apply: setProjectId })}
+                menu
+                onPress={() => void pickProject(project, setProjectId)}
               />
             ) : null}
             <GroupedRow
@@ -227,8 +235,10 @@ export function NewIssueForm() {
               label={t("whoSees.label")}
               value={seesLabel(audience)}
               wholeValue
-              chevron
-              onPress={() => pickOn({ what: "sees", value: audience, apply: setAudience })}
+              menu
+              onPress={() =>
+                sheet.open(<WhoWillSeeTray title={t("whoSees.taskTitle")} value={audience} apply={setAudience} />)
+              }
             />
           </GroupedList>
         </View>

@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { createHash } from "node:crypto";
 import { mkdtemp, readdir, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -139,6 +140,39 @@ test("s3: a signed link takes one part with no key of ours; an http or private b
   expect(await closed.parts.signedUrl(upload, 1, { expiresInSeconds: 60 })).toBeNull();
   const plain = createS3BlobStore({ ...settings, endpoint: "http://minio:9000" }, { fetch: s3.fetch });
   expect(await plain.parts.signedUrl(upload, 1, { expiresInSeconds: 60 })).toBeNull();
+});
+
+test("s3: an address for a part takes that part's bytes alone; an http or private bucket gives none", async () => {
+  const store = createS3BlobStore(settings, { fetch: s3.fetch, retryMs: [] });
+  const upload = {
+    key: "film.mp4",
+    partSize: PART,
+    id: await store.parts.start("film.mp4", { contentType: "video/mp4" }),
+  };
+  const facts = { sha256: createHash("sha256").update(part(1)).digest("hex"), size: PART };
+  const address = await store.parts.signedPart?.(upload, 1, facts);
+  if (!address) throw new Error("no address");
+  const send = (url: string, body: Uint8Array) => s3.fetch(url, { method: "PUT", headers: address.headers, body });
+  expect(JSON.stringify(address)).not.toContain("SK");
+  // Other bytes of that size, more bytes, another part, another upload.
+  expect((await send(address.url, part(2))).status).toBe(400);
+  expect((await send(address.url, new Uint8Array([...part(1), 1]))).status).toBe(400);
+  expect((await send(address.url.replace("partNumber=1", "partNumber=2"), part(1))).status).toBe(403);
+  expect((await send(address.url.replace("film.mp4", "other.mp4"), part(1))).status).toBe(403);
+  // A size said that isn't the bytes': a hash alone would let a part be of any size.
+  const long = await store.parts.signedPart?.(upload, 1, { ...facts, size: PART + 1 });
+  expect((await s3.fetch(long?.url ?? "", { method: "PUT", headers: long?.headers, body: part(1) })).status).toBe(403);
+  expect(await store.parts.list(upload)).toEqual([]);
+  expect((await send(address.url, part(1))).status).toBe(200);
+  expect(await store.parts.list(upload)).toMatchObject([{ number: 1, size: PART }]);
+  // Given up, nothing more goes in.
+  await store.parts.abort(upload);
+  expect((await send(address.url, part(1))).status).toBe(404);
+
+  const closed = createS3BlobStore(settings, { fetch: s3.fetch, presign: false });
+  expect(await closed.parts.signedPart?.(upload, 1, facts)).toBeNull();
+  const plain = createS3BlobStore({ ...settings, endpoint: "http://minio:9000" }, { fetch: s3.fetch });
+  expect(await plain.parts.signedPart?.(upload, 1, facts)).toBeNull();
 });
 
 test("s3: a finish asked again is refused as gone only when the bucket says the object isn't there", async () => {

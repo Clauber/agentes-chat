@@ -17,7 +17,8 @@ import {
   strongest,
   wikiMap,
 } from "../../src/features/constellation/logic";
-import { agentFilters, firstOf, memoryGroups, memoryNote, searchMemories } from "../../src/features/memory/logic";
+import { agentFilters, memoryGroups, memoryNote, searchMemories } from "../../src/features/memory/logic";
+import { firstOf } from "../../src/features/shared/logic";
 
 const NOW = Date.UTC(2026, 10, 1, 12);
 const agents = [

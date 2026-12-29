@@ -1291,13 +1291,13 @@ export const en = {
         "chatgpt-dots": {
           title: "Ask your dot to export",
           paste: "Paste it in a new chat.",
-          back: "Download the file they make and drop it here.",
+          back: "Download the file they make and add it here.",
           copied: "Now paste it in a new chat.",
         },
         other: {
           title: "Ask the other app to export",
           paste: "Paste it in a new conversation in the other app.",
-          back: "Bring back what it returns: drop the file here or paste the reply in the field below.",
+          back: "Bring back what it returns: add the file here or paste the reply in the field below.",
           copied: "Now paste it in the other app.",
         },
         copyStep: "Copy the request below.",
@@ -1615,11 +1615,11 @@ export const en = {
         tooLarge: "It's too big to read here. Try just the agents' folder, without the rest.",
         limit: {
           files:
-            "Leaving out system files, that's {{have}} files. One import reads up to {{max}}. Drop just the agents' folder, without the rest.",
+            "Leaving out system files, that's {{have}} files. One import reads up to {{max}}. Zip just the agents' folder and add that instead.",
           bytes:
-            "{{name}} is {{have}}. One import opens up to {{max}}. Drop just the agents' folder, without the rest.",
+            "{{name}} is {{have}}. One import opens up to {{max}}. Zip just the agents' folder and add that instead.",
           unpacked:
-            "Unpacked, it comes to {{have}}. One import reads up to {{max}}. Drop just the agents' folder, without the rest.",
+            "Unpacked, it comes to {{have}}. One import reads up to {{max}}. Zip just the agents' folder and add that instead.",
           text: "The pasted text is {{have}}. One import reads up to {{max}}. Ask for the export in parts, one agent at a time.",
           file: "{{name}} is {{have}}. One import reads up to {{max}} per file. Ask for the export in parts, one agent at a time.",
         },
@@ -1629,10 +1629,9 @@ export const en = {
           "This file is from a newer version of the app, which we can't read yet. Meanwhile, you can use Another app.",
         noAgents: "We read the files but found no agent in them. Check that it's the whole team's folder or file.",
         unsafe: "The archive has paths that leave its own folder, so it wasn't opened. Zip the folder again and retry.",
-        corrupt: "Couldn't open the archive: it looks damaged. Zip it again, or drag the folder instead.",
+        corrupt: "Couldn't open the archive: it looks damaged. Zip it again and add the new one.",
         link: "Couldn't read that link. Check that the repository is public and that the link points to the file or folder.",
-        notGithub:
-          "For now we only read GitHub links. From anywhere else, download the folder or the .zip and drop it here.",
+        notGithub: "For now we only read GitHub links. From anywhere else, download the .zip and add it here.",
         unknownPasted:
           "We don't recognize that text. Paste the other app's whole reply, with the JSON, or copy the request again and ask once more.",
         invalidBundle:
@@ -3262,7 +3261,7 @@ export const en = {
       /** Lodi beside the workspace, out of the reporting line. */
       lodi: "follows everything with you",
       supervisor: "Supervisor: {{name}}",
-      dragSector: "Drag onto the agent this sector's agents should report to",
+      dragSector: "Drag onto the agent this department's agents should report to",
     },
     /** The team map: people on top, a column per channel, the right hand below. */
     map: {
@@ -7301,6 +7300,17 @@ export const en = {
       },
       /** A deletion whose call names what goes (a key, a file, a page). */
       deleteNamed: "Delete {{target}}",
+      /** What an agent is about to do in the person's own browser. `target`: the button's name on the page. */
+      personal_browser: {
+        payment: "Confirm this payment",
+        paymentNamed: "Confirm “{{target}}”",
+        access: "Change who has access",
+        accessNamed: "Change access with “{{target}}”",
+        destruction: "Delete for good",
+        destructionNamed: "Confirm “{{target}}”, with no way back",
+        disclosure: "Send private data",
+        disclosureNamed: "Send private data with “{{target}}”",
+      },
       /** What a call does to a file of a connected Google Drive, by the file's own name. */
       replaceNamed: "Replace {{target}}",
       replaceNamedWith: "Replace {{target}} with {{source}}",
@@ -10332,7 +10342,7 @@ export const en = {
       button: "Suggest someone",
       dialogTitle: "Suggest someone for {{org}}",
       dialogText: "Whoever invites approves it, and the person gets the invitation by email.",
-      dialogTextNoEmail: "Whoever invites approves it with one click.",
+      dialogTextNoEmail: "Whoever invites people only has to approve it.",
       email: "Email",
       who: "Who they are",
       whoPlaceholder: "Design freelancer for the new site.",
@@ -13789,6 +13799,8 @@ export const en = {
       owner_left: "{{owner}} left the workspace",
       owner_only: "Only {{owner}} uses it",
       not_allowed: "Not open to your agents",
+      /** The agent has no computer, and a plan thinks on its account's computer (`AiChoiceReason`). */
+      no_computer: "Needs a computer first",
     },
     /** An account of the viewer's that says no email and has no name of theirs yet (Claude's token for all agents). */
     unnamed: "Unnamed account",
@@ -14561,6 +14573,22 @@ export const en = {
     autoApp: "Automatic",
     autoHint: "{{agent}} chooses from authorized apps. To use a specific one, ask in chat.",
     preference: "Preferred app",
+    /** A coding app's connection: how much the app does on its own in an agent's session (ADR 0320, 2026-12-26). */
+    mode: {
+      title: "Default thread permission",
+      ask: { title: "Supervised", description: "Asks before running commands and changing files." },
+      edits: { title: "Auto-accept edits", description: "Approves edits and asks before other actions." },
+      auto: {
+        title: "Auto",
+        description:
+          "The AI approves routine actions and asks about risky ones. Where Auto isn't available, threads run in Auto-accept edits or Supervised. OpenCode always asks.",
+      },
+      full: { title: "Full access", description: "Runs commands and changes files without asking." },
+      fullConfirm:
+        "Threads agents start through this connection will change files and run commands without asking anyone.",
+      fullAction: "Give full access",
+      approvals: "Approvals in agentes.chat still apply, and agents set to Always ask still ask for approval.",
+    },
     storeT3: "Ask an agent to work on your T3 Code projects from chat.",
     storeOrca: "Work on local repositories in Orca from chat.",
     storeMaestri: "Ask agents in your Maestri workspaces to code from chat.",
@@ -14609,7 +14637,10 @@ export const en = {
     t3Setup:
       "In T3 Code, open Settings → Sharing & access and copy the MCP URL. If your computer is on a private network, turn on T3 Connect.",
     t3Access:
-      "Connect the app for your team and approve supervised access in T3 Code. Check which agents can use the connection and which tools they can use.",
+      "Connect the app for your team and approve access in T3 Code. Check which agents can use the connection and which tools they can use.",
+    /** A message, answer or stop T3 Code refused. "Supervised" is the mode's name in T3 Code, which is in English. */
+    t3AboveAccess:
+      "T3 Code refused this. The session has more access there than agentes.chat does. Set it back to Supervised or reply in T3 Code.",
     askExample: "Use {{app}} to fix the cart total and test the change.",
     askHint: "Example request in chat",
     agentReply:
@@ -14728,6 +14759,7 @@ export const en = {
         "T3 Code has no default model for {{project}}. Which model should I use for this session? You can enter provider/model.",
       missingModel:
         "{{app}} couldn't start the session without a default model. Choose one in the project settings and try again.",
+      mode: "{{app}} refused the thread permission set on this connection. Choose another one in the connection, or approve more access in {{app}}, and try again.",
       parameters: "{{app}} rejected the session parameters. Check the integration before trying again.",
       unconfirmed: "{{app}} didn't confirm whether the session started. Check the app before trying again.",
     },
@@ -14743,6 +14775,7 @@ export const en = {
     },
     audit: {
       destination_changed: "Changed the agent's coding app or project",
+      mode_changed: "Set the coding app's permissions to {{mode}}",
       started: "Started a coding task",
       sent: "Sent instructions to a coding task",
       stopped: "Stopped a coding task",
@@ -15359,14 +15392,6 @@ export const en = {
     next: "Next",
     change: "Change look",
     parts: "Look parts",
-    use: "Use this look",
-    /** The same button when what is shown is what the agent wears. */
-    inUse: "In use",
-    /** Where the choice shown is among them all. */
-    position: "{{n}} of {{total}}",
-    /** The chevrons over a picker that shows one choice at a time (the eyes, the accessory). */
-    previousOne: "Previous",
-    nextOne: "Next",
     color: "Color",
     eyes: "Eyes",
     accessory: "Accessory",
@@ -17335,8 +17360,8 @@ export const en = {
       results_other: "{{count}} results for “{{q}}”",
     },
     howShort: {
-      oneClick: "One click",
-      oauthOrKey: "One click or an API key",
+      oneClick: "You sign in",
+      oauthOrKey: "You sign in or use an API key",
       key: "API key",
       appPassword: "App password",
       addressPassword: "Address and password",
@@ -18937,7 +18962,6 @@ export const en = {
     /** More agents than the sentence names: `count` is how many more (always 2 or more). */
     losesMore: "{{names}} and {{count}} more lose access right away. Connect again and they're all back.",
     advanced: "Advanced settings",
-    advancedHide: "Hide advanced settings",
     howIn: "How to sign in",
     how: { auto: "Automatic", key: "API key", own: "Own OAuth app" },
     byAddress: {
@@ -19054,9 +19078,9 @@ export const en = {
       title: "How to get the API key",
       open: "Open {{name}}",
       planetscale: {
-        "1": "In PlanetScale, open your organization's **Settings → Service tokens** and click **New service token**.",
-        "2": "Name it, choose when it expires and click **Create service token**. Copy the token that starts with `pscale_tkn_`, not the ID: it's shown only once.",
-        "3": "Click **Edit token permissions**. In Organization access add `read_organization` and `read_databases`. In Database access pick each database and add `read_database` and `read_branch`.",
+        "1": "In PlanetScale, open your organization's **Settings → Service tokens** and choose **New service token**.",
+        "2": "Name it, pick when it expires and choose **Create service token**. Copy the token that starts with `pscale_tkn_`, not the ID: it's shown only once.",
+        "3": "Choose **Edit token permissions**. In Organization access add `read_organization` and `read_databases`. In Database access pick each database and add `read_database` and `read_branch`.",
         "4": "For agents to run queries, also add `connect_branch`, `connect_production_read_only_branch`, `delete_branch_password` and `delete_production_read_only_branch_password`. Then paste the token below.",
       },
     },
@@ -19777,17 +19801,19 @@ export const en = {
     aiSharing: "Allow sending to AI first, in your account's settings on the phone app.",
     /** A message or a call to someone it can't go to now. It never says why. */
     dmUnavailable: "You can't reach this person here right now.",
+    /** Continue all, when the server refused part of them after others went on; the reason comes after it. `total` is over 100. */
+    partlyContinued: "Only {{done}} of {{total}} tasks went on.",
     /** Moving a plan to another workspace (ADR 0079). */
     planMove: {
       notPayer: "Only the person who pays for the plan can move it.",
       same: "Pick another workspace to move the plan to.",
-      targetHasPlan: "That workspace has a plan already. Reload to see your workspaces as they are now.",
+      targetHasPlan: "That workspace has a plan already. Choose another one.",
       targetDeleting: "That workspace is being deleted. Restore it first, or pick another one.",
     },
     /** Calls with agents (ADR 0298). `{{agentName}}`: the agent asked into the call. */
     call: {
       ended: "This call ended. Start a new one to talk again.",
-      unavailable: "Calls aren't turned on in this workspace right now. Reload to see it as it is now.",
+      unavailable: "Calls aren't turned on in this workspace right now. Try again later.",
       /** A phone app too old to join calls. */
       updateApp: "Update the agentes.chat app on this phone to join calls.",
       agentNotHere:
@@ -19837,7 +19863,7 @@ export const en = {
     },
     /** Linking an outside chat app (ADR 0187). The server's refusals carry no app name, so none is said. */
     surface: {
-      off: "Linking chat apps was turned off. Reload to see your settings as they are now.",
+      off: "Linking chat apps was turned off. Open your settings again to see them as they are now.",
       notAllowed: "Linking a chat app isn't open to your account yet. Keep using the app here until it opens.",
       noAssistant: "The assistant in this workspace isn't set to talk with you. Pick another workspace to link.",
       noWorkspace: "You're no longer in this workspace. Pick another workspace to link.",
@@ -19871,9 +19897,9 @@ export const en = {
     },
     /** Refusals in plain words: each server code that needs no line of its own shares one of these. */
     said: {
-      gone: "This isn't here anymore. Refresh the page and try again.",
-      alreadyDone: "This was already answered or finished. Refresh to see how it stands.",
-      changed: "This changed in the meantime. Refresh and try again.",
+      gone: "This isn't here anymore. Go back and try again.",
+      alreadyDone: "This was already answered or finished. Open it again to see how it stands.",
+      changed: "This changed in the meantime. Open it again and try once more.",
       tooLateUndo: "This can't be undone anymore. Change it by hand.",
       futureTime: "Pick a time in the future.",
       tooFar: "Pick a date within a year.",
@@ -19955,7 +19981,7 @@ export const en = {
       serverKey: "This key is set in the server's settings.",
       input: "That didn't go through. Check what you filled in and try again.",
       card: "This card can't be applied as it is. Ask the agent for a new one.",
-      conflict: "That can't be done right now. Refresh and try again.",
+      conflict: "That can't be done right now. Try again in a moment.",
       computer: "The computer couldn't do this now. Check that it's on and try again.",
     },
     /** Letting an agent's email out of Spam, or reading its text there. */
@@ -20377,7 +20403,7 @@ export const en = {
       targetPaused: "That computer is paused. Choose another one.",
       pausePast: "Choose a time in the future.",
       notOwner: "Only whoever connected this computer turns its tools on. Ask them.",
-      ownMcpUnknown: "That MCP server is no longer on the computer. Reload the page to see the ones it has now.",
+      ownMcpUnknown: "That MCP server is no longer on the computer. Open this again to see the ones it has now.",
       ownMcpVaultKey:
         "That Vault key isn't shared with this agent anymore. Share it in Settings, Vault, then pick it again.",
       askSelf: "It's your computer: turn it on with the button.",
@@ -22111,10 +22137,10 @@ export const en = {
       claude: {
         lead: "claude.ai, Claude Desktop and phone: one connector works everywhere.",
         step1: "Open Customize\u00a0›\u00a0Connectors on claude.ai or Claude Desktop.",
-        step2: "Click + Add, then Add custom connector, name it agentes.chat, paste the address and click Continue.",
-        step3: "Choose Sign in now, click Add and authorize on the page that opens.",
+        step2: "Press + Add, then Add custom connector, name it agentes.chat, paste the address and press Continue.",
+        step3: "Choose Sign in now, press Add and authorize on the page that opens.",
         phone: "It shows on your phone once added on the computer.",
-        team: "On Team and Enterprise plans, the Claude organization's Owner adds the connector in Organization settings\u00a0›\u00a0Connectors. Then each person clicks Connect in Customize\u00a0›\u00a0Connectors.",
+        team: "On Team and Enterprise plans, the Claude organization's Owner adds the connector in Organization settings\u00a0›\u00a0Connectors. Then each person presses Connect in Customize\u00a0›\u00a0Connectors.",
         free: "Claude's free plan has room for one custom connector.",
       },
       claudeCode: {
@@ -22139,7 +22165,7 @@ export const en = {
         config: "In the IDE's GitHub Copilot settings, open <code>mcp.json</code> and paste:",
       },
       other: {
-        anyStep: "Paste the address into the app. It opens this page for you to sign in.",
+        anyStep: "Paste the address into the app. It opens a page for you to sign in.",
         anyToken: "Apps without OAuth sign-in use a personal token in the Authorization: Bearer header.",
         toTokens: "Create a personal token",
       },
@@ -22149,21 +22175,21 @@ export const en = {
        */
       step: {
         open: "Open {{place}}.",
-        click: "Click {{button}}.",
-        clickThen: "Click {{button}}, then {{next}}.",
+        click: "Press {{button}}.",
+        clickThen: "Press {{button}}, then {{next}}.",
         name: "Name it agentes.chat and paste the address.",
         nameDescribe: "Name it agentes.chat and add a description.",
-        nameConnect: "Name it agentes.chat and click {{button}}.",
+        nameConnect: "Name it agentes.chat and press {{button}}.",
         paste: "Paste the address.",
         pasteIn: "Paste the address into {{field}}.",
         choosePaste: "Choose {{option}} and paste the address.",
-        emptySecret: "Leave the client ID and secret empty and click {{button}}.",
+        emptySecret: "Leave the client ID and secret empty and press {{button}}.",
         choose: "Choose {{option}}.",
-        chooseThen: "Choose {{option}}, click {{button}}, then {{next}}.",
+        chooseThen: "Choose {{option}}, press {{button}}, then {{next}}.",
         chooseConfig: "Choose {{option}} and paste:",
         auth: "For authentication, choose {{option}}.",
         /** {{box}} is the checkbox's own label. */
-        tick: "Tick “{{box}}” and click {{button}}.",
+        tick: "Tick “{{box}}” and press {{button}}.",
         run: "Run in the terminal:",
         orRun: "Or run in the terminal:",
         /** A command the app runs from its own search box (Raycast's Install MCP Server). */
@@ -22906,8 +22932,6 @@ export const en = {
       holdsLine: "Includes the wiki and files. Never keys, passwords, logins or conversations.",
       /** In a text file inside the exported zip, above the list of the files. */
       missingFiles: "These files couldn't be read from storage, so they aren't in this .zip:",
-      /** On the phone, whose file is a .json with no wiki and no files. */
-      neverLine: "Never includes keys, passwords, logins or conversations.",
       whatsIn: "What's in the file",
     },
     readOnly: "Only admins change settings.",
@@ -23355,8 +23379,6 @@ export const en = {
     about: "You see how much each person uses and with which agents. What private conversations say never shows here.",
     sub_one: "{{month}} · {{count}} person · {{amount}} of AI",
     sub_other: "{{month}} · {{count}} people · {{amount}} of AI",
-    subPlans_one: "{{month}} · {{count}} person · {{amount}}",
-    subPlans_other: "{{month}} · {{count}} people · {{amount}}",
     periodLabel: "Period",
     period: { month: "This month", last7: "Last 7 days", last30: "Last 30 days", lastMonth: "Last month" },
     role: "Role",
@@ -23393,8 +23415,6 @@ export const en = {
       /** Someone who used a plan, which has no amount: their part of their monthly limit, else of everyone's use. */
       ofLimit: "<b>{{percent}}</b> of the limit",
       ofTotal: "<b>{{percent}}</b> of the total",
-      estimate: "≈ {{amount}} at API prices",
-      approx: "≈ {{amount}}",
     },
     live: { title: "Now", routineOf: "{{name}}'s routine" },
     from: {
@@ -23524,10 +23544,6 @@ export const en = {
     usesNow: "uses it now",
     monthTokens: "{{tokens}} tokens this month",
     tokens: "{{tokens}} tokens",
-    equivalent: "≈ {{amount}} at API prices",
-    apiPrice: "the API price",
-    apiPriceHint:
-      "When agents use plans, nobody pays by use. This amount is what the same use would cost through the API.",
     /** The column of each agent's tokens in an account's list. */
     /** The row an account's list folds the rest of its agents into: how many (`percent`, their share, sits beside it). */
     moreAgents_one: "+{{count}} agent",
@@ -23554,7 +23570,6 @@ export const en = {
       removedPart: "{{percent}} on a removed account",
       oldPart: "{{percent}} on {{brand}}, from before accounts",
       apiPart: "{{percent}} through the API",
-      equivalent: "At API prices, that would be ≈ {{amount}}.",
       daysLabel: "Tokens per day in {{month}}",
       now: "Now",
       sharedWith: "shared with {{names}}",
@@ -24172,6 +24187,7 @@ export const en = {
         why: {
           app: "an integration's message started this run",
           webhook: "a webhook's call started this run",
+          watch: "a page the browser watches started this run",
           notLent: "the routine doesn't lend {{keys}}",
           computer: "the computer couldn't take its Vault keys",
           vaultOff: "See the Vault is off for this agent",
@@ -28155,6 +28171,8 @@ export const en = {
     aboutThis: "About what you clicked",
     aboutDrop: "Don't send this excerpt",
     attach: "Add a photo or video",
+    /** Over the form while pictures or a video are dragged onto it from the computer. */
+    drop: "Drop to attach",
     /** Beside Add a photo or video. */
     filesHint: "Up to {{images}} photos of {{imageMb}} MB and one video of {{videoMb}} MB, kept for {{days}} days.",
     removeFile: "Remove {{name}}",
@@ -29965,7 +29983,7 @@ export const en = {
         device: "Signing in with a code",
         check: "Checking the account",
       },
-      goesOn: "It goes on by itself. You can close this window.",
+      goesOn: "It goes on by itself. You don't have to wait here.",
       codeSoon: "The code shows here in a few seconds.",
       whenScanned: "It goes on by itself once the phone scans the code.",
       whenAccepted: "It goes on by itself once the phone accepts it.",
