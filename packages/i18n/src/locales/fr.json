@@ -2975,6 +2975,18 @@
       "asked": "Lignes en pointillés : agents qui se sont consultés au cours du dernier jour."
     },
     "sectors": {
+      "move": {
+        "title": "Déplacer vers un service",
+        "choose": "Choisissez un service",
+        "confirm_one": "Déplacer {{count}} agent vers {{department}}",
+        "confirm_other": "Déplacer {{count}} agents vers {{department}}",
+        "unavailable": "Ce service n’est plus disponible. Choisissez un autre service.",
+        "unchanged": "Déjà dans ce service",
+        "failed": "Non déplacé",
+        "result": "{{count}} sur {{total}} déplacés",
+        "moved": "Déplacé",
+        "confirm_many": "Déplacer {{count}} agents vers {{department}}"
+      },
       "ask": "Parler à {{name}}",
       "askText": "Aide-moi à organiser l'équipe en services.",
       "leadLabel": "Responsable",

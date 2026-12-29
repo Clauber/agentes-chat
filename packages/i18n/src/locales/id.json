@@ -2763,6 +2763,16 @@
       "asked": "Garis putus-putus: agen yang saling bertanya dalam sehari terakhir."
     },
     "sectors": {
+      "move": {
+        "title": "Pindahkan ke departemen",
+        "choose": "Pilih departemen",
+        "confirm_other": "Pindahkan {{count}} agen ke {{department}}",
+        "unavailable": "Departemen ini tidak tersedia lagi. Pilih departemen lain.",
+        "unchanged": "Sudah di departemen ini",
+        "failed": "Tidak dipindahkan",
+        "result": "{{count}} dari {{total}} dipindahkan",
+        "moved": "Dipindahkan"
+      },
       "ask": "Bicara dengan {{name}}",
       "askText": "Bantu aku menata tim ke dalam departemen.",
       "leadLabel": "Penanggung jawab",

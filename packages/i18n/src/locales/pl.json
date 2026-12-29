@@ -3081,6 +3081,19 @@
       "asked": "Linie przerywane: agenci, którzy pytali się nawzajem w ciągu ostatniego dnia."
     },
     "sectors": {
+      "move": {
+        "title": "Przenieś do działu",
+        "choose": "Wybierz dział",
+        "confirm_one": "Przenieś {{count}} agenta do {{department}}",
+        "confirm_other": "Przenieś {{count}} agentów do {{department}}",
+        "unavailable": "Ten dział nie jest już dostępny. Wybierz inny.",
+        "unchanged": "Już w tym dziale",
+        "failed": "Nie przeniesiono",
+        "result": "Przeniesiono {{count}} z {{total}}",
+        "moved": "Przeniesiono",
+        "confirm_few": "Przenieś {{count}} agentów do {{department}}",
+        "confirm_many": "Przenieś {{count}} agentów do {{department}}"
+      },
       "ask": "Porozmawiaj z {{name}}",
       "askText": "Pomóż mi podzielić zespół na działy.",
       "leadLabel": "Kierownik",

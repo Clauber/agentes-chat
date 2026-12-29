@@ -2763,6 +2763,16 @@
       "asked": "破線：この1日の間に互いに質問したエージェント。"
     },
     "sectors": {
+      "move": {
+        "title": "部署に移動",
+        "choose": "部署を選択",
+        "confirm_other": "{{count}}人のエージェントを{{department}}に移動",
+        "unavailable": "この部署は利用できなくなりました。別の部署を選択してください。",
+        "unchanged": "すでにこの部署に所属",
+        "failed": "移動できませんでした",
+        "result": "{{total}}人中{{count}}人を移動",
+        "moved": "移動済み"
+      },
       "ask": "{{name}} と話す",
       "askText": "チームを部署に分けるのを手伝って。",
       "leadLabel": "担当者",

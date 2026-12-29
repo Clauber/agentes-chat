@@ -16,6 +16,7 @@ const meta = {
         "components/team/TeamChart.tsx",
         "components/team/TeamMap.tsx",
         "components/team/TeamSectors.tsx",
+        "components/team/SectorMoves.tsx",
         "components/team/TeamUsage.tsx",
         "components/team/AgentsBulk.tsx",
         "components/team/ReportsTo.tsx",
@@ -87,6 +88,17 @@ export const People: StoryObj = screen(TEAM, {
 export const OrgChart: StoryObj = view("Org chart", withSectors);
 export const ChannelMap: StoryObj = view("Map", withSectors);
 export const Departments: StoryObj = view("Departments", withSectors);
+
+export const DepartmentsMove: StoryObj = screen(TEAM, {
+  state: withSectors,
+  play: async () => {
+    await pickView("Departments");
+    await userEvent.click(await body().findByRole("checkbox", { name: "Select Ada" }));
+    await userEvent.click(await body().findByRole("checkbox", { name: "Select Atlas" }));
+    await press("Move to department");
+    await dialogOpen("Move to department");
+  },
+});
 /** Everything a department can have: its lead and substitute, its agents, channels and routines. */
 export const DepartmentsFilled: StoryObj = view("Departments", (s) => {
   const state = withSectors(s);
