@@ -342,6 +342,20 @@ mod tests {
         assert!(!accept(&"https://app.agentes.chat/connect".parse().unwrap()));
         let long: Url = format!("agenteschat://connect?server=x&pad={}", "a".repeat(MAX_LINK)).parse().unwrap();
         assert!(!accept(&long));
+        let oauth_long: Url = format!(
+            "agenteschat://desktop/connectors/oauth?org=o1&state=s1&code={}",
+            "c".repeat(3000)
+        )
+        .parse()
+        .unwrap();
+        assert!(accept(&oauth_long));
+        let oauth_too_long: Url = format!(
+            "agenteschat://desktop/connectors/oauth?org=o1&state=s1&code={}",
+            "c".repeat(16 * 1024)
+        )
+        .parse()
+        .unwrap();
+        assert!(!accept(&oauth_too_long));
         assert!(in_args(&["/usr/bin/agentes".into(), "agenteschat://connect?server=x".into()]));
         assert!(!in_args(&["/usr/bin/agentes".into(), "--autostart".into()]));
     }

@@ -427,11 +427,16 @@ mod tests {
     #[test]
     fn caps_and_methods() {
         let relay = armed("s1");
-        let long = "c".repeat(2001);
-        assert_eq!(relay.reply(&line(&format!("state=s1&code={long}")), Instant::now()), Reply::BadRequest);
+        let too_long = "c".repeat(8001);
+        assert_eq!(relay.reply(&line(&format!("state=s1&code={too_long}")), Instant::now()), Reply::BadRequest);
         assert_eq!(relay.reply(&format!("POST {PATH}?state=s1 HTTP/1.1"), Instant::now()), Reply::BadRequest);
         assert_eq!(relay.reply("GET /other?state=s1 HTTP/1.1", Instant::now()), Reply::NotHere);
         assert_eq!(relay.reply("garbage", Instant::now()), Reply::BadRequest);
+        let aws_sized = "c".repeat(3000);
+        assert_eq!(
+            relay.reply(&line(&format!("state=s1&code={aws_sized}")), Instant::now()),
+            Reply::Redirect(format!("{SITE}{PATH}?state=s1&code={aws_sized}"))
+        );
     }
 
     #[test]
