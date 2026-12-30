@@ -26,7 +26,7 @@ const PATH: &str = "/api/app/connectors/oauth/callback";
 /// As long as the sign-in's state lives on the server (`OAUTH_STATE_TTL_MS`).
 const TTL: Duration = Duration::from_secs(10 * 60);
 /// A request line longer than this is no sign-in's return.
-const MAX_LINE: usize = 8 * 1024;
+const MAX_LINE: usize = 16 * 1024;
 /// The whole request head, read only so the browser isn't cut off mid-send.
 const MAX_HEAD: usize = 32 * 1024;
 /// A browser's speculative connection sends nothing: it waits this long on its own thread, holding nothing up. The whole
@@ -39,7 +39,7 @@ const MAX_DEVICE: usize = 64;
 const POLL: Duration = Duration::from_millis(100);
 /// What goes on to the server, each at most this long: the server's own limits on its callback.
 const FIELDS: [(&str, usize); 5] =
-    [("state", 200), ("code", 2000), ("iss", 2000), ("error", 100), ("error_description", 300)];
+    [("state", 200), ("code", 8000), ("iss", 2000), ("error", 100), ("error_description", 300)];
 
 struct Armed {
     origin: String,

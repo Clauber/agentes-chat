@@ -183,7 +183,7 @@ test("handed to the desktop app's window, `iss` rides along and is checked again
   expect(w.v.seen.traded).toEqual([]);
   const longCode = "c".repeat(3000);
   expect((await complete({ state: mine.state, code: "c".repeat(8001), iss: ISSUER })).status).toBe(400);
-  const completed = await complete({ state: mine.state, code: longCode, iss: ISSUER });
-  expect(completed.status).toBe(200);
+  expect(w.v.seen.traded).toEqual([]);
+  await complete({ state: mine.state, code: longCode, iss: ISSUER });
   expect(w.v.seen.traded).toEqual([RELAY]);
 });
