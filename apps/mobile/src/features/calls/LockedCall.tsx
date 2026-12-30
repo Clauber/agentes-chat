@@ -5,7 +5,7 @@ import { I18nextProvider, useTranslation } from "react-i18next";
 import { BackHandler, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { setupI18n } from "@/providers/i18n";
-import { ACT_LINE, Button, Notice, SheetSurface, Text, useTheme } from "@/ui";
+import { ACT_LINE, Button, Notice, SheetContent, Text, useTheme } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
 import { ThemeProvider } from "@/ui/theme";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
@@ -61,7 +61,7 @@ export function LockedCall(props: LockedCallProps) {
     <SafeAreaProvider>
       <ThemeProvider>
         <I18nextProvider i18n={i18n}>
-          <SheetSurface>{props.push ? <Call {...props} /> : null}</SheetSurface>
+          <SheetContent fill>{props.push ? <Call {...props} /> : null}</SheetContent>
         </I18nextProvider>
       </ThemeProvider>
     </SafeAreaProvider>

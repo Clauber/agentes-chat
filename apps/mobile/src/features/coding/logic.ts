@@ -45,7 +45,10 @@ export function codingResume(settings: AgentCoding, draft: CodingTarget): Coding
 /** A conversation list is informational. Only the full task establishes who can answer. */
 export function openThreadLine(t: TFunction, { thread, task }: OpenConversationThread) {
   const label =
-    thread?.title?.trim() || task?.title?.trim() || (thread && threadTitle(thread)) || t("mobile.chat.thread");
+    thread?.title?.trim() ||
+    task?.title?.trim() ||
+    (thread && threadTitle(thread, undefined, t("channel.deleted"))) ||
+    t("mobile.chat.thread");
   if (task?.provider && task.state) {
     const signal = codingIndicator({ ...task, state: task.state }, true);
     return {

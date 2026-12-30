@@ -51,9 +51,8 @@ test("a page starts where it stays, under its bar or below it, and a swipe at a 
     return headerShown ? (headerTransparent === false ? "above it" : "over the screen") : "none";
   };
   // These keep room for the bar by themselves.
-  for (const name of ["folder/[id]", ...kinds])
+  for (const name of ["folder/[id]", "file/[id]", ...kinds])
     expect({ name, bar: bar(name) }).toEqual({ name, bar: "over the screen" });
-  expect(bar("file/[id]")).toBe("above it");
   expect(bar("slides-show/[id]")).toBe("none");
   expect(optionsOf({ route: { name: "slides-show/[id]" } })).toMatchObject({ gestureEnabled: false });
   // A finger that goes across a sheet's cells or a canvas takes them along, wherever it began but at the screen's edge.

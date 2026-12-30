@@ -226,7 +226,8 @@ export async function connectSfuRoom(o: SfuRoomInput, h: RoomHandlers): Promise<
     throw error;
   }
 
-  let list: CallMediaList = { version: 0, members: [], tracks: [] };
+  // Who is there already: the list of my own join came before anything here listened, and the next may be 10 s away.
+  let list: CallMediaList = sfu.list;
   let mic = micTrack !== null && !o.muted;
   let camera: Track | null = null;
   let facing: CameraFacing = "user";

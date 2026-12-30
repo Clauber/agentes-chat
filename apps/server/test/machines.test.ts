@@ -2,7 +2,7 @@ import { afterEach, expect, spyOn, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { readdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { createDiskBlobStore } from "@agenteschat/adapters";
+import { createDiskBlobStore, createFakeS3, createS3BlobStore, singleStoreResolver } from "@agenteschat/adapters";
 import {
   ACCESS_ALLOW_PROTOCOL,
   CLI_GIT_MISSING,
@@ -14,10 +14,11 @@ import {
 } from "@agenteschat/adapters/machine-protocol";
 import { testConfig } from "@agenteschat/config";
 import { eq, schema } from "@agenteschat/db";
-import { ARTIFACT_LIMITS, createUpload, issueManagedMachine, setProvisioning } from "@agenteschat/engine";
+import { ARTIFACT_LIMITS, createUpload, failUpload, issueManagedMachine, setProvisioning } from "@agenteschat/engine";
 import { type ModelRequest, systemText } from "@agenteschat/providers";
 import { UPLOAD_PART_BYTES } from "@agenteschat/tokens/files";
 import { handleRequest } from "../runner/handlers";
+import { type FetchLike, withDirectParts } from "../runner/push";
 import { applyBootSwitches } from "../src/start";
 import {
   browser,
@@ -128,9 +129,7 @@ test("where each workspace gets its own computer the agents read so, and one wit
   await t.drain();
   const request = asked.at(-1);
   if (!request) throw new Error("no model call");
-  expect(systemText(request.system)).toContain(
-    "a bigger plan may bring a bigger one (Settings › AI and usage › Plan and billing)",
-  );
+  expect(systemText(request.system)).toContain("a bigger plan may bring a bigger one (Settings › Plan and billing)");
   // Paid, nothing reported by the provisioner yet: never "connect one".
   const runCode = request.tools?.find((tool) => tool.name === "run_code");
   expect(runCode?.description).toContain("still being prepared");
@@ -428,7 +427,9 @@ test("a computer's file in parts: its own upload only, each part checked, finish
   // Asked twice (the first answer was lost): it starts over.
   expect((await post("parts", about)).status).toBe(201);
   const started = await post("parts", about);
-  expect(await started.json()).toEqual({ partSize: UPLOAD_PART_BYTES, parts: 2 });
+  // No bucket here: every part comes through the server, one asked for elsewhere too.
+  expect(await started.json()).toEqual({ partSize: UPLOAD_PART_BYTES, parts: 2, direct: false });
+  expect(await (await post("parts/1/address", { sha256: sha(file) })).json()).toEqual({ address: null });
   expect((await put(1, file.slice(0, 100))).status).toBe(400);
   expect((await put(1, file.slice(0, UPLOAD_PART_BYTES), "0".repeat(64))).status).toBe(400);
   expect((await put(1, file.slice(0, UPLOAD_PART_BYTES))).status).toBe(204);
@@ -479,6 +480,122 @@ test("a push in parts end to end: the runner's own code reads a file and the ser
       .update(kept?.body ?? "")
       .digest("hex"),
   ).toBe(sha256);
+}, 60_000);
+
+test("with a bucket, the runner sends the parts there itself; an address is for that upload's own computer, part and size", async () => {
+  const { pair, orgId, agentId, channelId } = await start();
+  const [a, b] = [await pair("A"), await pair("B")];
+  const keys = { region: "auto", accessKeyId: "AK", secretAccessKey: "SK" };
+  const s3 = createFakeS3({ ...keys, host: "s3.example.com", buckets: ["files"] });
+  const bucket = { ...keys, endpoint: "https://s3.example.com", bucket: "files", pathStyle: true };
+  const store = createS3BlobStore(bucket, { fetch: s3.fetch });
+  Object.assign(t.engine.artifacts, { blobs: singleStoreResolver(store) });
+
+  const ws = tempDir();
+  dirs.push(ws);
+  const bytes = new Uint8Array(2 * UPLOAD_PART_BYTES + 77).map((_, i) => i % 251);
+  writeFileSync(path.join(ws, "demo.bin"), bytes);
+  const at = { orgId, agentId, channelId, computer: `machine:${a.machineId}`, machineId: a.machineId };
+  const upload = await createUpload(t.db, { ...at, path: "demo.bin", maxBytes: 1024 ** 3 });
+  server = listen(t);
+  const calls: string[] = [];
+  const http: FetchLike = (url, init) => {
+    const toBucket = new URL(url).origin === bucket.endpoint;
+    calls.push(`${init.method} ${toBucket ? "bucket" : url.split("/").at(-1)}`);
+    return toBucket ? s3.fetch(url, init) : fetch(url, init);
+  };
+  const ctx = {
+    ...{ workspaceReal: realpathSync(ws), exec: false, token: a.token, server: `http://127.0.0.1:${server.port}` },
+    fetch: withDirectParts(http),
+  };
+  const url = `${ORIGIN}/api/machines/uploads/${upload.id}`;
+  const push = { op: "push", path: "demo.bin", url, uploadId: upload.id, maxBytes: 1024 ** 3 };
+  const req = { ...push, partSize: UPLOAD_PART_BYTES } as MachineRequest;
+  await handleRequest(ctx, req, { signal: new AbortController().signal, output: () => {} });
+  // Not one part's bytes went to the server.
+  expect(calls.filter((c) => c.startsWith("PUT"))).toEqual(["PUT bucket", "PUT bucket", "PUT bucket"]);
+  const [version] = await t.db.select().from(schema.artifactVersions);
+  expect(Buffer.compare((await store.get(version?.blobKey ?? ""))?.body ?? new Uint8Array(), bytes)).toBe(0);
+
+  const other = await createUpload(t.db, { ...at, path: "demo.bin", maxBytes: 1024 ** 3 });
+  const post = (step: string, json: unknown, token = a.token) =>
+    runnerCall(`/api/machines/uploads/${other.id}/${step}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: JSON.stringify(json),
+    });
+  const part = { sha256: createHash("sha256").update(bytes.slice(0, 5)).digest("hex") };
+  expect((await post("parts/1/address", part)).status).toBe(404);
+  await post("parts", { name: "demo.bin", size: bytes.length, contentType: null });
+  expect((await post("parts/1/address", part, "agm_nope")).status).toBe(401);
+  expect((await post("parts/1/address", part, b.token)).status).toBe(403);
+  expect((await post("parts/4/address", part)).status).toBe(400);
+  expect((await post("parts/1/address", { sha256: "x" })).status).toBe(400);
+  const { address } = (await (await post("parts/1/address", part)).json()) as {
+    address: { url: string; headers: Record<string, string> };
+  };
+  // Its size is the server's to say: five bytes are no first part of this file.
+  const short = { method: "PUT", headers: address.headers, body: bytes.slice(0, 5) };
+  expect((await s3.fetch(address.url, short)).status).toBe(403);
+  expect((await post("finish", part)).status).toBe(409);
+  await failUpload({ db: t.db }, other.id, "canceled");
+  expect((await post("parts/1/address", part)).status).toBe(409);
+}, 60_000);
+
+test("a workspace's own storage gets a computer's parts from the server alone: no address is signed for it", async () => {
+  const { api, pair, orgId, agentId, channelId } = await start();
+  const a = await pair("A");
+  const keys = { region: "auto", accessKeyId: "AK", secretAccessKey: "SK" };
+  const s3 = createFakeS3({ ...keys, host: "s3.example.com", buckets: ["files"] });
+  const bucket = { ...keys, endpoint: "https://s3.example.com", bucket: "files", pathStyle: true };
+  const store = createS3BlobStore(bucket, { fetch: s3.fetch });
+  const row = { orgId, kind: "s3", options: {}, fingerprint: "test", status: "active" } as const;
+  const [own] = await t.db.insert(schema.storageConfigs).values(row).returning();
+  const forOrg = async () => ({ storageConfigId: own?.id ?? null, store, prefix: "" });
+  Object.assign(t.engine.artifacts, { blobs: { forOrg, forConfig: async () => store } });
+  const signed = [spyOn(store.parts, "signedUrl"), spyOn(store.parts, "signedPart")];
+
+  const ws = tempDir();
+  dirs.push(ws);
+  const bytes = new Uint8Array(UPLOAD_PART_BYTES + 77).map((_, i) => i % 251);
+  writeFileSync(path.join(ws, "demo.bin"), bytes);
+  const at = { orgId, agentId, channelId, computer: `machine:${a.machineId}`, machineId: a.machineId };
+  const upload = await createUpload(t.db, { ...at, path: "demo.bin", maxBytes: 1024 ** 3 });
+  server = listen(t);
+  const calls: string[] = [];
+  const http: FetchLike = (url, init) => {
+    calls.push(`${init.method} ${url.split(`/${upload.id}/`)[1]}`);
+    return fetch(url, init);
+  };
+  const ctx = {
+    ...{ workspaceReal: realpathSync(ws), exec: false, token: a.token, server: `http://127.0.0.1:${server.port}` },
+    fetch: withDirectParts(http),
+  };
+  const url = `${ORIGIN}/api/machines/uploads/${upload.id}`;
+  const push = { op: "push", path: "demo.bin", url, uploadId: upload.id, maxBytes: 1024 ** 3 };
+  const req = { ...push, partSize: UPLOAD_PART_BYTES } as MachineRequest;
+  await handleRequest(ctx, req, { signal: new AbortController().signal, output: () => {} });
+  expect(calls).toEqual(["POST parts", "PUT parts/1", "PUT parts/2", "POST finish"]);
+  const [version] = await t.db.select().from(schema.artifactVersions);
+  expect(Buffer.compare((await store.get(version?.blobKey ?? ""))?.body ?? new Uint8Array(), bytes)).toBe(0);
+
+  // A runner that asks all the same is told to use the server.
+  const other = await createUpload(t.db, { ...at, path: "demo.bin", maxBytes: 1024 ** 3 });
+  const post = (step: string, json: unknown) =>
+    runnerCall(`/api/machines/uploads/${other.id}/${step}`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${a.token}`, "content-type": "application/json" },
+      body: JSON.stringify(json),
+    });
+  const begun = await post("parts", { name: "demo.bin", size: bytes.length, contentType: null });
+  expect(await begun.json()).toMatchObject({ direct: false });
+  const asked = await post("parts/1/address", { sha256: "0".repeat(64) });
+  expect([asked.status, await asked.json()]).toEqual([200, { address: null }]);
+  for (const sign of signed) expect(sign).not.toHaveBeenCalled();
+
+  // A person's browser goes on as before.
+  const browsers = await api("/uploads", { json: { name: "a.bin", size: bytes.length, channelId } });
+  expect(await browsers.json()).toMatchObject({ direct: true });
 }, 60_000);
 
 test("a computer's file over what the server takes is refused at the start", async () => {

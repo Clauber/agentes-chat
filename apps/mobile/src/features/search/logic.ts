@@ -1,4 +1,5 @@
-import type { Agent, Member, SearchHit, SearchKind } from "@agenteschat/client";
+import type { Agent, AgentGroup, Member, SearchHit, SearchKind } from "@agenteschat/client";
+import { groupOf } from "@agenteschat/client/lib/agent-groups";
 import {
   DM_SEARCH_OPS,
   dedupe,
@@ -50,7 +51,10 @@ export type Talk = Extract<ConversationRow, { kind: "channel" | "dm" }>;
 export const talksOf = (rows: readonly ConversationRow[]): Talk[] =>
   rows.filter((r): r is Talk => r.kind === "channel" || r.kind === "dm");
 
-/** One the words found, and what they found it `by` when that isn't its name (a topic, an agent's role, a handle). */
+/**
+ * One the words found, and what they found it `by` when that isn't its name (a topic, an agent's role or department, a
+ * handle).
+ */
 export interface FoundTalk {
   row: Talk;
   by: string | null;
@@ -75,6 +79,8 @@ export type HitResults = Pick<SearchResults, "messages" | "files" | "team">;
 export interface LocalInput {
   actionLabels: Record<SearchAction, string>;
   agents: Agent[];
+  /** The workspace's departments: an agent is found by the name of theirs too. */
+  departments?: readonly AgentGroup[] | undefined;
   /** The workspace's people (`GET …/members`); none given, none found. */
   people?: Iterable<Member>;
   /** The signed-in person, never among the people found. */
@@ -142,13 +148,14 @@ export function localSearchIndex(input: LocalInput) {
     }
     return value;
   };
-  return { ...input, people, roles: new Map(input.agents.map((a) => [a.id, a.role])), lookup };
+  const about = new Map(input.agents.map((a) => [a.id, [a.role, groupOf(input.departments, a.id)?.name]]));
+  return { ...input, people, about, lookup };
 }
 
 /**
  * What the phone finds by itself: my conversations (`talks`, in the lists' order) by their names first, then by a
- * topic, an agent's role or a handle; then the agents and the people no found conversation opens already; then the
- * actions one of whose words the words start.
+ * topic, an agent's role or department, or a handle; then the agents and the people no found conversation opens already;
+ * then the actions one of whose words the words start.
  */
 export function localResults(
   q: string,
@@ -169,7 +176,7 @@ export function localResults(
   const matchOf = (row: Talk) =>
     row.kind === "channel"
       ? match(row.name, [row.topic])
-      : match(row.with.name, [input.roles.get(row.with.id), row.with.handle && `@${row.with.handle}`]);
+      : match(row.with.name, [...(input.about.get(row.with.id) ?? []), row.with.handle && `@${row.with.handle}`]);
   const conversations = bestOf(talks, (row) => matchOf(row)?.rank ?? null).map((row) => ({
     row,
     by: matchOf(row)?.by ?? null,
@@ -179,7 +186,9 @@ export function localResults(
   return {
     conversations,
     agents: bestOf(input.agents, (a) =>
-      opened.has(`agent:${a.id}`) && opensDm(a) ? null : (match(a.name, [a.role, a.handle])?.rank ?? null),
+      opened.has(`agent:${a.id}`) && opensDm(a)
+        ? null
+        : (match(a.name, [...(input.about.get(a.id) ?? []), a.handle])?.rank ?? null),
     ),
     people: bestOf(
       input.people,

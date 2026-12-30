@@ -1,10 +1,15 @@
 import type { Routine, RoutineRun } from "@agenteschat/client";
+import { useAiStatus } from "@agenteschat/client";
+import { runNeedsAi } from "@agenteschat/client/lib/ai-way-out";
 import { managesAgent } from "@agenteschat/client/lib/audience";
+import { telegramTrouble } from "@agenteschat/client/lib/routine-telegram";
 import {
   atWorkWords,
+  isInLine,
   isStoppable,
   routineStateTime,
   routineStateWords,
+  runOutcome,
   stopWordsKey,
   usageContinueBlock,
   usageContinueOffered,
@@ -17,25 +22,35 @@ import { BUTTON_SIZES } from "@/ui/Button";
 import { router } from "@/ui/navigation";
 import { OnCard } from "@/ui/on-card";
 import { SPACE } from "@/ui/rhythm";
+import { useAiWayOut } from "../ai/way-out";
 import { openSwitchComputer } from "../outages/OutageNotice";
 import { useMachineOutages } from "../outages/queries";
 import { AgentFace } from "../shared/Face";
-import { useDirectory, useEdition, useNamesComputers } from "../shared/hooks";
-import { type useRoutineControls, useSay } from "./hooks";
-import { fixFor, hasFired, isDoneOnce, isReminder, isRunning, mailTrouble, STATE_ICON } from "./logic";
+import { useDirectory, useEdition, useNamesComputers, useOrgId } from "../shared/hooks";
+import { type useRoutineControls, useSay, useTrouble } from "./hooks";
+import { fixFor, hasFired, isDoneOnce, isReminder, isRunning, STATE_ICON } from "./logic";
+import { TelegramMark, useOpenTelegram } from "./TelegramTrigger";
 
 type Controls = ReturnType<typeof useRoutineControls>;
 
 /**
  * How a routine stands, as a card: what keeps it from running, if something does, with what one may do about it, and
- * its switch. Null where there is neither to say. `waits`: the run of it that waits for a person's yes.
+ * its switch. Null where there is neither to say. `waits`: the run of it that waits for a person's yes; `newest`: its
+ * latest, which says whether its agent's AI is what it stands still for (`runNeedsAi`). One on again after such a run
+ * says what became of it, beside the way out.
  */
-export function useStanding(r: Routine, controls: Controls, waits: RoutineRun | null): ReactElement | null {
+export function useStanding(
+  r: Routine,
+  controls: Controls,
+  waits: RoutineRun | null,
+  newest: RoutineRun | undefined,
+): ReactElement | null {
   const { t, i18n } = useTranslation();
   const say = useSay();
   const agent = useDirectory().agentById.get(r.agentId);
   const namesComputer = useNamesComputers();
   const outages = useMachineOutages();
+  const openTelegram = useOpenTelegram();
   const busy = controls.action.isPending;
   // "Trocar computador": the outage its run waits on, for whoever manages its agent (the server's `canManage`), where
   // people connect their own computers (a Cloud workspace has one).
@@ -47,6 +62,13 @@ export function useStanding(r: Routine, controls: Controls, waits: RoutineRun | 
   const paused = r.state === "usage_paused";
   const block = paused ? usageContinueBlock(r) : null;
   const offered = paused && usageContinueOffered(r);
+  const ai = useAiStatus(useOrgId()).data?.agents.find((a) => a.agentId === r.agentId);
+  const way = useAiWayOut(r.agentId);
+  const out = newest && runNeedsAi(newest, ai) ? way : null;
+  const goOn =
+    offered && r.canManage
+      ? { label: t("usageCard.continue"), disabled: block !== null || busy, onPress: controls.continueUsage }
+      : null;
   // Its one-tap fix, "Take over" only for who may make a routine for its agent. Resuming it is the switch's.
   const fix = fixFor(r, agent);
   const action =
@@ -54,14 +76,17 @@ export function useStanding(r: Routine, controls: Controls, waits: RoutineRun | 
       ? { label: t(`routines.fix.${fix}`), disabled: busy, onPress: () => controls.fix(fix) }
       : outage
         ? { label: t("outage.switch"), onPress: () => openSwitchComputer(outage.machineId) }
-        : offered && r.canManage
-          ? { label: t("usageCard.continue"), disabled: block !== null || busy, onPress: controls.continueUsage }
-          : null;
+        : block
+          ? (out ?? goOn)
+          : (goOn ?? out);
   const approval = r.state === "waiting_person" ? waits?.approvalId : null;
-  const mail = mailTrouble(r);
-  const looks = !isDoneOnce(r) && (paused || state.tone === "waiting");
+  const trouble = useTrouble()(r);
+  const telegram = telegramTrouble(r);
+  // One its agent ended asks nothing of anyone, and still says why it is off.
+  const ended = r.state === "paused" && r.pausedReason === "done";
+  const looks = !isDoneOnce(r) && (paused || ended || state.tone === "waiting");
   const switched = r.canManage && !hasFired(r);
-  if (!looks && !mail && !switched) return null;
+  if (!looks && !out && !trouble && !switched) return null;
   return (
     <GroupedList>
       {looks ? (
@@ -76,13 +101,23 @@ export function useStanding(r: Routine, controls: Controls, waits: RoutineRun | 
           {...(action ? { action } : {})}
           {...(approval ? { chevron: true, onPress: () => router.push(`/approval/${approval}`) } : {})}
         />
+      ) : newest && out ? (
+        <GroupedRow key="ai" icon="brain" label={say(runOutcome(newest))} labelLines={0} action={out} />
       ) : null}
-      {mail ? (
+      {trouble ? (
         <GroupedRow
-          key="mail"
-          icon="mail"
-          label={mail === "error" ? t("mail.routine.error") : t("mail.routine.needsReconnect")}
+          key="trouble"
+          {...(telegram ? { logo: <TelegramMark /> } : { icon: "mail" as const })}
+          label={trouble}
           labelLines={0}
+          {...(telegram
+            ? {
+                action:
+                  telegram === "bot"
+                    ? { label: t("mail.routine.openConnectors"), onPress: openTelegram }
+                    : { label: t("mail.routine.giveAccess"), onPress: () => router.push(`/agent/${r.agentId}`) },
+              }
+            : {})}
         />
       ) : null}
       {switched ? (
@@ -122,7 +157,7 @@ export function useRunNow(r: Routine, controls: Controls): ReactElement | null {
     return (
       <OnCard.Provider value>
         <View style={[styles.works, { backgroundColor: colors.tonal }]}>
-          <AgentFace agentId={r.agentId} size={FACE} mode="run" />
+          <AgentFace agentId={r.agentId} size={FACE} mode={isInLine(r) ? "idle" : "run"} />
           <Text variant="small" style={styles.words}>
             {say(atWorkWords(r))}
           </Text>

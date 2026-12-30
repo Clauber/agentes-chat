@@ -335,6 +335,40 @@ describe("IA e uso › Pessoas", () => {
     });
   });
 
+  test("a limit whose text is no amount is never saved as another one than its field shows", async () => {
+    const state = seedState();
+    state.peopleUsage = { ...people, limitsOn: false };
+    state.personLimits = { defaultUsd: 25, roles: {}, people: {}, onLimit: "block", warn: true };
+    await renderApp(`/org/${ORG_ID}/settings/usage`, { api: createFakeApi(state) });
+    await settle(5);
+    await tab("Pessoas");
+    await click(screen().getByRole("button", { name: "Defina um limite por pessoa em Limites" }));
+    const choose = async (name: string, option: string) => {
+      const select = screen().getByRole("combobox", { name });
+      select.focus();
+      await act(async () => fireEvent.keyDown(select, { key: "Enter" }));
+      await click(screen().getByRole("option", { name: option }));
+    };
+    const amount = (name: string) => screen().getByRole("textbox", { name }) as HTMLInputElement;
+    const save = screen().getByRole("button", { name: "Salvar" }) as HTMLButtonElement;
+    await act(async () => fireEvent.change(amount("Padrão do workspace"), { target: { value: "1,500" } }));
+    expect([amount("Padrão do workspace").getAttribute("aria-invalid"), save.disabled]).toEqual(["true", true]);
+    // A person added meanwhile starts from an amount all the same.
+    await choose("Adicionar pessoa", "João");
+    expect(amount("João").value).toBe("20");
+    await choose("Padrão do workspace", "Sem limite");
+    await choose("Padrão do workspace", "Limite por mês");
+    expect([amount("Padrão do workspace").value, amount("Padrão do workspace").getAttribute("aria-invalid")]).toEqual([
+      "20",
+      null,
+    ]);
+    await click(save);
+    expect(state.calls.find((c) => c.method === "orgs.setPersonLimits")?.args[1]).toMatchObject({
+      defaultUsd: 20,
+      people: { "u-joao": 20 },
+    });
+  });
+
   // The worst case for CI's geometry check: a long role and an exception, every select with a value, German then
   // Japanese words. Each row's control stays on the label's line, its ⓘ beside the label.
   test("Limites in German and Japanese, a long role and an exception: every row keeps its control on its line", async () => {

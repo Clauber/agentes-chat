@@ -18,6 +18,7 @@ import {
   LANE_SLOW_FOR_MS,
   laneAlarm,
   laneLimits,
+  lateRoutines,
   MEMORY_HELD_STEPS,
   MissingCredentialError,
   memoryBudget,
@@ -32,6 +33,7 @@ import {
   renewLease,
   resizeLanes,
   retryDelayMs,
+  WOKEN_AT,
   workspaceCapOf,
 } from "../src";
 
@@ -1107,6 +1109,17 @@ test("heldByMemory: runs still going past a memory shed count, not the slots lef
   release();
   await pump.idle();
   expect(await steps()).toEqual([false, false, false, true]);
+});
+
+test("lateRoutines: routines waiting past their lane's line for a slot, and how many workspaces' they are", async () => {
+  const [other] = await db.insert(schema.organizations).values({ name: "Globex" }).returning();
+  for (let i = 0; i < 3; i++) await enqueue(db, job("routine.run", { runAt: at(-600_000), payload: { i } }));
+  await enqueue(db, job("routine.run", { orgId: other?.id, runAt: at(-600_000) }));
+  // Due lately, woken from its agent's line just now, and a person's run.
+  await enqueue(db, job("routine.run", { orgId: other?.id, runAt: at(-60_000) }));
+  await enqueue(db, job("routine.run", { runAt: at(-600_000), payload: { [WOKEN_AT]: at(-1_000).toISOString() } }));
+  await enqueue(db, job("agent_run.execute", { runAt: at(-600_000) }));
+  expect(await lateRoutines(db)).toEqual({ late: 4, workspaces: 2 });
 });
 
 test("claimLaneAlarm: one process tells about a lane each hour, the first to record it", async () => {

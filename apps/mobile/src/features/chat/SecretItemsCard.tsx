@@ -7,7 +7,7 @@ import {
   secretItemsOutcome,
 } from "@agenteschat/client/lib/secret-items";
 import { secretClosedBy, secretLabel, secretValueProblem, siteHost } from "@agenteschat/client/lib/secret-requests";
-import { secretEndedAt } from "@agenteschat/client/lib/secret-words";
+import { secretAsksAgain, secretEndedAt } from "@agenteschat/client/lib/secret-words";
 import { useQueryClient } from "@tanstack/react-query";
 import * as WebBrowser from "expo-web-browser";
 import { useEffect, useState } from "react";
@@ -17,7 +17,7 @@ import { Button, CODE_INPUT, Locked, Text, TextField } from "@/ui";
 import { useOrgId, useWhen } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
 import { type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore, useExpired } from "./asks";
-import { AskChoices } from "./cards";
+import { AskChoices, AskSecretAgain } from "./cards";
 import { cacheSecret } from "./live";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
@@ -144,6 +144,7 @@ export function SecretItemsCard({ request }: { request: SecretRequest }) {
         refused: r.status === "declined",
         words: secretItemsOutcome(t, r, mine, person, agentName),
         time: endedAt ? when.short(endedAt) : undefined,
+        actions: secretAsksAgain(r, mine) ? <AskSecretAgain request={r} title={label} /> : null,
       };
   return (
     <AskCard
@@ -152,18 +153,18 @@ export function SecretItemsCard({ request }: { request: SecretRequest }) {
       agentId={r.agentId}
       waitsFor={mine ? "you" : t("ask.waitingFor", { name: person })}
       answer={outcome}
-      // While it is asked, the step's item and where it stands ("2 of 3 · site"); closed, what it asked for.
+      // The step's item and where it stands ("2 of 3 · site").
       heading={
-        pending && item
+        item
           ? {
               title: itemLabel,
               where: [t("secret.items.step", { n: step + 1, total: steps.length }), host].filter(Boolean).join(" · "),
             }
           : { title: label }
       }
-      lead={pending ? r.purpose : ""}
+      lead={r.purpose}
       body={
-        mine && pending && item ? (
+        mine && item ? (
           <Locked when={busy !== null} style={styles.body}>
             <Text variant="footnote" tone="ink2">
               {item.purpose}
@@ -194,11 +195,18 @@ export function SecretItemsCard({ request }: { request: SecretRequest }) {
                 />
               </>
             ) : null}
-            {item.state ? (
+            {item.state === "saved" ? (
+              <AskChoices
+                options={[]}
+                picked={null}
+                readOnly
+                other={{ label: t("secret.items.saved"), picked: true }}
+              />
+            ) : item.state ? (
               <Text variant="footnote" tone="muted">
-                {t(item.state === "saved" ? "secret.items.saved" : "secret.items.skipped")}
+                {t("secret.items.skipped")}
               </Text>
-            ) : !typing ? null : (
+            ) : !typing || !pending ? null : (
               <>
                 {item.kind === "login" ? (
                   <TextField
@@ -237,72 +245,103 @@ export function SecretItemsCard({ request }: { request: SecretRequest }) {
                 {error}
               </Text>
             ) : null}
-            <Text variant="footnote" tone="muted">
-              {t("secret.items.where", { agent: agentName })}
-            </Text>
+            {pending ? (
+              <Text variant="footnote" tone="muted">
+                {t("secret.items.where", { agent: agentName })}
+              </Text>
+            ) : null}
           </Locked>
         ) : null
       }
       foot={
-        <AskFoot>
-          {mine && pending && item ? (
-            // The request cards' decision, as the web's: "Save" (or "Next" once this one is done), the card's one
-            // strong button, then Skip, Back and Decline (Stop once one is answered), two to a line.
-            <AskButtons
-              primary={
-                item.state || typing ? (
+        !pending ? (
+          mine && steps.length > 1 ? (
+            <AskFoot>
+              <AskButtons
+                primary={
                   <Button
-                    variant="primary"
-                    size="ask"
-                    label={t(item.state ? "secret.items.next" : "secret.items.save")}
-                    loading={busy === "save"}
-                    disabled={busy !== null || looking}
-                    onPress={save}
-                  />
-                ) : null
-              }
-              secondary={[
-                item.state ? null : (
-                  <Button
-                    key="skip"
                     variant="ghost"
                     size="ask"
                     muted
-                    label={t("secret.items.skip")}
-                    loading={busy === "skip"}
-                    disabled={busy !== null}
-                    onPress={() => void answer({ skip: true })}
+                    label={t("secret.items.next")}
+                    disabled={step === steps.length - 1}
+                    onPress={() => setStep(step + 1)}
                   />
-                ),
-                step > 0 ? (
+                }
+                secondary={
                   <Button
-                    key="back"
                     variant="ghost"
                     size="ask"
                     muted
                     label={t("secret.items.back")}
-                    disabled={busy !== null}
-                    onPress={() => goTo(r, step - 1)}
+                    disabled={step === 0}
+                    onPress={() => setStep(step - 1)}
                   />
-                ) : null,
-                <Button
-                  key="decline"
-                  variant="ghost"
-                  size="ask"
-                  muted
-                  label={t(someAnswered ? "secret.items.stop" : "secret.decline")}
-                  loading={busy === "decline"}
-                  disabled={busy !== null}
-                  onPress={() => void decline()}
-                />,
-              ]}
-            />
-          ) : (
-            <Text variant="small" tone="muted">
-              {t("secret.waitingFor", { person })}
-            </Text>
-          )}
-        </AskFoot>
+                }
+              />
+            </AskFoot>
+          ) : null
+        ) : (
+          <AskFoot>
+            {mine && item ? (
+              // The request cards' decision, as the web's: "Save" (or "Next" once this one is done), the card's one
+              // strong button, then Skip, Back and Decline (Stop once one is answered), two to a line.
+              <AskButtons
+                primary={
+                  item.state || typing ? (
+                    <Button
+                      variant="primary"
+                      size="ask"
+                      label={t(item.state ? "secret.items.next" : "secret.items.save")}
+                      loading={busy === "save"}
+                      disabled={busy !== null || looking}
+                      onPress={save}
+                    />
+                  ) : null
+                }
+                secondary={[
+                  item.state ? null : (
+                    <Button
+                      key="skip"
+                      variant="ghost"
+                      size="ask"
+                      muted
+                      label={t("secret.items.skip")}
+                      loading={busy === "skip"}
+                      disabled={busy !== null}
+                      onPress={() => void answer({ skip: true })}
+                    />
+                  ),
+                  step > 0 ? (
+                    <Button
+                      key="back"
+                      variant="ghost"
+                      size="ask"
+                      muted
+                      label={t("secret.items.back")}
+                      disabled={busy !== null}
+                      onPress={() => goTo(r, step - 1)}
+                    />
+                  ) : null,
+                  <Button
+                    key="decline"
+                    variant="ghost"
+                    size="ask"
+                    muted
+                    label={t(someAnswered ? "secret.items.stop" : "secret.decline")}
+                    loading={busy === "decline"}
+                    disabled={busy !== null}
+                    onPress={() => void decline()}
+                  />,
+                ]}
+              />
+            ) : (
+              <Text variant="small" tone="muted">
+                {t("secret.waitingFor", { person })}
+              </Text>
+            )}
+          </AskFoot>
+        )
       }
     />
   );

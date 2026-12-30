@@ -1,12 +1,12 @@
 import type { MailFile } from "@agenteschat/adapters";
 import { eq, schema } from "@agenteschat/db";
-import { type ArtifactActor, type ArtifactDeps, type SentFile, sentFileOf } from "../artifacts";
+import { type ArtifactDeps, type SentFile, sentFileOf } from "../artifacts";
 import { SENT_DOCUMENT_HINT } from "../connectors/native/types";
 import { stripInvisible } from "../email/inert";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
-import { replyThreadOf } from "../runs";
+import { fileActorOf } from "../runs";
 import type { ToolContext } from "../tools/types";
-import { type MailPreviewFile, parseMailDetail } from "./preview";
+import { type MailPreview, type MailPreviewFile, parseMailDetail } from "./preview";
 import { oneLine } from "./text";
 
 /** How many files of the Drive one email takes. */
@@ -33,25 +33,21 @@ export const fileIdsOf = (input: Record<string, unknown>): string[] => [
   ),
 ];
 
-/** The run as the reader and maker of files. */
-export const fileActorOf = (ctx: ToolContext): Extract<ArtifactActor, { type: "agent" }> => ({
-  type: "agent",
-  agentId: ctx.agentId,
-  channelId: ctx.channelId,
-  threadId: replyThreadOf(ctx),
-  runId: ctx.runId,
-});
+/** The email on a request's card, the one a person approved this call on; null: a call without one. */
+export async function cardMail({
+  db,
+  approvalId,
+}: Pick<ToolContext, "db" | "approvalId">): Promise<MailPreview | null> {
+  if (!approvalId) return null;
+  const { approvals } = schema;
+  const [card] = await db.select({ detail: approvals.detail }).from(approvals).where(eq(approvals.id, approvalId));
+  return parseMailDetail(card?.detail ?? "");
+}
 
 /** The files on the card that approved this call; undefined for a call nobody approved. */
 async function approvedFiles(ctx: ToolContext): Promise<MailPreviewFile[] | undefined> {
   if (!ctx.approved) return undefined;
-  if (!ctx.approvalId) return [];
-  const { approvals } = schema;
-  const [card] = await ctx.db
-    .select({ detail: approvals.detail })
-    .from(approvals)
-    .where(eq(approvals.id, ctx.approvalId));
-  return parseMailDetail(card?.detail ?? "")?.files?.filter((file) => file.id !== null) ?? [];
+  return (await cardMail(ctx))?.files?.filter((file) => file.id !== null) ?? [];
 }
 
 /**
@@ -83,7 +79,7 @@ export async function filesToAttach(
     } catch (error) {
       if (error instanceof ConflictError) return CHANGED;
       if (error instanceof ValidationError && error.code === "artifact.file_too_large")
-        return `The files of one email come to ${maxBytes / MB} MB at most.`;
+        return `The files of one email come to ${Math.floor(maxBytes / MB)} MB at most.`;
       if (error instanceof ValidationError || error instanceof NotFoundError || error instanceof ForbiddenError)
         return `File ${id} can't be attached${quiet ? "." : `: ${error.message}`}`;
       throw error;

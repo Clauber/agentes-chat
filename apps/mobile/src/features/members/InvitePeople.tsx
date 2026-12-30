@@ -28,7 +28,7 @@ import {
 import { sendsEmail } from "@agenteschat/client/lib/join-requests";
 import { membersFull } from "@agenteschat/client/lib/limits";
 import { overLimitText } from "@agenteschat/client/lib/message-length";
-import { aiStateOf, onlyOwnerReplies } from "@agenteschat/client/lib/no-ai";
+import { aiStateOf, onlyOwnerReplies, withPlanNext } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
 import { playSound } from "@agenteschat/client/lib/sounds";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
@@ -36,7 +36,7 @@ import { useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, type TextInputInstance, View } from "react-native";
-import { paysHere } from "@/lib/store";
+import { planNextHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import {
   Button,
@@ -63,6 +63,7 @@ import { Gap } from "../settings/parts";
 import { useHoldWhileBusy } from "../shared/hold-screen";
 import { useColors, useMeId } from "../shared/hooks";
 import { errorHaptic, goBack, successHaptic } from "../shared/parts";
+import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { overLimit } from "../shared/TextArea";
 import {
   EMPTY_INVITE,
@@ -72,18 +73,18 @@ import {
   updateInviteDraft,
   useInviteDraft,
 } from "./draft";
-import { openPick, type StartFields, useStartFields } from "./InviteFields";
+import { type StartFields, useStartFields } from "./InviteFields";
 import { InviteLinkList } from "./InviteLinkList";
+import { InviteLinkTerms } from "./InviteLinkTerms";
+import { InviteNote } from "./InviteNote";
 import {
   addressesLeft,
   addressState,
   batchNews,
   type InviteAddress,
   listedPlainLink,
-  maxWord,
   pendingInvitations,
   readTyped,
-  ttlWord,
   withAddresses,
 } from "./logic";
 import { MembersFullNote } from "./MembersFullNote";
@@ -118,12 +119,7 @@ export function InvitePeopleScreen() {
   if (held)
     return (
       <Page title={t("members.inviteTitle")}>
-        <GroupedFooter>
-          {t("common.joinSentences", {
-            a: t("standing.billing.invites"),
-            b: t(paysHere(can(org, "manage_billing")) ? "connectAi.billingWeb" : "standing.billing.askAdmin"),
-          })}
-        </GroupedFooter>
+        <GroupedFooter>{withPlanNext(t, t("standing.billing.invites"), planNextHere(org))}</GroupedFooter>
       </Page>
     );
   if (personal && !family)
@@ -132,7 +128,11 @@ export function InvitePeopleScreen() {
         onFamily={() => router.push({ pathname: "/invite-people", params: { ...forwarded(params), family: "1" } })}
       />
     );
-  return <InviteForm family={family} />;
+  return (
+    <SheetHostProvider>
+      <InviteForm family={family} />
+    </SheetHostProvider>
+  );
 }
 
 /** What opened the invitation (an agent's card's addresses, a channel, a cargo), carried on to the form's step. */
@@ -148,6 +148,7 @@ function InviteForm({ family }: { family: boolean }) {
   const { orgId } = useOrg();
   const c = useColors();
   const toast = useToast();
+  const sheet = useSheet();
   const byLink = !sendsEmail(useAuthConfig().data);
   const [mode, setMode] = useState<"email" | "link">(byLink ? "link" : "email");
   const people = usePeople(orgId).data ?? [];
@@ -375,7 +376,12 @@ function InviteForm({ family }: { family: boolean }) {
               />
             </GroupedField>
             {start.fields}
-            <GroupedField key="note" stacked label={t("members.dialog.note")} onPress={() => openPick(KEY, "note")}>
+            <GroupedField
+              key="note"
+              stacked
+              label={t("members.dialog.note")}
+              onPress={() => sheet.open(<InviteNote draftKey={KEY} />)}
+            >
               <Text variant="callout" tone={note ? "ink" : "faint"} numberOfLines={2}>
                 {note || t("mobile.invitePeople.optional")}
               </Text>
@@ -393,35 +399,11 @@ function InviteForm({ family }: { family: boolean }) {
         />
       )}
       {lines.map((l) => (
-        <GroupedFooter key={l.text}>
-          {l.danger ? (
-            <Text variant="footnote" tone="danger">
-              {l.text}
-            </Text>
-          ) : (
-            l.text
-          )}
+        <GroupedFooter key={l.text} wrong={l.danger}>
+          {l.text}
         </GroupedFooter>
       ))}
-      {mode === "link" ? (
-        <>
-          <GroupedHeader>{t("invites.theLink")}</GroupedHeader>
-          <GroupedList>
-            <GroupedRow
-              label={t("invites.expiresIn")}
-              value={ttlWord(t, draft.expiresIn ?? INVITE_LINK_TTL)}
-              chevron
-              onPress={() => openPick(KEY, "ttl")}
-            />
-            <GroupedRow
-              label={t("invites.maxUses")}
-              value={maxWord(t, draft.maxUses)}
-              chevron
-              onPress={() => openPick(KEY, "max")}
-            />
-          </GroupedList>
-        </>
-      ) : null}
+      {mode === "link" ? <InviteLinkTerms draftKey={KEY} draft={draft} /> : null}
     </Page>
   );
 }

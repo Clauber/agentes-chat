@@ -236,11 +236,7 @@ export function AccountPage() {
           <Text variant="callout">{zoneLabel}</Text>
         </GroupedField>
       </GroupedList>
-      {shownProblem || error ? (
-        <Text variant="footnote" tone="danger" style={styles.error} accessibilityLiveRegion="polite">
-          {shownProblem ?? error}
-        </Text>
-      ) : null}
+      {shownProblem || error ? <GroupedFooter wrong>{shownProblem ?? error}</GroupedFooter> : null}
       <SignInRows />
       <UsageRow />
       <SharingRow />
@@ -453,7 +449,7 @@ export function EmailPage() {
       locked={sending}
     >
       {done ? (
-        <Text variant="callout" style={styles.error} accessibilityLiveRegion="polite">
+        <Text variant="callout" style={styles.done} accessibilityLiveRegion="polite">
           {t(done.status === "changed" ? "shell.email.changed" : "shell.email.sent", { email: done.email })}
         </Text>
       ) : (
@@ -509,11 +505,7 @@ export function EmailPage() {
             ) : null}
           </GroupedList>
           <GroupedFooter>{sent ? t("proof.sent", { email: sent.email }) : t("shell.email.help")}</GroupedFooter>
-          {error ? (
-            <Text variant="footnote" tone="danger" style={styles.error} accessibilityLiveRegion="polite">
-              {error}
-            </Text>
-          ) : null}
+          {error ? <GroupedFooter wrong>{error}</GroupedFooter> : null}
           {sent ? (
             <View style={styles.acts}>
               <ResendCode resendAt={sent.resendAt} disabled={sending} onPress={() => void ask(false)} />
@@ -840,11 +832,11 @@ const styles = StyleSheet.create({
   photoBusy: { width: PHOTO, height: PHOTO, borderRadius: PHOTO / 2 },
   input: { flex: 1, paddingVertical: 12, paddingHorizontal: 0 },
   handle: { flexDirection: "row", alignItems: "center", gap: 1 },
-  error: { paddingTop: 8, paddingHorizontal: 16 },
-  // Under the code's footer: its two quiet actions, their words on the footer's 16 (a small button pads 12), then the
-  // way to the website when asked for.
-  acts: { flexDirection: "row", flexWrap: "wrap", gap: 8, paddingHorizontal: 4, paddingTop: 4 },
-  web: { gap: 10, paddingHorizontal: 16, paddingTop: 8 },
+  done: { paddingTop: SPACE[2], paddingHorizontal: SPACE[1] },
+  // Under the code's footer: its two quiet actions, their words on the footer's own line (a small button pads 12), then
+  // the way to the website when asked for.
+  acts: { flexDirection: "row", flexWrap: "wrap", gap: SPACE[2], marginHorizontal: -SPACE[2], paddingTop: SPACE[1] },
+  web: { gap: SPACE[3], paddingHorizontal: SPACE[1], paddingTop: SPACE[2] },
   gapBig: { height: 24 },
   search: { paddingTop: SPACE[2], paddingBottom: SPACE[2] },
 });

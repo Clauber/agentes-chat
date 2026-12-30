@@ -27,3 +27,18 @@ test("a word longer than its line breaks instead of running past its card", asyn
   document.body.replaceChildren();
   unstyle();
 });
+
+test("a site's letter keeps its ink on its paper, and takes the words' color where a request card gives it none", async () => {
+  const unstyle = applyStyles(await appCss("components/browser/site-icon.css", "components/request-card.css"));
+  document.body.innerHTML = `
+    <span class="brw-site-icon brw-site-icon--letter">e</span>
+    <small class="rq__where" style="color: rgb(1, 2, 3)">
+      <span class="rq__where-mark"><span class="brw-site-icon brw-site-icon--letter">e</span></span>
+    </small>`;
+  const [paper, bare] = [...document.querySelectorAll(".brw-site-icon--letter")] as [Element, Element];
+  expect(styleOf(paper, "color")).not.toBe("rgb(1, 2, 3)");
+  expect(styleOf(bare, "background")).toMatch(/^none/);
+  expect(styleOf(bare, "color")).toBe("rgb(1, 2, 3)");
+  document.body.replaceChildren();
+  unstyle();
+});

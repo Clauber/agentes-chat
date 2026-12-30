@@ -1,12 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { lookUpStep } from "../src/features/auth/human-check";
-import { saysWhereToPay, webPathOpens } from "../src/lib/store-rules";
+import { planNextKey, webPathOpens } from "../src/lib/store-rules";
 
 describe("what the iPhone app leaves out for the App Store", () => {
-  test("where the plan is paid is said only off iOS, and only to who may pay", () => {
-    expect(saysWhereToPay(true, "android")).toBe(true);
-    expect(saysWhereToPay(false, "android")).toBe(false);
-    expect(saysWhereToPay(true, "ios")).toBe(false);
+  test("whoever pays the plan is never sent to an admin: on iOS their email has the rest, with no place to pay said", () => {
+    expect(planNextKey(true, "payment", "android")).toBe("connectAi.billingWeb");
+    expect(planNextKey(true, "payment", "ios")).toBe("connectAi.billingEmail");
+    // No email is promised past the first plan, and still nobody else to wait for.
+    expect(planNextKey(true, "unpaid", "ios")).toBeNull();
+    expect(planNextKey(true, "ended", "ios")).toBeNull();
+    for (const os of ["ios", "android"]) expect(planNextKey(false, "payment", os)).toBe("standing.billing.askAdmin");
   });
 
   test("a new e-mail makes its account on every system, the Cloud included", () => {

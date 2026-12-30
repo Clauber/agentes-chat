@@ -86,11 +86,15 @@ export const dockSurface = (colors: AppColors, edges: FieldEdges) => ({
   backgroundColor: dockFill(colors, edges),
 });
 
-const dockFill = (colors: AppColors, edges: FieldEdges) => (edges ? colors.chrome : colors.lift);
+/** The same color alone, which what goes sideways in that glass fades into. */
+export const dockFill = (colors: AppColors, edges: FieldEdges) => (edges ? colors.chrome : colors.lift);
+
+/** How much of that color a glass has under its words where it needs a ground (`dockVeil`). */
+export const DOCK_VEIL = 0.88;
 
 /**
  * What a glass that stands over a drawing has under its words. A drawing holds anything, bright paper in the dark theme
  * and a black picture in the light one, and the system's glass lets enough of it through to take the words away. Its
  * edge, its light and a trace of what is under it stay.
  */
-export const dockVeil = (colors: AppColors, edges: FieldEdges) => withAlpha(dockFill(colors, edges), 0.88);
+export const dockVeil = (colors: AppColors, edges: FieldEdges) => withAlpha(dockFill(colors, edges), DOCK_VEIL);

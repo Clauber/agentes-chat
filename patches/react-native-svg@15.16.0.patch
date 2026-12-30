@@ -1,0 +1,25 @@
+diff --git a/android/src/main/java/com/horcrux/svg/VirtualView.java b/android/src/main/java/com/horcrux/svg/VirtualView.java
+index 4d71806..e3578ba 100644
+--- a/android/src/main/java/com/horcrux/svg/VirtualView.java
++++ b/android/src/main/java/com/horcrux/svg/VirtualView.java
+@@ -611,14 +611,18 @@ public abstract class VirtualView extends ReactViewGroup {
+     EventDispatcher eventDispatcher =
+         UIManagerHelper.getEventDispatcherForReactTag(mContext, getId());
+     if (eventDispatcher != null) {
+-      eventDispatcher.dispatchEvent(
++      SvgOnLayoutEvent event =
+         new SvgOnLayoutEvent(
+           UIManagerHelper.getSurfaceId(VirtualView.this),
+           this.getId(),
+           left,
+           top,
+           width,
+-          height));
++          height);
++      // agentes: this runs as the window is drawn, so it is told once that is done. Reanimated mounts what waits as it
++      // hears of an event, and knows only the drawing of the app's own window: in another one, such as a call over the
++      // lock screen, it took views away from under the drawing, which closed the app. Drop this with Reanimated 4.9.
++      post(() -> eventDispatcher.dispatchEvent(event));
+     }
+   }
+ 

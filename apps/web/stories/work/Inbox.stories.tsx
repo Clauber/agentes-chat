@@ -154,6 +154,34 @@ export const PlanNearLimit: StoryObj = {
   tags: ["narrow", "long-text"],
 };
 
+/** A department near its monthly budget and another over it: told by the workspace, in percent. */
+export const DepartmentBudget: StoryObj = {
+  ...screen(path, {
+    state: {
+      notifications: [
+        notification({
+          id: "n-budget-over",
+          kind: "department_budget",
+          source: { label: "Engineering" },
+          latest: { percent: 109 },
+          createdAt: ago(4),
+          updatedAt: ago(4),
+        }),
+        notification({
+          id: "n-budget-near",
+          kind: "department_budget",
+          source: { label: "Customer support and onboarding" },
+          latest: { percent: 84 },
+          createdAt: ago(6),
+          updatedAt: ago(6),
+        }),
+        ...items(),
+      ],
+    },
+  }),
+  tags: ["narrow", "long-text"],
+};
+
 /** Cards agents posted that wait for an answer in their conversation: a team, an app to connect, a skill to install. */
 export const CardsWaiting: StoryObj = {
   ...screen(path, {

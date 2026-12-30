@@ -5,5 +5,9 @@
   },
   "open": {
     "message": "Open agentes.chat"
-  }
+  },
+  "reply": { "message": "Reply" },
+  "askThis": { "message": "Ask about this" },
+  "toTask": { "message": "Make a task" },
+  "askPage": { "message": "Ask about this page" }
 }

@@ -41,7 +41,7 @@ import { AudienceChoice, WorkView } from "./schemas";
 const tags = ["Issues"];
 const Actor = z.object({ type: z.enum(["person", "agent"]), id: z.string() });
 /** Who has a task (ADR 0188): the whole list, in order. */
-const Assignees = z.array(Actor).max(20);
+export const Assignees = z.array(Actor).max(20);
 const Status = z.enum(["todo", "in_progress", "in_review", "done", "canceled"]);
 const Priority = z.enum(["low", "normal", "high"]);
 const GithubUrl = z
@@ -49,7 +49,7 @@ const GithubUrl = z
   .max(500)
   .nullable()
   .openapi({ description: "The GitHub issue or pull request this task is about (`null` removes it)." });
-const DueDate = z
+export const DueDate = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .nullable();
@@ -66,7 +66,7 @@ const ProjectRef = z
 const Project = ProjectRef.extend({
   open: z.number().int().openapi({ description: "Open tasks in it that you see." }),
 }).openapi("IssueProject");
-const ProjectId = z
+export const ProjectId = z
   .uuid()
   .nullable()
   .openapi({ description: "The task's one project (`null`: none). An archived project takes no new task." });

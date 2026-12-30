@@ -56,6 +56,9 @@
   "sections.where": {
     "value": "Where #{{channel}} sits for you"
   },
+  "sections.whereAgent": {
+    "value": "Where {{name}} sits for you"
+  },
   "sections.whereHelp": {
     "value": "Only your list changes. Each person arranges their own sections."
   },
@@ -444,10 +447,10 @@
     "value": "{{name}} will remember next time."
   },
   "approval.alwaysUndoF": {
-    "value": "To undo it, go to Always approved on their profile."
+    "value": "To undo it, go to \"Does without asking\" on their profile."
   },
   "approval.alwaysUndoM": {
-    "value": "To undo it, go to Always approved on their profile."
+    "value": "To undo it, go to \"Does without asking\" on their profile."
   },
   "approval.via": {
     "value": "Through"
@@ -522,7 +525,7 @@
     "value": "Sections"
   },
   "chats.view.sectors": {
-    "value": "Sectors"
+    "value": "Departments"
   },
   "chats.view.dms": {
     "value": "Direct messages"
@@ -757,6 +760,27 @@
   },
   "new.agent.question": {
     "value": "What will this agent do?"
+  },
+  "new.kind": {
+    "value": "What to make"
+  },
+  "new.write.task": {
+    "value": "What needs to be done?"
+  },
+  "new.write.event": {
+    "value": "What's happening?"
+  },
+  "new.write.routine": {
+    "value": "What should be done, and when?"
+  },
+  "new.made.task": {
+    "value": "Task created"
+  },
+  "new.made.event": {
+    "value": "Event created"
+  },
+  "new.made.routine": {
+    "value": "Routine created"
   },
   "along.agent": {
     "value": "An agent"
@@ -1054,12 +1078,6 @@
   "chat.question.placeholder": {
     "value": "Your answer"
   },
-  "chat.question.answered": {
-    "value": "{{name}} answered: {{answer}}"
-  },
-  "chat.question.answeredByYou": {
-    "value": "You answered: {{answer}}"
-  },
   "chat.question.taken": {
     "value": "This question was already answered or closed."
   },
@@ -1107,6 +1125,9 @@
   },
   "chat.summaryMessage": {
     "value": "Sum up the chat for me: what happened while I was away?"
+  },
+  "chat.summedUp": {
+    "value": "{{name}} summed up the chat"
   },
   "chat.noMission": {
     "value": "This chat has no mission."
@@ -2055,7 +2076,7 @@
     "value": "Paste the package's GitHub link below, or pick its COMPANY.md and the other .md files."
   },
   "newAgent.import.where.agenteschat": {
-    "value": "In the other workspace: Settings › Import and export › Download the file. Then pick the .json here."
+    "value": "In the other workspace: Settings › Import and export › Download the file. In the Files app, a tap unzips it: pick the agentes-chat.json inside."
   },
   "newAgent.import.pick": {
     "value": "Choose files"
@@ -2311,19 +2332,37 @@
     }
   },
   "activity.kind.admin_ask_channel_agent": {
-    "value": "{{names}} asks you to add {{agent}} to #{{label}}"
+    "value": {
+      "one": "{{names}} asks you to add {{agent}} to #{{label}}",
+      "other": "{{names}} ask you to add {{agent}} to #{{label}}"
+    }
   },
   "activity.kind.admin_ask_create_agents": {
     "value": "{{names}} asks to be able to create agents"
   },
   "activity.kind.admin_ask_webhook": {
-    "value": "{{names}} asks you to set up the {{service}} webhook for routines"
+    "value": {
+      "one": "{{names}} asks you to set up the {{service}} webhook for routines",
+      "other": "{{names}} ask you to set up the {{service}} webhook for routines"
+    }
   },
   "activity.kind.admin_ask_voice": {
-    "value": "{{names}} asks you to turn on voice messages"
+    "value": {
+      "one": "{{names}} asks you to turn on voice messages",
+      "other": "{{names}} ask you to turn on voice messages"
+    }
   },
   "activity.kind.admin_ask_connector": {
-    "value": "{{names}} asks you to connect {{service}}"
+    "value": {
+      "one": "{{names}} asks you to connect {{service}}",
+      "other": "{{names}} ask you to connect {{service}}"
+    }
+  },
+  "activity.kind.admin_ask_agent_ai": {
+    "value": {
+      "one": "{{names}} asks for an AI for {{agent}}, who can't answer now",
+      "other": "{{names}} ask for an AI for {{agent}}, who can't answer now"
+    }
   },
   "activity.kind.routine_paused": {
     "value": {
@@ -2512,9 +2551,6 @@
       "one": "Your {{plan}} now serves the whole workspace",
       "other": "Your {{plan}} now serves the whole workspace"
     }
-  },
-  "activity.kind.plan_near_limit": {
-    "value": "{{plan}} used {{percent}}% of its limit"
   },
   "activity.kind.plan_model_dropped": {
     "value": {
@@ -2759,6 +2795,9 @@
   "settingsSearch.words.roles": {
     "value": "permissions"
   },
+  "settingsSearch.words.billing": {
+    "value": "invoice, card, cancel, payment, subscription, charge"
+  },
   "settingsSearch.words.usage": {
     "value": "costs, spend, plan, tokens, budget, AI usage charts, consumption, models"
   },
@@ -2947,6 +2986,9 @@
   },
   "me.chatOpenAtHelp": {
     "value": "A “New” line marks where you left off."
+  },
+  "me.linksNone": {
+    "value": "Nothing to link to your account here."
   },
   "me.notificationsOnHint": {
     "value": "They also arrive in the browser and the desktop app, if they're on there."
@@ -3257,12 +3299,6 @@
   "files.place": {
     "value": "{{index}} of {{count}}"
   },
-  "files.previous": {
-    "value": "Previous picture"
-  },
-  "files.next": {
-    "value": "Next picture"
-  },
   "files.noPreviewTitle": {
     "value": "No preview"
   },
@@ -3348,7 +3384,7 @@
     "value": "Page {{page}} of {{count}}"
   },
   "files.talk.pdfFailed": {
-    "value": "Couldn't show this PDF."
+    "value": "Couldn't show this PDF"
   },
   "issues.title": {
     "value": "Tasks"
@@ -3368,11 +3404,23 @@
   "issues.ask": {
     "value": "Ask the team for something"
   },
-  "issues.list.in_progress": {
-    "value": "In progress"
+  "issues.show.team": {
+    "value": "Team"
+  },
+  "issues.show.all": {
+    "value": "All"
+  },
+  "issues.show.mine": {
+    "value": "For me"
+  },
+  "issues.show.done": {
+    "value": "Done"
   },
   "issues.list.in_review": {
     "value": "In review"
+  },
+  "issues.list.in_progress": {
+    "value": "In progress"
   },
   "issues.list.todo": {
     "value": "To do"
@@ -3677,6 +3725,15 @@
   "memory.forgetText": {
     "value": "{{name}} stops using this in future conversations."
   },
+  "skills.linkOrName": {
+    "value": "Link or repository name"
+  },
+  "skills.installMany": {
+    "value": {
+      "one": "Install {{count}} skill",
+      "other": "Install {{count}} skills"
+    }
+  },
   "proposals.title": {
     "value": "Agent improvements"
   },
@@ -3715,6 +3772,18 @@
   "wiki.noPages": {
     "value": "No pages yet."
   },
+  "wiki.ask": {
+    "value": "Ask the wiki"
+  },
+  "wiki.askAbout": {
+    "value": "Ask about this page"
+  },
+  "wiki.tell": {
+    "value": "Check the wiki: {{text}}"
+  },
+  "wiki.tellFolder": {
+    "value": "Check the wiki, in {{folder}}: {{text}}"
+  },
   "wiki.graph": {
     "value": "Connections"
   },
@@ -3730,29 +3799,11 @@
   "wiki.continue": {
     "value": "Keep reading"
   },
-  "wiki.more": {
-    "value": "More options"
-  },
-  "wiki.usedBy": {
-    "value": "Agents that use it"
-  },
-  "wiki.readsWeek": {
-    "value": {
-      "one": "{{count}} read this week",
-      "other": "{{count}} reads this week"
-    }
-  },
   "wiki.blank": {
     "value": "Blank page."
   },
   "wiki.folderGone": {
     "value": "This folder has no pages any more."
-  },
-  "wiki.reads": {
-    "value": {
-      "one": "{{count}} time",
-      "other": "{{count}} times"
-    }
   },
   "wiki.taskConflict": {
     "value": "The page changed and is up to date now. Check it again."
@@ -3771,21 +3822,6 @@
   },
   "wiki.createLink": {
     "value": "Create “{{title}}”"
-  },
-  "wiki.discardTitle": {
-    "value": "Leave without saving?"
-  },
-  "wiki.discardText": {
-    "value": "What you wrote here will be lost."
-  },
-  "wiki.discard": {
-    "value": "Discard"
-  },
-  "wiki.conflictText": {
-    "value": "The saved version is now v{{version}}. See the difference and choose which one stays."
-  },
-  "wiki.conflictDiff": {
-    "value": "Difference: saved → yours"
   },
   "wiki.createAndWrite": {
     "value": "Create and write"
@@ -3934,6 +3970,9 @@
   "calendar.deleteAsk": {
     "value": "Delete this event?"
   },
+  "calendar.cancelReminderAsk": {
+    "value": "Cancel this reminder?"
+  },
   "calendar.starts": {
     "value": "Starts"
   },
@@ -4058,9 +4097,6 @@
   },
   "taskManager.request": {
     "value": "Request"
-  },
-  "taskManager.stopTitle": {
-    "value": "Stop “{{title}}”?"
   },
   "homeNow.working": {
     "value": {
@@ -5081,6 +5117,9 @@
   "devices.connect.appConnected": {
     "value": "Connected: {{name}}"
   },
+  "devices.connect.asServer": {
+    "value": "{{name}} runs as a server, and a phone needs a computer connected with the app."
+  },
   "devices.connect.appLine": {
     "value": "Can't install the app on it? Use a terminal line"
   },
@@ -5221,6 +5260,9 @@
   },
   "devices.iphone.noHost": {
     "value": "An iPhone connects through a Mac of yours. Connect one first."
+  },
+  "devices.iphone.connectMac": {
+    "value": "Connect a Mac"
   },
   "devices.iphone.step1": {
     "value": "Plug into {{host}}"
@@ -5824,6 +5866,9 @@
     "value": "Use on {{name}}",
     "female": "Use on {{name}}"
   },
+  "ai.chatgptCode": {
+    "value": "In <0>{{where}}</0>, turn on <1>{{name}}</1>."
+  },
   "crash.text": {
     "value": "Try again to carry on."
   },
@@ -6395,15 +6440,6 @@
   "vault.tab.connections": {
     "value": "Connections"
   },
-  "vault.kind.login": {
-    "value": "Login"
-  },
-  "vault.kind.key": {
-    "value": "Key"
-  },
-  "vault.kind.contact": {
-    "value": "Contact"
-  },
   "vault.kinds.all": {
     "value": "All"
   },
@@ -6869,11 +6905,29 @@
   "dashboards.routineTarget": {
     "value": "its widget"
   },
+  "dashboards.ask": {
+    "value": "Ask about the numbers"
+  },
+  "dashboards.askAbout": {
+    "value": "About the dashboard “{{name}}”: {{text}}"
+  },
+  "dashboards.publish.workspace": {
+    "value": "Publish this dashboard to the whole workspace?"
+  },
+  "dashboards.publish.roles": {
+    "value": "Show this dashboard to {{roles}}?"
+  },
+  "dashboards.publish.now": {
+    "value": "Only you see it for now."
+  },
+  "dashboards.publish.act": {
+    "value": "Publish"
+  },
+  "dashboards.publish.show": {
+    "value": "Show"
+  },
   "dashboards.pin.which": {
     "value": "Which chart"
-  },
-  "dashboards.organize.holdHint": {
-    "value": "Hold and drag to move it."
   },
   "dashboards.organize.up": {
     "value": "Move up"
@@ -6881,14 +6935,8 @@
   "dashboards.organize.down": {
     "value": "Move down"
   },
-  "dashboards.organize.position": {
-    "value": "{{at}} of {{count}}"
-  },
   "dashboards.organize.saved": {
     "value": "Dashboard organized"
-  },
-  "dashboards.edit.saved": {
-    "value": "Dashboard saved"
   },
   "dashboards.pinned": {
     "value": "Pinned to the top"
@@ -6896,29 +6944,14 @@
   "dashboards.unpinned": {
     "value": "Unpinned"
   },
-  "dashboards.widget.refreshing": {
-    "value": "{{name}} is updating it."
-  },
-  "dashboards.widget.scheduleSaved": {
-    "value": "It updates {{schedule}} now"
-  },
-  "dashboards.widget.alertSaved": {
-    "value": "Alert saved"
-  },
-  "dashboards.widget.removed": {
-    "value": "Widget removed. Its routine stopped."
-  },
-  "dashboards.widget.routine": {
-    "value": "Its routine"
+  "dashboards.widget.fresh": {
+    "value": "Updated {{ago}}, again {{next}}"
   },
   "dashboards.widget.title": {
     "value": "Title"
   },
   "dashboards.widget.titlePlaceholder": {
     "value": "A short name for the widget"
-  },
-  "dashboards.widget.titleSaved": {
-    "value": "Title saved"
   },
   "dashboards.widget.screenAdd": {
     "value": "Add to Home Screen"
@@ -7036,18 +7069,6 @@
   },
   "dashboards.newWidget.addTo": {
     "value": "Add to {{where}}"
-  },
-  "dashboards.agentPick.search": {
-    "value": "Search agents"
-  },
-  "dashboards.agentPick.note": {
-    "value": "Each agent reads only the apps they were given access to."
-  },
-  "dashboards.agentPick.reads": {
-    "value": "Reads {{apps}}"
-  },
-  "dashboards.agentPick.noApps": {
-    "value": "No connected apps"
   },
   "dashboards.notice.widget_alert": {
     "value": {
@@ -8411,23 +8432,14 @@
   "phoneCall.recap.summary": {
     "value": "Summary"
   },
-  "phoneCall.recap.noOwner": {
-    "value": "No owner"
-  },
-  "phoneCall.recap.due": {
-    "value": "Due {{date}}"
+  "phoneCall.recap.notStarted": {
+    "value": {
+      "one": "{{count}} task was created, but its agent didn't start.",
+      "other": "{{count}} tasks were created, but their agents didn't start."
+    }
   },
   "phoneCall.recap.task": {
     "value": "Task #{{number}}"
-  },
-  "phoneCall.recap.more": {
-    "value": {
-      "one": "{{count}} more in the recap",
-      "other": "{{count}} more in the recap"
-    }
-  },
-  "phoneCall.recap.makeTasks": {
-    "value": "Make tasks"
   },
   "phoneCall.recap.open": {
     "value": "Open the recap"
@@ -8704,17 +8716,5 @@
   },
   "phoneCall.voiceWords.bold": {
     "value": "Bold"
-  },
-  "issues.show.team": {
-    "value": "Team"
-  },
-  "issues.show.all": {
-    "value": "All"
-  },
-  "issues.show.mine": {
-    "value": "For me"
-  },
-  "issues.show.done": {
-    "value": "Done"
   }
 }

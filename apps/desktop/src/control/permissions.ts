@@ -3,8 +3,8 @@
  * the app can say when agents finish or need the person and when an essential falls, Screen Recording, for the
  * screenshots their commands take, Full Disk Access, so no folder prompt stops them mid-task, and Accessibility, for
  * the person's apps (ADR 0258), the way left when no browser can do a task. The app asks for them
- * and its runners inherit them. macOS says whether each is allowed without asking. Notifications and Screen Recording
- * have a prompt the first time; Full Disk Access has none: people turn the app on in System Settings. An ad-hoc signed
+ * and its runners inherit them. macOS says whether each is allowed without asking. Notifications, Screen Recording and
+ * Accessibility have a prompt the first time; Full Disk Access has none: people turn the app on in System Settings. An ad-hoc signed
  * app loses every grant when it updates. Local Network (Android phones over Wi-Fi) is no longer one of them: it has no
  * state to read, so it is asked just in time, when an Android phone pairs over Wi-Fi (the site's `localNetwork`).
  */
@@ -46,7 +46,7 @@ export const hasLocalNetwork = (system?: string | null) => !system || Number.par
 /**
  * Each permission's state, without raising a prompt. Notifications say themselves whether they were ever asked
  * (macOS keeps that); Screen Recording is `ask` until asked in this version (`asked`), since an update may take it
- * back; Full Disk Access and Accessibility are `ask` until on (their button is always System Settings).
+ * back; so are Full Disk Access and Accessibility.
  */
 export async function readGrants(host: Host, asked: readonly AskedPermission[]): Promise<Grants> {
   const [notifications, screen, disk, accessibility] = await Promise.all([
@@ -68,10 +68,21 @@ export async function readGrants(host: Host, asked: readonly AskedPermission[]):
 export const allDone = (grants: Grants) => MAC_PERMISSIONS.every((p) => grants[p] === "on");
 
 /**
- * Its button opens System Settings: Full Disk Access and Accessibility always (the app raises no prompt for them), the
- * others once asked (macOS prompts only once).
+ * Its button opens System Settings: Full Disk Access always (it has no prompt), notifications once asked (macOS prompts
+ * only once). Screen Recording and Accessibility go through `appAsk`.
  */
-export const viaSettings = (p: MacPermission, grant: Grant) => p === "disk" || p === "accessibility" || grant === "off";
+export const viaSettings = (p: MacPermission, grant: Grant) => p === "disk" || grant === "off";
+
+/**
+ * The app's own ask for a permission, where it has one: macOS's prompt once a run, after forgetting the entry an
+ * earlier build left (its switch shows on while macOS refuses this one), and the pane after that, or at once where
+ * macOS shows no prompt (Accessibility from 27.3 on). Null: only its pane.
+ */
+export function appAsk(host: Host, p: OsPermission | MacPermission): (() => Promise<boolean>) | null {
+  if (p === "screen") return () => host.requestScreenAccess();
+  if (p === "accessibility") return () => host.requestAccessibilityAccess();
+  return null;
+}
 
 /**
  * A setup macOS may quit the app in the middle of (the "Quit & Reopen" after Screen Recording or Full Disk Access),
@@ -91,14 +102,15 @@ export const reopensApp = (p: OsPermission) => p === "screen" || p === "disk";
 
 /** One step of "How to allow", by its key under `desktop.permissionAsk.steps`, with the pane's key to name. */
 export interface AllowStep {
-  step: "settings" | "prefs" | "turnOn" | "turnOnAdd" | "automation" | "reopen" | "back";
+  step: "settings" | "prefs" | "turnOn" | "turnOnAdd" | "automation" | "reopen" | "back" | "backOn";
   pane?: string;
 }
 
 /**
  * The three steps in System Settings for `p` on this macOS (`system`, "15.5"): where (System Preferences before macOS
  * 13; Screen Recording is Screen & System Audio Recording from 15), what to turn on (+ for the panes that list only
- * apps added by hand), and what comes after (Quit & Reopen, or back here). Unread, the latest macOS's.
+ * apps added by hand), and what comes after (Quit & Reopen, or back here, with "I allowed it" to click where the app
+ * can't read it). Unread, the latest macOS's.
  */
 export function allowSteps(p: OsPermission, system?: string | null): AllowStep[] {
   const major = Number.parseInt(system ?? "", 10);
@@ -110,7 +122,8 @@ export function allowSteps(p: OsPermission, system?: string | null): AllowStep[]
       : p === "screen" || p === "disk" || p === "accessibility" || p === "app_management"
         ? "turnOnAdd"
         : "turnOn";
-  return [{ step: before13 ? "prefs" : "settings", pane }, { step: turn }, { step: reopensApp(p) ? "reopen" : "back" }];
+  const after: AllowStep["step"] = reopensApp(p) ? "reopen" : p === "accessibility" ? "backOn" : "back";
+  return [{ step: before13 ? "prefs" : "settings", pane }, { step: turn }, { step: after }];
 }
 
 /**

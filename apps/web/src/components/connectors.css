@@ -111,6 +111,34 @@
   min-width: 0;
   cursor: pointer;
 }
+/* With no level beside them, a name and role that wrap leave under them the room the face has over it. */
+.conn-who__row--check:not(:has(.conn-level)) .conn-who__agent {
+  padding-block-end: calc((var(--mediarow-axis) - var(--mediarow-face)) / 2);
+}
+/* On a narrow phone the level goes under the name: beside it, a long name wrapped word by word. Its button's own air is
+   their gap. */
+.conn-who:has(> .conn-who__row--check) {
+  container-type: inline-size;
+}
+@container (max-width: 340px) {
+  .conn-who__row--check {
+    /* What is before an agent's face; then where the level's button starts, so its words sit on the name's edge. */
+    --conn-check: calc(18px + var(--space-3));
+    --conn-level-x: calc(18px + 24px + var(--space-2));
+    flex-wrap: wrap;
+    row-gap: 0;
+  }
+  .conn-who__row--check > .conn-who__pick {
+    flex-basis: calc(100% - var(--conn-check));
+  }
+  .conn-who__row--check > .conn-who__level {
+    flex: 0 0 100%;
+    height: auto;
+    padding-inline-start: var(--conn-level-x);
+    /* As far from the row's end as its check is from the row's top. */
+    padding-block-end: var(--space-1);
+  }
+}
 /* "Selecionar todos": its words on the check's axis, where each agent's face starts (no face column of its own). */
 .conn-who__all {
   display: flex;
@@ -121,11 +149,17 @@
 .conn-who__every {
   color: var(--ink2);
 }
-/* The level: its words and the mark that opens its menu, a small ghost button that reaches out by its padding, so its
+/* What starts with the agents picked, between the list and the footer: whole, while a long list scrolls over it. */
+.conn-who__under {
+  flex: none;
+  padding: 0 var(--dialog-pad) var(--form-gap);
+}
+/* The level: its words and the mark that opens its menu, a small ghost button that reaches out by its plate, so its
    chevron ends on the row's edge as a row's chevron does. */
 .conn-level {
   gap: var(--space-1);
-  margin-inline-end: calc(-1 * var(--space-3));
+  margin-inline-end: calc(-1 * var(--ghost-plate));
+  padding-inline: var(--ghost-plate);
   font-weight: 400;
   color: var(--ink2);
 }
@@ -144,6 +178,12 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+/* "Contas de anúncio e Páginas": the line over the lists, the one in place of an empty list, and "Mostrar mais". */
+.conn-res__note,
+.conn-res__more {
+  margin: 0;
+  padding-block: var(--space-2);
 }
 /* "O que podem fazer": the tools by the level they work at, each group's head with its count, the names in two columns. */
 .conn-tools__group {
@@ -252,6 +292,15 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: var(--space-4);
   align-items: start;
+}
+.cflow-adv > .cflow-adv__line {
+  margin: 0;
+}
+/* The fields of a step: as wide as the dialog, a form's gap apart. */
+.cflow-own__fields {
+  display: grid;
+  gap: var(--form-gap);
+  width: 100%;
 }
 .cflow-adv__pair > :only-child {
   grid-column: 1 / -1;

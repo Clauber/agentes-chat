@@ -1,11 +1,11 @@
 import type { CallAgentAi } from "@agenteschat/client";
 import { callAiFor, callAiShort, callAiSilent } from "@agenteschat/client/lib/call-ai";
-import { isHandMark, recapAiOf, sameSpeaker } from "@agenteschat/client/lib/call-card";
 import { parseFaceEvent } from "@agenteschat/client/lib/call-faces";
 import { capTiles, raisedHands } from "@agenteschat/client/lib/call-grid";
 import { agentKeepsCallAwake } from "@agenteschat/client/lib/call-idle";
 import { activityOf, type CallMarks, isAtWork, marksOf, NO_MARKS } from "@agenteschat/client/lib/call-room";
 import { type CallSeatState, type CallSeats, callSeats, seatedIn } from "@agenteschat/client/lib/call-seat";
+import { isHandMark, sameSpeaker } from "@agenteschat/client/lib/call-transcript";
 import { workAuraColors } from "@agenteschat/ui/agent/aura";
 import { type AgentColorName, gradientOf } from "@agenteschat/ui/agent/engine";
 import { isCameraReaction } from "@agenteschat/ui/camera/catalog";
@@ -19,20 +19,18 @@ import type {
   AgentRoomState,
   CallMediaList,
   CallParticipant,
-  CallRecapCard,
   CallTrack,
   CallView,
   Caption,
   FaceEvent,
   Layer,
-  RecapOwner,
   TranscriptItem,
   VoiceOption,
 } from "./types";
 
 /**
  * The phone's call decisions as values (ADR 0297): who is on screen and how, when a lone person is asked "Still here?",
- * when a call rings here, what a recap card holds. The screens only draw what these answer.
+ * when a call rings here. The screens only draw what these answer.
  */
 
 /** A lone person silent this long sees "Still here?" with a soft sound. */
@@ -294,7 +292,7 @@ export function tilesOf(call: CallView | undefined, room: readonly RoomMember[],
       screen,
       screenAsked: screen && (kind === "person" || p?.screenAsked === true),
       controlledBy: (member?.marks.screen && p?.controlledBy) || null,
-      guest: kind === "person" && p?.guest === true,
+      guest: p?.guest === true,
       office: kind === "agent" ? (p?.office ?? null) : null,
     });
   };
@@ -323,7 +321,8 @@ export type TileAction = "why" | "hand" | "quiet" | "camera" | "screen" | "mute"
  * from speaking (or let speak), its camera off or on for everyone (once it is in), the screen it shows off for everyone,
  * muted for me, its profile and out of the call; a person muted for me, and for owners and admins their microphone off
  * for everyone (while it is on) and out of the call (the phone has no person's profile to open). In a direct call its
- * people take out a guest too, and a guest (`may.guest`: I am one) takes out nobody of theirs.
+ * people take out a guest too, an agent they may not talk to included, and a guest (`may.guest`: I am one) takes out
+ * nobody of theirs.
  */
 export function tileActions(
   tile: Pick<Tile, "kind" | "me" | "muted" | "chip" | "screen" | "guest">,
@@ -338,7 +337,7 @@ export function tileActions(
     ];
     return may.talk
       ? [...why, "quiet", ...shown, "silence", "profile", ...(may.guest ? [] : (["remove"] as const))]
-      : [...why, ...shown, "silence", "profile"];
+      : [...why, ...shown, "silence", "profile", ...(tile.guest && !may.guest ? (["remove"] as const) : [])];
   }
   if (!may.manage) return tile.guest && !may.guest ? ["silence", "remove"] : ["silence"];
   return tile.muted ? ["silence", "remove"] : ["mute", "silence", "remove"];
@@ -588,71 +587,6 @@ export const callDropWords = (
 
 /** Minutes a call lasted, at least one. */
 export const callMinutes = (ms: number) => Math.max(1, Math.round(ms / 60_000));
-
-const str = (v: unknown, max = 4000): string | null => (typeof v === "string" ? v.slice(0, max) : null);
-const owner = (v: unknown): RecapOwner | null => {
-  if (!v || typeof v !== "object") return null;
-  const o = v as Record<string, unknown>;
-  return (o.kind === "person" || o.kind === "agent") && typeof o.id === "string" ? { kind: o.kind, id: o.id } : null;
-};
-const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
-
-/** `meta.callRecap` of a message, checked; null when it has none or it isn't one. */
-export function callRecapOf(meta: unknown): CallRecapCard | null {
-  if (!meta || typeof meta !== "object") return null;
-  const r = (meta as Record<string, unknown>).callRecap;
-  if (!r || typeof r !== "object") return null;
-  const c = r as Record<string, unknown>;
-  const callId = str(c.callId, 100);
-  if (c.v !== 1 || !callId) return null;
-  return {
-    v: 1,
-    callId,
-    title: str(c.title, 200) ?? "",
-    startedAt: str(c.startedAt, 40) ?? "",
-    endedAt: str(c.endedAt, 40) ?? "",
-    durationMs: typeof c.durationMs === "number" ? c.durationMs : 0,
-    participants: list(c.participants).flatMap((p) => {
-      const o = owner(p);
-      const name = p && typeof p === "object" ? str((p as Record<string, unknown>).name, 200) : null;
-      return o ? [{ ...o, name: name ?? "" }] : [];
-    }),
-    actionItems: list(c.actionItems).flatMap((a) => {
-      if (!a || typeof a !== "object") return [];
-      const o = a as Record<string, unknown>;
-      const id = str(o.id, 100);
-      const text = str(o.text);
-      if (!id || !text) return [];
-      return [
-        {
-          id,
-          text,
-          owner: owner(o.owner),
-          due: str(o.due, 40),
-          taskNumber: typeof o.taskNumber === "number" ? o.taskNumber : null,
-        },
-      ];
-    }),
-    decisions: list(c.decisions).flatMap((d) => (typeof d === "string" && d ? [d] : [])),
-    sections: list(c.sections).flatMap((s) => {
-      if (!s || typeof s !== "object") return [];
-      const o = s as Record<string, unknown>;
-      const text = str(o.text);
-      return text ? [{ title: str(o.title, 200) ?? "", text, atMs: typeof o.atMs === "number" ? o.atMs : null }] : [];
-    }),
-    words: typeof c.words === "number" ? c.words : 0,
-    outsiders: list(c.outsiders).flatMap((p) => {
-      const name = p && typeof p === "object" ? str((p as Record<string, unknown>).name, 200) : null;
-      return name ? [{ name }] : [];
-    }),
-    state: c.state === "writing" || c.state === "tasks_made" || c.state === "failed" ? c.state : "posted",
-    ...recapAiOf(c.ai),
-    ...(c.outside === true ? { outside: true } : {}),
-  };
-}
-
-/** "Make tasks" shows while the recap's items have none yet, and only when it has items. */
-export const mayMakeTasks = (card: CallRecapCard) => card.state === "posted" && card.actionItems.length > 0;
 
 /**
  * A tile's 2-wide edge: the speaker's own tone while speaking (an agent's colour, a person's ink), a raised hand's

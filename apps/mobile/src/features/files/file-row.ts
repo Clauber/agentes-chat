@@ -101,8 +101,8 @@ function metaOf(t: TFunction, content: Exclude<ArtifactContent, { kind: "file" }
 }
 
 /**
- * A name as its row draws it: free to wrap after a "-", a "_" or a "." as after a space, never before its extension
- * (as on the web). By themselves Android and iOS part a long name in the middle of a word.
+ * A name as its row and its page's title draw it: free to wrap after a "-", a "_" or a "." as after a space, never
+ * before its extension (as on the web). By themselves Android and iOS part a long name in the middle of a word.
  */
 export function wrappingName(name: string) {
   const { head, tail } = nameShape(name);

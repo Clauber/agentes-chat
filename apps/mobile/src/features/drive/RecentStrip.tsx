@@ -1,5 +1,4 @@
 import type { Artifact, LivePresent } from "@agenteschat/client";
-import { useIsFocused } from "expo-router";
 import { useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -10,6 +9,7 @@ import { CLOSES_UP, FADE_IN, FADE_IN_LATE, LIFT_OUT } from "@/ui/entrances";
 import { useContentWidth, useReadableSide } from "@/ui/pane";
 import { SPACE } from "@/ui/rhythm";
 import { fillsPicture } from "../files/page";
+import { useFocusHeard } from "../shared/focus";
 import { useColors, useSettled } from "../shared/hooks";
 import type { FileDoors } from "./DriveRow";
 import { FileCard } from "./FileCard";
@@ -44,7 +44,7 @@ export function RecentStrip({
 }) {
   const { t } = useTranslation();
   const active = useAppActive();
-  const looked = useIsFocused() && active;
+  const looked = useFocusHeard() && active;
   const settled = useSettled(looked);
   const lead = first?.id ?? null;
   const drawn = useRef<{ lead: string | null; files: readonly Artifact[] } | null>(null);

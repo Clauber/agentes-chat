@@ -1,6 +1,6 @@
 import { HeaderHeightContext } from "expo-router/react-navigation";
 import { useContext, useMemo } from "react";
-import { Platform } from "react-native";
+import { Platform, useWindowDimensions } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { needsHeaderBlur } from "@/lib/nav";
 import { usePane } from "@/ui/pane";
@@ -19,9 +19,16 @@ const endRoom = (buttons: number, word = "") => {
   const said = word ? WORD_AIR + LETTER * word.length : 0;
   return IOS ? 24 + Math.max(44, 44 * buttons + said) : 12 + 48 * buttons + said;
 };
-/** The same on iOS 26, whose buttons share one glass capsule: 54 each, 10 from the screen's edge. A word has its own. */
-const capsuleRoom = (buttons: number, word = "") =>
-  20 + Math.max(54, 54 * buttons + (word ? WORD_AIR + LETTER * word.length + 8 : 0));
+/**
+ * The same on iOS 26, whose buttons share one glass capsule: 54 each, 10 from the screen's edge, and up to 5 more under
+ * the system's largest letters, which widen it. A word has its own.
+ */
+const capsuleRoom =
+  (letters: number) =>
+  (buttons: number, word = "") => {
+    const each = 54 + 5 * Math.min(1, Math.max(0, letters - 1));
+    return 20 + Math.max(each, each * buttons + (word ? WORD_AIR + LETTER * word.length + 8 : 0));
+  };
 
 /**
  * The bar over a page that runs under it: where it ends (`bar`), and for a small title the page draws there itself, the
@@ -39,6 +46,9 @@ export function usePageBar(): {
   const inPane = usePane() !== null;
   const bar = measured || top + PEEK_BAR;
   const under = measured && !inPane ? UNDER_BUTTONS : 0;
-  const end = under ? capsuleRoom : endRoom;
-  return useMemo(() => ({ bar, row: { top, height: bar - top - under }, end }), [bar, top, under, end]);
+  const { fontScale } = useWindowDimensions();
+  return useMemo(
+    () => ({ bar, row: { top, height: bar - top - under }, end: under ? capsuleRoom(fontScale) : endRoom }),
+    [bar, top, under, fontScale],
+  );
 }

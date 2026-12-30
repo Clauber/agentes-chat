@@ -142,7 +142,19 @@ export function databaseRoutes(deps: AppDeps) {
       description:
         "Give `url` (postgres://user:password@host:5432/database) or the fields; fields win. 409 when databases are off on this server.",
       request: { params: OrgParams, body: body(ConnectionInput) },
-      responses: { 201: json(z.object({ connection: DatabaseConnection }), "Connected"), ...testFailed, ...errors },
+      responses: {
+        201: json(
+          z.object({
+            connection: DatabaseConnection,
+            otherDatabases: z.number().openapi({
+              description: "Other databases of the server this user can open, besides the server's own `postgres`.",
+            }),
+          }),
+          "Connected",
+        ),
+        ...testFailed,
+        ...errors,
+      },
     }),
     async (c) => {
       const r = await createDatabaseConnection(
@@ -152,7 +164,7 @@ export function databaseRoutes(deps: AppDeps) {
         c.req.valid("json"),
       );
       if (!r.ok) return c.json({ error: r.error }, 422);
-      return c.json({ connection: r.connection }, 201);
+      return c.json({ connection: r.connection, otherDatabases: r.otherDatabases }, 201);
     },
   );
 

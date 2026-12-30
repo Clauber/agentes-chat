@@ -1,4 +1,4 @@
-import { and, desc, type Executor, eq, gte, inArray, isNull, lt, schema } from "@agenteschat/db";
+import { and, asc, desc, type Executor, eq, gte, inArray, isNull, lt, schema } from "@agenteschat/db";
 import { appLocale } from "@agenteschat/i18n/locale";
 import {
   accountablePerson,
@@ -12,21 +12,23 @@ import {
   transcriptKeys,
 } from "./authority";
 import { ownBodySql, ownTyped } from "./message-origin";
+import { askedByRunOf } from "./runs";
 import type { Audience } from "./task-access";
 import type { ToolContext } from "./tools/types";
 import type { WikiActor } from "./wiki";
 
-const { agentRuns, messages, users } = schema;
+const { agentRuns, messages, organizationMembers, users } = schema;
+
+/** What says who is behind a call. `bridge` names a background task's starting run (`askedByRunOf`). */
+type CallRef = Pick<ToolContext, "orgId" | "runId" | "bridge" | "triggerMessageId"> & { db: Executor };
 
 /**
  * The person a tool call acts for (ADR 0053): the person behind its run (`authority.ts`), or null when
- * nobody is (a routine's run, an unattended one). A call without a run (a mission task's) acts for the
- * person behind the message it was given, if any. It never grants anything: the tool still checks
- * that person's permissions and the agent's own scopes.
+ * nobody is (a routine's run, an unattended one). A background task's acts for the person behind the run that
+ * started it; a mission task's, for the person behind the message it was given, if any. It never grants anything:
+ * the tool still checks that person's permissions and the agent's own scopes.
  */
-export async function personBehindCall(
-  ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Executor },
-): Promise<string | null> {
+export async function personBehindCall(ctx: CallRef): Promise<string | null> {
   return (await callAuthority(ctx))?.personId ?? null;
 }
 
@@ -34,19 +36,17 @@ export async function personBehindCall(
  * The person behind the call when the request reached it in their own words (`ownTyped`, ADR 0250): typed in our apps,
  * or sent through a connection holding `manage`. Who may teach the agent, set a standing rule or routine, or have
  * something approved ahead. Null when their request was relayed (a send-only connection or token, a forwarded chat):
- * the run still works for them (`personBehindCall`), within their permissions.
+ * the run still works for them (`personBehindCall`), within their permissions. Null for a background task too: it
+ * answers no message, and nobody keeps what it read.
  */
-export async function typedPersonBehindCall(
-  ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Executor },
-): Promise<string | null> {
+export async function typedPersonBehindCall(ctx: CallRef): Promise<string | null> {
+  if (!ctx.runId && !ctx.triggerMessageId) return null;
   const authority = await callAuthority(ctx);
   return authority && !authority.relayed ? authority.personId : null;
 }
 
 /** Whether the person behind the call's request was relayed, not their own words (`typedPersonBehindCall`). */
-export async function relayedRequest(
-  ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Executor },
-): Promise<boolean> {
+export async function relayedRequest(ctx: CallRef): Promise<boolean> {
   return (await callAuthority(ctx))?.relayed === true;
 }
 
@@ -59,10 +59,9 @@ export const relayedRefusal = () => ({
 });
 
 /** `personBehindCall` with how their request came. */
-export async function callAuthority(
-  ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Executor },
-): Promise<{ personId: string; relayed?: true; apart?: true } | null> {
-  const [run] = ctx.runId
+export async function callAuthority(ctx: CallRef): Promise<{ personId: string; relayed?: true; apart?: true } | null> {
+  const runId = askedByRunOf(ctx);
+  const [run] = runId
     ? await ctx.db
         .select({
           id: agentRuns.id,
@@ -72,7 +71,7 @@ export async function callAuthority(
           transcript: transcriptKeys("steeredBy"),
         })
         .from(agentRuns)
-        .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId)))
+        .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, runId)))
     : [];
   const root = run
     ? await runAuthority(ctx.db, run)
@@ -145,9 +144,7 @@ export async function triggerPerson(
 }
 
 /** The message this run answers is the own words of the person it works for: what a rule or Push harder needs. */
-export async function askedInOwnWords(
-  ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Executor },
-) {
+export async function askedInOwnWords(ctx: CallRef) {
   const [author, person] = await Promise.all([triggerPerson(ctx), personBehindCall(ctx)]);
   return author !== null && author.id === person;
 }
@@ -156,6 +153,18 @@ export async function askedInOwnWords(
 export async function personLocale(db: Executor, userId: string | null, preferred?: string | null) {
   const [row] = userId ? await db.select({ locale: users.locale }).from(users).where(eq(users.id, userId)) : [];
   return appLocale([preferred, row?.locale], true) ?? "en";
+}
+
+/** The workspace's language for what agents sign: its first owner's, as the workspace's computer is named. */
+export async function workspaceLocale(db: Executor, orgId: string) {
+  const [owner] = await db
+    .select({ locale: users.locale })
+    .from(organizationMembers)
+    .innerJoin(users, eq(users.id, organizationMembers.userId))
+    .where(and(eq(organizationMembers.orgId, orgId), eq(organizationMembers.role, "owner")))
+    .orderBy(asc(organizationMembers.createdAt))
+    .limit(1);
+  return appLocale([owner?.locale], true) ?? "en";
 }
 
 /**
@@ -179,10 +188,7 @@ export const visibleToField = {
  * nobody asked for it to reach further than where it was made. A routine's creator may only narrow it: a run its report
  * woke sits in a conversation whose private text is no routine's to publish.
  */
-export async function chosenAudience(
-  ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Executor },
-  choice: unknown,
-): Promise<Audience | undefined> {
+export async function chosenAudience(ctx: CallRef, choice: unknown): Promise<Audience | undefined> {
   if (choice !== "requester" && choice !== "everyone") return undefined;
   const person = (await personBehindCall(ctx)) ?? (choice === "requester" ? await routineCreatorOfCall(ctx) : null);
   if (!person) return undefined;
@@ -210,12 +216,12 @@ const actingRoutineOf = (authority: RunAuthority) => {
 };
 
 /** `actingRoutineOf` for a call's run. */
-export async function actingRoutineOfCall(ctx: Pick<ToolContext, "orgId" | "runId"> & { db: Executor }) {
-  return ctx.runId ? actingRoutineOf(await runAuthorityById(ctx.db, ctx.orgId, ctx.runId)) : null;
+export async function actingRoutineOfCall(ctx: Omit<CallRef, "triggerMessageId">) {
+  return actingRoutineOf(await runAuthorityById(ctx.db, ctx.orgId, askedByRunOf(ctx)));
 }
 
 /** `routineCreatorOf` for a call's run. */
-export async function routineCreatorOfCall(ctx: Pick<ToolContext, "orgId" | "runId"> & { db: Executor }) {
+export async function routineCreatorOfCall(ctx: Omit<CallRef, "triggerMessageId">) {
   return (await actingRoutineOfCall(ctx))?.creatorUserId ?? null;
 }
 
@@ -231,9 +237,7 @@ export const wikiPersonOf = (authority: RunAuthority): string | null =>
  * page limited to people, and none said to be hidden from the conversation.
  */
 export async function wikiActorOfCall(
-  ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId" | "agentId" | "channelId" | "everyMember"> & {
-    db: Executor;
-  },
+  ctx: CallRef & Pick<ToolContext, "agentId" | "channelId" | "everyMember">,
 ): Promise<WikiActor> {
   if (ctx.everyMember) return { type: "agent", agentId: ctx.agentId, requestedByUserId: null, channelId: null };
   const person = await personBehindCall(ctx);

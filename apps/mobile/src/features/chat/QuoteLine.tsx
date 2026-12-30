@@ -1,7 +1,7 @@
 import type { ReplyRef } from "@agenteschat/client";
 import { StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
-import { FADE_IN, Icon, PressScale, Text, useTheme } from "@/ui";
+import { FADE_IN, FieldDrop, Text, useTheme } from "@/ui";
 import { COMPOSER_FILE_RADIUS, FIELD_COLUMNS } from "@/ui/Composer";
 import { SPACE } from "@/ui/rhythm";
 import { useColors } from "../shared/hooks";
@@ -44,15 +44,20 @@ export function QuoteAbove({
   );
 }
 
-/** What the next message is about, the field's own first row (`Composer`'s `quote`), its × over the send button. */
+/**
+ * What the next message is about, the field's own first row (`Composer`'s `quote`), its × over the send button.
+ * `alone`: the field has no "+", and the title starts where its words do.
+ */
 export function ComposerQuote({
   title,
   cancelLabel,
   onCancel,
+  alone = false,
 }: {
   title: string;
   cancelLabel: string;
   onCancel: () => void;
+  alone?: boolean;
 }) {
   const { reducedMotion } = useTheme();
   return (
@@ -60,31 +65,13 @@ export function ComposerQuote({
       entering={reducedMotion ? undefined : FADE_IN}
       // Its box takes the ×'s slop too, as the field's own buttons' boxes do (Android).
       hitSlop={FIELD_COLUMNS.inset}
-      style={styles.quote}
+      style={[styles.quote, alone && styles.alone]}
     >
       <Text variant="subhead" numberOfLines={1} style={styles.title}>
         {title}
       </Text>
-      <Cancel label={cancelLabel} onPress={onCancel} />
+      <FieldDrop label={cancelLabel} onPress={onCancel} />
     </Animated.View>
-  );
-}
-
-function Cancel({ label, onPress }: { label: string; onPress: () => void }) {
-  const { colors } = useTheme();
-  return (
-    <PressScale
-      to={0.9}
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      hitSlop={FIELD_COLUMNS.inset}
-      style={styles.quoteX}
-    >
-      <View style={styles.center}>
-        <Icon name="x" size={18} color={colors.muted} />
-      </View>
-    </PressScale>
   );
 }
 
@@ -106,7 +93,7 @@ export function ReplyQuote({
       style={[styles.answered, { backgroundColor: colors.plate }]}
     >
       <ReplyCard reply={reply} onJump={onJump} answering style={styles.bare} />
-      <Cancel label={t("channel.cancelReply")} onPress={onCancel} />
+      <FieldDrop label={t("channel.cancelReply")} onPress={onCancel} />
     </Animated.View>
   );
 }
@@ -131,10 +118,9 @@ const styles = StyleSheet.create({
     minHeight: FIELD_COLUMNS.button,
     paddingLeft: SPACE[3],
   },
+  alone: { paddingLeft: 0 },
   title: { flex: 1, minWidth: 0, fontWeight: "600" },
   answered: { flexDirection: "row", alignItems: "flex-start", borderRadius: COMPOSER_FILE_RADIUS },
   // The plate is its row's, which holds the × too.
   bare: { flex: 1, minWidth: 0, backgroundColor: "transparent" },
-  quoteX: { width: FIELD_COLUMNS.button, height: FIELD_COLUMNS.button, borderRadius: FIELD_COLUMNS.button / 2 },
-  center: { flex: 1, alignItems: "center", justifyContent: "center" },
 });

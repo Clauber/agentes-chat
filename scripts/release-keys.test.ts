@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { LOCALES } from "../packages/i18n/src/locale";
 
 const FOLDER = join(import.meta.dir, "../.github/workflows");
 type Step = { name?: string; if?: string; run?: string };
@@ -209,8 +210,9 @@ describe("the texts of a version, sent to its store", () => {
     { store: "ios", script: "release-testflight.mjs", MODE: "external", limit: 4000 },
     { store: "android", script: "release-play.mjs", MODE: "internal", limit: 500 },
   ]) {
-    test(`${store}: in English and Portuguese, within what the store takes`, () => {
-      expect(Object.keys(texts[store].notes).sort()).toEqual(["en-US", "pt-BR"]);
+    test(`${store}: in every language of the app, within what the store takes`, () => {
+      const languages = (codes: string[]) => [...new Set(codes.map((code) => code.split("-")[0]))].sort();
+      expect(languages(Object.keys(texts[store].notes))).toEqual(languages(LOCALES.map((l) => l.code)));
       for (const lines of Object.values<string[]>(texts[store].notes)) {
         expect(lines.join("\n").length).toBeWithin(1, limit + 1);
       }

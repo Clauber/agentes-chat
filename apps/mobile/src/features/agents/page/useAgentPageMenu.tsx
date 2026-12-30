@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { serverUrl } from "@/lib/server";
 import { type HeaderAction, type HeaderMenuItem, useToast } from "@/ui";
 import { useCallsAvailable } from "../../calls/queries";
+import { useMyList } from "../../chats/useMyList";
 import { openRightHandSettings } from "../../right-hand/SettingsScreen";
 import { moreAction } from "../../settings/parts";
 import { useOrgId } from "../../shared/hooks";
@@ -17,10 +18,11 @@ import { useAgentCopy } from "../useAgentCopy";
 import { openAgentView } from "../view-link";
 
 /**
- * The "…" of an agent's page: what changes it as a whole, for whoever may (its form, its look, its voice, a copy of it,
- * its Advanced, taking it out of the team), and its link for everyone. What changes one thing of it stands on the page,
- * on that thing. The right hand's opens for everyone: each person has their own settings there (ADR 0137). `dress`:
- * opens its looks, over the page they show on.
+ * The "…" of an agent's page: what changes them as a whole, for whoever may (their form, their look, their voice, a
+ * copy of them, their Advanced, taking them out of the team), and for everyone their link and, for a person who hid them
+ * from their own list, the way back there. What changes one thing of an agent stands on the page, on that thing. The
+ * right hand's opens for everyone: each person has their own settings there (ADR 0137). `dress`: opens their looks, over
+ * the page they show on.
  */
 export function useAgentPageMenu(id: string, dress: (agent: Agent) => void): HeaderAction[] {
   const { t } = useTranslation();
@@ -29,6 +31,7 @@ export function useAgentPageMenu(id: string, dress: (agent: Agent) => void): Hea
   const toast = useToast();
   const calls = useCallsAvailable();
   const copy = useAgentCopy();
+  const myList = useMyList();
   const { agent, details, decides, fields, rightHand } = useAgentRights(id);
   if (!agent) return [];
   const manages = managesAgent(agent);
@@ -70,6 +73,14 @@ export function useAgentPageMenu(id: string, dress: (agent: Agent) => void): Hea
         confirm: () => toast({ title: t("contextMenu.linkCopied") }),
       }),
   });
+  if (myList.hidden.has(id))
+    items.push({
+      icon: "eye",
+      sf: "eye",
+      label: t("contextMenu.showInList"),
+      section: "out",
+      onPress: () => myList.show(id),
+    });
   if (copy.allowed(agent))
     items.push({
       icon: "duplicate",

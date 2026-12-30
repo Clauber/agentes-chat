@@ -11,7 +11,7 @@ import Animated, {
   withTiming,
 } from "react-native-reanimated";
 import { FADE_OUT } from "./entrances";
-import { dockSurface, dockVeil } from "./field-surface";
+import { DOCK_VEIL, dockFill, dockSurface } from "./field-surface";
 import { comingGlass, useShown } from "./Glass";
 import { motion, useTheme } from "./theme";
 import { OnGlass } from "./useFieldSurface";
@@ -26,6 +26,9 @@ const GROWS = { duration: motion.fast, easing: motion.easeOut } as const;
 const SAYS = new Keyframe({ 0: { opacity: 0 }, 100: { opacity: 1, easing: motion.easeOut } })
   .duration(motion.base)
   .delay(60);
+
+/** The ground its words get and lose as it turns into a shape that has one, or into one that has none. */
+const VEILS = { transitionProperty: "opacity" as const, transitionDuration: motion.base };
 
 /** Where the glass stands, from the edges of what holds it, and how round its corners are. */
 export interface GlassBox {
@@ -43,7 +46,8 @@ export interface GlassBox {
  * size and from its foot up, whatever the glass measures on its way to it.
  *
  * On iOS 26 it is the system's Liquid Glass (`glass`), elsewhere the search's field's lifted fill. `on` and `there` as
- * `Glass`'s: what comes and goes, and what a screen opened with. `veiled`: over a drawing, its words have a ground.
+ * `Glass`'s: what comes and goes, and what a screen opened with. `veiled`: its words have a ground (`dockVeil`), over a
+ * drawing, or where a good many of them are written and read over a page's own.
  */
 export function GlassShape({
   name,
@@ -93,14 +97,17 @@ export function GlassShape({
         />
       ) : null}
       <OnGlass on={on || !glass} there={there || !glass} style={StyleSheet.absoluteFill}>
-        <Animated.View
-          style={[
-            StyleSheet.absoluteFill,
-            styles.clip,
-            glass && veiled ? { backgroundColor: dockVeil(colors, fieldEdges) } : null,
-            corners,
-          ]}
-        >
+        <Animated.View style={[StyleSheet.absoluteFill, styles.clip, corners]}>
+          {glass ? (
+            <Animated.View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                { backgroundColor: dockFill(colors, fieldEdges), opacity: veiled ? DOCK_VEIL : 0 },
+                reducedMotion ? null : VEILS,
+              ]}
+            />
+          ) : null}
           <LayoutAnimationConfig skipEntering>
             <View collapsable={false} pointerEvents="box-none" style={StyleSheet.absoluteFill}>
               {children === null ? null : (

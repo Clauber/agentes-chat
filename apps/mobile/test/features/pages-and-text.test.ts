@@ -16,14 +16,8 @@ test("a page opens as a page: an HTML file or an agent's page, never its source"
   expect(fileInfo({ kind: "html", title: "Painel", content: { kind: "html", html: "<p>x</p>" } } as never).view).toBe(
     "html",
   );
-  const viewer = src("features/files/DocumentViewer.tsx");
-  expect(viewer).toMatch(/info\.view === "html" \? \(\s*<HtmlPage detail=\{detail\} \/>/);
-  // Apart from the app, as every page an agent writes: the blocks' isolated web view, the network cut off.
-  expect(viewer).toContain("isolatedPage(html, PAGE_HEAD)");
-  expect(viewer).toContain("{...ISOLATED_WEB_VIEW}");
+  // What an agent writes runs apart from the app in a message too, as in the file's page (`document-viewer.test.tsx`).
   expect(src("features/blocks/LiveBlock.tsx")).toContain("{...ISOLATED_WEB_VIEW}");
-  // A page that touches the storage it has none of here keeps drawing: stand-ins run before its own head.
-  expect(viewer).toMatch(/const PAGE_HEAD = `<meta name="viewport"[^`]*\$\{STORAGE_STANDINS\}`;/);
   const blocks = src("features/blocks/logic.ts");
   for (const what of ['["localStorage","sessionStorage"]', 'Object.defineProperty(document,"cookie"'])
     expect(blocks).toContain(what);

@@ -114,6 +114,24 @@ export const en = {
     next: "If you expect them, send a new invitation.",
     button: "Send a new invitation",
     why: (org: string) => `You got this email because you created this invitation, or manage the members of ${org}.`,
+    /** It opened, with no room for them: the workspace has no seat, or the link took all its people. */
+    full: {
+      seats: {
+        headline: "Someone is waiting for a seat",
+        body: (email: string): Text => [
+          { b: email },
+          " opened their invitation to your workspace, and there's no seat left.",
+        ],
+        next: "Whoever runs the workspace can add a seat, and then the same link works.",
+      },
+      link: {
+        headline: "An invitation link has reached its limit",
+        body: (_email: string): Text =>
+          "Someone opened an invitation link to your workspace, and it already let in all the people it may.",
+        next: "Raise its limit and the same link works again.",
+      },
+      button: "Open invitations",
+    },
     personal: {
       body: (email: string): Text =>
         email

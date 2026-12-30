@@ -201,7 +201,18 @@ describe("Skills, a page of its own", () => {
   });
 
   test("Ensinar algo novo: in words, the right hand writes it, Ajustar changes it, then it is saved for who will know it", async () => {
-    const { state, router } = await page();
+    const seed = withRightHand(seedState());
+    const api = createFakeApi(seed);
+    const drafts = api.skills.draft as NonNullable<typeof api.skills.draft>;
+    let writes = () => {};
+    const written = new Promise<void>((done) => {
+      writes = done;
+    });
+    api.skills.draft = async (...args) => {
+      await written;
+      return drafts(...args);
+    };
+    const { state, router } = await page("", seed, api);
     await click(within(skillsPage()).getByRole("button", { name: "Ensinar algo novo" }));
     const dialog = () => screen().getByRole("dialog", { name: "Ensinar algo novo" });
     const words = "Toda segunda, responder os pedidos de reembolso.";
@@ -213,6 +224,13 @@ describe("Skills, a page of its own", () => {
     expect(dialog().querySelector(".sk-who")?.textContent).toContain("Ada");
 
     await click(within(dialog()).getByRole("button", { name: "Escrever a skill" }));
+    await settle(2);
+    // Whoever writes it, at work: their face right before their name.
+    const writing = [...dialog().querySelectorAll('[role="status"]')].find((s) =>
+      s.textContent?.includes("escrevendo"),
+    );
+    expect(writing?.querySelector(".ac-who > .ac-avatar")).toBeTruthy();
+    writes();
     await settle(6);
     expect(calls(state, "skills.draft")).toEqual([[{ words, agentIds: [ADA_ID] }]]);
     // What it wrote, to read before saving, and the app it uses that Ada doesn't yet.
@@ -834,7 +852,7 @@ describe("installing a skill from a link or a .zip", () => {
     expect(dialog.textContent).toContain("Use um link do GitHub");
     await type(
       within(dialog).getByRole("textbox", { name: "Link do GitHub" }),
-      "https://github.com/acme/skills/tree/main/deploy",
+      "Dá uma olhada: github.com/acme/skills/tree/main/deploy",
     );
     await click(within(dialog).getByRole("button", { name: "Instalar" }));
     await settle(8);
@@ -1168,6 +1186,13 @@ describe("agent skills", () => {
     await settle(8);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/skills`);
     expect(router.state.location.search).toEqual({ for: ADA_ID });
+    const picker = () => within(skillsPage()).getByRole("combobox", { name: "Para" });
+    expect(picker().textContent).toContain("Ada");
+
+    await click(screen().getByRole("button", { name: "Mais" }));
+    await click(within(screen().getByRole("dialog", { name: "Mais" })).getByRole("link", { name: "Skills" }));
+    await settle(8);
+    expect(picker().textContent).toContain("Todos os agentes");
   });
 
   test("Skills for one agent: what it already knows, and Ensinar for the rest", async () => {

@@ -9,6 +9,7 @@ import {
   followMySeat,
   giveUpMySeat,
   holdMySeat,
+  leaveUnanswered,
   releaseMySeat,
   useApi,
   useCallsAvailable,
@@ -444,6 +445,11 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
     (reason: "left" | "idle" = "left") => {
       // The call's own workspace: the person may have switched to another one since it started.
       const { callId, channelId, orgId: callOrg, status } = store.get();
+      // Not answered yet, it may ring already.
+      if (!callId && channelId && status === "connecting") {
+        const seat = { orgId: callOrg ?? orgId, channelId, meId, hungUp: true };
+        void giveUpMySeat(holdMySeat(seat), leaveUnanswered(seat, api.calls));
+      }
       if (callId && channelId && !seatElsewhere.current) {
         // Past Couldn't reconnect this device has no seat left: one still held is my other device's, and stays with it.
         const elsewhere = () =>
@@ -455,7 +461,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       }
       finish(reason);
     },
-    [api, finish, giveUpSeat, me, orgId, store],
+    [api, finish, giveUpSeat, me, meId, orgId, store],
   );
 
   const start = useCallback(
@@ -464,7 +470,7 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
       const callOrg = rung?.orgId ?? orgId;
       const now = store.get();
       if (now.channelId === channelId && (now.callId || now.status === "connecting")) return;
-      if (now.callId) leave();
+      if (now.callId || now.status === "connecting") leave();
       const mine = ++joins.current;
       const current = () => mine === joins.current;
       seatElsewhere.current = false;
@@ -520,7 +526,8 @@ export function CallProvider({ orgId, children }: { orgId: string; children: Rea
         await handle.setMic(mic).catch((error) => store.set({ micOn: false, problem: mic ? problemOf(error) : null }));
       } catch (error) {
         if (!current()) return;
-        if (rung && isCallOver(error)) {
+        // One I started may be over as its answer comes: declined before its room opened.
+        if ((rung || !store.get().callId) && isCallOver(error)) {
           // Wherever they are: a guest of that call has no conversation to say it in.
           toast.show(t("call.ended.ended"), "info");
           return finish(null);

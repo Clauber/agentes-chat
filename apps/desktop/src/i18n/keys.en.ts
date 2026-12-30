@@ -31,7 +31,12 @@ export const desktopEn = {
       reopen:
         "When macOS asks, choose Quit & Reopen: agentes.chat opens again here, and the agent continues on their own.",
       back: "Come back here and click I allowed it.",
+      /** The app sees by itself that it is on: nothing to click. */
+      backOn: "Come back here. The agent continues on their own.",
     },
+    /** Asked twice and macOS still refuses: its switch may be on for an earlier version of the app. */
+    stillOff:
+      "Already on? macOS may have kept an earlier version of the app. In the list, select agentes.chat and click −, then click + and choose agentes.chat in Applications.",
     /** The panes as macOS names them in this language. */
     panes: {
       screen: "Screen Recording",
@@ -509,7 +514,11 @@ export const desktopEn = {
     fail: {
       computer: "This {{device}} couldn't connect to agentes.chat.",
       start: "agentes.chat didn't start on this {{device}}.",
-      database: "The database wasn't prepared.",
+      database:
+        "The database wasn't prepared. Try again. If it happens again, check that this {{device}} has free disk space.",
+      /** The database step ran past its limit, 30 minutes. */
+      databaseSlow:
+        "The database took more than 30 minutes to prepare, so setup stopped. Close other programs on this {{device}} and try again.",
       account: "Your account wasn't created.",
     },
     reason: {

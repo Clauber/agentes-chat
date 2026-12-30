@@ -668,16 +668,17 @@ describe("Quem pensa: the account on the computer and the effort (ADR 0041)", ()
   };
   const codex: MachineAccount = { ...theosCodex, id: "acct_codex", usedBy: [] };
 
-  test("Adicionar conta (ChatGPT): its settings first, then the sign-in on its button; signed in, the switch is saved", async () => {
+  test("Adicionar conta (ChatGPT), signed in to it before: the sign-in on its button at once; signed in, the switch is saved", async () => {
     const { state, api } = await onMac({ brain: "codex", effectiveModel: "gpt-6-sol", accounts: [theosCodex] });
     // The computer finishes the first sign-in as soon as the page asks.
     fakeMachinesOf.get(api)?.endLogin("login_1", { state: "done", account: codex });
     const d = await brainDialog();
     const block = await addLogin(d, "Pessoal", "Adicionar conta do ChatGPT");
     await settle(8);
-    // Showing the steps starts nothing: device code sign-in has to be allowed in ChatGPT first.
+    // Showing the steps starts nothing. Sign-in with a code is on in ChatGPT already: not asked again.
     expect(state.calls.some((c) => c.method === "machines.beginAccountLogin")).toBe(false);
-    expect(within(block).getByRole("link", { name: "Abrir as configurações do ChatGPT" })).toBeTruthy();
+    expect(within(block).getByRole("button", { name: "Permita o login com código no ChatGPT" })).toBeTruthy();
+    expect(within(block).queryByRole("button", { name: "Já está ligado" })).toBeNull();
     const realOpen = window.open;
     window.open = (() => ({ closed: false, opener: {}, location: { href: "" }, close: () => {} })) as never;
     try {

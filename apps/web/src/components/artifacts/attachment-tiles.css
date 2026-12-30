@@ -44,7 +44,7 @@
     cursor: pointer;
   }
   .artifact-tile--more:hover {
-    background: color-mix(in srgb, var(--ink) 8%, var(--plate));
+    background: color-mix(in srgb, var(--ink) calc(8% + var(--tint-lift)), var(--plate));
     box-shadow: inset 0 0 0 1px var(--line2);
   }
   html:not([data-pointer]) .artifact-tile--more:focus-visible {
@@ -245,7 +245,9 @@
   }
   /* A tap opens the picture. A long press brings its context menu. Keep the keyboard actions when focused. */
   @media (hover: none) {
-    .artifact-cards .artifact-tile[data-media]:not(:has(:focus-visible, [data-state="open"])) .artifact-tile__acts {
+    .artifact-cards
+      .artifact-tile[data-media]:not(:where(html:not([data-pointer])) :focus-within, :has([data-state="open"]))
+      .artifact-tile__acts {
       pointer-events: none;
       opacity: 0;
     }

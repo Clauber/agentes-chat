@@ -119,7 +119,7 @@ export function nearestPreset(color: string): AgentColorName;
 export function pickerStart(color?: string): string;
 export function gradientOf(color?: AgentColorName | string | SkyPair): [string, string];
 export function bodyTones(color?: AgentColorName | string | SkyPair, deep?: boolean): string[];
-export function spriteBody(color?: AgentColorName | string): string;
+export function spriteBody(color?: AgentColorName | string | SkyPair): string;
 export function ditherCells(px: number): number;
 export function inBody(u: number, v: number): boolean;
 export function bodyPath(x?: number, y?: number, s?: number): string;

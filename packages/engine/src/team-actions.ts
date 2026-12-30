@@ -13,7 +13,9 @@ import {
   or,
   schema,
 } from "@agenteschat/db";
+import { runAuthorityById } from "./authority";
 import { caches } from "./cache";
+import { isRightHandId } from "./right-hand";
 import { agentSearchChannels, enqueueIndex, registerDocumentBuilder, registerReindexSource } from "./search";
 import { maskCredentials } from "./tool-detail";
 import { opensPullRequest, toolKind } from "./tools/run-policy";
@@ -383,9 +385,16 @@ export async function checkTeamAction(
     .orderBy(desc(teamActions.createdAt))
     .limit(MAX_MATCHES);
   if (rows.length === 0) return GO;
-  const visible = new Set(await agentSearchChannels(db, ctx.orgId, ctx.agentId, ctx.channelId));
+  const visible = new Set(await agentSearchChannels(db, ctx.orgId, ctx.agentId, ctx.channelId, ctx.runId));
+  // The right hand is one agent for everyone, a member of no channel it is mentioned in: of what it did itself, it is
+  // told what it did in this conversation, never in another. The same for work apart from its own (`RunAuthority`).
+  const authority = await runAuthorityById(db, ctx.orgId, ctx.runId);
+  const apart = authority.kind === "person" && authority.apart === true;
+  const hereOnly = apart || (await isRightHandId(db, ctx.orgId, ctx.agentId));
+  const here = apart ? "" : ctx.channelId;
   const matches: TeamActionMatch[] = rows.map((r) => {
-    const shown = r.agentId === ctx.agentId || (r.channelId !== null && visible.has(r.channelId));
+    const own = r.agentId === ctx.agentId && (!hereOnly || r.channelId === here);
+    const shown = own || (r.channelId !== null && visible.has(r.channelId));
     return {
       actionId: r.id,
       agentId: shown ? r.agentId : null,

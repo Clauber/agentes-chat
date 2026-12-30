@@ -1,6 +1,6 @@
 import { and, eq, inArray, schema, sql } from "@agenteschat/db";
 import { recordAudit } from "./audit";
-import { forgetOrgReads } from "./cache";
+import { caches, forgetOrgReads } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { continueRun, withActionsRun } from "./continue-run";
 import { creditStops, routineMayRunAgain } from "./credit-stops";
@@ -159,6 +159,7 @@ async function goOnFrom(deps: AnswerNowDeps, userId: string, stopped: AgentRun):
     return created;
   });
   if (!run) return false;
+  caches.runTriggers.delete(`${stopped.orgId}:${stopped.id}`);
   await announceRestart(deps.pubsub, run);
   return true;
 }

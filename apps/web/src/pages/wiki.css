@@ -321,7 +321,7 @@ html:not([data-pointer]) .wiki-tag:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-  animation: wiki-in 0.3s var(--out) both;
+  animation: wiki-in 0.3s var(--out);
 }
 .wiki-home__sec {
   display: flex;
@@ -594,7 +594,8 @@ html:not([data-pointer]) .wiki-minigraph:focus-visible {
 .wiki-doc {
   /* The page's bar: 40px controls and the room under them; the editor's toolbar sticks right under it. */
   --wiki-top-h: 50px;
-  animation: wiki-in 0.25s var(--out) both;
+  /* Never `both`: an ended movement that keeps its `transform` would place the editor's lists from here, not the window. */
+  animation: wiki-in 0.25s var(--out);
 }
 .wiki-doc__main {
   min-width: 0;
@@ -1622,14 +1623,14 @@ html:not([data-pointer]) .wiki-graph__node:focus-visible {
     grid-template-columns: minmax(0, 1fr);
   }
   .wiki-nav {
-    position: fixed;
-    top: var(--window-top);
+    position: absolute;
+    top: 0;
     bottom: 0;
     left: 0;
     z-index: var(--z-dialog);
     width: min(300px, 86vw);
+    /* Flush with the page on three sides, its border on the fourth: the scrim sets it apart, no ring to be cut. */
     background: var(--bg);
-    box-shadow: var(--e3);
     transform: translateX(-105%);
     /* Closed, it is out of reach too (no Tab into a drawer off the screen); it hides once it has slid out. */
     visibility: hidden;
@@ -1644,7 +1645,7 @@ html:not([data-pointer]) .wiki-graph__node:focus-visible {
   }
   .wiki__scrim {
     display: block;
-    position: fixed;
+    position: absolute;
     inset: 0;
     z-index: calc(var(--z-dialog) - 1);
     border: 0;

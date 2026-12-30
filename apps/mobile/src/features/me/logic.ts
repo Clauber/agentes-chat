@@ -1,4 +1,5 @@
-import type { AuthConfig, StartChoice } from "@agenteschat/client";
+import type { AuthConfig, OrgSummary, StartChoice } from "@agenteschat/client";
+import { showsCloudAffiliates } from "@agenteschat/client/lib/about";
 import { startPlace } from "@agenteschat/client/lib/home";
 import { tooLongToSend } from "@agenteschat/client/lib/message-length";
 
@@ -148,6 +149,13 @@ export function workspacesBeyond(
 
 /** Affiliates shows only where the server has a referral service (ADR 0192). */
 export const offersReferrals = (server: AuthConfig | undefined) => Boolean(server?.referralsUrl);
+
+/**
+ * The Cloud's program on a self-hosted server (`showsCloudAffiliates`), on Android only: it leads to the Cloud's
+ * sign-up, a paid service, and the iPhone app leads to none (App Store 3.1.1).
+ */
+export const offersCloudAffiliates = (server: AuthConfig | undefined, org: OrgSummary | null, os: string) =>
+  os !== "ios" && showsCloudAffiliates(server, org);
 
 /** A row of Você's Help, in its order. */
 export type HelpRow = "contact" | "docs" | "feedback" | "news";

@@ -15,6 +15,7 @@ import type { SkyLook } from "@/sky/PixelSky";
 import { PlaceSky, PlaceSkyBar } from "@/sky/PlaceSky";
 import { FOLDS } from "@/sky/pixel-sky";
 import { type ArtPlace, type HeaderAction, LivePause, useReducedMotion } from "@/ui";
+import { DRAG_DISMISS } from "@/ui/auth/AuthScaffold";
 import { useCoverScroll } from "@/ui/cover";
 import { chatScrollAnchor } from "@/ui/EdgeBlur";
 import { ListGlide, useListGlide } from "@/ui/list-glide";
@@ -103,8 +104,9 @@ export function SkyPage({ look, tall, melt, head, small, takes, actions, toTop =
         onScrollEndDrag={settle}
         onMomentumScrollBegin={hold}
         onMomentumScrollEnd={settle}
-        // A card's own field: its buttons and the page take a tap with the keyboard up.
+        // A card's own field: its buttons and the page take a tap with the keyboard up, and a drag down takes it away.
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode={DRAG_DISMISS}
         automaticallyAdjustKeyboardInsets
         contentContainerStyle={{ paddingBottom: insets.bottom + FOOT }}
       >

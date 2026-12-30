@@ -1,5 +1,5 @@
 import { useCatalog, useConnections } from "@agenteschat/client";
-import { GITHUB_APP_AUTH } from "@agenteschat/client/lib/connected";
+import { githubAppAlone } from "@agenteschat/client/lib/connected";
 import { can } from "@agenteschat/client/lib/permissions";
 import { Button } from "@agenteschat/ui";
 import { useRouterState } from "@tanstack/react-router";
@@ -21,9 +21,8 @@ export function AppOnlyRepos() {
   const catalog = useCatalog();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [flow, setFlow] = useState<FlowState | null>(null);
-  const github = connections.data?.find((c) => c.connector === "github" && !c.revokedAt && !c.ownerUserId);
   const def = catalog.data?.connectors.find((c) => c.id === "github");
-  if (github?.authType !== GITHUB_APP_AUTH) return null;
+  if (!githubAppAlone(connections.data)) return null;
   const connects = can(org, "manage_connectors");
   return (
     <span className="repos-app-only small muted">

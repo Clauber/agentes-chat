@@ -108,7 +108,7 @@
   border-radius: var(--radius-md);
 }
 .sk-row:has(.sk-row__link):hover {
-  background: color-mix(in srgb, var(--ink) 3%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(3% + var(--tint-lift)), transparent);
 }
 html:not([data-pointer]) .sk-row__link:focus-visible {
   outline: none;
@@ -182,7 +182,7 @@ html:not([data-pointer]) .sk-row__link:focus-visible::after {
   border-radius: var(--radius-md);
 }
 .sk-group:hover {
-  background: color-mix(in srgb, var(--ink) 3%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(3% + var(--tint-lift)), transparent);
 }
 .sk-group .sk-row__end {
   color: var(--muted);
@@ -738,7 +738,7 @@ html:not([data-pointer]) .sk-line__open:focus-visible {
   z-index: 1;
 }
 .sk-arow:has(.sk-row__link):hover {
-  background: color-mix(in srgb, var(--ink) 3%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(3% + var(--tint-lift)), transparent);
 }
 /* Narrow: how often it used a skill, or Teach, goes under what the skill is for, in the words' column (not under the
    face, nor a button the row's width), and its "…" stays at the name's end: the name keeps the line's width. */

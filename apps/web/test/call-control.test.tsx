@@ -346,7 +346,7 @@ describe("control of an agent's computer in a call", () => {
     Object.defineProperty(navigator, "keyboard", { configurable: true, value: keyboard });
     Object.defineProperty(document, "fullscreenElement", {
       configurable: true,
-      get: () => document.querySelector("main.call-page"),
+      get: () => document.documentElement,
     });
     try {
       const t = await inCall();
@@ -362,6 +362,42 @@ describe("control of an agent's computer in a call", () => {
       cleanup();
       Reflect.deleteProperty(navigator, "keyboard");
       Reflect.deleteProperty(document, "fullscreenElement");
+    }
+  });
+
+  test("full screen takes the whole document, where menus and dialogs open, and leaving the call gives it back", async () => {
+    let shown: Element | null = null;
+    const swap = (el: Element | null) => {
+      shown = el;
+      document.dispatchEvent(new Event("fullscreenchange"));
+      return Promise.resolve();
+    };
+    const whole = document.documentElement as { requestFullscreen?: unknown };
+    Object.defineProperties(document, {
+      fullscreenEnabled: { configurable: true, value: true },
+      fullscreenElement: { configurable: true, get: () => shown },
+      exitFullscreen: { configurable: true, value: () => swap(null) },
+    });
+    Element.prototype.requestFullscreen = function () {
+      return swap(this);
+    };
+    try {
+      const t = await inCall();
+      const page = within(document.querySelector("main.call-page") as HTMLElement);
+      const toggle = page.getByRole("button", { name: "Tela cheia" });
+      await click(toggle);
+      expect((shown as Element | null)?.contains(document.body)).toBe(true);
+      expect(toggle.getAttribute("aria-pressed")).toBe("true");
+      await act(async () => t.router.history.push(`/org/${ORG_ID}/c/${ENG_ID}`));
+      await settle(6);
+      expect(document.querySelector("main.call-page")).toBeNull();
+      expect(shown).toBeNull();
+    } finally {
+      cleanup();
+      Reflect.deleteProperty(Element.prototype, "requestFullscreen");
+      Reflect.deleteProperty(whole, "requestFullscreen");
+      for (const key of ["fullscreenEnabled", "fullscreenElement", "exitFullscreen"])
+        Reflect.deleteProperty(document, key);
     }
   });
 

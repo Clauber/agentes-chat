@@ -259,7 +259,7 @@ function CodingDialog({
                 className="ac-link small"
                 to="/org/$orgId/settings/$section"
                 params={{ orgId: org.id, section: "connectors" }}
-                search={{ service: `on:${reviewId}` }}
+                search={{ for: agent.id, service: `on:${reviewId}` }}
                 onClick={() => close()}
               >
                 {t("coding.reviewAccess")}

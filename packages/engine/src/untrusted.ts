@@ -18,6 +18,9 @@ export { cleanOutside };
 const MARKERS =
   /<\s*(?:\/\s*)?(?:external_data|email_content|database_rows|untrusted_data|page_content|thread|new_message)\b[^>]*>/gi;
 
+/** Text without its envelopes' markers, for a line too short to spend on them. A space each: none forms from the rest. */
+export const withoutMarkers = (text: string) => text.replace(MARKERS, " ");
+
 /** One that never closes counts too: it would still read as a block's start. */
 const NEW_MESSAGE_MARKER = /<\s*(?:\/\s*)?new_message\b(?:[^<>]*>)?/gi;
 

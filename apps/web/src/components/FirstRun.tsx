@@ -59,6 +59,7 @@ import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { useChannelActions } from "@/components/channel-actions";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
+import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useFirstRunPowers } from "@/components/Standing";
 import { TeamTemplatesDialog } from "@/components/TeamPlan";
@@ -129,7 +130,6 @@ export function useFirstRun(agent: Agent | undefined) {
     team,
     connections: live,
     members: members.data?.length ?? 1,
-    context: detail.data?.context ?? "",
     invited: waiting.map((i) => emailName(i.email)),
     state: steps.length === 0 ? ("none" as const) : left.length > 0 ? ("open" as const) : ("complete" as const),
   };
@@ -284,12 +284,7 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
       foot={asks.length > 0 && <SetupAsks lead={t("agentSetup.firstRun.asks.lead")} asks={asks} />}
     >
       {open === "about" && (
-        <AboutYouDialog
-          context={run.context}
-          typed={answerAfter(messages, null)}
-          onClose={() => setOpen(null)}
-          onSaved={aboutSaved}
-        />
+        <AboutYouDialog typed={answerAfter(messages, null)} onClose={() => setOpen(null)} onSaved={aboutSaved} />
       )}
       {open === "apps" && <AppsDialog team={team} onClose={() => setOpen(null)} />}
       <TeamTemplatesDialog open={templates !== null} initial={templates?.initial} onClose={() => setTemplates(null)} />
@@ -374,12 +369,10 @@ function InviteLine({
  * typed to the right hand comes filled in. Saved, the template that fits the areas picked.
  */
 function AboutYouDialog({
-  context,
   typed,
   onClose,
   onSaved,
 }: {
-  context: string;
   typed: string | null;
   onClose: () => void;
   onSaved: (template: string | null) => void;
@@ -387,14 +380,18 @@ function AboutYouDialog({
   const { t } = useTranslation();
   const { org } = useOrg();
   const save = useUpdateSettings(org.id);
-  const [start] = useState(() => readAboutYou(t, context || typed || ""));
-  const [areas, setAreas] = useState<ReadonlySet<LifeArea>>(() => new Set(start.areas));
-  const [line, setLine] = useState(start.line);
+  const settings = useSettings(org.id);
+  // What it starts from, until the person changes the areas or the sentence.
+  const start = readAboutYou(t, settings.data?.context || typed || "");
+  const [pickedAreas, setAreas] = useState<ReadonlySet<LifeArea> | null>(null);
+  const [typedLine, setLine] = useState<string | null>(null);
+  const areas = pickedAreas ?? new Set(start.areas);
+  const line = typedLine ?? start.line;
   const other = areas.has("other");
   const text = aboutYouContext(t, areas, line);
   const toggle = (a: LifeArea) =>
     setAreas((now) => {
-      const next = new Set(now);
+      const next = new Set(now ?? start.areas);
       if (next.has(a)) next.delete(a);
       else next.add(a);
       return next;
@@ -404,31 +401,39 @@ function AboutYouDialog({
       title={t("agentSetup.firstRun.about.titlePersonal")}
       description={t("agentSetup.firstRun.about.descPersonal")}
       ok={t("common.save")}
-      okDisabled={!text}
+      okDisabled={!text || !settings.data}
       busy={save.isPending}
       onClose={onClose}
       onOk={() => save.mutate({ context: text }, { onSuccess: () => onSaved(lifeAreaTemplate(areas)) })}
       note={save.isError ? <span className="setup-dlg__error">{errorText(t, save.error)}</span> : undefined}
     >
-      <Locked when={save.isPending}>
-        <div className="tp-chips__row">
-          {LIFE_AREAS.map((a) => (
-            <button key={a} type="button" className="tp-chip" aria-pressed={areas.has(a)} onClick={() => toggle(a)}>
-              {areas.has(a) && <Icon name="check" size={14} />}
-              <span>{t(`teamPlan.lifeArea.${a}`)}</span>
-            </button>
-          ))}
-        </div>
-        <Field
-          label={t("agentSetup.firstRun.about.linePersonal")}
-          hint={{
-            name: t("common.about", { label: t("agentSetup.firstRun.about.linePersonal") }),
-            text: other ? undefined : t("agentSetup.firstRun.about.optionalPersonal"),
-          }}
-        >
-          <Input value={line} onChange={(e) => setLine(e.target.value)} maxLength={500} required={other} />
-        </Field>
-      </Locked>
+      {!settings.data ? (
+        settings.isError ? (
+          <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />
+        ) : (
+          <LoadingList count={3} avatar={false} />
+        )
+      ) : (
+        <Locked when={save.isPending}>
+          <div className="tp-chips__row">
+            {LIFE_AREAS.map((a) => (
+              <button key={a} type="button" className="tp-chip" aria-pressed={areas.has(a)} onClick={() => toggle(a)}>
+                {areas.has(a) && <Icon name="check" size={14} />}
+                <span>{t(`teamPlan.lifeArea.${a}`)}</span>
+              </button>
+            ))}
+          </div>
+          <Field
+            label={t("agentSetup.firstRun.about.linePersonal")}
+            hint={{
+              name: t("common.about", { label: t("agentSetup.firstRun.about.linePersonal") }),
+              text: other ? undefined : t("agentSetup.firstRun.about.optionalPersonal"),
+            }}
+          >
+            <Input value={line} onChange={(e) => setLine(e.target.value)} maxLength={500} required={other} />
+          </Field>
+        </Locked>
+      )}
     </StepDialog>
   );
 }

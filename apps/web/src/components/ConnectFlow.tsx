@@ -18,7 +18,6 @@ import {
   useGitHubApp,
   useGithubAccess,
   useInstallGitHubApp,
-  useOwnOAuthClient,
   useStartOAuth,
 } from "@agenteschat/client";
 import { brandLook } from "@agenteschat/client/lib/brand-look";
@@ -33,6 +32,7 @@ import {
   connectionReplaced,
   fromConnection,
   fromServer,
+  hasResources,
   itemName,
   orgAccessChange,
   outcomeText,
@@ -52,10 +52,12 @@ import {
 } from "@agenteschat/client/lib/custom-tools";
 import { errorCode, errorText } from "@agenteschat/client/lib/errors";
 import { useHeldWhile } from "@agenteschat/client/lib/hold";
+import { useOwnApp } from "@agenteschat/client/lib/own-app";
 import { ownerScopeOf } from "@agenteschat/client/lib/owner-split";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
   BLANK_HEADER,
+  connectProblemField,
   connectsWithoutKey,
   HEADER_NAME_EXAMPLE,
   type HeaderRefused,
@@ -93,14 +95,23 @@ import { useRouterState } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AskAdminButton } from "@/components/AdminAsk";
+import { useFlowAfter } from "@/components/app-store-context";
 import { brandCover } from "@/components/BrandArt";
-import { asksWho, ConnectedWho, ConnectorDialog, connectionLook, HeaderNames } from "@/components/ConnectorDialog";
+import {
+  asksWho,
+  ConnectedWho,
+  type ConnectionPage,
+  ConnectorDialog,
+  connectionLook,
+  HeaderNames,
+} from "@/components/ConnectorDialog";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
 import { offerTaken, useRoutineOffer, useStartRoutine } from "@/components/ConnectRoutine";
 import { useConnectHere } from "@/components/connect-here";
 import { FlowTitle } from "@/components/FlowTitle";
-import { ErrorState, useStepText } from "@/components/Loading";
-import { CommandBlock } from "@/components/machine-bits";
+import { useStepText } from "@/components/Loading";
+import { OWN_APP_FORM, OwnAppExtras, OwnAppSteps } from "@/components/OwnApp";
 import { useOrg } from "@/components/org-context";
 import { KindTag } from "@/components/plugins/plugin-store";
 import { ViaComputer } from "@/components/ViaComputer";
@@ -111,7 +122,7 @@ import { forgetGithubOrgs, keepGithubOrgs, readGithubOrgs } from "@/lib/github-o
 import { inlineWords } from "@/lib/markdown";
 import { navigateAway } from "@/lib/navigate";
 import { keepGiveTo, rememberSignIn, takeGiveTo, takeUnfinishedSignIn } from "@/lib/relay-retry";
-import { useToast } from "@/lib/toast";
+import { type ToastAction, useToast } from "@/lib/toast";
 import "./connectors.css";
 
 /** A workspace-only MCP integration can supply its name and directions for finding the server URL. */
@@ -146,8 +157,8 @@ export type FlowState =
    * address already typed in (an agent's card). `account`: GitHub's sign-in alone, without the agentes.chat app first.
    * `personal`: a connection of the person's own (who may not add the team's always connects their own). `dialog`: the
    * form, not straight to the service's page (the store's "Configurações avançadas"; GitHub's organizations after a
-   * new sign-in). `viaComputer`: its sign-in comes back through the desktop app (ADR 0299), asked after the server
-   * refused our return address.
+   * new sign-in). `viaComputer`: its sign-in comes back through the desktop app (ADR 0299), asked after the server's
+   * page refused our return address. `checkApp`: at the workspace's own app there, whose sign-in ended unfinished.
    */
   | {
       step: 0;
@@ -164,11 +175,12 @@ export type FlowState =
       initialAgentIds?: string[];
       dialog?: boolean;
       viaComputer?: boolean;
+      checkApp?: boolean;
     }
   /** Connected: who uses it (a team connection), then a notice says it (with "Ajustar") and the app's routine starts. */
   | { step: "done"; item: ConnectedItem; giveTo?: string[] }
-  /** A connection's dialog (`page`: who uses it, or what they can do). */
-  | { step: "open"; item: ConnectedItem; page?: "who" | "tools" };
+  /** A connection's dialog (`page`: one of its pages; `resources` is also connecting Meta Ads' last step). */
+  | { step: "open"; item: ConnectedItem; page?: ConnectionPage };
 
 /** Back from OAuth the app lands here; the server adds `?connected=…`. In the desktop app, through its window. */
 const returnPath = (orgId: string) => oauthReturnPath(`/org/${orgId}/settings/connectors`);
@@ -188,7 +200,8 @@ export function ConnectFlow({
   // Each flow its own: picking the same service again (the desktop app stays while its browser signs in) starts anew.
   const seq = useRef({ flow, n: 0 });
   if (seq.current.flow !== flow) seq.current = { flow, n: seq.current.n + 1 };
-  useSignInLeftOffer(onChange);
+  const after = useFlowAfter("flow", onChange);
+  useSignInLeftOffer(after);
   if (!flow) return null;
   if (flow.step === "done")
     return (
@@ -196,8 +209,9 @@ export function ConnectFlow({
         key={flow.item.id}
         item={flow.item}
         giveTo={flow.giveTo}
-        onAdjust={() => onChange({ step: "open", item: flow.item })}
+        adjust={() => after(() => ({ step: "open", item: flow.item }))}
         onClose={onClose}
+        onResources={() => onChange({ step: "open", item: flow.item, page: "resources" })}
       />
     );
   if (flow.step === "open")
@@ -226,6 +240,7 @@ export function ConnectFlow({
       startPersonal={flow.personal}
       form={flow.dialog === true}
       viaComputer={flow.viaComputer === true}
+      checkApp={flow.checkApp === true}
       onConnected={(item) => (flow.initialAgentIds ? onClose() : onChange({ step: "done", item, giveTo: flow.giveTo }))}
       onClose={onClose}
     />
@@ -235,22 +250,27 @@ export function ConnectFlow({
 /**
  * How connecting ends: a team connection the person may give agents asks who uses it first (`ConnectedWho`), each agent
  * checked as connecting left it; then the notice. The onboarding's agent step connects for its one agent and asks
- * nothing, and neither does an app whose agents were picked before connecting (`giveTo`).
+ * nothing, and neither does an app whose agents were picked before connecting (`giveTo`). Meta Ads goes on to which of
+ * its ad accounts and Pages they use.
  */
 function Finish({
   item,
   giveTo,
-  onAdjust,
+  adjust,
   onClose,
+  onResources,
 }: {
   item: ConnectedItem;
   giveTo?: string[];
-  onAdjust: () => void;
+  /** What the notice's "Ajustar" does. */
+  adjust: () => Omit<ToastAction, "label">;
   onClose: () => void;
+  onResources: () => void;
 }) {
   const { org, me } = useOrg();
   const agents = useAgents(org.id);
   const here = useConnectHere();
+  const next = hasResources(item) && !here.agentId && !here.firstRunLater ? onResources : onClose;
   const [chosen, setChosen] = useState<{ agents: Agent[]; total: number } | null | undefined>(
     here.agentId || here.firstRunLater || !asksWho(item, me.user.id, can(org, "manage_connectors")) ? null : undefined,
   );
@@ -259,10 +279,10 @@ function Finish({
     // A connection of the person's own goes on for their own agents alone.
     const list = (agents.data ?? []).filter((a) => !item.ownerUserId || a.ownerUserId === item.ownerUserId);
     const given = { agents: list.filter((a) => giveTo.includes(a.id)), total: list.length };
-    return <Connected item={item} chosen={given} onAdjust={onAdjust} onClose={onClose} />;
+    return <Connected item={item} chosen={given} adjust={adjust} onClose={next} />;
   }
   if (chosen === undefined) return <ConnectedWho item={item} onDone={setChosen} />;
-  return <Connected item={item} chosen={chosen} onAdjust={onAdjust} onClose={onClose} />;
+  return <Connected item={item} chosen={chosen} adjust={adjust} onClose={next} />;
 }
 
 /**
@@ -273,13 +293,14 @@ function Finish({
 function Connected({
   item,
   chosen,
-  onAdjust,
+  adjust,
   onClose,
 }: {
   item: ConnectedItem;
   /** Who uses it, picked on connecting's last step; `null` when it asked nothing. */
   chosen: { agents: Agent[]; total: number } | null;
-  onAdjust: () => void;
+  /** What the notice's "Ajustar" does. */
+  adjust: () => Omit<ToastAction, "label">;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
@@ -307,7 +328,7 @@ function Connected({
       toast.show(
         t("connectors.connectedToast", { name }),
         "success",
-        { label: t("connectorUse.adjust"), run: onAdjust },
+        { label: t("connectorUse.adjust"), ...adjust() },
         detail,
       );
     const agent = offer.agent;
@@ -331,33 +352,45 @@ function Connected({
 }
 
 /**
- * Back from a server's own page without connecting (Back from its error page): it may have refused our return address,
- * so one notice offers to connect through the desktop app instead (ADR 0299). Once per sign-in left, also when the
- * browser shows the page again from its cache.
+ * Back from a server's own page without connecting (Back from its error page): one notice with the one thing left to
+ * try there (`OAuthStart.ifRefused`). It went with the workspace's own app: who manages connectors checks that app. It
+ * may have refused our return address, and takes the computer's: through the desktop app (ADR 0299). Else the same
+ * sign-in again. Once per sign-in left, also when the browser shows the page again from its cache.
  */
-function useSignInLeftOffer(onChange: (flow: FlowState) => void) {
+function useSignInLeftOffer(after: ReturnType<typeof useFlowAfter<"flow">>) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const toast = useToast();
   const catalog = useCatalog();
+  // Read when the notice is pressed: as it shows, the page has just loaded and the catalog may still be on its way.
+  const defs = useRef(catalog.data?.connectors);
+  defs.current = catalog.data?.connectors;
   const offer = useRef(() => {});
   offer.current = () => {
     const left = takeUnfinishedSignIn(window.location.search);
     if (!left) return;
     const access = left.packageAccess;
     if (access && (access.orgId !== org.id || access.userId !== me.user.id)) return;
-    const def = catalog.data?.connectors.find((c) => c.id === left.defId) ?? null;
-    toast.show(t("connectFlow.computer.retry", { name: left.name }), "neutral", {
-      label: t("connectFlow.computer.retryAction"),
-      run: () =>
-        onChange({
+    const checkApp = left.ifRefused === "own_app" && can(org, "manage_connectors");
+    const viaComputer = left.ifRefused === "computer";
+    const [text, label] = checkApp
+      ? (["connectFlow.ownApp.back", "connectFlow.ownApp.check"] as const)
+      : viaComputer
+        ? (["connectFlow.computer.retry", "connectFlow.computer.retryAction"] as const)
+        : (["connectFlow.notConnected", "common.retry"] as const);
+    toast.show(t(text, { name: left.name }), "neutral", {
+      label: t(label),
+      ...after(() => {
+        const def = defs.current?.find((c) => c.id === left.defId) ?? null;
+        return {
           step: 0,
           def,
           url: access || !def || def.address ? left.serverUrl : undefined,
-          viaComputer: true,
+          ...(checkApp ? { checkApp } : viaComputer ? { viaComputer } : {}),
           ...(access ? { personal: true, initialAgentIds: access.agentIds } : {}),
           giveTo: left.giveTo,
-        }),
+        };
+      }),
     });
   };
   useEffect(() => {
@@ -395,6 +428,7 @@ function ConnectStep({
   startPersonal,
   form,
   viaComputer,
+  checkApp,
   onConnected,
   onClose,
 }: {
@@ -410,6 +444,7 @@ function ConnectStep({
   startPersonal?: boolean;
   form: boolean;
   viaComputer: boolean;
+  checkApp: boolean;
   onConnected: (item: ConnectedItem) => void;
   onClose: () => void;
 }) {
@@ -436,11 +471,15 @@ function ConnectStep({
   /** An address of one's own: a git host's, asked for with the key, or a one-click server's (`ownAddressOffered`). */
   const [address, setAddress] = useState((def && initialUrl) || "");
   // An account that signed in with a key signs in with one again.
-  const [way, setWay] = useState<Way>(mode && item?.withKey ? "key" : "auto");
+  const [way, setWay] = useState<Way>(checkApp ? "own" : mode && item?.withKey ? "key" : "auto");
   const [advanced, setAdvanced] = useState(form);
   // Straight to the service's page until it answers with something to ask.
   const [shown, setShown] = useState(false);
-  const [needsKey, setNeedsKey] = useState<Extract<CustomConnectStart, { status: "needs_key" }> | null>(null);
+  const [needsKey, setNeedsKey] = useState<Extract<CustomConnectStart, { status: "needs_key" }> | null>(
+    checkApp ? { status: "needs_key", reason: "not_approved" } : null,
+  );
+  /** The desktop app's window stays while its browser signs in with the workspace's own app: that app's ID. */
+  const [awayWith, setAwayWith] = useState<string | null>(null);
   const [touched, setTouched] = useState<"oauth" | "key" | null>(null);
   /**
    * Its vendor keeps services like agentes.chat out (`connector.closed_to_gateways`), or it signs in only and can't
@@ -459,6 +498,10 @@ function ConnectStep({
   const [refused, setRefused] = useState<HeaderRefused | null>(null);
   // The saved headers couldn't be read: kept until the form closes, so nothing brings "they stay" back.
   const [unreadable, setUnreadable] = useState<HeaderRefused | null>(null);
+  /** Why what was typed didn't connect, under the field it is about, until anything is typed anew. */
+  const [problem, setProblem] = useState<{ at: "key" | "url"; typed: string; text: string } | null>(null);
+  const typed = [url, address, apiKey].join("\n");
+  const problemAt = (at: "key" | "url") => (problem?.at === at && problem.typed === typed ? problem.text : undefined);
 
   // An account of a server by address: its own address, whatever the catalog says.
   const fixed = item?.server?.serverUrl ?? (initialAgentIds ? initialUrl : undefined) ?? null;
@@ -474,8 +517,14 @@ function ConnectStep({
     fixed === null
       ? def
       : (catalog.data?.connectors.find((c) => c.kind === "remote_mcp" && sameServer(c.serverUrl, fixed)) ?? null);
-  const canKey = !viaComposio && (listed === null || listed.auth.includes("api_key") || needsKey !== null);
-  const canHeaders = byAddress && !viaComposio && (listed === null || savedHeaders.length > 0);
+  const notApproved = needsKey?.reason === "not_approved";
+  // It lets in neither us nor the computer: the dialog says why under its name and leads with the one way there is.
+  const refusedApp = notApproved && !needsKey?.cimdUnreachable;
+  const canKey =
+    !viaComposio && (listed === null || listed.auth.includes("api_key") || (needsKey !== null && !notApproved));
+  // Refused, they go only with a key: a sign-in, which is what the workspace's own app is, can't carry them.
+  const canHeaders =
+    byAddress && !viaComposio && (!refusedApp || way === "key") && (listed === null || savedHeaders.length > 0);
   // The workspace's own OAuth app, for a server that lets in only apps it approved: who manages connectors sets it.
   const ownOffered = admin && byAddress && !viaComposio;
   const headers = canHeaders ? headersToSend(headerRows, dropSaved) : undefined;
@@ -509,10 +558,23 @@ function ConnectStep({
   // Offered before an address is typed, so an admin sees the way exists. Read once its fields show with an https
   // address: asking takes a request to the server, about that address.
   const ownReady = !askUrl || isServerUrl(url);
-  const own = useOwnOAuthClient(org.id, serverUrl, ownOffered && way === "own" && ownReady);
-  // Its fields in sight, the dialog's main button saves the app and goes on to the sign-in.
+  // The catalog's entry for this address, whichever way it was opened.
+  const known = catalog.data?.connectors.find((c) => sameServer(c.serverUrl, serverUrl));
+  const service = def ?? item?.def ?? known;
+  const host = URL.canParse(serverUrl) ? new URL(serverUrl).hostname : serverUrl;
+  const serviceName = service ? connectorName(t, service) : item ? itemName(t, item) : host;
+  const own = useOwnApp(
+    org.id,
+    serverUrl,
+    ownOffered && way === "own" && ownReady,
+    serviceName,
+    known?.id === "meta-ads",
+  );
+  // Its steps in sight: at the last one, the dialog's main button saves the app and goes on to the sign-in.
   const ownForm = ownOffered && way === "own" && own.current.isSuccess;
-  const busy = connect.isPending || withKey.isPending || oauth.isPending || installApp.isPending || own.save.isPending;
+  // Until its ID is changed: then there is an app to save again.
+  const away = ownForm && awayWith !== null && awayWith === own.clientId.trim();
+  const busy = connect.isPending || withKey.isPending || oauth.isPending || installApp.isPending || own.saving;
   const sent = busy || withKey.isSuccess || connect.data?.status === "connected";
   // As the server does: a server by address takes another account, a catalog connector a new sign-in.
   const accounts = useHeldWhile(
@@ -534,7 +596,13 @@ function ConnectStep({
 
   // What has to be asked before leaving for the service's page; anything else goes straight there.
   const asks =
-    !!initialAgentIds || form || askUrl || def?.id === "x" || (!canOAuth && !appOffered) || (way === "key" && canKey);
+    !!initialAgentIds ||
+    form ||
+    checkApp ||
+    askUrl ||
+    def?.id === "x" ||
+    (!canOAuth && !appOffered) ||
+    (way === "key" && canKey);
   // What going straight needs read first: the catalog (its rules), the GitHub app (offered first), the organizations
   // GitHub reaches now (said again on the way back), the accounts by address (their names).
   const ready =
@@ -549,9 +617,9 @@ function ConnectStep({
     if (ready && asks) setShown(true);
   }, [ready, asks]);
 
-  const urlError = touched && askUrl && !isServerUrl(url) ? t("connectors.serverUrlInvalid") : undefined;
-  const ownAddressError = touched && ownAddress && !ownUrl ? t("connectors.serverUrlInvalid") : undefined;
-  const keyError = touched === "key" && apiKey.trim().length < 8 ? t("connectors.apiKeyInvalid") : undefined;
+  const urlError = touched && askUrl && !isServerUrl(url) ? t("connectors.serverUrlInvalid") : problemAt("url");
+  const ownAddressError = touched && ownAddress && !ownUrl ? t("connectors.serverUrlInvalid") : problemAt("url");
+  const keyError = touched === "key" && apiKey.trim().length < 8 ? t("connectors.apiKeyInvalid") : problemAt("key");
 
   const done = (next: ConnectedItem, outcome: ConnectOutcome) => {
     // A new account ends in its notice with Ajustar; any other ending is a plain one.
@@ -588,16 +656,18 @@ function ConnectStep({
       setShown(true);
       return;
     }
-    // A server whose own page may refuse our return address: coming back unfinished offers the computer's way. Not
-    // through Composio, whose own app signs in; nor in the desktop app's window, which stays where it is while the
-    // browser signs in, so nothing comes back to it to offer.
+    // A server whose own page may refuse it: coming back unfinished offers what is left to try. Not through Composio,
+    // whose own app signs in; nor in the desktop app's window, which stays where it is while the browser signs in, so
+    // nothing comes back to it to offer.
     if (left && def?.via !== "composio" && !inDesktopApp())
       rememberSignIn({
         ...left,
+        ...(start.ifRefused ? { ifRefused: start.ifRefused } : {}),
         name: brand || host,
         ...(initialAgentIds ? { packageAccess: { orgId: org.id, userId: me.user.id, agentIds: initialAgentIds } } : {}),
         giveTo,
       });
+    if (open && start.ifRefused === "own_app" && inDesktopApp()) setAwayWith(own.clientId.trim());
     leave(start.authorizeUrl);
   };
   const byAddressResult = (result: Awaited<ReturnType<typeof connect.mutateAsync>>) => {
@@ -609,22 +679,31 @@ function ConnectStep({
         return;
       }
       setNeedsKey(result);
-      // Refused for want of approval, an admin's own app is the way in; anyone else gets the key.
-      if (result.reason === "not_approved" && ownOffered) {
-        setWay("own");
-        setAdvanced(true);
-      } else setWay("key");
+      // Refused for want of approval, an admin's own app is the way in, and anyone else asks an admin.
+      const refused = result.reason === "not_approved";
+      setWay(refused && ownOffered ? "own" : refused && !result.cimdUnreachable ? "auto" : "key");
       // "Check their values": the headers it sent are in sight.
       if (sendsHeaders) setAdvanced(true);
       setTouched(null);
     } else done(fromServer(result.server, catalog.data?.connectors ?? []), result.outcome ?? "connected");
   };
   const failed = (error: unknown) => {
+    setProblem(null);
     const refusal = headerRefused(headerRows, headers, error);
     if (!refusal) {
       // In the open dialog it stays said where the ways to sign in were: none of them can work there.
       if (open && errorCode(error) === "connector.closed_to_gateways") {
         setClosed(errorText(t, error, i18n.language));
+        return;
+      }
+      const about = open ? connectProblemField(error) : null;
+      // An address with no field here (an account's own, or one whose server just asked for a key) can't be typed
+      // again: the key's field says it couldn't be checked.
+      const at = about === "url" && !(askUrl || (ownAddress && !needsKey) || typedAddress) ? "key" : about;
+      if (at && (at === "url" || keyWay)) {
+        if (at === "url" && ownAddress) setAdvanced(true);
+        const text = at === about ? errorText(t, error, i18n.language) : t("errors.connector.keyUnchecked");
+        setProblem({ at, typed, text });
         return;
       }
       toast.show(errorText(t, error, i18n.language), "error");
@@ -649,7 +728,6 @@ function ConnectStep({
   const name = (def ? def.label : fixed ? (accounts[0]?.label ?? item?.label) : label.trim()) || undefined;
   const back = returnTo ? oauthReturnPath(returnTo) : returnPath(org.id);
   const brand = def ? connectorBrand(def) : item ? itemName(t, item) : (name ?? "");
-  const host = URL.canParse(serverUrl) ? new URL(serverUrl).hostname : serverUrl;
 
   const begin = (viaPc: boolean) => {
     setTouched("oauth");
@@ -670,11 +748,9 @@ function ConnectStep({
     }
   };
   const startOAuth = () => begin(computer);
-  /** Through the desktop app, asked for: the server refused our return address. */
+  /** Through the desktop app again: its sign-in expired, or the service said no. */
   const throughComputer = () => {
-    setComputer(true);
     setRelay(null);
-    setNeedsKey(null);
     begin(true);
   };
   const startApp = () => installApp.mutate(back, { onSuccess: leave, onError: closeIfStraight });
@@ -713,18 +789,20 @@ function ConnectStep({
         {
           onSuccess: (c) =>
             done(fromConnection(c, catalog.data?.connectors ?? []), again ? "reconnected" : "connected"),
+          onError: failed,
         },
       );
     }
   };
 
-  const service = teamServer ? codingStoreBrand(teamServer.mark) : def;
-  const look = item ? connectionLook(item) : brandLook(service?.iconUrl ?? MCP_MARK, service?.brandColor ?? null);
+  const shownAs = teamServer ? codingStoreBrand(teamServer.mark) : def;
+  const look = item ? connectionLook(item) : brandLook(shownAs?.iconUrl ?? MCP_MARK, shownAs?.brandColor ?? null);
   if (relay) {
     return (
       <ViaComputer
         key={relay.pendingId}
         name={brand || host}
+        hostOnly={(brand || host) === host}
         look={look}
         start={relay}
         onRestart={throughComputer}
@@ -755,46 +833,17 @@ function ConnectStep({
     : gitHost
       ? t(`connectFlow.git.tokenHelp.${gitHost}`)
       : null;
-  const notApproved = needsKey?.reason === "not_approved";
   // The server asked for a key: the dialog says so in its own words, under its name.
   const asked = needsKey !== null && !notApproved;
-  const needsKeyAlert = needsKey && (notApproved || sendsHeaders) && (
+  const needsKeyAlert = needsKey && !refusedApp && (notApproved || sendsHeaders) && (
     <Alert tone="neutral">
-      {notApproved ? (
-        <>
-          {inlineWords(
-            t(
-              needsKey.cimdUnreachable
-                ? "connectFlow.needsPublicUrl"
-                : ownOffered
-                  ? "connectFlow.ownClient.notApproved"
-                  : "connectFlow.notApproved",
-              { name: name ?? host },
-            ),
-          )}
-          {!ownOffered && <span className="cflow__said">{t("connectFlow.ownClient.askAdmin")}</span>}
-          {needsKey.detail && (
-            <span className="cflow__said small muted">{t("connectFlow.serverSaid", { detail: needsKey.detail })}</span>
-          )}
-          {/* It may let in apps on the person's computer (ADR 0299): asked once, it says so if not. */}
-          {byAddress && !computer && !needsKey.cimdUnreachable && (
-            <span className="cflow__said">
-              <Button variant="ghost" size="sm" onClick={throughComputer}>
-                {t("connectFlow.computer.retryAction")}
-              </Button>
-            </span>
-          )}
-        </>
-      ) : (
-        t("connectFlow.headers.refused")
-      )}
+      {notApproved
+        ? inlineWords(t("connectFlow.needsPublicUrl", { name: name ?? host }))
+        : t("connectFlow.headers.refused")}
     </Alert>
   );
-  // A one-click server whose vendor's steps we know (Meta Ads, where this server has no Meta app of its own).
-  const preset = catalog.data?.connectors.find((c) => c.kind === "remote_mcp" && sameServer(c.serverUrl, serverUrl));
-  const guide = preset?.id === "meta-ads" ? t("connectFlow.ownClient.guide.metaAds") : null;
-  const keyGuide = keyGuideOf(preset?.id);
-  const keyPage = keyPageOf(def?.id ?? preset?.id, typedAddress);
+  const keyGuide = keyGuideOf(known?.id);
+  const keyPage = keyPageOf(def?.id ?? known?.id, typedAddress);
   const keyForm = (
     <form
       className="cflow__key"
@@ -806,7 +855,7 @@ function ConnectStep({
       }}
     >
       {!(notApproved && ownOffered) && needsKeyAlert}
-      {keyGuide && preset && <KeyGuide id={keyGuide} name={preset.label} />}
+      {keyGuide && known && <KeyGuide id={keyGuide} name={known.label} />}
       {def?.address && gitHost && (
         <Field
           label={t("connectFlow.git.address")}
@@ -815,7 +864,7 @@ function ConnectStep({
             name: t("common.about", { label: t("connectFlow.git.address") }),
             text: t(`connectFlow.git.addressHelp.${gitHost === "git" ? "git" : "gitlab"}`),
           }}
-          error={touched === "key" ? addressError : undefined}
+          error={(touched === "key" && addressError) || problemAt("url")}
         >
           <Input
             type="url"
@@ -851,13 +900,7 @@ function ConnectStep({
   const ownFields =
     ownOffered && way === "own" ? (
       ownReady ? (
-        <OwnClient
-          own={own}
-          guide={guide}
-          alert={notApproved ? needsKeyAlert : null}
-          disabled={busy}
-          onSaved={startOAuth}
-        />
+        <OwnAppSteps own={own} alert={notApproved ? needsKeyAlert : null} disabled={busy} onSaved={startOAuth} />
       ) : (
         <div className="cflow__key">
           <p className="small muted">{t("connectFlow.ownClient.addressFirst")}</p>
@@ -866,24 +909,28 @@ function ConnectStep({
     ) : null;
   // How to sign in, when there is more than one way: the service's page, a key, the workspace's own OAuth app.
   const ways: Way[] = [
-    ...(canOAuth ? (["auto"] as const) : []),
+    ...(canOAuth && !refusedApp ? (["auto"] as const) : []),
     ...(canKey && canOAuth ? (["key"] as const) : []),
     ...(ownOffered ? (["own"] as const) : []),
   ];
+  // Whoever can't bring the workspace's app asks who can; a key, where one may work, is the quiet way beside it.
+  const askAdmin = refusedApp && !ownOffered;
   const nameField = def === null && fixed === null;
   // Asked for a key, only the headers it was sent stay in reach ("check their values"), with the key on top.
   const hasAdvanced =
     !closed &&
     !viaApp &&
+    !askAdmin &&
     (asked ? sendsHeaders : nameField || forWhom || ways.length > 1 || canHeaders || ownAddressOffered);
   // The chosen way's fields: under "Como entrar" while the advanced settings show, else in sight on their own.
   const wayFields = keyWay ? keyForm : ownFields;
-  // Asked for a key, its field stays on top; "Como entrar" has nothing left to choose.
-  const wayInAdvanced = hasAdvanced && advanced && ways.length > 1 && !asked;
+  // Asked for a key, its field stays on top; "Como entrar" has nothing left to choose. The steps of an app of one's
+  // own, once they are the way in, stay on top too.
+  const wayInAdvanced = hasAdvanced && advanced && ways.length > 1 && !asked && !(refusedApp && way === "own");
   const brandName = def ? connectorName(t, def) : item ? itemName(t, item) : null;
   const tile = (
     <ConnectorIcon
-      def={service ?? item?.def ?? (initialAgentIds ? MCP_ICON : null)}
+      def={shownAs ?? item?.def ?? (initialAgentIds ? MCP_ICON : null)}
       server={item?.server}
       image={item?.image ?? null}
       label={brandName ?? host}
@@ -918,15 +965,30 @@ function ConnectStep({
         : t(mode === "add" ? "connectFlow.addTitle" : "connectFlow.connectTitle", { name: brandName ?? name ?? host })}
     </FlowTitle>
   );
-  const description = asked
-    ? t("connectorUse.asksKey", { host })
-    : askUrl
-      ? teamServer?.help
-      : def && viaComposio
-        ? `${connectorDescription(t, def)} ${composioConnectText(t, def)}`
-        : def
-          ? `${connectorDescription(t, def)}${canOAuth && !appOffered ? ` ${t("connectFlow.oauthHelp", { name: connectorBrand(def) })}` : ""}`
-          : fixed;
+  const description = away
+    ? t("connectFlow.ownApp.away", { name: serviceName })
+    : refusedApp
+      ? t(
+          checkApp
+            ? "connectFlow.ownApp.back"
+            : askAdmin
+              ? computer
+                ? "connectFlow.ownApp.askAfterComputer"
+                : "connectFlow.ownApp.ask"
+              : computer
+                ? "connectFlow.ownApp.afterComputer"
+                : "connectFlow.ownApp.why",
+          { name: serviceName },
+        )
+      : asked
+        ? t("connectorUse.asksKey", { host })
+        : askUrl
+          ? teamServer?.help
+          : def && viaComposio
+            ? `${connectorDescription(t, def)} ${composioConnectText(t, def)}`
+            : def
+              ? `${connectorDescription(t, def)}${canOAuth && !appOffered ? ` ${t("connectFlow.oauthHelp", { name: connectorBrand(def) })}` : ""}`
+              : fixed;
   const replaceNote = replacing
     ? unchecked
       ? t("connectFlow.replaceUnchecked")
@@ -964,8 +1026,12 @@ function ConnectStep({
                 autoFocus
                 onChange={(e) => {
                   setUrl(e.target.value);
+                  // Another address is another server: what the last one answered no longer holds.
+                  if (needsKey) setWay("auto");
                   setNeedsKey(null);
                   setClosed(null);
+                  setAwayWith(null);
+                  setComputer(viaComputer);
                 }}
                 placeholder="https://"
                 inputMode="url"
@@ -993,8 +1059,22 @@ function ConnectStep({
               ]}
             />
           )}
-          {closed ? <Alert tone="neutral">{inlineWords(closed)}</Alert> : !viaApp && !wayInAdvanced && wayFields}
+          {closed ? (
+            <Alert tone="neutral">{inlineWords(closed)}</Alert>
+          ) : (
+            !viaApp && !wayInAdvanced && !askAdmin && wayFields
+          )}
           {replaceNote && <p className="small muted">{replaceNote}</p>}
+          {askAdmin && canKey && (
+            <Disclosure
+              summary={t("connectFlow.withKey")}
+              className="cflow__more"
+              open={keyWay}
+              onOpenChange={(shows) => setWay(shows ? "key" : "auto")}
+            >
+              {keyWay && keyForm}
+            </Disclosure>
+          )}
           {hasAdvanced && (
             <Disclosure
               summary={t("connectorUse.advanced")}
@@ -1074,6 +1154,17 @@ function ConnectStep({
                     </Field>
                   )}
                   {wayInAdvanced && wayFields}
+                  {ownForm && <OwnAppExtras own={own} disabled={busy} />}
+                  {refusedApp && listed?.composioOffers && (
+                    <p className="small muted cflow-adv__line">
+                      {codeAndBold(t("connectFlow.ownApp.composio", { name: serviceName }))}
+                    </p>
+                  )}
+                  {notApproved && needsKey?.detail && (
+                    <p className="small muted cflow-adv__line">
+                      {t("connectFlow.serverSaid", { detail: needsKey.detail })}
+                    </p>
+                  )}
                   {canHeaders && (
                     <Field
                       label={t("connectFlow.headers.title")}
@@ -1115,16 +1206,33 @@ function ConnectStep({
           <Button variant="primary" disabled={busy} loading={installApp.isPending} onClick={startApp}>
             {t("githubApp.install")}
           </Button>
-        ) : ownForm ? (
+        ) : askAdmin && !keyWay ? (
+          <AskAdminButton ask={{ what: "connector", connector: known?.id ?? serverUrl }} size="md" variant="primary" />
+        ) : away ? (
+          // It saves first, as the last step's button does: a secret or scopes typed since go with the new sign-in.
           <Button
             variant="primary"
+            icon="external"
             type="submit"
-            form="cflow-own"
+            form={OWN_APP_FORM}
             disabled={busy}
-            loading={own.save.isPending || (connect.isPending && touched === "oauth")}
+            loading={own.saving || connect.isPending}
           >
-            {t("connectFlow.ownClient.save")}
+            {t("connectFlow.ownApp.openAgain")}
           </Button>
+        ) : ownForm ? (
+          own.last && (
+            <Button
+              variant="primary"
+              type="submit"
+              form={OWN_APP_FORM}
+              disabled={busy}
+              loading={own.saving || (connect.isPending && touched === "oauth")}
+            >
+              {/* A server's host can be longer than a button. */}
+              {service ? t("connectFlow.continueIn", { name: serviceName }) : t("connectors.connect")}
+            </Button>
+          )
         ) : keyed ? (
           <Button
             variant="primary"
@@ -1135,7 +1243,9 @@ function ConnectStep({
             {t("connectors.connect")}
           </Button>
         ) : (
-          canOAuth && (
+          // Refused, only the workspace's own app gets in: nothing to press until its steps are read.
+          canOAuth &&
+          !(notApproved && way === "own") && (
             <Button
               variant="primary"
               disabled={busy}
@@ -1152,165 +1262,6 @@ function ConnectStep({
         )}
       </DialogFooter>
     </Dialog>
-  );
-}
-
-/**
- * The workspace's own OAuth app for a server that lets in only apps it approved (who manages connectors): the redirect
- * URI to register there, its client ID, secret and scopes. Saved, every sign-in to that server here uses it. The
- * dialog's main button ("Salvar e continuar") submits it and goes on to the sign-in at once.
- */
-function OwnClient({
-  own,
-  guide,
-  alert,
-  disabled,
-  onSaved,
-}: {
-  own: ReturnType<typeof useOwnOAuthClient>;
-  /** The vendor's own steps, when we know them. */
-  guide: string | null;
-  /** Why the sign-in was refused, when it was. */
-  alert: ReactNode;
-  disabled: boolean;
-  onSaved: () => void;
-}) {
-  const { t, i18n } = useTranslation();
-  const toast = useToast();
-  const saved = own.current.data?.client ?? null;
-  const [clientId, setClientId] = useState("");
-  const [secret, setSecret] = useState("");
-  const [scopes, setScopes] = useState("");
-  const [touched, setTouched] = useState(false);
-  const [removing, setRemoving] = useState(false);
-  useEffect(() => {
-    if (!saved) return;
-    setClientId(saved.clientId);
-    setScopes(saved.scopes ?? "");
-  }, [saved]);
-  if (own.current.isPending || own.current.error) {
-    return (
-      <div className="cflow__key">
-        {alert}
-        {own.current.error ? (
-          <ErrorState error={own.current.error} onRetry={() => void own.current.refetch()} />
-        ) : (
-          <Skeleton height={120} />
-        )}
-      </div>
-    );
-  }
-  const redirectUri = own.current.data?.redirectUri ?? "";
-  const idError = touched && clientId.trim() === "" ? t("connectFlow.ownClient.clientIdMissing") : undefined;
-  const save = () => {
-    setTouched(true);
-    if (clientId.trim() === "") return;
-    own.save.mutate(
-      { clientId: clientId.trim(), ...(secret.trim() ? { clientSecret: secret.trim() } : {}), scopes: scopes.trim() },
-      {
-        onSuccess: () => {
-          setSecret("");
-          onSaved();
-        },
-        onError: (error) => toast.show(errorText(t, error, i18n.language), "error"),
-      },
-    );
-  };
-  const issuer = own.current.data?.issuer ?? "";
-  return (
-    <form
-      id="cflow-own"
-      className="cflow__key"
-      onSubmit={(e) => {
-        e.preventDefault();
-        save();
-      }}
-    >
-      {alert}
-      <p className="small muted">{guide ?? t("connectFlow.ownClient.help")}</p>
-      {/* A value to copy, not a field to fill: labelled like one, as tall as its words. A long address wraps whole. */}
-      <div className="cflow__hgroup">
-        <span className="ac-field__label">{t("connectFlow.ownClient.redirectUri")}</span>
-        <CommandBlock command={redirectUri} labelled />
-      </div>
-      <Field label={t("connectFlow.ownClient.clientId")} id="cflow-client-id" error={idError}>
-        <Input
-          value={clientId}
-          onChange={(e) => setClientId(e.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-          disabled={disabled}
-        />
-      </Field>
-      <Field
-        label={t("connectFlow.ownClient.clientSecret")}
-        id="cflow-client-secret"
-        hint={{
-          name: t("common.about", { label: t("connectFlow.ownClient.clientSecret") }),
-          text: t("connectFlow.ownClient.clientSecretHelp"),
-        }}
-        example={saved?.hasSecret && saved.clientId === clientId.trim() ? t("connectFlow.ownClient.secretSaved") : null}
-      >
-        <Input
-          type="password"
-          autoComplete="off"
-          value={secret}
-          onChange={(e) => setSecret(e.target.value)}
-          disabled={disabled}
-        />
-      </Field>
-      <Field
-        label={t("connectFlow.ownClient.scopes")}
-        id="cflow-client-scopes"
-        hint={{
-          name: t("common.about", { label: t("connectFlow.ownClient.scopes") }),
-          text: t("connectFlow.ownClient.scopesHelp"),
-        }}
-      >
-        <Input
-          value={scopes}
-          onChange={(e) => setScopes(e.target.value)}
-          autoComplete="off"
-          spellCheck={false}
-          disabled={disabled}
-        />
-      </Field>
-      {saved && (
-        <div className="ac-acts">
-          <Button variant="ghost" disabled={disabled || own.remove.isPending} onClick={() => setRemoving(true)}>
-            {t("connectFlow.ownClient.remove")}
-          </Button>
-        </div>
-      )}
-      <Dialog
-        open={removing}
-        onOpenChange={setRemoving}
-        title={t("connectFlow.ownClient.removeAsk.title")}
-        description={t("connectFlow.ownClient.removeAsk.text")}
-        size="sm"
-      >
-        <DialogFooter>
-          <Button onClick={() => setRemoving(false)}>{t("common.cancel")}</Button>
-          <Button
-            variant="danger"
-            loading={own.remove.isPending}
-            onClick={() =>
-              own.remove.mutate(issuer, {
-                onSuccess: () => {
-                  setClientId("");
-                  setScopes("");
-                  toast.show(t("connectFlow.ownClient.removed"));
-                },
-                onError: (error) => toast.show(errorText(t, error, i18n.language), "error"),
-                onSettled: () => setRemoving(false),
-              })
-            }
-          >
-            {t("connectFlow.ownClient.remove")}
-          </Button>
-        </DialogFooter>
-      </Dialog>
-    </form>
   );
 }
 
@@ -1597,7 +1548,8 @@ function KeyGuide({ id, name }: { id: KeyGuideId; name: string }) {
  * Back from a service's page (`?connected=github` or `custom:{id}`, `?outcome`, `?review=1` from older returns), on
  * Settings › Apps or over the page the app store was on: a new account the person may change ends as connecting does
  * (`{ step: "done" }`: the app's routine and one notice with Ajustar); any other ending is a notice. GitHub signed in
- * again by who manages apps reopens its form, which says the organizations it reaches now. `onPersonal`: the connection
+ * again by who manages apps reopens its form, which says the organizations it reaches now, and Meta Ads which of its ad
+ * accounts and Pages agents use. `onPersonal`: the connection
  * is the person's own. A connect the store started comes back marked (`?apps=back`): only the store's own return reads
  * it (`store`), Settings › Apps under it never does.
  */
@@ -1650,6 +1602,9 @@ export function useConnectorReturn({
     else if (item && connected) toast.show(outcomeText(t, done, item));
     if (item?.def?.id === "github" && admin && done === "reconnected")
       onFlow({ step: 0, def: item.def, mode: "reconnect", item, dialog: true });
+    // A new sign-in may share other ad accounts and Pages, or be another business's.
+    if (item && mayChange && done !== "connected" && hasResources(item))
+      onFlow({ step: "open", item, page: "resources" });
     // Only the return's own marks leave the address: the page's own stay.
     const url = new URL(window.location.href);
     for (const mark of ["connected", "outcome", "review"]) url.searchParams.delete(mark);

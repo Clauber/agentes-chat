@@ -149,4 +149,29 @@ describe("the profile card opened on hover", () => {
     await tick(HOVER_CLOSE_MS);
     expect(shown()).toEqual([]);
   });
+
+  test("with a name's right-click menu open, resting on the name again opens no card over it", async () => {
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
+    await settle(6);
+    jest.useFakeTimers();
+    const side = screen().getByRole("complementary", { name: "Membros de #eng" });
+    const row = within(side).getByRole("button", { name: "Perfil de João" });
+    const menus = () => document.querySelectorAll(".ac-menu--at");
+    place(row, box(1186, 300, 244, 46));
+    await enter(row, 1300, 320);
+    await tick(100);
+    await step(() => fireEvent.contextMenu(row, { clientX: 1300, clientY: 320 }));
+    expect(menus()).toHaveLength(1);
+    await leave(row, 1300, 350);
+    await tick(HOVER_CLOSE_MS);
+    await enter(row, 1200, 310);
+    await tick(HOVER_OPEN_MS * 2);
+    expect(menus()).toHaveLength(1);
+    expect(shown()).toEqual([]);
+    // Its own entry still opens the card, over no menu.
+    await step(() => fireEvent.click(screen().getByRole("menuitem", { name: "Ver perfil" })));
+    await tick(HOVER_OPEN_MS);
+    expect(menus()).toHaveLength(0);
+    expect(shown()).toEqual(["João"]);
+  });
 });

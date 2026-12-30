@@ -7,6 +7,7 @@ import { above, drag, heldOnGlide, layOut, message, openChat, pansOf, pass, rest
 import { canvases, chatList, given, holdsUnder, places, styleOf } from "../native";
 import {
   ADA_ID,
+  ATLAS_ID,
   controls,
   ENG_ID,
   type FakeState,
@@ -24,7 +25,7 @@ import {
 const { BackHandler } = await import("react-native");
 const { HoldMenu } = await import("../../src/features/chat/hold/HoldMenu");
 const { SpecBlock } = await import("../../src/features/blocks/SpecBlock");
-const { UNDRAWN } = await import("../../src/ui/palette");
+const { appColors, UNDRAWN } = await import("../../src/ui/palette");
 
 const GIF = { media: { kind: "gif", provider: "giphy", id: "g1", title: "a cat waves", width: 200, height: 100 } };
 const VOICE = { voice: { clipId: "c1", durationMs: 3000, peaks: [0.1, 0.5] } };
@@ -203,6 +204,78 @@ describe("the mark of who read a message", () => {
   });
 });
 
+test.each(["comfortable", "bubbles"] as const)(
+  "in %s, an address in my bubble is underlined with no plate behind its words, in a message I pass on too",
+  async (channelStyle) => {
+    const state = withChatPrefs(seedState(), { channelStyle });
+    state.messages = [
+      message({ body: "https://example.com/theirs" }),
+      message({ body: "https://example.com/mine https://github.com/acme/trips", author: mine(state) }),
+      message({ body: "", author: mine(state), meta: { forwarded: { body: "https://example.com/passed" } } }),
+    ];
+    await openChat({ state });
+    const pill = (text: string) => {
+      const words = said(text);
+      const plate = [...above(words)].map((at) => styleOf(at).backgroundColor).find(Boolean);
+      return [plate, styleOf(words).textDecorationLine];
+    };
+    for (const text of ["example.com/mine", "acme/trips", "example.com/passed"])
+      expect(pill(text)).toEqual(["transparent", "underline"]);
+    // Someone else's words stand on the page there, and an address in them on its plate.
+    expect(pill("example.com/theirs")).toEqual(
+      channelStyle === "bubbles" ? ["transparent", "underline"] : [appColors("light").sunken, undefined],
+    );
+  },
+);
+
+test.each([
+  ["my bubble, others on the page", "comfortable", true],
+  ["my bubble among bubbles", "bubbles", true],
+  ["someone else's bubble", "bubbles", false],
+  ["someone else's words on the page", "comfortable", false],
+] as const)(
+  "in %s, a file's and a task's name and a message's chip: in a bubble the names are underlined as an address",
+  async (_where, channelStyle, own) => {
+    const state = withChatPrefs(seedState(), { channelStyle, channelTone: "light" });
+    const id = (n: number) => `0193c2f0-0000-7000-8000-00000000000${n}`;
+    const first = message({ body: "the first" });
+    const chip = {
+      id: first.id,
+      channelId: ENG_ID,
+      threadId: null,
+      kind: "channel" as const,
+      name: "eng",
+      author: "Ada",
+    };
+    state.idRefs = {
+      [id(1)]: {
+        kind: "file",
+        id: id(1),
+        title: "Trip plan",
+        artifactKind: "document",
+        fileName: null,
+        contentType: null,
+      },
+      [id(2)]: { kind: "task", id: id(2), number: 42, title: "Book the train" },
+      [id(3)]: { kind: "message", message: chip },
+    };
+    const names = message({ body: `${id(1)}, ${id(2)} and ${id(3)}`, ...(own ? { author: mine(state) } : {}) });
+    state.messages = [first, names];
+    await openChat({ state });
+    await until(() => ["Trip plan", /^#eng\s›/].every((name) => on().queryAllByText(name).length === 1));
+    const look = (el: Element) => [
+      [...above(el)].map((at) => styleOf(at).backgroundColor).find(Boolean),
+      styleOf(el).textDecorationLine,
+    ];
+    const { plate, sunken } = appColors("light");
+    const bubble = own || channelStyle === "bubbles";
+    for (const name of ["Trip plan", "#42 Book the train"])
+      expect(look(said(name))).toEqual(bubble ? ["transparent", "underline"] : [sunken, undefined]);
+    // A chip is one line with round corners: it keeps a plate, code's own in a bubble.
+    expect(look(on().getByText(/^#eng\s›/))).toEqual([bubble ? plate : sunken, undefined]);
+  },
+);
+
 test("what a routine left in a DM's bubbles, which name nobody, is named over its words and opens the routine", async () => {
   const state = withChatPrefs(seedState(), { dmStyle: "bubbles" });
   const dm = seedDm(state, { type: "agent", id: ADA_ID });
@@ -304,6 +377,43 @@ describe("a finger on a message", () => {
       expect(on().getByLabelText(new RegExp(`^${whose}`))).toBeTruthy();
       await press("Cancel reply");
     }
+  });
+
+  test("behind More, an agent's reply says what it spent and who paid", async () => {
+    const state = seedState();
+    const paidBy = { plan: "Claude · Max", owner: "João" };
+    const usage = { model: "claude-sonnet-5-5", inputTokens: 1000, outputTokens: 240, paidBy };
+    state.messages = [message({ body: "done", author: { type: "agent", id: ADA_ID }, usage } as never)];
+    await openChat({ state, over: <HoldMenu /> });
+    await act(async () => holdOf(said("done"))?.onActivate({ absoluteX: 0, absoluteY: 0 }));
+    await pass();
+    await act(async () => layOut(sized(toPress("Close")), { width: 390, height: 844 }));
+    await pass();
+    await act(async () => layOut(sized(toPress("Reply")), { width: 250, height: 300 }));
+    await press("More");
+    expect(words()).toMatch(/1,240 tokens · Claude · Max · João's account/);
+  });
+
+  test("Select text stands directly next to Reply and Copy text and opens the sheet without backticks", async () => {
+    const state = seedState();
+    state.messages = [
+      message({
+        author: { type: "agent", id: ADA_ID },
+        body: "Run `npm run test -- --watch=false` before pushing.",
+      }),
+    ];
+    await openChat({ state, over: <HoldMenu /> });
+    const hold = holdOf(on().getAllByText(/before pushing/)[0] as HTMLElement);
+    await act(async () => hold?.onActivate({ absoluteX: 0, absoluteY: 0 }));
+    await pass();
+    await act(async () => layOut(sized(toPress("Close")), { width: 390, height: 844 }));
+    await pass();
+    const names = controls();
+    const replyAt = names.indexOf("Reply");
+    expect(names.slice(replyAt, replyAt + 3)).toEqual(["Reply", "Copy text", "Select text"]);
+    await press("Select text");
+    await until(() => expect(words()).toContain("Run npm run test -- --watch=false before pushing."));
+    expect(words()).not.toContain("`npm run test");
   });
 
   test("slid onto an action, the finger picks it as it lifts, not as a call coming in takes it away", async () => {
@@ -552,4 +662,21 @@ describe("a drag along a control in the conversation", () => {
     expect(await drag(control, 14, 60)).toBeNull();
     expect(await drag(control, -14, -60)).toBeNull();
   });
+});
+
+test("in a DM, its agent is named again right after a colleague's report, and nowhere else", async () => {
+  const state = seedState();
+  const channelId = seedDm(state, { type: "agent", id: ADA_ID }, { body: "Asked Atlas." });
+  const by = (id: string, body: string, over: Partial<Message> = {}) =>
+    state.messages.push(message({ channelId, author: { type: "agent", id }, body, ...over }));
+  state.messages = state.messages.filter((m) => m.channelId !== channelId);
+  by(ADA_ID, "Asked Atlas.", { agentRunId: "ada-1" });
+  by(ATLAS_ID, "All 12 orders left.", { agentRunId: "atlas-1", meta: { handedReport: { fromMessageId: "x" } } });
+  by(ADA_ID, "Want the chart too?", { agentRunId: "ada-2" });
+  by(ADA_ID, "It takes a minute.", { agentRunId: "ada-3" });
+  await openChat({ state, channelId });
+  expect(words()).toContain("PMAsked Atlas.");
+  expect(words()).toContain("AtlasAll 12 orders left.");
+  expect(words()).toContain("AdaWant the chart too?");
+  expect(words()).toContain("PMIt takes a minute.");
 });

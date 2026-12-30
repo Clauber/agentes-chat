@@ -482,6 +482,9 @@ describe("office data", () => {
     const out = slidesToData(doc);
     expect(out.w).toBe(1920);
     expect(out.media.pic).toEqual({ type: "", asset: "pic" });
+    expect(out.fonts).toBeUndefined();
+    setDeckFonts(doc, { heading: "inter" }, LOCAL);
+    expect(slidesToData(doc).fonts).toEqual({ heading: "inter" });
     const copy = new Y.Doc();
     slidesFromData(copy, out, SYSTEM);
     const strip = (doc: Y.Doc) =>

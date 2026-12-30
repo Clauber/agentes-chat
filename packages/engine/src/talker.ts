@@ -72,8 +72,8 @@ export type TalkerSkip =
  * Whether the conversation layer is worth a model call at all (code decides;
  * cheap and quiet by default). A "stop" is no word list here, so it is the
  * same in any language: the model passes on it, the stop judge cancels the
- * task, and a reply that loses that race is never posted (the run ended). Considered: a run that waits (a question,
- * browser help, another agent, its computer), a computer brain mid-turn (it
+ * task, and a reply that loses that race is never posted (the run ended). Considered: a run that waits (browser
+ * help, another agent, its computer; not on what holds messages, `holdsMessages`), a computer brain mid-turn (it
  * may not read the message for minutes), or a model-brain run quiet for
  * `TALKER_QUIET_MS` (a long tool). Skipped: background work, a
  * message that ended the wait, a model-brain run moving along (it reads the

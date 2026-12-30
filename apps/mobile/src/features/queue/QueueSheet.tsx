@@ -135,8 +135,8 @@ export function DmQueueButton({ agentId, ...props }: { agentId: string; queue: C
 /**
  * A computer's line, as on the web's dialog: how full it is and when the next starts, "Working now" (every turn
  * running: what for, where, for how long, the time left) and "In line" (the order, who asked, the estimated start;
- * my own request marked "You go first"), and the rule that keeps it. What a turn is for, never its content; a row
- * opens its task and stops it for who may.
+ * my own request marked, "You go first" at the head of the line), and the rule that keeps it. What a turn is for,
+ * never its content; a row opens its task and stops it for who may.
  */
 export function QueueSheet({ machineId, computer }: { machineId: string; computer?: OpenComputerProps }) {
   const { t } = useTranslation();
@@ -146,15 +146,22 @@ export function QueueSheet({ machineId, computer }: { machineId: string; compute
   const q = useMachineQueue(orgId, machineId);
   const now = useNow(30_000);
   const words = useQueueWords();
-  const { stopping, stop } = useStopper();
+  const { stopping, stopTask } = useStopper();
   const tasks = useTasksToday();
   const sheet = useSheet();
   const act: RowActions = {
     stopping,
-    // The line doesn't say whether a turn asked other agents, which stop with it: the task manager's list does.
-    stop: async (runId, agentId) => {
+    // The line doesn't say whether a turn asked other agents, which stop with it, nor its routine's name: the task
+    // manager's list does.
+    stop: async ({ runId, agentId, purpose }) => {
       const list = tasks.data ?? (await tasks.refetch()).data;
-      stop([runId], words.agentName(agentId), list?.tasks.find((x) => x.runId === runId)?.helpers);
+      const task = list?.tasks.find((x) => x.runId === runId);
+      // This line also knows a routine's run that works in a conversation, which that list takes for any other.
+      const routines = purpose.kind === "routine" && !task?.background;
+      stopTask(
+        routines ? { runId, background: true, helpers: task?.helpers } : (task ?? { runId, background: false }),
+        words.agentName(agentId),
+      );
     },
     open: (runId) => {
       sheet.close();
@@ -341,7 +348,7 @@ type Words = ReturnType<typeof useQueueWords>;
 /** What a row does for who may: opens its task, stops it. */
 interface RowActions {
   stopping: ReadonlySet<string>;
-  stop: (runId: string, agentId: string) => Promise<void>;
+  stop: (row: QueueWorking | QueueWaiting) => Promise<void>;
   open: (runId: string) => void;
 }
 
@@ -370,7 +377,7 @@ function ActiveLine({
   act,
   children,
 }: {
-  row: { runId: string; agentId: string; canStop?: boolean };
+  row: QueueWorking | QueueWaiting;
   act: RowActions;
   children: ReactNode;
 }) {
@@ -384,7 +391,7 @@ function ActiveLine({
             compact
             label={t("taskManager.actions.stop")}
             stopping={act.stopping.has(row.runId)}
-            onPress={() => void act.stop(row.runId, row.agentId)}
+            onPress={() => void act.stop(row)}
           />
         </View>
       ) : null}
@@ -443,7 +450,7 @@ function WaitingRow({
         line={words.line(w)}
         time={queueStartText(t, w, words.names.agent, now)}
         mine={w.mine}
-        first={w.mine && w.people}
+        first={w.mine && w.people && w.position === 1}
         onOpen={w.canOpen ? () => act.open(w.runId) : undefined}
       />
     </ActiveLine>
@@ -452,8 +459,8 @@ function WaitingRow({
 
 /**
  * One turn, two lines: the agent's face and name, its place in line ("1º") and the time, then what for and where
- * (wrapping). `mine` highlights my own request; `first` (waiting, a person waits on it) also says "You go first".
- * `working`: the turn the computer runs now, its face in its aura (ADR 0084 §26).
+ * (wrapping). `mine` highlights my own request; `first` (a person waits on it, at the head of the line) also says "You
+ * go first". `working`: the turn the computer runs now, its face in its aura (ADR 0084 §26).
  */
 export function QueueLine({
   agentId,

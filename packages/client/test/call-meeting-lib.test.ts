@@ -10,11 +10,10 @@ import {
   meetingClock,
   meetingInviteOf,
   meetingWay,
+  recapJoined,
   recapPeople,
-  transcriptCsv,
-  transcriptText,
-  transcriptTurns,
 } from "../src/lib/call-card";
+import { transcriptCsv, transcriptText, transcriptTurns } from "../src/lib/call-transcript";
 
 const card = {
   v: 1 as const,
@@ -70,12 +69,14 @@ test("a recap names who was there from outside after the workspace's own; an old
   const participants = [{ kind: "agent", id: "a1", name: "Lodi" }];
   const read = (outsiders?: unknown) => callRecapOf({ callRecap: { ...recap, participants, outsiders } });
   expect([read()?.outsiders, read("Rui")?.outsiders]).toEqual([[], []]);
-  const some = read([{ name: "R" }, { name: "" }, null, { name: 3 }, { name: "Rui Prado" }]);
+  const some = read([{ name: "R" }, { name: "" }, null, { name: 3 }, { name: "Rui Prado", userId: "u7" }]);
   expect(some && recapPeople(some)).toEqual([
     { kind: "agent", id: "a1", name: "Lodi" },
     { kind: "person", id: null, name: "R" },
-    { kind: "person", id: null, name: "Rui Prado" },
+    { kind: "person", id: "u7", name: "Rui Prado" },
   ]);
+  // The agent that took the notes is not one who joined.
+  expect(some && recapJoined(some)).toBe(2);
 });
 
 test("in the transcript a meeting's people are told apart by name, on screen and in both files", () => {

@@ -15,7 +15,6 @@ import {
   liveClosed,
   liveRoute,
   liveStatusWord,
-  officeKindOf,
   peerWhere,
   sheetRangeLabel,
 } from "../../src/features/live-files/logic";
@@ -62,8 +61,7 @@ describe("live files open on their own screens (ADR 0196 §9)", () => {
     expect(fileRoute({ id: "x", kind: "file", title: "planilha.xlsx" }).pathname).toBe("/file/[id]");
   });
 
-  test("the file screen gives way to the live screen when a link landed there", () => {
-    expect(src("features/files/DocumentViewer.tsx")).toContain('info?.view === "live"');
+  test("a live file is known as one, whatever its kind, by the Office file it goes out as", () => {
     expect(fileInfo(spreadsheet)).toMatchObject({ view: "live", type: "spreadsheet", ext: "XLSX" });
     expect(fileInfo(slides)).toMatchObject({ view: "live", type: "slides", ext: "PPTX" });
     expect(fileInfo(canvas)).toMatchObject({ view: "live", type: "canvas", ext: "JSON" });
@@ -92,14 +90,6 @@ describe("uploaded Office files draw in the app (ADR 0198)", () => {
     expect(fileInfo({ kind: "table", title: "Vendas", content: { kind: "table", columns: [], rows: [] } }).view).toBe(
       "sheet",
     );
-  });
-
-  test("the words over a preview say what the file is", () => {
-    expect(officeKindOf("Vendas.XLSX", "sheet")).toBe("excel");
-    expect(officeKindOf("dados.ods", "sheet")).toBe("ods");
-    expect(officeKindOf("lista.tsv", "sheet")).toBe("csv");
-    expect(officeKindOf("plano.pptx", "deck")).toBe("powerpoint");
-    expect(officeKindOf("contrato.docx", "word")).toBe("word");
   });
 });
 

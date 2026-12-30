@@ -366,6 +366,7 @@ export function summaryFromMeta(
     cc: toAddresses(envelope.cc),
     subject: envelope.subject ?? "",
     date: isoDate(envelope.date, meta.internalDate),
+    ...(meta.internalDate ? { receivedAt: isoDate(meta.internalDate) } : {}),
     snippet: snippetOf(snippetText),
     unread: !hasFlag(meta.flags, "\\Seen"),
     flagged: hasFlag(meta.flags, "\\Flagged"),

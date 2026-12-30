@@ -16,6 +16,9 @@ import versions from "./versions.json";
  *   builds and signs the app under their own Apple team or Play account sets their own, since those ids belong to
  *   one account each. The share extension, the widget and the app group follow it. The variant's suffix still
  *   applies.
+ * - `RINGS_FULL_SCREEN`: "0" builds an Android app that doesn't ask to show a call over the lock screen
+ *   (`USE_FULL_SCREEN_INTENT`, ADR 0298), which then rings there as a notification alone. Google Play takes a build
+ *   that asks only once its use is declared in the Play Console, by each Play account for its own app.
  * - `IOS_BUILD_NUMBER`: the build's number on iOS, set by the iOS workflow.
  * - `APP_PLATFORM`: "ios" | "android", set by each build workflow (EAS says it in `EAS_BUILD_PLATFORM`): which of the
  *   two versions in versions.json the build takes.
@@ -30,11 +33,7 @@ const variant = process.env.APP_VARIANT ?? "production";
  */
 const platform = process.env.APP_PLATFORM ?? process.env.EAS_BUILD_PLATFORM;
 const version = platform === "android" ? versions.android : versions.ios;
-/**
- * Whether a call rings over the lock screen on Android (ADR 0298): Google Play wants its use declared before a build
- * may ask for it (`USE_FULL_SCREEN_INTENT`). Without it a call rings as a banner. `true` once production's is.
- */
-const RINGS_FULL_SCREEN = variant === "preview";
+const RINGS_FULL_SCREEN = process.env.RINGS_FULL_SCREEN !== "0";
 const suffix = variant === "production" ? "" : `.${variant}`;
 const appId = process.env.APP_ID || "chat.agentes.app";
 const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "https://app.agentes.chat";
@@ -146,6 +145,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     usesAppleSignIn: true,
     associatedDomains: [`applinks:${linkHost}`],
     config: { usesNonExemptEncryption: false },
+    // The clock and the battery take the look the app asks of them (`StatusBar`) through its controllers alone: iOS 27
+    // hears an app built with its SDK no other way (patches/expo-screen-orientation).
+    infoPlist: { UIViewControllerBasedStatusBarAppearance: true },
   },
   android: {
     package: `${appId}${suffix}`,
@@ -175,7 +177,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
       // Location only while in use (expo-location below): never in the background, never as a foreground service.
       "android.permission.ACCESS_BACKGROUND_LOCATION",
       "android.permission.FOREGROUND_SERVICE_LOCATION",
-      // Nor from a library's manifest, while it isn't declared.
+      // Nor from a library's manifest, in a build that doesn't ask.
       ...(RINGS_FULL_SCREEN ? [] : ["android.permission.USE_FULL_SCREEN_INTENT"]),
     ],
     intentFilters: [

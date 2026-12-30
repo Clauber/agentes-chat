@@ -12,6 +12,8 @@ import {
   useTeamCard,
 } from "@agenteschat/client";
 import { teamProposalOf } from "@agenteschat/client/lib/action-cards";
+import { audiencePatch, startingAudience } from "@agenteschat/client/lib/audience";
+import { isGone } from "@agenteschat/client/lib/errors";
 import { joinNames } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isRightHand, RIGHT_HAND_DEFAULT } from "@agenteschat/client/lib/right-hand";
@@ -57,6 +59,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { fullLook } from "../agents/edit";
+import { NewAudienceLine, usePickedAudience } from "../agents/NewAudience";
 import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
 import { type AskAnswer, AskButtons, AskCard, AskFoot } from "../chat/asks";
@@ -392,6 +395,7 @@ function TeamCardView({ message: m, card }: { message: Message; card: TeamPropos
   // Made here and now, on a hold: when the new agents' wave started.
   const [waveFrom, setWaveFrom] = useState<number>();
   const [map, setMap] = useState(false);
+  const [picked, pickAudience] = usePickedAudience(m.id);
   const plan = card.params;
   const status = teamStatus(card);
   // Created while on screen: what comes under the card rises in, in turn (as the web's `ac-arrive`).
@@ -469,6 +473,13 @@ function TeamCardView({ message: m, card }: { message: Message; card: TeamPropos
               }
               folded
             />
+            {decides ? (
+              <NewAudienceLine
+                value={picked ?? startingAudience(card, meId ?? "", plan.audience)}
+                onChange={pickAudience}
+                disabled={busy}
+              />
+            ) : null}
             {open && card.error ? (
               <Text variant="small" tone="danger" accessibilityRole="alert">
                 {teamFailureText(t, card.error, i18n.language)}
@@ -503,7 +514,7 @@ function TeamCardView({ message: m, card }: { message: Message; card: TeamPropos
                     loading={team.create.isPending || card.state === "creating"}
                     disabled={busy}
                     onPress={() =>
-                      team.create.mutate(undefined, {
+                      team.create.mutate(picked && audiencePatch(picked), {
                         onSuccess: ({ card: made, noAi }) => {
                           // Where it went: the faces fly into the back button, the rows come into Conversas once.
                           teamArrivals.add(
@@ -588,11 +599,15 @@ function FirstTasks({
   const c = useColors();
   const openDm = useOpenDm();
   const thinks = useAiStatus(orgId).data?.any === true;
-  const [later, setLater] = useState(false);
+  const { later } = useTeamCard(orgId, { channelId: m.channelId, messageId: m.id });
+  const failed = useFailed();
   const tasks = firstTasks(card).filter((f) => dir.agentById.has(f.agentId));
   // No "Invite …" in a personal workspace (ADR 0159): it is for one person, inviting stays in Settings.
   const people = isPersonal(org) ? [] : card.params.invite;
-  if (later || held || !thinks || (tasks.length === 0 && people.length === 0)) return null;
+  // Put off at the press, and it stays so: the card on the message keeps it. A server older than this one's "Later"
+  // answers 404: then it is put off until the conversation is opened again.
+  if (card.tasksLaterAt || later.isPending || later.isSuccess || isGone(later.error)) return null;
+  if (held || !thinks || (tasks.length === 0 && people.length === 0)) return null;
   return (
     <Animated.View entering={arrive(FIRST_TASK_IN_MS)} exiting={reduced ? undefined : FADE_OUT}>
       <AskCard
@@ -650,7 +665,13 @@ function FirstTasks({
                   variant="ghost"
                   size="ask"
                   label={t("teamPlan.firstTask.later")}
-                  onPress={() => setLater(true)}
+                  onPress={() =>
+                    later.mutate(undefined, {
+                      onError: (e) => {
+                        if (!isGone(e)) failed(e);
+                      },
+                    })
+                  }
                 />
               }
             />

@@ -125,7 +125,7 @@ export function useHasWorkAlong(): boolean {
 }
 
 /**
- * The line that goes with you, the phone's Agora: who works and on what ("Atlas · ajudando a Ada"), with the orbit in
+ * The line that goes with you, the phone's Agora: who works and on what ("Atlas · a pedido da Ada"), with the orbit in
  * their tones, or "Theo · esperando você" a weight heavier, in the ink as Conversas' own rows (ADR 0084 §40);
  * "+2" when more are at it. A tap opens that work's place, or the task manager when there are several. A long press offers "Ver
  * passos" and "Parar" for a run the task manager shows the reader, else opens its place. `inline`: the short copy
@@ -281,7 +281,7 @@ function useRunMenu() {
   const orgId = useOrgId();
   const dir = useDirectory();
   const tasks = useTaskManager(orgId, { since: todayStart(), enabled: false, pollMs: false });
-  const { stop } = useStopper();
+  const { stopTask } = useStopper();
   return async (lead: WorkItem, runId: string, words: string) => {
     // Android's own feedback for a long press; the selection tick on iOS.
     if (ANDROID) haptics.medium();
@@ -307,8 +307,7 @@ function useRunMenu() {
               icon: "stop" as const,
               label: t("taskManager.actions.stop"),
               destructive: true,
-              onPress: () =>
-                stop([task.runId], dir.anyAgent(task.agentId)?.name ?? t("mobile.along.agent"), task.helpers),
+              onPress: () => stopTask(task, dir.anyAgent(task.agentId)?.name ?? t("mobile.along.agent")),
             },
       ),
       t("mobile.common.cancel"),

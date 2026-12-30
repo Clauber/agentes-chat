@@ -10,10 +10,10 @@ import {
 } from "@agenteschat/client/lib/request-headers";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
-import { Pressable, StyleSheet, type TextInputInstance, View } from "react-native";
+import { StyleSheet, type TextInputInstance, View } from "react-native";
 import Animated, { FadeIn } from "react-native-reanimated";
-import { Button, CODE_INPUT, Icon, IconButton, Text, TextField, TOOL_H, TOUCH, useTheme } from "@/ui";
-import { tapHaptic } from "../shared/parts";
+import { Button, CODE_INPUT, IconButton, Text, TextField, TOOL_H, UnderGroup, useTheme } from "@/ui";
+import { SPACE } from "@/ui/rhythm";
 import { headerNamesText } from "./logic";
 
 /**
@@ -44,7 +44,7 @@ export function RequestHeaders({
   onChange: (rows: HeaderRow[], dropSaved: boolean) => void;
 }) {
   const { t, i18n } = useTranslation();
-  const { colors: c, reducedMotion } = useTheme();
+  const { reducedMotion } = useTheme();
   // The keyboard's "next" on a name goes to its value, by the row's id.
   const values = useRef(new Map<number, TextInputInstance | null>());
   const appear = reducedMotion ? undefined : FadeIn.duration(160);
@@ -63,31 +63,22 @@ export function RequestHeaders({
   );
   return (
     <View>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityState={{ expanded: open }}
-        onPress={() => {
-          tapHaptic();
-          onOpen(!open);
-        }}
-        // 32 tall among the sheet's fields: 44 to the finger.
-        hitSlop={{ top: (TOUCH - TOOL_H) / 2, bottom: (TOUCH - TOOL_H) / 2 }}
-        style={({ pressed }) => [styles.head, pressed ? styles.pressed : null]}
-      >
-        <Text variant="subhead" tone="muted" style={[styles.grow, styles.bold]}>
-          {t("connectFlow.headers.title")}
-        </Text>
-        <View style={open ? styles.flip : null}>
-          <Icon name="chev" size={15} color={c.muted} />
-        </View>
-      </Pressable>
+      <UnderGroup>
+        <Button
+          variant="text"
+          size="sm"
+          label={t("connectFlow.headers.title")}
+          expanded={open}
+          onPress={() => onOpen(!open)}
+        />
+      </UnderGroup>
       {open ? (
         <Animated.View entering={appear} style={styles.body}>
-          <Text variant="small" tone="muted">
+          <Text variant="small" tone="muted" style={styles.words}>
             {t("connectFlow.headers.help")}
           </Text>
           {saved.length > 0 ? (
-            <View>
+            <View style={styles.words}>
               {line.says === "unreadable" && unreadable ? (
                 why(unreadable)
               ) : (
@@ -113,10 +104,10 @@ export function RequestHeaders({
             <View style={styles.labeled}>
               {/* Each field says its own name and row to a screen reader. */}
               <View aria-hidden style={styles.row}>
-                <Text variant="footnote" tone="faint" style={styles.name}>
+                <Text variant="footnote" tone="faint" style={[styles.name, styles.words]}>
                   {t("connectFlow.name")}
                 </Text>
-                <Text variant="footnote" tone="faint" style={styles.value}>
+                <Text variant="footnote" tone="faint" style={[styles.value, styles.words]}>
                   {t("connectFlow.headers.value")}
                 </Text>
                 <View style={styles.removeRoom} />
@@ -165,14 +156,14 @@ export function RequestHeaders({
                           }
                         />
                       </View>
-                      {wrong ? why(wrong) : null}
+                      {wrong ? <View style={styles.words}>{why(wrong)}</View> : null}
                     </Animated.View>
                   );
                 })}
               </View>
             </View>
           ) : null}
-          {refused && refused.row === null ? why(refused) : null}
+          {refused && refused.row === null ? <View style={styles.words}>{why(refused)}</View> : null}
           <View style={styles.add}>
             <Button
               variant="secondary"
@@ -188,7 +179,7 @@ export function RequestHeaders({
               }
             />
             {full ? (
-              <Text variant="footnote" tone="muted">
+              <Text variant="footnote" tone="muted" style={styles.words}>
                 {tooMany}
               </Text>
             ) : null}
@@ -200,12 +191,9 @@ export function RequestHeaders({
 }
 
 const styles = StyleSheet.create({
-  grow: { flex: 1, minWidth: 0 },
-  bold: { fontWeight: "600" },
-  head: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: TOOL_H },
-  pressed: { opacity: 0.6 },
-  flip: { transform: [{ rotate: "180deg" }] },
   body: { gap: 12 },
+  // On the edge of the page's headings, its fields on their cards'.
+  words: { paddingHorizontal: SPACE[1] },
   labeled: { gap: 6 },
   rows: { gap: 8 },
   // A row with what the server said about it, right under.

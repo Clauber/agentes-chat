@@ -194,7 +194,7 @@ export function approvalDoingLine(
 
 /** What a notice the workspace itself tells is about: the agents' email, else a bell. */
 export const noticeIcon = (n: Pick<AppNotification, "kind">) =>
-  n.kind === "mail_paused" || n.kind === "mail_domain" ? "mail" : "bell";
+  n.kind === "mail_paused" || n.kind === "mail_domain" ? "mail" : n.kind === "department_budget" ? "wallet" : "bell";
 
 /**
  * Where it happened ("#produto", the thread's title, the mission's name). A device's notice names it already, and a card

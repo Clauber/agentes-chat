@@ -2,6 +2,7 @@ import {
   type CallWork,
   useAgents,
   useCallsTakeGuests,
+  useCallsTakeVisits,
   useChannelCall,
   useChannelMembers,
   useChannels,
@@ -165,15 +166,16 @@ export function useStageMembers(channelId: string): { members: CallMember[]; joi
 
 /**
  * What the call alone says of who is in it: its agents' voice time (the media's word for it may lag or be missing) and
- * their AI, and which people are guests, being called too.
+ * their AI, and who is a guest, on their way in too.
  */
 function withSeats(members: CallMember[], call: ReturnType<typeof useChannelCall>, meId: string): CallMember[] {
   const seats = new Map((call?.participants ?? []).map((p) => [callIdentity(p.kind, p.id), p]));
   return members.map((m) => {
     const seat = seats.get(m.identity);
     if (!seat) return m;
-    if (m.kind === "person") return seat.guest ? { ...m, guest: true } : m;
-    return m.waits ? m : { ...m, voice: seat.voice ?? m.voice, ai: callAiFor(seat.ai, meId) };
+    const one: CallMember = seat.guest ? { ...m, guest: true } : m;
+    if (one.kind === "person" || one.waits) return one;
+    return { ...one, voice: seat.voice ?? one.voice, ai: callAiFor(seat.ai, meId) };
   });
 }
 
@@ -385,6 +387,7 @@ function InviteDialog({
   const channel = useChannels(org.id).data?.find((c) => c.id === channelId);
   const call = useChannelCall(org.id, channelId);
   const guests = useCallsTakeGuests(org.id);
+  const visits = useCallsTakeVisits(org.id);
   const { seats } = useCallSeats(channelId);
   const inviteAgent = useInviteAgentToCall(org.id, callId);
   const invitePerson = useInvitePersonToCall(org.id, callId);
@@ -399,6 +402,7 @@ function InviteDialog({
     mayAdd: channel?.can?.manage === true,
     dm: call?.kind === "dm",
     guests,
+    visits,
     seats,
   });
   const people = choices.people.filter((p) => matchesWords(p.name, query));

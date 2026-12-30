@@ -1,6 +1,6 @@
-import { SkillsScreen } from "@/features/settings/SkillsScreen";
+import { SkillsScreen } from "@/features/skills/SkillsScreen";
 
-/** Configurações › Skills: the workspace's library (admins). */
+/** What the agents know how to do: the workspace's skills, and the person's own. */
 export default function SettingsSkillsRoute() {
   return <SkillsScreen />;
 }

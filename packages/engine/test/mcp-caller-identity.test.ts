@@ -258,6 +258,23 @@ test("a run a webhook's calls feed says so (`fed`), so the server can hold it to
   expect(fed).not.toHaveProperty("user");
   expect(asked).toMatchObject({ run: person.runId, user: f.owner.id });
   expect(asked).not.toHaveProperty("fed");
+  // A background task either of them started has no run and names no person, and still says what feeds it.
+  const taskOf = (from: typeof person) => ({
+    ...from,
+    runId: "",
+    bridge: { machineId: crypto.randomUUID(), taskId: crypto.randomUUID(), startedByRunId: from.runId },
+  });
+  await tool?.execute(INPUT, taskOf(ctx));
+  await tool?.execute(INPUT, taskOf(person));
+  const [ofRoutine, ofPerson] = toolCalls(mcp)
+    .slice(-2)
+    .map((r) => verified(statementOf(r), SECRET)?.claims);
+  expect(ofRoutine).toMatchObject({ fed: "webhook", routine: brief.routineId, group: "42" });
+  for (const claims of [ofRoutine, ofPerson]) {
+    expect(claims).not.toHaveProperty("run");
+    expect(claims).not.toHaveProperty("user");
+  }
+  expect(ofPerson).not.toHaveProperty("fed");
 });
 
 test("every routine-rooted run signs its routine, fed or not; an email's run says `event`; an app's run signs its conversation", async () => {

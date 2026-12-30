@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
-import type { Issue } from "@agenteschat/client";
+import { type ApiClient, ApiError, type Issue } from "@agenteschat/client";
 import { LODI_ID, withRightHand } from "../../../web/test/fake-api";
-import { asked, controls, meWithRole, phone, press, seedState, show, type, words } from "../render";
+import { asked, controls, meWithRole, phone, press, pull, seedState, show, type, words } from "../render";
 
 const { IssuesScreen } = await import("../../src/features/issues/IssuesScreen");
 
@@ -15,10 +15,11 @@ const TASKS: Record<number, Partial<Issue> & { title: string }> = {
 };
 
 /** The workspace's tasks: one in review, two being done, one of mine to do, one done today. */
-async function open(state = seedState()) {
+async function open(state = seedState(), more: (api: ApiClient) => void = () => {}) {
   await show(<IssuesScreen />, {
     state,
     server: (api) => {
+      more(api);
       const { list } = api.issues;
       api.issues.list = async (...args) =>
         (await list(...args))
@@ -87,6 +88,25 @@ test("the page's glass asks the right hand for something, in their conversation"
   expect(phone.opened).toEqual([]);
 });
 
+test("a new task is written where the page asks: of the project in sight, and what was asked there waits", async () => {
+  const project = { id: "p-1", name: "Spring", color: "graphite", archived: false, open: 1 } as const;
+  await open(withRightHand(seedState()), (api) => {
+    api.issues.projects = async () => ({ projects: [project], unfiled: 0 });
+  });
+  await press("More options");
+  await press(/^Project/);
+  await press(/^Spring/);
+  await press("Ask the team for something");
+  await type("Ask the team for something", "Photos of the new shelves");
+  await press("New task");
+  expect(controls()).toContain("Spring, Project");
+  await press("Close");
+  // The page's own glass, at rest: what was typed there is on it, and its search beside.
+  expect(words()).toContain("Photos of the new shelves");
+  expect(controls()).toContain("Search tasks");
+  expect(phone.opened).toEqual([]);
+});
+
 test("who may not write there still has the search, and no other way to begin a task", async () => {
   const state = withRightHand(seedState());
   meWithRole(state, []);
@@ -95,4 +115,71 @@ test("who may not write there still has the search, and no other way to begin a 
   expect(controls()).toContain("Search tasks");
   expect(controls()).not.toContain("New task");
   expect(controls()).not.toContain("Ask the team for something");
+});
+
+/** Two tasks nobody touched for a month, one of them past what the list reads; `count` is what the server counts. */
+async function withIdle(count: () => number | Promise<number>, view: "list" | "board" = "list") {
+  const idleSince = new Date(Date.now() - 47 * 86_400_000 - 60_000).toISOString();
+  const state = seedState();
+  await show(<IssuesScreen />, {
+    state,
+    server: (api) => {
+      const { list } = api.issues;
+      api.issues.idleCount = async (...args) => {
+        state.calls.push({ method: "issues.idleCount", args });
+        return count();
+      };
+      api.issues.list = async (orgId, filters = {}) => {
+        const { idle, ...rest } = filters;
+        const all = (await list(orgId, rest)).filter((i) => i.number in TASKS || (idle && i.number === 127));
+        return all
+          .map((i): Issue => {
+            const old = i.number === 130 || i.number === 127;
+            const over = i.number === 127 ? { title: "Old sign", status: "todo" as const } : TASKS[i.number];
+            return { ...i, ...over, work: null, blocked: null, ...(old ? { idleSince } : {}) };
+          })
+          .filter((i) => !idle || i.idleSince);
+      };
+    },
+  });
+  if (view === "board") {
+    await press("More options");
+    await press("Board");
+  }
+  return state;
+}
+
+test("tasks nobody touched for a month say so and are counted over the list, which then shows only them", async () => {
+  await withIdle(() => 2);
+  expect(controls().find((name) => name.startsWith("Labels"))).toContain(" · Idle for 47 days");
+  expect(controls().find((name) => name.startsWith("Shelves"))).not.toContain("Idle");
+  await press("2 idle");
+  expect(rows()).toEqual(["Labels"]);
+  expect(words()).toContain("Old sign");
+  await press("Team");
+  expect(rows()).toContain("Shelves");
+});
+
+test("with none left everyone's tasks are back, and one more later doesn't narrow them again", async () => {
+  let count = 2;
+  await withIdle(() => count);
+  await press("2 idle");
+  expect(rows()).toEqual(["Labels"]);
+  count = 0;
+  await pull();
+  expect(rows()).toContain("Shelves");
+  count = 1;
+  await pull();
+  expect(controls()).toContain("1 idle");
+  expect(rows()).toContain("Shelves");
+});
+
+test("none idle, or a server that doesn't count them, has no word for them; the board's cards say it too", async () => {
+  await withIdle(() => 0);
+  expect(controls().join()).not.toMatch(/\d idle/);
+  await withIdle(() => Promise.reject(new ApiError(404, "not_found", "Not found")));
+  expect(controls().join()).not.toMatch(/\d idle/);
+  expect(rows()).toContain("Shelves");
+  await withIdle(() => 2, "board");
+  expect(controls().find((name) => name.includes("Labels"))).toContain("Idle for 47 days");
 });

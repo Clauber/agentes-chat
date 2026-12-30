@@ -71,6 +71,20 @@ export const ptBR: Words = {
     next: "Se você espera essa pessoa, mande um novo convite.",
     button: "Mandar um novo convite",
     why: (org) => `Você recebeu este e-mail porque criou este convite, ou cuida dos membros da ${org}.`,
+    full: {
+      seats: {
+        headline: "Alguém espera uma vaga",
+        body: (email) => [{ b: email }, " abriu o convite para o seu workspace, e não há vaga."],
+        next: "Quem administra o workspace pode abrir uma vaga, e aí o mesmo link funciona.",
+      },
+      link: {
+        headline: "Um link de convite chegou ao limite",
+        body: () =>
+          "Alguém abriu um link de convite para o seu workspace, e ele já deixou entrar todas as pessoas que podia.",
+        next: "Aumente o limite e o mesmo link volta a valer.",
+      },
+      button: "Abrir convites",
+    },
     personal: {
       body: (email) =>
         email

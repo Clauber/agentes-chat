@@ -5,6 +5,7 @@ import type {
   AgentForYouItem,
   AgentStatusLine,
   AgentUsage,
+  ApprovalRule,
   ApprovalsLevel,
   Memory,
   OrgSummary,
@@ -17,6 +18,7 @@ import {
   type LevelState,
   levelOf,
   resourcesOf,
+  rulesAt,
 } from "@agenteschat/client/lib/access-levels";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { dateFormat, formatPercent, lowerFirst, numberFormat } from "@agenteschat/client/lib/format";
@@ -396,7 +398,7 @@ export function didLines(items: AgentForYouItem[] | undefined): DidLine[] {
   });
 }
 
-/** "O que pode usar": each app or built-in area with a level, in plain words; whether any action still asks. */
+/** "O que pode usar": each app or built-in area with a level, in plain words. */
 export interface UseLine {
   key: string;
   /** An app's own name (GitHub), or a built-in area to say in the app's words (drive, issues…). */
@@ -408,6 +410,9 @@ export interface UseLine {
   levels: readonly Level[];
   /** The viewer's own personal connection (the agent's tree holds no one else's): it works only when they ask. */
   personal: boolean;
+  /** How many of its actions ask first, and how many run there without asking ("Aprovar sempre"). */
+  asks: number;
+  runs: number;
 }
 
 /** Levels picked and still on their way to the server, by resource (`useQuickLevels`). */
@@ -417,22 +422,22 @@ type Asked = Readonly<Record<string, Level>>;
 const shownLevel = (r: AccessResource, asked: Asked): LevelState => asked[r.id] ?? levelOf(r);
 
 /**
- * What the agent uses, the team's first and then the viewer's own personal connections (ADR 0099 addendum), and whether
- * any of it asks at the agent's approvals level (`approvals`, ADR 0173).
+ * What the agent uses, the team's first and then the viewer's own personal connections (ADR 0099 addendum), and how
+ * much of each asks at the agent's approvals level (`approvals`, ADR 0173) with what is approved for good (`rules`, null
+ * while unread: nothing is said to ask that a rule may approve).
  */
 export function usesOf(
   access: AgentAccess | null | undefined,
   approvals?: ApprovalsLevel | null,
   asked: Asked = {},
-): { lines: UseLine[]; asks: boolean } {
-  if (!access) return { lines: [], asks: false };
+  rules: readonly ApprovalRule[] | null = [],
+): UseLine[] {
+  if (!access) return [];
   const lines: UseLine[] = [];
   const personal = new Set(access.connectors.filter((c) => c.ownerUserId).map((c) => c.connectionId));
-  let asks = false;
   for (const r of resourcesOf(access)) {
     const level = shownLevel(r, asked);
     if (level === "none") continue;
-    if (asksAt(r, level, approvals).length > 0) asks = true;
     lines.push({
       key: r.id,
       label: r.kind === "connector" || !r.area ? { text: r.label } : { area: r.area },
@@ -440,9 +445,11 @@ export function usesOf(
       level: level === "custom" ? "some" : level,
       levels: r.levels,
       personal: r.connectionId !== null && personal.has(r.connectionId),
+      asks: asksAt(r, level, approvals, rules).length,
+      runs: (approvals ?? "risky") === "risky" && r.connectionId ? rulesAt(r, level, rules ?? []).length : 0,
     });
   }
-  return { lines: lines.sort((a, b) => Number(a.personal) - Number(b.personal)), asks };
+  return lines.sort((a, b) => Number(a.personal) - Number(b.personal));
 }
 
 /** One of the workspace's apps the agent doesn't use yet, for "Add an app". */

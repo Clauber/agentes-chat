@@ -95,7 +95,7 @@ describe("Agora (ADR 0128 addendum)", () => {
       ],
     }).working;
     if (!helping) throw new Error("no row");
-    expect(agoraPhrase(t, "pt-BR", helping, "Ada", NOW)).toBe("ajudando a Ada");
+    expect(agoraPhrase(t, "pt-BR", helping, "Ada", NOW)).toBe("a pedido da Ada");
     expect(agoraContext(t, helping)).toBe("#vendas › Corrigir o link");
     const [routine] = agoraSections({
       tasks: [task({ runId: "r", background: true, routine: { id: "rt", name: "Backups" } })],

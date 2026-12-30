@@ -9,7 +9,7 @@ import {
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { managesChannel } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
-import { modeKey } from "@agenteschat/client/lib/workspace-mode";
+import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useCallback, useMemo, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
@@ -17,9 +17,11 @@ import { useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { ArchiveAgentSheet } from "../agents/ArchiveAgentSheet";
 import { openAgentDelete } from "../agents/DeleteAgentScreen";
+import { useAgentCopy } from "../agents/useAgentCopy";
 import { channelMembersHrefs } from "../chat/members";
 import { type ConversationRow, hasUnreadMark } from "../chats/logic";
 import { usePins } from "../chats/pins";
+import { useMyList } from "../chats/useMyList";
 import { chatHref } from "../links/logic";
 import { chooseAction } from "../settings/parts";
 import { useDirectory, useErrorToast, useMeId, useOrgId } from "../shared/hooks";
@@ -34,8 +36,20 @@ const NO_DMS: never[] = [];
 
 /** One of a row's long press actions: the menu at the finger shows `icon`, the one under a preview the SF Symbol `symbol`. */
 export interface RowAction {
-  key: "read" | "pin" | "mute" | "members" | "move" | "duplicate" | "archive" | "delete";
-  icon: "read" | "unread" | "star" | "mute" | "sound" | "members" | "list" | "duplicate" | "archive" | "trash";
+  key: "read" | "pin" | "mute" | "members" | "move" | "hide" | "duplicate" | "archive" | "delete";
+  icon:
+    | "read"
+    | "unread"
+    | "star"
+    | "mute"
+    | "sound"
+    | "members"
+    | "list"
+    | "eye"
+    | "eyeoff"
+    | "duplicate"
+    | "archive"
+    | "trash";
   symbol:
     | "checkmark.message"
     | "message.badge"
@@ -45,6 +59,8 @@ export interface RowAction {
     | "speaker.wave.2"
     | "person.2"
     | "folder"
+    | "eye"
+    | "eye.slash"
     | "plus.square.on.square"
     | "archivebox"
     | "trash";
@@ -59,9 +75,9 @@ export interface RowAction {
  * finger: "Marcar como lida" while unread, "Marcar como não lida" once read when someone else wrote last, as the web's right
  * click; "Adicionar aos favoritos" or "Tirar dos favoritos" (a channel, an agent's or a person's DM), a channel's
  * "Mute" or "Unmute", who is in it ("Membros": its picture holds only four), its "Mover para a seção", the person's own
- * sections (ADR 0260), "Duplicar canal" for who manages it, and an agent's "Arquivar agente" (with Desfazer) and "Apagar
- * agente" for who manages it, never the right hand, as the web's right click. The same actions fill iOS's own menu under
- * the conversation's preview.
+ * sections (ADR 0260), "Duplicar canal" for who manages it. An agent's, never the right hand's: its section in a team,
+ * "Esconder desta lista" (or back on it once hidden), a copy of them for who may make one and, for who manages them,
+ * "Arquivar agente" (with Desfazer) and "Apagar agente", as the web's right click. The same actions fill iOS's own menu under the conversation's preview.
  */
 export function useRowMenus() {
   const { t } = useTranslation();
@@ -74,11 +90,13 @@ export function useRowMenus() {
   const dmsById = useMemo(() => new Map(dms.map((d) => [d.channelId, d])), [dms]);
   const dir = useDirectory();
   const pins = usePins();
+  const myList = useMyList();
   const { org } = useOrg();
   const meId = useMeId();
   const toast = useToast();
   const failed = useErrorToast();
   const duplicate = useDuplicateChannel(orgId);
+  const copy = useAgentCopy();
   const { mutateAsync: muteChannel } = useMuteChannel(orgId);
   const { mutateAsync: markRead } = useMarkChannelRead(orgId);
   const { mutateAsync: markUnread } = useMarkChannelUnread(orgId);
@@ -106,7 +124,8 @@ export function useRowMenus() {
     const channel = r.kind === "channel" ? channelsById.get(r.channelId) : undefined;
     // Who manages the agent takes it out of the team from here, as from its page; the right hand stays.
     const agent = r.kind === "dm" && r.with.type === "agent" ? dir.agentById.get(r.with.id) : undefined;
-    const leaves = agent && managesAgent(agent) && !isRightHand(agent) ? agent : undefined;
+    const mate = isRightHand(agent) ? undefined : agent;
+    const leaves = mate && managesAgent(mate) ? mate : undefined;
     const pin = pinOf(r);
     if (!pin) return [];
     const pinned = pins.isPinned(pin.kind, pin.id);
@@ -164,10 +183,43 @@ export function useRowMenus() {
               icon: "list" as const,
               symbol: "folder" as const,
               label: t("sidebarSections.moveTo"),
-              run: () => router.push(sectorHref(channel.id)),
+              run: () => router.push(sectorHref({ channelId: channel.id })),
             },
           ]
         : []),
+      // A personal workspace has no sections (ADR 0159).
+      ...(mate && !isPersonal(org)
+        ? [
+            {
+              key: "move" as const,
+              icon: "list" as const,
+              symbol: "folder" as const,
+              label: t("sidebarSections.moveTo"),
+              run: () => router.push(sectorHref({ agentId: mate.id })),
+            },
+          ]
+        : []),
+      ...(mate && myList.hidden.has(mate.id)
+        ? [
+            {
+              key: "hide" as const,
+              icon: "eye" as const,
+              symbol: "eye" as const,
+              label: t("contextMenu.showInList"),
+              run: () => myList.show(mate.id),
+            },
+          ]
+        : mate && myList.hides
+          ? [
+              {
+                key: "hide" as const,
+                icon: "eyeoff" as const,
+                symbol: "eye.slash" as const,
+                label: t("contextMenu.hideFromList"),
+                run: () => myList.hide(mate.id),
+              },
+            ]
+          : []),
       ...(channel && managesChannel(channel, meId, org)
         ? [
             {
@@ -186,6 +238,17 @@ export function useRowMenus() {
                   },
                   onError: failed,
                 }),
+            },
+          ]
+        : []),
+      ...(agent && copy.allowed(agent)
+        ? [
+            {
+              key: "duplicate" as const,
+              icon: "duplicate" as const,
+              symbol: "plus.square.on.square" as const,
+              label: t("agentPage.duplicate", { name: agent.name }),
+              run: () => copy.run(agent),
             },
           ]
         : []),

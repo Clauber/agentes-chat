@@ -21,7 +21,7 @@ import {
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar } from "@/components/AgentAvatar";
+import { AgentAvatar, withAgentFaces } from "@/components/AgentAvatar";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { ForWhom } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
@@ -365,7 +365,13 @@ export function TeachSkillDialog({
             </span>
           ) : undefined
         }
-        busyNote={write.isPending ? t("skills.teach.writing", agentGrammar(writer)) : undefined}
+        busyNote={
+          write.isPending
+            ? withAgentFaces(t("skills.teach.writing", agentGrammar(writer)), [
+                { name: writer, agentId: rightHand?.id, working: true },
+              ])
+            : undefined
+        }
       >
         {draft ? (
           <>

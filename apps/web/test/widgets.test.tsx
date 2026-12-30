@@ -53,17 +53,11 @@ const SALES: WidgetSpec = {
 const ORDERS: WidgetSpec = { kind: "bars", labels: ["Novos", "Enviados", "Atrasados"], values: [14, 31, 2] };
 const BUILDS: WidgetSpec = { kind: "line", labels: ["1", "2", "3"], values: [6.1, 4.9, 3.9] };
 
-/** My Home with its two tiles and three widgets of Ada's: sales (2×2), orders (2×2), builds (4×2, failed). */
+/** My Home with three widgets of Ada's: sales (2×2), orders (2×2), builds (4×2, failed). */
 function setup(state: FakeState = seedState()) {
   const api = createFakeApi(state);
   const fake = fakeDashboardsOf.get(api) as FakeDashboards;
-  const home = fake.addBoard({
-    kind: "home",
-    tiles: [
-      { key: "waiting", position: 0, w: 4, h: 3 },
-      { key: "working", position: 3, w: 4, h: 3 },
-    ],
-  });
+  const home = fake.addBoard({ kind: "home" });
   const sales = fake.addWidget(home.id, {
     agentId: ADA_ID,
     title: "Vendas hoje",
@@ -73,7 +67,7 @@ function setup(state: FakeState = seedState()) {
     nextRunAt: soon(40),
     sources: ["Loja", "Planilha de metas"],
     alert: { enabled: true, condition: "cair 20% abaixo de ontem" },
-    layout: { position: 1, w: 2, h: 2 },
+    layout: { position: 0, w: 2, h: 2 },
   });
   const orders = fake.addWidget(home.id, {
     agentId: ADA_ID,
@@ -81,14 +75,14 @@ function setup(state: FakeState = seedState()) {
     spec: ORDERS,
     schedule: "day",
     refreshedAt: ago(90),
-    layout: { position: 2, w: 2, h: 2 },
+    layout: { position: 1, w: 2, h: 2 },
   });
   const builds = fake.addWidget(home.id, {
     agentId: ADA_ID,
     title: "Tempo de build",
     spec: BUILDS,
     schedule: "week",
-    layout: { position: 4, w: 4, h: 2 },
+    layout: { position: 2, w: 4, h: 2 },
   });
   Object.assign(builds, { status: "failed", failure: { code: "no_update", detail: null } });
   return { api, fake, state, home, sales, orders, builds };
@@ -162,13 +156,10 @@ const savedWidgets = (state: FakeState) =>
   (last(state, "dashboards.saveLayout") as [string, string, { widgets: { id: string; position: number }[] }])[2]
     .widgets;
 
-describe("My Home as a mural (ADR 0135)", () => {
-  test("Waiting for you and Working now are fixed tiles among my widgets, in the board's order", async () => {
+describe("My widgets on Início (ADR 0135)", () => {
+  test("they stand in the board's order, each with its agent, its data and its way out", async () => {
     const { sales, orders, builds } = await open(`/org/${ORG_ID}/home`);
-    expect(order()).toEqual(["waiting", sales.id, orders.id, "working", builds.id]);
-    // The tiles keep their own sections' names and bodies.
-    expect(within(mural()).getByRole("region", { name: "Esperando você" })).toBeTruthy();
-    expect(within(mural()).getByRole("region", { name: "Trabalhando agora" })).toBeTruthy();
+    expect(order()).toEqual([sales.id, orders.id, builds.id]);
     // With a note or without, the agent has one place beside the title.
     const card = widget("Vendas hoje");
     expect(card.querySelector(".wk-num")?.textContent).toBe("R$18.420");
@@ -191,12 +182,12 @@ describe("My Home as a mural (ADR 0135)", () => {
     expect(shownText(failed)).not.toContain("terminou sem dados");
     expect(within(failed).getByRole("button", { name: "Resolver" }).closest(".wg__sayact")).toBeTruthy();
     expect(failed.querySelector(".wg__foot")).toBeNull();
-    // A widget is added from Início's page header (+ Widget, then a ⋯ with Organize and the boards' list):
+    // A widget is added from Início's page header (+ Widget, then a ⋯ with Organize widgets and the boards' list):
     // the board has no add tile, and the mural no title of its own (the greeting is the page's one).
     const head = document.querySelector(".ac-pagehead__actions") as HTMLElement;
     expect(within(head).getByRole("button", { name: "Adicionar widget" }).textContent).toBe("Widget");
     const more = await headerMenu();
-    expect(more.getByRole("menuitem", { name: "Organizar" })).toBeTruthy();
+    expect(more.getByRole("menuitem", { name: "Organizar widgets" })).toBeTruthy();
     expect(more.getByRole("menuitem", { name: "Ver todos os painéis" })).toBeTruthy();
     await act(async () => fireEvent.keyDown(screen().getByRole("menu"), { key: "Escape" }));
     await settle(2);
@@ -211,7 +202,6 @@ describe("My Home as a mural (ADR 0135)", () => {
     // The cell carries its size; the grid's rows and columns (CSS) make the card that big, whatever it holds.
     expect([sales.getAttribute("data-w"), sales.getAttribute("data-h")]).toEqual(["2", "2"]);
     expect([builds.getAttribute("data-w"), builds.getAttribute("data-h")]).toEqual(["4", "2"]);
-    expect([cellOf("waiting").getAttribute("data-w"), cellOf("waiting").getAttribute("data-h")]).toEqual(["4", "3"]);
     // Nothing is measured or held in place by hand: no row span or height set on a cell or its card.
     expect(mural().querySelector(".wgrid")?.hasAttribute("data-mosaic")).toBe(false);
     for (const id of order()) {
@@ -349,7 +339,7 @@ describe("My Home as a mural (ADR 0135)", () => {
     expect(last(slow.state, "dashboards.refreshWidget")).toEqual([ORG_ID, slow.builds.id]);
   });
 
-  test("a widget whose agent has no AI says why with Conectar (or who can), and builds with no click once it has one", async () => {
+  test("a widget whose agent has no AI says why with Conectar (or whom to ask), and builds with no click once it has one", async () => {
     const waitingFor = (ai: "ready" | "no_ai", detail: string | null = null) => {
       const s = setup();
       const visits = s.fake.addWidget(s.home.id, {
@@ -386,7 +376,7 @@ describe("My Home as a mural (ADR 0135)", () => {
     expect(mural()).toBeTruthy();
     cleanup();
 
-    // Someone who may not connect Ada's AI reads the real cause and who can, in place of a Conectar.
+    // Someone who may not connect Ada's AI reads the real cause and asks who can, in place of a Conectar.
     const member = waitingFor("no_ai", "not_signed_in");
     const mine = member.s.state.me?.organizations[0];
     if (mine) mine.role = "member";
@@ -394,9 +384,7 @@ describe("My Home as a mural (ADR 0135)", () => {
     const locked = widget("Visitas");
     expect(said(locked).line).toBe(NEEDS_AI);
     expect(said(locked).why).toContain("A sessão do plano de Ada acabou.");
-    expect(said(locked).why).toContain(
-      "Quem conecta a IA de Ada: um admin, com uma chave de API, ou João, com o próprio plano.",
-    );
+    expect(within(locked).getByRole("button", { name: "Pedir a João" })).toBeTruthy();
     expect(within(locked).queryByRole("button", { name: "Conectar uma IA" })).toBeNull();
     cleanup();
 
@@ -444,7 +432,7 @@ describe("My Home as a mural (ADR 0135)", () => {
     expect(calls(state, "dashboards.refreshWidget").map((c) => c.args)).toEqual([[ORG_ID, visits.id, true]]);
   });
 
-  test("the right hand's widget on a plan that serves only its owner: Conectar opens on a key, a member reads who can", async () => {
+  test("the right hand's widget on a plan that serves only its owner: Conectar opens on a key, a member asks who can", async () => {
     const onPlan = () => {
       const s = setup(withRightHand(seedState(), { ownerUserId: "u-joao" }));
       const recap = s.fake.addWidget(s.home.id, {
@@ -477,16 +465,14 @@ describe("My Home as a mural (ADR 0135)", () => {
     ).toBeTruthy();
     cleanup();
 
-    // A member's own plan answers only their chats with it, so no Conectar: who can, in its place.
+    // A member's own plan answers only their chats with it, so no Conectar: whom to ask, in its place.
     const member = onPlan();
     const mine = member.state.me?.organizations[0];
     if (mine) mine.role = "member";
     await open(`/org/${ORG_ID}/home`, member);
     const locked = widget("Resumo");
     expect(within(locked).queryByRole("button", { name: "Conectar uma IA" })).toBeNull();
-    expect(said(locked).why).toContain(
-      "Quem conecta a IA de Lodi: um admin, com uma chave de API, ou João, com o próprio plano.",
-    );
+    expect(within(locked).getByRole("button", { name: "Pedir a João" })).toBeTruthy();
   });
 
   test("a refresh that waits says what for and stands still; Update now on it says why it can't go sooner", async () => {
@@ -574,9 +560,8 @@ describe("My Home as a mural (ADR 0135)", () => {
 
   test("Organize: size, grip arrows and drag, each saved at once; Remove takes it off", async () => {
     const { state, home, sales, orders, builds } = await open(`/org/${ORG_ID}/home`);
-    await click((await headerMenu()).getByRole("menuitem", { name: "Organizar" }));
-    // The fixed tiles say so; widgets show their size, remove and grip instead of their actions.
-    expect(within(mural()).getAllByText("Fixo")).toHaveLength(2);
+    await click((await headerMenu()).getByRole("menuitem", { name: "Organizar widgets" }));
+    // Widgets show their size, remove and grip instead of their actions.
     expect(within(widget("Vendas hoje")).queryByRole("button", { name: "Atualizar agora" })).toBeNull();
 
     // 2 × 2 → 4 × 3, from the size's menu: every size, each drawn on the board.
@@ -598,45 +583,41 @@ describe("My Home as a mural (ADR 0135)", () => {
     await settle(3);
     const sized = last(state, "dashboards.saveLayout") as [string, string, DashboardLayoutInput];
     expect(sized[1]).toBe(home.id);
-    expect(sized[2].widgets.find((w) => w.id === sales.id)).toEqual({ id: sales.id, position: 1, w: 4, h: 3 });
+    expect(sized[2].widgets.find((w) => w.id === sales.id)).toEqual({ id: sales.id, position: 0, w: 4, h: 3 });
     expect(within(widget("Vendas hoje")).getByRole("button", { name: "Tamanho: 4 × 3" })).toBeTruthy();
 
-    // The grip's left arrow: before "Waiting for you".
+    // The grip's right arrow: after the next one. Only widgets are sent: what else Início shows is Personalizar's.
     const grip = within(widget("Vendas hoje")).getByRole("button", { name: "Arraste para mover" });
-    await act(async () => fireEvent.keyDown(grip, { key: "ArrowLeft" }));
+    await act(async () => fireEvent.keyDown(grip, { key: "ArrowRight" }));
     await settle(3);
-    expect(order()).toEqual([sales.id, "waiting", orders.id, "working", builds.id]);
-    const moved = last(state, "dashboards.saveLayout") as [string, string, { tiles?: unknown[] }];
-    expect(moved[2].tiles).toEqual([
-      { key: "waiting", position: 1, w: 4, h: 3 },
-      { key: "working", position: 3, w: 4, h: 3 },
-    ]);
+    expect(order()).toEqual([orders.id, sales.id, builds.id]);
+    const moved = last(state, "dashboards.saveLayout") as [string, string, DashboardLayoutInput];
+    expect(moved[2].widgets.map((w) => w.id)).toEqual([orders.id, sales.id, builds.id]);
+    expect(moved[2].tiles).toBeUndefined();
 
     // Dragged with the pointer onto another: a copy lifts, a well with its span (4 wide, 2 tall) marks where it lands,
     // and on the drop it takes that place, saved once.
     layGrid();
     const before = calls(state, "dashboards.saveLayout").length;
-    await dragTo(cellOf(builds.id), 520, 380);
+    await dragTo(cellOf(builds.id), 310, 380);
     expect(document.querySelector(".wb-ghost")).toBeTruthy();
     expect(cellOf(builds.id).hidden).toBe(true);
     const spot = mural().querySelector("[data-spot]") as HTMLElement;
     expect([spot.getAttribute("data-w"), spot.getAttribute("data-h")]).toEqual(["4", "2"]);
     expect([...mural().querySelectorAll(".wgrid > *")].map((c) => c.getAttribute("data-item") ?? "spot")).toEqual([
-      sales.id,
-      "waiting",
-      "spot",
       orders.id,
-      "working",
+      "spot",
+      sales.id,
       builds.id,
     ]);
     expect(calls(state, "dashboards.saveLayout")).toHaveLength(before);
-    await act(async () => fireEvent.pointerUp(document, at(520, 380)));
+    await act(async () => fireEvent.pointerUp(document, at(310, 380)));
     await settle(6);
     expect(document.querySelector(".wb-ghost")).toBeNull();
     expect(mural().querySelector("[data-spot]")).toBeNull();
-    expect(order()).toEqual([sales.id, "waiting", builds.id, orders.id, "working"]);
+    expect(order()).toEqual([orders.id, builds.id, sales.id]);
     expect(calls(state, "dashboards.saveLayout")).toHaveLength(before + 1);
-    expect(savedWidgets(state).find((w) => w.id === builds.id)?.position).toBe(2);
+    expect(savedWidgets(state).find((w) => w.id === builds.id)?.position).toBe(1);
     await pause(80);
 
     // Remove asks first (its agent's routine stops, its history goes), then it leaves, and its routine with it.
@@ -653,7 +634,7 @@ describe("My Home as a mural (ADR 0135)", () => {
     expect(document.body.textContent).toContain("“Pedidos por status” saiu do Início e a rotina de Ada parou");
 
     await click(screen().getByRole("button", { name: "Pronto" }));
-    expect((await headerMenu()).getByRole("menuitem", { name: "Organizar" })).toBeTruthy();
+    expect((await headerMenu()).getByRole("menuitem", { name: "Organizar widgets" })).toBeTruthy();
   });
 
   test("Remove from a card's menu asks first; Cancel keeps the widget", async () => {
@@ -679,7 +660,7 @@ describe("My Home as a mural (ADR 0135)", () => {
 
   test("Organize with the keys: Space picks a widget up, the arrows carry it, Enter drops it and saves", async () => {
     const { state, sales, orders, builds } = await open(`/org/${ORG_ID}/home`);
-    await click((await headerMenu()).getByRole("menuitem", { name: "Organizar" }));
+    await click((await headerMenu()).getByRole("menuitem", { name: "Organizar widgets" }));
     const grip = gripIn("Pedidos por status");
     grip.focus();
     await press(" ", grip);
@@ -687,34 +668,34 @@ describe("My Home as a mural (ADR 0135)", () => {
     expect(live()).toBe("Você pegou “Pedidos por status”. As setas movem, Espaço solta, Esc cancela.");
     const before = calls(state, "dashboards.saveLayout").length;
     await press("ArrowLeft");
-    // Carried, not saved yet: before the sales widget, second of five.
-    expect(order()).toEqual(["waiting", orders.id, sales.id, "working", builds.id]);
-    expect(live()).toBe("“Pedidos por status”: posição 2 de 5.");
+    // Carried, not saved yet: before the sales widget, first of three.
+    expect(order()).toEqual([orders.id, sales.id, builds.id]);
+    expect(live()).toBe("“Pedidos por status”: posição 1 de 3.");
     expect(document.activeElement).toBe(gripIn("Pedidos por status"));
     expect(calls(state, "dashboards.saveLayout")).toHaveLength(before);
     await press("Enter");
-    expect(live()).toBe("Você soltou “Pedidos por status” na posição 2 de 5.");
+    expect(live()).toBe("Você soltou “Pedidos por status” na posição 1 de 3.");
     expect(cellOf(orders.id).classList.contains("is-picked")).toBe(false);
     expect(calls(state, "dashboards.saveLayout")).toHaveLength(before + 1);
-    expect(savedWidgets(state).find((w) => w.id === orders.id)?.position).toBe(1);
-    expect(order()).toEqual(["waiting", orders.id, sales.id, "working", builds.id]);
+    expect(savedWidgets(state).find((w) => w.id === orders.id)?.position).toBe(0);
+    expect(order()).toEqual([orders.id, sales.id, builds.id]);
 
     // Esc puts it back and saves nothing.
     const sold = gripIn("Vendas hoje");
     sold.focus();
     await press("Enter", sold);
     await press("ArrowRight");
-    expect(order()).toEqual(["waiting", orders.id, "working", sales.id, builds.id]);
+    expect(order()).toEqual([orders.id, builds.id, sales.id]);
     await press("Escape");
     expect(live()).toBe("“Vendas hoje” voltou para o lugar.");
-    expect(order()).toEqual(["waiting", orders.id, sales.id, "working", builds.id]);
+    expect(order()).toEqual([orders.id, sales.id, builds.id]);
     expect(document.activeElement).toBe(gripIn("Vendas hoje"));
     expect(calls(state, "dashboards.saveLayout")).toHaveLength(before + 1);
   });
 
   test("Organize: Esc while dragging sends the widget back and saves nothing", async () => {
     const { state, sales, orders, builds } = await open(`/org/${ORG_ID}/home`);
-    await click((await headerMenu()).getByRole("menuitem", { name: "Organizar" }));
+    await click((await headerMenu()).getByRole("menuitem", { name: "Organizar widgets" }));
     layGrid();
     await dragTo(cellOf(builds.id), 110, 380);
     expect(mural().querySelector("[data-spot]")).toBeTruthy();
@@ -722,7 +703,7 @@ describe("My Home as a mural (ADR 0135)", () => {
     await settle(4);
     expect(document.querySelector(".wb-ghost")).toBeNull();
     expect(mural().querySelector("[data-spot]")).toBeNull();
-    expect(order()).toEqual(["waiting", sales.id, orders.id, "working", builds.id]);
+    expect(order()).toEqual([sales.id, orders.id, builds.id]);
     // The release after Esc drops nothing.
     await act(async () => fireEvent.pointerUp(document, at(110, 380)));
     await settle(4);
@@ -1034,7 +1015,6 @@ describe("each reader can highlight individual widgets", () => {
     await settle(8);
     expect(card("Cadastros").hasAttribute("data-lit")).toBe(true);
     expect(card("Pedidos").hasAttribute("data-lit")).toBe(false);
-    expect(document.querySelector(".wg--fixed[data-lit]")).toBeNull();
     await choose(card("Pedidos"), "Deixar colorido");
     await choose(card("Cadastros"), "Voltar ao modo clean");
     expect(card("Cadastros").hasAttribute("data-lit")).toBe(false);
@@ -1175,7 +1155,7 @@ describe("a board's notices in Waiting for you", () => {
   test("each with what can be done right there: Publish or Keep only for me, Open widget, Resolve", async () => {
     const s = noticed();
     const { state, router } = await open(`/org/${ORG_ID}/home`, s);
-    const waiting = within(mural()).getByRole("region", { name: "Esperando você" });
+    const waiting = screen().getByRole("region", { name: "Esperando você" });
     const rows = within(waiting).getAllByRole("listitem");
     const text = rows.map((r) => r.textContent ?? "");
     const proposal = rows[text.findIndex((x) => x.includes("Ada quer publicar um painel"))] as HTMLElement;

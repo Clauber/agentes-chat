@@ -37,7 +37,8 @@ export const keptChangesFor = (server: string): KeptChanges => {
           return;
         }
         if (!folder().exists) folder().create({ intermediates: true });
-        f.write(toBase64(update));
+        // Not `write`, which only queues it: what closes the app, or reads it next, wouldn't find it.
+        f.writeSync(toBase64(update));
       } catch {
         // Not kept: they still go while the app stays open.
       }

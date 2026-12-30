@@ -12,6 +12,7 @@ import { grants, isEveryone, sortRoles } from "@agenteschat/client/lib/roles";
 import { Avatar, Button, Icon, RoleMark, SearchSelect, Segmented } from "@agenteschat/ui";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
@@ -38,7 +39,8 @@ export function ChannelPermissions({ channelId }: { channelId: string }) {
   const toast = useToast();
   const roles = sortRoles(useRoles(org.id).data?.roles ?? []);
   const everyone = roles.find(isEveryone);
-  const saved = useChannelPermissions(org.id, channelId).data ?? [];
+  const permissions = useChannelPermissions(org.id, channelId);
+  const saved = permissions.data ?? [];
   const save = useSetChannelPermission(org.id, channelId);
   // Added from "+" but with nothing set yet: listed until it gets a key, never saved empty.
   const [added, setAdded] = useState<Target[]>([]);
@@ -131,92 +133,103 @@ export function ChannelPermissions({ channelId }: { channelId: string }) {
         </h3>
         <p className="small muted">{t("channel.perms.intro")}</p>
       </div>
-      <div className="channel-perms__grid">
-        <div className="channel-perms__targets">
-          <ul aria-label={t("channel.perms.targets")}>
-            {targets.map((x) => (
-              <li key={`${x.type}:${x.id}`}>
-                <button
-                  type="button"
-                  className="channel-perms__target"
-                  aria-current={current && sameTarget(x, current) ? "true" : undefined}
-                  onClick={() => setPicked(x)}
-                >
-                  {markOf(x)}
-                  <span className="channel-perms__target-name">{nameOf(x)}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-          <SearchSelect
-            value={undefined}
-            onValueChange={(v) => {
-              const [type, id = ""] = v.split(/:(.*)/s) as ["role" | "person", string];
-              const next = { type, id };
-              setAdded((list) => [...list, next]);
-              setPicked(next);
-            }}
-            options={options}
-            labels={{
-              search: t("channel.perms.addSearch"),
-              searchPlaceholder: t("channel.perms.addSearch"),
-              list: t("channel.perms.targets"),
-            }}
-            renderValue={() => (
-              <span className="ac-iconline">
-                <Icon name="plus" size={16} />
-                <span>{t("channel.perms.add")}</span>
-              </span>
-            )}
-            aria-label={t("channel.perms.add")}
-            className="channel-perms__add"
-          />
-        </div>
-        {current && (
-          <div className="channel-perms__keys">
-            <div className="channel-perms__keys-head">
-              <span className="ac-iconline">
-                {markOf(current)}
-                <strong>{nameOf(current)}</strong>
-              </span>
-              {(overrideOf(current) || !everyoneTarget || !sameTarget(current, everyoneTarget)) && (
-                <Button size="sm" variant="ghost" icon="close" onClick={() => clear(current)}>
-                  {t("channel.perms.clear")}
-                </Button>
+      {/* Never an empty list in place of the saved one: an exception is saved whole, its other keys with it. */}
+      {!permissions.data ? (
+        permissions.isError ? (
+          <ErrorState error={permissions.error} onRetry={() => void permissions.refetch()} />
+        ) : (
+          <LoadingList count={3} avatar={false} trailing />
+        )
+      ) : (
+        <div className="channel-perms__grid">
+          <div className="channel-perms__targets">
+            <ul aria-label={t("channel.perms.targets")}>
+              {targets.map((x) => (
+                <li key={`${x.type}:${x.id}`}>
+                  <button
+                    type="button"
+                    className="channel-perms__target"
+                    aria-current={current && sameTarget(x, current) ? "true" : undefined}
+                    onClick={() => setPicked(x)}
+                  >
+                    {markOf(x)}
+                    <span className="channel-perms__target-name">{nameOf(x)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <SearchSelect
+              value={undefined}
+              onValueChange={(v) => {
+                const [type, id = ""] = v.split(/:(.*)/s) as ["role" | "person", string];
+                const next = { type, id };
+                setAdded((list) => [...list, next]);
+                setPicked(next);
+              }}
+              options={options}
+              labels={{
+                search: t("channel.perms.addSearch"),
+                searchPlaceholder: t("channel.perms.addSearch"),
+                list: t("channel.perms.targets"),
+              }}
+              renderValue={() => (
+                <span className="ac-iconline">
+                  <Icon name="plus" size={16} />
+                  <span>{t("channel.perms.add")}</span>
+                </span>
               )}
-            </div>
-            {CHANNEL_KEYS.map((key) => {
-              const name = t(`channel.perms.keys.${KEY_I18N[key]}.title`);
-              const state = stateOf(overrideOf(current), key);
-              return (
-                <div key={key} className="channel-perms__key">
-                  <span className="channel-perms__key-text">
-                    <span className="channel-perms__key-name">{name}</span>
-                    <span className="small muted">{t(`channel.perms.keys.${KEY_I18N[key]}.line`)}</span>
-                    {state === "inherit" && <span className="channel-perms__default">{defaultLine(current, key)}</span>}
-                  </span>
-                  <Segmented
-                    size="sm"
-                    label={t("channel.perms.stateLabel", { key: name, target: nameOf(current) })}
-                    value={state}
-                    onValueChange={(next) => change(current, key, next)}
-                    options={(["deny", "inherit", "allow"] as const).map((s) => ({
-                      value: s,
-                      title: t(`channel.perms.state.${s}`),
-                      label: (
-                        <span className={`channel-perms__state channel-perms__state--${s}`}>
-                          <Icon name={STATE_ICON[s]} size={16} />
-                          <span className="ac-visually-hidden">{t(`channel.perms.state.${s}`)}</span>
-                        </span>
-                      ),
-                    }))}
-                  />
-                </div>
-              );
-            })}
+              aria-label={t("channel.perms.add")}
+              className="channel-perms__add"
+            />
           </div>
-        )}
-      </div>
+          {current && (
+            <div className="channel-perms__keys">
+              <div className="channel-perms__keys-head">
+                <span className="ac-iconline">
+                  {markOf(current)}
+                  <strong>{nameOf(current)}</strong>
+                </span>
+                {(overrideOf(current) || !everyoneTarget || !sameTarget(current, everyoneTarget)) && (
+                  <Button size="sm" variant="ghost" icon="close" onClick={() => clear(current)}>
+                    {t("channel.perms.clear")}
+                  </Button>
+                )}
+              </div>
+              {CHANNEL_KEYS.map((key) => {
+                const name = t(`channel.perms.keys.${KEY_I18N[key]}.title`);
+                const state = stateOf(overrideOf(current), key);
+                return (
+                  <div key={key} className="channel-perms__key">
+                    <span className="channel-perms__key-text">
+                      <span className="channel-perms__key-name">{name}</span>
+                      <span className="small muted">{t(`channel.perms.keys.${KEY_I18N[key]}.line`)}</span>
+                      {state === "inherit" && (
+                        <span className="channel-perms__default">{defaultLine(current, key)}</span>
+                      )}
+                    </span>
+                    <Segmented
+                      size="sm"
+                      label={t("channel.perms.stateLabel", { key: name, target: nameOf(current) })}
+                      value={state}
+                      onValueChange={(next) => change(current, key, next)}
+                      options={(["deny", "inherit", "allow"] as const).map((s) => ({
+                        value: s,
+                        title: t(`channel.perms.state.${s}`),
+                        label: (
+                          <span className={`channel-perms__state channel-perms__state--${s}`}>
+                            <Icon name={STATE_ICON[s]} size={16} />
+                            <span className="ac-visually-hidden">{t(`channel.perms.state.${s}`)}</span>
+                          </span>
+                        ),
+                      }))}
+                    />
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </section>
   );
 }

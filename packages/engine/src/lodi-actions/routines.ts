@@ -7,9 +7,11 @@ import {
   deleteRoutine,
   duplicateRoutine,
   managedWebhookRoutine,
+  routinesOpenTo,
   stopRoutineRun,
   takeOverRoutine,
 } from "../routines";
+import { askedByRunOf } from "../runs";
 import type { ToolContext } from "../tools/types";
 import type { ActionDeps, WorkspaceAction } from "../workspace-actions";
 import { idRef, obj, serviceOf, str, words } from "./shared";
@@ -18,12 +20,14 @@ const { routines } = schema;
 
 const ROUTINE = idRef("Its id, from list_routines.");
 
-async function routineOf(ctx: Pick<ToolContext, "db" | "orgId">, id: string) {
+async function routineOf(ctx: Pick<ToolContext, "db" | "orgId" | "runId" | "bridge">, id: string) {
   const [row] = await ctx.db
-    .select({ id: routines.id, name: routines.name })
+    .select()
     .from(routines)
     .where(and(eq(routines.orgId, ctx.orgId), eq(routines.id, id), isNull(routines.deletedAt)));
-  return row ?? `No routine ${id}: list_routines gives their ids.`;
+  return row && (await routinesOpenTo(ctx.db, ctx.orgId, askedByRunOf(ctx)))(row)
+    ? row
+    : `No routine ${id}: list_routines gives their ids.`;
 }
 
 const routineDeps = (deps: ActionDeps) => ({

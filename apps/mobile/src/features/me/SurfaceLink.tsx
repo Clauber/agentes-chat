@@ -5,13 +5,15 @@ import {
   type SurfaceLinks,
   useAgents,
   useConfirmSurfaceLink,
+  useLinksShown,
+  useMeetingGoogle,
   useMintSurfaceCode,
   useRemoveSurfaceLink,
   useSetSurfaceNudge,
   useSetSurfaceWorkspace,
   useSurfaceLinks,
 } from "@agenteschat/client";
-import { errorCode, errorText } from "@agenteschat/client/lib/errors";
+import { errorCode, errorText, isGone } from "@agenteschat/client/lib/errors";
 import { rightHandName, rightHandSays } from "@agenteschat/client/lib/right-hand";
 import {
   codeDeadline,
@@ -44,6 +46,7 @@ import { useOrg } from "@/providers/org";
 import {
   Button,
   confirmAction,
+  EmptyState,
   GROUPED_ROW,
   GroupedList,
   GroupedRow,
@@ -86,17 +89,25 @@ import {
 export function LinkedAccountsPage() {
   const { t } = useTranslation();
   const links = useSurfaceLinks();
+  const google = useMeetingGoogle();
+  const shown = useLinksShown();
   return (
     <Page title={t("settings.section.links")}>
       <Gap />
-      {links.data ? (
-        surfacesOf(links.data).map((entry) => <SurfaceLinkRow key={entry.id} entry={entry} />)
-      ) : links.isError ? (
+      {links.isError && !links.data ? (
         <LoadFailed error={links.error} onRetry={() => void links.refetch()} />
-      ) : links.isLoading ? (
+      ) : shown === undefined ? (
         <SkeletonList rows={3} />
-      ) : null}
+      ) : (
+        surfacesOf(links.data).map((entry) => <SurfaceLinkRow key={entry.id} entry={entry} />)
+      )}
       <MeetingGoogleRow />
+      {/* You has no way in while there is nothing to link, but a link or a restored app still opens the page. */}
+      {shown !== false ? null : google.isError && !isGone(google.error) ? (
+        <LoadFailed error={google.error} onRetry={() => void google.refetch()} />
+      ) : (
+        <EmptyState size="page" icon="link" title={t("mobile.me.linksNone")} />
+      )}
     </Page>
   );
 }

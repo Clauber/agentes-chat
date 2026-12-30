@@ -1,6 +1,6 @@
 import { generateVapidKeys, type KeyWrapper, type VapidKeys } from "@agenteschat/adapters";
 import { and, type Database, eq, isNull, schema } from "@agenteschat/db";
-import { openSecret, type SealedSecret, SealedValueError, sealSecret } from "./crypto";
+import { openStoredSecret, sealSecret } from "./crypto";
 import { isPublicHostName } from "./net-guard";
 import { withoutTrailingSlashes } from "./url-text";
 
@@ -144,7 +144,7 @@ async function storedVapidKeys(db: Database, wrappers: KeyWrapper[], now: Date):
     if (row.publicKey && row.privateKey) {
       const copy = copies.get(db);
       if (copy?.sealed === row.privateKey) return keep(db, row.privateKey, copy.pair, now);
-      const opened = await openStored(wrappers, row.privateKey);
+      const opened = await openStoredSecret(wrappers, row.privateKey, VAPID_AAD);
       if (opened !== null) return keep(db, row.privateKey, { publicKey: row.publicKey, privateKey: opened }, now);
       if (now.getTime() - row.updatedAt.getTime() < VAPID_KEEP_NEW_MS) {
         throw new Error(
@@ -172,30 +172,4 @@ async function storedVapidKeys(db: Database, wrappers: KeyWrapper[], now: Date):
 function keep(db: Database, sealed: string, pair: Pair, now: Date): Pair {
   copies.set(db, { sealed, pair, checkedAt: now.getTime() });
   return pair;
-}
-
-/**
- * The stored private key, or `null` when the installation's key can never open it (another `AGENTES_SECRET`,
- * a damaged value). Throws when it can't tell now: a key service that doesn't answer, a wrapper this process lacks.
- */
-async function openStored(wrappers: KeyWrapper[], stored: string): Promise<string | null> {
-  let sealed: SealedSecret;
-  try {
-    sealed = JSON.parse(stored) as SealedSecret;
-  } catch {
-    return null;
-  }
-  if (
-    typeof sealed?.kekId !== "string" ||
-    typeof sealed.ciphertext !== "string" ||
-    typeof sealed.wrappedDataKey !== "string"
-  ) {
-    return null;
-  }
-  try {
-    return await openSecret(wrappers, sealed, VAPID_AAD);
-  } catch (error) {
-    if (error instanceof SealedValueError) return null;
-    throw error;
-  }
 }

@@ -1,5 +1,5 @@
 import type { Artifact } from "@agenteschat/client";
-import { memo } from "react";
+import { memo, type ReactNode } from "react";
 import { Platform, StyleSheet, View } from "react-native";
 import { type Scheme, useTheme } from "@/ui";
 import { PAGE_UNREAD, PageInside, PageShade, useFilePage } from "./FilePreview";
@@ -34,52 +34,68 @@ export const FileThumb = memo(function FileThumb({
   size: number;
   radius: number;
 }) {
-  const { colors: c, scheme } = useTheme();
-  const { page, detail } = useFilePage(artifact);
-  const fills = fillsPicture(artifact, page);
-  const width = fills ? size : size - 2 * Math.round(size * BESIDE);
-  const height = fills ? size : size - Math.round(size * OVER);
-  const inside = (
-    <PageInside
-      artifact={artifact}
-      page={page}
-      detail={detail}
-      width={width}
-      height={height}
-      // A slide fills it too, drawn as large as it is.
-      scale={SCALE * size}
-    />
-  );
+  const { colors: c } = useTheme();
+  const file = { artifact, ...useFilePage(artifact) };
+  const fills = fillsPicture(artifact, file.page);
   return (
-    <View
-      {...PAGE_UNREAD}
-      style={[
-        styles.ground,
-        {
-          width: size,
-          height: size,
-          borderRadius: radius,
-          backgroundColor: fills ? c.sunken : TONES[pageTone(artifact)][scheme],
-        },
-      ]}
-    >
+    <ThumbGround tone={fills ? null : pageTone(artifact)} size={size} radius={radius}>
       {fills ? (
         <>
-          {inside}
+          {/* A slide fills it too, drawn as large as it is. */}
+          <PageInside {...file} width={size} height={size} scale={SCALE * size} />
           {/* A white photo on white paper still has its edge. */}
           <View style={[styles.edge, { borderRadius: radius, borderColor: c.separator }]} />
         </>
       ) : (
-        <View style={[styles.page, { width, height, boxShadow: LIFT }]}>
-          <View style={styles.cut}>
-            {inside}
-            <PageShade />
-          </View>
-        </View>
+        <ThumbPaper size={size}>{(at) => <PageInside {...file} {...at} />}</ThumbPaper>
       )}
-    </View>
+    </ThumbGround>
   );
 });
+
+/** The square a small page stands in, on the ground of its kind; none for a picture from edge to edge. */
+export function ThumbGround({
+  tone,
+  size,
+  radius,
+  children,
+}: {
+  tone: PageTone | null;
+  size: number;
+  radius: number;
+  children: ReactNode;
+}) {
+  const { colors: c, scheme } = useTheme();
+  const backgroundColor = tone ? TONES[tone][scheme] : c.sunken;
+  return (
+    <View
+      {...PAGE_UNREAD}
+      style={[styles.ground, { width: size, height: size, borderRadius: radius, backgroundColor }]}
+    >
+      {children}
+    </View>
+  );
+}
+
+/** The small page on that ground, cut by its foot. `children` prints it at the size it is given. */
+export function ThumbPaper({
+  size,
+  children,
+}: {
+  size: number;
+  children: (at: { width: number; height: number; scale: number }) => ReactNode;
+}) {
+  const width = size - 2 * Math.round(size * BESIDE);
+  const height = size - Math.round(size * OVER);
+  return (
+    <View style={[styles.page, { width, height, boxShadow: LIFT }]}>
+      <View style={styles.cut}>
+        {children({ width, height, scale: SCALE * size })}
+        <PageShade />
+      </View>
+    </View>
+  );
+}
 
 const CORNER = { borderTopLeftRadius: 4, borderTopRightRadius: 4 } as const;
 

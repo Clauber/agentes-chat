@@ -3,7 +3,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
-import type { AiStatus, Message, OrgStanding, TeamProposalCard } from "@agenteschat/client";
+import type { AiStatus, ApiClient, Message, OrgStanding, TeamProposalCard } from "@agenteschat/client";
 import { ApiError } from "@agenteschat/client";
 import { setDraftFor } from "@agenteschat/client/lib/drafts";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
@@ -61,8 +61,9 @@ const wall = (agentId = ADA_ID, channelId = ENG_ID): Message => ({
   createdAt: NOW.toISOString(),
 });
 
-async function open(state: State, path = `c/${ENG_ID}`) {
+async function open(state: State, path = `c/${ENG_ID}`, server?: (api: ApiClient) => void) {
   const api = createFakeApi(state);
+  server?.(api);
   fakeMachinesOf.get(api)?.setSetup({ state: null });
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api });
   await settle(8);
@@ -75,7 +76,7 @@ const click = async (el: Element, rounds = 6) => {
   await act(async () => fireEvent.click(el));
   await settle(rounds);
 };
-const card = () => document.querySelector(":is(.rq--note, .rq-done)") as HTMLElement;
+const card = () => document.querySelector(":is(.rq--note, .rq-done, .rq-open)") as HTMLElement;
 const calls = (state: State, method: string) => state.calls.filter((c) => c.method === method);
 
 describe("the wall", () => {
@@ -168,6 +169,16 @@ describe("after the plan", () => {
     ]);
     await click(within(card()).getByRole("button", { name: "Conectar uma IA" }));
     expect(screen().getByRole("dialog", { name: "Conectar uma IA" })).toBeTruthy();
+  });
+
+  test("while the AI's state can't be read, the kept message says so alone: never a name with nothing under it", async () => {
+    const state = seedState();
+    state.messages.push(wall());
+    await open(state, undefined, (api) => {
+      api.agents.aiStatus = () => Promise.reject(new ApiError(503, "Unavailable", "unavailable"));
+    });
+    expect([...card().querySelectorAll("p")].map((p) => p.textContent)).toEqual([KEPT]);
+    expect(within(card()).queryByRole("button")).toBeNull();
   });
 
   test("an AI connected from anywhere: opening the conversation starts the answer, once, with no click", async () => {

@@ -18,7 +18,7 @@ import {
   sockets,
   toMe,
 } from "../chat";
-import { animate, chatList, given, keyboard, keys, now, resizeChatList, scroll, styleOf, tell } from "../native";
+import { animate, chatList, given, keys, now, resizeChatList, scroll, styleOf, tell } from "../native";
 import {
   asked,
   controls,
@@ -38,7 +38,7 @@ import {
 
 const { frameClock } = await import("../../src/agent/clock");
 const { ChatScreen } = await import("../../src/features/chat/ChatScreen");
-const { composerLift, listKeyboardRoom } = await import("../../src/features/chat/dock-height");
+const { listKeyboardRoom } = await import("../../src/features/chat/dock-height");
 const { RealtimeProvider } = await import("../../src/providers/realtime");
 const { useUserEvents } = await import("../../src/features/shared/userEvents");
 
@@ -774,12 +774,12 @@ describe("the conversation's end stays where the composer starts", () => {
   let room = 0;
   let open = 0;
   function places() {
-    const sticky = [...document.querySelectorAll("div")].map((at) => given.get(at)).find((at) => at?.offset?.opened);
-    const lift = sticky?.offset.opened;
-    expect(chatList.props.keyboardOffset).toBe(lift);
+    const field = on().getByLabelText(/^Message/, { selector: "textarea" });
+    const moved = [...above(field)].map((at) => styleOf(at).transform?.[0]?.translateY).find((y) => y !== undefined);
+    const lift = chatList.props.keyboardOffset;
     const end = chatList.props.contentInsetEndAdjustment.get();
     return {
-      dock: composerLift(Number(keyboard.height.get()), Number(keyboard.progress.get()), lift),
+      dock: -moved,
       list: listKeyboardRoom(room, open, lift) + end,
     };
   }
@@ -813,6 +813,12 @@ describe("the conversation's end stays where the composer starts", () => {
   test("from its first drawing, before anything is laid out", async () => {
     await openChat();
     expect(chatList.firstEnd).toBeGreaterThan(0);
+  });
+
+  test("a keyboard shorter than the room under the dock never pushes it down", async () => {
+    await rest();
+    await slide(1);
+    expect([chatList.props.keyboardOffset > 1, places().dock]).toEqual([true, 0]);
   });
 
   test("as the keyboard comes, loses its row of suggestions with no word from the system, and goes", async () => {

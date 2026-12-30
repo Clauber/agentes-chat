@@ -410,7 +410,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
               "Użycia, kosztów i historii aktywności",
             ],
           },
-          "Żeby użyć pliku, otwórz **Ustawienia › Import i eksport** w drugiej przestrzeni roboczej i upuść plik .zip. Trafi tam wszystko oprócz wiki i plików, które zostają w pliku .zip. Plik z aplikacji na telefon to .json, bez wiki i bez plików.",
+          "Żeby użyć pliku, otwórz **Ustawienia › Import i eksport** w drugiej przestrzeni roboczej i upuść plik .zip. Trafi tam wszystko oprócz wiki i plików, które zostają w pliku .zip.",
         ],
       },
     ],
@@ -479,7 +479,7 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Raz albo zawsze",
         blocks: [
           "Zatwierdzenie obejmuje jedno konkretne działanie, z jego wartościami. Jeśli agent cokolwiek zmieni, pyta ponownie.",
-          "**Zawsze zatwierdzaj** pozwala agentowi od teraz robić ten rodzaj działań z dowolnymi wartościami, bez pytania. Przy prośbie z rutyny **Zawsze w tej rutynie** robi to samo tylko dla tej rutyny. **Zawsze zatwierdzaj** jest w menu **⋯** prośby, a nie na samej karcie. Pojawia się tylko, dopóki agent jest na poziomie **Tylko to, co ryzykowne**, także przy scalaniu i wdrażaniu, ale nigdy przy wysyłkach ze skrzynki pocztowej (decyduje jej właściciel), przy prośbach, które agent sam postanowił do kogoś skierować, ani gdy uruchomienie rozpoczęło coś z zewnątrz, na przykład webhook rutyny. **Zawsze w tej rutynie** nie pojawia się przy scalaniu, wdrażaniu, wycofywaniu i podobnych. Aby to cofnąć, przejdź do **Aplikacje** na stronie agenta albo do ustawień rutyny.",
+          "**Zawsze zatwierdzaj** pozwala agentowi od teraz robić ten rodzaj działań z dowolnymi wartościami, bez pytania. Przy prośbie z rutyny **Zawsze w tej rutynie** robi to samo tylko dla tej rutyny. **Zawsze zatwierdzaj** jest w menu **⋯** prośby, a nie na samej karcie. Pojawia się tylko, dopóki agent jest na poziomie **Tylko to, co ryzykowne**, także przy scalaniu i wdrażaniu, ale nigdy przy wysyłkach ze skrzynki pocztowej (decyduje jej właściciel), przy prośbach, które agent sam postanowił do kogoś skierować, ani gdy uruchomienie rozpoczęło coś z zewnątrz, na przykład webhook rutyny. **Zawsze w tej rutynie** nie pojawia się przy scalaniu, wdrażaniu, wycofywaniu i podobnych. Aby to cofnąć, przejdź do **Aplikacje** na stronie agenta, do sekcji **Robi bez pytania**, albo do ustawień rutyny.",
         ],
       },
       {

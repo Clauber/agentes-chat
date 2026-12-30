@@ -158,3 +158,22 @@ Self-hosted installations that don't set `COMPOSIO_API_KEY` have no way to conne
 - `draft`, `send`, `reply` and `forward` take `file_ids`: up to 10 files the agent may read, uploaded ones as they are and a document in the format its id ends with (`<id>.pdf`, ADR 0200). No copy is made. The mailbox's rules decide whether it asks, as for the text.
 - The card names each file with its size, a forward's card also those the original came with, and whoever sees one in the Drive opens it from there. Each has a line in the approval's detail with its version (`File:`, `mail/preview.ts`), and a yes sends those versions: a file people edit live that changed since is refused, so the agent asks again. That detail is kept word for word, with no cut (`wholeDetail`), since the cut could take a file or a recipient. Only the text is cut, as before, but not in a run a stranger's email started: there an email with files waits on a card to read whole (ADR 0333, item 21). An Outlook forward also names the emails attached to the original, which no tool fetches; pictures in its text are part of the text.
 - All of them go or the email doesn't. Limits are the sum of the files: 18 MB (base64 makes them a third larger, and Gmail and most servers stop at 25 MB), 25 MB on a forward over SMTP with the original's, 3 MB from Outlook, where a file goes in the request itself. Read in Composio's published schemas on 2026-12-25: Gmail's send, reply and draft and Outlook's send and draft take a list of files, an Outlook reply or forward gets them on its draft one at a time, and Gmail's forward takes none, so that tool has no `file_ids`.
+
+## Addendum (2026-12-29): connecting ends on one question
+
+- A mailbox that connects asks which agent uses it, the likeliest one first (`likeliestFirst`, as ADR 0039's addendum
+  of the same day says). It is checked, at "Read and write", its level in the row's menu, only when it is an agent of
+  the person's own or already has another of their mailboxes; otherwise nobody is checked, as whoever talks to an agent
+  uses the mailbox through it. Where other people talk to an agent listed, a line under the list says so. Done gives
+  it, "Nobody yet" and the × end with nobody, and the notice names who can use it. When a save is refused halfway, the
+  agents before it have the mailbox: a later Done or "Nobody yet" takes it back from the ones no longer checked, and the
+  × names who has it. Before, four steps led to a list where every agent stood at "No access".
+- **Who gives it is unchanged:** only the person who connected it, to agents that talk to them. The list holds only
+  those, and nothing is given until Done.
+- What it does, each agent's rules and who uses it open from the notice's "Adjust" and from the mailbox's row. "Adjust"
+  opens over whatever page the person is on by then.
+- **Its other addresses aren't asked for.** The ones its sent folder shows are kept as its own when an app password
+  connects it, as the step's prefilled list did. "Addresses" on its row says they came from the emails sent, and
+  changes them and the default From. A change made there while they are looked for stays: they are saved only over the
+  list they were found for (`aliasesWere`).
+- Signing in again to a mailbox agents already use only says it is back.

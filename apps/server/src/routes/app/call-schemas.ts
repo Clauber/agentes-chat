@@ -55,9 +55,14 @@ export const CallParticipant = z
   })
   .extend({
     ...CallMedia.shape,
-    guest: z.literal(true).optional().openapi({
-      description: "A person brought into a direct conversation's call who isn't in the conversation.",
-    }),
+    guest: z
+      .literal(true)
+      .optional()
+      .openapi({
+        description:
+          "Brought into a direct conversation's call without being in the conversation: a person, or an agent in another " +
+          "agent's call, which sees and hears only what happens from `joinedAt` on.",
+      }),
   })
   .openapi("CallParticipant");
 
@@ -326,6 +331,11 @@ export const CallsAvailable = z
     guests: z.boolean().openapi({
       description: "Anyone in the workspace can be brought into a direct call. False: only its conversation's people.",
     }),
+    visits: z.boolean().openapi({
+      description:
+        "Any agent the person may talk to can come into another agent's direct call, where it sees and hears only what " +
+        "happens from then on. False: only the right hand.",
+    }),
     ownAi: z.boolean().openapi({
       description:
         "Agents here speak on their own AI in calls. False: one without AI answers there too, so don't say it won't.",
@@ -382,6 +392,10 @@ export const CallRecapCard = z
           id: z.string().max(64),
           text: z.string().max(1000),
           owner: Owner.nullable(),
+          ownerName: z.string().max(80).optional().openapi({
+            description:
+              "Who said they would do it, by the name an outside meeting showed: nothing proves who they are, so `owner` is null.",
+          }),
           due: z.string().max(40).nullable(),
           taskNumber: z.number().int().nullable(),
         }),
@@ -394,14 +408,29 @@ export const CallRecapCard = z
     words: z.number().int(),
     state: z.enum(["writing", "posted", "tasks_made", "failed"]),
     outsiders: z
-      .array(z.object({ name: z.string().max(80) }))
+      .array(
+        z.object({
+          name: z.string().max(80),
+          userId: z.string().max(64).optional().openapi({
+            description: "A member whose picture to show by that name. For display only: no proof of who they are.",
+          }),
+          member: z.literal(true).optional().openapi({
+            description: "The meeting's own service said they are that member, who then said nothing in it.",
+          }),
+        }),
+      )
       .max(100)
       .optional()
       .openapi({
-        description: "People of an outside meeting who aren't known to be of the workspace, by the name it showed.",
+        description: "The people of an outside meeting who aren't among the participants, by the name it showed.",
       }),
   })
   .openapi("CallRecapCard");
+
+export const RecapTasksMade = CallRecapCard.extend({
+  made: z.array(z.object({ id: z.string().max(64), issueId: z.uuid(), number: z.number().int() })).max(50),
+  failed: z.array(z.object({ id: z.string().max(64), code: z.string().max(100) })).max(50),
+}).openapi("RecapTasksMade");
 
 export const VoiceWord = z
   .object({

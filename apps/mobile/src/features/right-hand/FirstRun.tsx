@@ -17,7 +17,7 @@ import { brainLine } from "@agenteschat/client/lib/brain";
 import { emailName, firstName, joinNames } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { stepPermissions } from "@agenteschat/client/lib/home";
-import { aiStateOf, planHoldPhoneLine } from "@agenteschat/client/lib/no-ai";
+import { aiStateOf, planHoldPhoneLine, withPlanNext } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
 import { apiProviderOf, isAuto } from "@agenteschat/client/lib/providers";
 import type { FirstRunState } from "@agenteschat/client/lib/right-hand";
@@ -48,7 +48,7 @@ import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { paysHere } from "@/lib/store";
+import { planNextHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import { Button, type IconName } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -212,7 +212,7 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
     apps: () => openSetupStep(agent.id, "apps"),
     people: () => router.push("/invite-people"),
   };
-  const mayPay = paysHere(can(org, "manage_billing"));
+  const planNext = planNextHere(org);
   const rows = steps.map((s) => {
     const state = stateOf(s);
     const words = firstRunRow(
@@ -237,15 +237,8 @@ export function FirstRunCard({ agent, channelId }: { agent: Agent; channelId: st
       key: s,
       icon: ROW_ICON[s],
       done: state === "done",
-      title: holdLine ? planHoldPhoneLine(t, mayPay) : words.title,
-      desc: holdLine
-        ? undefined
-        : s === "plan"
-          ? t("common.joinSentences", {
-              a: words.desc ?? "",
-              b: t(mayPay ? "connectAi.billingWeb" : "standing.billing.askAdmin"),
-            })
-          : words.desc,
+      title: holdLine ? planHoldPhoneLine(t, planNext) : words.title,
+      desc: holdLine ? undefined : s === "plan" ? withPlanNext(t, words.desc ?? "", planNext) : words.desc,
       dim: state === "afterPlan",
       saying: said && beatRow(said.step) === s ? said.text : null,
       // A personal workspace's first question is answered by the chips under it (`AboutYouAnswers`), not a button.

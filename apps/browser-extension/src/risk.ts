@@ -26,6 +26,10 @@ const confirm =
   /^(ok|yes|sim|confirm|confirmar|accept|aceitar|continue|continuar|proceed|prosseguir|submit|enviar|allow|permitir|save|salvar|apply|aplicar|agree|concordo)\b/;
 const cancel = /^(cancel|cancelar|deny|negar|back|voltar|no|nao|reject|recusar|close|fechar|discard|descartar)\b/;
 
+const takesAway = /^(delete|excluir|apagar|remove|remover)$/;
+/** A button called just that takes away what it stands by. */
+export const isDelete = (label: string) => takesAway.test(words(label));
+
 function consequence(text: string): BrowserRisk | undefined {
   if (pay.test(text)) return "payment";
   if (security.test(text)) return "access";
@@ -41,7 +45,7 @@ export function controlRisk(
   identity: string,
   context: string,
 ): BrowserRisk | undefined {
-  if (command.action === "fill") return;
+  if (["fill", "add", "replace"].includes(command.action)) return;
   const name = words(label);
   const control = words(identity);
   if (command.action === "select") {
@@ -63,7 +67,7 @@ export function controlRisk(
   const direct = consequence(control) ?? consequence(name);
   if (direct) return direct;
   if (cancel.test(name)) return;
-  if (command.action === "press" || confirm.test(name) || /^(delete|excluir|apagar|remove|remover)$/.test(name)) {
+  if (command.action === "press" || confirm.test(name) || takesAway.test(name)) {
     const nearby = words(context);
     const risk = consequence(nearby);
     if (risk) return risk;

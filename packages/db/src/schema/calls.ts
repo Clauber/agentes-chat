@@ -140,7 +140,10 @@ export const callParticipants = pgTable(
      */
     screenBy: text().$type<"ask" | "work" | "stopped" | "empty">(),
     invitedByUserId: text().references(() => users.id, { onDelete: "set null" }),
-    /** People only, brought into a direct conversation's live call from outside it: they get the call and nothing else of it. */
+    /**
+     * Brought into a direct conversation's live call from outside it: a person, or an agent in another agent's. They get
+     * the call from then on and nothing else of it.
+     */
     guest: boolean().notNull().default(false),
     joinedAt: timestamp({ withTimezone: true }),
     /** Null in a guest's `left` seat: they pressed Leave, so they come back as someone new. One who dropped may be back. */

@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { MACHINE_PROTOCOL_VERSION, MCP_TOOLS_MAX, MISSION_MCP_TOOLS, type ServerFrame } from "@agenteschat/adapters";
+import {
+  MACHINE_PROTOCOL_VERSION,
+  MCP_READ_ONLY,
+  MCP_TOOLS_MAX,
+  MISSION_MCP_TOOLS,
+  type ServerFrame,
+} from "@agenteschat/adapters";
 import { and, eq, schema } from "@agenteschat/db";
 import {
   createMission,
@@ -150,6 +156,67 @@ describe("runner MCP bridge (ADR 0032)", () => {
       properties: { id: { type: "string", minLength: 1 }, name: { type: "string" } },
     });
     expect(lookup?.inputSchema.oneOf).toBeUndefined();
+  });
+
+  test("tools/list says which of our tools only read: the CLI may run those of one step at the same time", async () => {
+    const tool = (t: Partial<ToolDefinition> & Pick<ToolDefinition, "name" | "scope">): ToolDefinition => ({
+      description: t.name,
+      inputSchema: { type: "object" },
+      execute: async () => ({ content: "ok" }),
+      ...t,
+    });
+    const own: ToolSource = {
+      name: "own-tools",
+      tools: async () => [
+        tool({ name: "load_skill", scope: "skills:read" }),
+        tool({ name: "read_skill_file", scope: "skills:read" }),
+        tool({ name: "run_skill_script", scope: "skills:run" }),
+        tool({ name: "lookup_asks", scope: "github:pr.read", sensitive: true }),
+      ],
+    };
+    // A connected app's reads wait for each other: nothing here holds a CLI to the few its rate limit takes.
+    const connectionId = crypto.randomUUID();
+    const app: ToolSource = {
+      name: "app-tools",
+      tools: async () => [tool({ name: "app_lookup", scope: "app:read", connectionId, connectorLabel: "App" })],
+    };
+    f = await setup({ machines: true, toolSources: [own, app], reply: () => ({ chunks: ["ok"] }) });
+    const paired = await pairedMachine(f);
+    await f.db.insert(schema.connectorConnections).values({
+      id: connectionId,
+      orgId: f.org.id,
+      connector: "app",
+      label: "App",
+      toolPrefix: "app",
+      authType: "none",
+      serverUrl: "https://app.example.com",
+    });
+    await grantScopes(f.db, f.org.id, f.agent.id, [
+      { connectionId, scope: "app:read" },
+      { connectionId: null, scope: "skills:read" },
+      { connectionId: null, scope: "skills:run" },
+      { connectionId: null, scope: "github:pr.read" },
+    ]);
+    const runner = bridgeRunner(f.machineHub as MachineHub);
+    await runner.hello(paired.token);
+    const run = await runningRun();
+    const token = await issueRunToolToken(f.db, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      machineId: paired.machineId,
+      runId: run.id,
+    });
+    const listed = await runner.list(token);
+    const marked = listed.ok ? listed.tools.filter((t) => t._meta?.[MCP_READ_ONLY] === true).map((t) => t.name) : [];
+    expect(marked).toContain("load_skill");
+    expect(marked).toContain("read_skill_file");
+    // The computer's own reads, in the same list; its changes, a script, a tool that asks and an app's read are not.
+    expect(marked).toContain("read_file");
+    const rest = ["app_lookup", "lookup_asks", "run_skill_script", "run_code", "write_file", "import_file"];
+    for (const name of rest) {
+      expect(names(listed)).toContain(name);
+      expect(marked).not.toContain(name);
+    }
   });
 
   test("a call goes through the gateway: steps recorded; a gated call posts the card and pauses the run", async () => {
@@ -345,6 +412,7 @@ describe("a background task outside a mission (ADR 0032 addendum 2026-12-21)", (
       await runner.hello(paired.token);
       return { gh, paired, runner };
     })();
+    const { id: runId } = await runningRun();
     const start = (executor: "claude" | "shell") =>
       startMachineTask(
         { db: f.db, pubsub: f.pubsub, call: (f.machineHub as MachineHub).call },
@@ -356,7 +424,7 @@ describe("a background task outside a mission (ADR 0032 addendum 2026-12-21)", (
           machineName: "MacBook",
           channelId: f.general.id,
           threadRootId: null,
-          runId: null,
+          runId,
           requestedByUserId: f.owner.id,
           title: "Read the spec",
           executor,

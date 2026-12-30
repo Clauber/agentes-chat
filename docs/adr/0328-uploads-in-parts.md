@@ -3,11 +3,11 @@
 - Status: Accepted
 - Date: 2026-12-22
 - Code: engine `packages/engine/src/file-uploads.ts`, `uploads.ts` (`startMachineParts`, `putMachinePart`,
-  `finishMachineParts`); adapters `packages/adapters/src/blob.ts`, `s3.ts`, `blob-disk.ts`,
-  `blob-postgres.ts`, `machine-protocol.ts` (`PUSH_PARTS_PROTOCOL`); server `apps/server/src/routes/app/file-uploads.ts`, `routes/machines.ts`; runner
+  `machinePartAddress`, `finishMachineParts`); adapters `packages/adapters/src/blob.ts`, `s3.ts`, `blob-disk.ts`,
+  `blob-postgres.ts`, `machine-protocol.ts` (`PUSH_PARTS_PROTOCOL`, `PartAddress`); server `apps/server/src/routes/app/file-uploads.ts`, `routes/machines.ts`; runner
   `apps/server/runner/push.ts`; client `packages/client/src/api/upload.ts`; web `apps/web/src/components/drive/DriveUploads.tsx`,
   `lib/leave-guard.ts`; phone `apps/mobile/src/features/files/upload-part.ts`, `upload-progress.ts`; config `MAX_FILE_MB`;
-  db `file_uploads` (migration 0498)
+  db `file_uploads` (migration 0498), `artifact_versions.sender_sha256` (0560)
 
 ## Context
 
@@ -60,10 +60,30 @@ folder zipped on an agent's computer.
 
 ### 4. An agent's computer
 
-`upload_file` sends a file, or a folder's `.zip`, over 8 MB in parts from protocol 123 on, through the server with the
-machine's token, read from the disk one part at a time. In system mode the agent's worker names the step ("start", a
+`upload_file` sends a file, or a folder's `.zip`, over 8 MB in parts from protocol 123 on, read from the disk one part at
+a time. In system mode the agent's worker names the step ("start", a
 number, "finish") and root alone makes the address from it, so the token goes nowhere else. An older runner keeps
 256 MB in one request, and past it the agent is told the computer needs an update.
+
+Where the file goes to the server's own bucket and a browser would get a signed link, the computer sends its parts there
+too: the start's answer says `direct`, and the runner asks for one part's address at a time
+(`POST …/parts/{number}/address`, with the machine's token and the part's SHA-256) and sends the part to the bucket
+itself (`withDirectParts`). It is the very request the server would make (`signedPart`):
+signed for that part of that upload, its hash and its exact size, and too old for a bucket after 15 minutes. A signed
+link is for an hour and says nothing of size, which a program that isn't ours could use to fill the bucket.
+
+- Any part that doesn't get there goes through the server instead, in the middle of a file too. The bucket's answer has
+  to name the part it kept (`ETag`): a filter's page that says 200 kept nothing. Where the bucket can't be reached (it
+  has 5 seconds to answer a first word), refuses, or another program answers for it, the computer doesn't try it again
+  for an hour.
+- For a workspace that keeps its files in storage of its own, a computer's parts always go through the server, because
+  the server is what that storage's owner let in. The server decides it where it gives the address out
+  (`onlyThroughServer`): `direct` is false and a runner that asks all the same gets none. A browser's links are as in 1.
+- An older runner asks for nothing, and a server with no bucket, an `http` one or `S3_PRESIGNED_URLS=false` never says
+  `direct`: both go on through the server.
+- In system mode root asks and sends, as it does every upload: the bytes take the computer's own route, never the one
+  its agents' traffic is sent through, and no agent's program sees an address. The machine's token never goes to the
+  bucket.
 
 ### 5. The phone
 
@@ -85,4 +105,14 @@ comes back.
 - A bucket needs a CORS rule that allows `PUT` from the app's address for uploads to go straight to it
   (`SELF_HOSTING.md`, Files). Without it they go through the server.
 - A proxy in front only has to pass 8 MB bodies for Drive files. Skill archives and voice messages keep their own sizes.
-- A file's SHA-256 is worked out after it is stored (`file.hash`), as the server no longer sees its bytes go by.
+- The server never has a file sent in parts whole, so its SHA-256 (`artifact_versions.sha256`) is empty when the file is
+  made. One with no hash from its sender (an app's upload) is read back once by the job `file.hash`.
+- An agent's computer gives the file's hash with the finish, after reading the file for its parts. It is kept as the
+  sender's word (`sender_sha256`), and the file isn't read back: that was a third trip over the server's connection for
+  every byte. The word will do where a lie only hurts the sender's own file: a computer that fetches the file checks its
+  copy against it, and a reply shows two files of one size and hash as one card.
+- It never says whose bytes a file holds. The rule that lets an agent post its person's files with no card asks whether
+  the same bytes came from anyone else: `hashSameSize` first reads every file of that size in the workspace that has no
+  hash of ours, up to 512 MB and 30 seconds while the call waits. Past that the job reads it, and until then the card asks. The search
+  for the same bytes already saved in a conversation (`sameBytesHere`) compares only hashes of ours, so it may keep a
+  second copy and never takes one file for another. An agent is told a file's hash only when it is ours.

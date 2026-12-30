@@ -331,6 +331,18 @@ describe("Settings › Connectors: the Plugins group (ADR 0280)", () => {
     expect(screen().queryByRole("region", { name: "Plugins" })).toBeNull();
   });
 
+  test("an agent with only a plugin sees its plugin instead of the empty list", async () => {
+    const { api } = withPlugins([
+      installOf({ id: "pi-wa", plugin: "whatsapp", agentId: ATLAS_ID }),
+      installOf({ id: "pi-x", plugin: "x-api", agentId: ADA_ID }),
+    ]);
+    await renderApp(`/org/${ORG_ID}/settings/connectors?for=${ATLAS_ID}`, { api });
+    await settle(8);
+    expect(pluginsGroup().textContent).toContain("WhatsApp");
+    expect(pluginsGroup().querySelectorAll(".store-item")).toHaveLength(1);
+    expect(screen().queryAllByText("Nada com esse filtro.")).toHaveLength(0);
+  });
+
   test("a line per install with its account and state in words, then its agent or what the person does next; Remove asks first", async () => {
     const left: string[] = [];
     setNavigateAway((url) => left.push(url));
@@ -774,7 +786,7 @@ describe("the app store: plugins (ADR 0280)", () => {
     const id = fake.installs.at(-1)?.id as string;
     let working = dialogNamed("X API na Ada");
     expect(stepsOf(working)).toBe("Passo 1 de 4 · Instalando no computador");
-    expect(noteOf(working)).toBe("Segue sozinho. Pode fechar esta janela.");
+    expect(noteOf(working)).toBe("Segue sozinho. Não precisa esperar aqui.");
     expect(left).toEqual([]);
 
     // X's page opens by itself once it's ready, for who just sent the keys from here; once.

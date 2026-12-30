@@ -682,7 +682,8 @@ export async function completeComposioConnect(
  * Renames, turns actions on or off, sets the mailbox's other addresses and
  * the one new mail goes out from, or replaces the IMAP app password after
  * testing it. An agent pinned to an address the mailbox no longer has goes
- * back to the default.
+ * back to the default. With `aliasesWere`, nothing changes once the saved list
+ * is another: someone edited it since that list was read.
  */
 export async function updateMailAccount(
   deps: MailDeps,
@@ -695,6 +696,7 @@ export async function updateMailAccount(
     offActions?: string[];
     askActions?: string[];
     aliases?: string[];
+    aliasesWere?: string[];
     defaultFrom?: string | null;
   },
 ): Promise<{ ok: true; account: MailAccountView } | { ok: false; error: MailTestError }> {
@@ -756,10 +758,14 @@ export async function updateMailAccount(
     });
   }
   if (Object.keys(set).length > 0) {
-    await deps.db
+    const [saved] = await deps.db
       .update(mailAccounts)
       .set({ ...set, updatedAt: new Date() })
-      .where(eq(mailAccounts.id, row.id));
+      .where(
+        and(eq(mailAccounts.id, row.id), input.aliasesWere ? eq(mailAccounts.aliases, input.aliasesWere) : undefined),
+      )
+      .returning({ id: mailAccounts.id });
+    if (!saved) return { ok: true, account: await getMailAccountView(deps.db, orgId, row.id, actorId) };
     if (input.aliases !== undefined || input.defaultFrom !== undefined) {
       await deps.db
         .update(mailAgentPolicies)

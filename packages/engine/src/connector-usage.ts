@@ -21,7 +21,7 @@ import { codingApps, isCodingApp } from "@agenteschat/providers/coding";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { GITHUB_APP_AUTH } from "./connectors/connections";
 import { CUSTOM_PREFIX } from "./connectors/custom";
-import { MCP_PRESETS, mcpPreset, presetForServer } from "./connectors/presets";
+import { mcpPreset, presetForServer, presetOnHost } from "./connectors/presets";
 import { machineAppId } from "./connectors/transport";
 import { ValidationError } from "./errors";
 import { getOrMake, utcDayMs } from "./format";
@@ -74,7 +74,7 @@ function customKey(serverUrl: string) {
     if (preset) return preset.id;
     const host = new URL(serverUrl).hostname;
     // Another URL on a preset's server (Supabase's `?project_ref=`, a path of its own) is still that service.
-    const onHost = MCP_PRESETS.find((p) => new URL(p.serverUrl).hostname === host);
+    const onHost = presetOnHost(host);
     if (onHost) return onHost.id;
     // A hostname has a dot and our ids never do, so the two can't meet.
     return HOSTNAME.test(host) && host.includes(".") ? host : "custom";

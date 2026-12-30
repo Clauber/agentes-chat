@@ -1,4 +1,12 @@
-import type { ApiClient, Approval, DriveFolder } from "@agenteschat/client";
+import type {
+  ApiClient,
+  Approval,
+  DriveFolder,
+  Routine,
+  RoutineInput,
+  RoutineRun,
+  VaultItem,
+} from "@agenteschat/client";
 import { ADA_ID, ATLAS_ID, ENG_ID, type FakeState, NOW, ORG_ID, seedDm } from "../../web/test/fake-api";
 import { notification } from "../../web/test/fakes/notifications";
 
@@ -29,7 +37,7 @@ const QUESTION_ID = "n-question";
 const REPORTS_FOLDER_ID = "folder-reports";
 const EMPTY_FOLDER_ID = "folder-empty";
 /** Stands for the first sample file, whose id the fake makes up as it seeds. */
-const FIRST_FILE_ID = "file-first";
+export const FIRST_FILE_ID = "file-first";
 
 const ago = (minutes: number) => new Date(NOW.getTime() - minutes * 60_000).toISOString();
 
@@ -217,10 +225,249 @@ export function northwind(state: FakeState, api: ApiClient) {
   dms.list = async (orgId, ...rest) => (orgId === NORTH_ID ? [] : dmsOf(orgId, ...rest));
 }
 
+/**
+ * The Vault with a certificate beside a login and a key: `/settings/vault`, its page at
+ * `/settings/vault-item?id=vault-certificate`, and a new one at `/settings/vault-new?scope=team`.
+ */
+export function vault(api: ApiClient) {
+  const item = (own: Pick<VaultItem, "id" | "kind" | "title"> & Partial<VaultItem>): VaultItem => ({
+    scope: "team",
+    ownerUserId: null,
+    description: "",
+    website: null,
+    match: "site",
+    username: null,
+    keyName: null,
+    keyHint: null,
+    hasSecret: true,
+    contact: null,
+    connectionId: null,
+    sourceName: null,
+    accessFromConnection: false,
+    access: { everyone: true, roleIds: [], userIds: [], allAgents: true, agentIds: [] },
+    missing: false,
+    createdByUserId: "u-walter",
+    createdByAgentId: null,
+    lastUsedAt: null,
+    createdAt: ago(9000),
+    updatedAt: ago(9000),
+    can: { edit: true, delete: true },
+    ...own,
+  });
+  const items = [
+    item({
+      id: "vault-certificate",
+      kind: "certificate",
+      title: "Company certificate",
+      keyName: "ACME_SIGNING",
+      keyHint: "acme-signing.pfx",
+      description: "Signs the desktop app before a release",
+    }),
+    item({ id: "vault-key", kind: "key", title: "Payments", keyName: "ACME_API_KEY", description: "Test mode" }),
+    item({
+      id: "vault-login",
+      kind: "login",
+      title: "Acme mail",
+      website: "https://mail.example.com",
+      username: "walter@example.com",
+    }),
+  ];
+  api.vault = {
+    overview: async () => ({ items, connections: [], sources: [], canManageTeam: true }),
+    item: async (_org: string, id: string) => ({ ...items.find((i) => i.id === id), uses: [] }),
+  } as unknown as NonNullable<ApiClient["vault"]>;
+}
+
+/**
+ * The calendar's day as it is where it is opened: a long reminder at 15:00, and two events of the person's own Google
+ * Calendar, one held in a Meet with a room. In Northwind that calendar needs its sign-in again.
+ */
+export function calendar(api: ApiClient) {
+  const today = (hour: number, minute = 0) => new Date(new Date().setHours(hour, minute, 0, 0)).toISOString();
+  const own = (id: string, title: string, start: string, end: string) => ({
+    id,
+    title,
+    start,
+    end,
+    allDay: false,
+    startDate: null,
+    endDate: null,
+    location: null as string | null,
+    meetUrl: null as string | null,
+    url: "https://calendar.google.com/calendar",
+  });
+  const range = api.calendar.range.bind(api.calendar);
+  api.calendar.range = async (...asked) => ({
+    ...(await range(...asked)),
+    reminders: [
+      {
+        id: "reminder-notes",
+        message:
+          "Compare this month's report with the last one and write what changed.\n\nThe template is at https://example.com/reports/monthly\n\n1. Note the total of each category.\n2. Mark whatever rose more than ten percent, with the likely cause.\n3. Write five lines for the team, no table.\n\nIf the report isn't ready yet, ask in the channel who has it.",
+        at: today(15),
+        forUserId: "u-walter",
+        channelId: ENG_ID,
+        threadId: null,
+        agentId: ADA_ID,
+        createdBy: "u-walter",
+        canCancel: true,
+      },
+    ],
+  });
+  api.calendar.external = async (orgId) =>
+    orgId === NORTH_ID
+      ? { events: [], reconnectId: "conn-calendar" }
+      : {
+          events: [
+            {
+              ...own("supplier", "Call with a supplier", today(10), today(10, 45)),
+              location: "Room 2",
+              meetUrl: "https://meet.google.com/abc-defg-hij",
+            },
+            { ...own("lunch", "Lunch with João", today(12), today(13)), location: "Corner bakery" },
+          ],
+          reconnectId: null,
+        };
+}
+
 /** The team's api: the Drive's folders, and #eng's thread kept as the server keeps one a reply opened. */
 export function teamApi(api: ApiClient) {
   drive(api);
   void (
     api.threads as ApiClient["threads"] & { openByReply(o: string, t: string, at: string): Promise<void> }
   ).openByReply(ORG_ID, "m-1", ago(50));
+}
+
+const run = (over: Partial<RoutineRun>): RoutineRun => ({
+  id: "run-now",
+  at: ago(2),
+  status: "running",
+  code: null,
+  summary: "",
+  brain: "model",
+  link: null,
+  finishedAt: null,
+  ...over,
+});
+const used = (tokens: number, runs = 7): Routine["usage"] => ({ runs, tokens, costNanoUsd: 0, billedTo: "plan" });
+const daily: RoutineInput["trigger"] = {
+  type: "schedule",
+  rule: { freq: "daily", interval: 1, times: ["08:00"], timezone: "America/Sao_Paulo" },
+};
+const telegram: RoutineInput["trigger"] = { type: "event", event: "telegram.message" };
+
+/**
+ * One routine for each state its row, its page and the questions before it stops tell apart: at work, in line behind
+ * another, two that hear no Telegram bot (none connected, their agent can't read it), one waiting for its agent's AI,
+ * one its agent ended, one paused, one somebody else's and a one-off already done.
+ */
+const ROUTINES: { name: string; prompt: string; trigger: RoutineInput["trigger"]; over: Partial<Routine> }[] = [
+  {
+    name: "Morning digest",
+    prompt: "Sum up what came in overnight and say what needs an answer today.",
+    trigger: daily,
+    over: { state: "running", recentRuns: [run({})], usage: used(182_000) },
+  },
+  {
+    name: "Order check",
+    prompt: "Look for orders that are late and say which carrier to ask.",
+    trigger: daily,
+    over: { state: "running", recentRuns: [run({ id: "run-line", status: "queued" })], usage: used(64_000) },
+  },
+  {
+    name: "Front desk",
+    prompt: "Answer who writes, and pass on what you can't answer.",
+    trigger: telegram,
+    over: { trigger: { type: "event", event: "telegram.message", lacks: "bot" } },
+  },
+  {
+    name: "Night desk",
+    prompt: "Answer who writes after hours.",
+    trigger: telegram,
+    over: { trigger: { type: "event", event: "telegram.message", lacks: "access" }, usage: used(9_400, 3) },
+  },
+  {
+    name: "Weekly numbers",
+    prompt: "Compare this week's numbers with the last one's.",
+    trigger: daily,
+    over: {
+      recentRuns: [
+        run({ id: "run-late", status: "queued", code: "waiting_ai_back" }),
+        run({ id: "run-failed", status: "failed", code: "no_ai", at: ago(600), finishedAt: ago(599) }),
+      ],
+      usage: used(41_000, 1),
+    },
+  },
+  {
+    name: "Domain transfer",
+    prompt: "Check whether the domain moved, and say so once it did.",
+    trigger: daily,
+    over: { active: false, state: "paused", pausedReason: "done", nextRunAt: null, usage: used(3_100) },
+  },
+  {
+    name: "Competitor prices",
+    prompt: "Read the price pages and say what changed.",
+    trigger: daily,
+    over: { active: false, state: "paused", nextRunAt: null },
+  },
+  { name: "Team birthdays", prompt: "Say whose day it is.", trigger: daily, over: { canManage: false } },
+  {
+    name: "Launch reminder",
+    prompt: "Remind the team that the launch is today.",
+    trigger: { type: "once", at: ago(-60) },
+    over: { active: false, state: "active", nextRunAt: null },
+  },
+];
+
+/** The routines of `ROUTINES` beside the seed's, and Ada's message that ended one, with its Undo. */
+export function routines(state: FakeState, api: ApiClient) {
+  const part = api.routines;
+  const { list, runs, create, setActive } = part;
+  const overs = new Map<string, Partial<Routine>>();
+  let made: Promise<unknown> | null = null;
+  const make = async () => {
+    for (const [i, { name, prompt, trigger, over }] of ROUTINES.entries()) {
+      const agentId = i % 2 === 0 ? ADA_ID : ATLAS_ID;
+      const target = { type: "channel", channelId: ENG_ID } as const;
+      const { id } = await create(ORG_ID, { name, prompt, agentId, trigger, target });
+      if (over.active === false) await setActive(ORG_ID, id, false);
+      overs.set(id, over);
+    }
+  };
+  part.list = async (orgId) => {
+    made ??= make();
+    await made;
+    return (await list(orgId)).map((r) => {
+      const over = overs.get(r.id);
+      // One paused or resumed here goes on as the fake keeps it.
+      return over && (over.active ?? true) === r.active ? { ...r, ...over } : r;
+    });
+  };
+  part.runs = async (orgId, id) => overs.get(id)?.recentRuns ?? runs(orgId, id);
+  state.messages.push({
+    id: "m-ended",
+    channelId: DM_ADA_ID,
+    threadId: null,
+    author: { type: "agent", id: ADA_ID },
+    body: "The domain moved this morning, so I stopped checking.",
+    mentionedAgentIds: [],
+    agentRunId: "r-ended",
+    createdAt: ago(3),
+    actions: [
+      {
+        id: "act-ended",
+        kind: "routine.updated",
+        agentId: ADA_ID,
+        messageId: "m-ended",
+        requestedByUserId: "u-walter",
+        target: { type: "routine", id: "rt-ended", title: "Domain transfer" },
+        params: { name: "Domain transfer", fields: ["active"], active: false, ended: true },
+        createdAt: ago(3),
+        undoableUntil: ago(-7 * 24 * 60),
+        undoneAt: null,
+        undoneByUserId: null,
+        redoneAt: null,
+      },
+    ],
+  });
 }

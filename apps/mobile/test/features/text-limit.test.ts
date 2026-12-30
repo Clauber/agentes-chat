@@ -16,8 +16,7 @@ describe("a long text field never cuts what is pasted or dictated", () => {
     "features/agents/AgentEditScreen.tsx",
     "features/agents/NewAgentScreen.tsx",
     "features/issues/NewIssueForm.tsx",
-    // Recado no e-mail, pushed over Convidar pessoas.
-    "features/members/InvitePickers.tsx",
+    "features/members/InviteNote.tsx",
     "features/members/SuggestPerson.tsx",
     "features/members/JoinRequestsScreen.tsx",
     "features/routines/RoutineForm.tsx",

@@ -1,7 +1,9 @@
 import { type Message, useMessageVersions } from "@agenteschat/client";
+import { isGone } from "@agenteschat/client/lib/errors";
 import { dayAndTime } from "@agenteschat/client/lib/format";
-import { namedMentions, plainInline } from "@agenteschat/client/lib/markdown";
-import { Dialog, DialogBody, Diff, type DiffLine, diffWords } from "@agenteschat/ui";
+import { namedMentions } from "@agenteschat/client/lib/markdown";
+import { foldedChange, versionLines } from "@agenteschat/client/lib/message-history";
+import { Dialog, DialogBody, Diff } from "@agenteschat/ui";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
@@ -11,38 +13,11 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { ClippedBody } from "./ClippedBody";
 import "./message-history.css";
 
-/** Unchanged words longer than this fold to those beside each change, the rest one click away. */
-const FOLD_OVER = 600;
-const FOLD_KEEPS = 160;
-
-/** A change in a long text, without the long stretches it left as they were. Null: short enough to read whole. */
-function folded(lines: DiffLine[]): DiffLine[] | null {
-  if (lines.length < 2 || !lines.some((l) => l.kind === "same" && l.text.length > FOLD_OVER)) return null;
-  return lines.map((l, i) => {
-    if (l.kind !== "same" || l.text.length <= FOLD_OVER) return l;
-    const start = i === 0 ? "" : l.text.slice(0, FOLD_KEEPS).replace(/\S*$/, "");
-    const end = i === lines.length - 1 ? "" : l.text.slice(-FOLD_KEEPS).replace(/^\S*/, "");
-    return { kind: "same", text: `${start}…${end}` };
-  });
-}
-
-/** A version's words as they read, without the marks of bold or a link; code as it was typed. */
-const asRead = (text: string) => (text.includes("```") ? text : plainInline(text));
-
-/** What a version changed. One that touched only the marks (a link's address) shows them as typed. */
-function changes(before: string, text: string): DiffLine[] {
-  const [was, now] = [asRead(before), asRead(text)];
-  return was === now ? diffWords(before, text) : diffWords(was, now);
-}
-
 /** One version: its words with what changed from the one before (`before` null: the first, nothing to compare). */
 function Version({ id, text, before }: { id: string; text: string; before: string | null }) {
   const { t } = useTranslation();
-  const lines = useMemo<DiffLine[]>(
-    () => (before === null ? [{ kind: "same", text: asRead(text) }] : changes(before, text)),
-    [before, text],
-  );
-  const short = useMemo(() => folded(lines), [lines]);
+  const lines = useMemo(() => versionLines(before, text), [before, text]);
+  const short = useMemo(() => foldedChange(lines), [lines]);
   return (
     <ClippedBody id={id} lead={short ? "" : undefined}>
       {(clip, lead) => (
@@ -85,7 +60,7 @@ export function MessageHistoryDialog({ message, onClose }: { message: Message; o
               <span>{name}</span>
             </p>
           )}
-          {versions.data ? (
+          {versions.data && !isGone(versions.error) ? (
             <ol className="msg-history__list">
               {list.map((v, i) => (
                 <li key={v.at}>

@@ -13,6 +13,7 @@ import { writeSessionTool } from "./bridge";
 import { hasCodingSessions } from "./links";
 import { codingRequestTexts } from "./project-request";
 import { publicProject, requestedProject, resolveProject } from "./projects";
+import { CodingRefused } from "./provider";
 import { codingAdapters } from "./registry";
 import { mentionedCodingSession } from "./sessions";
 import { codingTasksHere, codingView, startCodingTask, taskFromChat } from "./tasks";
@@ -240,7 +241,8 @@ export function createCodingToolSource(deps: CodingDeps): ToolSource {
                   content:
                     error instanceof ValidationError ||
                     error instanceof NotFoundError ||
-                    error instanceof ForbiddenError
+                    error instanceof ForbiddenError ||
+                    error instanceof CodingRefused
                       ? error.message
                       : `${app} didn't confirm the request. Check coding_task_status before trying again.`,
                   isError: true,

@@ -370,7 +370,7 @@ interface RowAction {
 
 /**
  * One row, one line: the agent's face (its aura at work, looking up while it waits on a person), its name and what it
- * does in an agent's line's words ("ajudando a Ada", "esperando você" in amber), where and on what in quiet type, cut
+ * does in an agent's line's words ("a pedido da Ada", "esperando você" in amber), where and on what in quiet type, cut
  * with "…", its time, and ⋯. Whole in its tip. The row opens its place; while it stops it says so and does nothing.
  */
 function AgoraRow({

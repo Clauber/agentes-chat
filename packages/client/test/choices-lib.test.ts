@@ -3,17 +3,16 @@ import { ApiError } from "../src/api/http";
 import type { Message } from "../src/api/types";
 import {
   answeredFirst,
-  choiceAnsweredBelow,
   choiceDetail,
   choiceLetter,
   choiceOfKey,
   choiceReplyLine,
   choiceReplyRows,
-  choiceSummary,
   emptyDraft,
   moveStep,
   otherChoice,
   pickChoice,
+  pickedOnCardAbove,
 } from "../src/lib/choices";
 import { buildTimeline } from "../src/lib/timeline";
 
@@ -48,7 +47,7 @@ test("several: each pick moves on, Back and Next walk them, and the last open on
 });
 
 test("Outra resposta: the pick past the last option, with what was written; picking an option again drops it", () => {
-  const [when, who] = Q as [(typeof Q)[0], (typeof Q)[0]];
+  const [when] = Q as [(typeof Q)[0], (typeof Q)[0]];
   expect(otherChoice(when)).toBe(2);
   expect(choiceOfKey("3", when.options.length + 1)).toBe(otherChoice(when));
   const wrote = pickChoice(emptyDraft(Q), otherChoice(when), "Na sexta, depois do deploy");
@@ -57,17 +56,9 @@ test("Outra resposta: the pick past the last option, with what was written; pick
   // Back to the first question and a plain option this time: nothing written goes.
   const again = pickChoice(moveStep(pickChoice(wrote.draft, 1).draft, -1), 0);
   expect(again.send).toEqual({ picks: [0, 1] });
-  expect(choiceSummary(Q, [2, otherChoice(who)], ["Na sexta, depois do deploy", "A Lia"])).toEqual([
-    { question: "Quando?", letter: "3", label: "Na sexta, depois do deploy", written: true },
-    { question: "Quem revisa?", letter: "4", label: "A Lia", written: true },
-  ]);
 });
 
-test("the answered card and the compact reply", () => {
-  expect(choiceSummary(Q, [1, 0])).toEqual([
-    { question: "Quando?", letter: "2", label: "Amanhã" },
-    { question: "Quem revisa?", letter: "1", label: "Ana" },
-  ]);
+test("the compact reply", () => {
   expect(choiceReplyLine("@dev Amanhã")).toBe("Amanhã");
   expect(choiceReplyLine("Amanhã")).toBe("Amanhã");
 });
@@ -133,40 +124,52 @@ const reply: Message = {
   createdAt: "2026-10-16T10:01:00Z",
 };
 
-test("only the card repeated in the next visible reply is folded, including when history loads out of order", () => {
-  const first = (list: Message[]) => buildTimeline(list, [], []).find((r) => r.kind === "message");
-  expect(first([reply, card])).toMatchObject({ message: card, answeredChoiceId: "c1" });
+test("a pick right under its card is said by the card, also when history loads out of order; away from it, by itself", () => {
+  const picked = (list: Message[]) =>
+    buildTimeline(list, [], []).find((r) => r.kind === "message" && r.message.id === reply.id);
+  expect(picked([reply, card])).toMatchObject({ onCard: true });
   expect(
-    first([card, { ...reply, id: "between", body: "Oi", meta: {}, createdAt: "2026-10-16T10:00:30Z" }, reply]),
-  ).not.toHaveProperty("answeredChoiceId");
-  expect(first([card, { ...reply, createdAt: "2026-10-17T10:00:00Z" }])).not.toHaveProperty("answeredChoiceId");
-  expect(first([card])).not.toHaveProperty("answeredChoiceId");
-  expect(card.meta?.artifacts).toEqual([
-    { id: "c1", version: 1 },
-    { id: "keep", version: 1 },
+    picked([card, { ...reply, id: "between", body: "Oi", meta: {}, createdAt: "2026-10-16T10:00:30Z" }, reply]),
+  ).not.toHaveProperty("onCard");
+  expect(picked([card, { ...reply, createdAt: "2026-10-17T10:00:00Z" }])).not.toHaveProperty("onCard");
+  expect(picked([reply])).not.toHaveProperty("onCard");
+});
+
+test("a pick its card says draws no name: what its author writes next shows theirs, and only the one after groups", () => {
+  const next = { ...reply, id: "next", body: "Oi", meta: {}, createdAt: "2026-10-16T10:02:00Z" };
+  const after = { ...next, id: "next-2", createdAt: "2026-10-16T10:03:00Z" };
+  const grouped = (list: Message[]) =>
+    buildTimeline(list, [], []).flatMap((r) => (r.kind === "message" ? [[r.message.id, r.grouped]] : []));
+  expect(grouped([card, reply, next, after]).slice(2)).toEqual([
+    ["next", false],
+    ["next-2", true],
+  ]);
+  // Away from its card the pick is a line under its author's name, and the next one groups under it.
+  expect(grouped([reply, next])).toEqual([
+    ["answer", false],
+    ["next", true],
   ]);
 });
 
-test("keep the card when a reply is edited, old, unsent, unrelated or cannot stand in for the entire card", () => {
-  expect(choiceAnsweredBelow(card, reply)).toBe("c1");
+test("only a sent pick of a card still on the agent's message is said by it", () => {
+  expect(pickedOnCardAbove(card, reply)).toBe(true);
+  expect(pickedOnCardAbove({ ...card, body: "" }, reply)).toBe(true);
   for (const change of [
     { local: "pending" },
     { local: "failed" },
+    { deleted: true },
     { author: card.author },
     { threadId: "elsewhere" },
     { channelId: "other" },
-    { body: "Quando? Hoje" },
     { meta: {} },
-    { meta: { choiceReply: { id: "c1" } } },
     { meta: { choiceReply: { ...choiceReply, id: "other" } } },
   ] satisfies Partial<Message>[])
-    expect(choiceAnsweredBelow(card, { ...reply, ...change })).toBeUndefined();
+    expect(pickedOnCardAbove(card, { ...reply, ...change })).toBe(false);
   for (const change of [
     { local: "failed" },
-    { body: "  " },
     { author: reply.author },
     { meta: {} },
     { meta: { artifacts: [{ id: "c1", deleted: true }] } },
   ] satisfies Partial<Message>[])
-    expect(choiceAnsweredBelow({ ...card, ...change }, reply)).toBeUndefined();
+    expect(pickedOnCardAbove({ ...card, ...change }, reply)).toBe(false);
 });

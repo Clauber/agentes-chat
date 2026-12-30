@@ -19,7 +19,6 @@ use tauri::webview::{DownloadEvent, NewWindowResponse, PageLoadEvent, Permission
 use tauri::window::Color;
 use tauri::{AppHandle, Emitter, Manager, Theme, Url, WebviewUrl, WebviewWindowBuilder};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-use tauri_plugin_opener::OpenerExt;
 
 use crate::comeback::Opens;
 use crate::notices::Notice;
@@ -194,15 +193,15 @@ fn open_outside(app: &AppHandle, url: &Url) {
         });
         return;
     }
-    let _ = app.opener().open_url(url.as_str(), None::<&str>);
+    let _ = crate::outside::open(app, url.as_str());
 }
 
 /// What the window shows before the site paints: the site's own background (packages/ui tokens.css `--side`),
 /// never the web view's white. Follows the system's light/dark (lib.rs updates it on `ThemeChanged`).
 pub fn backdrop(theme: Theme) -> Color {
     match theme {
-        Theme::Dark => Color(10, 10, 9, 255),
-        _ => Color(248, 248, 246, 255),
+        Theme::Dark => Color(0, 0, 0, 255),
+        _ => Color(243, 244, 247, 255),
     }
 }
 
@@ -1270,6 +1269,8 @@ pub fn front(app: &AppHandle) -> Result<(), String> {
     crate::local_server::no_notice_click();
     crate::ring::taken(app);
     crate::background::showing(app);
+    #[cfg(target_os = "linux")]
+    crate::comeback::with_keyboard(&window);
     let _ = window.unminimize();
     window.show().map_err(|e| e.to_string())?;
     OPENED.store(true, Ordering::Relaxed);
@@ -1829,7 +1830,7 @@ pub fn notices_on(app: &AppHandle) -> bool {
 fn ring(app: &AppHandle) {
     let Some(window) = app.get_window(LABEL) else { return };
     if !window.is_focused().unwrap_or(false) {
-        let _ = window.request_user_attention(Some(tauri::UserAttentionType::Critical));
+        crate::dock::call(&window, Some(tauri::UserAttentionType::Critical));
     }
 }
 
@@ -1837,10 +1838,10 @@ fn ring(app: &AppHandle) {
 pub fn call_out(app: &AppHandle, on: bool) {
     let Some(window) = app.get_window(LABEL) else { return };
     if !on {
-        let _ = window.request_user_attention(None);
+        crate::dock::call(&window, None);
     } else if notices_on(app) && !window.is_focused().unwrap_or(false) {
         // Once each time: on a Mac the other kind can't be taken back when the call is over.
-        let _ = window.request_user_attention(Some(tauri::UserAttentionType::Informational));
+        crate::dock::call(&window, Some(tauri::UserAttentionType::Informational));
     }
 }
 
@@ -1923,6 +1924,8 @@ pub fn notice_acted(app: &AppHandle, action: &str, url: Option<&Value>, stop: Op
     if action == "tap" {
         let Some(url) = tapped_page(url) else { return };
         std::thread::spawn(move || {
+            #[cfg(target_os = "linux")]
+            crate::notices::wayland::clicked(&app);
             let _ = show_url(&app, url);
         });
         return;

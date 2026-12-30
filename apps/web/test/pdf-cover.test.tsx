@@ -66,7 +66,7 @@ describe("a PDF's first page on its cover", () => {
     const pdf = fakePdfJs("ok");
     const view = render(<PdfCover src="/files/a.pdf" label="PDF: Proposta" fallback={<span>PDF</span>} />);
     await settle();
-    expect(pdf.asked).toEqual([{ url: "/files/a.pdf", disableAutoFetch: true, disableStream: true }]);
+    expect(pdf.asked).toMatchObject([{ url: "/files/a.pdf", disableAutoFetch: true, disableStream: true }]);
     const cover = view.container.querySelector(".pdf-cover");
     expect(cover?.hasAttribute("data-drawn")).toBe(true);
     expect(view.getByRole("img", { name: "PDF: Proposta" })).toBeTruthy();

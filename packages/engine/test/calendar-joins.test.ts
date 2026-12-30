@@ -423,6 +423,16 @@ describe("an event held as a call", () => {
     await run();
     expect(await seat(callId)).toBeNull();
   });
+
+  test("held in a person's direct conversation with an agent: no other agent comes in by the event alone", async () => {
+    voice.setConfig({ calls: "on", orgs: "all", visits: true });
+    forgetVoiceConfig();
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, agent.id);
+    await event({ channelId: dm.id, call: true, participants: [lodi] });
+    const callId = await callIn(dm.id);
+    await run(callId);
+    expect(await seat(callId, lodi)).toBeNull();
+  });
 });
 
 describe("agents and the calendar", () => {

@@ -1,4 +1,4 @@
-import type { SignInProvider } from "@agenteschat/client";
+import { NetworkError, type SignInProvider } from "@agenteschat/client";
 import { expoClient } from "@better-auth/expo/client";
 import { createAuthClient } from "better-auth/react";
 import Constants from "expo-constants";
@@ -6,10 +6,12 @@ import { getRandomBytes } from "expo-crypto";
 import * as SecureStore from "expo-secure-store";
 import i18n from "i18next";
 import { useSyncExternalStore } from "react";
+import { AppState } from "react-native";
 import { SCHEME } from "@/config";
 import { createCookieCache } from "./cookie-cache";
 import { placeKey, prefixOf } from "./server";
 import { cookieTo, serverOf } from "./server-choice";
+import { createSessionStore } from "./session-store";
 import { challengeOf, newVerifier } from "./sign-in-proof";
 
 /**
@@ -22,6 +24,16 @@ const APP_IDENTITY: Record<string, string> = {
   "X-Agentes-Sharing": "1",
   ...(Constants.expoConfig?.version ? { "X-Agentes-App-Version": Constants.expoConfig.version } : {}),
 };
+
+/**
+ * Readable from the phone's first unlock on, with the screen locked too: that is when the system wakes the app to
+ * refresh what its Home Screen widgets show (ADR 0307). An entry from before takes it as it is next written.
+ */
+const sessionStore = createSessionStore(
+  SecureStore,
+  { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK },
+  () => AppState.currentState === "active",
+);
 
 /** A sign-out request, by its path. */
 const SIGN_OUT = /\/sign-out(?:[?#]|$)/;
@@ -44,7 +56,7 @@ const createClient = (place: string, server: string, storagePrefix: string) =>
         if (SIGN_OUT.test(String(request.url))) forgetCookie(place);
       },
     },
-    plugins: [expoClient({ scheme: SCHEME, storagePrefix, storage: SecureStore })],
+    plugins: [expoClient({ scheme: SCHEME, storagePrefix, storage: sessionStore })],
   });
 
 type AuthClient = ReturnType<typeof createClient>;
@@ -69,7 +81,7 @@ export function authClient(place: string = placeKey()): AuthClient {
     });
     subscribing = false;
     // The place's one read from SecureStore starts now (or is joined), before its first request needs it.
-    void readCookie(place);
+    void cookieReady(place);
   }
   return client;
 }
@@ -132,12 +144,25 @@ export async function signInWithBrowser(
 /**
  * Each place's session cookie in memory (`createCookieCache`): read from SecureStore once (the Expo plugin keeps it
  * there), so a request never waits on the Keychain. Read again when the plugin stores a new one (`$sessionSignal`), when
- * a request is refused (a 401) and as a session starts; emptied as a sign-out starts.
+ * a request is refused (a 401) and as a session starts; emptied as a sign-out starts. While it can't be read (the screen
+ * locked), a request fails as one with no network does: it waits or goes again.
  */
-const cookies = createCookieCache((place) => authClient(place).getCookie());
+const cookies = createCookieCache(async (place) => {
+  try {
+    return await authClient(place).getCookie();
+  } catch (error) {
+    throw new NetworkError(error);
+  }
+});
 
-/** Reads a place's cookie from SecureStore again and keeps it (the current place's by default). */
-export const refreshCookie = (place: string = placeKey()): Promise<string> => cookies.refresh(place);
+const settled = () => undefined;
+
+/**
+ * Reads a place's cookie from SecureStore again and keeps it (the current place's by default). Never fails: one that
+ * can't be read now leaves the one known.
+ */
+export const refreshCookie = (place: string = placeKey()): Promise<void> =>
+  cookies.refresh(place).then(settled, settled);
 
 /** A sign-out started: no request sends the session again. */
 const forgetCookie = (place: string) => cookies.forget(place);
@@ -147,6 +172,9 @@ const forgetCookie = (place: string) => cookies.forget(place);
  * its way (started when the place's auth client was made).
  */
 export const readCookie = (place: string = placeKey()): Promise<string> => cookies.get(place);
+
+/** `readCookie`, for what reads `lastCookie` after it. Never fails. */
+export const cookieReady = (place: string = placeKey()): Promise<void> => readCookie(place).then(settled, settled);
 
 /** The cookie kept for a place, or undefined before its first read: a caller that has it skips a turn. */
 export const cookieNow = (place: string = placeKey()): string | undefined => cookies.now(place);

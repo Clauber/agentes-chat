@@ -6,7 +6,7 @@ setupDom();
 import { steerStore } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, saidIn, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -106,11 +106,10 @@ describe("while it works the conversation's last row says it, as a reply on its 
     expect(tail().querySelectorAll(".ac-avatar")).toHaveLength(1);
     expect(tail().textContent).not.toContain("João");
     expect(tail().querySelector(".ac-avatar--person, .ac-typing__dots")).toBeNull();
-    // He is the line above the composer: dots and words, no face.
+    // He is the line above the composer: the dots, his face and his words.
     expect(bar().dataset.typing).toBe("true");
-    expect(bar().querySelector(".ac-typing__text")?.textContent).toBe("João está digitando…");
+    expect(saidIn(bar().querySelector(".ac-typing__text"))).toBe("João está digitando…");
     expect(bar().querySelector(":scope > .ac-typing__dots")).not.toBeNull();
-    expect(bar().querySelector(".ac-typing__tok, .ac-avatar")).toBeNull();
   });
 
   test("reading the web: how many sites it reads, their names under the line, and both stay until it answers", async () => {

@@ -88,7 +88,7 @@ export const TaskRow = memo(function TaskRow({ issue: i, live, project, unread, 
       accessibilityLabel={[
         title,
         // The sentence names its agent. Who else has it is in the faces alone.
-        i.assignees.length > 1 && line !== who ? who : null,
+        i.assignees.length > 1 && !line.startsWith(who) ? who : null,
         line,
         place,
         open ? due : short(i.updatedAt),

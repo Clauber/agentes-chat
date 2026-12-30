@@ -114,6 +114,29 @@ export function headingOf(line: string): { level: number; title: string } | null
   return { level, title: title.slice(0, end).trimEnd() };
 }
 
+/** A quote that is one of Obsidian's callouts, as its first line says. */
+export interface Callout {
+  /** Its kind as written, in small letters ("tip", "caution"). */
+  kind: string;
+  /** The one of our three looks that kind takes. */
+  look: "note" | "tip" | "warning";
+  /** "" when it has none. */
+  title: string;
+}
+
+/** A quote's first line as a callout's (`> [!tip] Title`), or null. Shared by the web and the phone app. */
+export function calloutOf(line: string): Callout | null {
+  const mark = /^\[!([\w-]+)\][+-]?/.exec(line);
+  if (!mark) return null;
+  const kind = (mark[1] ?? "").toLowerCase();
+  const look = /^(warning|caution|attention|danger|error|bug|failure|fail|missing|important)$/.test(kind)
+    ? "warning"
+    : /^(tip|hint|success|check|done)$/.test(kind)
+      ? "tip"
+      : "note";
+  return { kind, look, title: line.slice(mark[0].length).trim() };
+}
+
 /**
  * A collapsed block starting at `lines[i]`, written as HTML's `<details>` (ADR 0147: agents put what only some want
  * to read there): `<details>`, a `<summary>…</summary>` (on that line or the next), the body in Markdown, and
@@ -487,9 +510,10 @@ const INLINE_ALL = new RegExp(INLINE.source, "g");
 
 /**
  * A line's words without its inline marks: links and wiki links as their labels, an image as its alt text. Nor an id
- * of ours an agent wrote, which no person reads (`withoutMarkedIds`).
+ * of ours an agent wrote, which no person reads (`withoutMarkedIds`). `linked`: what a link reads as, from its label
+ * and its address, where the label alone would hide where it leads.
  */
-export const plainInline = (text: string): string =>
+export const plainInline = (text: string, linked?: (label: string, href: string) => string): string =>
   withoutMarkedIds(
     text
       .replace(/!(?=\[)/g, "")
@@ -497,16 +521,22 @@ export const plainInline = (text: string): string =>
         code
           ? tok.slice(1, -1)
           : bold || strike
-            ? plainInline(tok.slice(2, -2))
+            ? plainInline(tok.slice(2, -2), linked)
             : em
-              ? plainInline(tok.slice(1, -1))
+              ? plainInline(tok.slice(1, -1), linked)
               : link
-                ? plainInline(tok.slice(1, tok.indexOf("](")))
+                ? linkWords(tok, linked)
                 : wiki
                   ? parseWikiToken(tok).label
                   : tok,
       ),
   );
+
+function linkWords(token: string, linked?: (label: string, href: string) => string): string {
+  const at = token.indexOf("](");
+  const label = plainInline(token.slice(1, at));
+  return linked ? linked(label, token.slice(at + 2, -1)) : label;
+}
 
 /**
  * A Markdown text's prose as plain lines, the way a person reads it: each line of its paragraphs, list items
@@ -533,13 +563,14 @@ const rowCells = (line: string) => splitRow(line).filter((cell) => cell && !/^:?
 const looseMarks = (text: string) =>
   text.replace(/(?<=\S)(?:\*\*|~~)|(?:\*\*|~~)(?=\S)|`|<\/?(?:details|summary)>|<\/?external_data\b[^>]*>?/gi, "");
 
-const plainProse = (text: string) =>
+const plainProse = (text: string, linked?: Parameters<typeof plainInline>[1]) =>
   looseMarks(
     plainInline(
       text
         .split("\n")
         .map((line) => (/^\s*\|/.test(line) ? rowCells(line).join(" · ") : line))
         .join("\n"),
+      linked,
     ),
   );
 
@@ -547,10 +578,14 @@ const plainProse = (text: string) =>
  * A Markdown text on one line, as whatever shows it outside the message reads it: previews, quotes, the inbox, push,
  * search. Every word stays, those of code blocks and tables too (it may be what was searched for), and no mark does.
  * `shown`: the most that will show, so a list of previews on the server's hot path never parses whole 40,000-character
- * bodies (marks and addresses take room, hence the margin).
+ * bodies (marks and addresses take room, hence the margin). `linked`: as `plainInline` takes it.
  */
-export function plainLine(source: string, shown = Number.POSITIVE_INFINITY): string {
-  return lineOf(parseMarkdown(source.slice(0, shown * 8), { breaks: true }));
+export function plainLine(
+  source: string,
+  shown = Number.POSITIVE_INFINITY,
+  linked?: Parameters<typeof plainInline>[1],
+): string {
+  return lineOf(parseMarkdown(source.slice(0, shown * 8), { breaks: true }), linked);
 }
 
 /**
@@ -563,14 +598,15 @@ export function ownLine(source: string): string {
   return lineOf(blocks.filter((b) => b.type !== "quote")) || lineOf(blocks);
 }
 
-function lineOf(blocks: MdBlock[]): string {
+function lineOf(blocks: MdBlock[], linked?: Parameters<typeof plainInline>[1]): string {
+  const prose = (text: string) => plainProse(text, linked);
   return blocks
     .flatMap((b) => {
       if (b.type === "code") return [b.text];
-      if (b.type === "paragraph" || b.type === "heading") return [plainProse(b.text)];
-      if (b.type === "list") return b.items.map((item) => plainProse(item.replace(/^\[[ xX]\]\s+/, "")));
-      if (b.type === "quote") return b.lines.map(plainProse);
-      if (b.type === "table") return [...b.header, ...b.rows.flat()].map(plainProse);
+      if (b.type === "paragraph" || b.type === "heading") return [prose(b.text)];
+      if (b.type === "list") return b.items.map((item) => prose(item.replace(/^\[[ xX]\]\s+/, "")));
+      if (b.type === "quote") return b.lines.map(prose);
+      if (b.type === "table") return [...b.header, ...b.rows.flat()].map(prose);
       return b.type === "embed" ? [b.target] : [];
     })
     .join(" ")

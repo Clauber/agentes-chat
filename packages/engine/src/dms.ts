@@ -367,6 +367,8 @@ export interface DmSummary {
     mediaKind: "gif" | "sticker" | "voice" | null;
     createdAt: Date;
     authorType: string;
+    /** Who wrote it: in an agent's DM, not always that agent (a colleague's report of handed work). */
+    authorId: string | null;
     /** Written by the reader: the lists say "You:" before it. */
     mine: boolean;
   } | null;
@@ -412,6 +414,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
       createdAt: messages.createdAt,
       authorType: messages.authorType,
       authorUserId: messages.authorUserId,
+      authorAgentId: messages.authorAgentId,
     })
     .from(messages)
     .where(
@@ -464,6 +467,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
         createdAt: newest.createdAt,
         authorType: newest.authorType,
         authorUserId: newest.authorUserId,
+        authorAgentId: newest.authorAgentId,
       })
       .from(planOnce(sql`unnest(${`{${ids.join(",")}}`}::uuid[]) as dm(id)`))
       .crossJoinLateral(newest),
@@ -520,6 +524,7 @@ export async function listDms(db: Database, actorId: string, orgId: string, only
                 mediaKind: previewMediaKind(m.body, m.meta as Record<string, unknown> | null),
                 createdAt: m.createdAt,
                 authorType: m.authorType,
+                authorId: m.authorAgentId ?? m.authorUserId,
                 mine: m.authorUserId === actorId,
               }
             : null,

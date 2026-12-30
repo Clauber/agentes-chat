@@ -6,7 +6,7 @@ import { forwardedOf } from "@agenteschat/client/lib/forward";
 import { workAnchorBody } from "@agenteschat/client/lib/long-work";
 import { hasWideBlock } from "@agenteschat/client/lib/markdown";
 import { serverBody } from "@agenteschat/client/lib/message-body";
-import { isStandInLine } from "@agenteschat/client/lib/no-ai";
+import { noAiCardOf } from "@agenteschat/client/lib/no-ai";
 import { reminderBody } from "@agenteschat/client/lib/routines";
 import { ownText } from "@agenteschat/client/lib/voice";
 import { splitCanceled } from "@agenteschat/client/lib/work";
@@ -27,8 +27,8 @@ interface RowWords {
   /** What the server wrote, said in the reader's language, a stopped reply's note dropped. */
   said: string;
   /**
-   * The words the row shows (`said`): none for the right hand's stand-in line or a call's recap (its card is titled
-   * with the call), a long work's anchor once it is over.
+   * The words the row shows (`said`): none where its card says them (an agent with no AI, the right hand's stand-in
+   * line, a call's recap, titled with the call), a long work's anchor once it is over.
    */
   body: string;
 }
@@ -55,12 +55,15 @@ function keptFor(m: Message, t: TFunction, language: string, names: boolean): Wo
   const meta = m.meta;
   // What the server wrote itself is said in the person's language; a stopped reply drops the server's note. Where a
   // task ran is said only where the workspace has more than one computer.
-  const said = hidesBody(m)
-    ? ""
-    : reminderBody(splitCanceled(serverBody(t, ownText(m.body, meta), meta, language, names), meta).body, meta);
-  // A long work's anchor once it's over: no promise left, and dimmed (its line says how it ended). The right hand's
-  // stand-in line is its pill's sentence (`NoAiCard`): no text above it too.
-  const body = callRecapOf(meta) || isStandInLine(meta) ? "" : m.longWork ? workAnchorBody(said, m.longWork) : said;
+  const said = m.deleted
+    ? t("channel.deleted")
+    : hidesBody(m)
+      ? ""
+      : reminderBody(splitCanceled(serverBody(t, ownText(m.body, meta), meta, language, names), meta).body, meta);
+  // A long work's anchor once it's over: no promise left, and dimmed (its line says how it ended). An agent with no AI
+  // says it on its card, and the right hand's stand-in line is its pill's sentence (`NoAiCard`): no text above it too.
+  const onCard = callRecapOf(meta) || (m.author.type === "agent" && noAiCardOf(meta));
+  const body = onCard ? "" : m.longWork ? workAnchorBody(said, m.longWork) : said;
   const made: WordsKept = { t, language, names, words: { said, body } };
   kept.set(m, made);
   return made;

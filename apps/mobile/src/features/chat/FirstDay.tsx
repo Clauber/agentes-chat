@@ -207,6 +207,11 @@ export function FirstDay({
                 );
               })}
             </View>
+            <Animated.View style={[styles.onlyYou, startIn[2]]}>
+              <Text variant="footnote" tone="muted">
+                {t("dm.onlyYou")}
+              </Text>
+            </Animated.View>
           </View>
         </RowLookContext.Provider>
       </ScrollView>
@@ -220,4 +225,5 @@ const styles = StyleSheet.create({
   content: { flexGrow: 1, justifyContent: "flex-end" },
   // Three starts under the words: tactile buttons on the 8 rhythm, wrapping as the words need.
   starts: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 16 },
+  onlyYou: { marginTop: 12 },
 });

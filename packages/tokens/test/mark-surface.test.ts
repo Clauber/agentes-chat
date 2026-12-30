@@ -1,10 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { contrastRatio } from "../src/accent";
-import { dark, light } from "../src/generated";
+import { dark, darkTones, light } from "../src/generated";
 import { type MarkSurface, markOnDark, markQuery, markSurface, turnedMark } from "../src/mark-surface";
 
+/** A mark has one picture for every tone of the dark theme. */
 const SURFACES: Record<MarkSurface, string[]> = {
-  dark: [dark.bg, dark.raised, dark.raised2, dark.sunken],
+  dark: [dark, ...Object.values(darkTones).map((tone) => ({ ...dark, ...tone }))].flatMap((t) => [
+    t.bg,
+    t.raised,
+    t.raised2,
+    t.sunken,
+  ]),
   light: [light.bg, light.raised, light.sunken],
 };
 const SIDE = 32;
@@ -264,7 +270,7 @@ describe("a mark of several parts", () => {
 test("a one-color mark: lifted on dark only when it sinks there, and only until it reads", () => {
   for (const color of ["#ff4f00", "#4285f4", "#34a853"]) expect(markOnDark(color)).toBe(color);
   for (const color of ["#1f40ed", "#632ca6", "#0052cc", "#000000"]) {
-    const ratio = contrastRatio(markOnDark(color), dark.raised2);
+    const ratio = Math.min(...SURFACES.dark.map((s) => contrastRatio(markOnDark(color), s)));
     expect(ratio).toBeGreaterThanOrEqual(3);
     expect(ratio).toBeLessThan(3.3);
   }

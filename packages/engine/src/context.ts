@@ -24,14 +24,17 @@ import { UNDO_WINDOW_MS } from "./agent-actions";
 import { type MailMessage, mailNote, mailOf, mailPlace, mailText, OPEN_TO_ALL } from "./agent-mail/prompt";
 import { ownAddress } from "./agent-mail/self";
 import { agentStyleLine, isAgentStyle } from "./agent-style";
-import type { Agent } from "./agents";
+import { type Agent, getAgentCached } from "./agents";
 import { readerOf, readerOfMessage } from "./agents-dm-reads";
 import type { AiStatusDeps } from "./ai-status";
 import { findsAgent, NO_PERSON, speakerFor, viaAgent } from "./audience";
-import { messageRoot, runAuthority, UUID } from "./authority";
+import { messageRoot, runAuthority, runPerson, UUID } from "./authority";
 import { type BlockSpecReader, blockStateNotes } from "./block-state";
 import { isSandboxedBrain } from "./brains/types";
+import { draftLine, pagesLine, teamLine } from "./browser/page-ref";
 import { caches } from "./cache";
+import { recapNote } from "./calls/recap-text";
+import { askingCallOf, unsayable } from "./calls/waiting";
 import { summarizeScopes } from "./capabilities";
 import { peopleAllIn } from "./channels";
 import { cliStepOf, cliWorkLine, cliWorkSql } from "./cli-work";
@@ -61,6 +64,7 @@ import { teamMemoryForPrompt } from "./context/tools";
 import { sha256 } from "./crypto";
 import { widgetRunContext } from "./dashboards/refresh-context";
 import { DESCRIPTIONS_ARE_DATA, describedAs, deviceRoster, osName, switchesOff } from "./device-resolve";
+import { agentDiskNote, diskHabit, rightHandDiskNote } from "./disk-note";
 import { isAgentOnlyDm, personAgentDmKey } from "./dms";
 import { returnsBrief } from "./follow-through";
 import { ago, cutText, stringsOf } from "./format";
@@ -148,6 +152,7 @@ import { SURFACE_WINDOW_MS } from "./surfaces/nudge";
 import { outsideContextNote, promptName } from "./surfaces/outside-posts";
 import { SURFACE_PICTURE_LIMIT } from "./surfaces/pictures";
 import { SURFACE_QUESTION_OPTIONS } from "./surfaces/questions";
+import { outsideChatLine } from "./surfaces/told-there";
 import { channelReaderSql, everyReaderSql } from "./task-access";
 import { taskConversationOf } from "./task-conversation";
 import { loadTeam, rosterScopeNames, TEAM_IN_PROMPT, teammatesFor, teammatesNowPrompt, teamPrompt } from "./team";
@@ -1006,6 +1011,12 @@ interface RunContextOptions {
   mayPass?: boolean;
   /** Computers' status (the machine hub): what the other agents' computers serve them (`rosterScopeNames`). */
   machines?: Pick<MachineCaller, "status"> | null;
+  /**
+   * `run_code`'s description points to the conversation's Claude Code session id in `# This turn`: give the turn that
+   * id (`claudeCodeSessionText`). The executor passes this from the `run_code` it listed, so the block and the
+   * description always follow the same condition.
+   */
+  claudeCodeSession?: boolean;
   /** What tells whether an agent has an AI: with it, the agents listed get their state now (`teammatesNowPrompt`). */
   ai?: Omit<AiStatusDeps, "db">;
   /** Each workspace gets its own computer here; absent: people connect theirs. */
@@ -1526,6 +1537,25 @@ export async function buildRunContext(
   personRead.catch(() => {});
   // Whom the agent DMed for someone is marked only where that person reads the run alone: their own DM with it.
   const ownDm = requester && channel.dmKey === personAgentDmKey(requester, agent.id) ? requester : null;
+  // Its computer's disk while it is almost full (ADR 0115). Not in a mission's thread, on another computer.
+  const seatRead = isRightHand(agent) ? (options.seat ?? seatPlace(db, run)) : null;
+  seatRead?.catch(() => {});
+  const live = !options.routine && !run.background && !apart;
+  // That person's own message just now, in their own DM with it: the only place it may suggest a clean-up.
+  const wroteHere = live && ownDm !== null && trigger.authorUserId === ownDm;
+  const readDisk = async () => {
+    if (threadInfo?.missionId) return null;
+    if (seatRead) {
+      const machine = live && ownDm ? (await seatRead).machine : undefined;
+      if (!machine || !ownDm) return null;
+      return rightHandDiskNote(db, { orgId: run.orgId, agentId: agent.id, machine, person: ownDm, wrote: wroteHere });
+    }
+    const a = await machineAccess;
+    if (!a?.tools.commands || !a.commandsOn) return null;
+    const { machine, commandsAsk: asks } = a;
+    return agentDiskNote(db, { orgId: run.orgId, agent, machine, asks, person: wroteHere ? ownDm : null });
+  };
+  const diskNow = readDisk().catch(() => null);
   const peopleRead = options.team ? peopleHere(db, run.orgId, agent.id, ownDm) : Promise.resolve([]);
   peopleRead.catch(() => {});
   const [everyMember, zone, talks, teamRows] = await Promise.all([
@@ -1608,9 +1638,7 @@ export async function buildRunContext(
           .execute()
       : null;
   routedRead?.catch(() => {});
-  const rightHandRead = isRightHand(agent)
-    ? rightHandBlock(db, run, agent, channel, trigger, options.seat ?? seatPlace(db, run), options)
-    : null;
+  const rightHandRead = seatRead ? rightHandBlock(db, run, agent, channel, trigger, seatRead, options) : null;
   rightHandRead?.catch(() => {});
   const routineRead = background ? routineContext(db, run, agent, trigger, zone, personal, options.posts) : null;
   routineRead?.catch(() => {});
@@ -1763,8 +1791,15 @@ export async function buildRunContext(
   // The agents' DM: the person behind this exchange, if any (no one reads it there, so named here).
   const behind = samePerson?.personId ?? null;
   const behindName = behind ? (names.get(behind) ?? (await userNameOf(db, behind)) ?? "a person") : null;
+  // Whether the right hand may write to them on their outside chat (ADR 0187 §17); not while they read this there.
+  const talksWith =
+    surface && isRightHand(agent) && !run.background && !(await surfaceTurn)
+      ? (requester ?? (await runPerson(db, run.orgId, run.id)))
+      : null;
+  const ownChat = talksWith ? await outsideChatLine(db, run.orgId, talksWith).catch(() => "") : "";
   // `ask_user` reaches them only where its card goes (`consultedFor`): none when this agent answers agents only for them.
   const asksBehind = !!behind && !!(await consultationOrigin(db, run.orgId, run.id));
+  const liveCall = agentsDm ? await liveCallLine(db, run) : null;
   // Work handed over in the agents' DM (`handOverWork`): its report is posted home, where the person reads it.
   const reportsHome = Boolean(behindName && run.workId);
   const workElsewhere = collapseRepeats(
@@ -2024,6 +2059,9 @@ export async function buildRunContext(
       ),
       now: nowFor,
     },
+    ...(options.claudeCodeSession
+      ? [{ turn: true, text: claudeCodeSessionText(replyThreadOf(run) ?? run.channelId) }]
+      : []),
     ...(routine ? [{ turn: true, text: routine.timeLine }] : []),
     ...personBlocks,
     // Brought in without being named, by another agent or by a mention of everyone (reply-policy.ts): staying quiet
@@ -2058,6 +2096,7 @@ export async function buildRunContext(
           ? [
               "# Where you are",
               `A private conversation between agents: ${memberList}. Another agent asked you something (\`ask_agent\`) or handed you work or news (\`tell_agent\`) ${behindName ? `for ${behindName}` : "on its own, for no person"}. ${reportsHome ? `This is now background work for ${behindName}: your last message is your report, posted as-is as your own message where ${behindName} asked. Write it to ${behindName}, in their language, never as a note to that agent, so put everything in it and never a line about posting. No person reads the rest of this conversation.` : `Your last message is your answer: it goes back up to that agent, which relays it to ${behindName ?? "the people"}, so put everything in it and never a line about posting (that you couldn't post, or asking that agent to post it). No person reads this conversation.`} Don't also answer where ${behindName ?? "they"} asked, and never ask another agent to pass something on to a person.${asksBehind ? ` When ${behindName} should hear something from you directly, \`send_dm\` reaches them, even unasked.` : ""} You see only the exchanges here made for ${behindName ?? "no person"}.`,
+              ...(liveCall ? [liveCall] : []),
               "- A question: answer it directly and completely with your own knowledge and tools, as one agent briefing another (facts, values, steps; no greetings).",
               "- Work: do all of it now with your tools and check that it worked, then answer with what came of it: what you did, where it is, what is left and why.",
               "- A part only another agent can do: hand it on yourself (tell_agent) and end your turn saying what you handed on. What comes of it goes back with your answer. News for an agent outside this request goes with `heads_up: true`: it starts no work, and your answer neither waits for it nor carries a reply. Don't answer a heads-up with another note: it needs no reply.",
@@ -2078,7 +2117,7 @@ export async function buildRunContext(
                   surface,
                   names,
                   org,
-                )}${appSurfaceTurnLine(await appSurfaceTurn)}`
+                )}${appSurfaceTurnLine(await appSurfaceTurn)}${ownChat && `\n${ownChat}`}`
               : `# Where you are\n${channel.kind === "file" ? "A live file's own conversation (# This conversation says which)" : `Channel #${channel.name}${channel.topic ? ` (topic: ${channel.topic})` : ""}`}, replying ${flat ? "in the channel" : "in a thread"}. Members: ${memberList}.${
                   otherAgents
                     ? `\nOther agents here and what they can do: ${otherAgents}. Never answer for another agent or guess its permissions: say what this list shows, or ask it yourself (ask_agent) when you need its answer, or hand it work (tell_agent): what comes of either reaches you here by itself. News another agent only needs to know goes with \`heads_up: true\`, to the one it concerns, never to every agent. Never relay to another agent what the person asked that agent directly: it got the message and answers it itself. Only a message that reached you while you worked ("[New message from …, while you were working]") and plainly asks another agent here without @mentioning it is the exception: only you got it, so hand it to that agent (tell_agent) and say so in a few words, never that it already has it. Ask another agent with ask_agent and hand it work with tell_agent, not with an @mention here: a mention is credit or a reference, and wakes it only when it plainly asks it to act${options.followUp ? " (to wait for something use follow_up, not a mention)" : ""}. Never restate or confirm another agent's answer to the person: add only what is new, linking its message, and tell an agent whose answer is wrong privately (tell_agent), not here. Never name your tools to people.`
@@ -2091,7 +2130,7 @@ export async function buildRunContext(
                   referenced.length > 0
                     ? `\n${referenced.join(", ")} ${referenced.length > 1 ? "are" : "is"} only mentioned in this message as part of what you are asked: no request went to ${referenced.length > 1 ? "them" : "it"}.`
                     : ""
-                }`,
+                }${ownChat && `\n${ownChat}`}`,
     },
     ...(otherThreadMessages.size
       ? [
@@ -2124,6 +2163,7 @@ export async function buildRunContext(
         })
       : []),
     ...(lastTalk ? await lastTalk.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
+    ...(await diskNow.then((text) => (text ? [{ turn: true, found: true, text }] : []))),
   ];
   // Breakpoints: after the organization's block (shared by its agents), and after the last block that changes only
   // with settings (the agent's, what it can do, its team, its skills); what follows changes from run to run.
@@ -2755,6 +2795,21 @@ async function saidThere(
     });
 }
 
+/** What a run reads while a person waits in a live call for its answer to another agent (`askingCallOf`); else null. */
+async function liveCallLine(db: Database, run: AgentRun) {
+  const call = await askingCallOf(db, run);
+  if (!call) return null;
+  const [person, asker, unsaid] = await Promise.all([
+    userNameOf(db, call.personId),
+    getAgentCached(db, run.orgId, call.speakerId),
+    unsayable(db, run, call),
+  ]);
+  const first = unsaid
+    ? ""
+    : ` \`say_now\` is spoken in the call at once, to everyone there: call it once, alone, right after your first look and before any long reading, with what you know for certain by then about what they asked, in their language. A figure only when you counted it for exactly their question; a list's length or another day's number is not their answer, so then say what you are going through and how much there is ("I'm going through 30 orders now"). Never a guess, and never how long it will take.`;
+  return `${person ?? "A person"} is in a live voice call with ${asker?.name ?? "that agent"} right now, waiting for this answer in silence.${first} Finish, and end with the exact answer in one or two sentences that can be said aloud.`;
+}
+
 /** A person's name, or null. */
 async function userNameOf(db: Database, userId: string) {
   const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId));
@@ -3163,14 +3218,15 @@ function fileList(meta: Message["meta"] | undefined): string {
  * Files attached to someone else's message (a person's or another agent's): titles and ids, so the agent can open or
  * send them with its file tools instead of searching the Drive for a file by name. Then a voice message's recording by
  * its clip id, which the file tools resolve on demand (ADR 0100), and what the message points at in a live file
- * (`meta.liveRef`, ADR 0199), and the coding sessions it mentions (ADR 0320).
+ * (`meta.liveRef`, ADR 0199), the coding sessions it mentions (ADR 0320) and the pages it was sent beside (`meta.pages`,
+ * ADR 0341).
  */
 export function attachedLine(m: Pick<Message, "meta">): string {
   const list = fileList(m.meta);
   const files = list
     ? `\n(attached files: ${list}; open each with read_artifact before you answer about it; if one is unreadable to you, give the reason and way out the tool gave)`
     : "";
-  return `${files}${recordingLine(m.meta)}${liveRefLine(m.meta)}${codingRefsLine(m.meta)}`;
+  return `${files}${recordingLine(m.meta)}${liveRefLine(m.meta)}${codingRefsLine(m.meta)}${pagesLine(m.meta)}${draftLine(m.meta)}${teamLine(m.meta)}`;
 }
 
 /** A voice message's recording, for when the voice itself is needed (`voiceRecording`); its words are the body. */
@@ -3215,9 +3271,15 @@ const emailAskNote = (meta: Message["meta"] | undefined) =>
     : "";
 
 /** What the agent's computer allows it (protocol 10); null when it doesn't say (an older runner) or is gone. */
-async function machineAccessOf(db: Database, orgId: string, agent: { id: string; handle: string }, machineId: string) {
+async function machineAccessOf(
+  db: Database,
+  orgId: string,
+  agent: Pick<Agent, "id" | "handle" | "approvalsLevel">,
+  machineId: string,
+) {
   const [m] = await db
     .select({
+      id: schema.machines.id,
       name: schema.machines.name,
       workspace: schema.machines.workspace,
       kind: schema.machines.kind,
@@ -3226,8 +3288,14 @@ async function machineAccessOf(db: Database, orgId: string, agent: { id: string;
       executors: schema.machines.executors,
       size: schema.machines.size,
       protocol: schema.machines.protocol,
+      load: schema.machines.load,
+      pairedByUserId: schema.machines.pairedByUserId,
+      belongsToWorkspace: schema.machines.belongsToWorkspace,
+      requireApproval: schema.orgSandboxSettings.requireApproval,
+      commandsOn: schema.orgSandboxSettings.enabled,
     })
     .from(schema.machines)
+    .leftJoin(schema.orgSandboxSettings, eq(schema.orgSandboxSettings.orgId, schema.machines.orgId))
     .where(and(eq(schema.machines.orgId, orgId), eq(schema.machines.id, machineId), isNull(schema.machines.deletedAt)));
   if (!m?.access) return null;
   const shared = sharedFolderOf(m.access);
@@ -3244,6 +3312,10 @@ async function machineAccessOf(db: Database, orgId: string, agent: { id: string;
     size: m.size ? (m.size.limit ?? m.size) : null,
     // Each agent its own containers service there (ADR 0169).
     containers: system && Boolean(m.executors?.toolchains?.podman),
+    // The workspace's settings for commands (no row: on, and none waits for a person's approval).
+    commandsOn: m.commandsOn !== false,
+    commandsAsk: m.requireApproval === true || agent.approvalsLevel === "always",
+    machine: m,
   };
 }
 
@@ -3312,6 +3384,11 @@ export function heldSecretsText(rows: { name: string; kind: string; path: string
   ].join("\n");
 }
 
+/** The turn block that gives the conversation's Claude Code session id, kept out of `run_code`'s description. */
+export function claudeCodeSessionText(sessionId: string) {
+  return `# Claude Code session\n\`${sessionId}\``;
+}
+
 /** The block about the agent's connected computer: the folders the machine allows it and the tools that are off. */
 export function machineAccessText(a: {
   name: string;
@@ -3321,6 +3398,8 @@ export function machineAccessText(a: {
   own?: string | null;
   folders: string[];
   tools: { claude: boolean; codex: boolean; commands: boolean };
+  /** Each command there waits for a person's approval (`diskHabit`). */
+  commandsAsk?: boolean;
 }) {
   const off = switchesOff(a.tools).map((s) => s.name);
   return [
@@ -3343,6 +3422,7 @@ export function machineAccessText(a: {
       : a.managed
         ? "sudo doesn't work on this computer."
         : "sudo and changes to the system (services, /etc, system packages) follow your approvals setting: run them with run_code, and they run or wait for a person's approval as it says. sudo works only if your user on that computer may use it.",
+    a.tools.commands ? diskHabit(a.commandsAsk === true) : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -3444,9 +3524,8 @@ export function containersText(computer: string) {
  */
 export function sharedFolderText(computer: string, shared: { dir: string; system: boolean; os?: string }) {
   const { dir, system } = shared;
-  // System mode is Linux only; a person's own computer may be a Mac (no flock) or Windows (neither command).
+  // System mode is Linux only; a person's own computer may be a Mac or Windows (no flock).
   const linux = system || shared.os === "linux";
-  const windows = shared.os === "windows";
   return [
     `# Shared folder on "${computer}"`,
     `${dir} is shared by every agent on that computer${system ? " (also ~/shared in your home there)" : ""}.`,
@@ -3474,9 +3553,6 @@ export function sharedFolderText(computer: string, shared: { dir: string; system
     "- Never put credentials there: no .env files, tokens, keys, passwords or sign-in folders.",
     "- Only agents see it, never people: a file for people goes to the Drive (upload_file).",
     "- Read a script someone left there before you run it.",
-    windows
-      ? "- Check the disk's free space before putting more than 1 GB there."
-      : "- Check the free space with df -h before putting more than 1 GB there.",
   ].join("\n");
 }
 
@@ -3823,7 +3899,7 @@ async function surfacePlacesLine(
  */
 const surfaceRulesLine = (surface: SurfaceConfig) => {
   const name = promptName(surface.name);
-  return `\nKeep it short: one message of under 4,096 characters unless they asked for something long, as each part sent there is a paid message. Plain text with bold, italics, lists and links; pictures and files go through. A table written as Markdown is fine there: it arrives lined up when it is narrow, otherwise as label and value lines. Keep tables narrow, and never align one by hand inside a code fence. A chart written the usual way (\`\`\`chart) arrives there as a picture, the first ${SURFACE_PICTURE_LIMIT} of a reply: write it that way instead of drawing one with your own tools or saying you can't show one. Never draw a chart with your own tools there. A sticker can't be shown there: send none, and never say you sent one. A reaction you add with the react tool to a message they sent from ${name} shows on it there too. No cards or blocks. A question with 2 to ${SURFACE_QUESTION_OPTIONS} options (ask_choices with one question, or ask_user with choices), a vote of one pick each (start_poll) and an event to confirm (propose_event) arrive with options they tap. A choice card of several questions can't be tapped: ask one at a time. To connect an AI, an app, a mailbox, a calendar or a database, call offer_connect_ai or offer_connect_app as you would in the app: there it sends a button to a page of ours where they sign in or type it, instead of a card. What you post here later by yourself (the result of work you handed an agent, a follow-up) is sent there too while their latest message here came from ${name} within a day: so you may say a result will follow there. You can send them a link that opens one page of ours inside ${name}, with no sign-in: an agent's live screen (where they may also take control of it), the board of tasks, or one task. Call ${SEND_VIEW_LINK_TOOL} when they ask to see, watch or open any of these, or to take control of an agent's computer: the link goes with your reply as a button, opens as them for whoever has it, and stops by itself: a board or a task after 2 days, a screen after one open within 10 minutes. Say in one line what it opens, never write such a link yourself, and never send them to the agentes.chat app for these. Everything else you may do in the app you may do from there, the same way: what you would do at once you do at once, with no extra confirmation because the message came from ${name}. When an act asks for an approval, call the tool as usual: a request you make in this turn that they may decide reaches them there. A few simple ones, asked one at a time, come with buttons to approve or refuse, and the rest with a button to a page of ours where they decide it. Never promise buttons. Any other waits in the app: one that someone else decides, one an agent you handed work makes, one you make later by yourself, until it reaches them in a reminder. Say which in one line. Never ask them to type a password, key or code in this chat. To save one in the Vault, whether they ask or a task needs it, call ${SEND_VIEW_LINK_TOOL} with view secret: they type it on our page and it never passes through here. A ${REQUEST_SECRET_TOOL} card of yours reaches them the same way, as a button. If they write a password in plain words anyway, never repeat it or use it from here: offer the page and suggest deleting their message. Setting things up has no card there either: when they ask in their own words for a new agent or a team, to invite people, to install a skill or to change someone's roles, the tool makes it at once as them, under their own rights. Then say in one line what was done and that replying "undo" within ${UNDO_WINDOW_MS / 60_000} minutes takes it back. When they say undo, in any language, call ${SURFACE_UNDO_TOOL}. When they ask in so many words to reach a teammate on ${name}, send_dm with outside_chat sends it to their linked ${name} chat too, and you tell them where it went as its result says.`;
+  return `\nKeep it short: one message of under 4,096 characters unless they asked for something long, as each part sent there is a paid message. Plain text with bold, italics, lists and links; pictures and files go through. A table written as Markdown is fine there: it arrives lined up when it is narrow, otherwise as label and value lines. Keep tables narrow, and never align one by hand inside a code fence. A chart written the usual way (\`\`\`chart) arrives there as a picture, the first ${SURFACE_PICTURE_LIMIT} of a reply: write it that way instead of drawing one with your own tools or saying you can't show one. Never draw a chart with your own tools there. A sticker can't be shown there: send none, and never say you sent one. A reaction you add with the react tool to a message they sent from ${name} shows on it there too. No cards or blocks. A question with 2 to ${SURFACE_QUESTION_OPTIONS} options (ask_choices with one question, or ask_user with choices), a vote of one pick each (start_poll) and an event to confirm (propose_event) arrive with options they tap. A choice card of several questions can't be tapped: ask one at a time. To connect an AI, an app, a mailbox, a calendar or a database, call offer_connect_ai or offer_connect_app as you would in the app: there it sends a button to a page of ours where they sign in or type it, instead of a card. What you post here later by yourself (the result of work you handed an agent, a follow-up) is sent there too while their latest message here came from ${name} within a day: so you may say a result will follow there. When they ask to be told here on ${name} about something still to come, set outside_chat on what will tell it (create_routine, schedule_reminder, follow_up, tell_agent), so it comes here however long it takes. You can send them a link that opens one page of ours inside ${name}, with no sign-in: an agent's live screen (where they may also take control of it), the board of tasks, or one task. Call ${SEND_VIEW_LINK_TOOL} when they ask to see, watch or open any of these, or to take control of an agent's computer: the link goes with your reply as a button, opens as them for whoever has it, and stops by itself: a board or a task after 2 days, a screen after one open within 10 minutes. Say in one line what it opens, never write such a link yourself, and never send them to the agentes.chat app for these. Everything else you may do in the app you may do from there, the same way: what you would do at once you do at once, with no extra confirmation because the message came from ${name}. When an act asks for an approval, call the tool as usual: a request you make in this turn that they may decide reaches them there. A few simple ones, asked one at a time, come with buttons to approve or refuse, and the rest with a button to a page of ours where they decide it. Never promise buttons. Any other waits in the app: one that someone else decides, one an agent you handed work makes, one you make later by yourself, until it reaches them in a reminder. Say which in one line. Never ask them to type a password, key or code in this chat. To save one in the Vault, whether they ask or a task needs it, call ${SEND_VIEW_LINK_TOOL} with view secret: they type it on our page and it never passes through here. A ${REQUEST_SECRET_TOOL} card of yours reaches them the same way, as a button. If they write a password in plain words anyway, never repeat it or use it from here: offer the page and suggest deleting their message. Setting things up has no card there either: when they ask in their own words for a new agent or a team, to invite people, to install a skill or to change someone's roles, the tool makes it at once as them, under their own rights. Then say in one line what was done and that replying "undo" within ${UNDO_WINDOW_MS / 60_000} minutes takes it back. When they say undo, in any language, call ${SURFACE_UNDO_TOOL}. When they ask in so many words to reach a teammate on ${name}, send_dm with outside_chat sends it to their linked ${name} chat too, and you tell them where it went as its result says.`;
 };
 
 /**
@@ -4018,6 +4094,7 @@ export function toTurns(
       own ? "" : hiddenKeyNote(m.meta),
       own ? "" : outsideContextNote(m.meta, oldIds.has(m.id) ? { cutFor: m.id } : {}),
       own ? "" : forwardedNote(m, oldIds.has(m.id) ? { cutFor: m.id } : {}),
+      recapNote(m),
     ]
       .filter(Boolean)
       .join("\n");

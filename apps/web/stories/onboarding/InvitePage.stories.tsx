@@ -20,8 +20,16 @@ const page = () => within(document.body);
 const GOOD = { socialProviders: { google: true, github: true } };
 
 /** An invitation page for a person with no session. */
-const signedOut = (preview: Partial<InvitationPreview>, extra: Partial<FakeState> = {}, path = "/invite/inv") =>
-  screen(path, { state: { ...out(undefined, GOOD), previews: { inv: { ...INVITED, ...preview } }, ...extra } });
+const signedOut = (
+  preview: Partial<InvitationPreview>,
+  extra: Partial<FakeState> = {},
+  path = "/invite/inv",
+  play?: StoryObj["play"],
+) =>
+  screen(path, {
+    state: { ...out(undefined, GOOD), previews: { inv: { ...INVITED, ...preview } }, ...extra },
+    ...(play ? { play } : {}),
+  });
 
 /** The same page for Walter, who is signed in. `asInvitee`: the invitation is for his own address. */
 const signedIn = (preview: Partial<InvitationPreview>, asInvitee: boolean) =>
@@ -55,7 +63,14 @@ export const WithRolesAndYourAgents: StoryObj = signedOut({
 export const NoAgentsYet: StoryObj = signedOut({ agents: [], invitedBy: null });
 export const PersonalWorkspace: StoryObj = signedOut({ mode: "personal", orgName: "João's space" });
 export const SeatsFull: StoryObj = signedOut({ full: true });
-export const Closed: StoryObj = signedOut({ closed: true });
+/** Whoever invited was told: the button says it went, and what comes next. */
+export const SeatsFullTold: StoryObj = signedOut({ full: true }, {}, "/invite/inv", async () => {
+  await userEvent.click(await page().findByRole("button", { name: "Tell João" }, { timeout: 5000 }));
+  await expect(await page().findByText("Once there's room, this same link works.")).toBeVisible();
+});
+/** What the server says of a closed one: the workspace's name alone. */
+const SHUT = { closed: true as const, invitedBy: null, agents: [] };
+export const Closed: StoryObj = signedOut({ ...SHUT, paused: true });
 
 /** The person's own address, already signed in: one button to join. */
 export const SignedInAsInvitee: StoryObj = signedIn({}, true);
@@ -85,8 +100,8 @@ export const LinkEmailStepTyped: StoryObj = screen("/invite/inv", {
     await expect(field).toHaveValue("rafael@example.com");
   },
 });
-export const LinkClosed: StoryObj = signedOut({ ...LINK, closed: true });
-export const LinkFull: StoryObj = signedOut({ ...LINK, full: true });
+export const LinkClosed: StoryObj = signedOut({ ...LINK, ...SHUT });
+export const LinkFull: StoryObj = signedOut({ ...LINK, invitedBy: "João", full: true });
 export const LinkSignedInNotYetAsked: StoryObj = signedIn(
   { ...LINK, you: { member: false, email: "walter@example.com", request: null } },
   false,

@@ -56,6 +56,8 @@ export async function goAheadOn(
   const { orgId, channelId, threadId, authorAgentId: agentId, meta } = message;
   // A reminder is the person's own words, given back to them.
   if (message.authorType !== "agent" || !agentId || meta.notice || meta.reminder || isAgentsTalk(meta)) return null;
+  // A colleague's report of handed work: what it asks goes back to the agent that handed it over.
+  if (meta.handedReport) return null;
   const card = typeof meta.questionId === "string" ? await openQuestion(tx, orgId, meta.questionId) : null;
   if (!card) {
     // `bodyCode`: every card the server words itself (a mission's plan or decision), whatever it asks for.

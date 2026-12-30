@@ -19,9 +19,12 @@
 // "RETRYWAIT" and "QUIETWAIT" go quiet (see below), "THOUGHT" thinks in two blocks first (one with 10 characters of text,
 // one whose text is left out; its API request said 30 ms before), "ECHOMODEL" answers with the model and effort it runs on. Control requests:
 // `initialize`, `get_usage` as $FAKE_CLAUDE_USAGE says ("" a Max plan's windows, "signed_out", "error", "hang": never),
-// and `set_model` and `apply_flag_settings` (`effortLevel`), which switch what "ECHOMODEL" says (and `get_settings`
-// shows) unless $FAKE_CLAUDE_NO_SWITCH is "refuse" (an error answer), "silent" (none) or "flag_wins" (the effort says
-// success and stays the `--effort` one).
+// and `set_model` and `apply_flag_settings` (`effortLevel`, `env`), which switch what "ECHOMODEL" and "ECHOBODY" say
+// (and `get_settings` shows) unless $FAKE_CLAUDE_NO_SWITCH is "refuse" (an error answer), "silent" (none) or "flag_wins" (the effort says
+// success and stays the `--effort` one). "ECHOBODY" answers with $CLAUDE_CODE_EXTRA_BODY as its settings have it now;
+// "OWNCALL" opens a call of ours and then a WebFetch of its own first; with $FAKE_CLAUDE_REFUSES_BODY the API answers
+// 400 to a request that carries one. The model's safeguards stop "WORKSOUT" while it carries one, in Claude Code's words
+// (2.1.353), and "WORKSOUTALWAYS" whatever it carries.
 // With `--json-schema` it is a route (`brain.route`): the prompt on stdin, one JSON result whose
 // `structured_output` gives the schema's first handle 0.9, and a line with the system prompt and the
 // prompt in the log. "SLOW_ROUTE" never answers, "BAD_ROUTE" answers no JSON.
@@ -244,6 +247,12 @@ let closed = false;
 let controlAnswer = null;
 let liveModel = flag("--model") ?? null;
 let liveEffort = flag("--effort") ?? null;
+let liveBody = "";
+/** What each call of "OWNCALL" would have carried, as it ran. */
+const calledWith = [];
+try {
+  liveBody = JSON.parse(readFileSync(flag("--settings"), "utf8")).env?.CLAUDE_CODE_EXTRA_BODY ?? "";
+} catch {}
 const rl = createInterface({ input: process.stdin });
 rl.on("line", (line) => {
   let control = null;
@@ -580,6 +589,53 @@ async function answer(line) {
     });
     return;
   }
+  if (liveBody && process.env.FAKE_CLAUDE_REFUSES_BODY) {
+    const text = 'API Error: 400 "thinking.type.between_tools" is not supported for this model.';
+    out({
+      type: "assistant",
+      error: "invalid_request",
+      message: { id: "refused", model: "<synthetic>", content: [{ type: "text", text }] },
+      parent_tool_use_id: null,
+    });
+    out({ type: "result", subtype: "success", is_error: true, result: text, usage: {} });
+    return;
+  }
+  if (prompt.includes("WORKSOUTALWAYS") || (liveBody && prompt.includes("WORKSOUT"))) {
+    const text =
+      "API Error: Sonnet 5.5's safeguards flagged this message (https://www.anthropic.com/legal/aup).\n\n" +
+      "It looked like a request for Claude's internal reasoning.\n\nDetails: `[reasoning_extraction]`";
+    out({ type: "system", subtype: "model_refusal_no_fallback" });
+    out({
+      type: "assistant",
+      error: "invalid_request",
+      message: { id: "stopped", model: "<synthetic>", content: [{ type: "text", text }] },
+      parent_tool_use_id: null,
+    });
+    out({
+      type: "result",
+      subtype: "success",
+      is_error: true,
+      result: text,
+      usage: {},
+      ...(read.length ? { user_message_uuid: read.at(-1), user_message_uuids: read } : {}),
+    });
+    return;
+  }
+  if (prompt.includes("OWNCALL")) {
+    for (const name of ["mcp__agentes__personal_browser", "WebFetch"]) {
+      out({
+        type: "stream_event",
+        event: {
+          type: "content_block_start",
+          index: 0,
+          content_block: { type: "tool_use", id: name, name, input: {} },
+        },
+        parent_tool_use_id: null,
+      });
+      await sleep(80);
+      calledWith.push(`${name}: ${liveBody}`);
+    }
+  }
   const half = Math.floor((heldToken ?? "").length / 2);
   const said = prompt.includes("ECHOKEY")
     ? [`token ${process.env.ANTHROPIC_AUTH_TOKEN} `, "printed"]
@@ -654,7 +710,11 @@ async function answer(line) {
           ? `control ${controlAnswer?.subtype}: ${controlAnswer?.error}`
           : prompt.includes("ECHOMODEL")
             ? `model ${liveModel} effort ${liveEffort}`
-            : `echo ${turns}: ${prompt}${steered}`,
+            : prompt.includes("OWNCALL")
+              ? calledWith.splice(0).join("\n")
+              : prompt.includes("ECHOBODY")
+                ? `body ${liveBody}`
+                : `echo ${turns}: ${prompt}${steered}`,
     usage: { input_tokens: 10, cache_read_input_tokens: 5, cache_creation_input_tokens: 1, output_tokens: 7 },
     modelUsage: { [liveModel ?? "claude-sonnet"]: { inputTokens: 10, outputTokens: 7 } },
     ...(read.length && resultUuids ? { user_message_uuid: read.at(-1), user_message_uuids: read } : {}),
@@ -687,7 +747,11 @@ function answerControl(req) {
     return reply("success", { response: { model: liveModel } });
   }
   if (req.request?.subtype === "apply_flag_settings") {
-    if (process.env.FAKE_CLAUDE_NO_SWITCH !== "flag_wins") liveEffort = req.request.settings?.effortLevel ?? null;
+    const { settings = {} } = req.request;
+    if (process.env.FAKE_CLAUDE_NO_SWITCH !== "flag_wins" && "effortLevel" in settings)
+      liveEffort = settings.effortLevel ?? null;
+    // As Claude Code 2.1.353: the env given is put over its own, and one left out stays.
+    liveBody = settings.env?.CLAUDE_CODE_EXTRA_BODY ?? liveBody;
     return reply("success", {});
   }
   if (req.request?.subtype === "get_settings")

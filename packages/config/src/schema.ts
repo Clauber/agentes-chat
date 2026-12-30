@@ -55,6 +55,8 @@ export interface EnvVarDefinition {
   example?: string;
   /** Secret values are never logged and are masked in diagnostics. */
   secret?: boolean;
+  /** `NAME=` turns it off instead of giving it its default: the schema takes an empty string. */
+  offWhenEmpty?: boolean;
 }
 
 /** A Sentry DSN: `https://<public key>@<host>/<project id>`. */
@@ -96,6 +98,13 @@ const commaList = (ok: (entry: string) => boolean, message: string, normalize = 
         .filter(Boolean),
     )
     .refine((entries) => entries.every(ok), message);
+
+/** The ids of some workspaces, or `*` for every one. */
+const workspacesOrAll = commaList(
+  (entry) => entry === "*" || z.uuid().safeParse(entry).success,
+  "must be workspace ids separated by commas, or *",
+  (entry) => entry.toLowerCase(),
+);
 
 /** What a model costs: `input,output` or `input,output,cache read,cache write`, in US dollars per million tokens. */
 const tokenPrices = z
@@ -1088,7 +1097,13 @@ export const envVars = {
   CONNECTOR_META_ADS_APPROVED: {
     schema: z.stringbool().default(false),
     description:
-      "On the agentes.chat Cloud, Meta Ads is listed as coming soon until Meta approves the app. Set to true once it is approved.",
+      "On the agentes.chat Cloud, until Meta approves the app, Meta Ads connects through Composio (`COMPOSIO_API_KEY`), or is listed as coming soon without it. Set to true once it is approved.",
+    section: "Connectors",
+  },
+  CONNECTOR_REVIEW_USER_IDS: {
+    schema: commaList((entry) => /^[\w-]{1,128}$/.test(entry), "must be user ids separated by commas"),
+    description:
+      "Who may connect a connector whose own app its vendor is still reviewing (Meta Ads until `CONNECTOR_META_ADS_APPROVED`) with this server's app, to test it and show it to the vendor: user ids, separated by commas. Everyone else still connects it through Composio, or sees it as coming soon. Unset (default): nobody.",
     section: "Connectors",
   },
   CONNECTOR_TIKTOK_CLIENT_KEY: {
@@ -1221,7 +1236,7 @@ export const envVars = {
   CLI_RELEASES: {
     schema: z.stringbool().default(true),
     description:
-      "Whether connected computers follow each coding CLI's vendor releases (ADR 0327): an hourly job reads them from each vendor's download site and sends a new one to every computer once its hashes are confirmed. A failure on the way, or a rise in failed turns after, is an error report (`SENTRY_DSN`). A computer is never sent a version older than this server's own pins, and its runner never switches to a version older than the one it runs: turning this off, or holding a release, only stops it from reaching more computers. Off: no vendor is read, and computers are sent the pins this server was built with.",
+      "Whether connected computers follow each coding CLI's vendor releases (ADR 0327): an hourly job reads them from each vendor's download site and sends a new one to every computer once its hashes are confirmed. A failure on the way, or a rise in failed turns after, is an error report (`SENTRY_DSN`). A computer is never sent a version older than this server's own pins. On a computer whose setup installed the CLIs (the runner as a system service), its agents run that copy until their CLI is named, then each new release by itself: without `OPERATOR_API_TOKEN` every CLI counts as named; with it, a person names each one once, by sending a release of it to every computer. Holding a release (operator API) takes those agents back at once to the release before, or to their computer's own copy; turning this off takes them to their computer's own copy. Where such a computer has no copy of its own, or one too old to run turns, its agents run every release sent, and neither moves them back unless the earlier version is still on its disk. A computer that installs its own CLIs keeps the version it runs: for it, both only stop a release it doesn't have yet. Off: no vendor is read, and computers are sent the pins this server was built with.",
     section: "Agents",
   },
   CLI_CHANNEL: {
@@ -1342,13 +1357,16 @@ export const envVars = {
     section: "Email for agents",
   },
   AGENT_MAIL_OWN_DOMAIN_ORGS: {
-    schema: commaList(
-      (entry) => entry === "*" || z.uuid().safeParse(entry).success,
-      "must be workspace ids separated by commas, or *",
-      (entry) => entry.toLowerCase(),
-    ),
+    schema: workspacesOrAll,
     description:
       "Which workspaces may put their agents' addresses on a domain of their own (`ada@example.com`): their ids, separated by commas, or `*` for every one. Unset (default): none. Each such domain is added to the MillionSend team of `AGENT_MAIL_API_KEY`, and counts toward what that team may have.",
+    section: "Email for agents",
+    example: "*",
+  },
+  AGENT_MAIL_SIGNATURE_ORGS: {
+    schema: workspacesOrAll,
+    description:
+      "Which workspaces' agents sign their emails with a picture drawn of them, or with one or a text of the workspace's own: their ids, separated by commas, or `*` for every one. Unset (default): none, and an email ends with the agent's name and the workspace's. What a person writes or uploads is checked before it is saved, by Jev where this server has it.",
     section: "Email for agents",
     example: "*",
   },
@@ -1642,6 +1660,15 @@ export const envVars = {
     example: "<output of openssl rand -base64 48>",
     secret: true,
   },
+  CALLS_SERVICE_URL: {
+    schema: z
+      .union([z.literal(""), z.url().refine((u) => u.startsWith("https://"), "must be an https URL")])
+      .default("https://calls.agentes.chat"),
+    description:
+      "agentes.chat's voice service (ADR 0298), where a server it has turned calls on for makes them with no voice service of its own. Nothing is sent there until the server's owner copies the Server ID in Settings › About: the server then asks for up to 7 days whether it has calls, with that ID, the secret that proves it, its version and the number of the protocol it speaks, nothing else. Set it empty (`CALLS_SERVICE_URL=`) to turn this off: no Server ID, and nothing asked. Unused with `VOICE_SERVICE_URL`.",
+    section: "Chat",
+    offWhenEmpty: true,
+  },
   VOICE_REPLY_URL: {
     schema: z.url().optional(),
     description:
@@ -1891,7 +1918,7 @@ export const envVars = {
   REFERRALS_URL: {
     schema: z.url({ protocol: /^https$/ }).optional(),
     description:
-      "Your referral service's address (ADR 0192). Signed-in people get Affiliates in their menu, and `/refer`, which open it signed in as them. Needs `REFERRALS_LINK_SECRET`, or `BILLING_LINK_SECRET` when this server also has a billing service, to seal the link. Unset (default): no referrals anywhere.",
+      "Your referral service's address (ADR 0192). Signed-in people get Affiliates in their menu, and `/refer`, which open it signed in as them. Needs `REFERRALS_LINK_SECRET`, or `BILLING_LINK_SECRET` when this server also has a billing service, to seal the link. Unset (default): no signed link, and on a self-hosted server Affiliates opens agentes.chat Cloud's own program, for owners and admins.",
     section: "Operator",
     example: "https://refer.example.com",
   },

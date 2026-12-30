@@ -17,13 +17,14 @@ import {
   callIdentity,
   callMissedOf,
   callRecapOf,
+  memberNamed,
   missedCallWords,
   parseCallIdentity,
   RECAP_WRITING_MAX_MS,
-  recapCanMakeTasks,
+  recapRowsShown,
   recapStateOf,
-  transcriptShown,
-  transcriptTurns,
+  recapSteps,
+  recapStepsLeft,
 } from "../src/lib/call-card";
 import {
   applyFaceEvent,
@@ -56,6 +57,7 @@ import {
   receiveCaption,
   withCaption,
 } from "../src/lib/call-store";
+import { transcriptShown, transcriptTurns } from "../src/lib/call-transcript";
 
 describe("call idle", () => {
   const alone = callIdlePeople(callIdleStart(0), 1, 0);
@@ -175,10 +177,42 @@ describe("call recap card", () => {
     expect(card?.actionItems).toHaveLength(1);
     expect(card?.actionItems[0]?.taskNumber).toBeNull();
     expect(card?.decisions).toEqual(["Ship Friday"]);
-    expect(card && recapCanMakeTasks(card)).toBe(true);
+    expect(card && recapStepsLeft(card).map((i) => i.id)).toEqual(["i1"]);
     expect(callRecapOf({ callRecap: { ...meta.callRecap, state: "tasks_made" } })?.state).toBe("tasks_made");
     expect(callRecapOf({ callRecap: { title: "x" } })).toBeNull();
     expect(callRecapOf(null)).toBeNull();
+  });
+
+  test("who said they would do a step, by the name a meeting showed, and a picture to show for someone there", () => {
+    const actionItems = [{ id: "i1", text: "Send the offer", owner: null, ownerName: "Tadeu Moura", due: null }];
+    const outsiders = [{ name: "Tadeu Moura" }, { name: "Vilma Prado", userId: "u9" }, { name: "Olga", userId: 3 }];
+    const card = callRecapOf({ callRecap: { ...meta.callRecap, actionItems, outsiders } });
+    expect(card?.actionItems[0]).toMatchObject({ owner: null, ownerName: "Tadeu Moura" });
+    expect(card?.outsiders).toEqual([{ name: "Tadeu Moura" }, { name: "Vilma Prado", userId: "u9" }, { name: "Olga" }]);
+  });
+
+  test("steps with a task come first, and the ones without can still be made, whatever the card says", () => {
+    const step = (id: string, taskNumber: number | null) => ({ id, text: id, taskNumber });
+    const actionItems = [step("a", null), step("b", 12), step("c", null), step("d", 9)];
+    const card = callRecapOf({ callRecap: { ...meta.callRecap, actionItems, state: "tasks_made" } });
+    expect(card && recapSteps(card).map((i) => i.id)).toEqual(["b", "d", "a", "c"]);
+    expect(card && recapStepsLeft(card).map((i) => i.id)).toEqual(["a", "c"]);
+  });
+
+  test("a card shows the first rows, ten more a press, and never holds back a single one", () => {
+    const presses = (total: number) => [0, 1, 2, 3, 4].map((n) => recapRowsShown(total, n));
+    expect(presses(34)).toEqual([3, 13, 23, 34, 34]);
+    expect(presses(35)).toEqual([3, 13, 23, 33, 35]);
+    expect([0, 1, 3, 4, 5].map((total) => recapRowsShown(total, 0))).toEqual([0, 1, 3, 4, 3]);
+  });
+
+  test("a name proposes the one member with exactly that full name, and nobody else", () => {
+    const members = ["José  Antônio", "Vilma Prado", "Vilma Prado", "Tadeu"].map((name, i) => ({
+      userId: `u${i}`,
+      name,
+    }));
+    expect(memberNamed(members, "jose antonio ")?.userId).toBe("u0");
+    for (const name of ["Vilma Prado", "José", "Tadeu Moura", "", " "]) expect(memberNamed(members, name)).toBeNull();
   });
 
   test("a card writing as its call ends, and one whose writing stopped long ago, reads as failed", () => {
@@ -189,7 +223,7 @@ describe("call recap card", () => {
     const ended = Date.parse(meta.callRecap.endedAt);
     expect(writing && recapStateOf(writing, ended + 30_000)).toBe("writing");
     expect(writing && recapStateOf(writing, ended + RECAP_WRITING_MAX_MS + 1)).toBe("failed");
-    expect(writing && recapCanMakeTasks(writing)).toBe(false);
+    expect(writing && recapStepsLeft(writing)).toEqual([]);
     // Waiting for an agent's AI: nothing is being written now, and the transcript is there to read.
     const ai = { agentId: "a1", code: "limit", reason: "plan_limit", resetsAt: meta.callRecap.endedAt };
     const waits = callRecapOf({ callRecap: { ...meta.callRecap, state: "writing", ai } });
@@ -536,13 +570,33 @@ describe("call invite", () => {
   ] as const);
 
   test("people of the conversation, and agents, not in the call or ringing, never me", () => {
-    const out = callInvitees({ me: "me", people, agents, members, mayAdd: false, dm: false, guests: false, seats });
+    const out = callInvitees({
+      me: "me",
+      people,
+      agents,
+      members,
+      mayAdd: false,
+      dm: false,
+      guests: false,
+      visits: false,
+      seats,
+    });
     expect(out.people.map((p) => [p.userId, p.joins])).toEqual([["ana", false]]);
     expect(out.agents.map((a) => a.id)).toEqual(["max", "ora"]);
   });
 
   test("whoever may add people sees everyone: who isn't a member joins, who declined is rung again", () => {
-    const out = callInvitees({ me: "me", people, agents, members, mayAdd: true, dm: false, guests: false, seats });
+    const out = callInvitees({
+      me: "me",
+      people,
+      agents,
+      members,
+      mayAdd: true,
+      dm: false,
+      guests: false,
+      visits: false,
+      seats,
+    });
     expect(out.people.map((p) => [p.userId, p.joins])).toEqual([
       ["ana", false],
       ["cy", true],
@@ -551,7 +605,16 @@ describe("call invite", () => {
   });
 
   test("a direct call offers its people, then everyone else as a guest; from an older server, its people alone", () => {
-    const direct = { me: "me", people: [...people].reverse(), agents, members, mayAdd: false, dm: true, seats };
+    const direct = {
+      me: "me",
+      people: [...people].reverse(),
+      agents,
+      members,
+      mayAdd: false,
+      dm: true,
+      visits: true,
+      seats,
+    };
     expect(callInvitees({ ...direct, guests: true }).people.map((p) => [p.userId, p.guest, p.joins])).toEqual([
       ["ana", false, false],
       ["di", true, false],
@@ -564,6 +627,29 @@ describe("call invite", () => {
     expect(callInvitees({ ...direct, dm: false, guests: true }).people.map((p) => p.userId)).toEqual(["ana"]);
   });
 
+  test("another agent comes into an agent's direct call where the server lets it; into two people's, the right hand", () => {
+    const team = [...agents, { id: "lodi", builtin: "right_hand" as const }];
+    const offered = (input: Partial<Parameters<typeof callInvitees>[0]>) =>
+      callInvitees({
+        me: "me",
+        people,
+        agents: team,
+        members,
+        mayAdd: false,
+        dm: true,
+        guests: true,
+        visits: true,
+        seats: new Map(),
+        ...input,
+      }).agents.map((a) => a.id);
+    expect(offered({})).toEqual(["zed", "max", "ora", "lodi"]);
+    expect(offered({ visits: false })).toEqual(["zed", "lodi"]);
+    expect(offered({ members: members.filter((m) => m.type === "person") })).toEqual(["lodi"]);
+    // Not known yet whose conversation it is.
+    expect(offered({ members: null })).toEqual(["lodi"]);
+    expect(offered({ dm: false, visits: false })).toEqual(["zed", "max", "ora", "lodi"]);
+  });
+
   test("who is in the call or on their way comes back as here, with why; I never do", () => {
     const { here } = callInvitees({
       me: "me",
@@ -573,6 +659,7 @@ describe("call invite", () => {
       mayAdd: true,
       dm: false,
       guests: false,
+      visits: false,
       seats: new Map([
         ["u:me", "in"],
         ["u:bo", "calling"],

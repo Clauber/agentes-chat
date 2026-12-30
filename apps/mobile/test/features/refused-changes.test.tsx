@@ -25,7 +25,6 @@ import { notification } from "./fixtures";
 
 const { Button } = await import("../../src/ui");
 const { ActivityScreen } = await import("../../src/features/activity/ActivityScreen");
-const { chooseAgents } = await import("../../src/features/agents/agent-choose");
 const { ReportsToSection } = await import("../../src/features/agents/ReportsToSection");
 const { CliFetchNote } = await import("../../src/features/ai/CliFetchNote");
 const { EventTray } = await import("../../src/features/calendar/EventTray");
@@ -36,7 +35,7 @@ const { usePins } = await import("../../src/features/chats/pins");
 const { RoutineRow } = await import("../../src/features/connectors/RoutineRow");
 const { FirstRunCard } = await import("../../src/features/right-hand/FirstRun");
 const { RoutineScreen } = await import("../../src/features/routines/RoutineScreen");
-const { SkillScreen } = await import("../../src/features/settings/SkillsScreen");
+const { SkillScreen } = await import("../../src/features/skills/SkillScreen");
 
 function Skill() {
   const id = useSkills(ORG_ID).data?.find((skill) => skill.source === "manual")?.id;
@@ -120,7 +119,7 @@ const CHANGES: [string, Change][] = [
             .slice(0, 1)
             .map((r) => ({ ...r, agentId: ADA_ID, name: "PRs waiting for review", active: true }));
       },
-      act: () => press(/PRs waiting for review/),
+      act: () => press(/PRs are waiting for review/),
       method: "routines.setActive",
     },
   ],
@@ -131,7 +130,7 @@ const CHANGES: [string, Change][] = [
       ui: <Skill />,
       act: async () => {
         await press("Edit");
-        await type("Text", "Mine.");
+        await type("How to do it", "Mine.");
         await press("Save as v2");
         await press("Undo");
       },
@@ -210,8 +209,7 @@ test("undoing who an agent reports to, its page left, says why when refused", as
     { state },
   );
   await press(/^Reports to/);
-  chooseAgents([ATLAS_ID]);
-  await settle();
+  await press(/^Atlas/);
   expect(asked(state, "agents.setLines")).toHaveLength(1);
   await press("Leave");
   api.agents.setLines = refuse;

@@ -73,6 +73,12 @@ export function claudeRouteArgs(o: { systemFile: string; schema: Record<string, 
  */
 export const CODEX_EXEC_NO_ANALYTICS = "analytics.enabled=false";
 
+/**
+ * No `codex exec` of ours asks: what its sandbox refuses stays refused. Said on each one, since Codex stopped forcing it
+ * on `exec` in 0.174.0: left out, a new thread takes Codex's own default, and a resumed one the policy it was begun with.
+ */
+export const CODEX_EXEC_NEVER_ASKS = 'approval_policy="never"';
+
 /** Codex features a route turns off: it reads and answers, nothing else. */
 export const CODEX_ROUTE_OFF = [
   "shell_tool",
@@ -103,6 +109,8 @@ export function codexRouteArgs(o: { model: string; schemaFile: string; lastFile:
     'model_reasoning_effort="low"',
     "-c",
     CODEX_EXEC_NO_ANALYTICS,
+    "-c",
+    CODEX_EXEC_NEVER_ASKS,
     ...CODEX_ROUTE_OFF.flatMap((feature) => ["--disable", feature]),
     "--output-schema",
     o.schemaFile,
@@ -232,19 +240,24 @@ export interface RouteHolder {
 /** How long a route a person waits on gives the idle processes it closed to exit before it calls the sign-in busy. */
 export const YIELD_EXIT_MS = 5000;
 
-/** Whether `proc` exited, now or within `ms`. */
-export function exitWithin(proc: { exited: boolean; onExit(handler: () => void): () => void }, ms: number) {
+/** Whether `proc` exited, now or within `ms`; an abort of `signal` ends the wait. */
+export function exitWithin(
+  proc: { exited: boolean; onExit(handler: () => void): () => void },
+  ms: number,
+  signal?: AbortSignal,
+) {
   return new Promise<boolean>((resolve) => {
-    if (proc.exited) return resolve(true);
+    if (proc.exited || signal?.aborted) return resolve(proc.exited);
     let off = () => {};
-    const timer = setTimeout(() => {
+    const end = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", end);
       off();
       resolve(proc.exited);
-    }, ms);
-    off = proc.onExit(() => {
-      clearTimeout(timer);
-      resolve(true);
-    });
+    };
+    const timer = setTimeout(end, ms);
+    signal?.addEventListener("abort", end, { once: true });
+    off = proc.onExit(end);
   });
 }
 

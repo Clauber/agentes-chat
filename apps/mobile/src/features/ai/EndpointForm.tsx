@@ -1,4 +1,5 @@
 import { type Credential, type EndpointCheck, keys, useApi } from "@agenteschat/client";
+import { amountQuestion } from "@agenteschat/client/lib/amounts";
 import {
   CHECK_VIEW,
   CUSTOM_PROVIDER,
@@ -31,14 +32,15 @@ import {
   GroupedHeader,
   GroupedList,
   GroupedRow,
+  GroupedTextField,
   IconButton,
   Locked,
   SearchField,
   Segmented,
-  Text,
   useTheme,
 } from "@/ui";
 import { useUnsavedGuard } from "../settings/parts";
+import { AmountTextInput } from "../shared/AmountTextInput";
 import { Note } from "./parts";
 
 /**
@@ -53,7 +55,8 @@ export function EndpointForm({
   orgId: string;
   onDone: (saved: Credential) => void | Promise<void>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const { colors: c } = useTheme();
   const api = useApi();
   const qc = useQueryClient();
@@ -106,7 +109,7 @@ export function EndpointForm({
     setTyped("");
   };
   const save = async () => {
-    const models = endpointModelsOf(draft);
+    const models = endpointModelsOf(draft, locale);
     if (!models || saving) return;
     setSaving(true);
     setFailed(false);
@@ -170,18 +173,14 @@ export function EndpointForm({
     <View style={styles.gap}>
       <Locked when={locked} style={styles.gap}>
         <GroupedList>
-          <GroupedField label={t("endpoint.name")}>
-            <TextInput
-              value={draft.name}
-              onChangeText={(name) => set({ name })}
-              placeholder={t("endpoint.namePlaceholder")}
-              placeholderTextColor={c.faint}
-              maxLength={80}
-              autoCorrect={false}
-              accessibilityLabel={t("endpoint.name")}
-              style={input}
-            />
-          </GroupedField>
+          <GroupedTextField
+            label={t("endpoint.name")}
+            value={draft.name}
+            onChangeText={(name) => set({ name })}
+            placeholder={t("endpoint.namePlaceholder")}
+            maxLength={80}
+            autoCorrect={false}
+          />
         </GroupedList>
         <View>
           <GroupedHeader>{t("endpoint.style")}</GroupedHeader>
@@ -193,34 +192,25 @@ export function EndpointForm({
           />
         </View>
         <GroupedList>
-          <GroupedField label={t("endpoint.address")}>
-            <TextInput
-              value={draft.baseURL}
-              onChangeText={(baseURL) => set({ baseURL })}
-              placeholder={endpointBaseExample(draft.style)}
-              placeholderTextColor={c.faint}
-              keyboardType="url"
-              autoCapitalize="none"
-              autoCorrect={false}
-              spellCheck={false}
-              accessibilityLabel={t("endpoint.address")}
-              style={input}
-            />
-          </GroupedField>
-          <GroupedField
+          <GroupedTextField
+            label={t("endpoint.address")}
+            value={draft.baseURL}
+            onChangeText={(baseURL) => set({ baseURL })}
+            placeholder={endpointBaseExample(draft.style)}
+            keyboardType="url"
+            autoCapitalize="none"
+            autoCorrect={false}
+            spellCheck={false}
+          />
+          <GroupedTextField
             label={t("endpoint.key")}
             hint={{ name: t("common.about", { label: t("endpoint.key") }), text: t("endpoint.keyHelp") }}
-          >
-            <TextInput
-              value={draft.apiKey}
-              onChangeText={(apiKey) => set({ apiKey })}
-              secureTextEntry
-              autoCapitalize="none"
-              autoCorrect={false}
-              accessibilityLabel={t("endpoint.key")}
-              style={input}
-            />
-          </GroupedField>
+            value={draft.apiKey}
+            onChangeText={(apiKey) => set({ apiKey })}
+            secureTextEntry
+            autoCapitalize="none"
+            autoCorrect={false}
+          />
         </GroupedList>
         <GroupedFooter>{t("endpoint.addressHelp", { example: endpointBaseExample(draft.style) })}</GroupedFooter>
       </Locked>
@@ -263,13 +253,7 @@ export function EndpointForm({
           </GroupedField>
         </GroupedList>
         {/* Under the field, on the footers' edge: what it said about what was typed. */}
-        {typedWrong ? (
-          <GroupedFooter>
-            <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
-              {t("endpoint.modelInvalid")}
-            </Text>
-          </GroupedFooter>
-        ) : null}
+        {typedWrong ? <GroupedFooter wrong>{t("endpoint.modelInvalid")}</GroupedFooter> : null}
         {listError ? (
           <Note icon="x" inset>
             {t("endpoint.listFailed", { error: listError })}
@@ -308,25 +292,23 @@ export function EndpointForm({
             {draft.models
               .filter((m) => m.on)
               .map((m) => {
-                const problem = pricesProblem(m);
+                const problem = pricesProblem(m, locale);
                 return (
                   <View key={m.id} style={styles.gap}>
                     <GroupedHeader>{`${m.id} · ${t("endpoint.priceUnit")}`}</GroupedHeader>
                     <GroupedList>
                       <GroupedField label={t("endpoint.priceInShort")}>
-                        <TextInput
+                        <AmountTextInput
                           value={m.input}
                           onChangeText={(v) => setModel(m.id, { input: v })}
-                          keyboardType="decimal-pad"
                           accessibilityLabel={t("endpoint.priceIn", { model: m.id })}
                           style={input}
                         />
                       </GroupedField>
                       <GroupedField label={t("endpoint.priceOutShort")}>
-                        <TextInput
+                        <AmountTextInput
                           value={m.output}
                           onChangeText={(v) => setModel(m.id, { output: v })}
-                          keyboardType="decimal-pad"
                           accessibilityLabel={t("endpoint.priceOut", { model: m.id })}
                           style={input}
                         />
@@ -342,10 +324,12 @@ export function EndpointForm({
                       />
                     </GroupedList>
                     {problem ? (
-                      <GroupedFooter>
-                        <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
-                          {t(problem === "both" ? "endpoint.priceBoth" : "endpoint.priceInvalid")}
-                        </Text>
+                      <GroupedFooter wrong>
+                        {problem === "both"
+                          ? t("endpoint.priceBoth")
+                          : (amountQuestion(t, locale, m.input) ??
+                            amountQuestion(t, locale, m.output) ??
+                            t("endpoint.priceInvalid"))}
                       </GroupedFooter>
                     ) : null}
                   </View>
@@ -369,7 +353,7 @@ export function EndpointForm({
         wide
         label={saving ? t("endpoint.testing") : t("endpoint.save")}
         loading={saving}
-        disabled={!endpointReady(draft) || listing}
+        disabled={!endpointReady(draft, locale) || listing}
         onPress={() => void save()}
       />
     </View>

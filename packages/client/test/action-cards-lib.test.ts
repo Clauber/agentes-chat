@@ -830,8 +830,10 @@ describe("an Open card's words (`offer_open_page`)", () => {
 
   test("it leads with the step the person takes there, and its button names where it goes", () => {
     expect(openPageWords(pt, open("vault", why), offer, { screen: "Cofre" })).toEqual({
+      title: "",
       lead: why,
       button: "Abrir “Cofre”",
+      full: "Abrir “Cofre”",
     });
     expect(openPageWords(en, open("vault", "Share the token."), offer, { screen: "Vault" }).button).toBe(
       "Open “Vault”",
@@ -853,9 +855,25 @@ describe("an Open card's words (`offer_open_page`)", () => {
     expect(openPageWords(en, channel, offer, { screen: "support" }).button).toBe("Open #support");
   });
 
-  test("with no reason the button says it alone", () => {
-    expect(openPageWords(pt, open("vault", " "), offer, { screen: "Cofre" }).lead).toBe("");
-    expect(openPageWords(en, open("vault", ""), { body: "" }, { screen: "Vault" }).lead).toBe("");
+  test("with no reason: its button alone under the reply that says it, else the screen's name leads it", () => {
+    const under = { ...offer, meta: { ...offer.meta, mediaAfter: "m-reply" } };
+    const whole = "Abrir “Cofre”";
+    expect(openPageWords(pt, open("vault", " "), under, { screen: "Cofre" })).toEqual({
+      title: "",
+      lead: "",
+      button: whole,
+      full: whole,
+    });
+    expect(openPageWords(pt, open("vault", " "), offer, { screen: "Cofre" })).toEqual({
+      title: "Cofre",
+      lead: "",
+      button: "Abrir",
+      full: whole,
+    });
+    const channel = open("channel", "", { channelId: "c" });
+    expect(openPageWords(en, channel, { body: "" }, { screen: "support" }).title).toBe("#support");
+    // A screen only the website has: the button still says where it goes.
+    expect(openPageWords(en, open("billing", ""), offer, { screen: "Plan", web: true }).button).toContain("Plan");
     // The right hand's note on messages nobody answered: its words lead the card.
     const note = {
       body: "Your messages got no answer today.",

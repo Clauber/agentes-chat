@@ -7,6 +7,7 @@ import { Icon, IconButton, LIST_PREVIEW, ListRow, PixelOrbit, Text, useRowSize }
 import { withAlpha } from "@/ui/palette";
 import { SPACE } from "@/ui/rhythm";
 import { FileThumb } from "../files/FileThumb";
+import { wrappingName } from "../files/file-row";
 import { PresentFaces } from "../live-files/shared/HereFaces";
 import { useColors } from "../shared/hooks";
 import { CHOSEN_TINT } from "../shared/SplitPanes";
@@ -49,7 +50,7 @@ export const DriveRow = memo(function DriveRow({
       onAccessibilityAction={() => doors.hold(a)}
       {...(marked ? { background: withAlpha(c.ink, CHOSEN_TINT), accessibilityState: { selected: true } } : {})}
       leading={<FileThumb artifact={a} size={avatar} radius={portrait.borderRadius} />}
-      title={a.title}
+      title={a.kind === "file" ? wrappingName(a.title) : a.title}
       titleLines={2}
       sub={
         says.editing.length > 0 ? (

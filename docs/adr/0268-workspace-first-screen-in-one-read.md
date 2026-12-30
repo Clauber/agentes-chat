@@ -149,3 +149,24 @@ through the boot read; only when, and how many at once, changes (`createCatchUp`
    left before them), and reads only the lists its title and the app's badge count (channels, direct messages, the
    inbox's count), late as in 2; its open conversation, confirmed again, reads its news when the tab shows, so they come
    one request later than if the hidden tab had read them. Then the rest is read as in 1 and 2, with no wait.
+
+## Amendment (2026-12-28): what was edited, deleted or brought back during a gap
+
+`message_versions` (ADR 0336) records each edit, delete and restore by conversation and moment, so 4 of the decision and
+4 of the web's catch-up no longer hold for those three:
+
+1. **The read of what is new says them** (`include=changes` on `GET …/messages`, `changedMessages`): the channel's
+   top-level messages changed in the last two minutes, as they are now, and the ids of those gone. That holds a short gap
+   (under 10 s), the up to 40 s of silence before it is noticed and the wait of the catch-up. It is the server's clock
+   that counts. The page kept here takes them (`withMissed`), except over a message that changed live since the read was
+   asked for. No request more, on the web and on the phone; an older server says nothing, as before. The page is read
+   whole in two cases: its own first message is gone (starting further down, it would pass for one that no longer meets
+   the older pages, which would leave the screen), or, holding fewer messages than a page, it lacks a changed one from
+   before its first. A reaction, a card's state, or what an agent added to its own post further up still stays unseen
+   until the page is read whole.
+2. **The web reads again the older pages on screen** (`olderReread` in `keys.ts`), since the catch-up reads the latest
+   page alone. A query stands for them, so they have their turn among the rest of 2: after the conversation's own reads,
+   in a hidden tab once it shows, or as the conversation is opened again when the person left first. The rows are read
+   200 at a time, one read after the other, and it stops when the person leaves or goes to other messages. With no older
+   page loaded, in a thread, or when a stopping server only moved the socket (ADR 0010), nothing is asked. What came live
+   meanwhile stays over the read (`rowsReread`).

@@ -21,16 +21,21 @@ export const BUDGET = {
   startJs: 796,
   /**
    * The stylesheets index.html loads (119: the widgets' six kinds and their agent's foot, ADR 0135; 120: the dark
-   * fields' soft rim, its top highlight and short shadow, shared by every field, search, filter and the composer).
+   * fields' soft rim, its top highlight and short shadow, shared by every field, search, filter and the composer; 121:
+   * the dark theme's three tones, ADR 0339: the grounds of the other two and what each adds to a fill that is a share
+   * of the ink, a quarter of a KiB on styles that already filled 120).
    */
-  startCss: 120,
+  startCss: 121,
   /**
    * Any one script of the app, a page's or a library's (not the diagram frame's own files). The biggest is what the
    * app's pages share (238: the notifications of agents' own email, and its addresses shown with no unseen character,
    * ADR 0333; its pages load on their own; 239: a routine that waits for its agent's AI and not for the computer, a few
-   * lines on code that already filled 238).
+   * lines on code that already filled 238; 240: older messages read again after a lost connection, ADR 0268, and
+   * "Continue all" saying how many went on, a few lines on code that already filled 239; 241: the way to Meta Ads' ad
+   * accounts and Pages, ADR 0170, a few lines on code that already filled 240; their page loads on its own;
+   * and a face before every name a line says does something).
    */
-  chunk: 239,
+  chunk: 241,
   /**
    * One language's words (loaded with the app, the person's language only; 365: the widgets' six kinds, ADR 0135; 366:
    * an AI account its provider put on hold, a state of its own, and product analytics' note and switch, ADR 0274; 367:
@@ -60,9 +65,10 @@ export const BUDGET = {
    * the chat, its card, steps, files, review and merge, and naming one with #, ADR 0320; 403: the folders of an agent's
    * email, why one is in Spam and the way out, and where a domain's records go, ADR 0333; 410: the questions before a
    * run stops, who sees a new dashboard, and the choices the message box and the Vault gained, on words that already
-   * filled 403.
+   * filled 403; 412: the signature under an agent's emails, its kinds, backgrounds and what each is refused for, ADR
+   * 0333, and choosing which steps of a call's recap become tasks, ADR 0298, on words that already filled 410.
    */
-  locale: 410,
+  locale: 412,
 } as const;
 
 const kib = (bytes: number) => Math.round(bytes / 1024);

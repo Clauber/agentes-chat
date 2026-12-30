@@ -54,11 +54,14 @@ export interface MenuRow {
 export function ComposeMenu({
   open,
   rows,
+  overKeys = false,
   onPick,
   onClose,
 }: {
   open: boolean;
   rows: readonly MenuRow[];
+  /** It takes no focus, which would close the keyboard: the way back and a screen reader don't reach it then. */
+  overKeys?: boolean;
   onPick: (index: number) => void;
   onClose: () => void;
 }) {
@@ -134,6 +137,7 @@ export function ComposeMenu({
         <DropdownMenu
           expanded={open}
           onDismissRequest={onClose}
+          properties={{ focusable: !overKeys }}
           color={colors.lift}
           cornerRadius={ANDROID_MENU_CORNER}
           shadowElevation={MENU_SHADOW}

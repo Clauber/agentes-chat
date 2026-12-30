@@ -215,7 +215,11 @@ function FolderPage({ folderId }: { folderId: string }) {
   const title = here?.name ?? t("mobile.drive.title");
   const more = moreAction(
     title,
-    [...view.items, ...(here && making.may ? arrange.folderArrange(here, () => backToFolder(here.parentId)) : [])],
+    [
+      ...view.items,
+      ...(here ? arrange.folderDownload(here) : []),
+      ...(here && making.may ? arrange.folderArrange(here, () => backToFolder(here.parentId)) : []),
+    ],
     { label: t("drive.folderMore", { name: title }), cancel: t("mobile.common.cancel") },
   );
   return (

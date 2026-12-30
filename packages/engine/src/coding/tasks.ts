@@ -53,6 +53,7 @@ import {
   type CodingTask,
   codingTargetLabel,
   type Destination,
+  launchCodingMode,
   resolveCoding,
 } from "./access";
 import { mayMergePull, mergePull, readChecks } from "./github";
@@ -62,6 +63,7 @@ import {
   CodingLaunchRejected,
   type CodingModelQuestion,
   type CodingProject,
+  CodingRefused,
   type CodingSession,
   type PendingCodingLaunch,
 } from "./provider";
@@ -678,9 +680,12 @@ async function launch(
 ) {
   const fresh = await accessOrDisconnect(deps, row);
   if (!fresh) throw new ForbiddenError();
+  // Read at each launch, a resumed one too: a mode narrowed since the request applies at once (ADR 0320 addendum).
+  const mode = await launchCodingMode(deps.db, row);
   let session: CodingSession;
   try {
     session = await fresh.provider.start({
+      mode,
       requestId: row.id,
       title: row.title,
       projectId: project.id,
@@ -692,7 +697,7 @@ async function launch(
     const launchFailure = error instanceof CodingLaunchRejected ? error.reason : "unconfirmed";
     // T3 alone knows whether an environment default applies. This exact refusal precedes thread creation.
     if (row.provider === "t3" && launchFailure === "missingModel" && !modelSelection && row.createdBy) {
-      const choices = await fresh.listModels?.().catch(() => []);
+      const choices = await fresh.listModels?.(undefined, mode).catch(() => []);
       const locale = await lineLocale(deps.db, row.orgId, row.createdBy, row.runId);
       return {
         row: await settle(deps, row, { state: "waiting", session: null }),
@@ -762,7 +767,13 @@ export async function resumeCodingLaunch(
     (row.threadId && (await isThreadArchived(deps.db, row.orgId, row.threadId)))
   )
     return stop();
-  const model = await chosenT3Model(question.answer.trim(), question.choices, access.listModels);
+  const mode = await launchCodingMode(deps.db, row);
+  const { listModels } = access;
+  const model = await chosenT3Model(
+    question.answer.trim(),
+    question.choices,
+    listModels && ((search?: string) => listModels(search, mode)),
+  );
   if (!model) return stop("The model is unavailable or ambiguous. An exact provider/model is needed.");
   const projects = await access.provider.projects().catch(() => []);
   const project = projects.find((p) => p.id === row.projectId);
@@ -861,7 +872,12 @@ async function changeTask(
     if (input.action === "send") session = await provider.send(prior, input.prompt, Bun.randomUUIDv7());
     else if (input.action === "stop") session = await provider.stop(prior);
     else session = poll && task.state === "completed" ? prior : await provider.read(prior);
-  } catch {
+  } catch (error) {
+    if (error instanceof CodingRefused) {
+      // The session is where it was. Free the task for whoever asks next, with nothing to announce.
+      await settle(deps, row, { state: task.state, session: prior });
+      throw error;
+    }
     // A lost acknowledgement is ambiguous. Reconcile with reads only. Never resend a command in the worker.
     const saved = await settle(deps, row, { state: "disconnected", session: prior });
     if (input.action !== "refresh")

@@ -33,14 +33,15 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, Icon, SkeletonList, Text } from "@/ui";
+import { Button, Icon, RoleMark, SkeletonList, Text } from "@/ui";
 import { ApplyProposal, ChangeInChat, UndoProposal } from "../agents/InstructionProposalCard";
 import { proposalOutcome } from "../agents/logic";
 import { AgentProposalView } from "../agents/ProposalCard";
 import { useDelegateUndoAction } from "../agents/RightHandDelegate";
 import { useInDock } from "../chat/ask-dock-parts";
 import { ASK_FACE, type AskAnswer, AskButtons, AskCard, AskFoot } from "../chat/asks";
-import { AgentFace } from "../shared/Face";
+import { useChipLine } from "../chat/look";
+import { AgentFace, withAgentFaces } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useWhen } from "../shared/hooks";
 import { RuleChoiceView } from "./RuleChoiceCard";
@@ -184,6 +185,7 @@ function SettingsRow({
         dir.anyAgent(delegate.agentId)?.name ?? "",
       )
     : null;
+  const footnote = useChipLine("footnote");
   const byRightHand = delegated && (delegate?.state === "approved" || delegate?.state === "undone");
   const outcome = proposalOutcome(t, p, meId);
 
@@ -226,7 +228,11 @@ function SettingsRow({
           <View style={styles.lines}>
             {first && delegated && !answer ? (
               <Text variant="footnote" tone="muted">
-                {delegated}
+                {withAgentFaces(
+                  delegated,
+                  [{ name: dir.anyAgent(delegate?.agentId ?? "")?.name ?? "", agentId: delegate?.agentId }],
+                  footnote,
+                )}
               </Text>
             ) : null}
             {lines.map((l) => (
@@ -294,6 +300,7 @@ function WorkspaceActionView({
   // Whoever applies it for someone else reads who asked, in the conversation and in their inbox.
   const asker = mine ? undefined : dir.memberById.get(card.forUserId)?.name;
   const mark = actionCardMark(card);
+  const { words } = card.params;
   // Decided: the same card, and who did it and when where the buttons were.
   let answer: AskAnswer | null = null;
   if (card.state !== "pending") {
@@ -363,7 +370,12 @@ function WorkspaceActionView({
       answer={answer}
       lead={card.params.why || plain}
       well={{
-        tile: <Icon name={mark === "channel" ? "hash" : mark} size={16} />,
+        // A department's own mark, once it has one.
+        tile: words.icon ? (
+          <RoleMark color={words.color ?? "graphite"} icon={words.icon} size={ASK_FACE} />
+        ) : (
+          <Icon name={mark === "channel" ? "hash" : mark} size={16} />
+        ),
         title: plain,
         ...(detail ? { detail } : {}),
       }}

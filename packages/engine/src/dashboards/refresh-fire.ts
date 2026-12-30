@@ -290,9 +290,18 @@ export async function widgetFiring(
   };
 }
 
-/** The refresh starts: the widget is `updating` (its last data stays on screen), or `building` while it has none. */
-export async function widgetRunStarting(deps: { db: Database; pubsub?: PubSub }, orgId: string, widgetId: string) {
-  const [row] = await deps.db
+/**
+ * The refresh starts: the widget is `updating` (its last data stays on screen), or `building` while it has none.
+ * Written in the transaction that starts the refresh, so one that doesn't start leaves the widget as it was. Returns
+ * what tells the apps, for after it.
+ */
+export async function widgetRunStarting(
+  tx: Executor,
+  pubsub: PubSub | undefined,
+  orgId: string,
+  widgetId: string,
+): Promise<(() => Promise<void>) | undefined> {
+  const [row] = await tx
     .update(dashboardWidgets)
     .set({
       status: sql`case when ${dashboardWidgets.spec} is null then 'building' else 'updating' end`,
@@ -307,8 +316,7 @@ export async function widgetRunStarting(deps: { db: Database; pubsub?: PubSub },
       createdByUserId: dashboardWidgets.createdByUserId,
     });
   if (!row) return;
-  const [board] = await deps.db.select().from(dashboards).where(eq(dashboards.id, row.dashboardId));
-  if (board) {
-    await publishWidgetChanged(deps.pubsub, board, widgetEvent(row, row.status as WidgetStatus)).catch(() => {});
-  }
+  const [board] = await tx.select().from(dashboards).where(eq(dashboards.id, row.dashboardId));
+  if (!board) return;
+  return () => publishWidgetChanged(pubsub, board, widgetEvent(row, row.status as WidgetStatus)).catch(() => {});
 }

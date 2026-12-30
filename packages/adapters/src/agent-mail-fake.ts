@@ -45,7 +45,7 @@ interface FakeReceived {
   reasons: string[];
   authentication: { spf: string; dkim: string; dmarc: string };
   headers: Record<string, string>;
-  attachments: { id: string; name: string; contentType: string; data: Uint8Array }[];
+  attachments: { id: string; name: string; contentType: string; contentId: string | null; data: Uint8Array }[];
   virus: boolean;
 }
 
@@ -55,6 +55,7 @@ interface FakeFile {
   /** Base64. */
   content: string;
   content_type: string;
+  content_id?: string;
 }
 
 /** An email that left, as whoever got it would see it. */
@@ -68,6 +69,7 @@ export interface FakeSentEmail {
   bcc: string[];
   subject: string;
   text: string;
+  html: string | null;
   attachments: FakeFile[];
   /** Sent as a draft, so past MillionSend's own rules. */
   approved: boolean;
@@ -86,6 +88,7 @@ interface FakeDraft {
   bcc: string[];
   subject: string | null;
   text: string | null;
+  html: string | null;
   attachments: FakeFile[];
   status: "draft" | "pending_approval" | "sent" | "rejected" | "expired";
   reasons: string[];
@@ -119,7 +122,7 @@ export interface FakeDelivery {
   authentication?: Partial<FakeReceived["authentication"]>;
   /** Lower-case names. */
   headers?: Record<string, string>;
-  attachments?: { name: string; contentType?: string; data: Uint8Array }[];
+  attachments?: { name: string; contentType?: string; contentId?: string; data: Uint8Array }[];
   virus?: boolean;
   at?: Date;
 }
@@ -231,7 +234,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
     cc: d.cc,
     bcc: d.bcc,
     subject: d.subject,
-    html: null,
+    html: d.html,
     text: d.text,
     thread_id: d.threadId,
     reply_to_email_id: d.answers,
@@ -279,6 +282,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
       id: a.id,
       filename: a.name,
       content_type: a.contentType,
+      content_id: a.contentId,
       size: a.data.byteLength,
     })),
   });
@@ -310,6 +314,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
       bcc: [],
       subject: null,
       text: null,
+      html: null,
       attachments: [],
       status: "draft",
       reasons: [],
@@ -376,12 +381,14 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
         bcc: strings(call.body?.bcc),
         subject: String(call.body?.subject ?? `Re: ${email.subject}`),
         text: String(call.body?.text ?? ""),
+        html: typeof call.body?.html === "string" ? call.body.html : null,
+        attachments: (call.body?.attachments as FakeFile[] | undefined) ?? [],
       };
       if (state.holdReplies.length > 0) {
         const draft = unsentAnswer(inbox, emailId) ?? newDraft(inbox, { answers: emailId });
         return { draft: Object.assign(draft, fields, { status: "pending_approval", reasons: [...state.holdReplies] }) };
       }
-      return { sent: leave(inbox, { ...fields, attachments: [], approved: false }) };
+      return { sent: leave(inbox, { ...fields, approved: false }) };
     });
   }
 
@@ -402,6 +409,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
         bcc: draft.bcc,
         subject: draft.subject ?? "",
         text: draft.text ?? "",
+        html: draft.html,
         attachments: draft.attachments,
         approved: true,
       });
@@ -430,6 +438,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
     for (const field of ["to", "cc", "bcc"] as const) if (field in body) draft[field] = strings(body[field]);
     if ("subject" in body) draft.subject = body.subject === null ? null : String(body.subject);
     if ("text" in body) draft.text = body.text === null ? null : String(body.text);
+    if ("html" in body) draft.html = body.html === null ? null : String(body.html);
     if ("attachments" in body) draft.attachments = (body.attachments as FakeFile[] | null) ?? [];
   }
 
@@ -792,6 +801,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
           id: randomUUID(),
           name: a.name,
           contentType: a.contentType ?? "application/octet-stream",
+          contentId: a.contentId ?? null,
           data: a.data,
         })),
         virus: email.virus ?? false,

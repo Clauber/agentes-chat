@@ -1,51 +1,15 @@
-import {
-  type Dashboard,
-  type DashboardSummary,
-  useDecideDashboardProposal,
-  type WidgetFormat,
-  type WidgetSchedule,
-  widgetSizeHint,
-} from "@agenteschat/client";
+import { type Dashboard, type WidgetFormat, type WidgetSchedule, widgetSizeHint } from "@agenteschat/client";
 import { isWidgetSize, sizeText, WIDGET_SCHEDULES, WIDGET_SIZES, type WidgetSize } from "@agenteschat/ui/widgets/spec";
-import { Canvas } from "@shopify/react-native-skia";
 import { useTranslation } from "react-i18next";
-import { Platform, ScrollView, StyleSheet, View } from "react-native";
+import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, withSpring } from "react-native-reanimated";
 import Svg, { Path, Rect } from "react-native-svg";
-import {
-  Button,
-  Disclosure,
-  EmptyState,
-  GROUPED_ROW,
-  GroupedRow,
-  Icon,
-  type IconName,
-  MEDIA_ROW,
-  MediaRow,
-  ROW_MARK,
-  RowPressable,
-  Segmented,
-  SkeletonList,
-  Text,
-  textLineOf,
-  useReducedMotion,
-  useTheme,
-  useToast,
-} from "@/ui";
-import { useFontScale } from "@/ui/text-scale";
-import { leadBox } from "@/ui/type-scale";
-import { useFailed } from "../routines/hooks";
-import { AgentFace } from "../shared/Face";
+import { EmptyState, GroupedRow, Icon, type IconName, SkeletonList, useReducedMotion, useTheme } from "@/ui";
 import { LoadFailed } from "../shared/FirstUse";
-import { useDirectory, useOrgId } from "../shared/hooks";
-import { agentLook } from "../shared/logic";
 import { PaperScreen } from "../shared/PaperScreen";
 import { pickOne } from "../shared/PickerSheet";
-import { successHaptic, useSurface } from "../shared/parts";
-import { DitherShape } from "./Dither";
-import { useAgentLook, useCustomRoles } from "./hooks";
-import { roleNamesOf, roundRectPath, thumbRects, widgetTones } from "./logic";
-import { footprint } from "./organize-logic";
+import { useCustomRoles } from "./hooks";
+import { footprint, roleNamesOf } from "./logic";
 
 /** Pieces the dashboards' screens share (ADR 0135). */
 
@@ -82,190 +46,14 @@ export function MissingScreen({
   );
 }
 
-const THUMB_W = 56;
-const THUMB_H = 44;
-
-/** A board's thumbnail: its first widgets as small dithered tiles in their agents' tones. */
-export function BoardThumb({ thumbs }: { thumbs: DashboardSummary["thumbs"] }) {
-  const { colors: c, scheme } = useTheme();
-  const dir = useDirectory();
-  const rects = thumbRects(thumbs, THUMB_W, THUMB_H);
-  return (
-    // On the plate's tone, a step off the row in both looks (the sunken gray was a hole in dark); empty, a chart's mark.
-    <View style={[styles.thumb, styles.thumbEmpty, { backgroundColor: c.plate }]}>
-      {rects.length === 0 ? <Icon name="chart" size={20} color={c.faint} /> : null}
-      {rects.length > 0 ? (
-        <Canvas style={StyleSheet.absoluteFill}>
-          {rects.map((r, i) => {
-            const tones = widgetTones(agentLook(dir.anyAgent(r.agentId)).color, scheme === "dark");
-            return (
-              <DitherShape
-                // biome-ignore lint/suspicious/noArrayIndexKey: the tiles of one thumbnail, in order
-                key={i}
-                x={r.x}
-                y={r.y}
-                width={r.w}
-                height={r.h}
-                shape={roundRectPath(0.5, 0.5, r.w - 1, r.h - 1, 3)}
-                fill={tones.fill}
-                stroke={tones.stroke}
-                strokeWidth={1}
-                cell={1}
-              />
-            );
-          })}
-        </Canvas>
-      ) : null}
-    </View>
-  );
-}
-
-/** Who sees a board and who made it, in words: what a tap on the bar's globe or lock says to someone who can't share it. */
-export function useBoardAudience() {
+/** Who sees a board, in words: everybody, the roles by their names, or only this person. */
+export function useBoardSeen() {
   const { t } = useTranslation();
   const roles = useCustomRoles();
-  return (board: Pick<Dashboard, "audience" | "roleIds" | "owner" | "mine">) => {
-    const who =
-      board.audience === "workspace"
-        ? t("dashboards.audience.workspace")
-        : board.audience === "roles"
-          ? roles
-              .filter((r) => board.roleIds.includes(r.id))
-              .map((r) => r.name)
-              .join(", ") || t("dashboards.audience.roles")
-          : t("dashboards.audience.private");
-    // A board only you see leaves out who made it, as the web's.
-    const by =
-      board.owner && board.audience !== "private"
-        ? board.owner.kind === "person" && board.mine
-          ? t("dashboards.meta.byYou")
-          : t("dashboards.meta.by", { name: board.owner.name })
-        : undefined;
-    return { title: who, ...(by ? { subtitle: by } : {}) };
+  return (board: Pick<Dashboard, "audience" | "roleIds">): string => {
+    if (board.audience !== "roles") return t(`dashboards.audience.${board.audience}`);
+    return roleNamesOf(board.roleIds, roles).join(", ") || t("dashboards.audience.roles");
   };
-}
-
-/**
- * A board in the Dashboards list: its thumbnail, its name, its status on Home and in the workspace, and the
- * chevron (who sees it is its group's header), on a grouped row's measures (`GROUPED_ROW`). Its own row because the thumbnail is wider than a row's
- * leading column; it lights a beat after the finger lands, as the grouped rows do. On iOS, as a grouped row of two
- * lines, nothing stands on the middle of the name and who made it: the thumbnail's top is with the name's line and the
- * chevron on it. Android centres them on the two lines, as Material's list item.
- */
-export function BoardRow({
-  board,
-  title,
-  sub,
-  onPress,
-}: {
-  board: Pick<DashboardSummary, "thumbs">;
-  title: string;
-  sub?: string | undefined;
-  onPress: () => void;
-}) {
-  const titleLine = textLineOf("body", useFontScale());
-  return (
-    <RowPressable
-      hold
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={[title, sub].filter(Boolean).join(", ")}
-      style={[styles.boardRow, IOS ? styles.boardRowTop : null]}
-    >
-      <BoardThumb thumbs={board.thumbs} />
-      <View style={styles.grow}>
-        <Text variant="body" numberOfLines={1} style={styles.semibold}>
-          {title}
-        </Text>
-        {sub ? (
-          <Text variant="footnote" tone="faint">
-            {sub}
-          </Text>
-        ) : null}
-      </View>
-      {/* iOS's chevron (Android marks none, and an empty box would still take the row's gap). */}
-      {IOS ? (
-        <View style={leadBox(titleLine, ROW_MARK.disclosure)}>
-          <Disclosure />
-        </View>
-      ) : null}
-    </RowPressable>
-  );
-}
-
-const IOS = Platform.OS === "ios";
-
-/**
- * An agent asks to show this board to more people (ADR 0135 §11): only the person it asked decides, here or in
- * Activity. Publish shows it to the workspace (or the roles it named); Keep only for me leaves it private.
- */
-export function ProposalBanner({ board }: { board: Dashboard }) {
-  const { t } = useTranslation();
-  const orgId = useOrgId();
-  const toast = useToast();
-  const failed = useFailed();
-  const surface = useSurface("e2");
-  const roles = useCustomRoles();
-  const decide = useDecideDashboardProposal(orgId);
-  const p = board.proposal;
-  const look = useAgentLook(p?.agentId);
-  if (!p?.canDecide) return null;
-  const names = roleNamesOf(p.roleIds, roles).join(", ");
-  const toRoles = p.audience === "roles" && names.length > 0;
-  const publish = toRoles
-    ? t("dashboards.proposal.publishRoles", { roles: names })
-    : t("dashboards.proposal.publishWorkspace");
-  const send = (decision: "publish" | "keep") =>
-    decide.mutate(
-      { dashboardId: board.id, decision },
-      {
-        onSuccess: () => {
-          successHaptic();
-          toast({
-            title:
-              decision === "publish"
-                ? t("dashboards.proposal.published", { title: board.title })
-                : t("dashboards.proposal.kept", { title: board.title }),
-          });
-        },
-        onError: failed,
-      },
-    );
-  return (
-    <View style={[styles.proposal, surface]}>
-      {/* The agent's face and what it asks on one line; who would see it and why under them, whole. */}
-      <MediaRow
-        size="row"
-        face={<AgentFace agentId={p.agentId} size={MEDIA_ROW.row.face} live={false} />}
-        name={t("dashboards.proposal.title", { name: look.name })}
-      >
-        <Text variant="footnote" tone="muted">
-          {toRoles ? t("dashboards.proposal.roles", { roles: names }) : t("dashboards.proposal.workspace")}
-        </Text>
-        {p.why ? (
-          <Text variant="footnote" tone="faint">
-            {p.why}
-          </Text>
-        ) : null}
-      </MediaRow>
-      <View style={styles.proposalActions}>
-        <Button
-          size="sm"
-          variant="secondary"
-          label={t("dashboards.proposal.keep")}
-          disabled={decide.isPending}
-          onPress={() => send("keep")}
-        />
-        <Button
-          size="sm"
-          variant="primary"
-          label={publish}
-          loading={decide.isPending}
-          onPress={() => send("publish")}
-        />
-      </View>
-    </View>
-  );
 }
 
 /** Line glyphs of the formats that have no icon of their own: a number, a goal's track, a line over time. */
@@ -329,34 +117,44 @@ export function KindGlyph({ kind, size = 16, color }: { kind: WidgetFormat; size
   );
 }
 
-/** How often it updates: the five schedules, the shortest words, in a row that scrolls on a small phone. */
-export function ScheduleChoice({
+/**
+ * How often a widget updates, in words and picked at the finger: another one, or null when it stays. `pinned`: a chart
+ * kept as it came, which nobody redoes unless one says how often.
+ */
+export function useSchedulePick() {
+  const { t } = useTranslation();
+  const said = (s: WidgetSchedule, pinned = false) =>
+    t(pinned && s === "manual" ? "dashboards.newWidget.noUpdate" : `widgets.schedules.${s}`);
+  const pick = async (now: WidgetSchedule, pinned = false): Promise<WidgetSchedule | null> => {
+    const key = await pickOne({
+      title: t("dashboards.newWidget.updates"),
+      value: now,
+      options: WIDGET_SCHEDULES.map((s) => ({ key: s, label: said(s, pinned) })),
+    });
+    return WIDGET_SCHEDULES.find((s) => s === key && s !== now) ?? null;
+  };
+  return { said, pick };
+}
+
+/** How often a widget updates, as a row of a form. */
+export function ScheduleRow({
   value,
   onChange,
-  without,
+  pinned,
 }: {
   value: WidgetSchedule;
   onChange: (schedule: WidgetSchedule) => void;
-  /** A schedule left out ("only pin" stands for `manual` when pinning). */
-  without?: WidgetSchedule;
+  pinned?: boolean;
 }) {
   const { t } = useTranslation();
+  const { said, pick } = useSchedulePick();
   return (
-    <ScrollView
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      keyboardShouldPersistTaps="handled"
-      contentContainerStyle={styles.segments}
-    >
-      <Segmented
-        items={WIDGET_SCHEDULES.filter((s) => s !== without).map((s) => ({
-          key: s,
-          label: t(`widgets.schedulesShort.${s}`),
-        }))}
-        value={value}
-        onChange={(k) => onChange(k as WidgetSchedule)}
-      />
-    </ScrollView>
+    <GroupedRow
+      label={t("dashboards.newWidget.updates")}
+      value={said(value, pinned)}
+      menu
+      onPress={() => void pick(value, pinned).then((next) => next && onChange(next))}
+    />
   );
 }
 
@@ -424,32 +222,6 @@ export function SizeFootprint({ size }: { size: WidgetSize }) {
 
 const styles = StyleSheet.create({
   missing: { paddingHorizontal: 16 },
-  grow: { flex: 1, minWidth: 0 },
-  shrink: { flexShrink: 1 },
-  semibold: { fontWeight: "600" },
-  thumb: { width: THUMB_W, height: THUMB_H, borderRadius: 10, overflow: "hidden" },
-  thumbEmpty: { alignItems: "center", justifyContent: "center" },
-  boardRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    minHeight: GROUPED_ROW.minHeight,
-    paddingHorizontal: GROUPED_ROW.padX,
-    paddingVertical: GROUPED_ROW.padY,
-  },
-  // iOS: the thumbnail, the words and the chevron from the name's line down, the row's room unchanged.
-  boardRowTop: { alignItems: "flex-start" },
-  proposal: {
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    borderBottomRightRadius: 20,
-    borderBottomLeftRadius: 6,
-    padding: 12,
-    gap: 10,
-  },
-  // From the card's edge, as the face and the words above them (the web's row drops them under at its start too).
-  proposalActions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  segments: { paddingHorizontal: 16 },
   foot: {
     width: FOOT + FOOT_RIM * 2,
     height: FOOT + FOOT_RIM * 2,

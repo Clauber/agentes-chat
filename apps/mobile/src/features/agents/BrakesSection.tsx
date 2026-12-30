@@ -8,15 +8,15 @@ import {
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { joinNames } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput } from "react-native";
 import { confirmAction, fieldText, GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, GroupedRow } from "@/ui";
-import { router } from "@/ui/navigation";
 import { useFailed } from "../routines/hooks";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
-import { pickOne } from "../shared/PickerSheet";
-import { closeAgentChoose, openAgentChoose } from "./agent-choose";
+import { pickOne, pickSeveral } from "../shared/PickerSheet";
+import { useLatest } from "../shared/parts";
+import { agentOptions } from "../shared/pick-options";
 
 const AT_ONCE = [1, 2, 3, 5, 10];
 const PRS = [0, 1, 2, 3, 5, 10];
@@ -24,9 +24,8 @@ const PRS = [0, 1, 2, 3, 5, 10];
 /**
  * The web's Autonomia sem pedido (ADR 0131) on the phone: costly work nobody asked for asks first, how many such jobs
  * at once, PRs an hour, whether it may ring people, which agents it may call and its project. Saved at once by who
- * manages it; a number is picked from its list in the app's picker (one save), the agents it may call on a screen of
- * their own (each tap saved), and forgetting the remembered answers asks first. Settings' own groups: each header over
- * its group, each note under it.
+ * manages it: a number as it is picked, the agents it may call at each touch. Forgetting the remembered answers asks
+ * first. Settings' own groups: each header over its group, each note under it.
  */
 export function BrakesSection({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
@@ -63,24 +62,22 @@ export function BrakesSection({ agent }: { agent: Agent }) {
       onConfirm: () => save({ go: [], never: [] }),
     });
   const others = dir.agents.filter((a) => !a.former && a.id !== agent.id);
-  // The picker's taps reach the latest `save` (the brakes as they are then).
-  const latest = useRef(save);
-  useLayoutEffect(() => {
-    latest.current = save;
-  });
-  useEffect(() => () => closeAgentChoose(), []);
-  // "Só estes": the agents on a screen of their own, never a list unfolding in this card.
-  const chooseCallees = () => {
-    openAgentChoose({
+  // Each touch is saved on the brakes as they are then, and taken back where the server refuses it.
+  const saveCallees = useLatest((callAgentIds: string[]) =>
+    update.mutateAsync({ brakes: { callAgents: "some", callAgentIds } }).catch((error: unknown) => {
+      failed(error);
+      throw error;
+    }),
+  );
+  const chooseCallees = () =>
+    void pickSeveral({
       title: t("brakes.call"),
-      ids: others.map((a) => a.id),
-      picked: b.callAgentIds,
-      multi: true,
       note: t("brakes.callHelp"),
-      apply: (ids) => latest.current({ callAgents: "some", callAgentIds: ids }),
+      options: agentOptions(others, { roles: true }),
+      none: t("rolesPage.agents.none"),
+      values: b.callAgentIds,
+      apply: saveCallees,
     });
-    router.push("/agent-choose");
-  };
   const callees = b.callAgentIds.flatMap((id) => dir.agentById.get(id)?.name ?? []);
   return (
     <>
@@ -152,7 +149,7 @@ export function BrakesSection({ agent }: { agent: Agent }) {
             key="callees"
             icon="agent"
             label={callees.length > 0 ? joinNames(callees, t) : t("repos.choose")}
-            {...(editable ? { chevron: true, onPress: chooseCallees } : {})}
+            {...(editable ? { menu: true, onPress: chooseCallees } : {})}
           />
         ) : null}
       </GroupedList>
@@ -169,7 +166,7 @@ export function BrakesSection({ agent }: { agent: Agent }) {
           placeholder={t("brakes.projectPlaceholder")}
           placeholderTextColor={c.faint}
           accessibilityLabel={t("brakes.project")}
-          style={[styles.field, fieldText("body"), { color: c.ink }]}
+          style={[fieldText("body"), styles.field, { color: c.ink }]}
         />
         {/* With a project, in the project's group: its ⓘ speaks of both. */}
         {b.project ? (

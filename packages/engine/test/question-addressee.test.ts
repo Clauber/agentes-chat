@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
 import { eq, schema } from "@agenteschat/db";
-import type { ModelRequest } from "@agenteschat/providers";
+import { type ModelRequest, systemText } from "@agenteschat/providers";
 import {
   addChannelMember,
   answerQuestion,
@@ -9,6 +9,7 @@ import {
   dismissQuestion,
   dispatchMentions,
   drainOutbox,
+  enqueueRunJob,
   ForbiddenError,
   insertMessage,
   listThreads,
@@ -190,19 +191,47 @@ describe("a question for one person", () => {
     expect((await f.db.select().from(schema.agentRuns)).every((r) => r.status === "done")).toBe(true);
   });
 
-  test("another agent's mention doesn't wait behind it either", async () => {
+  test.each([["bia"], [undefined]])(
+    "another agent's mention doesn't wait behind it either (for %p)",
+    async (person) => {
+      await setupRoom();
+      const root = await say(f.owner.id, "plano");
+      await say(f.owner.id, ask({ question: "Qual foi o combinado?", person }), root.id);
+      const said = await mention(root.id, await infraAtWork(root.id), "@dev qual o status?");
+
+      const runs = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, f.agent.id));
+      expect(runs.find((r) => r.status === "waiting_input")?.pendingMessageIds).toEqual([]);
+      expect(runs.filter((r) => r.triggerMessageId === said.id)).toHaveLength(1);
+      expect((await questions())[0]?.status).toBe("open");
+    },
+  );
+
+  test("a task handed over in its thread gets a turn of its own; a mission's notice there waits for the answer with the run", async () => {
     await setupRoom();
     const root = await say(f.owner.id, "plano");
-    await say(f.owner.id, ask({ question: "Qual foi o combinado?", person: "bia" }), root.id);
-    const said = await mention(root.id, await infraAtWork(root.id), "@dev qual o status?");
-
-    const runs = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, f.agent.id));
-    expect(runs.find((r) => r.status === "waiting_input")?.pendingMessageIds).toEqual([]);
-    expect(runs.filter((r) => r.triggerMessageId === said.id)).toHaveLength(1);
-    expect((await questions())[0]?.status).toBe("open");
+    await say(f.owner.id, ask({ question: "Qual foi o combinado?" }), root.id);
+    const [asking] = await f.db.select().from(schema.agentRuns);
+    const [other] = await f.db
+      .insert(schema.agents)
+      .values({ ...f.agent, id: undefined, handle: "infra", name: "Infra" })
+      .returning();
+    const start = (body: string) =>
+      insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        threadId: root.id,
+        author: { type: "agent", agentId: other?.id ?? "", runId: asking?.id ?? "", hop: 1 },
+        body,
+      });
+    const { id, orgId, channelId, threadId, hop } = await start("Aviso da missão.");
+    const notice = await enqueueRunJob(f.db, { id, orgId, channelId, threadId, hop }, f.agent.id);
+    expect(notice).toEqual({ run: null, steered: asking?.id ?? "" });
+    const task = await start("Please implement issue #7.");
+    const handed = await enqueueRunJob(f.db, task, f.agent.id);
+    expect([handed.steered, handed.run?.triggerMessageId]).toEqual([null, task.id]);
   });
 
-  test("another agent's mention sent while it was being asked doesn't wait behind it; their own message does", async () => {
+  test("what another agent and they themselves sent while it was being asked answers nothing and doesn't wait behind it", async () => {
     await setupRoom();
     const root = await say(f.owner.id, "plano");
     const infra = await infraAtWork(root.id);
@@ -216,8 +245,12 @@ describe("a question for one person", () => {
 
     const runs = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, f.agent.id));
     const waiting = runs.find((r) => r.triggerMessageId === asked.id);
-    expect(waiting).toMatchObject({ status: "waiting_input", pendingMessageIds: [said[1]] });
-    expect(runs.filter((r) => r.triggerMessageId === said[0])).toHaveLength(1);
+    expect([waiting?.status, waiting?.pendingMessageIds]).toEqual(["waiting_input", []]);
+    // One turn reads both.
+    expect(runs.filter((r) => said.includes(r.triggerMessageId))).toHaveLength(1);
+    const read = f.provider.calls.find((c) => systemText(c.request.system).includes("Qual foi o combinado?"));
+    expect(systemText(read?.request.system ?? "")).toContain("don't ask it again or do that work here");
+    for (const body of ["qual o status?", "e o prazo?"]) expect(JSON.stringify(read?.request.messages)).toContain(body);
     expect((await questions()).find((q) => q.runId === waiting?.id)?.status).toBe("open");
   });
 

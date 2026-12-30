@@ -371,7 +371,11 @@ test("hello never waits on the CLIs' looks; what a look finds later reaches the 
   await waitFor(() => s.of("executors.changed").length === 1);
   expect(s.of("executors.changed")[0]).toEqual({
     type: "executors.changed",
-    executors: { claude: { version: "2.1.300 (Claude Code)", loggedIn: true, authMethod: "claude.ai" } },
+    executors: {
+      claude: { version: "2.1.300 (Claude Code)", loggedIn: true, authMethod: "claude.ai" },
+      // Not found this once: it stays until a later look says so too.
+      codex: { version: "codex-cli 0.80.0" },
+    },
   });
   // The next start's hello has it at once.
   expect(JSON.parse(readFileSync(path.join(home, "executors.json"), "utf8"))).toMatchObject({

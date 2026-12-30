@@ -56,6 +56,8 @@ export function useScreenHeld(el: Element | null, full = false) {
   const [held, setHeld] = useState(false);
   useEffect(() => {
     if (!el) return;
+    // Filling the window the stage is out of `el`: held until it is back in it and read again.
+    if (full) return setHeld(true);
     const read = () => {
       const fullScreen = document.fullscreenElement;
       setHeld(el.querySelector(IN_CONTROL) !== null || (fullScreen !== null && el.contains(fullScreen)));
@@ -68,6 +70,6 @@ export function useScreenHeld(el: Element | null, full = false) {
       watch?.disconnect();
       document.removeEventListener("fullscreenchange", read);
     };
-  }, [el]);
+  }, [el, full]);
   return held || full;
 }

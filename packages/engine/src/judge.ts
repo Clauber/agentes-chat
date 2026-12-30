@@ -78,6 +78,8 @@ export interface JudgeRequest {
    * LLM archiving items it shouldn't).
    */
   calibrated?: boolean;
+  /** Fails when a question got no answer, which otherwise reads as the lowest one: for a caller that lets pass on a 0. */
+  whole?: true;
   /**
    * Images the questions look at, by placeholder: the placeholder string stands in `state`
    * (or an instruction) where the image belongs, and every one must be used. Jev only.
@@ -126,6 +128,18 @@ export const judgeCallOf = (error: unknown): Partial<JudgeCallTags> =>
 export function refuseConfidential(request: Pick<JudgeRequest, "runId" | "kind">) {
   if (isConfidentialRun(request.runId)) throw new Error(`judge: ${request.kind} is not asked in a confidential thread`);
 }
+
+const probability = (n: unknown) => typeof n === "number" && n >= 0 && n <= 1;
+/** `of`: where an answer keeps its probability. Anything else there would read as 0, a no nobody gave. */
+const answersAll = (
+  request: Pick<JudgeRequest, "questions">,
+  answers: Record<string, unknown> | null | undefined,
+  of: (answer: unknown) => unknown = (answer) => answer,
+) =>
+  Object.entries(request.questions).every(([id, q]) =>
+    q.type === "noul" ? probability(of(answers?.[id])) : answers?.[id] != null,
+  );
+const unanswered = () => new Error("judge: a question got no answer");
 
 const clamp = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0);
 
@@ -212,6 +226,8 @@ export function createJevJudge(options: {
         forServer: request.forServer,
       })
       .catch(() => {});
+    if (request.whole && !answersAll(request, body.answers, (a) => (a as JudgeAnswer | null)?.noul))
+      throw withJudgeCall(unanswered(), model, "typesafe");
     const out: Record<string, JudgeAnswer> = {};
     for (const [id, q] of Object.entries(request.questions)) {
       const a = body.answers?.[id];
@@ -432,6 +448,7 @@ export function createLlmJudge(deps: {
       } catch {
         throw withJudgeCall(new Error("judge: the model didn't answer with JSON"), model, provider);
       }
+      if (request.whole && !answersAll(request, parsed)) throw withJudgeCall(unanswered(), model, provider);
       return judgeAnswersOf(request.questions, parsed);
     },
   };

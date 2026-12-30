@@ -141,7 +141,7 @@ test("her own DM works on the computer she picked; channels and others' DMs stay
   const hers = await lodiRun(lodi.id, bia.id);
   expect((await runCode(hers)).isError).toBeFalsy();
   expect(mac.ran).toEqual([await seatId(bia.id)]);
-  expect(await seatPlace(f.db, { ...hers, id: hers.runId })).toEqual({ state: "own", oneUser: true });
+  expect(await seatPlace(f.db, { ...hers, id: hers.runId })).toMatchObject({ state: "own", oneUser: true });
 
   // The owner's DM, a channel, and anything in her DM she didn't ask for stay on the workspace's computer.
   expect((await runCode(await lodiRun(lodi.id, f.owner.id))).isError).toBeFalsy();

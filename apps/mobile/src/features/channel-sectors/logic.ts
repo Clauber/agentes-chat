@@ -1,7 +1,10 @@
 import { othersWroteLast } from "@agenteschat/client/lib/unread";
 
-/** "Seção" of a channel (ADR 0260): pick which of the person's own sections it sits in. */
-export const sectorHref = (channelId: string) => `/channel-sector?channelId=${encodeURIComponent(channelId)}` as const;
+/** "Seção" of a channel or an agent (ADR 0260): pick which of the person's own sections it sits in. */
+export const sectorHref = (of: { channelId: string } | { agentId: string }) =>
+  "channelId" in of
+    ? (`/channel-sector?channelId=${encodeURIComponent(of.channelId)}` as const)
+    : (`/channel-sector?agentId=${encodeURIComponent(of.agentId)}` as const);
 
 /**
  * A conversation's long press, as the web's right click: "read" (Marcar como lida) while its row shows it unread (its

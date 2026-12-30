@@ -5,7 +5,7 @@ setupDom();
 
 import { cleanup, fireEvent, render, within } from "@testing-library/react";
 import type { ReactNode } from "react";
-import { HOVER_CLOSE_MS, HOVER_SWITCH_MS, Popover, useHoverCard } from "../src";
+import { HOVER_CLOSE_MS, HOVER_SWITCH_MS, MenuAt, MenuItem, Popover, useHoverCard } from "../src";
 import { box, mouse, place, step, tick } from "../testing";
 
 beforeEach(() => jest.useFakeTimers());
@@ -81,6 +81,64 @@ describe("a card that opens on hover", () => {
     await tick(OPEN_MS - 1);
     expect(open()).toEqual([]);
     await tick(1);
+    expect(open()).toEqual(["Cartão de Ada"]);
+  });
+
+  test("a right click puts it away, waiting or open: the menu it opens has the room", async () => {
+    render(<Line />);
+    await enter(trigger("Ada"), 130, 110);
+    await tick(100);
+    await step(() => fireEvent.contextMenu(trigger("Ada")));
+    await tick(OPEN_MS * 2);
+    expect(open()).toEqual([]);
+    cleanup();
+    await openAda();
+    await step(() => fireEvent.contextMenu(trigger("Ada")));
+    expect(open()).toEqual([]);
+    // Resting on the name again later opens it as before.
+    await leave(trigger("Ada"), 160, 110);
+    await enter(trigger("Ada"), 130, 110);
+    await tick(OPEN_MS);
+    expect(open()).toEqual(["Cartão de Ada"]);
+  });
+
+  test("while a right-click menu is up, resting on a name opens nothing; once it is gone, it does again", async () => {
+    const view = (menu: boolean) => (
+      <>
+        <Line />
+        {menu && (
+          <MenuAt at={{ x: 130, y: 110 }} onClose={() => {}} label="Ações">
+            <MenuItem>Ver perfil</MenuItem>
+          </MenuAt>
+        )}
+      </>
+    );
+    const { rerender } = render(view(false));
+    await enter(trigger("Ada"), 130, 110);
+    await tick(100);
+    await step(() => fireEvent.contextMenu(trigger("Ada")));
+    rerender(view(true));
+    // The menu leaves the page out of the accessibility tree: the names are read by their words.
+    const name = (words: string) => body().getByText(words);
+    for (const words of ["Ada", "Theo"]) {
+      await leave(name(words), 160, 110);
+      await enter(name(words), 130, 110);
+      await tick(OPEN_MS * 2);
+      expect(document.querySelectorAll("[role=dialog]")).toHaveLength(0);
+    }
+    expect(document.querySelectorAll(".ac-menu--at")).toHaveLength(1);
+    await leave(name("Theo"), 160, 110);
+    rerender(view(false));
+    await enter(trigger("Ada"), 130, 110);
+    await tick(OPEN_MS);
+    expect(open()).toEqual(["Cartão de Ada"]);
+  });
+
+  test("a right click on its trigger leaves a card a press opened", async () => {
+    render(<Line />);
+    await step(() => fireEvent.click(trigger("Ada")));
+    await step(() => fireEvent.contextMenu(trigger("Ada")));
+    await tick(HOVER_CLOSE_MS * 2);
     expect(open()).toEqual(["Cartão de Ada"]);
   });
 

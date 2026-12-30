@@ -203,6 +203,23 @@ export function effortWithin(effort: Effort | undefined, info?: ModelInfo): Effo
 }
 
 /**
+ * Whether a workspace endpoint's 400 says its model takes no reasoning effort: worth the same call without one. Ollama's
+ * words are `"qwen2.5:1.5b" does not support thinking` and, before 0.18, of a model that thinks but has no levels,
+ * `think value "medium" is not supported for this model`. One that names the values it does take is about that value
+ * alone, and one about thinking sent back wrong is neither.
+ */
+export function refusesReasoning(error: unknown): boolean {
+  const { status, message } = (error ?? {}) as { status?: unknown; message?: unknown };
+  return (
+    status === 400 &&
+    typeof message === "string" &&
+    /\b(?:think(?:ing)?|reasoning(?:_effort)?|effort)\b/i.test(message) &&
+    /\b(?:not support(?:ed)?|unsupported|unrecognized|unknown|not permitted|not allowed)\b/i.test(message) &&
+    !/\bsupported values?\b/i.test(message)
+  );
+}
+
+/**
  * An agent call's output cap when the server sets none (`AGENT_MAX_OUTPUT_TOKENS`). Thinking counts against it, so
  * 16K cut long answers and big tool inputs at high effort: 64K (128K at `max`), within the most the model's row says
  * it may write. A model whose limit no row knows is asked the same: the gateway learns its limit from its provider's

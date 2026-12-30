@@ -1,5 +1,6 @@
 import type {
   Agent,
+  ApprovalRule,
   ApprovalsLevel,
   Machine,
   MachineAccessReduce,
@@ -8,7 +9,6 @@ import type {
   MachineToolName,
   OrgSummary,
   S3Input,
-  Skill,
   StorageConfig,
   StoragePlatform,
 } from "@agenteschat/client";
@@ -22,7 +22,6 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { type ModeSwitchLine, personalSettingsNav } from "@agenteschat/client/lib/personal-view";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import { zoneDisplayName } from "@agenteschat/client/lib/routines";
-import { skillWaitingChip } from "@agenteschat/client/lib/skills";
 import type { TFunction } from "i18next";
 import type { IconName } from "@/ui";
 
@@ -51,6 +50,7 @@ export type SettingsSection =
   | "storage"
   | "computers"
   | "usage"
+  | "billing"
   | "import"
   | "vault";
 
@@ -76,8 +76,11 @@ export interface SettingsEntry {
   icon: IconName;
   /** The phone's screen for it. */
   href: string;
-  /** Who opens it: the web's rule (`apps/web/src/pages/settings-sections.ts`), but for Membros (see there). */
-  allowed: (org: OrgSummary | null | undefined) => boolean;
+  /**
+   * Who opens it: the web's rule (`apps/web/src/pages/settings-sections.ts`), but for Membros (see there). `billing`:
+   * this person has Plan and billing on this phone (`useBillingShown`).
+   */
+  allowed: (org: OrgSummary | null | undefined, billing?: boolean) => boolean;
 }
 
 /**
@@ -99,6 +102,14 @@ export const SETTINGS_SECTIONS: readonly SettingsEntry[] = [
   },
   // Cargos (ADR 0085): who manages roles, as on the web.
   { id: "roles", group: "org", icon: "shield", href: "/settings/roles", allowed: (o) => can(o, "manage_roles") },
+  // Plan and billing (ADR 0079): only where a billing service runs, for who manages it, and never on the iPhone.
+  {
+    id: "billing",
+    group: "org",
+    icon: "wallet",
+    href: "/settings/billing",
+    allowed: (_o, billing) => billing === true,
+  },
   // "IA e uso", for everyone (ADR 0063), opening on Contas as the web's: the AIs with their meters, what each agent
   // thinks with, and how much was used, in tokens and percentages; money only for who has `view_usage`.
   { id: "usage", group: "agents", icon: "chart", href: "/ai-accounts", allowed: () => true },
@@ -155,7 +166,8 @@ export const SECTION_SHORT: Partial<Record<SettingsSection, string>> = {
 };
 
 /** The sections this membership opens, in order. */
-export const visibleSections = (org: OrgSummary | null | undefined) => SETTINGS_SECTIONS.filter((s) => s.allowed(org));
+export const visibleSections = (org: OrgSummary | null | undefined, billing = false) =>
+  SETTINGS_SECTIONS.filter((s) => s.allowed(org, billing));
 
 // ── A personal workspace's settings (ADR 0159 §3) ───────────────────────────
 
@@ -168,13 +180,16 @@ export interface PersonalSettings {
 
 /**
  * A personal workspace's settings on the phone (ADR 0159 §3), from the sections this person opens, as the web lists
- * them (`personalSettingsNav`): About you, AI and usage, Connectors, Vault and Computers in one list, with People
+ * them (`personalSettingsNav`): About you, AI and usage, Plan and billing, Connectors, Vault and Computers in one list, with People
  * after About you once someone else is a member (`others`, unknown while loading: it doesn't); every other one under
  * Advanced. Only where a section is listed changes: each opens the same screen, with the same permission, as in a
  * team's workspace.
  */
-export const personalSections = (org: OrgSummary | null | undefined, others: number | undefined): PersonalSettings =>
-  personalSettingsNav(visibleSections(org), others);
+export const personalSections = (
+  org: OrgSummary | null | undefined,
+  others: number | undefined,
+  billing = false,
+): PersonalSettings => personalSettingsNav(visibleSections(org, billing), others);
 
 /**
  * A personal workspace's Advanced screen in the order it draws: Approvals first, as the web's Advanced, then the rest
@@ -263,9 +278,9 @@ export const zoneLabel = (zone: string, locale: string) =>
 
 /**
  * What a row of an agent's access says besides its level, at the level it shows. Under the name (`line`): that the app
- * is the person's own, that something the level gives asks for approval
- * (never at the agent's "never", `approvals`), and what running code leaves an agent that
- * thinks with a coding program (`runCodeNote`). Behind an ⓘ (`hint`): when a personal app works, or what
+ * is the person's own, that something the level gives asks for approval (never at the agent's "never", `approvals`, nor
+ * what one of their `rules` approves for good), and what running code leaves an agent that thinks with a coding program
+ * (`runCodeNote`). Behind an ⓘ (`hint`): when a personal app works, or what
  * "Personalizado" is.
  */
 export function accessFacts(
@@ -275,10 +290,11 @@ export function accessFacts(
   brain: Parameters<typeof runCodeNote>[2],
   locale: string,
   approvals?: ApprovalsLevel | null,
+  rules: readonly ApprovalRule[] | null = [],
 ): { line: string; hint: string | null } {
   const facts = [
     r.personal ? t("vault.tab.personal") : null,
-    asksAt(r, level, approvals).length > 0 ? t("access.asksLegend") : null,
+    asksAt(r, level, approvals, rules).length > 0 ? t("access.asksLegend") : null,
     runCodeNote(t, r.area, brain, level),
   ];
   return {
@@ -301,50 +317,6 @@ export const AREA_ICON: Record<string, IconName> = {
   setup: "pen",
   desktop: "laptop",
 };
-
-// ── Skills ──────────────────────────────────────────────────────────────────
-
-/** Above this many skills the list gets its search (the web lists 6 and searches the rest). */
-export const SKILLS_INLINE = 6;
-
-/** "GitHub" for github.com links, "Link" for other addresses, "Enviada", "Criada aqui" (`skills.source.*`). */
-export const skillSourceKey = (s: Pick<Skill, "source" | "sourceUrl">) =>
-  s.source === "url" ? (/github\.com/i.test(s.sourceUrl ?? "") ? "github" : "url") : s.source;
-
-const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-
-/** The skills whose name or description has the query, accents aside. */
-export function searchSkills<S extends Pick<Skill, "name" | "description">>(skills: S[], query: string): S[] {
-  const q = fold(query.trim());
-  return q ? skills.filter((s) => fold(`${s.name} ${s.description}`).includes(q)) : skills;
-}
-
-/** A link to a skill's folder on GitHub (the only link the import reads). */
-export const isGithubSkillLink = (url: string) => /^https:\/\/github\.com\/[^/\s]+\/[^/\s]+/.test(url.trim());
-
-/**
- * "GitHub · Em agentes novos · 2 agentes usam": a skill's facts in the list, those that change what it does. A link it
- * updates from is named; made here or uploaded, and its version, are its page's.
- */
-export function skillLine(
-  t: TFunction,
-  s: Pick<Skill, "source" | "sourceUrl" | "defaultForNewAgents" | "autoUpdate" | "pendingUpdate">,
-  users: number | null,
-): string {
-  const line = [
-    s.source === "url" ? t(`skills.source.${skillSourceKey(s)}`) : null,
-    s.defaultForNewAgents ? t("skills.defaultChip") : null,
-    s.pendingUpdate && !s.pendingUpdate.dismissed
-      ? t(skillWaitingChip(s.pendingUpdate))
-      : s.autoUpdate
-        ? t("skills.autoChip")
-        : null,
-    users !== null ? t("skills.usedBy", { count: users }) : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-  return upperFirst(line);
-}
 
 /** How often a long action's line moves on ("Baixando a skill…" → "Lendo os arquivos…"). */
 export const STEP_EVERY_MS = 2500;

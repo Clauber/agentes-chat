@@ -9,4 +9,7 @@
 export const READABLE_MAX = 720;
 
 /** The margin each side of a screen's content gets in this width so it stays `READABLE_MAX` wide: 0 on every phone. */
-export const readableSide = (width: number) => Math.max(0, Math.floor((width - READABLE_MAX) / 2));
+export const readableSide = (width: number) => {
+  "worklet";
+  return Math.max(0, Math.floor((width - READABLE_MAX) / 2));
+};

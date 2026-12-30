@@ -17,11 +17,13 @@ import type {
   ResolveHost,
   RouterDeps,
   SandboxDeps,
+  ServerCalls,
   SiteIcons,
   SpeechSettings,
   StorageDeps,
   StreamBroker,
   Talker,
+  TypingWhere,
   VoiceDeps,
 } from "@agenteschat/engine";
 
@@ -58,6 +60,8 @@ export interface AppExtras {
   streams?: StreamBroker;
   /** Agents' conversation layer: fast replies while their task works or waits; absent = none. */
   talker?: Talker;
+  /** Opens the CLI an agent will answer with while a person writes to it; absent = it opens with the message. */
+  warmWhileTyping?: (where: TypingWhere) => Promise<void>;
   /** The router of messages nobody mentioned ("Responder agora" routes one again); null/absent = routing off. */
   router?: RouterDeps | null;
   /**
@@ -81,6 +85,11 @@ export interface AppExtras {
   voice?: VoiceDeps;
   /** Calls with agents (ADR 0298), when the voice service is set; absent: every call route answers `call.unavailable`. */
   calls?: CallsEngine;
+  /**
+   * This server's calls go through agentes.chat's voice service (`CALLS_SERVICE_URL`, ADR 0298): its id there, for its
+   * owner's routes; absent = those routes answer 404.
+   */
+  serverCalls?: ServerCalls;
   /** Live files (ADR 0196): the documents this process hosts; absent: their routes answer 500. */
   live?: LiveDocs;
   /** What the live files' engine functions take (creating one, its pictures, office files, ADR 0198). */

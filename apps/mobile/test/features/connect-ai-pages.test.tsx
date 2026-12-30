@@ -159,7 +159,8 @@ test("two people with one first name are two groups, each with its own line of w
     },
   });
   const group = "João'sClaude · MaxJoão's";
-  expect(words()).toEndWith(`${group}1 more of João's accounts only João can give.${group}`);
+  expect(words()).toContain(`${group}1 more of João's accounts only João can give.${group}`);
+  expect(words().split("can give.")).toHaveLength(2);
 });
 
 test("the key's maker is picked over the key's page, which goes on for that maker", async () => {
@@ -177,5 +178,12 @@ test("asked for a key, the flow opens on its field only for who may add one to t
     await page(<ConnectAiStart />, { admin, params: { intent: "api_key" } });
     expect(document.querySelectorAll("input")).toHaveLength(admin ? 1 : 0);
     expect(words()).toContain(admin ? "Paste" : "Claude");
+  }
+});
+
+test("a later page opened with no flow under it goes to the first one", async () => {
+  for (const name of ["have", "key", "plan"] as const) {
+    await page(<ConnectAiPushed page={name} />, { params: { s: "gone", d: "2" } });
+    expect(phone.opened).toEqual(["/connect-ai"]);
   }
 });

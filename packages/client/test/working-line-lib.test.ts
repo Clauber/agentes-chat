@@ -157,6 +157,18 @@ test("the same after a reload, from the messages and the runs the server lists",
   expect(line([more], { me: "bia", runs: both }).map((r) => r.behind)).toEqual([undefined, "next"]);
 });
 
+test("after a reconnect: a second agent that took my message in meanwhile is at it, not on another request", () => {
+  const more = (...steeredRunIds: string[]) => said("more", "ana", 1, { meta: { steeredRunIds } });
+  steerStore.seed("c1", [more("old")]);
+  steerStore.reconcile("c1", [listed("old", "ada", []), listed("hers", "atlas", [])]);
+  expect(line([more("old")], { runs: both }).map((r) => r.behind)).toEqual([undefined, "other"]);
+  steerStore.seed("c1", [more("old", "hers")]);
+  steerStore.reconcile("c1", [listed("old", "ada", []), listed("hers", "atlas", [])]);
+  const now = line([more("old", "hers")], { runs: both });
+  expect(now.map((r) => r.behind)).toEqual([undefined, undefined]);
+  expect(now.map(minutes)).toEqual([1, 1]);
+});
+
 test("one that reads the message next beside one on something else: neither is said of both", () => {
   steered("new");
   const runs = line([said("new", "ana", 1)], { runs: both });

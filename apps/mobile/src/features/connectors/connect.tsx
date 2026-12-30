@@ -32,6 +32,7 @@ import {
   type ConnectedItem,
   connectedItems,
   connectionActs,
+  hasResources,
   itemName,
   orgAccessChange,
   outcomeText,
@@ -88,6 +89,10 @@ export const openWho = (id: string) => router.push(connectorsHref("/who", { id }
 export const openWhoPick = (id: string, fresh = false) =>
   router.push(connectorsHref("/who-pick", { id, fresh: fresh ? "1" : undefined }) as never);
 
+/** "Ad accounts and Pages" of a connection, pushed over its screen; `fresh`: connecting's last step. */
+export const openResources = (id: string, fresh = false) =>
+  router.push(connectorsHref("/resources", { id, fresh: fresh ? "1" : undefined }) as never);
+
 /** "Conectar pelo endereço": `url`, an address already typed (the search's, a card's). */
 export const openAddress = (opts: { url?: string | undefined; personal?: boolean; codingApp?: CodingProvider } = {}) =>
   router.push(
@@ -110,6 +115,9 @@ export function openConnectForm(target: ConnectTarget, extra: FormExtra = {}) {
   router.push(connectorsHref("/connect", connectFormParams(target, extra)) as never);
 }
 
+/** `giveTo` in the form's address when nobody was picked. */
+export const NOBODY = "none";
+
 type FormExtra = { needs?: NeedsKey | undefined; problem?: string | undefined; advanced?: boolean };
 
 /** What the connect form's screen reads from its address (`ConnectFormParams`). */
@@ -117,6 +125,7 @@ export function connectFormParams(target: ConnectTarget, extra: FormExtra = {}):
   return {
     def: target.def?.id,
     initialAgentIds: target.initialAgentIds?.join(","),
+    giveTo: target.giveTo && (target.giveTo.join(",") || NOBODY),
     packagePath: target.packagePath,
     mcpUrl: target.mcpUrl,
     id: target.item?.id,
@@ -134,8 +143,11 @@ export function connectFormParams(target: ConnectTarget, extra: FormExtra = {}):
 /** How a connect a screen asked for ended, so that screen says what went wrong, or what it still needs, in place. */
 export type ConnectEnd =
   | { kind: "done" }
-  /** The page was closed, or GitHub's owner was asked to install (its notice said so): nothing to say. */
-  | { kind: "closed" }
+  /**
+   * The page was closed, or GitHub's owner was asked to install (its notice said so): nothing to say, unless it was
+   * the workspace's own app that signed in there (`ownApp`), whose page may have shown an error to fix in that app.
+   */
+  | { kind: "closed"; ownApp?: boolean }
   | { kind: "needsKey"; needs: NeedsKey }
   | { kind: "failed"; error: unknown; text: string };
 
@@ -144,6 +156,8 @@ interface Landing {
   /** A package defines its own routines. The Lodi card shows progress as each app connects. */
   fromPackage?: boolean;
   packagePath?: string | undefined;
+  /** The agents it is for, picked before connecting (`ConnectTarget.giveTo`): sent with it, and not asked again. */
+  giveTo?: string[] | undefined;
   item?: ConnectedItem | undefined;
   /** The screen to follow it to; the connection's own screen replaces itself by default. */
   onMoved?: ((id: string) => void) | undefined;
@@ -202,10 +216,17 @@ function useJustConnected() {
   const qc = useQueryClient();
   const orgId = useOrgId();
   const catalog = useCatalog();
+  // Who manages apps reads a list of its own, with other people's in it (`others`): whichever was read last has it.
+  const read = <T,>(queryKey: readonly unknown[]) =>
+    qc
+      .getQueryCache()
+      .findAll({ queryKey })
+      .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)
+      .flatMap((query) => (query.state.data as T[] | undefined) ?? []);
   return (id: string) =>
     connectedItems(
-      qc.getQueryData<Connection[]>(keys.connections(orgId)) ?? [],
-      qc.getQueryData<CustomServer[]>(keys.customServers(orgId)) ?? [],
+      read<Connection>(keys.connections(orgId)),
+      read<CustomServer>(keys.customServers(orgId)),
       catalog.data?.connectors ?? [],
     ).find((i) => i.id === id);
 }
@@ -218,7 +239,8 @@ export interface Chosen {
 
 /**
  * A new account's notice: the app's routine starts (with one of the agents that use it, when connecting asked), then
- * it says it connected and who uses it, with "Ajustar" to its screen.
+ * it says it connected and who uses it, with "Ajustar" to its screen. Meta Ads goes on to which of its ad accounts and
+ * Pages they use.
  */
 export function useSayConnected() {
   const { t } = useTranslation();
@@ -226,7 +248,8 @@ export function useSayConnected() {
   const startRoutine = useStartConnectRoutine();
   const justConnected = useJustConnected();
   // The first run stays where it is: no "Ajustar" away from it.
-  const stays = useConnectHere().firstRunLater === true;
+  const here = useConnectHere();
+  const stays = here.firstRunLater === true;
   return async (id: string, landing: Landing = {}, chosen: Chosen | null = null) => {
     const now = justConnected(id);
     const routine =
@@ -243,12 +266,16 @@ export function useSayConnected() {
       ...(routine ? { agentId: routine.agentId } : {}),
       ...(stays ? {} : { action: { label: t("connectorUse.adjust"), onPress: () => openConnection(id) } }),
     });
+    // Once the screen before it has gone back.
+    if (hasResources(now) && !stays && !here.agentId && !landing.fromPackage)
+      setTimeout(() => openResources(id, true), 0);
   };
 }
 
 /**
  * The end of a connect, said once. A new team account the person may give agents asks who uses it first (`fresh` on
- * "Pick agents", every agent checked as connecting left it), whose leaving says the rest; any other new account starts
+ * "Pick agents", every agent checked as connecting left it), whose leaving says the rest, unless they were picked
+ * before (`Landing.giveTo`): its notice says who they are. Any other new account starts
  * the app's routine, then its notice says it connected and what that means, with "Ajustar" to its screen. A new
  * sign-in, or the same account again, says which (and, for GitHub, what changed in the organizations it reaches); one
  * that came back as another connection takes its screen.
@@ -260,6 +287,7 @@ export function useAnnounceConnected() {
   const toast = useToast();
   const qc = useQueryClient();
   const orgId = useOrgId();
+  const { agents } = useDirectory();
   const me = useMeId() ?? "";
   const here = useConnectHere();
   const justConnected = useJustConnected();
@@ -268,6 +296,15 @@ export function useAnnounceConnected() {
     successHaptic();
     const now = justConnected(id);
     if (outcome === "connected") {
+      if (landing.giveTo) {
+        // One's own connection goes on for one's own agents alone.
+        const could = agents.filter((a) => !now?.ownerUserId || a.ownerUserId === now.ownerUserId);
+        await say(id, landing, {
+          agents: could.filter((a) => landing.giveTo?.includes(a.id)),
+          total: could.length,
+        });
+        return;
+      }
       const asks =
         now &&
         !landing.fromPackage &&
@@ -296,6 +333,8 @@ export function useAnnounceConnected() {
       if (landing.onMoved) landing.onMoved(id);
       else router.replace(connectorsHref(`/${encodeURIComponent(id)}`) as never);
     }
+    // A new sign-in may share other ad accounts and Pages, or be another business's.
+    if (hasResources(now)) setTimeout(() => openResources(id, true), 0);
   };
 }
 
@@ -353,7 +392,12 @@ export function useConnectActions() {
   const handOff = (
     begun: OAuthStart,
     name: string,
-    to: { service?: string | undefined; address?: string | undefined; packagePath?: string | undefined },
+    to: {
+      service?: string | undefined;
+      address?: string | undefined;
+      packagePath?: string | undefined;
+      giveTo?: string[] | undefined;
+    },
     restart: () => Promise<ConnectEnd>,
   ): ConnectEnd | null => {
     if (begun.via !== "computer" || !begun.pendingId) return null;
@@ -364,6 +408,7 @@ export function useConnectActions() {
       ...(to.service ? { service: to.service } : {}),
       ...(to.address ? { address: to.address } : {}),
       ...(to.packagePath ? { packagePath: to.packagePath } : {}),
+      ...(to.giveTo ? { giveTo: to.giveTo } : {}),
       restart,
     });
     return { kind: "closed" };
@@ -386,10 +431,12 @@ export function useConnectActions() {
         connector: def.id,
         returnTo: APP_OAUTH_RETURN,
         ...(own ? { personal: true } : {}),
+        ...(landing.giveTo ? { initialAgentIds: landing.giveTo } : {}),
       });
       const name = connectorName(t, def);
       const again = () => signIn(def, own, landing);
-      return handOff(begun, name, { service: def.id }, again) ?? (await signInWith(begun.authorizeUrl, name, landing));
+      const to = { service: def.id, giveTo: landing.giveTo };
+      return handOff(begun, name, to, again) ?? (await signInWith(begun.authorizeUrl, name, landing));
     } catch (error) {
       return failed(error);
     }
@@ -406,6 +453,7 @@ export function useConnectActions() {
         apiKey: input.apiKey,
         ...(input.serverUrl ? { serverUrl: input.serverUrl } : {}),
         ...(input.own ? { personal: true } : {}),
+        ...(landing.giveTo ? { initialAgentIds: landing.giveTo } : {}),
       });
       await announce(conn.id, input.again ? "reconnected" : "connected", landing);
       return { kind: "done" };
@@ -435,6 +483,7 @@ export function useConnectActions() {
     },
     landing: Landing = {},
   ): Promise<ConnectEnd> => {
+    const agentsFor = input.initialAgentIds ?? landing.giveTo;
     try {
       const res = await connect.mutateAsync({
         serverUrl: input.serverUrl,
@@ -443,16 +492,17 @@ export function useConnectActions() {
         ...(input.label ? { label: input.label } : {}),
         ...(input.connectionId ? { connectionId: input.connectionId } : {}),
         ...(input.headers ? { headers: input.headers } : {}),
-        ...(input.initialAgentIds ? { initialAgentIds: input.initialAgentIds } : {}),
+        ...(agentsFor ? { initialAgentIds: agentsFor } : {}),
         ...(input.own ? { personal: true } : {}),
         ...(input.preset ? { preset: input.preset } : {}),
       });
       if (res.status === "oauth") {
         const to = input.initialAgentIds
           ? { packagePath: landing.packagePath }
-          : { service: input.service, address: input.serverUrl };
+          : { service: input.service, address: input.serverUrl, giveTo: landing.giveTo };
         const again = () => byAddress(input, landing);
-        return handOff(res, input.name, to, again) ?? (await signInWith(res.authorizeUrl, input.name, landing));
+        const end = handOff(res, input.name, to, again) ?? (await signInWith(res.authorizeUrl, input.name, landing));
+        return end.kind === "closed" && res.ifRefused === "own_app" ? { ...end, ownApp: true } : end;
       }
       if (res.status === "needs_key") return { kind: "needsKey", needs: res };
       await announce(res.server.id, res.outcome ?? "connected", landing);
@@ -515,7 +565,7 @@ export function useConnectNow() {
           .then((access) => access.orgs ?? null)
           .catch(() => null)
       : null;
-    const landing: Landing = { item, onMoved, orgsBefore };
+    const landing: Landing = { item, onMoved, orgsBefore, giveTo: target.giveTo };
     let end: ConnectEnd;
     if (way === "app") end = await actions.installApp();
     else if (connectsByAddress(target)) {
@@ -539,6 +589,16 @@ export function useConnectNow() {
     } else if (def) end = await actions.signIn(def, own, landing);
     else return;
     if (end.kind === "needsKey") return openForm(target, { needs: end.needs });
+    if (end.kind === "closed" && end.ownApp && admin) {
+      const name = def ? connectorName(t, def) : item ? itemName(t, item) : "";
+      toast({
+        title: t("connectFlow.ownApp.back", { name }),
+        action: {
+          label: t("connectFlow.ownApp.check"),
+          onPress: () => openForm(target, { needs: { status: "needs_key", reason: "not_approved" } }),
+        },
+      });
+    }
     if (end.kind !== "failed") return;
     // The headers it sends were refused: the screen where they are, saying why.
     if (headerRefusal(end.error)) return openForm(target, { problem: end.text });

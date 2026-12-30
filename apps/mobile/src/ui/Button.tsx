@@ -43,7 +43,10 @@ export interface ButtonProps {
   expanded?: boolean;
   /** What a screen reader hears after the label: the state the label is too short to say. */
   hint?: string;
-  /** The label wraps instead of being cut: it carries a name of any length. One line keeps the button's own height. */
+  /**
+   * The label wraps instead of being cut: it carries a name of any length. One line keeps the button's own height. A
+   * `wide` one of a screen's size does by itself: it has the line to itself, where two side by side would stand uneven.
+   */
   wrap?: boolean;
   /** A destructive action said as words (`text`): in the danger color, as the system's destructive buttons. */
   danger?: boolean;
@@ -166,6 +169,7 @@ export function Button({
   const stretch = wide || Boolean(decision && (primary || key));
   const labelColor = loading ? UNDRAWN : textColor;
   const words = buttonLabel(s);
+  const wraps = wrap || (wide && size === "md");
   return (
     <PressScale
       onPress={onPress}
@@ -200,10 +204,10 @@ export function Button({
       >
         {leading ? leading(labelColor) : null}
         <RNText
-          {...(wrap ? EVEN_LINES : null)}
-          numberOfLines={wrap ? 0 : 1}
+          {...(wraps ? EVEN_LINES : null)}
+          numberOfLines={wraps ? 0 : 1}
           maxFontSizeMultiplier={CHROME_MAX_SCALE}
-          style={[words, { color: labelColor }, wrap ? [styles.wrap, { paddingVertical: wrapPad(s, words) }] : null]}
+          style={[words, { color: labelColor }, wraps ? [styles.wrap, { paddingVertical: wrapPad(s, words) }] : null]}
         >
           {label}
         </RNText>

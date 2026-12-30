@@ -215,8 +215,8 @@ export function registerChannelTools(deps: AppsToolDeps, p: AppPrincipal, tool: 
     {
       scope: "read",
       title: "List people",
-      description: `The workspace's people (id, name, handle, workspace role, role names) and its roles with their ids, as ${person} sees them.`,
-      input: z.object({ query: text(64).optional(), limit: LIMIT, cursor: CURSOR }).strict(),
+      description: `People (id, name, handle, workspace role, roles) and roles with ids, as ${person} sees them. query: name, handle, full email`,
+      input: z.object({ query: text(254).optional(), limit: LIMIT, cursor: CURSOR }).strict(),
       readOnly: true,
       destructive: false,
       idempotent: true,
@@ -229,7 +229,8 @@ export function registerChannelTools(deps: AppsToolDeps, p: AppPrincipal, tool: 
         listRoles(deps.db, p.userId, p.orgId),
       ]);
       const names = new Map(roles.map((r) => [r.id, r.name]));
-      const all = members.filter((m) => matches(args.query, m.name, m.handle));
+      const email = args.query?.trim().toLowerCase();
+      const all = members.filter((m) => matches(args.query, m.name, m.handle) || m.email.toLowerCase() === email);
       const { slice, next_cursor } = page(all, args.cursor, args.limit, `people:${args.query ?? ""}`);
       return {
         people: slice.map((m) => ({

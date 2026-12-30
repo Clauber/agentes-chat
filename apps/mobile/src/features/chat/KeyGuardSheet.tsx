@@ -3,16 +3,25 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
-import { Button, GroupedList, GroupedRow, SheetFoot, SheetTitle, Text } from "@/ui";
+import { Button, CodeWords, GroupedList, GroupedRow, SheetFoot, SheetTitle, Text } from "@/ui";
 import { usePlanHold } from "../ai/parts";
 import { useOrgId } from "../shared/hooks";
 import { type KeyGuardChoice, keyGuardChoices, keyGuardTitle } from "./key-guard";
 
 /**
  * "Isso parece uma chave de API", the web's `KeyGuardDialog` as a sheet: nothing was sent, and nothing goes until the
- * person picks. Its two answers are at its foot, the others one touch further.
+ * person picks. Its two answers are at its foot, the others one touch further. `skill`: the same question before a
+ * skill with a key or a password in it is saved. A name in its prose can be taken for a password, so it says which.
  */
-export function KeyGuardSheet({ found, onPick }: { found: FoundKey; onPick: (choice: KeyGuardChoice) => void }) {
+export function KeyGuardSheet({
+  found,
+  skill = false,
+  onPick,
+}: {
+  found: FoundKey;
+  skill?: boolean;
+  onPick: (choice: KeyGuardChoice) => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const planHeld = usePlanHold(useOrgId(), org) !== null;
@@ -22,14 +31,23 @@ export function KeyGuardSheet({ found, onPick }: { found: FoundKey; onPick: (cho
     <>
       <SheetTitle title={t(keyGuardTitle(found))} />
       <Text variant="body" tone="ink2">
-        {t("keyGuard.line")}
+        {t(skill ? "keyGuard.skillLine" : "keyGuard.line")}
       </Text>
+      {skill ? (
+        <Text variant="body" tone="ink2">
+          <CodeWords text={`\`${found.key}\``} />
+        </Text>
+      ) : null}
       <GroupedList>
         {all && keyGuardChoices(found, managesKeys).includes("ai") ? (
           <GroupedRow icon="brain" label={t("keyGuard.useAsAi")} onPress={() => onPick("ai")} />
         ) : null}
         {all ? (
-          <GroupedRow icon="send" label={t("keyGuard.send")} onPress={() => onPick("send")} />
+          <GroupedRow
+            icon={skill ? "check" : "send"}
+            label={t(skill ? "keyGuard.saveAnyway" : "keyGuard.send")}
+            onPress={() => onPick("send")}
+          />
         ) : (
           <GroupedRow icon="more" label={t("common.more")} onPress={() => setAll(true)} />
         )}

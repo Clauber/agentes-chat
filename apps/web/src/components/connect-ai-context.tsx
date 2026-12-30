@@ -1,9 +1,10 @@
 import type { ConnectIntent } from "@agenteschat/client";
-import { useApi } from "@agenteschat/client";
+import { type AnswerPress, pressAnswerNow, useApi } from "@agenteschat/client";
 import type { AiChoice as AgentAiChoice } from "@agenteschat/client/lib/ai-choice";
 import { errorCode, errorText } from "@agenteschat/client/lib/errors";
 import { type AiChoice, hasAiToAdd } from "@agenteschat/client/lib/no-ai";
 import type { AiSource } from "@agenteschat/client/lib/who-uses";
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, Suspense, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ConnectStart } from "@/components/devices/ConnectDialog";
@@ -87,6 +88,8 @@ export interface ConnectAi {
   /** "Responder agora" (`from`: the no-AI card or the person's message). */
   answer(from: string): Promise<void>;
   answered: Record<string, AnswerState>;
+  /** The presses that were taken, by message (`useRepliedSince`). */
+  presses: Record<string, AnswerPress>;
   /** "Connect a device", over the page (over this dialog too, for the computer a plan signs in on). */
   pairComputer(): void;
 }
@@ -126,10 +129,12 @@ export function ConnectAiProvider({
   const { t } = useTranslation();
   const { org } = useOrg();
   const api = useApi();
+  const qc = useQueryClient();
   const toast = useToast();
   // Each opening is its own dialog (`n`): what was chosen in another one doesn't carry over.
   const [request, setRequest] = useState<(ConnectAiRequest & { n: number }) | null>(null);
   const [answered, setAnswered] = useState<Record<string, AnswerState>>({});
+  const [presses, setPresses] = useState<Record<string, AnswerPress>>({});
   const open = useCallback((next: ConnectAiRequest) => {
     setRequest((current) => (current && next.auto ? current : { ...next, n: (current?.n ?? 0) + 1 }));
   }, []);
@@ -145,7 +150,8 @@ export function ConnectAiProvider({
     async (from: string) => {
       setAnswered((a) => ({ ...a, [from]: "pending" }));
       try {
-        await api.chat.answerNow(org.id, from);
+        const press = await pressAnswerNow(api, qc, org.id, from);
+        setPresses((p) => ({ ...p, [from]: press }));
         setAnswered((a) => ({ ...a, [from]: "answering" }));
       } catch (error) {
         const missing = errorCode(error) === "ai.still_missing";
@@ -156,12 +162,15 @@ export function ConnectAiProvider({
         if (!missing) toast.show(errorText(t, error), "error");
       }
     },
-    [api, org.id, toast, t],
+    [api, qc, org.id, toast, t],
   );
   // From a plan's panel: once the computer pairs, the panel signs the plan in there.
   const [pairing, setPairing] = useState(false);
   const pairComputer = useCallback(() => setPairing(true), []);
-  const value = useMemo(() => ({ open, answer, answered, pairComputer }), [open, answer, answered, pairComputer]);
+  const value = useMemo(
+    () => ({ open, answer, answered, presses, pairComputer }),
+    [open, answer, answered, presses, pairComputer],
+  );
   return (
     <ConnectAiContext.Provider value={value}>
       {children}

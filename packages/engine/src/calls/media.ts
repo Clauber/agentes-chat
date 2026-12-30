@@ -21,7 +21,7 @@ import { recorderAuth } from "./recordings";
 import { JOIN_GRACE_MS, REJOIN_GRACE_MS } from "./seats";
 import type { CallMediaList, MediaRequest, MediaResponse } from "./types";
 
-const { callParticipants } = schema;
+const { callParticipants, calls } = schema;
 
 /**
  * One step of a person's media session in an `sfu` call (ADR 0298): checked here (the call is live and the person is
@@ -72,9 +72,10 @@ export async function callMediaStep(
     ...(request.op === "open" ? { locale: await personLocale(deps.db, userId) } : {}),
     publish: meeting ? WATCH_ONLY : PERSON_PUBLISH,
     request,
-  }).catch((error) => {
-    if (moved && error instanceof ConflictError && error.code === "call.media_gone") throw mediaReplaced();
-    throw error;
+  }).catch(async (error) => {
+    if (!(error instanceof ConflictError && error.code === "call.media_gone")) throw error;
+    if (moved) throw mediaReplaced();
+    throw (await outSince(deps, call.id, userId)) ?? error;
   });
   if (answer.op === "open") {
     await seatSession(deps, call, userId, answer.sessionId, request.sessionId);
@@ -83,6 +84,19 @@ export async function callMediaStep(
   if (answer.op === "answer" && call.agentRing?.personId === userId) await followAgentRing(deps, call.id);
   if (answer.op === "state") await clearGone(deps, call, people, answer.members, seatedBy);
   return answer;
+}
+
+/** Why a person's step fails when the call ended, or they were taken out, while it was on its way: `media_gone` would
+ *  have their app join again by itself. */
+async function outSince(deps: Pick<CallsDeps, "db">, callId: string, userId: string) {
+  const [now] = await deps.db
+    .select({ call: calls.state, state: callParticipants.state, dropped: callParticipants.dropped })
+    .from(callParticipants)
+    .innerJoin(calls, eq(calls.id, callParticipants.callId))
+    .where(and(eq(callParticipants.callId, callId), eq(callParticipants.userId, userId)));
+  if (!now) return null;
+  if (now.call !== "live") return new ConflictError("This call has ended", "call.ended");
+  return now.state === "in" || now.state === "joining" || now.dropped ? null : notInCall();
 }
 
 /** Notes the session a device opened. One that rebuilt `replaces` while another device took the seat isn't the seat's. */

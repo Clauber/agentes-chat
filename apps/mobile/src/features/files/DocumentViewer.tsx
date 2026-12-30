@@ -1,43 +1,31 @@
-import { type ArtifactDetail, isLiveFileKind, useApi, useArtifact } from "@agenteschat/client";
-import { highlightCode } from "@agenteschat/client/lib/code";
-import { whoSees } from "@agenteschat/client/lib/drive";
+import { type ArtifactDetail, isLiveFileKind, useArtifact } from "@agenteschat/client";
 import { isGone } from "@agenteschat/client/lib/errors";
 import { mediaKindOfArtifact } from "@agenteschat/client/lib/files";
-import { keepWhole } from "@agenteschat/client/lib/format";
-import { isolatedPage } from "@agenteschat/client/lib/isolated-page";
-import { can } from "@agenteschat/client/lib/permissions";
-import { useQuery } from "@tanstack/react-query";
-import { memo, type ReactNode, useEffect, useMemo, useReducer, useState } from "react";
-import { useTranslation } from "react-i18next";
-import { FlatList, Platform, ScrollView, StyleSheet, View } from "react-native";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { WebView } from "react-native-webview";
-import { useOrg } from "@/providers/org";
-import { Button, EmptyState, type HeaderAction, type HeaderMenuItem, SCREEN_X, Text, useToast } from "@/ui";
-import { sfSymbolOf } from "@/ui/icons.sf";
-import { goBack, landOn, router } from "@/ui/navigation";
-import { ISOLATED_WEB_VIEW, STORAGE_STANDINS } from "../blocks/logic";
-import { CodeText, RawToggle } from "../chat/CodeCard";
-import { MessageText } from "../chat/MessageText";
-import { useFolderActions } from "../drive/folders";
-import { DeckPage, EditAs, SheetPage, useOfficeHtml } from "../live-files/office/OfficePages";
+import { useNavigation } from "expo-router";
+import { type ComponentType, useEffect, useLayoutEffect, useMemo } from "react";
+import { StyleSheet, View } from "react-native";
+import { router } from "@/ui/navigation";
 import { liveRoute } from "../live-files/routes";
+import { ClosedPage } from "../live-files/shared/LiveBar";
 import { useTalkFocus } from "../live-files/talk/hooks";
-import { FileTalkLine } from "../live-files/talk/TalkLine";
-import { chooseAction } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
-import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
-import { copyText, PushedHeader, successHaptic } from "../shared/parts";
+import { useColors, useOrgId } from "../shared/hooks";
+import { PaperScreen } from "../shared/PaperScreen";
 import { SheetHostProvider } from "../shared/SheetHost";
-import { useFileActions } from "./actions";
-import { documentPage, documentText, documentTooLarge, supportsDocumentTalk } from "./document-preview";
-import { FileVoice } from "./FileVoice";
-import { fileInfo, fileMenuOf, fileRoute, textChunks } from "./logic";
-import { useFileLine } from "./MessageFiles";
+import { PageBones } from "../shared/TextBones";
+import { documentTooLarge, supportsDocumentTalk } from "./document-preview";
+import { type FileView, fileInfo, fileRoute } from "./logic";
 import { openFile } from "./open";
-import { PageBones } from "./PageBones";
-import { PdfPages } from "./PdfPages";
-import { fileText } from "./source";
+import { AudioFile } from "./viewer/AudioFile";
+import { DeckFile } from "./viewer/DeckFile";
+import { DiffFile } from "./viewer/DiffFile";
+import { HtmlFile } from "./viewer/HtmlFile";
+import { MarkdownFile } from "./viewer/MarkdownFile";
+import { NoPreview } from "./viewer/NoPreview";
+import { PdfFile } from "./viewer/PdfFile";
+import { SheetFile } from "./viewer/SheetFile";
+import { TextFile } from "./viewer/TextFile";
+import { WordFile } from "./viewer/WordFile";
 
 interface DocumentProps {
   id: string;
@@ -49,19 +37,30 @@ interface DocumentProps {
   focusId?: string | null;
 }
 
+/** The page of each kind of file. Any other says that it opens in another app. */
+const PAGES: Partial<Record<FileView, ComponentType<{ detail: ArtifactDetail }>>> = {
+  markdown: MarkdownFile,
+  text: TextFile,
+  diff: DiffFile,
+  html: HtmlFile,
+  word: WordFile,
+  deck: DeckFile,
+  sheet: SheetFile,
+  pdf: PdfFile,
+  audio: AudioFile,
+};
+
+/** A finger takes what these show sideways too: only the screen's own edge goes back from them. */
+const SIDEWAYS: ReadonlySet<FileView> = new Set(["pdf", "sheet"]);
+
 /**
- * A file opened from a message, the Drive or a link: a screen pushed with the platform's push. Its bar is the native
- * one: back, the file's name with its line under it ("Documento · 4 KB · Theo"), and two buttons: Enviar cópia (the
- * system's share sheet with the file) and the "…" with the rest of its menu (`fileMenuOf`:
- * the system's own menu on iOS, the app's list of the same choices on Android). Under it the file
- * itself, the screen's whole width: Markdown and text drawn by the app, a page in a web view, a PDF page by page by
- * the system's own renderer (`PdfPages`), an Office file as the server read it (ADR 0198: a workbook in the
- * spreadsheet's grid, a deck's slides, a Word document's page) and an old table in the same grid, an audio file in the
- * voice-message player (`FileVoice`), anything else says
- * it opens in another app. Pictures and videos open straight in the picture viewer (`openFile`), live files on their
- * own screens (ADR 0196); one reached here anyway (a file's link that didn't say what it was) goes on there, and a link
- * to a message of a picture's or a video's conversation opens the viewer, its conversation pushed over it at the
- * message (ADR 0208). A PDF has its conversation's line under it, which pushes the conversation over the pages.
+ * A file opened from a message, the Drive or a link, on a page of its own (ADR 0339): its name as the title, what one
+ * must know of it under that, a copy to send and its menu in the bar (`useFilePage`), and under them the file itself,
+ * as its kind reads best (`PAGES`). A new version of it takes the place of the one shown.
+ *
+ * Pictures and videos open straight in the picture viewer (`openFile`) and live files on their own screens (ADR 0196).
+ * One reached here anyway, by a link that didn't say what it was, goes on there, and a link to a message of a picture's
+ * or a video's conversation opens the viewer with that conversation over it (ADR 0208).
  */
 export function DocumentViewer(props: DocumentProps) {
   return (
@@ -72,28 +71,14 @@ export function DocumentViewer(props: DocumentProps) {
 }
 
 function Document({ id, version, focusId = null }: DocumentProps) {
-  const { t } = useTranslation();
-  const orgId = useOrgId();
-  const dir = useDirectory();
-  const meId = useMeId() ?? "";
-  const line = useFileLine();
-  const toast = useToast();
-  const query = useArtifact(orgId, id, version);
+  const c = useColors();
+  const query = useArtifact(useOrgId(), id, version);
   const detail = query.data;
-  const actions = useFileActions(detail);
-  const arrange = useFolderActions();
-  const { org } = useOrg();
-  const info = useMemo(() => (detail ? fileInfo(detail) : null), [detail]);
-  const inlineHtml = detail?.content.kind === "html" ? detail.content.html : undefined;
-  const tooLarge = useMemo(() => documentTooLarge(info, inlineHtml), [info, inlineHtml]);
-  const textual = !tooLarge && (info?.view === "markdown" || info?.view === "text");
-  // The page's own text, read once for the page and for Copiar texto.
-  const text = useFileText(detail, textual);
-  // A PDF, drawn by the system's own renderer on both platforms.
-  const pdf = info?.view === "pdf";
-  // Only a fallback: every way into a file opens a picture or a video in the picture viewer at once, and a live file on
-  // its own screen. A link that didn't say what it was (a deep link, a name with no extension) lands here, and this
-  // screen gives way to the right one.
+  const { info, tooLarge } = useMemo(() => {
+    const read = detail ? fileInfo(detail) : null;
+    const html = detail?.content.kind === "html" ? detail.content.html : undefined;
+    return { info: read, tooLarge: documentTooLarge(read, html) };
+  }, [detail]);
   const media = info?.view === "image" || info?.view === "video" || info?.view === "live";
   useEffect(() => {
     if (!media || !detail) return;
@@ -104,305 +89,34 @@ function Document({ id, version, focusId = null }: DocumentProps) {
       router.replace({ ...route, params: { ...route.params, m: focusId } });
     } else openFile({ id: detail.id, detail }, undefined, { replace: true });
   }, [media, detail, focusId]);
-  // A PDF's or a page's conversation (ADR 0208): its line under it, and a link to one of its messages opens it over
-  // the file. A page's element is marked on the web; here its conversation is about the page.
-  const docTalk = supportsDocumentTalk(info?.view, detail) ? detail : undefined;
-  useTalkFocus(docTalk, focusId);
+  // A link to a message of a PDF's or a page's conversation opens it over the file.
+  useTalkFocus(supportsDocumentTalk(info?.view, detail) ? detail : undefined, focusId);
+  const navigation = useNavigation();
+  const sideways = info !== null && SIDEWAYS.has(info.view);
+  useLayoutEffect(() => {
+    if (sideways) navigation.setOptions({ fullScreenGestureEnabled: false });
+  }, [navigation, sideways]);
 
-  // The copy's word is copyText's to say (Android 13 and later say it themselves); a refusal is said everywhere.
-  const copy = () => {
-    if (text.data === undefined) return;
-    void copyText(text.data, { confirm: () => toast({ title: t("contextMenu.textCopied"), icon: "copy" }) }).then(
-      (ok) => {
-        if (ok) successHaptic();
-        else toast({ title: t("mobile.app.failed"), icon: "x" });
-      },
-    );
-  };
-  const choices: HeaderMenuItem[] = fileMenuOf(info?.view ?? null, detail?.inDrive !== false, {
-    copyText: textual && text.data !== undefined ? copy : undefined,
-    download: () => void actions.download(),
-    drive: actions.drive,
-    share: actions.shareSheet,
-    ...(detail ? arrange.fileRuns(detail, can(org, "upload_files"), goBack) : {}),
-  }).map((c) => ({ ...c, label: t(c.label), sf: sfSymbolOf(c.icon) ?? "doc" }));
-  // Large text previews offer a download without fetching the file first. Other unsupported files can be shared.
-  const noPreview = (
-    <EmptyState
-      size="page"
-      icon="file"
-      title={t("mobile.files.noPreviewTitle")}
-      subtitle={tooLarge ? t("files.tooBigToPreview") : t("mobile.files.noPreview")}
-      action={
-        <Button
-          variant="secondary"
-          icon={tooLarge ? "download" : "share"}
-          label={tooLarge ? t("artifacts.download") : t("mobile.files.sendCopy")}
-          loading={actions.busy === (tooLarge ? "download" : "share")}
-          disabled={actions.busy !== null}
-          onPress={() => void (tooLarge ? actions.download() : actions.share())}
-        />
-      }
-    />
-  );
-  const bar: HeaderAction[] = detail
-    ? [
-        {
-          icon: "share",
-          sf: "square.and.arrow.up",
-          label: t("mobile.files.sendCopy"),
-          disabled: actions.busy !== null,
-          onPress: () => void actions.share(),
-        },
-        {
-          icon: "more",
-          sf: "ellipsis",
-          label: t("mobile.files.more"),
-          disabled: actions.busy !== null,
-          menu: choices,
-          onPress: () => chooseAction(info?.name ?? "", choices, t("mobile.common.cancel")),
-        },
-      ]
-    : [];
-
-  return (
-    <>
-      {/* The file's name as the bar's title; the line under it, who sees a private one first (a narrow bar cuts the
-          line's end), then what it is and who sent it. */}
-      <PushedHeader
-        title={info?.name ?? ""}
-        subtitle={
-          info && detail
-            ? [keepWhole(whoSees(t, detail, dir.nameOf, meId) ?? ""), line(info, [dir.nameOf(detail.createdBy)])]
-                .filter(Boolean)
-                .join(" · ")
-            : undefined
-        }
-        actions={bar}
-      />
-      {query.isError && !detail ? (
-        <Middle>
-          {isGone(query.error) ? (
-            <EmptyState
-              icon="file"
-              title={t("errors.artifact.notFound")}
-              action={
-                <Button variant="secondary" label={t("mobile.live.closed.toDrive")} onPress={() => landOn("/drive")} />
-              }
-            />
-          ) : (
-            <LoadFailed error={query.error} onRetry={() => void query.refetch()} />
-          )}
-        </Middle>
-      ) : !detail || !info || media ? (
-        // The text's shape while the file's details come (a picture or a video only until the viewer takes its place).
-        <PageBones />
-      ) : tooLarge ? (
-        noPreview
-      ) : info.view === "html" ? (
-        <HtmlPage detail={detail} />
-      ) : info.view === "sheet" ? (
-        <SheetPage detail={detail} />
-      ) : info.view === "deck" ? (
-        <DeckPage detail={detail} />
-      ) : info.view === "word" ? (
-        <WordPage detail={detail} />
-      ) : textual ? (
-        text.isError && text.data === undefined ? (
-          <Middle>
-            <LoadFailed error={text.error} onRetry={() => void text.refetch()} />
-          </Middle>
-        ) : text.data === undefined ? (
-          <PageBones />
-        ) : (
-          <TextPage
-            key={detail.shownVersion}
-            name={info.name}
-            mime={info.mime}
-            source={text.data}
-            markdown={info.view === "markdown"}
-          />
-        )
-      ) : pdf ? (
-        <PdfPages key={`${detail.id}@${detail.shownVersion}`} detail={detail} talkFile={docTalk} />
-      ) : info.view === "audio" ? (
-        <Middle>
-          <View style={styles.audio}>
-            <FileVoice
-              id={detail.id}
-              name={info.name}
-              version={detail.shownVersion}
-              wave={detail.content.kind === "file" ? detail.content.wave : undefined}
-              fallback={noPreview}
-            />
-          </View>
-        </Middle>
-      ) : (
-        noPreview
-      )}
-      {docTalk && !pdf ? <FileTalkLine file={docTalk} /> : null}
-    </>
-  );
-}
-
-/** What fills the screen under the bar, centred (a failure and its retry). */
-function Middle({ children }: { children: ReactNode }) {
-  return <View style={styles.middle}>{children}</View>;
-}
-
-/** A Markdown or text file's text, loaded once per version. */
-function useFileText(detail: ArtifactDetail | undefined, enabled: boolean) {
-  const api = useApi();
-  const orgId = useOrgId();
-  return useQuery({
-    queryKey: ["org", orgId, "artifacts", "text", detail?.id, detail?.shownVersion] as const,
-    queryFn: () => fileText(api, orgId, detail as ArtifactDetail),
-    enabled: enabled && detail !== undefined,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-}
-
-/** Keep Markdown whole for its links and blocks. Only mount and highlight chunks near the reader for other text. */
-function TextPage({ name, mime, source, markdown }: { name: string; mime: string; source: string; markdown: boolean }) {
-  const insets = useSafeAreaInsets();
-  const [raw, setRaw] = useState(false);
-  const { formatted, language } = useMemo(() => documentText(name, mime, source), [name, mime, source]);
-  const shown = raw ? source : (formatted ?? source);
-  const pieces = useMemo(() => (markdown ? [] : textChunks(shown)), [markdown, shown]);
-  const page = [styles.page, { paddingBottom: insets.bottom + 24 }];
-  if (markdown)
-    return (
-      <ScrollView style={styles.fill} contentContainerStyle={page}>
-        <MessageText body={source} />
-      </ScrollView>
-    );
-  return (
-    <FlatList
-      style={styles.fill}
-      contentContainerStyle={page}
-      data={pieces}
-      keyExtractor={(_, i) => String(i)}
-      initialNumToRender={1}
-      maxToRenderPerBatch={2}
-      windowSize={5}
-      ListHeaderComponent={
-        formatted !== null ? (
-          <View style={styles.toggle}>
-            <RawToggle on={raw} onPress={() => setRaw((r) => !r)} />
-          </View>
-        ) : undefined
-      }
-      renderItem={({ item }) => <TextPiece text={item} language={language} />}
-    />
-  );
-}
-
-const TextPiece = memo(function TextPiece({ text, language }: { text: string; language: string }) {
-  if (language) return <CodeText lines={highlightCode(text, language)} wrap />;
-  return (
-    <Text selectable tone="ink2">
-      {text}
-    </Text>
-  );
-});
-
-/** Before a page's own head: the phone's width, and stand-ins for the storage a page here has none of. */
-const PAGE_HEAD = `<meta name="viewport" content="width=device-width, initial-scale=1">${STORAGE_STANDINS}`;
-
-/**
- * A page (an HTML file, a page an agent made) drawn as a page, apart from the app as everything an agent writes runs
- * (ADR 0019: `ISOLATED_WEB_VIEW` with `isolatedPage`'s policy: no network, cookies, storage or way off it), at the
- * phone's width, scrolling by itself. On white, as a page is when it sets no background of its own.
- */
-function HtmlPage({ detail }: { detail: ArtifactDetail }) {
-  const insets = useSafeAreaInsets();
-  const inline = detail.content.kind === "html" ? detail.content.html : undefined;
-  const text = useFileText(detail, inline === undefined);
-  const html = inline ?? text.data;
-  return (
-    <View style={styles.fill}>
-      <IsolatedHtml
-        key={`${detail.id}@${detail.shownVersion}`}
-        html={html}
-        failed={text.isError}
-        onRetry={() => void text.refetch()}
-      />
-      {/* The page's end above Android's navigation bar, on its white (iOS insets the page's own scroll instead). */}
-      {Platform.OS === "android" && html !== undefined ? (
-        <View style={[styles.white, { height: insets.bottom }]} />
-      ) : null}
-    </View>
-  );
-}
-
-/**
- * A Word document as the server read it (ADR 0198): clean HTML, drawn in the same isolated page as an agent's, with
- * what it is and "Editar como documento" under it.
- */
-function WordPage({ detail }: { detail: ArtifactDetail }) {
-  const doc = useOfficeHtml(detail, true);
-  return (
-    <View style={styles.fill}>
-      <IsolatedHtml
-        key={`${detail.id}@${detail.shownVersion}`}
-        html={doc.html}
-        failed={doc.failed}
-        onRetry={doc.retry}
-      />
-      <EditAs detail={detail} view="word" />
-      <BottomRoom />
-    </View>
-  );
-}
-
-/** The home indicator's room under a bar at the screen's foot. */
-function BottomRoom() {
-  const c = useColors();
-  const insets = useSafeAreaInsets();
-  return <View style={{ height: insets.bottom, backgroundColor: c.bg }} />;
-}
-
-/** HTML in the isolated web view (see `HtmlPage`), its shape while it comes, why it didn't. */
-function IsolatedHtml({ html, failed, onRetry }: { html: string | undefined; failed: boolean; onRetry: () => void }) {
-  const source = useMemo(() => (html !== undefined ? { html: isolatedPage(html, PAGE_HEAD) } : null), [html]);
-  const [page, update] = useReducer(documentPage, "open");
-  if (source === null)
-    return failed ? (
-      <Middle>
-        <LoadFailed onRetry={onRetry} />
-      </Middle>
+  if (query.isError && !detail)
+    return isGone(query.error) ? (
+      <View style={[styles.page, { backgroundColor: c.bg }]}>
+        <ClosedPage reason="missing" title="" />
+      </View>
     ) : (
-      <PageBones />
+      <PaperScreen title="">
+        <LoadFailed size="page" error={query.error} busy={query.isFetching} onRetry={() => void query.refetch()} />
+      </PaperScreen>
     );
-  if (page === "failed")
+  if (!detail || !info || media)
     return (
-      <Middle>
-        <LoadFailed onRetry={() => update("retry")} />
-      </Middle>
+      <PaperScreen title=" " chips={<View />}>
+        <PageBones />
+      </PaperScreen>
     );
-  return (
-    <WebView
-      key={page}
-      source={source}
-      {...ISOLATED_WEB_VIEW}
-      startInLoadingState
-      renderLoading={() => <PageBones cover />}
-      onError={() => update("error")}
-      onContentProcessDidTerminate={() => update("discarded")}
-      onRenderProcessGone={(event) => update(event.nativeEvent.didCrash ? "error" : "discarded")}
-      // iOS: the page scrolls under the home indicator and ends above it (a web view's own default is "never").
-      contentInsetAdjustmentBehavior="automatic"
-      style={[styles.fill, styles.white]}
-    />
-  );
+  const key = `${detail.id}@${detail.shownVersion}`;
+  if (tooLarge) return <NoPreview key={key} detail={detail} tooLarge />;
+  const Page = PAGES[info.view] ?? NoPreview;
+  return <Page key={key} detail={detail} />;
 }
 
-const styles = StyleSheet.create({
-  fill: { flex: 1 },
-  middle: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: SCREEN_X },
-  // The voice player's own width (it caps itself), whatever the centred column would shrink it to.
-  audio: { width: "100%", maxWidth: 320 },
-  page: { paddingHorizontal: SCREEN_X, paddingTop: 12 },
-  white: { backgroundColor: "#fff" },
-  toggle: { paddingBottom: 12, alignItems: "flex-start" },
-});
+const styles = StyleSheet.create({ page: { flex: 1 } });

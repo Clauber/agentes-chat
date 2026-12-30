@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import type { Agent, TalkAsk } from "../src/api/types";
-import { lockedMentions, talkLinesOf, talkRefusal } from "../src/lib/talk-asks";
+import type { TFunction } from "i18next";
+import type { Agent, Message, TalkAsk } from "../src/api/types";
+import { lockedMentions, nobodyAnswers, nobodyWords, silenceOf, talkLinesOf, talkRefusal } from "../src/lib/talk-asks";
 
 const me = "u-ana";
 const agents = new Map([
@@ -113,5 +114,85 @@ describe("lockedMentions", () => {
       brain: { kind: "claude_code" as const, model: null, planOwnerOnly: { ownerUserId: "u-bruno", canOpen: false } },
     };
     expect(lockedMentions("@nina oi", [atlas, nina])).toEqual([nina]);
+  });
+});
+
+describe("where no agent answers me", () => {
+  const agent = (id: string, over: Partial<Agent> = {}) =>
+    ({
+      id,
+      name: id,
+      canTalk: false,
+      audience: { mode: "owner", userIds: [] },
+      ownerUserId: "u-joao",
+      ...over,
+    }) as Agent;
+  const ada = agent("Ada");
+  const atlas = agent("Atlas");
+  const said = { ...mine, id: "m2", body: "anyone?", mentionedAgentIds: [], channelId: "c1" } as unknown as Message;
+  const people = new Map([["joao", true]]);
+
+  const seat = (a: Agent, autoReply = true) => ({ id: a.id, autoReply });
+  const among = (...list: Agent[]) =>
+    nobodyAnswers(
+      list,
+      list.map((a) => seat(a)),
+    );
+
+  test("the right hand counts for neither; one that answers me ends it", () => {
+    const lodi = agent("Lodi", { canTalk: true, builtin: "right_hand" });
+    expect(among(ada, lodi)).toEqual([ada]);
+    expect(among(lodi)).toBeNull();
+    expect(among(ada, agent("Nina", { canTalk: true }))).toBeNull();
+  });
+
+  test("an agent that waits for a mention here keeps nobody out: it counts for neither", () => {
+    const nina = agent("Nina", { canTalk: true });
+    expect(nobodyAnswers([ada, atlas], [seat(ada, false), seat(atlas, false)])).toBeNull();
+    expect(nobodyAnswers([ada, nina], [seat(ada), seat(nina, false)])).toEqual([ada]);
+  });
+
+  test("only my last message that waits for an agent is met with silence", () => {
+    const of = (over: Partial<Message>) => silenceOf({ ...said, ...over }, me, [ada], people);
+    expect(of({})).toEqual({ messageId: "m2", agents: [ada] });
+    expect(of({ local: "pending" })).not.toBeNull();
+    expect(of({ local: "failed" })).toBeNull();
+    expect(of({ author: { type: "person", id: "u-joao" } })).toBeNull();
+    expect(of({ body: "@joao did you see it?" })).toBeNull();
+    expect(of({ body: "@everyone the meeting moved to 3pm" })).toBeNull();
+    const receipts = { seenBy: [], pickedBy: [], handled: [] };
+    expect(of({ receipts: { ...receipts, noAi: true } })).toBeNull();
+    expect(of({ receipts: { ...receipts, pickedBy: ["Ada"] } })).toBeNull();
+  });
+
+  test("its line asks once: then it is sent, and the next message says that one still waits", () => {
+    const silence = { messageId: "m2", agents: [ada, atlas] };
+    const line = (asks: TalkAsk[] | undefined, code: ReturnType<typeof talkRefusal> = null) =>
+      talkLinesOf(said, me, new Map(), asks, code, silence);
+    expect(line([])).toEqual([{ kind: "nobody", agentId: "Ada", agents: [ada, atlas] }]);
+    expect(line(undefined)).toEqual([]);
+    const here = ask({ agentId: "Ada", messageId: "m2" });
+    expect(line([here])).toEqual([{ kind: "sent", agentId: "Ada", ask: here }]);
+    const before = ask({ agentId: "Ada", messageId: "m0" });
+    expect(line([before])).toEqual([{ kind: "sent", agentId: "Ada", ask: before }]);
+    expect(line([{ ...here, status: "once" }])).toEqual([]);
+    // This channel's exceptions keep me out: its owner can't change that.
+    expect(line([], "channel.agents_denied")).toEqual([
+      { kind: "refused", agentId: "Ada", code: "channel.agents_denied" },
+    ]);
+  });
+
+  test("the words name the one person they answer, else that they answer some", () => {
+    const t = ((key: string, o?: object) => (o ? `${key} ${JSON.stringify(o)}` : key)) as unknown as TFunction;
+    const words = (agents: Agent[], name: string | undefined = "João Prado") =>
+      nobodyWords(
+        t,
+        agents,
+        () => name,
+        () => undefined,
+      );
+    expect(words([ada, atlas])).toMatchObject({ text: expect.stringContaining("nobodyOwner"), ask: "João" });
+    expect(words([ada, agent("Bia", { ownerUserId: "u-bia" })])).toEqual({ text: "talkAsk.nobodySome", ask: "João" });
+    expect(words([agent("Ada", { ownerUserId: null }), atlas])).toEqual({ text: "talkAsk.nobodySome", ask: null });
   });
 });

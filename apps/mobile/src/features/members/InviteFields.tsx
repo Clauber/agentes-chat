@@ -29,8 +29,8 @@ export interface StartFields {
 }
 
 /** The choices pushed over a form (`app/(app)/invite-pick.tsx`), writing to the form's draft. */
-export type InvitePick = "cargo" | "channels" | "agents" | "ttl" | "max" | "note";
-export const openPick = (draft: string, what: InvitePick) =>
+export type InvitePick = "cargo" | "channels" | "agents";
+const openPick = (draft: string, what: InvitePick) =>
   router.push({ pathname: "/invite-pick", params: { draft, what } });
 
 /** A field's words cut to two lines of tokens, the ones left out counted at the end. */

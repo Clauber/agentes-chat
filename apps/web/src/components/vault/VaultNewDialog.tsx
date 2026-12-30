@@ -1,5 +1,11 @@
 import type { VaultAccess, VaultItem, VaultItemKind, VaultScope } from "@agenteschat/client";
-import { certificateNameOf, defaultAccess } from "@agenteschat/client/lib/vault";
+import {
+  type CertificateDraft,
+  certificateInput,
+  certificateKeyName,
+  defaultAccess,
+  NO_CERTIFICATE,
+} from "@agenteschat/client/lib/vault";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
   Button,
@@ -19,7 +25,7 @@ import { SecretInput } from "@/components/SecretInput";
 import { useVaultItemActions } from "./data";
 import { DEFAULT_MATCH, hostOf, KIND_ICON, vaultOrigin } from "./lib";
 import { AccessBlock } from "./VaultAccess";
-import { type CertificateDraft, CertificateFields, certificateInput, NO_CERTIFICATE } from "./VaultCertificate";
+import { CertificateFields } from "./VaultCertificate";
 import { cleanContact, draftErrors, type ItemDraft, ItemFields, VaultTile } from "./VaultItemDialog";
 import "@/pages/issues.css";
 import "./vault.css";
@@ -82,13 +88,7 @@ export function VaultNewDialog({
   };
   const changeCertificate = (patch: Partial<CertificateDraft>) => {
     const { fileName } = patch;
-    // The variable follows the file's name until the person types their own.
-    if (fileName)
-      setDraft((d) =>
-        !d.keyName || d.keyName === certificateNameOf(certificate.fileName)
-          ? { ...d, keyName: certificateNameOf(fileName) }
-          : d,
-      );
+    if (fileName) setDraft((d) => ({ ...d, keyName: certificateKeyName(d.keyName, certificate.fileName, fileName) }));
     setCertificate((c) => ({ ...c, ...patch }));
   };
   const save = async () => {

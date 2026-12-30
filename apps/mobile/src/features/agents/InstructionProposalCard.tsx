@@ -29,7 +29,7 @@ import { type ComponentRef, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, Chip, DiffView, Icon, LineIcon, MESSAGE_CARD_X, RowAction, Text, useTheme } from "@/ui";
+import { Button, Chip, Icon, LineIcon, MESSAGE_CARD_X, RowAction, Text, useTheme } from "@/ui";
 import { boldRuns } from "../chat/actions";
 import { AskStub, useDockedHere, useInDock } from "../chat/ask-dock-parts";
 import { type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore } from "../chat/asks";
@@ -37,11 +37,11 @@ import { useRowGrows } from "../chat/ClippedMessage";
 import { parseInline } from "../chat/logic";
 import { useCardTop, useMessageCardFrame } from "../chat/look";
 import { Spans } from "../chat/MessageSpans";
-import { MessageText } from "../chat/MessageText";
 import { IconTile } from "../connectors/ConnectorIcon";
 import { useFailed } from "../routines/hooks";
 import { Face } from "../shared/Face";
 import { useDirectory, useMeId, useWhen } from "../shared/hooks";
+import { ProseDiff } from "../shared/ProseDiff";
 import { changeBubbleWords, changesText, proposalOutcome } from "./logic";
 
 const NO_IDS: readonly string[] = [];
@@ -514,19 +514,6 @@ function Diffs({ lines }: { lines: ChangedLine[][] }) {
         <ProseDiff key={l.map((x) => x.text).join("\n")} lines={l} />
       ))}
     </>
-  );
-}
-
-/** A change to instructions or the context as the web draws it: Markdown blocks, added on green, removed on red. */
-function ProseDiff({ lines }: { lines: ChangedLine[] }) {
-  const { t } = useTranslation();
-  return (
-    <DiffView
-      prose
-      lines={lines}
-      render={(text, kind) => <MessageText body={text} small muted={kind === "del"} selectable={false} />}
-      folded={(count) => t("proposals.sameLines", { count })}
-    />
   );
 }
 

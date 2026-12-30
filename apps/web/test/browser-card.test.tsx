@@ -116,7 +116,7 @@ describe("a help request opens the agent's browser in its card", () => {
     // The same card, the request still its words, how it ended where its button was.
     const ended = document.querySelector('.rq--ended[data-ask-kind="browser"]') as HTMLElement;
     expect(ended.textContent).toContain("Entrar no painel com a conta de teste");
-    expect(ended.querySelector(".rq__result")?.textContent).toContain("Ninguém abriu a tempo. A Ada parou e avisou.");
+    expect(ended.querySelector(".rq__result")?.textContent).toBe("Ninguém abriu a tempo · agora");
     expect(within(ended).queryByRole("button")).toBeNull();
   }, 15_000);
 
@@ -359,6 +359,47 @@ describe("a help request opens the agent's browser in its card", () => {
 const FRAME_DATA = btoa(String.fromCharCode(0xff, 0xd8, 0xff, 0xc0, 0, 17, 8, 3, 32, 5, 0, 3, 0, 0, 0));
 
 describe("the card in the message", () => {
+  test("for who can't open the computer the card itself fills the window: over the conversation, the same page and control", async () => {
+    const { state, handoff } = seedRequest();
+    const api = createFakeApi(state);
+    const fake = fakeBrowserOf.get(api);
+    fake?.handoffs.set(handoff.id, handoff);
+    fake?.forbidden.add(ADA_ID);
+    const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    r.container.id = "root";
+    await settle(6);
+    const socket = r.sockets.last();
+    await act(async () => socket.open());
+    await act(async () => fireEvent.click(within(waitingRequest()).getByRole("button", { name: "Abrir aqui" })));
+    await settle(4);
+    await act(async () =>
+      socket.push({
+        type: "browser.frame",
+        agentId: ADA_ID,
+        seq: 1,
+        data: FRAME_DATA,
+        metadata: { deviceWidth: 1280, deviceHeight: 800 },
+      }),
+    );
+    const card = document.querySelector(".brw-ac") as HTMLElement;
+    const page = card.querySelector(".brw-ac__page img");
+    const message = card.closest(".ac-msg");
+    expect(message).not.toBeNull();
+    await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Tela cheia" })));
+    await settle(4);
+    expect(card.classList.contains("is-full")).toBe(true);
+    expect(r.container.contains(card)).toBe(false);
+    expect(r.container.inert).toBe(true);
+    expect(card.querySelector(".brw-ac__page img")).toBe(page);
+    await act(async () => fireEvent.keyDown(document.body, { key: "Escape" }));
+    await settle(4);
+    expect(card.classList.contains("is-full")).toBe(false);
+    expect(card.closest(".ac-msg")).toBe(message);
+    expect(card.querySelector(".brw-ac__page img")).toBe(page);
+    expect(card.classList.contains("is-control")).toBe(true);
+    expect(r.container.inert).toBe(false);
+  });
+
   test("always open, its page in a frame of the agent's color: full screen grows into the computer and back, in control too", async () => {
     const { state, handoff } = seedRequest();
     const api = createFakeApi(state);
@@ -1411,7 +1452,7 @@ describe("its browser on the agent's screen: the card shows the whole screen (AD
 });
 
 describe("a helper this screen doesn't know (gone from the workspace)", () => {
-  test("is Alguém while helping, and the request over says Feito às: never a blank where the name goes", async () => {
+  test("is Alguém while helping, and the request over says Feito: never a blank where the name goes", async () => {
     const { state, handoff } = seedRequest();
     const gone: BrowserHandoff = { ...handoff, controllerUserId: "u-gone" };
     await renderPage(<BrowserHandoffCard handoff={{ ...gone, status: "active" }} />, {
@@ -1427,7 +1468,16 @@ describe("a helper this screen doesn't know (gone from the workspace)", () => {
       { api: createFakeApi(state), org: true },
     );
     await settle(6);
-    expect(document.querySelector(".rq__result")?.textContent).toStartWith("Feito às ");
+    expect(document.querySelector(".rq__result")?.textContent).toBe("Feito · agora");
+    cleanup();
+
+    // Gone without handing it back: somebody did open it.
+    await renderPage(
+      <BrowserHandoffCard handoff={{ ...gone, status: "expired", resolvedAt: new Date().toISOString() }} />,
+      { api: createFakeApi(state), org: true },
+    );
+    await settle(6);
+    expect(document.querySelector(".rq__result")?.textContent).toBe("Alguém abriu e saiu sem devolver · agora");
   });
 });
 

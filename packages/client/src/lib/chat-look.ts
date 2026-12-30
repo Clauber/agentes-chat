@@ -1,4 +1,5 @@
 import type { Message, ThreadInfo } from "../api/types";
+import { MEDIA_AFTER_KEY } from "./media";
 import { isMissedCall } from "./notices";
 import { landedAfter } from "./timeline";
 import type { Wallpaper } from "./wallpaper";
@@ -152,7 +153,8 @@ export const opensAtLastRead = (prefs: ChatPrefs | undefined, unread: number) =>
 
 /**
  * The first message that landed after `lastReadAt` and isn't mine: where the "Novas" line goes. An agent's answer to my
- * own AI app (`meta.answersAppOf`, the engine's) isn't unread for me. Null: none in what's loaded.
+ * own AI app (`meta.answersAppOf`, the engine's) isn't unread for me, and what goes silently with the reply above it (a
+ * card, a sticker) is unread for nobody. Null: none in what's loaded.
  */
 export function firstUnreadId(
   messages: readonly (Pick<Message, "id" | "author" | "createdAt"> & { meta?: Message["meta"] })[],
@@ -164,6 +166,7 @@ export function firstUnreadId(
     (m) =>
       landedAfter(m, after) &&
       !isMissedCall(m.meta) &&
+      !m.meta?.[MEDIA_AFTER_KEY] &&
       !(m.author.type === "person" && m.author.id === meId) &&
       !(meId && m.meta?.answersAppOf === meId),
   );

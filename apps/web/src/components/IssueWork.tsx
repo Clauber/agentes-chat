@@ -4,7 +4,7 @@ import { viewRefsOf } from "@agenteschat/client/lib/surface-view";
 import { Chip, Icon } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
-import { AgentAvatar } from "@/components/AgentAvatar";
+import { AgentAvatar, withAgentFaces } from "@/components/AgentAvatar";
 import { TaskLine } from "@/components/BackgroundWork";
 import { useLinedTasks } from "@/components/ConsultGroup";
 import { useOpensComputer } from "@/components/computer/facts";
@@ -37,7 +37,9 @@ export function IssueWorkCard({ work, authorId }: { work: IssueWorkRef; authorId
           <Icon name="issues" size={16} />
         </span>
         <span className="iw-card__who">
-          {asker ? t("chat.issueWork.askedBy", { name: asker }) : t("chat.issueWork.asked")}{" "}
+          {asker
+            ? withAgentFaces(t("chat.issueWork.askedBy", { name: asker }), [{ name: asker, personId: authorId }])
+            : t("chat.issueWork.asked")}{" "}
           <span className="tabular">#{work.number}</span>
         </span>
         {status && <Chip icon={STATUS_ICON[status]}>{t(`issues.status.${status}`)}</Chip>}

@@ -452,7 +452,7 @@ case "${1:-}" in
         fi
       fi
       # A dump at start, unless the last one is younger than the interval plus 2 hours: each restart or
-      # upgrade would take another, and a migration waits for a dump to finish. A listing that fails
+      # upgrade would take another, and a dump keeps a migration from its tables. A listing that fails
       # counts as none.
       if [ -z "$(dumps lsf --files-only --max-age "$((hours + 2))h" || true)" ]; then
         "$0" now || echo "backup: failed, next try at the next scheduled dump" >&2

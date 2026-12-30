@@ -58,25 +58,30 @@ export function useScrollSides(ref: RefObject<HTMLElement | null>): ScrollSides 
     // switch back to it (React runs a revealed page's effects again).
     if (!ro) measure();
     const target: Target = { el, set: setSides };
-    const child = el.firstElementChild;
-    if (ro) {
-      targets.set(el, target);
-      ro.observe(el);
-      if (child) {
-        targets.set(child, target);
-        ro.observe(child);
+    let watched: Element[] = [];
+    const unwatch = () => {
+      for (const node of watched) {
+        if (targets.get(node) === target) targets.delete(node);
+        ro?.unobserve(node);
       }
-    }
+    };
+    // Every child, not only the first: any may grow, come in or go (a group opened at a row's end) while the scroller
+    // keeps its own size. Watched anew, they are reported once more, so a child that left counts too.
+    const watch = () => {
+      unwatch();
+      watched = ro ? [el, ...el.children] : [];
+      for (const node of watched) {
+        targets.set(node, target);
+        ro?.observe(node);
+      }
+    };
+    watch();
+    const children = new MutationObserver(watch);
+    children.observe(el, { childList: true });
     el.addEventListener("scroll", measure, { passive: true });
     return () => {
-      if (ro) {
-        if (targets.get(el) === target) targets.delete(el);
-        ro.unobserve(el);
-        if (child) {
-          if (targets.get(child) === target) targets.delete(child);
-          ro.unobserve(child);
-        }
-      }
+      children.disconnect();
+      unwatch();
       el.removeEventListener("scroll", measure);
     };
   }, [ref]);

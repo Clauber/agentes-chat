@@ -766,6 +766,17 @@ describe("People › Convites", () => {
     await wait(700);
     expect(state.calls.some((c) => c.method === "orgs.revokeInvitation")).toBe(false);
 
+    // The app closed before that time ends: it is cancelled then, never left valid.
+    await openFrom(more());
+    await click(screen().getByRole("menuitem", { name: "Cancelar convite" }));
+    window.dispatchEvent(new Event("pagehide"));
+    // Before any timer: a closing page runs none.
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    const revoked = () => state.calls.filter((c) => c.method === "orgs.revokeInvitation").map((c) => c.args[1]);
+    expect(revoked()).toEqual(["inv-rafa"]);
+    await wait(700);
+    expect(revoked()).toEqual(["inv-rafa"]);
+
     // An expired one: Renovar or Tirar, which waits for Desfazer the same way.
     undoWindow.ms = 40;
     const old = row("old@acme.com");

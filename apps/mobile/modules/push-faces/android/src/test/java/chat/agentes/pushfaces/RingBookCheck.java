@@ -35,6 +35,9 @@ final class RingBookCheck {
         case "isSilenced":
           said.add("" + book.isSilenced(s[1]));
           break;
+        case "lapsed":
+          said.add("" + book.lapsed(at(s[1])));
+          break;
         case "goOn":
           said.add("" + book.goOn(at(s[1])));
           break;
@@ -48,10 +51,16 @@ final class RingBookCheck {
           said.add("" + RingBook.callStyle(Integer.parseInt(s[1]), s[2].equals("asked")));
           break;
         case "byService":
-          said.add("" + RingBook.byService(Integer.parseInt(s[1]), s[2].equals("asked"), s[3].equals("pushes")));
+          said.add("" + RingBook.byService(Integer.parseInt(s[1]), s[2].equals("pushes")));
           break;
         case "asAlarm":
           said.add("" + RingBook.asAlarm(Integer.parseInt(s[1]), s[2].equals("hushed")));
+          break;
+        case "silencedByHand":
+          said.add("" + RingBook.silencedByHand(s[1].equals("sound"), s[2].equals("plays"), at(s[3]), at(s[4])));
+          break;
+        case "mayPlay":
+          said.add("" + RingBook.mayPlay(at(s[1]), s[2].equals("silenced"), s[3].equals("behind")));
           break;
         case "waits":
           said.add("" + RingBook.waits(at(s[1])));
@@ -61,6 +70,15 @@ final class RingBookCheck {
           break;
         case "overLock":
           said.add("" + RingBook.overLock(Integer.parseInt(s[1]), s[2].equals("asked")));
+          break;
+        case "heard":
+          said.add("" + RingBook.heard(RingBook.Sound.valueOf(s[1]), Integer.parseInt(s[2]), at(s[3])));
+          break;
+        case "comesUpAgain":
+          said.add(
+              ""
+                  + RingBook.comesUpAgain(
+                      Integer.parseInt(s[1]), RingBook.Sound.valueOf(s[2]), Integer.parseInt(s[3]), at(s[4])));
           break;
         case "look":
           said.add("" + RingBook.look(s[1].equals("locked") ? -1 : at(s[1]), at(s[2])));

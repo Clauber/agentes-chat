@@ -40,6 +40,7 @@ import { startChatPush } from "../../chats/push";
 import { chatHref } from "../../links/logic";
 import { useWarm } from "../../links/warm";
 import { useOpenDm } from "../../new/useOpenDm";
+import { WRITE_KINDS, type WriteKind } from "../../new/write";
 import { AgentFace } from "../../shared/Face";
 import { useColors, useOrgId } from "../../shared/hooks";
 import { agentLook } from "../../shared/logic";
@@ -67,6 +68,7 @@ export const AgentHead = memo(function AgentHead({
   at,
   arrived,
   trying,
+  onWrite,
 }: {
   id: string;
   at: ArtPlace;
@@ -74,6 +76,8 @@ export const AgentHead = memo(function AgentHead({
   arrived: boolean;
   /** Its looks are being tried on it. */
   trying: boolean;
+  /** A task or a routine of its own begins, at the page's foot. */
+  onWrite: (kind: WriteKind) => void;
 }) {
   const { t } = useTranslation();
   const { agent, org, facts, rightHand } = useAgentRights(id);
@@ -111,7 +115,9 @@ export const AgentHead = memo(function AgentHead({
         ) : null}
       </View>
       {agent ? <Closed agent={agent} id={id} /> : null}
-      {agent && doors.length > 0 ? <Doors agent={agent} doors={doors} alone={!writesDm(org, agent)} /> : null}
+      {agent && doors.length > 0 ? (
+        <Doors agent={agent} doors={doors} alone={!writesDm(org, agent)} onWrite={onWrite} />
+      ) : null}
     </View>
   );
 });
@@ -198,17 +204,27 @@ function useHello(arrived: boolean) {
 }
 
 const DOORS = {
-  chat: { icon: "chat", label: "mobile.agent.talk" },
-  call: { icon: "call", label: "mobile.phoneCall.call" },
-  task: { icon: "checkc", label: "mobile.agent.task" },
-  routine: { icon: "clock", label: "routines.panel.eyebrow" },
-} as const satisfies Record<AgentDoor, { icon: IconName; label: string }>;
+  chat: { icon: "chat", name: "mobile.agent.talk" },
+  call: { icon: "call", name: "mobile.phoneCall.call" },
+  task: WRITE_KINDS.task,
+  routine: WRITE_KINDS.routine,
+} as const satisfies Record<AgentDoor, { icon: IconName; name: string }>;
 
 /**
  * What one can start with it, side by side and equal; a single one is a button as wide as the page. `alone`: the page
  * already has its main button (`Closed`).
  */
-function Doors({ agent, doors, alone }: { agent: Agent; doors: AgentDoor[]; alone: boolean }) {
+function Doors({
+  agent,
+  doors,
+  alone,
+  onWrite,
+}: {
+  agent: Agent;
+  doors: AgentDoor[];
+  alone: boolean;
+  onWrite: (kind: WriteKind) => void;
+}) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const { id } = agent;
@@ -231,8 +247,8 @@ function Doors({ agent, doors, alone }: { agent: Agent; doors: AgentDoor[]; alon
   const opens: Record<AgentDoor, () => void> = {
     chat: talk,
     call: () => call(id),
-    task: () => router.push({ pathname: "/issues/new", params: { agent: id } }),
-    routine: () => router.push({ pathname: "/routines/new", params: { agent: id } }),
+    task: () => onWrite("task"),
+    routine: () => onWrite("routine"),
   };
   const busy = (door: AgentDoor) => (door === "chat" ? opening : door === "call" && pending);
   const [first] = doors;
@@ -243,7 +259,7 @@ function Doors({ agent, doors, alone }: { agent: Agent; doors: AgentDoor[]; alon
           <Button
             variant={alone ? "secondary" : "primary"}
             wide
-            label={t(DOORS[first].label)}
+            label={t(DOORS[first].name)}
             loading={busy(first)}
             onPress={opens[first]}
           />
@@ -256,7 +272,7 @@ function Doors({ agent, doors, alone }: { agent: Agent; doors: AgentDoor[]; alon
         <Door
           key={door}
           icon={DOORS[door].icon}
-          label={t(DOORS[door].label)}
+          label={t(DOORS[door].name)}
           busy={busy(door)}
           onPress={opens[door]}
           {...(door === "chat" && dm ? { onLand: () => warm(chatHref(dm)) } : {})}

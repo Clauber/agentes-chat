@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -11,7 +11,10 @@ import { ADA_ID, CATALOG, createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { hintOf, shownText } from "./hint";
 import { openRoutine, renderApp, routineRow, screen, settle } from "./render";
 
-afterEach(() => cleanup());
+afterEach(() => {
+  cleanup();
+  setSystemTime();
+});
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
 const type = (el: Element, value: string) => act(async () => fireEvent.change(el, { target: { value } }));
@@ -62,6 +65,28 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     const update = state.calls.find((c) => c.method === "routines.update");
     expect(update?.args[1]).toEqual({ ownActions: [] });
     expect(within(page).queryByRole("button", { name: /^Voltar a pedir antes de: / })).toBeNull();
+  });
+
+  test("one that also goes to its person's own outside chat says so where it delivers, and stops there with a way back", async () => {
+    const { state } = await open(async (api) => {
+      const { list } = api.routines;
+      api.routines.list = async (org) => (await list(org)).map((r) => ({ ...r, toldThere: { name: "Example Chat" } }));
+    });
+    await menu("Resumo da semana", "Editar");
+    const page = screen().getByRole("dialog", { name: "Resumo da semana" });
+    expect(page.textContent).toContain("E no Example Chat");
+    await click(within(page).getByRole("button", { name: "Parar: Example Chat" }));
+    await settle(4);
+    await click(screen().getByRole("button", { name: "Desfazer" }));
+    await settle(4);
+    const sent = state.calls.filter((c) => c.method === "routines.update").map((c) => c.args[1]);
+    expect(sent).toEqual([{ toldThere: false }, { toldThere: true }]);
+  });
+
+  test("one that goes nowhere else says nothing of it", async () => {
+    await open();
+    await menu("Resumo da semana", "Editar");
+    expect(screen().queryByRole("button", { name: /^Parar: / })).toBeNull();
   });
 
   test("Editar opens the routine's page; Quando opens its schedule and Salvar sends only what changed", async () => {
@@ -352,6 +377,8 @@ describe("Rotinas: the routine's page, edited where it is", () => {
     state.calls.filter((c) => c.method === "routines.update").at(-1)?.args[1];
 
   test("the bar holds run controls on both tabs, with labelled settings after the instructions in Details", async () => {
+    // The seed's routine runs on Mondays at 9:00: in the minute before, it says "Runs now" in place of when.
+    setSystemTime(new Date("2026-11-18T15:00:00Z"));
     await open();
     const dialog = await page();
     expect(dialog.className).toContain("ac-details--fill");

@@ -146,7 +146,16 @@ export type EmailTemplate =
    * Someone opened an expired email invitation and asked for a new one. `email` is empty only in jobs queued
    * from an invitation link before links asked to join instead.
    */
-  | { kind: "invite_request"; locale?: EmailLocale; orgName: string; email: string; url: string; personal?: true }
+  | {
+      kind: "invite_request";
+      locale?: EmailLocale;
+      orgName: string;
+      email: string;
+      /** It didn't expire: the workspace has no seat left, or the link (no `email`) took all the people it may. */
+      full?: "seats" | "link";
+      url: string;
+      personal?: true;
+    }
   /**
    * Someone asks to join through the workspace's invitation link (ADR 0068), to its owners and admins at most
    * once an hour. Approve and Refuse open the request in the app: a link in an email never acts by itself, because
@@ -779,6 +788,16 @@ function docOf(t: EmailTemplate, sender: string | null, help?: EmailHelp): Email
     case "invite_request": {
       const c = inMode(w.inviteRequest, t.personal);
       const org = inertText(t.orgName);
+      if (t.full) {
+        const f = c.full[t.full];
+        return doc(
+          f.headline,
+          f.next,
+          f.headline,
+          [{ p: f.body(inertText(t.email)) }, { p: f.next }, { button: c.full.button, url: t.url }],
+          c.why(org),
+        );
+      }
       return doc(
         c.subject,
         c.preheader,
@@ -1241,10 +1260,11 @@ function docOf(t: EmailTemplate, sender: string | null, help?: EmailHelp): Email
             ]
           : [];
       const noise = t.noise.find((m) => m.metric === "noiseRuns")?.today ?? 0;
+      const day = new Date(t.day).toLocaleDateString(lang, { dateStyle: "long", timeZone: "UTC" });
       return doc(
-        c.subject(t.day, num(t.totalStalls), num(noise)),
+        c.subject(day, num(t.totalStalls), num(noise)),
         c.preheader,
-        c.headline(t.day),
+        c.headline(day),
         [
           { p: c.body },
           { h2: c.stalls },
@@ -1546,8 +1566,10 @@ export async function queueEmail(
 }
 
 export const PLAN_WAITING_JOB = "plan.waiting";
-/** An hour after the first team or kept message, then on the third day: two, then silence. */
+/** An hour after the first team or kept message (or `queuePlanEmailNow`), then on the third day: two, then silence. */
 const PLAN_WAITING_AFTER_MS = [3600_000, 3 * 24 * 3600_000];
+
+const planWaitingKey = (orgId: string, step: number) => `${PLAN_WAITING_JOB}:${orgId}:${step}`;
 
 /** Queues both reminders, in the caller's transaction: only the first team or kept message of a workspace counts. */
 export async function queuePlanWaiting(db: Executor, orgId: string) {
@@ -1556,10 +1578,28 @@ export async function queuePlanWaiting(db: Executor, orgId: string) {
       orgId,
       kind: PLAN_WAITING_JOB,
       payload: { step },
-      dedupeKey: `${PLAN_WAITING_JOB}:${orgId}:${step}`,
+      dedupeKey: planWaitingKey(orgId, step),
       runAt: new Date(Date.now() + after),
     });
   }
+}
+
+/**
+ * The first reminder now, asked for by an app that can't say where the plan is chosen as its owner ends the setup
+ * there (the iPhone's, App Store 3.1.3): the two queued as ever, the hour's one due at once unless it already went.
+ * An owner whose address isn't confirmed yet keeps the hour, or it would go to nobody.
+ */
+export async function queuePlanEmailNow(db: Database, userId: string, orgId: string) {
+  if ((await billingHold(db, orgId)) !== "payment") return;
+  const [owner] = await db.select({ verified: users.emailVerified }).from(users).where(eq(users.id, userId));
+  await db.transaction(async (tx) => {
+    await queuePlanWaiting(tx, orgId);
+    if (!owner?.verified) return;
+    await tx
+      .update(schema.outbox)
+      .set({ nextAttemptAt: new Date() })
+      .where(and(eq(schema.outbox.dedupeKey, planWaitingKey(orgId, 0)), eq(schema.outbox.status, "pending")));
+  });
 }
 
 /** The AI a first agent's proposal came from, by its app's verified mark: the assistants people ask, not an editor. */

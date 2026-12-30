@@ -53,8 +53,8 @@ const stackListeners = ({
 
 /**
  * The screens with a ground of their own (ADR 0339): the places, which choose theirs one by one, a conversation and
- * what reads like one, a picture, a file shown as it is, an agent's screen and the camera. Every other screen is drawn
- * on paper, a new one too.
+ * what reads like one, a picture, a part of a message shown whole, an agent's screen and the camera. Every other screen
+ * is drawn on paper, a new one too.
  */
 const OWN_GROUND: ReadonlySet<string> = new Set([
   "(tabs)",
@@ -63,7 +63,6 @@ const OWN_GROUND: ReadonlySet<string> = new Set([
   "images",
   "table",
   "block/[id]",
-  "file/[id]",
   "slides-show/[id]",
   "computer/[agentId]",
   "browser-profile/[profileId]",
@@ -88,6 +87,7 @@ const screenLayout = ({ route, children }: { route: { name: string }; children: 
 export default function AppScreens() {
   const defaults = useScreenOptions();
   const tabsShown = useRef(false);
+  const opaque = useRef(new Set<string>());
   const screenOptions = useMemo(() => {
     if (Platform.OS !== "android") return defaults;
     return ({
@@ -98,11 +98,12 @@ export default function AppScreens() {
       navigation: { getState(): { routes: readonly NativeStackRoute[] } | undefined };
     }): NativeStackNavigationOptions => {
       const options = defaults({ route });
-      if (route.name === "(tabs)" || options.animation === "none") return options;
-      return {
-        ...options,
-        unstable_nativeProps: androidStackProps(tabsShown.current, navigation.getState()?.routes, route),
-      };
+      if (route.name === "(tabs)") return options;
+      // A screen that comes in place is opaque, and `androidStackProps` is told of it so it stays so.
+      const moves = options.animation !== "none";
+      const routes = navigation.getState()?.routes;
+      const native = androidStackProps(moves && tabsShown.current, routes, route, opaque.current);
+      return moves ? { ...options, unstable_nativeProps: native } : options;
     };
   }, [defaults]);
   return (
@@ -139,10 +140,6 @@ function useScreenOptions() {
     const own: Record<string, NativeStackNavigationOptions> = {
       "(tabs)": base,
       "chat/[channelId]": chat,
-      // Writing a wiki page: its text and the tools over the keys lay out below an opaque bar (nothing under it).
-      "wiki-write": solid,
-      // A task's description: its text and the tools over the keys, as a wiki page's.
-      "issue-description": solid,
       "block/[id]": solid,
       // A message's table in full screen: its header row stands below an opaque bar as the rows scroll under it.
       table: solid,
@@ -161,8 +158,6 @@ function useScreenOptions() {
         animation: "fade",
         contentStyle: { backgroundColor: "#000000" },
       },
-      // A file: pushed with its bar opaque over the file itself (a web view lays out below it, as a block does).
-      "file/[id]": solid,
       // A live spreadsheet and a live canvas: a finger takes the cells and the plane wherever it goes, and only the
       // screen's edge goes back.
       "spreadsheet/[id]": { ...page, fullScreenGestureEnabled: false },

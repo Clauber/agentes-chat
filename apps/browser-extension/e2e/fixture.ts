@@ -19,13 +19,12 @@ type Step = {
 };
 type Result = { content: string; isError?: boolean; images?: unknown[] };
 
-/** The only stand-in in the agent loop is the model. It must use the tab and ref returned by the last real tool call. */
+/** The only stand-in in the agent loop is the model. It uses the tab the last real tool call named, and says controls by name. */
 export class TestModel {
   steps: Step[] = [];
   results: Result[] = [];
   private final = "";
   private tab = "";
-  private controls: { ref: string; label: string }[] = [];
   private previous?: Step;
   error?: Error;
 
@@ -34,7 +33,6 @@ export class TestModel {
     this.results = [];
     this.final = final;
     this.tab = "";
-    this.controls = [];
     this.previous = undefined;
   }
   reply = (req: ModelRequest): FakeReply => {
@@ -50,26 +48,20 @@ export class TestModel {
         this.results.push(result);
         console.log(this.previous.action, result.isError ? "refused" : "ok", result.content.slice(0, 145));
         if (result.isError) this.steps = [];
-        else if (["tabs", "open", "navigate", "read"].includes(this.previous.action)) {
-          const data = JSON.parse(
-            result.content.slice(result.content.indexOf("\n") + 1, result.content.lastIndexOf("\n")),
-          );
-          if (this.previous.action === "tabs") {
-            assert.equal(data.length, 1, "Only the test site was shared");
-            this.tab = data[0].tab;
-          } else if (this.previous.action === "read") this.controls = data.controls;
-          else this.tab = data.tab;
-        }
+        else if (this.previous.action === "tabs") {
+          const tabs = JSON.parse(/^\[.*\]$/m.exec(result.content)?.[0] ?? "[]");
+          assert.equal(tabs.length, 1, "Only the test site was shared");
+          this.tab = tabs[0].tab;
+        } else if (this.previous.action === "open")
+          this.tab = /in tab ([\w-]+)\./.exec(result.content)?.[1] ?? this.tab;
       }
       this.previous = this.steps.shift();
       if (this.previous) {
         const { label, thinkMs, ...args } = this.previous;
-        const control = label ? this.controls.find((c) => c.label === label) : undefined;
-        if (label) assert(control, `Missing control ${label}`);
         const input = {
           ...args,
           ...(this.tab && args.action !== "open" ? { tab: this.tab } : {}),
-          ...(control ? { ref: control.ref } : {}),
+          ...(label ? { on: label } : {}),
         };
         return {
           chunks: thinkMs ? [""] : [],

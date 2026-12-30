@@ -1,5 +1,6 @@
 import type { AiStatus, AppNotification, NotificationKind, NotificationSource, RecentPlace } from "@agenteschat/client";
 import { APP_PAGES } from "@agenteschat/client/lib/app-pages";
+import { isServerUrl } from "@agenteschat/client/lib/custom-tools";
 import { openTarget, ROUTINE_TROUBLE, targetPath } from "@agenteschat/client/lib/notifications";
 import { STILL_HERE_KIND } from "../calls/logic";
 import { deviceHref, deviceNoticeOf } from "../devices/logic";
@@ -27,6 +28,7 @@ export type AppHref =
   | `/chat/${string}?thread=${string}&handoff=${string}`
   | `/agent/${string}`
   | `/agent-model/${string}`
+  | `/agent-ai/${string}`
   | `/agent-email/${string}`
   | `/agent-email-thread/${string}?thread=${string}`
   | `/computer/${string}`
@@ -46,6 +48,8 @@ export type AppHref =
   | "/routines"
   | "/issues"
   | "/connectors"
+  | `/connectors/address?url=${string}`
+  | `/connectors/service/${string}`
   | `/connectors/tools?id=${string}`
   | "/me/members"
   | "/me/approvals"
@@ -63,6 +67,7 @@ export type AppHref =
   | "/connect-ai?ready=1"
   | "/usage"
   | "/usage?view=people"
+  | "/usage?view=departments"
   | typeof IMPROVEMENTS_HREF
   | "/dashboards"
   | "/ai-accounts"
@@ -325,13 +330,17 @@ export function notificationHref(
   if (n.kind === "approval") return isSafeId(s.approvalId) ? `/approval/${s.approvalId}` : null;
   // A sign-in on another device: Conta, where a new password on the web ends every other session.
   if (n.kind === "new_sign_in") return "/me/account";
+  if (n.kind === "admin_ask" && n.latest?.reason === "agent_ai")
+    return isSafeId(s.agentId) ? `/agent-ai/${s.agentId}` : null;
   // The agent's model left its plan's list: its model, to choose another.
   if (n.kind === "plan_model_dropped") return isSafeId(s.agentId) ? `/agent-model/${s.agentId}` : null;
   // An agent paused on its budget: its page, where its budget is raised.
   if (n.kind === "budget_paused") return isSafeId(s.agentId) ? `/agent/${s.agentId}` : "/usage";
-  // Someone gave an agent the person's plan: their AI accounts, where the agents on each plan are.
-  // Whom a plan serves is the account's own: AI accounts too, where each account opens its usage.
-  if (n.kind === "plan_lent" || n.kind === "plan_serves") return "/ai-accounts";
+  // A department near its monthly budget, or over it: Uso by department, where what is left of it shows.
+  if (n.kind === "department_budget") return "/usage?view=departments";
+  // Someone gave an agent the person's plan, or one is almost at its limit: their AI accounts, each with its use and
+  // the agents on it. Whom a plan serves is the account's own: AI accounts too, where each account opens its usage.
+  if (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "plan_near_limit") return "/ai-accounts";
   // What the right hand found (ADR 0177 §1) opens where it is fixed: the AI accounts, the agent whose budget it is,
   // the computer, the connections. A database is reconnected on the web alone, and a cause this build doesn't know
   // has no screen: neither opens anything here, so the tap goes to its web page (`notificationWebPath`).
@@ -352,6 +361,11 @@ export function notificationHref(
   if (n.kind === "app_created")
     return isSafeId(s.agentId) ? `/agent/${s.agentId}` : s.routineId ? routineHref(s.routineId) : null;
   if (n.kind === "join_request") return "/join-requests";
+  // Asked to connect a service: its page here, or the form for a server by its address.
+  if (n.kind === "admin_ask" && n.latest?.reason === "connector" && s.connector)
+    return isServerUrl(s.connector)
+      ? `/connectors/address?url=${encodeURIComponent(s.connector)}`
+      : `/connectors/service/${encodeURIComponent(s.connector)}`;
   if (n.kind === "proposal_waiting" || n.kind === "proposal_applied") return IMPROVEMENTS_HREF;
   // Someone who joined: Membros, where they now are (the app has no "say hi" of its own for them).
   if (n.kind === "invitation_accepted") return "/me/members";
@@ -366,7 +380,8 @@ export function notificationHref(
   // A device's notice (someone's agent on it, asking for it, waiting for it, a computer asking to join): the device.
   const device = deviceNoticeOf(n);
   if (device) return deviceHref(device);
-  // An agent held on agentes.chat Cloud: its page, where the hold shows. The workspace's own hold: the web's.
+  // An agent held on agentes.chat Cloud: its page, where the hold shows. The workspace's own hold: Plan and
+  // billing by its web path (`openWebPath`), which the iPhone never opens.
   if (n.kind === "org_standing") return isSafeId(s.agentId) ? `/agent/${s.agentId}` : null;
   // The month's Composio calls are counted in Uso.
   if (n.kind === "composio_limit") return "/usage";
@@ -429,8 +444,8 @@ export function waitingHref(n: AppNotification, ai?: Pick<AiStatus, "any" | "age
 }
 
 /**
- * The web page of an item the app has no screen for (the workspace's billing hold), opened in the
- * browser so a tap is never a dead end; null when there is none either.
+ * The web page of an item with no screen of its own here (the workspace's billing hold), so a tap is never a dead end:
+ * `openWebPath` opens it, in the app where it has that page; null when there is none either.
  */
 export function notificationWebPath(
   n: Pick<AppNotification, "kind" | "source" | "actors" | "latest">,

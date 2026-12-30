@@ -22,6 +22,7 @@ import { waitsOnPerson } from "../app-answers";
 import type { ArtifactDeps } from "../artifacts";
 import { audienceError, canTalkTo, listsAgentTo, speakerOf } from "../audience";
 import { recordAudit } from "../audit";
+import { recapText } from "../calls/recap-text";
 import { listArchivedChannels, listChannels, requireChannelAccess } from "../channels";
 import { visibleCodingTask } from "../coding/visibility";
 import { stubOf, threadIsConfidential } from "../confidential";
@@ -1040,7 +1041,7 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
       const names = await namesOf(deps.db, p.orgId, list);
       let budget = CONVERSATION_BUDGET;
       const out = [...list].reverse().map((m, i) => {
-        const words = missedCallText(m.meta) ?? withForwarded(m);
+        const words = missedCallText(m.meta) ?? recapText(m.meta) ?? withForwarded(m);
         const cap = i === 0 ? Math.min(REPLY_CHARS * 6, budget) : Math.min(OLDER_MESSAGE_CHARS, budget);
         const { text, truncated } = cleanUntrusted(words, Math.max(cap, 0));
         budget -= text.length;

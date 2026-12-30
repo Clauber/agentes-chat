@@ -19,6 +19,7 @@ import {
   type HumanCheck,
   type MailAdapters,
   noPlatformCredentials,
+  type PlatformCredentials,
   type S3Fetch,
   TURNSTILE_SCRIPT_URL,
   type VoiceService,
@@ -54,6 +55,7 @@ import { createMachineSockets } from "../src/realtime/machines";
 import { createStreamSockets } from "../src/realtime/streams";
 import { createRealtime, type SocketData } from "../src/realtime/ws";
 import type { AppDeps } from "../src/routes/app/context";
+import { serverCallsOf } from "../src/server-calls";
 
 export const ORIGIN = "http://localhost:3000";
 
@@ -66,6 +68,13 @@ export const TEST_SCHEDULES: FakeScheduleAnswers = {
   },
 };
 
+/** Any server takes any key and has no tools: a connect tries its key before it stores it. */
+export const openMcp: McpConnect = async () => ({
+  listTools: async () => [],
+  callTool: async () => ({ content: "", isError: false }),
+  close: async () => {},
+});
+
 /**
  * The whole server wired like `start.ts`, but on PGlite, in-memory adapters
  * and the fake model provider. No `.env`, no network.
@@ -75,7 +84,7 @@ export async function createTestServer(
     env?: Record<string, string>;
     reply?: Parameters<typeof createFakeProvider>[0];
     toolSources?: ToolSource[];
-    /** In-process MCP servers for the connector tool source. */
+    /** In-process MCP servers for the connector tool source; any key and no tools when absent. */
     mcpConnect?: McpConnect;
     /** Fake outbound HTTP (OAuth token endpoints). */
     http?: typeof fetch;
@@ -150,6 +159,12 @@ export async function createTestServer(
     analyticsFetch?: typeof fetch;
     /** The voice service for calls (ADR 0298), as `createFakeVoiceService`; absent = no calls. */
     voice?: VoiceService;
+    /** agentes.chat's voice service, as a self-hosted server reaches it (`CALLS_SERVICE_URL`): a fake fetch; absent = none. */
+    callsFetch?: typeof fetch;
+    /** Where the calls' links to that service open (a server on this machine); absent = none opens. */
+    callsLinksAt?: string;
+    /** The AI keys in the server's environment (`PLATFORM_*_API_KEY`); absent = none. */
+    platformCredentials?: PlatformCredentials;
   } = {},
 ) {
   const { db, close } = await createTestDatabase();
@@ -178,13 +193,22 @@ export async function createTestServer(
   });
   let gifs: GifProvider | null = options.gifs === undefined ? createFakeGifs() : options.gifs;
   if (giphyFetch) gifs = createKeyedGifs({ key: () => gifKey.key(), fetch: giphyFetch });
+  const serverCalls = options.callsFetch
+    ? serverCallsOf(config, {
+        db,
+        keyWrappers: () => [keyWrapper],
+        log,
+        fetch: options.callsFetch,
+        linksAt: options.callsLinksAt,
+      })
+    : null;
   const adapters: Adapters = {
     search: createPostgresSearchResolver(db),
     pubsub: createMemoryPubSub(),
     presence: createMemoryPresence(),
     rateLimiter: createMemoryRateLimiter(),
     keyWrapper,
-    platformCredentials: noPlatformCredentials,
+    platformCredentials: options.platformCredentials ?? noPlatformCredentials,
     email,
     platformBlobs,
     push,
@@ -193,7 +217,7 @@ export async function createTestServer(
     databases: options.databases ?? null,
     humanCheck: options.humanCheck ?? null,
     gifs,
-    voice: options.voice ?? null,
+    voice: serverCalls?.voice ?? options.voice ?? null,
     productAnalytics: createProductAnalyticsSender(
       productAnalyticsOf(config),
       options.analyticsFetch ??
@@ -211,7 +235,7 @@ export async function createTestServer(
     modelProviders: Object.fromEntries(PROVIDER_IDS.map((id) => [id, provider])),
     toolSources: options.toolSources,
     appleRevoke: options.appleRevoke,
-    mcpConnect: options.mcpConnect,
+    mcpConnect: options.mcpConnect ?? openMcp,
     http: options.http,
     embeddings: options.embeddings ? { provider: embeddings, apiKey: "test" } : undefined,
     s3Fetch: options.s3Fetch,
@@ -225,11 +249,13 @@ export async function createTestServer(
     emailArt: options.emailArt,
     jevFetch: options.jevFetch,
     routerQuietMs: 0,
+    serverCalls: serverCalls?.calls,
   });
   // As at boot: the saved Jev and GIPHY keys and GitHub App are read before anything serves.
   await engine.jevKey.ready();
   await gifKey.ready();
   await engine.githubApp.ready();
+  const callLinks = options.callsLinksAt && engine.calls ? await serverCalls?.answer(engine.calls) : null;
   const { handlers } = engine;
   const auth = createAuth({
     db,
@@ -247,7 +273,7 @@ export async function createTestServer(
     adapters,
     extras: {
       http: options.http,
-      mcpConnect: options.mcpConnect,
+      mcpConnect: options.mcpConnect ?? openMcp,
       resolveHost: options.resolveHost,
       embed: engine.gateway.embed,
       storage: engine.storage,
@@ -257,6 +283,8 @@ export async function createTestServer(
       gitProxy: engine.gitProxy,
       desktopFetch: options.desktopFetch,
       browserLive: engine.browserLive,
+      // Read at each call, so a test can spy on it.
+      warmWhileTyping: (where) => engine.warmWhileTyping(where),
       router: engine.router,
       streams: engine.streams,
       jevKey: engine.jevKey,
@@ -266,6 +294,7 @@ export async function createTestServer(
       speechLocal: engine.speechLocal,
       voice: engine.voice,
       calls: engine.calls,
+      serverCalls: serverCalls?.calls,
       live: engine.live,
       liveDeps: engine.liveDeps,
     },
@@ -315,6 +344,7 @@ export async function createTestServer(
   return {
     db,
     close: async () => {
+      callLinks?.stop();
       await engine.machineHub.stop();
       engine.streams.stop();
       live.stop();

@@ -194,7 +194,7 @@ export const legalZhHans: Partial<Record<LegalKind, LegalDocument>> = {
     title: "隐私政策",
     summary: "我们收集哪些数据、智能体将数据发送至何处、谁能看到您的工作区，以及您享有的权利。",
     courtesy: "本文件为礼节性译本。如本译本与英文版本存在任何差异，以英文版本为准。",
-    updated: "2026-12-26",
+    updated: "2026-12-29",
     sections: [
       {
         id: "overview",
@@ -412,7 +412,7 @@ export const legalZhHans: Partial<Record<LegalKind, LegalDocument>> = {
         id: "contact",
         heading: "17. 联系方式",
         blocks: [
-          "AGENTESCHAT, LLC，以 agentes.chat 名义经营。通知地址：2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat。来自欧盟、英国和巴西的数据保护咨询可通过同一地址联系我们的隐私团队。如需有关本服务的帮助，请发送电子邮件至 support@agentes.chat。其他事宜，请发送电子邮件至 hello@agentes.chat。",
+          "AGENTESCHAT, LLC，以 agentes.chat 名义经营。通知地址：2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat。来自欧盟、英国和巴西的数据保护咨询可通过同一地址联系我们的隐私团队。我们在巴西的法律代表是 Agentes Chat Tecnologia Ltda（CNPJ 70.431.016/0001-34），可通过 privacy@agentes.chat 联系。如需有关本服务的帮助，请发送电子邮件至 support@agentes.chat。其他事宜，请发送电子邮件至 hello@agentes.chat。",
         ],
       },
     ],

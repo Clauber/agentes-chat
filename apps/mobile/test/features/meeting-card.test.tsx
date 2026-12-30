@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import {
   type ApiClient,
   ApiError,
@@ -7,8 +7,9 @@ import {
   type Message,
   useMessages,
 } from "@agenteschat/client";
+import { callRecapOf } from "@agenteschat/client/lib/call-card";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { act, useState } from "react";
+import { act, type ReactNode, useState } from "react";
 import {
   ADA_ID,
   ATLAS_ID,
@@ -30,10 +31,12 @@ const { connect, draft, openChat, pass, sockets } = await import("../chat");
 const { useCallEntry, useCallStrip } = await import("../../src/features/calls/entry");
 const { Text } = await import("../../src/ui");
 const { EventLine } = await import("../../src/features/chat/EventLine");
-const { callRecapOf } = await import("../../src/features/calls/logic");
+const { SheetHostProvider } = await import("../../src/features/shared/SheetHost");
 const { openRecap, RecapCard } = await import("../../src/features/calls/RecapCard");
 const { RecapScreen } = await import("../../src/features/calls/RecapScreen");
 
+/** A recap's card opens its sheet on the conversation's host. */
+const hosted = (card: ReactNode) => <SheetHostProvider>{card}</SheetHostProvider>;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const MIN = 60_000;
 const ME = seedState().me?.user.id ?? "";
@@ -308,18 +311,41 @@ test("another link in a channel starts with who takes it there", async () => {
 test("the end of a meeting missed while offline shows once back, and a slower answer never brings it back", async () => {
   const joined = cardOf({ state: "in", stateAt: ago(12 * MIN), joinedAt: ago(12 * MIN) });
   const over = ended("meeting_ended", { joinedAt: joined.joinedAt, stateAt: ago(0) });
-  let now = joined;
+  const list = Promise.withResolvers<void>();
+  const meeting = Promise.withResolvers<CallMeetingCard>();
   const slow = Promise.withResolvers<CallMeetingCard>();
   const shown = { kind: "screen", id: ATLAS_ID } as const;
+  let dropped = false;
+  let held = 0;
   await inChannel({ ...joined, shown }, (api) => {
-    api.calls.meeting = async () => ({ ...now, shown: now.state === "in" ? shown : null });
+    const read = api.chat.messages;
+    api.chat.messages = async (...asks) => {
+      if (dropped) {
+        held++;
+        await list.promise;
+      }
+      return read(...asks);
+    };
+    api.calls.meeting = async () => (dropped ? meeting.promise : { ...joined, shown });
     api.calls.showInMeeting = () => slow.promise;
   });
   await press("Stop showing");
-  now = over;
-  await act(async () => sockets.at(-1)?.drop());
-  await until(() => expect(sockets.length).toBe(2));
-  await connect(ENG_ID);
+  dropped = true;
+  // The conversation is read again at a random moment within seconds of coming back: here at once.
+  const random = spyOn(Math, "random").mockReturnValue(0);
+  try {
+    await act(async () => sockets.at(-1)?.drop());
+    await until(() => expect(sockets.length).toBe(2));
+    await connect(ENG_ID);
+  } finally {
+    random.mockRestore();
+  }
+  // The list's answer still has the old card: only the meeting's own brings its end.
+  expect(held).toBeGreaterThan(0);
+  list.resolve();
+  await pass();
+  expect(words()).toContain("Lodi is in the meeting");
+  meeting.resolve(over);
   await until(() => expect(words()).toContain("The meeting ended"));
   slow.resolve(joined);
   await pass();
@@ -368,7 +394,7 @@ test("over, it opens the meeting's recap once the conversation has it, which say
   await until(() => expect(controls()).toEqual(["Open the recap"]));
   await press("Open the recap");
   expect(phone.opened).toEqual(["/call-recap/call-1"]);
-  await show(<EventLine message={posted} gap={0} />);
+  await show(hosted(<EventLine message={posted} gap={0} />));
   expect(words()).toContain("Outside meeting");
 });
 
@@ -502,9 +528,12 @@ test("a call's recap no agent's AI could write says so, with an AI to connect be
   };
   const ai = { agentId: ADA_ID, code: "no_ai", reason: "no_key" };
   const drawn = (state: "ready" | "no_ai") =>
-    show(<RecapCard message={line({ bodyCode: "call_recap", callRecap: { ...card, ai } } as Message["meta"])} />, {
-      state: { ...seedState(), aiStatus: { any: true, agents: [{ agentId: ADA_ID, state }] } },
-    });
+    show(
+      hosted(<RecapCard message={line({ bodyCode: "call_recap", callRecap: { ...card, ai } } as Message["meta"])} />),
+      {
+        state: { ...seedState(), aiStatus: { any: true, agents: [{ agentId: ADA_ID, state }] } },
+      },
+    );
   // Connected since: no longer the reason, nor what to do.
   await drawn("ready");
   await until(() => expect(words()).toContain("The recap couldn't be written"));
@@ -514,7 +543,7 @@ test("a call's recap no agent's AI could write says so, with an AI to connect be
   expect(words()).toContain("No recap: no agent in the call has an AI connected.");
   expect(controls()).toEqual(expect.arrayContaining(["Connect an AI", "Read the transcript"]));
   const limit = { ...card, state: "writing", ai: { agentId: ADA_ID, code: "limit" } };
-  await show(<RecapCard message={line({ bodyCode: "call_recap", callRecap: limit } as Message["meta"])} />);
+  await show(hosted(<RecapCard message={line({ bodyCode: "call_recap", callRecap: limit } as Message["meta"])} />));
   expect(words()).toContain("The recap comes when the agents' AI limit resets.");
   expect(controls()).toContain("Read the transcript");
 });

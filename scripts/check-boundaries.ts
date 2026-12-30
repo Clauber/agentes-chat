@@ -39,6 +39,9 @@ const NAMES_PRIVATE_PATHS = new Set(["scripts/check-boundaries.ts", "scripts/che
 const DECISION_ID =
   /(?<=^|[\s([,;–]|D\d{1,3}[a-c]?\/)D\d{1,3}[a-c]?(?=$|[\s)\],;:.'’–-]|\/D\d)(?<!R2,? \S{1,4} D1|R2, D1)/;
 
+/** Another note on the line: D4 is one too there, as in "C4 D4 | E4". */
+const MUSIC = /\b[A-CE-G]#?\d\b/;
+
 const NOTES: [RegExp, string][] = [
   [DECISION_ID, "cites a planning decision id: cite the ADR or state the reason itself"],
   [
@@ -80,7 +83,8 @@ function hasPrivateWord(line: string, privateWords: Set<string>): boolean {
 export function internalNotes(text: string, privateWords = PRIVATE_WORDS): string[] {
   const hits: string[] = [];
   text.split("\n").forEach((line, i) => {
-    for (const [pattern, why] of NOTES) if (pattern.test(line)) hits.push(`${i + 1}: ${why}`);
+    const said = MUSIC.test(line) ? line.replace(/\bD\d\b/g, "") : line;
+    for (const [pattern, why] of NOTES) if (pattern.test(said)) hits.push(`${i + 1}: ${why}`);
     if (hasPrivateWord(line, privateWords)) hits.push(`${i + 1}: names an internal project, company or repository`);
   });
   return hits;

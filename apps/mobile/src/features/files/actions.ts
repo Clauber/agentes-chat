@@ -1,4 +1,5 @@
 import { type ArtifactDetail, keys, useApi } from "@agenteschat/client";
+import { knownErrorText } from "@agenteschat/client/lib/errors";
 import { relativeDay } from "@agenteschat/client/lib/format";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
@@ -13,7 +14,7 @@ import { whenKind } from "../shared/logic";
 import { successHaptic } from "../shared/parts";
 import { saveDownload } from "./download";
 import type { FileRef } from "./logic";
-import { downloadFile, localCopy, openInDrive, saveToPhotos, shareFile } from "./source";
+import { downloadFile, localCopy, openInDrive, saveToPhotos, shareFile, zipCopy } from "./source";
 
 /**
  * Baixar (a local copy in Files), Compartilhar (who sees it and its link, ADR 0157), Enviar cópia (the system's share sheet with the file), Salvar
@@ -101,6 +102,36 @@ export function useFileActions(detail: ArtifactDetail | undefined) {
   };
 
   return { download, share, shareSheet, savePhotos, drive, busy };
+}
+
+/** Downloads a zip the server makes (a folder of the Drive, the whole workspace) once `ask` has its address. */
+export function useZipDownload() {
+  const { t, i18n } = useTranslation();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const download = async (ask: () => Promise<{ url: string; name: string }>) => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const saved = await saveDownload(
+        async () => zipCopy(await ask()),
+        downloadFile,
+        () => toast({ title: t("mobile.settings.import.preparing"), icon: "download" }),
+      );
+      if (saved) {
+        successHaptic();
+        toast({ title: t("common.saved") });
+      }
+    } catch (error) {
+      toast({
+        title: knownErrorText(t, error, i18n.language) ?? t("mobile.settings.import.failed"),
+        icon: "x",
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { download, busy };
 }
 
 /**

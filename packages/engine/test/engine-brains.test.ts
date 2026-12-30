@@ -249,6 +249,7 @@ test("each turn keeps its trace with the claim: the server's marks, its runner's
         timings: {
           warm: false,
           cold: "new_session",
+          cli: "2.1.352",
           initMs: 9100,
           firstTokenMs: 9600,
           evidence: ["+412ms [DEBUG] [API REQUEST] /v1/messages"],
@@ -268,6 +269,8 @@ test("each turn keeps its trace with the claim: the server's marks, its runner's
 
   const [run] = await f.db.select().from(schema.agentRuns);
   expect(run?.status).toBe("done");
+  // The version its own process said, whatever the computer's list says.
+  expect(run?.cli).toBe("claude 2.1.352");
   const [claim] = (run?.profiles ?? []) as { turns: Record<string, unknown>[]; slow: unknown[] }[];
   const [turn] = claim?.turns ?? [];
   expect(turn).toMatchObject({ brain: "claude_code", end: "done", tools: { count: 1 } });
@@ -414,6 +417,41 @@ test("a computer brain that keeps doing real work between promises gets both con
     "Corrigi o lint; vou rodar os testes de novo.",
     "Tudo verde.",
   ]);
+});
+
+test("a computer brain that works past its promise and never writes the answer is asked once, then the run failed", async () => {
+  const promise = "Rodei os testes; vou corrigir o lint.";
+  f = await setup({
+    judge: (kind, _id, state) =>
+      kind === "follow_through" ? (state.reply === promise ? "continue" : "done") : undefined,
+  });
+  await computerAgent(f);
+  const ran = (id: string): BrainEvent => ({
+    type: "tool_call",
+    id,
+    name: "Bash",
+    input: { command: "bun run lint" },
+    executed: { content: "ok" },
+  });
+  const turns: BrainEvent[][] = [
+    [ran("t1"), { type: "done", text: promise }],
+    [ran("t2"), { type: "done", text: "" }],
+    [{ type: "done", text: "" }],
+  ];
+  const { brain, seen } = scriptedComputerBrain((n) => turns[n] ?? [{ type: "done", text: "EXTRA" }]);
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  await post(f, "@dev arruma o lint e os testes");
+  await drainOutbox(f.db, handlers);
+
+  expect(seen.length).toBe(3);
+  expect(seen[2]?.trigger).toContain(promise);
+  const [run] = await f.db.select().from(schema.agentRuns);
+  expect(run?.status).toBe("failed");
+  expect(run?.error).toStartWith("cli_empty: ");
 });
 
 test("computer sessions: the conversation's session goes on while recent and small; a big, idle or routine one starts fresh", async () => {
@@ -1259,6 +1297,7 @@ test("asked in a call for more while its first answer waits, an approval through
   f = await setup({ toolSources: [fakeGithub().source] });
   await grantScopes(f.db, f.org.id, f.agent.id, ALL_GITHUB_SCOPES);
   const machineId = await computerAgent(f);
+  const callId = crypto.randomUUID();
   const ask = (words: string) =>
     f.db.transaction((tx) =>
       deliverNotice(tx, {
@@ -1272,7 +1311,7 @@ test("asked in a call for more while its first answer waits, an approval through
           kind: "call_ask",
           from: "Ana",
           text: `Ana asked you this out loud just now: "${words}"`,
-          refs: { personId: f.owner.id, callId: crypto.randomUUID(), words },
+          refs: { personId: f.owner.id, callId, words },
         },
       }),
     );

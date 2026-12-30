@@ -693,6 +693,12 @@ export const isEmailVerificationCode = (text: string) => /^\d{4,10}$/.test(text.
 export const SIGN_IN_STALL_MS = 3 * 60_000;
 
 /**
+ * ChatGPT's page open this long with its code unanswered: sign-in with a code may be off in its settings, which nothing
+ * tells. Long enough for a password, a second factor and the code.
+ */
+export const CHATGPT_STALL_MS = 90_000;
+
+/**
  * A pasted address that carries no sign-in code (no `code` in its query): Google's page shows the code and takes it
  * out of its own address, so that address signs nobody in. Said before sending, never sent.
  */
@@ -734,6 +740,10 @@ export function loginFailureLine(code: string | null | undefined) {
     detail: worded === "cli_exit" || worded === "not_signed_in_after_login" || worded === "sandbox",
   };
 }
+
+/** Whether a sign-in that ended ran out of time with nobody signed in. */
+export const loginRanOut = (status: { state: string; code?: string | null } | null | undefined) =>
+  status?.state === "expired" || status?.code === "timeout";
 
 /** What starts a sign-in on the computer (`beginAccountLogin`'s options). */
 export interface AccountLoginInput {

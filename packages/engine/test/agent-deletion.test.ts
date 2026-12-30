@@ -260,7 +260,6 @@ describe("deleting an agent", () => {
       schema.agentRepositories,
       schema.mailAgentPolicies,
       schema.dbAgentPolicies,
-      schema.agentBudgetPeriods,
       schema.budgetReservations,
       schema.channelMembers,
     ]) {

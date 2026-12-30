@@ -74,8 +74,8 @@ export function AgentTasksButton({
         {badge.waiting !== null ? (
           <>
             <View style={styles.gap} />
-            <Icon name="wait" size={12} color={c.amber} />
-            <Count value={badge.waiting} size={15} color={c.amber} />
+            <Icon name="wait" size={12} color={c.ink} />
+            <Count value={badge.waiting} size={15} color={c.ink} />
           </>
         ) : null}
       </View>

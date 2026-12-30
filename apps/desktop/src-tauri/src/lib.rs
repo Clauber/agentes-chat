@@ -34,6 +34,7 @@ mod menus;
 mod notch;
 mod notices;
 mod oauth_relay;
+mod outside;
 mod ownership;
 mod prepare;
 mod problem_report;
@@ -69,7 +70,6 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, RunEvent, Url, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt as _};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
-use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_positioner::{Position, WindowExt};
 use tauri_plugin_updater::{Update, UpdaterExt};
 
@@ -220,18 +220,6 @@ fn stop_children(app: &AppHandle) {
     let _ = server.join();
 }
 
-/// A program the app starts opens no console window of its own on Windows (the runner, the server and the
-/// tools they call are console programs, and the app has no console to lend them). Nothing elsewhere.
-pub(crate) fn no_console(command: &mut std::process::Command) -> &mut std::process::Command {
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        command.creation_flags(CREATE_NO_WINDOW);
-    }
-    command
-}
-
 /// How a program the app waited on ended: its exit code (None when the app ended it), what it printed (1 MB of
 /// each at most), and why the app ended it, if it did.
 pub(crate) struct Ran {
@@ -275,7 +263,7 @@ pub(crate) fn run_watched(
     wait: Duration,
     watch: &mut dyn FnMut(&str) -> Watch,
 ) -> io::Result<Ran> {
-    let mut child = no_console(command)
+    let mut child = outside::program(command)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
@@ -404,6 +392,9 @@ fn relaunch(app: &AppHandle, behind: bool) {
             return;
         }
     }
+    // An AppImage is started by the system's own `env` (outside.rs).
+    #[cfg(target_os = "linux")]
+    outside::appimage::leave();
     app.restart();
 }
 
@@ -484,7 +475,7 @@ pub(crate) fn open_link(app: &AppHandle, url: &str) -> Result<(), String> {
         || is_phone_store(url)
         || programs::is_program_page(url)
     {
-        return app.opener().open_url(url, None::<&str>).map_err(|e| e.to_string());
+        return outside::open(app, url);
     }
     let page: Url = url.parse().map_err(|_| "not a URL")?;
     main_window::show_url(app, page)
@@ -498,7 +489,7 @@ async fn reveal_folder(app: AppHandle, path: String) -> Result<(), String> {
         if !folder.is_absolute() || !folder.is_dir() {
             return Err("not a folder".to_string());
         }
-        app.opener().open_path(path.as_str(), None::<&str>).map_err(|e| e.to_string())
+        outside::open(&app, &path)
     })
     .await
     .map_err(|e| e.to_string())?
@@ -1143,6 +1134,7 @@ pub fn run() {
             prepare::screen_request,
             prepare::disk_access,
             prepare::accessibility_access,
+            prepare::accessibility_request,
             prepare::network_ask,
             prepare::privacy_open,
             prepare::setup_state_get,

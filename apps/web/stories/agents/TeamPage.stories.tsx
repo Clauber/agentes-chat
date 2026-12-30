@@ -103,6 +103,27 @@ export const DepartmentsSetLead: StoryObj = screen(TEAM, {
     await body().findByRole("combobox", { name: "Lead of Integrations" }, { timeout: 5000 });
   },
 });
+/** Departments with a monthly budget: one near it, one over, one still to be typed. */
+const withBudgets = (s: FakeState) => {
+  const state = withSectors(s);
+  const [first, second] = state.agentGroups ?? [];
+  if (first) Object.assign(first, { monthlyBudgetUsd: 150, spentUsd: 126.4, budgetUsedPercent: 84.3 });
+  if (second) Object.assign(second, { monthlyBudgetUsd: 1200, spentUsd: 1310, budgetUsedPercent: 109.2 });
+  return state;
+};
+export const DepartmentsBudget: StoryObj = { ...view("Departments", withBudgets), tags: ["long-text"] };
+/** Someone who sees no money reads the share alone. */
+export const DepartmentsBudgetAsMember: StoryObj = view("Departments", (s) => asMember(withBudgets(s)));
+/** Set a monthly budget, pressed in a department's menu: its field comes. */
+export const DepartmentsSetBudget: StoryObj = screen(TEAM, {
+  state: (s) => withSectors(s),
+  play: async () => {
+    await pickView("Departments");
+    await userEvent.click(await body().findByRole("button", { name: "Integrations options" }, { timeout: 5000 }));
+    await press("Set a monthly budget", "menuitem");
+    await body().findByRole("textbox", { name: "Monthly budget of Integrations" }, { timeout: 5000 });
+  },
+});
 export const DepartmentsNone: StoryObj = view("Departments");
 export const GovernanceAndUsage: StoryObj = view("Governance and usage");
 

@@ -20,6 +20,7 @@ import {
 
 const { AgentProfileScreen } = await import("../../src/features/agents/AgentProfileScreen");
 const { AgentViewScreen } = await import("../../src/features/agents/views/AgentViewScreen");
+const { DidView } = await import("../../src/features/agents/views/DidView");
 const { AgentEditScreen } = await import("../../src/features/agents/AgentEditScreen");
 const { AgentAiScreen } = await import("../../src/features/ai/AgentAiScreen");
 const { AgentToolServersScreen } = await import("../../src/features/agents/AgentToolServersScreen");
@@ -226,4 +227,13 @@ test("what an agent may spend is set only by who manages it, not by who else edi
   };
   expect(await budget(true)).toBe(true);
   expect(await budget(false)).toBe(false);
+});
+
+test("what an agent did leads to their audit log only for who may read one", async () => {
+  const did = <DidView id={ADA_ID} />;
+  await show(did, { state: as("view_audit") });
+  await press("See what Ada did");
+  expect(phone.opened).toEqual([{ pathname: "/settings/audit", params: { agent: ADA_ID } }]);
+  await show(did, { state: as() });
+  expect(words()).not.toContain("See what Ada did");
 });

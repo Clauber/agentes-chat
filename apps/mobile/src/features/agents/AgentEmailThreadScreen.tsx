@@ -6,7 +6,6 @@ import {
   useAgentEmailActions,
   useAgentEmailSettings,
   useAgentEmailThread,
-  useArtifact,
 } from "@agenteschat/client";
 import {
   type EmailFolder,
@@ -20,6 +19,7 @@ import {
   heldLine,
   unansweredLine,
   waitsLine,
+  withoutSignature,
 } from "@agenteschat/client/lib/agent-email";
 import { editsAgent, mayAsk, writesDm } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
@@ -53,7 +53,7 @@ import {
 } from "@/ui";
 import { goBack, router, useListUnder } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
-import { useOpenFile } from "../files/open";
+import { useOpenEmailFile } from "../files/open";
 import { shareMade } from "../files/source";
 import { useOpenDm } from "../new/useOpenDm";
 import { useFailed } from "../routines/hooks";
@@ -63,6 +63,7 @@ import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useRefetchOnReturn, useWhen } from "../shared/hooks";
 import { AsksLine, EmailNotes, NoAgentEmail, useCopyAddress, useEmailNames, useMoveToSpam } from "./AgentEmailScreen";
 import { LINE_ICON } from "./agent-email";
+import { EmailSignature } from "./SignatureParts";
 
 /** Opens one conversation of an agent's email from one of its folders. */
 export const openAgentEmailThread = (id: string, thread: string, folder: EmailFolder) =>
@@ -353,6 +354,8 @@ function EmailCard({
   const dir = useDirectory();
   const [open, setOpen] = useState(false);
   const ours = item.direction === "out";
+  // The server's own picture of the agent's, never one that came in.
+  const signature = ours && item.signature?.picture ? item.signature : null;
   const who = ours ? agent.name : emailWho(item.fromName, item.fromAddress, names);
   const [to, more] = [item.to[0], item.to.length + item.cc.length - 1];
   // Whose answer it is says nothing of who got it.
@@ -406,9 +409,10 @@ function EmailCard({
         <HeldEmail threadId={threadId} item={item} agent={agent} />
       ) : item.text ? (
         <Text variant="body" selectable>
-          {sentText(item.text)}
+          {sentText(signature ? withoutSignature(item.text, signature) : item.text)}
         </Text>
       ) : null}
+      {signature ? <EmailSignature agent={agent.name} {...signature} /> : null}
       <EmailFiles threadId={threadId} item={item} agentId={agent.id} sending={sending} onSending={onSending} />
       {line ? <FactLine icon={LINE_ICON[line.sign]}>{line.text}</FactLine> : null}
       {unanswered ? <FactLine icon="info">{unanswered}</FactLine> : null}
@@ -477,18 +481,9 @@ function EmailFiles({
 
 /** A file the agent attached, which opens for whoever sees it in the Drive. */
 function SentFile({ file, label }: { file: { id: string; name: string; version: number | null }; label: string }) {
-  const seen = useArtifact(useOrg().orgId, file.id).data;
-  const open = useOpenFile();
-  if (!seen) return <FactLine icon="file">{label}</FactLine>;
-  return (
-    <Button
-      variant="secondary"
-      size="sm"
-      wrap
-      label={label}
-      onPress={() => void open({ id: file.id, title: file.name, ...(file.version ? { version: file.version } : {}) })}
-    />
-  );
+  const open = useOpenEmailFile(file);
+  if (!open) return <FactLine icon="file">{label}</FactLine>;
+  return <Button variant="secondary" size="sm" wrap label={label} onPress={open} />;
 }
 
 /** An email in Spam: why, its text only when the person asks, then the way out, which lets the agent at it. */
@@ -550,7 +545,7 @@ function HeldEmail({ threadId, item, agent }: { threadId: string; item: AgentEma
 
 const styles = StyleSheet.create({
   asks: { paddingTop: SPACE[3] },
-  outside: { paddingHorizontal: SPACE[4], paddingTop: SPACE[3] },
+  outside: { paddingHorizontal: SPACE[1], paddingTop: SPACE[3] },
   email: { padding: SPACE[4], gap: SPACE[3] },
   pressed: { opacity: 0.6 },
   when: { flexDirection: "row", alignItems: "center", gap: SPACE[1] },

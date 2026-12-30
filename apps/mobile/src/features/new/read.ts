@@ -95,6 +95,8 @@ interface Token {
   kind: "number" | "word" | "packed" | "sign";
   /** Right after the one before, with no space. */
   glued: boolean;
+  /** The first of a line. */
+  leads: boolean;
 }
 
 const kindOf = (ch: string): Token["kind"] =>
@@ -104,16 +106,19 @@ function tokensOf(text: string): Token[] {
   const folded = foldKept(text);
   const tokens: Token[] = [];
   let at = 0;
+  let leads = true;
   while (at < folded.length) {
     const ch = String.fromCodePoint(folded.codePointAt(at) ?? 0);
     if (ch.trim() === "") {
+      leads ||= ch === "\n";
       at += ch.length;
       continue;
     }
     const kind = kindOf(ch);
     let to = at + ch.length;
     if (kind === "number" || kind === "word") while (to < folded.length && kindOf(folded[to] ?? "") === kind) to++;
-    tokens.push({ text: folded.slice(at, to), from: at, to, kind, glued: tokens.at(-1)?.to === at });
+    tokens.push({ text: folded.slice(at, to), from: at, to, kind, glued: tokens.at(-1)?.to === at, leads });
+    leads = false;
     at = to;
   }
   return tokens;
@@ -213,6 +218,27 @@ function wordsOf(locale: string): Words {
   return words;
 }
 
+/** Who may be named, by the first word of what they are called, the longest first. */
+type People = ReadonlyMap<string, readonly { words: readonly string[]; actor: Actor }[]>;
+const known = new WeakMap<readonly Named[], People>();
+
+/** Made once for a list of names: a workspace has hundreds, and the line is read again at each letter. */
+function peopleOf(names: readonly Named[]): People {
+  const made = known.get(names);
+  if (made) return made;
+  const people = new Map<string, { words: string[]; actor: Actor }[]>();
+  for (const { actor, says } of names) {
+    for (const one of says) {
+      const words = tokensOf(one).map((token) => token.text);
+      const [first] = words;
+      if (first) people.set(first, [...(people.get(first) ?? []), { words, actor }]);
+    }
+  }
+  for (const list of people.values()) list.sort((a, b) => b.words.length - a.words.length);
+  known.set(names, people);
+  return people;
+}
+
 // ── When ──
 
 const two = (n: number) => String(n).padStart(2, "0");
@@ -251,10 +277,10 @@ function finder(text: string, { locale, today, names, calls }: ReadAs) {
   const sign = (i: number, signs: string) => tokens[i]?.kind === "sign" && signs.includes(tokens[i]?.text ?? "");
   const glued = (i: number) => tokens[i]?.glued === true;
 
-  /** What comes at `i` may come after a day or an hour: the end, a sign, a little word, a verb. */
+  /** What comes at `i` may come after a day or an hour: the end, another line, a sign, a little word, a verb. */
   const ends = (i: number): boolean => {
     const token = tokens[i];
-    if (!token || token.kind === "packed") return true;
+    if (!token || token.leads || token.kind === "packed") return true;
     if (token.kind === "sign") return !(token.glued && (glued(i + 1) || "/%°º".includes(token.text)));
     if (held(i, w.follows) > 0 || held(i, w.days.of) > 0 || held(i, w.noon) > 0) return true;
     const hours = Math.max(held(i, w.at), held(i, w.from));
@@ -510,15 +536,7 @@ function finder(text: string, { locale, today, names, calls }: ReadAs) {
 
   // ── Who ──
 
-  const people = new Map<string, { words: string[]; actor: Actor }[]>();
-  for (const { actor, says } of names) {
-    for (const one of says) {
-      const words = tokensOf(one).map((token) => token.text);
-      const [first] = words;
-      if (first) people.set(first, [...(people.get(first) ?? []), { words, actor }]);
-    }
-  }
-  for (const list of people.values()) list.sort((a, b) => b.words.length - a.words.length);
+  const people = peopleOf(names);
   const capital = (i: number) => {
     const token = tokens[i];
     return token !== undefined && (token.kind === "packed" || CAPITAL.test(text.slice(token.from, token.from + 1)));

@@ -28,12 +28,13 @@ import {
 } from "@agenteschat/ui/widgets/spec";
 import { getAgent } from "../agents";
 import { canTalkTo, speakerOf } from "../audience";
-import { accountablePerson, mixedWidget, runAuthorityById } from "../authority";
+import { accountablePerson, mixedWidget, unknownOrigin } from "../authority";
+import { routineBriefOfRun } from "../background";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { getMembership } from "../organizations";
 import { holdPastedError } from "../pasted-errors";
 import { onlyTheirWords } from "../personal-use";
-import { routineBriefOf } from "../routine-brief";
+import { authorityOfCall } from "../runs";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { dashboardRights, dashboardSeerSql, viewerOf } from "./access";
 import { proposeDashboardAudience } from "./proposals";
@@ -64,7 +65,7 @@ import {
   WIDGET_PROMPT_MAX,
 } from "./types";
 
-const { dashboards, dashboardWidgets, messages, orgRoles, users, agents, agentRunSteps } = schema;
+const { dashboards, dashboardWidgets, orgRoles, users, agents, agentRunSteps } = schema;
 
 /**
  * Agents' dashboard tools (ADR 0135 §10, §11), built in for every agent (no scope): boards and widgets for the person
@@ -115,10 +116,11 @@ const editPolicyIn = (v: unknown): DashboardEditPolicy | null =>
 
 /** Who stands behind the run: the person it works for (ADR 0053 §1), else who answers for it, and the agent. */
 async function makerOf(ctx: ToolContext): Promise<{ maker: AgentMaker; routine: boolean }> {
-  const authority = await runAuthorityById(ctx.db, ctx.orgId, ctx.runId);
+  const authority = await authorityOfCall(ctx);
   const personId = authority.kind === "person" ? authority.personId : null;
-  // What a widget's update reads of other boards is nobody's when it carries someone else's words.
-  const nobody = mixedWidget(authority);
+  // What a widget's update reads of other boards is nobody's when it carries someone else's words, and so is what work
+  // of unknown origin reads: the agent's owner answers only for the agent's own.
+  const nobody = mixedWidget(authority) || unknownOrigin(authority);
   let accountable = nobody ? null : accountablePerson(authority);
   if (!accountable && !nobody) {
     // A board is one person's: an agent a role answers for has none to make it for (ADR 0085, addendum of 2026-11-21).
@@ -243,12 +245,7 @@ const DATA_SHOWN_MAX = 4000;
 
 /** The brief of a background run's trigger, when the run is a routine's (`meta.routineBrief`). */
 async function briefOf(ctx: ToolContext) {
-  if (!ctx.background) return null;
-  const [m] = await ctx.db
-    .select({ meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, ctx.triggerMessageId)));
-  return routineBriefOf(m?.meta);
+  return ctx.background ? routineBriefOfRun(ctx.db, ctx) : null;
 }
 
 /** Why a failed widget fails, as its card says: the agent's own words, else the code (`widgets.failure.*`). */

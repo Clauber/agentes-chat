@@ -196,6 +196,29 @@ fn receive(app: &AppHandle, urls: Vec<Url>) {
     let _ = app.emit_to(crate::app_layer::LABEL, "link://pending", ());
 }
 
+/// The `.desktop` file the plugin writes for the scheme, named after the program.
+#[cfg(target_os = "linux")]
+const HANDLER: &str = "agentes-desktop-handler.desktop";
+
+/// `Exec="/usr/bin/agentes-desktop" %u`, as the plugin writes it, without the quotes. On a desktop `xdg-open` doesn't
+/// know (COSMIC, a window manager) it takes them as part of the program's name, finds no such program and gives the link
+/// to the browser. None when there is nothing to change, or when the path has a character that needs the quotes.
+/// Drop it once the plugin writes none (tauri-apps/plugins-workspace#3374).
+#[cfg(target_os = "linux")]
+fn without_quotes(entry: &str) -> Option<String> {
+    let path = entry.lines().find_map(|line| line.strip_prefix("Exec=\"")?.strip_suffix("\" %u"))?;
+    let plain = !path.is_empty() && path.chars().all(|c| c.is_alphanumeric() || "/._-+".contains(c));
+    plain.then(|| entry.replacen(&format!("Exec=\"{path}\" %u"), &format!("Exec={path} %u"), 1))
+}
+
+/// The plugin puts the quotes back on every start, so this runs after it each time.
+#[cfg(target_os = "linux")]
+fn unquote_exec(file: &std::path::Path) {
+    if let Some(entry) = std::fs::read_to_string(file).ok().and_then(|entry| without_quotes(&entry)) {
+        let _ = std::fs::write(file, entry);
+    }
+}
+
 /// Listens for links, takes the one the app was opened with, and (Linux, where an AppImage has no
 /// `.desktop` file of its own) registers the scheme.
 pub fn setup(app: &AppHandle) {
@@ -209,6 +232,15 @@ pub fn setup(app: &AppHandle) {
         let handle = app.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let _ = handle.deep_link().register_all();
+            if let Ok(data) = handle.path().data_dir() {
+                unquote_exec(&data.join("applications").join(HANDLER));
+            }
+            // The plugin ends by having `xdg-mime` make its file the scheme's, with the AppImage's libraries (outside.rs).
+            if std::env::var_os("APPIMAGE").is_some() {
+                let mut mime = std::process::Command::new("xdg-mime");
+                mime.args(["default", HANDLER, "x-scheme-handler/agenteschat"]);
+                let _ = crate::outside::program(&mut mime).status();
+            }
         });
     }
 }
@@ -312,6 +344,24 @@ mod tests {
         assert!(!accept(&long));
         assert!(in_args(&["/usr/bin/agentes".into(), "agenteschat://connect?server=x".into()]));
         assert!(!in_args(&["/usr/bin/agentes".into(), "--autostart".into()]));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_scheme_s_program_has_no_quotes() {
+        let entry = |exec: &str| {
+            format!("[Desktop Entry]\nType=Application\nName=agentes.chat\nExec={exec}\nTerminal=false\nMimeType=x-scheme-handler/agenteschat\nNoDisplay=true\n")
+        };
+        for path in ["/usr/bin/agentes-desktop", "/home/zoë/Apps/agentes_0.9.29_amd64.AppImage"] {
+            let plain = entry(&format!("{path} %u"));
+            assert_eq!(without_quotes(&entry(&format!("\"{path}\" %u"))), Some(plain.clone()));
+            assert_eq!(without_quotes(&plain), None);
+        }
+        // These paths need them.
+        for path in ["/home/ana/My Apps/agentes.AppImage", "/home/ana/a$b/agentes.AppImage", ""] {
+            assert_eq!(without_quotes(&entry(&format!("\"{path}\" %u"))), None, "{path}");
+        }
+        assert_eq!(without_quotes(""), None);
     }
 
     #[test]

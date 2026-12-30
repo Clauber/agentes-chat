@@ -331,8 +331,11 @@ async function roomSince(fx: Fixture, runId: string, since: number) {
 const askAgain = (fx: Fixture, handlers: ReturnType<typeof createJobHandlers>) =>
   drainOutbox(fx.db, handlers, { now: new Date(Date.now() + COMPUTER_BUSY_RETRY_MS + 1_000), maxBatches: 3 });
 
-/** Another agent's turn went to this computer a moment ago (still running). */
-async function askedJustNow(fx: Fixture, machineId: string) {
+/**
+ * Another agent's turn went to this computer a moment ago (still running). `ahead`: that much later, for a test whose
+ * steps may take a slow machine longer than the moment lasts (`ROOM_ASK_SPACING_MS`).
+ */
+async function askedJustNow(fx: Fixture, machineId: string, ahead = 0) {
   const id = Bun.randomUUIDv7();
   await fx.db.insert(schema.agentRuns).values({
     orgId: fx.org.id,
@@ -344,7 +347,7 @@ async function askedJustNow(fx: Fixture, machineId: string) {
     hop: 2,
     status: "running",
     heartbeatAt: new Date(),
-    transcript: { roomAsk: { machineId, at: Date.now() } },
+    transcript: { roomAsk: { machineId, at: Date.now() + ahead } },
   });
 }
 
@@ -885,7 +888,7 @@ test("agents' turns on one computer start apart, parked in line (never handed to
     brains: { claude_code: () => brain },
     machines: { status: async (id) => statusOf(id) },
   });
-  await askedJustNow(f, machineId);
+  await askedJustNow(f, machineId, 60_000);
   const fromAgents = await secondRun(f, (await personMessage(f, "@dev revisa")).id, 2);
   await drainOutbox(f.db, handlers);
   const parked = await runById(f, fromAgents.id);

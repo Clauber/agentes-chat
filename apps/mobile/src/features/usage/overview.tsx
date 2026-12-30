@@ -9,10 +9,11 @@ import {
   sourceNote,
   sourcePickLine,
 } from "@agenteschat/client/lib/usage-overview";
+import type { UsageWay } from "@agenteschat/client/lib/usage-parts";
 import { firstDay, statusLine } from "@agenteschat/client/lib/usage-parts";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View, type ViewInstance } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, EmptyState, IconButton, Refreshing, Text } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -41,6 +42,8 @@ export function UsageOverviewCards({
   onPeriod,
   account,
   onAccount,
+  way,
+  onWays,
 }: {
   view: UsageOverview;
   /** The last view's numbers stand in while the next period's or account's load. */
@@ -50,6 +53,8 @@ export function UsageOverviewCards({
   account: string | null;
   /** Every account (null) or one; `top`: picked down the page, whose view then starts at the page's top. */
   onAccount: (key: string | null, top?: boolean) => void;
+  way?: UsageWay | undefined;
+  onWays?: ((ways: ViewInstance) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const sources = useMemo(() => overviewSources(t, view.sources ?? []), [t, view.sources]);
@@ -74,6 +79,8 @@ export function UsageOverviewCards({
               view={view}
               sources={shown ? [] : sources}
               onAccount={open}
+              way={way}
+              onWays={onWays}
               aside={!shown && !firstDay(view) ? <Tell view={view} /> : null}
             />
           ) : (
@@ -139,6 +146,7 @@ function Choices({
         variant="secondary"
         size="sm"
         expanded={false}
+        wrap
         label={t(`peopleUsage.period.${period}`)}
         hint={t("peopleUsage.periodLabel")}
         onPress={pickPeriod}
@@ -253,7 +261,7 @@ function Limits({ view, source }: { view: UsageOverview; source: OverviewSource 
 
 const styles = StyleSheet.create({
   bold: { fontWeight: "600" },
-  // A long account's name takes a line of its own under the period.
+  // A long account's name takes a line of its own under the period. Both may wrap, so both are as tall.
   choices: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   // On the card's first line, its icons on the card's own edge: the room around them hangs out of the line.
   tell: {
@@ -264,7 +272,7 @@ const styles = StyleSheet.create({
     marginRight: ANDROID ? -12 : -8,
   },
   body: { gap: 16 },
-  // On the page's ground, its words on the cards' own edge.
-  status: { paddingHorizontal: 16, gap: 8 },
+  // On the page's ground, its words on the page title's line.
+  status: { paddingHorizontal: 4, gap: 8 },
   acts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 16, rowGap: 8 },
 });

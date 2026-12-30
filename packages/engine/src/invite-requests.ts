@@ -78,6 +78,7 @@ import {
   onUserCreated,
   removeOutsideMember,
   requirePermission,
+  seatsFull,
   sendInvitation,
   spentClaimHash,
 } from "./organizations";
@@ -1886,29 +1887,52 @@ export async function pruneJoinRequests(deps: Deps, now = new Date()) {
 }
 
 /**
- * Someone opened an expired email invitation and asks for a new one (public: the token is the proof). The person
- * who invited them is told by email; if they can no longer invite, the org's admins are. Once per invitation, and
- * never from a workspace closed to its people (suspended or being deleted). An invitation link has no such request:
- * whoever holds one asks to join instead (ADR 0068).
+ * Someone opened an invitation that takes them nowhere and tells whoever made it (public: the token is the proof): an
+ * expired email invitation asks for a new one, one to a full workspace for a seat, and a link that took all its people
+ * (`inviteLinkFull`) for more room. The person who invited them is told by email; if they can no longer invite, the
+ * org's admins are. Once per expired invitation, once a day per full one, however often it is asked, and never from a
+ * workspace closed to its people (suspended or being deleted). A link turned off or run out has no such request: whoever
+ * holds one reads that it no longer works (ADR 0068).
  */
 export async function requestNewInvitation(db: Database, publicUrl: string, token: string, now = new Date()) {
+  const day = now.toISOString().slice(0, 10);
   const [invitation] = await db
     .select()
     .from(organizationInvitations)
     .where(eq(organizationInvitations.tokenHash, sha256(token)));
-  if (!invitation) throw new NotFoundError("Invitation not found");
+  if (!invitation) {
+    const found = await findInviteLink(db, token);
+    if (!found || !inviteLinkOpen(found, now)) throw new NotFoundError("Invitation not found");
+    if (!inviteLinkFull(found.link)) throw new ConflictError("This link still works");
+    const { id, orgId, createdByUserId } = found.link;
+    return tellInviter(db, publicUrl, {
+      orgId,
+      byUserId: createdByUserId,
+      key: `${id}:${day}`,
+      email: "",
+      full: "link",
+    });
+  }
   if (invitation.acceptedAt) throw new ConflictError("This invitation was already accepted");
-  if (invitation.expiresAt > now) throw new ConflictError("This invitation is still valid");
-  const inviterId = invitation.invitedByUserId;
-  const inviter = inviterId ? await getMembership(db, inviterId, invitation.orgId) : null;
+  const { id, orgId, email, invitedByUserId: byUserId } = invitation;
+  if (invitation.expiresAt <= now) return tellInviter(db, publicUrl, { orgId, byUserId, key: id, email });
+  if (!(await seatsFull(db, orgId))) throw new ConflictError("This invitation is still valid");
+  return tellInviter(db, publicUrl, { orgId, byUserId, key: `${id}:${day}`, email, full: "seats" });
+}
+
+async function tellInviter(
+  db: Database,
+  publicUrl: string,
+  ask: { orgId: string; byUserId: string | null; key: string; email: string; full?: "seats" | "link" },
+) {
+  const { orgId, byUserId, key: askKey, ...what } = ask;
+  const inviter = byUserId ? await getMembership(db, byUserId, orgId) : null;
   const recipientIds =
-    inviter && inviterId && can(inviter, "invite_people")
-      ? [inviterId]
-      : await adminIds(db, invitation.orgId, "invite_people");
+    inviter && byUserId && can(inviter, "invite_people") ? [byUserId] : await adminIds(db, orgId, "invite_people");
   const [org] = await db
     .select({ name: organizations.name, closed: closedOrg })
     .from(organizations)
-    .where(eq(organizations.id, invitation.orgId));
+    .where(eq(organizations.id, orgId));
   if (!org || org.closed || recipientIds.length === 0) return;
   const people = await db
     .select({ email: users.email, locale: users.locale })
@@ -1916,20 +1940,22 @@ export async function requestNewInvitation(db: Database, publicUrl: string, toke
     .where(inArray(users.id, recipientIds));
   const groups = emailsByLocale(
     people.map((p) => ({ email: p.email, locale: emailLocale(p.locale) })),
-    `invite-request:${invitation.id}`,
+    `invite-request:${askKey}`,
   );
   for (const { locale, to, key } of groups) {
     await queueEmail(db, {
-      orgId: invitation.orgId,
+      orgId,
       key,
       to,
       template: {
         kind: "invite_request",
         locale,
         orgName: org.name,
-        email: invitation.email,
-        url: `${base(publicUrl)}/org/${invitation.orgId}/settings/members`,
-        ...(await modeStamp(db, invitation.orgId)),
+        ...what,
+        // With no room: the invitations, where a line says who can make it to whoever invites but manages no plan, and
+        // where a link's limit is.
+        url: `${base(publicUrl)}/org/${orgId}/settings/${what.full ? "invites" : "members"}`,
+        ...(await modeStamp(db, orgId)),
       },
     });
   }

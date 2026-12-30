@@ -1,6 +1,7 @@
+import { replaceEqualDeep } from "@tanstack/react-query";
 import type { Approval, Message, ReplyRef } from "../api/types";
 import type { LiveRun } from "../realtime/streams";
-import { choiceAnsweredBelow } from "./choices";
+import { pickedOnCardAbove } from "./choices";
 import { messageMediaOf } from "./media";
 import { wordsGone } from "./message-changes";
 import {
@@ -119,6 +120,24 @@ export function mergeTimeline(topLevel: Message[], threads: (Message[] | undefin
   return [...seen.values()].sort(byTime);
 }
 
+/**
+ * `rows` once they were read again, as events may have been missed: each says what the server says now, one it no longer
+ * has leaves, one brought back is there. `asked`: the rows as the read was asked for. One that isn't among them came or
+ * changed live since, later than what the read says. The same list when nothing changed.
+ */
+export function rowsReread(rows: Message[], asked: readonly Message[], read: readonly Message[]): Message[] {
+  const was = new Set(asked);
+  const ids = new Set(asked.map((m) => m.id));
+  const still = new Map(rows.flatMap((m) => (was.has(m) ? [[m.id, m] as const] : [])));
+  const now = read.flatMap((m) => {
+    const held = still.get(m.id);
+    if (held) return [replaceEqualDeep(held, m)];
+    return ids.has(m.id) ? [] : [m];
+  });
+  const next = mergeTimeline([...now, ...rows.filter((m) => !was.has(m))], []);
+  return next.length === rows.length && next.every((m, i) => m === rows[i]) ? rows : next;
+}
+
 export type TimelineItem =
   | { kind: "day"; key: string; iso: string }
   | {
@@ -128,7 +147,8 @@ export type TimelineItem =
       grouped: boolean;
       /** A reply shown away from the message it answers (others came in between): that message, quoted. */
       context?: ReplyRef;
-      answeredChoiceId?: string;
+      /** A pick on the choice card of the row above, which says it already (`pickedOnCardAbove`). */
+      onCard?: true;
     }
   | { kind: "approval"; key: string; approval: Approval }
   | { kind: "run"; key: string; run: LiveRun };
@@ -208,13 +228,8 @@ export function buildTimeline(messages: Message[], approvals: Approval[], runs: 
     }
     if (entry.item.kind === "message") {
       const m = entry.item.message;
-      if (m.meta?.choiceReply) {
-        const above = out.at(-1);
-        if (above?.kind === "message") {
-          const id = choiceAnsweredBelow(above.message, m);
-          if (id) above.answeredChoiceId = id;
-        }
-      }
+      const above = out.at(-1);
+      const onCard = above?.kind === "message" && pickedOnCardAbove(above.message, m);
       // A routine's answer (or an automatic line: a notice) always shows its own header, and nothing groups under it.
       const routine = Boolean(routineReplyOf(m)) || isEventLine(m.meta);
       const prevRoutine = Boolean(prev && (routineReplyOf(prev) || isEventLine(prev.meta)));
@@ -248,8 +263,10 @@ export function buildTimeline(messages: Message[], approvals: Approval[], runs: 
           groupsWith(prev && { author: prev.author, createdAt: before }, m.author, lastAt) &&
           sameByline(prev?.meta, m.meta),
         ...(context ? { context } : {}),
+        ...(onCard ? { onCard } : {}),
       });
-      prev = m;
+      // It draws no name, so what its author writes next shows theirs, never read as the agent's words over it.
+      prev = onCard ? null : m;
       lastShown = m;
     } else {
       out.push(entry.item);

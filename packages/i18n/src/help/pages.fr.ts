@@ -75,7 +75,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "password",
         heading: "Se connecter depuis d’autres appareils",
         blocks: [
-          "Le propriétaire commence sans mot de passe\u00a0: l’app vous connecte sur cet ordinateur. Pour vous connecter depuis un navigateur sur un autre ordinateur, ajoutez-en un dans **Paramètres\u00a0›\u00a0Votre compte**. En attendant, **Paramètres\u00a0›\u00a0Ce poste\u00a0›\u00a0Serveur sur ce poste** vous le rappelle, et **Ajouter un mot de passe** ouvre cette page. L’app mobile se connecte en scannant le QR code sous **Sur votre téléphone**, dans **Paramètres\u00a0›\u00a0Ce poste\u00a0›\u00a0Serveur sur ce poste**. Il faut pour cela que **Accès depuis d’autres appareils** soit activé.",
+          "Le propriétaire commence sans mot de passe\u00a0: l’app vous connecte sur cet ordinateur. Pour vous connecter depuis un navigateur sur un autre ordinateur, ajoutez-en un dans **Paramètres\u00a0›\u00a0Votre compte**. En attendant, **Paramètres\u00a0›\u00a0Ce poste\u00a0›\u00a0Serveur sur ce poste** vous le rappelle, et **Ajouter un mot de passe** ouvre cette page. L’app mobile se connecte en scannant le QR code sous **Sur votre téléphone**, dans **Paramètres\u00a0›\u00a0Ce poste\u00a0›\u00a0Serveur sur ce poste**. Il faut pour cela que l’option **Accès depuis d’autres appareils** soit activée.",
           "Quand le propriétaire supprime son compte, dans **Paramètres\u00a0›\u00a0Votre compte**, il disparaît pour de bon 7 jours plus tard, et les espaces de travail où il était seul partent avec lui. D’ici là, connectez-vous et appuyez sur **Restaurer le compte** pour le récupérer. Une fois le compte disparu, s’il ne reste aucun compte, l’app ouvre sa fenêtre de bienvenue pour créer un nouveau propriétaire. Si d’autres personnes ont encore un compte, chacune se connecte avec son propre e-mail.",
         ],
       },
@@ -413,7 +413,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
               "L’utilisation, les coûts et l’historique d’activité",
             ],
           },
-          "Pour utiliser le fichier, ouvrez **Paramètres › Importer et exporter** dans l’autre espace de travail et déposez-y le .zip. Tout arrive, sauf le wiki et les fichiers, qui restent dans le .zip. Le fichier de l’app mobile est un .json, sans le wiki ni les fichiers.",
+          "Pour utiliser le fichier, ouvrez **Paramètres › Importer et exporter** dans l’autre espace de travail et déposez-y le .zip. Tout arrive, sauf le wiki et les fichiers, qui restent dans le .zip.",
         ],
       },
     ],
@@ -486,7 +486,7 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Une fois, ou toujours",
         blocks: [
           "Approuver couvre une action exacte, avec ses valeurs. Si l’agent change quoi que ce soit, il redemande.",
-          "**Toujours approuver** laisse l’agent faire ce type d’action à partir de maintenant, avec n’importe quelles valeurs, sans demander. Sur la demande d’une routine, **Toujours dans cette routine** fait de même pour cette routine seulement. **Toujours approuver** se trouve dans le menu **⋯** de la demande, pas sur la carte elle-même. Il n’est proposé que tant que l’agent est au niveau **Seulement ce qui est risqué**, merge et déploiement compris, mais jamais pour les envois d’une boîte mail (c’est son propriétaire qui décide), pour les demandes que l’agent a choisi d’adresser à quelqu’un, ni quand quelque chose de l’extérieur a lancé l’exécution, comme le webhook d’une routine. **Toujours dans cette routine** n’est pas proposé pour un merge, un déploiement, un retour arrière et autres. Pour annuler, allez dans **Applications** sur la page de l’agent, ou dans les réglages de la routine.",
+          "**Toujours approuver** laisse l’agent faire ce type d’action à partir de maintenant, avec n’importe quelles valeurs, sans demander. Sur la demande d’une routine, **Toujours dans cette routine** fait de même pour cette routine seulement. **Toujours approuver** se trouve dans le menu **⋯** de la demande, pas sur la carte elle-même. Il n’est proposé que tant que l’agent est au niveau **Seulement ce qui est risqué**, merge et déploiement compris, mais jamais pour les envois d’une boîte mail (c’est son propriétaire qui décide), pour les demandes que l’agent a choisi d’adresser à quelqu’un, ni quand quelque chose de l’extérieur a lancé l’exécution, comme le webhook d’une routine. **Toujours dans cette routine** n’est pas proposé pour un merge, un déploiement, un retour arrière et autres. Pour annuler, allez dans **Applications** sur la page de l’agent, à **Fait sans demander**, ou dans les réglages de la routine.",
         ],
       },
       {

@@ -15,7 +15,6 @@ import {
   hourUnder,
   monthDays,
   outlookReading,
-  personValue,
   shareColumns,
   shownAccount,
   stepReading,
@@ -50,6 +49,7 @@ describe("IA e uso's tabs", () => {
       overview: keys.usageOverview("o", "month", "a1"),
       composio: keys.composioUsage("o"),
       report: keys.usageReport("o"),
+      departments: keys.agentGroups("o"),
       people: keys.peopleUsage("o"),
       mine: keys.personUsage("o", "u1"),
       other: keys.aiAccounts("o2"),
@@ -63,7 +63,7 @@ describe("IA e uso's tabs", () => {
     };
     expect(read("accounts")).toEqual(["hub", "order", "apiKeys", "status", "agents", "settings", "plans", "overview"]);
     expect(read("agents")).toEqual(["hub", "order", "apiKeys", "status", "agents"]);
-    expect(read("usage")).toEqual(["plans", "overview", "composio", "report"]);
+    expect(read("usage")).toEqual(["plans", "overview", "composio", "report", "departments"]);
     expect(read("people")).toEqual(["people", "mine"]);
   });
 });
@@ -230,13 +230,5 @@ describe("use by person", () => {
     expect(days[27]).toMatchObject({ total: 5, today: true });
     expect(days[28]).toMatchObject({ date: "2028-02-29", ahead: true, today: false });
     expect(monthDays("2026-02", "2026-02-01", new Map())).toHaveLength(28);
-  });
-
-  test("a member reads a share, a viewer reads the cost and whether it is estimated", async () => {
-    const t = await translator("en");
-    expect(personValue(t, "en", { money: false, estimated: true }, 4.5)).toBe("4.5%");
-    expect(personValue(t, "en", { money: false, estimated: false }, 0.1)).toBe("<1%");
-    expect(personValue(t, "en", { money: true, estimated: true }, 4.5)).toBe("≈ $4.50");
-    expect(personValue(t, "en", { money: true, estimated: false }, 4.5)).toBe("$4.50");
   });
 });

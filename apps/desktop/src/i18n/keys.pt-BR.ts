@@ -35,7 +35,10 @@ export const desktopPtBR = {
       reopen:
         "Quando o macOS perguntar, escolha Encerrar e Reabrir: o agentes.chat abre de novo aqui e o agente continua sozinho.",
       back: "Volte aqui e clique em Já permiti.",
+      backOn: "Volte aqui. O agente continua sozinho.",
     },
+    stillOff:
+      "Já está ativado? O macOS pode ter guardado uma versão anterior do app. Na lista, selecione o agentes.chat e clique em −. Depois clique em + e escolha o agentes.chat em Aplicativos.",
     panes: {
       screen: "Gravação de Tela",
       screen15: "Gravação de Tela e Áudio do Sistema",
@@ -458,7 +461,10 @@ export const desktopPtBR = {
     fail: {
       computer: "Este {{device}} não conseguiu se conectar ao agentes.chat.",
       start: "O agentes.chat não iniciou neste {{device}}.",
-      database: "O banco de dados não foi preparado.",
+      database:
+        "O banco de dados não foi preparado. Tente de novo. Se acontecer outra vez, veja se este {{device}} tem espaço livre em disco.",
+      databaseSlow:
+        "O banco de dados levou mais de 30 minutos para ficar pronto, e a preparação parou. Feche outros programas neste {{device}} e tente de novo.",
       account: "A sua conta não foi criada.",
     },
     reason: {

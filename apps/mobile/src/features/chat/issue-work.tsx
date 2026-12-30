@@ -11,13 +11,13 @@ import { openComputer } from "../computer/open";
 import { issueState } from "../issues/logic";
 import { StateChip } from "../issues/parts";
 import { chatHref } from "../links/logic";
-import { AgentFace } from "../shared/Face";
+import { AgentFace, namedActor, withAgentFaces } from "../shared/Face";
 import { useColors, useOrgId, useWhen } from "../shared/hooks";
 import { useSurface } from "../shared/parts";
 import { usePresenceOf } from "../status/hooks";
 import { useWatchableComputer } from "./DmComputerButton";
 import { eventRowFrame } from "./logic";
-import { useCardTop, useMessageCardFrame } from "./look";
+import { useCardTop, useChipLine, useMessageCardFrame } from "./look";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
 /**
@@ -36,6 +36,7 @@ export function IssueWorkCard({ work, authorId }: { work: IssueWorkRef; authorId
   const issue = useIssue(orgId, work.number);
   const current = issue.data?.id === work.issueId ? issue.data : null;
   const asker = authorId && authorId !== meId ? dir.nameOf({ type: "person", id: authorId }) : "";
+  const kindLine = useChipLine("cardKind");
   return (
     <PressScale
       onPress={() => router.push(`/issues/${work.number}`)}
@@ -51,7 +52,14 @@ export function IssueWorkCard({ work, authorId }: { work: IssueWorkRef; authorId
         {/* The icon alone: no tile inside the card. */}
         <Icon name="issue" size={15} color={c.ink2} />
         <Text variant="cardKind" style={styles.grow} numberOfLines={1}>
-          {asker ? t("chat.issueWork.askedBy", { name: asker }) : t("chat.issueWork.asked")} #{work.number}
+          {asker
+            ? withAgentFaces(
+                t("chat.issueWork.askedBy", { name: asker }),
+                [{ name: asker, personId: authorId }],
+                kindLine,
+              )
+            : t("chat.issueWork.asked")}{" "}
+          #{work.number}
         </Text>
         {current ? <StateChip issue={current} /> : null}
       </View>
@@ -73,13 +81,14 @@ export const IssueTakenLine = memo(function IssueTakenLine({ message, gap }: { m
   const { t } = useTranslation();
   const dir = useRowDirectory();
   const when = useWhen();
+  const line = useChipLine("small");
   const taken = issueTakenOf(message.meta);
   if (!taken) return null;
   const name = dir.nameOf(message.author);
   return (
     <View style={eventRowFrame(gap)}>
       <EventPill mark="issue" time={when.time(message.createdAt)}>
-        {t("chat.issueWork.taken", { name })}{" "}
+        {withAgentFaces(t("chat.issueWork.taken", { name }), [namedActor(message.author, name)], line)}{" "}
         <Text
           variant="small"
           tone="ink2"

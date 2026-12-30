@@ -205,6 +205,8 @@ test("overloaded: reads, new sockets and the health check answer 503, writes and
   expect([health.status, ((await health.json()) as { status: string }).status]).toEqual([200, "overloaded"]);
   const proxied = await t.app.request("/api/health?load=1");
   expect([proxied.status, ((await proxied.json()) as { status: string }).status]).toEqual([503, "overloaded"]);
+  // What the browser extension asks beside each page its person opens is the first to wait.
+  expect((await t.app.request("/api/browser-devices/page", { method: "POST" })).status).toBe(503);
   // A link a person opened (a provider's OAuth return, a download) is never turned away.
   const opened = await owner(`/api/app/organizations/${orgId}/channels`, {
     headers: { "sec-fetch-mode": "navigate", "sec-fetch-dest": "document" },

@@ -22,12 +22,11 @@ import {
   pluginWords,
   serviceAccountEmail,
 } from "@agenteschat/client/lib/plugins";
-import * as DocumentPicker from "expo-document-picker";
-import { File } from "expo-file-system";
 import * as WebBrowser from "expo-web-browser";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Linking, StyleSheet, View } from "react-native";
+import { pickSecretFile } from "@/lib/picked-secret";
 import {
   Button,
   CODE_INPUT,
@@ -962,12 +961,11 @@ function KeyFileField({
   const { t } = useTranslation();
   const c = useColors();
   const pick = async () => {
-    const res = await DocumentPicker.getDocumentAsync({ copyToCacheDirectory: true, multiple: false });
-    const picked = res.canceled ? null : res.assets[0];
-    if (!picked) return;
-    if (field.maxBytes && (picked.size ?? 0) > field.maxBytes) return onRefuse(t("plugins.error.file_too_large"));
     try {
-      onPick({ name: picked.name, text: await new File(picked.uri).text() });
+      await pickSecretFile(async (file, name, size) => {
+        if (field.maxBytes && size > field.maxBytes) return onRefuse(t("plugins.error.file_too_large"));
+        onPick({ name, text: await file.text() });
+      });
     } catch {
       onRefuse(t("plugins.error.file_wrong"));
     }

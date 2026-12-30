@@ -38,8 +38,8 @@ export function AgentsFilters({
   team: boolean;
   /** Picks several to change at once; none where there is nobody I may change, or while it goes on. */
   onPick: (() => void) | null;
-  /** There are archived ones I may bring back. */
-  archived: boolean;
+  /** The archived ones I may bring back, in a word with how many; null: none. */
+  archived: string | null;
 }) {
   const { t } = useTranslation();
   const item = (icon: IconName, label: string, section: string, onPress: () => void): RowMenuItem => ({
@@ -77,9 +77,7 @@ export function AgentsFilters({
             ? [
                 {
                   // The one in effect, pressed again, gives the team back.
-                  ...item("archive", t("mobile.agents.filter.archived"), "whole", () =>
-                    onChange(away ? "all" : "archived"),
-                  ),
+                  ...item("archive", archived, "whole", () => onChange(away ? "all" : "archived")),
                   checked: away,
                 },
               ]

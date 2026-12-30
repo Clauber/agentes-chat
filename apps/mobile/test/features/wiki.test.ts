@@ -2,16 +2,22 @@ import { describe, expect, test } from "bun:test";
 import type { WikiPageSummary } from "@agenteschat/client";
 import { toggleTask } from "@agenteschat/client/lib/wiki";
 import {
+  cleanFolder,
   continueReading,
   docBlocks,
   docRuns,
-  foldersIn,
+  elsewhere,
+  FOLDER_SHOWS,
+  folderOutline,
+  goodTitle,
   isWikiSlug,
+  onEditors,
   parseRecents,
-  RECENT_COUNT,
   searchWiki,
+  splitTitleHeading,
   suggestPages,
-  wikiHome,
+  wikiGroups,
+  wikiList,
   wikiSlugOf,
   withoutTitleHeading,
   withRecent,
@@ -28,50 +34,118 @@ const page = (title: string, over: Partial<WikiPageSummary> = {}): WikiPageSumma
   ...over,
 });
 
-describe("wiki home", () => {
+describe("the wiki's pages by where they are", () => {
   const pages = [
     page("Vendas", { folder: "Processos/Comercial" }),
     page("Glossário"),
     page("Deploy", { folder: "Engenharia", pinned: true }),
+    page("Banco", { folder: "Engenharia" }),
     page("Rituais", { folder: "Processos" }),
   ];
+  /** Each group as "name (count): its rows". */
+  const said = (groups: ReturnType<typeof wikiGroups>) =>
+    groups?.map((g) => `${g.name || g.kind} (${g.count}): ${g.items.map((p) => p.title).join(", ")}`);
 
-  test("no home or graph before the list has a page, even when the separately loaded graph has links", () => {
-    expect(wikiHome([])).toBeNull();
-    expect(wikiHome([], "Processos")).toBeNull();
-  });
-
-  test("pinned, the top folders with every page under them, then the pages at the root", () => {
-    const home = wikiHome(pages);
-    expect(home?.pinned.map((p) => p.title)).toEqual(["Deploy"]);
-    expect(home?.folders).toEqual([
-      { name: "Engenharia", path: "Engenharia", count: 1 },
-      { name: "Processos", path: "Processos", count: 2 },
+  test("the pinned ones, the ones in no folder, then each folder with what its own folders hold", () => {
+    expect(said(wikiGroups(pages))).toEqual([
+      "pinned (1): Deploy",
+      "pages (1): Glossário",
+      "Engenharia (2): Banco",
+      "Processos (2): Rituais, Vendas",
     ]);
-    expect(home?.pages.map((p) => p.title)).toEqual(["Glossário"]);
   });
 
-  test("a folder: its folders and its own pages, nothing pinned or recent", () => {
-    const f = wikiHome(pages, "Processos");
-    expect(f?.folders).toEqual([{ name: "Comercial", path: "Processos/Comercial", count: 1 }]);
-    expect(f?.pages.map((p) => p.title)).toEqual(["Rituais"]);
-    expect(f?.pinned).toEqual([]);
-    expect(wikiHome(pages, "Sumiu")).toBeNull();
+  test("inside a folder, its own pages and then its folders; a pinned one is in its place there", () => {
+    expect(said(wikiGroups(pages, "Processos"))).toEqual(["pages (1): Rituais", "Comercial (1): Vendas"]);
+    expect(said(wikiGroups(pages, "Engenharia"))).toEqual(["pages (2): Banco, Deploy"]);
   });
 
-  test("the latest edits only when the lists don't already show everything", () => {
-    const few = Array.from({ length: RECENT_COUNT }, (_, i) => page(`P${i}`));
-    expect(wikiHome(few)?.recent).toEqual([]);
-    const many = Array.from({ length: RECENT_COUNT + 2 }, (_, i) =>
-      page(`P${i}`, { updatedAt: `2026-10-0${i + 1}T10:00:00.000Z` }),
+  test("a folder whose pages are all pinned still shows them under its name", () => {
+    const one = [page("Deploy", { folder: "Engenharia", pinned: true })];
+    expect(said(wikiGroups(one))).toEqual(["pinned (1): Deploy", "Engenharia (1): Deploy"]);
+  });
+
+  test("a folder shows its first pages and says how many it has; the one asked for shows them all", () => {
+    const many = ["Atas", "Notas"].flatMap((folder) =>
+      Array.from({ length: FOLDER_SHOWS + 3 }, (_, i) => page(`${folder} ${i}`, { folder })),
     );
-    const recent = wikiHome(many)?.recent ?? [];
-    expect(recent.length).toBe(RECENT_COUNT);
-    expect(recent[0]?.title).toBe(`P${RECENT_COUNT + 1}`);
+    const sizes = (groups: ReturnType<typeof wikiGroups>) => groups?.map((g) => [g.items.length, g.more, g.count]);
+    expect(sizes(wikiGroups(many))).toEqual([
+      [FOLDER_SHOWS, 3, FOLDER_SHOWS + 3],
+      [FOLDER_SHOWS, 3, FOLDER_SHOWS + 3],
+    ]);
+    expect(sizes(wikiGroups(many, "", (folder) => folder === "Notas"))).toEqual([
+      [FOLDER_SHOWS, 3, FOLDER_SHOWS + 3],
+      [FOLDER_SHOWS + 3, 0, FOLDER_SHOWS + 3],
+    ]);
   });
 
-  test("folders in use, for the shortcuts", () => {
-    expect(foldersIn(pages)).toEqual(["Engenharia", "Processos", "Processos/Comercial"]);
+  test("a page with a list of who edits is edited by the ones on it, by name or by role", () => {
+    const some = { editors: { roleIds: ["r-ops"], userIds: ["u-ana"] } };
+    expect(onEditors({}, "u-caio", [])).toBe(true);
+    expect(onEditors(some, "u-caio", [])).toBe(false);
+    expect(onEditors(some, "u-ana", [])).toBe(true);
+    expect(onEditors(some, "u-caio", ["r-ops"])).toBe(true);
+  });
+
+  test("many pages in no folder come after the folders, all of them: no folder is a long way down", () => {
+    const loose = Array.from({ length: FOLDER_SHOWS + 1 }, (_, i) => page(`P${i}`));
+    const groups = wikiGroups([...loose, ...pages]) ?? [];
+    expect(groups.map((g) => g.name || g.kind)).toEqual(["pinned", "Engenharia", "Processos", "pages"]);
+    expect(groups.at(-1)?.items.length).toBe(FOLDER_SHOWS + 2);
+  });
+
+  test("nothing to show: no page yet, or a folder whose last page left it", () => {
+    expect(wikiGroups([])).toBeNull();
+    expect(wikiGroups(pages, "Sumiu")).toBeNull();
+  });
+
+  test("a row says where its page is only when it isn't right there", () => {
+    const [sales, glossary, deploy] = pages as [WikiPageSummary, WikiPageSummary, WikiPageSummary];
+    expect(elsewhere(sales, "Processos")).toBe("Comercial");
+    expect(elsewhere(sales, "Processos/Comercial")).toBe("");
+    expect(elsewhere(deploy, "")).toBe("Engenharia");
+    expect(elsewhere(glossary, "")).toBe("");
+    // A folder whose name begins with another's isn't inside it.
+    expect(elsewhere(page("X", { folder: "Processos antigos" }), "Processos")).toBe("Processos antigos");
+  });
+
+  test("the folders as a tree, the ones with no page of their own too", () => {
+    expect(
+      folderOutline([page("Vendas", { folder: "Processos/Comercial" }), page("Deploy", { folder: "Infra" })]),
+    ).toEqual([
+      { path: "Infra", name: "Infra", depth: 0 },
+      { path: "Processos", name: "Processos", depth: 0 },
+      { path: "Processos/Comercial", name: "Comercial", depth: 1 },
+    ]);
+  });
+
+  test("a folder as typed is the one the server keeps", () => {
+    expect(cleanFolder(" /Processos /  Vendas  externas//")).toBe("Processos/Vendas externas");
+  });
+
+  test("a title that would break the links to it is refused before anything is written under it", () => {
+    expect(["Preços 2027", "C++ e (outras)", "Dúvidas?"].filter(goodTitle)).toHaveLength(3);
+    expect(["", "Preços [rascunho]", "Preços | tabela", "Item #4", "a".repeat(201)].filter(goodTitle)).toEqual([]);
+  });
+
+  test("what is typed looks in the folder one is in and the ones inside it, never beside it", () => {
+    const found = (folder: string, q: string) => wikiList(pages, { folder, q })?.map((g) => [g.kind, g.count]);
+    expect(found("", "vendas")).toEqual([["found", 1]]);
+    expect(found("Processos", "vendas")).toEqual([["found", 1]]);
+    expect(found("Engenharia", "vendas")).toEqual([]);
+    expect(found("Sumiu", "vendas")).toBeUndefined();
+  });
+
+  test("a big wiki begins with what was read last, and not with what its pin already leads with", () => {
+    const many = [...pages, ...Array.from({ length: 12 }, (_, i) => page(`P${i}`, { folder: "Notas" }))];
+    const read = ["deploy", "p3", "vendas"];
+    const first = (of: WikiPageSummary[], folder = "") => wikiList(of, { folder, read })?.[0];
+    expect(first(many)?.kind).toBe("read");
+    expect(first(many)?.items.map((p) => p.title)).toEqual(["P3", "Vendas"]);
+    // A small one has them in sight, and a folder is where one already went to look.
+    expect(first(pages)?.kind).toBe("pinned");
+    expect(first(many, "Notas")?.kind).toBe("pages");
   });
 });
 
@@ -193,6 +267,26 @@ describe("wiki text", () => {
     expect(blocks[5]).toEqual({ kind: "code", text: "code" });
   });
 
+  test("a quote's lines are one quote, and one that says what it is is told apart from its title", () => {
+    const blocks = docBlocks(
+      "> Um\n> Dois\n\n> [!warning]- Antes de publicar\n> Leia o [[Deploy]].\n> Depois avise.\nFim",
+    );
+    expect(blocks).toEqual([
+      { kind: "quote", runs: [words("Um\nDois")] },
+      {
+        kind: "callout",
+        look: "warning",
+        title: [words("Antes de publicar")],
+        runs: [
+          words("Leia o "),
+          { kind: "link", title: "Deploy", label: { kind: "text", text: "Deploy" } },
+          words(".\nDepois avise."),
+        ],
+      },
+      { kind: "paragraph", runs: [words("Fim")] },
+    ]);
+  });
+
   test("nested items and checklists sit under the item above them, and a tap ticks the box's own line", () => {
     const text = "1. Design\n   - [ ] sketch\n     - [x] colors\n2. Copy\n\nNotes";
     const blocks = docBlocks(text);
@@ -242,6 +336,19 @@ describe("the title once", () => {
     const out = withoutTitleHeading(body, "product overview");
     expect(out).toBe("\n\n\nText\n- [ ] task");
     expect(out.split("\n")).toHaveLength(body.split("\n").length);
+  });
+
+  test("it stays out of what one writes, and goes back as the page is saved", () => {
+    for (const body of ["\n# Product Overview\n\n\nText\n- [ ] task\n", "## Product overview\nText"]) {
+      const { lead, words } = splitTitleHeading(body, "Product Overview");
+      expect(words).toStartWith("Text");
+      expect(lead + words).toBe(body);
+    }
+    // A page that says nothing else yet: what is written doesn't end up in the heading.
+    const { lead, words } = splitTitleHeading("# Product", "Product");
+    expect(words).toBe("");
+    expect(`${lead}Text`).toBe("# Product\n\nText");
+    expect(splitTitleHeading("# Other\nText", "Product")).toEqual({ lead: "", words: "# Other\nText" });
   });
 
   test("a different first heading, or text first, stays", () => {

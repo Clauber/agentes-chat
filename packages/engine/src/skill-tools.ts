@@ -12,19 +12,18 @@ import { askedWords, proposeSettings } from "./context/proposals";
 import type { ContextDeps } from "./context/summaries";
 import { memoryResult, showRows } from "./context/tools";
 import { ForbiddenError } from "./errors";
-import { publishAgentsChanged, publishMessageCreated } from "./events";
+import { publishAgentsChanged } from "./events";
 import { copyToComputer, type StoredFile } from "./file-pulls";
 import { cutText, formatBytes } from "./format";
 import type { Judge } from "./judge";
-import { insertMessage, messageView } from "./messages";
-import { cardAskGroup, notifyCardWaits } from "./notification-producers";
+import { postOffer } from "./offer-cards";
 import { can, getMembership } from "./organizations";
 import { personBehindCall, personLocale } from "./requester";
 import { bodyCode } from "./run-tools";
 import { replyThreadOf } from "./runs";
 import { type SandboxDeps, withSandbox } from "./sandbox";
 import { sessionFolder, shownPath } from "./session-paths";
-import { cardsLeft, hopOf, NOBODY_READS, REQUEST_SETTINGS_TOOL, whoActs } from "./setup-tools";
+import { cardsLeft, NOBODY_READS, REQUEST_SETTINGS_TOOL, whoActs } from "./setup-tools";
 import { recordSkillUse } from "./skill-library";
 import { changeSkillScope, requireOwnSkill, type SkillScope } from "./skill-scope";
 import { updateSkillFromSource } from "./skill-updates";
@@ -48,6 +47,7 @@ import {
   skillZipOfFile,
 } from "./skills";
 import { notSaidOnSurface, surfaceSetup, undoOnSurface, waitsInApp } from "./surfaces/setup-words";
+import { OFFSET_INPUT, textPage } from "./text-pages";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 
 export const OFFER_INSTALL_SKILL_TOOL = "offer_install_skill";
@@ -190,32 +190,16 @@ export const LOAD_SKILL_TOOL = "load_skill";
 async function skillToRead(ctx: ToolContext, name: string) {
   const mine = await agentSkillByName(ctx.db, ctx.orgId, ctx.agentId, name, ctx.runId);
   if (mine) return { skill: mine, managed: false };
-  const person = await personBehindCall(ctx);
+  // Theirs may be a personal one, which no background task is served.
+  const person = ctx.runId ? await personBehindCall(ctx) : null;
   const skill = person ? await skillPersonMayChange(ctx.db, ctx.orgId, name, person) : null;
   return skill ? { skill, managed: true } : null;
 }
 
-const OFFSET_INPUT = { type: "integer", minimum: 0, maximum: 2_147_483_647 };
-
-/** The start of a text that fits in `max` bytes of UTF-8, never with half a character at its end. */
-const cutBytes = (text: string, max: number) =>
-  new TextDecoder("utf-8", { ignoreBOM: true }).decode(new TextEncoder().encode(text).subarray(0, max), {
-    stream: true,
-  });
-
-/**
- * A skill's text from `input.offset` on, as much as one call shows; more left says the offset that goes on, before
- * the text too: said only after a long page, a model follows the half it has as if it were the whole. Through the
- * bridge a page is smaller, and measured in bytes (`bridgeReadBytes`).
- */
+/** A skill's text as one call shows it (`textPage`). */
 function pageOf(text: string, input: Record<string, unknown>, ctx: ToolContext): string {
-  const offset = typeof input.offset === "number" ? input.offset : 0;
-  const page = cutText(text.slice(offset, offset + SKILL_LIMITS.fileReadChars + 1), SKILL_LIMITS.fileReadChars);
-  const part = ctx.bridge ? cutBytes(page, SKILL_LIMITS.bridgeReadBytes) : page;
-  const next = offset + part.length;
-  const left = text.length - next;
-  if (left <= 0 || !part) return part;
-  return `[Not the whole text: ${left} more characters follow this part. Read them (offset ${next}) before you act on it.]\n${part}\n[${left} more characters: call this again with offset ${next}]`;
+  const { before, part, after } = textPage(text, input, ctx);
+  return `${before}${part}${after}`;
 }
 
 /** The files `load_skill` names one by one: the list goes into the conversation of every run that loads the skill. */
@@ -278,17 +262,8 @@ export function createSkillToolSource(
     body: string,
     code: string,
     card: InstallSkillCard | UpdateSkillsCard,
-  ) => {
-    const message = await insertMessage(ctx.db, {
-      orgId: ctx.orgId,
-      ...at,
-      author: { type: "agent", agentId: ctx.agentId, runId: ctx.runId, hop: await hopOf(ctx) },
-      body,
-      meta: { ...bodyCode(code), actionCard: card },
-    });
-    if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
-    return message;
-  };
+    follow: Pick<Parameters<typeof postOffer>[3], "waits"> = {},
+  ) => postOffer(deps, ctx, at, { body, meta: { ...bodyCode(code), actionCard: card }, ...follow });
   /** Posts the install card (`offer_install_skill`), a link's or a .zip's, where someone who may install skills reads it. */
   const offerInstall = async (
     ctx: ToolContext,
@@ -308,24 +283,20 @@ export function createSkillToolSource(
     }
     const full = await cardsLeft(ctx);
     if (full) return full;
-    const message = await postCard(ctx, at, body, INSTALL_SKILL_CARD, { kind: "install_skill", forUserId, params });
-    await notifyCardWaits(
-      { db: ctx.db, pubsub: deps.pubsub },
-      {
-        orgId: ctx.orgId,
-        messageId: message.id,
-        ...at,
-        agentId: ctx.agentId,
+    const card = { kind: "install_skill" as const, forUserId, params };
+    const { messageId, where } = await postCard(ctx, at, body, INSTALL_SKILL_CARD, card, {
+      waits: {
+        what: "card",
         forUserId,
         needs: "manage_agents",
-        groupKey: cardAskGroup(message.id),
         why: params.why,
         of: { action: "install_skill", label: "url" in params ? skillNameOfLink(params.url) : params.name },
       },
-    ).catch(() => {});
+    });
     return {
-      content: `Posted the card to install the skill: a person picks and installs it in the app's dialog.${acts === "person" ? "" : " The person who asked can't install skills: someone who manages agents here does it from the card. Say so."} Installed from the card, it goes on for you too. Don't install it anywhere yourself, and don't say it's installed until it shows in your skills.`,
-      data: { actionCard: { messageId: message.id } },
+      content:
+        `Posted the card to install the skill: a person picks and installs it in the app's dialog.${acts === "person" ? "" : " The person who asked can't install skills: someone who manages agents here does it from the card. Say so."} Installed from the card, it goes on for you too. Don't install it anywhere yourself, and don't say it's installed until it shows in your skills. ${where}`.trim(),
+      data: { actionCard: { messageId } },
     };
   };
   /**
@@ -947,7 +918,7 @@ export function createSkillToolSource(
             const full = await cardsLeft(ctx);
             if (full) return full;
             const ids = rows.map((r) => r.id);
-            const message = await postCard(
+            const { messageId, where } = await postCard(
               ctx,
               at,
               `Update ${names(ids)}${why ? `: ${why}` : ""}`,
@@ -959,8 +930,9 @@ export function createSkillToolSource(
               },
             );
             return {
-              content: `The person who asked can't update skills: posted a card for someone who manages agents here to update ${names(ids)}. Say so.`,
-              data: { actionCard: { messageId: message.id } },
+              content:
+                `The person who asked can't update skills: posted a card for someone who manages agents here to update ${names(ids)}. Say so. ${where}`.trim(),
+              data: { actionCard: { messageId } },
             };
           }
           const lines: string[] = [];
@@ -1000,7 +972,7 @@ export function createSkillToolSource(
             const full = at ? await cardsLeft(ctx) : NOBODY_READS;
             if (full) card = `\n${full.content}`;
             else if (at) {
-              await postCard(
+              const { where } = await postCard(
                 ctx,
                 at,
                 `Review the update of ${names(waiting)}${why ? `: ${why}` : ""}`,
@@ -1011,7 +983,8 @@ export function createSkillToolSource(
                   params: { skillIds: waiting, why },
                 },
               );
-              card = "\nPosted a card: a person who manages skills reviews the files that run and applies it.";
+              card =
+                `\nPosted a card: a person who manages skills reviews the files that run and applies it. ${where}`.trimEnd();
             }
           }
           const more =
@@ -1025,5 +998,5 @@ export function createSkillToolSource(
       },
     },
   ];
-  return { name: "skills", tools: async () => tools };
+  return { name: "skills", serves: tools.map((t) => t.name), tools: async () => tools };
 }

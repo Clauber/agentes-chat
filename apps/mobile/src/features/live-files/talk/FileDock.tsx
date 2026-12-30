@@ -49,6 +49,8 @@ export interface FileDock {
   rest: (end?: ReactNode) => DockShape;
   /** The place to write, about this part of the file, `words` in it (unless some were left there). */
   write: (about?: LiveSelection | null, words?: string) => void;
+  /** The part of it one is writing about, for the page to show which. */
+  about: LiveSelection | null;
   messages: Message[];
 }
 
@@ -215,6 +217,7 @@ export function useFileDock(
           onWords={(words) => keepFileWords(fileId, talk, words)}
           onAbout={(on) => {
             about.current = on;
+            setNow((n) => (n?.at === "write" ? { ...n, about: on } : n));
           }}
           onHeight={setTall}
           onSend={(words, on) => send(words, on, false)}
@@ -243,7 +246,7 @@ export function useFileDock(
     }),
     [file, kind, agentId, hint, short, write, openTalk, writes],
   );
-  return { agent, label, shape, rest, write, messages };
+  return { agent, label, shape, rest, write, about: now?.at === "write" ? now.about : null, messages };
 }
 
 /** The glass with nothing in one's hands. It hears the file's conversation by itself, so its news never draws the file. */

@@ -71,6 +71,7 @@
     "allow-screen-request",
     "allow-disk-access",
     "allow-accessibility-access",
+    "allow-accessibility-request",
     "allow-network-ask",
     "allow-privacy-open",
     "allow-setup-state-get",

@@ -1,11 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { TFunction } from "i18next";
 import type { Connection, ConnectorDef, CustomServer } from "../src/api/types";
+import { actionCardOf, connectAppItem, connectAppToRenew } from "../src/lib/action-cards";
 import { composioOffText, composioUsageText, hiddenWithoutComposio, nearComposioLimit } from "../src/lib/composio";
 import {
   accountUnchecked,
   appConnector,
+  connectedIds,
   connectedItems,
+  connectionOf,
   fromConnection,
   isMcpItem,
   itemName,
@@ -66,6 +69,41 @@ const connection = (label: string, accountLabel: string | null): Connection => (
 });
 
 describe("connected accounts", () => {
+  test("an account made through Composio stays its service once the catalog's entry is the server's own connector", () => {
+    const url = "https://backend.composio.dev/api/v3.1/toolkits/metaads";
+    const own: ConnectorDef = {
+      ...remote("meta-ads", "Meta Ads", "https://graph.facebook.com"),
+      kind: "catalog",
+      iconUrl: "/connectors/meta.svg",
+      tools: [{ name: "list_campaigns", scope: "meta-ads:ads.read", sensitive: false }],
+    };
+    const before: CustomServer = {
+      ...server("Meta Ads (Acme Ads)", "Acme Ads", url),
+      via: "composio",
+      preset: "meta-ads",
+      status: "needs_reconnect",
+    };
+    const items = connectedItems([], [before], [own]);
+    const [item] = items;
+    // It signs in where it was made, and another account is named after the service, not after this one.
+    expect(item).toMatchObject({ tools: 0, viaComposio: true, needsReconnect: true });
+    expect(item?.def).toMatchObject({ id: "meta-ads", label: "Meta Ads", iconUrl: own.iconUrl, serverUrl: url });
+    expect(item?.def).toMatchObject({ kind: "remote_mcp", via: "composio" });
+    expect([...connectedIds(items)]).toEqual(["meta-ads"]);
+    // An agent's card renews it instead of making a second connection beside it.
+    const card = actionCardOf({
+      actionCard: { kind: "connect_app", forUserId: "u1", params: { connector: "meta-ads", label: "Meta Ads" } },
+    });
+    if (card?.kind !== "connect_app") throw new Error("not a connect card");
+    expect(connectAppToRenew(card, items, { userId: "u1", managesConnectors: true })?.id).toBe(before.id);
+    const works = connectedItems([], [{ ...before, status: "active" }], [own]);
+    expect(connectAppItem(card, works)?.id).toBe(before.id);
+    // The store still offers the server's own app, until a connection of its own is there.
+    expect(connectionOf(own, items)).toBeUndefined();
+    const ours: Connection = { ...connection("Meta Ads", null), connector: "meta-ads" };
+    expect(connectionOf(own, connectedItems([ours], [before], [own]))?.id).toBe(ours.id);
+  });
+
   test("accounts of one service read apart; a name nobody changed is the catalog's, in the app's language", () => {
     const items = connectedItems(
       [connection("GitHub", "acme")],

@@ -5,32 +5,65 @@ import {
   useAskToTalk,
   useCallsAgentsHere,
   useDecideTalkAsk,
+  useRoster,
   useTalkAsks,
+  useTalkPlace,
   useWidenAudience,
 } from "@agenteschat/client";
 import { audienceWith, unavailableNotice } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
-import { lockedMentions, type TalkLine, talkLinesOf, talkRefusal } from "@agenteschat/client/lib/talk-asks";
+import {
+  lockedMentions,
+  mayHaveTalkLines,
+  nobodyWords,
+  type Silence,
+  type TalkLine,
+  type TalkPlace,
+  talkLinesOf,
+  talkRefusal,
+} from "@agenteschat/client/lib/talk-asks";
+import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, LineIcon, liquidHere, ROW_CARD_INSET, RowAction, Text, useTheme, useToast } from "@/ui";
-import { ComposerBackdrop } from "@/ui/Composer";
-import { composerGlass } from "@/ui/field-surface";
-import { useOrgId } from "../shared/hooks";
+import { Button, ComposerNote, LineIcon, ROW_CARD_INSET, RowAction, Text, useTheme, useToast } from "@/ui";
+import { withAgentFaces } from "../shared/Face";
+import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
-import { CUT_CARD, useCardTop, useMessageCardFrame } from "./look";
+import { CUT_CARD, useCardTop, useChipLine, useMessageCardFrame } from "./look";
 import { usePlanShare } from "./PlanOwnerOnly";
 import { useWidenAsk } from "./ReachLines";
-import { useRowDirectory, useRowMeId } from "./row-data";
+import { useRowDirectory, useRowMeId, useRowRoles } from "./row-data";
+
+/** The asks to talk of the conversation drawn here (`useTalkPlace`). */
+const TalkPlaceContext = createContext<TalkPlace | null>(null);
+
+/** Whether the message may have a line of `TalkAskLines`: its buttons keep the row from being read in one stop. */
+export const useHasTalkLine = (message: Message) => mayHaveTalkLines(message, useContext(TalkPlaceContext));
+
+/** `TalkAskLines` where the message may have one: any other row reads nothing. `end`: under my own bubble, on the right. */
+export function TalkAskSlot({ message, end }: { message: Message; end?: boolean }) {
+  const place = useContext(TalkPlaceContext);
+  return mayHaveTalkLines(message, place) ? (
+    <TalkAskLines message={message} silence={place?.silence ?? null} end={end} />
+  ) : null;
+}
 
 /**
  * "Pedir para falar" under a person's message, as on the web (`talkLinesOf`): to its author, why an agent it named stays
- * quiet and the way to ask; to whoever looks after that agent, the ask to decide in place. Nobody else sees a thing.
+ * quiet (or every agent here, when it named none) and the way to ask; to whoever looks after that agent, the ask to decide in place. Nobody else sees a thing.
  * `end`: under my own bubble, on the right.
  */
-export function TalkAskLines({ message, end = false }: { message: Message; end?: boolean }) {
+export function TalkAskLines({
+  message,
+  silence = null,
+  end = false,
+}: {
+  message: Message;
+  silence?: Silence | null;
+  end?: boolean;
+}) {
   const orgId = useOrgId();
   const { org } = useOrg();
   const me = useRowMeId();
@@ -38,7 +71,7 @@ export function TalkAskLines({ message, end = false }: { message: Message; end?:
   const cardTop = useCardTop();
   const asks = useTalkAsks(orgId, message.channelId).data;
   const refusal = talkRefusal(can(org ?? undefined, "talk_to_agents"), useCallsAgentsHere(orgId, message.channelId));
-  const lines = me && org ? talkLinesOf(message, me, dir.agentById, asks, refusal) : [];
+  const lines = me && org ? talkLinesOf(message, me, dir.agentById, asks, refusal, silence) : [];
   if (lines.length === 0) return null;
   return (
     <View style={[styles.list, cardTop, end && styles.end]}>
@@ -55,7 +88,9 @@ function TalkRow({ line, message }: { line: TalkLine; message: Message }) {
   const card = useMessageCardFrame();
   const orgId = useOrgId();
   const dir = useRowDirectory();
+  const roles = useRowRoles();
   const toast = useToast();
+  const words = useChipLine("small");
   const ask = useAskToTalk(orgId, message.channelId);
   const agent = dir.agentById.get(line.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
@@ -70,20 +105,38 @@ function TalkRow({ line, message }: { line: TalkLine; message: Message }) {
     ) : null;
   const person =
     line.kind === "decide" ? (dir.memberById.get(line.ask.requesterUserId)?.name ?? t("channel.unknownPerson")) : "";
+  const nobody =
+    line.kind === "nobody"
+      ? nobodyWords(
+          t,
+          line.agents,
+          (id) => dir.memberById.get(id)?.name,
+          (id) => roles?.find((r) => r.id === id)?.name,
+        )
+      : null;
   const sentence =
-    line.kind === "plan"
-      ? (share?.text ?? "")
-      : line.kind === "decide"
-        ? t("talkAsk.requestTitle", { person, name })
-        : line.kind === "refused"
-          ? unavailableNotice(t, line, agent, () => undefined)
-          : line.kind === "locked"
-            ? t("talkAsk.locked", { name })
-            : line.kind === "denied"
-              ? t("talkAsk.denied", { name })
-              : line.ask.sentTo.length === 1
-                ? t("talkAsk.sent", { name, person: dir.memberById.get(line.ask.sentTo[0] ?? "")?.name ?? name })
-                : t("talkAsk.sentTeam", { name });
+    line.kind === "nobody"
+      ? (nobody?.text ?? "")
+      : line.kind === "plan"
+        ? (share?.text ?? "")
+        : line.kind === "decide"
+          ? t("talkAsk.requestTitle", { person, name })
+          : line.kind === "refused"
+            ? unavailableNotice(t, line, agent, () => undefined)
+            : line.kind === "locked"
+              ? t("talkAsk.locked", { name })
+              : line.kind === "denied"
+                ? t("talkAsk.denied", { name })
+                : line.ask.sentTo.length === 1
+                  ? t("talkAsk.sent", { name, person: dir.memberById.get(line.ask.sentTo[0] ?? "")?.name ?? name })
+                  : t("talkAsk.sentTeam", { name });
+  const sentTo = line.kind === "sent" && line.ask.sentTo.length === 1 ? line.ask.sentTo[0] : undefined;
+  const named = [
+    { name, agentId: line.agentId },
+    line.kind === "decide"
+      ? { name: person, personId: line.ask.requesterUserId }
+      : { name: dir.memberById.get(sentTo ?? "")?.name ?? "", personId: sentTo },
+  ];
   return (
     <View style={[styles.one, card.style]} accessibilityLiveRegion="polite">
       <View style={styles.head}>
@@ -94,7 +147,7 @@ function TalkRow({ line, message }: { line: TalkLine; message: Message }) {
             tone={line.kind === "decide" ? "ink" : "ink2"}
             style={line.kind === "decide" && styles.bold}
           >
-            {sentence}
+            {withAgentFaces(sentence, named, words)}
           </Text>
           {line.kind === "decide" ? (
             <Text variant="footnote" tone="faint" style={styles.detail}>
@@ -104,18 +157,18 @@ function TalkRow({ line, message }: { line: TalkLine; message: Message }) {
         </View>
       </View>
       {share && share.actions.length > 0 ? (
-        <View style={[styles.act, styles.acts]}>
+        <View style={[styles.act, styles.acts, styles.said]}>
           {share.actions.map((a) => (
             <RowAction key={a.label} label={a.label} strong={a.primary} disabled={share.busy} onPress={a.onPress} />
           ))}
         </View>
       ) : null}
-      {line.kind === "locked" ? (
-        <View style={styles.act}>
+      {line.kind === "locked" || nobody ? (
+        <View style={[styles.act, styles.said]}>
           <RowAction
-            label={t("talkAsk.ask")}
+            label={nobody?.ask ? t("audience.plan.ask", { owner: nobody.ask }) : t("talkAsk.ask")}
             strong
-            disabled={ask.isPending}
+            disabled={ask.isPending || message.local !== undefined}
             onPress={() => {
               tapHaptic();
               ask.mutate(
@@ -193,46 +246,63 @@ function RequestButtons({ agent, ask }: { agent: Agent; ask: TalkAsked }) {
   );
 }
 
+/**
+ * Around the conversation's rows: where no agent answers me, my last message says so, as on the web. `here` is off where
+ * that isn't asked (a DM, a mission, a handed task, a channel I'm not in, an older page apart from the end).
+ */
+export function TalkPlaceScope({
+  channelId,
+  threadId,
+  list,
+  here,
+  children,
+}: {
+  channelId: string;
+  threadId: string | null;
+  list: readonly Message[];
+  here: boolean;
+  children: ReactNode;
+}) {
+  const orgId = useOrgId();
+  const { org } = useOrg();
+  const dir = useDirectory();
+  const speaks = here && can(org ?? undefined, "talk_to_agents");
+  const members = useRoster(orgId, channelId, speaks).data;
+  const agents = useMemo(
+    () => (speaks ? (members ?? []).flatMap((m) => (m.type === "agent" ? (dir.agentById.get(m.id) ?? []) : [])) : null),
+    [speaks, members, dir.agentById],
+  );
+  const last = list.findLast((m) => m.threadId === threadId);
+  const place = useTalkPlace(orgId, channelId, useMeId(), last, agents, dir.memberByHandle);
+  return <TalkPlaceContext.Provider value={place}>{children}</TalkPlaceContext.Provider>;
+}
+
 /** The agents the draft names that don't answer me (none when my roles don't talk to agents at all). */
 export function lockedIn(text: string, agents: readonly Agent[], talks: boolean): Agent[] {
   return talks ? lockedMentions(text, agents) : [];
 }
 
-/** Over the field while the draft names agents that don't answer me: said before sending, one line each. */
-export function TalkComposerHint({ agents }: { agents: readonly Agent[] }) {
-  const glass = composerGlass(liquidHere, useTheme());
-  if (agents.length === 0) return null;
-  return (
-    <View style={[styles.hint, glass && styles.glassHint]} accessibilityLiveRegion="polite">
-      {glass ? <ComposerBackdrop radius={16} /> : null}
-      {agents.map((a) => (
-        <HintLine key={a.id} agent={a} />
-      ))}
-    </View>
-  );
-}
+/** In the field while the draft names agents that don't answer me: said before sending, a note each. */
+export const TalkComposerHint = ({ agents }: { agents: readonly Agent[] }) =>
+  agents.map((a) => <HintLine key={a.id} agent={a} />);
 
-/** One agent's line: its plan's, with the way out (`usePlanShare`), else that I may ask after sending. */
+/** One agent's note: its plan's, with the way out (`usePlanShare`), else that I may ask after sending. */
 function HintLine({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
-  const { colors } = useTheme();
   const share = usePlanShare(agent);
   return (
-    <View style={styles.hintRow}>
-      <LineIcon name="lock" size={13} color={colors.muted} variant="footnote" />
-      <View style={styles.grow}>
-        <Text variant="footnote" tone="muted">
-          {share ? share.text : t("talkAsk.composer", { name: agent.name })}
-        </Text>
-        {share && share.actions.length > 0 ? (
-          <View style={styles.acts}>
-            {share.actions.map((a) => (
+    <ComposerNote
+      icon="lock"
+      acts={
+        share && share.actions.length > 0
+          ? share.actions.map((a) => (
               <RowAction key={a.label} label={a.label} strong={a.primary} disabled={share.busy} onPress={a.onPress} />
-            ))}
-          </View>
-        ) : null}
-      </View>
-    </View>
+            ))
+          : null
+      }
+    >
+      {share ? share.text : t("talkAsk.composer", { name: agent.name })}
+    </ComposerNote>
   );
 }
 
@@ -254,10 +324,8 @@ const styles = StyleSheet.create({
   detail: { marginTop: 2 },
   // The text column: the icon's 15 and the 8 after it.
   act: { paddingLeft: 15 + 8, alignItems: "flex-start" },
+  // A `RowAction` keeps 4 around its word: the word, not its room, stands on the sentence's edge.
+  said: { marginLeft: ROW_CARD_INSET.paddingRight - ROW_CARD_INSET.paddingLeft },
   acts: { flexDirection: "row", flexWrap: "wrap", columnGap: 16 },
   buttons: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 8 },
-  hint: { gap: 4, paddingBottom: 6 },
-  glassHint: { paddingHorizontal: 12, paddingVertical: 8, marginBottom: 4 },
-  hintRow: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
-  grow: { flex: 1, minWidth: 0 },
 });

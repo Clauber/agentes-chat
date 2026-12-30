@@ -275,6 +275,28 @@ test("Esc leaves the edit, unchanged words ask the server nothing, and a refusal
   expect(screen().getByText("Editando mensagem")).toBeTruthy();
 });
 
+test("while an edit is on its way, neither Cancel nor Esc closes it as if nothing changed", async () => {
+  const { api } = await open();
+  let refuse = () => {};
+  api.chat.editMessage = () =>
+    new Promise((_, no) => {
+      refuse = () => no(new Error("down"));
+    });
+  await pick("mine", "Editar mensagem");
+  await type("outra coisa");
+  await key("Enter");
+  const cancel = () => screen().getByRole("button", { name: "Cancelar" }) as HTMLButtonElement;
+  expect(cancel().disabled).toBe(true);
+  await act(async () => fireEvent.keyDown(document.body, { key: "Escape" }));
+  await settle(4);
+  expect(box().value).toBe("outra coisa");
+  await act(async () => refuse());
+  await settle(4);
+  expect(cancel().disabled).toBe(false);
+  await click(cancel());
+  expect(box().value).toBe("");
+});
+
 test("an Esc meant for something nearer keeps the edit: a word being composed, the buttons over the selection", async () => {
   await open();
   await pick("mine", "Editar mensagem");
@@ -382,6 +404,20 @@ test("a right click inside a message's history is not the message's: its menu st
   await act(async () => fireEvent.contextMenu(version));
   await settle(2);
   expect(screen().queryByRole("menu")).toBeNull();
+});
+
+test("the history open on a message shows none of its words once it is deleted, its place kept", async () => {
+  const { api, hear, state } = await open();
+  const m = state.messages.find((x) => x.id === "many") as Message;
+  await click(within(row("many")).getByRole("button", { name: "Editada" }));
+  await settle(6);
+  expect(screen().getByRole("dialog").textContent).toContain("Release");
+  api.chat.messageVersions = async () => {
+    throw new ApiError(404, "not_found", "Message not found");
+  };
+  const tombstone = { ...m, body: "Message deleted", meta: {}, editedAt: null, deleted: true as const };
+  await hear({ type: "message.deleted", channelId: ENG_ID, threadId: null, messageId: "many", tombstone });
+  await waitFor(() => expect(screen().queryByRole("dialog")?.textContent ?? "").not.toContain("Release"));
 });
 
 test("two messages deleted in a row: each has its own Undo", async () => {

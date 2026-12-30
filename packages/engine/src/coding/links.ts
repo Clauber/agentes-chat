@@ -10,7 +10,7 @@ import { parseChannelNames } from "../messages";
 import { can } from "../organizations";
 import { adminChannelSql } from "../task-access";
 import { type CodingDeps, ownSessionSources } from "./access";
-import type { CodingSession } from "./provider";
+import { CodingRefused, type CodingSession } from "./provider";
 import type { CodingRef } from "./refs";
 import { cleanLine, type SessionApp, type SessionSource } from "./source";
 import { type CodingLink, sessionAppOf } from "./steps";
@@ -325,7 +325,8 @@ export async function controlCodingLink(deps: CodingDeps, actorId: string, link:
       input.action === "send"
         ? await provider.send(link.session, input.prompt, Bun.randomUUIDv7())
         : await provider.stop(link.session);
-  } catch {
+  } catch (error) {
+    if (error instanceof CodingRefused) throw error;
     throw new ConflictError("The coding app did not confirm this change. Refresh before trying again");
   }
   const saved = await saveLink(deps, link, session);

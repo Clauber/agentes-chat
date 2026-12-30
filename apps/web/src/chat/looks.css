@@ -190,11 +190,6 @@
   font-size: var(--text-sm);
   color: var(--ink);
 }
-.ac-msg[data-look="bubbles"]
-  :is(.ac-msg__text + .ac-eventpill, :is(.ac-visually-hidden, .ac-msg__head) + :is(.rq-open, .run-canceled))
-  .ac-eventpill__action:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 6%, transparent);
-}
 /* A tab holding the viewer's next step (the kit's small button): the button `--action-clear` from every side, the
    tab's corner the button's plus that room. */
 .ac-msg[data-look="bubbles"]

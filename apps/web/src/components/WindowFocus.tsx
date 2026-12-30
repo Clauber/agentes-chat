@@ -1,3 +1,4 @@
+import { cx } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { nearerEsc } from "@/hooks/useEscClose";
@@ -8,7 +9,18 @@ import { nearerEsc } from "@/hooks/useEscClose";
  * (`preventDefault`). The children are never remounted on the way: they always render into one element of their own,
  * which moves between this spot and <body>, so a zoom, a filter or a picked item stays as it was.
  */
-export function WindowFocus({ on, onLeave, children }: { on: boolean; onLeave: () => void; children: ReactNode }) {
+export function WindowFocus({
+  on,
+  onLeave,
+  className,
+  children,
+}: {
+  on: boolean;
+  onLeave: () => void;
+  /** For the place the children keep, where what is around spaces them (a message's parts). */
+  className?: string;
+  children: ReactNode;
+}) {
   const [host] = useState(() => {
     const el = document.createElement("div");
     el.className = "window-focus";
@@ -22,11 +34,16 @@ export function WindowFocus({ on, onLeave, children }: { on: boolean; onLeave: (
     host.toggleAttribute("data-on", on);
     if (held instanceof HTMLElement && held !== document.activeElement && host.contains(held))
       held.focus({ preventScroll: true });
-    // `fixed` in <body> is the window's whatever the page's boxes do; everything else, #root, goes inert under it.
-    const root = on ? document.getElementById("root") : null;
-    if (root) root.inert = true;
+    // `fixed` in <body> is the window's whatever the page's boxes do; everything else, #root and a side panel the
+    // children stand in, goes inert under it. One already inert (#root under that panel) is not its to give back.
+    const under = on
+      ? [...document.querySelectorAll<HTMLElement>("#root, .thread-panel, .thread-panel__scrim")].filter(
+          (el) => !el.inert,
+        )
+      : [];
+    for (const el of under) el.inert = true;
     return () => {
-      if (root) root.inert = false;
+      for (const el of under) el.inert = false;
     };
   }, [on, host]);
   useLayoutEffect(() => () => host.remove(), [host]);
@@ -43,7 +60,7 @@ export function WindowFocus({ on, onLeave, children }: { on: boolean; onLeave: (
     return () => window.removeEventListener("keydown", onKey);
   }, [on]);
   return (
-    <div ref={spot} className="window-focus__spot">
+    <div ref={spot} className={cx("window-focus__spot", className)}>
       {createPortal(children, host)}
     </div>
   );

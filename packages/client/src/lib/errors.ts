@@ -1,5 +1,5 @@
 import type { TFunction } from "i18next";
-import { ApiError, NetworkError } from "../api/http";
+import { ApiError, NetworkError, noRoute } from "../api/http";
 import type { AuthConfig, OrgStanding } from "../api/types";
 import { widgetWaitOf, widgetWaitText } from "../dashboards/lib";
 import { refusalText } from "./audience";
@@ -76,6 +76,7 @@ const KNOWN = {
   "call.person_not_member": "errors.call.personNotMember",
   "call.person_self": "errors.call.personSelf",
   "call.person_may_not": "errors.call.personMayNot",
+  "call.task_people": "errors.call.taskPeople",
   "call.guest_invite": "errors.call.guestInvite",
   "call.not_found": "errors.said.gone",
   "call.voice_not_found": "errors.said.gone",
@@ -439,6 +440,8 @@ const KNOWN = {
   "connector.headers_too_many": "errors.connector.headersTooMany",
   "connector.headers_with_sign_in": "errors.connector.headersWithSignIn",
   "connector.headers_unreadable": "errors.connector.headersUnreadable",
+  "connector.key_refused": "errors.connector.keyRefused",
+  "connector.busy": "errors.connector.keyUnchecked",
   "connector.no_oauth": "errors.connector.noOAuth",
   "connector.oauth_discovery": "errors.connector.oauthDiscovery",
   "connector.oauth_client_in_use": "errors.connector.ownClientInUse",
@@ -492,6 +495,8 @@ const KNOWN = {
   "org.resetting": "resetOrg.resetting",
   "account.not_restorable": "errors.account.notRestorable",
   "issue.assignee_outside": "errors.issue.assigneeOutside",
+  "issue.person_unknown": "errors.said.personUnknown",
+  "issue.agent_unknown": "errors.vault.agentsInvalid",
   "issue_column.stage_full": "errors.issue.stageFull",
   "issue_project.name_taken": "errors.issue.projectNameTaken",
   "issue_project.archived": "errors.issue.projectArchived",
@@ -739,6 +744,8 @@ const KNOWN = {
   // A card for several items, sent as one by an app that predates them.
   "secret.several": "errors.said.changed",
   "mission.plan_conflict": "errors.said.changed",
+  // An Undo of this client's own: the list was changed since by someone else.
+  "repositories.changed": "errors.said.changed",
   "run.state_changed": "errors.said.changed",
   "action.changed_since": "errors.said.tooLateUndo",
   "action.expired": "errors.said.tooLateUndo",
@@ -780,6 +787,9 @@ const KNOWN = {
   "agent_mail.file_virus": "errors.agentEmail.fileVirus",
   "agent_mail.file_too_large": "errors.agentEmail.fileTooLarge",
   "agent_mail.service_down": "errors.agentEmail.serviceDown",
+  "agent_mail.signature_unchecked": "errors.agentEmail.signatureUnchecked",
+  "agent_mail.signature_locked": "errors.agentEmail.signatureLocked",
+  "agent_mail.signature_picture_gone": "errors.said.gone",
   // The workspace's own domain for its agents' email (ADR 0333).
   "agent_mail.no_domain": "errors.said.gone",
   "agent_mail.domain_invalid": "errors.emailDomain.invalid",
@@ -847,6 +857,7 @@ const KNOWN = {
   "maestri.unsupported": "coding.maestriUnsupported",
   "maestri.unavailable": "coding.maestriUnavailable",
   "maestri.failed": "coding.maestriFailed",
+  "coding.t3_above_access": "coding.t3AboveAccess",
   "url.not_found": "errors.said.hostNotFound",
   "database.too_long": "errors.said.tooLong",
   "device.description_too_long": "errors.said.tooLong",
@@ -899,6 +910,7 @@ const KNOWN = {
   "channel.roles_max": "errors.said.rolesMax",
   "channel.roles_private": "errors.said.rolesPrivate",
   "channel.roles_unknown": "errors.said.rolesUnknown",
+  "connector.address_unreachable": "errors.said.checkAddress",
   "connector.mcp_status": "errors.said.mcpUnreachable",
   "connector.mcp_unreachable": "errors.said.mcpUnreachable",
   "connector.not_approved": "errors.said.notApproved",
@@ -1255,6 +1267,9 @@ export const deviceFailure = (error: unknown) =>
   !networkThrow(error) &&
   !(error instanceof Error && (error.name === "AbortError" || error.name === "TimeoutError"));
 
+const isSignatureRefusal = (reason: string): reason is "money" | "poses" | "link" | "unsafe" =>
+  ["money", "poses", "link", "unsafe"].includes(reason);
+
 /**
  * A known server code in the person's language, and any other limit (a 429, or `rate_limited`) as "too many tries",
  * since the server says those in English. Null for anything else (the caller keeps its own words). `locale`
@@ -1301,6 +1316,11 @@ export function knownErrorText(t: TFunction, error: unknown, locale = "en"): str
     const name = typeof error.params?.agentName === "string" ? error.params.agentName : "";
     return wait ? widgetWaitText(t, locale, wait, name) : t("widgets.wait.planUnknown", { name });
   }
+  // What a signature under an agent's emails was refused for; a reason this build doesn't know: it isn't safe.
+  if (error.code === "agent_mail.signature_refused") {
+    const reason = String(error.params?.reason);
+    return t(`errors.agentEmail.signature.${isSignatureRefusal(reason) ? reason : "unsafe"}`);
+  }
   // The server's limit, in the unit it reads best in ("10 GB").
   if (error.code === "artifact.file_too_large") {
     const maxMb = error.params?.maxMb;
@@ -1341,6 +1361,22 @@ export const hasWordsFor = (code: string) => Object.hasOwn(KNOWN, code);
 
 /** The server knows no session for this request (401): only signing in again helps. */
 export const sessionEnded = (error: unknown) => error instanceof ApiError && error.status === 401;
+
+/** Tasks a press continues in several calls, the server refusing one after `done` of its `total` went on: `cause` says why. */
+export class PartlyContinued extends Error {
+  constructor(
+    readonly done: number,
+    readonly total: number,
+    cause: unknown,
+  ) {
+    super(`${done} of ${total} tasks went on`, { cause });
+    this.name = "PartlyContinued";
+  }
+}
+
+/** How many went on, without why the others didn't (`errorText` says both). */
+export const partlyContinuedText = (t: TFunction, { done, total }: PartlyContinued) =>
+  t("errors.partlyContinued", { done, total });
 
 /** What the request named isn't there anymore (deleted, archived, or never this person's to see): trying again won't help. */
 export const isGone = (error: unknown) => error instanceof ApiError && (error.status === 404 || error.status === 410);
@@ -1384,6 +1420,7 @@ const noAnswerText = (t: TFunction) => t(deviceOffline() ? "common.offline" : "c
 function untranslatedText(t: TFunction, error: ApiError): string {
   const told = error.status < 500 || (error.code.startsWith("machine.") && error.code !== "machine.internal");
   if (!told || !error.message) return t("common.ourSide");
+  if (noRoute(error)) return t("errors.said.oldServer");
   if (isGone(error)) return t("errors.said.gone");
   if (readsEnglish(t)) return error.message;
   // An agent's card (`cardRefusal`): the person filled nothing in there.
@@ -1603,6 +1640,8 @@ export function vaultConnectRefusal(t: TFunction, kind: string, error: unknown, 
  * `maxMb`: the most the caller's request may carry, said when the server or a proxy before it refuses its size.
  */
 export function errorText(t: TFunction, error: unknown, locale?: string, { maxMb }: { maxMb?: number } = {}): string {
+  if (error instanceof PartlyContinued)
+    return t("common.joinSentences", { a: partlyContinuedText(t, error), b: errorText(t, error.cause, locale) });
   if (error instanceof ApiError) {
     const known = knownErrorText(t, error, locale);
     if (known) return known;
@@ -1627,6 +1666,9 @@ const KEY_FAILURES = new Set([
   "run.provider_invalid_key",
   "run.provider_no_access",
 ]);
+
+/** The key the agent thinks with is missing, refused or out of credit. */
+export const isKeyFailure = (code: string) => KEY_FAILURES.has(code);
 
 /**
  * A reply whose agent opened a picture or PDF its AI reads as text only through its connection (`meta.filesTextOnly`):

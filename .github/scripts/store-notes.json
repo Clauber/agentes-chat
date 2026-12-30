@@ -1,61 +1,296 @@
 {
   "ios": {
-    "version": "0.1.39",
+    "version": "0.1.41",
     "notes": {
       "en-US": [
+        "A new look across the whole app.",
+        "",
+        "- Create a task, an event or a routine by writing a single line. The app picks up the day and the time.",
+        "- Edit the wiki right on the page.",
+        "- Edit or delete a message you sent.",
+        "- Conversations open faster.",
+        "",
         "Calls",
-        "- Your microphone works in calls on iPhone. In earlier versions agents and people couldn't hear you.",
-        "- A call rings until the person or the agent has really joined.",
-        "- When an agent shares its screen in a call, everyone in the call sees it. Pinch to zoom in.",
-        "- Bring anyone in the workspace into a direct call. They never see the conversation.",
-        "- Choose how fast an agent speaks.",
+        "- Tapping the word under a call button now works too, such as Answer or Decline.",
+        "- The call screen shows who is there as soon as you join."
+      ],
+      "de-DE": [
+        "Neues Design in der ganzen App.",
         "",
-        "Calendar",
-        "- A small month with the days ahead, and Join on what is on now.",
+        "- Erstelle eine Aufgabe, einen Termin oder eine Routine mit einer einzigen Zeile. Die App erkennt Tag und Uhrzeit.",
+        "- Bearbeite das Wiki direkt auf der Seite.",
+        "- Bearbeite oder lösche eine Nachricht, die du gesendet hast.",
+        "- Unterhaltungen öffnen sich schneller.",
         "",
-        "Chat",
-        "- Continue an answer that was cut off midway."
+        "Anrufe",
+        "- Auch ein Tipp auf das Wort unter einer Anruftaste wirkt jetzt, etwa Annehmen oder Ablehnen.",
+        "- Der Anrufbildschirm zeigt sofort beim Beitreten, wer da ist."
+      ],
+      "es-ES": [
+        "Nuevo diseño en toda la app.",
+        "",
+        "- Crea una tarea, un evento o una rutina escribiendo una sola línea. La app reconoce el día y la hora.",
+        "- Edita la wiki en la misma página.",
+        "- Edita o elimina un mensaje que has enviado.",
+        "- Las conversaciones se abren más rápido.",
+        "",
+        "Llamadas",
+        "- Ahora también puedes tocar la palabra debajo de un botón de la llamada, como Contestar o Rechazar.",
+        "- La pantalla de la llamada muestra quién está en cuanto entras."
+      ],
+      "es-MX": [
+        "Nuevo diseño en toda la app.",
+        "",
+        "- Crea una tarea, un evento o una rutina escribiendo una sola línea. La app reconoce el día y la hora.",
+        "- Edita la wiki en la misma página.",
+        "- Edita o elimina un mensaje que enviaste.",
+        "- Las conversaciones se abren más rápido.",
+        "",
+        "Llamadas",
+        "- Ahora también puedes tocar la palabra debajo de un botón de la llamada, como Contestar o Rechazar.",
+        "- La pantalla de la llamada muestra quién está en cuanto entras."
+      ],
+      "fr-FR": [
+        "Nouveau design dans toute l'app.",
+        "",
+        "- Créez une tâche, un événement ou une routine en écrivant une seule ligne. L'app reconnaît le jour et l'heure.",
+        "- Modifiez le wiki directement sur la page.",
+        "- Modifiez ou supprimez un message que vous avez envoyé.",
+        "- Les conversations s'ouvrent plus vite.",
+        "",
+        "Appels",
+        "- Toucher le mot sous un bouton d'appel fonctionne aussi, comme Répondre ou Refuser.",
+        "- L'écran d'appel montre qui est là dès que vous rejoignez l'appel."
+      ],
+      "id": [
+        "Tampilan baru di seluruh aplikasi.",
+        "",
+        "- Buat tugas, acara, atau rutinitas cukup dengan menulis satu baris. Aplikasi mengenali hari dan jamnya.",
+        "- Edit wiki langsung di halamannya.",
+        "- Edit atau hapus pesan yang kamu kirim.",
+        "- Percakapan terbuka lebih cepat.",
+        "",
+        "Panggilan",
+        "- Mengetuk kata di bawah tombol panggilan kini juga berfungsi, seperti Jawab atau Tolak.",
+        "- Layar panggilan menampilkan siapa yang ada begitu kamu bergabung."
+      ],
+      "it": [
+        "Nuovo look in tutta l'app.",
+        "",
+        "- Crea un'attività, un evento o una routine scrivendo una sola riga. L'app riconosce il giorno e l'ora.",
+        "- Modifica il wiki direttamente sulla pagina.",
+        "- Modifica o elimina un messaggio che hai inviato.",
+        "- Le conversazioni si aprono più in fretta.",
+        "",
+        "Chiamate",
+        "- Ora funziona anche toccare la parola sotto un pulsante della chiamata, come Rispondi o Rifiuta.",
+        "- La schermata di chiamata mostra chi c'è appena entri."
+      ],
+      "ja": [
+        "アプリ全体のデザインを一新しました。",
+        "",
+        "- 1行書くだけで、タスク、予定、ルーティンを作成できます。日付と時刻はアプリが読み取ります。",
+        "- Wikiをページ上で直接編集できます。",
+        "- 送信したメッセージを編集、削除できます。",
+        "- 会話がより速く開くようになりました。",
+        "",
+        "通話",
+        "- 「応答」や「拒否」など、通話ボタンの下の文字をタップしても操作できるようになりました。",
+        "- 通話に参加するとすぐに、誰がいるかが表示されます。"
+      ],
+      "ko": [
+        "앱 전체의 디자인이 새로워졌어요.",
+        "",
+        "- 한 줄만 쓰면 작업, 일정, 루틴을 만들 수 있어요. 날짜와 시간은 앱이 알아서 읽어요.",
+        "- Wiki를 페이지에서 바로 편집하세요.",
+        "- 보낸 메시지를 편집하거나 삭제하세요.",
+        "- 대화가 더 빨리 열려요.",
+        "",
+        "통화",
+        "- 이제 받기, 거절 등 통화 버튼 아래의 글자를 눌러도 작동해요.",
+        "- 통화에 참여하자마자 누가 있는지 보여요."
+      ],
+      "nl-NL": [
+        "Een nieuw uiterlijk in de hele app.",
+        "",
+        "- Maak een taak, afspraak of routine door één regel te schrijven. De app herkent de dag en de tijd.",
+        "- Bewerk de wiki direct op de pagina.",
+        "- Bewerk of verwijder een bericht dat je hebt gestuurd.",
+        "- Gesprekken in de chat openen sneller.",
+        "",
+        "Gesprekken",
+        "- Tikken op het woord onder een gespreksknop werkt nu ook, zoals Opnemen of Weigeren.",
+        "- Het gespreksscherm toont wie er is zodra je meedoet."
+      ],
+      "pl": [
+        "Nowy wygląd całej aplikacji.",
+        "",
+        "- Utwórz zadanie, wydarzenie lub rutynę, pisząc jedną linijkę. Aplikacja rozpozna dzień i godzinę.",
+        "- Edytuj wiki wprost na stronie.",
+        "- Edytuj lub usuń wysłaną wiadomość.",
+        "- Czaty otwierają się szybciej.",
+        "",
+        "Rozmowy",
+        "- Działa też dotknięcie słowa pod przyciskiem połączenia, np. Odbierz lub Odrzuć.",
+        "- Ekran rozmowy od razu po dołączeniu pokazuje, kto w niej jest."
       ],
       "pt-BR": [
+        "Visual novo no app inteiro.",
+        "",
+        "- Crie uma tarefa, um evento ou uma rotina escrevendo uma linha só. O app entende o dia e a hora.",
+        "- Edite a wiki direto na página.",
+        "- Edite ou apague uma mensagem que você enviou.",
+        "- As conversas abrem mais rápido.",
+        "",
         "Chamadas",
-        "- O seu microfone funciona nas chamadas no iPhone. Nas versões anteriores, agentes e pessoas não ouviam você.",
-        "- A chamada toca até a pessoa ou o agente entrar de verdade.",
-        "- Quando um agente mostra a tela numa chamada, todos nela veem. Use dois dedos para ampliar.",
-        "- Traga qualquer pessoa do workspace para uma chamada direta. Ela nunca vê a conversa.",
-        "- Escolha a velocidade da fala do agente.",
+        "- Tocar na palavra embaixo de um botão da chamada agora também funciona, como Atender ou Recusar.",
+        "- A tela da chamada mostra quem está nela assim que você entra."
+      ],
+      "ru": [
+        "Новый дизайн всего приложения.",
         "",
-        "Calendário",
-        "- Um mês pequeno com os próximos dias, e Entrar no que está acontecendo agora.",
+        "- Создавайте задачу, событие или регулярную задачу одной строкой. Приложение само распознает день и время.",
+        "- Правьте Wiki прямо на странице.",
+        "- Изменяйте и удаляйте отправленные сообщения.",
+        "- Чаты открываются быстрее.",
         "",
-        "Chat",
-        "- Continue uma resposta que parou no meio."
+        "Звонки",
+        "- Теперь можно нажимать и на слово под кнопкой звонка, например «Ответить» или «Отклонить».",
+        "- Экран звонка сразу после входа показывает, кто в нем участвует."
+      ],
+      "tr": [
+        "Uygulamanın tamamında yeni bir görünüm.",
+        "",
+        "- Tek bir satır yazarak görev, etkinlik veya rutin oluşturun. Uygulama günü ve saati anlar.",
+        "- Wiki'yi doğrudan sayfada düzenleyin.",
+        "- Gönderdiğiniz bir mesajı düzenleyin veya silin.",
+        "- Sohbetler daha hızlı açılıyor.",
+        "",
+        "Aramalar",
+        "- Arama düğmesinin altındaki sözcüğe dokunmak da artık çalışıyor, örneğin Yanıtla veya Reddet.",
+        "- Arama ekranı, katıldığınız anda kimlerin orada olduğunu gösteriyor."
+      ],
+      "zh-Hans": [
+        "整个应用焕然一新。",
+        "",
+        "- 只需写一行字，就能创建任务、日程或例行工作。应用会识别日期和时间。",
+        "- 直接在页面上编辑 Wiki。",
+        "- 编辑或删除你发送的消息。",
+        "- 对话打开得更快。",
+        "",
+        "通话",
+        "- 现在点按通话按钮下方的文字也有效，例如“接听”或“拒绝”。",
+        "- 加入通话后，立即显示谁在通话中。"
       ]
     }
   },
   "android": {
-    "version": "0.1.40",
+    "version": "0.1.44",
     "notes": {
       "en-US": [
-        "Conversations",
-        "- A new conversations screen, and a quicker way to start one.",
-        "- Links and code inside bold or italic text show correctly.",
-        "- Lists inside lists keep their shape.",
+        "Conversations open faster.",
         "",
-        "Calls",
-        "- With the app open, a call from any of your workspaces rings.",
-        "- During a call, a notification shows it is on, with a button to hang up.",
-        "- A missed direct call leaves a note in the conversation, with a button to call back."
+        "- The app no longer closes when you leave a form with something written in it.",
+        "- The call screen shows who is there as soon as you join.",
+        "- Links in messages keep their underline."
+      ],
+      "de-DE": [
+        "Unterhaltungen öffnen sich schneller.",
+        "",
+        "- Die App schließt sich nicht mehr, wenn du ein ausgefülltes Formular verlässt.",
+        "- Der Anrufbildschirm zeigt sofort beim Beitreten, wer da ist.",
+        "- Links in Nachrichten bleiben unterstrichen."
+      ],
+      "es-419": [
+        "Las conversaciones se abren más rápido.",
+        "",
+        "- La app ya no se cierra al salir de un formulario con algo escrito.",
+        "- La pantalla de la llamada muestra quién está en cuanto entras.",
+        "- Los enlaces de los mensajes conservan el subrayado."
+      ],
+      "es-ES": [
+        "Las conversaciones se abren más rápido.",
+        "",
+        "- La app ya no se cierra al salir de un formulario con algo escrito.",
+        "- La pantalla de la llamada muestra quién está en cuanto entras.",
+        "- Los enlaces de los mensajes conservan el subrayado."
+      ],
+      "fr-FR": [
+        "Les conversations s'ouvrent plus vite.",
+        "",
+        "- L'app ne se ferme plus quand vous quittez un formulaire déjà commencé.",
+        "- L'écran d'appel montre qui est là dès que vous rejoignez l'appel.",
+        "- Les liens des messages restent soulignés."
+      ],
+      "id": [
+        "Percakapan terbuka lebih cepat.",
+        "",
+        "- Aplikasi tidak lagi tertutup saat kamu meninggalkan formulir yang sudah diisi.",
+        "- Layar panggilan menampilkan siapa yang ada begitu kamu bergabung.",
+        "- Tautan di pesan tetap bergaris bawah."
+      ],
+      "it-IT": [
+        "Le conversazioni si aprono più in fretta.",
+        "",
+        "- L'app non si chiude più quando esci da un modulo già iniziato.",
+        "- La schermata di chiamata mostra chi c'è appena entri.",
+        "- I link nei messaggi restano sottolineati."
+      ],
+      "ja-JP": [
+        "会話がより速く開くようになりました。",
+        "",
+        "- 入力途中のフォームを離れても、アプリが終了しなくなりました。",
+        "- 通話に参加するとすぐに、誰がいるかが表示されます。",
+        "- メッセージ内のリンクの下線が消えなくなりました。"
+      ],
+      "ko-KR": [
+        "대화가 더 빨리 열려요.",
+        "",
+        "- 작성 중인 양식에서 나가도 앱이 더 이상 종료되지 않아요.",
+        "- 통화에 참여하자마자 누가 있는지 보여요.",
+        "- 메시지 속 링크의 밑줄이 사라지지 않아요."
+      ],
+      "nl-NL": [
+        "Gesprekken in de chat openen sneller.",
+        "",
+        "- De app sluit niet meer als je een ingevuld formulier verlaat.",
+        "- Het gespreksscherm toont wie er is zodra je meedoet.",
+        "- Links in berichten blijven onderstreept."
+      ],
+      "pl-PL": [
+        "Czaty otwierają się szybciej.",
+        "",
+        "- Aplikacja nie zamyka się już po wyjściu z częściowo wypełnionego formularza.",
+        "- Ekran rozmowy od razu po dołączeniu pokazuje, kto w niej jest.",
+        "- Linki w wiadomościach pozostają podkreślone."
       ],
       "pt-BR": [
-        "Conversas",
-        "- Tela de conversas nova, e um jeito mais rápido de começar uma conversa.",
-        "- Links e códigos dentro de negrito ou itálico aparecem certos.",
-        "- Listas dentro de listas mantêm o formato.",
+        "As conversas abrem mais rápido.",
         "",
-        "Chamadas",
-        "- Com o app aberto, toca a chamada de qualquer workspace seu.",
-        "- Durante uma chamada, uma notificação mostra que ela está ativa e tem o botão para desligar.",
-        "- Chamada direta perdida deixa um aviso na conversa, com o botão para ligar de volta."
+        "- O app não fecha mais quando você sai de um formulário com algo escrito.",
+        "- A tela da chamada mostra quem está nela assim que você entra.",
+        "- Os links nas mensagens continuam sublinhados."
+      ],
+      "ru-RU": [
+        "Чаты открываются быстрее.",
+        "",
+        "- Приложение больше не закрывается, когда вы выходите из начатой формы.",
+        "- Экран звонка сразу после входа показывает, кто в нем участвует.",
+        "- Ссылки в сообщениях остаются подчеркнутыми."
+      ],
+      "tr-TR": [
+        "Sohbetler daha hızlı açılıyor.",
+        "",
+        "- İçine bir şey yazdığınız formdan çıkınca uygulama artık kapanmıyor.",
+        "- Arama ekranı, katıldığınız anda kimlerin orada olduğunu gösteriyor.",
+        "- Mesajlardaki bağlantıların altı çizili kalıyor."
+      ],
+      "zh-CN": [
+        "对话打开得更快。",
+        "",
+        "- 离开已填写内容的表单时，应用不会再关闭。",
+        "- 加入通话后，立即显示谁在通话中。",
+        "- 消息中的链接会一直保留下划线。"
       ]
     }
   }

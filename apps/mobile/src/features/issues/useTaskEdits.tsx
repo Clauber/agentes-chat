@@ -17,18 +17,22 @@ import { useOrg } from "@/providers/org";
 import { Button, confirmAction, type HeaderMenuItem, Locked, SheetFoot, SheetTitle, Text, TOUCH, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useShareWork } from "../chat/WorkLine";
+import { askToStopRun } from "../routines/hooks";
 import { type ActionChoice, chooseAction } from "../settings/parts";
 import { useDirectory, useErrorToast, useMeId, useOrgId } from "../shared/hooks";
+import { pickOne } from "../shared/PickerSheet";
 import { errorHaptic, goBack, successHaptic, tapHaptic } from "../shared/parts";
+import { inGroup } from "../shared/pick-options";
 import { useSheet } from "../shared/SheetHost";
 import { TextArea } from "../shared/TextArea";
-import { columnChoices, columnOfIssue } from "./logic";
+import { WhoSeesTray } from "../shared/WhoSees";
+import { columnChoices, columnOfIssue, firstAgentAdded } from "./logic";
 import { useColumnLabel } from "./parts";
-import { firstAgentAdded, openTaskPick, type TaskPick } from "./pick";
 import { pickDue } from "./pick-due";
 import { useStartAgent } from "./useStartAgent";
+import { useTaskPicks } from "./useTaskPicks";
 
-/** The most columns a menu at the finger holds: more of them open a list of their own, by stage. */
+/** The most columns a menu at the finger holds: more of them open a list, by stage. */
 const MENU_MOST = 8;
 
 /** The description in the wiki's editor. */
@@ -60,20 +64,38 @@ export function useFinish(i: Issue) {
   return { label: t(open ? "mobile.issues.finish" : "mobile.issues.reopen"), pending: action.isPending, run };
 }
 
+/** Who sees a task: saved by the tray's button, one change in its history whatever one touched on the way. */
+function TaskSees({ issue: i }: { issue: Issue }) {
+  const { t } = useTranslation();
+  const action = useIssueAction(useOrgId());
+  const audience = i.audience ?? { mode: "everyone" as const, userIds: [], channelId: null };
+  return (
+    <WhoSeesTray
+      title={t("whoSees.taskTitle")}
+      value={audience}
+      {...(audience.channelId ? { note: t("whoSees.tied") } : {})}
+      saving={action.isPending}
+      save={(choice) => action.mutateAsync({ type: "audience", id: i.id, audience: choice })}
+    />
+  );
+}
+
 /**
- * What changes a task's fields: its state (the board's columns, or the stages while they load), its priority and its due
- * date from a menu at the finger; who does it (several, each tap saved at once; the first agent it gets is asked and
- * starts), its project and who sees it on pushed screens of their own. What one picks shows at once; a change refused
- * puts it back and says why.
+ * What changes a task's fields, each picked where it is pressed: its state (the board's columns, or the stages while
+ * they load), its priority and its due date from a menu at the finger; who does it (several, each touch saved at once;
+ * the first agent it gets is asked and starts), its project and who sees it on a sheet. What one picks shows at once; a
+ * change refused puts it back and says why.
  */
 export function useIssuePickers(i: Issue) {
   const { t } = useTranslation();
+  const sheet = useSheet();
   const orgId = useOrgId();
   const action = useIssueAction(orgId);
   const start = useStartAgent();
   const columns = useIssueColumns(orgId);
   const columnLabel = useColumnLabel();
   const failed = useErrorToast();
+  const { pickWho, pickProject } = useTaskPicks();
   const update = (patch: Extract<Parameters<typeof action.mutate>[0], { type: "update" }>["patch"]) =>
     action.mutate({ type: "update", id: i.id, patch }, { onError: failed });
   // One tap on the who picker, saved at once (ADR 0188). The first agent the task gets is asked and starts on it, the
@@ -88,25 +110,28 @@ export function useIssuePickers(i: Issue) {
       throw error;
     });
   };
-  const pickOn = (pick: TaskPick) => {
-    openTaskPick(pick);
-    router.push("/issues/pick");
-  };
   const choose = (title: string, options: ActionChoice[]) => chooseAction(title, options, t("common.cancel"));
-  const board = columnChoices(columns.data ?? []).flatMap((stage) => stage.columns);
+  const stages = columnChoices(columns.data ?? []);
+  const board = stages.flatMap((stage) => stage.columns);
   const column = columnOfIssue(i, board);
   return {
     column,
     columnLabel,
-    pickColumn: () => {
-      if (board.length > MENU_MOST)
-        return pickOn({
-          what: "column",
-          value: column?.id ?? null,
-          apply: (to) => {
-            if (to.id !== column?.id) update({ columnId: to.id });
-          },
+    pickColumn: async () => {
+      if (board.length > MENU_MOST) {
+        const to = await pickOne({
+          title: t("issues.column"),
+          value: column?.id,
+          options: stages.flatMap((s) =>
+            inGroup(
+              t(`mobile.issues.section.${s.stage}`),
+              s.columns.map((to) => ({ key: to.id, label: columnLabel(to), labelLines: 0 })),
+            ),
+          ),
         });
+        if (to && to !== column?.id) update({ columnId: to });
+        return;
+      }
       choose(
         t("issues.column"),
         board.length > 0
@@ -125,15 +150,8 @@ export function useIssuePickers(i: Issue) {
             })),
       );
     },
-    pickAssignee: () => pickOn({ what: "who", value: i.assignees, apply: assign }),
-    pickProject: () =>
-      pickOn({
-        what: "project",
-        value: i.project ?? null,
-        apply: (projectId) => {
-          if (projectId !== (i.project?.id ?? null)) update({ projectId });
-        },
-      }),
+    pickAssignee: () => pickWho(i.assignees, assign),
+    pickProject: () => pickProject(i.project ?? null, (projectId) => update({ projectId })),
     pickPriority: () =>
       choose(
         t("issues.form.priority"),
@@ -147,7 +165,7 @@ export function useIssuePickers(i: Issue) {
       const dueDate = await pickDue(t, i.dueDate);
       if (dueDate !== undefined && dueDate !== i.dueDate) update({ dueDate });
     },
-    pickWhoSees: () => router.push({ pathname: "/who-sees", params: { number: i.number } }),
+    pickWhoSees: () => sheet.open(<TaskSees issue={i} />),
   };
 }
 
@@ -338,12 +356,16 @@ export function useIssueMenu(
     });
   if (w?.state === "running" && w.runId) {
     const runId = w.runId;
+    const end = () => stop.mutate(runId, { onError: failed });
     items.push({
       label: t("issues.work.stop"),
       icon: "pause",
       sf: "stop.circle",
       section: "end",
-      onPress: () => stop.mutate(runId, { onError: failed }),
+      onPress: () =>
+        w.background
+          ? askToStopRun(t, { title: null, agent: dir.nameOf({ type: "agent", id: w.agentId }) }, end)
+          : end(),
     });
   }
   if (isOpen(i))

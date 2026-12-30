@@ -30,7 +30,7 @@ import { humanize } from "@agenteschat/client/lib/custom-tools";
 import { whenAt } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import type { TFunction } from "i18next";
-import { Fragment, useEffect, useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -54,18 +54,19 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { Note } from "../ai/parts";
-import { closeAgentPick, openAgentPick } from "../dashboards/agent-pick";
 import { chatHref } from "../links/logic";
 import { Face } from "../shared/Face";
 import { LoadFailed, NoResults, useEmptyLook } from "../shared/FirstUse";
 import { useColors, useDirectory, useWhen } from "../shared/hooks";
+import { pickOne } from "../shared/PickerSheet";
 import { copyText } from "../shared/parts";
+import { agentOptions } from "../shared/pick-options";
 import { Gap, ReadOnlyNote, SettingsPage } from "./parts";
 
 /*
  * Configurações › Auditoria on the phone (admins), as the web's: the log by day, a sentence per row (who, what),
  * the line under it (about what, who asked, where) and how it ended; shortcuts on top and an agent to narrow it to,
- * picked on its own pushed screen (the agent picker every form shares) and taken off with the row's ×.
+ * taken off with the row's ×.
  * A row pushes its own screen with the reason, the approval or the secret, what was sent (secrets hidden), the
  * technical detail, and the conversation and the request to open. Words in `@agenteschat/client/lib/audit`.
  */
@@ -96,13 +97,11 @@ export function AuditScreen({ agentId: first = null }: { agentId?: string | null
   const reveal = useRevealCount();
   const days = useMemo(() => byDay(rows.slice(0, reveal), when.day), [rows, reveal, when.day]);
   const agent = agentId ? dir.agentById.get(agentId) : undefined;
-  // Every agent of the workspace (the log has those no one talks to), on the picker's own screen; the pick comes
-  // back here at once. The pick's state goes when the log closes.
-  const pickAgent = () => {
-    openAgentPick({ agentId, apply: setAgentId, title: t("audit.agent"), note: "", everyone: true });
-    router.push("/agent-pick");
+  // Every agent of the workspace: the log has those no one talks to.
+  const pickAgent = async () => {
+    const id = await pickOne({ title: t("audit.agent"), options: agentOptions(dir.agents), value: agentId });
+    if (id) setAgentId(id);
   };
-  useEffect(() => closeAgentPick, []);
 
   return (
     <SettingsPage title={t("settings.section.audit")} {...(admin ? { onRefresh: () => audit.refetch() } : {})}>

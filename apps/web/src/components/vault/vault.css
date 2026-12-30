@@ -661,7 +661,7 @@ html:not([data-pointer]) .vlt-drop__area:focus-visible {
   display: flex;
   flex-direction: column;
   margin: 0;
-  padding: 0 var(--space-3);
+  padding: 0 var(--space-4);
   list-style: none;
   border-radius: var(--radius-lg);
   box-shadow: inset 0 0 0 1px var(--line);

@@ -747,8 +747,11 @@ export function inviteRoutes(deps: AppDeps) {
       method: "post",
       path: "/invitations/{token}/request-new",
       tags,
-      summary: "Ask whoever invited you for a new invitation (the old one expired)",
-      description: "Email invitations only: an invitation link answers 404.",
+      summary: "Tell whoever invited you that the invitation expired, or that there is no room left",
+      description:
+        "Public: the token is the proof. An expired email invitation asks for a new one (once), one to a full " +
+        "workspace for a seat and a link that took all its people for more room (once a day each). 404 for a link " +
+        "turned off or run out, 409 for an invitation or a link that still works.",
       request: { params: Token },
       responses: { 204: noContent[204], ...errors },
     }),

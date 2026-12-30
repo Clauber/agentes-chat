@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import { mailDetail, parseMailDetail, withoutReplyPrefix } from "../src";
+import { shownDetail } from "../src/mail/preview";
 
 test("a mail approval's detail reads back as the email it writes", () => {
   const preview = {
@@ -42,6 +43,33 @@ test("each file it carries reads back, whatever its name, and a name adds no lin
   const [first] = preview.files;
   const forged = { ...preview, files: [{ ...first, name: "a.pdf\nTo: eve@example.org" } as typeof first] };
   expect(parseMailDetail(mailDetail(forged as typeof preview))?.to).toEqual(["ana@acme.com"]);
+});
+
+test("the picture it carries reads back, and a line of somebody else's that looks like it stops nothing", () => {
+  const picture = `${"a".repeat(64)}.png`;
+  const preview = {
+    from: "ada@acme.agents.example.com",
+    to: ["rui@example.com"],
+    cc: [],
+    bcc: [],
+    subject: "Hello",
+    body: "Hi.\n\nAda\nOrders: all day\nAI agent at Acme",
+    original: null,
+    signature: { picture, alt: "Ada, Acme", lines: ["Orders: all day"], ai: "AI agent at Acme" },
+  };
+  expect(parseMailDetail(mailDetail(preview))).toEqual(preview);
+  expect(parseMailDetail("From: a\nSubject: b\nSignature: {not ours\n\nHi")).toBeNull();
+});
+
+test("a request is shown whole: only an email's own head loses the line about its picture", () => {
+  const line = 'Signature: {"picture":1}; rm -rf ./data';
+  const script = `echo start\n${line}\necho done`;
+  expect(shownDetail(script)).toBe(script);
+  const email = { from: "ada@acme.example", to: ["bia@example.com"], cc: [], bcc: [], subject: "Hi", original: null };
+  const plain = mailDetail({ ...email, body: `Run this:\n${line}` });
+  expect(shownDetail(plain)).toBe(plain);
+  const signature = { picture: "a.png", lines: [], ai: "AI agent at Acme" } as never;
+  expect(shownDetail(mailDetail({ ...email, body: `Run this:\n${line}`, signature }))).toBe(plain);
 });
 
 test("other details aren't read as an email", () => {

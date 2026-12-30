@@ -10,7 +10,16 @@ import {
 } from "@agenteschat/engine";
 import { serverText } from "@agenteschat/i18n";
 import { callTool, connectApp } from "./ai-apps";
-import { browser, createTestServer, joinByInvitation, pairComputer, seedOrg, signUp, type TestServer } from "./harness";
+import {
+  browser,
+  createTestServer,
+  joinByInvitation,
+  openMcp,
+  pairComputer,
+  seedOrg,
+  signUp,
+  type TestServer,
+} from "./harness";
 
 setDefaultTimeout(45_000);
 let server: TestServer | undefined;
@@ -60,6 +69,8 @@ function services(enabled: string[]) {
     githubDown: false,
     incompleteChecks: false,
     echoToken: false,
+    /** Someone gave the sessions Full access in T3 Code, more than the connection has. */
+    raised: false,
     result: "Fixed coupon handling. All tests passed.",
     duringRead: undefined as (() => Promise<void>) | undefined,
     /** What `view: "activity"` answers with, as T3 stores it. */
@@ -139,6 +150,12 @@ function services(enabled: string[]) {
       structuredContent,
       content: [{ type: "text", text: "display summary" }],
     });
+    const acts = name === T3_ACTIONS.send || name === T3_ACTIONS.stop || args.action === "respond";
+    if (remote.raised && acts) {
+      const message = `Thread "${args.threadId}" runs in full-access/default, above this caller's limit.`;
+      const text = JSON.stringify({ code: "runtime_mode_escalation_denied", message });
+      return { isError: true, content: [{ type: "text", text }] };
+    }
     if (name === "orchestrator_capabilities") {
       return ok({
         providers: [
@@ -287,8 +304,9 @@ function services(enabled: string[]) {
     throw new Error("Unexpected operation");
   };
   // Run the production SDK and transport. Only the remote HTTP responses are fixtures.
-  const mcpConnect: McpConnect = (connection, headers) =>
-    connectOverHttpWith(connection, headers, async (url, init) => {
+  const mcpConnect: McpConnect = (connection, headers) => {
+    if (connection.serverUrl !== mcpUrl) return openMcp(connection, headers);
+    return connectOverHttpWith(connection, headers, async (url, init) => {
       if (String(url) !== mcpUrl || init?.method !== "POST") return new Response(null, { status: 405 });
       if (new Headers(init.headers).get("authorization") !== `Bearer ${credential}`)
         return new Response(null, { status: 401 });
@@ -312,6 +330,7 @@ function services(enabled: string[]) {
       if (method === "tools/call") return reply(await callTool(params.name, params.arguments));
       return new Response(null, { status: 400 });
     });
+  };
   return { calls, remote, http, mcpConnect };
 }
 
@@ -362,7 +381,7 @@ async function setup(
       }
       ask ??= nextCalls.shift();
       const tool = req.tools?.find((tool) =>
-        ask?.name === "ask_user" || ask?.name === "read_coding_session"
+        ask && ["ask_user", "read_coding_session", "write_to_coding_session"].includes(ask.name)
           ? tool.name === ask.name
           : tool.name.startsWith(`${ask?.name}__${ask?.provider ?? "t3"}_`),
       );
@@ -859,6 +878,30 @@ test("a DM follow-up talks to the agent, which can answer locally or pass just t
   expect(calls.filter((c) => c.name === T3_ACTIONS.start)).toHaveLength(1);
 });
 
+test("a session with more access than the connection refuses with its reason and is followed all the same", async () => {
+  const { api, allow, remote, calls, tick, prompt } = await setup();
+  const { task, view, history, replyToCard } = await allow();
+  remote.raised = true;
+  await replyToCard();
+  expect(calls.filter((c) => c.name === T3_ACTIONS.send)).toHaveLength(1);
+  expect(prompt()).toContain("set the session back to Supervised");
+  expect(prompt()).not.toContain("didn't confirm");
+  for (const action of [{ action: "send", prompt: "Cover the phone" }, { action: "stop" }]) {
+    const res = await api(task, { json: action });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: { code: "coding.t3_above_access" } });
+  }
+  // Nothing was lost, so nobody is told the app is away and the result still comes.
+  expect(await view()).toMatchObject({ state: "working", canControl: true });
+  const updates = async () =>
+    (JSON.parse(await history()) as { messages: MessageView[] }).messages.filter((m) => m.meta.codingUpdate);
+  expect(await updates()).toEqual([]);
+  remote.state = "completed";
+  await tick();
+  expect(await view()).toMatchObject({ state: "completed", text: remote.result });
+  expect(prompt() + (await history())).not.toContain("full-access");
+});
+
 test("OAuth to chat, approval, asynchronous clarification, PR, failed and recovered checks and merge, on the original task", async () => {
   const { calls, remote, api, allow, tick, member, base, path, t, owner, trigger, orgId, channelId } = await setup();
   const { task, view, history } = await allow();
@@ -876,7 +919,7 @@ test("OAuth to chat, approval, asynchronous clarification, PR, failed and recove
     projectId: "store",
     message: brief,
     workspaceStrategy: { type: "worktree", baseRef: "origin/HEAD", startFromOrigin: true },
-    runtimeMode: "approval-required",
+    runtimeMode: "auto",
   });
   expect(await (await member(base + task)).json()).toMatchObject({ canControl: false, targetLabel: null });
   expect((await member(base + task, { json: { action: "stop" } })).status).toBe(403);
@@ -1612,4 +1655,16 @@ test("a person names a session of their own: the conversation watches it, an age
   expect(prompt()).toContain(`#refatorar-o-login-do-app (session ${id})`);
   expect(prompt()).toContain("src/login.tsx +8 -3");
   expect(prompt()).not.toContain("/home/ana");
+
+  remote.raised = true;
+  const refused = await api(link, { json: { action: "send", prompt: "And the docs" } });
+  expect(await refused.json()).toMatchObject({ error: { code: "coding.t3_above_access" } });
+  await request("@dev ask that session for the docs too", {
+    name: "write_to_coding_session",
+    input: { session_id: id, prompt: "And the docs", why: "You asked me to have the login session write its docs." },
+  });
+  const { approvals } = (await (await api("/approvals?status=pending")).json()) as { approvals: { id: string }[] };
+  expect((await api(`/approvals/${approvals[0]?.id}/approve`, { json: {} })).status).toBe(200);
+  await t.drain();
+  expect(prompt()).toContain("set the session back to Supervised");
 });

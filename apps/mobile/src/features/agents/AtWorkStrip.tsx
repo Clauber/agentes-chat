@@ -1,6 +1,5 @@
 import type { WorkItem } from "@agenteschat/client/lib/working";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
-import { useIsFocused } from "expo-router";
 import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -22,6 +21,7 @@ import { router } from "@/ui/navigation";
 import { useContentWidth, useReadableSide } from "@/ui/pane";
 import { SPACE } from "@/ui/rhythm";
 import { AgentFace } from "../shared/Face";
+import { useFocusHeard } from "../shared/focus";
 import { useSettled } from "../shared/hooks";
 import { useTasksToday } from "../task-manager/hooks";
 import { atWorkIds, stripAgents } from "./at-work";
@@ -69,7 +69,7 @@ export function AtWorkStrip({
 }) {
   const { t } = useTranslation();
   const active = useAppActive();
-  const looked = useIsFocused() && active;
+  const looked = useFocusHeard() && active;
   const settled = useSettled(looked);
   const drawn = useRef<readonly string[] | null>(null);
   const ids = ready ? stripAgents(atWorkIds(states, work), settled && !afresh ? drawn.current : null) : NOBODY;

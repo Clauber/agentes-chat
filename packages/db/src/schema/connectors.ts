@@ -22,6 +22,11 @@ import { channels } from "./chat";
 import { machines } from "./machines";
 import { organizations } from "./tenancy";
 
+export interface ConnectionResources {
+  adAccounts?: string[];
+  pages?: string[];
+}
+
 /**
  * A connection to a service or to an app paired through a computer (ADR 0323).
  * Service connections have tool grants. A pairing inherits the computer's access rules.
@@ -105,6 +110,19 @@ export const connectorConnections = pgTable(
     instructions: text(),
     /** A server by address: agents granted its tools get `instructions` (who may change the connection turns it off). */
     useInstructions: boolean().notNull().default(true),
+    /**
+     * A coding app's connection (ADR 0320, addendum of 2026-12-26): how much the app does on its own in a session an
+     * agent starts through it, `ask`, `edits` (file edits accepted), `auto` (the default: the AI approves
+     * routine actions) or `full` (everything). Validated in code (`CODING_MODES`), read at each launch and narrowed to `ask` for an agent whose approvals level is
+     * `always`.
+     */
+    codingMode: text().$type<"ask" | "edits" | "auto" | "full">().notNull().default("auto"),
+    /**
+     * Meta Ads (ADR 0170): the ad accounts (`act_…`) and Pages its agents may use, checked on every call. Null, or a
+     * kind absent: all of them, the ones shared later too. The same account signed in again keeps it; after a
+     * disconnect it is all of them again.
+     */
+    resources: jsonb().$type<ConnectionResources>(),
     /** `active`, or `needs_reconnect` (a Composio account that stopped working: no tools until Reconectar). */
     status: text().notNull().default("active"),
     /** Why it needs reconnecting. */
@@ -523,6 +541,14 @@ export const telegramUpdates = pgTable(
     /** `message`, `edited`, `sent` (the bot's own) or `member` (the bot added, removed or made admin: `status`). */
     kind: text().notNull(),
     status: text(),
+    /**
+     * The file a message carried (a photo, document, video, audio or voice message): Telegram's `file_id`, which only
+     * this bot's token downloads (`getFile`), with its name, type and size, so `download_file` can fetch it later.
+     */
+    fileId: text(),
+    fileName: text(),
+    fileType: text(),
+    fileSize: bigint({ mode: "number" }),
     receivedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

@@ -98,6 +98,49 @@ async function histories(id: string, person: string) {
 }
 
 describe("routine views", () => {
+  test("a newest run that failed says when its agent has answered since, unless it runs on a model of its own", async () => {
+    f = await setup();
+    const routine = await createRoutine(routineDeps(), f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      prompt: "Check the queue",
+      target: { type: "channel", channelId: f.general.id },
+      trigger: daily(),
+    });
+    const failed = { status: "failed" as const, code: "provider_no_credit" };
+    await routineRun(routine.id, 30, { ...failed, finishedAt: new Date(Date.now() - 30 * HOUR) });
+    await routineRun(routine.id, 5, { ...failed, finishedAt: new Date(Date.now() - 5 * HOUR) });
+    const back = async () => (await listRoutineRuns(f.db, f.owner.id, f.org.id, routine.id)).map((r) => r.aiBack);
+    const answered = async (hoursAgo: number, extra = {}, status: AgentRunRow["status"] = "done") => {
+      const run = await agentRun(status);
+      await usage(run.id, 10, "org", 0, { createdAt: new Date(Date.now() - hoursAgo * HOUR), ...extra });
+      return run;
+    };
+    await answered(10);
+    await answered(2, { partial: true });
+    // A turn its plan cut midway records its tokens too.
+    await answered(2, {}, "waiting_input");
+    // Another routine of the agent, on a model of its own.
+    const other = await createRoutine(routineDeps(), f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      prompt: "Check the calendar",
+      target: { type: "channel", channelId: f.general.id },
+      trigger: daily(),
+    });
+    await f.db
+      .update(schema.routines)
+      .set({ model: { brain: "model", model: "claude-haiku-5-5" } })
+      .where(eq(schema.routines.id, other.id));
+    await routineRun(other.id, 2, { status: "reported", agentRunId: (await answered(2)).id });
+    expect(await back()).toEqual([undefined, undefined]);
+    await answered(1);
+    expect(await back()).toEqual([true, undefined]);
+    await f.db
+      .update(schema.routines)
+      .set({ model: { brain: "model", model: "claude-sonnet-5-5" } })
+      .where(eq(schema.routines.id, routine.id));
+    expect(await back()).toEqual([undefined, undefined]);
+  });
+
   test("history keeps the actual agent models after edits, apart from auxiliary calls and missing models", async () => {
     f = await setup();
     const routine = await createRoutine(routineDeps(), f.owner.id, f.org.id, {
@@ -230,7 +273,7 @@ describe("routine views", () => {
     for (const history of await histories(id, creator.id)) expect(history[0]).not.toHaveProperty("models");
   });
 
-  test("readers see prompt, records and links; outsiders see outcomes only, and no prompt for a private routine", async () => {
+  test("readers see prompt, records and links; outsiders see outcomes only, and no private channel routine", async () => {
     f = await setup();
     const finance = await createChannel(f.db, f.owner.id, f.org.id, { name: "financeiro", visibility: "private" });
     await addChannelMember(f.db, f.owner.id, f.org.id, finance.id, { agentId: f.agent.id });
@@ -274,16 +317,15 @@ describe("routine views", () => {
     });
     expect(mine?.lastRun?.finishedAt).not.toBeNull();
 
-    // A member in neither conversation: outcomes only; the public channel's instructions stay visible.
+    // A member in neither conversation: the private channel's isn't there; the public channel's shows its
+    // instructions and outcomes, without text.
     const bia = await addMember(f.db, f.org.id, "member", "bia");
     const asBia = await listRoutines(f.db, bia.id, f.org.id);
-    const hidden = asBia.find((r) => r.id === closed.id);
-    expect(hidden).toMatchObject({ prompt: null, canSeeDetails: false, canManage: false });
-    expect(hidden?.lastRun).toMatchObject({ status: "reported", summary: "", link: null });
-    const shown = asBia.find((r) => r.id === open.id);
-    expect(shown).toMatchObject({ prompt: "Resuma o dia.", canSeeDetails: false });
+    expect(asBia.map((r) => r.id)).toEqual([open.id]);
+    const [shown] = asBia;
+    expect(shown).toMatchObject({ prompt: "Resuma o dia.", canSeeDetails: false, canManage: false });
     expect(shown?.lastRun).toMatchObject({ status: "silent", summary: "" });
-    expect((await listRoutineRuns(f.db, bia.id, f.org.id, closed.id))[0]).toMatchObject({ summary: "", link: null });
+    await expect(listRoutineRuns(f.db, bia.id, f.org.id, closed.id)).rejects.toMatchObject({ code: "not_found" });
 
     // Joining the conversation makes her a reader (not a manager).
     await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });

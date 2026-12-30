@@ -1,31 +1,54 @@
 import type { UsageOverview } from "@agenteschat/client";
 import { formatPercent, formatTokensShort } from "@agenteschat/client/lib/format";
+import { budgetLevel } from "@agenteschat/client/lib/plan-usage";
 import { breaksAfterAt } from "@agenteschat/client/lib/text";
 import { OTHER_MODELS, type OverviewSource, partLine } from "@agenteschat/client/lib/usage-overview";
 import {
   accountLimit,
+  type GroupBudget,
   matchCuts,
   periodTitle,
   tokensIn,
-  type UsageBy,
   type UsageCut,
   type UsageCuts,
+  type UsageWay,
 } from "@agenteschat/client/lib/usage-parts";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { Button, ProviderLogo, RowPressable, SearchField, Sheet, SheetTitle, Text, TOUCH } from "@/ui";
+import {
+  Button,
+  ProviderLogo,
+  RoleMark,
+  RowPressable,
+  SearchField,
+  Sheet,
+  SheetTitle,
+  Text,
+  TOUCH,
+  useTheme,
+} from "@/ui";
+import { SPACE } from "@/ui/rhythm";
+import { useRowType } from "@/ui/text-scale";
 import { AgentFace } from "../shared/Face";
 import { NoResults } from "../shared/FirstUse";
 import { AccountRows, LimitLine, SourceLogo } from "./AccountRows";
 import type { CutTones } from "./cut-tones";
-import { Swatch } from "./parts";
+import { Meter, Swatch } from "./parts";
 
 const LIST_TITLE = {
   agents: "usageOverview.byAgent",
+  departments: "team.chart.bySector",
   models: "usageOverview.byModel",
   accounts: "usageOverview.byAccount",
-} as const satisfies Record<UsageBy, string>;
+} as const satisfies Record<UsageWay, string>;
+
+const SEARCH_LABEL = {
+  agents: "agentPicker.search",
+  departments: "filters.search",
+  models: "models.search",
+  accounts: "filters.search",
+} as const satisfies Record<UsageWay, string>;
 
 const LEAD = 32;
 
@@ -88,32 +111,38 @@ function CutRow({
   onPress,
 }: {
   cut: UsageCut;
-  by: UsageBy;
+  by: UsageWay;
   tone?: string | undefined;
   dim?: boolean;
   selected?: boolean;
-  /** With what it would cost, for who sees money. */
+  /** With what the API keys charged for it, for who sees money. */
   money?: boolean;
   onPress?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const other = c.key === OTHER_MODELS;
+  // A face or a department's mark is its colour. Anything else says its own at the row's end.
+  const coloured = by === "agents" || by === "departments";
   const tokens = formatTokensShort(t, locale, c.tokens);
   const share = money
     ? partLine(locale, c, c.share > 0 ? c.tokens / c.share : 0)
     : formatPercent(locale, c.share * 100);
   const limit = c.source ? accountLimit(t, locale, c.source) : null;
+  // The largest letters leave a name no width beside its number: each on its own line, as in the kit's rows.
+  const { fullWidth } = useRowType();
+  const [line, grow] = fullWidth ? [] : [styles.line, styles.grow];
   const content = (
     <>
       <View style={styles.lead}>
         {other ? (
-          // An agent's face is its colour; anything else says its own at the row's end.
-          by === "agents" && tone ? (
+          coloured && tone ? (
             <Swatch color={tone} />
           ) : null
         ) : by === "agents" ? (
           <AgentFace agentId={c.key} size={LEAD} live={false} />
+        ) : c.mark ? (
+          <RoleMark {...c.mark} />
         ) : c.source ? (
           <SourceLogo source={c.source} />
         ) : (
@@ -121,26 +150,27 @@ function CutRow({
         )}
       </View>
       <View style={styles.words}>
-        <View style={styles.line}>
-          <Text variant="subhead" tone="ink" style={[styles.bold, styles.grow]}>
+        <View style={line}>
+          <Text variant="subhead" tone="ink" style={[styles.bold, grow]}>
             {breaksAfterAt(c.name)}
           </Text>
           <Text variant="subhead" tone="ink" style={[styles.bold, styles.tabular]}>
             {tokens}
           </Text>
         </View>
-        <View style={styles.line}>
-          <Text variant="footnote" tone="muted" style={styles.grow}>
+        <View style={line}>
+          <Text variant="footnote" tone="muted" style={grow}>
             {c.sub}
           </Text>
           <View style={styles.share}>
-            {by !== "agents" && tone ? <Swatch color={tone} /> : null}
+            {!coloured && tone ? <Swatch color={tone} /> : null}
             <Text variant="footnote" tone="muted" style={styles.tabular}>
               {share}
             </Text>
           </View>
         </View>
         {limit ? <LimitLine {...limit} /> : null}
+        {c.budget ? <BudgetLine {...c.budget} /> : null}
       </View>
     </>
   );
@@ -150,12 +180,44 @@ function CutRow({
     <RowPressable
       accessibilityRole="button"
       {...(selected === undefined ? {} : { accessibilityState: { selected } })}
-      accessibilityLabel={[c.name, tokens, share, c.sub, limit?.text].filter(Boolean).join(", ")}
+      accessibilityLabel={[c.name, tokens, share, c.sub, limit?.text, c.budget?.text].filter(Boolean).join(", ")}
       onPress={onPress}
       style={style}
     >
       {content}
     </RowPressable>
+  );
+}
+
+/**
+ * The bar of a department's month against its own budget: amber from the gateway's warning, red once it is used up. Seen
+ * alone: `text` over it says it all.
+ */
+export function BudgetBar({ percent, text }: GroupBudget) {
+  const { colors: c } = useTheme();
+  const level = budgetLevel(percent);
+  return (
+    <View style={styles.bar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Meter
+        value={Math.min(100, percent)}
+        label={text}
+        mark={80}
+        {...(level ? { color: level === "over" ? c.danger : c.warn } : {})}
+      />
+    </View>
+  );
+}
+
+/** A department's month against its own budget, in words over its bar. */
+function BudgetLine(budget: GroupBudget) {
+  return (
+    <View style={styles.budget}>
+      {/* First its words, as on the web: the row's share of the whole period, right over the bar, read as the bar's. */}
+      <Text variant="footnote" tone="muted" style={styles.tabular}>
+        {budget.text}
+      </Text>
+      <BudgetBar {...budget} />
+    </View>
   );
 }
 
@@ -210,13 +272,13 @@ function MoreSheet({
   );
 }
 
-/** Every agent or model of the period, the folded ones too, with what each would cost for who sees money. */
+/** Every part of the period, the folded ones too, with what the API keys charged for each for who sees money. */
 function EveryCut({ view, cuts }: { view: UsageOverview; cuts: UsageCuts }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const [query, setQuery] = useState("");
   const { rows, searchable } = matchCuts(cuts, query);
-  const search = t(cuts.by === "agents" ? "agentPicker.search" : "models.search");
+  const search = t(SEARCH_LABEL[cuts.by]);
   return (
     <MoreSheet
       title={t(LIST_TITLE[cuts.by])}
@@ -296,5 +358,7 @@ const styles = StyleSheet.create({
   lead: { width: LEAD, height: LEAD, marginTop: 4, alignItems: "center", justifyContent: "center" },
   words: { flex: 1, minWidth: 0 },
   line: { flexDirection: "row", alignItems: "baseline", gap: 12 },
+  budget: { marginTop: SPACE[1] },
+  bar: { marginTop: SPACE[1] },
   share: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

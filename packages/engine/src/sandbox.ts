@@ -65,7 +65,6 @@ export const SANDBOX_LIMITS = {
   stderrChars: 8_000,
   /** What a computer sends back per stream of a command whose result is cut to the two above (head and tail). */
   outputBytes: 128 * 1024,
-  fileReadChars: 40_000,
   maxFileBytes: 5 * 1024 * 1024,
   codeChars: 100_000,
 };

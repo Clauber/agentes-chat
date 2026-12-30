@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { type AgentEmailItem, type AgentEmailThread, type ApiClient, ApiError } from "@agenteschat/client";
+import { PRIVATE_AUDIENCE } from "@agenteschat/client/lib/audience";
 import { isolate } from "@agenteschat/client/lib/format";
 import { environmentManager } from "@tanstack/react-query";
 import { fakeAgentEmailOf } from "../../../web/test/fake-api";
@@ -334,6 +335,20 @@ describe("its email", () => {
     await open((mail) => Object.assign(adaOf(mail), { state: "creating" }));
     expect(words()).toContain("Setting up Ada's address");
     expect(pressable("Search email")).toBeNull();
+    // No plan in force: none is made until it starts.
+    const held = seedState();
+    for (const org of held.me?.organizations ?? [])
+      Object.assign(org, { standing: { state: "hold", reason: "payment" } });
+    const cloud = (api: ApiClient) => {
+      withMail((mail) => Object.assign(adaOf(mail), { state: "creating" }))(api);
+      const { computerSetup } = api.machines;
+      api.machines.computerSetup = async (orgId) => ({ ...(await computerSetup(orgId)), mode: "external" });
+    };
+    await open(undefined, { state: held, server: cloud });
+    expect(words()).toContain("Ada gets an address when the plan starts");
+    // The one it will have is no mailbox yet: nothing to copy and hand out.
+    expect(words()).not.toContain("ada@");
+    expect(words()).not.toContain("Setting up");
     await open((mail) => Object.assign(adaOf(mail), { state: "failed" }));
     expect(words()).toContain("Ada's address isn't ready yet");
     expect(pressable("Try again")).not.toBeNull();
@@ -911,6 +926,7 @@ describe("a new agent", () => {
       accountId: null,
       levels: {},
       mail: {},
+      audience: PRIVATE_AUDIENCE,
     });
     const { state } = await show(<NewAgentCardScreen />, { server: withMail() });
     expect(words()).toContain("lia@acme.agents.example.com");

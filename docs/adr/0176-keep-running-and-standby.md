@@ -179,3 +179,18 @@ off until somebody wrote to it.
   (`exited`): starting that again could go on forever.
 - After three restarts within a day the agent is no longer woken: a computer that keeps restarting, maybe because of
   that very program, would wake it each time. Its next turn lists the hold with its command, as every ended hold.
+
+## Addendum (2026-12-29): a lock lost in a full slice doesn't end its hold
+
+The wait of a program's or a browser's lock starts a process for each look, inside the agent's slice. In a slice at its
+limit of processes that is refused, the shell ends and the lock with it, a few seconds after the slice filled. The
+runner read any lock gone as its program or browser gone, so it ended the hold while they lived on, and what frees a
+full slice (ADR 0057, addendum of 2026-12-29) then took them for something left running.
+
+- A lock gone before the hold's time ends the hold only when its program is gone too (its pid with the start time it
+  had when held) or its browser's slice is empty. A hold on a time alone names nothing else to look at: it ends with its
+  lock, as before, and its one `sleep` needs no process later.
+- Otherwise the hold goes on: `hello` lists it, its browser stays kept and nothing it holds is ended as a leftover. The
+  runner takes the lock again at its next look, then once a minute until it stays, since a full slice refuses each one.
+- Meanwhile no lock says so to an operator's guard. The server's record does (§3).
+- A lock that somebody stops by hand on the computer is taken again too: the agent or a person ends a hold.

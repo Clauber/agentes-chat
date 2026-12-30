@@ -62,6 +62,12 @@ export interface NativeCall {
   file(id: string, maxBytes?: number): Promise<NativeFile>;
   /** A link of ours to that file the vendor can fetch for an hour, or null when the internet can't reach this server. */
   mediaLink?(id: string): Promise<string | null>;
+  /**
+   * Keeps a file the vendor sent as a file of the run (untrusted, not saved in the Drive for anyone), as an email's
+   * attachment is kept: the answer says where it is and what it holds (text, or pictures for the model). `from` says
+   * where it came from. None: this server keeps no files.
+   */
+  keep?(file: NativeFile, from: string): Promise<ToolOutput>;
 }
 
 export interface NativeTool {
@@ -90,8 +96,24 @@ export interface NativeApp {
   clientSecret: string;
 }
 
+/** An ad account or a Page, as its vendor names it. */
+export interface NativeResource {
+  id: string;
+  name: string;
+  /** The business that owns an ad account; null: a person's own, or not said. */
+  owner: string | null;
+}
+
 export interface NativeService {
   tools: Record<string, NativeTool>;
+  /**
+   * What a sign-in shared that people narrow agents to (`connector_connections.resources`). A kind is null when the
+   * vendor didn't answer for it; a sign-in it refuses throws.
+   */
+  resources?(
+    secret: ConnectionSecret,
+    http: typeof fetch,
+  ): Promise<Record<"adAccounts" | "pages", NativeResource[] | null>>;
   /**
    * The account a sign-in or a pasted key reaches (`@handle` and the vendor's id), once after it. Null: the key is good
    * as far as can be told without a call, and names no account (Clarity, whose calls are counted).

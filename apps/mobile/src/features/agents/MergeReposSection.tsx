@@ -17,6 +17,7 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { AppOnlyRepos } from "../connectors/AppOnlyRepos";
 import { Gap, SettingsPage } from "../settings/parts";
 import { LoadFailed, NoMatch } from "../shared/FirstUse";
 import { useDirectory, useOrgId } from "../shared/hooks";
@@ -162,6 +163,7 @@ export function MergeReposScreen({ agentId }: { agentId: string }) {
           ) : shown.length > 0 ? (
             <GroupedFooter>{t("repos.merge.dialogDesc", g)}</GroupedFooter>
           ) : null}
+          <AppOnlyRepos />
           {q.trim() && shown.length === 0 ? (
             // A search that names nothing says so, and offers to clear it.
             <NoMatch q={q} onClear={() => setQ("")} />

@@ -1,5 +1,6 @@
 import { fullResync, listenResumedTopic, type PubSub } from "@agenteschat/adapters";
 import { inTransaction } from "@agenteschat/db";
+import type { RoutineBrief } from "./routine-brief";
 
 /**
  * Per-process caches for data read on every run but rarely changed (agent
@@ -173,8 +174,17 @@ export const caches = {
    * (a follow-up, CI, an approval) walks only its newest links, never the whole chain again (2 queries a link).
    */
   messageRoots: new TtlCache<unknown>(24 * 3600_000, 20_000),
-  /** What a run was started by (`runTrigger`), which never changes: noted as it is claimed, read at each message it writes. */
+  /**
+   * What a run was started by (`runTrigger`): noted as it is claimed, read at each message it writes and each check of
+   * who is behind it. It never changes while the run lives; one that ended is forgotten by whoever moves it to another
+   * message or deletes it.
+   */
   runTriggers: new TtlCache<{ triggerMessageId: string; background: boolean } | undefined>(24 * 3600_000, 20_000),
+  /**
+   * The brief a routine's firing wrote (`briefOfMessage`, `orgId:messageId`), only where there is one: never written
+   * again, whatever becomes of the routine. The prune of a confidential thread, which blanks it, forgets it.
+   */
+  routineBriefs: new TtlCache<RoutineBrief | null>(3600_000, 5000),
   /**
    * The ask out loud behind a message (`callAskBehind`; `later`: through another agent's reply), null for any other:
    * written once, read by each tool list of its run.

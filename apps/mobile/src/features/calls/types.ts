@@ -120,40 +120,6 @@ export interface TranscriptItem {
 
 export type CallLook = "calm" | "natural" | "expressive";
 
-export interface RecapOwner {
-  kind: "person" | "agent";
-  id: string;
-}
-
-/** `meta.callRecap` on the recap message Lodi posts when a call with an agent ends. */
-export interface CallRecapCard {
-  v: 1;
-  callId: string;
-  title: string;
-  startedAt: string;
-  endedAt: string;
-  durationMs: number;
-  participants: { kind: "person" | "agent"; id: string; name: string }[];
-  actionItems: {
-    id: string;
-    text: string;
-    owner: RecapOwner | null;
-    due: string | null;
-    taskNumber: number | null;
-  }[];
-  decisions: string[];
-  sections: { title: string; text: string; atMs: number | null }[];
-  words: number;
-  /** writing: posted as the call ended, still being summed up; failed: it couldn't be, the transcript stays. */
-  state: "writing" | "posted" | "tasks_made" | "failed";
-  /** Why no agent's AI could write it, and whose (`agentId`). While `writing`: it is tried again later. */
-  ai?: CallAgentAi & { agentId: string };
-  /** Of a meeting held elsewhere, with people from outside. */
-  outside?: boolean;
-  /** Its people who aren't of the workspace, by the name it showed. */
-  outsiders?: { name: string }[];
-}
-
 /**
  * An agent's slow state in the call, set by the voice service. `working`: its own run is doing what someone asked out
  * loud; the answer is spoken when it ends.

@@ -1,13 +1,20 @@
 import type { Approval } from "@agenteschat/client";
 import { approvalCards, approveAlwaysKinds } from "@agenteschat/client/lib/approval-card";
 import { approveAlwaysOffered } from "@agenteschat/client/lib/approval-kind";
+import { approvalWords } from "@agenteschat/client/lib/approval-origin";
+import { type ApprovalChangeKind, approvalChange, writesSeveral } from "@agenteschat/client/lib/approval-review";
 import {
+  approvalLetter,
+  approvalPostFiles,
   approvalValues,
   approveAlwaysLabel,
   approveAlwaysMenuHint,
   approveAlwaysOffWhy,
   approveAlwaysSeveralHint,
+  ownRequestWords,
 } from "@agenteschat/client/lib/approval-words";
+import { plainLine } from "@agenteschat/client/lib/markdown";
+import { linkedName } from "@agenteschat/client/lib/table";
 import type { TFunction } from "i18next";
 import { genderOf } from "../shared/logic";
 
@@ -123,4 +130,71 @@ export function approvalTable(
   const rows: { label: string | null; value: string }[] = via ? [{ label: null, value: via }] : [];
   for (const [label, value] of approvalValues(a, { max, long, files })) rows.push({ label, value });
   return rows.slice(0, max);
+}
+
+/** What a request writes, for the card that decides it (`RequestLines`). */
+export interface RequestWords {
+  /** An email's or a message's subject, empty when it goes with none. None for any other text. */
+  subject?: string;
+  /** What the text is, when nothing else says it ("Comment"). */
+  kind?: ApprovalChangeKind;
+  /** The names of the files a post makes public. */
+  files?: string;
+  text: string;
+  /** It writes another text too, which only its tray says. */
+  more?: boolean;
+}
+
+/**
+ * How many characters of words are read for a text's first lines: a card is drawn often, and a file's text may be a
+ * book. Far more than any card shows, so a text that goes on past them never passes for a whole one.
+ */
+const STARTS = 2000;
+
+/** A line without its formatting marks, a list's item still told as one and a link with the site it leads to. */
+function plainRow(line: string) {
+  const words = plainLine(line, undefined, linkedName);
+  const mark = /^\s*(?:[-*+]|(\d+[.)]))\s/.exec(line);
+  return mark && words ? `${mark[1] ?? "•"} ${words}` : words;
+}
+
+/**
+ * How a text starts, its lines with no words left out. Counted in the words kept, never in the text as written: past a
+ * long run of empty lines or an address there may be more, and a card that shows a text whole says it is all there.
+ */
+function firstRows(text: string) {
+  const rows: string[] = [];
+  let read = 0;
+  for (const line of text.split("\n")) {
+    const row = line.trim() && plainRow(line);
+    if (!row) continue;
+    rows.push(row);
+    read += row.length;
+    if (read > STARTS) break;
+  }
+  return rows.join("\n");
+}
+
+/**
+ * The words a request will send or write, as its tray shows them on their paper (`RequestPaper`): an email's subject and
+ * text, a connector's message, a post, a comment or a file's text with no formatting marks, or what the agent says it
+ * will do. Empty lines go: on a card they take the room of words. Null for an action that writes no text, and for one
+ * to read first (`Approval.readFirst`): its words show only where all of them do.
+ */
+export function writtenWords(a: Approval): RequestWords | null {
+  if (a.readFirst) return null;
+  const typed = (text: string) => text.replace(/\s*\n\s*/g, "\n").trim();
+  const letter = a.email ?? approvalLetter(a);
+  if (letter) return { subject: letter.subject, text: typed(letter.body), more: !a.email && writesSeveral(a) };
+  const change = approvalChange(a);
+  const files = approvalPostFiles(a) || undefined;
+  if (change || files)
+    return {
+      kind: change?.kind,
+      files,
+      text: change ? firstRows(change.text) : "",
+      more: writesSeveral(a),
+    };
+  const own = typed(ownRequestWords(a) ?? "");
+  return own && own.replace(/\s+/g, " ") !== approvalWords(a) ? { text: own } : null;
 }

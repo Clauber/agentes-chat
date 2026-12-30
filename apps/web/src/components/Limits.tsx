@@ -1,8 +1,17 @@
-import { keys, useAuthConfig, useMachines, useWorkspaceLimits } from "@agenteschat/client";
-import { planLine } from "@agenteschat/client/lib/billing";
+import { keys, useAuthConfig, useBillingAnswer, useMachines, useWorkspaceLimits } from "@agenteschat/client";
+import {
+  billingHoldOf,
+  chargeTaxText,
+  latePayment,
+  nextChargeText,
+  planEndText,
+  planFactsOf,
+  planLine,
+} from "@agenteschat/client/lib/billing";
 import { errorCode, errorText } from "@agenteschat/client/lib/errors";
 import { formatBytes } from "@agenteschat/client/lib/files";
 import {
+  billingMeters,
   membersFull,
   membersFullText,
   membersFullWho,
@@ -14,12 +23,22 @@ import {
 } from "@agenteschat/client/lib/limits";
 import { computerStorage } from "@agenteschat/client/lib/machines";
 import { can } from "@agenteschat/client/lib/permissions";
-import { type ButtonProps, Meter, SettingNote, SettingRow, UsageSwatch } from "@agenteschat/ui";
+import {
+  type ButtonProps,
+  Card,
+  Meter,
+  Notice,
+  SettingNote,
+  SettingRow,
+  SettingRows,
+  UsageSwatch,
+} from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import type { CSSProperties } from "react";
 import { useTranslation } from "react-i18next";
 import { BillingLinkButton, useOpenBilling } from "@/components/BillingLinkButton";
+import { LoadingCards } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { SupportChatButton, useSupportChat } from "@/components/SupportChat";
 import { managedOf } from "@/components/WorkspaceComputer";
@@ -129,9 +148,9 @@ export function useUploadFailed() {
  */
 function useStorageUse() {
   const { org } = useOrg();
-  const limits = useWorkspaceLimits(org.id).data;
+  const { data: limits, isPending: pending } = useWorkspaceLimits(org.id);
   const computer = computerStorage(managedOf(useMachines(org.id).data)?.disk ?? null);
-  return { limits, computer, use: storageUse(limits, computer?.usedGb ?? null) };
+  return { limits, pending, computer, use: storageUse(limits, computer?.usedGb ?? null) };
 }
 
 /**
@@ -206,80 +225,78 @@ export function StorageMeter() {
 }
 
 /**
- * Plano e cobrança: first the plan this tab came back from buying, by its name and period as the paid moment says it
- * (none known: no row), then people and storage (`useStorageUse`) against the plan's limits, in plain numbers. People count against the
- * plan's top when the billing service says one, with the seats paid for under it. X's month, once the workspace used
- * it, as a share alone: this server shows no price.
+ * Settings › Plan and billing (ADR 0079): the plan and its next charge (or the day it ends) as the billing service
+ * answers them, people and storage against the plan's limits (`billingMeters`), and the way to that service, where the
+ * card, the invoices and cancelling are. Nothing answered: only what this server knows, and the plan this tab came back
+ * from buying. A late payment leads the page with its one button, for whoever pays; once the workspace is held for it,
+ * the shell's banner says so instead.
  */
-export function BillingMeters() {
+export function PlanAndBilling() {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
-  const { limits, computer, use } = useStorageUse();
+  const { limits, pending, computer } = useStorageUse();
+  const { answer, loading } = useBillingAnswer(org.id, i18n.language, true);
   const bought = usePaidPlan(org.id, org.standing);
   const named = usePlanOffer(i18n.language, { key: bought?.plan, enabled: Boolean(bought?.plan) });
-  if (!limits) return null;
-  const { members, storage, connectors } = limits;
-  const bytes = (n: number) => formatBytes(i18n.language, n);
-  const people = members.max ?? members.limit;
-  const rows = [
-    {
-      key: "people",
-      used: members.used,
-      limit: people,
-      value: people === null ? t("billing.noLimit") : t("billing.usedOf", { used: members.used, limit: people }),
-      note:
-        members.limit !== null && people !== members.limit ? t("billing.seatsPaid", { count: members.limit }) : null,
-    },
-    {
-      key: "storage",
-      used: use?.usedBytes ?? storage.usedBytes,
-      limit: storage.ownStorage && !computer ? null : storage.limitBytes,
-      value:
-        storage.ownStorage && !computer
-          ? t("billing.ownBucket")
-          : use === null
-            ? t("billing.noLimit")
-            : t("billing.usedOf", { used: bytes(use.usedBytes), limit: bytes(use.limitBytes) }),
-      note: null,
-    },
-    ...(connectors && connectors.limitUsd !== null && connectors.limitUsd > 0 && connectors.usedUsd > 0
-      ? [
-          {
-            key: "connectors" as const,
-            used: Math.min(connectors.usedUsd, connectors.limitUsd),
-            limit: connectors.limitUsd,
-            value: t("billing.shareUsed", {
-              share: new Intl.NumberFormat(i18n.language, { style: "percent" }).format(
-                Math.min(1, connectors.usedUsd / connectors.limitUsd),
-              ),
-            }),
-            note: null,
-          },
-        ]
-      : []),
-  ] as const;
+  if (pending || loading) return <LoadingCards count={1} className="settings__section" />;
+  const plan = planFactsOf(answer) ?? (named.offer ? { name: named.offer.name, period: bought?.period } : null);
+  const facts = [
+    { label: t("billing.plan"), value: plan && planLine(t, plan.name, plan.period) },
+    { label: t("billing.nextCharge"), value: nextChargeText(t, i18n.language, plan), note: chargeTaxText(t, plan) },
+    { label: t("billing.ends"), value: planEndText(i18n.language, plan) },
+  ];
+  const late = billingHoldOf(org.standing) ? null : latePayment(t, i18n.language, plan, limits?.members.payer);
   return (
-    <div className="stack-4" style={{ gap: 12 }}>
-      {named.offer && (
-        <div className="row">
-          <b>{t("billing.plan")}</b>
-          <span className="spacer" />
-          <span className="small muted">{planLine(t, named.offer.name, bought?.period)}</span>
-        </div>
+    <>
+      {late && (
+        <Notice
+          tone="warn"
+          icon="alert"
+          role="note"
+          title={late.title}
+          action={
+            late.mine && (
+              <BillingLinkButton orgId={org.id} from="settings" size="sm" variant="primary">
+                {t("standing.billing.cta.unpaid")}
+              </BillingLinkButton>
+            )
+          }
+        >
+          {late.text}
+        </Notice>
       )}
-      <div className="ac-meters">
-        {rows.map((row) => (
-          <div key={row.key} className="stack-4">
-            <div className="row">
-              <b>{t(`billing.${row.key}`)}</b>
-              <span className="spacer" />
-              <span className="small muted tabular">{row.value}</span>
-            </div>
-            {row.limit !== null && <Meter value={row.used} max={row.limit} label={t(`billing.${row.key}`)} />}
-            {row.note && <span className="small muted tabular">{row.note}</span>}
-          </div>
-        ))}
-      </div>
-    </div>
+      {/* The page's title names the card: a title of its own would say it twice. */}
+      <Card aria-label={t("settings.section.billing")}>
+        <SettingRows>
+          {facts.map(
+            (f) =>
+              f.value && (
+                // The note goes under the value too, never between the label and a value sent to a line of its own.
+                <SettingRow
+                  key={f.label}
+                  title={f.label}
+                  value={f.value}
+                  under={f.note && <span className="small muted">{f.note}</span>}
+                />
+              ),
+          )}
+          {limits &&
+            billingMeters(t, i18n.language, limits, computer?.usedGb ?? null).map((m) => (
+              <SettingRow
+                key={m.key}
+                title={m.name}
+                value={m.value}
+                status={m.note}
+                under={m.limit !== null && <Meter value={m.used} max={m.limit} label={m.name} />}
+              />
+            ))}
+          <SettingRow title={t("settings.sectionText.billing")}>
+            <BillingLinkButton orgId={org.id} from="settings" icon="external">
+              {t("billing.open")}
+            </BillingLinkButton>
+          </SettingRow>
+        </SettingRows>
+      </Card>
+    </>
   );
 }

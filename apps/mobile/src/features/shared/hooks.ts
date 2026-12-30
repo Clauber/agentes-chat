@@ -18,12 +18,11 @@ import {
 import { type AgentOwnerLike, ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
 import { computerEdition } from "@agenteschat/client/lib/computer";
 import { formerById } from "@agenteschat/client/lib/directory";
-import { errorText } from "@agenteschat/client/lib/errors";
+import { errorText, PartlyContinued, partlyContinuedText } from "@agenteschat/client/lib/errors";
 import { clockHour, formatShortDate, relativeTime, upperFirst } from "@agenteschat/client/lib/format";
 import { namesComputers } from "@agenteschat/client/lib/machines";
-import { onlineManager } from "@tanstack/react-query";
-import { useFocusEffect } from "expo-router";
-import { NavigationContext } from "expo-router/react-navigation";
+import { focusManager, onlineManager } from "@tanstack/react-query";
+import { NavigationContext, useFocusEffect } from "expo-router/react-navigation";
 import type { TFunction } from "i18next";
 import { startTransition, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -52,6 +51,14 @@ export { useOrgId };
 export function useEdition(): Edition | null {
   return computerEdition(useComputerSetup(useOrgId()).data, useAuthConfig().data?.workspaceComputer);
 }
+
+/**
+ * Whether the server is new enough to take an app's agents before it is connected and to zip a folder: an older one
+ * gives the app to every agent, or refuses the pick, and has no such download. Told by a field servers send since
+ * v0.1.40, on or off, so a build with no version of its own says it too: v0.1.38 and v0.1.39 do both and don't send it,
+ * and are taken for older ones. No until the server says.
+ */
+export const useTakesPicksAndZips = () => useAuthConfig().data?.askedMeansApproved !== undefined;
 
 /** Puts the first page this phone kept of a tab in the cache, before the tab reads its lists (`hydrateSavedTab`). */
 export function useSavedTab(orgId: string, tab: SnapshotTab | null): void {
@@ -512,13 +519,19 @@ export function useSettled(looked: boolean): boolean {
   return looked && settled;
 }
 
-/** Reads a list again each time its screen shows again (a screen over it closed), not as it first opens. */
+/**
+ * Reads a list again each time its screen shows again (a screen over it closed, the app back in front, as from a page it
+ * opened in the browser), not as it first opens.
+ */
 export function useRefetchOnReturn(refetch: () => Promise<unknown>) {
   const opened = useRef(false);
   useFocusEffect(
     useCallback(() => {
       if (opened.current) void refetch();
       opened.current = true;
+      return focusManager.subscribe((inFront) => {
+        if (inFront) void refetch();
+      });
     }, [refetch]),
   );
 }
@@ -535,7 +548,13 @@ export function useErrorToast() {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   return useCallback(
-    (error: unknown) => toast({ title: errorText(t, error, i18n.language), icon: "x" }),
+    (error: unknown) =>
+      toast(
+        // Why the others didn't goes under how many did: together they are cut in a title's two lines.
+        error instanceof PartlyContinued
+          ? { title: partlyContinuedText(t, error), subtitle: errorText(t, error.cause, i18n.language), icon: "x" }
+          : { title: errorText(t, error, i18n.language), icon: "x" },
+      ),
     [t, i18n.language, toast],
   );
 }

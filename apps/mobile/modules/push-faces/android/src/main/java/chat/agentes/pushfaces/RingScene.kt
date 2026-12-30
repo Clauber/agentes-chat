@@ -225,7 +225,7 @@ internal class RingScene(
     setPadding(0, over / 2, 0, over - over / 2)
   }
 
-  /** The app's round control (`RoundControl`, src/features/calls/parts.tsx), pressed from 8 dp around it too. */
+  /** The app's round control (`RoundControl`, src/features/calls/parts.tsx), pressed from 8 dp around it and on its words too. */
   private fun button(label: String, icon: Int, fill: Int, press: () -> Unit) =
     LinearLayout(context).apply {
       orientation = LinearLayout.VERTICAL
@@ -250,9 +250,12 @@ internal class RingScene(
         sized(12, 16, CHROME_MAX_SCALE)
         letterSpacing = 0.1f / 12
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        // Pressed as the circle is. A keyboard and a screen reader have the one button above.
+        setOnClickListener { press() }
+        isFocusable = false
       }
-      // 4 under the circle, whose room to press ends 8 lower.
-      addView(under, room(top = -4))
+      // 4 under the circle, whose room to press ends 8 lower. As wide as its words: beside them nothing is pressed.
+      addView(under, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply { topMargin = dp(-4) })
     }
 
   /** The room the bars and the camera's cutout take. */

@@ -5,6 +5,7 @@ import {
   ConflictError,
   callsAvailable,
   cancelFollowUp,
+  changedMessages,
   channelCard,
   consultationConversation,
   consultationsIn,
@@ -682,7 +683,7 @@ export function chatRoutes(deps: AppDeps) {
           limit: z.coerce.number().int().min(1).max(200).optional(),
           include: z.string().optional().openapi({
             description:
-              "`replies`: add reply count, last activity and the latest replies per thread. `cards`: add `cards`, what the messages' live blocks, votes and question cards show, so they draw whole at once.",
+              "`replies`: add reply count, last activity and the latest replies per thread. `cards`: add `cards`, what the messages' live blocks, votes and question cards show, so they draw whole at once. `changes`: add `changed`, what was edited, deleted or brought back here in the last two minutes.",
           }),
         }),
       },
@@ -706,6 +707,13 @@ export function chatRoutes(deps: AppDeps) {
                 description:
                   "With `include=cards`: each card on these messages at the version it shows, with its state, the details of the files they attach (in `artifacts`, as `GET …/artifacts/{artifactId}` answers them, the newest 40) and the approvals their cards ask for (cards the reader can't see are left out).",
               }),
+            changed: z
+              .object({ messages: z.array(Message), gone: z.array(z.uuid()) })
+              .optional()
+              .openapi({
+                description:
+                  "With `include=changes`: the channel's top-level messages edited, deleted or brought back in the last two minutes, as they are now, and in `gone` the ids of those no longer there, wherever they stand in the conversation. Absent from an older server.",
+              }),
           }),
         ),
         ...errors,
@@ -725,11 +733,13 @@ export function chatRoutes(deps: AppDeps) {
         limit: q.limit,
         includeReplies: include.includes("replies"),
       });
+      const changed = include.includes("changes") ? await changedMessages(db, orgId, channelId) : undefined;
       const artifacts = deps.extras?.artifacts;
-      if (!include.includes("cards") || !artifacts) return c.json({ messages }, 200);
-      const cards = await messageCards(artifacts, userId, orgId, messages, workspace);
+      if (!include.includes("cards") || !artifacts) return c.json({ messages, changed }, 200);
+      const all = [...(changed?.messages ?? []), ...messages];
+      const cards = await messageCards(artifacts, userId, orgId, all, workspace);
       const files = await withPersonFacts(db, userId, orgId, cards.artifacts, workspace);
-      return c.json({ messages, cards: { ...cards, artifacts: files } }, 200);
+      return c.json({ messages, changed, cards: { ...cards, artifacts: files } }, 200);
     },
   );
 

@@ -20,7 +20,7 @@ import {
   videoPixels,
 } from "@agenteschat/providers";
 import { type ArtifactActor, type ArtifactDeps, createFileArtifact, withFileFacts } from "./artifacts";
-import { accountablePerson, runAuthorityById } from "./authority";
+import { accountablePerson } from "./authority";
 import { deliverNotice, publishDelivery } from "./delivery";
 import { BudgetExceededError, MissingCredentialError, PersonLimitError, ValidationError } from "./errors";
 import { publishMessageCreated } from "./events";
@@ -29,7 +29,7 @@ import { readPictureFile } from "./live/assets";
 import { insertMessage, messageView } from "./messages";
 import { enqueue, type JobHandlers } from "./outbox";
 import { askedFromOutside } from "./outsider";
-import { type ProviderFailure, providerFailureOf, replyThreadOf } from "./runs";
+import { askedByRunOf, authorityOfCall, type ProviderFailure, providerFailureOf, replyThreadOf } from "./runs";
 import { untrustedBlock } from "./untrusted";
 
 const { agentRuns, videoRequests } = schema;
@@ -322,7 +322,7 @@ export async function requestVideo(
     triggerMessageId: ctx.triggerMessageId,
     replyInThread: ctx.replyInThread === true,
   });
-  const actor = actorOf({ agentId: ctx.agentId, channelId: ctx.channelId, threadId, runId: ctx.runId });
+  const actor = actorOf({ agentId: ctx.agentId, channelId: ctx.channelId, threadId, runId: askedByRunOf(ctx) });
 
   const adjusted: string[] = [];
   const askedAspect = isVideoAspect(input.aspect) ? input.aspect : "16:9";
@@ -344,7 +344,7 @@ export async function requestVideo(
   const audio = input.audio !== false;
   if (!audio && !info.audioOptional) adjusted.push(`${info.label} always makes sound`);
 
-  const personId = accountablePerson(await runAuthorityById(deps.db, ctx.orgId, ctx.runId));
+  const personId = accountablePerson(await authorityOfCall({ ...ctx, db: deps.db }));
   const [row] = await deps.db
     .insert(videoRequests)
     .values({

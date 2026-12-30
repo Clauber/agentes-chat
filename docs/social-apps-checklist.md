@@ -78,11 +78,19 @@ bot an admin. Free ([bots](https://core.telegram.org/bots)).
    ([Login for Business](https://developers.facebook.com/documentation/facebook-login/facebook-login-for-business)).
 3. Facebook Login for Business › Settings: the redirect URI above in Valid OAuth Redirect URIs, Strict Mode on, and
    the two Meta callbacks.
-4. Business verification of the portfolio that owns the app, and Meta's Tech Provider steps (access verification),
-   since the app serves other businesses.
-5. App Review: advanced access to the five permissions above, each with what it's for and a screen recording (signing
-   in, choosing the ad account, campaigns and results on screen), reviewer steps, the privacy policy, data deletion,
-   icon and category. Then publish the app.
+4. Business verification of the portfolio that owns the app. Access verification is no longer asked
+   ([retired on 2026-10-09](https://developers.facebook.com/blog/post/2026/10/09/retiring-access-verification-for-tech-provider-apps)).
+5. App Review: advanced access to the five permissions above, each with what it's for, reviewer steps, the privacy
+   policy, data deletion, icon and category. On agentes.chat Cloud, `CONNECTOR_REVIEW_USER_IDS` lets whoever records
+   and the reviewer's account sign in with the app meanwhile. Say that the token is a business system user's and that
+   the sign-in is shown. One recording per permission, the app in English, each from the sign-in with its consent
+   screen to that permission's own result, with the same name and id visible all along:
+   - `pages_show_list`: the list of Pages, one of them picked, then used at once.
+   - `pages_read_engagement`: that Page's posts, under its name and id.
+   - `business_management`, `ads_read`: the ad accounts, one of them picked, its results under its name and id.
+   - `ads_management`: a campaign created in it, what was created, then the list with the campaign in it.
+
+   The ad account belongs to another business portfolio than the app's. Publish the app once all five are approved.
 6. Marketing API access tier: full access comes after 500 calls in 15 days with errors under 15%. Make them with a
    sandbox ad account, which spends nothing
    ([authorization](https://developers.facebook.com/documentation/ads-commerce/marketing-api/get-started/authorization)).

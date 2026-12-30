@@ -192,13 +192,19 @@
     return { left: Math.min(...rects.map((r) => r.left)), right: Math.max(...rects.map((r) => r.right)) };
   };
 
-  /** A text node in `box` laid out on more than one line. */
+  /** Words in `box` laid out on more than one line: a text node's, or a sentence's that breaks beside a name in it. */
   const wraps = (box) => {
     const walker = document.createTreeWalker(box, NodeFilter.SHOW_TEXT);
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (!n.textContent.trim()) continue;
       const tops = new Set([...textRange(n).getClientRects()].map((r) => Math.round(r.top)));
       if (tops.size > 1) return true;
+      const sentence = n.parentElement;
+      if (sentence.childElementCount === 0 || /flex|grid/.test(style(sentence).display)) continue;
+      const pieces = [];
+      const inside = document.createTreeWalker(sentence, NodeFilter.SHOW_TEXT);
+      for (let p = inside.nextNode(); p; p = inside.nextNode()) if (p.textContent.trim()) pieces.push(...textRects(p));
+      if (lineCount(pieces) > 1) return true;
     }
     return false;
   };
@@ -1025,9 +1031,9 @@
       // where the app draws them on Windows (`.ac-winbtn`, and `.cover__winbtn` on the cover, which loads no kit) are
       // Windows' size, 46 wide and as tall as the bar (ADR 0306).
       // The call card's buttons share its row's width, as a segmented control's parts do (ADR 0260 addendum of
-      // 2026-12-17).
+      // 2026-12-17). A picture picker's tile has its pictures' shape, also with an icon where a picture will be.
       const parts =
-        "[role=combobox],[aria-haspopup=listbox],.ac-select__trigger,.ac-seg__item,[role=tab],[role=radio],.cnv-bar__pick,.sl-tools__pair > .sl-tools__open,.ac-split > .ac-btn--icon:not(:first-child),.ac-voice-toggle__more,.ac-voice-conn__acts > .ac-btn,.ac-winbtn,.cover__winbtn";
+        "[role=combobox],.ac-picture-tile,[aria-haspopup=listbox],.ac-select__trigger,.ac-seg__item,[role=tab],[role=radio],.cnv-bar__pick,.sl-tools__pair > .sl-tools__open,.ac-split > .ac-btn--icon:not(:first-child),.ac-voice-toggle__more,.ac-voice-conn__acts > .ac-btn,.ac-winbtn,.cover__winbtn";
       for (const el of document.querySelectorAll("button,a.ac-btn,[role=button]")) {
         if (!seen(el) || el.matches(parts) || hasWords(el)) continue;
         // One glyph: two side by side (a face and a +) are a pill of their own.
@@ -2042,8 +2048,9 @@
      */
     fieldwidth(out) {
       const LABEL = ".ac-field__label,.ac-field__label-row,.ac-hintline";
+      // A row of pictures to pick one of is as tall as its pictures.
       const TOGGLE =
-        "[role=checkbox],[role=radio],[role=switch],[role=radiogroup],input[type=checkbox],input[type=radio]";
+        "[role=checkbox],[role=radio],[role=switch],[role=radiogroup],input[type=checkbox],input[type=radio],.ac-picture-tile";
       const heightOf = (c) => {
         const h = c.getBoundingClientRect().height;
         if (c.matches("textarea") || c.querySelector("textarea")) return h;
@@ -2486,18 +2493,23 @@
     },
     /** Optional logos, actions or switches must not move the other columns in an aligned settings section. */
     settingcols(out) {
+      const ACTION = ".ac-setrow__end > :not(.ac-switch, .ac-more, .ac-setrow__value)";
       for (const section of document.querySelectorAll(".ac-section--aligned")) {
         const rtl = style(section).direction === "rtl";
+        // Narrow, the actions stand under the titles, on one start edge instead of one end edge.
+        const under = (el) =>
+          el.getBoundingClientRect().top >=
+          el.closest(".ac-setrow").querySelector(".ac-setrow__title").getBoundingClientRect().bottom;
         for (const [selector, edge] of [
           [".ac-setrow__text .ac-setrow__title", rtl ? "right" : "left"],
-          [".ac-setrow__end > :not(.ac-switch, .ac-more, .ac-setrow__value)", rtl ? "left" : "right"],
+          [ACTION, rtl ? "left" : "right"],
           [".ac-setrow__end:has(> .ac-switch) > .ac-setrow__value", rtl ? "left" : "right"],
           [".ac-setrow__end > .ac-switch", rtl ? "left" : "right"],
         ]) {
           let first;
           for (const el of section.querySelectorAll(`:scope > .ac-setrow > ${selector}`)) {
             if (!seen(el)) continue;
-            const x = el.getBoundingClientRect()[edge];
+            const x = el.getBoundingClientRect()[selector === ACTION && under(el) ? (rtl ? "right" : "left") : edge];
             first ??= x;
             const px = Math.abs(x - first);
             if (px > 0.5) out.push({ rule: "settingcols", node: el, el: sig(el), box: sig(section), px });
@@ -3802,6 +3814,29 @@
       }
     },
     /**
+     * A quiet word button right after a small plated one, last in a card's line of buttons (`.ac-card > .ac-acts`), has
+     * that one's room around its words: its plate, shown on hover, is never the narrow one of the two.
+     */
+    quietpad(out) {
+      for (const el of document.querySelectorAll(
+        ".ac-card > .ac-acts > .ac-btn--sm:not(.ac-btn--ghost,.ac-btn--icon) + .ac-btn--sm.ac-btn--ghost:last-child:not(.ac-btn--icon,[aria-pressed])",
+      )) {
+        const plated = el.previousElementSibling;
+        if (!seen(el) || !seen(plated) || !sameLine(el.getBoundingClientRect(), plated.getBoundingClientRect()))
+          continue;
+        const short = parseFloat(style(plated).paddingLeft) - parseFloat(style(el).paddingLeft);
+        if (short > 0.5)
+          out.push({
+            rule: "quietpad",
+            node: el,
+            el: sig(el),
+            box: sig(plated),
+            px: +short.toFixed(1),
+            text: words(el),
+          });
+      }
+    },
+    /**
      * A ghost at an end of a row of actions (`.ac-acts`) reaches out by its plate, so its icon or words sit on the
      * row's padding line: its plate, shown on hover, still stands `EDGE_MIN` from the sides of the row or card around
      * it. A padding thinner than the plate and those 8 puts the plate on the edge. Where something hovers (a pointer's
@@ -3855,6 +3890,127 @@
               px: +inset[side].toFixed(1),
             });
         }
+      }
+    },
+    /**
+     * A plate only the pointer shows (a ghost button's, a row's) sits evenly in the rounded box around it, `EDGE_MIN`
+     * from each side it is next to. Pulled out until its words meet the padding, a plate stood 4 from the side and 12
+     * from the top. A row's: as far from one side as from the other, and nearer than `EDGE_MIN` only as far from the top
+     * or the foot (a menu's 4 all round). A control's in a corner: as far from the side as from the top or the foot, or
+     * `EDGE_MIN` from the side in the middle of a taller row. Where something hovers, as `ghostedge`.
+     * Not judged: a plate farther than a card's padding from two sides (a dialog's ×, on its title's line), one shown at
+     * rest (it stands on the padding line itself), one part of a control, what a scroller cuts at its fold, a request
+     * card's (`.rq`), whose sides are its own (`--rq-x`), and the ⋯ that ends an `EventPill`, placed by its glyph (`pad`).
+     */
+    plateeven(out) {
+      if (innerWidth < 640) return;
+      const NEAR = 16.5;
+      const OFF = 1.5;
+      const PART = ".ac-input-affix,.ac-searchfield,.ac-seg,.ac-split,.ac-token,.ac-filter,.ac-composer,.rq";
+      // What the box shows: its own ground, or the one a `::before` or `::after` lays under it.
+      const plateOf = (el) => {
+        const s = style(el);
+        const r = el.getBoundingClientRect();
+        const round = (v) => parseFloat(v.borderTopLeftRadius) > 0;
+        if (painted(s.backgroundColor)) return round(s) ? r : null;
+        if (s.position === "static") return null;
+        for (const at of ["::before", "::after"]) {
+          const b = getComputedStyle(el, at);
+          if (b.content === "none" || b.position !== "absolute" || !+b.opacity) continue;
+          if (!painted(b.backgroundColor) || !round(b)) continue;
+          const left = r.left + el.clientLeft + parseFloat(b.left);
+          const top = r.top + el.clientTop + parseFloat(b.top);
+          return { left, top, right: left + parseFloat(b.width), bottom: top + parseFloat(b.height) };
+        }
+        return null;
+      };
+      const gapsIn = (box, a) => {
+        const b = box.getBoundingClientRect();
+        const s = style(box);
+        return {
+          Left: a.left - b.left - parseFloat(s.borderLeftWidth),
+          Right: b.right - parseFloat(s.borderRightWidth) - a.right,
+          Top: a.top - b.top - parseFloat(s.borderTopWidth),
+          Bottom: b.bottom - parseFloat(s.borderBottomWidth) - a.bottom,
+        };
+      };
+      // Flush with the edge (a row as wide as its list) is no gap; past it, the box is not what holds it.
+      const near = (gap) => gap > 1 && gap <= NEAR;
+      const boxOf = (el) => {
+        for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+          if (p.matches(PART)) return null;
+          const s = style(p);
+          if (hasSurface(s))
+            return parseFloat(s.borderTopLeftRadius) > 0 || parseFloat(s.borderTopRightRadius) > 0 ? p : null;
+        }
+        return null;
+      };
+      const folded = (el, box) => {
+        for (let p = el.parentElement; p; p = p === box ? null : p.parentElement)
+          if (/auto|scroll/.test(style(p).overflowY) && p.scrollHeight > p.clientHeight + 1) return true;
+        return false;
+      };
+      const judge = (gaps, box) => {
+        const side = Math.min(gaps.Left, gaps.Right);
+        // An end with square corners is no end: the card goes on in its next row (a list of files, one box each).
+        const ends = ["Top", "Bottom"]
+          .filter((end) => ["Left", "Right"].some((d) => parseFloat(style(box)[`border${end}${d}Radius`]) > 0))
+          .map((end) => gaps[end])
+          .filter(near);
+        const end = Math.min(...ends);
+        if (near(gaps.Left) && near(gaps.Right)) {
+          if (Math.abs(gaps.Left - gaps.Right) > OFF) return "sides";
+          return ends.length && side < EDGE_MIN - 0.5 && Math.abs(end - side) > OFF ? "end" : null;
+        }
+        if (!near(side) || !ends.length || Math.abs(end - side) <= OFF) return null;
+        if (Math.min(end, side) < EDGE_MIN - 0.5) return "corner";
+        return end <= EDGE_MIN + OFF && side > end ? "corner" : null;
+      };
+      const looked = new Set();
+      const picked = [];
+      for (const el of document.querySelectorAll(
+        "button,a,li,label,[role=button],[role=option],[class*='row'],[class*='item']",
+      )) {
+        if (!seen(el) || el.matches("svg *,.ac-eventpill .ac-more")) continue;
+        const box = boxOf(el);
+        if (!box || !seen(box)) continue;
+        // The plate may be a pseudo-element a few pixels past the box: judged again on what it paints.
+        const at = gapsIn(box, el.getBoundingClientRect());
+        if (Math.min(at.Left, at.Right) > NEAR + 8) continue;
+        const key = `${sig(el)} ${sig(box)} ${Object.values(at).map(Math.round)}`;
+        if (looked.has(key)) continue;
+        looked.add(key);
+        if (!plateOf(el)) picked.push([el, box]);
+      }
+      if (!picked.length) return;
+      pointerSheets();
+      // All under the pointer at once: one by one, the page is styled again for each, two thirds of all the rules' time.
+      const classes = new Map();
+      for (const [el] of picked)
+        for (let p = el; p && !classes.has(p); p = p.parentElement) classes.set(p, p.getAttribute("class"));
+      for (const p of classes.keys()) p.classList.add(HOVER);
+      const plates = picked.map(([el, box]) => {
+        const plate = plateOf(el);
+        return plate && gapsIn(box, plate);
+      });
+      for (const [p, cls] of classes) cls === null ? p.removeAttribute("class") : p.setAttribute("class", cls);
+      for (const [i, gaps] of plates.entries()) {
+        if (!gaps) continue;
+        const [el, box] = picked[i];
+        if (folded(el, box)) gaps.Top = gaps.Bottom = Number.POSITIVE_INFINITY;
+        const side = judge(gaps, box);
+        if (side)
+          out.push({
+            rule: "plateeven",
+            node: el,
+            el: sig(el),
+            box: sig(box),
+            side,
+            gaps: Object.values(gaps)
+              .map((v) => Math.round(v * 10) / 10)
+              .join(" "),
+            text: words(el),
+          });
       }
     },
     /**
@@ -4133,8 +4289,10 @@
       };
       const control = (el) => el.matches(CONTROL) || !!el.querySelector(CONTROL);
       for (const row of document.body.querySelectorAll("*")) {
-        // A settings row's end (its value, its control) stays on the row's end side, under the words or not.
-        if (!seen(row) || row.matches(".ac-setrow")) continue;
+        if (!seen(row)) continue;
+        // Words and what they name (a setting's value or control): the words fill their line, and what is under them, a
+        // lone control too, starts at their edge.
+        const named = row.matches(".ac-setrow, .ac-actrow, .ac-access__row");
         const s = style(row);
         if (!s.display.includes("flex") || s.flexDirection !== "row" || s.flexWrap !== "wrap" || s.direction === "rtl")
           continue;
@@ -4157,11 +4315,11 @@
         const firstOf = (line) => line.kids[0];
         const lastOf = (line) => line.kids[line.kids.length - 1];
         const anchored = lines.filter((l) => firstOf(l)[1].left <= start + 2 && lastOf(l)[1].right < end - 2);
-        if (!anchored.length) continue;
+        if (!anchored.length && !named) continue;
         const acts = anchored.some((l) => l.kids.some(([kid]) => control(kid)));
         for (const line of lines) {
           const [kid, k] = firstOf(line);
-          if (k.left > start + 2 && (toEnd || auto(kid)) && (acts || !control(kid)))
+          if (k.left > start + 2 && (toEnd || auto(kid)) && (acts || named || !control(kid)))
             out.push({
               rule: "strayend",
               node: kid,

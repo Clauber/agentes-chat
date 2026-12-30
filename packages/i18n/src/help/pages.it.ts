@@ -411,7 +411,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
               "Utilizzo, costi e cronologia delle attività",
             ],
           },
-          "Per usare il file, apri **Impostazioni › Importa ed esporta** nell’altro spazio di lavoro e trascina lì il .zip. Così arriva tutto tranne la wiki e i file, che restano nello .zip. Il file dell’app per telefono è un .json, senza la wiki e senza i file.",
+          "Per usare il file, apri **Impostazioni › Importa ed esporta** nell’altro spazio di lavoro e trascina lì il .zip. Così arriva tutto tranne la wiki e i file, che restano nello .zip.",
         ],
       },
     ],
@@ -482,7 +482,7 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Una volta, o sempre",
         blocks: [
           "Approvare copre un’azione esatta, con i suoi valori. Se l’agente cambia qualcosa, chiede di nuovo.",
-          "**Approva sempre** lascia che l’agente faccia quel tipo di azione da ora in poi, con qualsiasi valore, senza chiedere. Nella richiesta di una routine, **Sempre in questa routine** fa lo stesso solo per quella routine. **Approva sempre** si trova nel menu **⋯** della richiesta, non sulla scheda stessa. Compare solo finché l’agente è al livello **Solo ciò che è rischioso**, anche per merge e deploy, ma mai per gli invii da una casella di posta (decide il suo proprietario), per le richieste che l’agente ha scelto di fare a qualcuno, né quando qualcosa da fuori ha avviato l’esecuzione, come il webhook di una routine. **Sempre in questa routine** non compare per merge, deploy, rollback e simili. Per annullare, vai in **App** nella pagina dell’agente, o nelle impostazioni della routine.",
+          "**Approva sempre** lascia che l’agente faccia quel tipo di azione da ora in poi, con qualsiasi valore, senza chiedere. Nella richiesta di una routine, **Sempre in questa routine** fa lo stesso solo per quella routine. **Approva sempre** si trova nel menu **⋯** della richiesta, non sulla scheda stessa. Compare solo finché l’agente è al livello **Solo ciò che è rischioso**, anche per merge e deploy, ma mai per gli invii da una casella di posta (decide il suo proprietario), per le richieste che l’agente ha scelto di fare a qualcuno, né quando qualcosa da fuori ha avviato l’esecuzione, come il webhook di una routine. **Sempre in questa routine** non compare per merge, deploy, rollback e simili. Per annullare, vai in **App** nella pagina dell’agente, in **Fa senza chiedere**, o nelle impostazioni della routine.",
         ],
       },
       {

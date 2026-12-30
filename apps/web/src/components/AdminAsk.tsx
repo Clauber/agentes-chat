@@ -5,30 +5,33 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 
-/** "Pedir a um admin": sends the ask to whoever may do it (`admin_ask`), and says so. */
+/** Sends an ask to whoever may do it (`admin_ask`) and says so; `off` while it goes and once it went. */
+export function useSendAsk(ask: AdminAsk): { send: () => void; busy: boolean; off: boolean } {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const sending = useAskAdmins(org.id);
+  return {
+    send: () =>
+      sending.mutate(ask, {
+        onSuccess: () => toast.show(t("adminAsk.sent")),
+        onError: (e) => toast.show(errorText(t, e), "error"),
+      }),
+    busy: sending.isPending,
+    off: sending.isPending || sending.isSuccess,
+  };
+}
+
+/** "Pedir a um admin", as a button. */
 export function AskAdminButton({
   ask,
   size = "sm",
   ...rest
 }: { ask: AdminAsk } & Pick<ButtonProps, "size" | "variant">) {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const toast = useToast();
-  const send = useAskAdmins(org.id);
+  const { send, busy, off } = useSendAsk(ask);
   return (
-    <Button
-      size={size}
-      icon="arrowUp"
-      {...rest}
-      loading={send.isPending}
-      disabled={send.isPending || send.isSuccess}
-      onClick={() =>
-        send.mutate(ask, {
-          onSuccess: () => toast.show(t("adminAsk.sent")),
-          onError: (e) => toast.show(errorText(t, e), "error"),
-        })
-      }
-    >
+    <Button size={size} icon="arrowUp" {...rest} loading={busy} disabled={off} onClick={send}>
       {t("adminAsk.ask")}
     </Button>
   );

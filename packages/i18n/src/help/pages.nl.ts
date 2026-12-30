@@ -413,7 +413,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
               "Gebruik, kosten en activiteitengeschiedenis",
             ],
           },
-          "Om het bestand te gebruiken, open je **Instellingen › Importeren en exporteren** in de andere werkruimte en sleep je de .zip erin. Zo komt alles mee behalve de wiki en de bestanden, die in de .zip blijven. Het bestand van de telefoonapp is een .json, zonder wiki en zonder bestanden.",
+          "Om het bestand te gebruiken, open je **Instellingen › Importeren en exporteren** in de andere werkruimte en sleep je de .zip erin. Zo komt alles mee behalve de wiki en de bestanden, die in de .zip blijven.",
         ],
       },
     ],
@@ -484,7 +484,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Eén keer, of altijd",
         blocks: [
           "Goedkeuren geldt voor één precieze actie, met haar waarden. Verandert de agent iets, dan vraagt hij het opnieuw.",
-          "**Altijd goedkeuren** laat de agent dat soort actie vanaf nu doen, met elke waarde, zonder te vragen. Bij het verzoek van een routine doet **Altijd in deze routine** hetzelfde, alleen voor die routine. **Altijd goedkeuren** staat in het menu **⋯** van het verzoek, niet op de kaart zelf. Het wordt alleen aangeboden zolang de agent op het niveau **Alleen wat riskant is** staat, ook voor mergen en deployen, maar nooit voor verzendingen uit een mailbox (daarover beslist de eigenaar), voor verzoeken die de agent zelf aan iemand wilde stellen, of als iets van buiten de run startte, zoals de webhook van een routine. **Altijd in deze routine** wordt niet aangeboden voor mergen, deployen, terugdraaien en dergelijke. Ongedaan maken doe je in **Apps** op de pagina van de agent, of in de instellingen van de routine.",
+          "**Altijd goedkeuren** laat de agent dat soort actie vanaf nu doen, met elke waarde, zonder te vragen. Bij het verzoek van een routine doet **Altijd in deze routine** hetzelfde, alleen voor die routine. **Altijd goedkeuren** staat in het menu **⋯** van het verzoek, niet op de kaart zelf. Het wordt alleen aangeboden zolang de agent op het niveau **Alleen wat riskant is** staat, ook voor mergen en deployen, maar nooit voor verzendingen uit een mailbox (daarover beslist de eigenaar), voor verzoeken die de agent zelf aan iemand wilde stellen, of als iets van buiten de run startte, zoals de webhook van een routine. **Altijd in deze routine** wordt niet aangeboden voor mergen, deployen, terugdraaien en dergelijke. Ongedaan maken doe je in **Apps** op de pagina van de agent, bij **Doet zonder te vragen**, of in de instellingen van de routine.",
         ],
       },
       {

@@ -17,6 +17,8 @@ export interface ComposerRequest {
    * back to the conversation.
    */
   reply?: Message | undefined;
+  /** With words already in the field: over them, both kept. Without it they stay alone. */
+  join?: boolean | undefined;
   /** When it was asked: tells two requests with the same text apart. */
   at: number;
 }
@@ -27,8 +29,8 @@ const changed = () => {
   for (const listener of listeners) listener();
 };
 
-export function requestComposerText(channelId: string, text: string): void {
-  pending = { channelId, text, at: Date.now() };
+export function requestComposerText(channelId: string, text: string, join = false): void {
+  pending = { channelId, text, join, at: Date.now() };
   changed();
 }
 

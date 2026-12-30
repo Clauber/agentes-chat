@@ -20,7 +20,6 @@ import { audienceOf, audiencePatch } from "@agenteschat/client/lib/audience";
 import { modelRows } from "@agenteschat/client/lib/brain-picker";
 import { WORKSPACE_COMPUTER_KIND } from "@agenteschat/client/lib/computer";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { usdSign } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { computerShape } from "@agenteschat/client/lib/machines";
 import { workspaceBudgetText } from "@agenteschat/client/lib/new-agent";
@@ -45,7 +44,6 @@ import {
   teamWeekOn,
 } from "@agenteschat/client/lib/right-hand-prefs";
 import {
-  AffixInput,
   BrainIcon,
   BrainLogo,
   Button,
@@ -78,6 +76,7 @@ import { RightHandApprovalsCard } from "@/components/ApprovalCover";
 import { AiChoiceDialog } from "@/components/ai/AiChoiceDialog";
 import { type ModelPickerForm, ModelPickerTrigger } from "@/components/ai/ModelPicker";
 import { PlanHold, usePlanHold } from "@/components/ai/plan-hold";
+import { BudgetInput } from "@/components/BudgetInput";
 import { useAgentComputer } from "@/components/computer/facts";
 import { useOpenComputer } from "@/components/computer/open";
 import { useConnectAi } from "@/components/connect-ai-context";
@@ -458,7 +457,7 @@ function RightHandForm({ agent }: { agent: Agent }) {
   const usesApi = useWorkspaceUsesApi(org.id);
   const defaultBudget = useSettings(org.id).data?.defaultAgentBudgetUsd;
   const { solo } = usePersonalView();
-  const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
+  const budgetSave = useUpdateAgent(org.id, agent.id);
   const [looking, setLooking] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const [look, setLook] = useState(() => fullLook(lookOf(agent)));
@@ -477,13 +476,6 @@ function RightHandForm({ agent }: { agent: Agent }) {
   const firstOf = (id: string | null | undefined) => (id ? dir.memberById.get(id)?.name.split(" ")[0] : undefined);
   const save = (patch: Parameters<typeof update.mutate>[0], onSuccess?: () => void) =>
     update.mutate(patch, { onSuccess, onError: (e) => toast.show(errorText(t, e), "error") });
-  const saveBudget = () => {
-    const typed = budget.trim().replace(",", ".");
-    const amount = typed === "" ? null : Number(typed);
-    if (amount !== null && (!Number.isFinite(amount) || amount < 0))
-      return toast.show(t("agent.budgetInvalid"), "error");
-    if (amount !== (agent.monthlyBudgetUsd ?? null)) save({ monthlyBudgetUsd: amount });
-  };
   const list = modelOptions(
     t,
     i18n.language,
@@ -553,15 +545,17 @@ function RightHandForm({ agent }: { agent: Agent }) {
               hint={t("rightHand.settings.budgetHelp", g)}
             >
               <span className="rh-set__budget">
-                <AffixInput
-                  aria-label={t("rightHand.settings.budget")}
-                  prefix={usdSign(i18n.language)}
-                  inputMode="decimal"
-                  value={budget}
+                <BudgetInput
+                  label={t("rightHand.settings.budget")}
+                  saved={agent.monthlyBudgetUsd ?? null}
+                  pending={budgetSave.isPending ? (budgetSave.variables.monthlyBudgetUsd ?? null) : undefined}
                   placeholder={workspaceBudgetText(t, i18n.language, defaultBudget)}
-                  onChange={(e) => setBudget(e.target.value)}
-                  onBlur={saveBudget}
-                  onKeyDown={(e) => e.key === "Enter" && e.currentTarget.blur()}
+                  save={(amount) =>
+                    budgetSave.mutateAsync({ monthlyBudgetUsd: amount }).catch((e) => {
+                      toast.show(errorText(t, e), "error");
+                      throw e;
+                    })
+                  }
                 />
                 <span className="muted">{t("rightHand.settings.perMonth")}</span>
               </span>

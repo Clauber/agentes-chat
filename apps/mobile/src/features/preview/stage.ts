@@ -1,4 +1,4 @@
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { useCallback } from "react";
 import { PERF_BENCH } from "@/lib/perf-bench";
 import type { BarTab } from "../tabs/bar";

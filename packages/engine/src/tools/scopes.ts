@@ -20,7 +20,7 @@ import { caches } from "../cache";
 import { fullToolScope } from "../connectors/catalog";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { requirePermission } from "../organizations";
-import { isRightHand, RIGHT_HAND_GRANTS } from "../right-hand";
+import { isRightHand, isRightHandId, RIGHT_HAND_GRANTS } from "../right-hand";
 import type { ToolDefinition } from "./types";
 
 const { agentScopes, agents, connectorConnections, mailAccounts, dbConnections, users } = schema;
@@ -219,6 +219,15 @@ export const VAULT_LIST_TOOL = "vault_list";
 /** The tool whose grant stands for keeping things in the Vault: a password an agent makes checks it. */
 export const VAULT_SAVE_TOOL = "vault_save";
 
+/** A built-in scope's area, as the Access tab groups them (client `builtinArea` in `lib/access-levels.ts`). */
+export const areaOf = (scope: string) => {
+  const prefix = scope.split(":")[0] ?? "";
+  return prefix === "memory" ? "context" : prefix === "artifacts" ? "drive" : prefix;
+};
+
+/** The built-in areas an agent's Access tab shows a level for ("drive", "issues", "sandbox"…). */
+export const ACCESS_AREAS = [...new Set(Object.keys(BUILTIN_SCOPES).map(areaOf))];
+
 /** A built-in scope by name: own keys only, so "constructor" or "toString" never passes as one. */
 export const isBuiltinScope = (scope: string) => Object.hasOwn(BUILTIN_SCOPES, scope);
 
@@ -381,15 +390,12 @@ export async function grantRows(db: Executor, where: SQL | undefined) {
 }
 
 async function loadScopeKeys(db: Executor, orgId: string, agentId: string): Promise<Set<string>> {
-  const [rows, [agent]] = await Promise.all([
+  const [rows, rightHand] = await Promise.all([
     grantRows(db, and(eq(agentScopes.orgId, orgId), eq(agentScopes.agentId, agentId))),
-    db
-      .select({ builtin: schema.agents.builtin })
-      .from(schema.agents)
-      .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId))),
+    isRightHandId(db, orgId, agentId),
   ]);
   const keys = new Set(rows.map((r) => grantKey(r.connectionId, r.scope)));
-  if (!isRightHand(agent)) return keys;
+  if (!rightHand) return keys;
   // The right hand (ADR 0137) holds its own grants on top of its rows. Its computer's scopes are rows like any
   // agent's (ADR 0175), given when it is made, so an admin turns them off on its page.
   for (const scope of RIGHT_HAND_GRANTS) keys.add(grantKey(null, scope));

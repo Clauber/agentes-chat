@@ -4,6 +4,7 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { personalSettingsShort, settingsSectionNameKey } from "@agenteschat/client/lib/personal-view";
 import { settingsEntry, settingsNav, teamSettings } from "@agenteschat/client/lib/settings-nav";
 import { isSurfaceLinkResult, type SurfaceLinkResult } from "@agenteschat/client/lib/surface-links";
+import { USAGE_WAYS, type UsageWay } from "@agenteschat/client/lib/usage-ways";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import type { IconName } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
@@ -209,6 +210,8 @@ export const settingsSearch = (
   person?: string;
   /** IA e uso: the tab it opens on (Contas without one). */
   tab?: UsageTab;
+  /** Its Consumo: the way it looks at the period first (agents without one). */
+  by?: UsageWay;
   /** Cargos, with Criar cargo open (⌘K). */
   create?: 1;
   /**
@@ -222,6 +225,8 @@ export const settingsSearch = (
   result?: SurfaceLinkResult;
   /** Conectores: the service whose page is open (a store entry's key, or a connection's). */
   service?: string;
+  /** Apps: the agent whose connections are listed. */
+  for?: string;
 } => ({
   connected: typeof search.connected === "string" ? search.connected : undefined,
   outcome: typeof search.outcome === "string" ? search.outcome : undefined,
@@ -236,9 +241,11 @@ export const settingsSearch = (
   agent: typeof search.agent === "string" ? search.agent : undefined,
   person: typeof search.person === "string" ? search.person : undefined,
   tab: USAGE_TABS.find((x) => x === search.tab),
+  by: USAGE_WAYS.find((x) => x === search.by),
   create: search.create === undefined ? undefined : 1,
   link: search.link === "asked" ? "asked" : search.link === undefined ? undefined : 1,
   surface: typeof search.surface === "string" && search.surface ? search.surface : undefined,
   result: isSurfaceLinkResult(search.result) ? search.result : undefined,
   service: typeof search.service === "string" ? search.service : undefined,
+  for: typeof search.for === "string" ? search.for : undefined,
 });

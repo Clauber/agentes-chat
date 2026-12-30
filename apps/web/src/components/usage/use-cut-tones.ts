@@ -1,4 +1,4 @@
-import type { UsageCuts, UsageWay } from "@agenteschat/client/lib/usage-parts";
+import type { UsageCuts } from "@agenteschat/client/lib/usage-parts";
 import type { AgentColor } from "@agenteschat/ui";
 import { agentTone, dayInk, focusTone, stepTone } from "@agenteschat/ui/usage/tones";
 import { useMemo } from "react";
@@ -8,7 +8,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { useDarkTheme } from "@/lib/grow";
 
 /** Each part's tone on the page, on a tip's inverted ground, and alone in the page's place. */
-export function useCutTones(cuts: UsageCuts<UsageWay>) {
+export function useCutTones(cuts: UsageCuts) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
   const dark = useDarkTheme();

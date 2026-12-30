@@ -64,28 +64,6 @@ const places: RecentPlace[] = [
   base,
 ];
 
-test("folding recent places leaves See all available, remembers the fold and restores the rows", async () => {
-  const state = seedState();
-  state.recents = places;
-  const mount = async () => {
-    await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(state) });
-    await settle(6);
-    return within(screen().getByRole("region", { name: "Continuar de onde parou" }));
-  };
-  const name = "Continuar de onde parou";
-  const card = await mount();
-  const toggle = card.getByRole("button", { name, expanded: true });
-  await act(async () => fireEvent.click(toggle));
-  expect(card.queryByRole("list")).toBeNull();
-  expect(card.getByRole("button", { name: "Ver tudo" })).toBeTruthy();
-  cleanup();
-  const again = await mount();
-  const expand = again.getByRole("button", { name, expanded: false });
-  expect(again.queryByRole("list")).toBeNull();
-  await act(async () => fireEvent.click(expand));
-  expect(again.getAllByRole("listitem")).toHaveLength(3);
-});
-
 test("Início's card and ⌘K list where I was; a place opens where it lives", async () => {
   const state = seedState();
   state.recents = places;
@@ -96,8 +74,7 @@ test("Início's card and ⌘K list where I was; a place opens where it lives", a
   const rows = within(card)
     .getAllByRole("button")
     .filter((b) => b.classList.contains("home-row"));
-  // Three places on Início, in the mural's tile: each whole row opens its place (no button of its own), and someone
-  // wrote there after me.
+  // Three places on Início: each whole row opens its place (no button of its own), and someone wrote there after me.
   expect(rows).toHaveLength(3);
   expect(rows[0]?.textContent).not.toContain("Continuar");
   expect(rows[0]?.textContent).toContain("Thread em #engineering");
@@ -107,7 +84,8 @@ test("Início's card and ⌘K list where I was; a place opens where it lives", a
   expect(rows[1]?.textContent).not.toContain("Continuar");
 
   // "Ver tudo" opens ⌘K on the places, first.
-  await act(async () => fireEvent.click(within(card).getByRole("button", { name: "Ver tudo" })));
+  const seeAll = within(card).getByRole("button", { name: "Ver tudo: Continuar de onde parou" });
+  await act(async () => fireEvent.click(seeAll));
   await settle(4);
   const list = screen().getByRole("listbox");
   const options = within(list).getAllByRole("option");

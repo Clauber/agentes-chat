@@ -1,5 +1,5 @@
 import { composioOffText } from "@agenteschat/client/lib/composio";
-import { isMcpItem, itemName } from "@agenteschat/client/lib/connected";
+import { connectionOf, isMcpItem, itemName } from "@agenteschat/client/lib/connected";
 import { isServerUrl } from "@agenteschat/client/lib/custom-tools";
 import { choiceOf, MAIL_BRANDS } from "@agenteschat/client/lib/mail";
 import { can } from "@agenteschat/client/lib/permissions";
@@ -165,7 +165,7 @@ function Store({ personal: asked, fromApps }: { personal: boolean | undefined; f
       def: connectionBrand(item),
       image: item.image ?? null,
       state: itemState(item),
-      of: item.def?.id,
+      of: list.find((d) => connectionOf(d, [item]))?.id,
       open: () => openConnection(item.id),
     })),
     ...computerApps.flatMap((app) =>

@@ -324,7 +324,7 @@ export async function startMeeting(
   }
 }
 
-/** Its one line in the meeting's chat, in its sender's language: an AI, who sent it, what it does, how to call it and send it away. */
+/** Its one line in the meeting's chat, in its sender's language: an AI, who sent it and what it does. */
 async function meetingHello(db: Executor, userId: string) {
   const sender = cutText(firstName(await personName(db, userId)), 40);
   const key = sender ? "call.outside.hello" : "call.outside.helloNoSender";

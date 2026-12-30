@@ -1,24 +1,40 @@
 /**
  * An OS permission a runner here waits on (route `permissionAsk`: an agent's command macOS refused), the first of
  * them, asked before macOS itself does (ADR 0255): what is needed and why, who asked, one button, and the steps in
- * System Settings for this macOS behind "How to allow it". Screen Recording's button raises macOS's own prompt (once a
- * run, `screen_request`), the others open their pane. Back from System Settings, what macOS says is read again where
- * it can be (Screen Recording, Full Disk Access), and an allowed one ends its wait at once, which the agent hears; for
- * the others only the person knows, so after the button "I allowed it" ends it. Before a permission macOS applies by
- * quitting the app, the sheet is kept (`setSetupState`): reopened, it says it is on and that the agent goes on. With
- * none left, the sheet goes. Not now leaves the wait (the tray keeps it).
+ * System Settings for this macOS behind "How to allow it". Screen Recording's and Accessibility's button raises macOS's
+ * own prompt (once a run, `appAsk`), the others open their pane. Back from System Settings, what macOS says is read
+ * again where it can be (those two and Full Disk Access), and an allowed one ends its wait at once, which the agent
+ * hears; for the others only the person knows, so after the button "I allowed it" ends it. Accessibility asked twice
+ * and still off: the sheet says how to take the app off the list and add it again (its switch may be on for an earlier
+ * version). Before a permission macOS applies by quitting the app, the sheet is kept (`setSetupState`): reopened, it
+ * says it is on and that the agent goes on. With none left, the sheet goes. Not now leaves the wait (the tray keeps
+ * it).
  */
 import type { OsPermission } from "@agenteschat/adapters/machine-protocol";
 import { Button, ComputerPortrait, Disclosure } from "@agenteschat/ui";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost, useSnapshot, useStore } from "../../app";
-import { allowSteps, type PermissionAsk, permissionAsks, permissionOn, reopensApp } from "../../control/permissions";
+import {
+  allowSteps,
+  appAsk,
+  type PermissionAsk,
+  permissionAsks,
+  permissionOn,
+  reopensApp,
+} from "../../control/permissions";
 import { pairedHomes } from "../../control/store";
+import { visibleInterval } from "../../control/visible-interval";
 import { useAppInfo, usePending } from "../../hooks";
 import { useThisComputerShape } from "../../ui/bits";
 import { useFailed } from "../../ui/Toast";
 import { Sheet } from "./SheetFrame";
+
+/** How often an open sheet reads what macOS says again: turned on beside it, the window never lost the front. */
+const LIVE_READ_MS = 3000;
+
+/** Asks that came back with macOS still refusing, before the sheet says how to add the app again. */
+const TRIES = 2;
 
 /** How long the sheet waits for this web view to hear of a wait the tray saw, before it goes. */
 const ASK_LATE_MS = 3000;
@@ -61,6 +77,9 @@ export function PermissionAskSheet({ onClose }: { onClose: () => void }) {
   const ask = asks[0];
   const [pending, run] = usePending<"allow" | "done">();
   const [asked, setAsked] = useState(false);
+  // Accessibility: how many asks the person came back from with it still off, and whether one is out.
+  const [misses, setMisses] = useState(0);
+  const out = useRef(false);
   const system = useAppInfo()?.system ?? null;
   const [resumed, resumedRead] = useResumed();
   const [resumedOn, setResumedOn] = useState<boolean | null>(null);
@@ -80,9 +99,24 @@ export function PermissionAskSheet({ onClose }: { onClose: () => void }) {
           .catch(() => {});
       }
     };
+    const back = () => {
+      check();
+      if (!out.current) return;
+      void permissionOn(host, "accessibility")
+        .then((on) => {
+          if (on || !out.current) return;
+          out.current = false;
+          setMisses((n) => n + 1);
+        })
+        .catch(() => {});
+    };
     check();
-    window.addEventListener("focus", check);
-    return () => window.removeEventListener("focus", check);
+    window.addEventListener("focus", back);
+    const stop = visibleInterval(check, LIVE_READ_MS);
+    return () => {
+      window.removeEventListener("focus", back);
+      stop();
+    };
   }, [host, store]);
   const done = useCallback(() => {
     void host.setSetupState(null).catch(() => {});
@@ -130,8 +164,9 @@ export function PermissionAskSheet({ onClose }: { onClose: () => void }) {
   }
   const p = ask.need.permission;
   const permission = t(`devices.permission.names.${p}`);
-  // Screen Recording and Full Disk Access: the app reads them itself. The others: only the person knows.
-  const readable = p === "screen" || p === "disk";
+  // The app reads these itself (`permissionOn`). The others: only the person knows.
+  const readable = p === "screen" || p === "disk" || p === "accessibility";
+  const own = appAsk(host, p);
   const allow = () =>
     run("allow", async () => {
       if (reopensApp(p)) {
@@ -140,8 +175,9 @@ export function PermissionAskSheet({ onClose }: { onClose: () => void }) {
           .catch(() => {});
       }
       try {
-        await (p === "screen" ? host.requestScreenAccess() : host.openPrivacy(p));
+        await (own ? own() : host.openPrivacy(p));
         setAsked(true);
+        if (p === "accessibility") out.current = true;
       } catch {
         failed();
       }
@@ -178,7 +214,7 @@ export function PermissionAskSheet({ onClose }: { onClose: () => void }) {
               disabled={pending !== null}
               onClick={() => void allow()}
             >
-              {t(p === "screen" ? "desktop.pair.allow" : "desktop.prepare.openSettings")}
+              {t(own ? "desktop.pair.allow" : "desktop.prepare.openSettings")}
             </Button>
           )}
         </>
@@ -190,6 +226,11 @@ export function PermissionAskSheet({ onClose }: { onClose: () => void }) {
         <p className="dk-sh__text dk-sh__by">
           {ask.agent && <span>{t("desktop.permissionAsk.by", { agent: ask.agent })}</span>}
           {ask.need.trigger && <code className="dk-sh__code">{ask.need.trigger}</code>}
+        </p>
+      )}
+      {p === "accessibility" && misses >= TRIES && (
+        <p className="dk-sh__text" role="status">
+          {t("desktop.permissionAsk.stillOff")}
         </p>
       )}
       <Disclosure summary={t("desktop.permissionAsk.how")} className="dk-sh__how">

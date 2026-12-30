@@ -171,7 +171,7 @@ describe("An agent's screen: the viewer's own marked Pessoal, someone else's onl
   } as unknown as AgentAccess;
 
   test("the team's first, then the viewer's own personal ones", () => {
-    const { lines } = usesOf(access);
+    const lines = usesOf(access);
     expect(lines.map((l) => [l.connectionId, l.personal])).toEqual([
       ["c-team", false],
       ["c-bia", true],

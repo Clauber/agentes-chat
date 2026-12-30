@@ -182,7 +182,11 @@ async function turnFrom(
   machineId: string,
   runner: Bridge,
   token = TOKEN,
-  { runId = crypto.randomUUID() as string, reattach = false } = {},
+  {
+    runId = crypto.randomUUID() as string,
+    reattach = false,
+    turnId,
+  }: { runId?: string; reattach?: boolean; turnId?: string } = {},
 ) {
   const asked = () => runner.sent.filter((s) => s.type === "request" && s.op === "brain.turn").length;
   const before = asked();
@@ -191,6 +195,7 @@ async function turnFrom(
       .call(machineId, {
         op: "brain.turn",
         runId,
+        ...(turnId ? { turnId } : {}),
         kind: "claude_code",
         session: { id: crypto.randomUUID(), resume: true },
         cwd: "",
@@ -313,12 +318,12 @@ describe("a turn's tools are served by the process running it (ADR 0032)", () =>
     const args = { zeta: "\0é".repeat(20_000), alpha: { y: 1, b: 2 } };
     const result = await runner.call("call-1", args);
     expect(got).toBe(JSON.stringify(args));
-    // A NUL Postgres can't keep is dropped; the rest of the answer isn't lost with it.
+    // A NUL, which Postgres can't keep, is replaced; the rest of the answer isn't lost with it.
     expect(result).toEqual({
       type: "mcp.result",
       callId: "call-1",
       ok: true,
-      text: `${"r".repeat(30_000)}end`,
+      text: `${"r".repeat(30_000)}\ufffdend`,
       images: [image],
     });
     const listed = await runner.list("list-1");
@@ -1222,12 +1227,14 @@ describe("a turn's tools are served by the process running it (ADR 0032)", () =>
         })
         .returning();
       const runId = run?.id as string;
-      const turn = async (token: string, reattach = false) => {
-        await turnFrom(hubOn(`worker-${token}`, {}), paired.machineId, runner, TOKEN, { runId, reattach });
+      const turn = async (token: string, reattach = false, turnId?: string) => {
+        const by = { runId, reattach, ...(turnId ? { turnId } : {}) };
+        await turnFrom(hubOn(`worker-${token}`, {}), paired.machineId, runner, TOKEN, by);
         const asked = runner.sent.filter((s) => s.type === "request" && s.op === "brain.turn").at(-1) as { id: string };
         return (answer: Record<string, unknown>) => runner.frame({ type: "result", id: asked.id, ...answer });
       };
-      const saved = (waitMs?: number) => next.savedTurn?.(paired.machineId, runId, waitMs);
+      const saved = (waitMs?: number, turnId?: string) =>
+        next.savedTurn?.(paired.machineId, { runId, ...(turnId ? { turnId } : {}) }, waitMs);
       const ended = (count: number) =>
         until(
           async () =>
@@ -1236,6 +1243,35 @@ describe("a turn's tools are served by the process running it (ADR 0032)", () =>
         );
       return { runId, turn, saved, ended };
     }
+
+    test("found by the turn's id: whoever asked for it, and never for another turn of the run", async () => {
+      const { runId, turn, saved, ended } = await endedAlone();
+      const [first, second] = [crypto.randomUUID(), crypto.randomUUID()];
+      // Asked for by the process with the socket, which leaves no row: only who took it over did.
+      await (await turn("a", true, first))({ ok: true, data: { runId, final } });
+      await ended(1);
+      expect(await saved(0, first)).toEqual({ runId, final } as never);
+      expect(await saved(0, second)).toBeNull();
+      // The run's next turn, begun the same way and still running, while the first one's answer lies there.
+      const end = await turn("b", true, second);
+      expect(await saved(50, second)).toBeNull();
+      const soon = saved(5_000, second);
+      await Bun.sleep(100);
+      const next = { type: "done", text: "And the rest." };
+      await end({ ok: true, data: { runId, final: next } });
+      expect(await soon).toEqual({ runId, final: next } as never);
+      // Taken over once more, by one that found nothing there; and an end that is no answer isn't one.
+      await (await turn("c", true, second))({ ok: false, error: { code: "not_found", message: "It stopped there" } });
+      await ended(3);
+      expect(await saved(0, second)).toEqual({ runId, final: next } as never);
+      const third = crypto.randomUUID();
+      const canceled = { type: "error", code: "canceled", message: "canceled" };
+      await (await turn("d", false, third))({ ok: true, data: { runId, final: canceled } });
+      await ended(4);
+      expect(await saved(0, third)).toBeNull();
+      // No id: a person decided what the turn waited for, or a server from before it asked. None of these is meant.
+      expect(await saved()).toBeNull();
+    });
 
     test("its answer is there for the next process, waited for while it is being written, until a turn's end is recorded", async () => {
       const { runId, turn, saved, ended } = await endedAlone();

@@ -417,4 +417,77 @@ describe("feedback about what was clicked", () => {
     );
     expect(state.calls.some((c) => c.method === "system.uploadFeedbackFile")).toBe(false);
   });
+
+  test("a picture dragged from the computer onto the form is added as one picked or pasted", async () => {
+    const { state } = await open(seedState({ authConfig: { feedback: true } }));
+    await openFeedbackForm();
+    const form = screen().getByRole("dialog", { name: "O que faltou, quebrou ou incomodou?" });
+    const box = within(form).getByRole("textbox");
+    const shot = new File(["x"], "captura.png", { type: "image/png" });
+    const carrying = (files: File[]) => ({ dataTransfer: { types: ["Files"], files, dropEffect: "none" } });
+    // Over it: the layer says what a release does, and the browser's own drop (the file's path as text) is held back.
+    await act(async () => fireEvent.dragEnter(box, carrying([shot])));
+    const over = form.querySelector(".arrival-feedback__drop");
+    expect(over?.textContent).toContain("Solte para anexar");
+    expect(fireEvent.dragOver(box, carrying([shot]))).toBe(false);
+    await act(async () => {
+      expect(fireEvent.drop(box, carrying([shot]))).toBe(false);
+    });
+    await settle(4);
+    expect(form.querySelector(".arrival-feedback__drop")).toBeNull();
+    expect(within(form).getByText("captura.png")).toBeTruthy();
+    expect((box as HTMLTextAreaElement).value).toBe("");
+    expect(state.calls.filter((c) => c.method === "system.uploadFeedbackFile")).toHaveLength(1);
+    // The same limits as the picker: anything but a picture or a video is refused before it is uploaded.
+    await act(async () => fireEvent.dragEnter(box, carrying([])));
+    await act(async () => {
+      fireEvent.drop(box, carrying([new File(["x"], "notas.pdf", { type: "application/pdf" })]));
+    });
+    await settle(2);
+    expect(state.calls.filter((c) => c.method === "system.uploadFeedbackFile")).toHaveLength(1);
+    // Text dragged in from elsewhere is the browser's, not a file.
+    expect(fireEvent.dragOver(box, { dataTransfer: { types: ["text/plain"], files: [] } })).toBe(true);
+  });
+
+  test("the whole card takes a dragged picture, with the layer outside the scrolling body", async () => {
+    const { state } = await open(seedState({ authConfig: { feedback: true } }));
+    await openFeedbackForm();
+    const form = screen().getByRole("dialog", { name: "O que faltou, quebrou ou incomodou?" });
+    const top = form.querySelector(".arrival-hero") as HTMLElement;
+    const lede = form.querySelector(".arrival-lede") as HTMLElement;
+    const shot = new File(["x"], "captura.png", { type: "image/png" });
+    const carrying = { dataTransfer: { types: ["Files"], files: [shot], dropEffect: "none" } };
+    await act(async () => fireEvent.dragEnter(top, carrying));
+    // The body scrolls, so a layer inside it would be cut on a long form.
+    expect(form.querySelector(".arrival-feedback__drop")?.closest(".ac-dialog__body")).toBeNull();
+    // From one part of the card to the next it stays; off the card it goes.
+    await act(async () => fireEvent.dragEnter(lede, carrying));
+    await act(async () => fireEvent.dragLeave(top, carrying));
+    expect(form.querySelector(".arrival-feedback__drop")).toBeTruthy();
+    await act(async () => fireEvent.dragLeave(lede, carrying));
+    expect(form.querySelector(".arrival-feedback__drop")).toBeNull();
+    await act(async () => fireEvent.dragEnter(top, carrying));
+    await act(async () => {
+      expect(fireEvent.drop(top, carrying)).toBe(false);
+    });
+    await settle(4);
+    expect(within(form).getByText("captura.png")).toBeTruthy();
+    expect(state.calls.filter((c) => c.method === "system.uploadFeedbackFile")).toHaveLength(1);
+  });
+
+  test("where it goes to the agentes.chat team, a dragged video is refused and the layer says photos", async () => {
+    const { state } = await open(seedState({ authConfig: { feedback: true, feedbackRelay: true } }));
+    await openFeedbackForm();
+    const form = screen().getByRole("dialog", { name: "O que faltou, quebrou ou incomodou?" });
+    const box = within(form).getByRole("textbox");
+    const video = new File(["x"], "tela.mp4", { type: "video/mp4" });
+    const carrying = (files: File[]) => ({ dataTransfer: { types: ["Files"], files, dropEffect: "none" } });
+    await act(async () => fireEvent.dragEnter(box, carrying([video])));
+    expect(form.querySelector(".arrival-feedback__drop")?.textContent).toContain("Até 3 fotos de 5 MB.");
+    await act(async () => {
+      fireEvent.drop(box, carrying([video]));
+    });
+    await settle(2);
+    expect(state.calls.some((c) => c.method === "system.uploadFeedbackFile")).toBe(false);
+  });
 });

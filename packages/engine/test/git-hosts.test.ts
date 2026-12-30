@@ -595,6 +595,20 @@ describe("a git host at an address of one's own", () => {
       }),
     ).rejects.toMatchObject({ code: "url.https_required" });
   });
+
+  test("a host that answers no question: its own address may be the wrong one, gitlab.com is only busy", async () => {
+    f = await setup();
+    const deps = depsOf({
+      http: (async () => new Response("", { status: 404 })) as unknown as typeof fetch,
+      resolveHost: async () => ["93.184.216.34"],
+    });
+    const connect = (serverUrl?: string) =>
+      createApiKeyConnection(deps, f.owner.id, f.org.id, { connector: "gitlab", apiKey: TEAM_TOKEN, serverUrl });
+    await expect(connect("https://wrong.example.com")).rejects.toMatchObject({
+      code: "connector.address_unreachable",
+    });
+    await expect(connect()).rejects.toMatchObject({ code: "connector.busy" });
+  });
 });
 
 describe("the git proxy on another host", () => {

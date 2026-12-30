@@ -10,14 +10,17 @@ import type {
   AgentEmailQuestion,
   AgentEmailSettings,
   AgentEmailThread,
+  AgentSignature,
   ApiClient,
   OrgAgentMail,
   WorkspaceEmail,
 } from "@agenteschat/client";
 import { ApiError } from "@agenteschat/client";
+import { signatureWords } from "@agenteschat/client/lib/agent-email";
 import { mailLocalPart } from "@agenteschat/ui/names";
 import { clone } from "./context";
 import { createFakeEmailDomain, type FakeEmailDomain } from "./email-domain";
+import { SAMPLE_PHOTO, signaturePicture } from "./signature-picture";
 
 export const EMAIL_DOMAIN = "agents.example.com";
 
@@ -41,8 +44,13 @@ export interface FakeAgentEmail {
   approvalId: string;
   /** What waits is this question of the agent's instead. */
   question: AgentEmailQuestion | null;
-  /** What "Not spam" and a file fail with, until it is null again. */
+  /** What "Not spam", a file and a signature fail with, until it is null again. */
   refuse: ApiError | null;
+  /** What every agent signs with, and each one's own; undefined: a server without signatures. */
+  signature: WorkspaceEmail["signature"];
+  signatures: Map<string, AgentSignature>;
+  /** The pictures uploaded for signatures, by their id: an address of each. */
+  pictures: Map<string, string>;
   notice: AgentEmailPage["notice"];
   /** The address a new agent gets, as the server gives it. */
   add(agent: { id: string; handle: string }, enabled?: boolean): void;
@@ -83,7 +91,8 @@ const RULE = /^(?:[^\s@]+)?@?[^\s@]+\.[^\s@.]+$/;
 
 export function createFakeAgentEmail(
   log: (method: string, ...args: unknown[]) => void,
-  agents: () => { id: string; handle: string; canEdit?: boolean }[],
+  agents: () => { id: string; name: string; handle: string; canEdit?: boolean; appearance?: unknown }[],
+  workspaceOf: () => { name: string; logo?: string | null } | undefined,
 ): FakeAgentEmail {
   const off = () => new ApiError(404, "agent_mail.off", "Agents have no email on this server");
   const org = () => {
@@ -139,6 +148,15 @@ export function createFakeAgentEmail(
     return { row, item, text };
   };
   const health = () => (fake.health ? { health: fake.health } : {});
+  const signatureOf = (agentId: string) => {
+    if (!fake.signature) return {};
+    const own = fake.signatures.get(agentId) ?? null;
+    const locked = !fake.signature.own;
+    return { signature: { own, used: (!locked && own) || fake.signature.default, locked } };
+  };
+  /** An agent's settings as the server answers them. */
+  const said = (agentId: string) =>
+    clone({ ...settingsOf(agentId), ...health(), notice: fake.notice, ...signatureOf(agentId) });
   const workspace = (): WorkspaceEmail => {
     const { ownDomain: _, ...mail } = org();
     return {
@@ -148,6 +166,7 @@ export function createFakeAgentEmail(
         return s ? [{ agentId: a.id, address: s.address, enabled: s.enabled, state: s.state }] : [];
       }),
       ...health(),
+      ...(fake.signature ? { signature: fake.signature } : {}),
     };
   };
   /** The part of its addresses the server gave, back when they are on the workspace's own domain. */
@@ -175,6 +194,9 @@ export function createFakeAgentEmail(
     approvalId: "mail-approval",
     question: null,
     refuse: null,
+    signature: undefined,
+    signatures: new Map(),
+    pictures: new Map(),
     notice: null,
     health: null,
     domain,
@@ -290,7 +312,7 @@ export function createFakeAgentEmail(
       },
       settings: async (orgId, agentId) => {
         log("agentEmail.settings", orgId, agentId);
-        return clone({ ...settingsOf(agentId), ...health(), notice: fake.notice });
+        return said(agentId);
       },
       update: async (orgId, agentId, input) => {
         log("agentEmail.update", orgId, agentId, input);
@@ -301,7 +323,10 @@ export function createFakeAgentEmail(
         if (input.enabled !== undefined) turn(s, input.enabled);
         if (input.writers) s.writers = input.writers;
         if (input.writerRules) s.writerRules = input.writerRules.map((entry) => entry.trim().toLowerCase());
-        return clone({ ...s, ...health(), notice: fake.notice });
+        if (input.signature && fake.refuse) throw fake.refuse;
+        if (input.signature) fake.signatures.set(agentId, input.signature);
+        else if (input.signature === null) fake.signatures.delete(agentId);
+        return said(agentId);
       },
       workspace: async (orgId) => {
         log("agentEmail.workspace", orgId);
@@ -314,7 +339,42 @@ export function createFakeAgentEmail(
         if (input.enabled !== undefined)
           for (const [agentId, s] of fake.settings)
             if (input.agentIds === "all" || input.agentIds?.includes(agentId)) turn(s, input.enabled);
+        if (input.signature && fake.refuse) throw fake.refuse;
+        if (fake.signature && input.signature) fake.signature.default = input.signature;
+        if (fake.signature && input.signatureOwn !== undefined) fake.signature.own = input.signatureOwn;
         return clone(workspace());
+      },
+      signaturePreview: async (orgId, of, signature) => {
+        log("agentEmail.signaturePreview", orgId, of, signature);
+        const agent = agents().find((a) => a.id === of.agentId);
+        if (!agent) throw new ApiError(404, "not_found", "Agent not found");
+        const place = workspaceOf();
+        const { color = "sky" } = (agent.appearance ?? {}) as { color?: string };
+        const signer = { name: agent.name, workspace: place?.name ?? "", color, logo: Boolean(place?.logo) };
+        const photoOf = (id: string) => fake.pictures.get(id) ?? SAMPLE_PHOTO;
+        const { kind } = signature;
+        const ai = `AI agent at ${signer.workspace}`;
+        return {
+          picture:
+            kind === "text"
+              ? null
+              : kind === "picture"
+                ? photoOf(signature.picture)
+                : signaturePicture(
+                    signature,
+                    signer,
+                    typeof signature.background === "object" ? photoOf(signature.background.photo) : "",
+                  ),
+          lines: signatureWords((kind === "text" ? signature.text : signature.line) ?? ""),
+          ai: kind === "picture" ? `${agent.name}, ${ai}` : ai,
+        };
+      },
+      signaturePicture: async (orgId, of, { imageBase64, contentType, ...input }) => {
+        log("agentEmail.signaturePicture", orgId, of, { contentType, ...input });
+        if (fake.refuse) throw fake.refuse;
+        const id = `picture-${fake.pictures.size + 1}`;
+        fake.pictures.set(id, `data:${contentType};base64,${imageBase64}`);
+        return { id };
       },
     },
   };

@@ -55,14 +55,17 @@ export type AskView =
   /** Approved, not in yet: the invitation to their address finishes it, opened here when its token came along. */
   | { state: "approvedEmail"; invitation?: string }
   | { state: "denied"; reason: string | null }
+  /** It took all the people it may (ADR 0184): nobody new asks with it. */
+  | { state: "full" }
   | { state: "closed" };
 
 /**
  * The state of a link's page: `sent` once the person asked here. Signed out that is the end, since the answer
  * comes by email; signed in, the preview's `you` tells the answer and wins over what this page knows. A link that
- * no longer works says only that, except to a member, who is told they're in.
+ * no longer works says only that, except to a member, who is told they're in. One that is full says it only to who has
+ * nothing of their own there: an approval takes a place, so who took the last one finds the link full as they get in.
  */
-export function askView(preview: Pick<InvitationPreview, "closed" | "you">, sent: boolean): AskView {
+export function askView(preview: Pick<InvitationPreview, "closed" | "full" | "you">, sent: boolean): AskView {
   const you = preview.you;
   const status = you?.request?.status;
   if (you?.member) return { state: "in", orgId: you.orgId ?? null, already: status !== "approved" };
@@ -71,5 +74,5 @@ export function askView(preview: Pick<InvitationPreview, "closed" | "you">, sent
   if (status === "approved")
     return { state: "approvedEmail", ...(you?.invitation ? { invitation: you.invitation } : {}) };
   if (sent || status === "pending") return { state: "sent" };
-  return { state: "form" };
+  return { state: preview.full ? "full" : "form" };
 }

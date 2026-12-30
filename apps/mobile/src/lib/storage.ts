@@ -81,6 +81,8 @@ export const STORED = {
   outagesDismissed: "outages-dismissed",
   /** The last conversation opened in each workspace (JSON by workspace id): "Onde você parou" (ADR 0108). */
   lastPlace: "last-place",
+  /** The dashboard last looked at in each workspace (JSON by workspace id; "home" for My Home). */
+  lastBoards: "last-boards",
   /** The visits "Você estava em…" told on this phone, newest first (JSON list; `withTold`). */
   toldPlaces: "told-places",
   /** Recent searches, newest first, per workspace (JSON by workspace id; ADR 0123). */

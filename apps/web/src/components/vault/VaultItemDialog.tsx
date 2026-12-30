@@ -13,7 +13,15 @@ import { useVaultItem } from "@agenteschat/client";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { MAX_SECRET_BYTES } from "@agenteschat/client/lib/secret-box";
-import { CERTIFICATE_NAME_MAX, canMoveVaultItem, deleteWords, ownKeyFirst } from "@agenteschat/client/lib/vault";
+import {
+  CERTIFICATE_NAME_MAX,
+  type CertificateDraft,
+  canMoveVaultItem,
+  certificateInput,
+  deleteWords,
+  NO_CERTIFICATE,
+  ownKeyFirst,
+} from "@agenteschat/client/lib/vault";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
   Button,
@@ -46,7 +54,7 @@ import { useToast } from "@/lib/toast";
 import { useVaultItemActions } from "./data";
 import { CONTACT_FIELDS, type ContactField, hostOf, KEY_NAME, KIND_ICON, LIMITS, vaultOrigin } from "./lib";
 import { AccessBlock } from "./VaultAccess";
-import { type CertificateDraft, CertificateFields, certificateInput, NO_CERTIFICATE } from "./VaultCertificate";
+import { CertificateFields } from "./VaultCertificate";
 import "@/pages/issues.css";
 import "./vault.css";
 

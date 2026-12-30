@@ -59,6 +59,14 @@ test("Postgres-safe text: NUL and lone surrogates go, pairs (emoji) stay", () =>
   expect(pgSafeText("a\u0000b\ud800c\udc00d🐝")).toBe("abcd🐝");
 });
 
+test("a message pasted with a NUL is posted", async () => {
+  f = await setup();
+  const message = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+    body: "a header\0 and the rest",
+  });
+  expect(message.body).toBe("a header\ufffd and the rest");
+});
+
 test("a step holding NUL and lone surrogates is saved without them", async () => {
   const { fx, run } = await runWithTool({ content: "ok" });
   await addRunStep(fx.db, run, "tool_result", { content: "JFIF\u0000\u0010x\ud800y", nested: [{ raw: "a\u0000b" }] });

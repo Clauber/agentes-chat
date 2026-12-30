@@ -1,5 +1,6 @@
 import type { Credential, EndpointCheck, EndpointStyle } from "@agenteschat/client";
 import { useAddCredential, useEndpointModels, useSetEndpointModels } from "@agenteschat/client";
+import { amountQuestion } from "@agenteschat/client/lib/amounts";
 import {
   CHECK_VIEW,
   CUSTOM_PROVIDER,
@@ -41,6 +42,7 @@ import {
 } from "@agenteschat/ui";
 import { type ReactNode, useContext, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AmountInput } from "../AmountInput";
 import { SignInHostContext } from "./sign-in-host";
 
 /**
@@ -69,11 +71,12 @@ export function EndpointForm({
   /** Its button stays busy while what it returns runs (the caller putting the key on an agent). */
   onDone: (saved: Credential) => void | Promise<void>;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language;
   const ids = useId();
   const [draft, setDraft] = useState<EndpointDraft>(() => {
     const seed = credential ?? from;
-    return seed?.endpoint ? draftOfEndpoint(seed.label, seed.endpoint) : emptyEndpointDraft();
+    return seed?.endpoint ? draftOfEndpoint(seed.label, seed.endpoint, locale) : emptyEndpointDraft();
   });
   const [typed, setTyped] = useState("");
   const [typedWrong, setTypedWrong] = useState(false);
@@ -111,7 +114,7 @@ export function EndpointForm({
       { onSuccess: (r) => setDraft((d) => ({ ...withListedModels(d, r.models), baseURL: r.baseURL })) },
     );
   const save = () => {
-    const models = endpointModelsOf(draft);
+    const models = endpointModelsOf(draft, locale);
     if (!models) return;
     if (editing && credential) {
       change.mutate(
@@ -140,7 +143,7 @@ export function EndpointForm({
     );
   };
   const saving = add.isPending || change.isPending;
-  const ready = editing ? endpointModelsOf(draft) !== null : endpointReady(draft);
+  const ready = editing ? endpointModelsOf(draft, locale) !== null : endpointReady(draft, locale);
   const unpriced = draft.models.some((m) => m.on && !m.input.trim() && !m.output.trim());
 
   const Body = onCancel ? DialogBody : FormStack;
@@ -315,7 +318,7 @@ export function EndpointForm({
                 <SettingNote icon="search">{t("common.noMatch", { q: query.trim() })}</SettingNote>
               )}
               {shown.map((m) => {
-                const problem = m.on ? pricesProblem(m) : null;
+                const problem = m.on ? pricesProblem(m, locale) : null;
                 return (
                   <div key={m.id} className="endpoint-model">
                     <Checkbox id={`${ids}-m-${m.id}`} checked={m.on} onCheckedChange={(on) => setModel(m.id, { on })} />
@@ -329,21 +332,21 @@ export function EndpointForm({
                     />
                     {m.on && (
                       <span className="endpoint-model__prices">
-                        <Input
+                        <AmountInput
                           aria-label={t("endpoint.priceIn", { model: m.id })}
                           placeholder={t("endpoint.priceInShort")}
-                          inputMode="decimal"
+                          bare
                           value={m.input}
                           invalid={problem !== null}
-                          onChange={(e) => setModel(m.id, { input: e.target.value })}
+                          onValueChange={(input) => setModel(m.id, { input })}
                         />
-                        <Input
+                        <AmountInput
                           aria-label={t("endpoint.priceOut", { model: m.id })}
                           placeholder={t("endpoint.priceOutShort")}
-                          inputMode="decimal"
+                          bare
                           value={m.output}
                           invalid={problem !== null}
-                          onChange={(e) => setModel(m.id, { output: e.target.value })}
+                          onValueChange={(output) => setModel(m.id, { output })}
                         />
                       </span>
                     )}
@@ -365,7 +368,11 @@ export function EndpointForm({
                     )}
                     {problem && (
                       <div className="ac-field__error endpoint-model__error" role="alert">
-                        {t(problem === "both" ? "endpoint.priceBoth" : "endpoint.priceInvalid")}
+                        {problem === "both"
+                          ? t("endpoint.priceBoth")
+                          : (amountQuestion(t, locale, m.input) ??
+                            amountQuestion(t, locale, m.output) ??
+                            t("endpoint.priceInvalid"))}
                       </div>
                     )}
                   </div>

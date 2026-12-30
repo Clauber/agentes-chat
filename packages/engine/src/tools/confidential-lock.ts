@@ -21,6 +21,7 @@ const HERE = new Set([
   "start_poll",
   "follow_up",
   "cancel_follow_up",
+  "stop_outside_chat",
   "release_waiting_agent",
 ]);
 

@@ -9,14 +9,17 @@ import {
   useCredentials,
   useModels,
   useRuns,
+  useSetAgentRepos,
   useSettings,
+  useUndoAgentRepos,
   useUpdateAgent,
 } from "@agenteschat/client";
-import { type Level, levelsOf, levelWord, resourcesOf } from "@agenteschat/client/lib/access-levels";
+import { levelsOf, resourcesOf } from "@agenteschat/client/lib/access-levels";
 import type { EmailFolder } from "@agenteschat/client/lib/agent-email";
 import { hidesAgentPage } from "@agenteschat/client/lib/agent-facts";
 import { groupOf, NO_GROUP } from "@agenteschat/client/lib/agent-groups";
 import { ownerPatchOf, ownerValueOf, ownsAgentAs, roleOfOwnerValue } from "@agenteschat/client/lib/agent-owner";
+import { amountProblem, amountText } from "@agenteschat/client/lib/amounts";
 import {
   audienceOf,
   audiencePatch,
@@ -36,7 +39,7 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { overLimitText, tooLongToSend } from "@agenteschat/client/lib/message-length";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isAuto } from "@agenteschat/client/lib/providers";
-import { type RepoChoice, repoChoiceOf, repoListOf, reposText } from "@agenteschat/client/lib/repos";
+import { type RepoChoice, repoChoiceOf, repoListOf, reposText, sameRepoChoice } from "@agenteschat/client/lib/repos";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import {
   Button,
@@ -56,7 +59,6 @@ import { useBlocker, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { resourceName, useConnectedById, useSetLevels } from "@/components/AccessLevels";
 import { audienceValid } from "@/components/AgentAudience";
 import { DEFAULT_KEY, keyOptions, NO_OWNER, usd } from "@/components/AgentFields";
 import { ArchiveAgentDialog } from "@/components/ArchiveAgentDialog";
@@ -66,6 +68,7 @@ import { useOrg } from "@/components/org-context";
 import { useWidenAsk } from "@/components/ReachLines";
 import { RightHandSettingsSection } from "@/components/RightHandSettings";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useSaveLevels } from "@/hooks/useSaveLevels";
 import {
   type AgentSection,
   type AgentTab,
@@ -77,18 +80,16 @@ import {
   dropFields,
   type Edits,
   FIELD_PLACE,
-  type Field,
   type Look,
   lineChanges,
   ownsOrManages,
-  revertKey,
   type Saved,
   shownAgentTab,
   thisMonth,
   type Viewer,
 } from "@/lib/agent-edit";
 import { fullLook, lookOf } from "@/lib/look";
-import { handleAfterRename, handleProblemText, readBudget, takenHandles, workspaceBudgetText } from "@/lib/new-agent";
+import { handleAfterRename, handleProblemText, takenHandles, workspaceBudgetText } from "@/lib/new-agent";
 import { agentPanelSearch } from "@/lib/open-param";
 import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
@@ -252,10 +253,11 @@ function AgentProfile({
   const library = useAgentSkills(org.id, agent.id);
   const runs = useRuns(org.id, agent.id, ownsOrManages(viewer));
   const visible = useVisibleChannels();
-  const items = useConnectedById();
   const update = useUpdateAgent(org.id, agent.id);
   const asks = useWidenAsk(agent);
-  const setLevels = useSetLevels();
+  const levels = useSaveLevels(agent);
+  const setRepos = useSetAgentRepos(org.id, agent.id);
+  const undoRepos = useUndoAgentRepos(org.id, agent.id);
   const [edits, setEdits] = useState<Edits>({});
   const [saving, setSaving] = useState(false);
   const [archiving, setArchiving] = useState(false);
@@ -311,14 +313,10 @@ function AgentProfile({
     key: edits.key ?? saved.key,
     budget:
       edits.budget ??
-      (saved.budget === undefined || saved.budget === null
-        ? ""
-        : new Intl.NumberFormat(i18n.language, { useGrouping: false, maximumFractionDigits: 2 }).format(saved.budget)),
+      (saved.budget === undefined || saved.budget === null ? "" : amountText(i18n.language, saved.budget)),
     owner: edits.owner ?? saved.owner,
     audience: edits.audience ?? saved.audience,
     editors: edits.editors ?? saved.editors ?? editorsValueOf(agent),
-    levels: { ...(saved.levels ?? {}), ...(edits.levels ?? {}) },
-    repos: edits.repos ?? saved.repos,
     skills: edits.skills ?? saved.skills,
     channels: edits.channels ?? saved.channels,
     group: edits.group ?? saved.group,
@@ -382,12 +380,11 @@ function AgentProfile({
   const modelText = (id: string) =>
     isAuto(id) ? t("brain.auto.label") : (models.data?.models.find((m) => m.id === id)?.label ?? id);
   const groupText = (id: string | undefined) => groups.data?.find((g) => g.id === id)?.name ?? t("agentGroups.none");
-  const resourceById = new Map(resources.map((r) => [r.id, r]));
 
-  const changes: Change[] = changedKeys(saved, edits).map(({ key, field, resource }) => {
+  const changes: Change[] = changedKeys(saved, edits, i18n.language).map((field) => {
     const place = FIELD_PLACE[field];
-    const base = { key, field, tab: place.tab, sec: place.sec };
-    const label = (f: Field) => t(`agentPage.fields.${f}`);
+    const base = { key: field, field, tab: place.tab, sec: place.sec };
+    const label = (f: keyof Edits) => t(`agentPage.fields.${f}`);
     switch (field) {
       case "name":
         return { ...base, label: label("name"), was: saved.name, now: draft.name || t("agentPage.empty") };
@@ -411,22 +408,6 @@ function AgentProfile({
         ].filter(Boolean);
         return { ...base, label: label("instructions"), was: "", now: parts.join(", ") || t("agentPage.lines.edited") };
       }
-      case "levels": {
-        const r = resource ? resourceById.get(resource) : undefined;
-        return {
-          ...base,
-          label: r ? resourceName(t, r, items) : label("levels"),
-          was: t(`access.level.${levelWord(r?.area, saved.levels?.[resource ?? ""] ?? "none")}`),
-          now: t(`access.level.${levelWord(r?.area, draft.levels[resource ?? ""] ?? "none")}`),
-        };
-      }
-      case "repos":
-        return {
-          ...base,
-          label: label("repos"),
-          was: saved.repos ? reposText(t, saved.repos) : "",
-          now: draft.repos ? reposText(t, draft.repos) : "",
-        };
       case "skills":
         return {
           ...base,
@@ -444,7 +425,7 @@ function AgentProfile({
           now: keyText(draft.key ?? DEFAULT_KEY),
         };
       case "budget": {
-        const now = budgetValue(draft.budget);
+        const now = budgetValue(draft.budget, i18n.language);
         return {
           ...base,
           label: label("budget"),
@@ -490,7 +471,7 @@ function AgentProfile({
       ? (handleProblemText(t, draft.handle, takenHandles([...dir.agentById.values()], dir.members, agent.id)) ??
         undefined)
       : undefined,
-    budget: edits.budget !== undefined && readBudget(edits.budget).invalid ? t("agent.budgetInvalid") : undefined,
+    budget: edits.budget !== undefined ? amountProblem(t, i18n.language, edits.budget) : undefined,
     audience:
       (fields.has("audience") || fields.has("owner")) &&
       !audienceValid(draft.audience, draft.owner === NO_OWNER ? null : draft.owner)
@@ -498,28 +479,44 @@ function AgentProfile({
           ? t("audience.modeText.noOwner")
           : t("audience.pickSomeone")
         : undefined,
-    repos:
-      fields.has("repos") && draft.repos?.mode === "some" && draft.repos.list.length === 0
-        ? t("repos.emptyError")
-        : undefined,
     instructions:
       fields.has("instructions") && tooLongToSend(draft.instructions, FIELD_LIMITS.instructions)
         ? overLimitText(t, i18n.language, draft.instructions.trim().length, FIELD_LIMITS.instructions)
         : undefined,
   };
-  const problem =
-    errors.name ?? errors.handle ?? errors.budget ?? errors.audience ?? errors.repos ?? errors.instructions;
+  const problem = errors.name ?? errors.handle ?? errors.budget ?? errors.audience ?? errors.instructions;
   const dirty = changes.length > 0;
 
   /* ---------- Editing ---------- */
 
   const set: AgentEdit["set"] = (field, value) => setEdits((e) => ({ ...e, [field]: value }));
-  const setLevel = (id: string, level: Level) =>
-    setEdits((e) => ({ ...e, levels: { ...(e.levels ?? {}), [id]: level } }));
   // Undoing the @ a new name gave keeps the one it has; any other change goes back to what is saved.
-  const revert = (key: string) =>
-    setEdits((e) => (key === "handle" ? { ...e, handle: saved.handle } : revertKey(e, key)));
+  const revert = (key: keyof Edits) =>
+    setEdits((e) => (key === "handle" ? { ...e, handle: saved.handle } : dropFields(e, [key])));
   const discard = () => setEdits({});
+
+  // Its repositories save at once, outside the draft, as its levels do (`useSaveLevels`): the whole ordered list.
+  const repoChoice = setRepos.isPending ? repoChoiceOf(setRepos.variables) : saved.repos;
+  const saveRepos = (next: RepoChoice) => {
+    if (!repoChoice || sameRepoChoice(next, repoChoice)) return;
+    const before = repoListOf(repoChoice);
+    // A failure says itself (the app's one toast for a save that failed).
+    const failed = () => {};
+    void setRepos.mutateAsync(repoListOf(next)).then(
+      (after) =>
+        toast.show(
+          t("agent.savedToast", g),
+          "info",
+          {
+            label: t("agentPage.undo"),
+            run: () => void undoRepos.mutateAsync({ before, after }).catch(failed),
+            keeps: true,
+          },
+          t("approval.valueLine", { label: t("repos.label"), value: reposText(t, next) }),
+        ),
+      failed,
+    );
+  };
 
   const goTo = (next: AgentTab, sec?: AgentSection) => {
     onNavigate(next, sec);
@@ -546,7 +543,7 @@ function AgentProfile({
     }
     if (fields.has("audience") && !(await asks.ask(draft.audience)([]))) return false;
     setSaving(true);
-    const done: Field[] = [];
+    const done: (keyof Edits)[] = [];
     let failed = false;
     const fail = (e: unknown, silent: boolean) => {
       failed = true;
@@ -554,8 +551,8 @@ function AgentProfile({
     };
     // 1. The agent itself: one PATCH (who doesn't manage it sends only what `canEdit` lets them change).
     const patch: Partial<AgentInput> = {};
-    const patchFields: Field[] = [];
-    const put = <K extends keyof typeof patch>(field: Field, k: K, v: (typeof patch)[K]) => {
+    const patchFields: (keyof Edits)[] = [];
+    const put = <K extends keyof typeof patch>(field: keyof Edits, k: K, v: (typeof patch)[K]) => {
       patch[k] = v;
       patchFields.push(field);
     };
@@ -565,7 +562,7 @@ function AgentProfile({
     if (fields.has("instructions")) put("instructions", "instructions", draft.instructions);
     if (fields.has("model")) put("model", "model", draft.model);
     if (fields.has("key")) put("key", "credentialId", draft.key === DEFAULT_KEY ? null : (draft.key ?? null));
-    if (fields.has("budget")) put("budget", "monthlyBudgetUsd", budgetValue(draft.budget) ?? null);
+    if (fields.has("budget")) put("budget", "monthlyBudgetUsd", budgetValue(draft.budget, i18n.language) ?? null);
     // A person or a role, never both (ADR 0085, addendum of 2026-11-21): the server clears the other one, so only the
     // one picked goes (a person's id or null for nobody, else the role).
     if (fields.has("owner")) {
@@ -602,32 +599,7 @@ function AgentProfile({
         fail(e, false);
       }
     }
-    // 2. Access levels: one write (reads the grants fresh, sets every changed level).
-    if (!failed && fields.has("levels")) {
-      const levels: Record<string, Level> = {};
-      for (const c of changes) {
-        const id = c.key.slice("levels:".length);
-        const l = edits.levels?.[id];
-        if (c.field === "levels" && l) levels[id] = l;
-      }
-      try {
-        await setLevels.mutateAsync({ agentId: agent.id, changes: levels });
-        done.push("levels");
-      } catch (e) {
-        fail(e, false);
-      }
-    }
-    // 2b. GitHub repositories: the whole ordered list (empty = every repository).
-    if (!failed && fields.has("repos") && draft.repos) {
-      try {
-        const next = await api.repositories.set(org.id, agent.id, repoListOf(draft.repos));
-        qc.setQueryData<string[]>(keys.agentRepos(org.id, agent.id), next);
-        done.push("repos");
-      } catch (e) {
-        fail(e, true);
-      }
-    }
-    // 3. Skills: the whole library with on/off.
+    // 2. Skills: the whole library with on/off.
     if (!failed && fields.has("skills") && library.data) {
       try {
         const on = new Set(draft.skills ?? []);
@@ -643,7 +615,7 @@ function AgentProfile({
         fail(e, true);
       }
     }
-    // 4. Channels: the PUT replaces the list, so start from what the server has now (DMs, private channels).
+    // 3. Channels: the PUT replaces the list, so start from what the server has now (DMs, private channels).
     if (!failed && fields.has("channels")) {
       try {
         const current = await api.agents.channels(org.id, agent.id);
@@ -661,7 +633,7 @@ function AgentProfile({
         fail(e, true);
       }
     }
-    // 5. Its group (at the end of the chosen one).
+    // 4. Its group (at the end of the chosen one).
     if (!failed && fields.has("group") && draft.group) {
       try {
         const next = await api.agentGroups.move(org.id, agent.id, {
@@ -781,7 +753,10 @@ function AgentProfile({
     draft,
     edits,
     set,
-    setLevel,
+    levels: { ...(saved.levels ?? {}), ...levels.asked },
+    saveLevels: levels.save,
+    repos: repoChoice,
+    saveRepos,
     revert,
     changes,
     changeOf: (key) => byKey.get(key),
@@ -888,8 +863,8 @@ function AgentProfile({
         <RepoDialog
           add={picking.add}
           onClose={() => setPicking(null)}
-          onUse={(next: RepoChoice) => {
-            set("repos", next);
+          onUse={(next) => {
+            saveRepos(next);
             setPicking(null);
           }}
         />

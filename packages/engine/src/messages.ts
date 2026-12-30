@@ -82,6 +82,7 @@ import { maySql } from "./permissions";
 import { withoutBlockers } from "./person-blocks";
 import { welcomeReplied } from "./product-events";
 import { afterReplyAnswered } from "./questions";
+import { REQUEST_NEED, ROUTED_AGAIN } from "./reply-policy";
 import { rightHandReaches } from "./right-hand";
 import { routineBriefOf } from "./routine-brief";
 import {
@@ -107,6 +108,7 @@ import {
 } from "./runs";
 import { accountInUse, closedRefusal } from "./standing";
 import { afterSteered, othersRunsToStop, stopOthersRuns } from "./steering";
+import { metaForReaders } from "./surfaces/told-there";
 import type { Talker } from "./talker";
 import {
   admitTaskAgents,
@@ -125,8 +127,11 @@ const { messages, agents, channelMembers, channels, agentRuns, outbox, agentQues
 
 export type Message = typeof messages.$inferSelect;
 
-/** A message just written: an agent's text longer than one message also wrote `before` ahead of it (`insertLongAgentMessage`). */
-export type PostedMessage = Message & { before?: Message[] };
+/**
+ * A message just written: an agent's text longer than one message also wrote `before` ahead of it
+ * (`insertLongAgentMessage`), and an agent's reply `after`, the cards it offers (`releaseOffers`).
+ */
+export type PostedMessage = Message & { before?: Message[]; after?: Message[] };
 
 /**
  * The longest message, in characters. The whole text is indexed for search as one `tsvector`, which Postgres caps at
@@ -178,6 +183,8 @@ export interface MessageView {
   liveRef?: LiveRef;
   /** Only as just written: the parts of an agent's text too long for one message, posted ahead of this, its last. */
   before?: MessageView[];
+  /** Only as just written: the cards an agent's reply offers, posted right under it. */
+  after?: MessageView[];
   createdAt: string;
   /**
    * When its words last changed: its writer edited it (its earlier ones: `messageVersions`), or a routine's post of the
@@ -315,6 +322,7 @@ export const messageView = (stored: PostedMessage): MessageView => {
   const liveRef = liveRefOf(m.meta);
   return {
     ...(stored.before?.length ? { before: stored.before.map(messageView) } : {}),
+    ...(stored.after?.length ? { after: stored.after.map(messageView) } : {}),
     id: m.id,
     channelId: m.channelId,
     threadId: m.threadId,
@@ -323,7 +331,7 @@ export const messageView = (stored: PostedMessage): MessageView => {
     mentionedAgentIds: m.mentionedAgentIds,
     mentionedUserIds: m.mentionedUserIds,
     agentRunId: m.agentRunId,
-    meta: m.meta,
+    meta: metaForReaders(m.meta),
     clientId: typeof m.meta.clientId === "string" ? m.meta.clientId : null,
     ...(liveRef ? { liveRef } : {}),
     createdAt: m.createdAt.toISOString(),
@@ -368,6 +376,8 @@ export interface Receipts {
   decidedBy?: DecidedBy;
   /** No step could read it and no rule fit: only a mention reaches an agent. */
   reason?: typeof MENTION_NEEDED;
+  /** Read again after every agent passed, it does ask them for something (`ROUTED_AGAIN`). */
+  request?: true;
 }
 
 /** `meta.referencedAgentIds`: agents a person's message only references (no run; see `classifyAddressees`). */
@@ -416,6 +426,8 @@ function receiptReads(db: Database, orgId: string, list: Message[]) {
         error: schema.routingDecisions.error,
         strategy: schema.routingDecisions.strategy,
         selected: schema.routingDecisions.selectedAgentIds,
+        request: sql<boolean>`(${schema.routingDecisions.reason} like ${`${ROUTED_AGAIN}%`}
+          and ${schema.routingDecisions.needsAgentScore} >= ${REQUEST_NEED})`,
       })
       .from(schema.routingDecisions)
       .where(isAnyOf(schema.routingDecisions.messageId, ids, { check: eq(schema.routingDecisions.orgId, orgId) })),
@@ -447,6 +459,7 @@ function receiptsOf(
   const seen = new Map(decisions.map((d) => [d.messageId, d.candidates.map((c) => c.agentId)]));
   const noAi = new Set(decisions.filter((d) => d.error === NO_AI).map((d) => d.messageId));
   const capped = new Set(decisions.filter((d) => d.error === PLATFORM_CAP).map((d) => d.messageId));
+  const requests = new Set(decisions.filter((d) => d.request).map((d) => d.messageId));
   const strategyOf = new Map(decisions.map((d) => [d.messageId, d.strategy]));
   // An agent's mentions the judge was sure need nothing (`delegatedAgents`).
   const handedOff = new Map(
@@ -494,6 +507,7 @@ function receiptsOf(
       ...(noAi.has(m.id) ? { noAi: true as const } : {}),
       ...(strategyOf.get(m.id) === KEPT_ON_HOLD ? { kept: true as const } : {}),
       ...(capped.has(m.id) ? { platformCap: true as const } : {}),
+      ...(requests.has(m.id) ? { request: true as const } : {}),
       ...decisionOf(strategyOf.get(m.id), m.authorUserId),
     });
   }
@@ -1119,7 +1133,7 @@ export async function insertMessageWithRuns(
   const id = Bun.randomUUIDv7();
   const userId = input.author.type === "person" ? input.author.userId : null;
   const agentId = input.author.type === "agent" ? input.author.agentId : null;
-  const runId = input.author.type === "agent" ? input.author.runId : null;
+  const runId = (input.author.type === "agent" && input.author.runId) || null;
   const hop = input.author.type === "agent" ? input.author.hop : 0;
   const stretchId =
     (input.author.type === "agent" && input.author.runId === null ? input.author.stretchId : null) ?? null;
@@ -1458,7 +1472,8 @@ export async function insertMessageWithRuns(
         -- two people calling Ada get a turn each.
         -- Background runs (a routine's) hold no conversation: a person's message never goes to one.
         -- Nor does a run waiting on an approval: the agent answers in a run of its own meanwhile
-        -- (one waiting on a secret or a mission's decision hands it on after the insert: steering.ts).
+        -- (one waiting on a secret, a mission's decision or a question this didn't answer hands it on after the
+        -- insert: steering.ts).
         select distinct on (r.agent_id) r.id, r.agent_id from ${agentRuns} r
         join ${agents} ra on ra.id = r.agent_id
         where ${deliver}::boolean and r.org_id = ${input.orgId}::uuid and r.channel_id = ${input.channelId}::uuid
@@ -2963,6 +2978,47 @@ export async function readMessages(
     ).reverse();
   }
   return options.includeReplies ? withReplies(db, orgId, rows) : withReceipts(db, orgId, rows);
+}
+
+/**
+ * What was edited, deleted or brought back in a channel in the last two minutes, whoever did it: its top-level messages
+ * as they are now, and the ids of those no longer there. For an app back from a connection lost for a few seconds, whose
+ * read of what is new says nothing of the messages it had. Two minutes hold such a gap, the silence before it was noticed
+ * and the wait of the read.
+ */
+export async function changedMessages(
+  db: Database,
+  orgId: string,
+  channelId: string,
+): Promise<{ messages: MessageView[]; gone: string[] }> {
+  const v = schema.messageVersions;
+  const changes = await db
+    .selectDistinct({ id: v.messageId })
+    .from(v)
+    .where(and(eq(v.orgId, orgId), eq(v.channelId, channelId), gt(v.createdAt, sql`now() - interval '2 minutes'`)));
+  if (changes.length === 0) return { messages: [], gone: [] };
+  const rows = await db
+    .select({ message: messages, shown: sql<boolean>`${holdsThreadSql(orgId)}` })
+    .from(messages)
+    .where(
+      and(
+        eq(messages.orgId, orgId),
+        eq(messages.channelId, channelId),
+        isNull(messages.threadId),
+        isAnyOf(
+          messages.id,
+          changes.map((c) => c.id),
+        ),
+      ),
+    );
+  return {
+    messages: await withReceipts(
+      db,
+      orgId,
+      rows.flatMap((r) => (r.shown ? [r.message] : [])),
+    ),
+    gone: rows.flatMap((r) => (r.shown ? [] : [r.message.id])),
+  };
 }
 
 /** These messages with how many replies each one's thread has, when the last came, and the last three (with usage). */

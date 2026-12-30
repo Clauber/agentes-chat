@@ -52,9 +52,17 @@ export function SkeletonList({ rows = 4, roomy }: { rows?: number; roomy?: boole
 
 /**
  * A grouped row's shape while it loads (a mark, the label and its small line), for a list whose rows are `GroupedRow`.
- * `oneLine`: a label alone, its mark where a line icon stands.
+ * `oneLine`: a label alone, its mark where a line icon stands. `bare`: words alone, with no mark before them.
  */
-export function RowBones({ name = 44, oneLine = false }: { name?: number; oneLine?: boolean }) {
+export function RowBones({
+  name = 44,
+  oneLine = false,
+  bare = false,
+}: {
+  name?: number;
+  oneLine?: boolean;
+  bare?: boolean;
+}) {
   const { colors } = useTheme();
   const pulse = usePulse();
   const bone = { backgroundColor: colors.plate };
@@ -64,7 +72,7 @@ export function RowBones({ name = 44, oneLine = false }: { name?: number; oneLin
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
     >
-      {oneLine ? (
+      {bare ? null : oneLine ? (
         <View style={styles.icon}>
           <View style={[styles.glyph, bone]} />
         </View>

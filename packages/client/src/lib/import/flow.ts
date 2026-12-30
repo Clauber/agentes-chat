@@ -2,6 +2,7 @@ import type { TFunction } from "i18next";
 import type { ApiClient } from "../../api/client";
 import { ApiError } from "../../api/http";
 import type {
+  AudienceMode,
   BundleAgent,
   BundleNote,
   BundleTodo,
@@ -13,7 +14,7 @@ import type {
 import { IMPORT_APP_CLIENTS } from "../app-clients";
 import { forbiddenText } from "../errors";
 import { formatBytes } from "../files";
-import { joinNames } from "../format";
+import { joinNames, joinSentences, namesText } from "../format";
 import { hiddenRepoOf, hiddenRepoText } from "../skills";
 import { type ComputerCard, computerChat } from "./computer";
 import {
@@ -68,6 +69,84 @@ export function asksOf(
 ): "always" | "never" | "dropped" | null {
   if (item.action !== "create" || !wanted) return null;
   return item.approvals ?? "dropped";
+}
+
+/** Names an agent's `accessWords` lists behind its words before "and N more". */
+const ACCESS_NAMES = 20;
+
+/** Names a line under the switch shows before "and N more": addresses are long, and the lines stay short on a phone. */
+export const KEPT_NAMES = 1;
+
+/** Whether the bundle says who could use an agent the plan makes: only then is there something to keep. */
+export function saysAccess(bundle: MigrationBundle, items: readonly ImportItemResult[]) {
+  const made = new Set(items.flatMap((i) => (i.action === "create" && i.access ? [i.key] : [])));
+  return bundle.agents.some((a) => a.access && made.has(a.key));
+}
+
+/**
+ * Who will be able to use an agent the plan makes, or uses one it updates now: its audience (the icon's), few words,
+ * and behind them (`more`) the people by name and who of the list isn't here. `keep`: the person keeps who could use
+ * each new agent there; else each is only theirs. `text` empty: the person may not know. `why`: the reason a row starts
+ * unticked (`comesByDefault`), and what ticking it does.
+ */
+export function accessWords(
+  t: TFunction,
+  item: ImportItemResult,
+  keep: boolean,
+): { mode: AudienceMode; text: string; more: string[]; why?: string } | null {
+  if (!choosable(item)) return null;
+  const why =
+    item.wider && joinSentences(t, t("onboarding.import.why.wider_here"), t("onboarding.import.access.wider"));
+  // Whoever may not open the agent's page isn't told who uses them.
+  if (!item.access) return why ? { mode: "people", text: "", more: [], why } : null;
+  if (item.action === "create" && !keep)
+    return { mode: "owner", text: t("onboarding.import.access.onlyYou"), more: [] };
+  const { mode, people, missing } = item.access;
+  return {
+    mode,
+    text:
+      mode === "everyone"
+        ? t("onboarding.import.access.everyone")
+        : mode === "people"
+          ? t("onboarding.import.access.people", { count: people.length })
+          : t("onboarding.import.access.onlyYou"),
+    more: [
+      ...(people.length > 0 ? [namesText(t, people, ACCESS_NAMES)] : []),
+      ...(missing.length > 0 ? [notHereText(t, missing, ACCESS_NAMES)] : []),
+    ],
+    ...(why ? { why } : {}),
+  };
+}
+
+/** `accessWords` as a preview shows it: always of an update, of a new agent only when the bundle says it of any. */
+export const accessShown = (
+  t: TFunction,
+  { bundle, items }: { bundle: MigrationBundle; items: readonly ImportItemResult[] },
+  item: ImportItemResult,
+  keep: boolean,
+) => (item.action === "update" || saysAccess(bundle, items) ? accessWords(t, item, keep) : null);
+
+export const notHereText = (t: TFunction, missing: string[], max = KEPT_NAMES) =>
+  t("onboarding.import.access.notHere", { names: namesText(t, missing, max) });
+
+/** Whom the bundle lets use the agents that come and isn't here, each once, as it wrote them. */
+export const notHere = (items: readonly ImportItemResult[], pick: ReadonlySet<string>) => [
+  ...new Set(items.flatMap((i) => (i.action === "create" && pick.has(itemId(i)) && i.access?.missing) || [])),
+];
+
+/** The roles and owners the bundle leaves behind of the agents that come: an owner as what they were there. */
+export function ownersAndRoles(
+  t: TFunction,
+  bundle: MigrationBundle,
+  items: readonly ImportItemResult[],
+  pick: ReadonlySet<string>,
+): string[] {
+  const coming = new Set(
+    items.flatMap((i) => (i.kind === "agent" && i.action === "create" && pick.has(itemId(i)) ? [i.key] : [])),
+  );
+  const of = (kind: "owner" | "role") =>
+    bundle.leftOut.filter((l) => l.kind === kind && (!l.agent || coming.has(l.agent))).map((l) => l.label);
+  return [...new Set([...of("owner").map((name) => t("onboarding.import.access.asOwner", { name })), ...of("role")])];
 }
 
 /** Apps that answer `EXPORT_PROMPT`: the brand, and the `source.app` the prompt suggests it writes. */
@@ -208,9 +287,27 @@ export const itemId = (item: { kind: string; key: string }) => `${item.kind}:${i
 export const choosable = (item: ImportItemResult) => item.action === "create" || item.action === "update";
 
 /**
+ * A row that starts ticked. An update that would give an agent's new instructions, routines or notes to people the file
+ * leaves out (`wider`) starts unticked: bringing it is the person's choice.
+ */
+export const comesByDefault = (item: ImportItemResult) => choosable(item) && !item.wider;
+
+/**
+ * What one box over a whole kind ticks or unticks, of its `rows`. What can't come yet (`blockedItems`) is in it too: a
+ * kind turned off stays off for an agent ticked later.
+ */
+export const kindIds = (rows: readonly ImportItemResult[], on: boolean) =>
+  rows.filter(on ? comesByDefault : choosable).map(itemId);
+
+/** The `wider` agents the person ticked, as the server asks for them (`ImportInput.acceptWider`). */
+export const widerPicked = (items: readonly ImportItemResult[], pick: ReadonlySet<string>) =>
+  items.filter((i) => i.wider && pick.has(itemId(i))).map(itemId);
+
+/**
  * Routines and notes that won't come although checked: the agent (or channel)
- * they need is new here, or a channel the agents would only now join, and
- * unchecked. One that an earlier import brought stays either way.
+ * they need is new here, a channel the agents would only now join, or an
+ * agent more people use than the file says (`wider`), and unchecked. Any
+ * other that an earlier import brought stays either way.
  */
 export function blockedItems(
   bundle: MigrationBundle,
@@ -218,7 +315,9 @@ export function blockedItems(
   pick: ReadonlySet<string>,
 ): Map<string, ImportSkipReason> {
   const onlyIfPicked = new Set(
-    items.filter((i) => i.action === "create" || (i.action === "update" && i.reason === "exists")).map(itemId),
+    items
+      .filter((i) => i.action === "create" || (i.action === "update" && (i.reason === "exists" || i.wider)))
+      .map(itemId),
   );
   const gone = (id: string) => onlyIfPicked.has(id) && !pick.has(id);
   const out = new Map<string, ImportSkipReason>();
@@ -293,7 +392,7 @@ export function sliceBundle(bundle: MigrationBundle, pick: ReadonlySet<string>):
 export async function applyInChunks(
   api: ApiClient,
   orgId: string,
-  input: { bundle: MigrationBundle; pick: string[] },
+  input: { bundle: MigrationBundle; pick: string[]; keepAccess?: boolean; acceptWider?: string[] },
   done: Map<string, ImportItemResult>,
   onProgress?: (applied: number) => void,
 ): Promise<ImportItemResult[]> {
@@ -303,6 +402,8 @@ export async function applyInChunks(
       bundle: sliceBundle(input.bundle, new Set(pick)),
       dryRun: false,
       pick,
+      ...(input.keepAccess ? { keepAccess: true } : {}),
+      ...(input.acceptWider?.length ? { acceptWider: input.acceptWider } : {}),
     });
     for (const item of items) {
       const before = done.get(itemId(item));

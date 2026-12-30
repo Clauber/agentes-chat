@@ -35,10 +35,10 @@ import type { CacheFill, CloneSlots } from "./git";
 import { type HandlerContext, handleRequest } from "./handlers";
 import { currentProcess, isCompiled, selfCommand } from "./launch";
 import { readLines } from "./lines";
-import { McpBridge, type McpTaskInfo, mcpSocketPath } from "./mcp";
+import { McpBridge, type McpTaskInfo, mcpSocketPath, type WrittenCall } from "./mcp";
 import { type ParkedCli, parkedClis } from "./parked-clis";
 import { agentWorkspace } from "./paths";
-import { type FetchLike, PUSH_STEP_HEADER } from "./push";
+import { type FetchLike, PUSH_DIRECT_HEADER, PUSH_STEP_HEADER } from "./push";
 import { ENTER_MS, type ScopeKind, type Spawn, spawnGated } from "./scope-gate";
 import { type ActivatedSecret, agentSecrets, handleSecret, secretValue } from "./secrets";
 import { AGENTS_CGROUP, agentCgroup, systemdBooted } from "./service";
@@ -181,6 +181,7 @@ export class WorkerLink {
   };
   onTaskOut: (taskId: string, stream: "stdout" | "stderr", line: string) => void = () => {};
   onTaskExit: (taskId: string, session: string, exit: HostedExit) => void = () => {};
+  onTurnWriting: (process: string, call: WrittenCall) => void = () => {};
   onTurnCancel: (session: string) => void = () => {};
   onTurnDetach: (session: string) => void = () => {};
   /** The supervisor is gone (stdin closed). */
@@ -225,11 +226,11 @@ export class WorkerLink {
     };
   };
 
-  private end(handlers: SocketHandlers | null) {
+  private end(handlers: SocketHandlers | null, code = 1000) {
     if (!handlers || this.session !== handlers) return;
     this.session = null;
     this.unanswered("The computer lost its connection to agentes.chat");
-    queueMicrotask(() => handlers.onClose(1000, ""));
+    queueMicrotask(() => handlers.onClose(code, ""));
   }
 
   private write(data: string) {
@@ -245,7 +246,8 @@ export class WorkerLink {
     }
     switch (f?.type) {
       case "worker.close":
-        this.end(this.session);
+        // As a hand-over, never as a stop (1001): the worker dials root, which is here, and has nothing to wait for.
+        this.end(this.session, f.serverLeft === true ? 1012 : 1000);
         return;
       case "worker.state": {
         const state = parseWorkerState(f);
@@ -336,6 +338,18 @@ export class WorkerLink {
           this.onTaskExit(f.taskId, session, { exitCode, signal, reason, ...(error ? { error } : {}) });
         }
         return;
+      case "turn.writing": {
+        const { id, tool, json, after, end } = (f.call ?? {}) as Partial<WrittenCall>;
+        if (
+          typeof f.process === "string" &&
+          typeof id === "string" &&
+          typeof tool === "string" &&
+          typeof json === "string" &&
+          Array.isArray(after)
+        )
+          this.onTurnWriting(f.process, { id, tool, json, after, ...(end ? { end } : {}) });
+        return;
+      }
       case "turn.cancel":
         if (typeof f.session === "string") this.onTurnCancel(f.session);
         return;
@@ -528,6 +542,7 @@ export class WorkerLink {
           name: headers.get("x-agentes-file-name") ?? "",
           sha256: headers.get("x-agentes-sha256") ?? "",
           ...(headers.has(PUSH_STEP_HEADER) ? { step: headers.get(PUSH_STEP_HEADER) ?? "" } : {}),
+          ...(headers.has(PUSH_DIRECT_HEADER) ? { direct: true } : {}),
         } satisfies WorkerLinkFrame),
       );
     });
@@ -641,6 +656,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     root: path.join(home, "brains"),
     mcp: mcpCommand,
     prefetchTools: (id) => bridge?.prefetch(id),
+    writing: (id, call) => bridge?.writing(id, call),
     accounts,
     ...(o.claudeCommand ? { claudeCommand: o.claudeCommand } : {}),
     ...brainLimits(),
@@ -714,6 +730,7 @@ export async function runWorker(o: WorkerOptions): Promise<number> {
     tasks.hostedExit(taskId, exit);
     delegated.endSession(session);
   };
+  link.onTurnWriting = (process, call) => mcp.writing(process, call);
   link.onTurnCancel = (session) => delegated.cancel(session);
   link.onTurnDetach = (session) => delegated.detach(session);
   const mcp = new McpBridge({

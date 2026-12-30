@@ -31,20 +31,12 @@ import { router } from "@/ui/navigation";
 import { Note, Step, StepsCard, StepText } from "../ai/parts";
 import { Gap, SettingsPage } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
-import { useMeId, useOrgId } from "../shared/hooks";
+import { useOrgId } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { goBack } from "../shared/parts";
-import {
-  IPHONE_STEP_REASONS,
-  IPHONE_STEPS,
-  iphoneStep,
-  phoneFacts,
-  phoneHosts,
-  reasonText,
-  thisPhoneOn,
-} from "./logic";
+import { HostOff, useGuideHost } from "./guide-host";
+import { IPHONE_STEP_REASONS, IPHONE_STEPS, iphoneStep, isOff, phoneFacts, reasonText, thisPhoneOn } from "./logic";
 import { ConnectedHero, DevicePortrait, useAudienceText } from "./parts";
-import { useDevices } from "./queries";
 
 /**
  * "Conectar este iPhone", on the iPhone itself, mirrored live from what its Mac sees: plugged in, trusted, Developer
@@ -54,13 +46,8 @@ import { useDevices } from "./queries";
 export function IphoneSetupScreen({ machineId }: { machineId?: string }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const meId = useMeId();
-  const list = useDevices(4000);
-  const [picked, setPicked] = useState<string | null>(machineId ?? null);
-  const devices = list.data?.devices ?? [];
-  const macs = phoneHosts(devices, meId, "ios");
-  const seeing = devices.find((d) => thisPhoneOn(d.phones, "ios", Device.modelName));
-  const host = devices.find((d) => d.id === picked) ?? seeing ?? (macs.length === 1 ? macs[0] : undefined);
+  const { list, hosts: macs, host, pick, another } = useGuideHost(machineId);
+  const off = host ? isOff(host) : false;
   const hostName = host
     ? computerName(t, org?.name ?? "", { kind: host.machineKind, name: host.name }, isPersonal(org))
     : "";
@@ -71,7 +58,9 @@ export function IphoneSetupScreen({ machineId }: { machineId?: string }) {
   const tooOld = phone?.status.kind === "unsupported";
   // A step that sits unchanged gets what most likely holds it, except over Wi-Fi: those lines are about the cable.
   const overWifi = phone ? iphoneOverWifi(phone) : false;
-  const stalled = useStalled(host && !tooOld && !overWifi ? [host.id, step, phone?.id, reason].join(":") : null);
+  const stalled = useStalled(
+    host && !off && !tooOld && !overWifi ? [host.id, step, phone?.id, reason].join(":") : null,
+  );
   const [plugged, setPlugged] = useState(false);
   if (host && phone && step === IPHONE_STEPS.length)
     return <IphoneDone phone={phone} host={host} hostName={hostName} />;
@@ -97,7 +86,7 @@ export function IphoneSetupScreen({ machineId }: { machineId?: string }) {
       options: macs.map((m) => ({ key: m.id, label: m.name })),
       value: host?.id ?? null,
     });
-    if (key) setPicked(key);
+    if (key) pick(key);
   };
   const waiting = (
     <Note icon={<InkOrbit size={15} />} live>
@@ -134,14 +123,10 @@ export function IphoneSetupScreen({ machineId }: { machineId?: string }) {
       {!host && list.isSuccess ? (
         <View style={styles.block}>
           <Note icon="info">{t("mobile.devices.iphone.noHost")}</Note>
-          <Button
-            size="sm"
-            variant="secondary"
-            label={t("mobile.devices.connect.title")}
-            onPress={() => router.push("/settings/devices/connect")}
-          />
+          <Button size="sm" variant="primary" label={t("mobile.devices.iphone.connectMac")} onPress={another} />
         </View>
       ) : null}
+      {off ? <HostOff hostName={hostName} onAnother={macs.every(isOff) ? another : undefined} /> : null}
       {host && tooOld && phone ? (
         <View style={styles.block}>
           <Note icon="x">{t("mobile.devices.iphone.tooOld", { version: tooOldVersion(t, phone.osVersion) })}</Note>
@@ -153,7 +138,7 @@ export function IphoneSetupScreen({ machineId }: { machineId?: string }) {
             <Step n={1} title={t("mobile.devices.iphone.step1", { host: hostName })} state={state(0)}>
               {step === 0 && phone && reason ? (
                 <Note icon="info">{reasonText(t, reason)}</Note>
-              ) : step === 0 ? (
+              ) : step === 0 && !off ? (
                 <>
                   {waiting}
                   {stall("plug")}

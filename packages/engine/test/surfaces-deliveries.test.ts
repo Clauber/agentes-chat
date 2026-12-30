@@ -919,6 +919,21 @@ test("unprompted, a card that waits on the person and a progress line stay in th
   ).toBe(true);
 });
 
+test("a card under a reply goes out after it, and neither the card nor a sticker there notifies in the app", async () => {
+  const { id: linkId } = await link();
+  const turn = await runOn(await said("where are the sounds?", { via: linkId }));
+  const answer = await reply(turn, "In Appearance.");
+  const under = { mediaAfter: answer.id };
+  const card = await reply(turn, "Open appearance", { ...under, actionCard: { kind: "open_page" } });
+  const sticker = await reply(turn, "", {
+    ...under,
+    media: { kind: "sticker", agentId: (await lodi()).id, mood: "love" },
+  });
+  for (const m of [answer, card, sticker]) await runHook(m.id);
+  expect((await deliveries()).map((d) => d.messageId)).toEqual([answer.id, card.id]);
+  expect(await notificationsOf()).toEqual([]);
+});
+
 test("the reminder never also fires for what went out unprompted: nothing is left unread in the app", async () => {
   const { id: linkId } = await link();
   await setNudge(f.db, f.owner.id, linkId, { quietFrom: 0, quietTo: 0 });

@@ -1,10 +1,11 @@
-import { type Approval, type EndedTask, type ManagedTask, useTaskSteps } from "@agenteschat/client";
+import { type Approval, type EndedTask, type ManagedTask, useContinueTasks, useTaskSteps } from "@agenteschat/client";
 import { approvalDetail } from "@agenteschat/client/lib/approval-review";
 import { opensDetails } from "@agenteschat/client/lib/audience";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { endedState, endedText, linePlace, taskTitle } from "@agenteschat/client/lib/task-manager";
 import { formatDuration, toolPhrase } from "@agenteschat/client/lib/work";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
+import { useNavigation } from "expo-router";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type LayoutChangeEvent, Platform, StyleSheet, View } from "react-native";
@@ -36,7 +37,10 @@ import { SPACE } from "@/ui/rhythm";
 import { os } from "@/ui/Text";
 import { useFontScale } from "@/ui/text-scale";
 import { leadBox } from "@/ui/type-scale";
+import { WayOutRow } from "../ai/WayOutRow";
+import { useAiWayOut } from "../ai/way-out";
 import { ApprovalDecision, useApprovalEntries } from "../approvals/ApprovalDecision";
+import { writtenWords } from "../approvals/logic";
 import {
   ApprovalMark,
   approvalHeadline,
@@ -45,18 +49,28 @@ import {
   useApproveNow,
   useRefuseApproval,
 } from "../approvals/parts";
+import { RequestLines } from "../approvals/RequestLines";
 import { WHERE_MARK, WhereLine } from "../chat/asks";
 import { chatHref } from "../links/logic";
 import { useOpenQueue } from "../queue/QueueSheet";
 import { AgentFace, Face, OpensAgent } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
-import { useColors, useDirectory, useMeId, useNow, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
+import {
+  useColors,
+  useDirectory,
+  useErrorToast,
+  useMeId,
+  useNow,
+  useOrgId,
+  usePullRefresh,
+  useWhen,
+} from "../shared/hooks";
 import { PaperScreen } from "../shared/PaperScreen";
 import { useWaitingApprovals } from "../shared/queries";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { useStopper, useTasksToday } from "./hooks";
-import { heldRow, requestWords, rowState, taskHref, taskNowWords, taskSection, taskStepLines } from "./logic";
-import { StateLine, useAgentColor } from "./parts";
+import { endedOf, heldRow, requestWords, rowState, taskHref, taskNowWords, taskSection, taskStepLines } from "./logic";
+import { EndMark, HowLong, MarkedLine, StateLine, useAgentColor } from "./parts";
 
 const ANDROID = Platform.OS === "android";
 
@@ -81,7 +95,7 @@ function Task({ runId }: { runId: string }) {
   const { t } = useTranslation();
   const tasks = useTasksToday();
   const task = tasks.data?.tasks.find((x) => x.runId === runId) ?? null;
-  const ended = task ? null : (tasks.data?.ended.find((x) => x.runId === runId) ?? null);
+  const ended = task ? null : (endedOf(tasks.data).find((x) => x.runId === runId) ?? null);
   if (!task && !ended)
     return (
       <PaperScreen title="">
@@ -111,7 +125,7 @@ function Live({ task }: { task: ManagedTask }) {
   const { t, i18n } = useTranslation();
   const meId = useMeId();
   const now = useNow(1000);
-  const { stopping, stop } = useStopper();
+  const { stopping, stopTask } = useStopper();
   const approvals = useWaitingApprovals();
   const state = rowState(task, stopping);
   const title = taskTitle(t, task);
@@ -119,7 +133,7 @@ function Live({ task }: { task: ManagedTask }) {
   const dir = useDirectory();
   const nameOf = (id: string) => dir.anyAgent(id)?.name;
   const name = nameOf(task.agentId) ?? t("channel.unknownAgent");
-  const ask = () => stop([task.runId], name, task.helpers);
+  const ask = () => stopTask(task, name);
   const working = state === "working";
   // It waits on you: what for, in its line's words, and the request itself when you may decide it.
   const waitsOnYou = state !== "stopping" && taskSection(task) === "you";
@@ -152,6 +166,7 @@ function Live({ task }: { task: ManagedTask }) {
       steps={{ calls: task.steps, live: working, waiting: waitsOnYou }}
       line={inLine?.machineId ?? null}
       held={heldRow(t, task, state)}
+      atPlanLimit={task.wait?.code === "plan_limit"}
       stop={task.canStop && state !== "stopping" ? ask : null}
       // What stopping does is the confirmation's to say; only that the asking agent hears of it is said here.
       stopNote={
@@ -161,43 +176,60 @@ function Live({ task }: { task: ManagedTask }) {
   );
 }
 
-/** A task that ended today: how (done, stopped and by whom, couldn't), and how long it took. */
+/**
+ * A task that ended: how (done, stopped and by whom, couldn't), and how long it took. One that a lack of credit stopped
+ * goes on from here. What goes on is another run, so the screen gives way to the list that has it.
+ */
 function Ended({ task }: { task: EndedTask }) {
   const { t } = useTranslation();
   const meId = useMeId();
   const dir = useDirectory();
   const state = endedState(task);
   const title = taskTitle(t, task);
+  const goOn = useContinueTasks(useOrgId());
+  const failed = useErrorToast();
+  const navigation = useNavigation();
+  // Not `mutate`'s own callbacks: once the list is read without this task they never run, and the person would stay on
+  // a page that says it is gone. One who went on to another screen isn't taken back from there.
+  const goesOn = () =>
+    void goOn.mutateAsync([task.runId]).then(() => {
+      if (navigation.isFocused()) router.back();
+    }, failed);
+  // Continuing alone only stops for the same reason while the account has no credit.
+  const way = useAiWayOut(task.agentId);
+  const noCredit = task.stopped === "credit" && way !== null;
   const took = Date.parse(task.finishedAt) - Date.parse(task.startedAt ?? task.finishedAt);
   return (
     <Page
       task={task}
       title={title}
       state={
-        <View style={styles.row}>
-          {state === "done" ? (
-            <PixelDone size={12} />
-          ) : state === "failed" ? (
-            <PixelFail size={12} />
-          ) : (
-            <PixelStopped size={10} />
-          )}
-          <Text
-            variant="small"
-            tone={state === "done" ? "ok" : state === "failed" ? "danger" : "muted"}
-            numberOfLines={1}
-          >
-            {endedText(t, task, meId, (id) => dir.anyAgent(id)?.name)}
-          </Text>
-          <Text variant="small" tone="faint" style={styles.num}>
-            {`· ${formatDuration(t, took)}`}
-          </Text>
-        </View>
+        <MarkedLine mark={<EndMark state={state} />} tone={state === "failed" ? "ink" : "ink2"}>
+          {endedText(t, task, meId, (id) => dir.anyAgent(id)?.name)}
+          <HowLong>{formatDuration(t, took)}</HowLong>
+        </MarkedLine>
       }
       working={false}
       now={null}
       plan={null}
-      ask={null}
+      ask={
+        noCredit || task.canContinue ? (
+          <View style={[styles.apart, styles.acts]}>
+            {noCredit ? (
+              <Button variant="primary" wide label={way.label} disabled={way.disabled} onPress={way.onPress} />
+            ) : null}
+            {task.canContinue ? (
+              <Button
+                variant={noCredit ? "secondary" : "primary"}
+                wide
+                label={t("common.continue")}
+                loading={goOn.isPending}
+                onPress={goesOn}
+              />
+            ) : null}
+          </View>
+        ) : null
+      }
       request={requestWords(t, task, meId, (id) => dir.anyAgent(id)?.name)}
       steps={{ calls: 0, live: false, waiting: false }}
       stop={null}
@@ -219,6 +251,7 @@ function Page({
   steps,
   line = null,
   held = null,
+  atPlanLimit = false,
   stop,
   stopNote,
 }: {
@@ -243,6 +276,8 @@ function Page({
   line?: string | null;
   /** What holds it when no person does (its plan, its budget, its computer away): its row opens that. */
   held?: ReturnType<typeof heldRow>;
+  /** Its plan has no room left: another AI ends the wait. */
+  atPlanLimit?: boolean;
   /** Asks and stops it; null when this person can't, or it is already stopping. */
   stop: (() => void) | null;
   /** Under the red row: what stopping does (a delegated task's tells the agent that asked). */
@@ -295,6 +330,7 @@ function Page({
         {held ? (
           <View style={styles.apart}>
             <GroupedList>
+              {atPlanLimit ? <WayOutRow agentId={task.agentId} /> : null}
               <GroupedRow icon={held.icon} label={held.label} chevron onPress={() => router.push(held.href)} />
             </GroupedList>
           </View>
@@ -372,7 +408,7 @@ export function WhoRow({ agentId, working, state }: { agentId: string; working: 
 /**
  * "What Iara asks": the request whole (what, then where a connector's acts as the conversation's card says it, its mark
  * at the text's size and the place in words, or any other's own detail; never the values it runs with, which its screen
- * lists), Approve and Decline as in the conversation's card (a request that leaves the workspace is held to approve),
+ * lists, but for the first lines of what it will write), Approve and Decline as in the conversation's card (a request that leaves the workspace is held to approve),
  * and under them that the agent goes on once approved.
  */
 function AskOk({ approval: a, name }: { approval: Approval; name: string }) {
@@ -383,6 +419,8 @@ function AskOk({ approval: a, name }: { approval: Approval; name: string }) {
   const title = approvalHeadline(t, a, i18n.language);
   const where = useApprovalWhere(a, title);
   const detail = a.connector ? null : approvalDetail(a, { t });
+  // With an email's subject under it, its line is left with who else it goes to: the title names only the first.
+  const to = a.email ? [...a.email.to, ...a.email.cc, ...a.email.bcc] : [];
   return (
     <>
       <GroupedHeader>{t("mobile.taskManager.asks", agentGrammar(name))}</GroupedHeader>
@@ -394,11 +432,16 @@ function AskOk({ approval: a, name }: { approval: Approval; name: string }) {
               where={where.card}
               mark={where.marked ? <ApprovalMark approval={a} size={WHERE_MARK} bare /> : null}
             />
-          ) : detail ? (
+          ) : detail && !writtenWords(a) ? (
             <Text variant="small" tone="muted">
               {detail}
             </Text>
+          ) : to.length > 1 ? (
+            <Text variant="small" tone="muted">
+              {to.join(", ")}
+            </Text>
           ) : null}
+          <RequestLines approval={a} onRead={() => router.push(`/approval/${a.id}`)} />
           <View style={styles.decide}>
             <ApprovalDecision
               high={high}
@@ -441,10 +484,11 @@ function AskInChat({
         <View style={styles.ask}>
           <Text variant="title">{said}</Text>
           {open ? (
-            <View style={styles.acts}>
+            <View style={styles.decide}>
               <Button
                 variant="primary"
-                size="card"
+                size="ask"
+                wide
                 label={asked ? t("mobile.taskManager.answer") : t("taskManager.actions.open")}
                 onPress={() => router.push(open)}
               />
@@ -460,7 +504,8 @@ function AskInChat({
 const SHOWN = 4;
 
 /**
- * "Passos · N": a row each, its mark (done, the orbit while it runs, amber while it waits on you), what it did and when.
+ * "Passos · N": a row each, its mark (done, the orbit while it runs, the waiting mark while it waits on you), what it
+ * did and when.
  * With many, the last few and "Ver os N passos", which shows them all in place. Asked again when its count moves.
  */
 function TaskSteps({
@@ -524,7 +569,7 @@ function TaskSteps({
   );
 }
 
-/** A step's mark: done, the orbit while it runs, amber while it waits on you, stopped, or failed. */
+/** A step's mark: done, the orbit while it runs, the waiting mark while it waits on you, stopped, or failed. */
 export function StepMark({
   state,
   held,
@@ -535,7 +580,7 @@ export function StepMark({
   color: AgentColorName;
 }) {
   const c = useColors();
-  if (held) return <Icon name="wait" size={13} color={c.amber} />;
+  if (held) return <Icon name="wait" size={13} color={c.ink} />;
   if (state === "run") return <PixelOrbit color={color} size={12} />;
   if (state === "fail") return <PixelFail size={12} />;
   if (state === "stop") return <PixelStopped size={10} />;
@@ -560,7 +605,6 @@ export function StepRow({
   time: string | null;
   held: boolean;
 }) {
-  const c = useColors();
   // The mark's box: as tall as the words' line, the mark on its middle (the capitals', where a mark beside words sits).
   const line = textLineOf("small", useFontScale()).height;
   const [lines, setLines] = useState(1);
@@ -574,9 +618,9 @@ export function StepRow({
       <View style={[styles.lead, { height: line }]}>{leading}</View>
       <Text
         variant="small"
-        tone="ink2"
+        tone={held ? "ink" : "ink2"}
         onTextLayout={(e) => setLines(Math.max(1, e.nativeEvent.lines.length))}
-        style={[styles.grow, held ? { color: c.amber } : null]}
+        style={styles.grow}
       >
         {label}
       </Text>
@@ -592,10 +636,10 @@ export function StepRow({
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0, gap: 2 },
   scroll: { paddingHorizontal: SCREEN_X, paddingTop: SPACE[4] },
-  row: { flexDirection: "row", alignItems: "center", gap: 6, minWidth: 0 },
   num: { fontVariant: ["tabular-nums"] },
   // A group with no header of its own: 20 under the one before.
   apart: { marginTop: 20 },
+  acts: { gap: SPACE[2] },
   who: {
     flexDirection: "row",
     alignItems: "center",
@@ -611,7 +655,6 @@ const styles = StyleSheet.create({
   ask: { gap: 4, paddingHorizontal: GROUPED_ROW.padX, paddingTop: 14, paddingBottom: 16 },
   // Its decision 12 under its words, as a card's foot.
   decide: { marginTop: 8 },
-  acts: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8, marginTop: 8 },
   step: {
     flexDirection: "row",
     alignItems: "center",

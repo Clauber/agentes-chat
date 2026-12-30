@@ -364,17 +364,20 @@ function Badged({
 }
 
 /**
- * An agent named in a line of text: its still face, the text's size, then its name (the web's `.ac-who`). A child of a
+ * Someone named in a line of text: their still face, the text's size, then their name (the web's `.ac-who`). A child of a
  * `<Text>`; the face is an inline view lifted onto the capitals. A space plus 0.2 of the size before it, 0.4 after, as
  * on the web; `lead` (it opens the text) drops the one before.
  */
 export function AgentWho({
   agentId,
+  personId,
   name,
   line,
   lead = false,
 }: {
-  agentId: string | null | undefined;
+  agentId?: string | null | undefined;
+  /** A person instead of an agent. */
+  personId?: string | null | undefined;
   name: string;
   /** The line it stands in, as its `Text` sets it. */
   line: ChipLine;
@@ -388,7 +391,13 @@ export function AgentWho({
     <RNText style={whoStyles.who}>
       {lead ? "" : NARROW}
       <InlineMark line={line} share={1}>
-        {(size) => <AgentFace agentId={agentId} size={size} live={false} framed />}
+        {(size) =>
+          personId ? (
+            <Face who={{ type: "person", id: personId }} size={size} live={false} />
+          ) : (
+            <AgentFace agentId={agentId} size={size} live={false} framed />
+          )
+        }
       </InlineMark>
       {NARROW}
       {name}
@@ -396,12 +405,27 @@ export function AgentWho({
   );
 }
 
-/** `text` with each agent's name, where it first stands as a word, drawn as `AgentWho`: children for a `<Text>`. */
-export function withAgentFaces(
-  text: string,
-  who: { name: string; agentId: string | null | undefined }[],
-  line: ChipLine,
-) {
+/** Someone a sentence names: an agent or a person. */
+export interface Named {
+  name: string;
+  agentId?: string | null | undefined;
+  personId?: string | null | undefined;
+}
+
+/** Whoever did something (a message's author, a member), as a sentence names them. */
+export const namedActor = (actor: { type: string; id: string | null }, name: string): Named =>
+  actor.type === "agent"
+    ? { name, agentId: actor.id }
+    : actor.type === "person"
+      ? { name, personId: actor.id }
+      : { name };
+
+/**
+ * `text` with the face of each one it names before their name, where it first stands as a word (`AgentWho`): children
+ * for a `<Text>`. Someone with no id here (they left, an app) stays as words.
+ */
+export function withAgentFaces(text: string, named: readonly Named[], line: ChipLine) {
+  const who = named.filter((w) => w.name && (w.agentId || w.personId));
   const parts = splitAtNames(
     text,
     who.map((w) => w.name),
@@ -412,8 +436,15 @@ export function withAgentFaces(
       // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
       <Fragment key={i}>{p}</Fragment>
     ) : (
-      // biome-ignore lint/suspicious/noArrayIndexKey: same
-      <AgentWho key={i} agentId={who[p]?.agentId} name={who[p]?.name ?? ""} line={line} lead={i === 0} />
+      <AgentWho
+        // biome-ignore lint/suspicious/noArrayIndexKey: same
+        key={i}
+        agentId={who[p]?.agentId}
+        personId={who[p]?.personId}
+        name={who[p]?.name ?? ""}
+        line={line}
+        lead={i === 0}
+      />
     ),
   );
 }

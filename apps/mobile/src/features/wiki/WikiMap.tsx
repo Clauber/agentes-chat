@@ -29,7 +29,7 @@ import { chooseAction } from "../settings/parts";
 import { useDirectory, useErrorToast, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { PushedHeader } from "../shared/parts";
-import { openWikiPage } from "./WikiScreen";
+import { openWikiPage } from "./open";
 import {
   WIKI_MAP_READY_MS,
   type WikiMapCall,

@@ -2,7 +2,8 @@
 
 - Status: Accepted (built: Telegram, X, Threads, Meta Ads, and TikTok's reads and drafts; TikTok's Direct Post and its
   card wait for TikTok's audit). Amended 2026-12-25 by ADR 0338: §4's links also serve Instagram's posts through
-  Composio, and may keep to one version of the file
+  Composio, and may keep to one version of the file. Addendum 2026-12-29: Meta Ads reads Pages, which ad accounts and
+  Pages agents use, and who tries an app in review
 - Date: 2026-11-10
 - Extends: ADR 0016 (connectors: the workspace connects once, our scope catalog, agent grants), ADR 0107 (Composio only
   on its own OAuth app), ADR 0156 (tools of ours beside a catalog connector), ADR 0015 (Tool Gateway and approvals),
@@ -207,7 +208,7 @@ WhatsApp connect through Composio's own apps, in another change.
 
    | Service | Scope (`id:`) | Tools | Asks |
    | --- | --- | --- | --- |
-   | Telegram | `messages.read` | `list_chats`, `read_messages`, `get_chat` | no |
+   | Telegram | `messages.read` | `list_chats`, `read_messages`, `get_chat`, `download_file` | no |
    | | `messages.write` | `send_message`, `send_file` (from the Drive), `edit_message`, `pin_message` | no |
    | | | `delete_message`, `ban_member` | yes, "Aprovar sempre" offered |
    | | | `create_invite_link` (lets people in) | yes, every time |
@@ -218,6 +219,7 @@ WhatsApp connect through Composio's own apps, in another change.
    | | `posts.write` | `create_post` (text, pictures, video, carousel), `reply`, `hide_reply` | no |
    | | | `delete_post` | yes, "Aprovar sempre" offered |
    | Meta Ads | `ads.read` | `list_ad_accounts`, `list_campaigns`, `list_ad_sets`, `list_ads`, `get_insights` | no |
+   | | `pages.read` | `list_pages`, `list_page_posts` | no |
    | | `ads.write` | `create_campaign`, `create_ad_set`, `create_ad` (all paused), `update`, `pause` | no |
    | | | `activate`, `set_budget` (they spend) | yes, every time |
    | | | `archive`, `delete` | yes, "Aprovar sempre" offered |
@@ -266,7 +268,8 @@ WhatsApp connect through Composio's own apps, in another change.
    result the agent reads (`isError`, `data.code`), as `composioFailure` does, and the agent's reply carries it to the
    person:
    - `connector.needs_reconnect` (HTTP 401, Meta's code 190, TikTok's `access_token_invalid`, Telegram's 401): the
-     connection is marked, its row on the web and the phone shows Reconectar, and the agent says who can do it.
+     connection is marked, its row on the web and the phone shows Reconectar, and the agent says who can do it. Meta
+     also answers 190 for one id (a Page's), so Meta Ads marks it only when `/me` is refused too.
    - `connector.rate_limited` with `retryAt`: from `x-rate-limit-reset`, `retry_after`, Meta's
      `estimated_time_to_regain_access` (codes 4, 17, 613, 80000-80014) or a quota (Threads' 250 posts a day, TikTok's
      `spam_risk_too_many_posts` and 5 pending drafts): "X takes no more posts from @acme until 14:32 UTC. Nothing was
@@ -340,6 +343,30 @@ WhatsApp connect through Composio's own apps, in another change.
   app, sealed per workspace as the server's GitHub App is per server, which this ADR doesn't build.
 - One account per service per workspace until agencies ask for more.
 
+## Addendum (2026-12-01): the files people send the bot reach the agent
+
+Before this, a message with a photo, a document or a voice message reached the agent as `[photo]` or `[file name]`
+and nothing more: `ingestTelegramUpdates` kept the marker and dropped the file. A person who sent the bot a receipt
+got an agent that knew a picture came and couldn't look at it.
+
+- **What is kept.** `telegram_updates` gains `file_id`, `file_name`, `file_type` and `file_size` (migration
+  `0558_telegram_update_files`). `fileOf` reads them from the message: a photo's largest size, else its document,
+  video, audio, voice or video message; a name is made from the message's id where Telegram gives none
+  (`photo-20.jpg`). Stickers aren't kept. Only the bot's own token downloads a `file_id`, so storing it beside the
+  message gives nobody else a way to the file. Audio and video messages, which read as nothing before, now read as
+  `[audio name]` and `[video message]`.
+- **What the agent sees.** `read_messages` adds `file` (name, type, size) to a message that has one, and a
+  `telegram.message` routine's event adds the same `file`. Telegram's id never reaches the model.
+- **`download_file`** (`messages.read`, external, nothing asked: it reads what was already sent to the bot) takes the
+  chat and the message, calls `getFile` and fetches `https://api.telegram.org/file/bot…/{file_path}`. Telegram lets a
+  bot download up to 20 MB: past that, the tool says so before asking Telegram anything, and a download that grows past
+  it stops. The file is kept as an email's attachment is (`mail/tools.ts`): a file of the run (`byProduct`),
+  untrusted, through a new `NativeCall.keep` that `connectors/native/index.ts` gives a service file, so the service
+  still imports no engine module. The answer carries the file's text (cut at 20,000 characters) or its pictures for a
+  model brain, as `read_artifact` reads it.
+- **Before this change.** Files sent before it have no `file_id`: the tool says the file wasn't kept and to ask for it
+  again.
+
 ## Addendum (2026-12-15): Microsoft Clarity on its Data Export API
 
 Clarity publishes two ways in: an MCP server that runs on a person's computer (`@microsoft/clarity-mcp-server`, which
@@ -362,3 +389,41 @@ read behind a key, which `ComposioWay.auth` refuses. Clarity is a connector of o
   the connection to reconnect, as for the others.
 - One project per workspace, and one per person as a personal connection, as for every connector here, until the
   several accounts of step 4 above.
+
+## Addendum (2026-12-29): Meta Ads reads Pages, names what it touched, and who tries an app in review
+
+- **Pages** (scope `pages.read`). `list_pages` reads the Pages shared in the sign-in (`/me/accounts`).
+  `list_page_posts` reads what one of them published (`/{page-id}/published_posts`: text, date, link, shares and the
+  reactions' total), so an agent can find the post worth turning into an ad. It never reads `/feed` or comments: those
+  hold other people's words and need `pages_read_user_content`, which the sign-in doesn't ask for. The posts are read
+  with the Page's own token, fetched for that call and never kept, returned or logged. They come as outside content,
+  under the Page's name and id. When Meta refuses the reactions' total, the posts come without it. A Page that refuses
+  its own token is that Page's refusal: the connection stays on.
+- **The account, by name.** Lists of campaigns, ad sets and ads come newest first under the ad account's name and id, and
+  results under the same, both read from Meta. What a create call made is read back (id, name, status, ad account). A
+  failed read back still says it was created, or the agent would create it again; an answer with no id says the result
+  isn't known. The connection goes by the business that signed in: its system user has the app's own name, the same for
+  every customer.
+- **Conversions.** Meta counts one purchase or lead under several action types. Results list, apart, the ones that hold
+  the whole count.
+- **Budgets.** Since v24 Meta wants `is_adset_budget_sharing_enabled` on a campaign whose budget is its ad sets'. It goes
+  as false: each ad set spends only its own budget.
+- **An app in review.** `CONNECTOR_REVIEW_USER_IDS` names who connects such a connector with this server's own app
+  (`catalogFor`): their store and their sign-ins. Everyone else keeps Composio or "coming soon" (ADR 0107 §1). It is by
+  person, since the store's list is read with no workspace.
+- **Which ad accounts and Pages.** A sign-in often shares more than one client's. Connecting ends on "Ad accounts and
+  Pages" (also after signing in again, later a row of the connection): each with its name and id, an ad account with the
+  business that owns it, all of them checked, each check saved at once. The choice is
+  `connector_connections.resources`: a list of ids per kind, or none, which is all of it and what is shared later too.
+  The server holds every tool to it at each call (`withinResources`, `meta-ads.ts`), read from the database and not
+  from the cached connection. A bare campaign, ad set or ad id is asked of Meta for its account, and a creative for
+  every Page it names, and each saved creative for its own Page and ad account. While only some Pages are on, an ad is
+  refused when it names no Page, can't be read, or names (itself or its saved creative) an Instagram or Threads account
+  or post, or a set of Pages: Meta doesn't say which Page those are of. JSON sent as text in a creative is
+  written anew from what was read here, so Meta can't read another Page in it, and stays text. A greeting
+  (`page_welcome_message`) may be plain words: what isn't JSON goes as given while it holds no object, so no Page. An
+  object where an id goes is refused, and what it holds is read like the rest.
+  Turning on an ad made before checks its ad account, not its Page. The same account signed in again keeps the choice.
+  Another one, such as another business, starts with everything on, and so does any after the connection was removed
+  (disconnected here, or taken off on Meta's side). Agents, approvals and scopes stay as they were: this only narrows
+  what the connection reaches.

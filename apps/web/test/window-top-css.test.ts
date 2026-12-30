@@ -38,8 +38,6 @@ const UNDER_THE_BUTTONS = new Set([
   ".wb-ghost", // follow the pointer in a drag
   ".issue-ghost",
   ".lodi-cursor", // let every press through
-  ".wiki-dropzone",
-  ".drive-dropzone",
 ]);
 /** A selector's last compound's classes, what `:not(…)` and the like name left out. */
 const own = (selector: string) =>
@@ -134,4 +132,31 @@ test("sign-in: the logo, the language and the column start under a Mac window's 
   for (const top of tops) expect(top).toContain("--window-top");
   // The token is 0 on Windows, Linux and in full screen: nothing in the app's sheet moves the logo alone.
   expect(declarations(topLevel(await web("desktop.css")), "html[data-desktop] .auth__logo")).toEqual([]);
+});
+
+test("a page never holds what is fixed to the window: a list at the cursor, a card in the corner, a cover over it all", () => {
+  // What makes a box the one its `fixed` contents are measured from, and scroll away with.
+  const holds = ([p, v]: readonly [string, string]) =>
+    (/^(transform|translate|scale|rotate|perspective|filter|(-webkit-)?backdrop-filter)$/.test(p) && v !== "none") ||
+    (p === "contain" && /\b(layout|paint|strict|content)\b/.test(v)) ||
+    (p === "will-change" && /transform|translate|scale|rotate|perspective|filter/.test(v)) ||
+    (p === "content-visibility" && v === "auto") ||
+    // An ended movement that keeps its last frame keeps the `transform` in it.
+    (p === "animation" && /\b(both|forwards)\b/.test(v));
+  const around = new Set([
+    ".shell",
+    ".shell__work",
+    ".shell__pages",
+    ".shell__main",
+    ".wiki",
+    ".wiki__center",
+    ".wiki-doc",
+  ]);
+  const holding = files("apps/web/src/**/*.css").flatMap((file) =>
+    rules(cssText(file))
+      .filter((r) => r.declarations.some(holds))
+      .flatMap((r) => r.selectors.filter((s) => isBox(s) && own(s).some((c) => around.has(c))))
+      .map((s) => `${file}: ${s}`),
+  );
+  expect(holding).toEqual([]);
 });

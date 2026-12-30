@@ -40,6 +40,7 @@ import {
   askersOf,
   canClearAll,
   channelOf,
+  departmentBudgetLine,
   groupByDay,
   headlineName,
   headlineNames,
@@ -104,7 +105,7 @@ import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useS
 import { useTranslation } from "react-i18next";
 import { MessageBody } from "@/chat/MessageBody";
 import { AdminAskActions } from "@/components/AdminAsk";
-import { AgentAvatar } from "@/components/AgentAvatar";
+import { AgentAvatar, namedActor, withAgentFaces } from "@/components/AgentAvatar";
 import { ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { ApprovalGroupMore, ApprovalMore } from "@/components/ApprovalItem";
 import { ApprovalRead } from "@/components/ApprovalRead";
@@ -255,7 +256,12 @@ function sourceOf(t: TFunction, n: AppNotification, channelName: (id: string) =>
     // One agent's wall opens that agent: the face on the row already says whose.
     else if (cause === "access_gap" && n.source.agentId) return null;
     else if (cause) [icon, label] = ["plug", t("settings.section.connectors")];
-  } else if (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "budget_paused")
+  } else if (
+    n.kind === "plan_lent" ||
+    n.kind === "plan_serves" ||
+    n.kind === "budget_paused" ||
+    n.kind === "department_budget"
+  )
     [icon, label] = ["bulb", t("settings.section.usage")];
   else if (n.kind === "plan_model_dropped") [icon, label] = ["bulb", t("brain.title")];
   else if (n.kind === "audience_narrowed") [icon, label] = ["person", t("agentPage.fields.audience")];
@@ -631,6 +637,7 @@ function itemWords(t: TFunction, n: AppNotification, dir: Dir, channelName: (id:
             : // What the right hand found is the headline itself: nothing under it says it again.
               n.kind === "team_watch" ||
                 n.kind === "budget_paused" ||
+                n.kind === "department_budget" ||
                 n.kind === "mail_unanswered" ||
                 n.kind === "server_key_gone"
               ? null
@@ -747,7 +754,7 @@ function InboxRow({
           : t("notifications.wait.joinRequest", { count: 1, name: asked.names[0] })
         : ((n.kind === "invitation_accepted" ? joinerOf(t, dir, n) : undefined) ??
           // A computer's own sign-in row has no one behind it: its headline is the name.
-          (name || (teamWatchLine(t, n) ?? "")));
+          (name || (n.kind === "department_budget" ? departmentBudgetLine(t, n) : (teamWatchLine(t, n) ?? ""))));
   const words = itemWords(t, n, dir, channelName, i18n.language);
   const subject = briefQuestion(n, i18n.language)?.title || messageSubject(t, n);
   const channel = n.source.channelId && channelName(n.source.channelId);
@@ -1136,7 +1143,10 @@ function InboxRead({
     body = (
       <div className="ib-item">
         <p className="ib-read__who">
-          {[first ? name : "", source?.[1] ?? "", whenText(t, i18n.language, n.updatedAt)].filter(Boolean).join(" · ")}
+          {withAgentFaces(
+            [first ? name : "", source?.[1] ?? "", whenText(t, i18n.language, n.updatedAt)].filter(Boolean).join(" · "),
+            first ? [namedActor(first, name)] : [],
+          )}
         </p>
         <h2 className="ib-read__title nt-what">
           <Headline n={n} dir={dir} channelName={channelName} />

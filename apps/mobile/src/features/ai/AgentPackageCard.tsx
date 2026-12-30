@@ -1,5 +1,6 @@
 import { type Message, type PackageCard, useDecidePackage } from "@agenteschat/client";
 import { packageFan, packageWords } from "@agenteschat/client/lib/action-cards";
+import { PRIVATE_AUDIENCE } from "@agenteschat/client/lib/audience";
 import { MCP_ICON } from "@agenteschat/client/lib/connector-use";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { messagePath } from "@agenteschat/client/lib/message-links";
@@ -8,7 +9,7 @@ import { type PackageMcpRow, usePackageMcps } from "@agenteschat/client/lib/pack
 import { type PackagePluginRow, usePackagePlugins } from "@agenteschat/client/lib/package-plugins";
 import { can } from "@agenteschat/client/lib/permissions";
 import { helpUrl } from "@agenteschat/client/lib/server";
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -16,26 +17,29 @@ import { AgentAvatar } from "@/agent/AgentAvatar";
 import { useOrg } from "@/providers/org";
 import {
   Button,
+  DecisionKeys,
   GROUPED_ROW,
   GroupedList,
   GroupedRow,
   IconButton,
   InfoHint,
-  Locked,
   PressScale,
   SkeletonList,
   Sky,
   Text,
   useTheme,
 } from "@/ui";
+import { SheetLists } from "@/ui/Grouped";
 import { variantStyle } from "@/ui/Text";
-import { AskButtons, AskDone, AskWaiting } from "../chat/asks";
+import { NewAudienceLine } from "../agents/NewAudience";
+import { AskButtons, AskCard, AskDone, AskFoot } from "../chat/asks";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { openConnectForm, openConnection, openWho } from "../connectors/connect";
 import { PluginSheet } from "../connectors/PluginFlow";
 import { pluginMarkOf } from "../connectors/plugins";
 import { LoadFailed } from "../shared/FirstUse";
 import { useMeId, useOrgId } from "../shared/hooks";
+import { showActionSheet } from "../shared/PickerSheet";
 import { useSheet } from "../shared/SheetHost";
 import { fitStep } from "./logic";
 import { PackageReviewSheet, packageLook, useTakenHandles } from "./PackageReview";
@@ -113,6 +117,8 @@ function Portrait({
   choose?: () => void;
 }) {
   const { colors, shadows } = useTheme();
+  // On a request's card it stands off its gray as the card's keys do.
+  const ground = useContext(DecisionKeys)?.fill ?? colors.raised;
   const dealt = useSharedValue(0);
   useEffect(() => {
     dealt.value = withTiming(1, { duration: 420 });
@@ -138,7 +144,7 @@ function Portrait({
     <Animated.View
       style={[
         styles.portrait,
-        { backgroundColor: colors.raised, boxShadow: selected ? shadows.e3 : shadows.e2, zIndex: selected ? 1 : 0 },
+        { backgroundColor: ground, boxShadow: selected ? shadows.e3 : shadows.e2, zIndex: selected ? 1 : 0 },
         motion,
       ]}
     >
@@ -373,7 +379,7 @@ export function AgentPackageCard({ message, card }: { message: Message; card: Pa
   const mine = card.forUserId === useMeId();
   const decide = useDecidePackage(useOrgId(), messageId, card.digest);
   const { notes, end, detail } = packageWords(t, card);
-  const [choice] = usePackageChoice(messageId);
+  const [choice, setChoice] = usePackageChoice(messageId);
   const taken = useTakenHandles();
   // The package as its sender left it in the review: its agents renamed, and the requests of those that come.
   const choosing = mine && card.state === "pending";
@@ -409,52 +415,78 @@ export function AgentPackageCard({ message, card }: { message: Message; card: Pa
         )}
       </View>
     );
+  const busy = decide.isPending;
   return (
-    <AskWaiting
-      forMe={mine}
-      mark="agent"
-      words={card.name}
-      more={
-        mine && !decide.isPending
-          ? [{ label: t("agentPackage.decline"), onPress: () => decide.mutate({ decision: "decline" }) }]
-          : []
+    <AskCard
+      id={messageId}
+      kind="team"
+      agentId={message.author.id ?? ""}
+      waitsFor={mine ? "you" : t("agentPackage.onlySender")}
+      heading={{ title: card.name }}
+      lead={card.description ?? ""}
+      menu={
+        mine
+          ? {
+              label: t("common.more"),
+              disabled: busy,
+              onPress: () =>
+                showActionSheet(card.name, [
+                  { label: t("agentPackage.decline"), onPress: () => decide.mutate({ decision: "decline" }) },
+                ]),
+            }
+          : null
       }
-      below={
-        <View style={styles.fields}>
-          {card.description ? <Text>{card.description}</Text> : null}
+      body={
+        // Its apps' rows lie on the card itself, never a card in it.
+        <SheetLists inset={0}>
           <PackagePortraits agents={chosen.agents} out={out} />
           {!!chosen.mcps?.length && <PackageApps card={chosen} message={message} />}
           {!!chosen.plugins?.length && <PackagePlugins card={chosen} message={message} />}
-          {!mine || notes.length > 0 ? (
+          {mine && notes.length > 0 ? (
             <Text variant="footnote" tone="muted">
-              {mine ? notes.join(" ") : t("agentPackage.onlySender")}
+              {notes.join(" ")}
             </Text>
           ) : null}
-          {decide.isError ? <Text tone="danger">{errorText(t, decide.error, i18n.language)}</Text> : null}
           {mine ? (
-            <Locked when={decide.isPending} style={styles.fields}>
-              <AskButtons
-                primary={
-                  <Button
-                    size="ask"
-                    variant="primary"
-                    label={t("agentPackage.install")}
-                    loading={decide.isPending && decide.variables?.decision === "install"}
-                    onPress={() => decide.mutate({ decision: "install", choices: packageChoices(card, choice, taken) })}
-                  />
-                }
-                secondary={
-                  <Button
-                    size="ask"
-                    variant="secondary"
-                    label={t("agentPackage.review")}
-                    onPress={() => sheet.push(<PackageReviewSheet messageId={messageId} card={card} />)}
-                  />
-                }
-              />
-            </Locked>
+            <NewAudienceLine
+              value={choice.audience ?? PRIVATE_AUDIENCE}
+              onChange={(audience) => setChoice((was) => ({ ...was, audience }))}
+              disabled={busy}
+            />
           ) : null}
-        </View>
+          {decide.isError ? (
+            <Text variant="small" tone="danger" accessibilityRole="alert">
+              {errorText(t, decide.error, i18n.language)}
+            </Text>
+          ) : null}
+        </SheetLists>
+      }
+      foot={
+        mine ? (
+          <AskFoot>
+            <AskButtons
+              primary={
+                <Button
+                  size="ask"
+                  variant="primary"
+                  label={t("agentPackage.install")}
+                  loading={busy && decide.variables?.decision === "install"}
+                  disabled={busy}
+                  onPress={() => decide.mutate({ decision: "install", choices: packageChoices(card, choice, taken) })}
+                />
+              }
+              secondary={
+                <Button
+                  size="ask"
+                  variant="secondary"
+                  label={t("agentPackage.review")}
+                  disabled={busy}
+                  onPress={() => sheet.push(<PackageReviewSheet messageId={messageId} card={card} />)}
+                />
+              }
+            />
+          </AskFoot>
+        ) : null
       }
     />
   );

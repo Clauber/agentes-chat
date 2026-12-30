@@ -13,10 +13,10 @@ import { decodeFileList, videoClock } from "../../files/logic";
 import { routesUp, type StackNow } from "../../links/landing";
 
 /**
- * A live file's own conversation on the phone (ADR 0199), the pure part: the line under the file (who took part, an
- * agent at work there or the last message, how many), the quote over the composer and the line over a message about
- * part of the file, and which agent "Ask Atlas" calls. A picture, a video or a PDF has the same conversation (ADR
- * 0208), its comments pinned on the picture. The screens draw it; the tests read it.
+ * A live file's own conversation on the phone (ADR 0199), the pure part: what leads to it says of it (an agent at work
+ * there or the last message, how many), the quote over the composer and the line over a message about part of the
+ * file, and which agent "Ask Atlas" calls. A picture, a video or a PDF has the same conversation (ADR 0208), its
+ * comments pinned on the picture. The screens draw it; the tests read it.
  */
 
 type T = (key: string, options?: Record<string, unknown>) => string;
@@ -148,9 +148,9 @@ export const selectionKey = (s: LiveSelection | null | undefined) =>
       ])
     : "";
 
-// ── The line under the file ───────────────────────────────────────────────────────────────────────────────────────
+// ── The way into the conversation ─────────────────────────────────────────────────────────────────────────────────
 
-/** What the line under a file says (B · "Linha embaixo"). */
+/** What a picture's or a video's viewer says of its conversation (`FileTalkButton`). */
 export type TalkLine =
   /** An agent at work in the conversation now: its sentence in its color, with the pixel orbit. */
   | { state: "working"; agentId: string; text: string; count: number }
@@ -168,7 +168,7 @@ export interface TalkLineInput {
   last: { name: string; text: string } | null;
 }
 
-/** The line's state: an agent at work wins, then the last message; nothing written yet: the invitation. */
+/** Its state: an agent at work wins, then the last message; nothing written yet: the invitation. */
 export function talkLine({ count, working, last }: TalkLineInput): TalkLine {
   const n = Math.max(0, Math.floor(count));
   if (working?.text) return { state: "working", agentId: working.agentId, text: working.text, count: n };

@@ -1,5 +1,5 @@
 import type { Issue } from "@agenteschat/client";
-import { dueLabel, dueTone } from "@agenteschat/client/lib/format";
+import { dueLabel, dueTone, firstName } from "@agenteschat/client/lib/format";
 import { assigneeNames, isOpen } from "@agenteschat/client/lib/issues";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
@@ -15,7 +15,7 @@ import { ProjectDot } from "./parts";
 import { StateMark } from "./StateMark";
 import type { useIssuePickers } from "./useTaskEdits";
 
-/** Faces of a task several have, before "+N". */
+/** Faces of a task several have, at most: the words beside them say how many more. */
 const FACES = 3;
 
 /**
@@ -30,6 +30,7 @@ export function TaskFacts({ issue: i, pickers }: { issue: Issue; pickers: Return
   const whoSees = useWhoSeesLabel();
   const audience = i.audience ?? { mode: "everyone" as const };
   const who = i.assignees;
+  const names = who.map((a) => dir.nameOf(a));
   const due = i.dueDate;
   const late = Boolean(due && isOpen(i) && dueTone(due) === "late");
   return (
@@ -42,18 +43,13 @@ export function TaskFacts({ issue: i, pickers }: { issue: Issue; pickers: Return
       />
       <Fact
         label={t("issues.form.assignee")}
-        value={
-          who.length > 0
-            ? assigneeNames(
-                t,
-                who.map((a) => dir.nameOf(a)),
-              )
-            : t("issues.noAssignee")
-        }
+        value={who.length > 0 ? assigneeNames(t, names) : t("issues.noAssignee")}
+        // Beside their faces there is room for what each goes by, and it is said whole: "Tito, Ana e mais 2".
+        short={who.length > 1 ? assigneeNames(t, names.map(firstName)) : undefined}
         tone={who.length > 0 ? "ink" : "muted"}
         mark={
           who.length > 1 ? (
-            <FacePile size={LEAD} ground={c.raised} more={Math.max(0, who.length - FACES)}>
+            <FacePile size={LEAD} ground={c.raised}>
               {who.slice(0, FACES).map((a) => (
                 <Face key={`${a.type}:${a.id}`} who={a} size={LEAD} live={false} />
               ))}
@@ -108,12 +104,15 @@ function FactIcon({ name, late = false }: { name: IconName; late?: boolean }) {
 function Fact({
   label,
   value,
+  short = value,
   tone = "ink",
   mark,
   onPress,
 }: {
   label: string;
   value: string;
+  /** What is drawn of it, when that is less than what is read out. */
+  short?: string | undefined;
   tone?: TextTone;
   mark: ReactNode;
   onPress: () => void;
@@ -131,7 +130,7 @@ function Fact({
     >
       <View style={styles.mark}>{mark}</View>
       <Text variant="cardTitle" tone={tone} numberOfLines={2} style={styles.words}>
-        {value}
+        {short}
       </Text>
     </PressScale>
   );

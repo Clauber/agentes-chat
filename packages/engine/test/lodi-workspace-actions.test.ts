@@ -11,6 +11,7 @@ import {
   createFileArtifact,
   createInviteLink,
   createIssue,
+  createRole,
   createRoutine,
   createSetupToolSource,
   createToolGateway,
@@ -146,6 +147,61 @@ describe("departments", () => {
     const posted = await lastCard(f);
     await decideWorkspaceAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, posted?.id ?? "", "apply");
     expect(await departments(f)).toEqual([]);
+  });
+
+  test("a department's monthly budget is set, read and undone, with the person's own rights", async () => {
+    f = await setup({ rightHand: true });
+    const ctx = await lodiRun(f, f.owner.id, "cria o setor Vendas com orçamento de 150 dólares por mês");
+    const NANO = 1_000_000_000;
+    await act(f, ctx, { action: "department", input: { op: "create", name: "Vendas", monthly_budget_usd: 150 } });
+    expect(await departments(f)).toMatchObject([{ name: "Vendas", monthlyBudgetNanoUsd: 150 * NANO }]);
+    const read = await act(f, ctx, { action: "department", input: { op: "budget", department: "vendas" } });
+    expect(read.content).toContain("Vendas used 0% of its monthly budget (US$0.00 of US$150.00).");
+    await act(f, ctx, {
+      action: "department",
+      input: { op: "update", department: "Vendas", monthly_budget_usd: 0 },
+    });
+    expect(await departments(f)).toMatchObject([{ monthlyBudgetNanoUsd: null }]);
+    const none = await act(f, ctx, { action: "department", input: { op: "budget", department: "Vendas" } });
+    expect(none.content).toBe("Vendas has no monthly budget.");
+    await undoAll(f, ctx);
+    expect(await departments(f)).toEqual([]);
+  });
+
+  test("a department's budget is asked of nobody who may not set it, and its card goes where they alone read", async () => {
+    f = await setup({ rightHand: true });
+    const owner = await lodiRun(f, f.owner.id, "cria o setor Vendas");
+    await act(f, owner, { action: "department", input: { op: "create", name: "Vendas" } });
+    const input = { op: "update", department: "Vendas", monthly_budget_usd: 777 };
+    const cards = async (channelId: string) =>
+      (await f.db.select().from(schema.messages).where(eq(schema.messages.channelId, channelId))).filter(
+        (m) => m.meta.actionCard,
+      );
+
+    // Manages agents and sees no amounts: no card, so nobody else in the channel gets one either.
+    const keeper = await addMember(f.db, f.org.id, "member", "Kai");
+    const role = await createRole(f.db, f.owner.id, f.org.id, { name: "Keeper", permissions: ["manage_agents"] });
+    await f.db.insert(schema.organizationMemberRoles).values({ orgId: f.org.id, userId: keeper.id, roleId: role.id });
+    const theirs = { ...(await lodiRun(f, keeper.id, "Vendas com 777 por mês")), channelId: f.general.id };
+    const refused = await act(f, theirs, { action: "department", input });
+    expect(refused).toMatchObject({ isError: true, content: expect.stringContaining("Nothing changed") });
+    expect(await cards(f.general.id)).toEqual([]);
+    expect(await cards((await openPersonAgentDm(f.db, f.org.id, keeper.id, owner.agentId)).id)).toEqual([]);
+
+    // Not surely asked for, by who may, in a channel others read.
+    await f.db
+      .update(schema.messages)
+      .set({ meta: { readOutside: true } })
+      .where(eq(schema.messages.id, owner.triggerMessageId));
+    const mine = { ...owner, channelId: f.general.id };
+    const offered = await act(f, mine, { action: "department", input });
+    expect(offered.content).toContain("in their own conversation with you");
+    expect(await cards(f.general.id)).toEqual([]);
+    const [card] = await cards(owner.channelId);
+    expect(card?.meta.actionCard).toMatchObject({ params: { input: { monthlyBudgetNanoUsd: 777_000_000_000 } } });
+    expect(await departments(f)).toMatchObject([{ monthlyBudgetNanoUsd: null }]);
+    await decideWorkspaceAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, card?.id ?? "", "apply");
+    expect(await departments(f)).toMatchObject([{ monthlyBudgetNanoUsd: 777_000_000_000 }]);
   });
 
   test("a name already taken is reused, not made again; two of one name merge on a card", async () => {

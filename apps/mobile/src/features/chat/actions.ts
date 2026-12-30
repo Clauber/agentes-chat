@@ -47,9 +47,10 @@ export const receiptIcon = (a: Pick<AgentAction, "kind" | "params">): IconName =
 
 /**
  * Where tapping the target goes, the thing itself, where it is fixed or removed: the issue, the routine, the channel,
- * the thread, the memory or the skill (the phone has no wiki screens yet: null, the text is not a link).
+ * the thread, the memory or the skill (the phone has no wiki screens yet: null, the text is not a link). `agentId`:
+ * who did it, whose own list holds the memory once it is archived or old.
  */
-export function targetHref(target: AgentActionTarget, channelId: string): AppHref | null {
+export function targetHref(target: AgentActionTarget, channelId: string, agentId: string): AppHref | null {
   switch (target.type) {
     case "issue":
       return typeof target.number === "number" ? `/issues/${target.number}` : null;
@@ -60,7 +61,7 @@ export function targetHref(target: AgentActionTarget, channelId: string): AppHre
     case "thread":
       return target.id ? chatHref(channelId, target.id) : null;
     case "memory":
-      return isSafeId(target.id) ? `/memory/${target.id}` : null;
+      return isSafeId(target.id) ? `/memory/${target.id}?agent=${agentId}` : null;
     case "skill":
       return isSafeId(target.id) ? `/settings/skills/${target.id}` : null;
     default:

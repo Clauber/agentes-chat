@@ -434,6 +434,14 @@ describe("Busca", () => {
     working: false,
   });
 
+  test("an agent is found by their department too, their conversation saying it", () => {
+    const agents = [agent({ id: "ada", name: "Ada", role: "Dev" }), agent({ id: "lia", name: "Lia", role: "Copy" })];
+    const departments = [{ id: "g", name: "Marketing", agentIds: ["ada", "lia"] }];
+    const found = find("market", { agents, departments }, [dm("agent", "ada", "Ada")]);
+    expect(found.conversations).toEqual([["Ada", "Marketing"]]);
+    expect(found.agents).toEqual(["lia"]);
+  });
+
   test("a name that starts with the words, then one with a word that does, then one that has them inside", () => {
     expect(nameRank("entregas", "entr")).toBe(0);
     expect(nameRank("time-de-entregas", "entr")).toBe(1);

@@ -168,6 +168,12 @@ describe("product_help: the help pages for agents", () => {
       "Gibt es ein dunkles Design?",
     ],
     [
+      ["shell.settings", "settings.section.appearance", "settings.account.device", "shell.darkTone"],
+      "How do I make the dark theme black?",
+      "Como deixo o tema escuro preto?",
+      "Wie mache ich das dunkle Design schwarz?",
+    ],
+    [
       ["shell.settings", "settings.section.account", "shell.language"],
       "How do I change the language?",
       "Como mudo o idioma?",
@@ -236,6 +242,12 @@ describe("product_help: the help pages for agents", () => {
       "How do I delete the workspace?",
       "Como apago o workspace?",
       "Wie lösche ich den Workspace?",
+    ],
+    [
+      ["shell.settings", "settings.group.org", "orgLogo.label"],
+      "How do I change the workspace logo?",
+      "Como mudo o logo do workspace?",
+      "Wie ändere ich das Logo des Workspace?",
     ],
     [
       ["shell.settings", "settings.group.org", "settings.name"],

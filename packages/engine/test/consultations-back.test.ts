@@ -5,6 +5,7 @@ import type { FakeReply } from "@agenteschat/providers/testing";
 import {
   type AgentRun,
   answerQuestion,
+  type Brain,
   CONSULTATION_HUNG_MS,
   CONSULTATION_TTL_MS,
   cancelRun,
@@ -14,6 +15,7 @@ import {
   createAgentRuns,
   createArtifact,
   createIssue,
+  createJobHandlers,
   deleteAgent,
   deleteIssue,
   deliverNoticeToRun,
@@ -33,6 +35,7 @@ import {
   postPersonMessage,
   releaseInbox,
   reportHandOffs,
+  type SteerMessage,
   sendNote,
   startNoteRun,
   type ToolContext,
@@ -40,6 +43,7 @@ import {
   wakesLater,
 } from "../src";
 import { answer, consultationHelpers, consultReply, inAgentDm, lastText } from "./consultation-fixtures";
+import { computerAgent, statusOf } from "./engine-brains-fixtures";
 import { type Fixture, setup } from "./fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
 
@@ -679,8 +683,15 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
     expect(await runsOf(f.agent.id)).toHaveLength(1);
   });
 
-  test("a hand-off that ended with nothing posted home wakes the sender once; one that reported home only adds to it", async () => {
-    f = await setup({ askAgent: true, judge: notesMatter });
+  /** @dev handed parts to @infra, whose report is where Ana asked, and to @ops, whose work never got there: Dev's to tell. */
+  async function halfHome(reply?: (req: ModelRequest) => FakeReply, promise?: string) {
+    f = await setup({
+      askAgent: true,
+      askUser: true,
+      judge: (kind, _id, state) =>
+        kind === "follow_through" && state.reply === promise ? "continue" : notesMatter(kind),
+      ...(reply ? { reply } : {}),
+    });
     await addInfra();
     await addAgent("Ops");
     const dev = await devRun("@dev confere com o infra e o ops");
@@ -688,7 +699,7 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
     await tell(dev, "@infra", "Confere a taxa de erro.");
     await tell(dev, "@ops", "Confere a fila.");
     const [toInfra, toOps] = await consultations();
-    // Ops's work never reached the person (as when it waited for room): its failure is Dev's to tell.
+    // As when it waited for room.
     await f.db.delete(schema.agentWorks).where(eq(schema.agentWorks.consultationId, toOps?.id ?? ""));
     const infraRun = await runFor(toInfra);
     const said = await insertMessage(f.db, {
@@ -705,11 +716,105 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
     await endWork({ db: f.db, pubsub: f.pubsub }, await runFor(toInfra), "done");
     await endHook(infraRun);
     const opsRun = await runFor(toOps);
-    await f.db.update(schema.agentRuns).set({ status: "failed" }).where(eq(schema.agentRuns.id, opsRun.id));
-    await endHook(opsRun, "failed", "boom");
+    return {
+      results: [toInfra?.id, toOps?.id],
+      opsFails: async () => {
+        await f.db.update(schema.agentRuns).set({ status: "failed" }).where(eq(schema.agentRuns.id, opsRun.id));
+        await endHook(opsRun, "failed", "boom");
+      },
+    };
+  }
+  /** What @dev said where Ana asked, each with the results it names (`meta.tells`). */
+  const told = async () =>
+    (await f.db.select().from(schema.messages).orderBy(asc(schema.messages.createdAt), asc(schema.messages.id)))
+      .filter((m) => m.authorAgentId === f.agent.id && m.channelId === f.general.id && !m.meta.notice)
+      .map((m) => [m.body, m.meta.tells ?? null]);
+
+  test("a hand-off that ended with nothing posted home wakes the sender once; one that reported home only adds to it", async () => {
+    const { results, opsFails } = await halfHome(() => answer("A taxa está normal; a fila falhou."));
+    await opsFails();
     const back = await notesBack();
     expect(back.map((m) => refsOf(m).wake ?? null)).toEqual([null, "1"]);
     expect(await runsOf(f.agent.id)).toHaveLength(2);
+    // Its reply names both results, though only the last one's notice woke it.
+    await drainOutbox(f.db, f.handlers);
+    expect(await told()).toEqual([["A taxa está normal; a fila falhou.", results]]);
+  });
+
+  test("an answer the sender was writing as the results came names none of them; the one that read them does", async () => {
+    const writing = Promise.withResolvers<void>();
+    const back = Promise.withResolvers<void>();
+    const { results, opsFails } = await halfHome((req) => {
+      if (lastText(req).includes("did with the work you handed it"))
+        return answer("A taxa está normal; a fila falhou.");
+      writing.resolve();
+      return { chunks: ["São ", "três da tarde."], hold: back.promise };
+    });
+    await post("@dev que horas são?");
+    const drained = drainOutbox(f.db, f.handlers);
+    await writing.promise;
+    await opsFails();
+    back.resolve();
+    await drained;
+    await drainOutbox(f.db, f.handlers);
+    expect(await told()).toEqual([
+      ["São três da tarde.", null],
+      ["A taxa está normal; a fila falhou.", results],
+    ]);
+  });
+
+  test("a computer's turn handed the results and answering before it reads them names none; its next words do", async () => {
+    const { results, opsFails } = await halfHome();
+    await computerAgent(f);
+    const handed: SteerMessage[] = [];
+    const brain: Brain = {
+      kind: "claude_code",
+      async *run(_turn, io) {
+        await opsFails();
+        const got = Promise.withResolvers<void>();
+        io.steerable?.(async (messages) => {
+          handed.push(...messages);
+          got.resolve();
+          return { status: "accepted", accepted: messages.map((m) => m.uuid) };
+        });
+        await got.promise;
+        yield { type: "answer", text: "São três da tarde." };
+        yield { type: "steer_read", uuids: handed.map((m) => m.uuid) };
+        io.steerable?.(null);
+        yield { type: "done", text: "A taxa está normal; a fila falhou." };
+      },
+    };
+    await post("@dev que horas são?");
+    const machines = { status: async (id: string) => statusOf(id) };
+    await drainOutbox(f.db, createJobHandlers({ ...f.jobDeps, brains: { claude_code: () => brain }, machines }));
+    expect(handed).toHaveLength(2);
+    expect(await told()).toEqual([
+      ["São três da tarde.", null],
+      ["A taxa está normal; a fila falhou.", results],
+    ]);
+  });
+
+  test("a promise and the words above a question's card name none of the results; the reply that ends the run does", async () => {
+    const promise = "Já conto, antes vou olhar a fila.";
+    const { results, opsFails } = await halfHome((req) => {
+      if (lastText(req).includes("The person answered")) return answer("A taxa está normal; a fila falhou.");
+      if (lastText(req).includes("did with the work you handed it")) return answer(promise);
+      const why = "Há duas filas com esse nome e o que falta conferir depende de qual delas é.";
+      return {
+        chunks: ["Antes de contar, uma dúvida."],
+        toolUses: [{ name: "ask_user", input: { why, question: "Qual fila?", choices: ["azul", "verde"] } }],
+      };
+    }, promise);
+    await opsFails();
+    await drainOutbox(f.db, f.handlers);
+    const [q] = await f.db.select().from(schema.agentQuestions);
+    await answerQuestion({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, q?.id ?? "", { choice: "azul" });
+    await drainOutbox(f.db, f.handlers);
+    expect((await told()).filter(([body]) => body !== q?.text)).toEqual([
+      [promise, null],
+      ["Antes de contar, uma dúvida.", null],
+      ["A taxa está normal; a fila falhou.", results],
+    ]);
   });
 
   test("closes and claims interleaved: both closes commit before either claim, and the sender still wakes once", async () => {

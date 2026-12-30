@@ -13,6 +13,7 @@ import {
 } from "@agenteschat/adapters/machine-protocol";
 import { ACCOUNT_MISSING_MESSAGE, ACCOUNT_SIGNED_OUT, ACCOUNT_TRANSCRIPT_DAYS } from "../../runner/accounts";
 import { type CpuMark, cpuBusySince, pressureLevelBytes } from "../../runner/desktop-session";
+import { isTaskWrapper } from "../../runner/full-slice";
 import { handleRequest } from "../../runner/handlers";
 import { agentWorkspace } from "../../runner/paths";
 import {
@@ -130,7 +131,7 @@ test("executor commands: Claude Code with stream-json and its session; prompts n
   expect(executorCommand("shell", { command: " make test " })).toBe("make test");
   // No `--full-auto` any more (removed from Codex): exec is unattended, the sandbox is the limit, no rule lifts it.
   expect(executorCommand("codex", { platform: "linux" })).toBe(
-    "codex exec --json --skip-git-repo-check --ignore-rules -c 'analytics.enabled=false' -",
+    "codex exec --json --skip-git-repo-check --ignore-rules -c 'analytics.enabled=false' -c 'approval_policy=\"never\"' -",
   );
   // The copy the runner picked (and reported), by its full path.
   expect(executorCommand("codex", { program: "'/opt/codex app/codex'" })).toStartWith(
@@ -233,6 +234,30 @@ test.skipIf(!posix)(
     expect(frames.filter((f) => f.type === "task.done")).toHaveLength(2);
     expect(tasks.list()).toEqual([]);
     expect(tasks.status(AGENT).tasks).toMatchObject([{ taskId: id(1), status: "done", exitCode: 3 }]);
+  },
+  15_000,
+);
+
+test.skipIf(process.platform !== "linux")(
+  "a running task's wrapper is known by its command line, so a full slice is never freed of it",
+  async () => {
+    const { tasks, home } = setup();
+    await tasks.init();
+    await tasks.start(AGENT, { taskId: id(2), executor: "shell", command: "sleep 30" });
+    const wrappers = () =>
+      readdirSync("/proc")
+        .filter((pid) => /^\d+$/.test(pid))
+        .flatMap((pid) => {
+          try {
+            return [readFileSync(`/proc/${pid}/cmdline`, "utf8").split("\0").slice(0, -1)];
+          } catch {
+            return [];
+          }
+        })
+        .filter((argv) => argv.at(-1) === path.join(home, "tasks", id(2)));
+    await waitFor(() => wrappers().length > 0);
+    expect(wrappers().every(isTaskWrapper)).toBe(true);
+    tasks.cancel(AGENT, id(2));
   },
   15_000,
 );

@@ -60,6 +60,6 @@ export function ProfileLoginScreen({ profileId }: { profileId: string }) {
 const styles = StyleSheet.create({
   body: { paddingHorizontal: 16, gap: 12 },
   flush: { marginTop: 0 },
-  // Where the groups' footers start, 16 in from the card's side.
-  line: { paddingHorizontal: 16 },
+  // Where the groups' footers start.
+  line: { paddingHorizontal: 4 },
 });

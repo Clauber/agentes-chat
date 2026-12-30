@@ -18,15 +18,18 @@ import { createsRoutinesFor } from "@agenteschat/client/lib/audience";
 import { addDays, startOfDay } from "@agenteschat/client/lib/calendar";
 import { githubFilterOf, isGitHubPrEvent, sameGitHubFilter } from "@agenteschat/client/lib/routine-github";
 import { doneByScript, habitShown } from "@agenteschat/client/lib/routine-script";
+import { hearsTelegram } from "@agenteschat/client/lib/routine-telegram";
 import {
+  byWeekUse,
   cronRule,
   hasFired,
   isEventDriven,
   isRunning,
   pausedFix,
   type RoutineFix,
+  type RoutineOrder,
 } from "@agenteschat/client/lib/routine-view";
-import { type RoutineTriggerKind, zoneOf } from "@agenteschat/client/lib/routines";
+import { type RoutineTriggerKind, TELEGRAM_EVENT, zoneOf } from "@agenteschat/client/lib/routines";
 import type { IconName } from "@/ui";
 import { defaultRule, fromApiRule, onceAt, onceRule, type RecurrenceRule, toApiRule } from "./rule";
 
@@ -47,6 +50,7 @@ export { routineTitle } from "@agenteschat/client/lib/routines";
  * no i18n: the screens turn the answers into words.
  */
 
+/** The event list's choices. `TELEGRAM_EVENT` is a choice of "When" itself. */
 export const ROUTINE_EVENTS: RoutineEvent[] = [
   "sentry.issue_created",
   "github.pr_opened",
@@ -56,7 +60,6 @@ export const ROUTINE_EVENTS: RoutineEvent[] = [
   "issue.created",
   "issue.updated",
   "deploy.succeeded",
-  "telegram.message",
 ];
 
 /** An email routine whose mailbox needs reconnecting (or whose watch fails, or that MillionSend refused). */
@@ -82,8 +85,8 @@ export const ROUTINE_PARTS = ["today", "tomorrow", "later", "event", "paused"] a
 export type RoutinePart = (typeof ROUTINE_PARTS)[number];
 
 export interface RoutineList<T> {
-  /** Only the parts that have something. */
-  parts: { key: RoutinePart; items: T[] }[];
+  /** Only the parts that have something; the one part `used` in the order of the week's use. */
+  parts: { key: RoutinePart | "used"; items: T[] }[];
   /** One-offs that already ran, folded after the rest. */
   done: T[];
   /** How many are on, whatever is looked for. */
@@ -103,16 +106,22 @@ export function routinePart(r: Routine, now: Date): RoutinePart {
 
 /**
  * The list under the search, the next to run first; what waits for something and what is off keep the server's order.
- * `whenOf` is when it runs in words (searched too).
+ * `whenOf` is when it runs in words (searched too). `order`: by the next run, or the most tokens this week first, those
+ * that used as many by their next run. `mine`: only those this person may change.
  */
 export function routineList<T extends Routine>(
   list: readonly T[],
   query: string,
   whenOf: (r: T) => string,
   now: Date,
+  order: RoutineOrder = "next",
+  mine = false,
 ): RoutineList<T> {
   const asked = query.trim().toLowerCase();
-  const shown = list.filter((r) => !asked || `${r.name} ${r.prompt ?? ""} ${whenOf(r)}`.toLowerCase().includes(asked));
+  const shown = list.filter(
+    (r) =>
+      (!mine || r.canManage) && (!asked || `${r.name} ${r.prompt ?? ""} ${whenOf(r)}`.toLowerCase().includes(asked)),
+  );
   const parts = new Map<RoutinePart, T[]>();
   for (const r of shown) {
     if (isDoneOnce(r)) continue;
@@ -122,12 +131,14 @@ export function routineList<T extends Routine>(
   const at = (r: T) => (isRunning(r) ? 0 : r.nextRunAt ? Date.parse(r.nextRunAt) : Number.POSITIVE_INFINITY);
   // Not a subtraction: two with no next run would give no number.
   const sooner = (a: T, b: T) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1);
+  const byNext = ROUTINE_PARTS.flatMap((key) => {
+    const items = parts.get(key) ?? [];
+    if (items.length === 0) return [];
+    return [{ key, items: key === "event" || key === "paused" ? items : items.sort(sooner) }];
+  });
+  const byUse = byNext.flatMap((part) => part.items).sort(byWeekUse);
   return {
-    parts: ROUTINE_PARTS.flatMap((key) => {
-      const items = parts.get(key) ?? [];
-      if (items.length === 0) return [];
-      return [{ key, items: key === "event" || key === "paused" ? items : items.sort(sooner) }];
-    }),
+    parts: order === "next" ? byNext : byUse.length > 0 ? [{ key: "used", items: byUse }] : [],
     done: shown.filter(isDoneOnce),
     active: list.filter((r) => r.active && !isDoneOnce(r)).length,
   };
@@ -320,8 +331,8 @@ export function draftOf(r: Routine | undefined, zone: string, today = new Date()
     target: targetChoice(r?.target),
     prompt: r?.prompt ?? "",
     name: r?.name ?? "",
-    kind: r && isEventDriven(r) ? (r.trigger.type as TriggerKind) : "schedule",
-    event: r?.trigger.type === "event" ? r.trigger.event : "sentry.issue_created",
+    kind: hearsTelegram(r) ? "telegram" : r && isEventDriven(r) ? (r.trigger.type as TriggerKind) : "schedule",
+    event: r?.trigger.type === "event" && !hearsTelegram(r) ? r.trigger.event : "sentry.issue_created",
     github: githubFilterOf(r?.trigger.type === "event" ? r.trigger.github : null),
     email: emailDraftOf(r),
     connector:
@@ -355,6 +366,7 @@ export function draftTrigger(
   if (d.kind === "connector") return connectorTrigger(d.connector);
   if (d.kind === "webhook") return { type: "webhook" };
   if (d.kind === "email") return emailTrigger(d.email);
+  if (d.kind === "telegram") return { type: "event", event: TELEGRAM_EVENT };
   if (d.kind === "event")
     return { type: "event", event: d.event, ...(isGitHubPrEvent(d.event) ? { github: d.github } : {}) };
   if (d.rule.freq === "once") return { type: "once", at: onceAt(d.rule), timezone: d.rule.timezone };
@@ -396,26 +408,28 @@ export function draftChanges(r: Routine, d: RoutineDraft, savedRule: string, rul
           JSON.stringify(connectorTrigger({ connectionId: r.trigger.connectionId, filter: r.trigger.filter }))
       : d.kind === "webhook"
         ? r.trigger.type !== "webhook"
-        : d.kind === "email"
-          ? r.trigger.type !== "email" ||
-            JSON.stringify(emailTrigger(d.email)) !==
-              JSON.stringify({
-                type: "email",
-                accountId: r.trigger.accountId,
-                folder: r.trigger.folder,
-                filter: cleanFilter(r.trigger.filter ?? {}),
-              })
-          : d.kind === "event"
-            ? r.trigger.type !== "event" ||
-              r.trigger.event !== d.event ||
-              (isGitHubPrEvent(d.event) && !sameGitHubFilter(d.github, githubFilterOf(r.trigger.github)))
-            : once
-              ? // To the minute, as the form shows it: the server's instant has seconds ("em 10 minutos"), and a
-                // one-off that already ran would be sent again as a time in the past.
-                r.trigger.type !== "once" || minuteOf(onceAt(d.rule)) !== minuteOf(r.trigger.at)
-              : r.trigger.type !== "schedule" ||
-                // The rule that stands in for a cron none fits must never replace it.
-                (isBareCron(r) ? ruleTyped : JSON.stringify(toApiRule(d.rule)) !== savedRule);
+        : d.kind === "telegram"
+          ? !hearsTelegram(r)
+          : d.kind === "email"
+            ? r.trigger.type !== "email" ||
+              JSON.stringify(emailTrigger(d.email)) !==
+                JSON.stringify({
+                  type: "email",
+                  accountId: r.trigger.accountId,
+                  folder: r.trigger.folder,
+                  filter: cleanFilter(r.trigger.filter ?? {}),
+                })
+            : d.kind === "event"
+              ? r.trigger.type !== "event" ||
+                r.trigger.event !== d.event ||
+                (isGitHubPrEvent(d.event) && !sameGitHubFilter(d.github, githubFilterOf(r.trigger.github)))
+              : once
+                ? // To the minute, as the form shows it: the server's instant has seconds ("em 10 minutos"), and a
+                  // one-off that already ran would be sent again as a time in the past.
+                  r.trigger.type !== "once" || minuteOf(onceAt(d.rule)) !== minuteOf(r.trigger.at)
+                : r.trigger.type !== "schedule" ||
+                  // The rule that stands in for a cron none fits must never replace it.
+                  (isBareCron(r) ? ruleTyped : JSON.stringify(toApiRule(d.rule)) !== savedRule);
   if (triggerChanged) patch.trigger = draftTrigger(d);
   if (d.active !== r.active) patch.active = d.active;
   if (d.report !== r.report) patch.report = d.report;

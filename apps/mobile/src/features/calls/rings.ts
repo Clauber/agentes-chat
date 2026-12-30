@@ -16,6 +16,8 @@ export type RingHeard = Omit<CallRing, "ringId" | "endsAt" | "from"> & {
   endsAt?: string | undefined;
   /** Null: the call doesn't say who calls. */
   from: CallRing["from"] | null;
+  /** Begun by a press on its push, which may be of a ring over since: the call read after that says so too. */
+  pushed?: boolean;
 };
 
 export interface Ring extends RingHeard {
@@ -29,7 +31,7 @@ export interface Ring extends RingHeard {
 type RingName = { ringId?: string | undefined; callId: string; endsAt?: string | undefined };
 
 /** How long the server rings someone. */
-const RING_MS = 45_000;
+export const RING_MS = 45_000;
 
 /** A ring over stays known this long past its time, for what arrives late. */
 const KEPT_MS = 60_000;

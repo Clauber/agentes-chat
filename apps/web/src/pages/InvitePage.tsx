@@ -1,5 +1,13 @@
 import type { AskToJoinResult, InvitationPreview } from "@agenteschat/client";
-import { ApiError, invitationQuery, invitationStateQuery, keys, useAuthConfig, useMe } from "@agenteschat/client";
+import {
+  ApiError,
+  invitationQuery,
+  invitationStateQuery,
+  keys,
+  useAuthConfig,
+  useMe,
+  useTellInviter,
+} from "@agenteschat/client";
 import { authErrorText, errorCode, errorText, invitedErrorText, knownErrorText } from "@agenteschat/client/lib/errors";
 import { formatShortDate, joinNames } from "@agenteschat/client/lib/format";
 import { INVITATION_MAIL_PARAM, signInPath } from "@agenteschat/client/lib/guards";
@@ -78,7 +86,7 @@ export function InvitePage({ token, join = false, mail }: { token: string; join?
   if (invitation.kind === "link") return <LinkInvitation token={token} preview={invitation} />;
   // A paused or deleting workspace's invitation takes nobody, as a closed link says.
   if (invitation.closed) return <ClosedInvitation preview={invitation} />;
-  if (invitation.full) return <FullWorkspace preview={invitation} />;
+  if (invitation.full) return <FullWorkspace token={token} preview={invitation} />;
   return <EmailInvitation token={token} preview={invitation} join={join} proof={mail} />;
 }
 
@@ -875,26 +883,88 @@ function EmailInvitation({
   );
 }
 
-/** The way out of an invitation that takes nobody: the app for who is signed in, the sign-in for who isn't. */
-function WayOut() {
+/**
+ * The way out of an invitation that takes nobody: the app for who is signed in. For who isn't, the sign-in says whom it
+ * is for: someone new who made an account there would end up in a workspace of their own, outside the team. `under`: it
+ * goes under the button that tells whoever invited, never as the main one.
+ */
+function WayOut({ under = false }: { under?: boolean }) {
   const { t } = useTranslation();
-  if (useMe().data?.user) return <OpenAgentesButton />;
+  if (useMe().data?.user) return <OpenAgentesButton variant={under ? "default" : "primary"} />;
   return (
-    <Button asChild variant="primary" size="lg" block>
-      <Link to="/login">{t("linkErrors.action.signIn")}</Link>
+    <Button asChild size="lg" block>
+      <Link to="/login">{t("invite.ask.haveAccountSignIn")}</Link>
     </Button>
   );
 }
 
-/** Closed (a link turned off or run out, a paused or deleting workspace): only that, and whom to ask (ADR 0068). */
+/**
+ * An invitation or a link with no room left (ADR 0090, 0184): one press tells whoever invited, by email, and the same
+ * link works once there's room. The way out stays under it, alone where no email goes out: nobody would be told. `lead`:
+ * what the page says before.
+ */
+function NoRoom({
+  token,
+  preview,
+  title,
+  lead,
+  expression,
+  step,
+}: {
+  token: string;
+  preview: InvitationPreview;
+  title: string;
+  lead: string;
+  expression?: Expression;
+  step: string;
+}) {
+  const { t, i18n } = useTranslation();
+  const emails = sendsEmail(useAuthConfig().data);
+  const tell = useTellInviter(token);
+  const by = preview.invitedBy ? firstName(preview.invitedBy) : null;
+  const told = tell.isSuccess;
+  return (
+    <InviteScreen
+      org={orgOf(preview)}
+      host={preview.agents?.[0]}
+      expression={told ? "happy" : expression}
+      title={title}
+      lead={told ? (by ? t("invite.expiredAsked", { name: by }) : t("invite.expiredAskedNoName")) : lead}
+      step={told ? `${step}-told` : step}
+    >
+      {emails && (
+        <>
+          <ErrorLine error={tell.error ? errorText(t, tell.error, i18n.language) : null} />
+          <Button
+            variant="primary"
+            size="lg"
+            block
+            disabled={told}
+            loading={tell.isPending}
+            onClick={() => tell.mutate()}
+          >
+            {told ? t("invite.askedNew") : by ? t("invite.tell", { name: by }) : t("invite.tellNoName")}
+          </Button>
+          {told && <p className="auth__fine">{t("invite.tellComes")}</p>}
+        </>
+      )}
+      <WayOut under={emails} />
+    </InviteScreen>
+  );
+}
+
+/**
+ * Closed: a link turned off or run out, or a workspace that takes nobody now (paused, being deleted), and whom to ask
+ * (ADR 0068). Neither names who sent it.
+ */
 function ClosedInvitation({ preview }: { preview: InvitationPreview }) {
   const { t } = useTranslation();
   return (
     <InviteScreen
       org={orgOf(preview)}
       expression="closed"
-      title={t("invite.ask.closedTitle")}
-      lead={t("invite.ask.closedText")}
+      title={t(preview.paused ? "invite.pausedTitle" : "invite.ask.closedTitle")}
+      lead={t(preview.paused ? "invite.pausedLead" : "invite.ask.closedText")}
       step="closed"
     >
       <WayOut />
@@ -902,36 +972,33 @@ function ClosedInvitation({ preview }: { preview: InvitationPreview }) {
   );
 }
 
-/** A link that took all its people (ADR 0184): only that, and whom to ask for a new one. */
-function FullLink({ preview }: { preview: InvitationPreview }) {
+/** A link that took all its people (ADR 0184): only that, and whoever sent it told. */
+function FullLink({ token, preview }: { token: string; preview: InvitationPreview }) {
   const { t } = useTranslation();
   const by = preview.invitedBy ? firstName(preview.invitedBy) : null;
   return (
-    <InviteScreen
-      org={orgOf(preview)}
+    <NoRoom
+      token={token}
+      preview={preview}
       expression="closed"
       title={t("invite.ask.fullTitle")}
       lead={by ? t("invite.ask.fullLead", { name: by }) : t("invite.ask.fullLeadNoName")}
       step="link-full"
-    >
-      <WayOut />
-    </InviteScreen>
+    />
   );
 }
 
 /** No seat left: said before anyone makes an account, and the same link works once one opens (ADR 0090). */
-function FullWorkspace({ preview }: { preview: InvitationPreview }) {
+function FullWorkspace({ token, preview }: { token: string; preview: InvitationPreview }) {
   const { t } = useTranslation();
   return (
-    <InviteScreen
-      org={orgOf(preview)}
-      host={preview.agents?.[0]}
+    <NoRoom
+      token={token}
+      preview={preview}
       title={t(modeKey(preview, "invite.fullTitle"), { org: preview.orgName })}
       lead={t("invite.fullLead")}
       step="full"
-    >
-      <WayOut />
-    </InviteScreen>
+    />
   );
 }
 
@@ -947,9 +1014,8 @@ function GoneInvitation({ token }: { token: string }) {
   const me = useMe();
   const emails = sendsEmail(useAuthConfig().data);
   const state = useQuery(invitationStateQuery(api, token));
-  const [asked, setAsked] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const tell = useTellInviter(token);
+  const asked = tell.isSuccess;
   if (state.isPending) return <Loading />;
   if (state.isError) return <LoadFailed retrying={state.isFetching} retry={() => void state.refetch()} />;
   const dead = state.data;
@@ -985,19 +1051,6 @@ function GoneInvitation({ token }: { token: string }) {
   }
 
   const by = dead.invitedBy ? firstName(dead.invitedBy) : null;
-  const askNew = async () => {
-    setPending(true);
-    setError(null);
-    try {
-      await api.invites.requestNew(token);
-      setAsked(true);
-    } catch (e) {
-      // A link replaced by a newer invitation, cancelled or already accepted has no one to ask.
-      setError(knownErrorText(t, e, i18n.language) ?? t("invite.askNewFailed"));
-    } finally {
-      setPending(false);
-    }
-  };
   // Asking is an email to whoever invited: a server that sends none would never deliver it.
   const lead = !emails
     ? by
@@ -1018,16 +1071,26 @@ function GoneInvitation({ token }: { token: string }) {
       lead={lead}
       step={asked ? "asked" : "expired"}
     >
-      {!emails && <WayOut />}
       {emails && (
         <>
-          <ErrorLine error={error} />
-          <Button variant="primary" size="lg" block disabled={asked} loading={pending} onClick={() => void askNew()}>
+          {/* A link replaced by a newer invitation, cancelled or already accepted has no one to ask. */}
+          <ErrorLine
+            error={tell.error ? (knownErrorText(t, tell.error, i18n.language) ?? t("invite.askNewFailed")) : null}
+          />
+          <Button
+            variant="primary"
+            size="lg"
+            block
+            disabled={asked}
+            loading={tell.isPending}
+            onClick={() => tell.mutate()}
+          >
             {asked ? t("invite.askedNew") : t("invite.askNew")}
           </Button>
           {asked && <p className="auth__fine">{t("invite.expiredComes")}</p>}
         </>
       )}
+      <WayOut under={emails} />
     </InviteScreen>
   );
 }
@@ -1068,10 +1131,9 @@ function LinkInvitation({ token, preview }: { token: string; preview: Invitation
   const [asked, setAsked] = useState<Asked | null>(() => readAsked(token));
   // Waiting goes on while it signs in, so the page never flashes the account's own form on the way in.
   if (asked) return <Waiting token={token} preview={preview} asked={asked} />;
-  // A link that took all the people it may (ADR 0184): said before anyone asks, with whom to ask for another.
-  if (preview.full) return <FullLink preview={preview} />;
   if (user) return <AskAsAccount token={token} preview={preview} />;
   if (preview.closed) return <ClosedInvitation preview={preview} />;
+  if (preview.full) return <FullLink token={token} preview={preview} />;
   if (!emails) return <AskForm token={token} preview={preview} />;
   return (
     <AskSteps
@@ -1792,6 +1854,8 @@ function AskAsAccount({ token, preview }: { token: string; preview: InvitationPr
   switch (view.state) {
     case "closed":
       return <ClosedInvitation preview={preview} />;
+    case "full":
+      return <FullLink token={token} preview={preview} />;
     case "in": {
       const orgId = view.orgId;
       return (

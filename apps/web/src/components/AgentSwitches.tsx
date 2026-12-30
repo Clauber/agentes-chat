@@ -8,7 +8,7 @@ import { useOrg } from "./org-context";
 
 /**
  * Which agents may use something (a browser profile, a Vault item, ADR 0144): the workspace's agents, each on or off,
- * the main choice raised on top.
+ * the choice of all of them in the first row.
  *
  * Without `all`, that top row turns every agent on or off. With it, the top row is its own choice, every agent now
  * and the ones added later (a Vault item's "all agents"): while it is on, the agents' own switches show on and can't

@@ -13,6 +13,8 @@ export interface SignInLeft {
   packageAccess?: { orgId: string; userId: string; agentIds: string[] };
   /** The agents picked before connecting, when not every one: a retry never gives it to more. */
   giveTo?: string[];
+  /** What is left to try there, as the server said (`OAuthStart.ifRefused`). */
+  ifRefused?: "own_app" | "computer";
 }
 
 const ids = (list: unknown): list is string[] =>
@@ -65,6 +67,7 @@ export function takeUnfinishedSignIn(search: string, now = Date.now()): SignInLe
       ...(left.defId ? { defId: left.defId } : {}),
       ...(access ? { packageAccess: access } : {}),
       ...(left.giveTo ? { giveTo: left.giveTo } : {}),
+      ...(left.ifRefused === "own_app" || left.ifRefused === "computer" ? { ifRefused: left.ifRefused } : {}),
     };
   } catch {
     return null;

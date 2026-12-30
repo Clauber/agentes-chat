@@ -280,6 +280,8 @@ export interface DeckData {
   w: number;
   h: number;
   theme?: ThemeId;
+  /** A live file's own fonts over the theme's; no office reader gives them. */
+  fonts?: DeckFonts;
   slides: DeckSlideData[];
   media: Record<string, DeckMedia>;
 }

@@ -182,14 +182,18 @@ export function SkillsCard() {
           </ul>
         </>
       )}
-      <SettingRow title={t("skills.agentTab.learns", g)} hint={t("skills.agentTab.learnsHelp", g)}>
-        <Switch
-          id="sk-learns"
-          checked={learns.data ?? true}
-          disabled={!editable}
-          onCheckedChange={(on) => setLearns.mutate(on)}
-        />
-      </SettingRow>
+      {learns.isError && learns.data === undefined ? (
+        <ErrorState error={learns.error} onRetry={() => void learns.refetch()} />
+      ) : (
+        <SettingRow title={t("skills.agentTab.learns", g)} hint={t("skills.agentTab.learnsHelp", g)}>
+          <Switch
+            id="sk-learns"
+            checked={learns.data ?? true}
+            disabled={!editable || learns.data === undefined}
+            onCheckedChange={(on) => setLearns.mutate(on)}
+          />
+        </SettingRow>
+      )}
     </Card>
   );
 }

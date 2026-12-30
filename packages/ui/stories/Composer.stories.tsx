@@ -9,6 +9,7 @@ import {
   ComposerStart,
 } from "../src/components/Composer";
 import { ComposerFile, ComposerFiles } from "../src/components/ComposerFile";
+import { MenuItem } from "../src/components/Menu";
 
 const FORMAT: ComposerFormatLabels = {
   toolbar: "Formatting",
@@ -410,6 +411,15 @@ export const AddMenuOpen: Story = {
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Add" }));
     await expect(await within(document.body).findByRole("menu")).toBeVisible();
   },
+};
+export const AddMenuWithAppItems: Story = {
+  name: "Add menu with the app's own items",
+  args: {
+    add: { ...ADD, items: <MenuItem icon="pointer">Point at the page</MenuItem> },
+    onFiles: fn(),
+    attachLabel: "Attach file",
+  },
+  play: AddMenuOpen.play,
 };
 export const FormatBarOpen: Story = {
   name: "Format bar open",

@@ -16,7 +16,8 @@ import { OnGlass, Rises, useFieldSurface } from "./useFieldSurface";
  * the web kit's `Notice`: its icon on the words' first line, its corners round all around and concentric with its
  * button's, on the content's edge. On a phone the action goes under the words, as wide as the notice, the primary:
  * the tonal fill vanished into the notice's own. On a wide screen it sits beside them while they fit on one line
- * (`ACT_LINE`), the icon and their first line on the button's middle. A quiet one is the soft card of a screen's paper
+ * (`ACT_LINE`), the icon and their first line on the button's middle. An action that is a side offer (`aside`) is words
+ * alone on either, beside the notice's while they fit on one line: it adds nothing to that line's height. A quiet notice is the soft card of a screen's paper
  * (ADR 0339); in a conversation it has no fill, a hairline on the page (a gray box read heavier than its one sentence).
  * A failure stands on its tint. Over a conversation (`floats`) it stands on the message field's glass, where the iPhone
  * has it: the messages pass under it and never through its words.
@@ -31,7 +32,7 @@ export function Notice({
 }: {
   tone?: "neutral" | "danger";
   icon: IconName;
-  action?: { label: string; onPress: () => void; loading?: boolean };
+  action?: { label: string; onPress: () => void; loading?: boolean; disabled?: boolean; aside?: boolean };
   /** By the message field, over what scrolls under it. */
   floats?: boolean;
   /** Where it stands: above the box by default. */
@@ -46,7 +47,9 @@ export function Notice({
   const glass = floats && field.glass;
   const Words = glass ? OnGlass : View;
   const reduced = useReducedMotion();
-  const beside = useWide() && action !== undefined;
+  const wide = useWide();
+  const aside = action?.aside ?? false;
+  const beside = wide && action !== undefined && !aside;
   const danger = tone === "danger";
   const sign = danger ? colors.danger : colors.ink2;
   // Bare words in a view: Android draws none of them.
@@ -60,13 +63,14 @@ export function Notice({
     );
   const button = action ? (
     <Button
-      variant="primary"
+      variant={aside ? "text" : "primary"}
       size="sm"
-      wide={!beside}
+      wide={!beside && !aside}
       // Under the words it may name an account of any length; beside them, words this long never fit.
       wrap={!beside}
       label={action.label}
       loading={action.loading}
+      disabled={action.disabled}
       onPress={action.onPress}
     />
   ) : null;
@@ -100,6 +104,14 @@ export function Notice({
             {button}
           </View>
         </Words>
+      ) : aside ? (
+        <Words style={styles.row}>
+          <LineIcon variant="small" name={icon} size={15} color={sign} />
+          <View style={[ACT_LINE.row, styles.line]}>
+            <View style={ACT_LINE.text}>{words}</View>
+            <View style={styles.aside}>{button}</View>
+          </View>
+        </Words>
       ) : (
         <Words style={styles.stack}>
           <View style={styles.row}>
@@ -131,6 +143,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "flex-start", gap: 8, paddingLeft: 4 },
   words: { flex: 1, minWidth: 0 },
   line: { flex: 1, minWidth: 0, rowGap: 8, columnGap: 16 },
+  // Its height past the words' line (20) taken back: a finger's target stays, the line doesn't grow.
+  aside: { marginVertical: (20 - BUTTON_SIZES.sm.height) / 2, marginRight: 4 },
   // The small button's height: the first line (20) and the icon sit on its middle.
   atButton: { height: BUTTON_SIZES.sm.height, justifyContent: "center" },
   atButtonText: { paddingTop: (BUTTON_SIZES.sm.height - 20) / 2 },

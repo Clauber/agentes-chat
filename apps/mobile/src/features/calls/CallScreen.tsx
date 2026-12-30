@@ -86,7 +86,7 @@ import {
 } from "./logic";
 import { callPageCloses } from "./page";
 import { CallControls, CallMark, CallPerson, CallTile, CallVideo, Clock, MicControl, RoundControl } from "./parts";
-import { findWorkspace, useCall, useCalls, useCallsTakeGuests } from "./queries";
+import { findWorkspace, useCall, useCalls, useCallsTakeGuests, useCallsTakeVisits } from "./queries";
 import { RecordingMark, useRecordingControl, useRecordingJoinNotice } from "./RecordingMark";
 import { CallPages, type FaceAt, RingPage, useBigFace, useCallSky } from "./RingPage";
 import { isCapturing, liveRecordingOf } from "./recording";
@@ -202,7 +202,7 @@ function CallNow({ callId, answer = 0 }: { callId: string; answer?: number }) {
   if (ring && rang.current)
     return <Ring ring={ring} over={!rings} there={there} answer={answers.current ? answer : 0} onOver={closePage} />;
   if (mine) return <Ended session={mine} call={call.data} elsewhere={elsewhere} alone={alone.current} />;
-  if (call.isPending) return null;
+  if (call.isPending) return <Opening answers={answers.current} />;
   // Not mine to see (any more): a guest taken out while it rang, or whose call ended. The last answer stays in the cache.
   if (call.isError && rejoinIsOver(call.error)) return <Ended session={null} call={undefined} />;
   if (!call.data) return <LoadFailed error={call.error} onRetry={() => void call.refetch()} />;
@@ -444,6 +444,21 @@ function useWhole(who: { kind: "person" | "agent"; id: string } | null, saved?: 
   };
 }
 
+/** Not read yet, and nothing here knows of it: the call's page all the same, with the way out of it. */
+function Opening({ answers }: { answers: boolean }) {
+  const { t } = useTranslation();
+  return (
+    <RingPage
+      {...useWhole(null)}
+      actions={<RoundControl icon="x" label={t("mobile.phoneCall.close")} onPress={closePage} />}
+    >
+      <Text variant="callout" tone="muted" style={styles.centred}>
+        {t(answers ? "mobile.phoneCall.connecting" : "mobile.common.loading")}
+      </Text>
+    </RingPage>
+  );
+}
+
 function Join({ call }: { call: CallView }) {
   const { t } = useTranslation();
   const place = useCallPlace(call.channelId, call.guest);
@@ -610,6 +625,7 @@ function Stage({
   const members = useChannelMembers(orgId, session.channelId, !session.guest);
   const channel = useChannels(orgId).data?.find((c) => c.id === session.channelId);
   const guests = useCallsTakeGuests();
+  const visits = useCallsTakeVisits();
   const record = useRecordingControl(session, call);
   useRecordingJoinNotice(session, call);
   const recording = liveRecordingOf(call);
@@ -720,6 +736,7 @@ function Stage({
       mayAdd: channel?.can?.manage === true,
       dm: call?.kind === "dm",
       guests,
+      visits,
       seats: line.seats,
     });
     const off = (busy: CallSeatState) => ({
@@ -853,7 +870,9 @@ function Stage({
             ? null
             : tile.ai
               ? callAiShort(t, tile.ai, i18n.language)
-              : t("call.page.agent"),
+              : tile.guest
+                ? null
+                : t("call.page.agent"),
         tile.muted ? t("call.micOff") : null,
         tile.chip === "reconnecting" ? t("call.reconnecting") : null,
       ]

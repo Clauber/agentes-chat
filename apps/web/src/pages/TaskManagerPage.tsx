@@ -10,7 +10,7 @@ import { useCancelFollowUp, useContinueTasks, usePauseAgents, useTaskManager } f
 import { returnClock, returnWhen } from "@agenteschat/client/lib/agent-work";
 import { listsAgent } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { dayLabel, daysBetween, formatLineTime, keepWhole, timeAgo } from "@agenteschat/client/lib/format";
+import { dayLabel, daysBetween, formatLineTime } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
   type AgentTasks,
@@ -27,6 +27,7 @@ import {
   helpersOf,
   hiddenCount,
   opensInChat,
+  pausedByText,
   returnCanceledText,
   returnPlace,
   shownCauses,
@@ -637,8 +638,7 @@ export function TaskManagerPage({
           </section>
         )}
 
-        {/* Hung from the shell, like a thread's panel beside its channel: inside the page it would scroll away with the
-          list (the page is a containing block, layout.css `.shell__main`). */}
+        {/* Hung from the shell, like a thread's panel beside its channel: over the page and never part of its scroll. */}
         {panel &&
           createPortal(
             <TaskPanel
@@ -711,7 +711,6 @@ function CapacityStrip({
   const openTask = useOpenTask();
   const count = causes.length + lined.length + (paused ? 1 : 0);
   if (count === 0) return null;
-  const ago = paused ? keepWhole(timeAgo(t, paused.at, now)) : "";
   const row = (cause: WaitCause) => {
     const first = cause.tasks[0] as ManagedTask;
     const words = causeWords(t, i18n.language, cause, computers);
@@ -749,11 +748,7 @@ function CapacityStrip({
                 {
                   key: "paused",
                   name: t("taskManager.pause.title"),
-                  fact: !paused.by
-                    ? ago
-                    : paused.by.userId === me.user.id
-                      ? t("taskManager.pause.byYou", { ago })
-                      : t("taskManager.pause.by", { name: paused.by.name, ago }),
+                  fact: pausedByText(t, paused, me.user.id, now),
                   lead: <Icon name="pause" size={18} />,
                   act: t("taskManager.pause.resume"),
                   onAct: onResume,
@@ -870,7 +865,7 @@ function TaskRow({
   agentName: string;
   /** Who asked it among agents, and what started the chain. */
   chain: string | null;
-  /** Work another agent handed it, where the reader sees where: "ajudando a Ada". */
+  /** Work another agent handed it, where the reader sees where: "a pedido da Ada". */
   helping: string | null;
   /** A task that asked other agents stops with them: this stop, in place of its own. */
   stopAll: RowStop | null;
@@ -893,7 +888,7 @@ function TaskRow({
       : t("taskManager.askedBy", { name: task.requester.name })
     : null;
   const helpers = task.helpers ? t("taskManager.helpers", { count: task.helpers }) : null;
-  // Work another agent handed it, where its reader can see it: "ajudando a Ada · #vendas" (ADR 0084 addendum).
+  // Work another agent handed it, where its reader can see it: "a pedido da Ada · #vendas" (ADR 0084 addendum).
   const sub = [
     look === "flat"
       ? [agentName, helping ?? chain ?? where, helping ? where : null].filter(Boolean).join(" · ")

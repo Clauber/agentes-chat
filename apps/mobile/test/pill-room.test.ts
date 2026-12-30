@@ -122,6 +122,7 @@ test("a title too long for the bar is cut after its last whole word, never insid
   // No comma, colon or dash left hanging before "…".
   expect(wordCut(["Ada, Bento, ", "Caio"])).toBe("Ada, Bento…");
   expect(wordCut(["Deploy: ", "the release notes"])).toBe("Deploy…");
+  expect(wordCut(["Ada\u00a0· ", "Due tomorrow"])).toBe("Ada…");
   // Words that fit stay whole; a first line with nothing to keep is the system's own cut.
   expect(wordCut(["Fix the login"])).toBeNull();
   expect(wordCut([])).toBeNull();

@@ -7,6 +7,7 @@ import {
   type CodingMcpCall,
   type CodingProject,
   type CodingProvider,
+  CodingRefused,
   type CodingSession,
   type CodingStep,
   codingBranch,
@@ -14,6 +15,7 @@ import {
 } from "./provider";
 import { type ListedSession, mcpData } from "./source";
 import { t3Item, t3Patch, t3Step, unsettled } from "./t3-activity";
+import { t3LaunchModes } from "./t3-models";
 import { t3ProjectImport } from "./t3-project-import";
 
 export const t3Adapter = {
@@ -71,6 +73,20 @@ function projectRepository(repo: z.infer<typeof identity> | null | undefined) {
   return repositoryKey(repo.canonicalKey) ?? repositoryKey(repo.locator?.remoteUrl) ?? repositoryKey(repo.webUrl);
 }
 
+/** Every name its remotes go by: a fork's pull request is often opened upstream. */
+const projectRepositories = (repo: z.infer<typeof identity> | null | undefined) =>
+  [
+    repo?.origin?.canonicalKey,
+    repo?.origin?.remoteUrl,
+    repo?.canonicalKey,
+    repo?.locator?.remoteUrl,
+    repo?.webUrl,
+  ].flatMap((raw) => repositoryKey(raw)?.toLowerCase() ?? []);
+
+/** The repository of a link as `findPullRequestUrl` returns it. */
+const pullRepository = (url: string) =>
+  repositoryKey(url.replace(/\/(?:pull|-\/merge_requests)\/\d+$/, ""))?.toLowerCase() ?? "";
+
 // A fork's primary locator may describe upstream. Start from the checkout's own origin when present.
 function projectRemote(repo: z.infer<typeof identity> | null | undefined, repository: string | undefined) {
   if (repo?.origin || repository) return "origin";
@@ -105,6 +121,7 @@ const pr = z.object({ url: z.string() });
 const detail = z.object({
   thread: standing.extend({
     threadId: id,
+    projectId: id.nullish(),
     link,
     branch: z.string().nullish(),
     latestRunId: id.nullish(),
@@ -205,14 +222,25 @@ const invalidRequest = z.object({
   code: z.union([z.literal(-32602), z.literal("invalid_request")]),
   message: z.string(),
 });
+const modeDenied = z.object({ code: z.literal("runtime_mode_escalation_denied") });
 function checkLaunchRejection(error: unknown, text: string) {
+  // The mode is above the access approved for this connection in T3 Code.
+  if (modeDenied.safeParse(error).success) throw new CodingLaunchRejected("mode");
   const invalid = invalidRequest.safeParse(error).data;
   // Outside callers have no parent model. Only T3 knows the effective project and environment defaults.
   if (invalid?.message.startsWith("Pass modelSelection: the project has no default model."))
     throw new CodingLaunchRejected("missingModel");
+  // The provider doesn't have the mode.
+  if (invalid?.code === "invalid_request" && invalid.message.includes("does not offer runtime mode"))
+    throw new CodingLaunchRejected("mode");
   if (invalid || text.includes("Invalid parameters for tool 't3_thread_launch'"))
     throw new CodingLaunchRejected(/\bbase ?ref\b/i.test(invalid?.message ?? text) ? "worktree" : "parameters");
 }
+
+// T3 takes no message, answer or stop for a thread that runs with more access than the caller was granted, which
+// happens once someone raises it there. It names the thread's mode and ours in the text, never needed here.
+const ABOVE_ACCESS =
+  "T3 Code refused, and nothing changed there. Someone gave this session more access in T3 Code (such as Full access) than agentes.chat has, so trying or asking for approval again ends the same way. The person can set the session back to Supervised in T3 Code, or write to it there.";
 
 const listed = z.object({
   threads: z.array(
@@ -279,6 +307,7 @@ async function t3Call<T>(
   // A refusal or a malformed result may echo credentials or a private prompt.
   if (result.isError) {
     if (name === t3Adapter.actions.start) checkLaunchRejection(data, result.content);
+    if (modeDenied.safeParse(data).success) throw new CodingRefused(ABOVE_ACCESS, "coding.t3_above_access");
     throw new Error(`T3 Code refused ${name}`);
   }
   const parsed = schema.safeParse(data);
@@ -312,6 +341,37 @@ export function t3Provider(callTool: CodingMcpCall): CodingProvider {
     };
   }
 
+  /** Every project, archived ones too. A partial list can make an ambiguous project look unique, so it's all or none. */
+  async function scanProjects() {
+    const found: z.infer<typeof page>["projects"] = [];
+    let cursor = 0;
+    for (let i = 0; i < 20; i++) {
+      const result = await call(t3Adapter.actions.projects, { cursor, limit: 100 }, page);
+      found.push(...result.projects);
+      if (result.nextCursor == null) return found;
+      if (result.nextCursor <= cursor) break;
+      cursor = result.nextCursor;
+    }
+    throw new Error("Incomplete T3 Code project list");
+  }
+
+  /**
+   * The session's pull request when T3 links none. Its answer may cite any, such as one it read to compare, so only
+   * one of its project's own repository counts.
+   */
+  async function ownPull(projectId: string | null | undefined, known: string | undefined, text: string | undefined) {
+    // An answer's links are GitHub's or GitLab's (`findPullRequestUrl`), so T3 itself gave this one before.
+    if (known && !findPullRequestUrl(known)) return known;
+    const cited = (text?.match(/https:\/\/[^\s()<>[\]]+/g) ?? []).flatMap((link) => findPullRequestUrl(link) ?? []);
+    const candidates = known ? [known, ...cited] : cited;
+    if (!candidates.length) return;
+    const all = await scanProjects().catch(() => null);
+    const own = projectRepositories(all?.find((project) => project.id === projectId)?.repositoryIdentity);
+    // Without the project's repository there is nothing to compare with. Keep what is known and add nothing.
+    if (!own.length) return known;
+    return candidates.find((url) => own.includes(pullRepository(url)));
+  }
+
   async function read(session: CodingSession): Promise<CodingSession> {
     const threadId = session.id;
     const { thread, items } = await call(
@@ -327,11 +387,12 @@ export function t3Provider(callTool: CodingMcpCall): CodingProvider {
     );
     if (thread.threadId !== threadId) throw new Error("Unexpected T3 Code thread");
     const state = stateOf(thread);
+    const linked = https(thread.linkedPullRequest?.url) ?? https(thread.pullRequests?.[0]?.url);
     const result = {
       id: threadId,
       branch: codingBranch(thread.branch),
       url: threadUrl(thread.link) ?? session.url,
-      prUrl: https(thread.linkedPullRequest?.url) ?? https(thread.pullRequests?.[0]?.url) ?? session.prUrl,
+      prUrl: linked ?? session.prUrl,
       state,
     };
     if (state === "waiting") {
@@ -353,7 +414,7 @@ export function t3Provider(callTool: CodingMcpCall): CodingProvider {
       )
       .sort((a, b) => b.position - a.position)[0];
     const text = last?.text?.trim() || undefined;
-    return { ...result, cursor, text, prUrl: result.prUrl ?? findPullRequestUrl(text) ?? undefined };
+    return { ...result, cursor, text, prUrl: linked ?? (await ownPull(thread.projectId, session.prUrl, text)) };
   }
 
   /** One item whole, with the folder its paths are in. */
@@ -409,56 +470,58 @@ export function t3Provider(callTool: CodingMcpCall): CodingProvider {
     },
     async projects() {
       const projects = new Map<string, CodingProject>();
-      let cursor = 0;
-      // A partial list can make an ambiguous project look unique. Only return a complete scan.
-      for (let i = 0; i < 20; i++) {
-        const result = await call(t3Adapter.actions.projects, { cursor, limit: 100 }, page);
-        for (const project of result.projects) {
-          if (project.deletedAt || project.archivedAt) {
-            projects.delete(project.id);
-            continue;
-          }
-          // The id travels to the agent and can be persisted. Reject unsafe ids instead of omitting a candidate.
-          if (!/^[\p{L}\p{N}_.:-]+$/u.test(project.id) || redactCommon(project.id) !== project.id)
-            throw new Error("Invalid T3 Code project identifier");
-          const repository = projectRepository(project.repositoryIdentity);
-          const remoteName = projectRemote(project.repositoryIdentity, repository);
-          const path = projectPath(project.workspaceRoot);
-          projects.set(project.id, {
-            id: project.id,
-            name: project.title.trim() || project.id,
-            ...(repository && { repository }),
-            ...(remoteName && { remoteName }),
-            ...(path && { path }),
-          });
+      for (const project of await scanProjects()) {
+        if (project.deletedAt || project.archivedAt) {
+          projects.delete(project.id);
+          continue;
         }
-        if (result.nextCursor == null) return [...projects.values()];
-        if (result.nextCursor <= cursor) break;
-        cursor = result.nextCursor;
+        // The id travels to the agent and can be persisted. Reject unsafe ids instead of omitting a candidate.
+        if (!/^[\p{L}\p{N}_.:-]+$/u.test(project.id) || redactCommon(project.id) !== project.id)
+          throw new Error("Invalid T3 Code project identifier");
+        const repository = projectRepository(project.repositoryIdentity);
+        const remoteName = projectRemote(project.repositoryIdentity, repository);
+        const path = projectPath(project.workspaceRoot);
+        projects.set(project.id, {
+          id: project.id,
+          name: project.title.trim() || project.id,
+          ...(repository && { repository }),
+          ...(remoteName && { remoteName }),
+          ...(path && { path }),
+        });
       }
-      throw new Error("Incomplete T3 Code project list");
+      return [...projects.values()];
     },
-    async start({ projectId, project, title, prompt, requestId, modelSelection }) {
+    async start({ projectId, project, title, prompt, requestId, modelSelection, mode }) {
       const remote = project?.remoteName;
-      const opened = await call(
-        t3Adapter.actions.start,
-        {
-          projectId,
-          title,
-          message: prompt,
-          clientRequestId: requestId,
-          runtimeMode: "approval-required",
-          ...(modelSelection && { modelSelection }),
-          // T3 requires baseRef but project_list doesn't name a default branch. Git's remote
-          // HEAD follows that default even when the project checkout is on a feature branch.
-          workspaceStrategy: {
-            type: "worktree",
-            baseRef: remote ? `${remote}/HEAD` : "HEAD",
-            startFromOrigin: !!remote,
+      const launch = (runtimeMode?: string) =>
+        call(
+          t3Adapter.actions.start,
+          {
+            projectId,
+            title,
+            message: prompt,
+            clientRequestId: requestId,
+            ...(runtimeMode && { runtimeMode }),
+            ...(modelSelection && { modelSelection }),
+            // T3 requires baseRef but project_list doesn't name a default branch. Git's remote
+            // HEAD follows that default even when the project checkout is on a feature branch.
+            workspaceStrategy: {
+              type: "worktree",
+              baseRef: remote ? `${remote}/HEAD` : "HEAD",
+              startFromOrigin: !!remote,
+            },
           },
-        },
-        turn.extend({ projectId: id }),
-      );
+          turn.extend({ projectId: id }),
+        );
+      const [first, ...fallbacks] = t3LaunchModes(mode);
+      let launched = launch(first);
+      // T3 refuses a mode before it creates anything, so the same request can go again in the next one.
+      for (const next of fallbacks)
+        launched = launched.catch((error: unknown) => {
+          if (!(error instanceof CodingLaunchRejected) || error.reason !== "mode") throw error;
+          return launch(next);
+        });
+      const opened = await launched;
       if (opened.projectId !== projectId) throw new Error("Unexpected T3 Code project");
       // Persist the handle first. Even a turn that finished during launch needs a read for its answer.
       return { id: opened.threadId, url: threadUrl(opened.link), cursor: opened.runId ?? undefined, state: "working" };

@@ -112,6 +112,8 @@ describe("OpenRouter's model list", () => {
     expect(m["anthropic/claude-sonnet-5.5"]?.label).toBe("Claude Sonnet 5.5");
     expect(m["z-ai/glm-5.3"]).toMatchObject({ pick: false, label: "Z.ai: GLM 5.3" });
     expect(m["z-ai/glm-5.3"]?.tier).toBeUndefined();
+    // A `:free` model is listed like any other, off the picks: the pickers must offer `pick: false` to a key's row.
+    expect(m["nvidia/nemotron-3-ultra-550b-a55b:free"]).toMatchObject({ pick: false, provider: "openrouter" });
   });
 
   test("prices in nano-USD per token, rounded up; a missing cache price is the input price", () => {

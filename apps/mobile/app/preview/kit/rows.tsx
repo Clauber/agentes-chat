@@ -13,7 +13,6 @@ import { SetupAsks } from "@/features/agents/setup/SetupCard";
 import { WorkspaceRowData } from "@/features/chat/row-data";
 import { ConversationItem } from "@/features/chats/ConversationRowView";
 import { ROW_KEYS, type RowKey } from "@/features/chats/row-keys";
-import { BoardRow } from "@/features/dashboards/parts";
 import { silentApi } from "@/features/preview/me-stand-in";
 import {
   PREVIEW_ACCOUNTS,
@@ -539,27 +538,6 @@ function PeopleRows() {
           sub="Fechei a planilha com os números da semana."
           value="Ontem"
           remove={unpin("Bia")}
-          onPress={() => {}}
-        />
-      </GroupedList>
-      <GroupedHeader>Painéis</GroupedHeader>
-      <GroupedList>
-        <BoardRow
-          board={{
-            thumbs: [
-              { agentId: "preview-agent-atlas", w: 4 },
-              { agentId: "preview-agent-leo", w: 2 },
-              { agentId: "preview-agent-nina", w: 2 },
-            ],
-          }}
-          title="Vendas da semana"
-          sub="Criado por você · 4 widgets"
-          onPress={() => {}}
-        />
-        <BoardRow
-          board={{ thumbs: [{ agentId: "preview-agent-nina", w: 4 }] }}
-          title="Metas do time"
-          sub="Criado por Atlas · 2 widgets"
           onPress={() => {}}
         />
       </GroupedList>

@@ -48,3 +48,26 @@ index ecb0934..7d606da 100644
    /**
     * Get the real physical device screen height, including system bars.
     * This is consistent across all API levels.
+diff --git a/common/cpp/react/renderer/components/TrueSheetSpec/TrueSheetFooterViewShadowNode.cpp b/common/cpp/react/renderer/components/TrueSheetSpec/TrueSheetFooterViewShadowNode.cpp
+index 65689ac..f5728e8 100644
+--- a/common/cpp/react/renderer/components/TrueSheetSpec/TrueSheetFooterViewShadowNode.cpp
++++ b/common/cpp/react/renderer/components/TrueSheetSpec/TrueSheetFooterViewShadowNode.cpp
+@@ -16,6 +16,18 @@ void TrueSheetFooterViewShadowNode::adjustLayoutWithState() {
+   auto state = std::static_pointer_cast<const TrueSheetFooterViewShadowNode::ConcreteState>(getState());
+   auto stateData = state->getData();
+ 
++  // agentes: React clones the node it holds, which still has the state from before native spoke. Where the app-wide
++  // inset changed since (the first sheet of a launch is made with 0), the seed below made that clone a state of its
++  // own, which React Native can't tell is older than native's: mounted over it, the home indicator's room came back
++  // with the keyboard up, and the footer's buttons stood that much too high as soon as one of them was drawn again.
++  if (!stateData.initialized) {
++    auto latest = std::static_pointer_cast<const TrueSheetFooterViewShadowNode::ConcreteState>(getMostRecentState());
++    if (latest && latest->getData().initialized) {
++      state_ = latest;
++      stateData = latest->getData();
++    }
++  }
++
+   auto &props = getConcreteProps();
+ 
+   // Until native pushes the real inset (which requires this node to already

@@ -22,8 +22,8 @@ import { requirePermission } from "./organizations";
 const { agentTalkAsks, agents } = schema;
 
 /**
- * "Pedir para falar": a person whose message named an agent that doesn't answer them asks whoever looks after it, from
- * that message. `once` runs the agent on that message alone, without widening who talks to it. `always` follows the
+ * "Pedir para falar": a person whose message named an agent that doesn't answer them, or named none where none does, asks
+ * whoever looks after it, from that message. `once` runs the agent on that message alone, without widening who talks to it. `always` follows the
  * decider adding the person to its "Quem pode falar" (the apps save that first, with its questions). `denied` keeps it
  * quiet. Only the person and who may decide ever see an ask: a person's reach is theirs to see.
  */
@@ -101,8 +101,8 @@ const viewOf = (r: Row, extra: { sentTo?: string[]; canDecide?: boolean } = {}):
 });
 
 /**
- * The person asks to talk to `agentId`, which their message `messageId` named. Refused: not their message
- * (`talk_ask.not_yours`), it named no such agent, the agent answers them already (`talk_ask.talks`), something other
+ * The person asks to talk to `agentId` from their message `messageId`, which named it or named no agent. Refused: not their
+ * message (`talk_ask.not_yours`), it named other agents only, the agent answers them already (`talk_ask.talks`), something other
  * than its audience keeps them out (their roles or this channel's exceptions: `talk_ask.not_audience`; never its
  * plan, whose owner the run asks), it isn't in the conversation (`talk_ask.not_here`), or nobody looks after it
  * (`talk_ask.nobody`). Asking again returns the same ask.
@@ -118,7 +118,7 @@ export async function askToTalk(
   await requireChannelAccess(deps.db, userId, orgId, message.channelId);
   if (message.authorUserId !== userId)
     throw new ForbiddenError("Only who wrote the message asks", "talk_ask.not_yours");
-  if (!message.mentionedAgentIds.includes(input.agentId))
+  if (message.mentionedAgentIds.length > 0 && !message.mentionedAgentIds.includes(input.agentId))
     throw new ValidationError("The message doesn't name that agent");
   const agent = await getAgent(deps.db, orgId, input.agentId);
   if (!agent || agent.archivedAt) throw new NotFoundError("Agent not found");

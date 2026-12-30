@@ -22,7 +22,7 @@ import {
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActorAvatar } from "@/components/AgentAvatar";
+import { ActorAvatar, withAgentFaces } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
@@ -460,12 +460,15 @@ export function ThreadOrigin({ thread }: { thread: ThreadInfo }) {
     <p className="thread-origin ac-iconline">
       <Icon name="thread" size={14} />
       <span>
-        {t("threads.view.origin", {
-          name,
-          count: thread.context.count,
-          channel: thread.channelName,
-          time: formatTime(i18n.language, thread.createdAt),
-        })}
+        {withAgentFaces(
+          t("threads.view.origin", {
+            name,
+            count: thread.context.count,
+            channel: thread.channelName,
+            time: formatTime(i18n.language, thread.createdAt),
+          }),
+          [{ name, personId: thread.createdBy }],
+        )}
       </span>
     </p>
   );

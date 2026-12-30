@@ -6,7 +6,8 @@ import { type DraftStore, draftStore } from "./useComposerDraft";
 /**
  * A message of mine in the composer, to change its words. Its text is a draft of its own: what I was writing waits
  * untouched and is in the box again once this ends, with the focus either way. `stop` leaves it for something else: what
- * was typed over it is there when it is edited again. `cancel` throws that away.
+ * was typed over it is there when it is edited again. `cancel` throws that away, never while it saves: the save can't be
+ * called back once asked.
  */
 export function useMessageEdit(orgId: string, composer: RefObject<HTMLTextAreaElement | null>) {
   const edit = useEditMessage(orgId);
@@ -27,6 +28,7 @@ export function useMessageEdit(orgId: string, composer: RefObject<HTMLTextAreaEl
     else if (before.saving && !saving && focusIdle()) box.focus({ preventScroll: true });
   }, [editing, saving, composer]);
   const cancel = () => {
+    if (saving) return;
     if (editing) unsaved.current.delete(editing.message.id);
     setEditing(null);
   };

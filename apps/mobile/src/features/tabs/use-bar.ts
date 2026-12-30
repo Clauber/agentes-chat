@@ -1,6 +1,8 @@
-import { useFocusEffect, useIsFocused, useNavigation, useRoute } from "expo-router";
-import { CommonActions } from "expo-router/react-navigation";
+// biome-ignore lint/style/noRestrictedImports: the search's place sends the person on, also as the app starts there
+import { useNavigation, useRoute, useFocusEffect as useStartedFocusEffect } from "expo-router";
+import { CommonActions, useFocusEffect } from "expo-router/react-navigation";
 import { useCallback, useRef, useSyncExternalStore } from "react";
+import { useFocusTold } from "../shared/focus";
 import { BAR_ROUTE, type BarTab } from "./bar";
 import { type MakeItem, useBarControl } from "./control";
 
@@ -30,24 +32,22 @@ export function useBarTab(tab: BarTab) {
   useFocusEffect(useCallback(() => bar?.arrive(tab), [bar, tab]));
 }
 
-const nothing = () => () => {};
-
 /**
  * Whether a place is the one in front, also while something of its own stands over it (a tray, a screen it opened).
- * Under the system's own bar only its focus tells.
+ * Under the system's own bar only its focus tells. A whole place reads this: a screen pushed over the tabs draws none
+ * of them again (`useFocusTold`).
  */
 export function useInFront(tab: BarTab): boolean {
   const bar = useBarControl();
-  const focused = useIsFocused();
-  const front = useSyncExternalStore(bar?.subscribe ?? nothing, () => bar?.get().tab === tab);
-  return bar ? front : focused;
+  const focus = useFocusTold();
+  return useSyncExternalStore((bar ?? focus).subscribe, () => (bar ? bar.get().tab === tab : focus.get()));
 }
 
 /** The search's own place, which a phone has none of: it opens over the conversations. */
 export function useSearchLanding() {
   const bar = useBarControl();
   const goTo = useGoToPlace();
-  useFocusEffect(
+  useStartedFocusEffect(
     useCallback(() => {
       if (!bar) return;
       bar.land();

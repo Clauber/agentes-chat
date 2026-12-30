@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { viewerToolbar } from "../src/features/files/logic";
 import {
   activeWindowFold,
   besideFold,
@@ -86,14 +85,6 @@ describe("what keeps clear of the fold (ADR 0212)", () => {
     expect(padPastFold(leading, 16)).toEqual({ paddingLeft: 16, paddingRight: 276 });
     expect(insetPastFold(trailing, 16)).toEqual({ left: 516, right: 16 });
     expect(insetPastFold(leading, 0)).toEqual({ left: 0, right: 260 });
-  });
-
-  test("the viewer fits navigation, discussion and sharing in the half clear of the fold and notch", () => {
-    const { left, right } = sidesPastFold({ left: 47, right: 47 }, trailing);
-    const width = WIDTH - left - right - 2 * 16;
-    const { counter, talk } = viewerToolbar(width, 48, "8 de 8", 1);
-    expect(talk).toBe("label");
-    expect(width - counter - 3 * 48 - 2 * 8).toBeGreaterThanOrEqual(120);
   });
 
   test("the safe area's side insets and the fold's room: the larger on each side", () => {

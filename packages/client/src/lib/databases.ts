@@ -29,6 +29,25 @@ export const DATABASE_PROVIDER_URLS: Record<DatabaseProvider, string | null> = {
   other: null,
 };
 
+/** Whose servers an address is of, by the end of its host. */
+const PROVIDER_HOSTS: [RegExp, DatabaseProvider][] = [
+  [/\.supabase\.(co|com)$/, "supabase"],
+  [/\.neon\.tech$/, "neon"],
+  [/\.(rlwy\.net|railway\.app)$/, "railway"],
+  [/\.rds\.amazonaws\.com(\.cn)?$/, "rds"],
+  [/\.render\.com$/, "render"],
+];
+
+/** Where a database is, read from its `postgres://` address or its server's name; null before there is one. */
+export function databaseProviderOf(address: string): DatabaseProvider | null {
+  const text = address.trim();
+  const host = (
+    /^postgres(?:ql)?:\/\/(?:.*@)?([^/:?#@\s]+)/i.exec(text)?.[1] ?? (/[/@\s]/.test(text) ? "" : text)
+  ).toLowerCase();
+  if (!host) return null;
+  return PROVIDER_HOSTS.find(([end]) => end.test(host))?.[1] ?? "other";
+}
+
 export const DATABASE_ERRORS: DatabaseConnectError[] = [
   "auth",
   "unreachable",
@@ -66,6 +85,9 @@ export function readOnlyRoleSql(database: string, options: { wholeServer?: boole
     "alter default privileges in schema public grant select on tables to agentes_leitura;",
   ].join("\n");
 }
+
+/** Lets a read-only user that exists read every database of its server (Postgres 14 or newer). */
+export const readAllGrantSql = (username: string) => `grant pg_read_all_data to ${quoteIdent(username)};`;
 
 /** The database name at the end of a `postgres://` address, if it has one. */
 export const databaseNameOf = (url: string) =>

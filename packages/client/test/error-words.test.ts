@@ -365,6 +365,9 @@ describe("a failed request in the person's words (errorText)", () => {
     expect(errorText(lang("en"), refused("That column does not exist"))).toBe("That column does not exist");
     // Something gone says so plainly in English too: the server's "Agent not found" says nothing to do.
     expect(errorText(lang("en"), new ApiError(404, "not_found", "Agent not found"))).toBe(enStrings.errors.said.gone);
+    const noSuchRoute = new ApiError(404, "not_found", "Route not found");
+    expect(errorText(lang("en"), noSuchRoute)).toBe(enStrings.errors.said.oldServer);
+    expect(errorText(lang("pt-BR"), noSuchRoute)).toBe(ptBR.errors.said.oldServer);
   });
 
   test("Better Auth's refusals a person meets on sign-up say what happened, never the plain line", () => {
@@ -599,6 +602,7 @@ const PLAIN_LINE = new Set([
   // A name an agent was asked aloud to invite: only the voice service meets these, and the agent says the line.
   "call.invitee_ambiguous",
   "call.invitee_not_found",
+  "call.not_named",
   "call.already_in",
   // Recording a call: the recorder and the voice service meet the token, upload, size and agent-computer codes on
   // their own routes; `recording.already` is adopted by the app as the live recording; a stopped one is gone from the

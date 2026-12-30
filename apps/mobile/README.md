@@ -46,6 +46,10 @@ repository's: a `preview` or an emulator run reads none.
    without it.
 4. Optional: `PLAY_SERVICE_ACCOUNT_JSON` (a Play Console service account allowed to release; Play takes API uploads
    only after the app's first bundle was uploaded by hand).
+5. The app asks to show a call over the lock screen (`USE_FULL_SCREEN_INTENT`). Google Play takes such a build only from
+   an account that declared it for its app: Play Console → App content → Full-screen intent permission, for receiving
+   calls. Until yours has, set the repository's variable `RINGS_FULL_SCREEN` to `0`: a call then rings on a locked phone
+   as a notification alone.
 
 Every preview is signed with the same debug key, so one installs over another. Remove a copy of the app signed with
 another key first.
@@ -75,7 +79,7 @@ ear, with the network gone, through a phone call and once the server stops answe
 ## Taking a build further in its store
 
 A release on main leaves its build with Google Play's internal track (as a draft) or in TestFlight. To take it further:
-1. Write its test notes and "What's new", with its version, in `.github/scripts/store-notes.json`, in a pull request.
+1. Write its test notes and "What's new", with its version and in every language of the app, in `.github/scripts/store-notes.json`, in a pull request.
 2. Run the same workflow on main with `distribution`, `build_run` (the id of the run that made the build) and `version`.
    Only the account that started the build can. iOS: `external` gives it to TestFlight's public group and sends it to
    Beta App Review. Android: `internal` rolls it out to the internal testers; `production` does that, then sends it to
@@ -169,6 +173,7 @@ Set in the build's environment (the Android and iOS workflows):
 | `IOS_BUILD_NUMBER` | The build's number on iOS (the iOS workflow's run). | from the config |
 | `APP_VARIANT` | `development` / `preview` / `production`: name and bundle id suffix, so all three install side by side. | `production` |
 | `APP_ID` | Bundle id (iOS) and package (Android), for a build signed under another Apple team or Play account. The share extension, the widget and the app group follow it; the server lists it in `APPLE_APP_BUNDLE_ID`, `ANDROID_APP_PACKAGE` and `APNS_APP_IDS`. Both workflows read it from the repository variable `APP_ID`: the Firebase check, the Play Store upload and the TestFlight status follow it. | `chat.agentes.app` |
+| `RINGS_FULL_SCREEN` | `0` builds an Android app that doesn't ask to show a call over the lock screen (step 5 of "Android on GitHub Actions"). The Android workflow reads it from the repository variable of the same name. | asks |
 
 Why the API URL must equal the public URL: React Native's WebSocket adds an `Origin` derived from the URL
 (`wss://host` → `https://host`). The server accepts a request without `Origin` that carries

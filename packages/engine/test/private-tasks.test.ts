@@ -27,6 +27,7 @@ import {
   requireChannelAccess,
   searchVisible,
   setIssueAudience,
+  type ToolContext,
   updateIssue,
   userVisibleChannels,
   ValidationError,
@@ -159,6 +160,37 @@ describe("a task made in a private conversation stays there", () => {
       { toolUseId: "tu_other", name: "list_issues", input: { issue: task.id } },
     );
     expect(asked).toMatchObject({ output: { isError: true, content: expect.stringMatching(/not found|no task/) } });
+  });
+
+  test("asked by another agent for a wider place, its comments stay out, from a background task too", async () => {
+    const { call, dm } = await inDm();
+    const task = await made(call, "Fechar a folha");
+    await commentIssue(deps(), person(f.owner.id), f.org.id, task.id, "O bônus fica para julho.");
+    const asker = await runContext(f);
+    const ctx = { ...(await runContext(f)), channelId: dm.id };
+    const read = async (at: ToolContext) => {
+      const input = { issue: `#${task.number}` };
+      const answer = await f.tools?.invoke(at, { toolUseId: crypto.randomUUID(), name: "list_issues", input });
+      return answer?.type === "result" ? answer.output.content : "";
+    };
+    const bridge = { machineId: crypto.randomUUID(), taskId: crypto.randomUUID(), startedByRunId: ctx.runId };
+    const background = { ...ctx, runId: "", threadRootId: "", triggerMessageId: "", bridge };
+    for (const at of [ctx, background]) expect(await read(at)).toContain("O bônus fica para julho.");
+    await f.db.insert(schema.agentConsultations).values({
+      orgId: f.org.id,
+      kind: "question",
+      askerRunId: asker.runId,
+      askerAgentId: f.agent.id,
+      targetAgentId: f.agent.id,
+      targetRunId: ctx.runId,
+      messageId: ctx.triggerMessageId,
+      channelId: dm.id,
+      waitId: `async:${crypto.randomUUID()}`,
+      question: "Is it done?",
+      chain: [f.agent.id],
+      expiresAt: new Date(Date.now() + 60_000),
+    });
+    for (const at of [ctx, background]) expect(await read(at)).toContain("Comments: 1, not shown here");
   });
 
   test("a confidential conversation of a task is read as its stub", async () => {

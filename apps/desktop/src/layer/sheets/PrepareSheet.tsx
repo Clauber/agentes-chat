@@ -13,7 +13,14 @@ import { Button, Icon, type IconName } from "@agenteschat/ui";
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../../app";
-import { allDone, type Grants, MAC_PERMISSIONS, type MacPermission, viaSettings } from "../../control/permissions";
+import {
+  allDone,
+  appAsk,
+  type Grants,
+  MAC_PERMISSIONS,
+  type MacPermission,
+  viaSettings,
+} from "../../control/permissions";
 import { useMacGrants } from "../../ui/permissions";
 import { hintFor, PrefRow } from "../../ui/settings";
 import { Sheet, SheetIcon, SheetWaiting } from "./SheetFrame";
@@ -66,7 +73,7 @@ export function PrepareSheet({
   };
   const allow = (p: MacPermission, grant: Grants[MacPermission]) => {
     // Sent to System Settings (or to the prompt that leads there): the row says what to do there.
-    if (viaSettings(p, grant) || p === "screen") setSent(p);
+    if (viaSettings(p, grant) || appAsk(host, p)) setSent(p);
     void ask(p);
   };
   // Opened again by macOS with the ones it quits for on: it says so where the help line was.

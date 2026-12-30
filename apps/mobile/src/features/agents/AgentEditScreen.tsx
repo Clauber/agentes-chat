@@ -1,4 +1,5 @@
 import { useUpdateAgent } from "@agenteschat/client";
+import { amountProblem, amountText } from "@agenteschat/client/lib/amounts";
 import { actsAloneLine, approvalsLevelOf, sensitiveAsks } from "@agenteschat/client/lib/approvals-level";
 import {
   agentsReach,
@@ -22,9 +23,10 @@ import {
   takenHandles,
 } from "@agenteschat/client/lib/new-agent";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, TextInput, View } from "react-native";
+import type { KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useOrg } from "@/providers/org";
 import {
   AgentAvatar,
@@ -45,13 +47,14 @@ import { usePersonalView } from "../settings/hooks";
 import { Gap, NEXT_FIELD, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { useColors, useDirectory, useOrgId, useOwnsAgent } from "../shared/hooks";
 import { FocusLive, successHaptic } from "../shared/parts";
+import { SheetHostProvider } from "../shared/SheetHost";
 import { overLimit, TextArea } from "../shared/TextArea";
 import { AgentMissing } from "./AgentMissing";
 import { BudgetSection } from "./BudgetSection";
 import { EditorsSection } from "./EditorsSection";
 import { type AgentDraft, agentChanges, editableFields, fullLook } from "./edit";
-import { ErrorLine, HandleInput } from "./HandleInput";
-import { LookList } from "./LookPicker";
+import { HandleInput } from "./HandleInput";
+import { LookRow } from "./LookRow";
 import { openAgentMore } from "./more-link";
 import { RoleInput } from "./RoleInput";
 import { openSetupStep } from "./setup/SetupStepScreen";
@@ -70,7 +73,15 @@ export const openAgentEdit = (id: string) => router.push({ pathname: "/agent-edi
  * its spinner while it saves, the page locked under it), in the same groups, headers and fields as "Create agent".
  */
 export function AgentEditScreen({ id }: { id: string }) {
-  const { t } = useTranslation();
+  return (
+    <SheetHostProvider>
+      <EditForm id={id} />
+    </SheetHostProvider>
+  );
+}
+
+function EditForm({ id }: { id: string }) {
+  const { t, i18n } = useTranslation();
   const c = useColors();
   const toast = useToast();
   const failed = useFailed();
@@ -108,8 +119,9 @@ export function AgentEditScreen({ id }: { id: string }) {
   const draft = saved
     ? { ...saved, ...edits, handle: handleAfterRename(saved, edits.name ?? saved.name, edits.handle) }
     : null;
-  const budgetText = typedBudget ?? (agent?.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
-  const budget = readBudget(budgetText);
+  const budgetText =
+    typedBudget ?? (agent?.monthlyBudgetUsd == null ? "" : amountText(i18n.language, agent.monthlyBudgetUsd));
+  const budget = readBudget(budgetText, i18n.language);
   const budgetMoved =
     typedBudget !== null && (budget.invalid || budget.amount !== (agent?.monthlyBudgetUsd ?? null)) && admin;
   const edited = saved && draft ? agentChanges(saved, draft, fields) : null;
@@ -125,6 +137,7 @@ export function AgentEditScreen({ id }: { id: string }) {
   const handleIssue = moved && draft ? handleProblemText(t, draft.handle, taken) : null;
   // Leaving with changes asks first (as writing a wiki page); a finished save leaves without asking.
   const leave = useUnsavedGuard(Boolean(changes));
+  const page = useRef<KeyboardAwareScrollViewRef>(null);
 
   if (!agent || !draft) {
     return (
@@ -179,7 +192,7 @@ export function AgentEditScreen({ id }: { id: string }) {
       onError: failed,
     });
   };
-  const field = [styles.field, fieldText("body"), { color: c.ink }];
+  const field = [fieldText("body"), styles.field, { color: c.ink }];
   // What only an admin changes, read where its field would be.
   const readOnly = (label: string, value: string) => (
     <>
@@ -200,6 +213,7 @@ export function AgentEditScreen({ id }: { id: string }) {
       // Several fields, a number pad among them (the budget has no return key): the system's bar over the keyboard
       // walks them and closes it.
       toolbar
+      scroll={page}
       action={{
         label: t("common.save"),
         onPress: () => void save(),
@@ -235,9 +249,7 @@ export function AgentEditScreen({ id }: { id: string }) {
             />
           </GroupedList>
           {nameMissing ? (
-            <View style={styles.foot}>
-              <ErrorLine text={t("newAgent.errors.nameRequired")} />
-            </View>
+            <GroupedFooter wrong>{t("newAgent.errors.nameRequired")}</GroupedFooter>
           ) : moved && !handleIssue ? (
             <GroupedFooter>{t("agent.handleMoves", { handle: draft.handle, old: agent.handle })}</GroupedFooter>
           ) : null}
@@ -255,11 +267,7 @@ export function AgentEditScreen({ id }: { id: string }) {
               {t("agentEmail.addressStays", { ...agentGrammar(draft.name), address: agent.email.address })}
             </GroupedFooter>
           ) : null}
-          {handleIssue ? (
-            <View style={styles.foot}>
-              <ErrorLine text={handleIssue} />
-            </View>
-          ) : null}
+          {handleIssue ? <GroupedFooter wrong>{handleIssue}</GroupedFooter> : null}
         </>
       ) : rightHand ? (
         <>
@@ -277,7 +285,13 @@ export function AgentEditScreen({ id }: { id: string }) {
         readOnly(t("agent.roleLabel"), agent.role)
       )}
 
-      {fields.has("look") ? <LookList look={draft.look} onChange={(look) => set("look", look)} /> : null}
+      {fields.has("look") ? (
+        <LookRow
+          look={draft.look}
+          onChange={(look) => set("look", look)}
+          onOpen={() => page.current?.scrollTo({ y: 0 })}
+        />
+      ) : null}
 
       {/* With family in a personal workspace (ADR 0159), who talks to it is a row here for whoever may change
               it, to its step's screen (otherwise only the setup card opens it). The same audience, one more way in. */}
@@ -350,9 +364,7 @@ export function AgentEditScreen({ id }: { id: string }) {
             <>
               <BudgetSection agent={agent} value={budgetText} onChangeText={setBudget} />
               {budget.invalid ? (
-                <View style={styles.foot}>
-                  <ErrorLine text={t("agent.budgetInvalid")} />
-                </View>
+                <GroupedFooter wrong>{amountProblem(t, i18n.language, budgetText)}</GroupedFooter>
               ) : null}
             </>
           ) : null}
@@ -382,5 +394,4 @@ const styles = StyleSheet.create({
     paddingVertical: GROUPED_ROW.tallPadY,
   },
   bare: { borderWidth: 0, borderRadius: 0, backgroundColor: "transparent" },
-  foot: { paddingTop: 7, paddingHorizontal: 16 },
 });

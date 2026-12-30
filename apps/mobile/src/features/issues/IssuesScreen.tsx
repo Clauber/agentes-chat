@@ -2,6 +2,7 @@ import {
   type Issue,
   type IssueStatus,
   type UnreadTask,
+  useIdleTaskCount,
   useIssueColumns,
   useIssueProjects,
   useIssues,
@@ -18,10 +19,10 @@ import type { KeyboardAwareScrollViewRef } from "react-native-keyboard-controlle
 import { readCached, writeCached } from "@/lib/storage";
 import { useOrg } from "@/providers/org";
 import { DOCK, Dock, IconButton, PageChip, Refreshing, type RowMenuItem, SectionHeader, SkeletonList } from "@/ui";
-import { router } from "@/ui/navigation";
 import { RoomyPage } from "@/ui/RoomyPage";
 import { LIST_FIRST } from "../chats/logic";
 import { mayCreate } from "../new/logic";
+import { useWriting } from "../new/useWriting";
 import { useAskGlass } from "../shared/AskGlass";
 import { FirstUse, LoadFailed, NoMatch, NoneHere, NoResults } from "../shared/FirstUse";
 import { useDirectory, useGrowingList, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
@@ -32,24 +33,26 @@ import { SheetHostProvider } from "../shared/SheetHost";
 import { useSayToAgent } from "../shared/useSayToAgent";
 import { issueBoard, passesFilter, type TaskFilter, type TaskGroup, taskGroups, taskTitleText } from "./logic";
 import { ProjectDot } from "./parts";
-import { openTaskPick } from "./pick";
 import { StateMark } from "./StateMark";
 import { type BoardPager, TaskBoard } from "./TaskBoard";
 import { TaskRow, UnreadTaskRow } from "./TaskRow";
+import { useTaskPicks } from "./useTaskPicks";
 
 /** Rows whose agent moves (a long list stays light). */
 const LIVE_ROWS = 8;
 const FILTERS: readonly TaskFilter[] = ["team", "mine", "done"];
 
 type TaskView = "list" | "board";
+/** What the words over the list keep: `idle`, the open tasks nobody touched for a month. */
+type Shown = TaskFilter | "idle";
 /** How the person last looked at their tasks, on this phone. */
 const VIEW = "tasks-view";
 
 /**
  * Tasks, from the menu (ADR 0339): one page with the words over it that say which ones it shows (everyone's, mine, the
- * ones done), then the tasks by state, each as a conversation is in Conversas: who has it, how it stands in a sentence,
- * when it is for. Its glass asks the right hand for something without leaving the page, and holds the search, which
- * looks in every task.
+ * ones nobody touched for a month while there are any, the ones done), then the tasks by state, each as a conversation
+ * is in Conversas: who has it, how it stands in a sentence, when it is for. Its glass asks the right hand for something
+ * without leaving the page, holds the search, which looks in every task, and is where a new one is written.
  *
  * The menu at the words' end turns the list into the board, whose stages take the words' place and are swiped one at a
  * time, and picks a project: the page then shows that project's tasks alone (or those with none), which the server
@@ -71,7 +74,7 @@ function Tasks() {
   const { org } = useOrg();
   const meId = useMeId();
   const [view, setView] = useState<TaskView>(() => (readCached(VIEW) === "board" ? "board" : "list"));
-  const [filter, setFilter] = useState<TaskFilter>("team");
+  const [filter, setFilter] = useState<Shown>("team");
   const [stage, setStage] = useState<IssueStatus>("todo");
   // "": every task. A project's id, or `none`.
   const [picked, setPicked] = useState("");
@@ -81,10 +84,21 @@ function Tasks() {
   const shown = liveProjectFilter(projects, picked);
   const project = projects.find((p) => p.id === shown);
   const issues = useIssues(orgId, "", shown);
+  // Counted and picked by the server, which knows the ones past what the list reads.
+  const idle = useIdleTaskCount(orgId, shown);
+  // With none left everyone's are back, or the next one to become idle would narrow the list with nobody asking.
+  if (filter === "idle" && idle.data === 0) setFilter("team");
+  const listed = useIssues(orgId, "", shown, { idle: view === "list" && filter === "idle" });
   const columns = useIssueColumns(orgId);
   const { list: unreadList, byTask: unread } = useUnreadByTask();
   const pull = usePullRefresh(() =>
-    Promise.all([all.refetch(), columns.refetch(), ...(shown ? [issues.refetch()] : [])]),
+    Promise.all([
+      all.refetch(),
+      columns.refetch(),
+      idle.refetch(),
+      ...(shown ? [issues.refetch()] : []),
+      ...(filter === "idle" ? [listed.refetch()] : []),
+    ]),
   );
   const pager = useRef<BoardPager>(null);
 
@@ -94,12 +108,13 @@ function Tasks() {
   // A search looks in every task as a list, over whichever view is on.
   const list = view === "list" || query !== "";
   const groups = useMemo(() => {
-    const tasks = issues.data ?? [];
     if (!list) return [];
-    if (!query) return taskGroups(tasks, filter, meId);
-    const found = tasks.filter((i) => `${taskTitleText(i.title)} #${i.number}`.toLowerCase().includes(query));
+    if (!query) return taskGroups(listed.data ?? [], filter === "idle" ? "team" : filter, meId);
+    const found = (issues.data ?? []).filter((i) =>
+      `${taskTitleText(i.title)} #${i.number}`.toLowerCase().includes(query),
+    );
     return taskGroups(found, "all", meId);
-  }, [issues.data, list, query, filter, meId]);
+  }, [issues.data, listed.data, list, query, filter, meId]);
   const board = useMemo(() => issueBoard(issues.data ?? [], columns.data ?? []), [issues.data, columns.data]);
   const mine = useMemo(() => (issues.data ?? []).filter((i) => passesFilter(i, "mine", meId)).length, [issues, meId]);
   // A screenful of rows as the list slides in, and as many more each time its end comes near.
@@ -109,15 +124,8 @@ function Tasks() {
   const of = `${view}|${filter}|${shown}|${query}`;
   const { rows, more } = useGrowingList(of, LIST_FIRST);
 
-  const mayNew = mayCreate(org, "task");
-  const openNew = () =>
-    project && !project.archived
-      ? router.push({ pathname: "/issues/new", params: { project: project.id } })
-      : router.push("/issues/new");
-  const pickProject = () => {
-    openTaskPick({ what: "projectFilter", value: shown, apply: setPicked });
-    router.push("/issues/pick");
-  };
+  const { pickFilter } = useTaskPicks();
+  const pickProject = () => void pickFilter(shown, setPicked);
   const see = (next: TaskView) => {
     setView(next);
     writeCached(VIEW, next);
@@ -131,18 +139,29 @@ function Tasks() {
   const ask = useAskGlass({
     agent: hand,
     hint: hand && isPersonal(org) ? t("issues.askButton", agentGrammar(hand.name)) : t("mobile.issues.ask"),
-    keep: "ask:tasks",
+    keep: `ask:tasks:${orgId}`,
     send: (words) => say(hand?.id ?? "", words),
   });
+  const mayNew = mayCreate(org, "task");
+  const writing = useWriting({
+    onWrite: () => {
+      search.close();
+      ask?.close();
+    },
+  });
+  const openNew = () => writing.write("task", project && !project.archived ? { projectId: project.id } : {});
   const finds = empty || failed ? null : search.shape;
   const glass =
-    search.on || !ask
+    writing.shape ??
+    (search.on || !ask
       ? finds
       : (ask.shape ??
         ask.rest(
           finds ? <IconButton soft icon="search" label={t("mobile.issues.search")} onPress={search.open} /> : null,
-        ));
+        )));
 
+  // The word picked stays while another project's count is read.
+  const words: readonly Shown[] = idle.data || filter === "idle" ? ["team", "mine", "idle", "done"] : FILTERS;
   const items: RowMenuItem[] = [
     {
       icon: "list",
@@ -186,7 +205,8 @@ function Tasks() {
       pull={pull}
       scroll={page}
       {...(held > rows ? { grows: { of: `${of}|${rows}`, more } } : {})}
-      {...(glass ? { dock: <Dock shape={glass} />, dockHeight: DOCK.height } : {})}
+      dock={<Dock shape={glass} />}
+      dockHeight={glass ? DOCK.height : 0}
     >
       {all.isLoading ? (
         // Loading: the rows' own shape, never a spinner.
@@ -198,31 +218,32 @@ function Tasks() {
       ) : (
         <>
           {query ? null : (
-            <PlaceFilters<TaskFilter | IssueStatus>
+            <PlaceFilters<Shown | IssueStatus>
               label={t("mobile.issues.filters")}
               items={
                 view === "board"
                   ? board.map((b) => ({ key: b.stage, label: t(`mobile.issues.section.${b.stage}`), count: b.count }))
-                  : FILTERS.map((key) => ({
+                  : words.map((key) => ({
                       key,
-                      label: t(`mobile.issues.show.${key === "team" && isPersonal(org) ? "all" : key}`),
+                      label:
+                        key === "idle"
+                          ? t("issues.idle.count", { count: idle.data ?? listed.data?.length ?? 0 })
+                          : t(`mobile.issues.show.${key === "team" && isPersonal(org) ? "all" : key}`),
                       count: key === "mine" ? mine : 0,
                     }))
               }
               value={view === "board" ? stage : filter}
-              onChange={(key) =>
-                view === "board" ? pager.current?.go(key as IssueStatus) : setFilter(key as TaskFilter)
-              }
+              onChange={(key) => (view === "board" ? pager.current?.go(key as IssueStatus) : setFilter(key as Shown))}
               menu={{ icon: "more", label: t("common.more"), items }}
             />
           )}
           {/* A project just picked loads under the words, which stay where they are. */}
-          {issues.isLoading ? (
+          {listed.isLoading ? (
             <SkeletonList rows={6} />
-          ) : issues.isError && !issues.data ? (
-            <LoadFailed error={issues.error} onRetry={() => void issues.refetch()} size="panel" />
+          ) : listed.isError && !listed.data ? (
+            <LoadFailed error={listed.error} onRetry={() => void listed.refetch()} size="panel" />
           ) : (
-            <Refreshing busy={issues.isPlaceholderData} label={t("common.loading")}>
+            <Refreshing busy={listed.isPlaceholderData} label={t("common.loading")}>
               {/* A search leaves tasks out on purpose, and so do the words that aren't everyone's. */}
               {query || (view === "list" && filter !== "team") ? null : (
                 <UnreadElsewhere

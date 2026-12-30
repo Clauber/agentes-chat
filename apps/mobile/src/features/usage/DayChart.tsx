@@ -23,7 +23,7 @@ import Animated, {
   useSharedValue,
   withTiming,
 } from "react-native-reanimated";
-import { ChartAxis, haptics, Text, textLineOf, useFontScale, useTheme } from "@/ui";
+import { ChartAxis, haptics, RoleMark, Text, textLineOf, useFontScale, useTheme } from "@/ui";
 import { AgentFace } from "../shared/Face";
 import { useChartCursor } from "./charts";
 import type { CutTones } from "./cut-tones";
@@ -55,8 +55,8 @@ export function useDayPlan(view: UsageOverview) {
 
 /**
  * The period's days as columns of squares, each a round number of tokens (ADR 0296, addendum of 2026-12-23): by who
- * used them, or one of them alone lit over the rest. The record day carries the face that used it most; a finger on a
- * day fades the others, and the page's number becomes that day's.
+ * used them, or one of them alone lit over the rest. The record day carries the face or the mark that used it most; a
+ * finger on a day fades the others, and the page's number becomes that day's.
  */
 export function DayChart({
   view,
@@ -71,7 +71,7 @@ export function DayChart({
   chart: ReturnType<typeof useDayPlan>;
   cuts: UsageCuts;
   tones: CutTones;
-  /** One agent, model or account alone, in its tone. */
+  /** One part alone, in its tone. */
   focus: { cut: UsageCut; tone: string } | null;
   label: string;
   /** The day under the finger, for a screen reader. */
@@ -173,7 +173,11 @@ export function DayChart({
                 arrived,
               ]}
             >
-              {record.best ? <AgentFace agentId={record.best.key} size={FACE} live={false} /> : null}
+              {record.best?.mark ? (
+                <RoleMark {...record.best.mark} size={FACE} />
+              ) : record.best ? (
+                <AgentFace agentId={record.best.key} size={FACE} live={false} />
+              ) : null}
               <Text variant="caption" tone="ink" style={styles.value}>
                 {tokens(record.tokens)}
               </Text>

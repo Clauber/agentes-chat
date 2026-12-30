@@ -1,7 +1,7 @@
 /*
- * Home (ADR 0108): the greeting, the ask composer, then the mural (ADR 0135): a 4-column board where "Waiting on
- * you" and "Working now" are fixed tiles among the person's widgets; what got done and what comes next under it.
- * Full width with the page's side room, as every list page (`.page--list`).
+ * Home (ADR 0108): the greeting, the ask composer, then the parts its person keeps there, in their order (ADR 0135,
+ * addendum of 2026-12-30): panels two by two, the widgets' own grid across the page. Full width with the page's side
+ * room, as every list page (`.page--list`).
  */
 
 /* Início's ask box stands among cards: their shape, and its pills' line concentric with it (20 - 8). It always has its
@@ -18,94 +18,183 @@
   min-width: 0;
 }
 
-.home-sec {
-  display: flex;
-  flex-direction: column;
-}
 .home-board-picker {
   /* No percentage: the header would count the whole name and send the buttons under the title. */
   max-width: 32ch;
 }
 @media (max-width: 760px) {
   .home-board-picker {
-    /* Most of the row's spare room: a dashboard's name needs it, "+ Widget" doesn't. */
+    /* Most of the row's spare room: a dashboard's name needs it, "+ Widget" doesn't. A name shorter than its share
+       would count for less than it takes, and the ⋯ would go to a row of its own. */
     flex: 3 1 6em;
+    min-width: 6em;
     max-width: 100%;
   }
 }
-/* "Continuar de onde parou", the mural and the sections under it: one stack of cards under the greeting, the page's one
-   title, as far apart as the mural's (the board's 12px gap). */
-.home-cards {
+
+/* What the greeting's line leads to: what waits, who works, and the right hand's first run while a row of it is left
+   (ADR 0155 §6). */
+:is(.home-count, .home-steps) {
+  border-radius: var(--radius-xs);
+  color: inherit;
+  text-decoration: none;
+}
+.home-steps {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  font-weight: 600;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.home-steps > .ac-icon {
+  flex: none;
+}
+:is(.home-count, .home-steps):hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--line2);
+  text-underline-offset: 3px;
+}
+html:not([data-pointer]) :is(.home-count, .home-steps):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* ── The parts ──────────────────────────────────────────────────────────── */
+/* As far apart as the widgets are from each other. Two columns while each keeps 20rem, else one; a part that would
+   stand alone takes the row (`wideParts`). */
+.home-parts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(20rem, calc(50% - var(--space-3) / 2))), 1fr));
+  gap: var(--space-3);
+}
+.home-parts > [data-part] {
+  min-width: 0;
+}
+.home-parts > [data-wide] {
+  grid-column: 1 / -1;
+}
+/* One that comes in once the page is drawn (shown again, or with something in it now) fades in where it stands. */
+@media (prefers-reduced-motion: no-preference) {
+  .home-parts[data-settled] > [data-part] {
+    transition:
+      opacity var(--dur-base) var(--out),
+      box-shadow var(--dur-base);
+  }
+  @starting-style {
+    .home-parts[data-settled] > [data-part] {
+      opacity: 0;
+    }
+  }
+}
+
+/* A panel (HomePanel): its words on the widgets' inset, and its ⋯ where theirs is. */
+.home-panel {
+  --home-inset: calc(var(--space-4) + var(--space-1));
+  min-height: 0;
+}
+.home-panel > .wg__head {
+  align-items: center;
+  padding: var(--space-3) var(--space-3) 0 var(--home-inset);
+}
+.home-panel .wg__title {
   display: flex;
-  flex-direction: column;
-  gap: 12px;
+  align-items: baseline;
+  gap: var(--space-2);
+  min-height: var(--control-h-sm);
+  padding-block: var(--space-1h);
+  box-sizing: border-box;
 }
-/* An empty tile's one line, under its title's words (past the fold's chevron). */
-.home-quiet {
-  margin: 0;
-  padding: 0 calc(var(--space-4) + var(--space-1)) var(--space-2);
-  font-size: var(--text-sm);
-  color: var(--muted);
+/* As wide as the card: its rows place their button by it. */
+.home-panel > .wg__body {
+  padding: var(--space-1) 0 var(--space-2);
+  container-type: inline-size;
 }
-/* "Ver tudo" and "Ocultar": quiet, at the head's end. */
-.home-sec__more {
-  margin-left: auto;
+/* On its way: the first row's place, on the rows' inset. */
+.home-panel__loading {
+  padding-inline: var(--space-1);
+}
+/* "Ver tudo": quiet, at the head's end. */
+.home-panel__more {
+  flex: none;
   padding: 0;
   border: 0;
+  border-radius: var(--radius-xs);
   background: none;
   font: inherit;
+  font-size: var(--text-sm);
   font-weight: 600;
   color: var(--muted);
   text-decoration: none;
   cursor: pointer;
 }
-.home-sec__more:hover {
+.home-panel__more:last-child {
+  margin-inline-end: var(--space-2);
+}
+.home-panel__more:hover {
   color: var(--ink);
 }
-html:not([data-pointer]) .home-sec__more:focus-visible {
+html:not([data-pointer]) .home-panel__more:focus-visible {
   outline: none;
-  border-radius: 4px;
   box-shadow: var(--focus-ring);
 }
-
-/* Its rows' buttons drop under their words by the list's width. */
-.home-list {
+/* An empty panel's one line, under its title's words. */
+.home-quiet {
   margin: 0;
-  padding: 0;
-  list-style: none;
-  container-type: inline-size;
+  padding: 0 var(--home-inset) var(--space-2);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  color: var(--muted);
 }
 
-/* A row, a MediaRow: the face (24), who and what on its line with its one button at the end, the rest under them. */
+/* ── Its rows ───────────────────────────────────────────────────────────── */
+.home-list {
+  margin: 0;
+  padding: 0 var(--space-2);
+  list-style: none;
+}
+/* Across the page they stand side by side while each has room for its words, and each places its own button. */
+@container (min-width: 640px) {
+  .home-panel[data-wide] .home-list {
+    display: flex;
+  }
+  .home-panel[data-wide] .home-list > li {
+    display: flex;
+    flex: 1 1 0;
+    flex-direction: column;
+    min-width: 0;
+    container-type: inline-size;
+  }
+  .home-panel[data-wide] .home-row {
+    flex: 1 1 auto;
+  }
+}
+/* A MediaRow: the face (24), who and what on its line with its one button at the end, the rest under them. Its plate
+   stays inside the card, its corners concentric with the card's. */
 .home-row {
   box-sizing: border-box;
   width: 100%;
-  padding: var(--row-py) 16px;
+  padding: var(--row-py) var(--space-3);
   border: 0;
-  border-top: 1px solid var(--line);
+  border-radius: calc(var(--radius-section) - var(--space-2));
   background: none;
   color: inherit;
   font: inherit;
   text-align: start;
   text-decoration: none;
-}
-.home-list > li:first-child > .home-row,
-.home-list > .home-row:first-child {
-  border-top: 0;
-}
-:is(a, button).home-row {
   cursor: pointer;
   transition: background 0.12s;
 }
-:is(a, button).home-row:hover {
+.home-row:hover {
   background: color-mix(in srgb, var(--tray, var(--sunken)) 45%, transparent);
 }
-html:not([data-pointer]) :is(a, button).home-row:focus-visible {
+html:not([data-pointer]) .home-row:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring-inset);
 }
 .home-row__body {
-  gap: 2px;
+  gap: var(--space-half);
 }
 .home-row__title {
   font-size: var(--text-md);
@@ -133,111 +222,29 @@ html:not([data-pointer]) :is(a, button).home-row:focus-visible {
   color: var(--muted);
 }
 
-/* First steps: a check in place of the face; a done one reads quieter. */
-.home-step__mark {
-  color: var(--ink);
-}
-.home-step__mark:empty::before {
-  content: "";
-  width: 14px;
-  height: 14px;
-  box-sizing: border-box;
-  border: 1.6px solid var(--line-strong);
-  border-radius: 50%;
-}
-.home-step[data-done] .home-row__title {
-  color: var(--muted);
-}
-
-/* A tile's head link (the mural's and Home's sections') ends on the tile's edge inset and takes no height of its own:
-   titles side by side stay on one line. */
-.wg--fixed .wg__head .home-sec__more {
-  margin-right: 0;
-  font-size: var(--text-sm);
-  /* The title's first line, as tall as its fold button (`.wg__toggle`). */
-  line-height: var(--control-h-sm);
-}
-/* In a fixed tile the rows sit on its 20px inset, under its title. */
-.wg--fixed .home-row {
-  padding-right: var(--wg-inset);
-  padding-left: var(--wg-inset);
-}
-.wg--fixed .home-row__acts:not(.home-row__acts--side) {
-  padding-right: var(--wg-inset);
-  padding-left: var(--wg-inset);
-}
-.wg--fixed .home-row__acts--side {
-  right: var(--wg-inset);
-}
-@media (max-width: 640px) {
-  .wg--fixed .home-wrow--side:has(.home-row__acts--side) > .home-row {
-    padding-right: var(--wg-inset);
-  }
-  .wg--fixed .home-row__acts--side {
-    padding: 0 var(--wg-inset) 12px;
-  }
-}
 /* A board's notice: the row, then what can be done right here, under its text. */
-.home-wrow > .home-row {
-  padding-bottom: 6px;
-}
 .home-row__acts {
-  padding: 0 16px 12px;
+  padding: 0 var(--space-3) var(--space-2);
 }
-/* A notice with one action: the button at the row's end, where "Review" sits on the others. */
+/* A notice with one action: the button at the row's end, where "Review" sits on the others, and under the text, from its
+   start, where the row is narrow. */
 .home-wrow--side {
   position: relative;
 }
-.home-wrow--side > .home-row {
-  padding-bottom: 12px;
-}
-.home-wrow--side:has(.home-row__acts--side) > .home-row {
-  padding-right: 128px;
-}
-.home-row__acts--side {
-  position: absolute;
-  top: 8px;
-  right: 16px;
-  padding: 0;
-}
-
-/* A phone: the button goes under the text, from its start, so the text keeps the row's width. */
-@media (max-width: 640px) {
-  .home-wrow--side:has(.home-row__acts--side) > .home-row {
-    padding-right: 16px;
-    padding-bottom: 6px;
+@container (min-width: 440px) {
+  .home-row:has(+ .home-row__acts--side) {
+    padding-right: 128px;
   }
   .home-row__acts--side {
-    position: static;
-    padding: 0 16px 12px;
+    position: absolute;
+    top: var(--space-2);
+    right: var(--space-3);
+    padding: 0;
   }
 }
 
-/* The right hand's first run while a row is left (ADR 0155 §6): in the greeting's line, the way back to its checklist. */
-.home-steps {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-weight: 600;
-  color: var(--ink);
-  text-decoration: none;
-  white-space: nowrap;
-}
-.home-steps > .ac-icon {
-  flex: none;
-}
-.home-steps:hover {
-  text-decoration: underline;
-  text-decoration-color: var(--line2);
-  text-underline-offset: 3px;
-}
-html:not([data-pointer]) .home-steps:focus-visible {
-  outline: none;
-  border-radius: 4px;
-  box-shadow: var(--focus-ring);
-}
-
-/* "Continuar de onde parou": a place where someone wrote after I left shows the sidebar's unread pill at its edge. */
+/* "Continuar de onde parou": a place where someone wrote after I left shows the sidebar's unread pill at its edge,
+   beside its face. */
 .home-row[data-unread] {
   position: relative;
 }
@@ -245,10 +252,9 @@ html:not([data-pointer]) .home-steps:focus-visible {
   content: "";
   position: absolute;
   left: 4px;
-  top: 50%;
+  top: calc(var(--row-py) + (var(--mediarow-face) - 8px) / 2);
   width: 4px;
   height: 8px;
-  margin-top: -4px;
   border-radius: 2px;
   background: var(--ink);
   pointer-events: none;

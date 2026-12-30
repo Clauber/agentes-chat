@@ -309,6 +309,7 @@ export function EventPillAction({
           tone={muted ? "muted" : "ink2"}
           numberOfLines={1}
           maxFontSizeMultiplier={CHROME_MAX_SCALE}
+          style={under ? undefined : styles.onBaseline}
         >
           {label}
         </Text>
@@ -352,7 +353,7 @@ const styles = StyleSheet.create({
   summaryRow: { alignItems: "center", flexWrap: "wrap", gap: SPACE[2] },
   // The clock flows with the words. If the button would squeeze them, it wraps beneath them.
   summaryMain: { flexBasis: ACT_TEXT_MIN, flexGrow: 1, flexShrink: 0, paddingHorizontal: SPACE[1], paddingVertical: 0 },
-  trailing: { marginLeft: "auto", maxWidth: "100%" },
+  trailing: { maxWidth: "100%" },
   fill: { flexGrow: 1 },
   footer: { gap: SPACE[2], paddingHorizontal: SPACE[2], paddingBottom: SPACE[2] },
   start: { alignItems: "flex-start" },
@@ -399,6 +400,8 @@ const styles = StyleSheet.create({
   // The button beside the sentence keeps the line's middle, and under it stands a step off the sentence.
   primary: { justifyContent: "center", paddingLeft: 4 },
   primaryUnder: { justifyContent: "center", paddingTop: 4, paddingBottom: 8 },
+  // Smaller letters on the sentence's middle end half a point over its baseline.
+  onBaseline: { transform: [{ translateY: 0.5 }] },
   onLine: { height: 18, justifyContent: "center" },
   spinner: { transform: [{ scale: 0.7 }] },
   dim: { opacity: 0.6 },

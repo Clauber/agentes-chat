@@ -1,7 +1,10 @@
 import { useAgentDetail, useAgentForYou } from "@agenteschat/client";
+import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { can } from "@agenteschat/client/lib/permissions";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { GroupedFooter, GroupedList, GroupedRow, useRevealCount } from "@/ui";
+import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { LoadFailed } from "../../shared/FirstUse";
 import { useNow, useOrgId, useWhen } from "../../shared/hooks";
@@ -15,14 +18,14 @@ import { TabPage } from "./TabPage";
 
 /**
  * What an agent did for you, on its own screen: its month day by day in its own tones (the web's Activity tab), then
- * every line, and how it does for who answers for it.
+ * every line, how they do for who answers for them, and the way to their audit log for who may read one.
  */
 export function DidView({ id }: { id: string }) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   const when = useWhen();
   const now = useNow();
-  const { agent, decides } = useAgentRights(id);
+  const { agent, org, decides } = useAgentRights(id);
   const name = agent?.name ?? "";
   const detail = useAgentDetail(orgId, id);
   const forYou = useAgentForYou(orgId, id);
@@ -67,10 +70,25 @@ export function DidView({ id }: { id: string }) {
         <LoadFailed error={forYou.error} onRetry={() => void forYou.refetch()} />
       ) : null}
       <PerformanceSection orgId={orgId} agentId={id} enabled={decides} />
+      {/* What they did outside the conversation too, for who may read the audit log. */}
+      {can(org, "view_audit") ? (
+        <View style={styles.apart}>
+          <GroupedList>
+            <GroupedRow
+              icon="list"
+              label={t("rightHand.settings.audit", agentGrammar(name))}
+              labelLines={0}
+              chevron
+              onPress={() => router.push({ pathname: "/settings/audit", params: { agent: id } })}
+            />
+          </GroupedList>
+        </View>
+      ) : null}
     </TabPage>
   );
 }
 
 const styles = StyleSheet.create({
   pixels: { marginBottom: SPACE[4] },
+  apart: { marginTop: SPACE[6] },
 });

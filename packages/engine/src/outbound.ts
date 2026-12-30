@@ -3,11 +3,13 @@ import {
   type OutboundCode,
   outboundUrlProblem,
   TextPrints,
+  UNKNOWN_TEXT,
   urlCopiesPrivateText,
   urlsIn,
 } from "@agenteschat/adapters";
 import { and, desc, eq, gt, inArray, isNull, not, or, schema, sql } from "@agenteschat/db";
-import { stringsIn } from "./format";
+import { stringsIn, stringsOf } from "./format";
+import { askedByRunOf } from "./runs";
 import type { ToolContext, ToolOutput } from "./tools/types";
 import { IMAGE_SEARCH_TOOL, WEB_FETCH_TOOL, WEB_SEARCH_TOOL } from "./web-tools";
 
@@ -34,9 +36,13 @@ interface RunReads {
   /** What the agent wrote to its browser: where it can make a page or a tool's answer show any address. */
   written: TextPrints;
   names: Map<string, string>;
-  /** Null: a call outside a stored run, never cached. */
+  /** The run, or a background task's first (`readsIdOf`). Null: a call of neither, never cached. */
   runId: string | null;
+  /** A background task's, not all of which this process saw: any text may come from what it read. */
+  lost?: true;
 }
+
+const privateTextOf = (reads: RunReads) => (reads.lost ? UNKNOWN_TEXT : reads.privateText);
 
 const bytesOf = (reads: RunReads) => reads.privateText.bytes + reads.written.bytes;
 
@@ -66,9 +72,39 @@ export const holdsRunReads = (runId: string) => cache.has(runId);
 
 /**
  * Drops a run's reads: one that ended (done, failed, canceled) never checks an address again. A run that parked (an
- * approval, its computer, a plan's limit) keeps them for when it goes on.
+ * approval, its computer, a plan's limit) keeps them for when it goes on. So does a background task cut off, for the
+ * one that resumes it.
  */
 export const forgetRunReads = (runId: string) => evict(runId);
+
+/**
+ * A background task starts: it has read what its starting run has, whole where this process still holds that. Its own
+ * reads are kept nowhere else, so a task whose were never opened here, or went since, is one that can't say (`lost`).
+ */
+export function openTaskReads(taskId: string, runId: string) {
+  if (cache.has(taskId)) return;
+  const run = cache.get(runId);
+  const reads = run
+    ? {
+        ...run,
+        runId: taskId,
+        seen: new Set(run.seen),
+        privateText: run.privateText.copy(),
+        written: run.written.copy(),
+        names: new Map(run.names),
+      }
+    : emptyReads(taskId);
+  keep(taskId, reads);
+  grew(reads, bytesOf(reads));
+}
+
+/** What a call's reads are kept under: its run, or the first of the background tasks it resumes, whose session it has. */
+export function readsIdOf(ctx: Pick<ToolContext, "runId" | "bridge">): string {
+  const task = ctx.bridge?.firstTaskId ?? ctx.bridge?.taskId;
+  if (ctx.runId || !task) return ctx.runId;
+  if (!cache.has(task)) keep(task, { ...emptyReads(task), lost: true });
+  return task;
+}
 
 /** Tests: the runs the cache holds, least recently used first, their bytes, and one run's. */
 export const outboundCached = (runId?: string) => {
@@ -82,15 +118,19 @@ export const outboundCached = (runId?: string) => {
  * run except the public web's. Null: the agent may open it.
  */
 export async function checkOutboundUrl(
-  ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "runId" | "channelId" | "threadRootId" | "triggerMessageId">,
+  ctx: Pick<
+    ToolContext,
+    "db" | "orgId" | "agentId" | "runId" | "bridge" | "channelId" | "threadRootId" | "triggerMessageId"
+  >,
   url: string,
 ): Promise<{ code: OutboundCode; message: string } | null> {
   const reads = await runReads(ctx);
   const seen = reads.seen;
   // The cheap checks first: a plain address needs no conversation.
-  if (!outboundUrlProblem(url, { privateText: reads.privateText })) return null;
+  const privateText = privateTextOf(reads);
+  if (!outboundUrlProblem(url, { privateText })) return null;
   for (const u of await conversationUrls(ctx)) seen.add(u);
-  return outboundUrlProblem(url, { seen: (u) => seen.has(u), privateText: reads.privateText });
+  return outboundUrlProblem(url, { seen: (u) => seen.has(u), privateText });
 }
 
 /** `checkOutboundUrl` as a tool's refusal (its code in `data.code`, final for the continuation), null to go on. */
@@ -120,9 +160,13 @@ function cachedReads(runId: string): RunReads {
     return reads;
   }
   reads = emptyReads(runId);
+  keep(runId, reads);
+  return reads;
+}
+
+function keep(runId: string, reads: RunReads) {
   if (cache.size >= CACHED_RUNS) evict(cache.keys().next().value as string);
   cache.set(runId, reads);
-  return reads;
 }
 
 /**
@@ -135,11 +179,11 @@ function browserPage(tool: string, data: unknown): string | null {
   return normalizeUrl(d.url);
 }
 
-/** The links people outside wrote in the emails an agent's own mailbox shows (`sentLinks`), as the tool itself says. */
-function mailedLinks(tool: string, data: unknown): string[] {
-  const links = (data as { sentLinks?: unknown } | null | undefined)?.sentLinks;
-  if (!tool.startsWith("mail_own_") || !Array.isArray(links)) return [];
-  return links.filter((u) => typeof u === "string");
+/** The links in the emails a mailbox tool shows, as the tool itself says (`mailedLinks`); null: it shows none. */
+function mailShown(tool: string, data: unknown) {
+  const d = (data ?? {}) as { sentLinks?: unknown; newLinks?: unknown; sentTo?: unknown };
+  if (!tool.startsWith("mail_") || !Array.isArray(d.sentTo)) return null;
+  return { sentLinks: stringsOf(d.sentLinks), newLinks: stringsOf(d.newLinks), sentTo: stringsOf(d.sentTo) };
 }
 
 /**
@@ -148,18 +192,22 @@ function mailedLinks(tool: string, data: unknown): string[] {
  * browser is on is the exception, with the addresses that page shows on its own site: that server already has what
  * they carry, so going back sends nothing new. Unless the agent wrote that text to the browser itself: a tool's answer
  * repeats what it was asked (`find`, a target) beside the page, and a field shows what was typed in it, and neither
- * came from the server. A link somebody outside sent to the agent's own address is one too: its sender wrote what it
- * carries, as a confirmation link that repeats the agent's address or the page to go back to.
+ * came from the server. A link in an email is seen too when the email is older than the run, whatever it carries. In a
+ * newer one, which may bring back what the agent wrote to a service, it may repeat only the reader's address and the
+ * site of a page to go back to.
  */
 function addResult(reads: RunReads, tool: string, content: string, data?: unknown) {
   const web = tool === WEB_SEARCH_TOOL || tool === WEB_FETCH_TOOL || tool === IMAGE_SEARCH_TOOL;
   const page = browserPage(tool, data);
   if (page) reads.seen.add(page);
-  for (const u of mailedLinks(tool, data)) reads.seen.add(u);
+  const mail = mailShown(tool, data);
+  for (const u of mail?.sentLinks ?? []) reads.seen.add(u);
   const site = page && new URL(page).host;
-  for (const u of urlsIn(content)) {
+  // A step keeps the start of a long email, and all its links.
+  for (const u of [...urlsIn(content), ...(mail?.newLinks ?? [])]) {
     const own = site !== null && new URL(u).host === site && !urlCopiesPrivateText(u, reads.written);
-    if (web || own || reads.seen.has(u) || !urlCopiesPrivateText(u, reads.privateText)) reads.seen.add(u);
+    if (web || own || reads.seen.has(u) || !urlCopiesPrivateText(u, privateTextOf(reads), mail?.sentTo))
+      reads.seen.add(u);
   }
   // The public web's results are no private text.
   if (web) return;
@@ -182,26 +230,27 @@ function addWritten(reads: RunReads, tool: string, input: unknown) {
 
 /**
  * A tool's whole output, as the model got it: run steps keep only its first 4000 characters, and the check must
- * see all of it. Called by the gateway for each result of a stored run, with the call's input.
+ * see all of it. Called by the gateway for each result, with the call's input (`readsId`: `readsIdOf`).
  */
-export function recordRead(runId: string, tool: string, content: string, data?: unknown, input?: unknown) {
-  if (!UUID.test(runId)) return;
-  const reads = cachedReads(runId);
+export function recordRead(readsId: string, tool: string, content: string, data?: unknown, input?: unknown) {
+  if (!UUID.test(readsId)) return;
+  const reads = cachedReads(readsId);
   addWritten(reads, tool, input);
   addResult(reads, tool, content, data);
 }
 
-async function runReads(ctx: Pick<ToolContext, "db" | "orgId" | "runId">): Promise<RunReads> {
-  // A call outside a stored run (a test's bare context) has no reads.
-  if (!UUID.test(ctx.runId)) return emptyReads();
-  const reads = cachedReads(ctx.runId);
+async function runReads(ctx: Pick<ToolContext, "db" | "orgId" | "runId" | "bridge">): Promise<RunReads> {
+  // A call of no run and no task (a test's bare context) has no reads.
+  const id = readsIdOf(ctx);
+  if (!UUID.test(id)) return emptyReads();
+  const reads = cachedReads(id);
   const steps = await ctx.db
     .select({ seq: schema.agentRunSteps.seq, kind: schema.agentRunSteps.kind, data: schema.agentRunSteps.data })
     .from(schema.agentRunSteps)
     .where(
       and(
         eq(schema.agentRunSteps.orgId, ctx.orgId),
-        eq(schema.agentRunSteps.runId, ctx.runId),
+        eq(schema.agentRunSteps.runId, askedByRunOf(ctx)),
         inArray(schema.agentRunSteps.kind, ["tool_call", "tool_result"]),
         gt(schema.agentRunSteps.seq, reads.seq),
       ),
@@ -223,16 +272,16 @@ async function runReads(ctx: Pick<ToolContext, "db" | "orgId" | "runId">): Promi
 
 /**
  * Addresses people and agents wrote where this run answers: its thread, and the channel's latest messages. What
- * this agent posted since the run started is left out: an address it posted itself is no seen address.
+ * this agent posted since the run a call answers to (`askedByRunOf`) started is left out, or all of it when that run is
+ * gone: an address it posted itself is no seen address.
  */
-async function conversationUrls(
-  ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "runId" | "channelId" | "threadRootId" | "triggerMessageId">,
-): Promise<string[]> {
+async function conversationUrls(ctx: Parameters<typeof checkOutboundUrl>[0]): Promise<string[]> {
   const m = schema.messages;
   const ids = [ctx.threadRootId, ctx.triggerMessageId].filter((id) => UUID.test(id));
   if (!UUID.test(ctx.channelId)) return [];
-  const own = UUID.test(ctx.runId)
-    ? sql`(${m.authorAgentId} is not distinct from ${ctx.agentId} and ${m.createdAt} >= (select ${schema.agentRuns.createdAt} from ${schema.agentRuns} where ${schema.agentRuns.id} = ${ctx.runId}))`
+  const runs = schema.agentRuns;
+  const own = UUID.test(readsIdOf(ctx))
+    ? sql`(${m.authorAgentId} is not distinct from ${ctx.agentId} and ${m.createdAt} >= coalesce((select ${runs.createdAt} from ${runs} where ${eq(runs.id, askedByRunOf(ctx))}), '-infinity'))`
     : sql`false`;
   const scope = and(eq(m.orgId, ctx.orgId), eq(m.channelId, ctx.channelId), isNull(m.deletedAt), not(own));
   const [thread, recent] = await Promise.all([

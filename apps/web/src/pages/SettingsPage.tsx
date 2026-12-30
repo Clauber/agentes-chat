@@ -20,13 +20,14 @@ import {
 import { selfHosted, showsAbout } from "@agenteschat/client/lib/about";
 import { keyRemovalText } from "@agenteschat/client/lib/ai-accounts";
 import { keyAgents } from "@agenteschat/client/lib/ai-hub";
+import { amountProblem, amountText, parseAmount } from "@agenteschat/client/lib/amounts";
 import { composioUsageText, showsComposioUsage } from "@agenteschat/client/lib/composio";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
 import { errorText, keyRefusal } from "@agenteschat/client/lib/errors";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { formatShortDate, formatUsd } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
-import { settingsSectionNameKey, settingsSectionTextKey } from "@agenteschat/client/lib/personal-view";
+import { settingsSectionNameKey } from "@agenteschat/client/lib/personal-view";
 import {
   isProviderId,
   keyFacts,
@@ -37,7 +38,6 @@ import {
 } from "@agenteschat/client/lib/providers";
 import type { RoleTab } from "@agenteschat/client/lib/roles";
 import { settingsTabs } from "@agenteschat/client/lib/settings-nav";
-import { parseAmount } from "@agenteschat/client/lib/text";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
   Alert,
@@ -66,13 +66,14 @@ import {
   useScrollSides,
 } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentProps, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AboutSection } from "@/components/AboutSettings";
 import { AccountSection } from "@/components/AccountSettings";
 import { AgentEmailSettings } from "@/components/AgentEmailSettings";
 import { AgentsAccessSection } from "@/components/AgentsAccess";
 import { AiAppsSection } from "@/components/AiApps";
+import { AmountInput } from "@/components/AmountInput";
 import { AppearanceSection } from "@/components/AppearanceSettings";
 import { ApprovalsSection } from "@/components/ApprovalCover";
 import { WorkspaceApprovalsRow } from "@/components/ApprovalsLevelDialog";
@@ -83,7 +84,6 @@ import { AiAccountsActions, AiAccountsTab, AiRow, UsesButton } from "@/component
 import { EndpointForm } from "@/components/ai/EndpointForm";
 import { JevSection } from "@/components/ai/Jev";
 import { usePlanHold } from "@/components/ai/plan-hold";
-import { BillingLinkButton } from "@/components/BillingLinkButton";
 import { CaptchaRecoverySwitch } from "@/components/CaptchaSettings";
 import { ConnectorsSection } from "@/components/Connectors";
 import type { ConnectStart } from "@/components/devices/ConnectDialog";
@@ -91,8 +91,8 @@ import { DevicePage } from "@/components/devices/DevicePage";
 import { DevicesSection } from "@/components/devices/DevicesSection";
 import { ImportExportSection } from "@/components/ImportFlow";
 import { IntegrationAppsSection } from "@/components/IntegrationApps";
-import { BillingMeters } from "@/components/Limits";
-import { ErrorState, LoadingList } from "@/components/Loading";
+import { PlanAndBilling } from "@/components/Limits";
+import { ErrorState, LoadingCards, LoadingList } from "@/components/Loading";
 import { MediaSettingsSection } from "@/components/MediaSettings";
 import { useNavDrawer } from "@/components/NavDrawer";
 import { NoticePrefsSection } from "@/components/NoticePrefs";
@@ -103,6 +103,7 @@ import { MyFace, OrgLogoDialog, OrgMark } from "@/components/ProfilePhoto";
 import { KeyRefused, KeySite } from "@/components/ProviderKey";
 import { ReportProblem, useProblemReports } from "@/components/ReportProblem";
 import { RolesSection } from "@/components/roles/RolesSection";
+import { SettingsGroup } from "@/components/SettingsGroup";
 import { SettingsHeadActions, SettingsHeadSlot } from "@/components/SettingsHead";
 import { StorageSection } from "@/components/StorageSettings";
 import { LinkedAccountsSection } from "@/components/SurfaceLink";
@@ -158,6 +159,7 @@ function Settings({
   tab,
   create,
   service,
+  forAgentId,
 }: {
   /** The section a link names; none (`/settings`): Geral for who opens it, else their first one. */
   section?: SettingsSection;
@@ -185,6 +187,7 @@ function Settings({
   create?: boolean;
   /** Conectores: the service whose page is open. */
   service?: string;
+  forAgentId?: string;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -207,7 +210,6 @@ function Settings({
   // One short list of entries, each a page whose tabs are the sections it holds, every other section under Advanced
   // (a personal workspace's own short list, ADR 0159 §3). A section's own address marks its entry.
   const personal = isPersonal(org);
-  const opens = (id: SettingsSection) => visible.some((s) => s.id === id);
   // People joins a personal workspace's short list once someone else is a member (a family).
   const { others } = usePersonalView();
   const short = settingsShort(org, server, others);
@@ -217,14 +219,6 @@ function Settings({
   const marked = settingsNavEntry(current, open, short);
   const tabs = settingsTabs(marked, open, short).filter(isSettingsSection);
   const waiting = useJoinRequests(org.id, tabs.includes("invites")).data?.length ?? 0;
-  const inAdvanced = nav.advanced.some((s) => s.id === marked);
-  const [opened, setOpened] = useState(inAdvanced);
-  // A section of Advanced opened by its address (⌘K, a card, a notice) shows in the list in that same render (the
-  // strip centres its key then), and the list stays open after leaving it.
-  const advanced = opened || inAdvanced;
-  useEffect(() => {
-    if (inAdvanced) setOpened(true);
-  }, [inAdvanced]);
   const strip = useRef<HTMLDivElement>(null);
   const compact = useNavDrawer()?.compact ?? false;
   const [headActs, setHeadActs] = useState<HTMLElement | null>(null);
@@ -252,9 +246,6 @@ function Settings({
     </li>
   );
 
-  // Plan and billing stands on AI and usage's page: its own address opens that page at it, so the entry the list marks
-  // is the page shown.
-  const page = current === "billing" ? "usage" : current;
   const sections = (
     <>
       {current === "account" && <AccountSection />}
@@ -283,20 +274,13 @@ function Settings({
           mail={mail}
           account={account}
           service={service}
+          forAgentId={forAgentId}
         />
       )}
       {current === "storage" && <StorageSection />}
       {current === "devices" && (device ? <DevicePage path={device} /> : <DevicesSection start={connect} />)}
-      {page === "usage" && (
-        <>
-          <UsageTabsSection person={person} opens={usageTab} />
-          {opens("billing") && (
-            <SettingsPart id="billing" here={current === "billing"}>
-              <BillingSection />
-            </SettingsPart>
-          )}
-        </>
-      )}
+      {current === "usage" && <UsageTabsSection person={person} opens={usageTab} />}
+      {current === "billing" && <PlanAndBilling />}
       {current === "import" && <ImportExportSection />}
       {current === "about" && <AboutSection />}
     </>
@@ -333,22 +317,13 @@ function Settings({
             <ul>{nav.main.map(link)}</ul>
           </div>
           {nav.advanced.length > 0 && (
-            <div className="settings__group">
-              <ul>
-                <li>
-                  <button
-                    type="button"
-                    className="settings__link"
-                    aria-expanded={advanced}
-                    onClick={() => setOpened(!advanced)}
-                  >
-                    <Icon name={advanced ? "chevronDown" : "chevronRight"} size={18} />
-                    {t("settings.advanced")}
-                  </button>
-                </li>
-                {advanced && nav.advanced.map(link)}
-              </ul>
-            </div>
+            <SettingsGroup
+              id="advanced"
+              title={t("settings.advanced")}
+              current={nav.advanced.some((s) => s.id === marked)}
+            >
+              {nav.advanced.map(link)}
+            </SettingsGroup>
           )}
           {/* In the desktop app with its own settings layer: This {{device}}'s sections, opened there (ADR 0265 §2). */}
           <ThisDeviceSettingsGroup />
@@ -393,81 +368,63 @@ function Settings({
 }
 
 /**
- * A section that stands on another one's page: Plan and billing on AI and usage, a card with its own title (a second
- * page title there read as two pages in one). Opened by its own address (`here`), the page opens at it.
- */
-function SettingsPart({ id, here, children }: { id: "billing"; here: boolean; children: ReactNode }) {
-  const part = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (!here) return;
-    // After the router has put the page's scroll where it keeps it.
-    const frame = requestAnimationFrame(() => part.current?.scrollIntoView?.({ block: "start" }));
-    return () => cancelAnimationFrame(frame);
-  }, [here]);
-  // Named by its card's title (`settings-part-<id>`).
-  return (
-    <section ref={part} className="settings__section settings__part" aria-labelledby={`settings-part-${id}`}>
-      {children}
-    </section>
-  );
-}
-
-/**
- * Plano e cobrança (ADR 0079): people and files against the plan's limits; the plan, card and invoices live on the
- * billing service, opened signed in.
- */
-function BillingSection() {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  return (
-    <Card>
-      <CardHeader
-        id="settings-part-billing"
-        title={t(settingsSectionNameKey(org, "billing"))}
-        subtitle={t(settingsSectionTextKey(org, "billing"))}
-      />
-      <BillingMeters />
-      <div className="ac-acts">
-        <BillingLinkButton orgId={org.id} from="settings" icon="external">
-          {t("billing.open")}
-        </BillingLinkButton>
-      </div>
-    </Card>
-  );
-}
-
-/**
  * Geral: the org's rows, the context every agent reads, then a
  * tile per area with how it is now. Every change saves by itself: name on blur, zone on pick, context
  * while typing. In a personal workspace it is About you (ADR 0159 §3): the context first, in the person's words, then
  * the time zone, name, checks and mode, and no tiles.
  */
 function GeneralSection() {
-  const { t } = useTranslation();
   const { org } = useOrg();
   const settings = useSettings(org.id);
+  return (
+    <>
+      {settings.data ? (
+        <GeneralForm key={org.id} settings={settings.data} />
+      ) : settings.isError ? (
+        <ErrorState error={settings.error} onRetry={() => void settings.refetch()} />
+      ) : (
+        <LoadingCards count={2} />
+      )}
+      {/* Once the form's place has its first answer, so the form never pushes these down. */}
+      {settings.isFetched && (
+        <>
+          <TeamMemoryCard />
+          <UsageStatisticsCard />
+          <ProblemReportCard />
+          {org.role === "owner" && !org.deletion && <WorkspaceDangerCard org={org} />}
+        </>
+      )}
+    </>
+  );
+}
+
+/**
+ * What the settings fill. Drawn only once they are here: each field saves by itself, so one typed in while empty would
+ * replace what the workspace has.
+ */
+function GeneralForm({ settings }: { settings: OrgSettings }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
   const update = useUpdateSettings(org.id);
+  const nameSave = useUpdateSettings(org.id);
+  const contextSave = useUpdateSettings(org.id);
   const editable = can(org, "configure");
   const personal = isPersonal(org);
-  const [name, setName] = useState("");
-  const [context, setContext] = useState("");
-  const [timezone, setTimezone] = useState("");
+  // Only what is typed here and not saved yet: an untouched field follows the settings, so leaving it never puts an old
+  // copy back over a change made elsewhere.
+  const [nameDraft, setNameDraft] = useState<string | null>(null);
+  const [contextDraft, setContextDraft] = useState<string | null>(null);
+  const name = nameDraft ?? settings.name;
+  const context = contextDraft ?? settings.context;
+  // What the server is about to keep: undone back to the saved text while a save is on its way, that text goes too.
+  const contextKept = (contextSave.isPending ? contextSave.variables.context : undefined) ?? settings.context;
   const [logo, setLogo] = useState(false);
   const [switching, setSwitching] = useState(false);
   const [saved, setSaved] = useState(false);
-  const loaded = useRef<string | null>(null);
   const contextTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const savedTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const contextRef = useRef<HTMLTextAreaElement>(null);
   const contextLimit = useTextLimit(FIELD_LIMITS.workspaceContext);
-  // Filled once per org: a refetch after a save must not undo what is being typed.
-  useEffect(() => {
-    if (!settings.data || loaded.current === org.id) return;
-    loaded.current = org.id;
-    setName(settings.data.name);
-    setContext(settings.data.context);
-    setTimezone(settings.data.timezone);
-  }, [settings.data, org.id]);
   useEffect(
     () => () => {
       clearTimeout(contextTimer.current);
@@ -476,33 +433,38 @@ function GeneralSection() {
     [],
   );
 
-  const save = (patch: Partial<OrgSettings>) => {
+  const save = (patch: Partial<OrgSettings>, onSaved?: () => void, by = update) => {
     if (!editable) return;
-    update.mutate(patch, {
-      onSuccess: () => {
+    // Its promise, not `mutate`'s callbacks: those are dropped when another field is saved before the answer.
+    by.mutateAsync(patch).then(
+      () => {
+        onSaved?.();
         setSaved(true);
         clearTimeout(savedTimer.current);
         savedTimer.current = setTimeout(() => setSaved(false), 1800);
       },
-    });
+      () => {},
+    );
   };
   const saveName = () => {
     const next = name.trim();
-    if (!next) {
-      setName(settings.data?.name ?? "");
-      return;
-    }
-    if (next !== settings.data?.name) save({ name: next });
+    if (!next) return setNameDraft(null);
+    // Shown as saved while its save is on its way: the words stay until the answer, which may be a refusal.
+    if (next === settings.name) return nameSave.isPending ? undefined : setNameDraft(null);
+    save({ name: next }, () => setNameDraft((now) => (now === nameDraft ? null : now)), nameSave);
   };
+  const saveContext = (value: string) =>
+    save({ context: value }, () => setContextDraft((now) => (now === value ? null : now)), contextSave);
   const changeContext = (value: string) => {
-    setContext(value);
     clearTimeout(contextTimer.current);
+    if (!contextSave.isPending && value === settings.context) return setContextDraft(null);
+    setContextDraft(value);
     if (overLimit(value, contextLimit)) return;
-    contextTimer.current = setTimeout(() => save({ context: value }), 800);
+    contextTimer.current = setTimeout(() => saveContext(value), 800);
   };
   const flushContext = () => {
     clearTimeout(contextTimer.current);
-    if (settings.data && context !== settings.data.context && !overLimit(context, contextLimit)) save({ context });
+    if (context !== contextKept && !overLimit(context, contextLimit)) saveContext(context);
   };
   const addIdea = (label: string) => {
     const value = `${context.replace(/\s*$/, "")}${context.trim() ? "\n\n" : ""}${label}: `;
@@ -538,7 +500,7 @@ function GeneralSection() {
         id="set-name"
         spellCheck={false}
         value={name}
-        onChange={(e) => setName(e.target.value)}
+        onChange={(e) => setNameDraft(e.target.value)}
         onBlur={saveName}
         onKeyDown={(e) => {
           if (e.key === "Enter") e.currentTarget.blur();
@@ -550,10 +512,9 @@ function GeneralSection() {
   const zoneRow = (
     <SettingRow title={t("settings.timezone")} hint={t("settings.timezoneHelp")}>
       <ZoneSelect
-        value={timezone || "UTC"}
+        value={settings.timezone || "UTC"}
         onChange={(zone) => {
-          setTimezone(zone);
-          if (zone !== settings.data?.timezone) save({ timezone: zone });
+          if (zone !== settings.timezone) save({ timezone: zone });
         }}
         disabled={!editable}
         aria-label={t("settings.timezone")}
@@ -564,9 +525,9 @@ function GeneralSection() {
     <SettingRow title={actionCheck} hint={t(modeKey(org, "settings.actionCheckHelp"))}>
       <Switch
         id="set-action-check"
-        checked={settings.data?.actionCheck ?? true}
+        checked={settings.actionCheck}
         onCheckedChange={(on) => save({ actionCheck: on })}
-        disabled={!editable || !settings.data}
+        disabled={!editable}
       />
     </SettingRow>
   ); // Who the workspace is for (ADR 0159 §4): the mode it is in now and, for who configures it, the switch to the other.
@@ -651,17 +612,12 @@ function GeneralSection() {
       {personal ? contextCard : workspaceCard}
       {personal ? workspaceCard : contextCard}
 
-      <TeamMemoryCard />
-
-      <UsageStatisticsCard />
-      <ProblemReportCard />
-      {org.role === "owner" && !org.deletion && <WorkspaceDangerCard org={org} />}
       <OrgLogoDialog open={logo} onClose={() => setLogo(false)} />
       <WorkspaceModeDialog
         open={switching}
         to={personal ? "team" : "personal"}
         onClose={() => setSwitching(false)}
-        onSwitched={(next) => setName(next.name)}
+        onSwitched={() => setNameDraft(null)}
       />
     </>
   );
@@ -1113,10 +1069,9 @@ function DefaultBudgetCard() {
   const saved = settings.data?.defaultAgentBudgetUsd;
   const [value, setValue] = useState("");
   useEffect(() => {
-    if (saved !== undefined) setValue(new Intl.NumberFormat(i18n.language).format(saved));
+    if (saved !== undefined) setValue(amountText(i18n.language, saved));
   }, [saved, i18n.language]);
-  const amount = parseAmount(value);
-  const invalid = value.trim() !== "" && !(amount > 0);
+  const amount = parseAmount(value, i18n.language);
   const dirty = saved !== undefined && amount > 0 && amount !== saved;
   return (
     <Card aria-labelledby="sec-default-budget">
@@ -1141,12 +1096,12 @@ function DefaultBudgetCard() {
               name: t("common.about", { label: t("settings.defaultBudget") }),
               text: t("settings.defaultBudgetHelp"),
             }}
-            error={invalid ? t("agent.budgetInvalid") : undefined}
+            error={amountProblem(t, i18n.language, value)}
           >
-            <Input
-              inputMode="decimal"
+            <AmountInput
+              bare
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onValueChange={setValue}
               readOnly={!editable}
               disabled={saved === undefined}
             />

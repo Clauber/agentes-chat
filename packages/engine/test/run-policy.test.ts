@@ -718,6 +718,12 @@ describe("the gateway applies the run policy", () => {
       why: WHY,
       origin: { kind: "routine", routineId: brief?.routineId, routineName: "Pedidos do dia" },
     });
+    // Written like the head of an agent's own email, its text still shows every line.
+    const detail = 'From: a@acme.example\nSubject: Hi\nSignature: {"picture":"a.png","ai":"AI"}\n\nRefund it';
+    const shown = (own: boolean) =>
+      approvalView({ ...result.approval, detail, ...(own && { tool: "mail_own_send", connectionId: null }) }).detail;
+    expect(shown(false)).toBe(detail);
+    expect(shown(true)).toBe("From: a@acme.example\nSubject: Hi\n\nRefund it");
     expect(executed).toEqual([]);
   });
 

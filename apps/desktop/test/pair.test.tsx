@@ -381,10 +381,13 @@ describe("pairing from the app", () => {
       host.mac.screen = true;
       await until(() => end("Screen Recording") === "On", 8000);
       expect(el.querySelector(".dk-sh__wait")).toBeNull();
-      // Accessibility: its pane, and the wait under it with no Quit & Reopen (it applies at once).
+      // Accessibility: the system's prompt first too, and the wait under it with no Quit & Reopen (it applies at once).
+      await act(async () => button(rowOf(el, "Accessibility"), "Turn on")?.click());
+      await until(() => waits("Accessibility") !== null);
+      expect(host.mac.accessibilityAsks).toBe(1);
+      expect(host.mac.panes).toEqual(["screen", "disk"]);
       await act(async () => button(rowOf(el, "Accessibility"), "Turn on")?.click());
       expect(host.mac.panes).toEqual(["screen", "disk", "accessibility"]);
-      await until(() => waits("Accessibility") !== null);
       expect(waits("Accessibility")).toBe("In the System Settings that opened, turn on agentes.chat in the list.");
       host.mac.accessibility = true;
       await act(async () => window.dispatchEvent(new Event("focus")));

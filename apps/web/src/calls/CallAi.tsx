@@ -11,6 +11,7 @@ import { Button, CallTileNotice, Popover, useHoverCard } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { useAiWayOut } from "@/components/AiWayOut";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { useOrg } from "@/components/org-context";
 import { usePlanShare } from "@/components/PlanOwnerOnly";
@@ -107,6 +108,7 @@ function Details({
   const navigate = useNavigate();
   const agent = dir.agentById.get(agentId);
   const share = usePlanShare(agent);
+  const way = useAiWayOut(agentId);
   const words = useCallAiWords()(ai);
   const fix = agent ? callAiFix(ai, agent, me.user.id, org) : null;
   const shared = fix === "share" ? share : null;
@@ -118,8 +120,10 @@ function Details({
       search: { tab: "settings", sec },
     });
   };
-  const act = (label: string, run: () => void) => (
-    <Button size="sm" variant="primary" onClick={run}>
+  // Its AI is what stops it: whoever may not change it asks who may, in place of the line that says who that is.
+  const asksAi = ai.code === "no_ai" || ai.code === "limit";
+  const act = (label: string, run: () => void, off = false) => (
+    <Button size="sm" variant="primary" disabled={off} onClick={run}>
       {label}
     </Button>
   );
@@ -133,7 +137,9 @@ function Details({
         ? act(t("usageCard.raiseBudget"), () => settings("budget"))
         : fix === "computer"
           ? act(t("outage.view"), () => settings("computer"))
-          : shared?.actions;
+          : fix === "ask" && asksAi && way?.to === "ask"
+            ? act(way.label, way.run, way.off)
+            : shared?.actions;
   return (
     <div className="call-ai__body">
       <b className="call-ai__title">{words}</b>
@@ -141,7 +147,9 @@ function Details({
         {shared?.text ??
           callAiLine(t, ai, agent ?? { name, ownerUserId: null }, (id) => dir.memberById.get(id)?.name, dir.roleName)}
       </p>
-      {agent && fix === "ask" && <p className="muted">{callAiAsk(t, ai, agent, dir.ownerName(agent))}</p>}
+      {agent && fix === "ask" && !(asksAi && way) && (
+        <p className="muted">{callAiAsk(t, ai, agent, dir.ownerName(agent))}</p>
+      )}
       {actions && <div className="call-ai__acts">{actions}</div>}
     </div>
   );

@@ -5,6 +5,7 @@ import {
   useAgentBrain,
   useAgentDetail,
   useApi,
+  useApprovalRules,
   useCatalog,
   useConfirmSetup,
   useConnections,
@@ -25,9 +26,11 @@ import {
 } from "@agenteschat/client/lib/access-levels";
 import { channelsAfter, sameAudience } from "@agenteschat/client/lib/agent-edit";
 import { hasAgentOwner } from "@agenteschat/client/lib/agent-owner";
+import { amountProblem, amountText } from "@agenteschat/client/lib/amounts";
 import { audienceOf, audiencePatch, managesAgent } from "@agenteschat/client/lib/audience";
 import { firstName } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { readBudget } from "@agenteschat/client/lib/new-agent";
 import { addsAgentsTo } from "@agenteschat/client/lib/permissions";
 import { rolePicksInSight } from "@agenteschat/client/lib/personal-view";
 import { planOf } from "@agenteschat/client/lib/plans";
@@ -73,7 +76,7 @@ import { ConnectorIcon } from "../../connectors/ConnectorIcon";
 import { openTemplatesAfterAbout } from "../../right-hand/FirstRun";
 import { useFailed } from "../../routines/hooks";
 import { resourceName, useConnectedById, useSetLevels } from "../../settings/hooks";
-import { Gap, Lead, SettingsPage, useUnsavedGuard } from "../../settings/parts";
+import { Gap, SettingsPage, useUnsavedGuard } from "../../settings/parts";
 import { Face } from "../../shared/Face";
 import { LoadFailed } from "../../shared/FirstUse";
 import { useDirectory, useMeId, useOwnsAgent } from "../../shared/hooks";
@@ -182,11 +185,12 @@ function AboutYouStep({ typed }: { typed: string | null }) {
   return (
     <SettingsPage
       title={t("agentSetup.firstRun.about.titlePersonal")}
+      subtitle={t("agentSetup.firstRun.about.descPersonal")}
       // Saving: the bar's spinner where Save was, the page locked under it.
       busy={save.isPending}
       action={{
         label: t("common.save"),
-        disabled: !text || !settings.isSuccess,
+        disabled: !text || !settings.data,
         onPress: () =>
           save.mutate(
             { context: text },
@@ -202,43 +206,53 @@ function AboutYouStep({ typed }: { typed: string | null }) {
           ),
       }}
     >
-      <Lead>{t("agentSetup.firstRun.about.descPersonal")}</Lead>
       <Gap />
-      <GroupedList>
-        {LIFE_AREAS.map((area) => (
-          <GroupedRow
-            key={area}
-            label={t(`teamPlan.lifeArea.${area}`)}
-            checked={picked.has(area)}
-            many
-            onPress={() => toggle(area)}
-          />
-        ))}
-      </GroupedList>
-      <GroupedHeader
-        {...(other
-          ? {}
-          : {
-              hint: {
-                name: t("common.about", { label: t("agentSetup.firstRun.about.linePersonal") }),
-                text: t("agentSetup.firstRun.about.optionalPersonal"),
-              },
-            })}
-      >
-        {t("agentSetup.firstRun.about.linePersonal")}
-      </GroupedHeader>
-      {/* The list draws the field's surface, as Edit agent's fields. */}
-      <GroupedList>
-        <TextArea
-          value={shown}
-          onChangeText={setLine}
-          accessibilityLabel={t("agentSetup.firstRun.about.linePersonal")}
-          minHeight={88}
-          scrollEnabled={false}
-          editable={!save.isPending}
-          style={styles.bare}
-        />
-      </GroupedList>
+      {/* Nothing to pick or write before what is saved is here: it would go over it unseen. */}
+      {!settings.data ? (
+        settings.isError ? (
+          <LoadFailed error={settings.error} onRetry={() => void settings.refetch()} />
+        ) : (
+          <Bones />
+        )
+      ) : (
+        <>
+          <GroupedList>
+            {LIFE_AREAS.map((area) => (
+              <GroupedRow
+                key={area}
+                label={t(`teamPlan.lifeArea.${area}`)}
+                checked={picked.has(area)}
+                many
+                onPress={() => toggle(area)}
+              />
+            ))}
+          </GroupedList>
+          <GroupedHeader
+            {...(other
+              ? {}
+              : {
+                  hint: {
+                    name: t("common.about", { label: t("agentSetup.firstRun.about.linePersonal") }),
+                    text: t("agentSetup.firstRun.about.optionalPersonal"),
+                  },
+                })}
+          >
+            {t("agentSetup.firstRun.about.linePersonal")}
+          </GroupedHeader>
+          {/* The list draws the field's surface, as Edit agent's fields. */}
+          <GroupedList>
+            <TextArea
+              value={shown}
+              onChangeText={setLine}
+              accessibilityLabel={t("agentSetup.firstRun.about.linePersonal")}
+              minHeight={88}
+              scrollEnabled={false}
+              editable={!save.isPending}
+              style={styles.bare}
+            />
+          </GroupedList>
+        </>
+      )}
     </SettingsPage>
   );
 }
@@ -345,6 +359,7 @@ function AppsStep({ agent }: { agent: Agent }) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const access = useAgentAccess(orgId, agent.id);
+  const rules = useApprovalRules(orgId, agent.id).data ?? null;
   const items = useConnectedById();
   const setLevels = useSetLevels();
   const { busy, run } = useStepSave(agent, "apps");
@@ -397,7 +412,7 @@ function AppsStep({ agent }: { agent: Agent }) {
             const name = resourceName(t, r, items);
             const item = r.connectionId ? items.get(r.connectionId) : undefined;
             const l = level(r);
-            const asks = asksAt(r, l, agent.approvalsLevel).length > 0;
+            const asks = asksAt(r, l, agent.approvalsLevel, rules).length > 0;
             return (
               <GroupedRow
                 key={r.id}
@@ -481,10 +496,10 @@ function WhereStep({ agent }: { agent: Agent }) {
   return (
     <SettingsPage
       title={t("agentSetup.where.title", g)}
+      subtitle={t("agentSetup.where.desc")}
       busy={busy}
       action={{ label: ok, onPress: () => void save(), disabled: !ready }}
     >
-      <GroupedFooter>{t("agentSetup.where.desc")}</GroupedFooter>
       <Gap />
       {ready ? null : (detail.isError && !detail.data) || visible.failed ? (
         <LoadFailed
@@ -678,7 +693,7 @@ function WhoStep({ agent, mode: at }: { agent: Agent; mode: AudienceMode | undef
 
 /** "How Leo works": its instructions, its monthly limit when it pays per use, its model on its AI's screen. */
 function HowStep({ agent }: { agent: Agent }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
   const owns = useOwnsAgent();
   const update = useUpdateAgent(orgId, agent.id);
@@ -693,10 +708,12 @@ function HowStep({ agent }: { agent: Agent }) {
   // Its owner: the person, or one who holds the role that answers for it (ADR 0085, addendum of 2026-11-21).
   const picksModel = onApi && (manages || owns(agent));
   const [instructions, setInstructions] = useState(agent.instructions);
-  const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
-  const typed = budget.trim().replace(",", ".");
-  const amount = typed === "" ? null : Number(typed);
-  const budgetOk = amount === null || (Number.isFinite(amount) && amount >= 0);
+  const [budget, setBudget] = useState(
+    agent.monthlyBudgetUsd == null ? "" : amountText(i18n.language, agent.monthlyBudgetUsd),
+  );
+  const { amount, invalid } = readBudget(budget, i18n.language);
+  // A saved 0 left as it is is no mistake.
+  const budgetOk = !invalid || amount === agent.monthlyBudgetUsd;
   const newBudget = seesBudget && amount !== (agent.monthlyBudgetUsd ?? null);
   const { busy, run } = useStepSave(agent, "how", instructions !== agent.instructions || newBudget);
   const save = () =>
@@ -738,7 +755,7 @@ function HowStep({ agent }: { agent: Agent }) {
             {t("agentSetup.how.budget")}
           </GroupedHeader>
           <BudgetField value={budget} onChangeText={setBudget} editable={!busy} label={t("agentSetup.how.budget")} />
-          {budgetOk ? null : <GroupedFooter>{t("agent.budgetInvalid")}</GroupedFooter>}
+          {budgetOk ? null : <GroupedFooter wrong>{amountProblem(t, i18n.language, budget)}</GroupedFooter>}
         </>
       ) : null}
       {picksModel ? (

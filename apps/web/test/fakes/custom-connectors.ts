@@ -231,6 +231,12 @@ export function createMockCustomConnectors(
       s.reviewedAt = ctx.now().toISOString();
       return clone(s);
     },
+    setCodingMode: async (orgId, id, mode) => {
+      log("customConnectors.setCodingMode", orgId, id, mode);
+      const s = find(orgId, id);
+      s.codingMode = mode;
+      return clone(s);
+    },
     disconnect: async (orgId, id) => {
       log("customConnectors.disconnect", orgId, id);
       byOrg.set(

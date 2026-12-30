@@ -29,7 +29,7 @@
   --note-blue: #1e3449;
   --note-green: #1f3d27;
   --note-purple: #33294d;
-  --note-gray: #2e2e2c;
+  --note-gray: #2e2e31;
 }
 
 .cnv__main {
@@ -1254,6 +1254,7 @@ html:not([data-pointer]) .cnv-layer__pick:focus-visible {
 /* The eye shows on the row under the pointer, on a hidden one always, and to the keys. */
 .cnv-layer__eye {
   flex: none;
+  margin-right: calc(-1 * var(--space-1));
   opacity: 0;
 }
 .cnv-layer:hover .cnv-layer__eye,

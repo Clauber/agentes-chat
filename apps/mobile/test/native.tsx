@@ -34,6 +34,7 @@ plugin({
 });
 
 const {
+  Children,
   createElement: h,
   useCallback,
   useEffect,
@@ -124,8 +125,12 @@ export const phone = {
   noSheets: false,
   /** The system opens no menu at the finger. */
   noMenus: false,
+  /** How often the iPhone's keyboard gave way to a menu that wasn't told somebody was writing. */
+  gaveWay: 0,
   /** What the system's files picker hands over: none, the person closed it. */
   picks: [] as { uri: string; name: string; size?: number }[],
+  /** What the app asked of the picker of files, each time. */
+  pickerAsked: [] as unknown[],
   /** The rows a list was told to go to by itself (`scrollToIndex`), in order. */
   rows: [] as number[],
   /** The window's width: a phone's held upright; a large screen's shows two panes. */
@@ -135,6 +140,8 @@ export const phone = {
   fontScale: 1,
   /** The screen's address parameters (`useLocalSearchParams`). */
   params: {} as Record<string, string>,
+  /** The clock's color a screen asks for over what is under it (`StatusBar`); null: the app's own. */
+  clock: null as "light" | "dark" | "auto" | null,
 };
 
 /** What the phone tells the app as it happens, by name: a listener a test calls with `tell`. */
@@ -153,9 +160,10 @@ export const tell = (event: string, what?: unknown) => {
  */
 export const now = { app: "active", focused: true, peeking: false, keyboard: false, path: "/" };
 export const goTo = (next: Partial<typeof now>) => {
-  const { app } = now;
+  const { app, focused } = now;
   Object.assign(now, next);
   if (now.app !== app) tell("app", now.app);
+  if (now.focused !== focused) tell(now.focused ? "focus" : "blur");
   tell("screen");
 };
 /** The keyboard starts down: it says it is gone (`tell("keyboardDidHide")`) once its slide ends. */
@@ -241,8 +249,9 @@ export const leaveMenu = () => systemMenu.get()?.leave();
 const FINGER_MENU = {
   available: true,
   place: async () => ({ x: 0, y: 0, width: 44, height: 44 }),
-  show: async ({ entries }: { entries: MenuEntry[] }) => {
+  show: async ({ entries, overKeys }: { entries: MenuEntry[]; overKeys: boolean }) => {
     if (phone.noMenus) throw new Error("no menu showed");
+    if (now.keyboard && !overKeys) phone.gaveWay++;
     return new Promise<string | null>((done) => {
       const answer = (id: string | null) => {
         systemMenu.set(null);
@@ -286,12 +295,15 @@ export function resetPhone() {
     back: 0,
     noSheets: false,
     noMenus: false,
+    gaveWay: 0,
     picks: [],
+    pickerAsked: [],
     rows: [],
     width: 390,
     height: 844,
     fontScale: 1,
     params: {},
+    clock: null,
   });
   Object.assign(session, { asked: [], answer: null });
   Object.assign(audio, {
@@ -450,12 +462,15 @@ function View({ ref, children, ...p }: Props) {
       ref={own}
       {...aria(p)}
       onTouchStart={p.onTouchStart ? (e) => p.onTouchStart(lands(e, e.currentTarget)) : undefined}
-      onClick={activates ? activate : undefined}
+      // One that takes the finger keeps it from the button it stands in.
+      onClick={p.onStartShouldSetResponder?.() ? (e) => e.stopPropagation() : activates ? activate : undefined}
     >
       {children}
     </div>
   );
 }
+
+const spaced = (part: ReactNode) => (typeof part === "string" ? part.replaceAll("\u00a0· ", " · ") : part);
 
 function Text({ ref, children, onPress, ...p }: Props) {
   // The innermost thing pressed takes the finger: a link's press never reaches the button it stands in.
@@ -472,7 +487,8 @@ function Text({ ref, children, onPress, ...p }: Props) {
       onTouchStart={onPress ? (e) => p.onResponderGrant?.(lands(e, e.currentTarget)) : undefined}
       onClick={onPress && !p.disabled ? pressed : undefined}
     >
-      {children}
+      {/* Where a line may break (`dotEndsLine`) changes no word people read. */}
+      {Array.isArray(children) ? Children.map(children, spaced) : spaced(children)}
     </span>
   );
 }
@@ -745,11 +761,17 @@ function PlainInput({ ref, value, defaultValue, onChangeText, onSubmitEditing, e
     autoFocus: p.autoFocus,
     disabled: !editable,
     onChange: (e: Any) => onChangeText?.(e.target.value),
+    onSelect: ({ currentTarget: { selectionStart: start, selectionEnd: end } }: Any) =>
+      p.onSelectionChange?.({ nativeEvent: { selection: { start, end } } }),
     onFocus: (e: Any) => {
       lastField = e.currentTarget;
       p.onFocus?.(press());
     },
-    onBlur: () => letsGo(() => p.onBlur?.(press())),
+    onBlur: () =>
+      letsGo(() => {
+        p.onBlur?.(press());
+        p.onEndEditing?.(press());
+      }),
     onKeyDown: (e: Any) => {
       if (e.key === "Enter") onSubmitEditing?.({ nativeEvent: { text: e.target.value } });
     },
@@ -938,6 +960,7 @@ standIn("react-native", () => ({
   Dimensions: only("Dimensions", { get: () => WINDOW, addEventListener: listener }),
   PixelRatio: only("PixelRatio", {
     get: () => 3,
+    getFontScale: () => phone.fontScale,
     roundToNearestPixel: (n: number) => n,
   }),
   Appearance: { getColorScheme: () => "light", setColorScheme: noop, addChangeListener: listener },
@@ -1000,6 +1023,34 @@ const dismissTo = (to: Href) => {
 /** A screen in `Stacked`: its place, whether it is the one on top, and its own address parameters. */
 const Placed = React.createContext<{ at: number; top: boolean; params?: Record<string, string> } | null>(null);
 const useOnTop = () => React.useContext(Placed)?.top ?? true;
+/** Whether the screen has the focus: on top of its stack, with nothing over the app's. */
+const useFocus = () => {
+  const inApp = useSyncExternalStore(
+    (changed) => hear("screen", changed).remove,
+    () => now.focused,
+  );
+  return useOnTop() && inApp;
+};
+/** Heard, as the navigation's own is: nothing is drawn as the focus comes and goes. */
+const useFocusEffect = (effect: () => (() => void) | undefined) => {
+  const top = useOnTop();
+  useEffect(() => {
+    let undo: (() => void) | undefined;
+    let on = false;
+    const follow = () => {
+      if (on === (top && now.focused)) return;
+      on = !on;
+      if (on) undo = effect();
+      else undo?.();
+    };
+    follow();
+    const { remove } = hear("screen", follow);
+    return () => {
+      remove();
+      if (on) undo?.();
+    };
+  }, [effect, top]);
+};
 const useParams = () => {
   const first = useSyncExternalStore(
     (changed) => hear("params", changed).remove,
@@ -1170,7 +1221,7 @@ function BarItems({ items }: { items: BarItem[] }) {
 function Bar({ options: o = {} }: { options?: Props }) {
   const slot = (render: Any) => (typeof render === "function" ? render({}) : null);
   return (
-    <div data-bar="">
+    <div data-bar="" data-tint={o.headerTintColor}>
       {slot(o.headerLeft)}
       <BarItems items={o.unstable_headerLeftItems?.({}) ?? []} />
       {o.headerTitle && typeof o.headerTitle === "function" ? slot(o.headerTitle) : o.title ? <h1>{o.title}</h1> : null}
@@ -1182,6 +1233,7 @@ function Bar({ options: o = {} }: { options?: Props }) {
 const inContext = (name: string) => Object.assign(React.createContext<Any>(undefined), { displayName: name });
 /** What the screen has the system draw round it, as it last said it (`navigation.setOptions`). */
 let said: Props = {};
+export const screenOptions = (): Readonly<Props> => said;
 const barChanged = new Set<() => void>();
 const setBar = (options: Props) => {
   said = { ...said, ...options };
@@ -1233,7 +1285,7 @@ export const navigation = only("navigation", {
   goBack: router.back,
   getParent: () => undefined,
   getState: () => ({ routes: [{ key: "under", name: "under" }], index: 0 }),
-  isFocused: () => true,
+  isFocused: () => now.focused,
   canGoBack: () => true,
 });
 standIn("expo-router", () => ({
@@ -1261,15 +1313,9 @@ standIn("expo-router", () => ({
     }, [at]);
   },
   useRootNavigationState: () => ({ routes: [], index: 0 }),
-  useIsFocused: () => {
-    const inApp = useSyncExternalStore(
-      (changed) => hear("screen", changed).remove,
-      () => now.focused,
-    );
-    return useOnTop() && inApp;
-  },
+  useIsFocused: useFocus,
   useIsPreview: () => now.peeking,
-  useFocusEffect: (effect: () => (() => void) | undefined) => useEffect(effect, [effect]),
+  useFocusEffect,
   usePreventRemove: (on: boolean, ask: Hold["ask"]) => {
     const at = React.useContext(Placed)?.at ?? 0;
     // One for the screen's life: drawn again between the question and its answer, it is still the one that let go.
@@ -1300,6 +1346,7 @@ standIn("expo-router", () => ({
 }));
 standIn("expo-router/react-navigation", () => ({
   CommonActions: { navigate: (name: string) => ({ type: "NAVIGATE", payload: { name } }) },
+  useFocusEffect,
   useHeaderHeight: () => 0,
   HeaderHeightContext: inContext("HeaderHeight"),
   NavigationContext: inContext("Navigation"),
@@ -1367,8 +1414,14 @@ const MENU_PARTS = {
   Text: inside,
   TrailingContent: nothing,
 };
-/** A window of its own over the app, from where it stands. */
-function ComposeMenu({ expanded, onDismissRequest, children }: Props) {
+/** A window of its own over the app, from where it stands. One that takes the focus takes the keyboard down. */
+function ComposeMenu({ expanded, onDismissRequest, properties, children }: Props) {
+  const takesFocus = properties?.focusable !== false;
+  useEffect(() => {
+    if (!expanded || !takesFocus || !now.keyboard) return;
+    hideKeyboard();
+    tell("keyboardDidHide");
+  }, [expanded, takesFocus]);
   useEffect(() => {
     if (!expanded) return;
     systemMenu.set({ rows: children, leave: onDismissRequest });
@@ -1864,9 +1917,17 @@ standIn("react-native-screens/experimental", () => ({ ScrollToTopGuard: View }))
 
 // ---------------------------------------------------------------- the phone's own services
 
+/** The system's "Save to", which refuses what isn't in the cache's `files`, as `modules/file-export` does. */
+const FILE_EXPORT = {
+  save: async (uri: string) => {
+    if (!uri.startsWith("cache/files/")) throw new Error("ERR_EXPORT_SOURCE");
+    phone.shared.push(uri);
+    return true;
+  },
+};
+const NATIVE: Record<string, unknown> = { FingerMenu: FINGER_MENU, EdgeGrip: {}, FileExport: FILE_EXPORT };
 standIn("expo", () => ({
-  requireOptionalNativeModule: (name: string) =>
-    name === "FingerMenu" ? FINGER_MENU : name === "EdgeGrip" ? {} : null,
+  requireOptionalNativeModule: (name: string) => NATIVE[name] ?? null,
   // What Android's way back leaves alone is told from any other view: nothing of it is seen.
   requireNativeView: (name: string) => (name === "EdgeGrip" ? () => <i data-testid="edge-grip" /> : View),
   useEventListener: noop,
@@ -1922,7 +1983,15 @@ standIn("expo-keep-awake", () => ({
       return () => void phone.awake--;
     }, []),
 }));
-standIn("expo-status-bar", () => ({ StatusBar: () => null }));
+standIn("expo-status-bar", () => ({
+  StatusBar: ({ style = "auto" }: Props) => {
+    useEffect(() => {
+      phone.clock = style;
+      return () => void Object.assign(phone, { clock: null });
+    }, [style]);
+    return null;
+  },
+}));
 standIn("expo-screen-orientation", () => ({
   OrientationLock: { DEFAULT: 0, PORTRAIT_UP: 3, LANDSCAPE: 5 },
   lockAsync: async () => {},
@@ -2167,8 +2236,14 @@ class Directory {
     this.uri = addressOf(parts);
   }
   create = noop;
+  delete = noop;
 }
 class File {
+  /** What comes down holds the address it came from. */
+  static downloadFileAsync = async (from: string, to: File) => {
+    to.write(from);
+    return to;
+  };
   uri: string;
   constructor(...parts: unknown[]) {
     this.uri = addressOf(parts);
@@ -2182,9 +2257,15 @@ class File {
   get size() {
     return files.get(this.uri)?.length ?? 0;
   }
-  write = (what: string | Uint8Array) =>
+  writeSync = (what: string | Uint8Array) =>
     void files.set(this.uri, typeof what === "string" ? what : String.fromCharCode(...what));
+  /** As on the phone: only queued. What must be there at once uses `writeSync`. */
+  write = async (what: string | Uint8Array) => {
+    await null;
+    this.writeSync(what);
+  };
   textSync = () => files.get(this.uri) ?? "";
+  base64 = async () => btoa(this.textSync());
   bytes = async () => {
     const all = Uint8Array.from(this.textSync(), (letter) => letter.charCodeAt(0));
     await audio.reads;
@@ -2207,7 +2288,10 @@ standIn("expo-sharing", () => ({
   shareAsync: async (uri: string) => void phone.shared.push(uri),
 }));
 standIn("expo-document-picker", () => ({
-  getDocumentAsync: async () => ({ canceled: phone.picks.length === 0, assets: phone.picks }),
+  getDocumentAsync: async (asked: unknown) => {
+    phone.pickerAsked.push(asked);
+    return { canceled: phone.picks.length === 0, assets: phone.picks };
+  },
 }));
 standIn("expo-media-library", () => ({ usePermissions: () => [null, unasked, unasked] }));
 standIn("expo-camera", () => ({ useCameraPermissions: () => [null, unasked, unasked], CameraView: nothing }));

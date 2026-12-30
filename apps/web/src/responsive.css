@@ -116,7 +116,7 @@
      strip reads as part of the dimmed page around the drawer. */
   .shell .sidebar {
     position: fixed;
-    top: calc(env(safe-area-inset-top, 0px) + 8px);
+    top: calc(env(safe-area-inset-top, 0px) + var(--window-top) + 8px);
     bottom: calc(env(safe-area-inset-bottom, 0px) + 8px);
     left: calc(env(safe-area-inset-left, 0px) + 8px);
     z-index: var(--z-scrim);
@@ -587,7 +587,8 @@
   }
   /* A ghost shows only its words: at the end they stop on the padding line, where the × above stops. */
   .outage__acts > .ac-btn--ghost:last-child {
-    margin-right: -12px;
+    margin-right: calc(-1 * var(--ghost-plate));
+    padding-inline: var(--ghost-plate);
   }
   /* The setup notice's faces end that row, across from its button: the button stays under the words, its words
      starting where they start. */
@@ -598,7 +599,8 @@
     margin-right: 0;
   }
   .setup-notice .outage__acts > .ac-btn--ghost:first-child {
-    margin-left: -12px;
+    margin-left: calc(-1 * var(--ghost-plate));
+    padding-inline: var(--ghost-plate);
   }
   /* Words with nothing before them (a hold's) take the lead's column too, from the padding, with no lift. */
   .outage > .outage__text:first-child {

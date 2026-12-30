@@ -3,10 +3,18 @@ import { useEffect, useRef, useState } from "react";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
 import { cacheMessageMeta } from "../api/queries";
-import type { Message } from "../api/types";
+import type { Message, ServerId } from "../api/types";
 import { agentCallOf } from "../lib/call-card";
 import { askedNow, callsWithoutMySeat, presenceWithoutMySeat } from "./my-seat";
-import type { AgentCallMark, CallParticipantKind, CallPresence, CallView, CallWork, MeetingPlatform } from "./types";
+import type {
+  AgentCallMark,
+  CallParticipantKind,
+  CallPresence,
+  CallView,
+  CallWork,
+  MeetingPlatform,
+  RecapTaskInput,
+} from "./types";
 
 /**
  * React Query hooks around calls (ADR 0297). Joining, leaving and the media are the call session's (one per device);
@@ -57,6 +65,11 @@ export function useCallsTakeGuests(orgId: string | null | undefined): boolean {
   return useAvailableAnswer(orgId)?.guests === true;
 }
 
+/** Whether any agent may come into another agent's direct call: only the right hand does on a server that can't yet. */
+export function useCallsTakeVisits(orgId: string | null | undefined): boolean {
+  return useAvailableAnswer(orgId)?.visits === true;
+}
+
 /** Whether agents here speak on their own AI in calls: one that has none can't answer there. */
 export function useCallsOnOwnAi(orgId: string | null | undefined): boolean {
   return useAvailableAnswer(orgId)?.ownAi === true;
@@ -65,6 +78,47 @@ export function useCallsOnOwnAi(orgId: string | null | undefined): boolean {
 /** Whether agents here may call a person: false (or a server from before) hides the switches for it. */
 export function useAgentsCallPeople(orgId: string | null | undefined): boolean {
   return useAvailableAnswer(orgId)?.agentCalls === true;
+}
+
+/** How often an open page showing the server's id has the server ask whether it has calls now. */
+export const SERVER_ID_CHECK_MS = 60_000;
+
+/**
+ * This server's id at agentes.chat's voice service (ADR 0298); no `id` for anyone but the installation's owner. Once
+ * they copied it (`copied`), and until calls are on, the server asks while this shows: a yes brings the workspace's
+ * call buttons at once.
+ */
+export function useServerId(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const heard = (now: ServerId) => {
+    qc.setQueryData(keys.serverId, now);
+    if (!now.waiting) void qc.invalidateQueries({ queryKey: callKeys.available(orgId) });
+    return now;
+  };
+  const seen = useQuery({
+    queryKey: keys.serverId,
+    queryFn: () => api.system.serverId(),
+    // `outdated` comes and goes with what the server hears by itself; whoever has no id to see has nothing to ask.
+    refetchInterval: ({ state }) => (state.data ? SERVER_ID_CHECK_MS : false),
+  }).data;
+  useQuery({
+    queryKey: keys.serverIdCheck,
+    queryFn: async () => heard(await api.system.checkServerId()),
+    enabled: seen?.waiting === true,
+    staleTime: 0,
+    refetchInterval: SERVER_ID_CHECK_MS,
+    retry: false,
+    meta: { quiet: true },
+  });
+  // Nobody pressed "tell the server": a failure isn't theirs to hear of, so it is tried again first.
+  const { mutate } = useMutation({
+    mutationFn: () => api.system.copiedServerId(),
+    onSuccess: heard,
+    retry: 3,
+    meta: { silent: true },
+  });
+  return { id: seen?.id, outdated: seen?.outdated === true, copied: () => mutate() };
 }
 
 /** Live calls in conversations I can read, and those I am a guest in (the sidebar's voice rooms and call marks). */
@@ -210,13 +264,19 @@ export function useMutePersonInCall(orgId: string, callId: string) {
   return useCallWrite(orgId, (userId: string) => api.calls.mutePerson(orgId, callId, userId));
 }
 
-/** "Make tasks" on a recap card: the card's message is published again by the server; the list reads it anyway. */
-export function useMakeRecapTasks(orgId: string, channelId: string) {
+/**
+ * "Create tasks" on a recap card, of the steps picked. Its message takes the card as it is now.
+ * Silent: the dialog it was asked from says what went wrong.
+ */
+export function useMakeRecapTasks(orgId: string, message: Pick<Message, "id" | "channelId">) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (callId: string) => api.calls.makeTasks(orgId, callId),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) }),
+    mutationFn: ({ callId, items }: { callId: string; items: RecapTaskInput[] }) =>
+      api.calls.makeTasks(orgId, callId, items),
+    meta: { silent: true },
+    onSuccess: ({ made: _made, failed: _failed, ...callRecap }) =>
+      cacheMessageMeta(qc, orgId, message.channelId, message.id, () => ({ callRecap })),
   });
 }
 

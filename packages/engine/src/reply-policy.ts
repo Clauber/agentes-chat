@@ -1,5 +1,5 @@
 import { and, asc, type Executor, eq, gt, isNull, ne, schema, sql } from "@agenteschat/db";
-import { cutText, trimEdges } from "./format";
+import { cutText, trimEdges, widthOf } from "./format";
 import type { Message } from "./messages";
 import { runColumns, runState } from "./run-state";
 import type { AgentRun } from "./runs";
@@ -89,6 +89,18 @@ export const LEAD = "lead";
 /** A routing decision's `reason` gave the message to the channel's responsible agent (`LEAD` first). */
 export const routedToLead = (reason: string | null | undefined) =>
   reason === LEAD || Boolean(reason?.startsWith(`${LEAD}; `));
+
+/** An agent the router gave a person's message to passed on it: maybe the router reads it once more (`passesOn`). */
+export const ROUTE_AGAIN_JOB = "message.route_again";
+
+/**
+ * The marker a routing decision's `reason` starts with when it was made again, every agent of the first one having
+ * passed (`passesOn`): there is no third reading, and who it picks may pass too.
+ */
+export const ROUTED_AGAIN = "routed again";
+
+/** From this need-any-agent score, the second reading heard a request: its receipt says that no agent took it. */
+export const REQUEST_NEED = 0.5;
 
 /** The prompt block of the responsible agent's run for what a person said to the room (`routedToLead`). */
 export const WHY_LEAD_CALLED =
@@ -332,13 +344,19 @@ export function visibleText(text: string, final: boolean): string {
 }
 
 /**
+ * Text this long (`widthOf`) is read as the answer: what an agent writes on its way to a call ("I need the inbox id")
+ * is shorter.
+ */
+const ANSWER_MIN_WIDTH = 280;
+export const answerSized = (text: string) => widthOf(text.trim()) >= ANSWER_MIN_WIDTH;
+
+/**
  * What a run posts beside the approval or secret it stops on. The card already says what it asks, so a line that
  * announces or repeats it ("I'll ask for X", "it's on the card") stays out of the conversation, where it would only
  * push the card up. A longer text is real work written in the same step, and it is posted. A question keeps what
  * leads to it: that text is its context, and it comes first.
  */
-const PAUSE_LEAD_MIN_CHARS = 280;
-export const pauseLead = (text: string) => (text.length >= PAUSE_LEAD_MIN_CHARS ? text : "");
+export const pauseLead = (text: string) => (answerSized(text) ? text : "");
 
 /** The text without the sentinel, trimmed: what may be posted. */
 export const stripSentinel = (text: string) => visibleText(text, true).trim();

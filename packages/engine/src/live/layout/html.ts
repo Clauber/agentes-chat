@@ -25,6 +25,7 @@ import Yoga, {
 } from "yoga-layout";
 import { ValidationError } from "../../errors";
 import type { Face, TextMeasurer } from "../../fonts/library";
+import { graphemes } from "../../format";
 import {
   type Declarations,
   expandAll,
@@ -886,13 +887,6 @@ function mergeRuns(runs: readonly RichRun[]): RichRun[] {
     else out.push({ ...run });
   }
   return out;
-}
-
-const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
-
-/** A text's graphemes: a cut never splits a letter from its accent, an emoji or a surrogate pair. */
-function graphemes(text: string): string[] {
-  return Array.from(GRAPHEMES.segment(text), (x) => x.segment);
 }
 
 function hasLook(s: Computed): boolean {

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Caixa kraft M · Embala Modelo</title>
+<style>
+ * { box-sizing:border-box; }
+ body { margin:0; background:white; color:#1d2030; font:18px/1.5 system-ui,sans-serif; }
+ main { display:grid; grid-template-columns:minmax(0,.9fr) minmax(0,1fr); gap:44px; padding:40px 44px; }
+ .photo { aspect-ratio:1; border-radius:16px; background:#f0ebe4; display:grid; place-items:center; }
+ .photo svg { width:56%; }
+ h1 { font-size:32px; letter-spacing:-.02em; margin:0; line-height:1.2; }
+ .muted { color:#5a6170; }
+ .price-a8f31 { font-size:40px; font-weight:800; line-height:1.2; margin:16px 0 22px; display:inline-block; }
+ .row { display:flex; justify-content:space-between; padding:12px 0; border-bottom:1px solid #e6e8ec; }
+ button { font:inherit; font-weight:700; margin-top:22px; border:0; border-radius:10px; padding:14px 26px; background:#9c4a1a; color:white; }
+</style>
+<main>
+  <div class="photo"><svg viewBox="0 0 100 90"><path d="m50 5 45 18v45L50 87 5 68V23z" fill="#cfa671"/><path d="m50 5 45 18-45 18L5 23z" fill="#e2c293"/><path d="M50 41v46l45-19V23z" fill="#b98e5c"/></svg></div>
+  <div>
+    <h1>Caixa kraft M</h1><span class="muted">25 × 18 × 10 cm</span><br/>
+    <span class="price-a8f31"><span>R$</span> <span id="whole"></span><span>,</span><span id="cents"></span></span>
+    <div class="row"><span>Pedido mínimo</span><b>100 caixas</b></div>
+    <div class="row"><span>Frete para São Paulo</span><b>R$ 48,00</b></div>
+    <div class="row"><span>Prazo</span><b id="term">4 dias úteis</b></div>
+    <button>Adicionar ao carrinho</button>
+  </div>
+</main>
+<script>
+ // As shops do: the page comes first, and its price a moment later.
+ setTimeout(async () => {
+   const { price, term } = await (await fetch("/price")).json();
+   if (price === null) return document.querySelector("main").remove();
+   [document.querySelector("#whole").textContent, document.querySelector("#cents").textContent] = price.split(",");
+   document.querySelector("#term").textContent = term;
+ }, 400);
+</script>
+</html>

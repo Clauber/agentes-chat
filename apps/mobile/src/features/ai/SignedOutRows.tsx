@@ -10,12 +10,13 @@ import { useDirectory, useMeId } from "../shared/hooks";
 import { changesAgentAi } from "../shared/owner";
 import { openAgentAi } from "./AgentAiScreen";
 import { openConnectAi } from "./NoAiCard";
+import { WayOutRow } from "./WayOutRow";
 
 /**
- * As the web's `SignedOutLines`: the agents of `agentIds` whose own account is signed out or held by its provider, on an
- * agent's page and on its computer's. It can't think, or another account thinks for it meanwhile. Whose account it is
- * signs it in again from the row, everyone else reads it. From an account on hold, whoever may change the agent's AI
- * switches it in "Thinks with"; anyone else, Connect an AI.
+ * As the web's `SignedOutLines`: the agents of `agentIds` whose own account is signed out or held by its provider, on
+ * an agent's page and on its computer's. It can't think, or another account thinks for it meanwhile. Whose account it
+ * is signs it in again from the row; anyone else gives the agent another AI, or asks its owner for one. From an account
+ * on hold, whoever may change the agent's AI switches it in "Thinks with"; anyone else, Connect an AI.
  */
 export function SignedOutRows({ agentIds }: { agentIds: readonly string[] }) {
   const { t } = useTranslation();
@@ -82,6 +83,8 @@ export function SignedOutRows({ agentIds }: { agentIds: readonly string[] }) {
                 ? { sub: t("mobile.aiHub.ownerSignsIn", { name: owner }) }
                 : {})}
           />,
+          // Another account thinks for it meanwhile: nothing stands still.
+          mine || signedOut.via ? null : <WayOutRow key={`${agentId} way`} agentId={agentId} />,
         ];
       })}
     </GroupedList>

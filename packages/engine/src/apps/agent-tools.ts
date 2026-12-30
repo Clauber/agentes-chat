@@ -6,6 +6,7 @@ import { connectionLevel, getAgentAccess, setAgentAccess, setConnectionLevel } f
 import { deleteAgent } from "../agent-deletion";
 import { duplicateAgent } from "../agent-duplicate";
 import {
+  type AgentGroupView,
   createAgentGroup,
   deleteAgentGroup,
   listAgentGroups,
@@ -141,7 +142,7 @@ const SETTINGS = {
   owner_role_id: ID.nullable().optional(),
   department_id: ID.nullable().optional(),
   approvals_level: LEVEL.optional(),
-  monthly_budget_usd: num(0).nullable().optional(),
+  monthly_budget_usd: num(0, 1_000_000_000).nullable().optional(),
   audience: z.enum(["everyone", "people", "owner"]).optional(),
   audience_user_ids: list(text(200), 500).optional(),
   audience_role_ids: IDS.optional(),
@@ -196,6 +197,7 @@ const LIFECYCLE = [
   "undo_team",
   "department_create",
   "department_rename",
+  "department_budget",
   "department_delete",
   "department_merge",
   "reports_to",
@@ -384,6 +386,7 @@ export function registerAgentTools(deps: AppsToolDeps, p: AppPrincipal, tool: Re
               `memory:${id}`,
             )
           : null;
+      const department = groups?.find((g) => g.agentIds.includes(a.id));
       return {
         id: a.id,
         name: a.name,
@@ -391,7 +394,9 @@ export function registerAgentTools(deps: AppsToolDeps, p: AppPrincipal, tool: Re
         role: fenced(a.role, 200),
         rights: agentRights(a, p.userId, viewer),
         owner: { user_id: a.ownerUserId, role_id: a.ownerRoleId ?? null },
-        department: groups?.find((g) => g.agentIds.includes(a.id))?.name ?? null,
+        department: department?.name ?? null,
+        ...(department ? { department_id: department.id } : {}),
+        ...(department?.budgetUsedPercent === undefined ? {} : { department_budget: groupBudgetOut(department) }),
         model: a.model,
         credential_id: details ? a.credentialId : null,
         brain,
@@ -759,7 +764,7 @@ export function registerAgentTools(deps: AppsToolDeps, p: AppPrincipal, tool: Re
       scope: "manage",
       title: "Archive, delete and run agents",
       description:
-        "Agents' lifecycle, setup, runs, proposals, teams, departments and memory. delete: agent, confirm_name; duplicate: agent, name; copy_setup: agents, brain; setup_step: agent, step; *_run: run_id; *_proposal, *_team: message_id; use_team_template: template_id; department_*: name or department_id (+ into to merge); reports_to: agent, reports_to; memory_*: item_id; notebook: agent, page, text; others: agent. archive, department_delete/merge, memory_delete and undo_team need confirm: true.",
+        "Agents' lifecycle, setup, runs, proposals, teams, departments and memory. delete: agent, confirm_name; duplicate: agent, name; copy_setup: agents, brain; setup_step: agent, step; *_run: run_id; *_proposal, *_team: message_id; use_team_template: template_id; department_*: name or department_id (+ into to merge, monthly_budget_usd or null); reports_to: agent, reports_to; memory_*: item_id; notebook: agent, page, text; others: agent. archive, department_delete/merge, memory_delete and undo_team need confirm: true.",
       input: z
         .object({
           action: z.enum(LIFECYCLE),
@@ -773,6 +778,7 @@ export function registerAgentTools(deps: AppsToolDeps, p: AppPrincipal, tool: Re
           step: z.enum(STEPS as [string, ...string[]]).optional(),
           department_id: ID.optional(),
           into: ID.optional(),
+          monthly_budget_usd: SETTINGS.monthly_budget_usd,
           name: named(80).optional(),
           reports_to: AGENT_REF.nullable().optional(),
           item_id: ID.optional(),
@@ -933,6 +939,15 @@ export function registerAgentTools(deps: AppsToolDeps, p: AppPrincipal, tool: Re
               a === "department_rename"
                 ? await updateAgentGroup(ev, p.userId, p.orgId, id, { name: need(a, "name", args.name) })
                 : await deleteAgentGroup(ev, p.userId, p.orgId, id);
+            return done(id, { departments: groups.map(groupOut) });
+          }
+          case "department_budget": {
+            const id = need(a, "department_id", args.department_id);
+            const usd = args.monthly_budget_usd;
+            if (usd === undefined) throw new ValidationError("department_budget needs monthly_budget_usd.");
+            const groups = await updateAgentGroup(ev, p.userId, p.orgId, id, {
+              monthlyBudgetNanoUsd: usd === null ? null : usdToNanoUsd(usd),
+            });
             return done(id, { departments: groups.map(groupOut) });
           }
           case "department_merge": {
@@ -1322,8 +1337,19 @@ const brakesOf = (b: {
   ...(b.call_people !== undefined ? { callPeople: b.call_people } : {}),
 });
 
-const groupOut = (g: { id: string; name: string; agentIds: string[] }) => ({
+/** A department's month against its budget, when it has one: amounts only where `listAgentGroups` gives them. */
+const groupBudgetOut = (g: AgentGroupView | undefined) =>
+  g?.budgetUsedPercent === undefined
+    ? {}
+    : {
+        budget_used_percent: g.budgetUsedPercent,
+        ...(g.monthlyBudgetNanoUsd == null
+          ? {}
+          : { monthly_budget_usd: g.monthlyBudgetNanoUsd / 1e9, spent_usd: (g.spentNanoUsd ?? 0) / 1e9 }),
+      };
+const groupOut = (g: AgentGroupView) => ({
   id: g.id,
   name: g.name,
   agent_ids: g.agentIds,
+  ...groupBudgetOut(g),
 });

@@ -2,6 +2,7 @@ import { splitChannelRefs } from "@agenteschat/client/lib/channel-refs";
 import { loneIdRef, splitIdRefs } from "@agenteschat/client/lib/id-refs";
 import { linkPill, sitePill } from "@agenteschat/client/lib/link-pills";
 import {
+  calloutOf,
   headingId,
   INLINE,
   type MdBlock,
@@ -301,7 +302,6 @@ export interface MarkdownProps {
   onToggleTask?: (line: number) => void;
 }
 
-const CALLOUT = /^\[!([\w-]+)\][+-]?\s*(.*)$/i;
 /**
  * Texts parsed already, by source: a row drawn again (the conversation opened again, scrolled back to) shows its
  * words without parsing them again. Never mutated. Weighed by characters, not texts: the wiki editor's preview parses
@@ -318,14 +318,6 @@ export function parsedMarkdown(source: string, breaks: boolean) {
   }
   return blocks;
 }
-
-/** Obsidian's callout kinds, in our three looks. */
-const calloutKind = (kind: string) =>
-  /^(warning|caution|attention|danger|error|bug|failure|fail|missing|important)$/.test(kind)
-    ? "warning"
-    : /^(tip|hint|success|check|done)$/.test(kind)
-      ? "tip"
-      : "note";
 
 export function Markdown({
   source,
@@ -469,13 +461,12 @@ export function Markdown({
       }
       case "quote": {
         // "> [!note] Título" + lines → a callout (neutral card with an icon), as in Obsidian.
-        const callout = (b.lines[0] ?? "").match(CALLOUT);
-        if (callout && !message) {
-          const kind = calloutKind((callout[1] ?? "note").toLowerCase());
+        const callout = message ? null : calloutOf(b.lines[0] ?? "");
+        if (callout) {
           const rest = b.lines.slice(1).join(" ").trim();
           return (
-            <aside key={k} className="md__callout" data-kind={kind}>
-              {callout[2] ? <b className="md__callout-title">{inline(callout[2], `${k}t`)}</b> : null}
+            <aside key={k} className="md__callout" data-kind={callout.look}>
+              {callout.title ? <b className="md__callout-title">{inline(callout.title, `${k}t`)}</b> : null}
               {rest ? <span className="md__callout-body">{inline(rest, `${k}b`)}</span> : null}
             </aside>
           );

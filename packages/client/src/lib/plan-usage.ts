@@ -624,9 +624,6 @@ function mergeLogin(x: PlanAccountUsage, y: PlanAccountUsage): PlanAccountUsage 
       : null,
     agents,
     monthTokens: a.monthTokens + b.monthTokens,
-    ...(typeof a.equivalentUsd === "number" || typeof b.equivalentUsd === "number"
-      ? { equivalentUsd: (a.equivalentUsd ?? 0) + (b.equivalentUsd ?? 0) }
-      : {}),
   };
 }
 

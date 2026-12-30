@@ -50,6 +50,24 @@ fn failure(status: u16, code: &str, message: &str) -> (u16, Value) {
     )
 }
 
+/// One heap for every thread. glibc gives threads heaps of their own, and the models load on the thread of whichever
+/// request comes first: in a heap of its own each load leaves pieces the next one doesn't find.
+fn one_heap() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    unsafe {
+        libc::mallopt(libc::M_ARENA_MAX, 1);
+    }
+}
+
+/// Hands freed memory back to the system. glibc keeps what isn't at the end of a heap: about 700 MB, the models'
+/// weights, after an unload.
+fn give_back() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    unsafe {
+        libc::malloc_trim(0);
+    }
+}
+
 /// `workers` recordings at once and `queue` waiting; one that can't start within `wait` is told busy.
 struct Gate {
     state: Mutex<(usize, usize)>,
@@ -125,6 +143,7 @@ impl Speech {
         }
         let started = Instant::now();
         let loaded = Arc::new(Models::load(&self.dir, self.threads)?);
+        give_back();
         log(json!({ "event": "loaded", "took": started.elapsed().as_secs_f32() }));
         *self.models.lock().unwrap() = Some(loaded.clone());
         Ok(loaded)
@@ -136,6 +155,7 @@ impl Speech {
         let unused = models.as_ref().is_some_and(|m| Arc::strong_count(m) == 1);
         if unused && self.used.lock().unwrap().elapsed() >= self.idle {
             *models = None;
+            give_back();
             log(json!({ "event": "unloaded" }));
         }
     }
@@ -206,6 +226,7 @@ impl Engine for Speech {
             }));
             (200, json!({ "text": text }))
         })();
+        give_back();
         self.gate.leave();
         answer
     }
@@ -401,6 +422,7 @@ fn main() {
         .and_then(|p| p.parse().ok())
         .unwrap_or_else(|| env("SPEECH_PORT", 0));
     let workers = env("SPEECH_WORKERS", 1usize);
+    one_heap();
     // The person's apps and the agents' work come first.
     #[cfg(unix)]
     unsafe {
@@ -551,6 +573,64 @@ mod tests {
             body: None,
         };
         assert_eq!(route(&Fake, "k", health).0, 200);
+    }
+
+    /// A line of this process's memory in /proc, in MB.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    fn memory(name: &str) -> usize {
+        let status = std::fs::read_to_string("/proc/self/status").unwrap();
+        let line = status.lines().find(|l| l.starts_with(name)).unwrap();
+        let kb = line.split_whitespace().nth(1).unwrap();
+        kb.parse::<usize>().unwrap() / 1024
+    }
+
+    /// On testdata/tiny-models: 160 MB of weights, and 128 MB of work for 20 s of sound.
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    #[test]
+    fn holds_the_models_once_and_gives_back_the_rest() {
+        let dir = std::env::temp_dir().join(format!("agentes-speech-{}", std::process::id()));
+        for file in models::FILES {
+            let to = dir.join(file);
+            std::fs::create_dir_all(to.parent().unwrap()).unwrap();
+            let from = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("testdata/tiny-models");
+            std::fs::copy(from.join(file), to).unwrap();
+        }
+        let speech = Arc::new(Speech {
+            dir: dir.clone(),
+            threads: 2,
+            gate: Gate::new(1, 0, Duration::ZERO),
+            idle: Duration::ZERO,
+            models: Mutex::new(None),
+            loading: Mutex::new(()),
+            used: Mutex::new(Instant::now()),
+        });
+        let start = memory("RssAnon:");
+        // The highest it gets starts over from here.
+        std::fs::write("/proc/self/clear_refs", "5").unwrap();
+        speech.warm();
+        let load = memory("VmHWM:").saturating_sub(start);
+        let (mut loaded, mut unloaded) = (0, 0);
+        for _ in 0..4 {
+            // Each request has a thread of its own, as in `serve`.
+            for seconds in [8, 14, 20, 25] {
+                let speech = speech.clone();
+                let answer = std::thread::spawn(move || {
+                    let tone: Vec<i16> = (0..seconds * 16_000)
+                        .map(|i| ((i as f32 / 8.0).sin() * 8000.0) as i16)
+                        .collect();
+                    speech.transcribe(&audio::wav(&tone, 16_000))
+                });
+                assert_eq!(answer.join().unwrap(), (200, json!({ "text": "ok" })));
+                loaded = loaded.max(memory("RssAnon:").saturating_sub(start));
+            }
+            speech.unload_when_idle();
+            assert!(speech.models.lock().unwrap().is_none());
+            unloaded = unloaded.max(memory("RssAnon:").saturating_sub(start));
+        }
+        std::fs::remove_dir_all(dir).unwrap();
+        assert!(load < 280, "{load} MB while loading");
+        assert!(loaded < 260, "{loaded} MB held between recordings");
+        assert!(unloaded < 80, "{unloaded} MB held with no models loaded");
     }
 
     #[test]

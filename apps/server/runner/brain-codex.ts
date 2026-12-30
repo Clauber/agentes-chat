@@ -5,6 +5,7 @@ import { readdir, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
 import { splitInstructions, withRestOfInstructions } from "@agenteschat/adapters/argument-limit";
 import { type CommandProfile, shellWords } from "@agenteschat/adapters/command-policy";
 import {
@@ -31,7 +32,7 @@ import {
   withoutContainers,
   withoutSignIns,
 } from "./accounts";
-import { CODEX_EXEC_NO_ANALYTICS, CODEX_ROUTE_OFF } from "./brain-route";
+import { CODEX_EXEC_NEVER_ASKS, CODEX_EXEC_NO_ANALYTICS, CODEX_ROUTE_OFF } from "./brain-route";
 import { codexRefused, endedBareCall, ourBareCalls, saysCodeClosed, startedCodeCall } from "./codex-refused";
 import {
   type CodexWindowsSandbox,
@@ -68,8 +69,8 @@ import { turnZoneEnv } from "./turn-zone";
  *   (`E2BIG`), so what doesn't fit of longer instructions leads the thread's
  *   first prompt, on stdin (`splitInstructions`): nothing is cut.
  * - ADR 0053 §3: the turn's permission profile is its sandbox, never with the
- *   network: `plan` is read-only, `work` writes in its folders. `exec` can't
- *   ask for approvals (it forces approval_policy=never), so whatever the
+ *   network: `plan` is read-only, `work` writes in its folders. `exec` never
+ *   asks for approvals (`CODEX_EXEC_NEVER_ASKS`), so whatever the
  *   sandbox refuses stays refused; the app-server mode answers Codex's
  *   approvals with the command policy instead (`brain-codex-app.ts`). Nothing
  *   in the Codex home lifts the sandbox: its network and writable roots are
@@ -251,7 +252,7 @@ export const CODEX_LIVE_SEARCH = 'web_search="live"';
  * it in words no other call gets. Left out, a call to it is refused as any unknown tool's (`codex-refused.ts`).
  */
 export const CODEX_CHAT_CONFIG = [
-  'approval_policy="never"',
+  CODEX_EXEC_NEVER_ASKS,
   'web_search="disabled"',
   "project_doc_max_bytes=0",
   CODEX_DIRECT_MCP_CONFIG,
@@ -643,6 +644,7 @@ export function codexTurnArgs(input: {
     sandbox,
     "-c",
     CODEX_EXEC_NO_ANALYTICS,
+    ...(input.chat ? [] : ["-c", CODEX_EXEC_NEVER_ASKS]),
     ...(sandbox === "workspace-write"
       ? ["-c", CODEX_NO_NETWORK, "-c", codexWritableRoots(input.writableRoots ?? [])]
       : []),
@@ -1075,8 +1077,22 @@ export interface CodexTurnInput {
   answers?: "each";
 }
 
+/**
+ * Codex keeps a thread to one process at a time (a lock in its home) and refuses every other one with these words
+ * (codex-cli 0.180.0), `thread/resume` and `exec resume` alike. The one that has it may be on its way out: the same
+ * resume is asked again every `CODEX_THREAD_HELD_EVERY_MS`, for `CODEX_THREAD_HELD_MS`.
+ */
+export const CODEX_THREAD_HELD = /already has an active writer/;
+export const CODEX_THREAD_HELD_MS = 5000;
+export const CODEX_THREAD_HELD_EVERY_MS = 200;
+
 /** The app-server mode as `runCodexTurn` sees it (`CodexAppServers`). */
 export interface CodexAppRunner {
+  /**
+   * Before another process resumes the session's thread: its idle app-server closes, and one that is ending has ended
+   * (or `signal` was aborted).
+   */
+  letGo(agentId: string, threadKey: string, signal: AbortSignal): Promise<void>;
   /** Runs the turn on an app-server, or with `exec` (`codex exec`) when it can't there. */
   turn(input: CodexTurnInput & { version: string }, opts: CodexTurnOptions, exec: () => Promise<void>): Promise<void>;
 }
@@ -1143,12 +1159,20 @@ export async function runCodexTurn(input: CodexTurnInput, opts: CodexTurnOptions
 }
 
 /** One turn as `codex exec --json` (`version`: what that Codex said it is). */
-async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, version: string): Promise<void> {
+async function runCodexExec(
+  input: CodexTurnInput,
+  opts: CodexTurnOptions,
+  version: string,
+  heldUntil?: number,
+): Promise<void> {
   const fail = (code: string, message: string, retryable?: boolean) =>
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
   opts.warm?.(false, "exec");
   const threadKey = codexThreadKey(input.sessionId, input.account?.id);
   const thread = opts.threads.get(threadKey);
+  if (thread && input.agentId) await opts.app?.letGo(input.agentId, threadKey, opts.signal);
+  if (opts.signal.aborted) return fail("canceled", "The turn was canceled.");
+  const giveUpAt = heldUntil ?? Date.now() + CODEX_THREAD_HELD_MS;
   const platform = opts.platform ?? process.platform;
   const windows = platform === "win32";
   mkdirSync(opts.workDir, { recursive: true });
@@ -1344,6 +1368,10 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
     (exit.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT" || (windows && exit.code === 9009);
   if (missing) return fail("codex_missing", "Codex is not installed on this computer.");
   if (exit.error) return fail("codex_failed", exit.error.message);
+  if (exit.code !== 0 && thread && !mapper.thread && CODEX_THREAD_HELD.test(stderr) && Date.now() < giveUpAt) {
+    await sleep(CODEX_THREAD_HELD_EVERY_MS);
+    return runCodexExec(input, opts, version, giveUpAt);
+  }
   const refused = exit.code !== 0 && !mapper.thread ? codexRefusal(stderr) : null;
   if (refused) {
     const said = opts.redact ? opts.redact(refused) : refused;

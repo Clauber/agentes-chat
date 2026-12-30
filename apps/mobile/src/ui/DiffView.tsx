@@ -1,26 +1,32 @@
 import { type DiffKind, type DiffLine, diffBlocks } from "@agenteschat/ui/diff";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { withAlpha } from "./palette";
-import { useSystemText } from "./Text";
+import { Text, useSystemText } from "./Text";
 import { fonts, useTheme } from "./theme";
+
+/** Between a word taken out and the one that came in its place, or they read as one. */
+const APART = "\u2009";
 
 /**
  * A line diff drawn as the web's, as GitHub shows a change: added lines on green, removed ones on red, struck through
  * (the tint alone says which). `prose`: words, not code, so no mono (a proposed change to a text). With `render` and `folded`,
  * words in Markdown: each run of lines drawn as one block by `render` (told which kind, so a removed one reads muted),
- * long unchanged runs folded to the line beside each change, `folded` saying how many.
+ * long unchanged runs folded to the line beside each change, `folded` saying how many. `words`: a text read in one flow
+ * (`diffWords`), its changes marked in place, and what a screen reader hears before each.
  */
 export function DiffView({
   lines,
   prose = false,
   render,
   folded,
+  words: flow,
 }: {
   lines: DiffLine[];
   prose?: boolean;
   render?: (text: string, kind: DiffKind) => ReactNode;
   folded?: (count: number) => string;
+  words?: { added: string; removed: string };
 }) {
   const { colors } = useTheme();
   // Words (a proposed change to a text) are the footnote on the scale, grown with the person's text size; code keeps mono.
@@ -31,6 +37,25 @@ export function DiffView({
       : kind === "del"
         ? { backgroundColor: withAlpha(colors.danger, 0.1) }
         : null;
+  if (flow) {
+    return (
+      <Text
+        accessibilityLabel={lines
+          .map((l) => (l.kind === "same" ? l.text : `${l.kind === "add" ? flow.added : flow.removed}${l.text}`))
+          .join(" ")}
+      >
+        {lines.map((l, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: runs are positional
+          <Fragment key={i}>
+            {l.kind === "add" && lines[i - 1]?.kind === "del" ? APART : null}
+            <RNText style={[band(l.kind), l.kind === "del" && [styles.removed, { color: colors.muted }]]}>
+              {l.text}
+            </RNText>
+          </Fragment>
+        ))}
+      </Text>
+    );
+  }
   if (render && folded) {
     return (
       <View style={[styles.diff, { borderColor: colors.line }]}>

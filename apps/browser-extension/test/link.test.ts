@@ -23,7 +23,8 @@ test("exchange and authenticated calls omit ambient cookies, reject redirects an
   transport.mockResolvedValueOnce(Response.json({ id: "one" }));
   await api.status();
   transport.mockResolvedValueOnce(Response.json({ offer: null }));
-  await api.poll();
+  // An older server answers with one offer and says nothing of plans.
+  expect(await api.poll(new Map())).toEqual({ offers: [], ended: [], more: [] });
   transport.mockResolvedValueOnce(Response.json({ domains: null }));
   await api.begin("request");
   transport.mockResolvedValueOnce(new Response(null, { status: 204 }));
@@ -65,6 +66,7 @@ test("a failed exchange never installs a malformed token, and only an authentica
   await expect(exchange(server, code, "My browser")).rejects.toThrow("invalid");
   const api = deviceApi({ server, token }, new AbortController().signal);
   for (const [status, issue] of [
+    [400, "invalid"],
     [401, "revoked"],
     [403, "access"],
     [409, "expired"],
@@ -74,4 +76,21 @@ test("a failed exchange never installs a malformed token, and only an authentica
     transport.mockResolvedValueOnce(new Response(null, { status }));
     await expect(api.status()).rejects.toThrow(issue);
   }
+});
+
+test("a large file on a slow line gets there, and a small request nobody answers is given up soon", async () => {
+  // A second passes in a millisecond.
+  const native = AbortSignal.timeout.bind(AbortSignal);
+  const clock = spyOn(AbortSignal, "timeout").mockImplementation((ms) => native(Math.ceil(ms / 1000)));
+  transport.mockImplementation(((_: string, { signal }: RequestInit) => {
+    const { promise, resolve, reject } = Promise.withResolvers<Response>();
+    signal?.addEventListener("abort", () => reject(signal.reason));
+    setTimeout(() => resolve(Response.json({ id: "file", title: "trip.mov" })), 120);
+    return promise;
+  }) as unknown as typeof fetch);
+  const api = deviceApi({ server, token }, new AbortController().signal);
+  const file = { name: "trip.mov", contentType: "video/quicktime", data: "A".repeat(6_990_508) };
+  expect(await api.file("nina", file)).toMatchObject({ id: "file" });
+  await expect(api.read("nina")).rejects.toThrow();
+  clock.mockRestore();
 });

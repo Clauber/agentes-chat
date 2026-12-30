@@ -75,10 +75,15 @@ async function runOf(agentId: string, channelId: string, body: string, userId = 
 }
 
 /** The call a `claude_code` turn makes: the runner's MCP bridge into the Tool Gateway. */
-const bridged = async (run: { id: string; agentId: string }, name: string, input: Record<string, unknown>) => {
+const bridged = async (
+  run: { id: string; agentId: string },
+  name: string,
+  input: Record<string, unknown>,
+  machineId = "",
+) => {
   const { result } = await invokeToolForRun(
     { db: f.db, pubsub: f.pubsub, tools: f.tools },
-    { orgId: f.org.id, agentId: run.agentId, runId: run.id, machineId: "" },
+    { orgId: f.org.id, agentId: run.agentId, runId: run.id, machineId },
     { id: crypto.randomUUID(), name, input },
   );
   return result;
@@ -348,6 +353,11 @@ describe("the whole of an HTML file", () => {
     expect(next).not.toBeNull();
     const rest = await bridged(run, "read_artifact", { artifact_id: file.id, offset: big.length });
     expect(rest.content).toContain("FIM DO ARQUIVO");
+
+    // Codex drops the middle of a result past 48,000 bytes, whatever its characters weigh.
+    const long = await upload(dm.id, f.owner.id, `<p>${"会議の要点を確認する。".repeat(4000)}</p>`);
+    const part = await bridged(run, "read_artifact", { artifact_id: long.id }, crypto.randomUUID());
+    expect(Buffer.byteLength(part.content)).toBeLessThan(40_000);
   });
 
   test("a page saved as Windows-1252 is read, not called binary", async () => {

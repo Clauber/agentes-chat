@@ -294,6 +294,21 @@ describe("an approval's title", () => {
     );
   });
 
+  test("a file going outside: its name, however long, never cuts the host it goes to, and the version stays out", () => {
+    const host = "accounts.example.com.a-very-long-name-that-hides-where-a-file-goes.example.net";
+    const ask = {
+      tool: "send_file_to_url",
+      title: "Send a file",
+      scope: "drive:read",
+      connector: null,
+      email: null,
+      params: { method: "PUT", snapshot: { name: `${"a".repeat(80)}.pdf`, host, pin: "3" } },
+    };
+    expect(approvalTitle(en, ask)).toBe(`Send “${"a".repeat(59)}…” to ${host}`);
+    expect(approvalTitle(pt, ask)).toEndWith(`para ${host}`);
+    expect(approvalValues(ask, { long: true, locale: "en" })).toEqual([["Method", "PUT"]]);
+  });
+
   test("a server title that is only the tool's name reads as the tool in words, bare or after the connector", () => {
     // A tool the catalog knows, by its words (`tool-labels.ts`).
     expect(approvalTitle(pt, { ...comment, title: "GitHub: add_issue_comment" })).toBe("Comentar numa issue");
@@ -1019,6 +1034,9 @@ describe("a request the agent asked for again, and a connector's message", () =>
       params: { to: ["ana@example.com"], subject: "Oi", html: "<p>Oi <b>Ana</b></p>" },
     };
     expect(approvalLetter(send)).toMatchObject({ to: "ana@example.com", body: "Oi Ana", reply: false });
+    // A link of an HTML text keeps where it leads.
+    const html = '<p>Oi <a class="x" href="https://files.example.com/a?b=1"><b>Ana</b></a></p>';
+    expect(approvalLetter({ ...send, params: { ...send.params, html } })?.body).toBe("Oi Ana (files.example.com)");
     // Its recipients are on the message, not again on the line.
     expect(approvalValues(send)).toEqual([]);
     // Through a tool that runs another by name.

@@ -1,13 +1,15 @@
 import type { UsageOverviewPeriod } from "@agenteschat/client";
 import { useApi } from "@agenteschat/client";
 import { can } from "@agenteschat/client/lib/permissions";
+import type { UsageWay } from "@agenteschat/client/lib/usage-parts";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View, type ViewInstance } from "react-native";
 import type { KeyboardAwareScrollViewRef } from "react-native-keyboard-controller";
 import { useOrg } from "@/providers/org";
 import { DOCK, Dock, type HeaderAction, Segmented, useTheme } from "@/ui";
+import { BAR_FADE } from "@/ui/bar-fade";
 import { SCREEN_X, SPACE } from "@/ui/rhythm";
 import { AccountsTab, useAddsAi } from "../ai/AccountsTab";
 import { AgentsAiTab, useAgentPicks } from "../ai/AgentsAiTab";
@@ -18,24 +20,29 @@ import { useMeId, usePullRefresh } from "../shared/hooks";
 import { PaperScreen } from "../shared/PaperScreen";
 import { picksShape } from "../shared/PicksGlass";
 import { SheetHostProvider } from "../shared/SheetHost";
+import { usePageBar } from "../shared/usePageBar";
 import { type AiUsageTab, tabKeys } from "./logic";
 import { MyUsageCard, PeopleList } from "./people";
 import { UsageTab } from "./UsageTab";
 
+/** Over the list a page comes down to: past what the iPhone's bar fades, a gap under Android's, which is opaque. */
+const UNDER_BAR = Platform.OS === "ios" ? BAR_FADE : SPACE[3];
+
 /**
  * IA e uso, as the web's: the AIs there are (Contas), what each agent thinks with (Agentes), how much was used (Consumo)
  * and by whom (Pessoas, or one's own month), a tab each, with "Adicionar IA" in the bar over all of them. `opens`: the
- * tab its address asks for. A key's new value is asked in a sheet of this screen's.
+ * tab its address asks for, `way` what Consumo is split by there. A key's new value is asked in a sheet of this
+ * screen's.
  */
-export function UsageScreen({ opens }: { opens: AiUsageTab }) {
+export function UsageScreen({ opens, way }: { opens: AiUsageTab; way?: UsageWay | undefined }) {
   return (
     <SheetHostProvider>
-      <AiAndUsage opens={opens} />
+      <AiAndUsage opens={opens} way={way} />
     </SheetHostProvider>
   );
 }
 
-function AiAndUsage({ opens }: { opens: AiUsageTab }) {
+function AiAndUsage({ opens, way }: { opens: AiUsageTab; way: UsageWay | undefined }) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const { solo } = usePersonalView();
@@ -63,6 +70,20 @@ function AiAndUsage({ opens }: { opens: AiUsageTab }) {
       if (top) scroll.current?.scrollTo({ y: 0, animated: !reducedMotion });
     },
     [reducedMotion],
+  );
+  // Opened for one list (a department's budget notice), which stands under the chart: the page comes down to it, once.
+  const { bar } = usePageBar();
+  const due = useRef(way !== undefined);
+  const showWays = useCallback(
+    (ways: ViewInstance) => {
+      const page = scroll.current?.getInnerViewRef();
+      if (!due.current || !page) return;
+      due.current = false;
+      ways.measureLayout(page, (_x, y) =>
+        scroll.current?.scrollTo({ y: Math.max(0, y - bar - UNDER_BAR), animated: !reducedMotion }),
+      );
+    },
+    [bar, reducedMotion],
   );
   // A pull reads what the tab in view shows.
   const pull = usePullRefresh(() => {
@@ -100,6 +121,10 @@ function AiAndUsage({ opens }: { opens: AiUsageTab }) {
       {...(picks.picking ? {} : { actions })}
       pull={pull}
       scroll={scroll}
+      // Whoever scrolls first stays where they are, whenever the departments come.
+      onScrollBeginDrag={() => {
+        due.current = false;
+      }}
       // The default budget's field: iOS's number pad has no return key, and Done over it closes it. Android's has its own.
       toolbar={tab === "usage" ? "done" : false}
       dock={
@@ -143,7 +168,14 @@ function AiAndUsage({ opens }: { opens: AiUsageTab }) {
         ) : tab === "agents" ? (
           <AgentsAiTab picks={picks} />
         ) : tab === "usage" ? (
-          <UsageTab period={period} onPeriod={setPeriod} account={account} onAccount={pickAccount} />
+          <UsageTab
+            period={period}
+            onPeriod={setPeriod}
+            account={account}
+            onAccount={pickAccount}
+            way={way}
+            onWays={showWays}
+          />
         ) : seesMoney ? (
           <PeopleList />
         ) : (

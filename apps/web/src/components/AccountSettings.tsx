@@ -1,9 +1,11 @@
 import {
   ApiError,
   keys,
+  type Member,
   useAiAccounts,
   useAnalyticsSwitch,
   useMe,
+  useMembers,
   useSetShowActivity,
   useSettings,
 } from "@agenteschat/client";
@@ -48,6 +50,7 @@ import { useApi } from "@/api/context";
 import type { AuthResult } from "@/auth/client";
 import { useAuth } from "@/auth/context";
 import { ChangeAvatarDialog } from "@/components/AvatarBuilder";
+import { ErrorState, LoadingList } from "@/components/Loading";
 import { BlockedPeopleRow } from "@/components/moderation/BlockedPeople";
 import { OpenOnPhoneDialog } from "@/components/OpenOnPhone";
 import { useOrg } from "@/components/org-context";
@@ -406,38 +409,64 @@ export function EmailDialog({ open, onClose }: { open: boolean; onClose: () => v
 export function ProfileDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
+  const members = useMembers(org.id);
+  const mine = useDirectory(org.id).memberById.get(me.user.id);
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(o) => !o && onClose()}
+      title={t("shell.profileTitle")}
+      closeLabel={t("common.close")}
+      size="sm"
+    >
+      {/* Mounted while open, once I am in the list: each opening starts from what is saved, never from nothing. */}
+      {mine ? (
+        <ProfileForm mine={mine} onClose={onClose} />
+      ) : (
+        <DialogBody>
+          {members.isError ? (
+            <ErrorState error={members.error} onRetry={() => void members.refetch()} />
+          ) : (
+            <LoadingList count={3} avatar={false} />
+          )}
+        </DialogBody>
+      )}
+    </Dialog>
+  );
+}
+
+function ProfileForm({ mine, onClose }: { mine: Member; onClose: () => void }) {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
   const api = useApi();
   const auth = useAuth();
   const qc = useQueryClient();
   const toast = useToast();
-  const dir = useDirectory(org.id);
-  const mine = dir.memberById.get(me.user.id);
-  const [name, setName] = useState("");
-  const [handle, setHandle] = useState("");
-  const [zone, setZone] = useState("");
+  // What it opened with: only what differs from it is sent.
+  const [was] = useState(() => ({
+    name: me.user.name,
+    handle: mine.handle,
+    zone: mine.timezone || browserTimezone() || "UTC",
+  }));
+  const [name, setName] = useState(was.name);
+  const [handle, setHandle] = useState(was.handle);
+  const [zone, setZone] = useState(was.zone);
   const [useOrgZone, setUseOrgZone] = useState(false);
   const orgZone = useSettings(org.id).data?.timezone;
   const [error, setError] = useState<string | null>(null);
   const [ask, setAsk] = useState(false);
-  useEffect(() => {
-    if (!open) return;
-    setName(me.user.name);
-    setHandle(mine?.handle ?? "");
-    setZone(mine?.timezone || browserTimezone() || "UTC");
-    setUseOrgZone(false);
-    setError(null);
-  }, [open, mine, me.user.name]);
   const zoneOk = useOrgZone || isTimeZone(zone.trim());
   const nameOk = name.trim() !== "";
   const save = useMutation({
     mutationFn: async () => {
-      if (name.trim() !== me.user.name) {
+      if (name.trim() !== was.name) {
         const result = await auth.updateName(name.trim());
         if (!result.ok) throw new AuthRefused(result);
       }
+      // Sent with neither, too: it tells everyone's apps to read the new name.
       await api.orgs.updateMe(org.id, {
-        handle: handle.trim() || undefined,
-        timezone: useOrgZone ? null : zone.trim(),
+        ...(handle.trim() && handle.trim() !== was.handle ? { handle: handle.trim() } : {}),
+        ...(useOrgZone ? { timezone: null } : zone.trim() !== was.zone ? { timezone: zone.trim() } : {}),
       });
     },
     meta: { silent: true },
@@ -451,13 +480,7 @@ export function ProfileDialog({ open, onClose }: { open: boolean; onClose: () =>
     onError: (e) => setError(e instanceof AuthRefused ? authErrorText(t, e.result) : errorText(t, e)),
   });
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => !o && onClose()}
-      title={t("shell.profileTitle")}
-      closeLabel={t("common.close")}
-      size="sm"
-    >
+    <>
       <form
         style={{ display: "contents" }}
         onSubmit={(e) => {
@@ -468,7 +491,7 @@ export function ProfileDialog({ open, onClose }: { open: boolean; onClose: () =>
         <Locked when={save.isPending}>
           <DialogBody>
             <div className="row" style={{ gap: 12, alignItems: "center" }}>
-              <Avatar name={me.user.name} size="lg" imageUrl={mine?.image ?? me.user.image} />
+              <Avatar name={me.user.name} size="lg" imageUrl={mine.image ?? me.user.image} />
               <span style={{ fontWeight: 600, flex: 1 }}>{t("photo.label")}</span>
               <Button size="sm" type="button" onClick={() => setAsk(true)}>
                 {t("photo.change")}
@@ -510,6 +533,6 @@ export function ProfileDialog({ open, onClose }: { open: boolean; onClose: () =>
         </DialogFooter>
       </form>
       <ChangeAvatarDialog open={ask} onClose={() => setAsk(false)} />
-    </Dialog>
+    </>
   );
 }

@@ -355,6 +355,24 @@ html:not([data-pointer]) .uso-cut:focus-visible {
     grid-area: 3 / 3;
   }
 }
+/* A department's month against its budget: its words, and the bar under them or, with room, where the parts' bars are. */
+.uso-budget {
+  grid-column: 2 / -1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  row-gap: var(--space-1);
+  margin-top: var(--space-1);
+}
+.uso-budget > * {
+  grid-column: 1 / -1;
+}
+.uso-budget > [data-level="almost"] {
+  --meter-fill: var(--warn);
+}
+.uso-budget > [data-level="over"] {
+  --meter-fill: var(--danger);
+}
 /* An account's tightest limit now: what is left of it, in the page's squares, and where the time left stands. */
 .uso-limit {
   grid-column: 2 / -1;
@@ -404,6 +422,13 @@ html:not([data-pointer]) .uso-cut:focus-visible {
   }
   .uso-cut :is(.uso-cut__value, .uso-cut__share) {
     grid-column: 4;
+  }
+  .uso-budget > small {
+    grid-column: 1;
+  }
+  .uso-budget > span {
+    grid-column: 2;
+    margin: 0 var(--space-3) 0 calc(var(--uso-gap) - var(--space-3));
   }
   .uso-cut :is(.uso-cut__part, .uso-limit) {
     display: grid;

@@ -28,6 +28,7 @@ import type { EmbeddingResult } from "@agenteschat/providers";
 import { agentIdsSeen, isPlaybook } from "./audience";
 import { runAuthorityById } from "./authority";
 import { caches } from "./cache";
+import { recapWords } from "./calls/recap-text";
 import { CONFIDENTIAL_STUB, isConfidential } from "./confidential";
 import { ACCESS_WORD, HOW_TO_WORD } from "./context/items";
 import { personAgentDmKey } from "./dms";
@@ -78,7 +79,7 @@ registerDocumentBuilder("message", async (db, orgId, id) => {
   if (m.deletedAt || isQuietNotice(m.meta) || isConfidential(m.meta) || routineBriefOf(m.meta)) return null;
   // Found by the words it passes on too (ADR 0337), but for a voice message's, which no list shows (ADR 0100).
   const passed = forwardedOf(m.meta);
-  const body = passed && !passed.voice ? [m.body, passed.body].filter(Boolean).join("\n\n") : m.body;
+  const body = [m.body, passed && !passed.voice ? passed.body : "", recapWords(m.meta)].filter(Boolean).join("\n\n");
   return { orgId, kind: "message", sourceId: m.id, channelIds: [m.channelId], body, createdAt: m.createdAt };
 });
 
@@ -381,13 +382,13 @@ async function routineReportChannel(db: Database, orgId: string, agentId: string
 /**
  * Channels a person can read: the ones they belong to and, for an administrator, every channel (never a DM).
  * `archived`: archived ones too; `"code"`: closed code sessions too, whose memory is still recalled where everyone
- * reads them (ADR 0215 §19), and no other archived channel.
+ * reads them (ADR 0215 §19), and no other archived channel. `dms: false`: no direct conversation.
  */
 export async function userVisibleChannels(
   db: Database,
   orgId: string,
   userId: string,
-  options: { archived?: boolean | "code" } = {},
+  options: { archived?: boolean | "code"; dms?: boolean } = {},
 ) {
   const archived =
     options.archived === "code"
@@ -403,6 +404,7 @@ export async function userVisibleChannels(
       and(
         eq(channels.orgId, orgId),
         archived,
+        options.dms === false ? ne(channels.kind, "dm") : undefined,
         or(isNotNull(channelMembers.id), adminChannelSql(sql`${orgId}::uuid`, sql`${userId}::text`)),
       ),
     );
@@ -574,6 +576,8 @@ export async function searchVisible(
     | "visibleFileScopes"
     | "hiddenSourceIds"
     | "minTextRank"
+    | "link"
+    | "typos"
   >,
 ): Promise<SearchHit[]> {
   // A list by date ranks by no vector: no embedding to pay for. A provider that fails or is slow leaves the words.
@@ -601,6 +605,8 @@ export async function searchVisible(
     limit: input.limit,
     match: input.match,
     minTextRank: input.minTextRank,
+    link: input.link,
+    typos: input.typos,
     after: input.after,
     before: input.before,
     messages: input.messages,
@@ -632,6 +638,8 @@ export interface UserSearchFilters extends Pick<SearchQuery, "after" | "before" 
   channelIds?: string[];
   /** What an agent reads for them, in place of `userVisibleChannels` (`personReach`). */
   reach?: string[];
+  /** False: no message of a direct conversation. */
+  dms?: boolean;
   messages?: MessageFilter;
 }
 
@@ -641,11 +649,11 @@ export async function searchForUser(
   userId: string,
   orgId: string,
   input: { text: string; kinds?: SearchKind[]; limit?: number; wordsOnly?: boolean } & UserSearchFilters &
-    Pick<SearchQuery, "match" | "minTextRank">,
+    Pick<SearchQuery, "match" | "minTextRank" | "link" | "typos">,
 ) {
   const membership = await requirePermission(deps.db, userId, orgId, "read");
-  const { channelIds, reach, ...rest } = input;
-  let visible = reach ?? (await userVisibleChannels(deps.db, orgId, userId));
+  const { channelIds, reach, dms, ...rest } = input;
+  let visible = reach ?? (await userVisibleChannels(deps.db, orgId, userId, { dms }));
   if (channelIds) {
     const wanted = new Set(channelIds);
     visible = visible.filter((id) => wanted.has(id));

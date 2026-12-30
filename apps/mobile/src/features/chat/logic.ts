@@ -14,7 +14,7 @@ import type {
   TypingWho,
   WorkView,
 } from "@agenteschat/client";
-import { codingAcknowledged, codingTaskId, codingUpdateLabel } from "@agenteschat/client";
+import { codingAcknowledged, codingTaskId, codingUpdateLabel, withChanged, withoutMessage } from "@agenteschat/client";
 import { actionCardOf, agentProposalOf, costlyProposalOf } from "@agenteschat/client/lib/action-cards";
 import {
   type ActivityEntry,
@@ -27,7 +27,7 @@ import {
 import { splitChannelRefs } from "@agenteschat/client/lib/channel-refs";
 import { type RunPosition, runPosition } from "@agenteschat/client/lib/chat";
 import { CHAT_RHYTHM, type ChatStyle, type ChatTextSize, type ChatTone } from "@agenteschat/client/lib/chat-look";
-import { choiceAnsweredBelow } from "@agenteschat/client/lib/choices";
+import { pickedOnCardAbove } from "@agenteschat/client/lib/choices";
 import type { ConsultPairItem } from "@agenteschat/client/lib/consult-group";
 import { agentsByAnyHandle } from "@agenteschat/client/lib/directory";
 import { capitalize } from "@agenteschat/client/lib/format";
@@ -57,7 +57,7 @@ import { secretRequestOf } from "@agenteschat/client/lib/secret-requests";
 import { shownReceipts } from "@agenteschat/client/lib/shown-receipts";
 import type { TableColumnKind } from "@agenteschat/client/lib/table";
 import type { TalkNotice } from "@agenteschat/client/lib/talk-line";
-import { byTime, placedAt } from "@agenteschat/client/lib/timeline";
+import { byTime, placedAt, upsertMessage } from "@agenteschat/client/lib/timeline";
 import { usagePauseCardOf } from "@agenteschat/client/lib/usage-pause";
 import { sameByline } from "@agenteschat/client/lib/via";
 import { voiceOf } from "@agenteschat/client/lib/voice";
@@ -96,11 +96,11 @@ export const PAGE_FACE = 28;
 /** From the line that names the speaker to their words. */
 export const PAGE_UNDER_NAME = space[2];
 /**
- * How far down the face and the name's line start on that line, so they share one middle whatever the text size: the
+ * How far down the face and the name's line (`nameLine`, as drawn) start on that line, so they share one middle: the
  * smaller of the two stands in, and what wraps under the name never moves it off the face.
  */
-export function pageHeadOf(nameLine: number, fontScale: number): { face: number; words: number } {
-  const over = (PAGE_FACE - nameLine * Math.min(fontScale, CHAT_TEXT_MAX_SCALE)) / 2;
+export function pageHeadOf(nameLine: number): { face: number; words: number } {
+  const over = (PAGE_FACE - nameLine) / 2;
   return { face: Math.max(0, -over), words: Math.max(0, over) };
 }
 /** Where my own bubble may start on a page: it takes three quarters across, so mine never reads as a column of theirs. */
@@ -471,7 +471,8 @@ export interface PageAsk {
   latest: readonly Message[] | undefined;
 }
 
-const later = (a: string | undefined, b: string | undefined) => (a === undefined || (b !== undefined && b > a) ? b : a);
+export const later = (a: string | undefined, b: string | undefined) =>
+  a === undefined || (b !== undefined && b > a) ? b : a;
 
 /** Where a latest page starts: its first message the server wrote (not my copies on their way). */
 export const latestStartOf = (latest: readonly Message[] | undefined) => latest?.find((m) => !m.local)?.createdAt;
@@ -480,12 +481,20 @@ export const latestStartOf = (latest: readonly Message[] | undefined) => latest?
  * The rows as the list shows them with the latest page, decided against that page as it is now (a saved copy gives
  * way to the server's page; a page read whole, back after a while, starts later): up to its first message, joined to
  * it, while it starts within them; alone (`gap`) while it starts after them, newer pages coming as the person scrolls
- * down.
+ * down. `left`: whether a message was deleted here (`leftPlace`), which a page asked for before that, or the latest
+ * page it was the first of (`latestReplaced`), still holds.
  */
-export function olderView(older: Older, latestStart: string | undefined): { gap: boolean; above: Message[] } {
+export function olderView(
+  older: Older,
+  latestStart: string | undefined,
+  left: (id: string) => boolean = () => false,
+): { gap: boolean; above: Message[] } {
+  const rows = older.rows.some((m) => !m.deleted && left(m.id))
+    ? older.rows.filter((m) => m.deleted || !left(m.id))
+    : older.rows;
   const gap = older.to !== undefined && latestStart !== undefined && older.to < latestStart;
-  if (gap || latestStart === undefined) return { gap, above: older.rows };
-  return { gap, above: older.rows.filter((m) => m.createdAt < latestStart) };
+  if (gap || latestStart === undefined) return { gap, above: rows };
+  return { gap, above: rows.filter((m) => m.createdAt < latestStart) };
 }
 
 /**
@@ -505,7 +514,8 @@ export function latestKept(older: Older, latest: readonly Message[] | undefined)
 }
 
 /**
- * The latest page replaced by one that starts later (read whole after a long message, a thread move or a while away):
+ * The latest page replaced by one that starts later (read whole after a long message, a thread move or a while away, or
+ * its first message deleted):
  * rows joined to it keep what it showed, so the newest messages the person saw stay, joined to the new page. Only
  * messages never shown can leave the rows apart. With no rows there is nothing to join.
  */
@@ -522,17 +532,60 @@ export function latestReplaced(
 
 /**
  * Where scrolling up reads from: before the first row shown. Nothing while the conversation's start shows: reached, or
- * a latest page shorter than a page (`page`) alone, which is all there is or a saved copy's newest messages. The
- * server's full page reads on once it is in, so a copy's short page is never taken for the start.
+ * a latest page that never was a whole one (`full`) alone, which is all there is or a saved copy's newest messages. The
+ * server's full page reads on once it is in, so a copy's short page is never taken for the start, and it stays one when
+ * a row of it is deleted: only reading above it tells what is there.
  */
 export function olderBefore(
   older: Older,
   above: readonly Message[],
   latest: readonly Message[] | undefined,
-  page: number,
+  full: boolean,
 ): string | undefined {
-  if (older.done || (above.length === 0 && (latest?.length ?? 0) < page)) return undefined;
+  if (older.done || (above.length === 0 && !full)) return undefined;
   return (above[0] ?? latest?.[0])?.createdAt;
+}
+
+/** The rows without a deleted message, its place kept when others reply to it (`withoutMessage`). */
+export function olderWithout(older: Older, gone: Parameters<typeof withoutMessage>[1], gap: boolean): Older {
+  const rows = withoutMessage(older.rows, gone);
+  const now = rows === older.rows ? older : { ...older, rows };
+  return gone.tombstone ? olderChanged(now, gone.tombstone, gap) : now;
+}
+
+/**
+ * What a message says now, where the rows hold it. One back from a delete, or the place it keeps, goes where it was if
+ * they reach it; the answer to an edit of mine never brings one back (`back`, as `withChanged`'s).
+ */
+export function olderChanged(older: Older, message: Message, gap: boolean, back = true): Older {
+  const changed = withChanged(older.rows, message, back);
+  const [first, last] = [changed[0], changed.at(-1)];
+  const reached =
+    back &&
+    !message.threadId &&
+    first !== undefined &&
+    last !== undefined &&
+    (older.done || first.createdAt < message.createdAt) &&
+    (!gap || message.createdAt < last.createdAt);
+  const rows = reached && !changed.some((m) => m.id === message.id) ? upsertMessage(changed, message) : changed;
+  return rows === older.rows ? older : { ...older, rows };
+}
+
+/**
+ * The rows read again once events may have been missed: each says what the server says now, and one it no longer has
+ * leaves. `asked`: the messages held as the read was asked for. One that isn't among them came or changed live since,
+ * later than what the read says.
+ */
+export function olderReread(
+  older: Older,
+  { epoch, asked, read }: { epoch: number; asked: readonly Message[]; read: readonly Message[] },
+): Older {
+  if (older.epoch !== epoch) return older;
+  const was = new Set(asked);
+  const ids = new Set(asked.map((m) => m.id));
+  const still = new Set(older.rows.flatMap((m) => (was.has(m) ? [m.id] : [])));
+  const now = read.filter((m) => m.createdAt <= (older.to ?? m.createdAt) && (still.has(m.id) || !ids.has(m.id)));
+  return { ...older, rows: mergeTimeline([...now, ...older.rows.filter((m) => !was.has(m))], []) };
 }
 
 /** The page around a message: whole, in place of the rows there were. */
@@ -598,15 +651,20 @@ export type ChatRow =
       continued?: boolean;
       /** The message it groups under (what hangs under that one ends the run: `runAround`). */
       above?: Message;
-      /** A consulted agent's words no message of its asker quotes: its question's pair row in their place. */
+      /** A consulted agent's folded words: its question's pair row in their place. */
       standIn?: RunConsultation;
+      /** A consulted agent's files alone: its words stay in the two agents' conversation (`ConsultPlaces.wordless`). */
+      wordless?: true;
+      /** In a DM, right after another agent's message: its name, which the DM leaves out otherwise. */
+      named?: true;
       /** The works its run handed over whose cards it draws (`placeConsults`). */
       works?: readonly WorkView[];
       /** Its run's questions drawn elsewhere here, space-joined: its pair row leaves them out. */
       elsewhere?: string;
       /** Its tasks (`meta.tasks`) a hand-off card here follows, space-joined: no chip says them again. */
       linedTasks?: string;
-      answeredChoiceId?: string;
+      /** A pick on the choice card of the row above, which says it already (`pickedOnCardAbove`). */
+      onCard?: true;
       /** The exchanges right above that its first hand-off card stands for (`ConsultPlaces.earlier`). */
       before?: readonly ConsultPairItem[];
       /** Talk rows right before it folded into its one line ("Theo and Iris ⇄ Atlas"): every one it stands for. */
@@ -705,10 +763,7 @@ export function buildRows(
       (continuesReply(prev, m) ||
         (prev !== null && !alone && !lastAlone && !isTalkerReply(m.meta) && groupsAcross(prev, m, gap)));
     const last = rows.at(-1);
-    if (m.meta?.choiceReply && last?.kind === "message") {
-      const id = choiceAnsweredBelow(last.message, m);
-      if (id) last.answeredChoiceId = id;
-    }
+    const onCard = last?.kind === "message" && pickedOnCardAbove(last.message, m);
     const above = grouped && last?.kind === "message" ? last : undefined;
     if (above) above.continued = true;
     rows.push({
@@ -718,10 +773,12 @@ export function buildRows(
       grouped,
       ...(at !== m.createdAt && { placed: at }),
       ...(above && { above: above.message }),
+      ...(onCard && { onCard }),
     });
     lastAt = at;
     lastAlone = alone;
-    prev = m;
+    // It draws no name, so what its author writes next shows theirs, never read as the agent's words over it.
+    prev = onCard ? null : m;
   }
   return rows;
 }
@@ -1193,15 +1250,11 @@ export const bubbleInk = (tone: ChatTone, colors: Pick<AppColors, "onAction">) =
  * color) its words and icons take that color, as a mention's and code's do, and its underline that color at half, as
  * the web's: the page's ink vanished there.
  */
-export function pillLook(
-  bubbles: boolean,
-  colors: Pick<AppColors, "ink" | "muted" | "faint" | "sunken">,
-  ink?: string,
-) {
+export function pillLook(bubble: boolean, colors: Pick<AppColors, "ink" | "muted" | "faint" | "sunken">, ink?: string) {
   const line = ink ? `${ink}80` : colors.faint;
   return {
-    pill: { backgroundColor: bubbles ? "transparent" : colors.sunken, color: ink ?? colors.ink },
-    words: bubbles ? { textDecorationLine: "underline" as const, textDecorationColor: line } : null,
+    pill: { backgroundColor: bubble ? "transparent" : colors.sunken, color: ink ?? colors.ink },
+    words: bubble ? { textDecorationLine: "underline" as const, textDecorationColor: line } : null,
     icon: ink ?? colors.muted,
   };
 }
@@ -1209,11 +1262,18 @@ export function pillLook(
 /**
  * A message's, a file's or an id's pill in a message's words: the page's ink on the sunken plate, and over a solid
  * bubble of mine (`ink`) the bubble's words' color on a plate of it, as a mention's (the web's `.channel-ref` there).
+ * In any other bubble (`bubble`) the plate is code's: the sunken one is the page's, near black over a bubble in the dark
+ * theme and the gray bubble's own color in the light one.
  */
-export const refLook = (colors: Pick<AppColors, "ink" | "sunken">, ink?: string) =>
-  ink ? { backgroundColor: `${ink}26`, color: ink } : { backgroundColor: colors.sunken, color: colors.ink };
+export const refLook = (colors: Pick<AppColors, "ink" | "sunken" | "plate">, ink?: string, bubble = false) =>
+  ink
+    ? { backgroundColor: `${ink}26`, color: ink }
+    : { backgroundColor: bubble ? colors.plate : colors.sunken, color: colors.ink };
 
-/** A DM names the person or agent in the header. A second agent helping there needs its own byline. */
+/**
+ * A DM names the person or agent in the header. A second agent helping there needs its own byline, and so does the DM's
+ * agent right after it (`helping`: either).
+ */
 export const showBubbleAuthor = (names: boolean, helping: boolean) => names || helping;
 
 /** A flat, opaque surface, including over wallpaper and behind clipped words. */
@@ -1299,11 +1359,6 @@ export function askTitleOf(card: {
   if (card.heading) return "heading";
   if (ASKING.has(card.kind) && card.lead) return "lead";
   return card.headless ? null : "kind";
-}
-
-/** Answered in a conversation, a card with a receipt shows only it until opened; in the dock or a sheet it stays whole. */
-export function foldsToReceipt(receipt: unknown, answer: unknown, inRow: boolean) {
-  return Boolean(receipt && answer && inRow);
 }
 
 /** Keep the complete reason with an approval's decision, even when its sheet can show more. */
@@ -1424,6 +1479,7 @@ export function readMessageAsOne(m: Message, hasFooter: boolean, hasWork: boolea
     hasFooter ||
     hasWork ||
     m.longWork ||
+    m.editedAt ||
     m.actions?.length ||
     m.mentionedAgentIds.length ||
     m.liveRef ||

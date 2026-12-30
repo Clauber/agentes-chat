@@ -5,6 +5,7 @@ import {
   manyUsageRows,
   usageAtTheLimit,
   usageByDepartment,
+  usageDepartmentBudgets,
   usageFirstDay,
   usageNone,
   usageRunsOut,
@@ -56,6 +57,16 @@ export const ByDepartment: StoryObj = {
   ...settingsScreen(URL_OF, { state: usageByDepartment, play: () => lookBy(2) }),
   tags: ["long-text", "mid-width"],
 };
+
+/** Departments with a monthly budget: what is left of one, and one over it. */
+export const DepartmentBudgets: StoryObj = {
+  ...settingsScreen(`${URL_OF}&by=departments`, { state: usageDepartmentBudgets }),
+  tags: ["long-text", "mid-width"],
+};
+/** The same for a member: the share of each budget, no amount. */
+export const DepartmentBudgetsAsMember: StoryObj = settingsScreen(`${URL_OF}&by=departments`, {
+  state: (s) => asMember(usageDepartmentBudgets(s)),
+});
 
 /** The same period by model: tones of one ink, never a colour an agent has. */
 export const ByModel: StoryObj = {

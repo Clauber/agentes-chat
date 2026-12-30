@@ -240,7 +240,7 @@ export function createNotebookToolSource(): ToolSource {
       },
     },
   ];
-  return { name: "notebook", tools: async () => tools };
+  return { name: "notebook", serves: tools.map((t) => t.name), tools: async () => tools };
 }
 
 /** A page as the apps show it. */

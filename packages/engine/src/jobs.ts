@@ -28,11 +28,12 @@ import { type BrakeReport, brakeWakes, callableAgents, LATER_JOB, notCallableWhy
 import { HANDOFF_REMIND_JOB, remindBrowserHandoff } from "./browser/handoff";
 import { typingLogFor } from "./burst";
 import { sayAgentOpening } from "./calls/agent-rings";
-import { sayRunAnswer } from "./calls/bridge";
+import { sayCallLine, sayRunAnswer } from "./calls/bridge";
 import { runCalendarJoins } from "./calls/calendar-joins";
 import {
   CALENDAR_JOINS_JOB,
   CALL_AI_JOB,
+  CALL_LINE_JOB,
   CALL_RECAP_JOB,
   CALL_RING_TIMEOUT_JOB,
   CALL_SAY_JOB,
@@ -120,6 +121,8 @@ import { cutText } from "./format";
 import type { GitHubAppAccess } from "./git/github-call";
 import { GITHUB_EVENT_JOB, type GitHubAppEvent, handleGitHubAppEvent } from "./git/github-events";
 import { GITHUB_ROUTINE_JOB, type GitHubPrEvent, handleGitHubRoutineEvent } from "./git/github-routines";
+import { GROUP_BUDGET_JOB, tellGroupBudget } from "./group-budget";
+import { OFFER_CARD_JOB } from "./held-offers";
 import { wakeForRestartedHolds } from "./holds-restarted";
 import { FILE_JOIN_REQUEST_JOB, fileJoinRequest } from "./invite-requests";
 import { TASK_WORK_ENDED_JOB } from "./issue-work";
@@ -155,6 +158,7 @@ import { type MissionDeps, missionOfThread, missionRole, reactivateMission } fro
 import { KEEP_GOING_JOB, keepMissionGoing, type MissionEngine } from "./missions-engine";
 import { NO_INTERNET_NOTICE_JOB, noticeAgentsNoInternet } from "./no-internet-notice";
 import { notifyAudienceNarrowed, notifyMessage } from "./notification-producers";
+import { followPostedOffer, OFFER_CARD_FOLLOW_JOB, postDueOffers } from "./offer-cards";
 import { ORG_FILES_PURGE_ATTEMPTS, ORG_FILES_PURGE_JOB, USER_FILES_PURGE_JOB } from "./organizations";
 import { outOfOfficeIds } from "./out-of-office";
 import { completeJob, enqueue, isHandback, type JobHandlers, type OutboxJob, PermanentJobError } from "./outbox";
@@ -171,12 +175,14 @@ import {
 } from "./product-events";
 import { deliverPush, deliverRingOver } from "./push";
 import { reachOf, settleReach } from "./reach";
+import { ROUTE_AGAIN_JOB } from "./reply-policy";
 import { routineCreatorOf } from "./requester";
 import { considerCard, RIGHT_HAND_DECIDE_JOB } from "./right-hand-approvals";
 import { lodiLaneHandlers } from "./right-hand-lanes";
 import {
   createLlmRouterStrategy,
   DEFAULT_ROUTER_POLICY,
+  passesOn,
   type RouterDeps,
   type RouterStrategy,
   routeMessage,
@@ -185,10 +191,12 @@ import {
 import { createJevRouterStrategy, routeChain } from "./router-jev";
 import { createPlanRouterStrategy } from "./router-plan";
 import { executeRoutineRun } from "./routines";
+import { HELD_CARDS_JOB, postLateCards } from "./run-tools";
 import { type AgentRun, NO_AI } from "./runs";
 import type { SandboxDeps } from "./sandbox";
 import { indexSource, reindexOrg } from "./search";
 import { activateDeliveredSecret, discardClosedSecret } from "./secrets";
+import type { ServerCalls } from "./server-id";
 import { describeSkill, SKILL_DESCRIBE_JOB } from "./skill-library";
 import { runSkillUpdates, SKILL_UPDATES_JOB } from "./skill-updates";
 import type { SkillDeps } from "./skills";
@@ -204,6 +212,7 @@ import {
   surfaceAnswerKept,
   surfacePlanStarted,
 } from "./surfaces/deliveries";
+import { queueToldThere, TOLD_THERE_JOB } from "./surfaces/told-there";
 import { sayTeamHello } from "./team-templates";
 import {
   postTeamWeek,
@@ -280,6 +289,8 @@ export interface JobDeps extends RunExecutorDeps {
   storage?: StorageDeps;
   /** Skills that update by themselves from their links (job `skills.update`). */
   skills?: SkillDeps;
+  /** Calls through agentes.chat's voice service: job `call.sweep` asks whether this server has them, when that is due. */
+  serverCalls?: Pick<ServerCalls, "askWhenDue">;
   /** Voice messages (job `voice.transcribe`, ADR 0100). */
   voice?: VoiceDeps;
   /** The Vault's sources (job `vault.sync`, ADR 0144); absent: connections aren't read again. */
@@ -666,7 +677,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
   async function routePersonMessage(
     message: Message,
     where: Awaited<ReturnType<typeof getChannelCached>>,
-    released?: { except: string[] },
+    options: Parameters<typeof routeMessage>[2] = {},
   ) {
     const input = { orgId: message.orgId, messageId: message.id };
     const routed = (
@@ -676,6 +687,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       reason?: string,
       intent?: ConnectIntent,
       decidedBy?: DecidedBy,
+      request?: true,
     ) =>
       publishRouted(deps.pubsub, message, {
         strategy,
@@ -683,6 +695,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         runs,
         ...(reason ? { reason } : {}),
         ...(decidedBy ? { decidedBy } : {}),
+        ...(request ? { request } : {}),
         ...intent,
       });
     if (where?.kind === "dm") {
@@ -702,7 +715,7 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         if (role !== "owner" && role !== "decide") return routed("none", [], [], "mission_read_only");
       }
     }
-    const res = await routeMessage(routing, input, released ? { ...released, forSomeoneElse: true } : {});
+    const res = await routeMessage(routing, input, options);
     // Continued: the person's next message carries the decision, and its receipt.
     if (res.skipped === "already_routed" || res.skipped === "continued") return;
     // Nobody can think: what the person asks for may be to connect an AI (Jev reads it), for the Connect step.
@@ -713,7 +726,17 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         : await aiConnectIntent(deps.context?.judge, { orgId: message.orgId, text: message.body });
       return routed("none", [], [], NO_AI, intent);
     }
-    await routed(res.seenBy ? "router" : "none", res.seenBy ?? [], res.runs, res.reason, undefined, res.decidedBy);
+    // Read again with nobody left to ask: its receipt stays as it was.
+    if (options.passed && !res.seenBy) return;
+    await routed(
+      res.seenBy ? "router" : "none",
+      res.seenBy ?? [],
+      res.runs,
+      res.reason,
+      undefined,
+      res.decidedBy,
+      res.request,
+    );
   }
 
   const handlers: JobHandlers = {
@@ -946,7 +969,18 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       if (Array.isArray(message.meta.steeredRunIds)) return;
       // Never back to the agent whose task it left, and no agent by a rule: only one the router's step picks.
       const except = typeof job.payload.agentId === "string" ? [job.payload.agentId] : [];
-      await routePersonMessage(message, await getChannelCached(deps.db, message.orgId, message.channelId), { except });
+      await routePersonMessage(message, await getChannelCached(deps.db, message.orgId, message.channelId), {
+        except,
+        forSomeoneElse: true,
+      });
+    },
+    // Every agent the router gave a person's message to passed: read once more without them (ADR 0013 addendum).
+    [ROUTE_AGAIN_JOB]: async (job) => {
+      const message = await getMessage(deps.db, orgOf(job), String(job.payload.messageId));
+      if (!message || message.deletedAt || message.authorType !== "person") return;
+      const passed = await passesOn(deps.db, message);
+      if (!passed) return;
+      await routePersonMessage(message, await getChannelCached(deps.db, message.orgId, message.channelId), { passed });
     },
     "agent_run.execute": async (job, ctx) => {
       // Counted per run (statements per stage go into the run profile).
@@ -997,6 +1031,10 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         String(job.payload.runId),
         job.id,
       );
+    },
+    // A computer brain's cards waited long enough for the words of the turn that asked (ADR 0032 §3).
+    [HELD_CARDS_JOB]: async (job) => {
+      await postLateCards({ db: deps.db, pubsub: deps.pubsub }, String(job.payload.runId), String(job.payload.callId));
     },
     // A follow-up's time came: the agent is woken in its conversation (follow-through.ts).
     [FOLLOW_UP_JOB]: async (job) => {
@@ -1098,6 +1136,8 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       );
       if (res.applied.length > 0) await publishListChanged(deps.pubsub, orgOf(job), "memory");
     },
+    [OFFER_CARD_JOB]: (job) => postDueOffers({ db: deps.db, pubsub: deps.pubsub }, job),
+    [OFFER_CARD_FOLLOW_JOB]: (job) => followPostedOffer({ db: deps.db, pubsub: deps.pubsub }, job),
     // A change a person asked for, checked once the turn that held the only plan that can check it ended.
     [ASKED_JOB]: (job) =>
       settleAskedLater(
@@ -1161,7 +1201,11 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       try {
         await sweepMeetings(deps.calls);
       } finally {
-        await sweepCalls(deps.calls);
+        try {
+          await sweepCalls(deps.calls);
+        } finally {
+          await deps.serverCalls?.askWhenDue();
+        }
       }
     },
     [MEETING_INVITES_JOB]: async (job) => {
@@ -1199,6 +1243,10 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         ...(typeof text === "string" ? { text } : {}),
         ...(handBack === true ? { handBack } : {}),
       });
+    },
+    [CALL_LINE_JOB]: async (job) => {
+      const { runId, text } = job.payload;
+      if (deps.calls) await sayCallLine(deps.calls, { runId: String(runId), text: String(text) });
     },
     [CALL_WAIT_JOB]: async (job) => {
       if (!deps.calls) return;
@@ -1589,11 +1637,21 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         period: String(job.payload.period),
       });
     },
+    // A department near or past its monthly budget: who leads it hears.
+    [GROUP_BUDGET_JOB]: async (job) => {
+      await tellGroupBudget(
+        { db: deps.db, pubsub: deps.pubsub },
+        { orgId: orgOf(job), groupId: String(job.payload.groupId) },
+      );
+    },
     // In-app notifications of a message: mentions, thread replies, DMs.
     "notifications.message": async (job) => {
       const messageId = String(job.payload.messageId);
       // A reply read on an outside chat surface goes there instead (ADR 0187); it falls back to this if not sent.
-      if (!(await queueSurfaceDelivery(deps.db, orgOf(job), messageId))) {
+      if (
+        !(await queueSurfaceDelivery(deps.db, orgOf(job), messageId)) &&
+        !(await queueToldThere(deps, orgOf(job), messageId))
+      ) {
         await notifyMessage({ db: deps.db, pubsub: deps.pubsub }, orgOf(job), messageId);
       }
       // A reply in a task's conversation (ADR 0145): the board's card counts it.
@@ -1603,6 +1661,10 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       if (deps.siteIcons) await deps.siteIcons.name(await messageSites(deps.db, orgOf(job), messageId));
     },
     [SURFACE_FALLBACK_JOB]: (job) => fallBack({ db: deps.db, pubsub: deps.pubsub }, String(job.payload.deliveryId)),
+    // What a person asked to be told on their outside chat, held by their quiet hours there.
+    [TOLD_THERE_JOB]: async (job) => {
+      await queueToldThere(deps, orgOf(job), String(job.payload.messageId), true);
+    },
     // A request for help in an agent's browser nobody answered within the hour: the people asked hear it again, once.
     [HANDOFF_REMIND_JOB]: async (job) => {
       await remindBrowserHandoff({ db: deps.db, pubsub: deps.pubsub }, orgOf(job), String(job.payload.handoffId));

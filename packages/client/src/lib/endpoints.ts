@@ -1,5 +1,6 @@
 import { endpointReadsImages } from "@agenteschat/providers/catalog";
 import type { EndpointCheck, EndpointCheckResult, EndpointModel, EndpointStyle } from "../api/types";
+import { amountText, parseAmount } from "./amounts";
 
 /**
  * "Outro provedor" (ADR 0146), web and phone: a workspace's own OpenAI- or Anthropic-compatible endpoint (a gateway,
@@ -79,29 +80,31 @@ export const withoutModel = (draft: EndpointDraft, id: string): EndpointDraft =>
   models: draft.models.filter((m) => m.id !== id),
 });
 
-/** A typed price: empty is none, a comma reads as the decimal point; null when it isn't a price. */
-export function parsePrice(text: string): number | undefined | null {
-  const t = text.trim().replace(",", ".");
-  if (!t) return undefined;
-  const n = Number(t);
-  return /^\d+(\.\d+)?$/.test(t) && Number.isFinite(n) && n <= 10_000 ? n : null;
+/** A typed price, read as every amount: empty is none; null when it isn't a price. */
+export function parsePrice(text: string, locale: string): number | undefined | null {
+  if (!text.trim()) return undefined;
+  const n = parseAmount(text, locale);
+  return n <= 10_000 ? n : null;
 }
 
 /** Whether a model's typed prices are fine: both or neither. */
-export function pricesProblem(m: Pick<EndpointModelDraft, "input" | "output">): "invalid" | "both" | null {
-  const input = parsePrice(m.input);
-  const output = parsePrice(m.output);
+export function pricesProblem(
+  m: Pick<EndpointModelDraft, "input" | "output">,
+  locale: string,
+): "invalid" | "both" | null {
+  const input = parsePrice(m.input, locale);
+  const output = parsePrice(m.output, locale);
   if (input === null || output === null) return "invalid";
   return (input === undefined) !== (output === undefined) ? "both" : null;
 }
 
 /** The chosen models as the API takes them; null while a price is wrong or none is chosen. */
-export function endpointModelsOf(draft: Pick<EndpointDraft, "models">): EndpointModel[] | null {
+export function endpointModelsOf(draft: Pick<EndpointDraft, "models">, locale: string): EndpointModel[] | null {
   const on = draft.models.filter((m) => m.on);
-  if (on.length === 0 || on.length > MAX_ENDPOINT_MODELS || on.some((m) => pricesProblem(m))) return null;
+  if (on.length === 0 || on.length > MAX_ENDPOINT_MODELS || on.some((m) => pricesProblem(m, locale))) return null;
   return on.map((m) => {
-    const input = parsePrice(m.input);
-    const output = parsePrice(m.output);
+    const input = parsePrice(m.input, locale);
+    const output = parsePrice(m.output, locale);
     return { id: m.id, ...(input != null && output != null ? { prices: { input, output } } : {}), images: m.images };
   });
 }
@@ -117,13 +120,14 @@ export function endpointAddressLooksValid(raw: string): boolean {
 }
 
 /** Ready to save: a name, an address and at least one model with fine prices. */
-export const endpointReady = (draft: EndpointDraft) =>
-  draft.name.trim().length > 0 && endpointAddressLooksValid(draft.baseURL) && endpointModelsOf(draft) !== null;
+export const endpointReady = (draft: EndpointDraft, locale: string) =>
+  draft.name.trim().length > 0 && endpointAddressLooksValid(draft.baseURL) && endpointModelsOf(draft, locale) !== null;
 
 /** A saved endpoint back in the form (changing its models and prices). */
 export function draftOfEndpoint(
   label: string,
   endpoint: { style: EndpointStyle; baseURL: string; models: EndpointModel[] },
+  locale: string,
 ): EndpointDraft {
   return {
     name: label,
@@ -133,8 +137,8 @@ export function draftOfEndpoint(
     models: endpoint.models.map((m) => ({
       id: m.id,
       on: true,
-      input: m.prices ? String(m.prices.input) : "",
-      output: m.prices ? String(m.prices.output) : "",
+      input: m.prices ? amountText(locale, m.prices.input) : "",
+      output: m.prices ? amountText(locale, m.prices.output) : "",
       images: m.images ?? endpointReadsImages(endpoint.style, m.id),
     })),
   };

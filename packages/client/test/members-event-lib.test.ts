@@ -40,3 +40,12 @@ test("someone accepted an invitation: the invitations sent and the requests to j
   expect(qc.getQueryState(keys.allInvitations("o1"))?.isInvalidated).toBe(true);
   expect(qc.getQueryState(keys.joinRequests("o1"))?.isInvalidated).toBe(true);
 });
+
+test("a role given or taken: what carries amounts for who sees money is read again, another workspace's is not", () => {
+  const qc = new QueryClient();
+  const lists = (orgId: string) => [keys.agentGroups(orgId), keys.usageOverview(orgId, "month")];
+  for (const key of [...lists("o1"), ...lists("o2")]) qc.setQueryData(key, []);
+  applyWorkspaceEvent(qc, "o1", { type: "org.members" });
+  expect(lists("o1").map((key) => qc.getQueryState(key)?.isInvalidated)).toEqual([true, true]);
+  expect(lists("o2").map((key) => qc.getQueryState(key)?.isInvalidated)).toEqual([false, false]);
+});

@@ -138,6 +138,19 @@ const Recording = z
       "video is in the bucket (`POST /recordings/{id}/upload`), `failed` with why. A state never goes back.",
   });
 
+const Code = z.string().regex(/^[\w.-]{1,40}$/);
+/** Left out when it can't be read: the end it comes with still counts. */
+const GuestStats = z
+  .record(Code, z.union([z.number(), Code]))
+  .refine((r) => Object.keys(r).length <= 100, { message: "at most 100 numbers" })
+  .optional()
+  .catch(undefined)
+  .openapi({
+    type: "object",
+    additionalProperties: { anyOf: [{ type: "number" }, { type: "string", maxLength: 40 }] },
+    description:
+      "With `ended`, how the guest's meeting went, logged by core with the call and never kept: numbers and short codes, never words or names.",
+  });
 const Seat = z
   .object({
     id: Id,
@@ -146,6 +159,7 @@ const Seat = z
     seatId: z.uuid(),
     state: z.enum(MEETING_STATES),
     reason: z.enum(MEETING_REASONS).optional(),
+    stats: GuestStats,
     at: Iso,
   })
   .refine((e) => (e.state === "ended") === (e.reason !== undefined), {
@@ -309,9 +323,27 @@ const RoomEvent = z.discriminatedUnion("kind", [
   }),
 ]);
 
-export const VoiceRoom = z.object({ callId: z.uuid(), events: z.array(RoomEvent).min(1).max(50) }).openapi("VoiceRoom");
+/**
+ * Each event of a request is read by itself. The voice service drops a refused request whole, what was said in it
+ * included, so an event core doesn't know (a kind newer than this server) or can't take (a line too long) is left out
+ * and the others go on.
+ */
+const readable = <T extends z.ZodType>(event: T, list: z.ZodArray<T>) =>
+  z.preprocess((sent) => (Array.isArray(sent) ? sent.filter((e) => event.safeParse(e).success) : sent), list);
 
-export const VoiceEvents = z.object({ events: z.array(VoiceEventSchema).max(200) }).openapi("VoiceEvents");
+/** The kinds of the events `VoiceEvents` left out, each once. */
+export function unreadKinds(sent: unknown[]): string[] {
+  const unread = sent.filter((e) => !VoiceEventSchema.safeParse(e).success);
+  return [...new Set(unread.map((e) => String((e as { type?: unknown } | null)?.type).slice(0, 40)))];
+}
+
+export const VoiceRoom = z
+  .object({ callId: z.uuid(), events: readable(RoomEvent, z.array(RoomEvent).min(1).max(50)) })
+  .openapi("VoiceRoom");
+
+export const VoiceEvents = z
+  .object({ events: readable(VoiceEventSchema, z.array(VoiceEventSchema).max(200)) })
+  .openapi("VoiceEvents");
 
 export const VoiceOk = z.object({ ok: z.literal(true) }).openapi("VoiceOk");
 

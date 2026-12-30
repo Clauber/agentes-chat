@@ -24,11 +24,12 @@ import {
 } from "@agenteschat/client/lib/access-levels";
 import { canEditAudience, managesAgent } from "@agenteschat/client/lib/audience";
 import { brandLook } from "@agenteschat/client/lib/brand-look";
-import { connectRoutineFound, connectRoutineName, connectRoutineOf } from "@agenteschat/client/lib/connect-routines";
+import { connectRoutineFound, connectRoutineOf, connectRoutineOffer } from "@agenteschat/client/lib/connect-routines";
 import {
   type ConnectedItem,
   connectedItems,
   connectionActs,
+  hasResources,
   itemName,
   reconnectAddsText,
 } from "@agenteschat/client/lib/connected";
@@ -86,12 +87,13 @@ import {
 } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { FoldedBody } from "@/chat/FoldedBody";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { brandCover } from "@/components/BrandArt";
+import { CodingModeRow } from "@/components/CodingModeRow";
 import { ConnectorIcon, connectionMark } from "@/components/ConnectorIcon";
 import { useRoutineOffer, useStartRoutine } from "@/components/ConnectRoutine";
 import { FlowTitle } from "@/components/FlowTitle";
@@ -106,6 +108,10 @@ import { useToast } from "@/lib/toast";
 import { useRoutineControls } from "@/pages/RoutinesPage";
 import { ToolSearch } from "./ToolReview";
 import "./connectors.css";
+
+// Meta Ads' alone: loaded when its connection opens, not with the app's pages.
+const ResourcesChoice = lazy(() => import("./ConnectionResources").then((m) => ({ default: m.ResourcesChoice })));
+const ResourcesPage = lazy(() => import("./ConnectionResources").then((m) => ({ default: m.ResourcesPage })));
 
 /**
  * Header names as a person says a list ("X-API-Key e X-Tenant"), each one as code: a name is one word of up to 64
@@ -168,7 +174,7 @@ export function useConnectionUsers(item: ConnectedItem | null) {
   return { using, total: list.length, loading: agents.isPending || access.loading };
 }
 
-type Page = "main" | "who" | "tools";
+export type ConnectionPage = "main" | "who" | "tools" | "resources";
 
 /**
  * A connection's dialog (ADR 0016 addendum of 2026-12-10): connecting asked nothing, so this is where its defaults
@@ -185,7 +191,7 @@ export function ConnectorDialog({
   onAddAccount,
 }: {
   item: ConnectedItem;
-  page?: Page;
+  page?: ConnectionPage;
   onClose: () => void;
   /** Signs in again (straight to the service's page, or the key when it was connected with one). */
   onReconnect: (item: ConnectedItem) => void;
@@ -204,7 +210,7 @@ export function ConnectorDialog({
     connectedItems(connections.data ?? [], servers.data ?? [], catalog.data?.connectors ?? []).find(
       (i) => i.id === given.id,
     ) ?? given;
-  const [page, setPage] = useState<Page>(startPage);
+  const [page, setPage] = useState<ConnectionPage>(startPage);
   const [renaming, setRenaming] = useState(false);
   const [moving, setMoving] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -246,7 +252,12 @@ export function ConnectorDialog({
     </>
   );
   const more = mayReconnect || acts.rename || acts.remove || acts.moveToTeam;
-  const pageTitle = page === "who" ? t("connectors.who") : page === "tools" ? t("connectorUse.tools") : null;
+  const pageTitle = {
+    main: null,
+    who: t("connectors.who"),
+    tools: t("connectorUse.tools"),
+    resources: t("connectorUse.resources.title"),
+  }[page];
   return (
     <Dialog
       open
@@ -318,6 +329,30 @@ export function ConnectorDialog({
         <WhoPage item={item} />
       ) : page === "tools" ? (
         <ToolsPage item={item} editable={acts.change} />
+      ) : page === "resources" ? (
+        <>
+          <Suspense
+            fallback={
+              <DialogBody className="conn-page">
+                <LoadingList count={3} />
+              </DialogBody>
+            }
+          >
+            <ResourcesPage
+              item={item}
+              editable={acts.change}
+              onReconnect={mayReconnect ? () => onReconnect(item) : undefined}
+            />
+          </Suspense>
+          {/* Connecting's last step ends here; opened from its row, the way back is the header's. */}
+          {startPage === "resources" && (
+            <DialogFooter bar>
+              <Button variant="primary" onClick={onClose}>
+                {t("connectFlow.done.ok")}
+              </Button>
+            </DialogFooter>
+          )}
+        </>
       ) : (
         <>
           <DialogBody className="store-dialog__body conn-dialog__body">
@@ -337,6 +372,18 @@ export function ConnectorDialog({
                 value={t("connectors.toolsCount", { count: item.tools })}
                 onOpen={() => setPage("tools")}
               />
+              {hasResources(item) && (
+                <SettingRow
+                  title={t("connectorUse.resources.title")}
+                  value={
+                    <Suspense>
+                      <ResourcesChoice item={item} />
+                    </Suspense>
+                  }
+                  onOpen={() => setPage("resources")}
+                />
+              )}
+              {item.server && <CodingModeRow server={item.server} name={name} editable={acts.change} />}
               {routine && acts.change && <RoutineRow app={item.def?.id ?? null} />}
             </SettingRows>
             {item.toolsError && <Alert>{t("toolReview.unreadable", { reason: item.toolsError })}</Alert>}
@@ -524,7 +571,7 @@ export function whoToBe(list: Agent[], off: readonly string[], setOff: (off: str
 }
 
 /** What the choice and the checks read. */
-type WhoShown = Pick<
+export type WhoShown = Pick<
   Who,
   "list" | "loaded" | "level" | "levels" | "busy" | "save" | "check" | "tail" | "allTail" | "line"
 >;
@@ -685,7 +732,7 @@ export function WhoChoice({ who, name }: { who: WhoShown; name: string }) {
  * to pick. "Personalizado" (tools picked one by one on the agent's page) is only shown as what it is now: picking a
  * level replaces it. `null`: the agents differ, so no level is marked.
  */
-function LevelMenu({
+export function LevelMenu({
   label,
   value,
   choices,
@@ -705,7 +752,7 @@ function LevelMenu({
   ];
   const words = value ? t(`access.level.${value}`) : t("connectorUse.who.mixed");
   return (
-    <span className="ac-mediarow__end">
+    <span className="ac-mediarow__end conn-who__level">
       <Menu
         label={label}
         align="end"
@@ -785,7 +832,7 @@ function AgentCheck({
  * and a "Selecionar todos" row over them that turns every agent shown (the search's, while one is typed) on or off at
  * once and puts the ones that are on at one level. "Escolher agentes" and connecting's last step show it.
  */
-function WhoChecks({ who }: { who: WhoShown }) {
+export function WhoChecks({ who }: { who: WhoShown }) {
   const { t } = useTranslation();
   const [query, setQuery] = useState("");
   const q = query.trim().toLocaleLowerCase();
@@ -989,7 +1036,6 @@ function ToolsPage({ item, editable }: { item: ConnectedItem; editable: boolean 
   const base = server ? reviewToolsOf(t, server) : catalogReviewTools(t, item);
   // Picks made here, kept over the list until it is read again.
   const [levels, setLevels] = useState<Record<string, ToolDecision>>({});
-  const [decided, setDecided] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
   // A fresh list says what was saved: the picks step aside.
   const [seen, setSeen] = useState(server);
@@ -1003,12 +1049,14 @@ function ToolsPage({ item, editable }: { item: ConnectedItem; editable: boolean 
     if (!server) return;
     const next = levelOfUse(tool, use);
     if (next === tool.level && !tool.pending) return;
-    const nextLevels = { ...levels, [tool.name]: next };
-    const nextDecided = new Set(decided).add(tool.name);
-    setLevels(nextLevels);
-    setDecided(nextDecided);
+    setLevels({ ...levels, [tool.name]: next });
     save.mutate(
-      { id: server.id, label: server.label, tools: reviewDecisions(base, nextLevels, nextDecided) },
+      {
+        id: server.id,
+        label: server.label,
+        // This tool alone: the others' levels may have changed since this page read them.
+        tools: reviewDecisions([tool], { [tool.name]: next }, new Set([tool.name])),
+      },
       {
         onError: (e) => {
           setLevels(levels);
@@ -1107,7 +1155,7 @@ export function ServerInstructions({ server }: { server: CustomServer }) {
       {
         id: server.id,
         label: server.label,
-        tools: reviewDecisions(reviewToolsOf(t, server), {}, new Set()),
+        tools: [],
         ...instructionsSave(server, next, saved),
       },
       {
@@ -1147,7 +1195,7 @@ function RoutineRow({ app }: { app: string | null }) {
   const start = useStartRoutine();
   const found = connectRoutineOf(app);
   if (!found || !routines.data || agents.isPending) return null;
-  const name = connectRoutineName(t, found);
+  const { title, text } = connectRoutineOffer(t, i18n.language, found, { agent: offer.agent?.name });
   const made = connectRoutineFound(t, found, routines.data);
   const agentName = (id: string) => agents.data?.find((a) => a.id === id)?.name ?? "";
   const when =
@@ -1162,10 +1210,10 @@ function RoutineRow({ app }: { app: string | null }) {
         })
       : agentName(made.agentId)
     : offer.agent
-      ? t(`connectFlow.routine.${found.template}`, { name: offer.agent.name })
+      ? text
       : t("connectFlow.routine.noAgent");
   return (
-    <SettingRow title={name} sub={line} htmlFor="conn-routine">
+    <SettingRow title={title} sub={line} htmlFor="conn-routine">
       {made ? (
         <MadeRoutineSwitch routine={made} />
       ) : (

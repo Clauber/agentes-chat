@@ -428,7 +428,7 @@ async function runFor(fx: Fixture, userId: string): Promise<ToolContext> {
       triggerMessageId: trigger.id,
       trigger: "mention",
       hop: 1,
-      status: "running",
+      status: "queued",
     })
     .returning();
   if (!run) throw new Error("no run");

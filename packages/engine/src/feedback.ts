@@ -3,6 +3,7 @@ import { and, count, type Database, type Executor, eq, gt, inArray, isNull, lt, 
 import { randomToken, sha256 } from "./crypto";
 import { EMAIL_DARK_HEAD, rethrowEmailError } from "./email";
 import { NotFoundError, TooManyError, ValidationError } from "./errors";
+import { dayAndTime } from "./format";
 import { enqueue, PermanentJobError } from "./outbox";
 
 /*
@@ -166,7 +167,8 @@ export function renderFeedback(f: Feedback) {
   const files = f.files ?? [];
   const inline = inlineOf(files);
   const linked = files.some((x) => x.url);
-  const until = files[0] ? files[0].expiresAt.slice(0, 10) : "";
+  // Only a file with a link has a day it opens until: a picture that rides in the email has none.
+  const until = linked && files[0] ? dayAndTime(new Date(files[0].expiresAt), "UTC", "en").day : "";
   const heading = linked ? `Files · links open until ${until}` : "Pictures";
   const quoted = (s: string) =>
     s

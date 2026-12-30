@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import type { OrgStanding, OrgSummary, WorkspaceLimits } from "../api/types";
 import { formatBytes } from "./files";
-import { formatInt } from "./format";
+import { dateOnly, formatInt, formatShortDate, joinSentences } from "./format";
 import { can } from "./permissions";
 
 /** Mirror of the server's billing holds (`packages/engine/src/standing.ts`, ADR 0079). */
@@ -148,6 +148,110 @@ export interface PlanOffer {
   period?: PlanPeriod;
   /** What a yearly one is billed, in the billing service's words. */
   billed?: string;
+}
+
+/**
+ * The plan in force, as the billing service answers it for this workspace and person (`plan` in its `offer.json`, ADR
+ * 0079), in its own words and days (`YYYY-MM-DD`): its name and period, then the next charge (`amount` only to whoever
+ * pays) or, once it stops renewing, the day it `ends`. `late`: the last payment failed, and the last day the agents work
+ * without it.
+ */
+export interface PlanFacts {
+  name: string;
+  period?: PlanPeriod;
+  next?: { on: string; amount?: string };
+  ends?: string;
+  late?: { until?: string };
+}
+
+const DAY = /^\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/;
+const dayOf = (v: unknown) => (typeof v === "string" && DAY.test(v) ? v : undefined);
+const fieldsOf = (v: unknown) => (v && typeof v === "object" ? (v as Record<string, unknown>) : null);
+
+/** The plan in the billing service's answer, or null when it names none; a part of it that doesn't read is left out. */
+export function planFactsOf(json: unknown): PlanFacts | null {
+  const plan = fieldsOf(fieldsOf(json)?.plan);
+  const name = shortText(plan?.name, 40);
+  if (!plan || !name) return null;
+  const period = PLAN_PERIODS.find((p) => p === plan.period);
+  const next = fieldsOf(plan.next);
+  const on = dayOf(next?.on);
+  const amount = shortText(next?.amount, 24);
+  const ends = dayOf(plan.ends);
+  const late = fieldsOf(plan.late);
+  const until = dayOf(late?.until);
+  return {
+    name,
+    ...(period ? { period } : {}),
+    ...(ends ? { ends } : on ? { next: { on, ...(amount ? { amount } : {}) } } : {}),
+    ...(late ? { late: until ? { until } : {} } : {}),
+  };
+}
+
+const planDay = (locale: string, day: string) => formatShortDate(locale, dateOnly(day).toISOString(), true);
+
+/** The plan's next charge ("$49 on Jan 12, 2027", the day alone to whoever doesn't pay), or null when it has none. */
+export function nextChargeText(t: TFunction, locale: string, plan: PlanFacts | null): string | null {
+  if (!plan?.next) return null;
+  const date = planDay(locale, plan.next.on);
+  const { amount } = plan.next;
+  return amount ? t("billing.chargeOn", { amount, date }) : date;
+}
+
+/**
+ * Said under the next charge's amount, which is before tax. Null where no amount shows and under a zero one (a credit
+ * covers the charge), which has nothing to tax.
+ */
+export const chargeTaxText = (t: TFunction, plan: PlanFacts | null) =>
+  /[1-9]/.test(plan?.next?.amount ?? "") ? t("billing.tax") : null;
+
+/** The day a plan that stops renewing ends, or null while it renews. */
+export const planEndText = (locale: string, plan: PlanFacts | null) => (plan?.ends ? planDay(locale, plan.ends) : null);
+
+/** Who pays for the plan (`limits.members.payer`), where the server names one. */
+type PlanPayer = { you: boolean; name: string | null } | null | undefined;
+
+/**
+ * A late payment, before the workspace is held for it (the hold says its own words): what happened, until when the
+ * agents work, and for anyone but whoever pays (`limits.members.payer`), who can update it; `mine`: this person can.
+ * Null when nothing is late.
+ */
+export function latePayment(
+  t: TFunction,
+  locale: string,
+  plan: PlanFacts | null,
+  payer: PlanPayer,
+): { title: string; text: string; mine: boolean } | null {
+  if (!plan?.late) return null;
+  const { mine, who } = whoPays(t, payer);
+  const { until } = plan.late;
+  const text = joinSentences(t, until && t("billing.lateUntil", { date: planDay(locale, until) }), who);
+  return { title: t("billing.late"), text, mine };
+}
+
+/** Whether this person can update the payment, and for anyone else who can. */
+const whoPays = (t: TFunction, payer: PlanPayer) => ({
+  mine: payer?.you !== false,
+  who: payer?.you === false && (payer.name ? t("billing.latePayer", { payer: payer.name }) : t("billing.lateAsk")),
+});
+
+/**
+ * The workspace held for its plan (`billingHoldOf`), first on Plan and billing where no banner says it (the phone): the
+ * hold's words, who can update the payment for anyone else (as `latePayment`), what still works meanwhile, and for
+ * whoever pays, with no plan left to update, where one is chosen (in words: the stores allow no link there).
+ */
+export function heldPlan(t: TFunction, hold: BillingHold, payer: PlanPayer) {
+  const { mine, who } = whoPays(t, payer);
+  return {
+    title: t(`standing.billing.${hold}`),
+    // Waiting for its first plan, nothing had started: its line says it all.
+    text: joinSentences(
+      t,
+      who,
+      hold !== "payment" && t("standing.billing.sub"),
+      mine && hold !== "unpaid" && t("connectAi.billingWeb"),
+    ),
+  };
 }
 
 const PLAN_KEY = /^[a-z][a-z0-9_]{0,31}$/;

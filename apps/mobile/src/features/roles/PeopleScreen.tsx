@@ -204,6 +204,7 @@ export function AddToRoleScreen({ roleId }: { roleId: string }) {
   return (
     <SettingsPage
       title={title}
+      subtitle={t("rolesPage.addSub")}
       // Adicionar in the bar, as every form's word that saves: a search's keyboard never hides it.
       action={{
         label: picked.size ? t("rolesPage.addCount", { count: picked.size }) : t("rolesPage.add"),
@@ -212,7 +213,6 @@ export function AddToRoleScreen({ roleId }: { roleId: string }) {
       }}
       busy={busy}
     >
-      <GroupedFooter>{t("rolesPage.addSub")}</GroupedFooter>
       {candidates.length > PEOPLE_SEARCH_FROM ? (
         <View style={styles.search}>
           <SearchField

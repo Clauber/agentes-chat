@@ -42,6 +42,12 @@ export const modelUnavailable = (error: { message: string; cause?: string }) =>
  */
 export const contextFull = (message: string) => /\b(?:autocompact is thrashing|prompt is too long)\b/i.test(message);
 
+/**
+ * The model's own safeguards stopped the turn, in Claude Code's words ("Sonnet 5.5's safeguards flagged this message").
+ * Its answer to the request, not a failure: the same sent again gets the same.
+ */
+export const modelStopped = (message: string) => /'s safeguards flagged this message\b/.test(message);
+
 /** The CLI ended its turn without an answer and said nothing more. */
 export const emptyAnswer = (error: { message: string; cause?: string }) =>
   error.cause === "empty_answer" || (unsaid(error.cause) && EMPTY_END.test(error.message.trim()));

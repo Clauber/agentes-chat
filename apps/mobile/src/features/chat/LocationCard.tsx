@@ -143,6 +143,7 @@ export function LocationCard({ question }: { question: AgentQuestion }) {
             done: true,
             words: [
               by ? t("question.location.sharedBy", { name: by }) : t("question.location.shared"),
+              q.sharedLocation?.address,
               said.approximate ? t("question.location.approximate") : null,
             ]
               .filter(Boolean)
@@ -161,7 +162,6 @@ export function LocationCard({ question }: { question: AgentQuestion }) {
               : said.kind === "answeredInChat"
                 ? { done: true, words: t("question.location.answeredInChat") }
                 : { done: false, words: t("mobile.chat.question.closed") };
-    const shared = q.sharedLocation;
     return (
       <AskCard
         id={q.id}
@@ -169,8 +169,7 @@ export function LocationCard({ question }: { question: AgentQuestion }) {
         agentId={q.agentId}
         waitsFor={null}
         mine={q.requestedForUserId ? q.requestedForUserId === meId : q.answeredByUserId === meId}
-        // What was asked stays: the place, where the person alone reads it (the agent's words go).
-        lead={shared?.address ?? ""}
+        lead={q.text}
         answer={{ ...answer, time: q.answeredAt ? whenAt(t, i18n.language, q.answeredAt) : undefined }}
       />
     );

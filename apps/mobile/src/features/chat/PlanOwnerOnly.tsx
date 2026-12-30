@@ -13,6 +13,7 @@ import { tapHaptic } from "../shared/parts";
 import { useRowDirectory, useRowMeId } from "./row-data";
 
 export interface PlanShareAction {
+  disabled?: boolean;
   label: string;
   onPress: () => void;
   primary?: boolean;

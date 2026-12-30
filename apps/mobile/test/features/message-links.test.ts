@@ -106,6 +106,7 @@ describe("a pill's colors where it stands (`pillLook`, `refLook`)", () => {
       expect(address.words?.textDecorationColor).toBe(`${ink}80`);
       expect(address.pill.backgroundColor).toBe("transparent");
       expect(refLook(c)).toEqual({ backgroundColor: c.sunken, color: c.ink });
+      expect(refLook(c, undefined, true)).toEqual({ backgroundColor: c.plate, color: c.ink });
       expect(refLook(c, ink)).toEqual({ backgroundColor: `${ink}26`, color: ink });
     });
   }

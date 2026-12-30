@@ -280,7 +280,7 @@ export function useTileMenu(
       },
       viewProfile,
       { kind: "separator" },
-      ...(removes && (talks || member.kind === "person") ? [removeEntry] : []),
+      ...(removes && (talks || member.guest || member.kind === "person") ? [removeEntry] : []),
     ]);
   };
 }

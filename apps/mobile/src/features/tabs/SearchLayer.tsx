@@ -1,11 +1,10 @@
-import { useIsFocused } from "expo-router";
-import { useEffect, useMemo } from "react";
+import { useFocusEffect } from "expo-router/react-navigation";
+import { useCallback, useEffect, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler, Platform, StyleSheet, View } from "react-native";
 import { useKeyboardContext } from "react-native-keyboard-controller";
 import Animated, { useAnimatedStyle, useDerivedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { LivePause } from "@/agent/live";
 import { FADE_IN, FADE_OUT, PAGE_X, RefreshControl, RoomyPage, Text, useTheme } from "@/ui";
 import { BarFade } from "@/ui/BarFade";
 import { SPACE } from "@/ui/rhythm";
@@ -16,7 +15,7 @@ import { FootGround } from "@/ui/TabFoot";
 import { Paper } from "@/ui/theme";
 import { type SearchWords, useSearchModel, useSearchPull } from "../search/model";
 import { SearchBody } from "../search/SearchBody";
-import { useLatest } from "../shared/parts";
+import { FocusLive, useLatest } from "../shared/parts";
 import { BAR, type BarParts } from "./bar";
 import { type BarControl, useBarState } from "./control";
 import type { BarMotion } from "./use-bar-motion";
@@ -37,7 +36,6 @@ export function SearchLayer({ control, motion, parts }: { control: BarControl; m
   const { t } = useTranslation();
   const { colors, reducedMotion } = useTheme();
   const { top } = useSafeAreaInsets();
-  const focused = useIsFocused();
   const q = useBarState(control, (s) => s.words);
   const words = useMemo<SearchWords>(
     () => ({
@@ -57,14 +55,16 @@ export function SearchLayer({ control, motion, parts }: { control: BarControl; m
   useEffect(() => control.search.hand({ change, remember }), [control, change, remember]);
   // A row left open under it would take the first tap on what is found.
   useEffect(() => void closeWaitingRows(), []);
-  useEffect(() => {
-    if (!focused) return;
-    const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      control.close();
-      return true;
-    });
-    return () => back.remove();
-  }, [control, focused]);
+  // What was found opens over it: its focus is heard, and nothing of it is drawn again behind that screen.
+  useFocusEffect(
+    useCallback(() => {
+      const back = BackHandler.addEventListener("hardwareBackPress", () => {
+        control.close();
+        return true;
+      });
+      return () => back.remove();
+    }, [control]),
+  );
 
   // The list ends over the field wherever it stands: at the foot, or on the keyboard once that is all the way up (one
   // layout each way, none while it moves).
@@ -84,7 +84,7 @@ export function SearchLayer({ control, motion, parts }: { control: BarControl; m
       exiting={reducedMotion ? undefined : FADE_OUT}
       style={[styles.page, { backgroundColor: colors.bg }]}
     >
-      <LivePause paused={!focused}>
+      <FocusLive>
         <Animated.ScrollView
           style={styles.list}
           showsVerticalScrollIndicator={SCROLL_BARS}
@@ -112,7 +112,7 @@ export function SearchLayer({ control, motion, parts }: { control: BarControl; m
           </StartPullContext>
           <Animated.View style={room} />
         </Animated.ScrollView>
-      </LivePause>
+      </FocusLive>
       <FootGround bar={motion.foot} color={colors.bg} />
       <BarFade color={colors.bg} bar={head} />
       <View pointerEvents="none" style={[styles.head, { top }]}>

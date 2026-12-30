@@ -1,10 +1,11 @@
-import { useStopTasks, useTaskManager } from "@agenteschat/client";
+import { type ManagedTask, useStopTasks, useTaskManager } from "@agenteschat/client";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { todayStart } from "@agenteschat/client/lib/task-manager";
+import { taskTitle, todayStart } from "@agenteschat/client/lib/task-manager";
 import { useIsFocused } from "expo-router";
 import { useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { confirmAction, haptics, useToast } from "@/ui";
+import { askToStopRun } from "../routines/hooks";
 import { useOrgId } from "../shared/hooks";
 import { agentTasksOf, doneTodayOf, type Place } from "./logic";
 
@@ -58,7 +59,8 @@ export function useAgentTasks(
 /**
  * "Parar": stops an agent's tasks and keeps them "Parando…" until they leave the list. One stops at once: Continue
  * picks it up. Several, or one that asked other agents (`helpers`, which stop with it), are asked first: Continue
- * brings back one at a time.
+ * brings back one at a time. `stopTask`, for one of the list's own: a routine's run is asked about too, for nothing
+ * brings it back.
  */
 export function useStopper() {
   const { t } = useTranslation();
@@ -73,24 +75,28 @@ export function useStopper() {
       return next;
     });
   }, []);
+  const end = useCallback(
+    (runIds: readonly string[], chain: boolean) => {
+      haptics.firm();
+      setStopping((was) => new Set([...was, ...runIds]));
+      void mutateAsync({ runIds: [...runIds], ...(chain ? { chain: true } : {}) }).then(
+        (result) => {
+          if (result.failed > 0) toast({ title: t("taskManager.failed"), icon: "x" });
+          setTimeout(() => release(runIds), STOPPING_HOLD_MS);
+        },
+        () => {
+          toast({ title: t("taskManager.failed"), icon: "x" });
+          release(runIds);
+        },
+      );
+    },
+    [mutateAsync, release, toast, t],
+  );
   const stop = useCallback(
     (runIds: readonly string[], name: string, helpers = 0) => {
       if (runIds.length === 0) return;
       const one = runIds.length === 1;
-      const go = () => {
-        haptics.firm();
-        setStopping((was) => new Set([...was, ...runIds]));
-        void mutateAsync({ runIds: [...runIds], ...(one || helpers > 0 ? { chain: true } : {}) }).then(
-          (result) => {
-            if (result.failed > 0) toast({ title: t("taskManager.failed"), icon: "x" });
-            setTimeout(() => release(runIds), STOPPING_HOLD_MS);
-          },
-          () => {
-            toast({ title: t("taskManager.failed"), icon: "x" });
-            release(runIds);
-          },
-        );
-      };
+      const go = () => end(runIds, one || helpers > 0);
       if (one && helpers === 0) return go();
       const count = runIds.length + helpers;
       confirmAction({
@@ -103,7 +109,24 @@ export function useStopper() {
         onConfirm: go,
       });
     },
-    [mutateAsync, release, toast, t],
+    [end, t],
   );
-  return { stopping, stop };
+  const stopTask = useCallback(
+    (task: ManagedTask | { runId: string; background: boolean; helpers?: number | undefined }, name: string) => {
+      if (!task.background) return stop([task.runId], name, task.helpers);
+      const known = "agentId" in task ? task : null;
+      askToStopRun(
+        t,
+        {
+          title: known && (known.routine?.name ?? taskTitle(t, known)),
+          agent: name,
+          helpers: task.helpers,
+          atLimit: known?.held === "plan" || known?.held === "budget",
+        },
+        () => end([task.runId], true),
+      );
+    },
+    [stop, end, t],
+  );
+  return { stopping, stop, stopTask };
 }

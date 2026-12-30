@@ -288,7 +288,7 @@ test("the conversation list's threads are kept, their first page only: a launch 
   expect(next.getQueryData(list)).toEqual({ pages: [{ threads: [{ id: "t1" }], nextCursor: "a" }], pageParams: [""] });
 });
 
-test("the widgets the home shows are kept: my own board, or the one chosen for the home, and no other", async () => {
+test("the board the home shows is kept, and mine with it, which says what Início shows: no other", async () => {
   const kept = async (homeDashboardId: string | null) => {
     const qc = new QueryClient();
     const store = memory();
@@ -308,7 +308,7 @@ test("the widgets the home shows are kept: my own board, or the one chosen for t
     return boards.flatMap((key) => next.getQueryData<{ id: string }>(key)?.id ?? []);
   };
   expect(await kept(null)).toEqual(["mine"]);
-  expect(await kept("d2")).toEqual(["d2"]);
+  expect(await kept("d2")).toEqual(["mine", "d2"]);
 });
 
 test("a kept chat's cards are kept with what they show: opened from the snapshot, a card draws whole, never a file's tile first", async () => {

@@ -7,7 +7,7 @@ import {
   terminalSocketUrl,
   useMachines,
 } from "@agenteschat/client";
-import { Button, movesByKeys } from "@agenteschat/ui";
+import { Button, movesByKeys, PAINT_ATTRS } from "@agenteschat/ui";
 import type { Terminal } from "@xterm/xterm";
 import { useContext, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -199,7 +199,7 @@ export function TerminalPane({
         shell.options.theme = colors();
       });
       for (const el of [document.documentElement, document.body])
-        themes.observe(el, { attributes: true, attributeFilter: ["data-theme", "class"] });
+        themes.observe(el, { attributes: true, attributeFilter: [...PAINT_ATTRS, "class"] });
       term = shell;
       const fit = new FitAddon();
       shell.loadAddon(fit);

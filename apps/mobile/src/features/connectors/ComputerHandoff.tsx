@@ -22,7 +22,12 @@ const STATE_MS = 10 * 60_000;
  */
 const pending = new Map<
   string,
-  { authorizeUrl: string; packagePath?: string | undefined; restart: () => Promise<ConnectEnd> }
+  {
+    authorizeUrl: string;
+    packagePath?: string | undefined;
+    giveTo?: string[] | undefined;
+    restart: () => Promise<ConnectEnd>;
+  }
 >();
 
 /** The hand-off screen for a sign-in through the computer (`ComputerHandoffScreen`). */
@@ -34,11 +39,14 @@ export function openComputerHandoff(input: {
   /** A server by its address (no `service`): the web's connect dialog opens with it. */
   address?: string;
   packagePath?: string;
+  /** The agents it is for, picked before connecting. */
+  giveTo?: string[];
   restart: () => Promise<ConnectEnd>;
 }) {
   pending.set(input.pendingId, {
     authorizeUrl: input.authorizeUrl,
     packagePath: input.packagePath,
+    giveTo: input.giveTo,
     restart: input.restart,
   });
   router.push(
@@ -109,8 +117,9 @@ export function ComputerHandoffScreen({
   useEffect(() => {
     if (!done?.connectionId || announced.current) return;
     announced.current = true;
+    const giveTo = pending.get(pendingId)?.giveTo;
     pending.delete(pendingId);
-    void announce(done.connectionId, done.outcome ?? "connected", { fromPackage });
+    void announce(done.connectionId, done.outcome ?? "connected", { fromPackage, giveTo });
     router.back();
   }, [done, announce, pendingId, fromPackage]);
 

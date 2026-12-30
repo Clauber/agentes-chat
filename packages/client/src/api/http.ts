@@ -25,6 +25,10 @@ export class ApiError extends Error {
   }
 }
 
+/** A server from before this app's version has no such route; its other 404s name what it couldn't find. */
+export const noRoute = (error: unknown) =>
+  error instanceof ApiError && error.code === "not_found" && error.message === "Route not found";
+
 /**
  * A request that got no answer at all: `fetch` threw (no network, the address out of reach, the connection cut).
  * Still the `TypeError` that `fetch` throws, so what reads one as "no network" keeps working.

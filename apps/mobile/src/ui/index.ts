@@ -32,6 +32,7 @@ export {
   type ComposerWorking,
   type SendHow,
 } from "./Composer";
+export { ComposerNote, FieldDrop, NOTE_FACE } from "./ComposerNote";
 export { Count, type CountProps } from "./Count";
 export { STRIP_GAP, stripStops } from "./card-strip";
 export { confirmAction } from "./confirm";
@@ -84,6 +85,10 @@ export {
   type GroupedRowProps,
   GroupedTextField,
   ROW_ICON,
+  SMALL_TEXT,
+  UnderGroup,
+  useRowSides,
+  useUnderGroup,
 } from "./Grouped";
 export { HoldButton, type HoldButtonProps, holdFree } from "./HoldButton";
 export { haptics } from "./haptics";
@@ -155,6 +160,7 @@ export {
 } from "./PageChip";
 export { PictureCarousel, type PictureCarouselProps } from "./PictureCarousel";
 export { PictureEdge } from "./PictureEdge";
+export { PictureTile } from "./PictureTile";
 export { PresenceBadge, type PresenceBadgeProps, WithPresence } from "./PresenceBadge";
 export { Pressable } from "./Pressable";
 export {

@@ -6,10 +6,12 @@
   z-index: var(--z-floating);
   width: 360px;
   max-width: calc(100vw - 32px);
+  /* Its head stays in the window however many files go: the list scrolls under it. */
+  max-height: min(440px, 60dvh);
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-3);
+  padding: var(--space-4);
   border-radius: 16px;
   background: var(--glass);
   -webkit-backdrop-filter: blur(18px) saturate(1.6);
@@ -17,22 +19,30 @@
   box-shadow: var(--e3);
 }
 .drive-uploads__head {
+  flex: none;
   display: flex;
   align-items: center;
   gap: var(--space-2);
+  min-height: var(--control-h-sm);
+  margin-top: calc(-1 * var(--ghost-plate));
 }
 .drive-uploads__head b {
   flex: 1;
   font-size: var(--text-md);
   font-weight: 600;
 }
-/* The × reaches out by its plate, so its icon stands on the card's padding line as the spinner does on the left. */
+/* The × reaches out by its plate, so its icon stands on the card's padding line as the spinner does on the left; the head
+   up as far, so the plate is as far from the top as from the side. */
 .drive-uploads__head > button {
   margin-inline-end: calc(-1 * var(--ghost-plate));
 }
-.drive-uploads ul {
-  margin: 0;
-  padding: 0;
+.drive-uploads__list {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* The scrollbar is drawn in the card's own padding, and a focused link's ring has room over and under the list. */
+  margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-3)) calc(-1 * var(--space-1)) 0;
+  padding: var(--space-1) var(--space-3) var(--space-1) 0;
   list-style: none;
   display: flex;
   flex-direction: column;
@@ -101,9 +111,9 @@
 }
 @media (max-width: 760px) {
   .drive-uploads {
-    left: 12px;
-    right: 12px;
-    bottom: 12px;
+    left: var(--space-2);
+    right: var(--space-2);
+    bottom: var(--space-2);
     width: auto;
     max-width: none;
   }

@@ -57,6 +57,9 @@ test("what landed after a read: written after it, or posted since in a place bef
   // A missed call's line is no news.
   const missed = { ...reply, meta: { bodyCode: "call_missed" } };
   expect(firstUnreadId([missed, mine], "2026-11-08T16:34:00.000Z", "me")).toBeNull();
+  // Nor is the card under a reply already read: the line never parts the two.
+  const card = { ...reply, meta: { mediaAfter: "r" } };
+  expect(firstUnreadId([mine, card], "2026-11-08T16:34:00.000Z", "me")).toBeNull();
   expect(firstUnreadId([{ ...reply, id: v7(read - 1_000) }, mine], "2026-11-08T16:34:00.000Z", "me")).toBeNull();
 });
 

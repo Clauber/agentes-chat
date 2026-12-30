@@ -645,12 +645,14 @@ describe("Rotinas: a routine's details", () => {
 
   test("a run that waits for its agent's AI: said in Execuções beside the failure, with nothing to stop", async () => {
     const failing = { ...busy, state: "failing" as const, failuresInRow: 1 };
-    await open([failing], {
+    const none = seedState({ aiStatus: { any: true, agents: [{ agentId: busy.agentId, state: "no_ai" }] } });
+    const waits = {
       "rt-run": [
         routineRun({ at: ago(4), status: "queued", code: "waiting_ai_back" }),
         routineRun({ at: ago(5), status: "failed", code: "no_ai" }),
       ],
-    });
+    };
+    await open([failing], waits, none);
     const panel = await openRoutine("Revisar PRs");
     expect(within(panel).queryByRole("button", { name: "Parar" })).toBeNull();
     await runsTab(panel);
@@ -659,6 +661,24 @@ describe("Rotinas: a routine's details", () => {
     expect(panel.querySelector(".routine-runs__node--running")).toBeNull();
     expect(panel.querySelector(".routine-runs__node--waiting")).not.toBeNull();
     expect(panel.textContent).toContain("O agente estava sem uma IA disponível");
+    // The way out on the run that waits, never again on the one that is history.
+    expect(within(panel).getAllByRole("button", { name: "Conectar uma IA" })).toHaveLength(1);
+  });
+
+  test("the newest run its agent's key failed has the way out, until the agent answers again", async () => {
+    const failing = { ...busy, state: "failing" as const, failuresInRow: 1 };
+    const refused = { at: ago(5), status: "failed" as const, code: "provider_no_credit" };
+    await open([failing], { "rt-run": [routineRun({ ...refused, aiBack: true })] });
+    let panel = await openRoutine("Revisar PRs");
+    await runsTab(panel);
+    expect(within(panel).queryByRole("button", { name: "Usar outra IA" })).toBeNull();
+    cleanup();
+    await open([failing], { "rt-run": [routineRun(refused)] });
+    panel = await openRoutine("Revisar PRs");
+    await runsTab(panel);
+    await click(within(panel).getByRole("button", { name: "Usar outra IA" }));
+    await settle(8);
+    expect(document.body.textContent).toContain("Quem pensa");
   });
 
   test("running: Parar asks first, then stops it quietly", async () => {

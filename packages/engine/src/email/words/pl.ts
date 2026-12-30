@@ -100,6 +100,24 @@ export const words: EmailWords = {
     button: "Wyślij nowe zaproszenie",
     why: (org) =>
       `Otrzymujesz tę wiadomość, ponieważ to zaproszenie pochodzi od ciebie albo zarządzasz członkami przestrzeni roboczej ${org}.`,
+    full: {
+      seats: {
+        headline: "Ktoś czeka na miejsce",
+        body: (email) => [
+          "Z adresu ",
+          { b: email },
+          " otwarto zaproszenie do twojej przestrzeni roboczej, ale nie ma już wolnych miejsc.",
+        ],
+        next: "Osoba, która zarządza przestrzenią roboczą, może dodać miejsce, a wtedy ten sam link zadziała.",
+      },
+      link: {
+        headline: "Link z zaproszeniem osiągnął limit",
+        body: () =>
+          "Ktoś otworzył link z zaproszeniem do twojej przestrzeni roboczej, ale wpuścił on już wszystkie dozwolone osoby.",
+        next: "Zwiększ limit, a ten sam link znów zadziała.",
+      },
+      button: "Otwórz zaproszenia",
+    },
     personal: {
       body: (email) =>
         email

@@ -63,6 +63,23 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+/* A PDF's pages fill it. With no bar at their foot they need no room for one, and two fingers zoom the page. */
+.public-drive__pdf {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+.public-drive__pdf .mf-stage {
+  touch-action: auto;
+}
+/* One that can't be read says so in the middle, as every other file with nothing to show. */
+.public-drive__pdf .mf-stage--failed {
+  display: grid;
+  place-items: center;
+}
+.public-drive__pdf .mf-pages {
+  padding: var(--space-4);
+}
 .public-drive__media,
 .public-drive--center {
   display: flex;

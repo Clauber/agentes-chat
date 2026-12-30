@@ -146,7 +146,7 @@ describe("our scrollbars, never the browser's", () => {
       [...atRule(css, block).matchAll(list)].flatMap((m) => (m[1] ?? "").split(",").map((s) => s.trim())).sort();
     const others = "@supports not (hanging-punctuation: first)";
     const webkit = "@supports (hanging-punctuation: first)";
-    const columns = /:is\(([^{}]*?)\):not\(:hover, :has\(:focus-visible\)\)/g;
+    const columns = /:is\(([^{}]*?)\):not\(:hover, :where\(html:not\(\[data-pointer\]\)\) :focus-within\)/g;
     // The boxes' own list opens a rule that clears their thumb, or, in WebKit, holds the ones that do.
     const inside = /:is\(([^{}]*?)\)\s*\{\s*(?:--scroll-thumb: transparent|:is\()/g;
     expect(names(others, columns).length).toBeGreaterThan(5);

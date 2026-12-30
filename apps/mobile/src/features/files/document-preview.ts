@@ -12,6 +12,9 @@ export function documentTooLarge(info: Pick<FileInfo, "view" | "size"> | null, i
   return inlineHtml.length > MAX_PREVIEW_BYTES || utf8Bytes(inlineHtml) > MAX_PREVIEW_BYTES;
 }
 
+/** Read as a page up to 256 Ki characters. A longer one is shown as it was written, only the pieces near the reader. */
+export const readsAsPage = (source: string) => source.length <= 256 * 1024;
+
 /** A filename can open a PDF or HTML preview even when the server does not support comments on the upload. */
 export function supportsDocumentTalk(view: FileView | undefined, detail: Parameters<typeof mediaKindOfArtifact>[0]) {
   const kind = mediaKindOfArtifact(detail);

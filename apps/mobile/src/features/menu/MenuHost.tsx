@@ -1,6 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { useIsFocused, useNavigation } from "expo-router";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useNavigation } from "expo-router";
+import { useFocusEffect } from "expo-router/react-navigation";
+import { type ReactNode, startTransition, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { BackHandler, Platform, Pressable, StyleSheet, useWindowDimensions } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
@@ -30,7 +31,7 @@ const IOS = Platform.OS === "ios";
 /** The home's corners beside the menu: the phone's own on iOS, Material's largest container's on Android. */
 const ANDROID_CORNER = 28;
 const LEAST_CORNER = 12;
-/** The panel's views are made this long after the app is in view, so the first pull has them at once. */
+/** The panel's views are made this long after the app is in view, a tap going first, so the first pull has them. */
 const DRAWN_AFTER_MS = 500;
 /** Left by the menu for another screen, it goes back over its place once that screen covers it. */
 const COVERED_MS = 600;
@@ -59,7 +60,6 @@ export function MenuHost({ children }: { children: ReactNode }) {
   const orgId = useOrgId();
   const queries = useQueryClient();
   const navigation = useNavigation();
-  const focused = useIsFocused();
   const launched = useAfterLaunch();
   const width = menuWidth(screen);
 
@@ -106,7 +106,7 @@ export function MenuHost({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!launched || drawn) return;
-    const timer = setTimeout(() => setDrawn(true), DRAWN_AFTER_MS);
+    const timer = setTimeout(() => startTransition(() => setDrawn(true)), DRAWN_AFTER_MS);
     return () => clearTimeout(timer);
   }, [launched, drawn]);
 
@@ -121,15 +121,26 @@ export function MenuHost({ children }: { children: ReactNode }) {
   }, [open, wide, width, x, rest]);
 
   // Another screen pushed over the tabs (a place picked here, a notice tapped): the menu isn't what they come back to.
-  // A sheet over it leaves the tabs in front of their stack, and the menu as it was.
+  // A sheet over it leaves the tabs in front of their stack, and the menu as it was. Heard while it is open alone: a
+  // conversation opened over the tabs runs nothing here.
   useEffect(() => {
-    if (focused || !open) return;
-    const timer = setTimeout(() => {
-      const stack = navigation.getState();
-      if (stack && stack.routes[stack.index]?.name !== TABS_ROUTE) rest();
-    }, COVERED_MS);
-    return () => clearTimeout(timer);
-  }, [focused, open, navigation, rest]);
+    if (!open) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const stay = () => clearTimeout(timer);
+    const offBlur = navigation.addListener("blur", () => {
+      stay();
+      timer = setTimeout(() => {
+        const stack = navigation.getState();
+        if (stack && stack.routes[stack.index]?.name !== TABS_ROUTE) rest();
+      }, COVERED_MS);
+    });
+    const offFocus = navigation.addListener("focus", stay);
+    return () => {
+      stay();
+      offBlur();
+      offFocus();
+    };
+  }, [open, navigation, rest]);
 
   // Another place than the one it was opened from, or the search, brought to the front from elsewhere (a notice, a
   // link): it comes whole over the menu.
@@ -145,14 +156,16 @@ export function MenuHost({ children }: { children: ReactNode }) {
     });
   }, [open, bar, close]);
 
-  useEffect(() => {
-    if (!open || !focused) return;
-    const back = BackHandler.addEventListener("hardwareBackPress", () => {
-      close();
-      return true;
-    });
-    return () => back.remove();
-  }, [open, focused, close]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!open) return;
+      const back = BackHandler.addEventListener("hardwareBackPress", () => {
+        close();
+        return true;
+      });
+      return () => back.remove();
+    }, [open, close]),
+  );
 
   // A workspace picked: once its home is drawn and the plate has reached it, the home comes back as that one's. One
   // chosen anywhere else (the sheet, a notice) finds the menu closed, and nothing of the home moves.

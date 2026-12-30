@@ -1,36 +1,28 @@
 import type { AgentAccess } from "@agenteschat/client";
 import { useTakeConnectionOffAgent } from "@agenteschat/client";
-import { type AccessResource, toolsAt } from "@agenteschat/client/lib/access-levels";
+import { type AccessResource, toolLabel, toolsAt } from "@agenteschat/client/lib/access-levels";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { Button, Dialog, DialogBody, DialogFooter, SettingRows } from "@agenteschat/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  LevelSetting,
-  levelText,
-  ResourceIcon,
-  resourceName,
-  toolLabel,
-  useConnectedById,
-} from "@/components/AccessLevels";
+import { LevelSetting, levelText, ResourceIcon, resourceName, useConnectedById } from "@/components/AccessLevels";
 import { PersonalOf } from "@/components/OwnerScope";
 import { useOrg } from "@/components/org-context";
 import { useToast } from "@/lib/toast";
 import { AlwaysApprove } from "./AlwaysApprove";
-import { useAgentEdit, WasLine } from "./context";
+import { useAgentEdit } from "./context";
 import { MergeReposBlock, ReposBlock } from "./Repos";
 
 /**
- * One app of the agent, from its row on Aplicativos: its level and, for GitHub, which repositories, both the page's
- * draft (the save bar saves them), and what it runs there without asking, which saves at once.
+ * One app of the agent, from its row on Aplicativos: its level, for GitHub which repositories, and what it does there
+ * without asking. Every change saves at once and its toast takes it back, so Pronto only closes.
  */
 export function AppDialog({ resource: r, onClose }: { resource: AccessResource; onClose: () => void }) {
   const { t } = useTranslation();
-  const { g, draft, setLevel, can, changeOf } = useAgentEdit();
+  const { g, levels, saveLevels, can } = useAgentEdit();
   const items = useConnectedById();
   const name = resourceName(t, r, items);
-  const level = draft.levels[r.id] ?? "none";
-  const key = `levels:${r.id}`;
+  const level = levels[r.id] ?? "none";
   return (
     <Dialog
       open
@@ -45,10 +37,9 @@ export function AppDialog({ resource: r, onClose }: { resource: AccessResource; 
           <LevelSetting
             name={name}
             hint={levelText(t, r, level, g)}
-            status={changeOf(key) && <WasLine changeKey={key} />}
             levels={r.levels}
             value={level}
-            onChange={can("levels") ? (l) => setLevel(r.id, l) : undefined}
+            onChange={can("levels") ? (l) => saveLevels([r], l) : undefined}
           />
           {r.connector === "github" && level !== "none" && (
             <>

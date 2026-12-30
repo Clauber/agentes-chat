@@ -1,4 +1,4 @@
-import type { Actor, Agent, AgentAudience, DmTarget } from "@agenteschat/client";
+import type { Actor, Agent, AgentAudience, Channel, DmTarget } from "@agenteschat/client";
 import {
   agentWorkingIn,
   useAgentDetail,
@@ -106,6 +106,7 @@ export function ProfileTrigger({
   decorative,
   describedBy,
   side = "bottom",
+  channelRemove,
 }: {
   actor: Actor;
   /** Accessible name of the button ("Perfil de Ada"). */
@@ -118,6 +119,7 @@ export function ProfileTrigger({
   decorative?: boolean;
   /** Where the card opens: the members column opens it to its left. */
   side?: "bottom" | "left";
+  channelRemove?: { channel: Channel; run: () => void };
 }) {
   const { t } = useTranslation();
   // Hover leaves the focus where it is (the box someone types in), a press or a key brings it in.
@@ -139,7 +141,14 @@ export function ProfileTrigger({
   });
   return (
     <>
-      {menuWanted && <ProfileMenuBuilder actor={actor} build={build} openCard={() => button.current?.click()} />}
+      {menuWanted && (
+        <ProfileMenuBuilder
+          actor={actor}
+          build={build}
+          openCard={() => button.current?.click()}
+          {...(channelRemove ? { channelRemove } : {})}
+        />
+      )}
       <Popover
         hover={card}
         label={t("profile.cardLabel")}
@@ -181,10 +190,12 @@ function ProfileMenuBuilder({
   actor,
   build,
   openCard,
+  channelRemove,
 }: {
   actor: Actor;
   build: RefObject<(() => MenuEntry[]) | null>;
   openCard: () => void;
+  channelRemove?: { channel: Channel; run: () => void };
 }) {
   const { org } = useOrg();
   const dir = useDirectory(org.id);
@@ -194,7 +205,7 @@ function ProfileMenuBuilder({
     build.current = () => {
       if (actor.type === "agent") {
         const agent = dir.agentById.get(actor.id);
-        return agent ? agentEntries(agent) : [];
+        return agent ? agentEntries(agent, [], undefined, false, channelRemove) : [];
       }
       const member = dir.memberById.get(actor.id);
       return member ? personEntries(member, openCard) : [];
@@ -350,7 +361,9 @@ function PersonCard({ userId, onDone }: { userId: string; onDone: () => void }) 
   // The roles they hold, top first (ADR 0085); who manages members gives and takes the ones below their own.
   const roleIds = person?.roleIds ?? member?.roleIds ?? [];
   const held = rolesOf({ roleIds }, roles);
-  const gives = can(org, "manage_members") && (!owner || org.role === "owner") && roles.some((r) => r.givable);
+  // Never before their own are here: a role given is saved with the ones they have.
+  const known = (person ?? member) !== undefined;
+  const gives = known && can(org, "manage_members") && (!owner || org.role === "owner") && roles.some((r) => r.givable);
   // A personal workspace's owner learns nothing from their own roles (ADR 0159): their card leaves them out; anyone
   // else's keeps them, and the "+" to give one.
   const ownRoles = isPersonal(org) && owner && userId === me.user.id;
@@ -774,7 +787,7 @@ function AgentCardBody({ agent, onDone }: { agent: Agent; onDone: () => void }) 
         </section>
       )}
       {/* Its face's dot and its line already say where it stands: the fact only for a why worth saying (no AI,
-          paused, whom it helps). */}
+          paused, who asked for its work). */}
       <dl className="profile-card__facts">
         {why && (
           <>
@@ -896,15 +909,19 @@ function AudienceEdit({ agent }: { agent: Agent }) {
 }
 
 /**
- * What follows an agent's face word on its card (ADR 0084 addendum): whom it helps or where it works ("ajudando a
- * Ada"), what it waits on you for ("sua aprovação"), why it is out or paused; free, only a return it set ("retorno às
+ * What an agent's card says of its presence (ADR 0084 addendum): who asked for its work ("Trabalhando · a pedido da
+ * Ada") or where it works, what it waits on you for ("sua aprovação"), why it is out or paused; free, only a return it set ("retorno às
  * 00:32").
  */
 function agentWhy(t: TFunction, shown: AgentShown, names: WorkPlaceNames, locale: string): string | null {
   const key = agentWhyKey(shown.presence, shown.noAi);
   if (key) return t(`presence.agentWhy.${key}`);
   if ((shown.presence === "online" || shown.presence === "away") && shown.work?.state !== "later") return null;
-  return workDetail(t, shown.work, names, locale);
+  const detail = workDetail(t, shown.work, names, locale);
+  // "Asked by Ada" alone doesn't say that it works.
+  return detail && shown.work?.state === "working" && shown.work.forAgentId
+    ? `${agentFaceWord(t, shown.presence)} · ${detail}`
+    : detail;
 }
 
 function Spend({ agent, locale }: { agent: Agent; locale: string }) {

@@ -15,6 +15,7 @@ import {
 import { errorText } from "@agenteschat/client/lib/errors";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
 import { formatShortDate } from "@agenteschat/client/lib/format";
+import { filterMemories, type MemoryTab as Kind, memoryTabOf } from "@agenteschat/client/lib/memories";
 import { notebookPages } from "@agenteschat/client/lib/notebook";
 import { can } from "@agenteschat/client/lib/permissions";
 import { memoryLine, pendingOnAgent, proposalTitle, proposalWhy } from "@agenteschat/client/lib/proposals";
@@ -55,16 +56,7 @@ import { useLandOn } from "@/lib/land-on";
 import { lookOf } from "@/lib/look";
 import { inlineWords, Markdown } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
-import {
-  filterMemories,
-  type MemoryTab as Kind,
-  memorySource,
-  memoryTabOf,
-  NoMemories,
-  MemoryState as State,
-  MemoryTrust as Trust,
-  usageLabel,
-} from "@/pages/MemoryPage";
+import { memorySource, NoMemories, MemoryState as State, MemoryTrust as Trust, usageLabel } from "@/pages/MemoryPage";
 import { CardHead, useAgentEdit } from "./context";
 
 /**

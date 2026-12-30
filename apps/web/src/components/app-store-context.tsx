@@ -8,10 +8,15 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
+import type { FlowState } from "@/components/ConnectFlow";
+import type { DatabaseFlowState } from "@/components/DatabaseConnect";
+import type { MailFlowState } from "@/components/MailConnect";
 import { useOrg } from "@/components/org-context";
 import { lazyDialog } from "@/lib/lazy-dialog";
+import type { ToastAction } from "@/lib/toast";
 
 /*
  * The app store ("Loja de apps", ADR 0016 addendum of 2026-12-13) as the workspace's shell holds it: one dialog over
@@ -22,10 +27,21 @@ import { lazyDialog } from "@/lib/lazy-dialog";
 
 const LazyAppStore = lazyDialog(() => import("./AppStore").then((m) => m.AppStore));
 
+/** The connect flows the store holds, each by the step it is at. */
+interface ConnectFlows {
+  flow?: FlowState;
+  mailFlow?: MailFlowState;
+  dbFlow?: DatabaseFlowState;
+}
+
 /** Where the store opens: its front, a service's page (`app`, its key in the store) or a server by its `address`. */
-export interface AppStoreOpen {
+export interface AppStoreOpen extends ConnectFlows {
+  /** `false`: the flow alone, without the store. */
+  store?: boolean;
   app?: string;
-  /** A server by its address, handed over from the phone: its connect dialog, through the computer (ADR 0299). */
+  /** The agent to filter by when the person chooses Manage apps. */
+  forAgentId?: string;
+  /** A server by its address, handed over from the phone or asked of an admin: its connect dialog. */
   address?: string;
 }
 
@@ -58,11 +74,33 @@ export function useOpenAppStore() {
       void navigate({
         to: "/org/$orgId/settings/$section",
         params: { orgId: org.id, section: "connectors" },
-        search: { apps: "store", ...at } as never,
+        search: { ...withAppStore({}, at.app, at.forAgentId), address: at.address } as never,
       });
     },
     [open, navigate, org.id],
   );
+}
+
+/**
+ * What the notice of a connect flow opens (`flow`: its next step): there while the page that connected shows, else over
+ * whatever page is open, held by the shell. A page outside the shell has nothing after it to open it, so once it is
+ * left the notice drops the button (`until`).
+ */
+export function useFlowAfter<K extends keyof ConnectFlows>(
+  kind: K,
+  onChange: (flow: NonNullable<ConnectFlows[K]>) => void,
+) {
+  const shell = useAppStore();
+  const shown = useRef(new AbortController());
+  useEffect(() => {
+    if (shown.current.signal.aborted) shown.current = new AbortController();
+    const page = shown.current;
+    return () => page.abort();
+  }, []);
+  return (next: () => NonNullable<ConnectFlows[K]>): Omit<ToastAction, "label"> => ({
+    run: () => (shell && shown.current.signal.aborted ? shell({ store: false, [kind]: next() }) : onChange(next())),
+    until: shell ? undefined : shown.current.signal,
+  });
 }
 
 /**
@@ -71,21 +109,30 @@ export function useOpenAppStore() {
  */
 export function AppStoreLink({
   app,
+  forAgentId,
   ...rest
-}: { app?: string } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & { ref?: Ref<HTMLAnchorElement> }) {
+}: { app?: string; forAgentId?: string } & Omit<AnchorHTMLAttributes<HTMLAnchorElement>, "href"> & {
+    ref?: Ref<HTMLAnchorElement>;
+  }) {
   return (
-    <Link {...rest} to="." replace search={((prev: Record<string, unknown>) => withAppStore(prev, app)) as never} />
+    <Link
+      {...rest}
+      to="."
+      replace
+      search={((prev: Record<string, unknown>) => withAppStore(prev, app, forAgentId)) as never}
+    />
   );
 }
 
 /** The address's marks the store reads: `apps` says which (`store` or `back`), the rest what with. */
-const PARAMS = ["apps", "app", "address", "connected", "outcome"] as const;
+const PARAMS = ["apps", "app", "appsFor", "address", "connected", "outcome"] as const;
 
 /** The address for a link that opens the store over the page it is on: the page's own search stays. */
-export const withAppStore = (prev: Record<string, unknown>, app?: string) => ({
+export const withAppStore = (prev: Record<string, unknown>, app?: string, forAgentId?: string) => ({
   ...prev,
   apps: "store",
   ...(app ? { app } : {}),
+  ...(forAgentId ? { appsFor: forAgentId } : {}),
 });
 
 /**
@@ -101,7 +148,8 @@ export function appStoreAsked(search: Record<string, unknown>): Omit<AppStoreReq
   if (search.apps === "store") {
     const app = text(search.app, 200);
     const address = text(search.address, 2000);
-    return { store: true, ...(app ? { app } : {}), ...(address ? { address } : {}) };
+    const forAgentId = text(search.appsFor, 200);
+    return { store: true, ...(app ? { app } : {}), ...(address ? { address } : {}), forAgentId };
   }
   const connected = text(search.connected, 200);
   if (search.apps !== "back" || !connected) return null;

@@ -128,8 +128,9 @@ const PLAIN = [
   "features/connectors/OwnClient.tsx: redirectUri",
   "features/connectors/PluginFlow.tsx: value",
   "features/devices/BrowserScreen.tsx: BROWSER_EXTENSION_STORE_URL",
-  "features/files/DocumentViewer.tsx: text.data",
   "features/files/ShareSheet.tsx: address",
+  "features/files/viewer/SheetFile.tsx: words",
+  "features/files/viewer/useFilePage.tsx: text",
   "features/live-files/canvas/useCanvasActs.ts: saysOf(t, first)",
   "features/live-files/document/DocumentScreen.tsx: choiceText(of, numbers)",
   "features/live-files/slides/SlidePage.tsx: words",
@@ -156,9 +157,10 @@ const PLAIN = [
   "features/settings/MachineScreen.tsx: grant",
   "features/settings/parts.tsx: command",
   "features/shared/ScreenError.tsx: text",
+  "features/shared/parts.tsx: text",
   "features/vault/VaultItemScreen.tsx: paste",
   // biome-ignore lint/suspicious/noTemplateCurlyInString: the copied expression, as written
-  "features/wiki/WikiScreen.tsx: `[[${p.title}]]`",
+  "features/wiki/useWikiActs.tsx: `[[${p.title}]]`",
 ];
 
 test("whatever is copied is marked a secret, or is known to be none", () => {

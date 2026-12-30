@@ -88,6 +88,8 @@ import { budgetPercent, monthStartUtc, budgetPeriodOf as periodOf, withEffective
 const {
   usageRecords,
   agentBudgetPeriods,
+  agentGroups,
+  agents,
   budgetReservations,
   providerCredentials,
   organizationSettings,
@@ -102,6 +104,11 @@ export interface ModelGatewayDeps {
   keyWrappers: KeyWrapper[];
   providers: Record<string, ModelProvider>;
   platformCredentials: PlatformCredentials;
+  /**
+   * The platform's keys are the workspace's own too (`GatewayCall.ownKeyOnly`): on a self-hosted server they are its
+   * operator's, set for its workspaces. Absent (agentes.chat Cloud): they never are.
+   */
+  platformKeysAreOwn?: boolean;
   now?: () => Date;
   /** Embeddings for search (optional: without it search is full-text only). */
   embeddings?: GatewayEmbeddings;
@@ -114,6 +121,8 @@ export interface ModelGatewayDeps {
     spentNanoUsd: number;
     budgetNanoUsd: number;
   }): Promise<void> | void;
+  /** Called after a call that cost something, by an agent whose department has a monthly budget, once it is recorded. */
+  onGroupSpend?(event: { orgId: string; groupId: string; budgetNanoUsd: number }): Promise<void> | void;
 }
 
 export interface GatewayEmbeddings {
@@ -194,7 +203,10 @@ export interface GatewayCall {
   signal?: AbortSignal;
   /** `voice`: a spoken answer in a call on the agent's own AI (ADR 0298), recorded apart; absent: `agent`. */
   kind?: "agent" | "voice";
-  /** Only the workspace's own keys: with none for the model, no AI, and never the platform's key. */
+  /**
+   * Only the workspace's own keys: with none for the model, no AI, and never the platform's key (but where that counts
+   * as its own, `platformKeysAreOwn`).
+   */
   ownKeyOnly?: boolean;
   /** What no agent acts on goes on while an admin has every agent paused (ADR 0340): what is written of a call that ended. */
   whilePaused?: boolean;
@@ -481,6 +493,9 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         }
       : null;
 
+  /** Whether the platform's key may stand in for a call: never for the workspace's own keys alone, unless it is one. */
+  const platformKeyFor = (ownKeyOnly: boolean) => !ownKeyOnly || deps.platformKeysAreOwn === true;
+
   /**
    * One resolution order for every call: the agent's own credential → the
    * org's default for that provider (the default credential when it is of
@@ -510,7 +525,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       const credential = await decryptCredential(db, deps.keyWrappers, orgId, defaultId);
       if (credential && credential.provider === provider) return keyOf(credential, defaultId) as Key;
     }
-    const platform = ownKeyOnly ? null : await deps.platformCredentials.resolve(orgId, provider);
+    const platform = platformKeyFor(ownKeyOnly) ? await deps.platformCredentials.resolve(orgId, provider) : null;
     if (!platform) throw noKey(provider);
     return { apiKey: platform.apiKey, workspaceId: platform.workspaceId, credentialId: null };
   }
@@ -986,7 +1001,12 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     const id = Bun.randomUUIDv7();
     const period = input.reservation?.periodStart ?? periodOf(now());
     const at = now().toISOString();
-    const rows = rowsOf<{ spent: string | number; person_spent: string | number | null }>(
+    const rows = rowsOf<{
+      spent: string | number;
+      person_spent: string | number | null;
+      group_id: string | null;
+      group_budget: string | number | null;
+    }>(
       await db.execute(sql`with d as (
           delete from ${budgetReservations} where id = ${input.reservation?.id ?? null}::uuid returning amount_nano_usd
         ), u as (
@@ -994,7 +1014,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
             input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost_nano_usd, cost_estimated, partial,
             person_id, created_at)
           values (${id}::uuid, ${agent.orgId}::uuid, ${agent.id}::uuid, ${kind}::usage_kind,
-            ${input.runId ?? null}::uuid, ${input.credentialId}::uuid, ${input.provider}, ${input.model},
+            ${input.runId || null}::uuid, ${input.credentialId}::uuid, ${input.provider}, ${input.model},
             ${input.requestedModel ?? agent.model}, ${usage.inputTokens}, ${usage.outputTokens},
             ${usage.cacheReadTokens}, ${usage.cacheWriteTokens}, ${cost}, ${estimated}, false, ${input.personId ?? null},
             ${at}::timestamptz)
@@ -1023,14 +1043,38 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           returning spent_nano_usd
         )
         select (select spent_nano_usd from p) as spent, (select count(*) from u) as inserted,
-          (select spent_nano_usd from m) as person_spent`),
+          (select spent_nano_usd from m) as person_spent, dept.id as group_id, dept.budget as group_budget
+        from (select 1) one left join (
+          -- Its department's budget, read here so that no call pays a query of its own for it.
+          select g.id, g.monthly_budget_nano_usd as budget from ${agents} a
+          join ${agentGroups} g on g.id = a.group_id
+          where a.id = ${agent.id}::uuid and g.monthly_budget_nano_usd is not null
+        ) dept on true`),
     );
     const personSpent = rows[0]?.person_spent;
     return {
       record: { id, cost },
       spent: Number(rows[0]?.spent ?? cost),
       personSpent: personSpent === null || personSpent === undefined ? null : Number(personSpent),
+      group: rows[0]?.group_id ? { id: rows[0].group_id, budgetNanoUsd: Number(rows[0].group_budget) } : null,
     };
+  }
+
+  /**
+   * Has the department's budget looked at. Its failure is reported and stays here: the call is made and recorded, and
+   * the next one looks again.
+   */
+  async function checkGroupBudget(orgId: string, group: { id: string; budgetNanoUsd: number } | null, cost: number) {
+    if (!group || cost <= 0) return;
+    try {
+      await deps.onGroupSpend?.({ orgId, groupId: group.id, budgetNanoUsd: group.budgetNanoUsd });
+    } catch (error) {
+      try {
+        deps.errors?.capture(error, { cause: "department_budget" });
+      } catch {
+        // Nor does a report that can't be made.
+      }
+    }
   }
 
   /** Tells the agent's owner when spend crosses 80% and 100% of the budget (once each per month). */
@@ -1156,7 +1200,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
      * own, neither of them "no AI". Used by the computer brains' fallback
      * (ADR 0032 §5 "Fallback, by what exists") and the AI status (`ai-status.ts`).
      * No call is made and no key is decrypted: a page load must not unwrap every
-     * key (a network call per key with a KMS wrapper). `ownKeyOnly`: as the call's, never the platform's key.
+     * key (a network call per key with a KMS wrapper). `ownKeyOnly`: as the call's.
      */
     async hasModelCredential(
       agent: Pick<Agent, "orgId" | "model" | "credentialId">,
@@ -1170,7 +1214,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         if (own) return await usable(own);
         const defaultId = await orgDefaultCredentialId(agent.orgId, provider);
         if (defaultId && (await usable(defaultId))) return true;
-        if (ownKeyOnly) return false;
+        if (!platformKeyFor(ownKeyOnly)) return false;
         // An estimated model never runs on the platform's key (`infoFor`), nor a learned one since withdrawn.
         await freshInfo(agent.model);
         if (!isKnownModel(agent.model) && !isOpenRouterModel(agent.model)) return false;
@@ -1277,7 +1321,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         throw masked(error, label(providerId), key);
       }
 
-      const { record, spent, personSpent } = await settleCall({
+      const { record, spent, personSpent, group } = await settleCall({
         agent,
         reservation,
         ...(call.kind ? { kind: call.kind } : {}),
@@ -1290,6 +1334,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         reportedCost: result.costNanoUsd,
       });
       await checkThresholds(agent, spent, record.cost);
+      await checkGroupBudget(agent.orgId, group, record.cost);
       if (personId && personSpent !== null)
         await personSpendAdded(
           db,
@@ -1399,7 +1444,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
       };
       let usageRecordId: string;
       if (agent) {
-        const { record, spent, personSpent } = await settleCall({
+        const { record, spent, personSpent, group } = await settleCall({
           agent,
           reservation,
           runId: call.runId,
@@ -1414,6 +1459,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         });
         usageRecordId = record.id;
         await checkThresholds(agent, spent, record.cost);
+        await checkGroupBudget(agent.orgId, group, record.cost);
         if (personId && personSpent !== null)
           await personSpendAdded(
             db,
@@ -1601,7 +1647,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         return { usageRecordId: null, costNanoUsd: 0 };
       }
       const cost = videoCostNanoUsd(input.model, input.request, info.reportsCost ? input.reportedCost : undefined);
-      const { record, spent, personSpent } = await settleCall({
+      const { record, spent, personSpent, group } = await settleCall({
         agent,
         reservation: held ?? null,
         runId: input.runId,
@@ -1615,6 +1661,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         kind: "video",
       });
       await checkThresholds(agent, spent, record.cost);
+      await checkGroupBudget(agent.orgId, group, record.cost);
       if (input.personId && personSpent !== null)
         await personSpendAdded(
           db,

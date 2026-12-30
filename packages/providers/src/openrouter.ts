@@ -6,6 +6,7 @@ import {
   type ModelInfo,
   type ModelTier,
   modelInfo,
+  refusesReasoning,
   setListedModels,
   type TokenPrices,
   usdToNanoUsd,
@@ -530,7 +531,10 @@ function effortRefusal(error: unknown): { wanted: string; supported: string[] } 
   return supported.length > 0 ? { wanted: wanted.toLowerCase(), supported } : undefined;
 }
 
-/** What each endpoint said it takes, per `${baseURL}|${model}`: learned once, so the refusal costs one turn, not every. */
+/**
+ * What each endpoint said it takes, per `${baseURL}|${model}`: learned once, so the refusal costs one turn, not every.
+ * Empty: it answered only once no effort was sent.
+ */
 const effortSupport = new Map<string, readonly string[]>();
 
 /** Whether the model reads pictures: its endpoint's row, or OpenRouter's list (`input_modalities`). */
@@ -712,10 +716,7 @@ export function createOpenRouterProvider(
           : undefined;
         const support = supportKey ? effortSupport.get(supportKey) : undefined;
         const asked = typeof body.reasoning_effort === "string" ? body.reasoning_effort : undefined;
-        if (support && asked) {
-          const near = nearestEffort(asked, support);
-          if (near) body.reasoning_effort = near;
-        }
+        if (support && asked) body.reasoning_effort = nearestEffort(asked, support);
         const open = (payload: Record<string, unknown>) =>
           client.chat.completions.create(payload as unknown as ChatCompletionCreateParamsStreaming, {
             signal: request.signal,
@@ -727,10 +728,16 @@ export function createOpenRouterProvider(
           // A 400 comes before any stream: nothing was said yet, so the nearest effort it does take is worth one retry.
           const refused = supportKey ? effortRefusal(error) : undefined;
           const near = refused ? nearestEffort(refused.wanted, refused.supported) : undefined;
-          if (!refused || !near || !supportKey) throw error;
-          effortSupport.set(supportKey, refused.supported);
-          body.reasoning_effort = near;
-          stream = await open(body);
+          if (refused && near && supportKey) {
+            effortSupport.set(supportKey, refused.supported);
+            body.reasoning_effort = near;
+            stream = await open(body);
+          } else if (supportKey && body.reasoning_effort && refusesReasoning(error)) {
+            body.reasoning_effort = undefined;
+            // A second failure is the turn's own, and teaches nothing: only an answer without an effort does.
+            stream = await open(body);
+            effortSupport.set(supportKey, []);
+          } else throw error;
         }
         for await (const raw of stream) {
           const chunk = raw as unknown as Chunk;

@@ -2,9 +2,9 @@ import {
   AGENT_MAIL_FILES_MAX_BYTES,
   type AgentMail,
   AgentMailError,
+  type AgentMailFile,
   type AgentMailSent,
   MailAuthError,
-  type MailFile,
 } from "@agenteschat/adapters";
 import { and, type Database, desc, type Executor, eq, gt, lt, schema, sql } from "@agenteschat/db";
 import { type ArtifactDeps, type SentFile, sentFileOf } from "../artifacts";
@@ -31,6 +31,7 @@ import {
   tellOfPause,
   unansweredJob,
 } from "./limits";
+import { type AgentMailPicture, aiLine, emailHtml, pictureFile, type Signer } from "./signature";
 
 const { agentMailItems, agentMailThreads, agentRunSteps, agents, approvals } = schema;
 
@@ -55,6 +56,8 @@ export interface OwnEmail {
   bcc: string[];
   subject: string;
   text: string;
+  /** The picture it carries, whose words end the text; null or left out: none. */
+  signature?: AgentMailPicture | null;
   /** The email it answers, whose conversation it goes on. */
   answers: AgentMailItem | null;
 }
@@ -62,8 +65,8 @@ export interface OwnEmail {
 /** With what its row keeps of the files it carries. */
 type Carried = OwnEmail & { files: AgentMailItem["attachments"] };
 
-/** The bytes of an email's files, when it is given to the provider. */
-type ReadFiles = (item: AgentMailItem) => Promise<MailFile[]>;
+/** The bytes of an email's files and of its picture, when it is given to the provider. */
+type ReadFiles = (item: AgentMailItem) => Promise<AgentMailFile[]>;
 
 export type SendResult =
   | { state: "sent" }
@@ -88,12 +91,16 @@ export const everyone = (mail: Pick<OwnEmail, "to" | "cc" | "bcc">) =>
 
 /**
  * `text` as a person sees it (`plainLines`), ending with who wrote it, once: the server's own words, whatever the agent
- * wrote there.
+ * wrote there, in English too. `own`: the lines of its signature that a person wrote.
  */
-export function signed(text: string, agent: string, workspace: string): string {
-  const signature = [oneLine(agent), `AI agent at ${oneLine(workspace)}`];
+export function signed(
+  text: string,
+  { agent, ...at }: Pick<Signer, "agent" | "workspace" | "locale">,
+  own: string[] = [],
+): string {
+  const signature = [oneLine(agent), ...own, aiLine(at)];
   const lines = plainLines(text).split("\n");
-  const drop = new Set([...signature, "", "--"].map((l) => l.toLowerCase()));
+  const drop = new Set([...signature, aiLine({ ...at, locale: "en" }), "", "--"].map((l) => l.toLowerCase()));
   while (lines.length > 0 && drop.has((lines.at(-1) ?? "").trim().toLowerCase())) lines.pop();
   return [...lines, "", ...signature].join("\n").trimStart();
 }
@@ -139,8 +146,10 @@ export async function sendOwnEmail(
   if (begun) return outcome(begun) ?? LATER;
   const attached = await attach();
   if (typeof attached === "string") return refused(attached);
+  const { signature } = email;
   // Read before the email begins: one that can't be read stops it here.
-  const bytes = await withBytes(attached);
+  const bytes: AgentMailFile[] = await withBytes(attached);
+  if (signature) bytes.push(await pictureFile(orgId, signature));
   const files = attached.map(({ id, pin, name, size, contentType }) => ({ id, pin, name, size, contentType }));
   const mail: Carried = { ...email, files };
   const claimed = await db.transaction(async (tx) => {
@@ -204,6 +213,7 @@ export async function sendOwnEmail(
         subject: mail.subject,
         text: mail.text,
         attachments: mail.files,
+        signature: signature && { ...signature, html: emailHtml(mail.text, signature) },
         state: "sending",
         runId,
         approvalId,
@@ -266,8 +276,9 @@ const FILE_REFUSED =
 /** The files of an email that waited, read again as they were when it was written. */
 export const readAgain =
   (artifacts: ArtifactDeps | undefined): ReadFiles =>
-  async ({ orgId, attachments }) => {
-    if (attachments.length === 0) return [];
+  async ({ orgId, attachments, signature }) => {
+    const picture = signature ? [await pictureFile(orgId, signature)] : [];
+    if (attachments.length === 0) return picture;
     if (!artifacts) throw new Error("no file storage to read an email's files from");
     const files: SentFile[] = [];
     for (const { id, pin, name } of attachments) {
@@ -277,7 +288,7 @@ export const readAgain =
         throw new ConflictError("this file was renamed since", "artifact.changed_since");
       files.push({ ...file, name });
     }
-    return withBytes(files);
+    return [...(await withBytes(files)), ...picture];
   };
 
 /** Gives one email to the provider; a string: why it doesn't take it. */
@@ -290,7 +301,6 @@ async function hand(
 ): Promise<AgentMailSent | string> {
   const answered = await answeredBy(db, item);
   if (item.answersId && !answered) return "not_found";
-  const text = item.text ?? "";
   const mine = eq(agentMailItems.id, item.id);
   let { draftId } = item;
   /** Keeps the draft it goes out as, the first one made: a slow attempt may still be at work beside this one. */
@@ -315,9 +325,19 @@ async function hand(
     item.toAddresses.length === 1 &&
     item.toAddresses[0] === answered.from &&
     answered.replyTo.every((a) => a === answered.from);
+  let attachments: AgentMailFile[] = [];
+  try {
+    if (!draftId) attachments = await read(item);
+  } catch (error) {
+    // Changed or deleted since: it goes out as it was approved or not at all.
+    const gone = [ConflictError, NotFoundError, ValidationError].some((kind) => error instanceof kind);
+    if (gone) return "file_changed";
+    throw error;
+  }
+  const said = { text: item.text ?? "", html: item.signature?.html, attachments };
   if (!draftId && plain) {
     const { threadId, emailId } = answered;
-    const result = await mail.reply({ inboxId, threadId, emailId, text, key: `${item.id}:reply` });
+    const result = await mail.reply({ inboxId, threadId, emailId, ...said, key: `${item.id}:reply` });
     if (result.state === "sent") return result;
     if (!result.releasable) {
       await mail.deleteDraft(inboxId, result.draftId);
@@ -328,25 +348,7 @@ async function hand(
   if (!draftId) {
     const { toAddresses: to, ccAddresses: cc, bccAddresses: bcc, subject } = item;
     const answers = answered ? { answers: { threadId: answered.threadId, emailId: answered.emailId } } : {};
-    let attachments: MailFile[];
-    try {
-      attachments = await read(item);
-    } catch (error) {
-      // Changed or deleted since: it goes out as it was approved or not at all.
-      const gone = [ConflictError, NotFoundError, ValidationError].some((kind) => error instanceof kind);
-      if (gone) return "file_changed";
-      throw error;
-    }
-    const made = await mail.createDraft({
-      inboxId,
-      to,
-      cc,
-      bcc,
-      subject: subject ?? "",
-      text,
-      attachments,
-      ...answers,
-    });
+    const made = await mail.createDraft({ inboxId, to, cc, bcc, subject: subject ?? "", ...said, ...answers });
     draftId = await keepDraft(made.draftId);
   }
   try {

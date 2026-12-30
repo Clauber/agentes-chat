@@ -57,7 +57,7 @@ export function TalkRests({
   const line = useMemo(() => {
     const entries = workingEntries(runs, [], (id) => dir.anyAgent(id)?.name ?? "");
     const worker = entries.find((e) => e.type === "agent");
-    const said = unread > 0 ? messages.findLast((m) => m.author.id !== meId) : undefined;
+    const said = unread > 0 ? messages.findLast((m) => !m.deleted && m.author.id !== meId) : undefined;
     return dockLine({
       draft,
       working: worker ? { agentId: worker.id, text: activityText(t, entries) } : null,

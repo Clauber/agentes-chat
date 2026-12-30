@@ -1025,6 +1025,16 @@ test("a chat turn offers our bridge's tools outside code mode, whose host stays 
   expect(disabled).toContain("code_mode_host");
 });
 
+test("every turn on exec says once that it never asks, a new conversation or a resumed one", () => {
+  const base = { cwd: "/c", lastFile: "/l.txt", runId: RUN, mcp: {} };
+  for (const turn of [{}, { profile: "plan" as const }, { thread: THREAD }, { chat: true }, { windows: true }]) {
+    const args = codexTurnArgs({ ...base, ...turn });
+    const said = args.flatMap((a, i) => (a.startsWith("approval_policy") ? [`${args[i - 1]} ${a}`] : []));
+    expect(said).toEqual(['-c approval_policy="never"']);
+    if (turn.thread) expect(args.indexOf('approval_policy="never"')).toBeLessThan(args.indexOf("resume"));
+  }
+});
+
 test("a chat turn has no sub-agents: the catalog's collaboration tools are off", () => {
   const overrides = (args: string[]) => args.flatMap((a, i) => (args[i - 1] === "-c" ? [a] : []));
   const chat = codexTurnArgs({ cwd: "/c", lastFile: "/l.txt", runId: RUN, mcp: {}, chat: true });
@@ -1148,6 +1158,7 @@ test.skipIf(!posix)(
         turn: () => {
           throw new Error("a chat turn went to the app-server");
         },
+        letGo: async () => {},
       },
     };
     const req = {

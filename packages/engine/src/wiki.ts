@@ -2859,7 +2859,8 @@ async function sourceBlock(deps: WikiDeps, userId: string, orgId: string, source
         ? await db.select({ name: users.name }).from(users).where(eq(users.id, m.authorUserId))
         : [];
   const where = channel?.kind === "dm" ? "a DM" : `#${channel?.name ?? "channel"}`;
-  const date = m.createdAt.toISOString().slice(0, 10);
+  // Its ordinary spaces kept (`dayAndTime` puts no-break ones): an agent edits the page by quoting its words.
+  const date = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" }).format(m.createdAt);
   return {
     text: `${m.body.trim()}\n\n_Saved from a message by ${author?.name ?? "someone"} in ${where} (${date})._`,
     source: { type: "message", id: m.id, channelId: m.channelId },

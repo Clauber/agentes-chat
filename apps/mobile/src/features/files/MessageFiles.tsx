@@ -1,7 +1,6 @@
 import type { ArtifactDetail, Message } from "@agenteschat/client";
 import { filesShown, messageAlbum } from "@agenteschat/client/lib/artifacts";
 import { formatBytes, mediaKindOfArtifact, pictureRatio, previewKindOfName } from "@agenteschat/client/lib/files";
-import { keepWhole } from "@agenteschat/client/lib/format";
 import { Image } from "expo-image";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -28,7 +27,6 @@ import { fileRowOf } from "./file-row";
 import { isLocalMedia, type LocalFile, localRatio } from "./local-files";
 import {
   albumRoute,
-  type FileInfo,
   type FileRef,
   fileInfo,
   isMediaFile,
@@ -739,20 +737,6 @@ function LocalMedia({
       ) : null}
     </View>
   );
-}
-
-/** The type and size line: "Documento · 4 KB". */
-export function useFileLine() {
-  const { t, i18n } = useTranslation();
-  // Each fact whole: a narrow line breaks between them, never inside "4 KB" or a name.
-  return (info: FileInfo, extra: string[] = []) =>
-    [
-      t(`mobile.files.type.${info.type}`),
-      ...(info.size !== null ? [formatBytes(i18n.language || "en", info.size)] : []),
-      ...extra.filter(Boolean),
-    ]
-      .map(keepWhole)
-      .join(" · ");
 }
 
 const styles = StyleSheet.create({

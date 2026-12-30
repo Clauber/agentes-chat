@@ -113,7 +113,9 @@ scan keeps the transition pending. Once all those scopes drain, the next launch 
 Existing desktops and terminals keep running. The root service atomically writes `network-state.json`
 in its runner home (0600): version 1, PID and Linux `/proc` start ticks, observation time, active
 `networkLauncher`/`networkMark` (null when absent), `pendingUids` for old workers and tracked scopes, and
-`uidNetworks` pins saved before launch (only held or imminent contexts; inactive pins are removed).
+`uidNetworks` pins saved before launch. A pin on the active network stays while nothing of its UID runs, since a
+service just launched can show its first process much later. One on an earlier network goes once nothing holds it, and
+the agent's containers service (ADR 0169) is told to end then, in case it is still starting there.
 The observation is bounded to 4 MiB; an oversized new launch is refused before creating a process.
 Pins survive a daemon restart while its desktops remain. Existing processes
 without a saved pin are adopted only after proving they share the runner's host namespace; otherwise new work

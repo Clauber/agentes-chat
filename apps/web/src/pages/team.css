@@ -97,6 +97,10 @@
 .team-table__menu {
   width: 1%;
 }
+/* Its icon on the row's padding line, its plate past it. */
+.team-table__menu > .ac-btn {
+  margin-inline-end: calc(-1 * var(--ghost-plate));
+}
 /* Picking agents to change them together: a column as wide as its box, 12px from the face, and a picked row
    tinted. */
 .team-table .team-table__pick {
@@ -530,7 +534,12 @@
   padding: 24px;
   border-radius: 18px;
   background:
-    radial-gradient(circle, color-mix(in srgb, var(--ink) 10%, transparent) 1px, transparent 1.5px) 0 0 / 20px 20px,
+    radial-gradient(
+      circle,
+      color-mix(in srgb, var(--ink) calc(10% + var(--tint-lift)), transparent) 1px,
+      transparent 1.5px
+    )
+    0 0 / 20px 20px,
     var(--sunken);
 }
 .team-map__lines {
@@ -757,8 +766,12 @@
   margin: 0;
   align-items: start;
 }
-.team-sector-card__rows dt {
+.team-sector-card__rows dt,
+/* With no field beside it, a line of words on its name's line. */
+.team-sector-card__budget--read {
   padding-top: 3px;
+}
+.team-sector-card__rows dt {
   color: var(--muted);
 }
 .team-sector-card__rows dd {
@@ -769,6 +782,31 @@
 .team-sector-card__people {
   display: flex;
   align-items: center;
+}
+/* Its monthly budget: the field as wide as an amount, how much of it was used beside it. */
+.team-sector-card__budget {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.team-sector-card__amount {
+  width: 112px;
+}
+.team-sector-card__meter {
+  flex: 1 0 100%;
+}
+.team-sector-card__meter[data-level="almost"] {
+  --meter-fill: var(--warn);
+}
+.team-sector-card__meter[data-level="over"] {
+  --meter-fill: var(--danger);
+}
+.team-sector-card__spent[data-level="almost"] {
+  color: var(--warn);
+}
+.team-sector-card__spent[data-level="over"] {
+  color: var(--danger);
 }
 .team-gap {
   color: var(--muted);

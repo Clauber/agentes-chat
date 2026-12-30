@@ -424,7 +424,7 @@ export function SlidePage({ id, file, first }: { id: string; file: LiveFile; fir
           ) : null}
         </KeyboardAwareScrollView>
         <PaperBar paper={paper} title={name} actions={actions} always />
-        <Dock shape={shape} />
+        <Dock shape={shape} bright />
         <SlidesLead live={live} fileId={id} quiet={shape.key !== "rest"} onGo={look} />
       </View>
     </SlideFontsContext.Provider>

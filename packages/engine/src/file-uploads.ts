@@ -1,4 +1,10 @@
-import { type BlobStore, type PartedUpload, StorageError, type StoredPart } from "@agenteschat/adapters";
+import {
+  type BlobStore,
+  type PartAddress,
+  type PartedUpload,
+  StorageError,
+  type StoredPart,
+} from "@agenteschat/adapters";
 import { and, asc, type Database, eq, inArray, isNotNull, isNull, lt, or, schema, sql } from "@agenteschat/db";
 import { uploadPartBytes } from "@agenteschat/tokens/files";
 import {
@@ -24,7 +30,7 @@ import { assertStorageRoom } from "./limits";
 import { can, getMembership } from "./organizations";
 import { enqueue } from "./outbox";
 
-const { fileUploads, artifactVersions } = schema;
+const { artifacts, fileUploads, artifactVersions } = schema;
 
 /**
  * Files uploaded in parts (ADR 0328): `startFileUpload` checks who, where, the size and the workspace's room, and
@@ -53,6 +59,10 @@ const FONT_BYTES = 64 * 1024 * 1024;
 /** `hashStoredFile` lets the server do something else each time it has read this much (about 10 ms). */
 const HASH_TURN_BYTES = 4 * 1024 * 1024;
 export const FILE_HASH_JOB = "file.hash";
+/** The most `hashSameSize` reads while its caller waits: a few seconds from a bucket. The rest is the job's. */
+const HASH_NOW_BYTES = 512 * 1024 * 1024;
+/** The longest its caller waits. */
+const HASH_NOW_MS = 30_000;
 
 export interface FileUploadView {
   id: string;
@@ -153,6 +163,12 @@ export async function startFileUpload(
   }
 }
 
+/**
+ * A computer writes to the server's own bucket alone: the server is what the owner of a workspace's own storage let in,
+ * so no address there is ever signed for a computer.
+ */
+const onlyThroughServer = (row: FileUploadRow) => row.artifactUploadId !== null && row.storageConfigId !== null;
+
 const isUnfinished = inArray(fileUploads.status, ["open", "stored"]);
 
 async function viewOf(store: BlobStore, row: FileUploadRow, received: StoredPart[]): Promise<FileUploadView> {
@@ -162,7 +178,8 @@ async function viewOf(store: BlobStore, row: FileUploadRow, received: StoredPart
     partSize: row.partSize,
     parts: partCount(row),
     received: received.filter((p) => p.size === partLength(row, p.number)).map((p) => p.number),
-    direct: (await store.parts.signedUrl(atStore(row), 1, { expiresInSeconds: 60 })) !== null,
+    direct:
+      !onlyThroughServer(row) && (await store.parts.signedUrl(atStore(row), 1, { expiresInSeconds: 60 })) !== null,
   };
 }
 
@@ -245,6 +262,24 @@ export async function signFileParts(
   return links;
 }
 
+/**
+ * One part's `PUT` straight to the bucket, for an agent's computer: only these bytes, for a few minutes
+ * (`BlobParts.signedPart`). Null in a workspace's own storage (`onlyThroughServer`) and where the store signs none.
+ */
+export async function signFilePart(
+  deps: ArtifactDeps,
+  owner: UploadOwner,
+  orgId: string,
+  uploadId: string,
+  number: number,
+  sha256: string,
+): Promise<PartAddress | null> {
+  const { row, bytes: size } = await filePartSlot(deps, owner, orgId, uploadId, number);
+  if (onlyThroughServer(row)) return null;
+  const store = await deps.blobs.forConfig(orgId, row.storageConfigId);
+  return (await store.parts.signedPart?.(atStore(row), number, { sha256, size })) ?? null;
+}
+
 /** How many bytes a part must be: asked before its body is read. */
 export async function filePartSlot(
   deps: ArtifactDeps,
@@ -279,7 +314,8 @@ export async function putFilePart(
 /**
  * Puts the parts together and makes the file: `actor` adds it where the upload was started for. Asked again after it
  * was made (the answer was lost), the same file. 409 `upload.incomplete` when parts are missing (`getFileUpload` says which came); 409
- * `upload.finishing` while another request finishes it.
+ * `upload.finishing` while another request finishes it. `senderSha`: the hash the sender gives with it, kept as its
+ * word; the file is then read back only when something must know whose bytes it holds (`hashSameSize`).
  */
 export async function finishFileUpload(
   deps: ArtifactDeps,
@@ -287,6 +323,7 @@ export async function finishFileUpload(
   owner: UploadOwner,
   orgId: string,
   uploadId: string,
+  senderSha: string | null = null,
 ): Promise<ArtifactDetailView> {
   const { db } = deps;
   const row = await ownUpload(db, owner, orgId, uploadId);
@@ -320,12 +357,10 @@ export async function finishFileUpload(
       .select({ version: artifactVersions.version })
       .from(artifactVersions)
       .where(and(eq(artifactVersions.artifactId, claimed.artifactId), eq(artifactVersions.blobKey, claimed.blobKey)));
-    const file = already ? await made(already.version) : await makeFile(deps, actor, store, claimed);
-    await enqueue(db, {
-      orgId,
-      kind: FILE_HASH_JOB,
-      payload: { artifactId: file.id, version: file.shownVersion },
-    });
+    const file = already ? await made(already.version) : await makeFile(deps, actor, store, claimed, senderSha);
+    if (!senderSha) {
+      await enqueue(db, { orgId, kind: FILE_HASH_JOB, payload: { artifactId: file.id, version: file.shownVersion } });
+    }
     await db
       .update(fileUploads)
       .set({ status: "done", version: file.shownVersion, finishingAt: null })
@@ -405,7 +440,13 @@ async function readRange(store: BlobStore, key: string, start: number, end: numb
   return whole.body.subarray(start, end + 1);
 }
 
-async function makeFile(deps: ArtifactDeps, actor: ArtifactActor, store: BlobStore, row: FileUploadRow) {
+async function makeFile(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  store: BlobStore,
+  row: FileUploadRow,
+  senderSha: string | null,
+) {
   const read = (start: number, end: number) => readRange(store, row.blobKey, start, end);
   const head = await read(0, Math.min(HEAD_BYTES, row.size) - 1);
   let fontType: string | null = null;
@@ -419,8 +460,9 @@ async function makeFile(deps: ArtifactDeps, actor: ArtifactActor, store: BlobSto
     key: row.blobKey,
     contentType: fontType ?? fileContentType(row.name, row.contentType),
     size: row.size,
-    // `file.hash` reads it whole for this, after the person has their file.
+    // This server never saw it whole: `hashStoredFile` reads it for this, when it has to.
     sha: "",
+    senderSha,
     width: pixels?.width ?? null,
     height: pixels?.height ?? null,
   };
@@ -510,7 +552,7 @@ export async function sweepFileUploads(deps: Pick<ArtifactDeps, "db" | "blobs">,
   }
 }
 
-/** Job `file.hash`: a file uploaded in parts gets its SHA-256, read as a stream. */
+/** A file uploaded in parts gets its SHA-256, read as a stream (job `file.hash`, `hashSameSize`). */
 export async function hashStoredFile(deps: Pick<ArtifactDeps, "db" | "blobs">, artifactId: string, version: number) {
   const [v] = await deps.db
     .select()
@@ -539,4 +581,42 @@ export async function hashStoredFile(deps: Pick<ArtifactDeps, "db" | "blobs">, a
     .update(artifactVersions)
     .set({ sha256: hasher.digest("hex") })
     .where(and(eq(artifactVersions.id, v.id), eq(artifactVersions.sha256, "")));
+}
+
+/**
+ * Before two files are told apart by their hashes: every version of the workspace of the same size as one of `ids`'
+ * that has none of ours yet gets it, read from the store, so no sender's word decides whose bytes they are. False
+ * when one is still unknown (too much to wait for: the job reads it; or its store doesn't answer).
+ */
+export async function hashSameSize(deps: Pick<ArtifactDeps, "db" | "blobs">, orgId: string, ids: string[]) {
+  const { db } = deps;
+  const waiting = and(
+    eq(artifactVersions.orgId, orgId),
+    eq(artifactVersions.sha256, ""),
+    inArray(
+      artifactVersions.size,
+      db
+        .select({ size: artifactVersions.size })
+        .from(artifacts)
+        .innerJoin(
+          artifactVersions,
+          and(eq(artifactVersions.artifactId, artifacts.id), eq(artifactVersions.version, artifacts.currentVersion)),
+        )
+        .where(and(eq(artifacts.orgId, orgId), inArray(artifacts.id, ids))),
+    ),
+  );
+  const unread = await db.select().from(artifactVersions).where(waiting).orderBy(asc(artifactVersions.size));
+  if (unread.length === 0) return true;
+  const reading = (async () => {
+    let left = HASH_NOW_BYTES;
+    for (const { id, artifactId, version, size } of unread) {
+      left -= size;
+      const payload = { artifactId, version };
+      if (left >= 0) await hashStoredFile(deps, artifactId, version);
+      else await enqueue(db, { orgId, kind: FILE_HASH_JOB, payload, dedupeKey: `${FILE_HASH_JOB}:${id}` });
+    }
+  })().catch(() => undefined);
+  // A slow store reads on after this: the next one to ask finds the hash.
+  await Promise.race([reading, Bun.sleep(HASH_NOW_MS)]);
+  return (await db.select({ id: artifactVersions.id }).from(artifactVersions).where(waiting).limit(1)).length === 0;
 }

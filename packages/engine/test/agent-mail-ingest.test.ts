@@ -113,6 +113,12 @@ describe("who is a member", () => {
   });
 });
 
+test("an email with a NUL in its subject is filed and starts its run", async () => {
+  await world();
+  const { item } = await w.arrives({ subject: "Order\0 7" });
+  expect(item).toMatchObject({ subject: "Order\ufffd 7", runId: expect.any(String) });
+});
+
 test("a long email is read to its end, each part naming the call that opens the next", async () => {
   await world();
   // Words that hide a character are cleaned in a prompt, and must not take the end of what it shows with them.

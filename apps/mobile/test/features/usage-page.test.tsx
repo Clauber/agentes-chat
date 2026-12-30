@@ -1,8 +1,14 @@
 import { expect, spyOn, test } from "bun:test";
 import { fakeUsageOverview } from "../../../web/test/fake-api";
-import { manyUsageRows, usageFirstDay, usageRunsOut } from "../../../web/test/fakes/usage-overview";
-import { motion, spokenActions } from "../native";
 import {
+  manyUsageRows,
+  usageDepartmentBudgets,
+  usageFirstDay,
+  usageRunsOut,
+} from "../../../web/test/fakes/usage-overview";
+import { motion, places, spokenActions, styleOf } from "../native";
+import {
+  ADA_ID,
   controls,
   type FakeState,
   meWithRole,
@@ -13,12 +19,14 @@ import {
   seedState,
   settle,
   show,
+  toPress,
   words,
 } from "../render";
 
 const { UsageScreen } = await import("../../src/features/usage/UsageScreen");
 const { UsageRecap } = await import("../../src/features/usage/UsageRecap");
 const { posterPicture } = await import("../../src/features/usage/pictures");
+const { appColors } = await import("../../src/ui/palette");
 const handoff = await import("../../src/features/share/handoff");
 
 const open = async (change?: (state: FakeState) => void) => {
@@ -67,6 +75,83 @@ test("a press leaves one agent alone on the page, another press gives the page b
   expect(words()).not.toContain(everyone);
   await press("Ada");
   expect(words()).toContain(everyone);
+});
+
+test("the period splits by department once one holds an agent that used something", async () => {
+  const group = (id: string, name: string, agentIds: string[]) => ({
+    id,
+    name,
+    agentIds,
+    channelIds: [],
+    color: "green",
+    icon: "rocket",
+    position: 0,
+    createdAt: new Date().toISOString(),
+  });
+  await open((state) => {
+    state.agentGroups = [group("g-empty", "Sales", []), group("g-eng", "Engineering", [ADA_ID])];
+  });
+  await press("Departments");
+  const rows = () => controls().filter((c) => /^(Ada|Atlas|Engineering|Sales|No department), /.test(c));
+  expect(rows().map((c) => c.split(", ")[0])).toEqual(["Engineering", "No department"]);
+  expect(rows()[0]).toContain("80%");
+  await press("Engineering");
+  expect(words()).toContain("80% of the team's use");
+  await open((state) => {
+    state.agentGroups = [group("g-empty", "Sales", [])];
+  });
+  expect(pressable("Departments")).toBeNull();
+});
+
+test("people go by the part of the use their rows say, never by an amount nobody paid", async () => {
+  const at = new Date().toISOString();
+  const person = (userId: string, name: string, over: object) => ({
+    userId,
+    name,
+    image: null,
+    owner: false,
+    roleIds: [],
+    runs: 4,
+    costUsd: 1,
+    monthUsd: 1,
+    paidUsd: 0,
+    estimated: true,
+    agents: [],
+    limitUsd: null,
+    limitFrom: "default" as const,
+    limitRoleId: null,
+    raiseToUsd: null,
+    percent: null,
+    state: "none" as const,
+    requested: false,
+    reachedAt: null,
+    caresFor: [],
+    created: 0,
+    lastActiveAt: null,
+    now: null,
+    ...over,
+  });
+  const state = seedState();
+  state.peopleUsage = {
+    month: at.slice(0, 7),
+    since: at,
+    until: at,
+    totalUsd: 40,
+    totalPaidUsd: 4,
+    plansOnly: false,
+    limitsOn: false,
+    live: [],
+    people: [
+      person("u-joao", "João", { costUsd: 30, monthUsd: 30, percent: 20, limitUsd: 150, paidUsd: 4 }),
+      person("u-walter", "Walter", { costUsd: 10, monthUsd: 10 }),
+    ],
+  };
+  await show(<UsageScreen opens="people" />, { state });
+  const rows = controls().filter((c) => /^(João|Walter), /.test(c));
+  expect(rows[0]).toStartWith("Walter, 25% of the total, ");
+  expect(rows[1]).toStartWith("João, 20% of the limit · $4.00 paid, ");
+  expect(words()).toContain("2 people · $4.00");
+  expect(words()).not.toContain("$30");
 });
 
 test("a long list folds, and opens whole", async () => {
@@ -169,4 +254,66 @@ test("Recap: a picture's time runs only once it is drawn, and the last one stays
     motion.less = less;
     posterPicture.small = small;
   }
+});
+
+test("a department's budget: what was used and what is left, this month and over every account alone", async () => {
+  const state = usageDepartmentBudgets(seedState());
+  await show(<UsageScreen opens="usage" way="departments" />, { state });
+  const row = (name: string) => controls().find((c) => c.startsWith(`${name}, `));
+  expect(row("Atendimento")).toEndWith("$126 of $150 · $24 left");
+  expect(row("Engenharia")).toEndWith("$1,310 of $1,200 · $110 over");
+  expect(row("No department")).not.toContain("$");
+  await press("This month");
+  await press("Last 7 days");
+  expect(row("Atendimento")).not.toContain("$");
+});
+
+test("a department's meter is ink under 80% of its budget, amber from there and red from 100%", async () => {
+  const { ink, warn, danger } = appColors("light");
+  for (const [percent, tone] of [
+    [79, ink],
+    [80, warn],
+    [99, warn],
+    [100, danger],
+  ] as const) {
+    const state = usageDepartmentBudgets(seedState());
+    Object.assign(state.agentGroups?.[0] ?? {}, { budgetUsedPercent: percent });
+    await show(<UsageScreen opens="usage" way="departments" />, { state });
+    const drawn = [...toPress(/^Atendimento, /).querySelectorAll("*")].map(styleOf);
+    expect(drawn.find((s) => s.width === `${percent}%`)?.backgroundColor).toBe(tone);
+    expect(drawn.some((s) => s.left === "80%")).toBe(true);
+  }
+});
+
+test("a budget's notice opens the page at its departments, once: another period leaves the page where it is", async () => {
+  const at = spyOn(places, "get").mockReturnValue(() => [700, 44]);
+  const went = spyOn(HTMLElement.prototype, "scrollTo");
+  try {
+    const state = usageDepartmentBudgets(seedState());
+    await show(<UsageScreen opens="usage" />, { state });
+    expect(went).not.toHaveBeenCalled();
+    await show(<UsageScreen opens="usage" way="departments" />, { state });
+    const [[to] = []] = went.mock.calls as unknown as [{ y: number }][];
+    // Clear of the page's bar.
+    expect(to?.y).toBeGreaterThan(560);
+    expect(to?.y).toBeLessThan(700);
+    await press("This month");
+    await press("Last 7 days");
+    expect(went).toHaveBeenCalledTimes(1);
+  } finally {
+    at.mockRestore();
+    went.mockRestore();
+  }
+});
+
+test("with the largest letters a department's name has the row's whole width, its number under it", async () => {
+  const state = usageDepartmentBudgets(seedState());
+  const beside = async (fontScale: number) => {
+    await show(<UsageScreen opens="usage" way="departments" />, { state, fontScale });
+    const row = toPress(/^Atendimento, /);
+    const name = [...row.querySelectorAll("*")].find((el) => el.textContent === "Atendimento")?.parentElement;
+    return styleOf(name as Element).flexDirection === "row";
+  };
+  expect(await beside(1)).toBe(true);
+  expect(await beside(2.4)).toBe(false);
 });

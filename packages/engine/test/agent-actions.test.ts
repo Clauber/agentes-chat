@@ -137,7 +137,7 @@ test("the wiki index filters folders and a long read continues exactly at the re
   expect(first).not.toContain("Fim do manual");
   const next = (await call("read_wiki_page", { page: page.slug, offset: 39999 })).content;
   expect(next).toContain("🌊 Fim do manual");
-  expect(next).not.toContain("Continues:");
+  expect(next).not.toContain("offset");
 });
 
 test("a long task list says how many there are and goes on from the offset; a task gives its link and comments", async () => {

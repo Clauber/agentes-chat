@@ -5,7 +5,7 @@ import { given, styleOf } from "./native";
 const { Platform } = await import("react-native");
 Object.assign(Platform, { OS: "android" });
 const { on, show } = await import("./render");
-const { Button, FloatingChips, HoldButton, PageChip } = await import("../src/ui");
+const { Button, FloatingChips, HoldButton, PageChip, Text } = await import("../src/ui");
 const { BUTTON_SIZES } = await import("../src/ui/Button");
 
 test("a small button takes a finger's 48 dp on Android, held or pressed", async () => {
@@ -20,6 +20,12 @@ test("a small button takes a finger's 48 dp on Android, held or pressed", async 
     .map((el) => given.get(el)?.hitSlop)
     .map(({ top, bottom }) => top + BUTTON_SIZES.sm.height + bottom);
   expect(reach).toEqual([48, 48]);
+});
+
+test("a caption's line stops growing with its letters at the largest text size", async () => {
+  await show(<Text variant="caption">Sum</Text>, { fontScale: 2 });
+  // The system draws the line at twice what it is asked for, and the letters at 1.3 times theirs.
+  expect(Number(styleOf(on().getByText("Sum")).lineHeight) * 2).toBeCloseTo(16 * 1.3);
 });
 
 test("a chip over a drawing shows its shadow, one that is pressed too: without it it is words on the drawing", async () => {

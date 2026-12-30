@@ -23,11 +23,17 @@ struct MenuAsk: Record {
   @Field var y: Double = 0
   @Field var width: Double = 1
   @Field var height: Double = 1
+  /// Somebody is writing: the keyboard stays as it is.
+  @Field var overKeys: Bool = false
 }
 
 /// The button UIKit opens the menu from: nothing to see or to press, there while its menu is.
 private final class MenuAnchor: UIButton {
   private(set) var shown = false
+  /// Its menu is on its way out.
+  private(set) var leaving = false
+  /// The window it was given, if any (`MenuWindow`): nothing else keeps one.
+  var ground: MenuWindow?
   /// The entry picked, if any.
   var picked: String?
   /// Who waits for the answer; none once it was given.
@@ -39,6 +45,11 @@ private final class MenuAnchor: UIButton {
   func answer() {
     promise?.resolve(picked)
     promise = nil
+  }
+
+  /// UIKit tells a menu's end over a second after it is out of sight. A finger there by then is on what is under it.
+  override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    !leaving && super.point(inside: point, with: event)
   }
 
   override func contextMenuInteraction(
@@ -56,11 +67,61 @@ private final class MenuAnchor: UIButton {
     animator: UIContextMenuInteractionAnimating?
   ) {
     super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+    leaving = true
     if let animator {
       animator.addCompletion { [weak self] in self?.onEnd?() }
     } else {
       onEnd?()
     }
+  }
+}
+
+/// A window for the menu alone, clear and over the app's. The menu takes the first responder's place in its window: in
+/// the app's own, a keyboard that is up is then nobody's, so it drops the words it suggests, and what stands on it moves
+/// down and back. This one is never the key window, so the field and its keyboard hear of nothing.
+private final class MenuWindow: UIWindow {
+  /// Clear, and turned as the app's own is. What the menu leaves of the window: a finger on it closes the menu.
+  private final class Stage: UIViewController {
+    weak var app: UIViewController?
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+      app?.supportedInterfaceOrientations ?? super.supportedInterfaceOrientations
+    }
+    // The window on top is the one asked about the clock and the battery: they stay as the app has them.
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+      app?.preferredStatusBarStyle ?? super.preferredStatusBarStyle
+    }
+    override var prefersStatusBarHidden: Bool { app?.prefersStatusBarHidden ?? super.prefersStatusBarHidden }
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+      (view.window as? MenuWindow)?.anchor?.contextMenuInteraction?.dismissMenu()
+    }
+  }
+
+  /// The button its menu opens from.
+  weak var anchor: MenuAnchor?
+
+  static func over(_ screen: UIViewController) -> MenuWindow? {
+    guard let app = screen.view.window, let scene = app.windowScene else { return nil }
+    let window = MenuWindow(windowScene: scene)
+    window.frame = app.frame
+    window.windowLevel = app.windowLevel + 1
+    window.overrideUserInterfaceStyle = screen.traitCollection.userInterfaceStyle
+    window.tintColor = app.tintColor
+    let stage = Stage()
+    stage.app = app.rootViewController
+    window.rootViewController = stage
+    window.isHidden = false
+    window.layoutIfNeeded()
+    return window
+  }
+
+  override var canBecomeKey: Bool { false }
+
+  /// As in the app's own window, every finger is the menu's while it is up: one outside it closes it and presses
+  /// nothing. Before it shows and on its way out, each goes to what is under this window.
+  override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+    guard let anchor, anchor.shown, !anchor.leaving else { return nil }
+    let hit = super.hitTest(point, with: event)
+    return hit === anchor ? rootViewController?.view : hit
   }
 }
 
@@ -117,13 +178,21 @@ public final class FingerMenuModule: Module {
   }
 
   private func open(_ ask: MenuAsk, _ promise: Promise) {
-    guard #available(iOS 17.4, *), let host = Self.front()?.view else {
+    guard #available(iOS 17.4, *), let front = Self.front(), var host = front.view else {
       Self.refuse(promise)
       return
     }
-    anchor?.removeFromSuperview()
+    if let anchor { forget(anchor) }
     let button = MenuAnchor(type: .custom)
     button.promise = promise
+    // VoiceOver goes into the menu from the app's own window.
+    if ask.overKeys, !UIAccessibility.isVoiceOverRunning, let ground = MenuWindow.over(front),
+      let stage = ground.rootViewController?.view
+    {
+      ground.anchor = button
+      button.ground = ground
+      host = stage
+    }
     button.frame = host.convert(CGRect(x: ask.x, y: ask.y, width: ask.width, height: ask.height), from: nil)
     button.isAccessibilityElement = false
     button.preferredMenuElementOrder = .fixed
@@ -156,6 +225,8 @@ public final class FingerMenuModule: Module {
 
   private func forget(_ button: MenuAnchor) {
     button.removeFromSuperview()
+    button.ground?.isHidden = true
+    button.ground = nil
     if anchor === button { anchor = nil }
   }
 

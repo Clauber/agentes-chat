@@ -9,12 +9,11 @@ import {
 } from "@agenteschat/client/lib/calendar";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { toYmd } from "@agenteschat/client/lib/format";
-import { can } from "@agenteschat/client/lib/permissions";
+import { useIsFocused } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { useOrg } from "@/providers/org";
 import { CHROME_MAX_SCALE, haptics, Pressable, useToast } from "@/ui";
 import { DOCK, dockRoom } from "@/ui/dock-shape";
 import { router } from "@/ui/navigation";
@@ -22,8 +21,7 @@ import { useContentWidth, useReadableSide } from "@/ui/pane";
 import { os } from "@/ui/Text";
 import { useFontScale } from "@/ui/text-scale";
 import { CONTENT_MAX_SCALE } from "@/ui/type-scale";
-import { chatHref } from "../links/logic";
-import { openLink } from "../links/open-link";
+import { openConnection } from "../connectors/connect";
 import { BackClears } from "../shared/BackClears";
 import { LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useMeId, useNow, useOrgId } from "../shared/hooks";
@@ -40,7 +38,6 @@ import { listedParams, useCallPlaces, useJoin, useWhoIsIn } from "./hooks";
 import { hoursShape } from "./hours-shape";
 import {
   calendarSpan,
-  clockOf,
   comesNext,
   type DayBlock,
   dayAt,
@@ -50,8 +47,11 @@ import {
   dayLane,
   HOUR,
   monthStartOf,
+  ownRange,
   pagerMonths,
+  RECONNECT,
   readRange,
+  reconnectItem,
 } from "./logic";
 
 /**
@@ -63,16 +63,18 @@ export const AgendaHalf = memo(function AgendaHalf({
   aside,
   day,
   onDay: setDay,
+  onNew,
 }: {
   aside: boolean;
   day: Date;
   onDay: (day: Date) => void;
+  /** An event at an hour of a day; null for who makes none. */
+  onNew: ((day: Date, minutes: number) => void) | null;
 }) {
   const { t, i18n } = useTranslation();
   const locale = i18n.language;
   const toast = useToast();
   const orgId = useOrgId();
-  const { org } = useOrg();
   const dir = useDirectory();
   const meId = useMeId();
   // What is on now and what is over follow this clock, a tick a minute; the day changes with it at midnight.
@@ -91,12 +93,12 @@ export const AgendaHalf = memo(function AgendaHalf({
 
   const { from, to } = useMemo(() => readRange(month), [month]);
   const range = useCalendar(orgId, from, to);
-  const external = useExternalCalendar(orgId, from, to);
+  const ownBounds = useMemo(() => ownRange({ from, to }), [from, to]);
+  const { data: own, refetch: readOwn } = useExternalCalendar(orgId, ownBounds.from, ownBounds.to);
   // What the last answer covers: what is asked for now may still be on its way, with that one in its place.
   const covered = useRef({ from, to });
   if (range.data && !range.isPlaceholderData) covered.current = { from, to };
   const known = range.data ? covered.current : null;
-  const own = external.isPlaceholderData ? undefined : external.data;
   const items = useMemo(() => toItems(range.data, own), [range.data, own]);
   const proposals = useMemo(() => range.data?.proposals ?? [], [range.data?.proposals]);
   const kinds = useMemo(() => dayKinds(items, proposals, span.first, dayAt(span, span.days)), [items, proposals, span]);
@@ -127,7 +129,12 @@ export const AgendaHalf = memo(function AgendaHalf({
       return there;
     };
   }, [span, isKnown, items, proposals, hour]);
-  const lane = useMemo(() => dayLane(items, day), [items, day]);
+  // One's own Google Calendar needs its sign-in again: today says so, first among what has no hour.
+  const reconnectId = own?.reconnectId ?? null;
+  const lane = useMemo(() => {
+    const held = dayLane(items, day);
+    return reconnectId && sameDay(day, today) ? [reconnectItem(t, today), ...held] : held;
+  }, [items, day, today, reconnectId, t]);
 
   const placeOf = useCallPlaces();
   const { joinFor, pending: joining } = useJoin();
@@ -165,6 +172,7 @@ export const AgendaHalf = memo(function AgendaHalf({
       onOpen: (it) => {
         const asked = proposals.find((p) => it.key === `p-${p.id}`);
         if (asked) askProposal(asked, made);
+        else if (it.key === RECONNECT && reconnectId) openConnection(reconnectId);
         else openItem(it, from, to);
       },
       busy,
@@ -184,6 +192,7 @@ export const AgendaHalf = memo(function AgendaHalf({
     joins,
     joining,
     proposals,
+    reconnectId,
     from,
     to,
     busy,
@@ -212,13 +221,6 @@ export const AgendaHalf = memo(function AgendaHalf({
     setAsked((n) => n + 1);
   }, [onDay, today]);
   const onOpen = useCallback((open: boolean) => setUnfolded(open ? dayMonth : null), [dayMonth]);
-  const onNew = useMemo(
-    () =>
-      can(org, "post")
-        ? (d: Date, minutes: number) => router.push(`/calendar/new?day=${toYmd(d)}&at=${clockOf(minutes)}` as never)
-        : null,
-    [org],
-  );
   // At midnight today's own page goes on to the new day, when it is the one in sight.
   const last = useRef(today);
   useEffect(() => {
@@ -294,18 +296,29 @@ export const AgendaHalf = memo(function AgendaHalf({
         onToday={onToday}
       />
       <BackClears filtered={unfolded !== null && !aside} onWhole={close} />
+      <OnReturn run={readOwn} />
     </Half>
   );
 });
 
-/** Opens what a thing of the calendar is: an event's own page over this one, a task, a conversation, Google's page. */
+/**
+ * Runs each time the screens over this one go: the calendar stays mounted under them, and one's own Google Calendar may
+ * have been signed in to again, or disconnected, there. A part of its own, so the day isn't drawn again for it.
+ */
+function OnReturn({ run }: { run: () => unknown }) {
+  const focused = useIsFocused();
+  const was = useRef(focused);
+  useEffect(() => {
+    if (focused && !was.current) void run();
+    was.current = focused;
+  }, [focused, run]);
+  return null;
+}
+
+/** Opens what a thing of the calendar is: a task's page, or an event or a reminder in a tray over the day. */
 function openItem(it: CalItem, from: string, to: string) {
-  if (it.source === "google") {
-    if (it.url) openLink(it.url);
-  } else if (it.kind === "event") router.push(`/calendar/event?${listedParams(it.key, from, to)}` as never);
-  else if (it.kind === "reminder" && it.target && "channelId" in it.target)
-    router.push(chatHref(it.target.channelId, "threadId" in it.target ? it.target.threadId : null) as never);
-  else if (it.kind === "deadline" && it.issueNumber) router.push(`/issues/${it.issueNumber}` as never);
+  if (it.kind !== "deadline") router.push(`/calendar/event?${listedParams(it.key, from, to)}` as never);
+  else if (it.issueNumber) router.push(`/issues/${it.issueNumber}` as never);
 }
 
 const styles = StyleSheet.create({ page: { position: "absolute", top: 0, bottom: 0 } });

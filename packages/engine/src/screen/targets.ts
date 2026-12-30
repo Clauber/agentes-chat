@@ -101,7 +101,8 @@ export function createTargetCache(max = 2000): TargetCache {
     },
     set(key, value) {
       map.delete(key);
-      map.set(key, value);
+      // A copy: a name cut from the screen's text would keep that whole text in memory with it.
+      map.set(key, structuredClone(value));
       if (map.size > max) map.delete(map.keys().next().value as string);
     },
   };

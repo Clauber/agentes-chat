@@ -232,20 +232,32 @@ describe("opening a screen", () => {
     expect(screen().getByRole("navigation", { name: "Melhorias" })).toBeTruthy();
   });
 
-  test("with no reason the button says it alone", async () => {
-    const state = withLodiCard(seedState(), {
-      kind: "open_page",
-      forUserId: "u-walter",
-      params: { page: "vault", why: "" },
-    });
-    const card = state.messages.at(-1);
-    if (!card) throw new Error("no card");
-    card.body = "Open vault: ";
-    card.meta = { ...card.meta, bodyCode: "action_open_page" };
-    await go(state);
-    const offer = offerIn("m-card");
-    expect(offer.querySelector(".rq__lead")).toBeNull();
-    expect(within(offer).getByRole("button", { name: "Abrir “Cofre”" })).toBeTruthy();
+  test("with no reason: under the reply that says it, its button alone, with no bar of its own; else the screen's name leads", async () => {
+    for (const reply of ["m-reply", null]) {
+      const state = withLodiCard(seedState(), {
+        kind: "open_page",
+        forUserId: "u-walter",
+        params: { page: "vault", why: "" },
+      });
+      const card = state.messages.at(-1);
+      if (!card) throw new Error("no card");
+      card.body = "Open vault: ";
+      card.meta = { ...card.meta, bodyCode: "action_open_page", ...(reply ? { mediaAfter: reply } : {}) };
+      if (reply)
+        state.messages.push({
+          ...card,
+          id: reply,
+          body: "Os segredos ficam no Cofre.",
+          meta: {},
+          createdAt: new Date(Date.parse(card.createdAt) - 1).toISOString(),
+        });
+      await go(state);
+      const offer = offerIn("m-card");
+      expect(within(offer).getByRole("button", { name: "Abrir “Cofre”" })).toBeTruthy();
+      expect(offer.textContent).toBe(reply ? "Abrir “Cofre”" : "CofreAbrir");
+      expect(document.querySelector('[data-message-id="m-card"] .ac-msg__actions')).toBeNull();
+      cleanup();
+    }
   });
 
   test("why an agent gave no answer: the message's words lead the card, said once", async () => {

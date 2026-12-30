@@ -66,11 +66,11 @@ test("agents talking to each other: an answer's notice is no list's line, the DM
     counts: true,
     agentsTalk: true,
   });
-  // A channel's row names its author: the line stays, marked for the DMs.
+  // A colleague's report of handed work answers the person: a line like any, by who wrote it.
   const report = activityLine(
     view({ author: { type: "agent", id: "a2" }, meta: { handedReport: { fromMessageId: "m0" } } }),
   );
-  expect(report?.agentsTalk).toBe(true);
+  expect(report?.agentsTalk).toBeUndefined();
   expect(report?.last?.authorId).toBe("a2");
   expect(activityLine(view({ meta: { toAgent: "a2" } }))?.agentsTalk).toBe(true);
   expect(activityLine(view())?.agentsTalk).toBeUndefined();

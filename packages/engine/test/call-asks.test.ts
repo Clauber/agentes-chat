@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from "bun:test";
 import { channelTopic, createFakeVoiceService, type FakeVoiceService, type RealtimeEvent } from "@agenteschat/adapters";
 import { and, eq, schema, sql } from "@agenteschat/db";
+import { systemText } from "@agenteschat/providers";
 import {
   agentUsesScreen,
   answerQuestion,
@@ -19,6 +20,7 @@ import {
   createCallVoiceToolSource,
   createChannel,
   createJobHandlers,
+  createMeetingToolSource,
   createToolGateway,
   desktopStatus,
   desktopTarget,
@@ -31,7 +33,9 @@ import {
   inviteAgent,
   type MachineCaller,
   MachineOfflineError,
+  openDm,
   pauseAgents,
+  postPersonMessage,
   resumeAgents,
   runAuthorityById,
   sayRunAnswer,
@@ -50,13 +54,15 @@ import {
 import { callAnswer, saidWhole, voiceChat } from "../src/calls/bridge";
 import { setScreenBy } from "../src/calls/calls";
 import { pausedWork } from "../src/calls/now";
-import { CALL_SCREEN_EMPTY_NOTE, CALL_SCREEN_OFF_NOTE, callOfRun, showAskedScreen } from "../src/calls/tools";
+import { CALL_SCREEN_EMPTY_NOTE, CALL_SCREEN_OFF_NOTE, showAskedScreen } from "../src/calls/tools";
+import { callOfRun } from "../src/calls/waiting";
 import { deliverNotice } from "../src/delivery";
 import { executeRun } from "../src/executor";
 import { steerTopic } from "../src/live-steer";
 import { isAgentOnlyNotice } from "../src/notices";
 import { activeRunsIn } from "../src/recovery";
 import { releaseHeldInbox, releaseInbox, waitOnRun } from "../src/run-inbox";
+import { bridgeToolsFor } from "../src/run-tools";
 import { sayNowApplies } from "../src/say-now";
 import { computerAgent, post, scriptedComputerBrain, statusOf } from "./engine-brains-fixtures";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -327,6 +333,72 @@ test("a run that asks back on a card says its question in the call, and the agen
   await answerQuestion(f, f.owner.id, f.org.id, q.at(-1)?.id ?? "", { text: "April" });
   await drainOutbox(f.db, handlers);
   expect(voice.nows[1]).toEqual({ paused: null });
+  await endCall(calls, call.id, "empty");
+});
+
+/** A direct conversation with the agent, its run there parked on a question card, and a live call with the agent in it. */
+async function askingInDm(name: string) {
+  const handlers = createJobHandlers({ ...f.jobDeps, calls });
+  const person = await addMember(f.db, f.org.id, "admin", name);
+  const dm = await openDm(f.db, person.id, f.org.id, { agentId: f.agent.id });
+  const asked = await postPersonMessage(f, person.id, f.org.id, dm.id, {
+    body: "What was our MRR, which month was it?",
+  });
+  await drainOutbox(f.db, handlers);
+  const { call } = await startOrJoinCall(calls, person.id, f.org.id, dm.id);
+  await inviteAgent(calls, person.id, f.org.id, call.id, f.agent.id).catch(() => {});
+  await applyVoiceEvents(calls, [
+    { id: `${name}-in`, type: "agent_state", callId: call.id, agentId: f.agent.id, state: "joined", voice: "on" },
+  ]);
+  const said = (text: string) =>
+    voiceHandoff(calls, { callId: call.id, agentId: f.agent.id, speaker: `u:${person.id}`, text });
+  const runOf = async (messageId: string) =>
+    (await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, messageId)))[0];
+  return { call, handlers, asked, said, runOf };
+}
+
+test("what is said out loud while the agent's question is open gets a turn of its own, told of the question", async () => {
+  const { call, handlers, asked, said, runOf } = await askingInDm("dm-asks");
+  expect((await runOf(asked.id))?.status).toBe("waiting_input");
+  const { messageId } = await said("April, and tell me who closed the biggest deal");
+  expect(await runOf(asked.id)).toMatchObject({ status: "waiting_input", pendingMessageIds: [] });
+  await drainOutbox(f.db, handlers);
+  expect((await runOf(messageId))?.status).toBe("done");
+  const read = f.provider.calls.map((c) => c.request).find((r) => JSON.stringify(r.messages).includes("biggest deal"));
+  expect(systemText(read?.system ?? "")).toMatch(/# Your open requests[\s\S]*Which month, March or April\?/);
+  expect(voice.said.at(-1)).toMatchObject({ callId: call.id, text: "Sure." });
+  await endCall(calls, call.id, "empty");
+});
+
+test("what was said out loud as the call's own run was writing its question doesn't wait behind it either", async () => {
+  const { call, handlers, asked, said, runOf } = await askingInDm("dm-asks-race");
+  const first = await said("What was our MRR, which month was it?");
+  await drainOutbox(f.db, handlers);
+  const run = await runOf(first.messageId);
+  if (run?.status !== "waiting_input") throw new Error("no question");
+  await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
+  const { messageId } = await said("And who closed the biggest deal?");
+  expect((await runOf(first.messageId))?.pendingMessageIds).toEqual([messageId]);
+  await f.db.update(schema.agentRuns).set({ status: "waiting_input" }).where(eq(schema.agentRuns.id, run.id));
+  await releaseHeldInbox(f.db, f.pubsub, run.id);
+  expect((await runOf(first.messageId))?.pendingMessageIds).toEqual([]);
+  expect(await runOf(messageId)).toBeDefined();
+  expect((await runOf(asked.id))?.pendingMessageIds).toEqual([]);
+  await endCall(calls, call.id, "empty");
+});
+
+test("what is said out loud while the agent works on a typed message gets a run of its own, answered in the call", async () => {
+  const { call, handlers, asked, said, runOf } = await askingInDm("dm-asks-typed");
+  const run = await runOf(asked.id);
+  await f.db
+    .update(schema.agentRuns)
+    .set({ status: "running" })
+    .where(eq(schema.agentRuns.id, run?.id ?? ""));
+  const { messageId } = await said("And who closed the biggest deal?");
+  expect((await runOf(asked.id))?.pendingMessageIds).toEqual([]);
+  expect(await runOf(messageId)).toBeDefined();
+  await drainOutbox(f.db, handlers);
+  expect(voice.said.at(-1)).toMatchObject({ callId: call.id, text: "Sure." });
   await endCall(calls, call.id, "empty");
 });
 
@@ -738,6 +810,19 @@ test("a step says what the tool does and on which site: never an address, what i
   );
   expect(await stepOf({ name: "web_search", scope: "" }, { query: "red chairs" })).toBe("Searching the web");
   expect(await stepOf({ name: "web_fetch", scope: "" }, { url: address })).toBe("Reading a page in shop.example.com");
+  // Every other tool of ours by the name people read, and nothing of what it was asked.
+  expect(await stepOf({ name: "search_context", scope: "context:read" }, { query: "Ana's pay" })).toBe(
+    "Search what the team knows",
+  );
+  expect(await stepOf({ name: "ask_agent", scope: "" }, { agent: "Ada", question: "how many?" })).toBe(
+    "Ask another agent",
+  );
+  // The Vault keeps contacts too: nobody hears of a password that isn't one.
+  expect(await stepOf({ name: "vault_save", scope: "vault:write" }, { title: "Ana's address" })).toBe(
+    "Save to the Vault",
+  );
+  expect(await stepOf({ name: "post_update", scope: "" }, {})).toBeUndefined();
+  expect(await stepOf({ name: "share_call_screen", scope: "" }, {})).toBeUndefined();
   const app = { name: "acme_list_orders", scope: "custom:1", connectionId: "c1", connectorLabel: "Acme" };
   expect(await stepOf(app, { customer: "Ana" })).toBe("Using Acme: acme list orders");
   expect(await stepOf({ ...app, ownerUserId: f.owner.id }, {})).toBeUndefined();
@@ -1163,7 +1248,7 @@ test("an agent that may use its browser alone shows it in a call; what's off is 
   const asked = await share.execute({ show: true }, ctx);
   expect(asked.isError).toBe(true);
   expect(asked.content).toContain('permission "browser:use"');
-  expect(await reply()).toContain(CALL_SCREEN_OFF_NOTE.permission.slice(0, 60));
+  expect(await reply()).toContain(CALL_SCREEN_OFF_NOTE.permission("this call's chat"));
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
   // Granted: it goes on, with no permission to use the desktop itself.
   expect((await share.execute({ show: true }, ctx)).isError).toBeFalsy();
@@ -1359,6 +1444,77 @@ test("an answer said whole stays out of the call's chat: the call says it, and p
   // The voice service posts one it didn't say as the agent leaves or the call ends: still taken.
   await voiceChat(calls, { callId: call.id, agentId: f.agent.id, text: "The build is green." });
   expect((await chatOf(room.id)).map((m) => m.body)).toContain("The build is green.");
+});
+
+test("a background task gets its agent's tools on a server with calls: no message asked for it", async () => {
+  const [machine] = await f.db
+    .insert(schema.machines)
+    .values({ orgId: f.org.id, name: "Laptop", pairedByUserId: f.owner.id })
+    .returning();
+  if (!machine) throw new Error("no machine");
+  // The workspace's outside meeting goes on meanwhile, in another conversation.
+  const { call } = await callWithAgent("asks-task-meeting");
+  await f.db.insert(schema.callMeetings).values({
+    orgId: f.org.id,
+    callId: call.id,
+    agentId: f.agent.id,
+    byUserId: f.owner.id,
+    platform: "meet",
+    state: "in",
+  });
+  const asked = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    author: { type: "person", userId: f.owner.id },
+    body: "sort the notes",
+  });
+  const [run] = await f.db
+    .insert(schema.agentRuns)
+    .values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      threadRootId: asked.id,
+      triggerMessageId: asked.id,
+      trigger: "mention",
+      hop: 1,
+      status: "done",
+    })
+    .returning();
+  const [task] = await f.db
+    .insert(schema.machineTasks)
+    .values({
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      machineId: machine.id,
+      channelId: f.general.id,
+      runId: run?.id,
+      title: "Sort the notes",
+      executor: "claude",
+      status: "running",
+    })
+    .returning();
+  if (!task) throw new Error("no task");
+  const own: ToolDefinition = {
+    name: "look_up",
+    description: "Look something up.",
+    scope: "",
+    inputSchema: { type: "object", properties: {} },
+    execute: async () => ({ content: "ok" }),
+  };
+  const deps = { ...calls, meetings: {} } as unknown as CallsEngine;
+  const tools = createToolGateway({
+    sources: [
+      { name: "own", tools: async () => [own] },
+      createCallVoiceToolSource(calls),
+      createMeetingToolSource(() => deps),
+    ],
+  });
+  const id = { orgId: f.org.id, agentId: f.agent.id, runId: "", machineId: machine.id, taskId: task.id };
+  const listed = await bridgeToolsFor({ db: f.db, pubsub: f.pubsub, tools }, { ...id, agentTools: true });
+  expect(listed.map((t) => t.name)).toEqual(["look_up"]);
+  await f.db.delete(schema.callMeetings);
+  await endCall(calls, call.id, "empty");
 });
 
 test("an answer that needs a switch turned on goes to the call's chat with its card, however short", async () => {

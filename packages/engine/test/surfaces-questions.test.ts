@@ -16,6 +16,7 @@ import {
   setSurface,
   takeDeliveries,
 } from "../src";
+import { insertReplyWithOffers } from "../src/offer-cards";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 const {
@@ -373,6 +374,17 @@ test("a vote of two people: a second tap from an older list leaves the person's 
   expect(votes.map((v) => [v.userId, v.option])).toEqual([[f.owner.id, 2]]);
 });
 
+/** The run's reply, which brings the card it offered under it. */
+const replied = (run: Awaited<ReturnType<typeof turn>>) =>
+  f.db.transaction((tx) =>
+    insertReplyWithOffers(tx, {
+      orgId: f.org.id,
+      channelId: run.channelId,
+      author: { type: "agent", agentId: run.agentId, runId: run.id, hop: run.hop },
+      body: "Can you confirm it?",
+    }),
+  );
+
 test("an event to confirm: in the person's language, confirmed by the one who asked", async () => {
   const linkId = await link();
   const run = await turn(linkId);
@@ -396,6 +408,7 @@ test("an event to confirm: in the person's language, confirmed by the one who as
       ],
     },
   );
+  await replied(run);
   const [cardMessage] = await f.db
     .select()
     .from(messages)
@@ -441,6 +454,7 @@ test("an event that invites nobody but the one who asked: its button only confir
       location: "https://meet.google.com/abc-defg-hij",
     },
   );
+  await replied(run);
   const [cardMessage] = await f.db
     .select()
     .from(messages)
@@ -477,6 +491,7 @@ test("an event someone else asked for is not the linked admin's to decide from t
   );
   const other = await addMember(f.db, f.org.id, "member", "Bruno");
   await f.db.update(calendarProposals).set({ requesterUserId: other.id });
+  await replied(run);
   const [cardMessage] = await f.db
     .select()
     .from(messages)

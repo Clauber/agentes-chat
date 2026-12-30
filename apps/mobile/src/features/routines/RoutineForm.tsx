@@ -5,6 +5,7 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { routineReachWarnings } from "@agenteschat/client/lib/reach";
 import { isGitHubPrEvent } from "@agenteschat/client/lib/routine-github";
 import { useRoutineSchedule } from "@agenteschat/client/lib/routine-schedule";
+import { hearsTelegram, useTelegramLacks } from "@agenteschat/client/lib/routine-telegram";
 import {
   blankLeft,
   ownWords,
@@ -29,6 +30,7 @@ import {
   PAGE_X,
   SCREEN_X,
   Text,
+  UnderGroup,
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -46,7 +48,7 @@ import { goBack, successHaptic, useLatest } from "../shared/parts";
 import { overLimit, TextArea } from "../shared/TextArea";
 import { EventWebhookSetup } from "./EventWebhookSetup";
 import { GitHubFilterFields } from "./GitHubFilterFields";
-import { useFailed, useMyZone, useSay } from "./hooks";
+import { askToPause, useFailed, useMyZone, useSay } from "./hooks";
 import {
   type ConnectorDraft,
   draftChanges,
@@ -69,6 +71,7 @@ import { EmailTriggerFields, MillionSendTriggerFields } from "./MailTrigger";
 import { RoutineHabitPermission } from "./RoutineScript";
 import { RoutineSentence } from "./RoutineSentence";
 import { nextLabel, presetOf, runLabel, toApiRule } from "./rule";
+import { TelegramTriggerNote, useOpenTelegram } from "./TelegramTrigger";
 import { TemplatePicker } from "./TemplatePicker";
 import { useRoutineSentence, type WhenWay } from "./useRoutineSentence";
 import { setRoutineZone, useRoutineZone } from "./zone";
@@ -86,17 +89,17 @@ const zoneLabel = (zone: string, locale: string) =>
 /**
  * A routine being made, or changed whole: the sentence its page reads as (ADR 0339), over what isn't saved yet, then what
  * its "when" needs more than a pick for, what its agent has to do, and what is seldom touched. The bar's word saves, only
- * what changed, and a back swipe asks first. `forAgent`: a new one begun on that agent's page is that agent's until the
- * person picks another. `when`: the "when" that was asked for on the routine's page, which is set here.
+ * what changed, and a back swipe asks first. `when`: the "when" that was asked for where it comes from, which is set
+ * here. `begun`: what a new one has already, from the line it was begun in.
  */
 export function RoutineForm({
   editId,
-  forAgent = null,
   when = null,
+  begun = null,
 }: {
   editId: string | null;
-  forAgent?: string | null;
   when?: WhenWay | null;
+  begun?: RoutineDraft | null;
 }) {
   const { t } = useTranslation();
   const routines = useRoutines(useOrgId());
@@ -110,17 +113,17 @@ export function RoutineForm({
         gone={t("mobile.notFound.subtitle")}
       />
     );
-  return <Form key={routine?.id ?? "new"} routine={routine} forAgent={forAgent} asked={when} />;
+  return <Form key={routine?.id ?? "new"} routine={routine} asked={when} begun={begun} />;
 }
 
 function Form({
   routine,
-  forAgent,
   asked,
+  begun,
 }: {
   routine: Routine | undefined;
-  forAgent: string | null;
   asked: WhenWay | null;
+  begun: RoutineDraft | null;
 }) {
   const { t, i18n } = useTranslation();
   const orgId = useOrgId();
@@ -133,7 +136,7 @@ function Form({
   const myZone = useMyZone();
   const startZone = zoneOf(routine) || myZone;
   const [draft, setDraft] = useState<RoutineDraft>(() => ({
-    ...draftOf(routine, startZone),
+    ...(begun ?? draftOf(routine, startZone)),
     ...(asked && asked !== "write" ? { kind: asked } : {}),
   }));
   // Its "when" in the person's own words, which the server reads into a rule, and whether they typed them just now.
@@ -148,7 +151,7 @@ function Form({
   const preview = useRoutineSchedule(t, orgId, draft.rule, written, schedule && !bare);
   const d = { ...draft, rule: preview.rule };
   // Anything the person changed (the defaults filled in as lists load are not theirs): a back swipe asks first.
-  const [touched, setTouched] = useState(false);
+  const [touched, setTouched] = useState(Boolean(begun?.prompt));
   const leave = useUnsavedGuard(touched);
   const edit = useCallback((next: (x: RoutineDraft) => RoutineDraft, filled = false) => {
     if (!filled) setTouched(true);
@@ -167,6 +170,8 @@ function Form({
   // What the routine had, to tell whether "when" changed.
   const [savedRule] = useState(() => JSON.stringify(toApiRule(ruleOf(routine, startZone))));
 
+  const telegramLacks = useTelegramLacks(orgId, d.agentId, { picked: d.kind === "telegram", routine, me: useMeId() });
+  const openTelegram = useOpenTelegram();
   const sentence = useRoutineSentence({
     routine,
     draft: d,
@@ -181,6 +186,7 @@ function Form({
       set(patch);
     },
     onWay: (way) => {
+      if (way === "telegram" && telegramLacks === "bot") openTelegram();
       setWriting(way === "write");
       set({ kind: way === "write" ? "schedule" : way });
     },
@@ -209,9 +215,9 @@ function Form({
   }, [zone, setZone]);
   useEffect(() => () => setRoutineZone(null), []);
 
-  // The agent it was begun for, or the first one this person makes routines for, and the first channel, until they pick.
+  // The first agent this person makes routines for, and the first channel, until they pick.
   const agents = useMemo(() => dir.agents.filter(createsRoutinesFor), [dir.agents]);
-  const firstAgent = (agents.find((a) => a.id === forAgent) ?? agents[0])?.id;
+  const firstAgent = agents[0]?.id;
   // A workspace with no channel (one's own, often) hears it by DM.
   const firstChannel = channels.data && (channels.data[0]?.id ?? TARGET_DM);
   useEffect(() => {
@@ -234,7 +240,10 @@ function Form({
         ? Boolean(d.email.accountId) && filtersOk
         : d.kind === "connector"
           ? Boolean(d.connector.connectionId) && filtersOk
-          : !github || filtersOk;
+          : d.kind === "telegram"
+            ? // One that already waits on Telegram keeps what it lacks: the rest of it is still changed.
+              !telegramLacks || (hearsTelegram(routine) && d.agentId === routine?.agentId)
+            : !github || filtersOk;
   const promptHidden = routine !== undefined && routine.prompt === null;
   const [template, setTemplate] = useState<RoutineTemplateOption>();
   const unfilled = blankLeft(d.prompt, template);
@@ -298,28 +307,31 @@ function Form({
       );
     const patch = draftChanges(routine, d, savedRule, Boolean(written) || picked);
     if (Object.keys(patch).length === 0) return done(routine);
-    action.mutate(
-      { type: "update", id: routine.id, patch },
-      {
-        onSuccess: (answer) => {
-          const saved = answer as Routine | undefined;
-          const next = saved?.nextRunAt;
-          successHaptic();
-          toast({
-            ...toastParts(
-              next
-                ? t("routines.form.saved", {
-                    next: t("routines.next", { when: nextLabel(i18n.language, next, zoneOf(saved)) }),
-                  })
-                : t("routines.form.savedNoNext"),
-            ),
-            agentId: d.agentId,
-          });
-          done(saved);
+    const save = () =>
+      action.mutate(
+        { type: "update", id: routine.id, patch },
+        {
+          onSuccess: (answer) => {
+            const saved = answer as Routine | undefined;
+            const next = saved?.nextRunAt;
+            successHaptic();
+            toast({
+              ...toastParts(
+                next
+                  ? t("routines.form.saved", {
+                      next: t("routines.next", { when: nextLabel(i18n.language, next, zoneOf(saved)) }),
+                    })
+                  : t("routines.form.savedNoNext"),
+              ),
+              agentId: d.agentId,
+            });
+            done(saved);
+          },
+          onError: failed,
         },
-        onError: failed,
-      },
-    );
+      );
+    if (patch.active === false) askToPause(t, routine, save);
+    else save();
   };
 
   return (
@@ -368,15 +380,11 @@ function Form({
             returnKeyType="done"
             maxLength={300}
           />
-          {preview.error ? (
-            <Text variant="footnote" tone="danger" style={styles.under} accessibilityLiveRegion="polite">
-              {preview.error}
-            </Text>
-          ) : null}
+          {preview.error ? <GroupedFooter wrong>{preview.error}</GroupedFooter> : null}
           {preview.retry ? (
-            <View style={styles.under}>
+            <UnderGroup>
               <Button size="sm" variant="secondary" label={t("common.retry")} onPress={preview.retry} />
-            </View>
+            </UnderGroup>
           ) : null}
         </>
       ) : null}
@@ -391,6 +399,8 @@ function Form({
           onChange={setConnector}
           onValid={setFiltersOk}
         />
+      ) : d.kind === "telegram" && telegramLacks ? (
+        <TelegramTriggerNote lacks={telegramLacks} agentId={d.agentId} />
       ) : null}
 
       <GroupedHeader>{t("routines.form.what")}</GroupedHeader>
@@ -489,7 +499,7 @@ function WhenNote({
   if (d.kind !== "schedule")
     lines.push(
       t(
-        d.kind === "event"
+        d.kind === "event" || d.kind === "telegram"
           ? "routines.panel.eventEvery"
           : d.kind === "webhook"
             ? "routines.webhook.newNote"
@@ -625,7 +635,6 @@ const WHAT_LEAST = SPACE[8] * 4;
 const styles = StyleSheet.create({
   // On the title's own edge: the page gives its cards the rest.
   says: { paddingHorizontal: PAGE_X - SCREEN_X, paddingTop: SPACE[2], gap: SPACE[4], alignItems: "flex-start" },
-  under: { paddingTop: SPACE[2], paddingHorizontal: GROUPED_ROW.padX },
   bold: { fontWeight: weights.semibold },
-  warning: { paddingTop: SPACE[2], paddingHorizontal: GROUPED_ROW.padX, gap: SPACE[2], alignItems: "flex-start" },
+  warning: { paddingTop: SPACE[2], paddingHorizontal: SPACE[1], gap: SPACE[2], alignItems: "flex-start" },
 });

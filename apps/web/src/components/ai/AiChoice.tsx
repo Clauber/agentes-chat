@@ -30,11 +30,13 @@ import {
   Field,
   Icon,
   matchesWords,
+  PHONE_QUERY,
   ProviderLogo,
   SearchSelect,
   Segmented,
   Select,
   type SelectOption,
+  useMatchMedia,
 } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
 import { type ReactNode, useEffect, useId, useState } from "react";
@@ -137,6 +139,10 @@ function AccountOption({ row, chosen, again }: { row: AiChoiceRow; chosen: boole
   const { t } = useTranslation();
   const name = rowName(t, row);
   const meta = rowMeta(t, row, true);
+  // A phone has no room at the row's end for why it can't be picked: the sentence leads the line under the name.
+  const phone = useMatchMedia(PHONE_QUERY);
+  const why = phone && !again && !row.usable ? reasonText(t, row) : null;
+  const under = why ? [why, meta].filter(Boolean).join(" · ") : meta;
   return (
     <>
       <span className="ac-menu__leading" aria-hidden="true">
@@ -144,9 +150,9 @@ function AccountOption({ row, chosen, again }: { row: AiChoiceRow; chosen: boole
       </span>
       <span className="ac-menu__label aa-row">
         <span title={name}>{name}</span>
-        {meta && (
-          <span className="ac-menu__desc" title={meta}>
-            {meta}
+        {under && (
+          <span className="ac-menu__desc" title={under}>
+            {under}
           </span>
         )}
       </span>
@@ -155,7 +161,7 @@ function AccountOption({ row, chosen, again }: { row: AiChoiceRow; chosen: boole
           // The whole row signs in again (an option holds no button of its own): its words in the link's look, so the
           // row stays one line tall like every other option.
           <span className="ac-link aa-row__again">{t("aiAccounts.page.signInAgain")}</span>
-        ) : (
+        ) : why ? null : (
           <RowEnd row={row} />
         )}
         <span className="ac-tz__check" aria-hidden="true">
@@ -184,6 +190,9 @@ export interface AiChoiceExtra {
 
 /** An extra row of the open list, drawn as an account's. */
 function ExtraOption({ extra }: { extra: AiChoiceExtra }) {
+  const phone = useMatchMedia(PHONE_QUERY);
+  const why = phone ? extra.off : undefined;
+  const under = why ? [why, extra.meta].filter(Boolean).join(" · ") : extra.meta;
   return (
     <>
       <span className="ac-menu__leading" aria-hidden="true">
@@ -191,14 +200,14 @@ function ExtraOption({ extra }: { extra: AiChoiceExtra }) {
       </span>
       <span className="ac-menu__label aa-row">
         <span title={extra.name}>{extra.name}</span>
-        {extra.meta && (
-          <span className="ac-menu__desc" title={extra.meta}>
-            {extra.meta}
+        {under && (
+          <span className="ac-menu__desc" title={under}>
+            {under}
           </span>
         )}
       </span>
       <span className="aa-row__end">
-        {extra.off ? <span className="aa-room">{extra.off}</span> : <PlanRoom usage={extra.usage} />}
+        {why ? null : extra.off ? <span className="aa-room">{extra.off}</span> : <PlanRoom usage={extra.usage} />}
         <span className="ac-tz__check" aria-hidden="true" />
       </span>
     </>

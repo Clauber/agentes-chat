@@ -1,0 +1,26 @@
+diff --git a/ios/ScreenOrientationViewController.swift b/ios/ScreenOrientationViewController.swift
+index e7678e2..2c41745 100644
+--- a/ios/ScreenOrientationViewController.swift
++++ b/ios/ScreenOrientationViewController.swift
+@@ -1,4 +1,5 @@
+ import ExpoModulesCore
++internal import React
+ 
+ let defaultScreenOrientationMaskKey = "EXDefaultScreenOrientationMask"
+ let supportedOrientationsKey = "UISupportedInterfaceOrientations"
+@@ -77,6 +78,15 @@ class ScreenOrientationViewController: UIViewController {
+     return !mask.isEmpty ? mask : defaultOrientationMask
+   }
+ 
++  // agentes: what JavaScript's StatusBar asks of the clock and the battery. An app built with the iOS 27 SDK is heard
++  // about them only through its controllers. react-native-screens hands the question to the screen on top, which answers
++  // with the phone's own look: this one, the window's own, answers it by itself.
++  override var childForStatusBarStyle: UIViewController? { nil }
++  override var childForStatusBarHidden: UIViewController? { nil }
++  override var preferredStatusBarStyle: UIStatusBarStyle { RCTStatusBarAppearance.style }
++  override var prefersStatusBarHidden: Bool { RCTStatusBarAppearance.hidden }
++  override var preferredStatusBarUpdateAnimation: UIStatusBarAnimation { RCTStatusBarAppearance.updateAnimation }
++
+   override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
+     super.traitCollectionDidChange(previousTraitCollection)
+     screenOrientationRegistry.traitCollectionDidChange(to: traitCollection)

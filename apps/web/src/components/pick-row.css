@@ -1,0 +1,103 @@
+/*
+ * A list to pick from (`PickRow`): an item a line with its box, its name and a quiet line after it, and what ends the
+ * line (Editar, the arrow that opens its text). Under them, at the line's width, its text or the fields that edit it.
+ */
+.pick-rows {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pick-row {
+  --pick-line: 24px;
+  --pick-text: 20px;
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding-block: var(--space-1);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pick-row__box,
+.pick-row__lead {
+  flex: none;
+  display: flex;
+  height: var(--pick-line);
+}
+.pick-row__lead {
+  align-items: center;
+}
+.pick-row__body {
+  flex: 1;
+  display: grid;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.pick-row__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-width: 0;
+}
+/*
+ * The name and its quiet line on one line while they fit, the line wrapping under the name after it: its first line in
+ * the middle of the face's, the next ones a line of text apart, never a last word alone. Narrower than 10em beside what
+ * ends the line (a phone, a large text), that goes to a line of its own, at the end, and the words keep the width.
+ */
+.pick-row__text {
+  flex: 1 1 10em;
+  min-width: 0;
+  padding-block: calc((var(--pick-line) - var(--pick-text)) / 2);
+  line-height: var(--pick-text);
+  text-wrap: pretty;
+  cursor: pointer;
+}
+.pick-row__title {
+  font-weight: 600;
+}
+.pick-row__line {
+  color: var(--muted);
+  font-size: var(--text-sm);
+}
+.pick-row[data-off] .pick-row__lead {
+  opacity: 0.5;
+}
+.pick-row[data-off] .pick-row__title {
+  color: var(--muted);
+}
+/* What ends the line, on the name's line however tall its plate. */
+.pick-row__end {
+  flex: none;
+  margin-inline-start: auto;
+  margin-block: calc((var(--pick-line) - var(--control-h-sm)) / 2);
+}
+/* On a phone its icon alone, its word for screen readers: beside whole sentences it would take a third of the line. */
+@media (max-width: 640px) {
+  .pick-row__end:has(.pick-row__word) {
+    gap: 0;
+    width: var(--control-h-sm);
+    padding-inline: 0;
+  }
+  .pick-row__end .pick-row__word {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+.pick-row p.pick-row__full {
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  white-space: pre-wrap;
+}
+.pick-row p.pick-row__error {
+  margin: 0;
+}
+.pick-row__form {
+  padding-block-end: var(--space-2);
+}

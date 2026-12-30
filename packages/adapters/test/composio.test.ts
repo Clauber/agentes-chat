@@ -13,6 +13,7 @@ import {
   type MailAccountRef,
   MailAuthError,
   MailError,
+  outlookSummary,
 } from "../src";
 import { htmlToText, looksLikeHtml, parseAddressList } from "../src/composio-mail";
 
@@ -142,6 +143,17 @@ test("a Gmail message says where it was delivered (every Delivered-To and X-Orig
   const message = gmailMessage({ ...gmailFull, payload: { ...gmailFull.payload, headers } });
   expect(message.deliveredTo).toEqual(["suporte@acme.com", "ana@acme.com"]);
   expect(gmailMessage(gmailFull).deliveredTo).toBeUndefined();
+});
+
+test("an email's arrival is the server's word alone, never its sender's", () => {
+  const written = "Sat, 03 Oct 2026 10:00:00 +0000";
+  const headers = [...gmailFull.payload.headers, { name: "Date", value: written }];
+  const payload = { ...gmailFull.payload, headers };
+  expect(gmailMessage({ ...gmailFull, payload }).receivedAt).toBe(new Date(1792240200000).toISOString());
+  const untold = gmailMessage({ ...gmailFull, payload, internalDate: undefined, messageTimestamp: undefined });
+  expect([untold.date, untold.receivedAt]).toEqual([new Date(written).toISOString(), undefined]);
+  const sent = outlookSummary({ id: "m1", sentDateTime: "2026-10-03T10:00:00Z" });
+  expect([sent.date, sent.receivedAt]).toEqual(["2026-10-03T10:00:00.000Z", undefined]);
 });
 
 test("a Gmail message is in each of its labels, user labels included, and in All Mail unless spam or trash", () => {
@@ -617,6 +629,7 @@ describe("Composio webhooks", () => {
       cc: [],
       subject: "Proposta",
       date: "2026-10-17T12:30:00.000Z",
+      receivedAt: "2026-10-17T12:30:00.000Z",
       unread: true,
       flagged: false,
       hasAttachments: true,
@@ -660,6 +673,7 @@ describe("Composio webhooks", () => {
         cc: [],
         subject: "Reunião",
         date: "2026-10-17T09:00:00.000Z",
+        receivedAt: "2026-10-17T09:00:00.000Z",
         snippet: "Podemos mover para amanhã?",
         unread: true,
         flagged: false,

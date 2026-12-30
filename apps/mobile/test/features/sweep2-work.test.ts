@@ -9,11 +9,8 @@ describe("forms clear the keyboard on both systems and ask before changes go", (
   test("leaving with changes asks first; a save that took leaves without asking", () => {
     for (const file of [
       "issues/NewIssueForm.tsx",
-      "dashboards/NewBoardScreen.tsx",
-      "dashboards/BoardEditScreen.tsx",
       "dashboards/WidgetEditScreen.tsx",
       "dashboards/NewWidgetScreen.tsx",
-      "dashboards/ShareScreen.tsx",
       "dashboards/OrganizeScreen.tsx",
     ]) {
       const code = src(file);

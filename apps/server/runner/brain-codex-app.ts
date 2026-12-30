@@ -5,6 +5,7 @@ import { copyFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { CommandProfile, CommandScope } from "@agenteschat/adapters/command-policy";
 import {
   BRAIN_LIMITS,
@@ -23,6 +24,9 @@ import {
   CODEX_LIVE_SEARCH,
   CODEX_NO_NETWORK,
   CODEX_OUR_APPROVALS,
+  CODEX_THREAD_HELD,
+  CODEX_THREAD_HELD_EVERY_MS,
+  CODEX_THREAD_HELD_MS,
   type CodexAppRunner,
   type CodexBrainEvent,
   type CodexTurnInput,
@@ -90,6 +94,8 @@ import type { Spawn } from "./scope-gate";
  *   list, secrets, plain reads, a `plan` turn's refusals, then the server's
  *   rules or a person), `accept` or `decline`. A decline carries no reason in
  *   the protocol: the reason is steered into the turn (`DECLINED_PREFIX`).
+ *   An accepted command that then fails in the sandbox is asked about again
+ *   from Codex 0.179.0 on: the same answer, once (`commandAsked`).
  * - Notifications → the same events exec gives: `item/agentMessage/delta`
  *   streamed as text deltas (batched), a completed `commandExecution` /
  *   `fileChange` as an executed `tool_call`, `thread/tokenUsage/updated`
@@ -139,6 +145,8 @@ const RPC_TIMEOUT_MS = 60_000;
 /** `turn/steer` and `turn/interrupt` answer at once. */
 const STEER_RPC_MS = 5_000;
 const CLOSE_GRACE_MS = 3_000;
+/** A closed app-server has exited by then: its input ended, then SIGTERM, then SIGKILL (`CodexAppClient.close`). */
+const CLOSED_MS = 2 * CLOSE_GRACE_MS + 1_000;
 const STDERR_KEEP = 4000;
 
 // ── Protocol (codex-cli 0.163.0, `codex app-server generate-ts`) ─────────────
@@ -820,6 +828,25 @@ export function approvalCalls(
   return null;
 }
 
+/** How Codex marks the second question about a command (`approvalId`): it failed in the sandbox, run it without? */
+const SANDBOX_RETRY = "sandbox-retry:";
+
+/**
+ * Of a command's approval, what one `accept` covers: that very command of that item, in that turn and folder. Null for
+ * any other question, which is always decided: a host the network rules hold back (it names no command, and Codex never
+ * took an earlier answer for it), a subcommand (an id of its own), input to a terminal, a person's own checkpoint
+ * (`kind`), a file change.
+ */
+export function commandAsked(method: string, params: Record<string, unknown>): { key: string; retry: boolean } | null {
+  if (method !== "item/commandExecution/requestApproval" || params.networkApprovalContext) return null;
+  if (params.kind !== undefined && params.kind !== "command") return null;
+  const { turnId, itemId, command, cwd } = params;
+  if (!str(turnId) || !str(itemId) || !str(command)) return null;
+  const retry = str(params.approvalId).startsWith(SANDBOX_RETRY);
+  if (params.approvalId && !retry) return null;
+  return { key: JSON.stringify([turnId, itemId, params.environmentId ?? null, cwd ?? null, command]), retry };
+}
+
 /**
  * `accept` only when the policy allows every call of the approval (`permissionPrompt`, as Claude Code's prompt).
  * `onDecline` gets why, the words Claude Code's prompt would have answered.
@@ -938,6 +965,8 @@ const canceledEvent: CodexBrainEvent = { type: "error", code: "canceled", messag
 
 export class CodexAppServers implements CodexAppRunner {
   private readonly live = new Map<string, AppLive>();
+  /** App-servers closed and not exited yet: each still has its thread open. */
+  private readonly closing = new Set<AppLive>();
   private readonly chains = new Map<string, Promise<unknown>>();
   /** Runs on a process now (steering finds them), and runs `codex exec` runs instead. */
   private readonly running = new Map<string, AppLive>();
@@ -1054,12 +1083,14 @@ export class CodexAppServers implements CodexAppRunner {
     if (!handled) await viaExec();
   }
 
-  private signature(input: CodexTurnInput, opts: CodexTurnOptions) {
+  private signature(input: CodexTurnInput & { version: string }, opts: CodexTurnOptions) {
     return JSON.stringify({
       cwd: input.cwd,
       roots: input.writableRoots ?? [],
       account: input.account?.home ?? null,
       bin: opts.bin ?? "codex",
+      // Another Codex on this computer (or the one before it again) is another process.
+      version: input.version,
       mcp: opts.mcpCommand ?? null,
       socket: opts.socketPath ?? null,
       env: opts.env ?? {},
@@ -1316,7 +1347,13 @@ export class CodexAppServers implements CodexAppRunner {
       ...(input.model ? { model: input.model } : {}),
     };
     const stored = opts.threads.get(live.threadKey);
-    if (stored) {
+    if (stored) await this.letGo(live.agentId, live.threadKey, opts.signal);
+    const giveUpAt = Date.now() + CODEX_THREAD_HELD_MS;
+    for (; stored; await sleep(CODEX_THREAD_HELD_EVERY_MS)) {
+      if (opts.signal.aborted) {
+        opts.emit(canceledEvent);
+        return { canceled: true };
+      }
       try {
         const r = await client.request<ThreadResponse>("thread/resume", {
           threadId: stored,
@@ -1327,10 +1364,11 @@ export class CodexAppServers implements CodexAppRunner {
         return true;
       } catch (err) {
         if (client.exited) return { died: true };
+        const message = err instanceof Error ? err.message : String(err);
+        if (CODEX_THREAD_HELD.test(message) && Date.now() < giveUpAt) continue;
         // Lost (another Codex home, a cleaned folder): a new thread, with the instructions again, as exec does.
-        this.log(
-          `codex thread ${stored.slice(0, 8)} not resumed (${err instanceof Error ? err.message : String(err)})`,
-        );
+        this.log(`codex thread ${stored.slice(0, 8)} not resumed (${message})`);
+        break;
       }
     }
     const instructions = input.system.trim();
@@ -1390,6 +1428,8 @@ export class CodexAppServers implements CodexAppRunner {
       let timer: ReturnType<typeof setTimeout> | null = null;
       /** Commands and changes Codex started (an approval names its item; a change's files are only here). */
       const items = new Map<string, Record<string, unknown>>();
+      /** The commands accepted here whose retry outside the sandbox Codex hasn't asked about (`commandAsked`). */
+      const accepted = new Set<string>();
       /** Approvals end with the turn: one still waiting for a person is refused then. */
       const approvals = new AbortController();
       /**
@@ -1683,6 +1723,10 @@ export class CodexAppServers implements CodexAppRunner {
           this.log(`codex approval declined on Windows: ${redact(JSON.stringify(calls)).slice(0, 300)}`);
           return Promise.resolve({ result: { decision: "decline" } });
         }
+        // Accepting a command also covers running it without the sandbox if it fails there: Codex did so by itself
+        // until 0.179.0, which asks again. One `accept`, one retry.
+        const asked = commandAsked(method, params);
+        if (asked?.retry && accepted.delete(asked.key)) return Promise.resolve({ result: { decision: "accept" } });
         return decideApproval(calls, ask, {
           scope,
           profile: input.profile ?? "work",
@@ -1692,6 +1736,7 @@ export class CodexAppServers implements CodexAppRunner {
         }).then((decision) => {
           if (decision === "decline")
             this.log(`codex approval declined: ${redact(JSON.stringify(calls)).slice(0, 300)}`);
+          else if (asked && !asked.retry) accepted.add(asked.key);
           return { result: { decision } };
         });
       });
@@ -1810,6 +1855,14 @@ export class CodexAppServers implements CodexAppRunner {
     return true;
   }
 
+  async letGo(agentId: string, threadKey: string, signal: AbortSignal) {
+    const key = `${agentId}:${threadKey}`;
+    const live = this.live.get(key);
+    if (live && !live.busy) this.drop(live);
+    const closing = [...this.closing].filter((l) => l.key === key);
+    await Promise.all(closing.map((l) => exitWithin(l.client, CLOSED_MS, signal)));
+  }
+
   private drop(live: AppLive) {
     if (live.idleTimer) clearTimeout(live.idleTimer);
     live.idleTimer = null;
@@ -1818,6 +1871,10 @@ export class CodexAppServers implements CodexAppRunner {
     live.bridge = null;
     // The plugins that had their time and failed are noted now; the ones cut short are not a failure.
     if (!this.closed) live.plugins.pending();
+    if (!live.client.exited) {
+      this.closing.add(live);
+      live.client.onExit(() => this.closing.delete(live));
+    }
     live.client.close();
   }
 

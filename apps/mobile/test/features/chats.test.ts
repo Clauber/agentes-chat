@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import type { Channel, DirectMessage, OrgSummary } from "@agenteschat/client";
+import type { Channel, DirectMessage, OrgSummary, ThreadInfo } from "@agenteschat/client";
 import { previewBody, serverBody } from "@agenteschat/client/lib/message-body";
 import { resources } from "@agenteschat/i18n";
 import i18next from "i18next";
@@ -22,6 +22,7 @@ import {
   missionState,
   missionsWaiting,
   missionWaitingItems,
+  onMyList,
   openQuestions,
   parseCollapsed,
   pickHomeView,
@@ -198,6 +199,14 @@ describe("where a thread or mission lives", () => {
       thread({ id: "t2", channelId: "dm-67aa", channelName: "dm-67aa4c9adff8625b9433", channelKind: "dm", mission }),
       thread({ id: "t3", channelId: "dm-zz", channelName: "dm-zz", channelKind: "dm", mission }),
     ],
+  });
+  test("whose first message was deleted says so in the reader's language, unless it has a title", () => {
+    const gone = thread({ id: "t4", mission, title: null, rootText: "Message deleted", rootDeleted: true });
+    const titles = (made: ThreadInfo[]) =>
+      buildConversations({ channels: [], dms: [], threads: made, gone: "Mensagem apagada" }).map((r) =>
+        "title" in r ? r.title : "",
+      );
+    expect(titles([gone, { ...gone, id: "t5", title: "Launch" }]).sort()).toEqual(["Launch", "Mensagem apagada"]);
   });
   const place = (key: string, nameOf?: (who: { type: string; id: string | null }) => string) => {
     const r = rows.find((x) => x.key === key);
@@ -787,6 +796,42 @@ describe("Conversas by my own sections (a team's Seções, ADR 0260)", () => {
       ["channels", ["ch:geral"]],
       ["dms", ["dm:bruno"]],
     ]);
+  });
+
+  test("a section holds agents beside its channels, in its order, one never talked to as well", () => {
+    const talk = (id: string, at: string) => ({ ...dm(id, "agent", at), key: `d:${id}` });
+    const rows = [talk("atlas", "3"), talk("clara", "2"), dm("bruno", "person", "1"), channel("seo", "5")];
+    const starters = agentStarters([
+      { id: "atlas", name: "Atlas", handle: "atlas", canTalk: true, canManage: false },
+      { id: "dora", name: "Dora", handle: "dora", canTalk: true, canManage: false },
+    ]);
+    const own = [{ id: "s1", name: "Marketing", channelIds: ["agent:dora", "seo", "agent:atlas", "agent:gone"] }];
+    const parts = (sectors: Parameters<typeof sectorSections>[2], favorites: typeof rows = []) =>
+      sectorSections(rows, own, sectors, favorites, starters).map((s) => [s.key, s.rows.map((r) => r.key)]);
+    expect(parts(null)).toEqual([
+      ["section:s1", ["a:dora", "ch:seo", "d:atlas"]],
+      ["dms", ["d:clara", "dm:bruno"]],
+    ]);
+    // In Setores the person's own section wins over the workspace's.
+    expect(parts([{ id: "g", name: "Vendas", agentIds: ["atlas", "clara"] }])).toEqual([
+      ["section:s1", ["a:dora", "ch:seo", "d:atlas"]],
+      ["sector:g", ["d:clara"]],
+      ["dms", ["dm:bruno"]],
+    ]);
+    // A favorite leads, never a second row to start with the same agent in its section.
+    expect(parts(null, rows.slice(0, 1))[1]).toEqual(["section:s1", ["a:dora", "ch:seo"]]);
+  });
+
+  test("an agent off my list is back while something there is for me, or while it is open beside the list", () => {
+    const talk = (id: string, unread = 0) => ({ ...dm(id, "agent", "1"), channelId: `dm-${id}`, unread });
+    const rows = [talk("atlas"), talk("clara", 2), talk("dora"), dm("bruno", "person", "1"), channel("seo", "5")];
+    const off = new Set(["atlas", "clara", "dora", "bruno"]);
+    const kept = (waiting: string, open: string | null = null) =>
+      onMyList(rows, off, (r) => r.kind === "dm" && r.with.id === waiting, open).map((r) => r.key);
+    expect(kept("")).toEqual(["dm:clara", "dm:bruno", "ch:seo"]);
+    expect(kept("dora")).toEqual(["dm:clara", "dm:dora", "dm:bruno", "ch:seo"]);
+    expect(kept("", "dm-atlas")).toEqual(["dm:atlas", "dm:clara", "dm:bruno", "ch:seo"]);
+    expect(onMyList(rows, new Set(), () => false)).toBe(rows);
   });
 
   test("closed, a section keeps its unread channels in sight and counts what is for me as one", () => {

@@ -705,7 +705,7 @@ a.mi-pr:hover {
   gap: 8px;
   min-width: 0;
   margin: 0 14px 10px 44px;
-  padding: 10px 12px;
+  padding: var(--space-3);
   border-radius: 12px;
   background: var(--sunken);
   box-shadow: var(--sunken-edge, none);

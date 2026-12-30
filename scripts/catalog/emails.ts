@@ -168,6 +168,20 @@ export const EMAILS: Record<string, Sample | ((locale: EmailLocale) => Sample)> 
     email: "joao@example.com",
     url: `${ORG_URL}/settings/members`,
   },
+  "invite_request-seats": {
+    kind: "invite_request",
+    orgName: "Acme",
+    email: "joao@example.com",
+    full: "seats",
+    url: `${ORG_URL}/settings/invites`,
+  },
+  "invite_request-link": {
+    kind: "invite_request",
+    orgName: "Acme",
+    email: "",
+    full: "link",
+    url: `${ORG_URL}/settings/invites`,
+  },
   join_request: {
     kind: "join_request",
     orgName: "Acme",

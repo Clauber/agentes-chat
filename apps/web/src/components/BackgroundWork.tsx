@@ -32,7 +32,7 @@ import {
 import { can } from "@agenteschat/client/lib/permissions";
 import { type RoutineRunRef, routineRunLine, routineRunsOf } from "@agenteschat/client/lib/routine-run-line";
 import { isRunAtWork } from "@agenteschat/client/lib/routine-view";
-import { talkStateOfWork } from "@agenteschat/client/lib/talk-line";
+import { talkStateOfWork, talkWorkWorking } from "@agenteschat/client/lib/talk-line";
 import { workNow } from "@agenteschat/client/lib/work";
 import {
   Button,
@@ -199,6 +199,7 @@ export function HandedWorkLine({
   const { me } = useOrg();
   const { handed } = useWorkLine(work, true);
   const h = handed();
+  const state = talkStateOfWork(work, me.user.id);
   const talk = work.handedBy?.consultationId;
   // The report's copy is posted in the thread the work was handed from (`homeThreadId`), never a row of the timeline:
   // a jump there finds no such row. That thread opens at it, as the phone's line does.
@@ -219,7 +220,8 @@ export function HandedWorkLine({
     <AgentTalkLine
       askers={[work.handedBy?.agentId ?? askerId]}
       asked={[work.agentId]}
-      state={talkStateOfWork(work, me.user.id)}
+      state={state}
+      working={talkWorkWorking(work, state)}
       tip={h.why || null}
       onOpen={open}
       handoff={talk}

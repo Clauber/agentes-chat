@@ -86,7 +86,7 @@ export function useConversationWaits(
  * Read only the thread the visible link opens. The thread list supplies the title while the read is in flight. `gone`:
  * `threadTitle`'s.
  */
-export function useWaitOrigin(orgId: string, wait: ConversationWait | undefined, dmLabel: string, gone?: string) {
+export function useWaitOrigin(orgId: string, wait: ConversationWait | undefined, dmLabel: string, gone: string) {
   const info = useThreadInfo(orgId, wait?.fromThread);
   const title =
     info.data && !info.isError && info.data.channelId === wait?.source.channelId

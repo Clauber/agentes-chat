@@ -80,31 +80,36 @@ export async function giveUpMySeat(release: () => void, leave: (ago?: number) =>
   await tell(0);
 }
 
+interface SeatCalls {
+  live(orgId: string): Promise<CallView[]>;
+  leave(orgId: string, callId: string, ago?: number, failed?: boolean): Promise<unknown>;
+}
+
+/**
+ * For `giveUpMySeat`: leaves the call the server seated me in with no word of it here yet. Only a seat on its way: one
+ * that is in is another device of mine. `failed`: the asking did, and nobody hung up. After a hang-up, a seat taken
+ * since is this device calling again, and stays.
+ */
+export function leaveUnanswered({ orgId, channelId, meId }: SeatMove, calls: SeatCalls, failed = false) {
+  const since = Date.now();
+  return async (ago?: number) => {
+    const call = (await calls.live(orgId)).find(
+      (c) =>
+        c.channelId === channelId &&
+        c.participants.some((p) => p.kind === "person" && p.id === meId && p.state === "joining"),
+    );
+    if (call) await calls.leave(orgId, call.id, failed ? ago : Date.now() - since, failed);
+  };
+}
+
 /**
  * The asking for a seat is over, as it `failed` or not. With no answer the server may have seated me for nobody: that seat
  * goes back too, held till then.
  */
-export function seatAsked(
-  release: () => void,
-  { orgId, channelId, meId }: SeatMove,
-  calls: {
-    live(orgId: string): Promise<CallView[]>;
-    leave(orgId: string, callId: string, ago?: number, failed?: boolean): Promise<unknown>;
-  },
-  failed?: unknown,
-): void {
+export function seatAsked(release: () => void, move: SeatMove, calls: SeatCalls, failed?: unknown): void {
   const lost = sendWaits(failed) || sendRetries(failed);
   if (!lost) release();
-  else
-    void giveUpMySeat(release, async (ago) => {
-      // Only on its way: one that is in is another device of mine.
-      const call = (await calls.live(orgId)).find(
-        (c) =>
-          c.channelId === channelId &&
-          c.participants.some((p) => p.kind === "person" && p.id === meId && p.state === "joining"),
-      );
-      if (call) await calls.leave(orgId, call.id, ago, true);
-    });
+  else void giveUpMySeat(release, leaveUnanswered(move, calls, true));
 }
 
 const isIn = (p: CallView["participants"][number]) =>

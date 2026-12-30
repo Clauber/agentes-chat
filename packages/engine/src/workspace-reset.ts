@@ -488,6 +488,7 @@ export async function resetWorkspace(
     return true;
   });
   if (!done) return false;
+  invalidateOrg(orgId);
 
   // ponytail: bytes go after the commit, best effort; a crash between leaves them with no row naming them.
   for (const file of files) {
@@ -501,7 +502,6 @@ export async function resetWorkspace(
       ?.call(profile.machineId, { op: "browser.profile.delete", profile: { id: profile.id } }, { timeoutMs: 30_000 })
       .catch(() => undefined);
   }
-  invalidateOrg(orgId);
   await publishOrgEvent(deps.pubsub, { type: "org.broadcast", orgId, event: { type: "org.reset", orgId } });
   await publishAgentsChanged(deps.pubsub, orgId);
   await publishChannelsChanged(deps.pubsub, orgId);
