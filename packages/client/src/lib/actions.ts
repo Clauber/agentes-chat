@@ -258,6 +258,9 @@ export function workspaceActionWords(action: string, words: Record<string, strin
   // `approve_always` (and `_off`, taking it back): what "Aprovar sempre" keeps, as its approval card's button words it.
   if ((action === "approve_always" || action === "approve_always_off") && words.tool)
     return { ...words, actions: approveAlwaysWords(t, { approveAlways: alwaysKindOfWords(words) }) };
+  // A person's Home by its screen's name ("Início"). A card applied before servers sent `board` kept it with no name.
+  if (action === "dashboard" && (words.board === "home" || words.name === ""))
+    return { ...words, name: t("shell.home") };
   if (action === "set_notifications" && words.category)
     return {
       ...words,

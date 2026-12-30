@@ -1,5 +1,6 @@
 import { createMemoryPubSub } from "@agenteschat/adapters";
 import { and, eq, isNotNull, isNull, schema } from "@agenteschat/db";
+import { serverText } from "@agenteschat/i18n";
 import { eventMeeting, LOCATION_MAX } from "@agenteschat/ui/meeting-link";
 import { deleteArtifact, renameArtifact, restoreArtifact } from "../artifacts";
 import {
@@ -15,19 +16,23 @@ import {
 import { callChannelNamed } from "../calendar-tools";
 import { closedToRun } from "../calls/asked";
 import { MEETING_PLATFORM } from "../calls/meetings";
+import { dashboardSeerSql, viewerOf } from "../dashboards/access";
 import { deleteDashboard, removeWidget } from "../dashboards/service";
 import { ConflictError, NotFoundError } from "../errors";
 import { deleteIssue } from "../issue-deletion";
 import { findVisible } from "../issues";
+import { getMembership } from "../organizations";
+import { personLocale } from "../requester";
 import { rightHandId } from "../right-hand";
 import { askedByRunOf } from "../runs";
 import { setSkillAutoUpdate } from "../skill-updates";
 import { deleteSkill, restoreSkill, setSkillLocked } from "../skills";
+import type { ToolContext } from "../tools/types";
 import { deleteWikiPages, moveWikiPage, renameWikiPage, restoreWikiPages } from "../wiki";
 import type { ActionDeps, ActionDone, WorkspaceAction } from "../workspace-actions";
 import { AlreadySoError, fromTo, idRef, list, obj, oneNamed, pickOf, same, serviceOf, str, words } from "./shared";
 
-const { artifacts, calendarAttendees, calendarEvents, dashboardWidgets, dashboards, issues, skills, wikiPages } =
+const { artifacts, calendarAttendees, calendarEvents, dashboardWidgets, dashboards, issues, skills, users, wikiPages } =
   schema;
 
 const TITLE = (what: string) => ({ type: "string", minLength: 1, maxLength: 200, description: what });
@@ -307,6 +312,20 @@ const skillAdminAction: WorkspaceAction = {
 
 // ── Dashboards, tasks ────────────────────────────────────────────────────────
 
+/** A board in a card's words. A Home has no title of its own: `board` tells the apps to name it as its screen. */
+const boardWords = (b: { kind: string; title: string }): { name: string } & Record<string, string> =>
+  b.kind === "home" ? { name: "Home", board: "home" } : { name: b.title };
+
+/** A person's Home as an agent may call it: `list_dashboards`' name, and its screen's in their language and English. */
+async function homeNames(ctx: Pick<ToolContext, "db">, person: string) {
+  const [who] = await ctx.db.select({ name: users.name }).from(users).where(eq(users.id, person));
+  const locales = ["en" as const, await personLocale(ctx.db, person)];
+  return [
+    `${who?.name ?? ""}'s Home`,
+    ...locales.flatMap((l) => [serverText(l, "shell.home"), serverText(l, "dashboards.home")]),
+  ].map((name) => name.toLowerCase());
+}
+
 const dashboardAction: WorkspaceAction = {
   id: "dashboard",
   does: "Delete a dashboard (its widgets' routines go too; never a home board), or take one widget off it (its history goes).",
@@ -316,7 +335,7 @@ const dashboardAction: WorkspaceAction = {
       dashboard: {
         type: "string",
         maxLength: 200,
-        description: "Its title, or 'home'/empty for your Home board (remove_widget).",
+        description: "Its title or id, or 'home'/empty for their Home board (remove_widget).",
       },
       op: { enum: ["delete", "remove_widget"] },
       widget: TITLE("The widget's title (remove_widget)."),
@@ -327,52 +346,63 @@ const dashboardAction: WorkspaceAction = {
   mode: "card",
   needs: null,
   async resolve(ctx, person, input) {
+    const membership = await getMembership(ctx.db, person, ctx.orgId);
+    if (!membership) return "They are no longer in this workspace.";
+    // Only the boards they see, as `list_dashboards`: another's title never reaches the card.
     const rows = await ctx.db
-      .select({
-        id: dashboards.id,
-        name: dashboards.title,
-        kind: dashboards.kind,
-        ownerUserId: dashboards.ownerUserId,
-      })
+      .select({ id: dashboards.id, name: dashboards.title, title: dashboards.title, kind: dashboards.kind })
       .from(dashboards)
-      .where(and(eq(dashboards.orgId, ctx.orgId), isNull(dashboards.deletedAt)));
-    const ownHome = rows.find((row) => row.kind === "home" && row.ownerUserId === person);
+      .where(
+        and(
+          eq(dashboards.orgId, ctx.orgId),
+          dashboardSeerSql("dashboards", person, viewerOf(membership, person).admin),
+        ),
+      );
+    const removes = input.op === "remove_widget";
     const wanted = str(input.dashboard);
-    const key = wanted.trim().toLowerCase();
+    const key = wanted.toLowerCase();
+    const home = rows.find((row) => row.kind === "home");
+    const boards = rows.filter((row) => row.kind !== "home");
+    const saysHome = key === home?.id || (await homeNames(ctx, person)).includes(key);
+    // A board with the Home's name is asked about, but "home" and nothing at all are the Home, as the input says.
+    const known = removes && home ? [...boards, { ...home, name: saysHome ? wanted : "Home" }] : boards;
     const board =
-      input.op === "remove_widget" && (key === "" || key === "home") && ownHome
-        ? ownHome
-        : oneNamed(
-            rows.filter((row) => row.kind !== "home" || (input.op === "remove_widget" && row.ownerUserId === person)),
-            wanted,
-            "dashboard",
-          );
-    if (typeof board === "string") return board;
-    const boardName = board.kind === "home" ? "Home" : board.name;
-    if (input.op !== "remove_widget")
-      return { input: { dashboardId: board.id, op: "delete" }, words: words({ name: boardName, variant: "delete" }) };
+      removes && home && (key === "" || key === "home")
+        ? home
+        : (known.find((row) => row.id === key) ?? oneNamed(known, wanted, "dashboard"));
+    if (typeof board === "string")
+      return saysHome && !removes && !boards.some((row) => row.name.toLowerCase() === key)
+        ? "A person's Home is never deleted. remove_widget takes one widget off it."
+        : board;
+    if (!removes)
+      return {
+        input: { dashboardId: board.id, op: "delete" },
+        words: words({ ...boardWords(board), variant: "delete" }),
+      };
     const widgets = await ctx.db
       .select({ id: dashboardWidgets.id, name: dashboardWidgets.title })
       .from(dashboardWidgets)
-      .where(eq(dashboardWidgets.dashboardId, board.id));
+      // A person's draft is on no board yet (ADR 0135 §16).
+      .where(and(eq(dashboardWidgets.dashboardId, board.id), eq(dashboardWidgets.draft, false)));
     const widget = oneNamed(widgets, str(input.widget), "widget");
     if (typeof widget === "string") return widget;
     return {
       input: { dashboardId: board.id, widgetId: widget.id, op: "remove_widget" },
-      words: { name: boardName, widget: widget.name, variant: "remove_widget" },
+      words: words({ ...boardWords(board), widget: widget.name, variant: "remove_widget" }),
     };
   },
   async run(deps, actorId, orgId, input) {
     const boards = { db: deps.db, pubsub: deps.pubsub ?? createMemoryPubSub() };
     const [board] = await deps.db
-      .select({ title: dashboards.title })
+      .select({ title: dashboards.title, kind: dashboards.kind })
       .from(dashboards)
       .where(eq(dashboards.id, str(input.dashboardId)));
     if (input.op === "remove_widget") await removeWidget(boards, actorId, orgId, str(input.widgetId));
     else await deleteDashboard(boards, actorId, orgId, str(input.dashboardId));
+    const said = boardWords(board ?? { kind: "board", title: "" });
     return {
-      target: { type: "workspace", id: str(input.dashboardId), title: board?.title ?? "" },
-      words: words({ name: board?.title ?? "", variant: str(input.op) }),
+      target: { type: "workspace", id: str(input.dashboardId), title: said.name },
+      words: words({ ...said, variant: str(input.op) }),
       final: true,
     };
   },

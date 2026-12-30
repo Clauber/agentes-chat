@@ -81,6 +81,18 @@ export function snapMini(box: MiniBox, view: MiniView): MiniBox {
   return { ...kept, x: left ? MINI_MARGIN : view.width - kept.w - MINI_MARGIN, y };
 }
 
+/**
+ * The window left at `box` on the page `from`, as the page `to` finds it: on the side and in the bottom corner it was
+ * in, however much wider or taller that page is. Past `to`'s edges until it is clamped or snapped there.
+ */
+export function carryMini(box: MiniBox, from: MiniView, to: MiniView): MiniBox {
+  return {
+    ...box,
+    x: box.x + box.w / 2 < from.width / 2 ? box.x : to.width,
+    y: box.y + box.h >= from.height - MINI_MARGIN ? to.height : box.y,
+  };
+}
+
 /** The corner a resize starts from: the one facing the page's middle, so the window grows into the page. */
 export function miniGrip(box: MiniBox, view: MiniView): { left: boolean; top: boolean } {
   return { left: box.x + box.w / 2 >= view.width / 2, top: box.y + box.h / 2 >= view.height / 2 };

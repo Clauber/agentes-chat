@@ -475,6 +475,15 @@ describe("calls in a conversation", () => {
     expect(foot()).toBe(16);
     resize(innerWidth - 60, innerHeight + 200);
     expect(foot()).toBe(16);
+    // Much wider at once, as maximized: still at the right, and back.
+    const right = () =>
+      window.innerWidth - Number.parseFloat(mini().style.left) - Number.parseFloat(mini().style.width);
+    resize(innerWidth * 2, innerHeight + 200);
+    expect(right()).toBe(16);
+    expect(foot()).toBe(16);
+    resize(innerWidth - 60, innerHeight + 200);
+    expect(right()).toBe(16);
+    expect(foot()).toBe(16);
     drag(200, 200, -134);
     resize(innerWidth, innerHeight + 200);
     expect(foot()).toBe(16 + 134);
@@ -2165,7 +2174,24 @@ describe("calls in a conversation", () => {
     const kept = JSON.parse(localStorage.getItem("agentes.call.mini") ?? "{}");
     expect(mini.style.left).toBe("16px");
     expect(mini.style.top).toBe(`${kept.y}px`);
-    localStorage.removeItem("agentes.call.mini");
+    // Left at the right; the page doubles in width while the call's own page is open: it comes back at the right.
+    await act(async () => {
+      fireEvent.pointerDown(mini, { button: 0, clientX: 100, clientY: 400, pointerId: 1 });
+      fireEvent.pointerMove(mini, { clientX: window.innerWidth - 50, clientY: 400, pointerId: 1 });
+      fireEvent.pointerUp(mini, { clientX: window.innerWidth - 50, clientY: 400, pointerId: 1 });
+    });
+    const { innerWidth } = window;
+    try {
+      await click(within(mini).getByRole("button", { name: "Voltar para a chamada" }));
+      expect(document.querySelector(".call-mini")).toBeNull();
+      window.innerWidth = innerWidth * 2;
+      await click(within(nav).getByRole("link", { name: /general/ }));
+      const { left, width } = (document.querySelector(".call-mini") as HTMLElement).style;
+      expect(window.innerWidth - Number.parseFloat(left) - Number.parseFloat(width)).toBe(16);
+    } finally {
+      window.innerWidth = innerWidth;
+      localStorage.removeItem("agentes.call.mini");
+    }
   });
 
   test("a join that never finishes can be left from the call's page, and its seat goes", async () => {

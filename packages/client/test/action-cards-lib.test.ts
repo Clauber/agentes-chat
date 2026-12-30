@@ -945,3 +945,29 @@ test("a proposal made with someone else picked says whom it answers now, and who
     ownerRoleId: "r1",
   });
 });
+
+test("a card that takes a widget off the Home names its screen, before and after it is applied; a board, its title", () => {
+  const card = (state: WorkspaceActionCard["state"], words: Record<string, string>): WorkspaceActionCard => ({
+    kind: "workspace_action",
+    forUserId: "u1",
+    params: {
+      action: "dashboard",
+      input: { dashboardId: "d1", widgetId: "w1", op: "remove_widget" },
+      words: { widget: "Despesas", variant: "remove_widget", ...words },
+      needs: null,
+      why: "",
+    },
+    state,
+    decidedByUserId: null,
+    decidedAt: null,
+  });
+  const t = ((key: string) => key) as unknown as TFunction;
+  for (const state of ["pending", "applied"] as const) {
+    const home = card(state, { name: "Home", board: "home" });
+    expect(actionCardKey(home)).toBe("rightHand.action.dashboard_remove_widget");
+    expect(actionCardWords(home, t)).toMatchObject({ name: "shell.home", widget: "Despesas" });
+    expect(actionCardWords(card(state, { name: "Vendas" }), t)).toMatchObject({ name: "Vendas" });
+  }
+  // Applied before servers kept the Home's name: never "off the dashboard , with its history".
+  expect(actionCardWords(card("applied", { name: "" }), t)).toMatchObject({ name: "shell.home" });
+});

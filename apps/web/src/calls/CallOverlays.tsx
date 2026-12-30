@@ -1,10 +1,10 @@
 import { useChannelCall, useControlTakenOver, useDms } from "@agenteschat/client";
 import { fitTiles } from "@agenteschat/client/lib/call-grid";
 import {
+  carryMini,
   clampMini,
   MINI_CHROME,
   MINI_GAP,
-  MINI_MARGIN,
   MINI_SNAP,
   type MiniBox,
   type MiniView,
@@ -174,11 +174,14 @@ const view = (box: MiniBox): MiniView => ({
 /** As far in from the window's right edge as the notices reach (`.ac-toasts`). */
 const NOTICES_W = 436;
 
+const numbers = (...all: unknown[]) => all.every((n) => typeof n === "number" && Number.isFinite(n));
+
+/** Where it was left, and the page it was left on (`on`: a box an older app kept has none). */
 function savedBox(): MiniBox {
   try {
-    const raw = JSON.parse(storage.get(STORAGE_KEYS.callMini) ?? "null") as Partial<MiniBox> | null;
-    if (raw && [raw.x, raw.y, raw.w, raw.h].every((n) => typeof n === "number" && Number.isFinite(n)))
-      return clampMini(raw as MiniBox, page());
+    const { on, ...box } = JSON.parse(storage.get(STORAGE_KEYS.callMini) ?? "{}") as MiniBox & { on?: MiniView };
+    if (numbers(box.x, box.y, box.w, box.h))
+      return clampMini(on && numbers(on.width, on.height) ? carryMini(box, on, page()) : box, page());
   } catch {}
   return miniStart(page());
 }
@@ -223,15 +226,14 @@ function FloatingMini({ onPopOut }: { onPopOut?: () => void }) {
   const latest = useRef(placed);
   latest.current = placed;
   useEffect(() => {
-    let was = window.innerHeight;
+    let was = page();
     const fit = () => {
-      const foot = was - MINI_MARGIN;
-      was = window.innerHeight;
+      const from = was;
+      was = page();
       setBox((b) => {
-        // From the bottom corner to the new one, however much taller the page is now.
-        const at = b.y + b.h >= foot ? { ...b, y: was } : b;
+        const at = carryMini(b, from, was);
         // By what stands at the foot where it lands, not where the old page's side was.
-        const v = view(snapMini(at, page()));
+        const v = view(snapMini(at, was));
         return snapMini(latest.current(at, v), v);
       });
     };
@@ -296,7 +298,7 @@ function FloatingMini({ onPopOut }: { onPopOut?: () => void }) {
       node.style.top = `${placed(next).y}px`;
     }
     setMoving(false);
-    storage.set(STORAGE_KEYS.callMini, JSON.stringify(next));
+    storage.set(STORAGE_KEYS.callMini, JSON.stringify({ ...next, on: page() }));
     setBox(next);
   };
   const grip = miniGrip(shown, page());

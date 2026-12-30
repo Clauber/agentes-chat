@@ -18,8 +18,8 @@ export const BUDGET = {
    * code, the outside chat app's row and its QR code into chunks of their own, some preloaded; 796: the card an agent's
    * question for the person's location or a choice shows in the chat; 797: the calls for a change to a skill, a wiki
    * folder's repository and who may use an app, and what each is refused for, on code that already filled 796; 798:
-   * what Home shows and in what order, ADR 0135, a few lines on code that already filled 797; 799: the
-   * call behind Run now on a failed routine's notice, ADR 0053, one line on code that already filled 798).
+   * what Home shows and in what order, ADR 0135, a few lines on code that already filled 797; 799: Home's own name on
+   * the card of a widget taken off it, ADR 0135, three lines on code that already filled 798).
    */
   startJs: 799,
   /**
