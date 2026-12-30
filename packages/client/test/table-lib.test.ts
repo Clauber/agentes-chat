@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import {
+  linkedName,
   linkSite,
   TABLE_PREVIEW_ROWS,
   tableCellRead,
@@ -48,6 +49,16 @@ describe("a link's site", () => {
     expect(linkSite("http://Shop.Example.com")).toBe("shop.example.com");
     expect(linkSite("mailto:ana@example.com")).toBeNull();
     expect(linkSite("not a link")).toBeNull();
+  });
+
+  test("a link in plain words says where it leads, once", () => {
+    expect(linkedName("October", "https://www.example.com/a?b=1")).toBe("October (example.com)");
+    expect(linkedName("bank.example.com", "https://bank.example.com@example.net/x")).toBe(
+      "bank.example.com (example.net)",
+    );
+    expect(linkedName("https://example.com/a", "https://example.com/a")).toBe("https://example.com/a");
+    expect(linkedName("Write to us", "mailto:ana@example.com")).toBe("Write to us (ana@example.com)");
+    expect(linkedName("Chart", "data:image/png;base64,AAAA")).toBe("Chart");
   });
 });
 

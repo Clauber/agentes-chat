@@ -30,10 +30,9 @@ import { useConnectAi } from "@/components/connect-ai-context";
 import { FirstRunCard, useFirstRun } from "@/components/FirstRun";
 import { useOrg } from "@/components/org-context";
 import { ProfileTrigger } from "@/components/ProfileCard";
-import { AnswerWords, RequestCard, RequestChoices, RequestNote } from "@/components/RequestCard";
+import { RequestCard, RequestChoices, RequestNote } from "@/components/RequestCard";
 import { TextAction } from "@/components/UsagePauseCard";
 import { useDirectory } from "@/hooks/useDirectory";
-import { Trans } from "@/i18n/Trans";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 
@@ -155,7 +154,7 @@ const STYLES = ["simple", "technical"] as const satisfies readonly AgentStyle[];
 
 /**
  * "Como prefere que eu fale com você?": two answers, saved for every agent here. Once the person picks (`picked`), the
- * same card says what they answered where the answers were.
+ * same card marks it.
  */
 function StyleCard({
   agent,
@@ -171,7 +170,6 @@ function StyleCard({
   const toast = useToast();
   const save = useSetAgentStyle(org.id);
   const question = t("rightHand.intro.style.question");
-  const answer = picked ? t(`rightHand.intro.style.${picked}`) : "";
   const pick = (style: AgentStyle) =>
     save.mutate(style, {
       onSuccess: () => onPicked(style),
@@ -187,37 +185,24 @@ function StyleCard({
       lead={question}
       what={question}
       locked={save.isPending}
-      answer={
-        picked
-          ? {
-              done: true,
-              text: (
-                <Trans
-                  i18nKey="question.answeredByYou"
-                  values={{ answer }}
-                  components={{ b: <AnswerWords text={answer} /> }}
-                />
-              ),
-            }
-          : undefined
-      }
+      ended={picked !== null}
       body={
-        !picked && (
-          <>
-            <p>{t("rightHand.intro.style.text")}</p>
-            <RequestChoices
-              choices={STYLES.map((style) => ({
-                label: t(`rightHand.intro.style.${style}`),
-                busy: save.isPending && save.variables === style,
-              }))}
-              onPick={(i) => {
-                const style = STYLES[i];
-                if (style) pick(style);
-              }}
-              disabled={save.isPending}
-            />
-          </>
-        )
+        <>
+          <p>{t("rightHand.intro.style.text")}</p>
+          <RequestChoices
+            choices={STYLES.map((style) => ({
+              label: t(`rightHand.intro.style.${style}`),
+              busy: save.isPending && save.variables === style,
+              picked: picked ? picked === style : undefined,
+            }))}
+            onPick={(i) => {
+              const style = STYLES[i];
+              if (style) pick(style);
+            }}
+            disabled={save.isPending}
+            readOnly={picked !== null}
+          />
+        </>
       }
     />
   );

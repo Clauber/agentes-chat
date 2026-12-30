@@ -131,8 +131,7 @@ held by `test/features/message-hold.test.ts`.
   its menu (`ui/list-glide.ts`). Just let go, the list counts as going by until it was seen in two places. Slower than
   60 points a second, about to stop, it answers as at rest: by then the finger lands on what the person went for.
 - A decided request's button goes away under the finger. React Native 0.88.0 never told its own touch system of the end
-  of such a touch, so the next tap, wherever it fell, was lost with it. 0.88.2 tells it: that change alone is brought in
-  (`patches/react-native@0.88.0.patch`). Drop it when the app moves to 0.88.2.
+  of such a touch, so the next tap, wherever it fell, was lost with it. 0.88.2, which the app is on, tells it.
 
 ## Addendum (2026-12-24): the lifted copy's words stand where the message's do
 
@@ -140,3 +139,19 @@ held by `test/features/message-hold.test.ts`.
   its place. In the lifted copy the words of "Hold to approve", which carry a padding, stood 4 points lower than in the
   message they came from. A patch draws every view where it stands
   (`patches/@shopify%2Freact-native-skia@2.14.0.patch`). Drop it when the library does.
+
+## Addendum (2026-12-29): the clock and the battery leave with the page's bars
+
+- A tap on a photo takes the page's bars away, and the usage recap asks for no status bar at all. On iOS 27 the clock
+  and the battery stayed over both: an app built with that SDK is heard about them only through its controllers, and
+  Expo's template has React Native ask the old way (`UIViewControllerBasedStatusBarAppearance` NO in Info.plist). The
+  colours the system fits to what is under them by itself, so only the leaving was lost.
+- The key is YES now (`app.config.ts`) and the window's own controller, `expo-screen-orientation`'s, answers with what
+  JavaScript asked for (`StatusBar`, which React Native keeps from 0.88.2 on). A patch
+  (`patches/expo-screen-orientation@58.0.3.patch`) has it answer by itself: `react-native-screens` hands the question to
+  the screen on top, which answers with the phone's own look.
+- 58.0.4 of the library brings the answer and still lets `react-native-screens` have the question: there the patch
+  shrinks to that part.
+- While a window of ours stands over the app's (the menu over the keyboard, `modules/finger-menu`) it is the one asked,
+  and answers as the app's does. A question of the system's own (`Alert`) needs nothing: read with the app dark on a
+  light phone and light on a dark one, its clock stays readable.

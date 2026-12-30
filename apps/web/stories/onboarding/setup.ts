@@ -82,6 +82,29 @@ export const newcomer = (cloud = false) => {
   return state;
 };
 
+const PLAN_LIST = {
+  recommended: "team",
+  recommendedAlone: "personal",
+  plans: [
+    { key: "personal", name: "Personal", price: "$20" },
+    { key: "team", name: "Team", price: "$35", people: 10 },
+  ],
+};
+
+/** A story's `beforeEach`: the billing service answers its plan list, and `choice`, the plan picked before signing up. */
+export const billingSays = (choice?: Record<string, string>) => () => {
+  const real = window.fetch;
+  window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input instanceof Request ? input.url : input);
+    if (url.includes("/plans.json")) return Response.json(PLAN_LIST);
+    if (choice && url.includes("/offer.json")) return Response.json({ offer: null, choice });
+    return real(input, init);
+  }) as typeof fetch;
+  return () => {
+    window.fetch = real;
+  };
+};
+
 /** `state` on a server that collects product analytics (`newcomer` by default); `ask`: where the law asks first. */
 export const usageNoted = (ask: boolean, state: FakeState = newcomer()) => {
   state.authConfig = {

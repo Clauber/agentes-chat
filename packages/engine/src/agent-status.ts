@@ -984,6 +984,9 @@ export function createSetStatusToolSource(deps: { pubsub?: PubSub } = {}): ToolS
         .slice(0, AGENT_STATUS_TEXT_MAX);
       const icon = statusIconOf(typeof input.icon === "string" ? input.icon : null);
       const minutes = typeof input.minutes === "number" ? Math.min(input.minutes, AGENT_STATUS_MAX_MS / 60_000) : null;
+      // Shown while its run lives or until its end: a background task has no run.
+      if (text && !minutes && !ctx.runId)
+        return { content: "Nothing shown: in a background task, give `minutes` too.", isError: true };
       const now = new Date();
       await ctx.db
         .update(agents)

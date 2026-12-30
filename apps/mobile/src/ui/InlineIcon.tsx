@@ -4,7 +4,7 @@ import { Icon, type IconName } from "./Icon";
 import type { ChipLine } from "./InlineChip";
 import { SPACE } from "./rhythm";
 import { MAX_SCALE, os, type TextVariant, variantStyle } from "./Text";
-import { useFontScale, useLineCap, useTextCap } from "./text-scale";
+import { drawnAt, useFontScale, useLineCap, useTextCap } from "./text-scale";
 import { capWithin, INLINE_MARK, inlineDrop } from "./type-scale";
 
 /**
@@ -35,7 +35,7 @@ export function InlineMark({
   children: (size: number) => ReactNode;
 }) {
   const { scale } = useLineCap(line.cap);
-  const drawn = { fontSize: line.fontSize * scale, lineHeight: line.lineHeight * scale };
+  const drawn = { fontSize: drawnAt(line.fontSize, scale), lineHeight: drawnAt(line.lineHeight, scale) };
   const box = Math.round(drawn.fontSize * share);
   return (
     <>
@@ -75,8 +75,8 @@ export function InlineIcon({
   const grown = useFontScale();
   const scale = Math.min(text ? fontScale : grown, capWithin(cap, useTextCap()) ?? Infinity);
   const own = variantStyle(variant);
-  const size = Math.round((text?.fontSize ?? own.fontSize ?? 15) * scale);
-  const lineHeight = (text?.lineHeight ?? own.lineHeight ?? 20) * scale;
+  const size = Math.round(drawnAt(text?.fontSize ?? own.fontSize ?? 15, scale));
+  const lineHeight = drawnAt(text?.lineHeight ?? own.lineHeight ?? 20, scale);
   return (
     <>
       {after ? "\u00a0" : <InlineJoiner />}

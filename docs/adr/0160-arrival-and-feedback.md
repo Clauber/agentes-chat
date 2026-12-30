@@ -279,8 +279,9 @@ not tell whether it had worked, since the dialog looked almost the same either w
 - **The phone.** The key's page of Conectar uma IA ends the same way (`keyEnding` in `features/ai/logic.ts`), on the
   cover its first page has (`CoverStep`): the team, or the one agent the flow was for, under the day or the night
   (`ConnectScene` and `AgentScene` with `day` and `failed`), the title and its line, the button that offers the key to
-  everyone or opens the provider's page, and Done or Try again at the foot. Over a light day the clock and the back
-  arrow keep the theme's dark ink. A screen reader hears what took the page's place.
+  everyone or opens the provider's page, and Done or Try again at the foot. Over the day the clock and the back arrow
+  are white, as over the night (amended 2026-12-28: in the light theme they kept the page's dark ink, which reads worse
+  than white on the deep blue at the top of the day's sky). A screen reader hears what took the page's place.
 - New strings under `connectAi.result`. `connectAi.key.savedFor`, `savedAll`, `savedMade` and `savedOther` are gone,
   with `savedKeyLine`.
 
@@ -332,3 +333,24 @@ several features. Adding an AI is now one flow (ADR 0061, addendum of the same d
 - **"Quem usa?"** shows on the sky the agents as they are checked.
 - **The phone** has the same screens under its cover (`CoverStep`), one pushed over the other. There a team ends in
   "Quem usa?" with those agents checked.
+
+## Addendum (2026-12-29): ChatGPT's setting before its sign-in
+
+Codex's sign-in with a code works only once it is allowed in ChatGPT's own settings, and no answer tells us that it
+isn't: the page simply never comes back. Both steps used to be live at once, so whoever passed over the first waited
+until the time ran out.
+
+- **One step at a time**, on the web and on the phone. The setting first, with a button that opens ChatGPT's settings:
+  the web shows a small drawing of its row, in our look, and the phone says where it is in words, since a drawn switch
+  under a finger is taken for a real one. The sign-in shows as the next step and has no button until the person says
+  "It's on". Only they can tell: nothing we can read does.
+- **Asked once.** Whoever has ever signed in to ChatGPT here, on any computer, or signs in to an account again, starts at
+  the sign-in. The setting stays above it, done, and opens again from its title. The page opened from another chat app
+  knows only the accounts it lists, those on the offered agent's computer: with no ChatGPT among them, it asks.
+- **A minute and a half with no answer** (`CHATGPT_STALL_MS`), and the step says the sign-in still works and that the
+  setting is what to check if ChatGPT doesn't let the person finish, with a button back to it. Someone with the setting
+  on may still be typing a password or a second factor there, so it never says the setting is off. The sign-in and its
+  code go on meanwhile, so turning the setting on is all that is left to do.
+  The time counts only while the sign-in can be read: a computer or a server away is said as that, never as the
+  setting.
+- **A sign-in that ran out of time** is tried again from the setting, for whoever has it off and never saw it.

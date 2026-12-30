@@ -162,10 +162,19 @@ const inlineScript = (html: string) => {
 
 /** What one visitor may ask of public links in a minute. */
 const VISITS = { limit: 300, windowMs: 60_000 } as const;
-/** The 429 past `VISITS`, else null. */
-async function tooMany({ adapters, config }: AppDeps, c: Context, budget = "drive-link") {
+/**
+ * And of the files that draw a page, the same for everyone. A presentation's first visit loads some 90, and the people
+ * in one room, who share an address, open its link together: past the limit their pages come out blank.
+ */
+const PAGE_FILES = { limit: 3_000, windowMs: 60_000 } as const;
+/** The 429 past `VISITS`, or past `PAGE_FILES` for one of those, else null. */
+async function tooMany({ adapters, config }: AppDeps, c: Context, pageFile = false) {
   const ip = requestLimitIp(c.req.raw.headers, config.TRUSTED_PROXIES);
-  if ((await adapters.rateLimiter.consume(`${budget}:${ip}`, VISITS)).allowed) return null;
+  const { rateLimiter } = adapters;
+  const taken = pageFile
+    ? await rateLimiter.consume(`drive-asset:${ip}`, PAGE_FILES)
+    : await rateLimiter.consume(`drive-link:${ip}`, VISITS);
+  if (taken.allowed) return null;
   return new Response("Too many requests", { status: 429, headers: { ...privateHeaders, "retry-after": "60" } });
 }
 
@@ -188,16 +197,20 @@ const Report = z.object({
   email: z.email().max(120).optional(),
 });
 
-/** What the content origin answers, by path. The app's built files hold no data and carry hashed names. */
-const CONTENT_READS = /^\/(?:$|robots\.txt$|s\/|api\/public-drive\/|assets\/)/;
+/**
+ * What the content origin answers, by path. The app's built files hold no data and carry hashed names, and the fonts
+ * presentations and documents draw with (`routes/fonts.ts`) are the server's own, public everywhere.
+ */
+const CONTENT_READS = /^\/(?:$|robots\.txt$|s\/|api\/public-drive\/|api\/fonts\/|assets\/)/;
+const PAGE_FILE = /^\/(?:assets|api\/fonts)\//;
 const PUBLIC_LINK = /^\/(?:s|api\/public-drive)\//;
 
 /**
- * First on every request (ADR 0302). The content origin answers public links, their page and the report form, and a
- * plain 404 to all else, whatever the web server in front sends it: no route that reads a session or sets a cookie is
- * reached there. Any other name sends a public link to it, so no byte people or agents made leaves the app's. The
- * redirect's origin is the setting's, never the request's. All the content origin is asked for counts to `VISITS`.
- * A name under it answers nothing at all.
+ * First on every request (ADR 0302). The content origin answers public links, their page with its files and fonts, and
+ * the report form, and a plain 404 to all else, whatever the web server in front sends it: no route that reads a
+ * session or sets a cookie is reached there. Any other name sends a public link to it, so no byte people or agents
+ * made leaves the app's. The redirect's origin is the setting's, never the request's. All the content origin is asked
+ * for counts to a limit (`tooMany`). A name under it answers nothing at all.
  */
 export function contentHostGate(deps: AppDeps): MiddlewareHandler {
   return async (c, next) => {
@@ -207,9 +220,7 @@ export function contentHostGate(deps: AppDeps): MiddlewareHandler {
     const read = method === "GET" || method === "HEAD";
     if (isUnderContentHost(deps.config, c.req.raw)) return unavailable();
     if (isContentHost(deps.config, c.req.raw)) {
-      // The built files count apart: a presentation's first visit loads some 70, which would leave a shared network
-      // few visits a minute.
-      const over = await tooMany(deps, c, path.startsWith("/assets/") ? "drive-asset" : "drive-link");
+      const over = await tooMany(deps, c, PAGE_FILE.test(path));
       if (over) return over;
       const report = path === "/report" && (read || method === "POST") && reportsTo(deps);
       if (!report && !(read && CONTENT_READS.test(path))) return unavailable();

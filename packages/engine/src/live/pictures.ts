@@ -1,9 +1,9 @@
 import { bytesToBase64, type ToolImage } from "@agenteschat/providers";
-import type { ArtifactActor, ArtifactDeps } from "../artifacts";
+import type { ArtifactDeps } from "../artifacts";
 import { MODEL_IMAGE_BYTES } from "../avatars";
 import { ValidationError } from "../errors";
 import { outboundRefusal } from "../outbound";
-import { replyThreadOf } from "../runs";
+import { fileActorOf } from "../runs";
 import type { ToolContext } from "../tools/types";
 import { type LiveAsset, putAsset } from "./assets";
 import { rasterPicture, SVG_LIMITS, SVG_TYPE, sanitizeSvg } from "./svg";
@@ -100,14 +100,6 @@ export interface MadePictureDeps {
   web?: WebPictureDeps;
 }
 
-const actorOf = (ctx: ToolContext): Extract<ArtifactActor, { type: "agent" }> => ({
-  type: "agent",
-  agentId: ctx.agentId,
-  channelId: ctx.channelId,
-  threadId: replyThreadOf(ctx),
-  runId: ctx.runId,
-});
-
 const sizeText = (a: LiveAsset) => (a.width && a.height ? ` (${a.width}×${a.height})` : "");
 
 /**
@@ -121,7 +113,7 @@ export async function bringMadePicture(
   fileId: string,
   op: Json,
 ): Promise<MadePicture> {
-  const actor = actorOf(ctx);
+  const actor = fileActorOf(ctx);
   const svg = str(op.svg);
   if (svg) {
     const clean = sanitizeSvg(svg);

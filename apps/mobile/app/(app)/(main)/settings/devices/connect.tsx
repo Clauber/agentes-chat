@@ -2,8 +2,13 @@ import { useLocalSearchParams } from "expo-router";
 import { ConnectScreen } from "@/features/devices/ConnectScreen";
 import { connectKindOf } from "@/features/devices/logic";
 
-/** "Conectar um dispositivo": what to connect, then another computer's app or a one-line link (`?kind=`). */
+/** "Conectar um dispositivo": what to connect, then another computer's app or a one-line link (`?kind=`). `phone=1`: this phone's guide asked for the computer. */
 export default function SettingsConnectDeviceRoute() {
-  const { kind, profile, codingApp } = useLocalSearchParams<{ kind?: string; profile?: string; codingApp?: string }>();
-  return <ConnectScreen kind={connectKindOf(kind)} profile={profile} codingApp={codingApp} />;
+  const { kind, profile, codingApp, phone } = useLocalSearchParams<{
+    kind?: string;
+    profile?: string;
+    codingApp?: string;
+    phone?: string;
+  }>();
+  return <ConnectScreen kind={connectKindOf(kind)} profile={profile} codingApp={codingApp} forPhone={phone === "1"} />;
 }

@@ -4,9 +4,9 @@ import { aiStateOf } from "@agenteschat/client/lib/no-ai";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { GroupedList, GroupedRow } from "@/ui";
-import { openConnectAi } from "../../ai/NoAiCard";
 import { usePlanHold } from "../../ai/parts";
 import { SignedOutRows } from "../../ai/SignedOutRows";
+import { WayOutRow } from "../../ai/WayOutRow";
 import { useInCallText } from "../../calls/entry";
 import { UsageQueueSheet } from "../../queue/UsageQueueSheet";
 import { useWaitingApprovals, useWorkingNow } from "../../shared/queries";
@@ -49,13 +49,8 @@ export function AgentNow({ agentId }: { agentId: string }) {
       ) : noAi ? (
         <Part headless>
           <GroupedList>
-            <GroupedRow
-              icon="bolt"
-              label={t("noAi.agent", agentGrammar(name))}
-              labelLines={3}
-              chevron
-              onPress={() => openConnectAi({ agentId })}
-            />
+            <GroupedRow icon="bolt" label={t("noAi.agent", agentGrammar(name))} labelLines={3} />
+            <WayOutRow agentId={agentId} />
           </GroupedList>
         </Part>
       ) : null}

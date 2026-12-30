@@ -98,7 +98,8 @@ const CustomServer = z
       description: "A service through Composio (ADR 0107): its address means nothing to people, so the apps hide it.",
     }),
     preset: z.string().optional().openapi({
-      description: "The one-click server it is at an address of one's own (`address` in the catalog): its id.",
+      description:
+        "The catalog id of the one-click server it is at an address of one's own (`address` in the catalog), or of its service through Composio.",
     }),
     status: z.enum(["active", "needs_reconnect"]).openapi({
       description:
@@ -184,6 +185,10 @@ const ConnectStart = z.union([
       .uuid()
       .optional()
       .openapi({ description: "With `via`: the sign-in, for `oauth/relay-open` and the `connector.relay.*` events." }),
+    ifRefused: z.enum(["own_app", "computer"]).optional().openapi({
+      description:
+        "What is left to try should the server's own page refuse this sign-in: `own_app`, the workspace's own app there, which it went with; `computer`, the same sign-in with `viaComputer`. Absent: only this sign-in again.",
+    }),
   }),
   z.object({
     status: z.literal("needs_key"),
@@ -203,7 +208,7 @@ const ConnectStart = z.union([
 /** Shared with `POST …/connectors/{connector}/oauth/start`. */
 export const ViaComputer = z.boolean().optional().openapi({
   description:
-    "Sign in through the person's desktop app (ADR 0299): the server refused our return address. A vendor known to need it gets it anyway.",
+    "Sign in through the person's desktop app (ADR 0299): the server's own page refused our return address. One whose registration refuses it, or a vendor known to need it, gets it anyway.",
 });
 /** The agents a first connection is for. A workspace has no limit of agents, and taking one off names all the rest. */
 export const InitialAgentIds = z.array(z.uuid()).max(10_000).optional().openapi({
@@ -228,6 +233,7 @@ export function customDepsOf(deps: AppDeps): CustomDeps {
       isAgentesCloud(config.PUBLIC_URL),
       config.CONNECTOR_META_ADS_APPROVED,
     ),
+    reviewers: config.CONNECTOR_REVIEW_USER_IDS,
     publicUrl: config.PUBLIC_URL,
     loopbackUrl: trustedLoopbackOrigin(config),
     http: deps.extras?.http,
@@ -314,7 +320,7 @@ export function customConnectorRoutes(deps: AppDeps) {
       security,
       summary: "Connect an https MCP server: connected, OAuth to finish, or an API key is needed",
       description:
-        "A server's account is every agent's, whole (`connector:*`), or only `initialAgentIds`': its tools reach them once classified, and sensitive ones still ask for approval. The same address again is another account (\"Stripe 2\"), every agent's too; the same account again (the provider says) refreshes its sign-in (`outcome: same_account`). With `connectionId`, that account gets the new sign-in in place (`reconnected`); signing in to another account there is a 409 `connector.other_account`, and a sign-in whose account can't be checked a 409 `connector.account_unknown` (try again). `headers` (ADR 0186) are sent with every request to the server, the key's `Authorization` on top; without a key, a server that answers with them is connected by them alone, and one that asks for a sign-in is a 400 `connector.headers_with_sign_in`. A header that isn't taken is a 400 whose `params` name it (`header`, and `index`, its place in the list): `connector.header_name`, `connector.header_value`, `connector.header_reserved`, `connector.header_twice`, `connector.header_and_key` (`Authorization` beside a key), or `connector.headers_too_many`. With `connectionId` and no `headers`, saved ones that can no longer be read are a 400 `connector.headers_unreadable`: send them again, or `[]`.",
+        "A server's account is every agent's, whole (`connector:*`), or only `initialAgentIds`': its tools reach them once classified, and sensitive ones still ask for approval. The same address again is another account (\"Stripe 2\"), every agent's too; the same account again (the provider says) refreshes its sign-in (`outcome: same_account`). With `connectionId`, that account gets the new sign-in in place (`reconnected`); signing in to another account there is a 409 `connector.other_account`, and a sign-in whose account can't be checked a 409 `connector.account_unknown` (try again). A key is tried before it is stored: one the server refuses is a 400 `connector.key_refused`, one it couldn't check a 400 `connector.busy` (a known service) or `connector.mcp_unreachable` / `connector.mcp_status` (an address of one's own), and nothing changes. `headers` (ADR 0186) are sent with every request to the server, the key's `Authorization` on top; without a key, a server that answers with them is connected by them alone, and one that asks for a sign-in is a 400 `connector.headers_with_sign_in`. A header that isn't taken is a 400 whose `params` name it (`header`, and `index`, its place in the list): `connector.header_name`, `connector.header_value`, `connector.header_reserved`, `connector.header_twice`, `connector.header_and_key` (`Authorization` beside a key), or `connector.headers_too_many`. With `connectionId` and no `headers`, saved ones that can no longer be read are a 400 `connector.headers_unreadable`: send them again, or `[]`.",
       request: {
         params: OrgParams,
         body: body(
@@ -421,7 +427,7 @@ export function customConnectorRoutes(deps: AppDeps) {
       const { orgId, presetId } = c.req.valid("param");
       const preset = mcpPreset(presetId);
       if (!preset) throw new NotFoundError("Unknown connector");
-      const way = connectorListing({ oauthApps: custom.oauthApps ?? {}, composio }).find((e) => e.id === preset.id);
+      const way = connectorListing({ ...custom, oauthApps: custom.oauthApps ?? {} }).find((e) => e.id === preset.id);
       if (way?.soon) {
         throw new ValidationError(`${preset.label} hasn't approved agentes.chat yet`, "connector.not_approved", {
           connector: preset.id,
@@ -466,7 +472,7 @@ export function customConnectorRoutes(deps: AppDeps) {
       security,
       summary: "Save the label and the classification of each tool",
       description:
-        "Sensitive tools may only be `approval` or `off` (400 otherwise). Only the tools given change. `confirmed: false` applies a level but leaves a guessed tool marked new, and one the server marks destructive goes on asking. `useInstructions`, when given, turns the server's own instructions on or off for agents.",
+        "Sensitive tools may only be `approval` or `off` (400 otherwise). Only the tools given change. `confirmed: false` gives a level to a tool that has none, which stays marked new, and leaves any other as it is. `useInstructions`, when given, turns the server's own instructions on or off for agents.",
       request: {
         params: ServerParams,
         body: body(

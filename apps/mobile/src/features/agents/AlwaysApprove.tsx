@@ -1,4 +1,4 @@
-import { type ApprovalRule, useAddApprovalRule, useApprovalRules, useRemoveApprovalRule } from "@agenteschat/client";
+import { type ApprovalRule, useApprovalRuleSwitch, useApprovalRules } from "@agenteschat/client";
 import {
   type AccessResource,
   type LevelState,
@@ -15,11 +15,20 @@ import { LoadFailed } from "../shared/FirstUse";
 import { useErrorToast, useOrgId } from "../shared/hooks";
 import { useAgentRights } from "./rights";
 
+interface Row {
+  key: string;
+  label: string;
+  rule?: ApprovalRule;
+  /** What a switch keeps it by; none: only its own card can. */
+  tool?: string;
+}
+
 /**
- * "Aprovar sempre" in one app, as the web's: a switch for each action that asks at its level, and one, on, for every
- * other rule kept from a request (an action, a branch), which turned off is gone. Rules are read only at "Só o que é
- * arriscado": at "Sempre perguntar" the actions that ask are named with no switch, and the rules kept stay to be taken
- * back. On my own personal connection I alone decide.
+ * "Faz sem perguntar" in one app, as the web's: a switch for each action that asks at its level, and one, on, for every
+ * other rule kept from a request's "Aprovar sempre" (an action, a branch), which turned off is gone. A switch saves at
+ * once and its toast takes it back. What asks and can't be switched is named under "Pede aprovação": to who may not
+ * change it, and all of it at "Sempre perguntar", which reads no rule (the ones kept stay, each with an × that takes it
+ * back). On my own personal connection I alone decide.
  */
 export function AlwaysApprove({
   agentId,
@@ -36,60 +45,88 @@ export function AlwaysApprove({
   const refused = useErrorToast();
   const { agent, org, mine } = useAgentRights(agentId);
   const rules = useApprovalRules(orgId, agentId);
-  const add = useAddApprovalRule(orgId, agentId);
-  const remove = useRemoveApprovalRule(orgId, agentId);
-  const asks = approvalsLevelOf(agent);
+  const { keep, takeOff, keeping, saving } = useApprovalRuleSwitch(orgId, agentId);
+  const at = approvalsLevelOf(agent);
   const kept = (rules.data ?? []).filter((rule) => rule.connectionId === r.connectionId);
   // Which are approved is not known without the rules: no row, never a switch that may say otherwise.
-  const tools = rules.data && asks !== "never" ? toolsAt(r, level).filter((tool) => tool.sensitive) : [];
-  const rows = tools.map((tool) => ({ tool, rule: ruleOfTool(tool, kept) }));
-  const covered = new Set(rows.map(({ rule }) => rule));
+  const tools = rules.data && at !== "never" ? toolsAt(r, level).filter((tool) => tool.sensitive) : [];
+  const named: Row[] = tools.map((tool) => ({
+    key: tool.name,
+    label: toolLabel(t, r, tool),
+    rule: ruleOfTool(tool, kept),
+    tool: tool.rule,
+  }));
+  const covered = new Set(named.map(({ rule }) => rule));
   const others = kept.filter((rule) => !covered.has(rule));
+  const rows: Row[] = [...named, ...others.map((rule) => ({ key: rule.id, label: approvalRuleWords(t, rule), rule }))];
   const failed = rules.isError && !rules.data;
-  if (rows.length + others.length === 0 && !failed) return null;
-  const saving = add.isPending || remove.isPending;
   const may = r.personal || mine || can(org, "approve_actions");
-  const title = t("approval.always.button");
+  const switches = (row: Row) => may && Boolean(row.rule || (row.tool && at === "risky"));
+  const asks = (row: Row) => at === "always" || (!row.rule && !switches(row));
+  const title = t("agentPage.access.always.title");
+  const said = (what: string, change: Promise<() => Promise<unknown>>, word: "added" | "removed") =>
+    void change.then(
+      (undo) =>
+        toast({
+          title: t(`agentPage.access.always.${word}`, { name: agent?.name }),
+          subtitle: what,
+          agentId,
+          action: { label: t("agentPage.undo"), onPress: () => void undo().catch(refused) },
+        }),
+      refused,
+    );
 
-  const row = (key: string, label: string, rule: ApprovalRule | undefined, tool?: string) => {
-    const switches = may && Boolean(rule || (tool && asks === "risky"));
-    const on = Boolean(rule) || (add.isPending && add.variables.tool === tool);
-    const { connectionId } = r;
-    // Not `mutate`'s callbacks: they are dropped with a sheet flicked away while one saves.
-    const flip = () => {
-      if (!on && tool && connectionId) void add.mutateAsync({ connectionId, tool }).catch(refused);
-      else if (rule)
-        void remove.mutateAsync(rule.id).then(() => {
-          // Its row goes with it, so the words say what happened; a tool's switch says it itself.
-          if (!tool) toast({ title: t("agentPage.access.always.removed", { name: agent?.name }), agentId });
-        }, refused);
-    };
+  const block = (asking: boolean) => {
+    const shown = rows.filter((row) => asks(row) === asking);
+    const fails = failed && (at === "always") === asking;
+    if (shown.length === 0 && !fails) return null;
     return (
-      <GroupedRow
-        key={key}
-        label={label}
-        labelLines={0}
-        // Kept, but not read at this level: the switch alone would say it runs unasked.
-        {...(switches && asks === "always" ? { sub: t("connectorUse.use.ask"), subLines: 0 } : {})}
-        {...(switches
-          ? { toggle: on, disabled: saving, onPress: flip }
-          : {
-              value: t(rule && asks !== "always" ? "agentPage.access.always.title" : "connectorUse.use.ask"),
-              wholeValue: true,
-            })}
-      />
+      <>
+        {asking ? (
+          <GroupedHeader>{t("connectorUse.use.ask")}</GroupedHeader>
+        ) : (
+          <GroupedHeader hint={{ name: t("common.about", { label: title }), text: t("agentPage.access.always.help") }}>
+            {title}
+          </GroupedHeader>
+        )}
+        {fails ? <LoadFailed error={rules.error} onRetry={() => void rules.refetch()} /> : null}
+        <GroupedList>
+          {shown.map((row) => {
+            const { key, label, rule, tool } = row;
+            const on = Boolean(rule) || (keeping !== undefined && keeping === tool);
+            const { connectionId } = r;
+            const flip = () => {
+              if (!on && tool && connectionId) said(label, keep({ connectionId, tool }), "added");
+              else if (rule) said(label, takeOff(rule.id), "removed");
+            };
+            return (
+              <GroupedRow
+                key={key}
+                label={label}
+                labelLines={0}
+                {...(!switches(row)
+                  ? {}
+                  : asking
+                    ? {
+                        // Kept, but not read at this level: when it runs without asking, and an × to take it back. A
+                        // switch would say on beside "Pede aprovação".
+                        sub: t("agentPage.access.always.kept", { level: t("approvalsLevel.risky.title") }),
+                        subLines: 0,
+                        disabled: saving,
+                        remove: { label: t("agentPage.access.always.remove", { what: label }), onPress: flip },
+                      }
+                    : { toggle: on, disabled: saving, onPress: flip })}
+              />
+            );
+          })}
+        </GroupedList>
+      </>
     );
   };
   return (
     <>
-      <GroupedHeader hint={{ name: t("common.about", { label: title }), text: t("agentPage.access.always.help") }}>
-        {title}
-      </GroupedHeader>
-      {failed ? <LoadFailed error={rules.error} onRetry={() => void rules.refetch()} /> : null}
-      <GroupedList>
-        {rows.map(({ tool, rule }) => row(tool.name, toolLabel(t, r, tool), rule, tool.rule))}
-        {others.map((rule) => row(rule.id, approvalRuleWords(t, rule), rule))}
-      </GroupedList>
+      {block(false)}
+      {block(true)}
     </>
   );
 }

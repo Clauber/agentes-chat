@@ -3,6 +3,7 @@ import type { TFunction } from "i18next";
 import type { OrgStanding, WorkspaceLimits } from "../api/types";
 import { billingHoldOf } from "./billing";
 import { formatBytes } from "./files";
+import { numberFormat } from "./format";
 import { tooLongText } from "./message-length";
 
 /**
@@ -144,6 +145,69 @@ export function storageUse(limits: WorkspaceLimits | undefined, computerGb: numb
   const computerBytes = (computerGb ?? 0) * 2 ** 30;
   const usedBytes = filesBytes + computerBytes;
   return { filesBytes, computerBytes, usedBytes, limitBytes, freeBytes: Math.max(0, limitBytes - usedBytes) };
+}
+
+/** One of Plan and billing's numbers: its name, value and bar (`limit` null: none), and a line under it. */
+export interface BillingMeter {
+  key: "people" | "storage" | "connectors";
+  name: string;
+  used: number;
+  limit: number | null;
+  value: string;
+  note: string | null;
+}
+
+/**
+ * Plan and billing's numbers against the plan's limits: people, storage (`storageUse`, the workspace computer in it when
+ * its `computerGb` is known) and, once the workspace used it, X's month as a share alone, since this server shows no
+ * price. People count against the plan's top when the billing service says one, with the seats paid for under it.
+ */
+export function billingMeters(
+  t: TFunction,
+  locale: string,
+  limits: WorkspaceLimits,
+  computerGb: number | null,
+): BillingMeter[] {
+  const { members, storage, connectors } = limits;
+  const use = storageUse(limits, computerGb);
+  const people = members.max ?? members.limit;
+  const own = storage.ownStorage && computerGb === null;
+  const bytes = (n: number) => formatBytes(locale, n);
+  const meters: BillingMeter[] = [
+    {
+      key: "people",
+      name: t("billing.people"),
+      used: members.used,
+      limit: people,
+      value: people === null ? t("billing.noLimit") : t("billing.usedOf", { used: members.used, limit: people }),
+      note:
+        members.limit !== null && people !== members.limit ? t("billing.seatsPaid", { count: members.limit }) : null,
+    },
+    {
+      key: "storage",
+      name: t("billing.storage"),
+      used: use?.usedBytes ?? storage.usedBytes,
+      limit: own ? null : storage.limitBytes,
+      value: own
+        ? t("billing.ownBucket")
+        : use === null
+          ? t("billing.noLimit")
+          : t("billing.usedOf", { used: bytes(use.usedBytes), limit: bytes(use.limitBytes) }),
+      note: null,
+    },
+  ];
+  if (connectors?.limitUsd && connectors.usedUsd > 0) {
+    const share = Math.min(1, connectors.usedUsd / connectors.limitUsd);
+    meters.push({
+      key: "connectors",
+      name: t("billing.connectors"),
+      used: share,
+      limit: 1,
+      value: t("billing.shareUsed", { share: numberFormat(locale, { style: "percent" }).format(share) }),
+      note: null,
+    });
+  }
+  return meters;
 }
 
 /**

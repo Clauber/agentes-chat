@@ -77,6 +77,19 @@ export const words: EmailWords = {
     next: "如果你认识对方，请发送新的邀请。",
     button: "发送新邀请",
     why: (org) => `你收到这封邮件，是因为你创建了这个邀请，或者负责管理 ${org} 的成员。`,
+    full: {
+      seats: {
+        headline: "有人在等席位",
+        body: (email) => [{ b: email }, " 打开了加入你工作区的邀请，但已经没有席位了。"],
+        next: "工作区的负责人添加席位后，对方就能用同一个链接加入。",
+      },
+      link: {
+        headline: "有个邀请链接已达上限",
+        body: () => "有人打开了加入你工作区的邀请链接，但它允许加入的人数已满。",
+        next: "提高上限，同一个链接就能继续使用。",
+      },
+      button: "打开邀请",
+    },
     personal: {
       body: (email) =>
         email

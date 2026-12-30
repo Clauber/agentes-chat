@@ -6,7 +6,7 @@ import { useContentWidth } from "./pane";
 import { READABLE_MAX } from "./readable";
 import { SPACE } from "./rhythm";
 import { os } from "./Text";
-import { useLineCap } from "./text-scale";
+import { drawnAt, useLineCap } from "./text-scale";
 import { inlineChipBox, inlineDrop, weightOn, weights } from "./type-scale";
 
 /**
@@ -54,8 +54,9 @@ export function InlineChip({
   const { cap, scale } = useLineCap(line.cap);
   // The column the words run in: a pane's on a large screen, never past the readable width.
   const width = Math.min(useContentWidth(), READABLE_MAX);
-  const box = inlineChipBox(line, scale, width);
-  const drop = inlineDrop(os, box.room, { fontSize: line.fontSize * scale, lineHeight: line.lineHeight * scale });
+  const drawn = { fontSize: drawnAt(line.fontSize, scale), lineHeight: drawnAt(line.lineHeight, scale) };
+  const box = inlineChipBox(drawn, width);
+  const drop = inlineDrop(os, box.room, drawn);
   return (
     <>
       <InlineJoiner />

@@ -1,0 +1,46 @@
+/*
+ * A part of the settings list that opens and closes (`SettingsGroup`): Advanced, and This {{device}} in the desktop app
+ * (ADR 0265 §2). Its rows and its header are `.settings__link`s (layout.css).
+ */
+.settings__group-head {
+  margin: 0;
+  font: inherit;
+}
+.settings__link[aria-disabled="true"] {
+  cursor: default;
+}
+/* The links' icons' size. No `size` on the icon: its inline style would win over the column's. */
+.settings__group-head > .settings__link > :first-child {
+  width: 18px;
+  height: 18px;
+}
+/* In the column the header is in the sidebar's group-label style, from the links' icons' edge, its chevron after it at
+   that label's size. In the strip (a narrow window) it is a key like the links. */
+@media (min-width: 941px) {
+  .settings__group-head > .settings__link {
+    gap: var(--space-1);
+    font-size: var(--text-xs);
+    font-weight: 600;
+    letter-spacing: 0.03em;
+    text-transform: uppercase;
+  }
+  .settings__group-head > .settings__link:is(:not(:hover), [aria-disabled="true"]) {
+    color: var(--ink-muted);
+  }
+  .settings__group-head > .settings__link > :first-child {
+    order: 1;
+    width: 14px;
+    height: 14px;
+  }
+}
+/* Something on this computer needs the person: a dot in the warning colour at the row's end, never a pill. */
+.settings__needs {
+  flex: none;
+  order: 2;
+  align-self: center;
+  width: 8px;
+  height: 8px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--warn);
+}

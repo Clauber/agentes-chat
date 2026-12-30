@@ -368,12 +368,6 @@ describe("what a press opens in the last message", () => {
       /example\.com/,
       "/prices",
     ],
-    [
-      "an answered question",
-      { meta: { question: { id: "q1", agentId: ADA_ID, text: "Which color?", status: "answered", answer: "Blue" } } },
-      /Blue/,
-      "Which color?",
-    ],
     ["requests decided together", { id: "asks", meta: { approvalId: "a1" } }, /^See the 2/, "Hide"],
     [
       "a routine's notice",

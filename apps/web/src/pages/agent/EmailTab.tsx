@@ -17,6 +17,7 @@ import {
   emailHealthNotice,
   emailWho,
   rowMark,
+  shownEmailState,
 } from "@agenteschat/client/lib/agent-email";
 import { listTime } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -35,6 +36,7 @@ import {
   scrollerOf,
 } from "@agenteschat/ui";
 import { clipText } from "@agenteschat/ui/widgets/spec";
+import { useMutation } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
 import {
   type KeyboardEvent,
@@ -47,6 +49,7 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { usePlanHold } from "@/components/ai/plan-hold";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useCopy } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
@@ -80,6 +83,7 @@ export function EmailTab({
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
+  const held = usePlanHold() !== null;
   const { agent, can, goTo, openWork } = useAgentEdit();
   const g = agentGrammar(agent.name);
   // Null while a conversation opened by its address alone hasn't said where it belongs.
@@ -106,6 +110,16 @@ export function EmailTab({
   const { update } = useAgentEmailMutations(org.id);
   const { markRead, markUnread, markAllRead } = useAgentEmailActions(org.id, agent.id);
   const moveToSpam = useMoveToSpam();
+  // The person's own press, never the list's own reads (every 30 seconds, after each mark): a failure is said, and only
+  // this turns the button.
+  const refresh = useMutation({ mutationFn: () => list.refetch({ throwOnError: true }) });
+  const refreshing = refresh.isPending && list.isFetching;
+  const refresher = useRef<HTMLButtonElement>(null);
+  const refreshed = refresh.isSuccess || refresh.isError;
+  // Off while it turns, it lost the keyboard to the page.
+  useEffect(() => {
+    if (refreshed && document.activeElement === document.body) refresher.current?.focus({ preventScroll: true });
+  }, [refreshed]);
   const openId = onMail ? (mail ?? null) : local;
   const head = useRef<HTMLDivElement>(null);
   const rows = useRef<HTMLUListElement>(null);
@@ -148,6 +162,7 @@ export function EmailTab({
   const state = settings.data?.state ?? agent.email?.state ?? "off";
   const address = settings.data?.address ?? agent.email?.address ?? null;
   const writers = settings.data?.writers;
+  const said = shownEmailState(state, held);
   const counts = first?.counts;
 
   if (openId)
@@ -191,9 +206,9 @@ export function EmailTab({
   const note =
     first?.notice === "workspace_paused" && (state === "on" || state === "creating") ? (
       <EmailNote icon="pause">{t("agentEmail.notice.workspacePaused", g)}</EmailNote>
-    ) : any && state !== "on" ? (
+    ) : any && said !== "on" ? (
       <EmailNote icon="mail" action={turnOn}>
-        {t(`agentEmail.${state}.title`, g)}
+        {t(`agentEmail.${said}.title`, g)}
       </EmailNote>
     ) : first?.notice === "plan" && state === "on" && !health?.paused ? (
       <EmailNote
@@ -269,12 +284,13 @@ export function EmailTab({
         ];
 
   return (
-    <Card as="section" className="agp-card" aria-label={t("agentPage.tabs.email")}>
+    <Card as="section" className="agp-card agp-mailbox" aria-label={t("agentPage.tabs.email")}>
       <div className="agp-mail__top" ref={head}>
         <div className="agp-mail__head">
           {searching ? (
             <SearchField
               ref={field}
+              className="agp-mail__search"
               size="sm"
               data-esc-own
               maxLength={EMAIL_SEARCH_MAX}
@@ -288,7 +304,7 @@ export function EmailTab({
             />
           ) : (
             <h2>
-              {address ? (
+              {address && said !== "held" ? (
                 <Button
                   variant="bare"
                   className="agp-mail__address"
@@ -318,6 +334,19 @@ export function EmailTab({
             />
           )}
           <span className="ac-acts agp-mail__tools">
+            {(any || state === "on") && (
+              <Button
+                ref={refresher}
+                size="sm"
+                variant="ghost"
+                iconOnly
+                icon="refresh"
+                aria-label={t("agentEmail.refresh")}
+                title={t("agentEmail.refresh")}
+                loading={refreshing}
+                onClick={() => refresh.mutate()}
+              />
+            )}
             {any && (
               <Button
                 ref={opener}
@@ -342,6 +371,9 @@ export function EmailTab({
             />
           </span>
         </div>
+        <span role="status" className="ac-visually-hidden">
+          {refreshing && t("common.loading")}
+        </span>
       </div>
       {(note || asks) && (
         <div className="agp-mail__notes">
@@ -392,7 +424,7 @@ export function EmailTab({
           <EmptyState size="panel" title={t(`agentEmail.empty.${folder}`)}>
             {folder === "spam" ? t("agentEmail.dialog.whoHelp", g) : undefined}
           </EmptyState>
-        ) : state === "on" ? (
+        ) : said === "on" ? (
           <EmptyState size="panel" agent={lookOf(agent) ?? true} title={t("agentEmail.empty.title")}>
             {t(
               writers === "team"
@@ -410,7 +442,7 @@ export function EmailTab({
             size="panel"
             agent={lookOf(agent) ?? true}
             mood="thinking"
-            title={t(`agentEmail.${state}.title`, g)}
+            title={t(`agentEmail.${said}.title`, g)}
             actions={
               turnOn && (
                 <Button
@@ -424,7 +456,7 @@ export function EmailTab({
               )
             }
           >
-            {t(state === "off" ? "agentEmail.off.textNew" : `agentEmail.${state}.text`, g)}
+            {said !== "held" && t(said === "off" ? "agentEmail.off.textNew" : `agentEmail.${said}.text`, g)}
           </EmptyState>
         )}
       </Refreshing>
@@ -518,7 +550,7 @@ function moveRow(e: KeyboardEvent<HTMLUListElement>) {
 
 /**
  * One conversation on one line, or two in a narrow list: who, what about and how it starts, when. Read or not is the
- * dot and the weight of the name, and there is one other mark at most (`rowMark`).
+ * pill and the weight of the name, and there is one other mark at most (`rowMark`).
  */
 function EmailRow({
   thread,
@@ -550,7 +582,7 @@ function EmailRow({
       onClick={onOpen}
       {...entityMenu(menu)}
     >
-      {unread && <span className="agp-mail__dot" role="img" aria-label={t("agentEmail.unread")} />}
+      {unread && <span className="agp-mail__pill" role="img" aria-label={t("agentEmail.unread")} />}
       <span className="agp-mail__name">
         <bdi>{sent ? t("agentEmail.sentTo", { name: who }) : who}</bdi>
       </span>

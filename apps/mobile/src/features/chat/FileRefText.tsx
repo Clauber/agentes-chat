@@ -10,17 +10,15 @@ import { os } from "@/ui/Text";
 import { weightOn, weights } from "@/ui/type-scale";
 import { useOpenFile } from "../files/open";
 import { appLinkFromUrl } from "../links/app-links";
-import { useColors } from "../shared/hooks";
 import { LinkWords } from "./LinkWords";
-import { refLook } from "./logic";
-import { useChipLine } from "./look";
+import { useChipLine, useNamedLook } from "./look";
 import { useRowEnv } from "./row-env";
 import { UnreachableRef } from "./UnreachableRef";
 
 /**
  * A file's pill in a message, wherever it came from (a file's link, `FileRefText`; an id, `IdRefText`), as the web's
  * `FilePill`: the file's name that opens it in the app. Another workspace's file goes through `/link`, which switches
- * to it first. `ink`: over a solid bubble of mine (`refLook`).
+ * to it first. `ink`: over a solid bubble of mine (`useNamedLook`).
  */
 export function FilePillText({
   orgId,
@@ -38,8 +36,7 @@ export function FilePillText({
   ink?: string | undefined;
 }) {
   const { t } = useRowEnv();
-  const c = useColors();
-  const look = refLook(c, ink);
+  const look = useNamedLook(ink);
   const at = useChipLine(line);
   const here = useOrg().orgId;
   const openFile = useOpenFile();
@@ -52,8 +49,9 @@ export function FilePillText({
     if (other && "href" in other) router.push(other.href as Href);
   };
   return (
-    <LinkWords accessibilityLabel={t("share.fileRef", { title })} onPress={open} style={[styles.ref, look]}>
-      <InlineMark line={at}>{(size) => <Icon name="file" size={size} color={look.color} />}</InlineMark> {title}
+    <LinkWords accessibilityLabel={t("share.fileRef", { title })} onPress={open} style={[styles.ref, look.pill]}>
+      <InlineMark line={at}>{(size) => <Icon name="file" size={size} color={look.pill.color} />}</InlineMark>{" "}
+      <RNText style={look.words}>{title}</RNText>
     </LinkWords>
   );
 }
@@ -73,17 +71,16 @@ export function FileRefText({
   ink?: string | undefined;
 }) {
   const { t } = useRowEnv();
-  const c = useColors();
   const at = useChipLine(line);
   const query = useArtifact(link.orgId, link.artifactId, link.version ?? undefined);
+  const look = useNamedLook(ink);
   if (query.isPending) {
-    const look = refLook(c, ink);
     return (
       <RNText
         accessibilityLabel={t("share.fileRefNone")}
-        style={[styles.ref, { backgroundColor: look.backgroundColor }]}
+        style={[styles.ref, { backgroundColor: look.pill.backgroundColor }]}
       >
-        <InlineMark line={at}>{(size) => <Icon name="file" size={size} color={look.color} />}</InlineMark>
+        <InlineMark line={at}>{(size) => <Icon name="file" size={size} color={look.pill.color} />}</InlineMark>
       </RNText>
     );
   }

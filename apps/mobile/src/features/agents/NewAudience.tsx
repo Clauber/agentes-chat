@@ -15,11 +15,12 @@ import { type PickOption, pickOne, pickSeveral } from "../shared/PickerSheet";
 import { actorOption, inGroup } from "../shared/pick-options";
 import { pickStore } from "./pick-store";
 
-const MODES: { mode: AudienceMode; icon: IconName }[] = [
-  { mode: "owner", icon: "person" },
-  { mode: "everyone", icon: "audienceEveryone" },
-  { mode: "people", icon: "members" },
-];
+export const AUDIENCE_ICON: Record<AudienceMode, IconName> = {
+  owner: "person",
+  everyone: "audienceEveryone",
+  people: "members",
+};
+const MODES: AudienceMode[] = ["owner", "everyone", "people"];
 
 interface NewAudienceOf {
   value: AgentAudience;
@@ -106,10 +107,10 @@ function useNewAudience({
     const key = await pickOne({
       title: t("audience.section"),
       value: value.mode,
-      options: MODES.map(({ mode, icon }) => ({
+      options: MODES.map((mode) => ({
         key: mode,
         label: mode === "owner" ? only : t(audienceModeKey(org, mode)),
-        leading: { kind: "icon", name: icon },
+        leading: { kind: "icon", name: AUDIENCE_ICON[mode] },
       })),
     });
     if (key === "people") pickSome();

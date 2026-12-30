@@ -14,6 +14,7 @@ import {
   noAiCardOf,
   OrgPausedError,
   postPersonMessage,
+  queuePlanEmailNow,
   type RouterStrategy,
   receiptsFor,
   renderEmail,
@@ -367,6 +368,51 @@ describe("the plan_waiting email", () => {
     await drainOutbox(f.db, handlers);
     expect(await sent()).toHaveLength(2);
     expect(new Set((await reminders()).map((r) => r.status))).toEqual(new Set(["done"]));
+  });
+
+  test("asked for as the setup ends: the first goes at once, once, and the second keeps its day", async () => {
+    f = await setup();
+    const handlers = createJobHandlers({ ...f.jobDeps, emailArt: emailArtAt("https://app.example.com") });
+    await hold("payment");
+    await f.db.update(schema.users).set({ emailVerified: true }).where(eq(schema.users.id, f.owner.id));
+    await queuePlanEmailNow(f.db, f.owner.id, f.org.id);
+    await drainOutbox(f.db, handlers);
+    expect(await sent()).toHaveLength(1);
+    // Asked twice, then the first kept message: neither sends it again.
+    await queuePlanEmailNow(f.db, f.owner.id, f.org.id);
+    await post("@dev one");
+    await drainOutbox(f.db, handlers);
+    expect(await sent()).toHaveLength(1);
+    const [later] = (await reminders()).filter((r) => r.status === "pending");
+    expect((await reminders()).filter((r) => r.status === "pending")).toHaveLength(1);
+    expect((later?.nextAttemptAt.getTime() ?? 0) - Date.now()).toBeGreaterThan(2 * 24 * 3600_000);
+  });
+
+  test("asked for with the hour's one already queued: that one goes now", async () => {
+    f = await setup();
+    const handlers = createJobHandlers({ ...f.jobDeps, emailArt: emailArtAt("https://app.example.com") });
+    await hold("payment");
+    await f.db.update(schema.users).set({ emailVerified: true }).where(eq(schema.users.id, f.owner.id));
+    await post("@dev one");
+    await drainOutbox(f.db, handlers);
+    expect(await sent()).toHaveLength(0);
+    await queuePlanEmailNow(f.db, f.owner.id, f.org.id);
+    await drainOutbox(f.db, handlers);
+    expect(await sent()).toHaveLength(1);
+    expect(await reminders()).toHaveLength(2);
+  });
+
+  test("asked for before the address is confirmed: it waits its hour; with a plan in force, none", async () => {
+    f = await setup();
+    await hold("payment");
+    await f.db.update(schema.users).set({ emailVerified: false }).where(eq(schema.users.id, f.owner.id));
+    await queuePlanEmailNow(f.db, f.owner.id, f.org.id);
+    expect((await reminders()).every((r) => r.nextAttemptAt.getTime() > Date.now() + 1800_000)).toBe(true);
+    expect(await reminders()).toHaveLength(2);
+    await f.db.delete(schema.outbox);
+    await hold(null);
+    await queuePlanEmailNow(f.db, f.owner.id, f.org.id);
+    expect(await reminders()).toHaveLength(0);
   });
 
   test("nothing at an unconfirmed address, or once the workspace has its plan", async () => {

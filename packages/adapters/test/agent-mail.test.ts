@@ -7,6 +7,7 @@ import {
   EXTRACTED_MAX,
   FileTooLargeError,
   MailAuthError,
+  signaturePictureName,
 } from "../src";
 
 const ADA = "ada@acme.agents.example.com";
@@ -586,6 +587,29 @@ describe("drafts", () => {
     const next = await mail.createDraft({ inboxId, ...content, answers, attachments: [file("b.txt"), file("c.txt")] });
     await mail.sendDraft({ inboxId, draftId: next.draftId, key: "2" });
     expect(ms.sent.map((s) => s.attachments)).toEqual([[wire("a.txt")], [wire("b.txt"), wire("c.txt")]]);
+  });
+
+  test("a picture goes beside its HTML by its content id, and neither stays on a draft without them", async () => {
+    const { ms, mail, answer, inboxId, threadId, emailId } = await setup();
+    const name = signaturePictureName("0".repeat(64));
+    const data = new TextEncoder().encode("pixels");
+    const picture = { filename: `${name}.png`, contentType: "image/png", data, contentId: `${name}@agentes` };
+    const html = `<p>Hi</p><img src="cid:${picture.contentId}">`;
+    await mail.reply({ ...answer, text: "Hi", html, attachments: [picture], key: "1" });
+    const file = {
+      filename: picture.filename,
+      content_type: "image/png",
+      content: btoa("pixels"),
+      content_id: picture.contentId,
+    };
+    expect(ms.calls[0]?.body).toEqual({ text: "Hi", html, attachments: [file] });
+    expect(ms.sent[0]).toMatchObject({ text: "Hi", html, attachments: [file] });
+
+    ms.state.holdReplies = ["private_code"];
+    await mail.reply({ ...answer, text: "Old words", html, attachments: [picture], key: "old" });
+    const next = await mail.createDraft({ inboxId, ...content, answers: { threadId, emailId } });
+    await mail.sendDraft({ inboxId, draftId: next.draftId, key: "2" });
+    expect(ms.sent[1]).toMatchObject({ text: "Hello", html: null, attachments: [] });
   });
 
   test("the unsent draft that already answers an email gets this one's words and recipients", async () => {

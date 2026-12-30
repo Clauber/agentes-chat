@@ -41,6 +41,7 @@ import { SCREEN_X, SPACE } from "@/ui/rhythm";
 import { openAgentEdit } from "../agents/AgentEditScreen";
 import { agentHref } from "../agents/split";
 import { openAgentAi } from "../ai/AgentAiScreen";
+import { WayOutRow } from "../ai/WayOutRow";
 import { openComputer } from "../computer/open";
 import { useHomeWidgetItem } from "../home-widgets/HomeWidgetTray";
 import { routeUnder } from "../links/landing";
@@ -401,7 +402,8 @@ function WayOut({
         onPress={() => go(w.agentId)}
       />
     );
-  } else if (w.status === "failed" && w.failure) {
+  } else if (waiting?.code === "plan_limit") row = <WayOutRow agentId={w.agentId} />;
+  else if (w.status === "failed" && w.failure) {
     if (!needsAi)
       row = w.canEdit ? (
         <GroupedRow
@@ -415,9 +417,7 @@ function WayOut({
           }}
         />
       ) : null;
-    else if (aiWay && "connect" in aiWay)
-      row = <GroupedRow icon="brain" label={t("connectAi.title.any")} chevron onPress={aiWay.connect} />;
-    else if (aiWay) row = <GroupedRow icon="brain" label={aiWay.locked} labelLines={0} />;
+    else if (aiWay) row = <GroupedRow icon="brain" chevron {...aiWay} />;
   }
   return row ? (
     <View style={styles.out}>

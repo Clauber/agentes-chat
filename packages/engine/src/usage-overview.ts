@@ -154,6 +154,8 @@ export interface UsageOverviewModel extends UsagePart {
 export interface UsageOverviewAgent extends UsagePart {
   agentId: string;
   name: string;
+  /** The department an archived agent was in, which its own list (`listAgentGroups`) no longer says. */
+  departmentId?: string;
   tokens: number;
   usd?: number | null;
   estimate?: boolean;
@@ -656,7 +658,11 @@ function planOutlook(
   );
 }
 
-/** The API's month: the agents on it (`onApi`, or that spent on it this month) against the sum of their budgets. */
+/**
+ * The API's month: the agents on it (`onApi`, or that spent on it this month) against the sum of their budgets. What an
+ * agent archived since spent stays in both, so the month never goes down and the departments add up to it. Null with no
+ * agent left on it.
+ */
 async function apiOutlook(
   db: Database,
   orgId: string,
@@ -666,13 +672,11 @@ async function apiOutlook(
   monthRows: () => Promise<UsageRow[]>,
   now: Date,
 ): Promise<UsageOutlook | null> {
-  const budgets = await agentBudgetsThisMonth(db, orgId, now);
-  const on = [...budgets].filter(([id, b]) => {
-    const a = ctx.agents.get(id);
-    return a && !a.archived && (onApi.includes(id) || b.spentNanoUsd > 0);
-  });
+  const budgets = await agentBudgetsThisMonth(db, orgId, now, { archived: true });
+  const on = [...budgets].filter(([id, b]) => ctx.agents.has(id) && (onApi.includes(id) || b.spentNanoUsd > 0));
+  const active = on.filter(([id]) => !ctx.agents.get(id)?.archived);
+  if (!active.some(([, b]) => b.budgetNanoUsd > 0)) return null;
   const budget = on.reduce((s, [, b]) => s + b.budgetNanoUsd, 0);
-  if (on.length === 0 || budget <= 0) return null;
   const spent = on.reduce((s, [, b]) => s + b.spentNanoUsd, 0);
   const start = monthStartUtc(now).getTime();
   const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
@@ -702,7 +706,7 @@ async function apiOutlook(
       kind: "api",
       account: null,
       window: null,
-      agents: on.map(([agentId]) => ({ agentId, name: ctx.agents.get(agentId)?.name ?? "" })),
+      agents: active.map(([agentId]) => ({ agentId, name: ctx.agents.get(agentId)?.name ?? "" })),
       points,
       parts,
       steps: namedSteps(steps, new Set(parts.map((p) => p.agentId))),
@@ -711,6 +715,11 @@ async function apiOutlook(
     money ? { spentUsd: nanoUsdToUsd(spent), budgetUsd: nanoUsdToUsd(budget) } : {},
   );
 }
+
+const pastDepartment = (ctx: UsageContext, agentId: string) => {
+  const a = ctx.agents.get(agentId);
+  return a?.archived && a.groupId ? { departmentId: a.groupId } : {};
+};
 
 /** Of the plan's and the API's outlooks, the answer: whichever reaches its limit first, else the plan's. */
 function answerOf(plans: (UsageOutlook | null)[], api: UsageOutlook | null): UsageOutlook | null {
@@ -906,6 +915,7 @@ export async function orgUsageOverview(
       agentId,
       // Archived agents too: their use still counts.
       name: ctx.agents.get(agentId)?.name ?? "",
+      ...pastDepartment(ctx, agentId),
       tokens: s.tokens,
       kinds: s.kinds,
       ...runsOf(hours.agent, [agentId]),

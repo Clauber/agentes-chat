@@ -62,7 +62,7 @@ const useWhenAt = () => {
 
 /** One change: who, what they did in the words the web has for it, and when at its end. */
 function Happened({ event: a }: { event: IssueActivity }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const dir = useDirectory();
   const c = useColors();
   const when = useWhenAt();
@@ -84,7 +84,7 @@ function Happened({ event: a }: { event: IssueActivity }) {
           <Text variant="small" style={styles.name}>
             {login ?? dir.nameOf(a.author)}
           </Text>
-          {` ${issueEventText(t, a, (who) => dir.nameOf(who))}`}
+          {` ${issueEventText(t, i18n.language, a, (who) => dir.nameOf(who))}`}
           {a.auto ? ` (${t("issues.auto")})` : ""}
         </Text>
         <Text variant="footnote" tone="muted">

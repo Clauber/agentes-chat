@@ -914,7 +914,7 @@ describe("the task manager page", () => {
     await renderApp(`/org/${ORG_ID}/home`, { api });
     await settle(6);
     const working = screen().getByRole("region", { name: "Trabalhando agora" });
-    const link = within(working).getByRole("link", { name: "Abrir no gerenciador" });
+    const link = within(working).getByRole("link", { name: "Ver tudo: Trabalhando agora" });
     expect(link.getAttribute("href")).toBe(`/org/${ORG_ID}/task-manager`);
   });
 

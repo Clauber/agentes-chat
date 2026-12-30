@@ -122,7 +122,7 @@ describe("the account menu", () => {
     expect(document.activeElement === meRow(menu)).toBe(true);
   });
 
-  test("Enter opens it: me first (face, name, how I appear), then four items; Esc closes it and focus is back on my face", async () => {
+  test("Enter opens it: me first (face, name, how I appear), then the items; Esc closes it and focus is back on my face", async () => {
     await go();
     const tile = account();
     expect(tile.getAttribute("aria-haspopup")).toBe("menu");
@@ -138,7 +138,7 @@ describe("the account menu", () => {
     expect(nameOf(me)).toBe("Walter");
     expect(lineOf(me)).toBe("Disponível");
     expect(me.querySelector(".ac-presence")?.getAttribute("data-presence")).toBe("online");
-    expect(items(menu)).toEqual(["Definir status", "Configurações", "Abrir em outro dispositivo", "Sair"]);
+    expect(items(menu)).toEqual(["Definir status", "Configurações", "Afiliados", "Abrir em outro dispositivo", "Sair"]);
     expect(document.activeElement === me).toBe(true);
     await press("ArrowDown");
     expect(document.activeElement?.textContent).toBe("Definir status");
@@ -154,7 +154,7 @@ describe("the account menu", () => {
       }),
     );
     const menu = await openMenu();
-    expect(items(menu)).toEqual(["Definir status", "Configurações", "Abrir em outro dispositivo", "Sair"]);
+    expect(items(menu)).toEqual(["Definir status", "Configurações", "Afiliados", "Abrir em outro dispositivo", "Sair"]);
   });
 
   test("Definir status: → opens how I appear (mine checked) and what I'm up to, ← goes back to the item", async () => {
@@ -299,7 +299,7 @@ describe("the account menu", () => {
     await click(screen().getAllByRole("button", { name: "Abrir menu" })[0] as HTMLElement);
     const menu = await openMenu();
     expect(within(menu).queryByRole("menuitemradio")).toBeNull();
-    expect(items(menu)).toEqual(["Definir status", "Configurações", "Abrir em outro dispositivo", "Sair"]);
+    expect(items(menu)).toEqual(["Definir status", "Configurações", "Afiliados", "Abrir em outro dispositivo", "Sair"]);
     await click(within(menu).getByRole("menuitem", { name: "Definir status" }));
     expect(screen().getAllByRole("menu")).toHaveLength(1);
     const choices = within(within(menu).getByRole("group", { name: "Definir status" }));

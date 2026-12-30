@@ -135,7 +135,7 @@ function When({ at }: { at: string }) {
 
 /** `titled`: the page's bar names the board, so the task says its own name and number. */
 function TaskBody({ task, titled }: { task: ViewTask; titled: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const work = task.work;
   // What an agent does on it now, after all that was done before.
   const steps = work?.agent && work.state !== "stalled" ? work.steps : [];
@@ -181,7 +181,12 @@ function TaskBody({ task, titled }: { task: ViewTask; titled: boolean }) {
                 <li key={a.id} className="sv-line">
                   <span>
                     {a.author && <Who who={a.author} named />}{" "}
-                    {issueEventText(t, { ...a, assignee: a.assignee ?? undefined }, () => a.assignee?.name ?? "")}
+                    {issueEventText(
+                      t,
+                      i18n.language,
+                      { ...a, assignee: a.assignee ?? undefined },
+                      () => a.assignee?.name ?? "",
+                    )}
                   </span>
                   <When at={a.createdAt} />
                 </li>

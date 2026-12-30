@@ -49,3 +49,26 @@ Adding someone to a channel used to change only its members column, and the adde
 - **One welcome, only with room.** When exactly one agent joined, and no other agent joined the channel within the minute, one agent already there gets an agent-only `member_joined` notice: the one whose owner added the newcomer, else the last one that spoke there. Its turn lists no tool but `pass`, and it may pass. Nobody welcomes a person.
 - **No welcome, only the line**, when the workspace has no plan or is on a hold (`standingRefusal`), the welcomer has no AI, its plan's busiest window or its budget is at 80% or more, or the workspace's platform AI is used up. Then there is no model call.
 - **The apps** draw the line as an event pill with the first newcomer's face, waving a moment (the kit's wave sticker) when it arrives. On the web, the new row in the members column opens its room and the pixel veil sweeps off it, with the face's burst.
+
+## Addendum (2026-12-29): no room left tells whoever invited
+
+An invitation to a full workspace, a link that took all its people and one that no longer works all ended on "Sign in".
+Someone new who pressed it made an account and landed in an empty workspace of their own, outside the team.
+
+1. **No room: one press tells whoever invited.** On a full workspace's email invitation (`full`) and on a full link (ADR
+   0184 §7) the button is "Avisar João": `POST /invitations/{token}/request-new`, what an expired invitation already
+   asks a new one with, now also emails that there is no seat left or that the link reached its limit
+   (`requestNewInvitation`). To who invited while they still may, else to who may. Public as before, 10 an hour per
+   address, and one email a day per invitation or link however often it is pressed. The page then says the same link
+   works once there is room. 409 for an invitation or a link that works. A full link says so only to who has nothing of
+   their own there (`askView`): an approval takes a place, so who took the last one, a member, and whoever asked before
+   keep their own state.
+   That email opens the invitations in Settings, where a line says who can make room (`membersFullWho`) and where a
+   link's limit is: whoever invites may not manage the plan, so it asks whoever runs the workspace for the seat.
+2. **Closed says whose doing it is.** The preview of a workspace paused or being deleted says `paused` beside `closed`:
+   the page reads that the workspace takes nobody now, not that the link is wrong and a new one would help. It names
+   nobody and never says why the workspace is closed, and nobody is emailed. A link turned off or run out reads as
+   before, and a cancelled invitation as one whose workspace is gone, since neither leaves a row.
+3. **The sign-in says whom it is for.** The way out is "Já tem conta? Entrar", or the app for who is signed in, no longer
+   the page's main button: under the one that tells whoever invited, and alone where there is nobody to tell or no
+   email goes out. An expired invitation keeps it under its button too. The phone does the same.

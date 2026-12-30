@@ -27,9 +27,11 @@ import {
   sameServer,
 } from "@agenteschat/client/lib/custom-tools";
 import { useHeldWhile } from "@agenteschat/client/lib/hold";
+import { useOwnApp } from "@agenteschat/client/lib/own-app";
 import { can } from "@agenteschat/client/lib/permissions";
 import {
   BLANK_HEADER,
+  connectProblemField,
   connectsWithoutKey,
   type HeaderRefused,
   type HeaderRow,
@@ -65,7 +67,8 @@ import {
   useTheme,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { NEXT_FIELD, SettingsPage } from "../settings/parts";
+import { Gap, NEXT_FIELD, SettingsPage } from "../settings/parts";
+import { useAskAdmin } from "../shared/AdminAsk";
 import { AgentFace } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
@@ -81,9 +84,10 @@ import {
   connectsViaComposio,
   isHttpsUrl,
   needsKeyText,
+  refusedApp,
 } from "./logic";
 import { connectorsHref } from "./nav";
-import { OwnClient } from "./OwnClient";
+import { OwnClient, OwnClientExtras } from "./OwnClient";
 import { Problem } from "./Problem";
 import { RequestHeaders } from "./RequestHeaders";
 
@@ -254,7 +258,12 @@ function Form({
   const signsIn = byAddress || (def !== null && connectHow(def) !== "key");
   // Nothing connects it here: only the line saying why shows, with no field and no button.
   const unreachable = signInUnreachable(needs, listed);
-  const canKey = !unreachable && !composio && (listed === null || listed.auth.includes("api_key") || needs !== null);
+  // It lets in neither us nor the person's computer: an app of the workspace's own, or asking who can bring one.
+  const refusal = refusedApp(needs);
+  const canKey =
+    !unreachable &&
+    !composio &&
+    (listed === null || listed.auth.includes("api_key") || (needs !== null && needs.reason !== "not_approved"));
   // The workspace's own OAuth app, for a server that lets in only apps it approved: who manages connectors sets it.
   const ownOffered = !unreachable && admin && byAddress && !composio;
   const ways: Way[] = [
@@ -264,16 +273,26 @@ function Form({
   ];
   // The service's page unless a key is what it takes: no page here, an account that signed in with one, or a server
   // that answered it needs one (refused for want of approval, an admin's own app).
+  const wayAfter = (answer: NeedsKey): Way =>
+    answer.reason === "not_approved" && ownOffered ? "own" : refusedApp(answer) ? "auto" : "key";
   const [way, setWay] = useState<Way>(() =>
-    needs?.reason === "not_approved" && ownOffered
-      ? "own"
+    needs?.reason === "not_approved" && !signInUnreachable(needs, listed)
+      ? wayAfter(needs)
       : (needs || (mode && item?.withKey) || !signsIn) && canKey
         ? "key"
         : "auto",
   );
+  const askAdmin = useAskAdmin({ what: "connector", connector: listed?.id ?? serverUrl });
+  // Who can't bring the workspace's app asks who can; a key, where one may work, is the quiet way beside it.
+  const asksAdmin = refusal && !ownOffered;
+  /** A sign-in with the workspace's own app was closed: its page may have shown an error. */
+  const [back, setBack] = useState(false);
+  const ownApp = useOwnApp(orgId, serverUrl, ownOffered && way === "own", name, listed?.id === "meta-ads");
   // Reconectar: the headers the account has, by name. They stay unless new ones are typed or "Remover" drops them.
   const savedHeaders = (mode === "reconnect" && item?.server?.headerNames) || [];
-  const canHeaders = byAddress && !composio && (listed === null || savedHeaders.length > 0);
+  // Refused, they go only with a key: a sign-in, which is what the workspace's own app is, can't carry them.
+  const canHeaders =
+    byAddress && !composio && (!refusal || way === "key") && (listed === null || savedHeaders.length > 0);
   const [headerRows, setHeaderRows] = useState<HeaderRow[]>(savedHeaders.length > 0 ? [] : [BLANK_HEADER]);
   const [dropSaved, setDropSaved] = useState(false);
   const [headersOpen, setHeadersOpen] = useState(savedHeaders.length > 0 || problem !== null);
@@ -283,11 +302,15 @@ function Form({
   const headers = canHeaders ? headersToSend(headerRows, dropSaved) : undefined;
   const sendsHeaders = canHeaders && (headers ? headers.length > 0 : savedHeaders.length > 0);
   // What is assumed, under "Configurações avançadas": for whom, how to sign in, the request headers.
-  const hasAdvanced = !viaApp && (forWhom || ways.length > 1 || canHeaders || ownAddressOffered);
+  const hasAdvanced =
+    !viaApp && !asksAdmin && (refusal || forWhom || ways.length > 1 || canHeaders || ownAddressOffered);
   const [advanced, setAdvanced] = useState(opened || problem !== null);
-  const wayInAdvanced = hasAdvanced && advanced && ways.length > 1;
+  // The steps of an app of one's own, once they are the way in, stay on top.
+  const wayInAdvanced = hasAdvanced && advanced && ways.length > 1 && !(refusal && way === "own");
   const [key, setKey] = useState("");
   const [error, setError] = useState<string | null>(problem);
+  /** What is wrong with the key, under its field until another is typed. */
+  const [keyError, setKeyError] = useState<string | null>(null);
   // A Telegram bot connects with the token @BotFather gives, a Clarity project with its Data Export token: not an API
   // key, and each says where to get its own.
   const ownToken = def?.id === "telegram" || def?.id === "clarity" ? def.id : null;
@@ -313,7 +336,7 @@ function Form({
   // What it is asked for, said under the title: the server's answer, or X's consent.
   const lead = needs
     ? needs.reason === "not_approved"
-      ? needsKeyText(t, needs, name, sendsHeaders, way === "own")
+      ? needsKeyText(t, needs, name, { sentHeaders: sendsHeaders, ownApp: ownOffered, back })
       : t(sendsHeaders ? "connectFlow.headers.refused" : "connectorUse.asksKey", { host: name })
     : def?.id === "x"
       ? t("connectFlow.x.consent")
@@ -328,6 +351,14 @@ function Form({
   const oops = (text: string) => {
     errorHaptic();
     setError(text);
+  };
+  const oopsKey = (text: string) => {
+    errorHaptic();
+    setKeyError(text);
+  };
+  const typeKey = (value: string) => {
+    setKey(value);
+    setKeyError(null);
   };
   /** Where a connect landed: a new sign-in that came back as another connection takes its screen's place. */
   let moved = false;
@@ -349,12 +380,11 @@ function Form({
       return;
     }
     setSent(false);
-    if (end.kind === "closed") return;
+    if (end.kind === "closed") return setBack(end.ownApp === true);
     if (end.kind === "needsKey") {
       setNeeds(end.needs);
       if (signInUnreachable(end.needs, listed)) return setWay("auto");
-      // Refused for want of approval, an admin's own app is the way in; anyone else gets the key.
-      setWay(end.needs.reason === "not_approved" && ownOffered ? "own" : "key");
+      setWay(wayAfter(end.needs));
       // "Check their values": the headers it sent are in sight.
       if (sendsHeaders) {
         setAdvanced(true);
@@ -363,7 +393,9 @@ function Form({
       return;
     }
     const refusal = headerRefused(headerRows, headers, end.error);
-    if (!refusal) return oops(end.text);
+    if (!refusal) {
+      return way === "key" && connectProblemField(end.error) === "key" ? oopsKey(end.text) : oops(end.text);
+    }
     errorHaptic();
     setAdvanced(true);
     setHeadersOpen(true);
@@ -390,12 +422,13 @@ function Form({
     // check or to send.
     if (canHeaders && connectsWithoutKey(headers, savedHeaders) && key.trim() === "") return signIn();
     setError(null);
+    setKeyError(null);
     setRefused(null);
     if (ownAddress && !ownUrl) return oops(t("connectors.serverUrlInvalid"));
     if (gitAddress && (typedAddress ? !isGitHostAddress(typedAddress) : gitAddress === "required")) {
       return oops(t("connectFlow.git.addressInvalid"));
     }
-    if (key.trim().length < 8) return oops(t("mobile.connectors.keyShort"));
+    if (key.trim().length < 8) return oopsKey(t("mobile.connectors.keyShort"));
     if (byAddress) {
       return ended(
         actions.byAddress(
@@ -412,8 +445,6 @@ function Form({
       ),
     );
   };
-  // The one-click server whose vendor's steps we know (Meta Ads, where this server has no Meta app of its own).
-  const guide = listed?.id === "meta-ads" ? t("connectFlow.ownClient.guide.metaAds") : null;
   // The chosen way's fields: under "Como entrar" while the advanced settings show, else in sight on their own.
   const wayFields = viaApp ? null : way === "key" ? (
     <>
@@ -436,8 +467,9 @@ function Form({
             {...NEXT_FIELD}
           />
         ) : null}
-        <KeyField value={key} onChange={setKey} label={keyLabel} onSubmit={() => void submitKey()} />
+        <KeyField value={key} onChange={typeKey} label={keyLabel} onSubmit={() => void submitKey()} />
       </GroupedList>
+      {keyError ? <GroupedFooter wrong>{keyError}</GroupedFooter> : null}
       {keyPage ? (
         <UnderGroup>
           <Button
@@ -452,7 +484,7 @@ function Form({
     </>
   ) : way === "own" ? (
     <View style={styles.block}>
-      <OwnClient serverUrl={serverUrl} guide={guide} busy={busy} onSaved={() => void signIn()} />
+      <OwnClient own={ownApp} service={listed} busy={busy} onSaved={() => void signIn()} />
     </View>
   ) : null;
 
@@ -473,17 +505,20 @@ function Form({
       {...((way === "own" && !viaApp) || unreachable
         ? {}
         : {
-            bottom: (
-              <Button
-                variant="primary"
-                wide
-                label={viaApp ? t("githubApp.install") : t("mobile.connectors.connect")}
-                loading={busy}
-                // Off until a key is typed, as the vault's Connect is.
-                disabled={way === "key" && !viaApp && !key.trim()}
-                onPress={() => void (way === "key" && !viaApp ? submitKey() : signIn())}
-              />
-            ),
+            bottom:
+              asksAdmin && way !== "key" ? (
+                <Button variant="primary" wide icon="send" {...askAdmin} />
+              ) : (
+                <Button
+                  variant="primary"
+                  wide
+                  label={viaApp ? t("githubApp.install") : t("mobile.connectors.connect")}
+                  loading={busy}
+                  // Off until a key is typed, as the vault's Connect is.
+                  disabled={way === "key" && !viaApp && !key.trim()}
+                  onPress={() => void (way === "key" && !viaApp ? submitKey() : signIn())}
+                />
+              ),
           })}
     >
       {initialAgentIds ? (
@@ -552,6 +587,17 @@ function Form({
           {viaApp ? <GroupedFooter>{t("connectFlow.github.appNote")}</GroupedFooter> : null}
         </>
       ) : null}
+      {asksAdmin && canKey ? (
+        <UnderGroup>
+          <Button
+            variant="text"
+            size="sm"
+            label={t("connectFlow.withKey")}
+            expanded={way === "key"}
+            onPress={() => setWay(way === "key" ? "auto" : "key")}
+          />
+        </UnderGroup>
+      ) : null}
       {wayInAdvanced ? null : wayFields}
       {replaced ? (
         <GroupedFooter>
@@ -602,40 +648,42 @@ function Form({
             </>
           ) : null}
           {ownAddressOffered ? (
-            <GroupedList>
-              <GroupedTextField
-                label={t("connectFlow.ownAddress.label")}
-                hint={{
-                  name: t("common.about", { label: t("connectFlow.ownAddress.label") }),
-                  text: t("connectFlow.ownAddress.help", { name }),
-                }}
-                value={address}
-                onChangeText={setAddress}
-                keyboardType="url"
-                autoCapitalize="none"
-                autoCorrect={false}
-                placeholder={def?.serverUrl}
-              />
-            </GroupedList>
+            <>
+              <Gap />
+              <GroupedList>
+                <GroupedTextField
+                  label={t("connectFlow.ownAddress.label")}
+                  hint={{
+                    name: t("common.about", { label: t("connectFlow.ownAddress.label") }),
+                    text: t("connectFlow.ownAddress.help", { name }),
+                  }}
+                  value={address}
+                  onChangeText={setAddress}
+                  keyboardType="url"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  placeholder={def?.serverUrl}
+                />
+              </GroupedList>
+            </>
           ) : null}
           {wayInAdvanced ? wayFields : null}
+          {way === "own" ? <OwnClientExtras own={ownApp} service={listed} detail={needs?.detail} /> : null}
           {canHeaders ? (
-            <View style={styles.block}>
-              <RequestHeaders
-                rows={headerRows}
-                saved={savedHeaders}
-                dropSaved={dropSaved}
-                open={headersOpen}
-                refused={refused}
-                unreadable={unreadable}
-                onOpen={setHeadersOpen}
-                onChange={(rows, drop) => {
-                  setHeaderRows(rows);
-                  setDropSaved(drop);
-                  setRefused(null);
-                }}
-              />
-            </View>
+            <RequestHeaders
+              rows={headerRows}
+              saved={savedHeaders}
+              dropSaved={dropSaved}
+              open={headersOpen}
+              refused={refused}
+              unreadable={unreadable}
+              onOpen={setHeadersOpen}
+              onChange={(rows, drop) => {
+                setHeaderRows(rows);
+                setDropSaved(drop);
+                setRefused(null);
+              }}
+            />
           ) : null}
         </>
       ) : null}
@@ -648,14 +696,12 @@ export function KeyField({
   value,
   onChange,
   label,
-  placeholder,
   onSubmit,
 }: {
   value: string;
   onChange: (value: string) => void;
+  /** What its header says. */
   label: string;
-  /** Under no header of its own: the label inside the empty field (under one, it would say the header again). */
-  placeholder?: string;
   onSubmit: () => void;
 }) {
   return (
@@ -667,7 +713,6 @@ export function KeyField({
       secureTextEntry
       textContentType="none"
       {...CODE_INPUT}
-      {...(placeholder ? { placeholder } : {})}
       returnKeyType="done"
       onSubmitEditing={onSubmit}
       end={value ? null : <PasteKey onPaste={onChange} />}
@@ -728,7 +773,7 @@ const styles = StyleSheet.create({
   mark: { borderRadius: 22, marginBottom: 4, boxShadow: MARK_SHADOW },
   center: { textAlign: "center" },
   recipients: { gap: 8, paddingHorizontal: 4 },
-  // What isn't a grouped list (the headers, the own app's fields, what went wrong) keeps the lists' rhythm.
+  // What isn't a grouped list (the own app's fields, what went wrong) keeps the lists' rhythm.
   block: { paddingTop: 16 },
   guide: { gap: 8, paddingHorizontal: 4 },
 });

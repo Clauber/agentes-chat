@@ -14,6 +14,7 @@ import {
   UNBACKED_NUDGE,
 } from "../src/continuation";
 import type { Judge, JudgeRequest } from "../src/judge";
+import { untrustedBlock } from "../src/untrusted";
 import { type Fixture, setup } from "./fixtures";
 
 /**
@@ -167,6 +168,24 @@ test("an unsure unbacked verdict lets the reply stand; a long run's judge is tol
   expect(shownTried(tried)).toHaveLength(21);
   expect(shownTried(tried)[0]).toBe("(10 earlier calls of this run not shown)");
   expect(shownTried(tried.slice(0, 3))).toEqual(tried.slice(0, 3));
+});
+
+test("the judge reads the code a run ran and what it printed, not the envelope around it (#1137)", async () => {
+  f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, { body: "@dev oi" });
+  await drainOutbox(f.db, f.handlers);
+  const [run] = await f.db.select().from(schema.agentRuns);
+  if (!run) throw new Error("no run");
+  const toolUseId = crypto.randomUUID();
+  const input = { language: "bash", code: "uname -r" };
+  // As run_code answers: its exit code first, then what the command printed inside the envelope.
+  const printed = untrustedBlock("run_code output", "stdout:\n6.8.0-149-generic");
+  const content = `run_code bash: exit code 0 (0 s)\n${printed}`;
+  await addRunStep(f.db, run, "tool_call", { toolUseId, name: "run_code", input });
+  await addRunStep(f.db, run, "tool_result", { toolUseId, name: "run_code", isError: false, content });
+  expect(shownTried(await triedCalls(f.db, run))).toEqual([
+    "run_code(uname -r) → run_code bash: exit code 0 (0 s) stdout: 6.8.0-149-generic",
+  ]);
 });
 
 test("a permission prompt that let a command run is no call of its own; one that refused it stays", async () => {

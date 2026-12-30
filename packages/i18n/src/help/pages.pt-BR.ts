@@ -479,7 +479,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         heading: "Uma vez, ou sempre",
         blocks: [
           "Aprovar vale para uma ação exata, com os valores dela. Se o agente mudar qualquer coisa, ele pede de novo.",
-          "**Aprovar sempre** deixa o agente fazer esse tipo de ação daqui em diante, com quaisquer valores, sem pedir. No pedido de uma rotina, **Sempre nesta rotina** faz o mesmo só para ela. **Aprovar sempre** fica no menu **⋯** do pedido, e não no próprio cartão. Aparece só enquanto o agente estiver em **Só o arriscado**, para merge e deploy também, mas nunca em envios de uma caixa de e-mail (quem decide é o dono dela), em pedidos que o próprio agente escolheu fazer a alguém, nem quando algo de fora iniciou a execução, como o webhook de uma rotina. **Sempre nesta rotina** não aparece para merge, deploy, rollback e afins. Para desfazer, vá em **Aplicativos** na página do agente, ou nos ajustes da rotina.",
+          "**Aprovar sempre** deixa o agente fazer esse tipo de ação daqui em diante, com quaisquer valores, sem pedir. No pedido de uma rotina, **Sempre nesta rotina** faz o mesmo só para ela. **Aprovar sempre** fica no menu **⋯** do pedido, e não no próprio cartão. Aparece só enquanto o agente estiver em **Só o arriscado**, para merge e deploy também, mas nunca em envios de uma caixa de e-mail (quem decide é o dono dela), em pedidos que o próprio agente escolheu fazer a alguém, nem quando algo de fora iniciou a execução, como o webhook de uma rotina. **Sempre nesta rotina** não aparece para merge, deploy, rollback e afins. Para desfazer, vá em **Aplicativos** na página do agente, em **Faz sem perguntar**, ou nos ajustes da rotina.",
         ],
       },
       {

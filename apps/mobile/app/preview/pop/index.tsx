@@ -5,12 +5,12 @@ import { logPerf } from "@/lib/perf-bench";
 import { router } from "@/ui/navigation";
 import { useTheme } from "@/ui/theme";
 
-/** Rounds of each way of moving a view: the issue's reproduction crashed on most pops of a release build. */
+/** Rounds of each way of leaving: the issue's reproduction crashed on most pops of a release build. */
 const ROUNDS = 12;
 /** Long enough for a push or a pop to finish on a slow emulator before the next. */
 const STEP_MS = 1100;
 
-/** Each round: the screen pushed, then left in the same turn as the update that moves its view. */
+/** Each round: the screen pushed, then left in the same turn as its update. */
 function rounds(mode: PopMode): TourStep[] {
   return Array.from({ length: ROUNDS }, (_, i) => [
     {

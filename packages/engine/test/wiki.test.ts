@@ -295,7 +295,8 @@ describe("pages", () => {
     const source = { kind: "message" as const, channelId: f.general.id, messageId: msg.id };
     const page = await createPageFromSource(deps, f.owner.id, f.org.id, { source, title: "Decisões" });
     expect(page.body).toContain("Decidimos usar Postgres como fila.");
-    expect(page.body).toContain("in #general");
+    // The day in words.
+    expect(page.body).toMatch(/in #general \([A-Z][a-z]+ \d{1,2}, \d{4}\)\._$/);
     expect(page.source).toEqual({ type: "message", id: msg.id, channelId: f.general.id });
     const appended = await appendSourceToWiki(deps, f.owner.id, f.org.id, "decisoes", { source, section: "Fila" });
     expect(appended.version).toBe(2);

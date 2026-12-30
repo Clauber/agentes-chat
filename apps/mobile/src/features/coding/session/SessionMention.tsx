@@ -12,8 +12,7 @@ import { createContext, type ReactNode, useContext, useMemo } from "react";
 import { StyleSheet, View } from "react-native";
 import { type ChipLine, Icon, InlineChip, type TextVariant } from "@/ui";
 import { router } from "@/ui/navigation";
-import { refLook } from "../../chat/logic";
-import { useChipLine } from "../../chat/look";
+import { useChipLine, useRefLook } from "../../chat/look";
 import { useRowOrgId } from "../../chat/row-data";
 import { useRowEnv } from "../../chat/row-env";
 import { useColors } from "../../shared/hooks";
@@ -73,7 +72,7 @@ export function SessionMention({
 /** The session by its name alone. */
 function NamedMention({ title, app, line, ink }: { title: string; app: SessionApp } & Drawn) {
   const chip = useChipLine(line);
-  const look = refLook(useColors(), ink);
+  const look = useRefLook(ink);
   return (
     <InlineChip
       line={chip}
@@ -95,11 +94,10 @@ function LiveMention({
   ink,
 }: { id: string; title: string; app: SessionApp; readOnly: boolean } & Drawn) {
   const { t } = useRowEnv();
-  const c = useColors();
+  const look = useRefLook(ink);
   const chip = useChipLine(line);
   const { data, live } = useCodingSession(useRowOrgId(), id);
   if (!data) return <NamedMention title={title} app={app} line={line} ink={ink} />;
-  const look = refLook(c, ink);
   const state = data.prState === "merged" ? t("coding.session.merged") : t(codingStateKeys[data.state]);
   return (
     <InlineChip

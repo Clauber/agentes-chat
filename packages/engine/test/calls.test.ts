@@ -563,10 +563,12 @@ test("an sfu call: a person's newer device takes the seat, and the older one is 
  * In a call with bia on her laptop, which then goes silent: the media server let it go (`unheard`) and said so. Her
  * phone, the laptop's next step, and what core answers it.
  */
-async function sleeping(name: string) {
-  const room = await channel(name);
+async function sleeping(name: string, direct = false) {
   const bia = await addMember(f.db, f.org.id, "member", `bia-${name}`);
-  await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, userId: bia.id });
+  const room = direct
+    ? await openDm(f.db, f.owner.id, f.org.id, { userId: bia.id }, { pubsub: f.pubsub })
+    : await channel(name);
+  if (!direct) await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, userId: bia.id });
   const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);
   const step = (userId: string, request: Parameters<typeof callMediaStep>[4]) =>
     callMediaStep(calls, userId, f.org.id, call.id, request);
@@ -647,6 +649,41 @@ test("taken out while their device was silent: it is out, whatever the media ser
   expect(await at.beat(back)).toBe("call.not_in");
   await expect(at.step(at.bia.id, { op: "open", sessionId: back })).rejects.toMatchObject({ code: "call.not_in" });
   await endCall(calls, at.call.id, "empty");
+});
+
+/** What a heartbeat of theirs hears when `happens` while it is on its way, the media server's session gone by then. */
+async function beatDuring(at: Awaited<ReturnType<typeof sleeping>>, happens: () => Promise<unknown>) {
+  const media = voice.media;
+  voice.media = async (orgId, callId, input) => {
+    voice.media = media;
+    await happens();
+    await media(orgId, callId, { ...input, request: { op: "close" } }).catch(() => {});
+    return media(orgId, callId, input);
+  };
+  return at.beat(at.laptop);
+}
+
+test("taken out while a step of their device is on its way: it is out, never told to join again", async () => {
+  const at = await sleeping("step-removed");
+  const out = () => removePerson(calls, f.owner.id, f.org.id, at.call.id, at.bia.id);
+  expect(await beatDuring(at, out)).toBe("call.not_in");
+  // Rung again in the same moment: it is theirs to answer.
+  const again = await sleeping("step-rung");
+  const rung = async () => {
+    await removePerson(calls, f.owner.id, f.org.id, again.call.id, again.bia.id);
+    await invitePerson(calls, f.owner.id, f.org.id, again.call.id, again.bia.id);
+  };
+  expect(await beatDuring(again, rung)).toBe("call.not_in");
+  for (const { call } of [at, again]) await endCall(calls, call.id, "empty");
+});
+
+test("a call that ends while a step is on its way has ended, for everyone in it: nobody was taken out", async () => {
+  const at = await sleeping("step-ended");
+  expect(await beatDuring(at, () => endCall(calls, at.call.id, "empty"))).toBe("call.ended");
+  // The other person of a direct call hangs up.
+  const direct = await sleeping("step-hung-up", true);
+  const hangUp = () => leaveCall(calls, f.owner.id, f.org.id, direct.call.id);
+  expect(await beatDuring(direct, hangUp)).toBe("call.ended");
 });
 
 test("a silent device whose person joined on another one never takes the call from it, nor brings back who then left", async () => {
@@ -1628,6 +1665,25 @@ test("a line cut short and a raised hand stay marked in the transcript, and read
   expect(lines.map(markedLine)).toEqual(["[raised a hand]", "The deploy failed because [cut off]", "Wait."]);
 });
 
+test("a transcript's line with a NUL is kept, and the lines beside it", async () => {
+  const room = await channel("nul-room");
+  const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);
+  await arrive(call.id, f.owner.id);
+  const line = { speaker: `u:${f.owner.id}`, lang: "en" };
+  await applyVoiceEvents(calls, [
+    {
+      id: "n1",
+      type: "utterances",
+      callId: call.id,
+      items: [
+        { ...line, startMs: 0, endMs: 500, text: "Is it\0 up?" },
+        { ...line, startMs: 600, endMs: 900, text: "It is." },
+      ],
+    },
+  ]);
+  expect((await callTranscript(f.db, f.org.id, call.id)).map((l) => l.text)).toEqual(["Is it\ufffd up?", "It is."]);
+});
+
 test("the recap: the right hand posts the card once, and Make tasks makes them once, in the call's channel", async () => {
   const room = await channel("recap-room");
   await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, agentId: f.agent.id });
@@ -1895,7 +1951,8 @@ test("each thing in the recap names the line it comes from: its time is that lin
     chunks: [
       JSON.stringify({
         actionItems: [
-          { at: "4:05-4:09", text: "Fix the export button", owner: null, due: null },
+          // No such day: the item stays, its date goes.
+          { at: "4:05-4:09", text: "Fix the export button", owner: null, due: "2026-02-31" },
           { at: "9:59", text: "Look into the slow sign-in", owner: null, due: null },
           { at: "", text: "Check the import", owner: null, due: null },
         ],
@@ -1920,7 +1977,7 @@ test("each thing in the recap names the line it comes from: its time is that lin
     .where(eq(schema.messages.id, messageId as string));
   const card = callRecapOf(posted?.meta as Record<string, unknown>);
   expect(card?.sections.map((s) => s.atMs)).toEqual([2_300, 245_300, 3_723_900, null]);
-  expect(card?.actionItems.map((i) => i.text)).toEqual(["Fix the export button"]);
+  expect(card?.actionItems.map((i) => [i.text, i.due])).toEqual([["Fix the export button", null]]);
   expect(card?.decisions).toEqual(["Release on Friday"]);
 });
 

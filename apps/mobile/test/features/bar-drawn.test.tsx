@@ -2,8 +2,8 @@ import { beforeEach, expect, test } from "bun:test";
 import type { ReactNode } from "react";
 import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
 import { above } from "../chat";
-import { animate, motion as preference, pressBack, styleOf } from "../native";
-import { ADA_ID, controls, field, meWithRole, phone, press, seedState, settle, show, type } from "../render";
+import { animate, goTo, motion as preference, pressBack, styleOf } from "../native";
+import { ADA_ID, controls, field, meWithRole, phone, press, seedState, settle, show, type, words } from "../render";
 
 const { useAnimatedRef } = await import("react-native-reanimated");
 const { TeamPeek } = await import("../../src/features/chats/TeamPeek");
@@ -14,7 +14,7 @@ const { useBarMotion } = await import("../../src/features/tabs/use-bar-motion");
 const { router } = await import("../../src/ui/navigation");
 const { TabFoot } = await import("../../src/ui/tab-foot");
 const { BarContext } = await import("../../src/features/tabs/control");
-const { useBarCreate } = await import("../../src/features/tabs/use-bar");
+const { useBarCreate, useInFront } = await import("../../src/features/tabs/use-bar");
 const { useDriveCreate } = await import("../../src/features/drive/useDriveCreate");
 const { noteWorkspaceOnScreen } = await import("../../src/features/links/on-screen");
 const { redirectSystemPath } = await import("../../app/+native-intent");
@@ -243,4 +243,27 @@ test("the Drive's + offers its files, and one being made says so where it was pr
   await settle(4);
   expect(phone.opened.at(-1)).toMatchObject({ pathname: "/spreadsheet/[id]" });
   expect(control.get().make).toBeNull();
+});
+
+test("a screen over the tabs draws no place again behind it", async () => {
+  const drawn = { chats: 0, drive: 0 };
+  function Place({ tab }: { tab: "chats" | "drive" }) {
+    const inFront = useInFront(tab);
+    drawn[tab]++;
+    return <p>{`${tab} ${inFront}`}</p>;
+  }
+  const { control } = await overChats(
+    <>
+      <Place tab="chats" />
+      <Place tab="drive" />
+    </>,
+  );
+  await settle();
+  const before = { ...drawn };
+  await act(async () => goTo({ focused: false }));
+  await act(async () => goTo({ focused: true }));
+  expect(drawn).toEqual(before);
+  expect(words()).toContain("chats true");
+  await act(async () => control.arrive("drive"));
+  expect(words()).toMatch(/chats false.*drive true/s);
 });

@@ -56,23 +56,18 @@ export const DASHBOARD_AUDIENCES: readonly DashboardAudience[] = ["workspace", "
 export type DashboardEditPolicy = "viewers" | "owner" | "roles";
 export const DASHBOARD_EDIT_POLICIES: readonly DashboardEditPolicy[] = ["viewers", "owner", "roles"];
 
-/** A home board's fixed tiles, sized in the board's cells as a widget is (ADR 0135 §23). */
-export type HomeTileKey = "waiting" | "working";
+/**
+ * The parts of a person's Home, in the usual order (ADR 0135, addendum of 2026-12-30): what they had open, what waits
+ * on them, who works now, the board's widgets, what ended since their last visit and the routines coming up.
+ */
+export const HOME_TILE_KEYS = ["recents", "waiting", "working", "widgets", "done", "routines"] as const;
+export type HomeTileKey = (typeof HOME_TILE_KEYS)[number];
 export interface HomeTile {
   key: HomeTileKey;
   position: number;
-  w: WidgetWidth;
-  h: WidgetHeight;
+  /** Put away: Home doesn't show it. Not said by an app: as it was. */
+  hidden?: boolean;
 }
-
-/**
- * Where a new home board puts "Waiting on you" and "Working now": first, and after the first two widgets, each half the
- * board wide and 3 rows tall.
- */
-export const DEFAULT_HOME_TILES: readonly HomeTile[] = [
-  { key: "waiting", position: 0, w: 4, h: 3 },
-  { key: "working", position: 3, w: 4, h: 3 },
-];
 
 /** Most roles a board's audience may name (as a channel's, ADR 0125). */
 export const DASHBOARD_ROLES_MAX = 100;
@@ -328,7 +323,7 @@ export interface WidgetWaitView {
 
 export interface DashboardView extends DashboardSummaryView {
   widgets: WidgetView[];
-  /** Home only: the fixed tiles; empty for a board. */
+  /** Home only: its parts, in their person's order; empty while they follow the usual one, and for a board. */
   tiles: HomeTile[];
 }
 
@@ -447,7 +442,7 @@ export interface ShareDashboardInput {
 
 export interface DashboardLayoutInput {
   widgets: { id: string; position: number; w: WidgetWidth; h: WidgetHeight }[];
-  /** Home only. */
+  /** Home only: every part, in order. Without `widgets` among them, from an app that knows only two: left as they are. */
   tiles?: HomeTile[];
 }
 

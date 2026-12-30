@@ -8,10 +8,15 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
+import type { FlowState } from "@/components/ConnectFlow";
+import type { DatabaseFlowState } from "@/components/DatabaseConnect";
+import type { MailFlowState } from "@/components/MailConnect";
 import { useOrg } from "@/components/org-context";
 import { lazyDialog } from "@/lib/lazy-dialog";
+import type { ToastAction } from "@/lib/toast";
 
 /*
  * The app store ("Loja de apps", ADR 0016 addendum of 2026-12-13) as the workspace's shell holds it: one dialog over
@@ -22,12 +27,21 @@ import { lazyDialog } from "@/lib/lazy-dialog";
 
 const LazyAppStore = lazyDialog(() => import("./AppStore").then((m) => m.AppStore));
 
+/** The connect flows the store holds, each by the step it is at. */
+interface ConnectFlows {
+  flow?: FlowState;
+  mailFlow?: MailFlowState;
+  dbFlow?: DatabaseFlowState;
+}
+
 /** Where the store opens: its front, a service's page (`app`, its key in the store) or a server by its `address`. */
-export interface AppStoreOpen {
+export interface AppStoreOpen extends ConnectFlows {
+  /** `false`: the flow alone, without the store. */
+  store?: boolean;
   app?: string;
   /** The agent to filter by when the person chooses Manage apps. */
   forAgentId?: string;
-  /** A server by its address, handed over from the phone: its connect dialog, through the computer (ADR 0299). */
+  /** A server by its address, handed over from the phone or asked of an admin: its connect dialog. */
   address?: string;
 }
 
@@ -65,6 +79,28 @@ export function useOpenAppStore() {
     },
     [open, navigate, org.id],
   );
+}
+
+/**
+ * What the notice of a connect flow opens (`flow`: its next step): there while the page that connected shows, else over
+ * whatever page is open, held by the shell. A page outside the shell has nothing after it to open it, so once it is
+ * left the notice drops the button (`until`).
+ */
+export function useFlowAfter<K extends keyof ConnectFlows>(
+  kind: K,
+  onChange: (flow: NonNullable<ConnectFlows[K]>) => void,
+) {
+  const shell = useAppStore();
+  const shown = useRef(new AbortController());
+  useEffect(() => {
+    if (shown.current.signal.aborted) shown.current = new AbortController();
+    const page = shown.current;
+    return () => page.abort();
+  }, []);
+  return (next: () => NonNullable<ConnectFlows[K]>): Omit<ToastAction, "label"> => ({
+    run: () => (shell && shown.current.signal.aborted ? shell({ store: false, [kind]: next() }) : onChange(next())),
+    until: shell ? undefined : shown.current.signal,
+  });
 }
 
 /**

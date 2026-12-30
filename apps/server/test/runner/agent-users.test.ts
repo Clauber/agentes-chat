@@ -37,6 +37,7 @@ import {
   idleTmpLines,
   joinKvm,
   keepContainers,
+  madeUsers,
   readAccountUsers,
   readAgentUsers,
   rootlessContainers,
@@ -69,6 +70,19 @@ interface OsUser {
   uid: number;
   comment: string;
 }
+
+test("the listed users a computer has: none on a new system disk until each is made, all when it can't say", () => {
+  const listed = [
+    { id: ANA.id, user: "ag-a1b2c3d4", uid: 21000 },
+    { id: BIA.id, user: "ag-b2c3d4e5", uid: 21001 },
+  ];
+  const os = fakeOs();
+  expect(madeUsers(listed, os.run)).toEqual([]);
+  os.users.push({ name: "ag-b2c3d4e5", uid: 21001, comment: "Bia" });
+  expect(madeUsers(listed, os.run)).toEqual(listed.slice(1));
+  os.failNext("getent", 1);
+  expect(madeUsers(listed, os.run)).toEqual(listed);
+});
 
 /** `name:first:count` lines of a subuid or subgid file. */
 const subidLines = (file: string) => (existsSync(file) ? readFileSync(file, "utf8").split("\n").filter(Boolean) : []);
@@ -327,7 +341,7 @@ test("the launcher: the agent's slice, its own temporary folders, its user, abso
     // The shared folder's bin/ (ADR 0115) is named, never on the PATH: every agent can write there. Its own
     // ~/.local/bin is: only it writes there, and its subagents find what it installed by name. Then its plugins'
     // launchers ahead of their programs, so `gplay` and `heygen` run by name (heygen through its launcher).
-    PATH: "/usr/local/bin:/usr/bin:/bin:/home/ag-a1b2c3d4/.local/bin:/home/ag-a1b2c3d4/.local/share/agentes-plugins/run:/home/ag-a1b2c3d4/.local/share/agentes-plugins/bin",
+    PATH: "/opt/agentes-clis:/usr/local/bin:/usr/bin:/bin:/home/ag-a1b2c3d4/.local/bin:/home/ag-a1b2c3d4/.local/share/agentes-plugins/run:/home/ag-a1b2c3d4/.local/share/agentes-plugins/bin",
     AGENTES_SHARED_BIN: "/home/ag-a1b2c3d4/shared/bin",
     LANG: "C.UTF-8",
     ANDROID_ADB_SERVER_PORT: "31627",

@@ -240,19 +240,24 @@ export interface RouteHolder {
 /** How long a route a person waits on gives the idle processes it closed to exit before it calls the sign-in busy. */
 export const YIELD_EXIT_MS = 5000;
 
-/** Whether `proc` exited, now or within `ms`. */
-export function exitWithin(proc: { exited: boolean; onExit(handler: () => void): () => void }, ms: number) {
+/** Whether `proc` exited, now or within `ms`; an abort of `signal` ends the wait. */
+export function exitWithin(
+  proc: { exited: boolean; onExit(handler: () => void): () => void },
+  ms: number,
+  signal?: AbortSignal,
+) {
   return new Promise<boolean>((resolve) => {
-    if (proc.exited) return resolve(true);
+    if (proc.exited || signal?.aborted) return resolve(proc.exited);
     let off = () => {};
-    const timer = setTimeout(() => {
+    const end = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", end);
       off();
       resolve(proc.exited);
-    }, ms);
-    off = proc.onExit(() => {
-      clearTimeout(timer);
-      resolve(true);
-    });
+    };
+    const timer = setTimeout(end, ms);
+    signal?.addEventListener("abort", end, { once: true });
+    off = proc.onExit(end);
   });
 }
 

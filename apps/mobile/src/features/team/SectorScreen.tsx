@@ -1,9 +1,20 @@
-import { type AgentGroup, useAgentGroupAction, useAgentGroups, useMembers } from "@agenteschat/client";
+import {
+  type AgentGroup,
+  useAgentGroupAction,
+  useAgentGroups,
+  useMembers,
+  useWorkspaceUsesApi,
+} from "@agenteschat/client";
+import { amountProblem, amountText } from "@agenteschat/client/lib/amounts";
 import { errorText } from "@agenteschat/client/lib/errors";
+import { readBudget } from "@agenteschat/client/lib/new-agent";
 import { can } from "@agenteschat/client/lib/permissions";
+import { groupBudget } from "@agenteschat/client/lib/usage-parts";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import {
+  Button,
   confirmAction,
   EmptyState,
   GROUPED_ROW,
@@ -12,10 +23,14 @@ import {
   GroupedList,
   GroupedRow,
   haptics,
+  Locked,
   RowBones,
+  SheetFoot,
+  SheetTitle,
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { BudgetField } from "../agents/BudgetSection";
 import { plainRole } from "../agents/logic";
 import { chooseAction, Gap, SettingsPage } from "../settings/parts";
 import { AgentFace } from "../shared/Face";
@@ -26,6 +41,7 @@ import { PromptForm } from "../shared/PromptForm";
 import { goBack, successHaptic, useLatest } from "../shared/parts";
 import { NOBODY, nobodyOption, personOptions } from "../shared/pick-options";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
+import { BudgetBar } from "../usage/CutList";
 
 /** The web's name field (the server takes up to this many characters). */
 const NAME = { max: 80 };
@@ -121,9 +137,9 @@ export function useSectorMenu() {
 
 /**
  * One setor (ADR 0148), from Equipe's list and a setor's menu in Agentes: its name, who cares for it and who stands in
- * (each a row, changed where it is pressed by who manages agents), its agents (each opens its profile), merging it into
- * another, and, last, deleting it as a red row the system's alert confirms, saying its agents go back to Agentes. Its
- * look and its channels stay on the web.
+ * (each a row, changed where it is pressed by who manages agents), its monthly budget, its agents (each opens its
+ * profile), merging it into another, and, last, deleting it as a red row the system's alert confirms, saying its agents
+ * go back to Agentes. Its look and its channels stay on the web.
  */
 export function SectorScreen({ id }: { id: string }) {
   return (
@@ -145,6 +161,7 @@ function Sector({ id }: { id: string }) {
   const action = useAgentGroupAction(orgId);
   const remove = useDeleteSector();
   const merge = useMergeSector();
+  const usesApi = useWorkspaceUsesApi(orgId);
   const group = groups.data?.find((g) => g.id === id);
   const manages = can(org, "manage_agents");
   const failed = (e: unknown) => toast({ title: errorText(t, e), icon: "x" });
@@ -204,6 +221,24 @@ function Sector({ id }: { id: string }) {
         }}
       />,
     );
+  const saved = group.monthlyBudgetUsd ?? null;
+  const setBudget = () =>
+    sheet.open(
+      <BudgetForm
+        title={t("team.sectors.budgetOf", { name: group.name })}
+        saved={saved}
+        save={async (monthlyBudgetUsd) => {
+          try {
+            if (monthlyBudgetUsd !== saved)
+              await action.mutateAsync({ type: "update", groupId: group.id, monthlyBudgetUsd });
+            successHaptic();
+            sheet.close();
+          } catch (error) {
+            failed(error);
+          }
+        }}
+      />,
+    );
   const agents = group.agentIds.flatMap((agentId) => {
     const a = dir.agentById.get(agentId);
     return a ? [a] : [];
@@ -231,6 +266,17 @@ function Sector({ id }: { id: string }) {
           label={t("team.sectors.backupLabel")}
           value={nameOf(group.backupUserId)}
           {...(manages ? { menu: true, onPress: () => void pick(t("team.sectors.backupLabel"), "backupUserId") } : {})}
+        />
+        <BudgetRow
+          group={group}
+          // Undefined to who sees money: an older server, which would drop the amount in silence. On plans alone there is
+          // no bill to hold to a budget.
+          {...(manages &&
+          can(org, "view_usage") &&
+          group.monthlyBudgetUsd !== undefined &&
+          (usesApi || group.budgetUsedPercent !== undefined)
+            ? { onPress: setBudget }
+            : {})}
         />
       </GroupedList>
       {!group.leadUserId ? <GroupedFooter>{t("team.sectors.gap.noLead")}</GroupedFooter> : null}
@@ -264,5 +310,78 @@ function Sector({ id }: { id: string }) {
         </>
       ) : null}
     </SettingsPage>
+  );
+}
+
+/** The department's month against its budget: the amount to who may set it, a line to anyone else, nothing without one. */
+function BudgetRow({ group, onPress }: { group: AgentGroup; onPress?: () => void }) {
+  const { t, i18n } = useTranslation();
+  const budget = groupBudget(t, i18n.language, group);
+  const label = t("rightHand.settings.budget");
+  if (onPress)
+    return budget ? (
+      <GroupedRow
+        icon="wallet"
+        label={label}
+        sub={budget.text}
+        subLines={0}
+        below={<BudgetBar {...budget} />}
+        chevron
+        onPress={onPress}
+      />
+    ) : (
+      <GroupedRow icon="wallet" label={t("team.sectors.setBudget")} chevron onPress={onPress} />
+    );
+  return budget ? (
+    <GroupedRow
+      icon="wallet"
+      label={label}
+      hint={{ name: t("common.about", { label }), text: t("team.sectors.budgetHelp") }}
+      status={budget.text}
+      subLines={2}
+      below={<BudgetBar {...budget} />}
+    />
+  ) : null;
+}
+
+/** A department's monthly budget, empty for none. */
+function BudgetForm({
+  title,
+  saved,
+  save,
+}: {
+  title: string;
+  saved: number | null;
+  save: (amount: number | null) => Promise<void>;
+}) {
+  const { t, i18n } = useTranslation();
+  const [text, setText] = useState(saved === null ? "" : amountText(i18n.language, saved));
+  const [busy, setBusy] = useState(false);
+  const { amount, invalid } = readBudget(text, i18n.language);
+  // A saved 0 left as it is is no mistake.
+  const wrong = invalid && amount !== saved;
+  return (
+    <>
+      <SheetTitle title={title} />
+      <Locked when={busy}>
+        <BudgetField value={text} onChangeText={setText} label={title} autoFocus />
+        <GroupedFooter wrong={wrong}>
+          {(wrong && amountProblem(t, i18n.language, text)) || t("team.sectors.budgetHelp")}
+        </GroupedFooter>
+      </Locked>
+      <SheetFoot>
+        <Button
+          variant="primary"
+          wide
+          label={t("common.save")}
+          loading={busy}
+          disabled={wrong}
+          onPress={() => {
+            setBusy(true);
+            void save(amount).finally(() => setBusy(false));
+          }}
+        />
+      </SheetFoot>
+    </>
   );
 }

@@ -48,6 +48,7 @@
     "./sky/horizon": "./src/sky/horizon.ts",
     "./sky/chart": "./src/sky/chart.ts",
     "./sky/accent": "./src/sky/accent.ts",
+    "./sky/agent": "./src/sky/agent.ts",
     "./sky/avatar": "./src/sky/avatar.ts",
     "./sky/wallpaper": "./src/sky/wallpaper.ts",
     "./sky/call-art": "./src/sky/call-art.ts",

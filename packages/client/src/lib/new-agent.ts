@@ -1,8 +1,9 @@
 import type { TFunction } from "i18next";
 import type { AgentAudience } from "../api/types";
 import type { Level } from "./access-levels";
+import { parseAmount } from "./amounts";
 import { formatBudgetUsd } from "./format";
-import { handleFrom, parseAmount } from "./text";
+import { handleFrom } from "./text";
 
 /**
  * "Criar agente" in steps: the pure part
@@ -310,10 +311,10 @@ export function handleProblemText(t: TFunction, handle: string, taken: Set<strin
 /** Quick amounts next to the budget field (US$ per month). */
 export const QUICK_BUDGETS = [10, 30, 100] as const;
 
-/** Empty = the workspace default (null); otherwise a positive amount, or invalid. */
-export function readBudget(text: string): { amount: number | null; invalid: boolean } {
+/** Empty = the workspace default (null); otherwise a positive amount, or invalid (`amountProblem` says why). */
+export function readBudget(text: string, locale: string): { amount: number | null; invalid: boolean } {
   if (text.trim() === "") return { amount: null, invalid: false };
-  const amount = parseAmount(text);
+  const amount = parseAmount(text, locale);
   return { amount, invalid: !(amount > 0) };
 }
 
@@ -329,6 +330,8 @@ export interface DraftCheck {
   ownerRoleId?: string | null;
   audience: AgentAudience;
   budget: string;
+  /** The person's language: its thousands and decimal signs read the budget. */
+  locale: string;
   /** The chosen model can be used (a key for its provider, or the platform key). */
   modelOk: boolean;
 }
@@ -358,7 +361,7 @@ export function stepErrors(step: NewAgentStep, d: DraftCheck): DraftError[] {
   }
   if (step === "model") {
     if (!d.modelOk) out.push({ field: "model", code: "unavailable" });
-    if (readBudget(d.budget).invalid) out.push({ field: "budget", code: "invalid" });
+    if (readBudget(d.budget, d.locale).invalid) out.push({ field: "budget", code: "invalid" });
   }
   return out;
 }

@@ -6,16 +6,15 @@ import { useOrg } from "@/providers/org";
 import { type ChipLine, Icon, InlineChip, type TextVariant } from "@/ui";
 import { router } from "@/ui/navigation";
 import { messageRefHref } from "../links/app-links";
-import { useColors } from "../shared/hooks";
-import { messageRefWords, refLook } from "./logic";
-import { useChipLine } from "./look";
+import { messageRefWords } from "./logic";
+import { useChipLine, useRefLook } from "./look";
 import { useRowEnv } from "./row-env";
 import { UnreachableRef } from "./UnreachableRef";
 
 /**
  * A message's link in a message (the web's `MessageRef`): "#general › 💬", "@Ana › 💬" in a DM, "#general › Thread ›
  * 💬" for a reply; a tap opens the conversation at that message. One the viewer can't see is a plain "Mensagem sem
- * acesso" that names nothing of its place (`UnreachableRef`). `ink`: over a solid bubble of mine (`refLook`).
+ * acesso" that names nothing of its place (`UnreachableRef`). `ink`: over a solid bubble of mine (`useRefLook`).
  */
 export function MessageRefText({
   link,
@@ -27,11 +26,10 @@ export function MessageRefText({
   ink?: string | undefined;
 }) {
   const { t } = useRowEnv();
-  const c = useColors();
   const { orgId } = useOrg();
   const card = useMessageCard(link.orgId, link.messageId);
   const chipLine = useChipLine(line);
-  const look = refLook(c, ink);
+  const look = useRefLook(ink);
   const icon = <Icon name="chat" size={14} color={look.color} />;
   if (card.isPending) {
     return (

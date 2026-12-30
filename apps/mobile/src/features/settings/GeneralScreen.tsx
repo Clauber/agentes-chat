@@ -99,6 +99,7 @@ export function GeneralScreen() {
   const { orgId, org } = useOrg();
   const settings = useSettings(orgId);
   const update = useUpdateSettings(orgId);
+  const contextSave = useUpdateSettings(orgId);
   const editable = can(org, "configure");
   const personal = isPersonal(org);
   const [name, setName] = useState("");
@@ -122,9 +123,11 @@ export function GeneralScreen() {
   // Back while typing: what was typed and not saved yet goes on the way out (only what was typed here, so a
   // change made elsewhere meanwhile isn't undone).
   const typed = useRef({ name: false, context: false });
-  const latest = useRef({ name, context, settings: settings.data, editable });
+  // What the server is about to keep: undone back to the saved text while a save is on its way, that text goes too.
+  const contextKept = (contextSave.isPending ? contextSave.variables.context : undefined) ?? settings.data?.context;
+  const latest = useRef({ name, context, contextKept, settings: settings.data, editable });
   useEffect(() => {
-    latest.current = { name, context, settings: settings.data, editable };
+    latest.current = { name, context, contextKept, settings: settings.data, editable };
   });
   useEffect(
     () => () => {
@@ -134,7 +137,7 @@ export function GeneralScreen() {
       const patch: Partial<OrgSettings> = {};
       const next = typed.current.name ? nameOnLeave(now.name, now.settings.name) : null;
       if (next && "save" in next) patch.name = next.save;
-      if (typed.current.context && now.context !== now.settings.context) patch.context = now.context;
+      if (typed.current.context && now.context !== now.contextKept) patch.context = now.context;
       if (Object.keys(patch).length === 0) return;
       void api.orgs.updateSettings(orgId, patch).then(
         (s) => {
@@ -147,13 +150,20 @@ export function GeneralScreen() {
     [api, orgId, qc],
   );
 
-  const save = (patch: Partial<OrgSettings>) => {
+  const save = (patch: Partial<OrgSettings>, by = update) => {
     if (!editable) return;
-    update.mutate(patch, {
+    // Its promise, not `mutate`'s callbacks: those are dropped when another field is saved before the answer.
+    by.mutateAsync(patch).then(
       // The control already shows the change (it moves as it is tapped); a screen reader hears that it stuck.
-      onSuccess: () => AccessibilityInfo.announceForAccessibility(t("settings.savedShort")),
-      onError: () => toast({ title: t("mobile.app.failed"), icon: "x" }),
-    });
+      () => AccessibilityInfo.announceForAccessibility(t("settings.savedShort")),
+      () => {
+        // Still in its field, it is typed and not saved again: leaving the field or the screen sends it.
+        const now = latest.current;
+        if (patch.name !== undefined && now.name.trim() === patch.name) typed.current.name = true;
+        if (patch.context !== undefined && now.context === patch.context) typed.current.context = true;
+        toast({ title: t("mobile.app.failed"), icon: "x" });
+      },
+    );
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per zone picked on Fuso (the save reads this render)
@@ -169,6 +179,7 @@ export function GeneralScreen() {
     setName(value);
   };
   const leaveName = () => {
+    if (!typed.current.name) return;
     typed.current.name = false;
     const next = nameOnLeave(name, settings.data?.name);
     if (!next) return;
@@ -182,14 +193,14 @@ export function GeneralScreen() {
     if (overLimit(value, CONTEXT_LIMIT)) return;
     contextTimer.current = setTimeout(() => {
       typed.current.context = false;
-      save({ context: value });
+      save({ context: value }, contextSave);
     }, CONTEXT_SAVE_MS);
   };
   const flushContext = () => {
     clearTimeout(contextTimer.current);
     if (!typed.current.context) return;
     typed.current.context = false;
-    if (settings.data && context !== settings.data.context && !overLimit(context, CONTEXT_LIMIT)) save({ context });
+    if (context !== contextKept && !overLimit(context, CONTEXT_LIMIT)) save({ context }, contextSave);
   };
   const addIdea = (label: string) => {
     changeContext(withIdea(context, label));

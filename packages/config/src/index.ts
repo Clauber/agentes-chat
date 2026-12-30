@@ -1,6 +1,6 @@
 import { createECDH } from "node:crypto";
 import type { z } from "zod";
-import { type Config, configSchema, envVars } from "./schema";
+import { type Config, configSchema, type EnvVarDefinition, envVars } from "./schema";
 
 export { composioAuthConfigs, connectorOAuthApps, githubAppConfig, mcpCallerIdentity } from "./connectors";
 export { type Config, type EnvVarDefinition, type EnvVarName, envVars } from "./schema";
@@ -32,8 +32,13 @@ export class ConfigError extends Error {
  * their `.env` in a single pass.
  */
 export function loadConfig(env: Record<string, string | undefined> = process.env): Config {
-  // Treat empty strings as unset so `FOO=` in a .env file falls back to the default.
-  const raw = Object.fromEntries(Object.keys(envVars).map((key) => [key, env[key] === "" ? undefined : env[key]]));
+  // Treat empty strings as unset so `FOO=` in a .env file falls back to the default, but where empty means off.
+  const raw = Object.fromEntries(
+    Object.entries<EnvVarDefinition>(envVars).map(([key, def]) => [
+      key,
+      env[key] === "" && !def.offWhenEmpty ? undefined : env[key],
+    ]),
+  );
   const result = configSchema.safeParse(raw);
   if (!result.success) {
     throw new ConfigError(
@@ -283,11 +288,12 @@ export function agentMailOf(
     | "AGENT_MAIL_ONLY_ORGS"
     | "AGENT_MAIL_NEW_ADDRESSES"
     | "AGENT_MAIL_OWN_DOMAIN_ORGS"
+    | "AGENT_MAIL_SIGNATURE_ORGS"
   >,
 ) {
   const { AGENT_MAIL_API_KEY, AGENT_MAIL_API_URL, AGENT_MAIL_WEBHOOK_SECRET, AGENT_MAIL_DOMAIN } = config;
   if (!AGENT_MAIL_API_KEY || !AGENT_MAIL_API_URL || !AGENT_MAIL_WEBHOOK_SECRET || !AGENT_MAIL_DOMAIN) return null;
-  const ownDomainOrgs = config.AGENT_MAIL_OWN_DOMAIN_ORGS;
+  const allOr = (orgs: string[]) => (orgs.includes("*") ? null : orgs);
   return {
     apiKey: AGENT_MAIL_API_KEY,
     baseUrl: AGENT_MAIL_API_URL,
@@ -298,7 +304,9 @@ export function agentMailOf(
     /** Agents get an address by themselves. */
     newAddresses: config.AGENT_MAIL_NEW_ADDRESSES === "on",
     /** The workspaces that may have a domain of their own; null: every one. */
-    ownDomainOrgs: ownDomainOrgs.includes("*") ? null : ownDomainOrgs,
+    ownDomainOrgs: allOr(config.AGENT_MAIL_OWN_DOMAIN_ORGS),
+    /** The workspaces whose agents sign with a picture; null: every one. */
+    signatureOrgs: allOr(config.AGENT_MAIL_SIGNATURE_ORGS),
   };
 }
 

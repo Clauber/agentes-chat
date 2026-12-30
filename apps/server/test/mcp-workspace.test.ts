@@ -598,6 +598,34 @@ async function addPrivateEvent(orgId: string) {
   return row?.id ?? "";
 }
 
+test("the audit read goes on from its cursor to older rows, and refuses one it doesn't know", async () => {
+  const { app, orgId } = await start();
+  await t.db.insert(schema.auditLog).values(
+    Array.from({ length: 5 }, (_, i) => ({
+      orgId,
+      actorType: "system" as const,
+      action: "test.paged",
+      targetType: "organization",
+      targetId: orgId,
+      details: { i },
+    })),
+  );
+  const seen: string[] = [];
+  let cursor: string | undefined;
+  do {
+    const { audit } = await read(app.access, "audit", { limit: 2, ...(cursor ? { cursor } : {}) });
+    seen.push(...audit.rows.map((r: Json) => r.id));
+    cursor = audit.next ?? undefined;
+  } while (cursor && seen.length < 100);
+  const all = (await read(app.access, "audit", { limit: 100 })).audit.rows.map((r: Json) => r.id);
+  expect(all.length).toBeGreaterThan(4);
+  expect(seen).toEqual(all);
+
+  const unknown = await callTool(t, app.access, "read_workspace", { what: "audit", cursor: "nope" });
+  expect(unknown.isError).toBe(true);
+  expect(unknown.content[0]?.text).toContain("Unknown cursor");
+});
+
 test("the audit read and its route leave a computer's details out for who holds only view_audit", async () => {
   const { owner, app, api, orgId } = await start();
   const lia = await joinByInvitation(t, owner, orgId, "lia@example.com");

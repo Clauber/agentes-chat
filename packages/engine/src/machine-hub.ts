@@ -146,7 +146,14 @@ import {
   withDevice,
   withTaskLimit,
 } from "./machines";
-import { DISK_LAST_USE, diskWarnLevel, notifyComputerDiskFull, notifyComputerNoChrome } from "./notification-producers";
+import {
+  DISK_ASKED_MS,
+  DISK_LAST_USE,
+  DISK_REARM_USE,
+  diskWarnLevel,
+  notifyComputerDiskFull,
+  notifyComputerNoChrome,
+} from "./notification-producers";
 import { resolveNotifications } from "./notifications";
 import { recordDesktopStarted } from "./operator-events";
 import { enqueue } from "./outbox";
@@ -1011,6 +1018,8 @@ export const helloRetryAfterSeconds = (random = Math.random) => 2 + Math.floor(r
 
 /** How often a cross-replica caller reads its request's row while the pub/sub delivers (its signal wakes it first). */
 export const RPC_QUIET_POLL_MS = 5_000;
+/** A look shared by a process's waiting requests that got none of its reads back for this long counts as failed. */
+const RPC_LOOK_MAX_MS = 30_000;
 /** For how long after the pub/sub missed events (`listenResumedTopic`) callers read it every `rpcPollMs` instead. */
 const RPC_TROUBLED_MS = 60_000;
 /** A link is handed over at someone's asking only once it was up this long: a computer moves at most once in it. */
@@ -1166,8 +1175,8 @@ export function createMachineHub(deps: MachineHubDeps) {
     // Unread, nothing is sent: the runner keeps the list it was sent last.
     const rows = follows ? await releases.rows().catch(() => null) : [];
     if (!rows) return;
-    const { pins, released } = effectivePins(rows, deps.cliReleases);
-    send(conn, { type: "clis.pins", pins: pins as unknown as Record<string, unknown>, released });
+    const { pins, released, agentClis } = effectivePins(rows, deps.cliReleases);
+    send(conn, { type: "clis.pins", pins: pins as unknown as Record<string, unknown>, released, agentClis });
   };
 
   const sendText = (conn: MachineConnection, text: string) => {
@@ -1891,11 +1900,12 @@ export function createMachineHub(deps: MachineHubDeps) {
   async function stored(machineId: string, frame: McpCall, run: () => Promise<McpOutcome>, readThere = false) {
     const out: McpOutcome = await run().catch(bridgeFailed);
     const kept: McpOutcome = out.ok ? { ...out, text: cutText(out.text, MCP_TEXT_CHARS) } : out;
-    const write = async (result: McpOutcome) => {
-      await db.update(machineMcpCalls).set({ result, createdAt: new Date() }).where(callKey(machineId, frame.callId));
+    const store = async () => {
+      await db
+        .update(machineMcpCalls)
+        .set({ result: kept, createdAt: new Date() })
+        .where(callKey(machineId, frame.callId));
     };
-    // Text Postgres refuses (a NUL in a command's output) must not lose the answer to a process that reads it there.
-    const store = () => write(kept).catch(() => write(pgSafeJson(kept)));
     await (readThere ? untilWritten(store) : store()).catch(() => undefined);
     return kept;
   }
@@ -2353,13 +2363,28 @@ export function createMachineHub(deps: MachineHubDeps) {
     const wasWarned = diskWarnLevel(prev?.diskWarned, undefined);
     const use = next?.diskUse;
     const diskWarned = diskWarnLevel(prev?.diskWarned, use);
+    // The agents' one suggestion for this crossing stays taken until the disk is under `DISK_REARM_USE` and a week has
+    // gone by.
+    const askedOver =
+      prev?.diskAsked !== undefined &&
+      use !== undefined &&
+      use < DISK_REARM_USE &&
+      now.getTime() - Date.parse(prev.diskAsked) > DISK_ASKED_MS;
+    const report = next && JSON.stringify({ ...next, ...(diskWarned ? { diskWarned } : {}), at });
     const changed = await db
       .update(machines)
       .set({
         lastSeenAt: now,
         online: true,
         ...(networkTransition !== undefined ? { networkTransition } : {}),
-        ...(next ? { load: { ...next, ...(diskWarned ? { diskWarned } : {}), at } } : {}),
+        // `diskAsked` is read from the row as it is written: an agent may take it between the read above and this.
+        ...(report
+          ? {
+              load: askedOver
+                ? sql`${report}::jsonb`
+                : sql`${report}::jsonb || jsonb_strip_nulls(jsonb_build_object('diskAsked', ${machines.load}->'diskAsked'))`,
+            }
+          : {}),
         ...(browserTraffic ? { browserTraffic: { ...browserTraffic, at } } : {}),
         ...(conn.kind !== "managed" ? { egress: null } : egress ? { egress: { ...egress, at } } : {}),
       })
@@ -2572,12 +2597,103 @@ export function createMachineHub(deps: MachineHubDeps) {
    * (`startPings`), so a row a little past `machineOnline`'s window is a computer that was slow for a moment (a disk
    * that makes its writes wait); only one stale for far longer than the holder would keep it says that replica died.
    */
-  const holderGone = (row: MachineRow, replica: string) =>
+  type HolderRow = Pick<MachineRow, "online" | "connectedReplica" | "lastSeenAt" | "deletedAt" | "protocol">;
+  const holderGone = (row: HolderRow, replica: string) =>
     Boolean(row.deletedAt) ||
     !row.online ||
     row.connectedReplica !== replica ||
     !row.lastSeenAt ||
     Date.now() - row.lastSeenAt.getTime() > holderSilentMs;
+
+  /** What a look at its rows tells a waiting request. No `status`: that read failed, or its row is gone. */
+  interface RpcSeen {
+    status?: string;
+    /** Its computer's row, null when there is none. Undefined: not asked for, or that read failed. */
+    on?: HolderRow | null;
+  }
+  interface RpcWaiter {
+    rpcId: string;
+    /** Set when it is time to see whether the replica asked still holds this computer's socket. */
+    machineId: string | null;
+    /** Null: it reads its rows itself. */
+    tell: (seen: RpcSeen | null) => void;
+  }
+  /** The requests of this process whose rows are read next, by the instant (`performance.now`) they are read at. */
+  const rpcLooks = new Map<number, { waiting: Set<RpcWaiter>; timer: ReturnType<typeof setTimeout> }>();
+
+  /** The first instant after `from` that is a multiple of `every`: the same one for every request waiting. */
+  const shared = (every: number, from: number) => (Math.floor(from / every) + 1) * every;
+
+  /** One statement for the status of all these requests, one for the computers of those that ask for theirs. */
+  async function readTogether(waiting: Set<RpcWaiter>) {
+    const read = () => {
+      const asked = [...waiting];
+      const rpcIds = asked.map((w) => w.rpcId);
+      const machineIds = [...new Set(asked.flatMap((w) => w.machineId ?? []))];
+      return Promise.all([
+        // Never the replies: one can be megabytes, and whoever is answered reads its own.
+        db
+          .select({ id: machineRpc.id, status: machineRpc.status })
+          .from(machineRpc)
+          .where(inArray(machineRpc.id, rpcIds))
+          .catch(() => []),
+        machineIds.length
+          ? db
+              .select({
+                id: machines.id,
+                online: machines.online,
+                connectedReplica: machines.connectedReplica,
+                lastSeenAt: machines.lastSeenAt,
+                deletedAt: machines.deletedAt,
+                protocol: machines.protocol,
+              })
+              .from(machines)
+              .where(inArray(machines.id, machineIds))
+              .catch(() => null)
+          : null,
+      ]);
+    };
+    // A read can hang for good (a dead connection) and must not hold every request of this process: it is asked again
+    // at the usual pace, and the first one back counts, so a database that is only slow is still heard.
+    const reads: ReturnType<typeof read>[] = [];
+    let back: Awaited<ReturnType<typeof read>> | null = null;
+    for (const until = performance.now() + RPC_LOOK_MAX_MS; !back && waiting.size && performance.now() < until; ) {
+      reads.push(read());
+      back = await within(Promise.race(reads), rpcQuietPollMs);
+    }
+    const [rows, computers] = back ?? [[], null];
+    const statuses = new Map(rows.map((row) => [row.id, row.status]));
+    const holders = computers && new Map(computers.map((row) => [row.id, row]));
+    // Whoever left meanwhile (its answer's signal came) is no longer in `waiting`.
+    for (const { rpcId, machineId, tell } of waiting) {
+      tell({ status: statuses.get(rpcId), on: machineId && holders ? (holders.get(machineId) ?? null) : undefined });
+    }
+  }
+
+  /** Has a request's rows read at `at`, with those of all others that asked for that instant. Returns how it leaves. */
+  function lookAt(at: number, waiter: RpcWaiter) {
+    let look = rpcLooks.get(at);
+    if (!look) {
+      const waiting = new Set<RpcWaiter>();
+      const read = () => {
+        rpcLooks.delete(at);
+        // One that could not even be asked: each request finds out by a read of its own, and ends as that says.
+        readTogether(waiting).catch(() => {
+          for (const { tell } of waiting) tell(null);
+        });
+      };
+      look = { waiting, timer: setTimeout(read, Math.max(0, at - performance.now())) };
+      rpcLooks.set(at, look);
+    }
+    const { waiting, timer } = look;
+    waiting.add(waiter);
+    return () => {
+      waiting.delete(waiter);
+      if (waiting.size || rpcLooks.get(at)?.waiting !== waiting) return;
+      clearTimeout(timer);
+      rpcLooks.delete(at);
+    };
+  }
 
   async function callRemote<Op extends MachineOp>(
     machine: {
@@ -2639,7 +2755,11 @@ export function createMachineHub(deps: MachineHubDeps) {
     const deadline = Date.now() + (options.timeoutMs ?? requestTimeoutMs(request)) + 10_000;
     // The holder takes a request the moment it hears of it: a turn nobody took by then was never heard of.
     const takenBy = request.op === "brain.turn" ? Date.now() + BRAIN_IDLE_TIMEOUT_MS : deadline;
-    let checkedAt = Date.now();
+    // The first look at the computer comes a full `rpcLivenessMs` after the request, as its own statement if need be:
+    // one still being handed over gets that long. The next ones fall on instants all requests share.
+    let checkAt = performance.now() + rpcLivenessMs;
+    let lookedAt = 0;
+    let look: RpcSeen | null = null;
     try {
       await pubsub.publish(machineRpcTopic(machine.connectedReplica), {
         type: "machine.rpc",
@@ -2649,13 +2769,18 @@ export function createMachineHub(deps: MachineHubDeps) {
         ...(options.onOutput ? { output: true } : {}),
       });
       for (;;) {
+        const seen: RpcSeen | null = look;
+        look = null;
         // A read that fails (the database restarting under a long turn) is no answer: the holder still serves the
         // request, so it is read again until the deadline, never thrown into the turn as the computer's error.
-        const [row] = await db
-          .select({ status: machineRpc.status, reply: machineRpc.reply })
-          .from(machineRpc)
-          .where(eq(machineRpc.id, rpc.id))
-          .catch(() => []);
+        const [row] =
+          seen && seen.status !== "done" && seen.status !== "failed"
+            ? [{ status: seen.status, reply: null }]
+            : await db
+                .select({ status: machineRpc.status, reply: machineRpc.reply })
+                .from(machineRpc)
+                .where(eq(machineRpc.id, rpc.id))
+                .catch(() => []);
         if (row && (row.status === "done" || row.status === "failed")) {
           const reply = row.reply as RpcReply | null;
           if (reply?.ok) return reply.data as MachineReplies[Op];
@@ -2672,25 +2797,22 @@ export function createMachineHub(deps: MachineHubDeps) {
         if (left) throw new TurnLeftError();
         // The replica asked no longer holds the socket (the runner came back elsewhere, or that replica
         // died): its answer will never come, so the request ends now as offline.
-        if (Date.now() - checkedAt >= rpcLivenessMs) {
-          checkedAt = Date.now();
-          const now = await getMachineById(db, machine.id).catch(() => undefined);
-          if (now !== undefined && (!now || holderGone(now, machine.connectedReplica))) {
-            const [gone] = await db
-              .update(machineRpc)
-              .set({ status: "failed", repliedAt: new Date() })
-              .where(and(eq(machineRpc.id, rpc.id), inArray(machineRpc.status, ["pending", "running"])))
-              .returning({ id: machineRpc.id });
-            // No row: the answer landed meanwhile (read on the next pass).
-            if (gone) {
-              // A runner that holds its turns and commands through a drop keeps this one for the reattach that follows
-              // (`callTurnThroughDrops`, `callCommandThroughDrops`): a cancel would end what it is about to take back.
-              if (!outlivesLink(request, now?.protocol ?? 0)) onAbort();
-              // Already being served there when that replica went: it may have run.
-              throw row?.status === "running" ? new MachineDroppedError(machine.name) : foundAway(machine);
-            }
-            continue;
+        const now = seen?.on;
+        if (now !== undefined && (!now || holderGone(now, machine.connectedReplica))) {
+          const [gone] = await db
+            .update(machineRpc)
+            .set({ status: "failed", repliedAt: new Date() })
+            .where(and(eq(machineRpc.id, rpc.id), inArray(machineRpc.status, ["pending", "running"])))
+            .returning({ id: machineRpc.id });
+          // No row: the answer landed meanwhile (read on the next pass).
+          if (gone) {
+            // A runner that holds its turns and commands through a drop keeps this one for the reattach that follows
+            // (`callTurnThroughDrops`, `callCommandThroughDrops`): a cancel would end what it is about to take back.
+            if (!outlivesLink(request, now?.protocol ?? 0)) onAbort();
+            // Already being served there when that replica went: it may have run.
+            throw row?.status === "running" ? new MachineDroppedError(machine.name) : foundAway(machine);
           }
+          continue;
         }
         if (Date.now() >= deadline || (row?.status === "pending" && Date.now() >= takenBy)) {
           const [untaken] = await db
@@ -2702,17 +2824,46 @@ export function createMachineHub(deps: MachineHubDeps) {
           if (!untaken && Date.now() < deadline) continue;
           throw new MachineRequestError("timeout", `the computer ${machine.name} did not answer in time`);
         }
-        await new Promise<void>((resolve) => {
-          const pollMs = Date.now() < rpcTroubledUntil ? rpcPollMs : rpcQuietPollMs;
-          const timer = setTimeout(done, Math.min(pollMs, rpcLivenessMs, Math.max(0, deadline - Date.now())));
-          function done() {
-            clearTimeout(timer);
+        look = await new Promise<RpcSeen | null>((resolve) => {
+          const now = performance.now();
+          const troubled = Date.now() < rpcTroubledUntil;
+          const every = Math.min(troubled ? rpcPollMs : rpcQuietPollMs, rpcLivenessMs);
+          // A timer may fire a little before its instant: the look after it is still the next one.
+          const next = troubled || lookedAt ? shared(every, Math.max(now, lookedAt)) : now + every;
+          const at = Math.min(next, checkAt);
+          const checks = at >= checkAt;
+          const done = (seen: RpcSeen | null) => {
+            leave();
+            clearTimeout(over);
             wake = null;
-            rpcWaiting.delete(done);
-            resolve();
-          }
-          wake = done;
-          rpcWaiting.add(done);
+            rpcWaiting.delete(woken);
+            resolve(seen);
+          };
+          const woken = () => done(null);
+          const waiter: RpcWaiter = {
+            rpcId: rpc.id,
+            machineId: checks ? machine.id : null,
+            tell: (seen) => {
+              lookedAt = at;
+              // From now when the read was slow: the looks that fell due meanwhile are not made up for.
+              if (checks) checkAt = shared(rpcLivenessMs, Math.max(at, performance.now()));
+              done(seen);
+            },
+          };
+          let leave = lookAt(at, waiter);
+          // Its deadline is its own: it is looked at then too, even while a read shared with others is late.
+          const over = setTimeout(
+            () => {
+              const end = performance.now();
+              const leaves = [leave, lookAt(end, { ...waiter, machineId: end < checkAt ? null : machine.id })];
+              leave = () => {
+                for (const each of leaves) each();
+              };
+            },
+            Math.max(0, deadline - Date.now()),
+          );
+          wake = woken;
+          rpcWaiting.add(woken);
         });
       }
     } finally {

@@ -95,7 +95,7 @@ test("a feedback email: what was reported is quoted, the app's facts listed, the
       "This answer is wrong",
       "About agent message from Ada",
       "> Deploy done.\n> <i>All green</i>",
-      "Files · links open until 2026-12-09:\n- screen.png (2 KB): https://chat.example.com/api/feedback-files/tok",
+      "Files · links open until December\u00a09,\u00a02026:\n- screen.png (2 KB): https://chat.example.com/api/feedback-files/tok",
       "--\nFrom: Ana Lima <ana@example.com>\nRoute: /org/$orgId/dm/agent/$agentId\nBroken Bcc: x\nServer: 1.2.3\n",
     ].join("\n\n"),
   );

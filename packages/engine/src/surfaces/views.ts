@@ -13,7 +13,7 @@ import { publicPageLink } from "../message-links";
 import { can, getMembership, requireActiveMembership, requirePermission } from "../organizations";
 import { place } from "../places";
 import { personLocale } from "../requester";
-import { isRightHand } from "../right-hand";
+import { isRightHandId } from "../right-hand";
 import type { SecretRequestView } from "../secrets";
 import { billingHold } from "../standing";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
@@ -570,11 +570,7 @@ export function createSurfaceViewToolSource(): ToolSource {
     name: "surface-views",
     async tools(ctx) {
       if (!ctx.runId || !surfaceOn()) return [];
-      const [agent] = await ctx.db
-        .select({ builtin: agents.builtin })
-        .from(agents)
-        .where(and(eq(agents.orgId, ctx.orgId), eq(agents.id, ctx.agentId)));
-      return isRightHand(agent) ? [tool] : [];
+      return (await isRightHandId(ctx.db, ctx.orgId, ctx.agentId)) ? [tool] : [];
     },
   };
 }

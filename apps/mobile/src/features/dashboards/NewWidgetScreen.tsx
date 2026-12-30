@@ -415,14 +415,7 @@ export function NewWidgetScreen({ dashboardId }: { dashboardId: string }) {
         <Text variant="footnote" tone="muted">
           {t("widgets.needsAi.body", { name: look.name })}
         </Text>
-        {aiWay && "locked" in aiWay ? (
-          <Text variant="footnote" tone="muted">
-            {aiWay.locked}
-          </Text>
-        ) : null}
-        {aiWay && "connect" in aiWay ? (
-          <Button size="sm" variant="secondary" label={t("connectAi.title.any")} onPress={aiWay.connect} />
-        ) : null}
+        {aiWay ? <Button size="sm" variant="secondary" {...aiWay} /> : null}
       </View>
     );
   } else if (phase === "failed" && draft) {

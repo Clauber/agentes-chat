@@ -1,4 +1,4 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, jest, test } from "bun:test";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -16,8 +16,10 @@ import {
   codexCandidates,
   detectExecutors,
   EXECUTORS_EXIT_STRIKES,
+  EXECUTORS_GONE_MS,
   EXECUTORS_RETRY_MS,
   EXECUTORS_TTL_MS,
+  type ExecutorRun,
   newerVersion,
   resolveCommand,
   versionLine,
@@ -141,14 +143,24 @@ test("detection: only a missing binary is not installed; a timeout or failing ex
   // Claude Code answered its version but its login check timed out: the login last seen stands.
   const authTimeout = (c: string, args: string[]) =>
     c === "claude" ? (args[0] === "auth" ? { ...TIMED_OUT } : { status: 0, stdout: "2.1.301\n" }) : { ...NOT_FOUND };
+  const read = (words: string) => expect.stringContaining(`the computer's look: ${words}, at `);
   expect(await detectExecutors(authTimeout, good)).toEqual({
     found: { claude: { version: "2.1.300", loggedIn: true } },
     unsure: true,
+    gone: { codex: read("spawn ENOENT") },
   });
-  // Gone from the PATH: not installed any more, and that is a sure answer.
-  expect(await detectExecutors(() => ({ ...NOT_FOUND }), good)).toEqual({ found: {}, unsure: false });
-  // A shim whose interpreter is gone: the shell's "not found" is as sure.
-  expect(await detectExecutors(() => ({ status: 127, stdout: "" }), good)).toEqual({ found: {}, unsure: false });
+  // Gone from the PATH: not found, with what the look read. Whether it leaves is the list's to say (below).
+  expect(await detectExecutors(() => ({ ...NOT_FOUND }), good)).toEqual({
+    found: {},
+    unsure: false,
+    gone: { claude: read("spawn ENOENT"), codex: read("spawn ENOENT") },
+  });
+  // A shim whose interpreter is gone: the shell's "not found" says the same.
+  expect(await detectExecutors(() => ({ status: 127, stdout: "" }), good)).toEqual({
+    found: {},
+    unsure: false,
+    gone: { claude: read("exit 127, no words"), codex: read("exit 127, no words") },
+  });
   // A launcher left behind keeps failing: dropped after a few looks in a row.
   const strikes = {};
   for (let i = 1; i < EXECUTORS_EXIT_STRIKES; i++) {
@@ -159,6 +171,118 @@ test("detection: only a missing binary is not installed; a timeout or failing ex
     found: { broken: { claude: said, codex: said } },
     unsure: false,
   });
+});
+
+/** A computer with every CLI but Claude Code; while `answer` is set, OpenCode's version look gets that instead. */
+function listed() {
+  const versions: Record<string, string> = {
+    codex: "codex-cli 0.80.0",
+    agent: "2026.01.02-abcdef0",
+    opencode: "1.2.3",
+    grok: "grok 1.2.3",
+    agy: "1.2.3",
+    devin: "devin 3000.1.2 (abcdef012345)",
+  };
+  const pc = {
+    now: 0,
+    looks: 0,
+    answer: undefined as ReturnType<ExecutorRun> | undefined,
+    told: [] as string[],
+    log: [] as string[],
+  };
+  const run: ExecutorRun = (command, args) => {
+    if (!versions[command]) return { ...NOT_FOUND };
+    if (args[0] !== "--version") return { status: 1, stdout: "" };
+    if (command !== "opencode") return { status: 0, stdout: `${versions[command]}\n` };
+    pc.looks++;
+    return pc.answer ?? { status: 0, stdout: `${versions[command]}\n` };
+  };
+  const cached = cachedExecutors({
+    now: () => pc.now,
+    run,
+    onChange: (found) => pc.told.push(Object.keys(found).join(" ")),
+    log: (line) => pc.log.push(line),
+  });
+  return { pc, cached };
+}
+const ALL = "codex cursor opencode grok antigravity devin";
+
+test.each([
+  ["no such file", { ...NOT_FOUND }, "spawn ENOENT"],
+  [
+    "a launcher that couldn't start it",
+    { status: 126, stdout: "", stderr: "setpriv: failed to execute opencode: Text file busy\n" },
+    'exit 126, "setpriv: failed to execute opencode: Text file busy"',
+  ],
+  ["an answer with no version", { status: 0, stdout: "" }, "exit 0, no words"],
+])(
+  "detection: one look that doesn't find a listed CLI (%s) never takes it away; the retry does",
+  async (_, answer, read) => {
+    const { pc, cached } = listed();
+    await cached.ready();
+    expect(pc.told).toEqual([ALL]);
+    pc.answer = answer;
+    pc.now = EXECUTORS_TTL_MS;
+    jest.useFakeTimers();
+    try {
+      expect((await cached.fresh()).opencode).toEqual({ version: "1.2.3" });
+      expect(pc.told).toEqual([ALL]);
+      expect(pc.log).toHaveLength(1);
+      expect(pc.log[0]).toStartWith(
+        `opencode wasn't found, and stays until a later look says so too (the computer's look: ${read}, at `,
+      );
+      // The look by itself 30 s later says the same: it left.
+      expect(pc.looks).toBe(2);
+      pc.now += EXECUTORS_RETRY_MS;
+      jest.advanceTimersByTime(EXECUTORS_RETRY_MS);
+    } finally {
+      jest.useRealTimers();
+    }
+    await waitFor(() => pc.told.length === 2);
+    expect(pc.looks).toBe(3);
+    expect(pc.told[1]).toBe(ALL.replace("opencode ", ""));
+    expect(pc.log).toHaveLength(2);
+    expect(pc.log[1]).toStartWith(`opencode left the programs here (the computer's look: ${read}, at `);
+    // Not listed any more: "not found" is its usual answer, with nothing to confirm or say.
+    pc.now += EXECUTORS_TTL_MS;
+    expect((await cached.fresh()).opencode).toBeUndefined();
+    expect(pc.log).toHaveLength(2);
+  },
+);
+
+test("detection: only looks apart, one after the other, take a listed CLI away", async () => {
+  const { pc, cached } = listed();
+  await cached.ready();
+  const look = async (after: number, answer?: ReturnType<ExecutorRun>) => {
+    pc.now += after;
+    pc.answer = answer;
+    return Object.keys(await cached.fresh()).join(" ");
+  };
+  // Two looks at once (a forced one, right after) are one answer.
+  expect(await look(EXECUTORS_TTL_MS, { ...NOT_FOUND })).toBe(ALL);
+  expect(await look(EXECUTORS_GONE_MS - 1, { ...NOT_FOUND })).toBe(ALL);
+  // It answered in between, or a look couldn't tell: counted from the start again.
+  expect(await look(EXECUTORS_GONE_MS)).toBe(ALL);
+  expect(await look(EXECUTORS_GONE_MS, { ...NOT_FOUND })).toBe(ALL);
+  expect(await look(EXECUTORS_GONE_MS, { ...TIMED_OUT })).toBe(ALL);
+  expect(await look(EXECUTORS_GONE_MS, { ...NOT_FOUND })).toBe(ALL);
+  expect(pc.told).toEqual([ALL]);
+  expect(await look(EXECUTORS_GONE_MS, { ...NOT_FOUND })).toBe(ALL.replace("opencode ", ""));
+});
+
+test("detection: a CLI never listed stays out at once, with no early retry", async () => {
+  const { pc, cached } = listed();
+  pc.answer = { ...NOT_FOUND };
+  jest.useFakeTimers();
+  try {
+    expect((await cached.ready()).opencode).toBeUndefined();
+    jest.advanceTimersByTime(EXECUTORS_TTL_MS);
+    expect((await cached.ready()).opencode).toBeUndefined();
+  } finally {
+    jest.useRealTimers();
+  }
+  expect(pc.looks).toBe(1);
+  expect(pc.log).toEqual([]);
 });
 
 test("detection: a CLI that is there and won't start is broken with its error, not missing", async () => {

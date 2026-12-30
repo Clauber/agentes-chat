@@ -36,7 +36,7 @@ import {
   useMatchMedia,
 } from "@agenteschat/ui";
 import type { PosterId } from "@agenteschat/ui/usage/posters";
-import { Link } from "@tanstack/react-router";
+import { Link, useSearch } from "@tanstack/react-router";
 import { type CSSProperties, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ErrorState, LoadingPage } from "@/components/Loading";
@@ -276,7 +276,12 @@ function Period({
   const { org } = useOrg();
   const groups = useAgentGroups(org.id).data;
   const ways = useMemo(() => usageWays(view, sources, groups), [view, sources, groups]);
-  const [picked, setBy] = useState<UsageWay>("agents");
+  // A link may ask for a way (`?by=departments`, a department's budget notice).
+  const { by: asked } = useSearch({ strict: false }) as { by?: UsageWay };
+  const [picked, setBy] = useState<UsageWay>(asked ?? "agents");
+  useEffect(() => {
+    if (asked) setBy(asked);
+  }, [asked]);
   const by = ways.includes(picked) ? picked : (ways[0] ?? "agents");
   const [over, setOver] = useState<string | null>(null);
   const [pinned, setPinned] = useState<string | null>(null);

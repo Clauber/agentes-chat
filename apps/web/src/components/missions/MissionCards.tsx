@@ -82,7 +82,7 @@ import { useChannelActions } from "@/components/channel-actions";
 import { ErrorState } from "@/components/Loading";
 import { MachineIcon, TerminalFallback } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
-import { ShowRequestsButton, useIsThisMac } from "@/components/ThisMac";
+import { ShowRequestsAction, useIsThisMac } from "@/components/ThisMac";
 import { useNamesComputers } from "@/components/WorkspaceComputer";
 import { useDirectory } from "@/hooks/useDirectory";
 import { inlineWords } from "@/lib/markdown";
@@ -1216,15 +1216,11 @@ export function TaskNoticeLine({ message }: { message: Message }) {
       data-message-id={message.id}
       mark={<Icon name={NOTICE_ICON[notice.code] ?? "computer"} size={14} />}
       time={formatTime(i18n.language, message.createdAt)}
+      actions={notice.code === "machine_access_requested" && here ? <ShowRequestsAction /> : undefined}
       below={
         <>
           {blocked.length > 0 && task?.missionId && (
             <BlockedCommands missionId={task.missionId} taskId={task.id} blocked={blocked} />
-          )}
-          {notice.code === "machine_access_requested" && here && (
-            <span className="mi-evt__act">
-              <ShowRequestsButton />
-            </span>
           )}
           {notice.code === "machine_access_requested" && !here && onComputer && requestId && (
             <span className="mi-evt__act">

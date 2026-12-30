@@ -85,6 +85,7 @@ const COMMANDS: &[&str] = &[
     "screen_request",
     "disk_access",
     "accessibility_access",
+    "accessibility_request",
     "network_ask",
     "privacy_open",
     "setup_state_get",

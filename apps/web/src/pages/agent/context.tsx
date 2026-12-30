@@ -13,8 +13,8 @@ import type { AgentSection, AgentTab, Edits, Field, Look, Saved, Viewer } from "
 
 /** One unsaved change, as the save bar and the cards say it. */
 export interface Change {
-  key: string;
-  field: Field;
+  key: keyof Edits;
+  field: keyof Edits;
   label: string;
   was: string;
   now: string;
@@ -38,8 +38,6 @@ export interface Draft {
   audience: AgentAudience;
   /** "Quem pode editar": the choice and who is picked (kept while "owner" is chosen; saved empty then). */
   editors: EditorsValue;
-  levels: Record<string, LevelState>;
-  repos: RepoChoice | undefined;
   skills: string[] | undefined;
   channels: string[] | undefined;
   /** `NO_GROUP` or a group id; undefined until the groups load. */
@@ -54,14 +52,19 @@ export interface AgentEdit {
   saved: Saved;
   draft: Draft;
   edits: Edits;
-  set: <F extends Exclude<keyof Edits, "levels">>(field: F, value: Edits[F]) => void;
-  setLevel: (resourceId: string, level: Level) => void;
-  revert: (key: string) => void;
+  set: <F extends keyof Edits>(field: F, value: Edits[F]) => void;
+  /** Its level on each resource, one on its way to the server already as asked for. */
+  levels: Record<string, LevelState>;
+  /** Saves at once, and the toast takes it back. */
+  saveLevels: (resources: AccessResource[], level: Level) => void;
+  /** Its GitHub repositories, the same way; undefined until they load. */
+  repos: RepoChoice | undefined;
+  saveRepos: (next: RepoChoice) => void;
+  revert: (key: keyof Edits) => void;
   changes: Change[];
-  /** The change for a key (a field, or `levels:{id}`). */
-  changeOf: (key: string) => Change | undefined;
+  changeOf: (key: keyof Edits) => Change | undefined;
   can: (field: Field) => boolean;
-  errors: { name?: string; handle?: string; budget?: string; audience?: string; repos?: string; instructions?: string };
+  errors: { name?: string; handle?: string; budget?: string; audience?: string; instructions?: string };
   /** The access tree's resources (empty while loading or unavailable). */
   resources: AccessResource[];
   accessState: "loading" | "ready" | "unavailable";
@@ -97,7 +100,7 @@ export function useAgentEdit() {
 }
 
 /** "Desfazer" for a changed card or row: the tab's count and the save bar already say that something changed. */
-export function ChangedTag({ changeKey }: { changeKey: string }) {
+export function ChangedTag({ changeKey }: { changeKey: keyof Edits }) {
   const { t } = useTranslation();
   const { changeOf, revert } = useAgentEdit();
   const c = changeOf(changeKey);
@@ -117,7 +120,7 @@ export function ChangedTag({ changeKey }: { changeKey: string }) {
 }
 
 /** "Antes: <s>old value</s>" under a changed field. */
-export function WasLine({ changeKey }: { changeKey: string }) {
+export function WasLine({ changeKey }: { changeKey: keyof Edits }) {
   const { t } = useTranslation();
   const c = useAgentEdit().changeOf(changeKey);
   if (!c?.was) return null;
@@ -172,7 +175,7 @@ export function CardHead({
   icon: IconName;
   title: ReactNode;
   id?: string;
-  changeKeys?: string[];
+  changeKeys?: (keyof Edits)[];
   /** Shown when nothing changed and the viewer can't edit. */
   lock?: Field;
   action?: ReactNode;

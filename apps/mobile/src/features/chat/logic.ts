@@ -27,7 +27,7 @@ import {
 import { splitChannelRefs } from "@agenteschat/client/lib/channel-refs";
 import { type RunPosition, runPosition } from "@agenteschat/client/lib/chat";
 import { CHAT_RHYTHM, type ChatStyle, type ChatTextSize, type ChatTone } from "@agenteschat/client/lib/chat-look";
-import { choiceAnsweredBelow } from "@agenteschat/client/lib/choices";
+import { pickedOnCardAbove } from "@agenteschat/client/lib/choices";
 import type { ConsultPairItem } from "@agenteschat/client/lib/consult-group";
 import { agentsByAnyHandle } from "@agenteschat/client/lib/directory";
 import { capitalize } from "@agenteschat/client/lib/format";
@@ -96,11 +96,11 @@ export const PAGE_FACE = 28;
 /** From the line that names the speaker to their words. */
 export const PAGE_UNDER_NAME = space[2];
 /**
- * How far down the face and the name's line start on that line, so they share one middle whatever the text size: the
+ * How far down the face and the name's line (`nameLine`, as drawn) start on that line, so they share one middle: the
  * smaller of the two stands in, and what wraps under the name never moves it off the face.
  */
-export function pageHeadOf(nameLine: number, fontScale: number): { face: number; words: number } {
-  const over = (PAGE_FACE - nameLine * Math.min(fontScale, CHAT_TEXT_MAX_SCALE)) / 2;
+export function pageHeadOf(nameLine: number): { face: number; words: number } {
+  const over = (PAGE_FACE - nameLine) / 2;
   return { face: Math.max(0, -over), words: Math.max(0, over) };
 }
 /** Where my own bubble may start on a page: it takes three quarters across, so mine never reads as a column of theirs. */
@@ -651,15 +651,20 @@ export type ChatRow =
       continued?: boolean;
       /** The message it groups under (what hangs under that one ends the run: `runAround`). */
       above?: Message;
-      /** A consulted agent's words no message of its asker quotes: its question's pair row in their place. */
+      /** A consulted agent's folded words: its question's pair row in their place. */
       standIn?: RunConsultation;
+      /** A consulted agent's files alone: its words stay in the two agents' conversation (`ConsultPlaces.wordless`). */
+      wordless?: true;
+      /** In a DM, right after another agent's message: its name, which the DM leaves out otherwise. */
+      named?: true;
       /** The works its run handed over whose cards it draws (`placeConsults`). */
       works?: readonly WorkView[];
       /** Its run's questions drawn elsewhere here, space-joined: its pair row leaves them out. */
       elsewhere?: string;
       /** Its tasks (`meta.tasks`) a hand-off card here follows, space-joined: no chip says them again. */
       linedTasks?: string;
-      answeredChoiceId?: string;
+      /** A pick on the choice card of the row above, which says it already (`pickedOnCardAbove`). */
+      onCard?: true;
       /** The exchanges right above that its first hand-off card stands for (`ConsultPlaces.earlier`). */
       before?: readonly ConsultPairItem[];
       /** Talk rows right before it folded into its one line ("Theo and Iris ⇄ Atlas"): every one it stands for. */
@@ -758,10 +763,7 @@ export function buildRows(
       (continuesReply(prev, m) ||
         (prev !== null && !alone && !lastAlone && !isTalkerReply(m.meta) && groupsAcross(prev, m, gap)));
     const last = rows.at(-1);
-    if (m.meta?.choiceReply && last?.kind === "message") {
-      const id = choiceAnsweredBelow(last.message, m);
-      if (id) last.answeredChoiceId = id;
-    }
+    const onCard = last?.kind === "message" && pickedOnCardAbove(last.message, m);
     const above = grouped && last?.kind === "message" ? last : undefined;
     if (above) above.continued = true;
     rows.push({
@@ -771,10 +773,12 @@ export function buildRows(
       grouped,
       ...(at !== m.createdAt && { placed: at }),
       ...(above && { above: above.message }),
+      ...(onCard && { onCard }),
     });
     lastAt = at;
     lastAlone = alone;
-    prev = m;
+    // It draws no name, so what its author writes next shows theirs, never read as the agent's words over it.
+    prev = onCard ? null : m;
   }
   return rows;
 }
@@ -1246,15 +1250,11 @@ export const bubbleInk = (tone: ChatTone, colors: Pick<AppColors, "onAction">) =
  * color) its words and icons take that color, as a mention's and code's do, and its underline that color at half, as
  * the web's: the page's ink vanished there.
  */
-export function pillLook(
-  bubbles: boolean,
-  colors: Pick<AppColors, "ink" | "muted" | "faint" | "sunken">,
-  ink?: string,
-) {
+export function pillLook(bubble: boolean, colors: Pick<AppColors, "ink" | "muted" | "faint" | "sunken">, ink?: string) {
   const line = ink ? `${ink}80` : colors.faint;
   return {
-    pill: { backgroundColor: bubbles ? "transparent" : colors.sunken, color: ink ?? colors.ink },
-    words: bubbles ? { textDecorationLine: "underline" as const, textDecorationColor: line } : null,
+    pill: { backgroundColor: bubble ? "transparent" : colors.sunken, color: ink ?? colors.ink },
+    words: bubble ? { textDecorationLine: "underline" as const, textDecorationColor: line } : null,
     icon: ink ?? colors.muted,
   };
 }
@@ -1262,11 +1262,18 @@ export function pillLook(
 /**
  * A message's, a file's or an id's pill in a message's words: the page's ink on the sunken plate, and over a solid
  * bubble of mine (`ink`) the bubble's words' color on a plate of it, as a mention's (the web's `.channel-ref` there).
+ * In any other bubble (`bubble`) the plate is code's: the sunken one is the page's, near black over a bubble in the dark
+ * theme and the gray bubble's own color in the light one.
  */
-export const refLook = (colors: Pick<AppColors, "ink" | "sunken">, ink?: string) =>
-  ink ? { backgroundColor: `${ink}26`, color: ink } : { backgroundColor: colors.sunken, color: colors.ink };
+export const refLook = (colors: Pick<AppColors, "ink" | "sunken" | "plate">, ink?: string, bubble = false) =>
+  ink
+    ? { backgroundColor: `${ink}26`, color: ink }
+    : { backgroundColor: bubble ? colors.plate : colors.sunken, color: colors.ink };
 
-/** A DM names the person or agent in the header. A second agent helping there needs its own byline. */
+/**
+ * A DM names the person or agent in the header. A second agent helping there needs its own byline, and so does the DM's
+ * agent right after it (`helping`: either).
+ */
 export const showBubbleAuthor = (names: boolean, helping: boolean) => names || helping;
 
 /** A flat, opaque surface, including over wallpaper and behind clipped words. */
@@ -1352,11 +1359,6 @@ export function askTitleOf(card: {
   if (card.heading) return "heading";
   if (ASKING.has(card.kind) && card.lead) return "lead";
   return card.headless ? null : "kind";
-}
-
-/** Answered in a conversation, a card with a receipt shows only it until opened; in the dock or a sheet it stays whole. */
-export function foldsToReceipt(receipt: unknown, answer: unknown, inRow: boolean) {
-  return Boolean(receipt && answer && inRow);
 }
 
 /** Keep the complete reason with an approval's decision, even when its sheet can show more. */

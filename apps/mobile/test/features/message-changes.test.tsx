@@ -282,8 +282,9 @@ describe("an edited message", () => {
     await pass();
     const sheet = words();
     expect(sheet).toContain("Edit history");
-    expect(sheet.indexOf("see you at twothree")).toBeGreaterThan(-1);
-    expect(sheet.indexOf("Original")).toBeGreaterThan(sheet.indexOf("see you at twothree"));
+    const change = sheet.search(/see you at two\sthree/);
+    expect(change).toBeGreaterThan(-1);
+    expect(sheet.indexOf("Original")).toBeGreaterThan(change);
     expect(on().getByLabelText("see you at Removed: two Added: three", { exact: false })).toBeTruthy();
   });
 });

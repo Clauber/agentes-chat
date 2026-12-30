@@ -413,7 +413,7 @@ describe("uploaded files in the Drive", () => {
     const dataTransfer = { types: ["Files"], files: [png("solto.png")], dropEffect: "none" };
     await act(async () => fireEvent.dragEnter(page, { dataTransfer }));
     expect(page.classList.contains("drive-drop--over")).toBe(true);
-    expect(page.textContent).toContain("Solte para enviar ao Drive");
+    expect(document.body.textContent).toContain("Solte para enviar ao Drive");
     await act(async () => fireEvent.drop(page, { dataTransfer }));
     await settle(6);
     expect(page.classList.contains("drive-drop--over")).toBe(false);

@@ -215,7 +215,7 @@ export function ConnectorsSection({
       );
     } else setReconnecting(account);
   };
-  // Back from Gmail/Outlook: "O que faz" for the mailbox that came in, or why it didn't.
+  // Back from Gmail/Outlook: which agent uses the mailbox that came in, or why it didn't.
   const mailReturned = useRef(false);
   useEffect(() => {
     if (mailReturned.current || !mail) return;
@@ -225,9 +225,8 @@ export function ConnectorsSection({
     // Another mailbox may be newer (one started and left on the provider's page): the one that came back, by its id.
     const came = mail !== "connected" ? null : account ? list.find((a) => a.id === account) : newestAccount(list);
     if (came) {
-      toast.show(t("mail.returned"));
       if (came.ownerUserId === me.user.id) setPicked("personal");
-      setMailFlow({ step: 1, account: came });
+      setMailFlow({ step: "done", account: came });
     } else if (mail !== "connected") toast.show(t("mail.failed"), "error");
     window.history.replaceState(null, "", window.location.pathname);
   }, [mail, account, mailAccounts.data, mailAccounts.isError, me.user.id, t, toast]);

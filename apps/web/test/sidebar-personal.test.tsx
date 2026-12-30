@@ -120,6 +120,7 @@ describe("a personal workspace's sidebar", () => {
       "Editar perfil",
       "Sua conta",
       "Configurações",
+      "Afiliados",
       "Abrir em outro dispositivo",
       // Its ways in a menu beside it: create one, another account (ADR 0183).
       "Adicionar workspace",

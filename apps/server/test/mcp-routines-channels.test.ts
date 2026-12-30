@@ -340,6 +340,11 @@ describe("channels", () => {
     const memberId = ((await (await member("/api/app/me")).json()) as { user: { id: string } }).user.id;
     const people = await ok<{ people: { id: string }[]; roles: { id: string; name: string }[] }>("list_people", {});
     expect(people.people.map((p) => p.id)).toContain(memberId);
+    // Found by their whole email, never by a part of it.
+    const found = async (query: string) =>
+      (await ok<{ people: { id: string }[] }>("list_people", { query })).people.map((p) => p.id);
+    expect(await found("Member@example.com")).toEqual([memberId]);
+    expect(await found("@example.com")).toEqual([]);
     const role = people.roles[0] as { id: string };
     const made = await ok<{ id: string }>("create_channel", {
       name: "Billing Questions",

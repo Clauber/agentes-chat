@@ -210,6 +210,29 @@ describe("a direct call's line and tone", () => {
   });
 });
 
+describe("an agent brought into another agent's direct call", () => {
+  const visitor = (state: CallParticipant["state"], joinedAt: string | null = null): CallParticipant => ({
+    ...agent(state, joinedAt, "leo"),
+    guest: true,
+  });
+
+  test("connects, and rings for nobody", () => {
+    const c = call("dm", [me, agent("in", T6), visitor("joining")]);
+    expect(seat(c, room("a:ada"), "a:leo")).toBe("connecting");
+    expect(callSeats(c, room("a:ada"), ME)).toMatchObject({ ringing: false, tone: false });
+  });
+
+  test("is never the one who didn't pick up", () => {
+    expect(
+      whoDidNotPickUp(call("dm", [me, agent("left", T6), visitor("missed")], { endReason: "empty" }), ME),
+    ).toBeNull();
+    expect(whoDidNotPickUp(call("dm", [me, visitor("missed"), agent("missed", null)]), ME)).toEqual({
+      kind: "agent",
+      id: "ada",
+    });
+  });
+});
+
 describe("whoDidNotPickUp", () => {
   test("names who a direct call rang and never got", () => {
     expect(whoDidNotPickUp(call("dm", [me, agent("missed", null)]), ME)).toEqual({ kind: "agent", id: "ada" });

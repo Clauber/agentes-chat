@@ -70,7 +70,7 @@ import { SPACE } from "@/ui/rhythm";
 import { os } from "@/ui/Text";
 import { weightOn, weights } from "@/ui/type-scale";
 import { OnGlass, Rises } from "@/ui/useFieldSurface";
-import { AgentFace, AgentWho } from "../shared/Face";
+import { AgentFace, AgentWho, withAgentFaces } from "../shared/Face";
 import { useNow } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import {
@@ -221,8 +221,8 @@ export function WorkingLine({
   const seeLine = talk ? TALK_LINE : (said.text.lineHeight ?? LINE_LINE);
   const pop = reduced ? undefined : FACE_POP;
   // The agents at work open the line with their faces. Whoever does the work leads, in its aura while it works: the
-  // agent at work, or the one a question or hand-off went to (its own wait holds it still). The words name both and no
-  // face repeats: the pile's faces after it are the others.
+  // agent at work, or the one a question or hand-off went to (its own wait holds it still). The words give the other
+  // one its own face; the pile's faces after it are the others at work.
   const worker = talk ? talk.worker : asking ? { id: asking.to, name: asking.toName } : lead;
   const atWork = talk ? talk.atWork : asking ? !asking.yours && !asking.wait : Boolean(lead);
   const faces = talk ? [] : barFaces(entries).filter((e) => e !== lead);
@@ -541,10 +541,10 @@ function useLinePiece(): LinePiece {
       onTextLayout={onTextLayout}
     >
       {markedParts(text).map((p, i) =>
-        p.agentId ? (
+        p.agentId || p.personId ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
           <RNText key={i} style={{ color: c.ink }}>
-            <AgentWho agentId={p.agentId} name={p.text} line={line} lead={i === 0} />
+            <AgentWho agentId={p.agentId} personId={p.personId} name={p.text} line={line} lead={i === 0} />
           </RNText>
         ) : p.bold ? (
           // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
@@ -561,7 +561,7 @@ function useLinePiece(): LinePiece {
 
 /**
  * People typing or recording here (never me), the web's line above the composer (`ActivityBar`, `data-typing`): the
- * dots (or each verb's own mark while both are at it) and the words, names in ink, no faces. Never inside the agents'
+ * dots (or each verb's own mark while both are at it) and the words, each name after its face. Never inside the agents'
  * working line: that is theirs.
  */
 export function TypingLine({ typing, style }: { typing: TypingWho[]; style?: StyleProp<ViewStyle> }) {
@@ -609,6 +609,7 @@ export function TypingLine({ typing, style }: { typing: TypingWho[]; style?: Sty
  */
 function TalkWords({ lines }: { lines: ConsultLines }) {
   const { colors: c } = useTheme();
+  const line = useChipLine("small");
   return (
     <View style={styles.talk}>
       <View style={styles.talkTop}>
@@ -635,7 +636,7 @@ function TalkWords({ lines }: { lines: ConsultLines }) {
           maxFontSizeMultiplier={CHROME_MAX_SCALE}
           style={lines.tone === "yours" ? { color: c.amberInk } : undefined}
         >
-          {lines.step}
+          {withAgentFaces(lines.step, [{ name: lines.other.name, agentId: lines.other.id }], line)}
         </Text>
       </TakesOver>
     </View>

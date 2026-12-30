@@ -330,6 +330,24 @@ export function useRoutineControls(r: Routine) {
       },
     );
   });
+  /** Its message stops going to the person's own chat on an outside app, with a way back in the toast. */
+  const tellThere = (toldThere: boolean) => {
+    const surface = r.toldThere?.name;
+    action.mutate(
+      { type: "update", id: r.id, patch: { toldThere } },
+      {
+        onSuccess: () => {
+          if (!toldThere)
+            toast({
+              title: t("routines.toldThere.stopped", { surface }),
+              icon: "check",
+              action: { label: t("members.undo"), onPress: () => tellThere(true) },
+            });
+        },
+        onError: failed,
+      },
+    );
+  };
   return {
     action,
     setActive: (active: boolean) => (active ? setActive(true) : askToPause(t, r, () => setActive(false))),
@@ -361,6 +379,7 @@ export function useRoutineControls(r: Routine) {
     /** "Pode virar hábito" (ADR 0317), off by default: on, its agent may be asked for one; off, its habit stops at once. */
     allowHabits: (allowed: boolean) =>
       action.mutate({ type: "update", id: r.id, patch: { scriptsAllowed: allowed } }, { onError: failed }),
+    tellThere,
     continueUsage: () =>
       action.mutate(
         { type: "continueUsage", id: r.id },

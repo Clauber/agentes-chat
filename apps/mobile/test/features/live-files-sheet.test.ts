@@ -292,6 +292,38 @@ describe("read-only workbooks: uploads and old tables (ADR 0198)", () => {
     ]);
   });
 
+  test("a file that says no widths has columns as wide as what is written in them, within reason", () => {
+    const wide = (rows: (string | number)[][], more: Partial<WorkbookData["sheets"][number]> = {}) => {
+      const cells = rows.flatMap((row, r) => row.flatMap((v, c) => (v === "" ? [] : [{ r, c, v }])));
+      const cols = Math.max(...rows.map((row) => row.length));
+      const { colStarts } = dataGridSource({ name: "", rows: rows.length, cols, cells, ...more }, PT, "0").layout;
+      return colStarts.slice(1).map((end, c) => end - (colStarts[c] ?? 0));
+    };
+    const usual = colWide(100);
+    const [name = 0, units = 0, price = 0] = wide([
+      ["Cliente", "Un.", "Total"],
+      ["Padaria Pão de Mel", 3, 1280.5],
+    ]);
+    // Read whole: a letter takes about half of its size, 15 points here.
+    expect(name).toBeGreaterThan(18 * 15 * 0.5);
+    expect(units).toBeLessThan(usual);
+    expect(price).toBeLessThan(usual);
+    // As much written in a script whose letters fill a square takes more.
+    expect(wide([["株式会社山田製作所", 1]])[0]).toBeGreaterThan(wide([["Padaria P", 1]])[0] ?? 0);
+    const [long = 0] = wide([["palavra ".repeat(80), 1]]);
+    expect(long).toBeGreaterThan(name);
+    expect(long).toBeLessThan(300);
+    // A title that runs over the empty cells beside it, or stands in a merged block, takes no width of its own.
+    const title = "Relatório de vendas de outubro";
+    const under = ["Jan", 1, 2];
+    const block = { merges: [{ r1: 0, c1: 0, r2: 0, c2: 2 }] };
+    expect(wide([[title, "", ""], under])[0]).toBe(units);
+    expect(wide([[title, "x", ""], under], block)[0]).toBe(units);
+    expect(wide([["", 1]])[0]).toBe(usual);
+    // One width in the file, and they are its own.
+    expect(wide([[title, 1]], { colWidths: { 1: 60 } })).toEqual([usual, colWide(60)]);
+  });
+
   test("an old table is a one-sheet workbook: its header bold and kept on top, numbers on the right", () => {
     const book = tableWorkbook(
       "Leads",

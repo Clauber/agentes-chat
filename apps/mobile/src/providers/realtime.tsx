@@ -3,7 +3,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert } from "react-native";
-import { lastCookie, readCookie } from "@/lib/auth";
+import { cookieReady, lastCookie } from "@/lib/auth";
 import { keepWhileActive } from "@/lib/keep-while-active";
 import { serverUrl } from "@/lib/server";
 import { createSocketFactory } from "@/lib/socket";
@@ -59,7 +59,7 @@ export function RealtimeProvider({ children }: { children: ReactNode }) {
         void queryClient.invalidateQueries({ queryKey: keys.me });
       }),
     ];
-    const offActive = keepWhileActive(c, readCookie);
+    const offActive = keepWhileActive(c, cookieReady);
     setState({ connection: c, orgId, status: c.status });
     return () => {
       offActive();

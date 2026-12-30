@@ -53,8 +53,8 @@ const stackListeners = ({
 
 /**
  * The screens with a ground of their own (ADR 0339): the places, which choose theirs one by one, a conversation and
- * what reads like one, a picture, a file shown as it is, an agent's screen and the camera. Every other screen is drawn
- * on paper, a new one too.
+ * what reads like one, a picture, a part of a message shown whole, an agent's screen and the camera. Every other screen
+ * is drawn on paper, a new one too.
  */
 const OWN_GROUND: ReadonlySet<string> = new Set([
   "(tabs)",
@@ -63,7 +63,6 @@ const OWN_GROUND: ReadonlySet<string> = new Set([
   "images",
   "table",
   "block/[id]",
-  "file/[id]",
   "slides-show/[id]",
   "computer/[agentId]",
   "browser-profile/[profileId]",
@@ -159,8 +158,6 @@ function useScreenOptions() {
         animation: "fade",
         contentStyle: { backgroundColor: "#000000" },
       },
-      // A file: pushed with its bar opaque over the file itself (a web view lays out below it, as a block does).
-      "file/[id]": solid,
       // A live spreadsheet and a live canvas: a finger takes the cells and the plane wherever it goes, and only the
       // screen's edge goes back.
       "spreadsheet/[id]": { ...page, fullScreenGestureEnabled: false },

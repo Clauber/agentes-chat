@@ -2,32 +2,12 @@ import { type LiveRoom, useLivePeers } from "@agenteschat/client";
 import type { PeerState } from "@agenteschat/live/awareness";
 import { parseA1Range, sheetLocale } from "@agenteschat/live/spreadsheet";
 import { useIsFocused } from "expo-router";
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type HostInstance, StyleSheet, useWindowDimensions, View } from "react-native";
-import Animated, { useDerivedValue } from "react-native-reanimated";
-import {
-  DOCK,
-  Dock,
-  GlassTabs,
-  haptics,
-  Pressable,
-  SheetTitle,
-  SkeletonOver,
-  Text,
-  useDockRoom,
-  useFirstLoad,
-  useReducedMotion,
-  useTheme,
-  useToast,
-} from "@/ui";
-import { FADE_IN } from "@/ui/entrances";
-import { FLOAT, SPACE } from "@/ui/rhythm";
+import { DOCK, Dock, GlassTabs, haptics, useToast } from "@/ui";
 import { usePushEnded } from "../../shared/hooks";
-import { PaperBar, PaperHead, usePaper } from "../../shared/PaperPage";
 import { useLatest } from "../../shared/parts";
 import { useSheet } from "../../shared/SheetHost";
-import { usePageBar } from "../../shared/usePageBar";
 import { CHOSEN_H } from "../shared/ChosenGlass";
 import { FileChips } from "../shared/FileChips";
 import { setFollowing } from "../shared/follow";
@@ -38,12 +18,13 @@ import type { LiveFile } from "../shared/useLiveFile";
 import { useFileDock } from "../talk/FileDock";
 import { useRevealHere } from "../talk/hooks";
 import { CellsGlass, type CellWriter, chosenShape, WritingGlass, writingShape } from "./CellGlass";
+import { CellWords } from "./CellWords";
 import { aboutCells, chosenWords, placeName, takesNumber, toSum } from "./cell-acts";
 import { boxLabel, type CellProblem, cellLabel, commitCell } from "./edit";
-import { GoesWithSheet } from "./GoesWithSheet";
 import type { GridBox } from "./grid-view";
 import { type LiveLayout, liveGridLayout } from "./model";
-import { EMPTY, Grid, GridBones, type GridPeer } from "./SheetGrid";
+import { Grid, type GridPeer } from "./SheetGrid";
+import { SheetPaper } from "./SheetPaper";
 import {
   beside,
   type CellIds,
@@ -59,16 +40,10 @@ import {
   sameChoice,
   toldBox,
 } from "./selection";
-import { type SheetCamera, useRides, useSheetCamera } from "./sheet-camera";
+import type { SheetCamera } from "./sheet-camera";
 import { useCellActs } from "./useCellActs";
 import { useSheetActs } from "./useSheetActs";
 import { type OpenSheet, useSheetCells } from "./useSheetCells";
-
-/** From the title and its facts to the sheets' names, or to the letters where there is one sheet alone. */
-const UNDER_HEAD = SPACE[4];
-const TO_LETTERS = SPACE[2];
-/** The names of the sheets, which stay under the bar over the letters. */
-const NAMES_H = FLOAT + TO_LETTERS;
 
 /** The cell one writes in, which stays that one whatever others put in before it. */
 interface Written extends CellIds {
@@ -79,17 +54,13 @@ interface Written extends CellIds {
 }
 
 /**
- * A spreadsheet on the phone (ADR 0196, ADR 0339): its title and what one must know of it, which go up with the rows and
- * leave the screen to them, the sheets by name staying in reach over the letters. A tap chooses a cell and a second one
+ * A spreadsheet on the phone (ADR 0196, ADR 0339), on its page (`SheetPaper`). A tap chooses a cell and a second one
  * writes in it, in the glass at the foot, over the keyboard; a hold says what may be done to it. The glass says what the
  * chosen cells hold or come to, and asks the file's agent about them.
  */
 export function SheetPage({ id, file }: { id: string; file: LiveFile }) {
   const { live, detail, title, room } = file;
   const { t, i18n } = useTranslation();
-  const { colors: c } = useTheme();
-  const reduced = useReducedMotion();
-  const window = useWindowDimensions();
   const toast = useToast();
   const trays = useSheet();
   const locale = useMemo(() => sheetLocale(i18n.language || "en"), [i18n.language]);
@@ -307,23 +278,9 @@ export function SheetPage({ id, file }: { id: string; file: LiveFile }) {
       : (talk.shape ?? inHand() ?? talk.rest());
 
   // ── The page ───────────────────────────────────────────────────────────────────────────────────────────────────
-  const { bar } = usePageBar();
   const preview = detail?.content.kind === "spreadsheet" ? detail.content.preview : undefined;
   // The names have their room from the start.
   const named = room ? tabs.length > 1 : (preview?.sheets ?? 1) > 1;
-  const head = useRef<HostInstance>(null);
-  const [headTall, setHeadTall] = useState(0);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: measured as it is drawn, and again under another title.
-  useLayoutEffect(() => {
-    head.current?.measure((_x, _y, _width, height) => setHeadTall(Math.round(height)));
-  }, [title]);
-  const lead = headTall > bar ? headTall - bar + (named ? UNDER_HEAD : TO_LETTERS) : 0;
-  const stays = bar + (named ? NAMES_H : 0);
-  const camera = useSheetCamera(layout ?? EMPTY.layout, { lead, foot: useDockRoom(shape.height) });
-  const { lead: from, drop } = camera;
-  const { paper } = usePaper(useDerivedValue(() => from.get() - drop.get(), [from, drop]));
-  const rides = useRides(camera);
-  const { skeleton, landing } = useFirstLoad(room === null);
   const actions = useLiveActions({
     live,
     title,
@@ -331,22 +288,30 @@ export function SheetPage({ id, file }: { id: string; file: LiveFile }) {
     menu: acts.items.map((item) => ({ ...item, onPress: () => leaves(item.onPress) })),
   });
   return (
-    <View style={[styles.page, { backgroundColor: c.bg }]}>
-      <GoesWithSheet camera={camera} onMoved={alone} style={styles.head}>
-        <View ref={head} collapsable={false} onLayout={(e) => setHeadTall(Math.round(e.nativeEvent.layout.height))}>
-          <Pressable accessible={false} focusable={false} onPress={aside}>
-            <PaperHead
-              wide
-              paper={paper}
-              title={title || " "}
-              chips={<FileChips live={live} kind="spreadsheet" detail={detail} leaves={leaves} />}
-            />
-          </Pressable>
-        </View>
-      </GoesWithSheet>
-      <PaperBar paper={paper} title={title} actions={actions} joined />
-      <View pointerEvents="box-none" style={[styles.sheet, { top: stays }]}>
-        {room && sheet ? (
+    <SheetPaper
+      title={title}
+      chips={<FileChips live={live} kind="spreadsheet" detail={detail} leaves={leaves} />}
+      actions={actions}
+      layout={layout}
+      named={named}
+      names={
+        named && sheet ? (
+          <GlassTabs
+            flat
+            label={t("live.sheet.tabs.label")}
+            items={tabs.map((tab) => ({ key: tab.id, label: tab.name }))}
+            value={sheet.id}
+            onChange={goTo}
+            hold={edits ? { label: t("common.more"), onHold: onName } : undefined}
+          />
+        ) : null
+      }
+      coming={room === null}
+      foot={shape.height}
+      onAside={aside}
+      onMoved={alone}
+      grid={(camera, lead) =>
+        room && sheet ? (
           <Cells
             room={room}
             camera={camera}
@@ -361,31 +326,9 @@ export function SheetPage({ id, file }: { id: string; file: LiveFile }) {
             onHold={onHold}
             onMoved={alone}
           />
-        ) : null}
-        {skeleton ? (
-          <Animated.View pointerEvents="none" style={[styles.bones, { top: lead, bottom: -lead }, rides]}>
-            <SkeletonOver leaving={landing}>
-              <View style={{ height: window.height - stays }}>
-                <GridBones />
-              </View>
-            </SkeletonOver>
-          </Animated.View>
-        ) : null}
-      </View>
-      {named && sheet ? (
-        <GoesWithSheet camera={camera} onMoved={alone} style={{ ...styles.names, top: bar + lead }}>
-          <Animated.View entering={landing && !reduced ? FADE_IN : undefined}>
-            <GlassTabs
-              flat
-              label={t("live.sheet.tabs.label")}
-              items={tabs.map((tab) => ({ key: tab.id, label: tab.name }))}
-              value={sheet.id}
-              onChange={goTo}
-              hold={edits ? { label: t("common.more"), onHold: onName } : undefined}
-            />
-          </Animated.View>
-        </GoesWithSheet>
-      ) : null}
+        ) : null
+      }
+    >
       <Dock shape={shape} />
       <Lead
         live={live}
@@ -395,7 +338,7 @@ export function SheetPage({ id, file }: { id: string; file: LiveFile }) {
         place={whereOf}
         onGo={goesTo}
       />
-    </View>
+    </SheetPaper>
   );
 }
 
@@ -460,27 +403,4 @@ const Cells = memo(function Cells({
       editing={writes}
     />
   );
-});
-
-/** All that a cell says, for who only reads it: the glass has room for one line of it. */
-function CellWords({ name, shown, input }: { name: string; shown: string; input: string }) {
-  return (
-    <>
-      <SheetTitle title={name} />
-      <Text selectable>{shown}</Text>
-      {input.startsWith("=") ? (
-        <Text selectable variant="footnote" tone="muted">
-          {input}
-        </Text>
-      ) : null}
-    </>
-  );
-}
-
-const styles = StyleSheet.create({
-  page: { flex: 1 },
-  head: { position: "absolute", left: 0, right: 0, top: 0 },
-  sheet: { position: "absolute", left: 0, right: 0, bottom: 0 },
-  bones: { position: "absolute", left: 0, right: 0 },
-  names: { position: "absolute", left: 0, right: 0 },
 });

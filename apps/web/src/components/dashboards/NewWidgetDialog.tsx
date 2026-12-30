@@ -715,11 +715,10 @@ function NewWidgetBody({
         <div>
           <b>{failureText(t, draft?.failure ?? null, name)}</b>
           <p>{t("widgets.needsAi.body", { name })}</p>
-          {aiWay && "locked" in aiWay && <p>{aiWay.locked}</p>}
           <span className="nw-fail__acts">
-            {aiWay && "connect" in aiWay && (
-              <Button size="sm" onClick={aiWay.connect}>
-                {t("connectAi.title.any")}
+            {aiWay && (
+              <Button size="sm" disabled={aiWay.off} onClick={aiWay.run}>
+                {aiWay.label}
               </Button>
             )}
             <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>

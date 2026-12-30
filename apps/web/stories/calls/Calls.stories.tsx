@@ -33,6 +33,8 @@ const meta = {
         "calls/ConversationCall.tsx",
         "calls/MissedCall.tsx",
         "calls/RecapCard.tsx",
+        "calls/RecapDialog.tsx",
+        "calls/RecapTasksDialog.tsx",
         "calls/RecordingCard.tsx",
         "calls/recording.tsx",
         "calls/VoiceCallsCard.tsx",
@@ -234,6 +236,31 @@ export const DmCallBesideChat: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_
       },
       { timeout: 5000 },
     );
+  },
+});
+
+/** Atlas is on its way into my direct call with Ada: its tile says so, and nothing else moves. */
+export const AgentComingIn: StoryObj = screen(`/org/${ORG_ID}/call/dm-${ADA_ID}`, {
+  state: (s) => {
+    moreAgents(s);
+    const dm = seedDm(s, { type: "agent", id: ADA_ID }, { ago: 3, body: "The deploy failed at the migration step." });
+    s.voiceCalls = fakeVoiceCalls({
+      visits: true,
+      live: [
+        {
+          ...call(dm, []),
+          participants: [
+            { kind: "agent", id: ADA_ID, state: "in", voice: "on", joinedAt: at(-3) },
+            { kind: "agent", id: ATLAS_ID, guest: true, state: "joining", voice: "on", joinedAt: null },
+          ],
+        },
+      ],
+    });
+    return s;
+  },
+  play: async () => {
+    await press("Join");
+    await onPage(`[data-call-identity="a:${ATLAS_ID}"]`);
   },
 });
 
@@ -1003,7 +1030,7 @@ const recap = (state: CallRecapCard["state"] = "posted"): CallRecapCard => ({
       id: "i1",
       text: "Retry the migration and post the result",
       owner: { kind: "agent", id: ATLAS_ID },
-      due: "10:40",
+      due: "2026-03-06",
       taskNumber: state === "tasks_made" ? 128 : null,
     },
     {
@@ -1056,7 +1083,7 @@ const recapShown = async () => void (await onPage(".call-recap"));
 
 /**
  * The recap card, posted with no sender (no face, name or time header over it, its time in its facts): action items
- * with owners first, decisions, Make tasks. Pictured on the narrowest and the widest phones too.
+ * with owners first, decisions, Create tasks. Pictured on the narrowest and the widest phones too.
  */
 export const Recap: StoryObj = {
   ...screen(ENG, { state: withRecap("posted"), play: recapShown }),
@@ -1098,8 +1125,71 @@ export const RecapNoAi: StoryObj = screen(ENG, {
   },
 });
 
-/** Tasks made: each item names its task. */
+/** Two of the three are tasks: they come first, each a link to its task, and the third can still become one. */
 export const RecapTasksMade: StoryObj = screen(ENG, { state: withRecap("tasks_made"), play: recapShown });
+
+const LONG_STEPS = [
+  "Send the revised price list to the three distributors before the fair, with the new freight table attached",
+  "Check why the stock report shows the same box twice when a delivery is split over two days",
+  "Book the photographer",
+  "Write the return policy for damaged goods in one page and ask the shop team to read it",
+  "Move the weekly review to Tuesday",
+  "Ask bartholomew.fitzgerald@northwind-industries-holdings.example.com for the signed annex of the warehouse contract",
+  "Compare the two label printers",
+  "Train the new hire on the counting app, with the older handhelds too, and note what was hard to find",
+];
+
+/** A long meeting: 34 steps, of which Ada took one, someone outside another, and some with a date. */
+const longRecap =
+  (change: (card: CallRecapCard) => void = () => {}) =>
+  (s: FakeState) => {
+    withRecap("posted")(s);
+    const card = s.messages.find((m) => m.id === "m-recap")?.meta?.callRecap as CallRecapCard;
+    card.title = "Shop opening plan";
+    card.outside = true;
+    card.outsiders = [{ name: "Tadeu Moura" }, { name: "Vilma Prado" }];
+    card.actionItems = Array.from({ length: 34 }, (_, i) => ({
+      id: `a${i}`,
+      text: LONG_STEPS[i % LONG_STEPS.length] ?? "",
+      owner:
+        i === 1 ? { kind: "agent" as const, id: ADA_ID } : i === 4 ? { kind: "person" as const, id: "u-maya" } : null,
+      ...(i === 0 ? { ownerName: "Tadeu Moura" } : {}),
+      due: i % 5 === 1 ? "2026-10-23" : null,
+      taskNumber: null,
+    }));
+    change(card);
+    if (s.voiceCalls) s.voiceCalls.recaps[card.callId] = card;
+    return s;
+  };
+
+/** 34 steps: the card shows three and "and 31 more", which opens ten more in place. */
+export const RecapLong: StoryObj = {
+  ...screen(ENG, { state: longRecap(), play: recapShown }),
+  tags: ["long-text", "phone-widths"],
+};
+
+/** "Create tasks": the steps to choose from, none ticked, who and by when proposed; the second open on its fields. */
+export const RecapCreateTasks: StoryObj = {
+  ...screen(ENG, {
+    state: longRecap(),
+    play: async () => {
+      await press("Create tasks");
+      await dialogOpen("Create tasks");
+      const edits = await within(document.body).findAllByRole("button", { name: /^Edit / });
+      await userEvent.click(edits[1] as HTMLElement);
+    },
+  }),
+  tags: ["long-text", "phone-widths"],
+};
+
+/** One step left with no task: its fields at once, no boxes. */
+export const RecapCreateLastTask: StoryObj = screen(ENG, {
+  state: withRecap("tasks_made"),
+  play: async () => {
+    await press("Create more tasks");
+    await dialogOpen("Create task");
+  },
+});
 
 /**
  * The worst case: a long call name, nine people (six faces then "+3"), a long owner name and long items. The faces go
@@ -1127,7 +1217,7 @@ export const RecapCrowded: StoryObj = {
             id: "i4",
             text: "Write down every step of the rollback for the payments service, with who to call at night and which dashboards to watch while it runs",
             owner: { kind: "person", id: "u-extra-0" },
-            due: "Friday",
+            due: "2026-03-13",
             taskNumber: 130,
           },
         ];

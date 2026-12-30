@@ -117,6 +117,54 @@ test("admins see and set the budgets: the workspace default and each agent's", a
   expect(detail).not.toHaveProperty("defaultBudgetUsd");
 });
 
+test("a department's budget: amounts for who sees money, the percentage alone for everybody else who sees it", async () => {
+  const w = await workspace();
+  const [made] = (
+    (await (await w.owner("/agent-groups", { json: { name: "Sales", agentIds: [w.agentId] } })).json()) as {
+      groups: { id: string }[];
+    }
+  ).groups;
+  const path = `/agent-groups/${made?.id}`;
+  type Groups = { groups: Record<string, unknown>[] };
+  const [bare] = ((await (await w.owner("/agent-groups")).json()) as Groups).groups;
+  expect(bare).not.toHaveProperty("budgetUsedPercent");
+  // Who sees money reads that there is none, so an app knows this server takes one. Nobody else reads the field.
+  expect(bare).toHaveProperty("monthlyBudgetUsd", null);
+  expect(await (await w.member("/agent-groups")).text()).not.toContain("monthlyBudgetUsd");
+  await t.db
+    .update(schema.agentBudgetPeriods)
+    .set({ spentNanoUsd: 60_000_000_000 })
+    .where(eq(schema.agentBudgetPeriods.agentId, w.agentId));
+  const set = await w.owner(path, { method: "PATCH", json: { monthlyBudgetUsd: 150 } });
+  expect(await set.json()).toMatchObject({
+    groups: [{ budgetUsedPercent: 40, monthlyBudgetUsd: 150, spentUsd: 60 }],
+  });
+
+  const seen = await (await w.member("/agent-groups")).text();
+  expect(seen).toContain('"budgetUsedPercent":40');
+  expect(seen).not.toMatch(money);
+  expect((await w.member(path, { method: "PATCH", json: { monthlyBudgetUsd: 1 } })).status).toBe(403);
+  expect((await w.owner(path, { method: "PATCH", json: { monthlyBudgetUsd: 0 } })).status).toBe(400);
+  // More than the column holds is refused, not an error of the server's.
+  for (const to of [path, `/agents/${w.agentId}`])
+    expect((await w.owner(to, { method: "PATCH", json: { monthlyBudgetUsd: 10_000_000_000 } })).status).toBe(400);
+
+  // The warning a member who leads it gets says a percentage too.
+  const [ana] = await t.db.select().from(schema.users).where(eq(schema.users.email, "ana@example.com"));
+  await w.owner(path, { method: "PATCH", json: { leadUserId: ana?.id, monthlyBudgetUsd: 70 } });
+  await w.owner(`/agents/${w.agentId}`, { method: "PATCH", json: { monthlyBudgetUsd: 100 } });
+  await w.owner(`/channels/${w.channelId}/messages`, { json: { body: "@dev status?" } });
+  await t.drain();
+  const inbox = await (await w.member("/notifications")).text();
+  expect(inbox).toContain('"department_budget"');
+  expect(inbox).not.toMatch(money);
+
+  const [none] = ((await (await w.owner(path, { method: "PATCH", json: { monthlyBudgetUsd: null } })).json()) as Groups)
+    .groups;
+  expect(none).toHaveProperty("monthlyBudgetUsd", null);
+  expect(none).not.toHaveProperty("budgetUsedPercent");
+});
+
 test("an agent's performance: its owner or an admin, with no model call; anyone else is refused", async () => {
   const w = await workspace();
   await w.owner(`/channels/${w.channelId}/messages`, { json: { body: "@dev status?" } });

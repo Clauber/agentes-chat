@@ -196,7 +196,7 @@ export const legalJa: Partial<Record<LegalKind, LegalDocument>> = {
     summary:
       "当社が収集する情報、エージェントが何をどこへ送信するか、誰がお客様のワークスペースを閲覧できるか、およびお客様が有する権利について説明します。",
     courtesy: "本書は便宜上の翻訳であり、英語版と内容が異なる場合は英語版が優先します。",
-    updated: "2026-12-26",
+    updated: "2026-12-29",
     sections: [
       {
         id: "overview",
@@ -414,7 +414,7 @@ export const legalJa: Partial<Record<LegalKind, LegalDocument>> = {
         id: "contact",
         heading: "17. お問い合わせ",
         blocks: [
-          "AGENTESCHAT, LLC（agentes.chat の名称で事業を行っています）。通知先：2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat。EU、英国およびブラジルのデータ保護に関するお問い合わせは、同じアドレスで当社のプライバシーチームに届きます。本サービスについて助けが必要な場合は support@agentes.chat までご連絡ください。その他のお問い合わせは hello@agentes.chat までご連絡ください。",
+          "AGENTESCHAT, LLC（agentes.chat の名称で事業を行っています）。通知先：2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat。EU、英国およびブラジルのデータ保護に関するお問い合わせは、同じアドレスで当社のプライバシーチームに届きます。当社のブラジルにおける法律上の代理人は Agentes Chat Tecnologia Ltda（CNPJ 70.431.016/0001-34）で、連絡先は privacy@agentes.chat です。本サービスについて助けが必要な場合は support@agentes.chat までご連絡ください。その他のお問い合わせは hello@agentes.chat までご連絡ください。",
         ],
       },
     ],

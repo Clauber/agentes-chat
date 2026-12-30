@@ -1,5 +1,5 @@
 import { useIsFocused } from "expo-router";
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, startTransition, useEffect, useState } from "react";
 import { frameClock } from "@/agent/clock";
 import { afterLaunch } from "@/lib/after-launch";
 import { betweenGestures } from "../chat/prepare-screen";
@@ -45,13 +45,14 @@ function takeTurn(draw: () => void): () => void {
  * system's tabs mount every tab's root at launch, and drawn then Drive, Agentes and Caixa competed with Conversas for
  * the JavaScript thread and the network. Drawn after the launch, still hidden, the tab is ready by the
  * time it is opened, its scroll view in place before the system shows it (the large title folds with the scroll view it
- * finds there). A link straight to the tab focuses it: it draws at once.
+ * finds there). Nobody waits for a hidden one: it is drawn a little at a time (a transition), and a tap made meanwhile
+ * is answered first. A link straight to the tab focuses it: it draws at once.
  */
 function useTabRootShown(): boolean {
   const focused = useIsFocused();
   const [shown, setShown] = useState(focused);
   if (focused && !shown) setShown(true);
-  useEffect(() => (shown ? undefined : takeTurn(() => setShown(true))), [shown]);
+  useEffect(() => (shown ? undefined : takeTurn(() => startTransition(() => setShown(true)))), [shown]);
   return shown || focused;
 }
 

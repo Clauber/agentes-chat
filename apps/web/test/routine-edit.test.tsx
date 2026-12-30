@@ -67,6 +67,28 @@ describe("Rotinas: editar, duplicar, apagar", () => {
     expect(within(page).queryByRole("button", { name: /^Voltar a pedir antes de: / })).toBeNull();
   });
 
+  test("one that also goes to its person's own outside chat says so where it delivers, and stops there with a way back", async () => {
+    const { state } = await open(async (api) => {
+      const { list } = api.routines;
+      api.routines.list = async (org) => (await list(org)).map((r) => ({ ...r, toldThere: { name: "Example Chat" } }));
+    });
+    await menu("Resumo da semana", "Editar");
+    const page = screen().getByRole("dialog", { name: "Resumo da semana" });
+    expect(page.textContent).toContain("E no Example Chat");
+    await click(within(page).getByRole("button", { name: "Parar: Example Chat" }));
+    await settle(4);
+    await click(screen().getByRole("button", { name: "Desfazer" }));
+    await settle(4);
+    const sent = state.calls.filter((c) => c.method === "routines.update").map((c) => c.args[1]);
+    expect(sent).toEqual([{ toldThere: false }, { toldThere: true }]);
+  });
+
+  test("one that goes nowhere else says nothing of it", async () => {
+    await open();
+    await menu("Resumo da semana", "Editar");
+    expect(screen().queryByRole("button", { name: /^Parar: / })).toBeNull();
+  });
+
   test("Editar opens the routine's page; Quando opens its schedule and Salvar sends only what changed", async () => {
     const { state } = await open();
     await menu("Resumo da semana", "Editar");

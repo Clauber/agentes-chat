@@ -105,9 +105,17 @@ const TELEGRAM: typeof GITHUB = [
     tools: [tool("telegram_read_messages", "Ler mensagens", "O que escreveram ao bot.", true)],
   },
 ];
+const META_ADS: typeof GITHUB = [
+  {
+    scope: "meta-ads:ads.read",
+    label: "Ler anúncios",
+    tools: [tool("meta_ads_list_campaigns", "Listar campanhas", "As campanhas de uma conta.", true)],
+  },
+];
 const CATALOG_SCOPES: Record<string, { label: string; scopes: typeof GITHUB }> = {
   github: { label: "GitHub", scopes: GITHUB },
   telegram: { label: "Telegram", scopes: TELEGRAM },
+  "meta-ads": { label: "Meta Ads", scopes: META_ADS },
 };
 
 const empty = (): AccessInput => ({

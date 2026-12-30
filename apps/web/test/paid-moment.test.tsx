@@ -219,9 +219,11 @@ describe("the plan card in Settings", () => {
   /** The card's rows, each as its label and its value. */
   const rows = () =>
     // By its markup: under the paid moment's dialog the page is hidden from the roles' queries.
-    [...(document.querySelector('[aria-labelledby="settings-part-billing"]')?.querySelectorAll(".row") ?? [])].map(
-      (r) => [r.querySelector("b")?.textContent, r.querySelector(".muted")?.textContent].join(": "),
-    );
+    [
+      ...(document
+        .querySelector('section[aria-label="Plano e cobrança"]')
+        ?.querySelectorAll(".ac-setrow:has(.ac-setrow__value)") ?? []),
+    ].map((r) => [r.querySelector("b")?.textContent, r.querySelector(".ac-setrow__value")?.textContent].join(": "));
   const bought = () => {
     const state = workspace();
     state.limits = limits(null, null);

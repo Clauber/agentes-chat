@@ -26,6 +26,7 @@ type Groups = {
     icon: string;
     leadUserId: string | null;
     backupUserId: string | null;
+    monthlyBudgetUsd?: number | null;
   }[];
 };
 
@@ -61,6 +62,7 @@ test("agent groups API: owners and admins change them, members read them, agents
       icon: "person",
       leadUserId: null,
       backupUserId: null,
+      monthlyBudgetUsd: null,
     },
   ]);
   const id = groups[0]?.id ?? "";
@@ -87,7 +89,9 @@ test("agent groups API: owners and admins change them, members read them, agents
   expect((await api(member, `/agent-groups/${id}`, { method: "PATCH", json: { name: "Outro" } })).status).toBe(403);
   expect((await api(member, `/agent-groups/${id}`, { method: "DELETE" })).status).toBe(403);
   expect((await api(member, `/agents/${dev}/group`, { method: "PUT", json: { groupId: null } })).status).toBe(403);
-  expect(((await (await api(member, "/agent-groups")).json()) as Groups).groups).toEqual(groups);
+  expect(((await (await api(member, "/agent-groups")).json()) as Groups).groups).toEqual(
+    groups.map(({ monthlyBudgetUsd: _, ...g }) => g),
+  );
 
   const moved = await api(owner, `/agents/${dev}/group`, { method: "PUT", json: { groupId: id, index: 0 } });
   expect(((await moved.json()) as Groups).groups[0]?.agentIds).toEqual([dev, ops]);

@@ -56,7 +56,7 @@
   height: var(--trace-square);
   background: repeating-linear-gradient(
     to right,
-    color-mix(in srgb, var(--ink) 9%, transparent) 0 var(--trace-square),
+    color-mix(in srgb, var(--ink) calc(9% + var(--tint-lift)), transparent) 0 var(--trace-square),
     transparent var(--trace-square) var(--trace-step)
   );
 }

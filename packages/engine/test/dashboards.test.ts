@@ -8,7 +8,6 @@ import {
   createRole,
   createWidget,
   type DashboardDeps,
-  DEFAULT_HOME_TILES,
   dashboardRights,
   dashboardViewerCount,
   deleteDashboard,
@@ -16,6 +15,8 @@ import {
   getDashboard,
   getOrCreateHome,
   getWidget,
+  HOME_TILE_KEYS,
+  type HomeTile,
   insertDashboard,
   listDashboards,
   removeMember,
@@ -417,7 +418,7 @@ describe("boards", () => {
 });
 
 describe("My Home (ADR 0135 §9)", () => {
-  test("made once on first use, private, with the fixed tiles; nobody else sees it", async () => {
+  test("made once on first use, private, its parts in the usual order; nobody else sees it", async () => {
     const nina = await addMember(f.db, f.org.id, "member", "nina");
     const lia = await addMember(f.db, f.org.id, "admin", "lia");
     const [first, second] = await Promise.all([
@@ -426,7 +427,7 @@ describe("My Home (ADR 0135 §9)", () => {
     ]);
     expect(first.id).toBe(second.id);
     expect(first).toMatchObject({ kind: "home", title: "", audience: "private", mine: true, canEdit: true });
-    expect(first.tiles).toEqual(DEFAULT_HOME_TILES.map((t) => ({ ...t })));
+    expect(first.tiles).toEqual([]);
     const rows = await f.db
       .select()
       .from(schema.dashboards)
@@ -438,7 +439,7 @@ describe("My Home (ADR 0135 §9)", () => {
     expect((await listDashboards(deps, lia.id, f.org.id)).home).toBeNull();
   });
 
-  test("never shared, renamed, pinned or deleted; its tiles move with Organize", async () => {
+  test("never shared, renamed, pinned or deleted", async () => {
     const home = await getOrCreateHome(deps, f.owner.id, f.org.id);
     await expect(
       shareDashboard(deps, f.owner.id, f.org.id, home.id, { audience: "workspace", roleIds: [], editPolicy: "owner" }),
@@ -452,19 +453,87 @@ describe("My Home (ADR 0135 §9)", () => {
     await expect(deleteDashboard(deps, f.owner.id, f.org.id, home.id)).rejects.toMatchObject({
       code: "dashboard.home_fixed",
     });
+  });
+
+  test("its person chooses what Home shows and in what order, and may go back to the usual one", async () => {
+    const home = await getOrCreateHome(deps, f.owner.id, f.org.id);
     const w = await widgetRow(home.id, { position: 1 });
-    const saved = await saveDashboardLayout(deps, f.owner.id, f.org.id, home.id, {
+    const save = async (tiles: HomeTile[]) =>
+      (await saveDashboardLayout(deps, f.owner.id, f.org.id, home.id, { widgets: [], tiles })).tiles;
+    const order = ["widgets", "waiting", "recents", "working", "done", "routines"] as const;
+    const chosen = order.map((key, position): HomeTile => ({ key, position, ...(key === "done" && { hidden: true }) }));
+    expect(await save(chosen)).toEqual(chosen);
+    await expect(save([...chosen, { key: "widgets", position: 6 }])).rejects.toMatchObject({ code: "invalid_request" });
+
+    // Organize sends the widgets alone, and the parts stay as they were.
+    const organized = await saveDashboardLayout(deps, f.owner.id, f.org.id, home.id, {
       widgets: [{ id: w.id, position: 0, w: 4, h: 4 }],
-      tiles: [
-        { key: "waiting", position: 1, w: 2, h: 2 },
-        { key: "working", position: 2, w: 8, h: 3 },
-      ],
     });
-    expect(saved.tiles).toEqual([
-      { key: "waiting", position: 1, w: 2, h: 2 },
-      { key: "working", position: 2, w: 8, h: 3 },
-    ]);
-    expect(saved.widgets[0]?.layout).toEqual({ position: 0, w: 4, h: 4 });
+    expect(organized.widgets[0]?.layout).toEqual({ position: 0, w: 4, h: 4 });
+    expect(organized.tiles).toEqual(chosen);
+
+    expect(await save(HOME_TILE_KEYS.map((key, position) => ({ key, position, hidden: false })))).toEqual([]);
+  });
+
+  test("an app from before the parts were a choice changes none of it", async () => {
+    const home = await getOrCreateHome(deps, f.owner.id, f.org.id);
+    const save = async (tiles: HomeTile[]) =>
+      (await saveDashboardLayout(deps, f.owner.id, f.org.id, home.id, { widgets: [], tiles })).tiles;
+    // What it left stored: two tiles, sized, among the widgets.
+    const tiles = [
+      { key: "waiting" as const, position: 0, w: 4, h: 3 },
+      { key: "working" as const, position: 3, w: 4, h: 3 },
+    ];
+    await f.db.update(schema.dashboards).set({ homeTiles: tiles }).where(eq(schema.dashboards.id, home.id));
+    expect((await getOrCreateHome(deps, f.owner.id, f.org.id)).tiles).toEqual([]);
+
+    const chosen = HOME_TILE_KEYS.map(
+      (key, position): HomeTile => ({ key, position, ...(key === "recents" && { hidden: true }) }),
+    );
+    await save(chosen);
+    // The two it knows, none (it read an untouched home), or all it read, without what is put away.
+    expect(await save(tiles)).toEqual(chosen);
+    expect(await save([])).toEqual(chosen);
+    expect(await save(chosen.map(({ key, position }) => ({ key, position })))).toEqual(chosen);
+  });
+
+  /** Home's parts in the usual order, these put away. */
+  const putAway = (homeId: string, ...away: HomeTile["key"][]) =>
+    saveDashboardLayout(deps, f.owner.id, f.org.id, homeId, {
+      widgets: [],
+      tiles: HOME_TILE_KEYS.map((key, position) => ({ key, position, hidden: away.includes(key) })),
+    });
+  const hidden = async () =>
+    (await getOrCreateHome(deps, f.owner.id, f.org.id)).tiles.flatMap((tile) => (tile.hidden ? [tile.key] : []));
+
+  test("a widget put on Home brings the widgets back for who had put them away", async () => {
+    const home = await getOrCreateHome(deps, f.owner.id, f.org.id);
+    await putAway(home.id, "widgets", "done");
+    expect(await hidden()).toEqual(["widgets", "done"]);
+    const input = { prompt: "Sales today", format: "kpi", agentId: f.agent.id, schedule: "manual" } as const;
+    await createWidget(deps, f.owner.id, f.org.id, home.id, input);
+    expect(await hidden()).toEqual(["done"]);
+
+    await putAway(home.id, "widgets", "done");
+    const sales = await board(f.owner.id);
+    const w = await widgetRow(sales.id);
+    expect(await hidden()).toEqual(["widgets", "done"]);
+    await updateWidget(deps, f.owner.id, f.org.id, w.id, { dashboardId: home.id });
+    expect(await hidden()).toEqual(["done"]);
+  });
+
+  test("what its person puts away while a widget moves to Home stays put away", async () => {
+    const home = await getOrCreateHome(deps, f.owner.id, f.org.id);
+    const sales = await board(f.owner.id);
+    // Their save comes at one moment of the move after another, from its first read to past its last write.
+    for (let turns = 0; turns < 700; turns += 50) {
+      await putAway(home.id, "widgets");
+      const { id } = await widgetRow(sales.id);
+      const move = updateWidget(deps, f.owner.id, f.org.id, id, { dashboardId: home.id });
+      for (let i = 0; i < turns; i++) await Promise.resolve();
+      await Promise.all([move, putAway(home.id, "widgets", "done")]);
+      expect(await hidden()).toContain("done");
+    }
   });
 });
 
@@ -589,7 +658,7 @@ describe("a board on Início (ADR 0135 §18)", () => {
 });
 
 describe("layout", () => {
-  test("Organize saves order and sizes; only this board's widgets, sizes on its grid, tiles only at home", async () => {
+  test("Organize saves order and sizes; only this board's widgets, sizes on its grid, parts only at home", async () => {
     const made = await board(f.owner.id);
     const a = await widgetRow(made.id, { title: "A", position: 0 });
     const b = await widgetRow(made.id, { title: "B", position: 1 });
@@ -625,7 +694,7 @@ describe("layout", () => {
     await expect(
       saveDashboardLayout(deps, f.owner.id, f.org.id, made.id, {
         widgets: [],
-        tiles: [{ key: "waiting", position: 0, w: 4, h: 3 }],
+        tiles: [{ key: "widgets", position: 0 }],
       }),
     ).rejects.toMatchObject({ code: "dashboard.home_fixed" });
   });

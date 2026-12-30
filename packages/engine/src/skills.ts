@@ -54,9 +54,7 @@ export type SkillRow = typeof skills.$inferSelect;
  * other binary files it keeps, in folder order (past it the rest are only listed). `imageBytes`: the largest image
  * shown to a model (5 MB of base64, what the Claude API takes). The first two sized for the largest skills published
  * for other agents (design kits of about 1,600 files, 8 MB of text and scripts, 28 MB of images), with room to grow;
- * a version is held in memory whole while it installs, so they bound that too. `bridgeReadBytes`: a page for a
- * computer brain; Codex keeps 10,000 tokens of a tool's result, counted as 4 bytes each, and drops the middle of a
- * longer one, so the page leaves room for the file list.
+ * a version is held in memory whole while it installs, so they bound that too.
  */
 export const SKILL_LIMITS = {
   maxFiles: 3000,
@@ -64,8 +62,6 @@ export const SKILL_LIMITS = {
   assetBytes: SKILL_ASSET_BYTES,
   imageBytes: 3_750_000,
   bodyChars: 200_000,
-  fileReadChars: 40_000,
-  bridgeReadBytes: 30_000,
 };
 export const SKILL_NAME = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 

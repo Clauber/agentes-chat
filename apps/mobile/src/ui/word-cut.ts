@@ -6,6 +6,6 @@
  */
 export function wordCut(lines: readonly string[]): string | null {
   if (lines.length < 2) return null;
-  const kept = (lines[0] ?? "").replace(/[\s,;:.\-–—]+$/u, "");
+  const kept = (lines[0] ?? "").replace(/[\s,;:.·\-–—]+$/u, "");
   return kept ? `${kept}…` : null;
 }

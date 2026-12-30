@@ -29,7 +29,7 @@ import type { NoAiCardReason } from "./no-ai";
 import { personBehindCall } from "./requester";
 import type { RoutineBrief } from "./routine-brief";
 import { runnerUpdateWay } from "./runner-update";
-import { type AgentRun, isCliFailure } from "./runs";
+import { type AgentRun, askedByRunOf, isCliFailure } from "./runs";
 import { SANDBOX_FILES_SCOPE, SANDBOX_SCOPE } from "./sandbox-scope";
 import { scrubSignIns } from "./tool-detail";
 import { outsideFed } from "./tools/run-policy";
@@ -315,12 +315,15 @@ export async function scrubRightHandReply(
  * a channel, and for any other agent.
  */
 export async function rightHandReader(
-  ctx: Pick<ToolContext, "orgId" | "agentId" | "channelId" | "runId" | "triggerMessageId"> & { db: Executor },
+  ctx: Pick<ToolContext, "orgId" | "agentId" | "channelId" | "runId" | "bridge" | "triggerMessageId"> & {
+    db: Executor;
+  },
 ): Promise<string | null> {
   if (!(await isRightHandId(ctx.db, ctx.orgId, ctx.agentId))) return null;
   const behind = await personBehindCall(ctx);
   if (behind) return (await readsAlone(ctx.db, ctx.channelId, behind, ctx.agentId)) ? behind : null;
-  const authority = ctx.runId ? await runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : null;
+  const runId = askedByRunOf(ctx);
+  const authority = runId ? await runAuthorityById(ctx.db, ctx.orgId, runId) : null;
   const creator = authority && !actsForNobody(authority) ? accountablePerson(authority) : null;
   if (!creator) return null;
   if (await readsAlone(ctx.db, ctx.channelId, creator, ctx.agentId)) return creator;
@@ -384,7 +387,9 @@ export const seesSharedSeat = async (db: Executor, orgId: string, channelId: str
 
 /** The right hand anywhere but a person's own DM with it: what only reads or writes for that person stays out. */
 export async function rightHandAway(
-  ctx: Pick<ToolContext, "orgId" | "agentId" | "channelId" | "runId" | "triggerMessageId"> & { db: Executor },
+  ctx: Pick<ToolContext, "orgId" | "agentId" | "channelId" | "runId" | "bridge" | "triggerMessageId"> & {
+    db: Executor;
+  },
 ) {
   return (await isRightHandId(ctx.db, ctx.orgId, ctx.agentId)) && !(await rightHandReader(ctx));
 }

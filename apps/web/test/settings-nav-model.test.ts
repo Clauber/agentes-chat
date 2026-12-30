@@ -25,13 +25,15 @@ const team: OrgSummary = { id: "org-1", name: "Acme", role: "owner", permissions
 const member: OrgSummary = { id: "org-1", name: "Acme", role: "member", permissions: ["read"] };
 const selfHosted = { socialProviders: {}, signupOpen: true, firstRun: false } as unknown as AuthConfig;
 const cloud = { ...selfHosted, cloud: true } as AuthConfig;
+/** A team's entries where no billing service runs. */
+const withoutBilling = TEAM_SETTINGS.filter((id) => id !== "billing");
 /** A workspace's settings page (`/org/<id>/settings`, or one of its sections). */
 const PATH = /^\/org\/[A-Za-z0-9_-]{1,64}\/settings(\/[a-z_]{1,32})?$/;
 
 describe("settingsNavModel", () => {
   test("a team's owner: the entries in order, then Advanced, each with its words, icon and address", () => {
     const nav = settingsNavModel(t, team, selfHosted);
-    expect(nav.main.map((s) => s.id)).toEqual([...TEAM_SETTINGS]);
+    expect(nav.main.map((s) => s.id)).toEqual(withoutBilling);
     const label = (id: string) => [...nav.main, ...nav.advanced].find((s) => s.id === id)?.label;
     // A team's Workspace, People and Connectors hold more than the section they open on.
     expect(label("account")).toBe("Sua conta");
@@ -56,8 +58,22 @@ describe("settingsNavModel", () => {
 
   test("on agentes.chat Cloud, Devices is an entry of the short list", () => {
     const nav = settingsNavModel(t, team, cloud);
-    expect(nav.main.map((s) => s.id)).toEqual([...TEAM_SETTINGS, "devices"]);
+    expect(nav.main.map((s) => s.id)).toEqual([...withoutBilling, "devices"]);
     expect(nav.advanced.map((s) => s.id)).not.toContain("devices");
+  });
+
+  test("Plan and billing has its line where a billing service runs, for who manages billing", () => {
+    const billing = { ...cloud, billingUrl: "https://billing.example.com" } as AuthConfig;
+    const nav = settingsNavModel(t, team, billing);
+    expect(nav.main.map((s) => s.id)).toEqual([...TEAM_SETTINGS, "devices"]);
+    expect(nav.main.find((s) => s.id === "billing")).toMatchObject({ label: "Plano e cobrança", icon: "coin" });
+    const ids = (org: OrgSummary, server: AuthConfig) => {
+      const { main, advanced } = settingsNavModel(t, org, server, 0);
+      return [...main, ...advanced].map((s) => s.id);
+    };
+    expect(ids({ ...team, mode: "personal" }, billing)).toContain("billing");
+    expect(ids(member, billing)).not.toContain("billing");
+    expect(ids(team, selfHosted)).not.toContain("billing");
   });
 
   test("a member: only what their role opens", () => {

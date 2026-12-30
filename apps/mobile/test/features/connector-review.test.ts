@@ -91,6 +91,9 @@ describe("what the review shows", () => {
     expect(reviewTarget("s-1", sentry, [s], false).kind).toBe("server");
     const github = def("github");
     expect(reviewTarget("c-github", github, [s], false)).toEqual({ kind: "catalog", def: github });
+    // Made with the server's own app, while the store connects the service another way: its tools come with the entry.
+    const waiting = { ...sentry, tools: [{ name: "list_issues", scope: "sentry:read", sensitive: false }] };
+    expect(reviewTarget("c-sentry", waiting, [s], false)).toEqual({ kind: "catalog", def: waiting });
     // Just connected: the servers' list is still catching up.
     expect(reviewTarget("s-2", null, [s], true).kind).toBe("loading");
     expect(reviewTarget("s-2", sentry, undefined, false).kind).toBe("loading");

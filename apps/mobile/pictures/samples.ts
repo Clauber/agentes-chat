@@ -1,14 +1,26 @@
-import type { ApiClient, EndedTask, ManagedTask, TaskManagerView } from "@agenteschat/client";
+import type {
+  ApiClient,
+  EndedTask,
+  InvitationPreview,
+  ManagedTask,
+  Message,
+  TaskManagerView,
+} from "@agenteschat/client";
 import { ADA_ID, ATLAS_ID, ENG_ID, type FakeState, fakeMachinesOf, NOW } from "../../web/test/fake-api";
+import { connectMetaAds, listMetaAds, manyAccounts, oneAccount, oneClientOn } from "../../web/test/fakes/meta-ads";
 import { notification } from "../../web/test/fakes/notifications";
+import { departmentBudgets, departmentNoBudget, departmentShares } from "./departments";
+import { signing, withLogo } from "./signatures";
 import { reposOfTheApp, reposOfTheAppToAsk, skillJustInstalled } from "./skills";
+import { importedBefore, replyToPaste, widerToPaste } from "./team-import";
+import { DM_ADA_ID } from "./worlds";
 
 /**
  * States of the made-up workspace a picture is taken of, one at a time: a manual launch names the one it opens with
  * (`-sample agents-paused`). `state` goes in before the server is made, `server` changes what that one answers.
  */
 interface Sample {
-  state?: (state: FakeState) => void;
+  state?: (state: FakeState) => unknown;
   server?: (api: ApiClient) => void;
 }
 
@@ -92,6 +104,19 @@ const PAUSED_WAIT: NonNullable<ManagedTask["wait"]> = {
   canContinue: false,
 };
 const held = { status: "waiting_input", held: "computer_busy", work: null, wait: PAUSED_WAIT } as const;
+
+const invited = (state: FakeState, preview: Partial<InvitationPreview>) => {
+  state.previews = {
+    "tok-an-invitation": {
+      orgName: "Acme",
+      email: "rafael@example.com",
+      role: "member",
+      kind: "email",
+      agents: [],
+      ...preview,
+    },
+  };
+};
 
 export const SAMPLES: Record<string, Sample> = {
   /** `/task-manager`: work going on, the pause in the bar's "…". */
@@ -339,10 +364,126 @@ export const SAMPLES: Record<string, Sample> = {
       };
     },
   },
+  /** `/connectors/resources?id=conn-meta`, `/connectors/conn-meta`: an agency's two clients, one of each on. */
+  "meta-ads": { state: (state) => connectMetaAds(state, oneClientOn()), server: listMetaAds },
+  /** `/connectors/resources?id=conn-meta&fresh=1`: 200 ad accounts, with a search. */
+  "meta-ads-many": { state: (state) => connectMetaAds(state, manyAccounts()), server: listMetaAds },
+  /** The same place with one ad account and no Page. */
+  "meta-ads-one": { state: (state) => connectMetaAds(state, oneAccount()), server: listMetaAds },
+  /** `/chat/<the DM with Ada>`: a workspace waiting for its first plan, and its owner's message kept until then. */
+  "plan-wait": {
+    state: (state) => {
+      const org = state.me?.organizations[0];
+      if (org) org.standing = { state: "hold", reason: "payment" };
+      const said = (over: Pick<Message, "id" | "author" | "body" | "createdAt"> & Partial<Message>): Message => ({
+        channelId: DM_ADA_ID,
+        threadId: null,
+        mentionedAgentIds: [],
+        agentRunId: null,
+        ...over,
+      });
+      state.messages = [
+        ...state.messages.filter((m) => m.channelId !== DM_ADA_ID),
+        said({
+          id: "m-plan-ask",
+          author: { type: "person", id: "u-walter" },
+          body: "Can you answer the new support emails every morning?",
+          createdAt: ago(3),
+        }),
+        said({
+          id: "m-plan-kept",
+          author: { type: "agent", id: ADA_ID },
+          body: "",
+          createdAt: ago(3),
+          agentRunId: "r-plan-kept",
+          meta: {
+            bodyCode: "no_ai",
+            noAi: { agentId: ADA_ID, forUserId: "u-walter", reason: "plan_hold", intent: "task" },
+          },
+        }),
+      ];
+    },
+    // On the Cloud, the only server with a plan to wait for.
+    server: (api) => {
+      const { computerSetup } = api.machines;
+      api.machines.computerSetup = async (orgId) => ({ ...(await computerSetup(orgId)), mode: "external" });
+      // No agent has worked yet: nothing waits for an answer over the chat.
+      api.approvals.list = async () => [];
+    },
+  },
+  /** `/chat/<eng>`: its agents answer only João, and the last message, mine, names nobody (after the sample file). */
+  "silent-agents": {
+    state: (state) => {
+      for (const a of state.agents) {
+        a.audience = { mode: "owner", userIds: [] };
+        a.ownerUserId = "u-joao";
+        a.canTalk = false;
+      }
+      state.messages.push({
+        id: "m-silent",
+        channelId: ENG_ID,
+        threadId: null,
+        author: { type: "person", id: "u-walter" },
+        body: "Has anyone seen the report?",
+        mentionedAgentIds: [],
+        agentRunId: null,
+        createdAt: ago(-1),
+      });
+    },
+  },
+  /** `/invite/tok-an-invitation`: an invitation to a workspace with no seat left, and one to a workspace that takes nobody now. */
+  "invitation-full": { state: (state) => invited(state, { full: true, invitedBy: "João Prado" }) },
+  "invitation-paused": { state: (state) => invited(state, { closed: true, paused: true, invitedBy: null }) },
+  /** `/agent-email-settings/<Ada>`, `/agent-email-signature/<Ada>`, `/settings/email`, `/settings/email-signature`:
+   * what stands under the agents' emails, where the workspace has a logo. */
+  signature: { state: withLogo, server: signing() },
+  /** The same places with one of Ada's own, with one for every agent, and where the words typed are refused. */
+  "signature-text": { server: signing({ own: { kind: "text", text: "Orders and deliveries\nMonday to Friday" } }) },
+  "signature-picture": { server: signing({ own: { kind: "picture", picture: "banner", line: null } }) },
+  "signature-locked": { server: signing({ locked: true }) },
+  "signature-refused": { server: signing({ refuses: true }) },
+  /** `/new-agent/import`, then Paste: who will be able to use each agent, who isn't here yet and what stays behind. */
+  "import-access": { server: () => replyToPaste(true) },
+  /** The same place, with a reply that doesn't say. */
+  "import-access-unsaid": { server: () => replyToPaste(false) },
+  /** The same place, with agents that are here already: one more people use here than the reply says starts unticked. */
+  "import-wider": { state: importedBefore, server: widerToPaste },
   /** `/settings/skills/skill-new?teach=1`: a team skill just installed asks which agents know it. */
   "skill-installed": { server: skillJustInstalled },
   /** `/settings/skills`, New › Bring from a GitHub link: why some repositories are missing, with an account to connect. */
   "skill-repos": { state: reposOfTheApp },
   /** The same place, for who doesn't manage apps: whom to ask. */
   "skill-repos-ask": { state: reposOfTheAppToAsk },
+  /**
+   * `/usage?view=departments`, `/sector/g-eng` (its budget opens the sheet that sets it) and `/activity`: a department
+   * near its monthly budget and one over it.
+   */
+  "department-budgets": { state: departmentBudgets },
+  /** The same places, for who sees no money. */
+  "department-budget-shares": { state: departmentShares },
+  /** `/sector/g-eng`: a budget to set. */
+  "department-no-budget": { state: departmentNoBudget },
+  /** `/connect-ai`, then ChatGPT: ChatGPT's sign-in on my computer, where nobody signed in to it yet. */
+  "chatgpt-sign-in": {
+    server: (api) => {
+      const machines = fakeMachinesOf.get(api);
+      machines?.pair({ id: "m-studio", name: "Studio", agents: [{ id: ADA_ID, name: "Ada", handle: "ada" }] });
+      const brains = { claude_code: true, codex: true };
+      machines?.setAiAccounts({
+        accounts: [],
+        computers: [
+          {
+            machineId: "m-studio",
+            name: "Studio",
+            online: true,
+            mine: true,
+            canAdd: true,
+            keys: true,
+            brains,
+            shares: { ...brains, key: true },
+          },
+        ],
+      });
+    },
+  },
 };

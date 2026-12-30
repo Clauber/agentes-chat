@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { Text } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
+import { drawnAt } from "@/ui/text-scale";
 import { useHoldParts } from "./hold/store";
 import { CHAT_TEXT_MAX_SCALE, PAGE_FACE, PAGE_UNDER_NAME, pageHeadOf, pageNameOf, pageTimeOf } from "./logic";
 import { useRowLook } from "./look";
@@ -30,7 +31,8 @@ export function PageHead({
 }) {
   const { fontScale } = useRowEnv();
   const { text } = useRowLook();
-  const at = pageHeadOf(text ? pageNameOf(text).lineHeight : NAME_LINE, fontScale);
+  const nameLine = text ? pageNameOf(text).lineHeight : NAME_LINE;
+  const at = pageHeadOf(drawnAt(nameLine, Math.min(fontScale, CHAT_TEXT_MAX_SCALE)));
   return (
     <View ref={useHoldParts()?.head} style={[styles.head, over && styles.over]}>
       {face ? (

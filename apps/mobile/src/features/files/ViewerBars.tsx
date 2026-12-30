@@ -25,7 +25,7 @@ import {
 import { SPACE } from "@/ui/rhythm";
 import { ThemeSchemeOverride } from "@/ui/theme";
 import type { LightboxItem } from "../lightbox/store";
-import { FileTalkLine } from "../live-files/talk/TalkLine";
+import { FileTalkButton } from "../live-files/talk/TalkButton";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { savedAt, useCopyImage, useFileActions, useSavedWhen } from "./actions";
 import { fileInfo, fileMenuOf } from "./logic";
@@ -180,7 +180,7 @@ function BarContent({
   const reply = onReply ? (
     <IconButton icon="replyTo" label={t("channel.reply")} plate={!ANDROID} onPress={onReply} />
   ) : null;
-  const talk = media ? <FileTalkLine file={detail} viewer="label" look="media" onOpen={onLine} /> : null;
+  const talk = media ? <FileTalkButton file={detail} onPress={onLine} /> : null;
 
   return (
     <>

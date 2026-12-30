@@ -1,5 +1,6 @@
 import { SCREEN_KINDS } from "@agenteschat/adapters";
 import {
+  type AdminAsk,
   agentCallsOn,
   askAdmins,
   askToTalk,
@@ -79,6 +80,9 @@ export const NotificationSource = z.object({
   }),
   mailThreadId: z.string().optional().openapi({
     description: "`mail_unanswered` of one conversation: which, in the email of the agent `agentId`.",
+  }),
+  connector: z.string().optional().openapi({
+    description: "`admin_ask` to connect a service: its id in the connectors catalog, or a server's address.",
   }),
   label: z.string().optional(),
 });
@@ -464,7 +468,7 @@ export function notificationRoutes(deps: AppDeps) {
       security,
       summary: '"Pedir a um admin": an inbox row for whoever may do it, which does it or opens where it is done',
       description:
-        "`channel_agent` (`channelId`, `agentId`): who manages channels, an Adicionar on the row, done once the agent is added. `create_agents`: who gives roles. `webhook` (`provider`): who sets up connectors. `voice`: the server's owner, to choose what turns voice into text (Settings › Voice). `connector` (`messageId`): who manages connectors, to connect what an agent's Connect card names; done once it is connected. Refused: `admin_ask.self` (409) to someone who may do it.",
+        "`channel_agent` (`channelId`, `agentId`): who manages channels, an Adicionar on the row, done once the agent is added. `create_agents`: who gives roles. `webhook` (`provider`): who sets up connectors. `voice`: the server's owner, to choose what turns voice into text (Settings › Voice). `connector` (`messageId`, or `connector`): who manages connectors, to connect what an agent's Connect card names, or a service by its id in the catalog or its address; done once it is connected. Refused: `admin_ask.self` (409) to someone who may do it.",
       request: {
         params: OrgParams,
         body: body(
@@ -473,13 +477,27 @@ export function notificationRoutes(deps: AppDeps) {
             z.object({ what: z.literal("create_agents") }),
             z.object({ what: z.literal("webhook"), provider: z.enum(["github", "sentry"]) }),
             z.object({ what: z.literal("voice") }),
-            z.object({ what: z.literal("connector"), messageId: z.uuid() }),
+            z.object({
+              what: z.literal("connector"),
+              messageId: z.uuid().optional(),
+              connector: z.string().min(1).max(1000).optional(),
+            }),
+            z.object({ what: z.literal("agent_ai"), agentId: z.uuid() }),
           ]),
         ),
       },
       responses: { 200: json(z.object({ sent: z.number().int() })), ...errors },
     }),
-    async (c) => c.json(await askAdmins(nd, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")), 200),
+    async (c) => {
+      const body = c.req.valid("json");
+      const ask: AdminAsk =
+        body.what !== "connector"
+          ? body
+          : body.messageId
+            ? { what: "connector", messageId: body.messageId }
+            : { what: "connector", connector: body.connector ?? "" };
+      return c.json(await askAdmins(nd, c.get("user").id, c.req.valid("param").orgId, ask), 200);
+    },
   );
 
   app.openapi(
@@ -504,7 +522,8 @@ export function notificationRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/talk-asks",
       tags,
       security,
-      summary: '"Pedir para falar": ask who looks after an agent my message named, which doesn\'t answer me, to let it',
+      summary:
+        '"Pedir para falar": ask who looks after an agent my message named (or any here, if it named none), which doesn\'t answer me, to let it',
       description:
         "Sent to the agent's owner (else who manages it) as a waiting inbox row. Refused: `talk_ask.not_yours` (403), `talk_ask.talks`, `talk_ask.not_here`, `talk_ask.not_audience` (their roles or this channel), `audience.plan_owner_only`, `talk_ask.nobody` (409). Asking again returns the same ask.",
       request: { params: OrgParams, body: body(z.object({ messageId: z.uuid(), agentId: z.uuid() })) },

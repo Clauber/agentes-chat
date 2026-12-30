@@ -146,6 +146,7 @@ export function createFakeMail(
       });
       if (input.password) failOnce();
       const a = find(accountId);
+      if (input.aliasesWere && String(input.aliasesWere) !== String(a.aliases)) return clone(a);
       if (input.label) a.label = input.label;
       if (input.offActions) a.offActions = [...input.offActions];
       if (input.askActions) a.askActions = [...input.askActions];

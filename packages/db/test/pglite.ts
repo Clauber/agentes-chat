@@ -10,6 +10,7 @@ import postgres from "postgres";
 import { type Database, migrateInSteps, migrationsFolder } from "../src/client";
 import { PGLITE_EXTENSIONS } from "../src/pglite";
 import * as schema from "../src/schema";
+import { storeAnyText } from "../src/storable";
 import { tracingLogger, trackTransactions } from "../src/trace";
 import { snapshotEngine } from "./engine-snapshot";
 
@@ -54,6 +55,7 @@ async function takeIdle(): Promise<Resettable | undefined> {
 
 async function start(): Promise<Resettable> {
   const pg = await PGlite.create({ extensions: PGLITE_EXTENSIONS, loadDataDir: await migratedTemplate() });
+  storeAnyText(pg.serializers);
   // The libraries the schema uses, loaded before the snapshot: a database that loaded another one can't be put back.
   await pg.exec(
     ["plpgsql", "dict_snowball", ...Object.keys(PGLITE_EXTENSIONS)].map((name) => `load '${name}'`).join(";"),
@@ -228,6 +230,7 @@ async function createOnServer(serverUrl: string) {
   url.pathname = `/${name}`;
   const client = postgres(url.toString(), { max: 5, onnotice: () => {} });
   const db = trackTransactions(drizzlePostgres(client, { schema, casing: "snake_case", logger: tracingLogger }));
+  storeAnyText(client.options.serializers);
   await migrateInSteps(db, migrationsFolder);
 
   return {

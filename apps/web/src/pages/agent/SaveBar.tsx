@@ -27,8 +27,7 @@ export function SaveBar({
   if (changes.length === 0) return null;
   // A setting is named by its section, the only one of them on the screen; anything else by itself.
   const where = [...new Set(changes.map((c) => (c.tab === "settings" && c.sec ? t(agentSectionKey(c.sec)) : c.label)))];
-  const problem =
-    errors.name ?? errors.handle ?? errors.budget ?? errors.audience ?? errors.repos ?? errors.instructions;
+  const problem = errors.name ?? errors.handle ?? errors.budget ?? errors.audience ?? errors.instructions;
   return (
     <section className="agp-savebar" aria-label={t("edit.unsaved")}>
       <span

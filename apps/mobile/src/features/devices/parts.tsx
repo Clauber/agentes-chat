@@ -266,10 +266,7 @@ export function DeviceDescriptionField({
     setText(clean);
     if (clean === description) return;
     onSave(clean, {
-      onError: (err) => {
-        setText(description);
-        toast({ title: errorText(t, err), icon: "x" });
-      },
+      onError: (err) => toast({ title: errorText(t, err), icon: "x" }),
     });
   };
   return (

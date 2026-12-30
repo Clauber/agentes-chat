@@ -233,6 +233,7 @@ describe("loadConfig", () => {
       onlyOrgs: null,
       newAddresses: true,
       ownDomainOrgs: [],
+      signatureOrgs: [],
     });
     expect(redactConfig(on).AGENT_MAIL_API_KEY).toBe("********");
     expect(redactConfig(on).AGENT_MAIL_WEBHOOK_SECRET).toBe("********");
@@ -253,6 +254,10 @@ describe("loadConfig", () => {
     expect(agentMailOf(own(` ${one.toUpperCase()}, ${two} `))?.ownDomainOrgs).toEqual([one, two]);
     expect(agentMailOf(own("*"))?.ownDomainOrgs).toBeNull();
     expect(() => own("acme")).toThrow(/AGENT_MAIL_OWN_DOMAIN_ORGS/);
+    const signs = (list: string) => loadConfig({ ...valid, ...mail, AGENT_MAIL_SIGNATURE_ORGS: list });
+    expect(agentMailOf(signs(one))?.signatureOrgs).toEqual([one]);
+    expect(agentMailOf(signs("*"))?.signatureOrgs).toBeNull();
+    expect(() => signs("acme")).toThrow(/AGENT_MAIL_SIGNATURE_ORGS/);
     // Alone it turns nothing on, and it is no half of a set.
     expect(agentMailOf(loadConfig({ ...valid, AGENT_MAIL_ONLY_ORGS: one }))).toBeNull();
   });
@@ -275,6 +280,14 @@ describe("loadConfig", () => {
     expect(() => loadConfig({ ...valid, ...voice, OPERATOR_API_TOKEN: voice.VOICE_BRIDGE_TOKEN })).toThrow(
       /VOICE_BRIDGE_TOKEN must differ from OPERATOR_API_TOKEN/,
     );
+  });
+
+  test("agentes.chat's voice service: its own address by default, over https alone, and off when set empty", () => {
+    expect(loadConfig(valid).CALLS_SERVICE_URL).toBe("https://calls.agentes.chat");
+    expect(loadConfig({ ...valid, CALLS_SERVICE_URL: "" }).CALLS_SERVICE_URL).toBe("");
+    expect(() => loadConfig({ ...valid, CALLS_SERVICE_URL: "http://calls.example.com" })).toThrow("CALLS_SERVICE_URL");
+    // Anywhere else empty still means the default.
+    expect(loadConfig({ ...valid, PUSH_SENDER: "" }).PUSH_SENDER).toBe("auto");
   });
 
   test("calls' reply model: all four settings or none, its prices two numbers", () => {

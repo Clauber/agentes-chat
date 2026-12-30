@@ -35,7 +35,7 @@ import { SPACE } from "@/ui/rhythm";
 import { ToastAnchorInView } from "@/ui/Toast";
 import { Lightbox } from "../lightbox/Lightbox";
 import { chatHref } from "../links/logic";
-import { AgentFace } from "../shared/Face";
+import { AgentFace, withAgentFaces } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { FocusLive, goBack } from "../shared/parts";
@@ -44,7 +44,7 @@ import { ChatSkeleton } from "./ChatSkeleton";
 import { consultLineLabel } from "./ConsultGroup";
 import { requestComposerText } from "./composer-request";
 import { lineOwnItem } from "./logic";
-import { RowLookContext, useConversationLook } from "./look";
+import { RowLookContext, useChipLine, useConversationLook } from "./look";
 import { MessageRow } from "./MessageRow";
 import { MessageText } from "./MessageText";
 import { ConversationRowData } from "./row-data";
@@ -174,6 +174,8 @@ function Consultation({
     if (asker) requestComposerText(channelId, `@${asker.handle} `);
     goBack(chatHref(channelId));
   };
+  const asked = [{ name: to.name, agentId: q?.consultedAgentId }];
+  const line = useChipLine("caption");
   // Where the question stands, right under its last words (later exchanges come after it).
   const outcome = (
     <>
@@ -185,7 +187,7 @@ function Consultation({
       {q?.status === "answered" && q.answer && !said ? (
         <View style={[styles.answer, styles.pad]}>
           <Text variant="caption" tone="faint" style={styles.bold}>
-            {t("chat.consultation.answerOf", { name: to.name, context: to.context })}
+            {withAgentFaces(t("chat.consultation.answerOf", { name: to.name, context: to.context }), asked, line)}
           </Text>
           <MessageText body={q.answer} />
         </View>
@@ -213,7 +215,8 @@ function Consultation({
             />
           )}
           <Text variant="caption" tone="faint" style={styles.grow}>
-            {consultLineLabel(t, state, q, to)}
+            {/* At work its face stands before the words already, in its aura. */}
+            {withAgentFaces(consultLineLabel(t, state, q, to), state === "working" ? [] : asked, line)}
             {reason ? `\n${reason}` : ""}
           </Text>
         </View>

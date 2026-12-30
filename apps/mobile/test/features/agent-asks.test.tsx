@@ -213,16 +213,17 @@ describe("a secret an agent asks for", () => {
     await show(<Live />);
     await type("Pages", "correct horse");
     await press("End");
-    expect(on().queryByLabelText("Pages")).toBeNull();
+    expect(field("Pages").value).toBe("");
     await press("Reopen");
     expect(field("Pages").value).toBe("");
   });
 
-  test("sent after the request ended, the card says how it ended and the field goes with what was typed", async () => {
+  test("sent after the request ended, the card says how it ended and what was typed goes", async () => {
     await sent(new ApiError(409, "conflict", "Answered"), { status: "declined" });
     // Sealing it takes a moment of its own.
     await until(() => expect(words()).toContain("Declined. Ada goes on without it."));
-    expect(on().queryByLabelText("Pages")).toBeNull();
+    expect(field("Pages").value).toBe("");
+    expect(pressable("Send")).toBeNull();
   });
 
   test("sent while the computer is away, the card says so and keeps what was typed", async () => {

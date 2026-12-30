@@ -1,13 +1,14 @@
 import { expect, test } from "bun:test";
 import type { Agent, OrgStanding } from "@agenteschat/client";
 import { LODI_ID, withRightHand } from "../../../web/test/fake-api";
-import { controls, seedState, show, words } from "../render";
+import { controls, press, seedState, show, words } from "../render";
 
 const { FirstRunCard } = await import("../../src/features/right-hand/FirstRun");
+const { SetupStepScreen } = await import("../../src/features/agents/setup/SetupStepScreen");
 const { Platform } = await import("react-native");
 
-const WHO = {
-  ios: "Whoever runs this workspace can sort this out.",
+const NEXT = {
+  ios: "The plan's details come by email.",
   android: "Choose one on the web, at agentes.chat.",
 };
 
@@ -31,7 +32,7 @@ async function onHold(reason: string | null) {
 const row = (start: string) => controls().filter((name) => name.startsWith(start));
 
 test.each(["ios", "android"] as const)(
-  "waiting for its first plan, on %s it leads with the plan in words only: where it is sorted out, with no way to pay",
+  "waiting for its first plan, on %s it leads with the plan in words only: what comes next, with no way to pay",
   async (os) => {
     const was = Platform.OS;
     try {
@@ -39,7 +40,7 @@ test.each(["ios", "android"] as const)(
       await onHold("payment");
       // The one row there, with nothing to press.
       expect(controls()).toEqual([expect.stringMatching(/^Turn the team on\..*\(off\)$/)]);
-      expect(words()).toContain(WHO[os]);
+      expect(words()).toContain(NEXT[os]);
     } finally {
       Object.assign(Platform, { OS: was });
     }
@@ -52,7 +53,9 @@ test.each(["unpaid", "ended"])(
     await onHold(reason);
     expect(row("Turn the team on.")).toEqual([]);
     expect(row("A plan signs in on the workspace's computer")).toEqual([expect.stringMatching(/\(off\)$/)]);
-    expect(words()).toContain(WHO.ios);
+    // On an iPhone its owner is told of no email there, and never to wait for whoever runs the workspace: they do.
+    expect(words()).not.toContain(NEXT.ios);
+    expect(words()).not.toContain("Whoever runs this workspace");
   },
 );
 
@@ -60,4 +63,28 @@ test("on no hold it asks for an AI, and says nothing of a plan of ours", async (
   await onHold(null);
   expect(row("Connect an AI.")).toEqual([expect.not.stringMatching(/\(off\)$/)]);
   expect(words()).not.toContain("agentes.chat plan");
+});
+
+test("About you opened before what is saved could be read: nothing to pick, write or save over it, and a way to ask again", async () => {
+  const state = withRightHand(seedState(), { setup: { role: null, done: [] } });
+  state.context = "I want help with: Finances.";
+  const org = state.me?.organizations[0];
+  if (org) org.mode = "personal";
+  let down = true;
+  await show(<SetupStepScreen agentId={LODI_ID} step="about" />, {
+    state,
+    server: (api) => {
+      const { settings } = api.orgs;
+      api.orgs.settings = async (orgId) => {
+        if (down) throw new Error("no answer");
+        return settings(orgId);
+      };
+    },
+  });
+  expect(row("Finances")).toEqual([]);
+  expect(row("Save")).toEqual(["Save (off)"]);
+  down = false;
+  await press("Try again");
+  expect(row("Finances")).not.toEqual([]);
+  expect(row("Save")).toEqual(["Save"]);
 });

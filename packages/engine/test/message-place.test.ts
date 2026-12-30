@@ -34,7 +34,7 @@ afterEach(async () => {
   await current?.close();
 });
 
-/** Past `WORKING_TEXT_MAX`: read as the answer, not as a step's words. */
+/** As long as an answer (`answerSized`): read as one, not as a step's words. */
 const LONG = "O deploy de ontem trocou a chave do cache e o login passou a cair depois do refresh. ".repeat(4);
 
 const postIn = (channelId: string, body: string) =>

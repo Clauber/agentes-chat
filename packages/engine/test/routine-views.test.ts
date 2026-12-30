@@ -98,6 +98,49 @@ async function histories(id: string, person: string) {
 }
 
 describe("routine views", () => {
+  test("a newest run that failed says when its agent has answered since, unless it runs on a model of its own", async () => {
+    f = await setup();
+    const routine = await createRoutine(routineDeps(), f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      prompt: "Check the queue",
+      target: { type: "channel", channelId: f.general.id },
+      trigger: daily(),
+    });
+    const failed = { status: "failed" as const, code: "provider_no_credit" };
+    await routineRun(routine.id, 30, { ...failed, finishedAt: new Date(Date.now() - 30 * HOUR) });
+    await routineRun(routine.id, 5, { ...failed, finishedAt: new Date(Date.now() - 5 * HOUR) });
+    const back = async () => (await listRoutineRuns(f.db, f.owner.id, f.org.id, routine.id)).map((r) => r.aiBack);
+    const answered = async (hoursAgo: number, extra = {}, status: AgentRunRow["status"] = "done") => {
+      const run = await agentRun(status);
+      await usage(run.id, 10, "org", 0, { createdAt: new Date(Date.now() - hoursAgo * HOUR), ...extra });
+      return run;
+    };
+    await answered(10);
+    await answered(2, { partial: true });
+    // A turn its plan cut midway records its tokens too.
+    await answered(2, {}, "waiting_input");
+    // Another routine of the agent, on a model of its own.
+    const other = await createRoutine(routineDeps(), f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      prompt: "Check the calendar",
+      target: { type: "channel", channelId: f.general.id },
+      trigger: daily(),
+    });
+    await f.db
+      .update(schema.routines)
+      .set({ model: { brain: "model", model: "claude-haiku-5-5" } })
+      .where(eq(schema.routines.id, other.id));
+    await routineRun(other.id, 2, { status: "reported", agentRunId: (await answered(2)).id });
+    expect(await back()).toEqual([undefined, undefined]);
+    await answered(1);
+    expect(await back()).toEqual([true, undefined]);
+    await f.db
+      .update(schema.routines)
+      .set({ model: { brain: "model", model: "claude-sonnet-5-5" } })
+      .where(eq(schema.routines.id, routine.id));
+    expect(await back()).toEqual([undefined, undefined]);
+  });
+
   test("history keeps the actual agent models after edits, apart from auxiliary calls and missing models", async () => {
     f = await setup();
     const routine = await createRoutine(routineDeps(), f.owner.id, f.org.id, {

@@ -67,6 +67,9 @@ export const useCallsAvailable = (): boolean => useAvailableAnswer()?.available 
 /** Whether people outside a direct conversation can be invited into its call: false on a server that can't yet. */
 export const useCallsTakeGuests = (): boolean => useAvailableAnswer()?.guests === true;
 
+/** Whether any agent may come into another agent's direct call: only the right hand does on a server that can't yet. */
+export const useCallsTakeVisits = (): boolean => useAvailableAnswer()?.visits === true;
+
 /** Whether agents here speak on their own AI in calls: one that has none can't answer there. */
 export const useCallsOnOwnAi = (): boolean => useAvailableAnswer()?.ownAi === true;
 
@@ -204,11 +207,4 @@ export function useSetAgentVoice(agentId: string) {
       void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, agentId) });
     },
   });
-}
-
-/** "Make tasks" on a recap: once, for everyone; the recap message comes back changed on its conversation's events. */
-export function useMakeTasks(callId: string) {
-  const calls = useCalls();
-  const orgId = useOrgId();
-  return useMutation({ mutationFn: () => calls.makeTasks(orgId, callId), meta: { silent: true } });
 }

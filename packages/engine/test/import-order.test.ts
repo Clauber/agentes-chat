@@ -4,7 +4,7 @@ import { join } from "node:path";
 // The engine's modules import each other in a cycle; a value read at module scope from another module of the cycle
 // throws "Cannot access … before initialization" when the entry point reaches the cycle from the wrong side. Evals
 // import these modules directly, without `src/index.ts`, so each one is loaded alone in a fresh process.
-const ENTRIES = ["consultations.ts", "follow-through.ts", "judge.ts", "machine-tasks.ts"];
+const ENTRIES = ["consultations.ts", "follow-through.ts", "judge.ts", "machine-tasks.ts", "runs.ts"];
 
 test.each(ENTRIES)("%s loads as the first engine module", (entry) => {
   const path = join(import.meta.dir, "../src", entry);

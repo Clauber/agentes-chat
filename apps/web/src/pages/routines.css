@@ -246,7 +246,7 @@
   height: 4px;
   margin-top: 6px;
   border-radius: 2px;
-  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(8% + var(--tint-lift)), transparent);
 }
 .routine-details__usage-pause {
   display: flex;
@@ -354,15 +354,16 @@
   flex-direction: column;
   gap: 8px;
 }
-/* The icon's top on the title's capitals (`.ac-captop`), Cancel centred on the title's first line. The kit's 16 at its
-   sides: Cancel, a ghost at the row's end, reaches out by its plate and keeps `--action-clear` from the box's edge. */
+/* The icon's top on the title's capitals (`.ac-captop`), Cancel centred on the lines beside it: on the first one its
+   plate stood over the box's top. The kit's 16 at its sides: Cancel, a ghost at the row's end, reaches out by its plate
+   and keeps `--action-clear` from the box's edge. */
 .routine-ahead__item {
   align-items: flex-start;
   padding-inline: var(--space-4);
 }
 .routine-ahead__item > .ac-acts {
   flex: none;
-  height: 22px;
+  align-self: center;
 }
 .routine-ahead__text {
   flex: 1;
@@ -388,7 +389,6 @@
     grid-column: 1 / -1;
   }
   .routine-ahead__item > .ac-acts {
-    height: auto;
     margin: 4px 0 0;
   }
 }
@@ -476,6 +476,10 @@
 .routine-runs__node--running {
   background: var(--agent);
   color: var(--on-agent);
+}
+/* The outcome and the way out of what holds it. */
+.routine-runs__line {
+  font-size: var(--text-sm);
 }
 /* "Esperando sua aprovação" opens the request; "Abrir na conversa", the agent's message. */
 .routine-runs__link {

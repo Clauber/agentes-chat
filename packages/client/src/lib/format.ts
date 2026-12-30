@@ -49,7 +49,7 @@ export const formatBudgetUsd = (locale: string, n: number) =>
   numberFormat(locale, {
     style: "currency",
     currency: "USD",
-    minimumFractionDigits: 0,
+    minimumFractionDigits: Math.round(n * 100) % 100 === 0 ? 0 : 2,
     maximumFractionDigits: 2,
   }).format(n);
 
@@ -448,11 +448,18 @@ export const endOfDay = (ymd: string) => {
 export const toYmd = (d: Date) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
-/** Due date: "hoje", "amanhã", "24 out". */
+/** A `YYYY-MM-DD` day: "24 out", with the year when it isn't this one; what isn't a real day comes back as it is. */
+export function formatYmd(locale: string, ymd: string, now = new Date()) {
+  const day = dateOnly(ymd);
+  if (toYmd(day) !== ymd) return ymd;
+  return formatShortDate(locale, day.toISOString(), day.getFullYear() !== now.getFullYear());
+}
+
+/** Due date: "hoje", "amanhã", else as `formatYmd`. */
 export function dueLabel(_t: TFunction, locale: string, ymd: string, now = new Date()) {
-  const iso = dateOnly(ymd).toISOString();
-  const days = daysBetween(iso, now);
-  return days === 0 || days === -1 ? relativeDay(locale, days === 0 ? 0 : 1) : formatShortDate(locale, iso);
+  if (ymd === toYmd(now)) return relativeDay(locale, 0);
+  const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  return ymd === toYmd(tomorrow) ? relativeDay(locale, 1) : formatYmd(locale, ymd, now);
 }
 
 /** How close a due date is: past (`late`), today or tomorrow (`soon`), else null (an open task's date in its tone). */

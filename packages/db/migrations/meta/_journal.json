@@ -3613,6 +3613,41 @@
       "when": 1798499979598,
       "tag": "0561_run_bridge",
       "breakpoints": true
+    },
+    {
+      "idx": 562,
+      "version": "7",
+      "when": 1798501798265,
+      "tag": "0562_cli_releases_agents",
+      "breakpoints": true
+    },
+    {
+      "idx": 563,
+      "version": "7",
+      "when": 1798547238452,
+      "tag": "0563_server_calls",
+      "breakpoints": true
+    },
+    {
+      "idx": 564,
+      "version": "7",
+      "when": 1798564582836,
+      "tag": "0564_department_budget",
+      "breakpoints": true
+    },
+    {
+      "idx": 565,
+      "version": "7",
+      "when": 1798572791229,
+      "tag": "0565_agent_mail_signature",
+      "breakpoints": true
+    },
+    {
+      "idx": 567,
+      "version": "7",
+      "when": 1798582005927,
+      "tag": "0567_connection_resources",
+      "breakpoints": true
     }
   ]
 }

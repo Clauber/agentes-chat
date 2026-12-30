@@ -1,5 +1,5 @@
 import { createMemoryPubSub, holdEvents, type PubSub } from "@agenteschat/adapters";
-import { and, type Database, eq, inArray, isNull, schema, sql } from "@agenteschat/db";
+import { and, type Database, eq, inArray, isNull, lt, schema, sql } from "@agenteschat/db";
 import { ROUTINE_PROMPT_MAX } from "@agenteschat/tokens/routines";
 import { recordAgentActions } from "./agent-actions";
 import {
@@ -48,8 +48,9 @@ import { publishAgentsChanged, publishChannelEvent, publishMessageCreated } from
 import { agentNamed } from "./format";
 import { getMessage, insertMessage, type Message, messageView } from "./messages";
 import type { Notice } from "./notices";
-import { cardAskGroup, notifyCardWaits } from "./notification-producers";
+import { cardAskGroup } from "./notification-producers";
 import { resolveNotifications } from "./notifications";
+import { insertReplyWithOffers, postOffer } from "./offer-cards";
 import { can, getMembership, requirePermission } from "./organizations";
 import { firstIn, productEvent } from "./product-events";
 import { personBehindCall } from "./requester";
@@ -178,6 +179,8 @@ export interface TeamProposalCard {
    */
   error?: { step: string; reason: string; status?: number; code?: string; params?: TeamFailureParams } | null;
   undoneAt?: string;
+  /** Whoever created it put its first tasks off ("Depois"): the apps don't show them again. */
+  tasksLaterAt?: string;
 }
 
 type TeamFailureParams = Record<string, string | number | boolean | string[] | null>;
@@ -387,6 +390,21 @@ function teamBody(p: TeamParams) {
   return `Proposed a team${p.template ? ` from the «${p.template}» template` : ""}: ${who.join("; ")}.`;
 }
 
+/** A new team card's message: open to a decision for `ttlMs`. */
+function teamCardPost(params: TeamParams, forUserId: string | null, ttlMs = APPROVAL_TTL_MS) {
+  const card: TeamProposalCard = {
+    kind: "team_proposal",
+    forUserId,
+    params,
+    state: "pending",
+    decidedByUserId: null,
+    decidedAt: null,
+    expiresAt: new Date(Date.now() + ttlMs).toISOString(),
+  };
+  const names = params.agents.map((a) => a.name).join(", ");
+  return { body: teamBody(params), meta: { ...bodyCode(TEAM_PROPOSAL_CARD, { names }), actionCard: card } };
+}
+
 /** Posts the team card as the right hand (`runId` null: from a template, no run behind it). Older open ones go. */
 export async function postTeamCard(
   deps: { db: Database; pubsub?: PubSub },
@@ -406,15 +424,7 @@ export async function postTeamCard(
   /** More of the message's `meta` (`DONE_ON_SURFACE`). */
   extra: Record<string, unknown> = {},
 ): Promise<Message> {
-  const card: TeamProposalCard = {
-    kind: "team_proposal",
-    forUserId,
-    params,
-    state: "pending",
-    decidedByUserId: null,
-    decidedAt: null,
-    expiresAt: new Date(Date.now() + ttlMs).toISOString(),
-  };
+  const { body, meta } = teamCardPost(params, forUserId, ttlMs);
   const message = await insertMessage(deps.db, {
     orgId: place.orgId,
     channelId: place.channelId,
@@ -422,32 +432,32 @@ export async function postTeamCard(
     author: place.runId
       ? { type: "agent", agentId: place.agentId, runId: place.runId, hop: place.hop }
       : { type: "agent", agentId: place.agentId, runId: null, hop: 0, stretchId: null },
-    body: teamBody(params),
-    meta: {
-      ...bodyCode(TEAM_PROPOSAL_CARD, { names: params.agents.map((a) => a.name).join(", ") }),
-      actionCard: card,
-      ...extra,
-    },
+    body,
+    meta: { ...meta, ...extra },
   });
   if (deps.pubsub && announce) await publishMessageCreated(deps.pubsub, messageView(message));
-  // A newer team in the same conversation takes the place of the open ones before it (the person revised it).
+  await supersedeOlderTeams(deps, message);
+  return message;
+}
+
+/** A newer team in the same conversation takes the place of the open ones before it (the person revised it). */
+export async function supersedeOlderTeams(deps: { db: Database; pubsub?: PubSub }, newer: Message) {
   const older = await deps.db
     .select()
     .from(messages)
     .where(
       and(
-        eq(messages.orgId, place.orgId),
-        eq(messages.channelId, place.channelId),
+        eq(messages.orgId, newer.orgId),
+        eq(messages.channelId, newer.channelId),
         sql`${messages.meta}->'actionCard'->>'kind' = ${TEAM_PROPOSAL_CARD}`,
         sql`${messages.meta}->'actionCard'->>'state' = 'pending'`,
-        sql`${messages.id} <> ${message.id}`,
+        lt(messages.id, newer.id),
       ),
     );
   for (const m of older) {
     const before = teamProposalOf(m.meta);
     if (before) await writeCard(deps, m, { ...before, state: "superseded" }, "pending");
   }
-  return message;
 }
 
 /** Writes the card if it is still in state `from` (two clicks at once: one wins), and tells the conversation. */
@@ -849,6 +859,15 @@ export async function undoTeam(deps: TeamDeps, userId: string, orgId: string, me
   return { card: next };
 }
 
+/** "Depois" on the first tasks under the team, by whoever created it: only they see them. */
+export async function putOffTeamTasks(deps: TeamDeps, userId: string, orgId: string, messageId: string) {
+  const { message, card } = await teamMessage(deps.db, userId, orgId, messageId);
+  if (card.decidedByUserId !== userId) throw new ForbiddenError("Only who created the team puts its tasks off");
+  const next: TeamProposalCard = { ...card, tasksLaterAt: new Date().toISOString() };
+  if (card.state !== "created" || !(await writeCard(deps, message, next, "created"))) throw decided();
+  return { card: next };
+}
+
 /**
  * Settles the card that made one first agent the onboarding just replaced with another (ADR 0264 addendum): the
  * channels it made are archived while only that agent and the person are in them, and the card reads as undone, so no
@@ -1147,17 +1166,22 @@ export function teamTools(deps: {
             step: Math.min(of, Math.max(1, Number(input.step) || 1)),
             of,
           };
-          const message = await insertMessage(ctx.db, {
-            orgId: ctx.orgId,
-            ...at,
-            author: { type: "agent", agentId: ctx.agentId, runId: ctx.runId, hop: await deps.hopOf(ctx) },
-            body: str(input.text),
-            meta: { replyChips: chips },
-          });
+          const hop = await deps.hopOf(ctx);
+          const message = await ctx.db.transaction((tx) =>
+            insertReplyWithOffers(tx, {
+              orgId: ctx.orgId,
+              ...at,
+              author: { type: "agent", agentId: ctx.agentId, runId: ctx.runId, hop },
+              body: str(input.text),
+              meta: { replyChips: chips },
+            }),
+          );
           if (deps.pubsub) await publishMessageCreated(deps.pubsub, messageView(message));
           return {
             content:
               "Posted your question with its answers to tap. Write nothing else now and end your turn: their answer comes as their next message.",
+            // The question is its answer: an empty final reply posts nothing (`ToolSideEffects.mediaSent`).
+            data: { mediaSent: { messageId: message.id, kind: "answers" } },
           };
         } catch (error) {
           return failed(error);
@@ -1196,26 +1220,27 @@ export function teamTools(deps: {
           const asked = onSurface ? await askedFor(deps.context, ctx, onSurface.person, `A team: ${names}`) : null;
           if (onSurface && asked === "no") return notSaidOnSurface(onSurface.name, "a team");
           const makeNow = asked === "yes" ? onSurface : null;
-          const message = await postTeamCard(
-            { db: ctx.db, pubsub: deps.pubsub },
-            {
-              orgId: ctx.orgId,
-              ...at,
-              agentId: ctx.agentId,
-              runId: ctx.runId,
-              hop: await deps.hopOf(ctx),
-            },
-            params,
-            forUserId,
-            APPROVAL_TTL_MS,
-            true,
-            makeNow ? DONE_ON_SURFACE : {},
-          );
           const routines = params.agents.reduce((n, a) => n + a.routines.length, 0) + (params.weekly ? 1 : 0);
           const where = params.agents.map((a) => `${a.name} ${livesIn(a)}`).join(", ");
           const made = `${where}${params.newChannels.length ? ` (new: ${params.newChannels.map((c) => `#${c}`).join(", ")})` : ""}, ${routines} routines, ${params.skills.length} skills.`;
           // "Criar o time" as the person, at their own words; the receipt's Undo is the card's own.
           if (makeNow) {
+            const place = {
+              orgId: ctx.orgId,
+              ...at,
+              agentId: ctx.agentId,
+              runId: ctx.runId,
+              hop: await deps.hopOf(ctx),
+            };
+            const message = await postTeamCard(
+              { db: ctx.db, pubsub: deps.pubsub },
+              place,
+              params,
+              forUserId,
+              APPROVAL_TTL_MS,
+              true,
+              DONE_ON_SURFACE,
+            );
             const pubsub = deps.pubsub ?? createMemoryPubSub();
             const { card } = await createTeam({ db: ctx.db, pubsub }, makeNow.person, ctx.orgId, message.id);
             if (card.state !== "created" || !card.created)
@@ -1239,27 +1264,23 @@ export function teamTools(deps: {
               data: { actionCard: { messageId: message.id } },
             };
           }
-          await notifyCardWaits(
-            { db: ctx.db, pubsub: deps.pubsub },
-            {
-              orgId: ctx.orgId,
-              messageId: message.id,
-              ...at,
-              agentId: ctx.agentId,
+          const { messageId, where: shown } = await postOffer(deps, ctx, at, {
+            ...teamCardPost(params, forUserId),
+            waits: {
+              what: "card",
               forUserId,
               needs: "create_agents",
-              groupKey: cardAskGroup(message.id),
               why: params.lead,
               of: { action: TEAM_PROPOSAL_CARD, agents: params.agents.length },
             },
-          ).catch(() => {});
+          });
           // A personal workspace's card is "Create the agents", for their own agents (ADR 0159).
           const content = (await isPersonalWorkspace(ctx.db, ctx.orgId))
             ? `Posted the card of their agents: ${made} Nothing exists until a person creates them from the card: you'll be told. Say in one short line that it is ready to review.`
             : `Posted the team card: ${made} Nothing exists until a person clicks 'Criar o time': you'll be told. Say in one short line that it is ready to review.`;
           return {
-            content: `${content}${onSurface ? waitsInApp(onSurface.name) : ""}`,
-            data: { actionCard: { messageId: message.id } },
+            content: `${content}${onSurface ? waitsInApp(onSurface.name) : ""} ${shown}`.trim(),
+            data: { actionCard: { messageId } },
           };
         } catch (error) {
           return failed(error);

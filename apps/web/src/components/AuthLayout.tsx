@@ -1,6 +1,6 @@
 import { type HostLook, useAuthConfig } from "@agenteschat/client";
 import { DOCS_SITE } from "@agenteschat/i18n/docs";
-import { type AgentState, Button, type Expression, Logo } from "@agenteschat/ui";
+import { type AgentState, Button, type ButtonProps, type Expression, Logo } from "@agenteschat/ui";
 import { hasLightInk } from "@agenteschat/ui/org-logo";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
@@ -138,10 +138,10 @@ export function AuthSays({
 }
 
 /** The way on from a page that ended, with nothing left to do on it. `t`: the page's own language, when it has one. */
-export function OpenAgentesButton({ t: pageT }: { t?: TFunction }) {
+export function OpenAgentesButton({ t: pageT, variant = "primary" }: { t?: TFunction } & Pick<ButtonProps, "variant">) {
   const { t } = useTranslation();
   return (
-    <Button asChild variant="primary" size="lg" block>
+    <Button asChild variant={variant} size="lg" block>
       <Link to="/">{(pageT ?? t)("linkErrors.action.open")}</Link>
     </Button>
   );

@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { setServer } from "@/lib/server";
+import { ACT_LINE } from "@/ui/ActLine";
 import { AuthLink } from "@/ui/auth/AuthLink";
 import { useOnCloud } from "@/ui/auth/ServerLine";
 import { Button } from "@/ui/Button";
@@ -145,9 +146,9 @@ const styles = StyleSheet.create({
   options: { gap: 8 },
   option: { borderRadius: 14, borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12, gap: 4 },
   optionOn: { borderWidth: 1.5 },
-  optionHead: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
-  optionName: { fontWeight: "600", flexShrink: 1 },
-  pill: { marginLeft: "auto", height: 22, paddingHorizontal: 8, borderRadius: 11, justifyContent: "center" },
+  optionHead: { ...ACT_LINE.row, alignItems: "center", gap: 8 },
+  optionName: { ...ACT_LINE.text, fontWeight: "600" },
+  pill: { height: 22, paddingHorizontal: 8, borderRadius: 11, justifyContent: "center" },
   pillText: { fontWeight: "600" },
   get: { borderWidth: 1, borderRadius: 14, padding: 16, gap: 4 },
   getNext: { marginTop: 12 },

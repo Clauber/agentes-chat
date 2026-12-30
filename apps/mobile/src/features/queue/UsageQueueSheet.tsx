@@ -29,6 +29,7 @@ import {
 import { router } from "@/ui/navigation";
 import { openAgentAi } from "../ai/AgentAiScreen";
 import { AnswerAnywayButton, DontRunButton } from "../ai/UsagePauseCard";
+import { useAiWayOut } from "../ai/way-out";
 import { chatHref } from "../links/logic";
 import { useFailed } from "../routines/hooks";
 import { AgentFace, OpensAgent } from "../shared/Face";
@@ -52,6 +53,7 @@ export function UsageQueueSheet({ agentId, tab: initialTab = "queued" }: { agent
   const dir = useDirectory();
   const now = useNow(60_000);
   const q = useUsageQueue(orgId, agentId);
+  const way = useAiWayOut(agentId);
   const [chosen, setChosen] = useState<UsageQueueTab>(initialTab);
   const agent = dir.anyAgent(agentId)?.name ?? t("channel.unknownAgent");
   if (!q.data)
@@ -103,6 +105,10 @@ export function UsageQueueSheet({ agentId, tab: initialTab = "queued" }: { agent
               onPress={() => openAgentAi(agentId)}
             />
           </View>
+        </View>
+      ) : queue.reason === "plan" && way ? (
+        <View style={styles.ghostActs}>
+          <Button variant="secondary" size="sm" label={way.label} disabled={way.disabled} onPress={way.onPress} />
         </View>
       ) : null}
     </>

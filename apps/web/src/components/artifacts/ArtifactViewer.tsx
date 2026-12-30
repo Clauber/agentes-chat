@@ -118,8 +118,8 @@ export function ArtifactViewer({
   }, [liveId, onClose, navigate, org.id, version, searchArtifact]);
   const channel = a?.channelId ? channels.data?.find((c) => c.id === a.channelId) : undefined;
   const old = a ? a.shownVersion < a.version : false;
-  const uploader = useDriveUpload((saved) => {
-    toast.show(t("artifacts.saved", { version: saved.version }));
+  const uploader = useDriveUpload(([saved]) => {
+    toast.show(t("artifacts.saved", { version: saved?.version }));
     onVersion(undefined);
   });
   const [uploadHidden, setUploadHidden] = useState(false);

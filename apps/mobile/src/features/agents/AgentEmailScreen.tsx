@@ -22,6 +22,7 @@ import {
   emailNames,
   emailWho,
   rowMark,
+  shownEmailState,
 } from "@agenteschat/client/lib/agent-email";
 import { canEditAudience, editsAgent } from "@agenteschat/client/lib/audience";
 import { isolate } from "@agenteschat/client/lib/format";
@@ -60,6 +61,7 @@ import { controlRadius } from "@/ui/radius";
 import { SPACE, TOUCH } from "@/ui/rhythm";
 import { rowLines } from "@/ui/type-scale";
 import { openAgentAi } from "../ai/AgentAiScreen";
+import { usePlanHold } from "../ai/parts";
 import { chatHref } from "../links/logic";
 import { openRightHandSettings } from "../right-hand/SettingsScreen";
 import { useFailed } from "../routines/hooks";
@@ -217,6 +219,7 @@ export function EmailNotes({ children }: { children: ReactNode }) {
 export function AgentEmailScreen({ id, from = "inbox" }: { id: string; from?: EmailFolder }) {
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
+  const held = usePlanHold(orgId, org) !== null;
   const dir = useDirectory();
   const c = useColors();
   const meId = useMeId();
@@ -254,6 +257,7 @@ export function AgentEmailScreen({ id, from = "inbox" }: { id: string; from?: Em
   const state = settings.data?.state ?? agent.email?.state ?? "off";
   const address = settings.data?.address ?? agent.email?.address ?? "";
   const writers = settings.data?.writers;
+  const said = shownEmailState(state, held);
   const facts = { ...agentGrammar(agent.name), org: org?.name ?? "" };
   // On its way back from a folder or a search with nothing in it, the list isn't empty: it hasn't come yet.
   const coming = list.isPending || (list.isPlaceholderData && threads.length === 0);
@@ -279,7 +283,7 @@ export function AgentEmailScreen({ id, from = "inbox" }: { id: string; from?: Em
       <EmailNote icon="pause">{t("agentEmail.notice.workspacePaused", facts)}</EmailNote>
     ) : any && state !== "on" ? (
       <EmailNote icon="mail" action={turnOn}>
-        {t(`agentEmail.${state}.title`, facts)}
+        {t(`agentEmail.${said}.title`, facts)}
       </EmailNote>
     ) : first?.notice === "plan" && state === "on" && !health?.paused ? (
       <EmailNote
@@ -374,7 +378,7 @@ export function AgentEmailScreen({ id, from = "inbox" }: { id: string; from?: Em
             placeholder={t(`agentEmail.searchIn.${folder}`)}
             maxLength={EMAIL_SEARCH_MAX}
           />
-        ) : address ? (
+        ) : address && said !== "held" ? (
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`${t("agentEmail.copy")}: ${address}`}
@@ -472,8 +476,10 @@ export function AgentEmailScreen({ id, from = "inbox" }: { id: string; from?: Em
             size="panel"
             agent={agentLook(agent)}
             mood="thinking"
-            title={t(`agentEmail.${state}.title`, facts)}
-            subtitle={t(state === "off" ? "agentEmail.off.textNew" : `agentEmail.${state}.text`, facts)}
+            title={t(`agentEmail.${said}.title`, facts)}
+            {...(said === "held"
+              ? {}
+              : { subtitle: t(said === "off" ? "agentEmail.off.textNew" : `agentEmail.${said}.text`, facts) })}
             {...(turnOn ? { action: <Button variant="primary" size="sm" wrap {...turnOn} /> } : {})}
           />
         )}

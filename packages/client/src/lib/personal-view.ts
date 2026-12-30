@@ -11,33 +11,21 @@ type Org = Pick<OrgSummary, "mode"> | null | undefined;
 
 /**
  * Settings in a personal workspace (ADR 0159 §3), in this order: Your account, Appearance (its addendum of 2026-12-13),
- * About you, AI and usage, Connectors, Vault, Devices (the web's `devices`, the phone's `computers`). Every other
- * section the person may open is under Advanced. Ids are the settings sections' (`/settings/{id}` on the web).
+ * About you, AI and usage, Plan and billing, Connectors, Vault, Devices (the web's `devices`, the phone's `computers`).
+ * Every other section the person may open is under Advanced. Ids are the settings sections' (`/settings/{id}` on the
+ * web).
  */
 export const PERSONAL_SETTINGS = [
   "account",
   "appearance",
   "general",
   "usage",
+  "billing",
   "connectors",
   "vault",
   "devices",
   "computers",
 ] as const;
-
-/**
- * Sections a personal workspace shows on another one's page: AI and usage holds billing. Its own address opens that
- * page, at it.
- */
-export const PERSONAL_SETTINGS_PARTS: Readonly<Record<string, (typeof PERSONAL_SETTINGS)[number]>> = {
-  billing: "usage",
-};
-
-/** The section whose page also shows `id` in a personal workspace, when the person may open it; null otherwise. */
-export function personalSettingsHost(id: string, open: ReadonlySet<string>): string | null {
-  const host = PERSONAL_SETTINGS_PARTS[id];
-  return host && open.has(host) ? host : null;
-}
 
 /**
  * The short list once other people are members (a family): People comes after About you. Alone, it stays under
@@ -49,6 +37,7 @@ const PERSONAL_SETTINGS_SHARED = [
   "general",
   "members",
   "usage",
+  "billing",
   "connectors",
   "vault",
   "devices",
@@ -61,18 +50,17 @@ export const personalSettingsShort = (others?: number): readonly string[] =>
 
 /**
  * A personal workspace's settings list from the sections the person may open (`open`, in their usual order): the
- * short list, then Advanced with every other one (a section already on another's page isn't listed again). `others`:
- * how many other people are members; with any, People joins the short list (unknown while loading: it doesn't).
+ * short list, then Advanced with every other one. `others`: how many other people are members; with any, People joins
+ * the short list (unknown while loading: it doesn't).
  */
 export function personalSettingsNav<T extends { id: string }>(
   open: readonly T[],
   others?: number,
 ): { main: T[]; advanced: T[] } {
-  const ids = new Set(open.map((s) => s.id));
   const short = personalSettingsShort(others);
   return {
     main: short.flatMap((id) => open.filter((s) => s.id === id)),
-    advanced: open.filter((s) => !short.includes(s.id) && personalSettingsHost(s.id, ids) === null),
+    advanced: open.filter((s) => !short.includes(s.id)),
   };
 }
 

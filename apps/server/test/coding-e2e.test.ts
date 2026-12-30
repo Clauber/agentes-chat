@@ -10,7 +10,16 @@ import {
 } from "@agenteschat/engine";
 import { serverText } from "@agenteschat/i18n";
 import { callTool, connectApp } from "./ai-apps";
-import { browser, createTestServer, joinByInvitation, pairComputer, seedOrg, signUp, type TestServer } from "./harness";
+import {
+  browser,
+  createTestServer,
+  joinByInvitation,
+  openMcp,
+  pairComputer,
+  seedOrg,
+  signUp,
+  type TestServer,
+} from "./harness";
 
 setDefaultTimeout(45_000);
 let server: TestServer | undefined;
@@ -295,8 +304,9 @@ function services(enabled: string[]) {
     throw new Error("Unexpected operation");
   };
   // Run the production SDK and transport. Only the remote HTTP responses are fixtures.
-  const mcpConnect: McpConnect = (connection, headers) =>
-    connectOverHttpWith(connection, headers, async (url, init) => {
+  const mcpConnect: McpConnect = (connection, headers) => {
+    if (connection.serverUrl !== mcpUrl) return openMcp(connection, headers);
+    return connectOverHttpWith(connection, headers, async (url, init) => {
       if (String(url) !== mcpUrl || init?.method !== "POST") return new Response(null, { status: 405 });
       if (new Headers(init.headers).get("authorization") !== `Bearer ${credential}`)
         return new Response(null, { status: 401 });
@@ -320,6 +330,7 @@ function services(enabled: string[]) {
       if (method === "tools/call") return reply(await callTool(params.name, params.arguments));
       return new Response(null, { status: 400 });
     });
+  };
   return { calls, remote, http, mcpConnect };
 }
 

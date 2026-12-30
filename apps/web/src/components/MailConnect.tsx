@@ -3,9 +3,11 @@ import {
   keys,
   useAgentMail,
   useAgents,
+  useMailAccounts,
   useMailAction,
   useMailProviders,
   useMailSuggestedAddresses,
+  useRoutines,
   useWorkspaceApprovalsLevel,
 } from "@agenteschat/client";
 import { LEVELS, type Level } from "@agenteschat/client/lib/access-levels";
@@ -35,6 +37,7 @@ import {
   setMailLevel,
   splitEmails,
 } from "@agenteschat/client/lib/mail";
+import { othersUseThrough } from "@agenteschat/client/lib/which-agent";
 import {
   Alert,
   Button,
@@ -54,13 +57,20 @@ import {
   useUnsavedInDialog,
 } from "@agenteschat/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { AddressList } from "@/components/AddressList";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { useFlowAfter } from "@/components/app-store-context";
 import { ConnectorIcon } from "@/components/ConnectorIcon";
-import { offerTaken, RoutineOfferRow, useRoutineOffer, useStartRoutine } from "@/components/ConnectRoutine";
+import {
+  offerTaken,
+  type RoutineOffer,
+  RoutineOfferRow,
+  useRoutineOffer,
+  useStartRoutine,
+} from "@/components/ConnectRoutine";
 import { useConnectHere } from "@/components/connect-here";
 import { FlowTitle } from "@/components/FlowTitle";
 import { ErrorState, LoadingList, useStepText } from "@/components/Loading";
@@ -68,6 +78,7 @@ import { MailRulesPanel } from "@/components/MailRules";
 import { useOrg } from "@/components/org-context";
 import { SocialMark } from "@/components/SocialButtons";
 import { ToolLevelsView, ToolReview, type ToolReviewState } from "@/components/ToolReview";
+import { type AgentPick, useConnectedNotice, WhichAgent } from "@/components/WhichAgent";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useEdited } from "@/hooks/useEdited";
 import { takesConnectorReturn } from "@/lib/desktop";
@@ -77,11 +88,11 @@ import { useToast } from "@/lib/toast";
 
 /**
  * People's mailboxes for agents (ADR 0038), in the connectors' own shapes:
- * catalog cards (Gmail, Outlook, iCloud, Outro email), the same
- * 3-step connect flow (conectar → o que faz → quem pode usar), a connected
- * row and "Reconectar". Gmail/Outlook sign in on the provider's page;
- * iCloud and the rest take an app password, then say which other
- * addresses the mailbox has (replies go out from the one the email arrived at).
+ * catalog cards (Gmail, Outlook, iCloud, Outro email), one question as it
+ * connects (which agent uses it), a connected row and "Reconectar".
+ * Gmail/Outlook sign in on the provider's page; iCloud and the rest take an
+ * app password. What it does, who uses it, each agent's rules and its other
+ * addresses open from the row; the first three from "Ajustar" too.
  */
 
 export { mailChoiceName };
@@ -125,10 +136,15 @@ export const mailAuthKind = (choice: MailChoice, providers?: MailProviders) =>
   choice === "outlook" || (choice === "gmail" && !gmailByAppPassword(providers)) ? "oneClick" : "appPassword";
 
 export type MailFlowState =
-  /** `connected`: the app password worked; now the mailbox's other addresses. */
-  | { step: 0; choice: MailChoice; connected?: MailAccount }
-  | { step: 1 | 2; account: MailAccount }
-  | { step: 3; account: MailAccount; agentIds: string[] };
+  | { step: 0; choice: MailChoice }
+  /** Connected: which agent uses it, or, back from a new sign-in of one agents have, that it is back. */
+  | { step: "done"; account: MailAccount }
+  /**
+   * A connected one's: what it does, who uses it, each one's rules. `routineOff`: its routine was switched off as it
+   * connected, so "Quem usa" offers it off.
+   */
+  | { step: 1 | 2; account: MailAccount; routineOff?: boolean }
+  | { step: 3; account: MailAccount; agentIds: string[]; routineOff?: boolean };
 
 /** The connect flow for a mailbox: the same dialog, steps and footer as the other connectors. */
 export function MailConnectFlow({
@@ -141,40 +157,95 @@ export function MailConnectFlow({
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
+  const api = useApi();
+  const qc = useQueryClient();
+  const notice = useConnectedNotice();
+  const after = useFlowAfter("mailFlow", onChange);
+  const leave = useRef(() => {});
+  const done = flow?.step === "done" ? flow.account : null;
+  const accounts = useMailAccounts(org.id, done !== null);
+  const has = useMemo(
+    () =>
+      accounts.data || accounts.isError
+        ? new Set(
+            (accounts.data ?? [])
+              .filter((a) => a.ownerUserId === me.user.id)
+              .flatMap((a) => a.agents.map((x) => x.agentId)),
+          )
+        : undefined,
+    [accounts.data, accounts.isError, me.user.id],
+  );
+  // Only who connected a mailbox gives it, to agents that talk to them (`mailAccessOf`).
+  const mayGive = useCallback(
+    (a: Agent) =>
+      done !== null &&
+      mailAccessOf(done, { userId: me.user.id, talks: canTalk(a), managesAgent: managesAgent(a) }).gives,
+    [done, me.user.id],
+  );
   // Gmail opens its app password form on a server without Composio, and Google's sign-in elsewhere.
   const providers = useMailProviders(org.id, flow?.step === 0 && flow.choice === "gmail");
   if (!flow) return null;
+  if (done && done.agents.length > 0) return <CameBack address={done.address} onClose={onClose} />;
   const choice = flow.step === 0 ? flow.choice : choiceOf(flow.account);
   const gmailPassword = choice === "gmail" && providers.data !== undefined && !providers.data.composio;
   const name = flow.step === 0 ? mailChoiceName(t, choice) : flow.account.address;
   const title =
     flow.step === 0
-      ? flow.connected
-        ? t("mail.addresses.title", { address: flow.connected.address })
-        : t("connectFlow.connectTitle", { name })
-      : flow.step === 1
-        ? t("connectFlow.toolsTitle", { name })
-        : flow.step === 2
-          ? t("connectFlow.whoTitle", { name })
-          : t("mail.rulesTitle", { name });
+      ? t("connectFlow.connectTitle", { name })
+      : flow.step === "done"
+        ? t("connectFlow.done.which")
+        : flow.step === 1
+          ? t("connectFlow.toolsTitle", { name })
+          : flow.step === 2
+            ? t("connectFlow.whoTitle", { name })
+            : t("mail.rulesTitle", { name });
+  /**
+   * The addresses its sent folder shows are its own: kept without a question, so a reply goes out from the one the
+   * email arrived at. "Endereços" on its row changes them, and a change made there while they are looked for stays.
+   */
+  const keepAddresses = async (account: MailAccount) => {
+    const found = await api.mail.suggestedAddresses(org.id, account.id);
+    const aliases = [...new Set([...account.aliases, ...found])];
+    if (aliases.length === account.aliases.length) return;
+    await api.mail.update(org.id, account.id, { aliases, aliasesWere: account.aliases });
+    await qc.invalidateQueries({ queryKey: keys.mail(org.id) });
+  };
   return (
     <Dialog
       open
-      onOpenChange={(o) => !o && onClose()}
+      onOpenChange={(o) => !o && (done ? leave.current() : onClose())}
       // A mailbox's address in the title breaks after its "@" and dots, never inside a word.
       title={<FlowTitle tile={<MailIcon choice={choice} size="lg" />}>{softBreaks(title, "@.")}</FlowTitle>}
+      description={done ? softBreaks(t("connectFlow.done.title", { name }), "@.") : undefined}
       closeLabel={t("common.close")}
-      className="cflow"
+      className={done ? "cflow conn-pick" : "cflow"}
     >
+      {done && (
+        <MailWhichAgent
+          key={done.id}
+          account={done}
+          mayGive={mayGive}
+          has={has}
+          leave={leave}
+          onEnd={(picks, total, routineOff) => {
+            const agents = picks.map((p) => ({
+              agentId: p.agent.id,
+              level: p.level === "write" ? ("read_write" as const) : ("read" as const),
+              canDelete: false,
+            }));
+            notice(
+              done.address,
+              picks,
+              total,
+              after(() => ({ step: 2, account: { ...done, agents }, routineOff })),
+            );
+            onClose();
+          }}
+        />
+      )}
       {flow.step === 0 &&
-        (flow.connected ? (
-          <AddressesStep
-            account={flow.connected}
-            onNext={(account) => onChange({ step: 1, account })}
-            onClose={onClose}
-          />
-        ) : choice === "gmail" && providers.data === undefined ? (
+        (choice === "gmail" && providers.data === undefined ? (
           <DialogBody className="cflow__body">
             {providers.isError ? (
               <ErrorState error={providers.error} onRetry={() => void providers.refetch()} />
@@ -187,23 +258,23 @@ export function MailConnectFlow({
         ) : (
           <ImapStep
             choice={choice}
-            onConnected={(account) => onChange({ step: 0, choice, connected: account })}
+            onConnected={(account) => {
+              void keepAddresses(account).catch(() => undefined);
+              onChange({ step: "done", account });
+            }}
             onClose={onClose}
           />
         ))}
       {flow.step === 1 && (
-        <ActionsStep
-          account={flow.account}
-          onNext={() => onChange({ step: 2, account: flow.account })}
-          onClose={onClose}
-        />
+        <ActionsStep account={flow.account} onNext={() => onChange({ ...flow, step: 2 })} onClose={onClose} />
       )}
       {flow.step === 2 && (
         <WhoStep
           key={flow.account.id}
           account={flow.account}
-          onBack={() => onChange({ step: 1, account: flow.account })}
-          onRules={(agentIds) => onChange({ step: 3, account: flow.account, agentIds })}
+          routineOn={!flow.routineOff}
+          onBack={() => onChange({ ...flow, step: 1 })}
+          onRules={(agentIds) => onChange({ ...flow, step: 3, agentIds })}
           onClose={onClose}
         />
       )}
@@ -211,11 +282,92 @@ export function MailConnectFlow({
         <RulesStep
           account={flow.account}
           agentIds={flow.agentIds}
-          onBack={() => onChange({ step: 2, account: flow.account })}
+          onBack={() => onChange({ step: 2, account: flow.account, routineOff: flow.routineOff })}
           onClose={onClose}
         />
       )}
     </Dialog>
+  );
+}
+
+/** Back from a new sign-in of a mailbox agents already use: a notice, nothing to ask. */
+function CameBack({ address, onClose }: { address: string; onClose: () => void }) {
+  const { t } = useTranslation();
+  const toast = useToast();
+  const said = useRef(false);
+  useEffect(() => {
+    if (said.current) return;
+    said.current = true;
+    toast.show(t("mail.reconnected", { address }));
+    onClose();
+  });
+  return null;
+}
+
+/** The mailbox's routine under the list, for the agents picked there; `offer`: what it offers now, for "Pronto". */
+function MailRoutine({ picked, offer }: { picked: Agent[]; offer: RefObject<RoutineOffer | null> }) {
+  const o = useRoutineOffer("mailbox", picked);
+  offer.current = o;
+  return (
+    o.routine && (
+      <div className="conn-who__under">
+        <RoutineOfferRow offer={o} waitsForAccess brief />
+      </div>
+    )
+  );
+}
+
+/**
+ * Which agent uses the mailbox just connected (`WhichAgent`), its access saved as "Quem usa" does. The mailbox's routine
+ * (ADR 0242) shows under the list, on: "Pronto" starts it with an agent picked there, and its notice has Undo. Where
+ * other people talk to an agent listed, a line says they use the mailbox through it.
+ */
+function MailWhichAgent({
+  account,
+  mayGive,
+  has,
+  leave,
+  onEnd,
+}: {
+  account: MailAccount;
+  mayGive: (agent: Agent) => boolean;
+  has: ReadonlySet<string> | undefined;
+  leave: RefObject<() => void>;
+  /** `routineOff`: the person switched its routine off. */
+  onEnd: (picks: AgentPick[], total: number, routineOff: boolean) => void;
+}) {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
+  const members = useDirectory(org.id).members.length;
+  const api = useApi();
+  const qc = useQueryClient();
+  const offer = useRef<RoutineOffer>(null);
+  const routines = useRoutines(org.id);
+  const startRoutine = useStartRoutine();
+  return (
+    <WhichAgent
+      mayGive={mayGive}
+      has={has}
+      personal
+      levels={LEVELS}
+      waits={routines.isPending}
+      under={(picked, list) => (
+        <>
+          {members > 1 && list.some((a) => othersUseThrough(a, me.user.id)) && (
+            <div className="small muted conn-who__under">{t("mail.whoReaches")}</div>
+          )}
+          {connectRoutineAgents(list).length > 0 && <MailRoutine picked={picked} offer={offer} />}
+        </>
+      )}
+      give={(agentId, level) => setMailLevel(api, org.id, agentId, account.id, level)}
+      leave={leave}
+      onEnd={(picks, total) => {
+        void qc.invalidateQueries({ queryKey: keys.mail(org.id) });
+        const o = offer.current;
+        onEnd(picks, total, o?.on === false);
+        if (o && offerTaken(o) && picks.some((p) => p.agent.id === o.agent?.id)) void startRoutine(o, account.address);
+      }}
+    />
   );
 }
 
@@ -311,7 +463,6 @@ export function ImapStep({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const toast = useToast();
   const providers = useMailProviders(org.id);
   const { connectImap } = useMailAction(org.id);
   const presets = providers.data?.presets ?? [];
@@ -367,10 +518,7 @@ export function ImapStep({
           : {}),
       },
       {
-        onSuccess: (account) => {
-          toast.show(t("mail.connectedToast", { address: account.address }));
-          onConnected(account);
-        },
+        onSuccess: onConnected,
         onError: (e) => setError(mailErrorOf(e)),
       },
     );
@@ -509,8 +657,8 @@ function useAddressesDraft(account: MailAccount) {
   const suggested = useMailSuggestedAddresses(org.id, account.id);
   const [edited, setEdited] = useState<string[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
-  const found = (suggested.data ?? []).filter((a) => a !== account.address && !account.aliases.includes(a));
-  const aliases = edited ?? [...account.aliases, ...found];
+  const sentAs = (suggested.data ?? []).filter((a) => a !== account.address);
+  const aliases = edited ?? [...new Set([...account.aliases, ...sentAs])];
   const addresses = [account.address, ...aliases];
   const chosen = picked ?? account.defaultFrom ?? account.address;
   const defaultFrom = addresses.includes(chosen) ? chosen : account.address;
@@ -518,7 +666,8 @@ function useAddressesDraft(account: MailAccount) {
   const same = aliases.length === account.aliases.length && aliases.every((a) => account.aliases.includes(a));
   return {
     searching: suggested.isLoading,
-    found: edited === null && found.length > 0,
+    // Also the ones kept as the mailbox connected, which nobody was asked about.
+    found: edited === null && sentAs.length > 0,
     aliases,
     addresses,
     defaultFrom,
@@ -529,7 +678,7 @@ function useAddressesDraft(account: MailAccount) {
   };
 }
 
-/** "Outros endereços desta caixa" and "Emails novos saem de", for the step and the dialog. */
+/** "Outros endereços desta caixa" and "Emails novos saem de". */
 function AddressesFields({ account, draft }: { account: MailAccount; draft: ReturnType<typeof useAddressesDraft> }) {
   const { t } = useTranslation();
   return (
@@ -567,47 +716,6 @@ function AddressesFields({ account, draft }: { account: MailAccount; draft: Retu
           />
         </Field>
       )}
-    </>
-  );
-}
-
-/** Step 1 (IMAP), after connecting: which other addresses the mailbox has. Nothing changed = straight on. */
-function AddressesStep({
-  account,
-  onNext,
-  onClose,
-}: {
-  account: MailAccount;
-  onNext: (account: MailAccount) => void;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation();
-  const { org } = useOrg();
-  const { update } = useMailAction(org.id);
-  const draft = useAddressesDraft(account);
-  const next = () => {
-    if (!draft.changed) return onNext(account);
-    update.mutate({ accountId: account.id, ...draft.input }, { onSuccess: onNext });
-  };
-  return (
-    <>
-      <Locked when={update.isPending}>
-        <DialogBody className="cflow__body">
-          <p className="muted cflow__text">
-            <HintLine name={t("common.about", { label: t("mail.addresses.button") })} hint={t("mail.addresses.lead")}>
-              {t("mail.addresses.short")}
-            </HintLine>
-          </p>
-          <AddressesFields account={account} draft={draft} />
-          {update.isError && <Alert>{knownErrorText(t, update.error) ?? t("mail.actionsError")}</Alert>}
-        </DialogBody>
-      </Locked>
-      <DialogFooter bar note={t("mail.addresses.later")}>
-        <Button onClick={onClose}>{t("common.cancel")}</Button>
-        <Button variant="primary" disabled={update.isPending} loading={update.isPending} onClick={next}>
-          {t("connectFlow.next")}
-        </Button>
-      </DialogFooter>
     </>
   );
 }
@@ -685,7 +793,7 @@ function OwnerOnlyNote({ account }: { account: MailAccount }) {
 }
 
 /**
- * Step 2: what agents may do in this mailbox, in the standard tool review (Consulta · Muda · Aprovação · Desligada).
+ * What agents may do in this mailbox, in the standard tool review (Consulta · Muda · Aprovação · Desligada).
  * Only who connected it loosens these, so anyone else sees them read-only.
  */
 function ActionsStep({ account, onNext, onClose }: { account: MailAccount; onNext: () => void; onClose: () => void }) {
@@ -734,16 +842,19 @@ function ActionsStep({ account, onNext, onClose }: { account: MailAccount; onNex
 }
 
 /**
- * Step 3: one level per agent; each saves that agent's access to this mailbox (rules kept). Then the rules. Only who
+ * Who uses it: one level per agent; each saves that agent's access to this mailbox (rules kept). Then the rules. Only who
  * connected the mailbox gives access (to agents that talk to them); anyone else here may only lower it.
  */
 function WhoStep({
   account,
+  routineOn,
   onBack,
   onRules,
   onClose,
 }: {
   account: MailAccount;
+  /** Whether the mailbox's routine is offered switched on. */
+  routineOn: boolean;
   onBack: () => void;
   /** Some agent has access: go on to its rules. */
   onRules: (agentIds: string[]) => void;
@@ -767,14 +878,12 @@ function WhoStep({
     if (may.gives) return LEVELS;
     return may.removes ? LEVELS.slice(0, LEVELS.indexOf(current(a.id)) + 1) : [current(a.id)];
   };
-  // Opened for one agent (the onboarding's, ADR 0264): it may write here from the start, as its work needs drafts.
-  const forAgent = useConnectHere().agentId;
-  const [who, setWho] = useState<Record<string, Level>>(() => (forAgent ? { [forAgent]: "write" } : {}));
+  const [who, setWho] = useState<Record<string, Level>>({});
   const levelOf = (agentId: string) => who[agentId] ?? current(agentId);
   const levelLabel = (l: Level) => t(`access.level.${l}`);
   const granted = list.filter((a) => levelOf(a.id) !== "none");
   // The mailbox's routine (ADR 0242): one of the agents that may read it runs it; none yet, the line says so.
-  const offer = useRoutineOffer("mailbox", granted);
+  const offer = useRoutineOffer("mailbox", granted, false, routineOn);
   const offersRoutine = connectRoutineAgents(list).length > 0;
   const startRoutine = useStartRoutine();
 
@@ -876,7 +985,7 @@ function WhoStep({
 }
 
 /**
- * Step 4: the rules of each agent with access (which folders it reads, from
+ * The rules of each agent with access (which folders it reads, from
  * whom, to whom it sends), one agent at a time. Optional: without rules an
  * agent sees every folder and every send asks.
  */
@@ -960,7 +1069,7 @@ function RulesStep({
   );
 }
 
-/** One agent's rules in step 4, starting from what it has. */
+/** One agent's rules in that step, starting from what it has. */
 function AgentRules({
   agentId,
   name,

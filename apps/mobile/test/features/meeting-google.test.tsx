@@ -28,6 +28,7 @@ import {
   words,
 } from "../render";
 
+const { SheetHostProvider } = await import("../../src/features/shared/SheetHost");
 const { EventLine } = await import("../../src/features/chat/EventLine");
 const { LinkedAccountsPage } = await import("../../src/features/me/SurfaceLink");
 const { ConnectorOAuthReturn } = await import("../../src/features/connectors/OAuthReturn");
@@ -235,7 +236,12 @@ const drawLeft = (c: CallMeetingCard, recap: CallRecapCard | null, google?: Meet
     useMessages(ORG_ID, GENERAL_ID);
     return lines.map((m) => <EventLine key={m.id} message={m} gap={0} canWrite />);
   };
-  return show(<Cards />, { state, width: 320 });
+  return show(
+    <SheetHostProvider>
+      <Cards />
+    </SheetHostProvider>,
+    { state, width: 320 },
+  );
 };
 const rows = () => on().queryAllByText(AFTER).length;
 

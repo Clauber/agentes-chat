@@ -1,9 +1,8 @@
-import { invitationStateQuery, keys, useApi, useAuthConfig, useMe } from "@agenteschat/client";
-import { knownErrorText } from "@agenteschat/client/lib/errors";
+import { invitationStateQuery, keys, useApi, useAuthConfig, useMe, useTellInviter } from "@agenteschat/client";
+import { errorText, knownErrorText } from "@agenteschat/client/lib/errors";
 import { formatShortDate } from "@agenteschat/client/lib/format";
 import { sendsEmail } from "@agenteschat/client/lib/join-requests";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { View } from "react-native";
 import { firstName } from "@/features/shared/logic";
@@ -33,6 +32,90 @@ export function InviteLoading() {
 }
 
 /**
+ * The button that tells whoever invited, by email (`tell`), and what comes next once it went (`comes`). Nothing where no
+ * email goes out: nobody would hear it. The sign-in or the app stays under it either way.
+ */
+function TellInviter({
+  tell,
+  label,
+  comes,
+  error,
+}: {
+  tell: ReturnType<typeof useTellInviter>;
+  label: string;
+  comes: string;
+  error: string | null;
+}) {
+  const { t } = useTranslation();
+  const emails = sendsEmail(useAuthConfig().data);
+  const told = tell.isSuccess;
+  return (
+    <>
+      <ErrorLine error={error} />
+      {/* The two buttons 8 apart, as the kit's plated buttons are. */}
+      <View style={{ gap: 8 }}>
+        {emails ? (
+          <>
+            <Button
+              variant="primary"
+              wide
+              label={told ? t("invite.askedNew") : label}
+              disabled={told}
+              loading={tell.isPending}
+              onPress={() => tell.mutate()}
+            />
+            {told ? (
+              <Text variant="small" tone="muted" style={CENTER}>
+                {comes}
+              </Text>
+            ) : null}
+          </>
+        ) : null}
+        <LeaveButton />
+      </View>
+    </>
+  );
+}
+
+/**
+ * An invitation or a link with no room left (ADR 0090, 0184): one press tells whoever invited, and the same link works
+ * once there's room.
+ */
+export function InviteNoRoom({
+  token,
+  by,
+  title,
+  lead,
+}: {
+  token: string;
+  /** Who invited, in full, where the server says it. */
+  by?: string | null;
+  title: string;
+  lead: string;
+}) {
+  const { t, i18n } = useTranslation();
+  const tell = useTellInviter(token);
+  const told = tell.isSuccess;
+  const name = by ? firstName(by) : null;
+  return (
+    <AuthScaffold
+      title={title}
+      subtitle={told ? (name ? t("invite.expiredAsked", { name }) : t("invite.expiredAskedNoName")) : lead}
+      stepKey="full"
+      expression={told ? "happy" : "closed"}
+      hero={by ? <PersonAvatar name={by} size={72} /> : undefined}
+    >
+      <TellInviter
+        tell={tell}
+        label={name ? t("invite.tell", { name }) : t("invite.tellNoName")}
+        comes={t("invite.tellComes")}
+        error={tell.error ? errorText(t, tell.error, i18n.language) : null}
+      />
+    </AuthScaffold>
+  );
+}
+
+/**
  * An email invitation the preview no longer opens (ADR 0090 §6): accepted (the workspace to open), expired (ask
  * whoever invited for a new one, where email goes out), or nothing known (cancelled, or never one), which says only
  * that.
@@ -46,16 +129,15 @@ export function InviteGone({ token }: { token: string }) {
   // Asking for a new one is an email to whoever invited: a server that sends none would never deliver it.
   const emails = sendsEmail(useAuthConfig().data);
   const state = useQuery(invitationStateQuery(api, token));
-  const [asked, setAsked] = useState(false);
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const tell = useTellInviter(token);
+  const asked = tell.isSuccess;
 
   if (state.isPending) return <InviteLoading />;
   if (state.isError) return <InviteLoadFailed retrying={state.isFetching} retry={() => void state.refetch()} />;
   const dead = state.data;
   if (!dead)
     return (
-      <AuthScaffold title={t("invite.goneTitle")} subtitle={t("auth.flow.expiredLeadAsk")} expression="closed">
+      <AuthScaffold title={t("invite.goneTitle")} subtitle={t("invite.goneLead")} expression="closed">
         <LeaveButton />
       </AuthScaffold>
     );
@@ -87,19 +169,6 @@ export function InviteGone({ token }: { token: string }) {
   }
 
   const by = dead.invitedBy ? firstName(dead.invitedBy) : null;
-  const askNew = async () => {
-    setPending(true);
-    setError(null);
-    try {
-      await api.invites.requestNew(token);
-      setAsked(true);
-    } catch (e) {
-      // A link replaced by a newer invitation, cancelled or already accepted has no one to ask.
-      setError(knownErrorText(t, e, i18n.language) ?? t("invite.askNewFailed"));
-    } finally {
-      setPending(false);
-    }
-  };
   const lead = !emails
     ? by
       ? t("invite.expiredNoEmail", { name: by })
@@ -120,28 +189,13 @@ export function InviteGone({ token }: { token: string }) {
       // Who invited you, on the sky, when known: the one the new invitation is asked of.
       hero={dead.invitedBy ? <PersonAvatar name={dead.invitedBy} size={72} /> : undefined}
     >
-      {emails ? <ErrorLine error={error} /> : null}
-      {/* The two buttons 8 apart, as the kit's plated buttons are. */}
-      <View style={{ gap: 8 }}>
-        {emails ? (
-          <>
-            <Button
-              variant="primary"
-              wide
-              label={asked ? t("invite.askedNew") : by ? t("mobile.invite.askNewOf", { name: by }) : t("invite.askNew")}
-              disabled={asked}
-              loading={pending}
-              onPress={() => void askNew()}
-            />
-            {asked ? (
-              <Text variant="small" tone="muted" style={CENTER}>
-                {t("invite.expiredComes")}
-              </Text>
-            ) : null}
-          </>
-        ) : null}
-        <LeaveButton />
-      </View>
+      <TellInviter
+        tell={tell}
+        label={by ? t("mobile.invite.askNewOf", { name: by }) : t("invite.askNew")}
+        comes={t("invite.expiredComes")}
+        // A link replaced by a newer invitation, cancelled or already accepted has no one to ask.
+        error={tell.error ? (knownErrorText(t, tell.error, i18n.language) ?? t("invite.askNewFailed")) : null}
+      />
     </AuthScaffold>
   );
 }

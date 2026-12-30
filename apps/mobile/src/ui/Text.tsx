@@ -1,10 +1,19 @@
-import type { ReactNode } from "react";
-import { Platform, Text as RNText, type TextProps as RNTextProps, StyleSheet, type TextStyle } from "react-native";
+import { dotEndsLine } from "@agenteschat/client/lib/text";
+import { Children, type ReactNode } from "react";
+import {
+  PixelRatio,
+  Platform,
+  Text as RNText,
+  type TextProps as RNTextProps,
+  StyleSheet,
+  type TextStyle,
+} from "react-native";
 import { TapText } from "./TapText";
-import { useTextCap, useTextScale } from "./text-scale";
+import { drawnAt, useTextCap, useTextScale } from "./text-scale";
 import { useTheme } from "./theme";
 import {
   CHROME_MAX_SCALE,
+  cappedLine,
   capWithin,
   type OS,
   ownTracking,
@@ -122,7 +131,7 @@ export const MAX_SCALE: Partial<Record<TextVariant, number>> = {
 };
 
 /**
- * One line of a variant on screen, grown with the text size setting as far as the variant grows: its height
+ * One line of a variant on screen, grown with the text size setting as far as the variant grows (`drawnAt`): its height
  * and where the eye reads it (`readingMiddle`). `metrics`: the text's own size when it sets one over its
  * variant (e.g. `LIST_PREVIEW`).
  */
@@ -134,8 +143,8 @@ export function textLineOf(
   const base = variantStyle(variant);
   const max = MAX_SCALE[variant];
   const k = max ? Math.min(fontScale, max) : fontScale;
-  const fontSize = (metrics?.fontSize ?? base.fontSize ?? 17) * k;
-  const height = (metrics?.lineHeight ?? base.lineHeight ?? 22) * k;
+  const fontSize = drawnAt(metrics?.fontSize ?? base.fontSize ?? 17, k);
+  const height = drawnAt(metrics?.lineHeight ?? base.lineHeight ?? 22, k);
   return { height, middle: readingMiddle(fontSize, height) };
 }
 
@@ -155,20 +164,23 @@ const BREAKS: RNTextProps | null = os === "android" ? { textBreakStrategy: "simp
  */
 export const EVEN_LINES = { textBreakStrategy: "balanced", lineBreakStrategyIOS: "push-out" } as const;
 
+const dotted = (part: ReactNode) => (typeof part === "string" ? dotEndsLine(part) : part);
+
 /**
  * Text in the design system's scale and tones. Names stay in ink; counts use `Count`.
  *
  * The person's text size (`useTextScale`) grows the variant's size and line. Text that sets its own `fontSize` keeps it
  * (a conversation's words follow `CHAT_TEXT`, which already has the same steps; a drawn mark sizes itself). A cap
  * (`maxFontSizeMultiplier`, or the variant's, and the box's it is in: `TextCap`) bounds the two together: the app's
- * step first, the system's text size only as far as the rest of the cap; a cap of 1 (fixed chrome) takes neither.
+ * step first, the system's text size only as far as the rest of the cap; a cap of 1 (fixed chrome) takes neither. It
+ * bounds the line with the letters, which Android leaves to us (`cappedLine`).
  *
  * On Android a weight the text sets over its variant makes the variant Material 3's role in that weight (a name in
  * semibold on a body line is title medium, 16/24 medium), and semibold is drawn medium. The roles'
  * tracking is the system font's: a text in a font of its own (code's mono, a document's font) keeps that font's, and on
  * Android a size of its own takes that size's tracking (`ownTracking`). Lines break as on iOS (`BREAKS`).
  */
-export function Text({ variant = "body", tone, style, maxFontSizeMultiplier, ...rest }: TextProps) {
+export function Text({ variant = "body", tone, style, maxFontSizeMultiplier, children, ...rest }: TextProps) {
   const { colors } = useTheme();
   const appScale = useTextScale();
   const color = colors[tone ?? DEFAULT_TONE[variant]];
@@ -183,13 +195,21 @@ export function Text({ variant = "body", tone, style, maxFontSizeMultiplier, ...
   const sized = k === 1 ? base : { ...base, ...scaleMetrics(base.fontSize, base.lineHeight, k) };
   // A line set over the variant (and no size of its own) grows with the size, or the letters clip.
   const line = k !== 1 && own?.lineHeight != null ? { lineHeight: Math.round(own.lineHeight * k) } : null;
+  const max = k !== 1 && cap != null && cap > 0 ? Math.max(1, cap / k) : cap;
+  const stops =
+    os === "android" && max != null && max >= 1 && rest.allowFontScaling !== false
+      ? { lineHeight: cappedLine((line ?? own)?.lineHeight ?? sized.lineHeight, max, PixelRatio.getFontScale()) }
+      : null;
   const Words = rest.onPress ? TapText : RNText;
   return (
     <Words
       {...BREAKS}
       {...rest}
-      maxFontSizeMultiplier={k !== 1 && cap != null && cap > 0 ? Math.max(1, cap / k) : cap}
-      style={[LINE_BOX, sized, { color }, style, line, weight === weights.semibold ? MEDIUM : null]}
-    />
+      maxFontSizeMultiplier={max}
+      style={[LINE_BOX, sized, { color }, style, line, stops, weight === weights.semibold ? MEDIUM : null]}
+    >
+      {/* What can be copied stays as it was written. */}
+      {rest.selectable ? children : Array.isArray(children) ? Children.map(children, dotted) : dotted(children)}
+    </Words>
   );
 }

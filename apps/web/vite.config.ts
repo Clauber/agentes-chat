@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import babel from "@rolldown/plugin-babel";
 import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
-import { defineConfig, normalizePath } from "vite";
+import { defineConfig, normalizePath, type Plugin } from "vite";
 import { compileCache } from "./vite-compile-cache.ts";
 import { preloadLocale } from "./vite-locale-preload.ts";
 import { workspaceChunks } from "./vite-workspace-chunks.ts";
@@ -24,11 +24,51 @@ const standalone = {
  * names in one folder, as the runtime asks for them, served by this server instead of a third party's CDN. Only the
  * SIMD build: a browser without WebAssembly SIMD gets no backgrounds.
  */
-const SEGMENTER_FILES = ["vision_wasm_internal.js", "vision_wasm_internal.wasm"];
-const segmenterPackage = dirname(createRequire(import.meta.url).resolve("#segmenter-runtime"));
-const segmenterRuntime = () => join(segmenterPackage, "wasm");
-/** Versioned: everything under /assets is cached for good. */
-const SEGMENTER_DIR = `assets/segmenter-${JSON.parse(readFileSync(join(segmenterPackage, "package.json"), "utf8")).version}`;
+const segmenter = packageFiles(dirname(createRequire(import.meta.url).resolve("#segmenter-runtime")), "segmenter", [
+  "vision_wasm_internal.js",
+  "vision_wasm_internal.wasm",
+]);
+/**
+ * What pdf.js decodes a scan's pictures and a file's own colours with (src/lib/pdf.ts), asked for by name when a PDF
+ * needs it. Without them a page scanned as JPEG 2000 or JBIG2 draws blank.
+ */
+const pdf = packageFiles(dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json")), "pdf", [
+  "jbig2.wasm",
+  "jbig2_nowasm_fallback.js",
+  "openjpeg.wasm",
+  "openjpeg_nowasm_fallback.js",
+  "qcms_bg.wasm",
+  "LICENSE_JBIG2",
+  "LICENSE_OPENJPEG",
+  "LICENSE_PDFJS_JBIG2",
+  "LICENSE_PDFJS_OPENJPEG",
+  "LICENSE_PDFJS_QCMS",
+  "LICENSE_QCMS",
+]);
+
+/**
+ * A package's `wasm` files under the names it asks for them by, in a folder of their own. Versioned: everything under
+ * /assets is cached for good.
+ */
+function packageFiles(from: string, name: string, files: string[]) {
+  const dir = `assets/${name}-${JSON.parse(readFileSync(join(from, "package.json"), "utf8")).version}`;
+  const read = (file: string) => readFileSync(join(from, "wasm", file));
+  const plugin: Plugin = {
+    name: `agentes-${name}`,
+    configureServer(server) {
+      server.middlewares.use(`/${dir}/`, (req, res, next) => {
+        const file = req.url?.split("?")[0]?.replace(/^\//, "") ?? "";
+        if (!files.includes(file)) return next();
+        res.setHeader("content-type", file.endsWith(".wasm") ? "application/wasm" : "text/javascript");
+        res.end(read(file));
+      });
+    },
+    generateBundle() {
+      for (const file of files) this.emitFile({ type: "asset", fileName: `${dir}/${file}`, source: read(file) });
+    },
+  };
+  return { dir, plugin };
+}
 
 // React Compiler: components and hooks are memoized at build time (what doesn't follow the rules of
 // React is left as written; `"use no memo"` opts a file out).
@@ -49,25 +89,8 @@ export default defineConfig({
     compiled ? compileCache(compiler, compiled) : compiler,
     preloadLocale(),
     preloadWorkspaceFiles(),
-    {
-      name: "agentes-segmenter",
-      configureServer(server) {
-        server.middlewares.use(`/${SEGMENTER_DIR}/`, (req, res, next) => {
-          const name = req.url?.split("?")[0]?.replace(/^\//, "") ?? "";
-          if (!SEGMENTER_FILES.includes(name)) return next();
-          res.setHeader("content-type", name.endsWith(".wasm") ? "application/wasm" : "text/javascript");
-          res.end(readFileSync(join(segmenterRuntime(), name)));
-        });
-      },
-      generateBundle() {
-        for (const name of SEGMENTER_FILES)
-          this.emitFile({
-            type: "asset",
-            fileName: `${SEGMENTER_DIR}/${name}`,
-            source: readFileSync(join(segmenterRuntime(), name)),
-          });
-      },
-    },
+    segmenter.plugin,
+    pdf.plugin,
     // When this build was made, on its pages: a later build's `agentes-oldest-good` (index.html) is compared with it.
     {
       name: "agentes-build",
@@ -76,7 +99,7 @@ export default defineConfig({
       ],
     },
   ],
-  define: { __SEGMENTER_DIR__: JSON.stringify(`/${SEGMENTER_DIR}`) },
+  define: { __SEGMENTER_DIR__: JSON.stringify(`/${segmenter.dir}`), __PDF_DIR__: JSON.stringify(`/${pdf.dir}`) },
   // One copy of Yjs: it checks its own types with instanceof (live files, ADR 0196).
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },

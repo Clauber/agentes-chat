@@ -132,7 +132,7 @@ describe("conversations load fast", () => {
     await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(seedState()) });
     await settle(8);
     expect(document.body.textContent).not.toContain("Mensagem antiga");
-    expect(document.querySelector(".ac-empty__title")?.textContent).toBe("Diga oi em #general");
+    expect(document.querySelector(".ac-empty__title")?.textContent).toBe("Ainda não há agente em #general");
   }, 15_000);
 
   test("opening at its end, a conversation draws its last rows, and those above as the person scrolls up to them, still reading the same row", async () => {

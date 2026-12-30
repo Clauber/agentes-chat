@@ -19,13 +19,15 @@ export function useTaskPicks() {
   const failed = useFailed();
 
   /**
-   * The agents the person can talk to, then the person, then whoever has the task and isn't among them (someone else, an
-   * agent they can't talk to), to take off or put back. A touch counts at once.
+   * The agents the person can talk to, then the person and everybody else of the workspace, then whoever has the task
+   * and isn't among them (an agent they can't talk to, someone who left), to take off or put back. A touch counts at
+   * once.
    */
   const pickWho = (value: readonly Actor[], apply: (who: Actor[], was: Actor[]) => unknown) => {
     const agents = dir.agents.filter((a) => a.canTalk !== false);
+    const people = [...dir.memberById.values()].filter((m) => m.userId !== meId);
     const others = value.filter((a) =>
-      a.type === "agent" ? !agents.some((offered) => offered.id === a.id) : a.id !== meId,
+      a.type === "agent" ? !agents.some((offered) => offered.id === a.id) : a.id !== meId && !dir.memberById.has(a.id),
     );
     return pickSeveral({
       title: t("mobile.issues.form.who"),
@@ -36,6 +38,7 @@ export function useTaskPicks() {
         ),
         ...inGroup("", [
           ...(meId ? [actorOption({ type: "person", id: meId }, t("mobile.issues.you"))] : []),
+          ...people.map((m) => actorOption({ type: "person", id: m.userId }, m.name, m.handle ? `@${m.handle}` : null)),
           ...others.map((a) => actorOption(a, dir.nameOf(a), a.type === "agent" ? dir.anyAgent(a.id)?.role : null)),
         ]),
       ],

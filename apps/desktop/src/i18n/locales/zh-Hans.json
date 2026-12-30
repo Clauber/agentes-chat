@@ -23,8 +23,10 @@
       "turnOnAdd": "打开 agentes.chat。列表里没有？点按 +，然后在“应用程序”中选择 agentes.chat。",
       "automation": "在 agentes.chat 下方，打开智能体想要控制的 App。",
       "reopen": "macOS 询问时，选择“退出并重新打开”：agentes.chat 会在这里重新打开，智能体会自动继续。",
-      "back": "回到这里，点按“我已允许”。"
+      "back": "回到这里，点按“我已允许”。",
+      "backOn": "回到这里，智能体会自动继续。"
     },
+    "stillOff": "已经打开了？macOS 可能还保留着旧版本 App 的记录。在列表中选择 agentes.chat 并点按 −，然后点按 +，在“应用程序”中选择 agentes.chat。",
     "panes": {
       "screen": "录屏",
       "screen15": "录屏与系统录音",

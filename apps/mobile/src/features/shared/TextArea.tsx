@@ -36,6 +36,7 @@ export function TextArea({
   minHeight = 84,
   maxHeight,
   limit,
+  invalid = false,
   plain = false,
   ref,
   ...props
@@ -43,6 +44,8 @@ export function TextArea({
   minHeight?: number;
   maxHeight?: number;
   limit?: TextLimit;
+  /** What it holds was refused, and the screen says why under it. */
+  invalid?: boolean;
   /** A sheet that is this text alone: no box around it, its words on the sheet's own edge. */
   plain?: boolean;
   ref?: Ref<TextInputInstance | null>;
@@ -53,7 +56,7 @@ export function TextArea({
   const words = useSystemText("body");
   const length = (props.value ?? "").trim().length;
   const over = overLimit(props.value, limit);
-  const face = useFieldFace(over);
+  const face = useFieldFace(over || invalid);
   const near = limit !== undefined && length >= limit.max * LIMIT_NEAR;
   const line = plain ? null : styles.line;
   const overLine =

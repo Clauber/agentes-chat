@@ -58,7 +58,7 @@ html:not([data-pointer]) .coding-files__list :is(.coding-file__head, .coding-fil
 }
 .coding-file__head:hover,
 .coding-files__more:hover {
-  background: color-mix(in srgb, var(--ink) 4%, var(--pane));
+  background: color-mix(in srgb, var(--ink) calc(4% + var(--tint-lift)), var(--pane));
 }
 .coding-file__head > svg {
   flex: none;
@@ -151,7 +151,7 @@ html:not([data-pointer]) .coding-files__list :is(.coding-file__head, .coding-fil
 }
 .coding-line--gap {
   height: var(--space-3);
-  background: color-mix(in srgb, var(--ink) 3%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(3% + var(--tint-lift)), transparent);
 }
 /* The whole line takes the press. Its + shows where the numbers end, so it never covers the code. */
 .coding-line__add {
@@ -179,7 +179,7 @@ html:not([data-pointer]) .coding-files__list :is(.coding-file__head, .coding-fil
   opacity: 1;
 }
 .coding-line:has(.coding-line__add:hover) {
-  background-image: linear-gradient(color-mix(in srgb, var(--ink) 5%, transparent) 0 0);
+  background-image: linear-gradient(color-mix(in srgb, var(--ink) calc(5% + var(--tint-lift)), transparent) 0 0);
 }
 .coding-note {
   display: grid;

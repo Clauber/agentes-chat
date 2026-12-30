@@ -182,6 +182,39 @@ describe("a mission keeps going between people's messages", () => {
     expect((await missionRow()).status).toBe("paused");
   });
 
+  test("sent on after its report, it is told the report was posted, never to write it again", async () => {
+    const HALF = "Metade dos dados lida; agora leio o resto.";
+    const nudged: string[] = [];
+    let said = 0;
+    await agentMission({
+      judge: (kind, _id, state) =>
+        kind === "follow_through" && /Começo pela CLI|Metade/.test(String(state.reply)) ? "continue" : undefined,
+      reply: (req, n) => {
+        if (lastText(req).includes("PLAN MODE"))
+          return { chunks: [], toolUses: [{ name: "update_plan", input: { items: PLAN } }] };
+        if (!said) return { chunks: ["Plano salvo."] };
+        const turn = said++;
+        if (turn === 1) return { chunks: ["Começo pela CLI e depois leio os dados."] };
+        if (turn === 2) return { chunks: [], toolUses: [{ name: "report", input: { summary: HALF } }] };
+        if (turn === 3) return { chunks: [""] };
+        nudged.push(lastText(req));
+        return { chunks: [`Dados lidos (${n}).`] };
+      },
+    });
+    const view = await createMission(md(), f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      goal: "Relatório diário",
+      title: "Relatório",
+    });
+    await drainOutbox(f.db, f.handlers);
+    said = 1;
+    await startMission(md(), f.owner.id, f.org.id, view.id);
+    await drainOutbox(f.db, f.handlers);
+    expect(nudged[0]).toContain("Posted: they have read your reply above.");
+    expect(nudged[0]).not.toContain("Not posted");
+  });
+
   test("a run that ends describing what it needs from a person is told to ask in a card; then the mission waits", async () => {
     const MISSING = "O que falta: 1. Uma credencial read-only do banco. 2. Um teste no Teams.";
     await agentMission({

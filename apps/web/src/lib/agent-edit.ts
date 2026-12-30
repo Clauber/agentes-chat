@@ -1,5 +1,5 @@
 import type { AgentAudience } from "@agenteschat/client";
-import type { Level, LevelState } from "@agenteschat/client/lib/access-levels";
+import type { LevelState } from "@agenteschat/client/lib/access-levels";
 import {
   type AgentSection,
   type AgentTab,
@@ -12,7 +12,7 @@ import {
 } from "@agenteschat/client/lib/agent-edit";
 import type { EditorsValue } from "@agenteschat/client/lib/audience";
 import { handleAfterRename } from "@agenteschat/client/lib/new-agent";
-import { type RepoChoice, sameRepoChoice } from "@agenteschat/client/lib/repos";
+import type { RepoChoice } from "@agenteschat/client/lib/repos";
 import type { AgentAppearance } from "@agenteschat/ui";
 
 export * from "@agenteschat/client/lib/agent-edit";
@@ -60,7 +60,7 @@ export interface Saved {
   group?: string;
 }
 
-/** What the person changed. `budget` is the text typed; `levels` only the resources touched. */
+/** What the person changed. `budget` is the text typed. */
 export interface Edits {
   name?: string;
   /** The @ typed in Menções (or the saved one, to keep it); absent, it follows the name (`handleAfterRename`). */
@@ -74,8 +74,6 @@ export interface Edits {
   owner?: string;
   audience?: AgentAudience;
   editors?: EditorsValue;
-  levels?: Record<string, Level>;
-  repos?: RepoChoice;
   skills?: string[];
   channels?: string[];
   machine?: string;
@@ -83,7 +81,8 @@ export interface Edits {
   group?: string;
 }
 
-export type Field = Exclude<keyof Edits, "levels"> | "levels";
+/** `levels` and `repos` (Aplicativos) are never in the draft: each change saves at once. */
+export type Field = keyof Edits | "levels" | "repos";
 
 /**
  * Who edits what (the server's rules, ADR 0085 addendum of 2026-11-17): who manages the agent (`admin`, the server's
@@ -118,15 +117,13 @@ export const canEdit = (viewer: Viewer, field: Field) =>
  */
 export const ownsOrManages = (viewer: Viewer) => viewer === "admin" || viewer === "owner";
 
-/** Where each field lives: its tab, and its section in Configurações. */
-export const FIELD_PLACE: Record<Field, { tab: AgentTab; sec?: AgentSection }> = {
+/** Where each field of the draft lives: its tab, and its section in Configurações. */
+export const FIELD_PLACE: Record<keyof Edits, { tab: AgentTab; sec?: AgentSection }> = {
   name: { tab: "settings", sec: "identity" },
   handle: { tab: "settings", sec: "identity" },
   role: { tab: "settings", sec: "identity" },
   look: { tab: "settings", sec: "identity" },
   instructions: { tab: "instructions" },
-  levels: { tab: "access" },
-  repos: { tab: "access" },
   skills: { tab: "skills" },
   model: { tab: "settings", sec: "brain" },
   key: { tab: "settings", sec: "brain" },
@@ -142,34 +139,19 @@ export const FIELD_PLACE: Record<Field, { tab: AgentTab; sec?: AgentSection }> =
 
 export const sameLook = (a: Look, b: Look) => a.color === b.color && a.eyes === b.eyes && a.accessory === b.accessory;
 
-/** One changed thing: a field, or one resource's level (`levels:{resourceId}`). */
-export interface ChangeKey {
-  key: string;
-  field: Field;
-  /** For levels: the resource id. */
-  resource?: string;
-}
-
-/** The keys that differ from what is saved. */
-export function changedKeys(saved: Saved, edits: Edits): ChangeKey[] {
-  const out: ChangeKey[] = [];
-  const add = (field: Field) => out.push({ key: field, field });
+/** The fields that differ from what is saved. */
+export function changedKeys(saved: Saved, edits: Edits, locale: string): (keyof Edits)[] {
+  const out: (keyof Edits)[] = [];
+  const add = (field: keyof Edits) => out.push(field);
   if (edits.name !== undefined && edits.name !== saved.name) add("name");
   if (handleAfterRename(saved, edits.name ?? saved.name, edits.handle) !== saved.handle) add("handle");
   if (edits.role !== undefined && edits.role !== saved.role) add("role");
   if (edits.look && !sameLook(edits.look, saved.look)) add("look");
   if (edits.instructions !== undefined && edits.instructions !== saved.instructions) add("instructions");
-  if (edits.levels && saved.levels) {
-    for (const [id, level] of Object.entries(edits.levels)) {
-      if (saved.levels[id] !== undefined && saved.levels[id] !== level)
-        out.push({ key: `levels:${id}`, field: "levels", resource: id });
-    }
-  }
-  if (edits.repos && saved.repos && !sameRepoChoice(edits.repos, saved.repos)) add("repos");
   if (edits.skills && saved.skills && !sameList(edits.skills, saved.skills)) add("skills");
   if (edits.model !== undefined && edits.model !== saved.model) add("model");
   if (edits.key !== undefined && saved.key !== undefined && edits.key !== saved.key) add("key");
-  if (edits.budget !== undefined && saved.budget !== undefined && budgetValue(edits.budget) !== saved.budget)
+  if (edits.budget !== undefined && saved.budget !== undefined && budgetValue(edits.budget, locale) !== saved.budget)
     add("budget");
   if (edits.owner !== undefined && edits.owner !== saved.owner) add("owner");
   if (edits.audience && !sameAudience(edits.audience, saved.audience)) add("audience");
@@ -181,22 +163,8 @@ export function changedKeys(saved: Saved, edits: Edits): ChangeKey[] {
   return out;
 }
 
-/** Edits without one change (Desfazer). */
-export function revertKey(edits: Edits, key: string): Edits {
-  const next = { ...edits };
-  if (key.startsWith("levels:")) {
-    const id = key.slice("levels:".length);
-    const levels = { ...(next.levels ?? {}) };
-    delete levels[id];
-    next.levels = levels;
-    return next;
-  }
-  delete next[key as keyof Edits];
-  return next;
-}
-
-/** Edits without the ones that went through (a field, or every level). */
-export function dropFields(edits: Edits, fields: Field[]): Edits {
+/** Edits without some fields: one taken back (Desfazer), or the ones that went through. */
+export function dropFields(edits: Edits, fields: (keyof Edits)[]): Edits {
   const next = { ...edits };
   for (const f of fields) delete next[f];
   return next;

@@ -16,7 +16,6 @@ import Animated, {
   type SharedValue,
   useAnimatedReaction,
   useAnimatedStyle,
-  useDerivedValue,
   useSharedValue,
 } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -24,16 +23,11 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useOrg } from "@/providers/org";
 import { Button, Glass, haptics, Text, useTheme, useToast } from "@/ui";
 import { goBack } from "@/ui/navigation";
-import { dragFocus, photoOverflow } from "../chat/wallpaper-logic";
-import {
-  type PickedPhoto,
-  pickedWallpaperPhoto,
-  rememberWallpaperPhoto,
-  setPickedWallpaperPhoto,
-} from "../chat/wallpaper-photo";
+import { pickedWallpaperPhoto, rememberWallpaperPhoto, setPickedWallpaperPhoto } from "../chat/wallpaper-photo";
 import { useColors, useDirectory } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { PushedHeader } from "../shared/parts";
+import { unit, usePhotoFrame } from "../shared/photo-frame";
 import { ChatPreview, SAMPLE_HUE } from "./ChatLookPage";
 
 /** The dim slider's thumb, as Text size's. */
@@ -144,7 +138,7 @@ function DimSlider({ dim }: { dim: SharedValue<number> }) {
  * dragged to choose the part that shows (its point of interest, kept on screen whatever the screen's size), and in the
  * dark theme how dark it goes. "Use this photo" sends it, saves it as the background and goes back to Background.
  */
-function PhotoPreview({ photo }: { photo: PickedPhoto }) {
+function PhotoPreview({ photo }: { photo: NonNullable<ReturnType<typeof pickedWallpaperPhoto>> }) {
   const { t, i18n } = useTranslation();
   const toast = useToast();
   const { colors, scheme } = useTheme();
@@ -168,44 +162,16 @@ function PhotoPreview({ photo }: { photo: PickedPhoto }) {
   const { style, tone } = phoneLookOf(prefs, dm);
   const strength = wallpaperStrength(style === "bubbles");
   const [box, setBox] = useState({ width: 0, height: 0 });
+  const { gesture, draw, focus } = usePhotoFrame(photo.image, box);
   const [dockHeight, setDockHeight] = useState(0);
   const [sending, setSending] = useState(false);
-  const cover = photoOverflow(photo.image.width(), photo.image.height(), box.width, box.height);
-  // Where the photo's point of interest is (0–1 each way), how far it runs past the screen, and how dark it goes.
-  const fx = useSharedValue(0.5);
-  const fy = useSharedValue(0.5);
-  const fromX = useSharedValue(0.5);
-  const fromY = useSharedValue(0.5);
-  const overX = useSharedValue(0);
-  const overY = useSharedValue(0);
+  // How dark it goes.
   const dim = useSharedValue(DEFAULT_PHOTO_DIM);
-  useEffect(() => {
-    overX.set(cover.x);
-    overY.set(cover.y);
-  }, [cover.x, cover.y, overX, overY]);
-  const imageX = useDerivedValue(() => -overX.get() * fx.get());
-  const imageY = useDerivedValue(() => -overY.get() * fy.get());
-  const pan = usePanGesture({
-    maxPointers: 1,
-    // Clear of the screen's left edge: the system's swipe back starts there.
-    hitSlop: { left: -24 },
-    onActivate: () => {
-      "worklet";
-      fromX.set(fx.get());
-      fromY.set(fy.get());
-    },
-    onUpdate: (e) => {
-      "worklet";
-      fx.set(dragFocus(fromX.get(), e.translationX, overX.get()));
-      fy.set(dragFocus(fromY.get(), e.translationY, overY.get()));
-    },
-  });
   const onBox = (e: LayoutChangeEvent) => {
     const { width, height } = e.nativeEvent.layout;
     if (width !== box.width || height !== box.height) setBox({ width, height });
   };
   const page = WALLPAPER_PAGE[scheme];
-  const unit = (v: number) => Math.round(clamp(v, 0, 1) * 1000) / 1000;
 
   const choose = async () => {
     if (sending) return;
@@ -214,7 +180,7 @@ function PhotoPreview({ photo }: { photo: PickedPhoto }) {
       const { url } = await upload.mutateAsync({ imageBase64: photo.base64, contentType: photo.contentType });
       // The conversation draws it from this copy, without reading it back.
       rememberWallpaperPhoto(url, photo.image);
-      const wallpaper: Wallpaper = { kind: "photo", url, dim: unit(dim.get()), x: unit(fx.get()), y: unit(fy.get()) };
+      const wallpaper: Wallpaper = { kind: "photo", url, dim: unit(dim.get()), ...focus() };
       if (one) await setOwn.mutateAsync({ channelId: one, wallpaper });
       else await setPrefs.mutateAsync({ wallpaper });
       haptics.success();
@@ -249,11 +215,11 @@ function PhotoPreview({ photo }: { photo: PickedPhoto }) {
         }
         plate
       />
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={gesture}>
         <View style={StyleSheet.absoluteFill} onLayout={onBox}>
           {box.width > 0 ? (
             <Canvas style={StyleSheet.absoluteFill}>
-              <Image image={photo.image} x={imageX} y={imageY} width={cover.width} height={cover.height} fit="fill" />
+              <Image image={photo.image} {...draw} />
               {dark ? <Fill color="black" opacity={dim} /> : null}
               {strength < 1 ? <Fill color={page} opacity={1 - strength} /> : null}
             </Canvas>
@@ -296,7 +262,7 @@ function PhotoPreview({ photo }: { photo: PickedPhoto }) {
   );
 }
 
-/** The photo picked on Background (`pickWallpaperPhoto`); with none (the app came back to this screen), back to Background. */
+/** The photo picked on Background (`pickPhoto`); with none (the app came back to this screen), back to Background. */
 export function WallpaperPhotoPage() {
   const [photo] = useState(pickedWallpaperPhoto);
   useEffect(() => {

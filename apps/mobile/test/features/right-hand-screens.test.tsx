@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ApiError, type Memory, type Message } from "@agenteschat/client";
+import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
 import { fakeAgentBrain, fakeMachinesOf, LODI_ID, withRightHand } from "../../../web/test/fake-api";
 import {
   asked,
@@ -16,6 +17,7 @@ import {
   seedState,
   settle,
   show,
+  type,
   words,
 } from "../render";
 
@@ -90,6 +92,29 @@ describe("the right hand's settings", () => {
     expect(await seen(withSwitches(team(), "teamWatch"))).toEqual(["Look after the team"]);
     expect(await seen(withSwitches(team(["configure"]), ...switches))).toEqual([...ownRows, ...everyones]);
     expect(await seen(withSwitches(team(["manage_agents"]), ...switches))).toEqual(ownRows);
+  });
+
+  test("a budget typed anew while its save is on the way keeps what was typed", async () => {
+    let saves: { sent: Sent[] } | undefined;
+    await show(screen, {
+      state: team(),
+      server: (api) => {
+        const holding = held(api.agents.update);
+        saves = holding;
+        api.agents.update = holding.holding;
+      },
+    });
+    const budget = field("Monthly budget");
+    await act(async () => budget.focus());
+    await type("Monthly budget", "1500");
+    await act(async () => budget.blur());
+    await act(async () => budget.focus());
+    await type("Monthly budget", "1500.");
+    await saves?.sent[0]?.answer();
+    expect(budget.value).toBe("1500.");
+    await type("Monthly budget", `${budget.value}50`);
+    await act(async () => budget.blur());
+    expect(saves?.sent.map((call) => call.args[2])).toEqual([{ monthlyBudgetUsd: 1500 }, { monthlyBudgetUsd: 1500.5 }]);
   });
 
   test("the person's switches flip on the tap and save one after the other; a refused one goes back", async () => {

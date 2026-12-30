@@ -1,0 +1,351 @@
+diff --git a/casing.js b/casing.js
+index c5df88c..d9ab3c2 100644
+--- a/casing.js
++++ b/casing.js
+@@ -19,12 +19,22 @@ class CasingCache {
+   /** @internal */
+   cache = {};
+   cachedTables = {};
++  // agentes.chat: a column's name, without writing its table's key each time.
++  names = new WeakMap();
+   convert;
+   constructor(casing) {
+     this.convert = casing === "snake_case" ? toSnakeCase : casing === "camelCase" ? toCamelCase : noopCase;
+   }
+   getColumnCasing(column) {
+     if (!column.keyAsName) return column.name;
++    let name = this.names.get(column);
++    if (name === void 0) {
++      name = this.findColumnCasing(column);
++      if (name !== void 0) this.names.set(column, name);
++    }
++    return name;
++  }
++  findColumnCasing(column) {
+     const schema = column.table[Table.Symbol.Schema] ?? "public";
+     const tableName = column.table[Table.Symbol.OriginalName];
+     const key = `${schema}.${tableName}.${column.name}`;
+@@ -48,6 +58,7 @@ class CasingCache {
+   clearCache() {
+     this.cache = {};
+     this.cachedTables = {};
++    this.names = new WeakMap();
+   }
+ }
+ export {
+diff --git a/entity.js b/entity.js
+index d940b54..ba71a96 100644
+--- a/entity.js
++++ b/entity.js
+@@ -1,9 +1,26 @@
+ const entityKind = Symbol.for("drizzle:entityKind");
+ const hasOwnEntityKind = Symbol.for("drizzle:hasOwnEntityKind");
++// agentes.chat: the answer depends only on the value's class, so it is worked out once for each. A statement asks this
++// thousands of times.
++const answers = new Map();
+ function is(value, type) {
+   if (!value || typeof value !== "object") {
+     return false;
+   }
++  const proto = Object.getPrototypeOf(value);
++  let ofType = answers.get(type);
++  if (ofType === void 0) {
++    ofType = new WeakMap();
++    answers.set(type, ofType);
++  }
++  let answer = ofType.get(proto);
++  if (answer === void 0) {
++    answer = isOfClass(value, type);
++    ofType.set(proto, answer);
++  }
++  return answer;
++}
++function isOfClass(value, type) {
+   if (value instanceof type) {
+     return true;
+   }
+diff --git a/sql/sql.js b/sql/sql.js
+index b5645d3..b1ed2da 100644
+--- a/sql/sql.js
++++ b/sql/sql.js
+@@ -11,19 +11,124 @@ class FakePrimitiveParam {
+ function isSQLWrapper(value) {
+   return value !== null && value !== void 0 && typeof value.getSQL === "function";
+ }
+-function mergeQueries(queries) {
+-  const result = { sql: "", params: [] };
+-  for (const query of queries) {
+-    result.sql += query.sql;
+-    result.params.push(...query.params);
+-    if (query.typings?.length) {
+-      if (!result.typings) {
+-        result.typings = [];
++// agentes.chat: the statement is written into one string and one list of parameters, not into an object for each of its
++// pieces, joined again at every level.
++const kinds = new WeakMap();
++function kindOf(chunk) {
++  const proto = Object.getPrototypeOf(chunk);
++  let kind = kinds.get(proto);
++  if (kind === void 0) {
++    kind = is(chunk, StringChunk) ? "string" : is(chunk, Name) ? "name" : is(chunk, SQL) ? "sql" : is(chunk, Table) ? "table" : is(chunk, Column) ? "column" : is(chunk, View) ? "view" : is(chunk, Param) ? "param" : is(chunk, Placeholder) ? "placeholder" : is(chunk, SQL.Aliased) ? "aliased" : is(chunk, Subquery) ? "subquery" : "other";
++    kinds.set(proto, kind);
++  }
++  return kind;
++}
++function writeParam(out, value, typing, config) {
++  out.sql += config.escapeParam(config.paramStartIndex.value++, value);
++  out.params.push(value);
++  (out.typings ??= []).push(typing);
++}
++function writeChunks(out, chunks, config, inline) {
++  for (let i = 0; i < chunks.length; i++) {
++    writeChunk(out, chunks[i], config, inline);
++  }
++}
++function writeChunk(out, chunk, config, inline) {
++  if (chunk === void 0) return;
++  const { escapeName } = config;
++  if (Array.isArray(chunk)) {
++    out.sql += "(";
++    for (let i = 0; i < chunk.length; i++) {
++      if (i > 0) out.sql += ", ";
++      writeChunk(out, chunk[i], config, inline);
++    }
++    out.sql += ")";
++    return;
++  }
++  switch (chunk !== null && typeof chunk === "object" ? kindOf(chunk) : "other") {
++    case "string": {
++      const { value } = chunk;
++      out.sql += value.length === 1 && typeof value[0] === "string" ? value[0] : value.join("");
++      return;
++    }
++    case "name":
++      out.sql += escapeName(chunk.value);
++      return;
++    case "sql":
++      writeChunks(out, chunk.queryChunks, config, inline || chunk.shouldInlineParams);
++      return;
++    case "table": {
++      const schemaName = chunk[Table.Symbol.Schema];
++      const tableName = chunk[Table.Symbol.Name];
++      out.sql += schemaName === void 0 || chunk[IsAlias] ? escapeName(tableName) : escapeName(schemaName) + "." + escapeName(tableName);
++      return;
++    }
++    case "column": {
++      const columnName = config.casing.getColumnCasing(chunk);
++      if (config.invokeSource === "indexes") {
++        out.sql += escapeName(columnName);
++        return;
+       }
+-      result.typings.push(...query.typings);
++      const { table } = chunk;
++      const schemaName = table[Table.Symbol.Schema];
++      if (schemaName !== void 0 && !table[IsAlias]) out.sql += escapeName(schemaName) + ".";
++      out.sql += escapeName(table[Table.Symbol.Name]) + "." + escapeName(columnName);
++      return;
+     }
++    case "view": {
++      const { schema, name: viewName, isAlias } = chunk[ViewBaseConfig];
++      out.sql += schema === void 0 || isAlias ? escapeName(viewName) : escapeName(schema) + "." + escapeName(viewName);
++      return;
++    }
++    case "param": {
++      if (is(chunk.value, Placeholder)) {
++        writeParam(out, chunk, "none", config);
++        return;
++      }
++      const mappedValue = chunk.value === null ? null : chunk.encoder.mapToDriverValue(chunk.value);
++      if (is(mappedValue, SQL)) {
++        writeChunk(out, mappedValue, config, inline);
++      } else if (inline) {
++        out.sql += SQL.prototype.mapInlineParam(mappedValue, config);
++      } else {
++        writeParam(out, mappedValue, config.prepareTyping ? config.prepareTyping(chunk.encoder) : "none", config);
++      }
++      return;
++    }
++    case "placeholder":
++      writeParam(out, chunk, "none", config);
++      return;
++    case "aliased":
++      if (chunk.fieldAlias !== void 0) {
++        out.sql += escapeName(chunk.fieldAlias);
++        return;
++      }
++      break;
++    case "subquery":
++      if (chunk._.isWith) {
++        out.sql += escapeName(chunk._.alias);
++        return;
++      }
++      out.sql += "(";
++      writeChunk(out, chunk._.sql, config, inline);
++      out.sql += ") " + escapeName(chunk._.alias);
++      return;
++  }
++  if (isPgEnum(chunk)) {
++    out.sql += chunk.schema ? escapeName(chunk.schema) + "." + escapeName(chunk.enumName) : escapeName(chunk.enumName);
++  } else if (isSQLWrapper(chunk)) {
++    if (chunk.shouldOmitSQLParens?.()) {
++      writeChunk(out, chunk.getSQL(), config, inline);
++      return;
++    }
++    out.sql += "(";
++    writeChunk(out, chunk.getSQL(), config, inline);
++    out.sql += ")";
++  } else if (inline) {
++    out.sql += SQL.prototype.mapInlineParam(chunk, config);
++  } else {
++    writeParam(out, chunk, "none", config);
+   }
+-  return result;
+ }
+ class StringChunk {
+   static [entityKind] = "StringChunk";
+@@ -68,127 +173,10 @@ class SQL {
+     });
+   }
+   buildQueryFromSourceParams(chunks, _config) {
+-    const config = Object.assign({}, _config, {
+-      inlineParams: _config.inlineParams || this.shouldInlineParams,
+-      paramStartIndex: _config.paramStartIndex || { value: 0 }
+-    });
+-    const {
+-      casing,
+-      escapeName,
+-      escapeParam,
+-      prepareTyping,
+-      inlineParams,
+-      paramStartIndex
+-    } = config;
+-    return mergeQueries(chunks.map((chunk) => {
+-      if (is(chunk, StringChunk)) {
+-        return { sql: chunk.value.join(""), params: [] };
+-      }
+-      if (is(chunk, Name)) {
+-        return { sql: escapeName(chunk.value), params: [] };
+-      }
+-      if (chunk === void 0) {
+-        return { sql: "", params: [] };
+-      }
+-      if (Array.isArray(chunk)) {
+-        const result = [new StringChunk("(")];
+-        for (const [i, p] of chunk.entries()) {
+-          result.push(p);
+-          if (i < chunk.length - 1) {
+-            result.push(new StringChunk(", "));
+-          }
+-        }
+-        result.push(new StringChunk(")"));
+-        return this.buildQueryFromSourceParams(result, config);
+-      }
+-      if (is(chunk, SQL)) {
+-        return this.buildQueryFromSourceParams(chunk.queryChunks, {
+-          ...config,
+-          inlineParams: inlineParams || chunk.shouldInlineParams
+-        });
+-      }
+-      if (is(chunk, Table)) {
+-        const schemaName = chunk[Table.Symbol.Schema];
+-        const tableName = chunk[Table.Symbol.Name];
+-        return {
+-          sql: schemaName === void 0 || chunk[IsAlias] ? escapeName(tableName) : escapeName(schemaName) + "." + escapeName(tableName),
+-          params: []
+-        };
+-      }
+-      if (is(chunk, Column)) {
+-        const columnName = casing.getColumnCasing(chunk);
+-        if (_config.invokeSource === "indexes") {
+-          return { sql: escapeName(columnName), params: [] };
+-        }
+-        const schemaName = chunk.table[Table.Symbol.Schema];
+-        return {
+-          sql: chunk.table[IsAlias] || schemaName === void 0 ? escapeName(chunk.table[Table.Symbol.Name]) + "." + escapeName(columnName) : escapeName(schemaName) + "." + escapeName(chunk.table[Table.Symbol.Name]) + "." + escapeName(columnName),
+-          params: []
+-        };
+-      }
+-      if (is(chunk, View)) {
+-        const schemaName = chunk[ViewBaseConfig].schema;
+-        const viewName = chunk[ViewBaseConfig].name;
+-        return {
+-          sql: schemaName === void 0 || chunk[ViewBaseConfig].isAlias ? escapeName(viewName) : escapeName(schemaName) + "." + escapeName(viewName),
+-          params: []
+-        };
+-      }
+-      if (is(chunk, Param)) {
+-        if (is(chunk.value, Placeholder)) {
+-          return { sql: escapeParam(paramStartIndex.value++, chunk), params: [chunk], typings: ["none"] };
+-        }
+-        const mappedValue = chunk.value === null ? null : chunk.encoder.mapToDriverValue(chunk.value);
+-        if (is(mappedValue, SQL)) {
+-          return this.buildQueryFromSourceParams([mappedValue], config);
+-        }
+-        if (inlineParams) {
+-          return { sql: this.mapInlineParam(mappedValue, config), params: [] };
+-        }
+-        let typings = ["none"];
+-        if (prepareTyping) {
+-          typings = [prepareTyping(chunk.encoder)];
+-        }
+-        return { sql: escapeParam(paramStartIndex.value++, mappedValue), params: [mappedValue], typings };
+-      }
+-      if (is(chunk, Placeholder)) {
+-        return { sql: escapeParam(paramStartIndex.value++, chunk), params: [chunk], typings: ["none"] };
+-      }
+-      if (is(chunk, SQL.Aliased) && chunk.fieldAlias !== void 0) {
+-        return { sql: escapeName(chunk.fieldAlias), params: [] };
+-      }
+-      if (is(chunk, Subquery)) {
+-        if (chunk._.isWith) {
+-          return { sql: escapeName(chunk._.alias), params: [] };
+-        }
+-        return this.buildQueryFromSourceParams([
+-          new StringChunk("("),
+-          chunk._.sql,
+-          new StringChunk(") "),
+-          new Name(chunk._.alias)
+-        ], config);
+-      }
+-      if (isPgEnum(chunk)) {
+-        if (chunk.schema) {
+-          return { sql: escapeName(chunk.schema) + "." + escapeName(chunk.enumName), params: [] };
+-        }
+-        return { sql: escapeName(chunk.enumName), params: [] };
+-      }
+-      if (isSQLWrapper(chunk)) {
+-        if (chunk.shouldOmitSQLParens?.()) {
+-          return this.buildQueryFromSourceParams([chunk.getSQL()], config);
+-        }
+-        return this.buildQueryFromSourceParams([
+-          new StringChunk("("),
+-          chunk.getSQL(),
+-          new StringChunk(")")
+-        ], config);
+-      }
+-      if (inlineParams) {
+-        return { sql: this.mapInlineParam(chunk, config), params: [] };
+-      }
+-      return { sql: escapeParam(paramStartIndex.value++, chunk), params: [chunk], typings: ["none"] };
+-    }));
++    const config = Object.assign({}, _config, { paramStartIndex: _config.paramStartIndex || { value: 0 } });
++    const query = { sql: "", params: [] };
++    writeChunks(query, chunks, config, _config.inlineParams || this.shouldInlineParams);
++    return query;
+   }
+   mapInlineParam(chunk, { escapeString }) {
+     if (chunk === null) {
+diff --git a/utils.js b/utils.js
+index 898bdf8..256af55 100644
+--- a/utils.js
++++ b/utils.js
+@@ -19,7 +19,8 @@ function mapResultRow(columns, row, joinsNotNullableMap) {
+         decoder = field.sql.decoder;
+       }
+       let node = result2;
+-      for (const [pathChunkIndex, pathChunk] of path.entries()) {
++      for (let pathChunkIndex = 0; pathChunkIndex < path.length; pathChunkIndex++) {
++        const pathChunk = path[pathChunkIndex];
+         if (pathChunkIndex < path.length - 1) {
+           if (!(pathChunk in node)) {
+             node[pathChunk] = {};

@@ -1,5 +1,6 @@
 import type { VoiceAgentNow, VoiceAgentPause, VoiceService } from "@agenteschat/adapters";
 import { and, desc, type Executor, eq, inArray, schema, sql } from "@agenteschat/db";
+import { en } from "@agenteschat/i18n";
 import { plainLine } from "@agenteschat/ui/markdown";
 import { clipText } from "@agenteschat/ui/widgets/spec";
 import { activityOf } from "../agent-status";
@@ -10,7 +11,7 @@ import { WEB_FETCH_TOOL, WEB_SEARCH_TOOL } from "../web-tools";
 import { askedBeforeGuest, callAskBehind } from "./asked";
 import { outsideMeetingOf } from "./calls";
 import { guestHere } from "./seats";
-import { callOfRun } from "./tools";
+import { callOfRun } from "./waiting";
 
 const { agentQuestions, agentRuns, approvals, browserHandoffs, users } = schema;
 
@@ -106,6 +107,25 @@ const DOING_ON_DESKTOP: Readonly<Record<string, string>> = {
 };
 const STEP_VERBS = 3;
 
+/** Our own tools by the name people read ("List dashboards"): the call hears work is under way, whatever tool it uses. */
+const OWN_TOOLS: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    ...en.toolNames.label,
+    // The Vault holds contacts and addresses too, and those labels call all of it passwords.
+    vault_list: en.builtinTools.vault_list.label,
+    vault_save: en.builtinTools.vault_save.label,
+    vault_delete: en.builtinTools.vault_delete.label,
+  }),
+);
+/** Said in passing, never what the work is on. */
+const ASIDES: ReadonlySet<string> = new Set([
+  "commit_co_author",
+  "post_update",
+  "react",
+  "set_status",
+  "work_in_background",
+]);
+
 const hostIn = (address: unknown) => {
   const url = typeof address === "string" && webAddress(address);
   return url ? hostOf(url) : null;
@@ -118,9 +138,10 @@ const hostIn = (address: unknown) => {
 function stepOf(tool: ToolDefinition, input: Record<string, unknown>, page: string | undefined): string | undefined {
   const act = activityOf(tool);
   if (!act) {
-    if (tool.connectionId) return undefined;
+    // A connected app with no name of its own, or a person's own app.
+    if (tool.connectionId || tool.ownerUserId) return undefined;
     if (tool.name === WEB_SEARCH_TOOL) return "Searching the web";
-    if (tool.name !== WEB_FETCH_TOOL) return undefined;
+    if (tool.name !== WEB_FETCH_TOOL) return ASIDES.has(tool.name) ? undefined : OWN_TOOLS.get(tool.name);
     const pages = Array.isArray(input.urls) ? input.urls : [];
     if (pages.length > 1) return `Reading ${pages.length} web pages`;
     const site = hostIn(input.url ?? pages[0]);

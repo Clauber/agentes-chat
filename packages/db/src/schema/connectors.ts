@@ -22,6 +22,11 @@ import { channels } from "./chat";
 import { machines } from "./machines";
 import { organizations } from "./tenancy";
 
+export interface ConnectionResources {
+  adAccounts?: string[];
+  pages?: string[];
+}
+
 /**
  * A connection to a service or to an app paired through a computer (ADR 0323).
  * Service connections have tool grants. A pairing inherits the computer's access rules.
@@ -112,6 +117,12 @@ export const connectorConnections = pgTable(
      * `always`.
      */
     codingMode: text().$type<"ask" | "edits" | "auto" | "full">().notNull().default("auto"),
+    /**
+     * Meta Ads (ADR 0170): the ad accounts (`act_…`) and Pages its agents may use, checked on every call. Null, or a
+     * kind absent: all of them, the ones shared later too. The same account signed in again keeps it; after a
+     * disconnect it is all of them again.
+     */
+    resources: jsonb().$type<ConnectionResources>(),
     /** `active`, or `needs_reconnect` (a Composio account that stopped working: no tools until Reconectar). */
     status: text().notNull().default("active"),
     /** Why it needs reconnecting. */

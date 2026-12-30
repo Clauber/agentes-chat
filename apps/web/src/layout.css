@@ -165,7 +165,7 @@ p {
 .window-focus[data-on] {
   position: fixed;
   inset: 0;
-  z-index: var(--z-docked);
+  z-index: var(--z-dialog);
   display: flex;
   flex-direction: column;
   padding: calc(var(--page-top) + var(--window-top)) var(--page-x) var(--page-x);
@@ -203,6 +203,7 @@ p {
    its surface and its edge, so no line runs between the sidebar and the conversation. A card's shape (`.ac-card`: the
    section's radius, the bottom-left corner cut) and a hairline round it in both themes; light adds a soft lift. */
 .shell__pages {
+  position: relative;
   flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
@@ -291,7 +292,7 @@ p {
   align-items: center;
   gap: 10px;
   min-height: 44px;
-  padding: var(--action-clear) 10px var(--action-clear) 16px;
+  padding: var(--action-clear) var(--action-clear) var(--action-clear) var(--space-4);
 }
 .outage + .outage {
   border-top: 1px solid var(--line);
@@ -636,6 +637,7 @@ p {
         .brw-log,
         .brw-mf__hist ol,
         .code-card__preview,
+        .drive-uploads__list,
         .ib-list,
         .ib-read,
         .md__table,
@@ -695,6 +697,7 @@ p {
         .brw-log,
         .brw-mf__hist ol,
         .code-card__preview,
+        .drive-uploads__list,
         .ib-list,
         .ib-read,
         .md__table,
@@ -1559,6 +1562,7 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 .scope-row__text {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
 }
@@ -1645,7 +1649,6 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 }
 /* How often it was used, at the foot's end: beside where it came from when both fit, else under it at the end. */
 .memory-item__used {
-  margin-left: auto;
   font-size: var(--text-sm);
   color: var(--ink-muted);
   font-variant-numeric: tabular-nums;
@@ -1704,7 +1707,8 @@ html:not([data-pointer]) .member-row--add:focus-visible {
 }
 
 /* Unread: a bold label and the row's number. Red only for what calls on me (a mention of me in a channel, a DM's
-   unread), Discord's red pill; a channel's other unread messages in a neutral one. */
+   unread), Discord's red pill; a channel's other unread messages, and what waits in the inbox and in Threads, in the
+   ink's own. */
 .sidebar__item[data-unread="true"] .sidebar__item-label {
   font-weight: 600;
 }
@@ -1731,9 +1735,10 @@ html:not([data-pointer]) .member-row--add:focus-visible {
   font-weight: 700;
   font-variant-numeric: normal;
 }
-.sidebar__unread--quiet {
-  background: color-mix(in srgb, var(--ink) 14%, transparent);
-  color: var(--ink);
+.sidebar__unread--quiet,
+.sidebar__waiting {
+  background: var(--ink);
+  color: var(--side);
 }
 
 /* ── Artifacts: chat card, viewer, Drive ─────────────────────────────────── */
@@ -2252,8 +2257,9 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
 /* The code card's top line (`.code-card__top`, `.code-card__lang`), the rows' count in the language's place. */
 .table-card__top {
   align-items: center;
-  min-height: 38px;
-  padding: 0 16px;
+  min-height: calc(var(--action-clear) + var(--control-h-sm));
+  padding: var(--action-clear) var(--space-4) 0;
+  box-sizing: border-box;
 }
 .table-card__label {
   min-width: 0;
@@ -2481,8 +2487,9 @@ html:not([data-pointer]) .table-card__more:focus-visible {
    (`.code-card__code`). */
 .code-card__top {
   align-items: center;
-  min-height: 38px;
-  padding: 0 16px;
+  min-height: calc(var(--action-clear) + var(--control-h-sm));
+  padding: var(--action-clear) var(--space-4) 0;
+  box-sizing: border-box;
 }
 .code-card__lang {
   font-size: var(--text-xs);
@@ -2655,10 +2662,9 @@ html:not([data-pointer]) .table-card__more:focus-visible {
 /* The title and its buttons (an `.ac-acts`, the last icon on the card's 16px side) in an `.ac-actline`: buttons that
    don't fit beside the title go under it, from its edge. */
 .chart-card__top {
-  padding: 6px 16px 4px;
+  padding: var(--action-clear) var(--space-4) var(--space-1);
 }
-/* The title's line centred on the 32px buttons beside it ((32 - 20) / 2 down), its capitals still 12px under the
-   card's top; a subtitle goes on under it. */
+/* The title's line centred on the 32px buttons beside it ((32 - 20) / 2 down); a subtitle goes on under it. */
 .chart-card__titles {
   display: flex;
   flex-direction: column;
@@ -4254,6 +4260,11 @@ html:not([data-pointer]) .sidebar__org-button:focus-visible {
   flex-direction: column;
   gap: var(--space-4);
 }
+.settings__group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
 .settings__nav ul {
   list-style: none;
   margin: 0;
@@ -4292,22 +4303,14 @@ html:not([data-pointer]) .sidebar__org-button:focus-visible {
 .settings__link > .ac-icon {
   color: var(--ink-muted);
 }
-/* A personal workspace's Advanced row (ADR 0159) is a button that shows the other sections: a row like its links, none
-   of the browser's button look. */
+/* This {{device}}'s rows and a group's header are buttons, as wide as the links. */
 button.settings__link {
   width: 100%;
-  margin: 0;
-  border: 0;
-  background: none;
-  font-family: inherit;
-  line-height: inherit;
-  text-align: left;
-  cursor: pointer;
 }
 /* Hover is a tint; the current page is a raised key (never the same look), as the agent page's current tab: its edge
    and shadow show it in light too, where a raised face is white on the white page. */
-.settings__link:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+.settings__link:where(:not([aria-disabled="true"])):hover {
+  background: color-mix(in srgb, var(--ink) calc(5% + var(--tint-lift)), transparent);
   color: var(--ink);
 }
 .settings__link[aria-current="page"] {
@@ -4376,11 +4379,6 @@ html:not([data-pointer]) .settings__link:focus-visible {
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
-}
-/* A part standing on another section's page (Plan and billing under AI and usage) is as far from that section as its
-   groups are from each other: on its last list's edge it read as one of that list's. */
-.settings__part {
-  margin-top: var(--space-2);
 }
 /* A workspace being deleted: the section's controls greyed out at once (ADR 0088 §7), laid out as without it. */
 .settings__frozen {
@@ -4464,6 +4462,18 @@ html:not([data-pointer]) .settings__link:focus-visible {
   text-underline-offset: 3px;
 }
 
+/* The server's ID, whole, and its Copy: under it where the row has no room for both. A press on it selects it all. */
+.about-server-id {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+.about-server-id__value {
+  -webkit-user-select: all;
+  user-select: all;
+}
+
 /* Settings › About's update: each way to update (Docker, without it), its name 4 above its command, 16 between. */
 .about-update {
   display: flex;
@@ -4529,6 +4539,10 @@ html:not([data-pointer]) .settings__link:focus-visible {
   }
   .settings__groups::-webkit-scrollbar {
     display: none;
+  }
+  /* An open group's rows go on in its header's line. */
+  .settings__group {
+    flex-direction: row;
   }
   .settings__nav ul {
     flex-direction: row;
@@ -4917,7 +4931,7 @@ html:not([data-pointer]) .settings__link:focus-visible {
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
-  padding: 8px 0;
+  padding: var(--row-py) 0;
 }
 .cflow-agent__name {
   flex: 1 1 140px;
@@ -4925,21 +4939,15 @@ html:not([data-pointer]) .settings__link:focus-visible {
   display: flex;
   flex-direction: column;
   font-weight: 600;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .cflow-agent:has(.ac-switch:disabled) .cflow-agent__name {
   cursor: default;
 }
-/* "Todos os agentes": the main choice, raised over the agents' own rows, which line up with its content. */
-.cflow-agent--all {
-  padding: 10px 14px;
-  border-radius: 16px;
-  background: var(--raised);
-  box-shadow: var(--e1), var(--top);
-}
-.cflow-agent--all + .cflow-agents > :is(.cflow-agent, .cflow-agent-line) {
-  padding-right: 14px;
-  padding-left: 14px;
+/* The choice of all of them is a row like theirs, one line between it and them. */
+.cflow-agent--all + .cflow-agents:not(:empty) {
+  box-shadow: inset 0 1px 0 var(--line);
 }
 /* An agent with its address beside its name, or under it where the rows are narrow. */
 .cflow-agents:has(> .cflow-agent-line) {
@@ -4947,7 +4955,7 @@ html:not([data-pointer]) .settings__link:focus-visible {
 }
 .cflow-agent-line {
   --mediarow-face: 24px;
-  padding-block: var(--space-2);
+  padding-block: var(--row-py);
 }
 .cflow-agent__all-icon {
   flex: none;
@@ -5017,11 +5025,11 @@ html:not([data-pointer]) .settings__link:focus-visible {
 .cflow-routine[data-off] .cflow-routine__words b {
   color: var(--ink-muted);
 }
-/* Loading: the sentence's line and the two selects as their shapes, at their size. */
+/* Loading: the sentence's two lines and the two selects as their shapes, at their size. */
 .cflow-routine__wait {
-  display: flex;
+  display: grid;
   align-items: center;
-  height: 20px;
+  height: 36px;
 }
 .cflow-routine__select {
   height: var(--control-h-sm);
@@ -5549,13 +5557,12 @@ html:not([data-pointer]) .tr-subj__h:focus-visible {
 /*
  * Route changes and data landing after a skeleton show the page at once, with no fade: a fade on every navigation
  * reads as the app being slow. No View Transitions either: the browser freezes the whole page while the next one renders.
- * The page stays the containing block and stacking context its old entrance (a filled transform animation) made it,
- * which overlays and bars inside pages were laid out against.
+ * A page holds what is `absolute` in it, never what is `fixed`: a list placed at the cursor, a card in the window's
+ * corner and a cover over the window are measured from the window. So no `contain`, `transform`, `filter` or
+ * `will-change` of one on a page.
  */
-@media (prefers-reduced-motion: no-preference) {
-  .shell__main:not(.thread-panel__chat, [data-continues]) {
-    contain: layout;
-  }
+.shell__main:not(.thread-panel__chat, [data-continues]) {
+  position: relative;
 }
 /* "Carregando mensagens anteriores…": floats over the top, takes no space (no jump). */
 .channel__older {
@@ -5717,7 +5724,7 @@ html:not([data-pointer]) .tr-subj__h:focus-visible {
   position: relative;
 }
 .sidebar__item[data-kind="channel"] .sidebar__item-label {
-  color: var(--faint);
+  color: var(--muted);
   font-weight: 500;
 }
 .sidebar__item[data-kind="channel"] > .sidebar__channel-icon {
@@ -5848,7 +5855,7 @@ html:not([data-pointer]) .msg-reminder--link:focus-visible {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 6px 4px 12px;
+  padding: var(--action-clear) var(--action-clear) var(--action-clear) var(--space-3);
   border-bottom: 1px solid var(--line);
 }
 .live-code__src,
@@ -6533,8 +6540,8 @@ html:not([data-pointer]) .composer-reply__close:focus-visible {
 /* Laid out by .ac-iconline: its icon stays on the first of the lines it may wrap to. */
 .composer-quote {
   gap: var(--icon-gap-sm);
-  /* Its close's × as far from the right edge as the icon from the left. */
-  padding: 4px 8px 4px 10px;
+  /* Its close's plate as far from the end as from the top and the foot, its × about as far as the icon from the start. */
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
   border-radius: var(--radius-item);
   background: var(--tray, var(--sunken));
   font-size: var(--text-sm);
@@ -7718,7 +7725,7 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
   max-width: none;
   transform-origin: 0 0;
 }
-/* The zoom bar: a raised pill over the stage's bottom edge, its own surface and ring so it reads on any picture.
+/* The zoom bar: a raised bar over the stage's bottom edge, its own surface and ring so it reads on any picture.
    Shown on hover, on focus (Tab reaches it while hidden) and while zoomed; always on a screen with no hover. */
 .izoom__bar {
   position: absolute;
@@ -7731,9 +7738,11 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 40px;
-  padding: 4px 16px;
-  border-radius: var(--radius-full);
+  /* Its last button's plate, which reaches out of its row, `--action-clear` from the bar on every side, the bar's corner
+     the button's plus that room. */
+  min-height: calc(var(--control-h-sm) + 2 * var(--action-clear));
+  padding: var(--action-clear) var(--space-4);
+  border-radius: calc(var(--control-r-sm) + var(--action-clear));
   background: var(--surface-raised);
   box-shadow: var(--e2);
   opacity: 0;
@@ -8036,7 +8045,7 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
   flex: 1;
   min-width: 0;
   margin: 0;
-  padding: 10px 8px 10px 12px;
+  padding: calc((var(--control-h-md) - 18px) / 2) var(--space-2) calc((var(--control-h-md) - 18px) / 2) var(--space-3);
   overflow-x: auto;
   overflow-y: hidden;
   font-size: var(--text-xs);
@@ -8045,7 +8054,7 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
 }
 .machine-command__copy {
   flex: none;
-  margin: 4px 4px 0 0;
+  margin: var(--space-1) var(--space-1) var(--space-1) 0;
 }
 .machine-pair__steps {
   display: flex;
@@ -8324,6 +8333,11 @@ html:not([data-pointer]) .izoom__stage:focus-visible {
   align-self: flex-start;
   margin-block: calc(11px - var(--control-h-sm) / 2);
 }
+/* Who waits, on that same line. */
+.outage--wraps > .outage__crew {
+  height: 22px;
+  align-items: center;
+}
 @media (min-width: 641px) {
   .outage:is(.hold-banner, .outage--wraps):has(> .outage__acts > .ac-btn:not(.ac-btn--ghost)) {
     padding-block: calc(var(--action-clear) + var(--control-h-sm) / 2 - 11px);
@@ -8436,7 +8450,7 @@ html:not([data-pointer]) .machine-page__agent:focus-visible {
   align-items: center;
   justify-content: flex-end;
   gap: 2px;
-  margin-right: 10px;
+  margin-right: var(--action-clear);
 }
 /* Why "Fazer login" didn't open, under the profile's row, with its one way out; the words wrap, the button follows. */
 .pf-line {
@@ -9917,9 +9931,9 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
 .agp-addacct > .ac-setnote {
   margin-block: 0;
 }
-.agp-addacct > .ac-btn {
-  align-self: flex-start;
-  margin-inline-start: -12px;
+/* The other way in (an `.ac-acts`), last in a card: its plate as far from the foot as from the side. */
+.ac-card > .agp-addacct:last-child > .agp-addacct__other:last-child {
+  margin-block-end: calc(var(--action-clear) - var(--card-py));
 }
 .agp-addacct:focus {
   outline: none;
@@ -9963,6 +9977,30 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
   font-style: normal;
   font-size: var(--text-xs);
   font-weight: 650;
+}
+.agp-addacct__step[data-state="done"] > i {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  color: var(--ok);
+}
+.agp-addacct__step[data-state="next"] > i {
+  background: none;
+  box-shadow: inset 0 0 0 1.5px var(--line2);
+  color: var(--ink-muted);
+}
+.agp-addacct__step[data-state="next"] b {
+  color: var(--ink-muted);
+  font-weight: 500;
+}
+.agp-addacct__step[data-state="done"] b {
+  color: var(--ink2);
+  font-weight: 500;
+}
+.agp-addacct__open {
+  align-self: flex-start;
+}
+/* A setting drawn under a step's words: apart from them as the step's button is from it. */
+.agp-addacct__text > .dv-setting {
+  margin-block-start: var(--space-1);
 }
 .agp-addacct__text {
   flex: 1;
@@ -10783,7 +10821,7 @@ html:not([data-pointer]) .agp-chipbtn:focus-visible {
   gap: 5px;
   min-width: 0;
 }
-.agp-run__t b {
+.agp-run__t > b {
   font-size: var(--text-md);
   font-weight: 600;
   overflow-wrap: anywhere;
@@ -11092,7 +11130,7 @@ html:not([data-pointer]) .agp-changes__jump:focus-visible {
 
 /* After my 👎 on an agent's reply: a private "redo or explain?" under it */
 .correction-ask {
-  padding: 10px 12px;
+  padding: var(--space-3);
 }
 .correction-ask__title {
   margin: 0 0 8px;
@@ -11318,7 +11356,7 @@ button.agp-roletag {
   cursor: pointer;
 }
 button.agp-roletag:hover {
-  background: color-mix(in srgb, var(--ink) 10%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(10% + var(--tint-lift)), transparent);
 }
 html:not([data-pointer]) button.agp-roletag:focus-visible {
   outline: none;
@@ -11847,7 +11885,7 @@ html:not([data-pointer]) .sidebar__section-toggle:focus-visible {
   cursor: pointer;
 }
 .channel-perms__target:hover {
-  background: color-mix(in srgb, var(--ink) 5%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(5% + var(--tint-lift)), transparent);
   color: var(--ink);
 }
 .channel-perms__target[aria-current="true"] {
@@ -11877,8 +11915,9 @@ html:not([data-pointer]) .channel-perms__target:focus-visible {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  min-height: 44px;
-  padding: 0 8px 0 12px;
+  box-sizing: content-box;
+  min-height: var(--control-h-sm);
+  padding: var(--action-clear) var(--action-clear) var(--action-clear) var(--space-3);
   border-bottom: 1px solid var(--line);
 }
 .channel-perms__key {
@@ -12841,7 +12880,8 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
    configurações do ChatGPT" at 320). */
 @media (max-width: 640px) {
   .ai-panel__row > .ac-btn,
-  .agp-addacct__step > .ac-btn {
+  .agp-addacct__step > .ac-btn,
+  .agp-addacct .agp-addacct__acts > * {
     max-width: 100%;
     height: auto;
     min-height: var(--control-h-sm);
@@ -12855,8 +12895,15 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
     flex-basis: 100%;
     width: 100%;
   }
-  .agp-addacct__step.ac-iconline > .ac-btn {
+  .agp-addacct__step.ac-iconline > :is(.ac-btn, .agp-addacct__acts) {
     margin-left: 0;
+  }
+  /* A step's two buttons fill that width together, one under the other once they don't fit side by side. */
+  .agp-addacct__step > .agp-addacct__acts {
+    flex-basis: 100%;
+  }
+  .agp-addacct__acts > * {
+    flex: 1 1 auto;
   }
   /* The panel's one main button under its form (the endpoint's "Concluir") as wide as the panel, as a card's is. */
   .ai-panel .ai-endpoint__foot > :only-child {
@@ -12864,11 +12911,11 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
   }
   /* Its icon stays on the first line, as an `.ac-iconline` lead does, and one line still makes a 32px button. */
   @supports (top: 1lh) {
-    :is(.ai-panel__row, .agp-addacct__step) > .ac-btn {
+    :is(.ai-panel__row, .agp-addacct__step, .agp-addacct__acts) > .ac-btn {
       align-items: flex-start;
       padding-block: calc((var(--control-h-sm) - 1lh) / 2);
     }
-    :is(.ai-panel__row, .agp-addacct__step) > .ac-btn > .ac-icon:first-child {
+    :is(.ai-panel__row, .agp-addacct__step, .agp-addacct__acts) > .ac-btn > .ac-icon:first-child {
       translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
     }
   }
@@ -14040,6 +14087,25 @@ html:not([data-pointer]) .store-back:focus-visible {
   box-shadow: var(--e2);
   font-size: var(--text-sm);
   color: var(--ink);
+}
+/* A narrow window has no free middle in its header, and what a page starts with is its way back: the pill has a strip
+   of its own over the app, and everything starts under it, as under the desktop app's title bar, which has the room at
+   every width. */
+@media (max-width: 760px) {
+  html:not([data-desktop]) {
+    --window-top: var(--reconnect-room, 0px);
+  }
+  html:not([data-desktop]) .shell {
+    padding-top: var(--window-top);
+  }
+  html:not([data-desktop]) .reconnect-pill {
+    top: calc(env(safe-area-inset-top, 0px) + var(--space-2));
+  }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+  html:not([data-desktop]) .shell {
+    transition: padding-top var(--dur-panel) var(--out);
+  }
 }
 .reconnect-pill__text {
   display: flex;

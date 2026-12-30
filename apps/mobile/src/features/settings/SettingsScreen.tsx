@@ -14,6 +14,7 @@ import { AccessScreen } from "./AccessScreen";
 import { AdvancedScreen } from "./AdvancedScreen";
 import { AppsScreen } from "./AppsScreen";
 import { AuditScreen } from "./AuditScreen";
+import { BillingScreen } from "./BillingScreen";
 import { EmailSettingsScreen } from "./EmailSettingsScreen";
 import { GeneralScreen } from "./GeneralScreen";
 import { usePersonalView } from "./hooks";
@@ -35,6 +36,7 @@ const SETTINGS_PAGE_VIEWS = {
   "/me/members": () => <MembersPage />,
   "/settings/invites": () => <InvitesScreen />,
   "/settings/roles": () => <RolesScreen />,
+  "/settings/billing": () => <BillingScreen />,
   "/ai-accounts": () => <UsageScreen opens="accounts" />,
   "/connectors": () => <ConnectorsScreen />,
   "/settings/skills": () => <SkillsScreen />,

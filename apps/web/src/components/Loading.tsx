@@ -112,16 +112,19 @@ export function useStepText(active: boolean, steps: string[]) {
 
 /**
  * A friendly line and one action: "Tentar de novo", unless what it loads is gone or its workspace is being deleted,
- * which no try changes. `message`: the place's own words for the failure.
+ * which no try changes. `message`: the place's own words for the failure. `retrying`: a new try runs, where the failure
+ * stays up meanwhile instead of giving its place to a skeleton.
  */
 export function ErrorState({
   error,
   message: own,
   onRetry,
+  retrying,
 }: {
   error?: unknown;
   message?: string;
   onRetry?: () => void;
+  retrying?: boolean;
 }) {
   const { t, i18n } = useTranslation();
   const gone = isGone(error);
@@ -141,7 +144,7 @@ export function ErrorState({
       className="error-state"
       actions={
         onRetry && !final ? (
-          <Button size="sm" onClick={onRetry}>
+          <Button size="sm" loading={retrying} onClick={onRetry}>
             {t("common.retry")}
           </Button>
         ) : undefined

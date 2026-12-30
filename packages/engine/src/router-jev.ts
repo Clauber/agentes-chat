@@ -3,12 +3,15 @@ import { cutText } from "./format";
 import { callJev, DEFAULT_JEV_ROUTER_MODEL, type JevKeySource, JevOffError } from "./jev-key";
 import {
   asksAddressee,
+  EARLIER,
   GO_AHEAD,
+  PASSED,
   ROUTER_MESSAGE_CHARS,
   RouterChainEnd,
   RouterSkip,
   type RouterStrategy,
   type RoutingInput,
+  type RoutingLine,
   type RoutingResult,
   SOCIAL_REACTIONS,
   SPOKEN_TO,
@@ -59,6 +62,8 @@ export const jevCostOf = (usage?: { input_tokens?: number; cost?: unknown }) =>
 
 const NONE = "none";
 
+const lineOf = (m: RoutingLine) => ({ from: m.author, names: m.names ?? [], text: m.body });
+
 /**
  * How to read the state and who a message is for: the small model's rules too (`ROUTER_SYSTEM`). Built per
  * call: loading `router.ts` first loads this module before `SPOKEN_TO` exists (router.ts → messages.ts →
@@ -97,13 +102,17 @@ export function createJevRouterStrategy(options: {
       const handles = input.candidates.map((c) => c.handle);
       const state = {
         channel: { name: input.channel.name, topic: input.channel.topic || null, direct_message: false },
-        recent_messages: input.thread.map((m) => ({ from: m.author, names: m.names ?? [], text: m.body })),
+        ...(input.earlier ? { earlier_messages: input.earlier.map(lineOf) } : {}),
+        recent_messages: input.thread.map(lineOf),
         latest_message: {
           from: input.message.author,
           names: input.message.names ?? [],
           text: cutText(input.message.body, ROUTER_MESSAGE_CHARS),
         },
         agent_just_talking: input.continuityHandle ? `@${input.continuityHandle}` : null,
+        ...(input.passed
+          ? { agents_that_passed: input.passed.map((p) => ({ agent: `@${p.handle}`, why: p.reason || null })) }
+          : {}),
         alone_with: input.aloneWith ? `@${input.aloneWith}` : null,
         agents_in_channel: input.candidates.map((c) => ({
           handle: `@${c.handle}`,
@@ -113,13 +122,19 @@ export function createJevRouterStrategy(options: {
           can: c.can ?? null,
         })),
       };
+      // Only in the questions of which agent: whether it needs one at all is the message's own.
+      const passed = input.passed ? ` \`agents_that_passed\` ${PASSED}` : "";
+      const which = `${whoFor()}${input.earlier ? ` \`earlier_messages\` ${EARLIER}` : ""}${passed}`;
+      const asksNothing = input.earlier
+        ? " An ok, a greeting to nobody and news that asks for nothing get no agent."
+        : "";
       const questions: Record<string, unknown> = {
         needs_agent: {
           type: "noul",
-          instructions: `Should any AI agent reply to \`latest_message\`? ${whoFor()} ${input.personal ? PERSONAL_CHAT : TEAM_CHAT}: an agent should reply only when the message speaks to an agent (by @, by name or by its role), asks the agents or anyone something an agent can help with ("does anyone know…", "alguém sabe…"), speaks to the agents as a group, or continues a conversation with an agent. Also yes when the person insists or complains that nobody answered ("alô???", "ninguém vai responder?", a greeting again after nobody answered the first): they want an agent's reply. ${GO_AHEAD} Otherwise, when unsure, no.`,
+          instructions: `Should any AI agent reply to \`latest_message\`? ${whoFor()} ${input.personal ? PERSONAL_CHAT : TEAM_CHAT}: an agent should reply only when the message speaks to an agent (by @, by name or by its role), asks the agents or anyone something an agent can help with ("does anyone know…", "alguém sabe…"), speaks to the agents as a group, or continues a conversation with an agent. Also yes when the person insists or complains that nobody answered ("alô???", "ninguém vai responder?", a greeting again after nobody answered the first): they want an agent's reply. ${GO_AHEAD}${passed} Otherwise, when unsure, no.`,
           criteria: {
             true: "The message is for an agent or needs an agent's answer, or the person insists that nobody answered.",
-            false: "People talking to each other, or unclear; no agent should interrupt.",
+            false: `People talking to each other, or unclear; no agent should interrupt.${asksNothing}`,
           },
         },
       };
@@ -134,11 +149,11 @@ export function createJevRouterStrategy(options: {
               about: c.about || null,
               can: c.can ?? null,
             },
-            question: `Should \`agent\` reply to \`latest_message\`? ${whoFor()} Yes when the message speaks to this agent, even when what it asks needs another agent: it can ask that one. When it speaks to no agent in particular, yes when it asks this agent or anyone something its role and what it \`can\` do cover, or follows up on a conversation this agent was just part of (see \`agent_just_talking\`). Also yes when it speaks to all the agents or the whole room ("everyone", "all of you", "gente", "vocês", "agentes") and each one has its own answer about itself (its name, its own usage limit, its status): then every agent should reply. No when it speaks to another agent, even when it names this one as someone to ask, involve or hand over to; when it is for a person; when it is a greeting or small talk not to this agent; and when it speaks to no agent in particular and this agent can't actually help with it, or it is about an app or tool (Sentry, GitHub, the Drive…) that is not in its \`can\`: it has no access to it.`,
+            question: `Should \`agent\` reply to \`latest_message\`? ${which} Yes when the message speaks to this agent, even when what it asks needs another agent: it can ask that one. When it speaks to no agent in particular, yes when it asks this agent or anyone something its role and what it \`can\` do cover, or follows up on a conversation this agent was just part of (see \`agent_just_talking\`). Also yes when it speaks to all the agents or the whole room ("everyone", "all of you", "gente", "vocês", "agentes") and each one has its own answer about itself (its name, its own usage limit, its status): then every agent should reply. No when it speaks to another agent, even when it names this one as someone to ask, involve or hand over to; when it is for a person; when it is a greeting or small talk not to this agent; and when it speaks to no agent in particular and this agent can't actually help with it, or it is about an app or tool (Sentry, GitHub, the Drive…) that is not in its \`can\`: it has no access to it.`,
           },
           criteria: {
             true: "This agent should answer (alone, or along with the others when the message is for all of them).",
-            false: "This agent should stay quiet.",
+            false: `This agent should stay quiet.${asksNothing}`,
           },
         };
       });
@@ -170,7 +185,7 @@ export function createJevRouterStrategy(options: {
         criteria[NONE] = "No agent should reply.";
         questions.best_agent = {
           type: "choice",
-          instructions: `Which agent is best placed to reply to \`latest_message\`? ${whoFor()}`,
+          instructions: `Which agent is best placed to reply to \`latest_message\`? ${which}`,
           criteria,
         };
       }

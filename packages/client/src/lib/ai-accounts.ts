@@ -229,6 +229,13 @@ export function reusableAccount<A extends MachineAccount & { machineId: string }
 }
 
 /**
+ * Whether the person ever signed in to ChatGPT here, on any computer: ChatGPT's setting that allows it (sign-in with a
+ * code) is on already, so a new sign-in doesn't ask for it again.
+ */
+export const signedInToChatGpt = (accounts: readonly MachineAccount[] | undefined) =>
+  (accounts ?? []).some((a) => a.mine && a.kind === "codex" && !a.provider);
+
+/**
  * The logins of one account (`groupPlans`) that think for no agent: what signing in again and again left behind,
  * removed in one click. One stays when none thinks for an agent (a signed-in one first), so the account is still
  * there.

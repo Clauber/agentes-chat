@@ -79,8 +79,9 @@ export interface StickerMedia {
 export type MessageMedia = GifMedia | StickerMedia;
 
 /**
- * `meta.mediaAfter` on a sticker or GIF an agent added after its own reply: the reply's id. Such a message is
- * silent: it starts no run, routes to nobody and notifies nobody.
+ * `meta.mediaAfter` on a sticker or GIF an agent added after its own reply, or on a card that reply offers
+ * (`offer-cards.ts`): the reply's id. Such a message is silent: it starts no run, routes to nobody, notifies nobody and
+ * is never a conversation's last line.
  */
 export const MEDIA_AFTER_KEY = "mediaAfter";
 
@@ -119,6 +120,10 @@ export function mediaOf(meta: Record<string, unknown> | null | undefined): Messa
 /** True for the silent sticker or GIF an agent added after its own reply (`meta.mediaAfter`). */
 export const isMediaAfterReply = (meta: Record<string, unknown> | null | undefined) =>
   typeof meta?.[MEDIA_AFTER_KEY] === "string";
+
+/** True for a card the reply above it offers (`offer-cards.ts`): as silent, but an outside chat gets it too. */
+export const isCardAfterReply = (meta: Record<string, unknown> | null | undefined) =>
+  isMediaAfterReply(meta) && !meta?.media;
 
 /**
  * A message of only a GIF or a sticker: no text and no files. Like a reaction it routes to nobody and starts no run

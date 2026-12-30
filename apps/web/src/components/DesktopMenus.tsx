@@ -46,16 +46,21 @@ export function ContextMenuHost() {
       const link = e.target instanceof Element ? e.target.closest<HTMLAnchorElement>("a[href]") : null;
       // Where nothing has a menu of its own, none, as a desktop app's empty space: never the web view's Back, Reload.
       e.preventDefault();
-      if (selected) openContextMenu(e.clientX, e.clientY, selectionEntries(selected), e.target);
+      if (selected) openContextMenu(e.clientX, e.clientY, selectionEntries(selected, e.target), e.target);
       else if (link) openContextMenu(e.clientX, e.clientY, linkEntries(link), e.target);
     };
-    const selectionEntries = (text: string): MenuEntry[] => [
+    const selectionEntries = (text: string, target: EventTarget | null): MenuEntry[] => [
       {
         kind: "item",
         id: "copy",
         label: t("contextMenu.copy"),
         icon: "copy",
-        run: () => void copyText(text, () => toast.show(t("contextMenu.textCopied"))),
+        run: () =>
+          void copyText(text, () => {
+            toast.show(t("contextMenu.textCopied"));
+            // As the browser's own Copy would tell it: a page may listen for its text being copied.
+            target?.dispatchEvent(new Event("copy", { bubbles: true }));
+          }),
       },
     ];
     const linkEntries = (link: HTMLAnchorElement): MenuEntry[] => {

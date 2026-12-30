@@ -369,17 +369,15 @@ export function usePaneHeader(spec: PaneHeaderSpec) {
  * A clear pane bar's material, coming in with its list's scroll: a blur, the page's tone over it and a hairline at its
  * foot, so the list passing under the title and the buttons never reads through them (the system's bar does this by
  * itself outside a pane). On Android Material 3's scrolled app bar instead: the bars' solid tone (`colors.chrome`), no
- * divider.
+ * divider. It takes the finger, so nothing is pressed that the bar hides: once it shows on an iPhone, which finds
+ * nothing to touch in a clear view, and always on Android, as the system's own bar there does.
  */
 function PaneBackdrop({ scroll, tone }: { scroll: PaneScroll; tone: string }) {
   const { colors } = useTheme();
   const fade = useScrollFade(scroll.y, scroll.from, scroll.to, true);
-  if (ANDROID)
-    return (
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: colors.chrome }, fade]} />
-    );
+  if (ANDROID) return <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.chrome }, fade]} />;
   return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, fade]}>
+    <Animated.View style={[StyleSheet.absoluteFill, fade]}>
       <Glass intensity={80} style={StyleSheet.absoluteFill} />
       <View style={[StyleSheet.absoluteFill, { backgroundColor: withAlpha(tone, BACKDROP_TONE) }]} />
       <View style={[styles.hairline, { backgroundColor: colors.line }]} />
@@ -397,7 +395,7 @@ const endsBar = (s: PaneBarState) =>
 /**
  * The pane's bar on iOS: its title (words, or the screen's view) and line centred on the pane, our icon buttons in a
  * glass capsule at its end and whatever the screen puts at its start; no back button. Its empty parts let touches
- * through to the screen under a clear bar.
+ * through to the screen while the bar is clear.
  */
 function PaneBar({ state, top, width }: { state: PaneBarState; top: number; width: number }) {
   const { colors } = useTheme();
@@ -476,8 +474,7 @@ function PaneBar({ state, top, width }: { state: PaneBarState; top: number; widt
  * by side with no container (a menu opening from its button), the last 4 from the edge, or the screen's own view in
  * their place, and the word that saves after them (while it saves, the same button with its own spinner). A word or a
  * view of the screen's own that ends the bar ends where the glyphs' do, 16 from the edge. Clear over the screen it
- * takes the bars' tone as the list scrolls under it (`PaneBackdrop`); above the screen it is the screen's tone. Its
- * empty parts let touches through to the screen under a clear bar.
+ * takes the bars' tone as the list scrolls under it (`PaneBackdrop`); above the screen it is the screen's tone.
  */
 function MaterialPaneBar({ state, top }: { state: PaneBarState; top: number }) {
   const { colors } = useTheme();

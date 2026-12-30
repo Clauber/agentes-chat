@@ -149,9 +149,10 @@ describe("protocol", () => {
     // calendar in read_workspace and work (365), agents' own email (380, ADR 0333) and the brakes' call_people (66, on both
     // create_agent and update_agent) add. The email's three settings on those two, 312 of them, are names and types alone;
     // then its reading, email_settings and the workspace's own email_domain. Files add 594: `files` on both send tools,
-    // read_workspace's `inside` and its line. agent_lifecycle's retry_usage_queue adds 20.
+    // read_workspace's `inside` and its line. agent_lifecycle's retry_usage_queue adds 20, its
+    // department_budget and the amount it takes 103.
     // upload_file and `files`' pointer to it add 725, live_*'s folder_id 11.
-    expect(raw.length).toBeLessThan(62_247);
+    expect(raw.length).toBeLessThan(62_350);
     expect(raw).not.toContain("$schema");
     const tools = (JSON.parse(raw) as { result: { tools: Awaited<ReturnType<typeof listTools>> } }).result.tools;
     for (const x of tools) {

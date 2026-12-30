@@ -465,6 +465,44 @@ test("a whole server: no database name needed, the first database is the sample,
   expect(d.opened.length).toBeGreaterThan(before);
 });
 
+test("narrowing to other databases keeps the sensitive columns found in the one now read", async () => {
+  d = await databaseSetup();
+  d.state.server = ["analytics", "customer_a", "customer_b"];
+  await d.pg.exec("alter table customers rename column cpf to code");
+  const r = await wholeServer(d);
+  if (!r.ok) throw new Error(r.error);
+  expect(r.connection).toMatchObject({
+    database: "analytics",
+    suggestedHidden: ["public.customers.phone", "public.users.password_hash"],
+  });
+  // One PGlite stands for every database: the column's own name back is what `customer_a` has.
+  await d.pg.exec("alter table customers rename column code to cpf");
+  const narrowed = await updateDatabaseConnection(d.deps, d.f.owner.id, d.f.org.id, r.connection.id, {
+    wholeServer: true,
+    databasePrefix: "customer_",
+  });
+  expect(narrowed.ok && narrowed.connection).toMatchObject({
+    database: "customer_a",
+    suggestedHidden: ["public.customers.cpf", "public.customers.phone", "public.users.password_hash"],
+  });
+});
+
+test("connecting says how many other databases the server has, its own `postgres` aside, and never fails for it", async () => {
+  d = await databaseSetup();
+  const others = async (url: string, input = {}) => {
+    const r = await createDatabaseConnection(d.deps, d.f.owner.id, d.f.org.id, { url, ...input });
+    return r.ok ? r.otherDatabases : r.error;
+  };
+  d.state.server = ["app", "postgres"];
+  expect(await others("postgres://reader:s3cret@db.example.com/app")).toBe(0);
+  d.state.server = ["app", "billing", "crm", "postgres"];
+  expect(await others("postgres://reader:s3cret@db.example.com/app")).toBe(2);
+  expect(await others("postgres://reader:s3cret@db.example.com", { wholeServer: true })).toBe(2);
+  // PGlite's own list: `postgres` alone.
+  d.state.server = null;
+  expect(await others("postgres://reader:s3cret@db.example.com/app")).toBe(0);
+});
+
 test("the server's real list: no templates, by prefix", async () => {
   d = await databaseSetup();
   const names = async (prefix: string) =>

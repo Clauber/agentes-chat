@@ -171,6 +171,16 @@ test("an overlay, fresh or a lasting reminder, starts under the conversation's h
   }
 });
 
+test("the closed notice stays one line when the message holds paths, whose soft breaks are the open one's", async () => {
+  const notice = notification({ ...reply, latest: { text: "Falta docs/RELEASE_NOTES.md e scripts/check_links.sh." } });
+  await showNotice(undefined, notice);
+  const wbrs = () => document.querySelectorAll(".ni wbr").length;
+  expect(wbrs()).toBe(0);
+  await act(async () => fireEvent.click(document.querySelector(".ni__pill") as HTMLElement));
+  await settle();
+  expect(wbrs()).toBeGreaterThan(0);
+});
+
 async function showNotice(api = createFakeApi(seedState()), notice = reply) {
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
   await act(async () => island.arrive(notice));

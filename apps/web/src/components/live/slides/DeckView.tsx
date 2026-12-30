@@ -11,12 +11,14 @@ import { useNearScreen } from "@agenteschat/ui";
 import { type CSSProperties, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { objectUrls } from "@/lib/object-urls";
-import { Scaled, SlideBody, SlideImages, type SlideImageUrl, themeFrom } from "./render";
+import { FontAssetUrl } from "../fonts";
+import { Scaled, SlideBody, SlideFonts, SlideImages, type SlideImageUrl, themeFrom } from "./render";
 import { useBoxSize } from "./useBoxSize";
 
 /**
- * A presentation to look at, not to edit (ADR 0198): an uploaded `.pptx` as its preview reads it (`DeckData`), or a
- * live file's deck (`DeckView`, a version, a file in the trash). Slides one under another at the width of the room,
+ * A presentation to look at, not to edit (ADR 0198): an uploaded `.pptx` as its preview reads it (`DeckData`), a live
+ * file's saved version with its own fonts among its pictures (a public link, ADR 0302), or a live file's deck
+ * (`DeckView`, a version, a file in the trash). Slides one under another at the width of the room,
  * numbered, hidden ones marked, as a long document reads; each is drawn only once it comes near the screen.
  */
 export function DeckView({ deck }: { deck: DeckViewData | DeckData }) {
@@ -24,7 +26,7 @@ export function DeckView({ deck }: { deck: DeckViewData | DeckData }) {
   const { view, url } = useDeckOf(deck);
   const [box, size] = useBoxSize<HTMLElement>();
   const width = Math.max(200, Math.min(1200, (size.w || 960) - 48));
-  return (
+  const slides = (
     <SlideImages.Provider value={url}>
       <section ref={box} className="sl-deck" aria-label={t("live.slides.deck.label", { count: view.slides.length })}>
         {view.slides.map((slide) => (
@@ -39,6 +41,11 @@ export function DeckView({ deck }: { deck: DeckViewData | DeckData }) {
         ))}
       </section>
     </SlideImages.Provider>
+  );
+  return (
+    <SlideFonts.Provider value={view.fonts}>
+      <FontAssetUrl.Provider value={url}>{slides}</FontAssetUrl.Provider>
+    </SlideFonts.Provider>
   );
 }
 
@@ -101,6 +108,7 @@ export function deckViewOf(data: DeckData): DeckViewData {
   const theme: ThemeId = isThemeId(data.theme) ? data.theme : "sky";
   return {
     theme,
+    ...(data.fonts ? { fonts: data.fonts } : {}),
     w: data.w > 0 ? data.w : 1920,
     h: data.h > 0 ? data.h : 1080,
     slides: data.slides.map((s, index): SlideView => {

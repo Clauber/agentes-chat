@@ -91,9 +91,17 @@ export const callMeetings = pgTable(
      * Who the meeting's page shows, those who left too; `total`: how many it says are in. `fresh`: its voice service
      * tells its tiles apart well enough to prove who one is. `asked`: somebody no tile is known for was refused something
      * of the workspace, and nothing more of it. `closed`: the members who closed the offer to connect Google on its cards.
+     * `emptyAt`: since when it shows nobody, after somebody was there.
      * Null, or without `total`, until the page says.
      */
-    people: jsonb().$type<{ total?: number; fresh?: true; asked?: true; closed?: string[]; items: MeetingPerson[] }>(),
+    people: jsonb().$type<{
+      total?: number;
+      fresh?: true;
+      asked?: true;
+      closed?: string[];
+      emptyAt?: string;
+      items: MeetingPerson[];
+    }>(),
     /** No longer written. */
     asks: jsonb().$type<unknown[]>().notNull().default([]),
     /** No longer written. */

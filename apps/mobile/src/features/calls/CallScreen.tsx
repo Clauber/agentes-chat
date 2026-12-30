@@ -86,7 +86,7 @@ import {
 } from "./logic";
 import { callPageCloses } from "./page";
 import { CallControls, CallMark, CallPerson, CallTile, CallVideo, Clock, MicControl, RoundControl } from "./parts";
-import { findWorkspace, useCall, useCalls, useCallsTakeGuests } from "./queries";
+import { findWorkspace, useCall, useCalls, useCallsTakeGuests, useCallsTakeVisits } from "./queries";
 import { RecordingMark, useRecordingControl, useRecordingJoinNotice } from "./RecordingMark";
 import { CallPages, type FaceAt, RingPage, useBigFace, useCallSky } from "./RingPage";
 import { isCapturing, liveRecordingOf } from "./recording";
@@ -625,6 +625,7 @@ function Stage({
   const members = useChannelMembers(orgId, session.channelId, !session.guest);
   const channel = useChannels(orgId).data?.find((c) => c.id === session.channelId);
   const guests = useCallsTakeGuests();
+  const visits = useCallsTakeVisits();
   const record = useRecordingControl(session, call);
   useRecordingJoinNotice(session, call);
   const recording = liveRecordingOf(call);
@@ -735,6 +736,7 @@ function Stage({
       mayAdd: channel?.can?.manage === true,
       dm: call?.kind === "dm",
       guests,
+      visits,
       seats: line.seats,
     });
     const off = (busy: CallSeatState) => ({
@@ -868,7 +870,9 @@ function Stage({
             ? null
             : tile.ai
               ? callAiShort(t, tile.ai, i18n.language)
-              : t("call.page.agent"),
+              : tile.guest
+                ? null
+                : t("call.page.agent"),
         tile.muted ? t("call.micOff") : null,
         tile.chip === "reconnecting" ? t("call.reconnecting") : null,
       ]

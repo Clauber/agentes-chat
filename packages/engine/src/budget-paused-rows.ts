@@ -4,7 +4,7 @@ import { resolveNotifications } from "./notifications";
 import { budgetPeriodOf } from "./usage";
 
 /**
- * The `budget_paused` rows (`budget-pause.ts`) and what ends them. Apart from it so the agents' and workspace's settings
+ * The `budget_paused` (`budget-pause.ts`) and `department_budget` (`group-budget.ts`) rows and what ends them. Apart so the agents' and workspace's settings
  * close them without loading the run's modules.
  */
 
@@ -19,6 +19,16 @@ const agentPrefix = (agentId: string) => `budget_paused:${agentId}:`;
 export async function resolveBudgetPaused(deps: { db: Database; pubsub?: PubSub }, orgId: string, agentIds: string[]) {
   for (const id of agentIds) await resolveNotifications(deps, orgId, { groupKeyPrefix: agentPrefix(id) });
 }
+
+export type GroupBudgetLevel = "warning" | "exhausted";
+const groupPrefix = (groupId: string) => `department_budget:${groupId}:`;
+/** One `department_budget` row per department, month, budget and level (`group-budget.ts`). */
+export const groupBudgetGroup = (groupId: string, period: string, budget: number, level: GroupBudgetLevel) =>
+  `${groupPrefix(groupId)}${period}:${budget}:${level}`;
+
+/** A department's budget changed or went: what was told of the old one is done. */
+export const resolveGroupBudget = (deps: { db: Database; pubsub?: PubSub }, orgId: string, groupId: string) =>
+  resolveNotifications(deps, orgId, { groupKeyPrefix: groupPrefix(groupId) });
 
 /** The agents on the workspace's default budget, whose rows a change of that default ends. */
 export async function resolveDefaultBudgetPaused(deps: { db: Database; pubsub?: PubSub }, orgId: string) {

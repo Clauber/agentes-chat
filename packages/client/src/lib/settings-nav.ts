@@ -4,7 +4,7 @@
  * and every section keeps its own address, which opens its entry on that tab.
  */
 
-/** The section whose page shows each of these as a tab (billing: as a part under AI and usage's own tabs). */
+/** The section whose page shows each of these as a tab. */
 export const SETTINGS_PARTS: Readonly<Record<string, string>> = {
   invites: "members",
   notifications: "account",
@@ -14,14 +14,14 @@ export const SETTINGS_PARTS: Readonly<Record<string, string>> = {
   email: "general",
   media: "general",
   voice: "general",
-  billing: "usage",
   access: "connectors",
   integrations: "connectors",
 };
 
 /**
  * A team's entries, in order: Your account, Appearance (how the app and conversations look to me, ADR 0159 addendum of
- * 2026-12-13), Workspace, People, Roles, AI and usage, Connectors, Vault.
+ * 2026-12-13), Workspace, People, Roles, AI and usage, Plan and billing (ADR 0079: only where a billing service runs, for
+ * who manages it), Connectors, Vault.
  */
 export const TEAM_SETTINGS = [
   "account",
@@ -30,6 +30,7 @@ export const TEAM_SETTINGS = [
   "members",
   "roles",
   "usage",
+  "billing",
   "connectors",
   "vault",
 ] as const;
@@ -66,11 +67,11 @@ export function settingsNav<T extends { id: string }>(
 }
 
 /**
- * The tabs of `entry`'s page: itself first, then the sections it holds that the person may open. Billing is no tab:
- * it stands under AI and usage's own. One tab alone is no tab strip (an empty list).
+ * The tabs of `entry`'s page: itself first, then the sections it holds that the person may open. One tab alone is no tab
+ * strip (an empty list).
  */
 export function settingsTabs(entry: string, open: readonly string[], short: readonly string[]): string[] {
   const ids = new Set(open);
-  const parts = open.filter((id) => id !== entry && id !== "billing" && settingsEntry(id, ids, short) === entry);
+  const parts = open.filter((id) => id !== entry && settingsEntry(id, ids, short) === entry);
   return parts.length > 0 ? [entry, ...parts] : [];
 }

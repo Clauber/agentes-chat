@@ -3,7 +3,7 @@ import { memo } from "react";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { crisp, HAIR } from "../shared/crisp";
 import { blocksOf, COL_BLOCK, type GridBox, ROW_BLOCK } from "./grid-view";
-import type { GridCellView, GridLayout, GridSource } from "./model";
+import { CELL_SIDE, type GridCellView, type GridLayout, type GridSource, WIDEST_FIGURE } from "./model";
 
 /*
  * The cells of a sheet on the phone (ADR 0339): its lines, and over them the words and looks of the cells on screen, a
@@ -11,9 +11,8 @@ import type { GridCellView, GridLayout, GridSource } from "./model";
  * stands at its place in the grid laid out at the zoom `k`; the part of the grid that holds it is moved and scaled.
  */
 
-/** Words keep this far from their cell's sides, a narrow one's less. */
-const SIDE = 10;
-const sideOf = (width: number) => Math.min(SIDE, width * 0.12);
+/** How far words keep from their cell's sides: a narrow one's less. */
+const sideOf = (width: number) => Math.min(CELL_SIDE, width * 0.12);
 /** And this far from the top or the bottom of a cell taller than them. */
 const OVER = 11;
 /** A line of words against their size. */
@@ -248,9 +247,10 @@ function Line({ view: v, k, theme, left, top, width, height }: Omit<CellProps, "
   );
 }
 
-/** A figure's width against its size, at the most: a number that may not fit its cell is drawn smaller to. */
-const WIDEST_FIGURE = 0.62;
-/** Smaller than this it ends in "…" instead: cut at its head, it would read as another number. */
+/**
+ * A number that may not fit its cell is drawn smaller to. Smaller than this it ends in "…" instead: cut at its head, it
+ * would read as another number.
+ */
 const LEAST_FIGURE = 0.7;
 
 /** Words that go on in more lines: one alone stands level with its neighbours'. */

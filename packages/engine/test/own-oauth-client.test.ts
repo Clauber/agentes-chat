@@ -146,6 +146,13 @@ test("a server that takes only apps it approved signs in with the admin's own ap
   expect(row).toMatchObject({ providedByPerson: true, tokenAuthMethod: "client_secret_post" });
   expect(row?.secretCiphertext).not.toContain("fake-app-secret");
 
+  // Should the vendor's page refuse it, their app is what there is to check: never the computer's way.
+  expect(await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: SERVER, viaComputer: true })).toMatchObject(
+    {
+      status: "oauth",
+      ifRefused: "own_app",
+    },
+  );
   const { url, connection } = await signIn(deps, ads.seen);
   expect(url.searchParams.get("client_id")).toBe("1234567890");
   expect(url.searchParams.get("redirect_uri")).toBe(REDIRECT);
@@ -159,8 +166,8 @@ test("a server that takes only apps it approved signs in with the admin's own ap
   await revokeConnection(f.db, f.owner.id, f.org.id, connection.id);
   const again = await signIn(deps, ads.seen);
   expect(again.url.searchParams.get("client_id")).toBe("1234567890");
-  // The one refusal: asked with every return address, then the https one alone.
-  expect(ads.seen.registrations).toBe(2);
+  // The one refusal: asked with every return address, then the https one alone, then the computer's alone.
+  expect(ads.seen.registrations).toBe(3);
   expect(await f.db.select().from(schema.oauthClients)).toHaveLength(1);
 
   // The same client id again keeps the secret; another one while an account signs in with it is refused.

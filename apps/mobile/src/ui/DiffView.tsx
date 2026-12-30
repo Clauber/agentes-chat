@@ -1,9 +1,12 @@
 import { type DiffKind, type DiffLine, diffBlocks } from "@agenteschat/ui/diff";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { withAlpha } from "./palette";
 import { Text, useSystemText } from "./Text";
 import { fonts, useTheme } from "./theme";
+
+/** Between a word taken out and the one that came in its place, or they read as one. */
+const APART = "\u2009";
 
 /**
  * A line diff drawn as the web's, as GitHub shows a change: added lines on green, removed ones on red, struck through
@@ -43,9 +46,12 @@ export function DiffView({
       >
         {lines.map((l, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: runs are positional
-          <RNText key={i} style={[band(l.kind), l.kind === "del" && [styles.removed, { color: colors.muted }]]}>
-            {l.text}
-          </RNText>
+          <Fragment key={i}>
+            {l.kind === "add" && lines[i - 1]?.kind === "del" ? APART : null}
+            <RNText style={[band(l.kind), l.kind === "del" && [styles.removed, { color: colors.muted }]]}>
+              {l.text}
+            </RNText>
+          </Fragment>
         ))}
       </Text>
     );

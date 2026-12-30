@@ -318,12 +318,12 @@ describe("a turn's tools are served by the process running it (ADR 0032)", () =>
     const args = { zeta: "\0é".repeat(20_000), alpha: { y: 1, b: 2 } };
     const result = await runner.call("call-1", args);
     expect(got).toBe(JSON.stringify(args));
-    // A NUL Postgres can't keep is dropped; the rest of the answer isn't lost with it.
+    // A NUL, which Postgres can't keep, is replaced; the rest of the answer isn't lost with it.
     expect(result).toEqual({
       type: "mcp.result",
       callId: "call-1",
       ok: true,
-      text: `${"r".repeat(30_000)}end`,
+      text: `${"r".repeat(30_000)}\ufffdend`,
       images: [image],
     });
     const listed = await runner.list("list-1");

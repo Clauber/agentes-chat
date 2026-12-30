@@ -3,7 +3,6 @@ import { keys, useApi, useComputerSetup, useSetPlanCredits } from "@agenteschat/
 import { computerEdition } from "@agenteschat/client/lib/computer";
 import { errorText, type keyRefusal } from "@agenteschat/client/lib/errors";
 import { planHoldOf, planHoldPhoneLine } from "@agenteschat/client/lib/no-ai";
-import { can } from "@agenteschat/client/lib/permissions";
 import { type CodingPlan, planReplies } from "@agenteschat/client/lib/plans";
 import { useQueryClient } from "@tanstack/react-query";
 import * as Clipboard from "expo-clipboard";
@@ -11,7 +10,7 @@ import type { TFunction } from "i18next";
 import { type ReactElement, type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, Alert, Pressable, StyleSheet, TextInput, View } from "react-native";
-import { paysHere } from "@/lib/store";
+import { planNextHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import {
   ACT_LINE,
@@ -83,7 +82,7 @@ export function PlanHoldNote({
   const { t } = useTranslation();
   return (
     <Note icon="pause" inset={inset}>
-      {planHoldPhoneLine(t, org ? paysHere(can(org, "manage_billing")) : false, keys ? "keys" : "plan")}
+      {planHoldPhoneLine(t, planNextHere(org), keys ? "keys" : "plan")}
     </Note>
   );
 }
@@ -328,7 +327,12 @@ export function Step({
   const { t } = useTranslation();
   const c = useColors();
   const head = (
-    <Text variant="callout" tone="ink" style={styles.bold}>
+    <Text
+      variant="callout"
+      tone="ink"
+      style={styles.bold}
+      accessibilityLabel={state === "done" ? `${title} ${t("onboarding.stepDone")}` : undefined}
+    >
       {title}
     </Text>
   );
@@ -361,7 +365,7 @@ export function Step({
     <Pressable
       onPress={onPress}
       accessibilityRole="button"
-      accessibilityState={{ expanded: false, checked: state === "done" }}
+      accessibilityState={{ expanded: false }}
       style={({ pressed }) => [styles.step, pressed && styles.pressed]}
     >
       {row}
@@ -412,6 +416,7 @@ export function OpenPage({
       size="sm"
       variant={primary ? "primary" : "secondary"}
       wide={wide}
+      wrap={wide}
       icon="out"
       label={label}
       onPress={() => {

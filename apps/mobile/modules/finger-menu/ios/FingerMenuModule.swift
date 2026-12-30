@@ -86,6 +86,11 @@ private final class MenuWindow: UIWindow {
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
       app?.supportedInterfaceOrientations ?? super.supportedInterfaceOrientations
     }
+    // The window on top is the one asked about the clock and the battery: they stay as the app has them.
+    override var preferredStatusBarStyle: UIStatusBarStyle {
+      app?.preferredStatusBarStyle ?? super.preferredStatusBarStyle
+    }
+    override var prefersStatusBarHidden: Bool { app?.prefersStatusBarHidden ?? super.prefersStatusBarHidden }
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
       (view.window as? MenuWindow)?.anchor?.contextMenuInteraction?.dismissMenu()
     }

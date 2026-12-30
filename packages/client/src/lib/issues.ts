@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import type { Issue, IssueActivity, IssuePriority, IssueStatus, UnreadTask } from "../api/types";
-import { joinNames, namesText, timeAgo } from "./format";
+import { formatYmd, joinNames, namesText, timeAgo } from "./format";
 import { agentGrammar } from "./grammar";
 import { blockedText, workIsOver } from "./long-work";
 import { can } from "./permissions";
@@ -65,6 +65,7 @@ export function heldBack(i: Pick<Issue, "channelId">, channels: { id: string; vi
 /** An event of a task in the person's language from its code (`issues.event.*`); the server's words as the fallback. */
 export function issueEventText(
   t: TFunction,
+  locale: string,
   a: Pick<IssueActivity, "text" | "textCode" | "textParams" | "assignee">,
   /** Names who an `assigned` event put on the task or took off it; without it, the event says only what happened. */
   nameOf?: (who: NonNullable<IssueActivity["assignee"]>) => string,
@@ -78,6 +79,8 @@ export function issueEventText(
     ...(p.status ? { status: t(`issues.status.${p.status}`, { defaultValue: p.status }) } : {}),
     ...(p.count ? { count: Number(p.count) } : {}),
     ...(p.priority ? { priority: t(`issues.priority.${p.priority}`, { defaultValue: p.priority }) } : {}),
+    // The day itself, never "tomorrow": the line stays in the history.
+    ...(p.date ? { date: formatYmd(locale, p.date) } : {}),
   };
   return t(`issues.event.${a.textCode}`, { ...p, ...extra, defaultValue: a.text });
 }

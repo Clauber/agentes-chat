@@ -12,10 +12,11 @@ import {
 } from "react";
 
 /**
- * Moving cards on a grid of spans (a board's widgets, ADR 0135) with a mouse, a finger or the keyboard. The card lifts
- * as a copy that leans the way it goes, the others slide to their new cells, a pixel well with the card's span marks
- * where it lands, and the drop is handed to the page (`onDrop`), which saves it. The browser's own drag only greys the
- * card out (WebKit often never fires its drop), works on no phone and has no keyboard way, hence pointer events.
+ * Moving cards on a grid of spans (a board's widgets, ADR 0135), or the rows of a list (one column of them), with a
+ * mouse, a finger or the keyboard. The card lifts as a copy that leans the way it goes, the others slide to their new
+ * cells, a pixel well with the card's span marks where it lands, and the drop is handed to the page (`onDrop`), which
+ * saves it. The browser's own drag only greys the card out (WebKit often never fires its drop), works on no phone and
+ * has no keyboard way, hence pointer events.
  *
  * It has the shape and the feel of the task board's drag (`pages/issue-drag.ts`): the same press, lift, lean, flight,
  * landing and keys, for one grid instead of columns. The two are meant to become one module (ADR 0135).
@@ -218,7 +219,7 @@ function fly(ghost: HTMLElement, to: DOMRect | undefined, ms: number, done: () =
 }
 
 interface EngineContext<T extends GridItem> {
-  root: RefObject<HTMLDivElement | null>;
+  root: RefObject<HTMLElement | null>;
   options: () => GridDragOptions<T>;
   move: () => Move | null;
   setMove: (next: Move | null | ((m: Move | null) => Move | null)) => void;
@@ -750,8 +751,8 @@ function createEngine<T extends GridItem>(ctx: EngineContext<T>) {
  * The page's side: what each cell shows while a card moves (`entries`), the props of a cell (`cell`) and of its grip
  * (`grip`), the line a screen reader hears (`live`), and `animateNext` before a change of the page's own.
  */
-export function useGridDrag<T extends GridItem>(options: GridDragOptions<T>) {
-  const root = useRef<HTMLDivElement>(null);
+export function useGridDrag<T extends GridItem, E extends HTMLElement = HTMLDivElement>(options: GridDragOptions<T>) {
+  const root = useRef<E>(null);
   const [move, setMove] = useState<Move | null>(null);
   const [live, setLive] = useState("");
   const moveRef = useRef(move);

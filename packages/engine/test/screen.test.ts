@@ -931,3 +931,31 @@ describe("the judge with images", () => {
     ).rejects.toThrow("images and boxes need Jev");
   });
 });
+
+test("a remembered target lets its screen's text go", async () => {
+  const cache = createTargetCache();
+  const shelf = '- text "A shelf of maps"\n';
+  const chars = 400_000;
+  const remember = (i: number) => {
+    const text = `- form "Loan ${i} of the town library"\n  - button "Renew the loan number ${i}" [ref=e1]\n${shelf.repeat(chars / shelf.length)}`;
+    const [button] = observeSnapshot({ text }).elements;
+    if (button) cache.set(`target ${i}`, { role: button.role, name: button.name, context: button.context });
+  };
+  const outsideCells = async () => {
+    for (let i = 0; i < 4; i++) {
+      await Bun.sleep(10);
+      Bun.gc(true);
+    }
+    return process.memoryUsage().external;
+  };
+  remember(40);
+  const before = await outsideCells();
+  for (let i = 0; i < 40; i++) remember(i);
+  // Whole texts still in memory, of the 40 read.
+  expect(((await outsideCells()) - before) / chars).toBeLessThan(10);
+  expect(cache.get("target 7")).toEqual({
+    role: "button",
+    name: "Renew the loan number 7",
+    context: ['form "Loan 7 of the town library"'],
+  });
+});

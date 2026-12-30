@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { createFakeMillionSend } from "@agenteschat/adapters";
 import { and, eq, schema } from "@agenteschat/db";
-import { createOrganization, receiveMail, setAgentMailServer } from "@agenteschat/engine";
+import { createOrganization, enableSvgRasterizer, receiveMail, setAgentMailServer } from "@agenteschat/engine";
 import { callTool, connectApp } from "./ai-apps";
 import { type Browser, browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
 
@@ -239,6 +239,73 @@ describe("routes", () => {
     let last = 0;
     for (let n = 0; n < 61 && last !== 429; n++) last = (await as(`${item}/text`)).status;
     expect(last).toBe(429);
+  });
+
+  test("a signature is seen, uploaded, saved after a check and served to who reads the email", async () => {
+    await enableSvgRasterizer();
+    await t.close();
+    t = await createTestServer({
+      judge: (_kind, id, state) => (id === "poses" && state.signature === "A bank" ? 1 : 0),
+    });
+    const { as, owner, api, orgId, agentId } = await world();
+    const settings = `/agents/${agentId}/email/settings`;
+    expect((await as(settings)).body).not.toHaveProperty("signature");
+    const ms = createFakeMillionSend({ domain: "agents.example.com" });
+    setAgentMailServer(ms.mail, null, null, true, { orgs: [orgId], blobs: t.adapters.platformBlobs });
+
+    const made = { kind: "made", background: "color", logo: true, line: null };
+    expect((await as(settings)).body.signature).toEqual({ own: null, used: made, locked: false });
+    expect((await as("/email")).body.signature).toEqual({ default: made, own: true });
+    const data = expect.stringMatching(/^data:image\/png;base64,/);
+    const shown = { picture: data, lines: [], ai: "Agente de IA da Acme" };
+    const one = `/agents/${agentId}/email/signature`;
+    expect((await as(`${one}/preview`, { json: { signature: made } })).body).toEqual(shown);
+    expect((await as("/email/signature/preview", { json: { signature: made, agentId } })).body).toEqual(shown);
+
+    const pixels =
+      "iVBORw0KGgoAAAANSUhEUgAAAAgAAAACCAYAAABllJ3tAAAAE0lEQVR42mNggIL/aIABHeBSAAAcXh/hYZBkvQAAAABJRU5ErkJggg==";
+    const file = { imageBase64: pixels, contentType: "image/png", x: 0.5, y: 0.5, use: "picture" };
+    const { id } = (await as(`${one}/pictures`, { json: file })).body as { id: string };
+    expect((await as("/email/signature/pictures", { json: { ...file, use: "photo" } })).status).toBe(200);
+    const saves = (signature: unknown) => as(settings, { method: "PATCH", json: { signature } });
+    const own = { kind: "picture", picture: id, line: "Orders" };
+    expect((await saves(own)).body.signature).toMatchObject({ own, used: own });
+    const refused = await saves({ kind: "text", text: "A bank" });
+    expect([refused.status, refused.body.error]).toMatchObject([
+      422,
+      { code: "agent_mail.signature_refused", params: { reason: "poses" } },
+    ]);
+    const everyones = await as("/email", {
+      method: "PATCH",
+      json: { signature: { kind: "text", text: "a@b.example" } },
+    });
+    expect((everyones.body.error as { params?: unknown }).params).toEqual({ reason: "link" });
+    expect((await saves({ kind: "text", text: "x".repeat(121) })).status).toBe(400);
+    expect((await as("/email", { method: "PATCH", json: { signatureOwn: false } })).body.signature).toEqual({
+      default: made,
+      own: false,
+    });
+    const locked = await saves(own);
+    expect([locked.status, code(locked)]).toEqual([409, "agent_mail.signature_locked"]);
+
+    const threadId = await conversation(agentId);
+    await t.db
+      .update(schema.agentMailItems)
+      .set({ direction: "out", state: "sent", signature: { picture: id, alt: "", lines: [], ai: "AI", html: "" } })
+      .where(eq(schema.agentMailItems.state, "received"));
+    const { items } = (await as(`/agents/${agentId}/email/threads/${threadId}`)).body as {
+      items: { signature?: { picture: string } }[];
+    };
+    const address = items.find((i) => i.signature)?.signature?.picture ?? "";
+    const picture = await owner(address);
+    expect([picture.status, picture.headers.get("content-type")]).toEqual([200, "image/png"]);
+    const bia = await joinByInvitation(t, owner, orgId, "bia@example.com");
+    expect((await bia(address)).status).toBe(403);
+    for (const path of [`${one}/preview`, `${one}/pictures`, "/email/signature/preview", "/email/signature/pictures"])
+      expect([path, (await api(bia)(path, { json: { signature: made, agentId, ...file } })).status]).toEqual([
+        path,
+        403,
+      ]);
   });
 
   test("a file of an email is a download that says nothing of its type, so many a person", async () => {

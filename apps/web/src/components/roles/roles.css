@@ -25,7 +25,7 @@
   border-top: 0;
 }
 .roles-row:has(> .roles-row__open):hover {
-  background: color-mix(in srgb, var(--ink) 3%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(3% + var(--tint-lift)), transparent);
 }
 .roles-row__slot {
   flex: none;
@@ -471,7 +471,7 @@ html:not([data-pointer]) .roles-head__name:focus-visible {
 
 /* Who has something: "Todos", or marks and faces before "Só Suporte e Ana". */
 .roles-who {
-  flex: none;
+  flex: 0 1 auto;
   max-width: 100%;
 }
 /* 18px each, centred on the words' first line (16px), however many lines they take. */
@@ -492,7 +492,7 @@ html:not([data-pointer]) .roles-head__name:focus-visible {
 }
 
 /* Canais and Agentes: a checklist row each, its box, icon or face, name and who has it now at the end; when the name
-   and the chip don't fit on one line, the chip goes under them at the row's end (`.ac-actrow`). */
+   and the chip don't fit on one line, the chip goes under them from their edge (`.ac-actrow`). */
 .roles-checkrow {
   row-gap: var(--space-2);
   padding-block: var(--space-3);

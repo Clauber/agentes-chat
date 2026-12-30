@@ -1,0 +1,1 @@
+ALTER TABLE "cli_releases" ADD COLUMN "agents_at" timestamp with time zone;

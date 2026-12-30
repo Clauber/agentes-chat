@@ -848,7 +848,7 @@ describe("listing a server's tools", () => {
   const github = (fx: Fixture) =>
     createApiKeyConnection(depsOf(fx), fx.owner.id, fx.org.id, { connector: "github", apiKey: "ghp_FAKE_123456" });
 
-  test("past its minute the last list comes at once, and one refresh runs behind it", async () => {
+  test("past its half hour the last list comes at once, and one refresh runs behind it", async () => {
     f = await setup();
     const options: { issueWrite?: boolean } = {};
     const mcp = fakeGithubMcp(options);
@@ -862,7 +862,7 @@ describe("listing a server's tools", () => {
     const listed = (await source.tools(ctxOf(f))).map((t) => t.name);
     expect(mcp.sessions).toHaveLength(1);
 
-    setSystemTime(new Date(Date.now() + 61_000));
+    setSystemTime(new Date(Date.now() + 34 * 60_000));
     let release = () => {};
     hold = new Promise((resolve) => {
       release = resolve;
@@ -902,7 +902,7 @@ describe("listing a server's tools", () => {
     expect(listed.length).toBeGreaterThan(0);
 
     down = true;
-    setSystemTime(new Date(Date.now() + 61_000));
+    setSystemTime(new Date(Date.now() + 6 * 60_000));
     expect((await source.tools(ctxOf(f))).map((t) => t.name)).toEqual(listed);
     await Bun.sleep(50);
     expect(failures).toBe(1);
@@ -1012,7 +1012,7 @@ describe("listing a server's tools", () => {
       if (worked) {
         // One refresh that failed soon after: the last list is kept, until it is too old to serve.
         down = true;
-        setSystemTime(new Date(Date.now() + 61_000));
+        setSystemTime(new Date(Date.now() + 6 * 60_000));
         await source.tools(ctxOf(f));
         await Bun.sleep(20);
       }

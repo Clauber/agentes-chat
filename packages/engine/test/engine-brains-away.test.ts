@@ -26,6 +26,7 @@ import {
   createJobHandlers,
   createMissionEngine,
   createOutboxPump,
+  createPassToolSource,
   createRoutine,
   decideApproval,
   drainJobs,
@@ -2509,6 +2510,41 @@ test("a bridged call the brain doesn't replay still counts as executed", async (
   expect(reply?.body).toBe("go: not found");
 });
 
+test("a bridged pass that was refused is no work, replayed by the brain or not", async () => {
+  f = await setup({ toolSources: [createPassToolSource()] });
+  const fixture = f;
+  const machineId = await computerAgent(f);
+  const refused: string[] = [];
+  const { brain } = scriptedComputerBrain(async function* (_n, turn) {
+    const id = { orgId: turn.orgId, agentId: turn.agentId, runId: turn.runId, machineId };
+    // As in a run that started able to pass and was then called by name.
+    await fixture.db
+      .update(schema.agentRuns)
+      .set({ transcript: sql`${schema.agentRuns.transcript} || '{"passListed": true}'::jsonb` })
+      .where(eq(schema.agentRuns.id, turn.runId));
+    for (const replayed of [false, true]) {
+      const call = { id: `pass-${replayed}`, name: "pass", input: { reason: "" } };
+      const result = await executeToolForRun(fixture.jobDeps, id, call);
+      refused.push(result.content);
+      if (replayed) yield { type: "tool_call", ...call, executed: result };
+    }
+    yield { type: "done", text: "Tudo certo por aqui." };
+  });
+  const handlers = createJobHandlers({
+    ...f.jobDeps,
+    brains: { claude_code: () => brain },
+    machines: { status: async (id) => statusOf(id) },
+  });
+  await post(f, "@dev confere o ambiente");
+  await drainOutbox(f.db, handlers);
+  expect(refused).toEqual([
+    expect.stringContaining("You were addressed directly"),
+    expect.stringContaining("You were addressed directly"),
+  ]);
+  const [run] = await f.db.select().from(schema.agentRuns);
+  expect([run?.status, (run?.transcript as { executedCalls?: number } | null)?.executedCalls]).toEqual(["done", 0]);
+});
+
 test("a bridged call replayed with another id is counted once", async () => {
   const fx = effectTools(() => f as Fixture);
   f = await setup({ toolSources: [fx.source] });
@@ -3131,7 +3167,10 @@ test("a short line before a bridged approval is never posted: the card says it",
   expect((await timeline(f)).some((m) => m.body.includes("Vou pedir"))).toBe(false);
 });
 
-/** A computer brain that writes a long line, asks for the merge's approval and says the line again; `post` writes first. */
+/**
+ * A computer brain that writes a long line, asks for the merge's approval and says the line again. Someone writes
+ * before it asks, or once its card is up: it wrote on for longer than a card waits for its words.
+ */
 async function bridgedMergeWithLine(meanwhile: "before" | "after") {
   const gh = fakeGithub();
   f = await setup({ toolSources: [gh.source] });
@@ -3144,7 +3183,6 @@ async function bridgedMergeWithLine(meanwhile: "before" | "after") {
       return;
     }
     yield { type: "text_delta", text: said };
-    // Someone writes while it writes: before it asks, or once its card is up.
     await Bun.sleep(5);
     if (meanwhile === "before") await post(f, "manda ver");
     await Bun.sleep(5);
@@ -3154,7 +3192,10 @@ async function bridgedMergeWithLine(meanwhile: "before" | "after") {
       name: "github_merge_pr",
       input: { repo: "acme/app", pr: 42, why: "CI passed on the PR and it was reviewed: merging ships the fix." },
     });
-    if (meanwhile === "after") await post(f, "manda ver");
+    if (meanwhile === "after") {
+      await drainOutbox(f.db, handlers, { now: new Date(Date.now() + 60_000) });
+      await post(f, "manda ver");
+    }
     yield { type: "done", text: said };
   });
   const handlers = createJobHandlers({
@@ -3177,7 +3218,7 @@ async function bridgedMergeWithLine(meanwhile: "before" | "after") {
 test("a long line said with a bridged approval reads right before its card, below what came meanwhile", async () => {
   const { meanwhile, card, lead } = await bridgedMergeWithLine("before");
   expect(meanwhile).toBeGreaterThan(0);
-  // The bridge posted the card when it asked; what the agent said about it goes just before it, so it reads first.
+  // The card waited for what the agent said about it, which goes just before it, so it reads first.
   expect(lead).toBeGreaterThan(meanwhile);
   expect(card).toBe(lead + 1);
 });

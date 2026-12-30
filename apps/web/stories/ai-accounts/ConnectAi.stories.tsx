@@ -1,4 +1,5 @@
 import type { AgentProposalCard, ApiClient, Message } from "@agenteschat/client";
+import { CHATGPT_STALL_MS } from "@agenteschat/client/lib/machines";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, within } from "storybook/test";
 import { type FakeState, fakeMachinesOf, LODI_ID, meWithRole, withRightHand } from "../../test/fake-api";
@@ -46,10 +47,43 @@ const shown = async () => {
 /** The team's Connect an AI, first step: which AI. */
 export const Choose: StoryObj = connect(shown);
 
-/** ChatGPT: its sign-in on the computer. */
-export const ChatGPT: StoryObj = connect(async () => {
+/** ChatGPT: its own setting first, drawn. Its sign-in waits for the person to say it is on. */
+export const ChatGPT: StoryObj = {
+  ...connect(async () => {
+    await step(/^ChatGPT/);
+    // Found by where it is: a long-text story plays in German too.
+    await onPage(".agp-addacct .dv-setting");
+  }),
+  tags: ["long-text"],
+};
+
+const chatGptOn = async () => {
   await step(/^ChatGPT/);
+  await press("It's on");
   await lands(/^Sign in with ChatGPT/);
+};
+
+/** ChatGPT: the setting is on, so the sign-in is what is left. */
+export const ChatGPTSignIn: StoryObj = connect(chatGptOn);
+
+/** ChatGPT: its page open a while and nothing yet: the sign-in still works, and the setting is one press away. */
+export const ChatGPTNoAnswer: StoryObj = connect(async () => {
+  await chatGptOn();
+  const wait = globalThis.setTimeout;
+  const now = Date.now;
+  globalThis.setTimeout = ((fn: () => void, ms?: number, ...rest: unknown[]) => {
+    if (ms !== CHATGPT_STALL_MS + 100) return wait(fn, ms, ...rest);
+    return wait(() => {
+      Date.now = () => now() + ms;
+      fn();
+    });
+  }) as typeof setTimeout;
+  try {
+    await press(/^Sign in with ChatGPT/);
+    await lands(/^This sign-in still works/);
+  } finally {
+    globalThis.setTimeout = wait;
+  }
 });
 
 /** Another plan: the list of the other coding plans. */

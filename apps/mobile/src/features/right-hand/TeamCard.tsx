@@ -13,6 +13,7 @@ import {
 } from "@agenteschat/client";
 import { teamProposalOf } from "@agenteschat/client/lib/action-cards";
 import { audiencePatch, startingAudience } from "@agenteschat/client/lib/audience";
+import { isGone } from "@agenteschat/client/lib/errors";
 import { joinNames } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isRightHand, RIGHT_HAND_DEFAULT } from "@agenteschat/client/lib/right-hand";
@@ -598,11 +599,15 @@ function FirstTasks({
   const c = useColors();
   const openDm = useOpenDm();
   const thinks = useAiStatus(orgId).data?.any === true;
-  const [later, setLater] = useState(false);
+  const { later } = useTeamCard(orgId, { channelId: m.channelId, messageId: m.id });
+  const failed = useFailed();
   const tasks = firstTasks(card).filter((f) => dir.agentById.has(f.agentId));
   // No "Invite …" in a personal workspace (ADR 0159): it is for one person, inviting stays in Settings.
   const people = isPersonal(org) ? [] : card.params.invite;
-  if (later || held || !thinks || (tasks.length === 0 && people.length === 0)) return null;
+  // Put off at the press, and it stays so: the card on the message keeps it. A server older than this one's "Later"
+  // answers 404: then it is put off until the conversation is opened again.
+  if (card.tasksLaterAt || later.isPending || later.isSuccess || isGone(later.error)) return null;
+  if (held || !thinks || (tasks.length === 0 && people.length === 0)) return null;
   return (
     <Animated.View entering={arrive(FIRST_TASK_IN_MS)} exiting={reduced ? undefined : FADE_OUT}>
       <AskCard
@@ -660,7 +665,13 @@ function FirstTasks({
                   variant="ghost"
                   size="ask"
                   label={t("teamPlan.firstTask.later")}
-                  onPress={() => setLater(true)}
+                  onPress={() =>
+                    later.mutate(undefined, {
+                      onError: (e) => {
+                        if (!isGone(e)) failed(e);
+                      },
+                    })
+                  }
                 />
               }
             />

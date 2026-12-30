@@ -82,7 +82,7 @@ export const AddAppMenu: StoryObj = screen(page, {
   },
 });
 
-/** GitHub down to Read in its dialog: the row says what it was, the save bar holds it. */
+/** GitHub down to Read in its dialog, then Done: saved already, and the toast takes it back. */
 export const LevelChanged: StoryObj = screen(page, {
   state: repos,
   prepare: withApps(false),
@@ -91,11 +91,11 @@ export const LevelChanged: StoryObj = screen(page, {
     const github = within(await body().findByRole("dialog", { name: "GitHub" }, { timeout: 5000 }));
     await userEvent.click(github.getByRole("radio", { name: "Read" }));
     await userEvent.click(github.getByRole("button", { name: "Done" }));
-    await expect(await body().findByRole("region", { name: "Unsaved changes" }, { timeout: 5000 })).toBeVisible();
+    await expect(await body().findByText("Ada now only reads GitHub.", {}, { timeout: 5000 })).toBeVisible();
   },
 });
 
-/** Her built-in tools, one level each, saved together. */
+/** Her built-in tools, one level each, saved as it is picked. */
 export const BuiltInTools: StoryObj = screen(page, {
   play: async () => {
     await pressRow("Built-in tools");

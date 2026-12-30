@@ -239,9 +239,10 @@ const isKept = (key: readonly unknown[]) =>
   isMe(key) || isOrgList(key) || isWaitingCount(key) || isThreadList(key) || boardPart(key) === "list";
 
 /**
- * What a launch draws around the chats: the lists always kept, and the board each home shows, the one its list of
- * boards names or my own. Without it the phone held empty cards over the conversations at every opening, and for who has
- * no widget the one row that stands there pulled the whole list up once the server answered.
+ * What a launch draws around the chats: the lists always kept, the board each home shows (the one its list of boards
+ * names, else my own) and my own anyway, which says what Início shows and in what order. Without them the phone held
+ * empty cards over the conversations at every opening, and for who has no widget the one row that stands there pulled
+ * the whole list up once the server answered.
  */
 function shellOf(loaded: Query[]): Query[] {
   const onHome = new Set<string>();
@@ -249,7 +250,8 @@ function shellOf(loaded: Query[]): Query[] {
     if (boardPart(q.queryKey) !== "list") continue;
     const orgId = q.queryKey[1] as string;
     const chosen = (q.state.data as DashboardList).homeDashboardId;
-    onHome.add(hashKey(chosen ? keys.dashboard(orgId, chosen) : keys.dashboardHome(orgId)));
+    onHome.add(hashKey(keys.dashboardHome(orgId)));
+    if (chosen) onHome.add(hashKey(keys.dashboard(orgId, chosen)));
   }
   return loaded.filter((q) => isKept(q.queryKey) || onHome.has(q.queryHash));
 }

@@ -27,6 +27,7 @@ We want a phone app with the same identity and behavior as the web. Today all cl
 - The server adds Better Auth's Expo plugin (`@better-auth/expo`) and trusts the app scheme `agenteschat://`. The app signs in with `expoClient` (session in SecureStore, social sign-in through the system browser and a deep link back). A refusal there lands on the server's sign-in page in that browser, which says why (`onAPIError.errorURL`): the plugin keeps the browser's last address to itself, so the app learns nothing of it.
 - The plugin's `/api/auth/expo-authorization-proxy`, where that browser starts, would redirect to any https address and sign that address's `state` into the visitor's state cookie (an open redirect, and a way to plant someone else's sign-in). It only goes on to a configured provider's authorization endpoint (Google, GitHub, Apple) with our client id and our own callback as `redirect_uri`; anything else is a 400 (`expoProxyAllowed` in `apps/server/src/auth.ts`).
 - The app calls `/api/app/*` and `/api/ws` with the session cookie read from SecureStore (`authClient.getCookie()`) in a `Cookie` header, plus `X-Agentes-Client: mobile`, and no `Origin`.
+  *Amended 2026-12-30 (ADR 0307):* the session is readable from the phone's first unlock on, with the screen locked too (`AFTER_FIRST_UNLOCK`), since the system wakes the app then. While it can't be read, a request fails as one with no network does, and nobody is signed out: only the server's 401 ends a session.
 - The CSRF rule in `routes/app/context.ts` becomes: with an `Origin`, it must be one of ours (unchanged). Without an `Origin`, the request must carry `X-Agentes-Client: mobile`. A browser cannot send that custom header cross-site without a CORS preflight, and we never allow one. Plain HTML forms always send an `Origin`. The WebSocket upgrade follows the same rule.
 - React Native's WebSocket sends an `Origin` derived from the URL. It passes because the app's API URL is the server's `PUBLIC_URL`; a foreign `Origin` is refused even with the app header.
 - Nothing new reaches the client: provider keys and MCP stay server-side (ADR 0007).
@@ -817,3 +818,23 @@ Code: `src/features/launch/{LaunchSplash.tsx,Opening.tsx,logic.ts,fold.ts}`, `sr
 `src/ui/{PullDown.tsx,pull-down.ts,pull-stage.ts,list-events.ts,LargeTitleScreen.tsx}`, `modules/app-perf`; tests
 `apps/mobile/test/pixel-sky.test.ts`, `pull-down.test.tsx`, `features/{launch,pull-agent,pull}.test.ts`,
 `features/launch-splash.test.tsx`.
+
+## Addendum (2026-12-29): a screen on its way out keeps the bar it had on Android
+
+Leaving a form with something written in it, by Save or by Discard, closed the app on Android: "The specified child
+already has a parent" once more, this time from the bar (`ScreenStackHeaderConfig.onUpdate`). Such a form holds itself
+(`useHoldScreen`), and the navigator gives a held screen's bar one prop of its own (`disableBackButtonMenu`, which only
+the iPhone reads). Letting the screen go changes it one commit before the pop, and one frame mounts both. Since the
+addendum of 2026-12-22 on Android's way into a screen, what leaves is held right before that mount, and so is what
+stands in its bar: the changed bar then took its views out and put them back, which Android refuses of a view held for
+an exit.
+
+- **A screen on its way out keeps the bar it had**, and so does every bar of a stack inside it. Our react-native-screens
+  patch skips the change, as react-native-screens#3777 proposes. The screen under it sets its own.
+- **Proof on the emulator.** `app/preview/pop` also leaves a held screen with something of ours in its bar, 12 times in
+  each theme. The app of before closed at the first of them in both, and the patched one gets to "pop-end".
+
+Web: its bars are the page's own.
+
+Code: `patches/react-native-screens`, `src/features/shared/hold-screen.ts`, `app/preview/pop`,
+`src/features/preview/pop.ts`.

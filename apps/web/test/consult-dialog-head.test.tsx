@@ -86,3 +86,12 @@ test("the right hand asked: one quiet line says whom it worked for and whose AI 
   );
   expect(dialog.textContent).not.toContain("sem uma IA disponível");
 });
+
+test("with the question out, the line under it says who is at it with their face in its aura, right before the name", async () => {
+  const dialog = await openTalk();
+  const line = dialog.querySelector(".cn-line") as HTMLElement;
+  expect(line.textContent).toContain("Atlas está trabalhando");
+  const who = line.querySelector(".ac-who") as HTMLElement;
+  expect(who.querySelector(":scope > b")?.textContent).toBe("Atlas");
+  expect(who.querySelector(":scope > .ac-avatar .ac-aura")).not.toBeNull();
+});

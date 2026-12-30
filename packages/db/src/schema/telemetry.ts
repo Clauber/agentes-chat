@@ -50,6 +50,18 @@ export const instanceTelemetry = pgTable(
      * report sends their daily summary.
      */
     clientVitals: jsonb().$type<ClientVitalsDay>(),
+    /**
+     * What this server proves itself with to agentes.chat's voice service (`server-id.ts`), sealed. Its id there is a
+     * hash of it, in no usage or problem report. Emptied, the next look at the id makes another.
+     */
+    serverSecret: text(),
+    /**
+     * That service said yes to this server once, or that it is only too old for calls. It stays when calls are taken
+     * back: from then on it is asked.
+     */
+    callsGranted: boolean().notNull().default(false),
+    /** When the owner last copied the id: only then, and for a week, does the server ask whether it has calls. */
+    callsAskedAt: timestamp({ withTimezone: true }),
   },
   (t) => [check("instance_telemetry_one_row", sql`${t.id} = 1`)],
 );

@@ -27,7 +27,6 @@ import { cameraSceneMeta, defaultCameraScenes } from "@agenteschat/ui/camera/cat
 import { requireAiSharing, sharingAsked } from "../ai-sharing";
 import { readableTitles } from "../artifacts";
 import { audienceError, canTalkTo, speakerOf } from "../audience";
-import { rootMessageId, UUID } from "../authority";
 import { addChannelMember, postRefusal, readableChannelIds, readsOrMayJoin, requireChannelAccess } from "../channels";
 import { dmPeople, noDmRefusal, openPersonAgentDm, peopleDmOf } from "../dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -45,7 +44,6 @@ import {
 } from "../events";
 import type { MachineCaller } from "../machine-hub";
 import { noticeOn, noticePrefsOf } from "../notice-prefs";
-import { callAskOf } from "../notices";
 import { notify, resolveNotifications } from "../notifications";
 import { can, getMembership, type Membership, requireActiveMembership } from "../organizations";
 import { enqueue } from "../outbox";
@@ -54,12 +52,13 @@ import { enqueueRingOver } from "../push";
 import { personLocale } from "../requester";
 import { isRightHand, RIGHT_HAND_AUTO, RIGHT_HAND_DEFAULTS } from "../right-hand";
 import { assertAgentsOn, closedRefusal, standingRefusal } from "../standing";
+import { callBehindRun } from "./asked";
 import { officeGroups } from "./camera";
 import { callControls } from "./control";
 import { agentRingLine, leaveAgentWords, writeMissedLine } from "./missed-line";
 import { openCallRecap } from "./recap";
 import { liveRecordingOf, type RecordingDeps, stopCallRecording } from "./recordings";
-import { isGuest, JOIN_GRACE_MS, present, REJOIN_GRACE_MS } from "./seats";
+import { isGuest, JOIN_GRACE_MS, present, REJOIN_GRACE_MS, visitedIn, visitedPerson } from "./seats";
 import {
   type CallAgentAi,
   type CallEndReason,
@@ -81,8 +80,6 @@ const {
   calendarEvents,
   channels,
   agents,
-  agentRuns,
-  messages,
   users,
   artifacts,
   notifications,
@@ -95,6 +92,8 @@ export const CALL_SWEEP_JOB = "call.sweep";
 export const CALL_SAY_JOB = "call.say";
 /** Says what work asked out loud waits on. A kind of its own: an older process would say it as an answer. */
 export const CALL_WAIT_JOB = "call.wait";
+/** Says a line of work still going on (`sayCallLine`). A kind of its own, for the same reason. */
+export const CALL_LINE_JOB = "call.line";
 /** Looks at the AI of the agents in a call (`lookAtCallAis`): on its seat, whom one can't answer now and why. */
 export const CALL_AI_JOB = "call.ai";
 export const CALL_RING_TIMEOUT_JOB = "call.ring_timeout";
@@ -135,6 +134,8 @@ export interface CallsDeps {
   recordings?: RecordingDeps;
   /** Who has the app open: a device of theirs that rings. Absent: only the devices that take pushes are known. */
   presence?: Pick<Presence, "online"> | undefined;
+  /** The switch, read already: a transaction never waits for it, as reading it may take another connection. */
+  config?: VoiceServiceConfig;
 }
 
 type CallRow = typeof calls.$inferSelect;
@@ -191,9 +192,10 @@ const UNREAD_CONFIG: VoiceServiceConfig = { calls: "off", orgs: [], ownAiOrgs: "
  * Never read yet, it is off and every agent is on its own AI: the server's key answers only where the switch says so.
  */
 export async function voiceConfig(
-  deps: Pick<CallsDeps, "voice" | "now">,
+  deps: Pick<CallsDeps, "voice" | "now" | "config">,
   { current = false } = {},
 ): Promise<VoiceServiceConfig> {
+  if (deps.config) return deps.config;
   const { voice } = deps;
   const last = configCache?.voice === voice ? configCache : null;
   const at = nowOf(deps).getTime();
@@ -218,7 +220,7 @@ async function readVoiceConfig(voice: VoiceService, at: number): Promise<VoiceSe
 export const voiceConfigUnread = async (deps: Pick<CallsDeps, "voice" | "now">) =>
   (await voiceConfig(deps)) === UNREAD_CONFIG;
 
-/** Forgets the switch read last (tests). */
+/** Forgets the switch read last: the next look reads it again. */
 export function forgetVoiceConfig() {
   configCache = null;
   configRead = null;
@@ -234,6 +236,11 @@ export async function guestsAvailable(deps: Pick<CallsDeps, "voice" | "now">) {
   return (await voiceConfig(deps)).guests === true;
 }
 
+/** Whether another agent can come into an agent's direct call: the voice service keeps what was said before from it. */
+export async function visitsAvailable(deps: Pick<CallsDeps, "voice" | "now">, options?: { current: boolean }) {
+  return (await voiceConfig(deps, options)).visits === true;
+}
+
 /**
  * Whether this workspace's agents think on their own AI in calls; unlisted, as with a voice service older than the list,
  * the server's answers there for them.
@@ -243,11 +250,18 @@ export async function callsOnOwnAi(deps: Pick<CallsDeps, "voice" | "now">, orgId
   return ownAiOrgs === "all" || !!ownAiOrgs?.includes(orgId);
 }
 
-/** Whether people of this workspace may start calls now: the service lists it, and the workspace may work. */
-export async function callsAvailable(deps: Pick<CallsDeps, "db" | "voice" | "now">, orgId: string): Promise<boolean> {
+/**
+ * Whether people of this workspace may start calls now: the service lists it, and the workspace may work. `live`: or come
+ * into one going on, which some services leave open to its people once calls are off (`rejoins`).
+ */
+export async function callsAvailable(
+  deps: Pick<CallsDeps, "db" | "voice" | "now">,
+  orgId: string,
+  live = false,
+): Promise<boolean> {
   const config = await voiceConfig(deps);
-  if (config.calls !== "on") return false;
-  if (config.orgs !== "all" && !config.orgs.includes(orgId)) return false;
+  const listed = config.calls === "on" && (config.orgs === "all" || config.orgs.includes(orgId));
+  if (!listed && !(live && config.rejoins)) return false;
   return !(await standingRefusal(deps.db, orgId));
 }
 
@@ -264,8 +278,8 @@ export async function agentCallsOn(deps: Pick<CallsDeps, "db" | "voice" | "now">
 export const callUnavailable = () =>
   new ConflictError("Calls can't be started in this workspace now", "call.unavailable");
 
-async function requireAvailable(deps: Pick<CallsDeps, "db" | "voice" | "now">, orgId: string) {
-  if (!(await callsAvailable(deps, orgId))) throw callUnavailable();
+async function requireAvailable(deps: Pick<CallsDeps, "db" | "voice" | "now">, orgId: string, live = false) {
+  if (!(await callsAvailable(deps, orgId, live))) throw callUnavailable();
 }
 
 /** When someone first came into the call: kept as they come back from a drop, for the direct call's clock. */
@@ -385,25 +399,6 @@ async function stageWork(
 }
 
 /**
- * The call a run's work was asked for in: the run a `call_ask` woke, and any its work led to (a consult, an answer that
- * came back, a follow-up). Null for other work, a run that only read the ask while at work on something else included.
- */
-async function callBehindRun(db: Executor, orgId: string, runId: string): Promise<string | null> {
-  if (!UUID.test(runId)) return null;
-  const [run] = await db
-    .select({ triggerMessageId: agentRuns.triggerMessageId, background: agentRuns.background })
-    .from(agentRuns)
-    .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
-  const rootId = run && !run.background ? await rootMessageId(db, orgId, run.triggerMessageId) : null;
-  if (!rootId) return null;
-  const [root] = await db
-    .select({ meta: messages.meta })
-    .from(messages)
-    .where(and(eq(messages.orgId, orgId), eq(messages.id, rootId)));
-  return callAskOf(root?.meta)?.callId ?? null;
-}
-
-/**
  * An agent's run came into a live file (`here`) or left it: the call its work was asked for in shows the file on its
  * stage, or stops showing it, while the agent is there. A file opened for anything else never reaches a call: its
  * people, and its recording, would see work from a conversation that isn't theirs. The newest file wins the stage;
@@ -462,7 +457,7 @@ export async function publishCall(
   // As `shownSql`.
   if (call.startedByAgentId && !view.participants.some((p) => p.kind === "person")) return;
   await publishChannelEvent(deps.pubsub, { type, channelId: call.channelId, call: view });
-  for (const { id: userId } of view.participants.filter((p) => p.guest)) {
+  for (const { id: userId } of view.participants.filter((p) => p.guest && p.kind === "person")) {
     const theirs = await forGuest(deps.db, call, view, { userId, guest: true });
     await publishUserEvent(deps.pubsub, call.orgId, userId, { type, channelId: call.channelId, call: theirs });
   }
@@ -581,17 +576,20 @@ async function mayCall(db: Database, userId: string, orgId: string): Promise<boo
 }
 
 /**
- * Where what this person asks of an agent in the call is worked on: the call's conversation, or for a guest their own
- * direct conversation with it, so its work reads what the guest may and answers where they can read it.
+ * Where what this person asks of an agent in the call is worked on: the call's conversation, or their own direct
+ * conversation with it for a guest, so its work reads what the guest may and answers where they can read it, and for
+ * anyone where the agent came into another agent's direct call (`visitedPerson`; `userId` null: that person's).
  */
 export async function workChannel(
   deps: Pick<CallsDeps, "db">,
   call: Pick<CallRow, "id" | "orgId" | "channelId">,
-  userId: string,
+  userId: string | null,
   agentId: string,
 ): Promise<string> {
-  if (!(await isGuest(deps.db, call.id, userId))) return call.channelId;
-  return (await openPersonAgentDm(deps.db, call.orgId, userId, agentId)).id;
+  const theirs = userId && (await isGuest(deps.db, call.id, userId));
+  const visited = theirs ? null : await visitedPerson(deps.db, call.id, agentId);
+  const person = theirs || visited ? (userId ?? visited) : null;
+  return person ? (await openPersonAgentDm(deps.db, call.orgId, person, agentId)).id : call.channelId;
 }
 
 /**
@@ -973,7 +971,11 @@ export async function startOrJoinCall(
   }
   const { channel, membership } = await requireCaller(db, userId, orgId, channelId);
   const kind = callableKind(channel);
-  await requireAvailable(deps, orgId);
+  let [call] = await db
+    .select()
+    .from(calls)
+    .where(and(eq(calls.channelId, channelId), eq(calls.state, "live")));
+  await requireAvailable(deps, orgId, !!call);
   const dmAgentId =
     kind === "dm"
       ? (channel.dmKey ?? "")
@@ -986,10 +988,6 @@ export async function startOrJoinCall(
   if (kind === "dm") for (const other of dmPeople(channel.dmKey)) await requireContact(db, orgId, userId, other);
   const dmAgent = dmAgentId && (await requireAgentCaller(deps, channel, membership, userId, dmAgentId));
   const now = nowOf(deps);
-  let [call] = await db
-    .select()
-    .from(calls)
-    .where(and(eq(calls.channelId, channelId), eq(calls.state, "live")));
   let started = false;
   let called = false;
   const others = kind === "dm" ? dmPeople(channel.dmKey).filter((id) => id !== userId) : [];
@@ -1289,7 +1287,7 @@ export async function callToken(deps: CallsDeps, userId: string, orgId: string, 
   }
   if (call.state !== "live") throw new ConflictError("This call has ended", "call.ended");
   mayPost(here);
-  await requireAvailable(deps, orgId);
+  await requireAvailable(deps, orgId, true);
   await takeSeat(deps, call, userId, nowOf(deps), here.guest);
   await stopRinging(deps, call, userId, "answered");
   await publishCall(deps, call, "call.updated");
@@ -1612,8 +1610,9 @@ export async function callActivity(deps: CallsDeps, userId: string, orgId: strin
 
 /**
  * Whether this person may bring the agent into a call here: the same rules as talking to it in the conversation (its
- * audience, `talk_to_agents`, `dm_agents` in a DM). An agent that isn't a member of the channel joins it only when
- * the person may place it there.
+ * audience, `talk_to_agents`, `dm_agents` in a DM). Only the right hand comes into two people's DM; into another agent's,
+ * any agent too where the voice service gives it only what happens from then on (`visitsAvailable`). An agent that isn't
+ * a member of the channel joins it only when the person may place it there.
  */
 export async function requireAgentCaller(
   deps: CallsDeps,
@@ -1634,7 +1633,9 @@ export async function requireAgentCaller(
   if (channel.kind === "dm") {
     const refusal = noDmRefusal(membership, agent);
     if (refusal) throw refusal;
-    if (!isRightHand(agent) && !(channel.dmKey ?? "").split("|").includes(`a:${agentId}`)) {
+    const own = (channel.dmKey ?? "").split("|").includes(`a:${agentId}`);
+    const mayVisit = visitedIn(channel.dmKey, agentId) !== null && (await visitsAvailable(deps, { current: true }));
+    if (!own && !isRightHand(agent) && !mayVisit) {
       throw new ForbiddenError("Only the agent of this conversation joins its call", "call.agent_not_here");
     }
     return agent;
@@ -1745,6 +1746,7 @@ export async function seatAgent(
   firstOnly = false,
 ): Promise<boolean> {
   const now = nowOf(deps);
+  const guest = (await visitedPerson(deps.db, call.id, agentId)) !== null;
   const brought = await deps.db.transaction(async (tx) => {
     // The call's row first, as its end takes it: the seat is there for the end to take, or isn't taken at all.
     const [live] = await tx
@@ -1763,13 +1765,22 @@ export async function seatAgent(
         state: "joining",
         voice: "on",
         invitedByUserId: userId,
+        guest,
         updatedAt: now,
       })
       .onConflictDoUpdate({
         target: [callParticipants.callId, callParticipants.agentId],
         targetWhere: sql`${callParticipants.kind} = 'agent'`,
         // Called again after it left: it has yet to pick up.
-        set: { state: "joining", invitedByUserId: userId, updatedAt: now, joinedAt: null, leftAt: null, ai: null },
+        set: {
+          state: "joining",
+          invitedByUserId: userId,
+          guest,
+          updatedAt: now,
+          joinedAt: null,
+          leftAt: null,
+          ai: null,
+        },
         setWhere: firstOnly ? sql`false` : sql`not ${present(now, JOIN_GRACE_MS)}`,
       })
       .returning({ id: callParticipants.id });
@@ -1794,7 +1805,7 @@ export async function voiceAgent(
     .select({ voiceId: agents.voiceId })
     .from(agents)
     .where(and(eq(agents.orgId, call.orgId), sql`${agents.voiceId} is not null`, sql`${agents.id} <> ${agentId}`));
-  const locale = await personLocale(db, userId);
+  const [locale, visited] = await Promise.all([personLocale(db, userId), visitedPerson(db, call.id, agentId)]);
   const answer = await deps.voice
     .addAgent(call.orgId, call.id, {
       agentId,
@@ -1808,6 +1819,7 @@ export async function voiceAgent(
       pace: agent.callPace,
       locale,
       ...(outside ? outsideJoin() : {}),
+      ...(visited ? { visit: true as const } : {}),
     })
     .catch(async (error) => {
       // Never a tile left ringing for an agent the service never took.
@@ -1831,8 +1843,9 @@ export async function voiceAgent(
     .update(callParticipants)
     .set({
       voice: answer.voice,
-      // Still joining says nothing new: the agent's own arrival may have been told before this answer.
-      ...(answer.state === "joined" ? { state: "in" as const, joinedAt: keepsFirstJoin(now) } : {}),
+      // Still joining says nothing new: the agent's own arrival may have been told before this answer. Joined counts from
+      // the answer: it heard nothing said while the service took it.
+      ...(answer.state === "joined" ? { state: "in" as const, joinedAt: keepsFirstJoin(nowOf(deps)) } : {}),
       updatedAt: now,
     })
     .where(
@@ -1927,7 +1940,17 @@ export async function removeAgent(deps: CallsDeps, userId: string, orgId: string
     .from(agents)
     .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
   if (!agent) throw new NotFoundError("Agent not found", "agent.not_found");
-  if (!canTalkTo(agent, userId, speakerOf(membership))) throw await audienceError(deps.db, agent, userId);
+  const visited = await visitedPerson(deps.db, call.id, agentId);
+  // Out of their own conversation's call, they always send another agent away: it hears them while it is there.
+  if (visited !== userId && !canTalkTo(agent, userId, speakerOf(membership)))
+    throw await audienceError(deps.db, agent, userId);
+  // Sent away from another agent's call, an answer minutes later would be a surprise. Before its seat goes: work another
+  // agent's reply woke is the call's only while the agent is in it. Whatever fails there, it leaves.
+  if (call.state === "live" && visited) {
+    // Here and not at the top: it loads this file.
+    const { stopCallWork } = await import("./bridge");
+    await stopCallWork(deps, call, agentId, userId).catch(() => {});
+  }
   // Its seat first: the voice service then reports it gone, which reads as nobody picking up while it was called.
   await agentLeft(deps, call.id, agentId, nowOf(deps));
   if (call.state === "live") await deps.voice.removeAgent(orgId, call.id, agentId);
@@ -2101,6 +2124,10 @@ export async function mutePerson(deps: CallsDeps, userId: string, orgId: string,
 export async function agentGone(deps: CallsDeps, call: CallRow, agentId: string, now: Date) {
   const state = await agentLeft(deps, call.id, agentId, now, true);
   if (!state || call.state !== "live") return;
+  // It let the agent go by itself: until it is told to, it would bring it back with a room it makes again. Not waited
+  // for, as it may be the one waiting on this. An outside meeting has its own ends.
+  if (!(await outsideMeetingOf(deps.db, call)))
+    void deps.voice.removeAgent(call.orgId, call.id, agentId).catch(() => {});
   if (call.startedByAgentId === agentId) {
     // Gone from its own call before its first words: whoever is there, or answers, would find nobody.
     const [fresh] = await deps.db.select({ ring: calls.agentRing }).from(calls).where(eq(calls.id, call.id));
@@ -2332,7 +2359,6 @@ export async function sweepCalls(deps: CallsDeps): Promise<number> {
   for (const { call, agentId } of unanswered) {
     if (!agentId) continue;
     await agentGone(deps, call, agentId, at);
-    await deps.voice.removeAgent(call.orgId, call.id, agentId).catch(() => {});
   }
   const rows = await deps.db
     .select({

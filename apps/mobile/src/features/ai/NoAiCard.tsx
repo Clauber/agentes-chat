@@ -1,12 +1,14 @@
 import {
+  type AnswerPress,
   type Message,
+  pressAnswerNow,
   keys as queryKeys,
   useAiAccounts,
   useAiStatus,
   useApi,
-  useMessages,
-  useThreadMessages,
+  useRepliedSince,
 } from "@agenteschat/client";
+import { askLabel } from "@agenteschat/client/lib/ai-way-out";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import type { BillingHold } from "@agenteschat/client/lib/billing";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -18,7 +20,6 @@ import {
   type NoAiCard as NoAiCardMeta,
   noAiCardOf,
   noAiLineKey,
-  noAiLockedLine,
   type OwnSignInElsewhere,
   ownSignInElsewhere,
   planLabel,
@@ -30,6 +31,7 @@ import {
   signInAgainPlan,
   standInKey,
   thinkOnOwnSignIn,
+  withPlanNext,
 } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
@@ -37,13 +39,14 @@ import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { paysHere } from "@/lib/store";
+import { planNextHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
-import { Button, EventPill, EventPillAction, EventPillText, Text } from "@/ui";
+import { Button, EventPill, EventPillAction } from "@/ui";
 import { router } from "@/ui/navigation";
 import { AskDone, AskNote, AskWaiting } from "../chat/asks";
 import { openTeamTemplates } from "../right-hand/TeamTemplates";
 import { useFailed } from "../routines/hooks";
+import { useAskAdmin } from "../shared/AdminAsk";
 import { useDirectory, useEdition, useMeId, useOwnerRoles } from "../shared/hooks";
 import { ownerNameIn, ownsIn } from "../shared/owner";
 import { type ConnectAiAsk, connectAiStartHref } from "./connect-flow";
@@ -77,8 +80,8 @@ function StandInLine({ standIn }: { standIn: StandIn }) {
 
 /**
  * The web's no-AI request under an agent's "I have no AI" reply (`meta.noAi`), as a waiting pill: Connect (tinted, for
- * who may connect) opens the key sheet; anyone else reads who can. Once the agent has an AI, a decided request's pill
- * with "Answer now" has it answer what it couldn't (who asked, its owner or an admin).
+ * who may connect) opens the key sheet; anyone else asks who can ("Ask Ana"). Once the agent has an AI, a decided
+ * request's pill with "Answer now" has it answer what it couldn't (who asked, its owner or an admin).
  */
 export function NoAiCard({ message: m }: { message: Message }) {
   const { t } = useTranslation();
@@ -87,6 +90,7 @@ export function NoAiCard({ message: m }: { message: Message }) {
   const dir = useDirectory();
   const status = useAiStatus(orgId);
   const [answer, setAnswer] = useState<Answer | null>(null);
+  const [taken, setTaken] = useState<AnswerPress | null>(null);
   const meId = useMeId();
   const roles = useOwnerRoles();
   const hold = usePlanHold(orgId, org);
@@ -99,6 +103,10 @@ export function NoAiCard({ message: m }: { message: Message }) {
   const computers = useAiAccounts(orgId, edition === "selfhost" && !!ownerId && ownerId === meId).data?.computers;
   const [moving, setMoving] = useState(false);
   const card = noAiCardOf(m.meta);
+  const ask = useAskAdmin({ what: "agent_ai", agentId: card?.agentId ?? "" });
+  // Told to answer from here: it is answering until it has.
+  const told = answer === "answering";
+  const replied = useRepliedSince(orgId, m, card?.agentId ?? "", told ? taken : null);
   if (!card || m.author.type !== "agent") return null;
   if (card.standIn) return <StandInLine standIn={card.standIn} />;
   // Any card on a billing hold is the wall: a Connect or a key from before it leads nowhere until the plan.
@@ -115,22 +123,22 @@ export function NoAiCard({ message: m }: { message: Message }) {
   const ready = state !== undefined && state !== "no_ai" && answer !== "still_missing";
   // Who asked, its owner (or one who holds the role that answers for it, ADR 0085, addendum of 2026-11-21) or an admin.
   const mayAnswer = card.forUserId === meId || ownsIn(dir.memberById, meId, agent) || managesAgent(agent);
-  const answering = answer === "answering";
+  const answering = told && !replied;
   // The team's right hand on a plan that can't think now (ADR 0137 §7): one plain line, and the way to an API key.
   const planLine = card.planLine && !(planLinePasses(card.planLine) && state === "ready") ? card.planLine : null;
   const mayConnect = mayConnectAi(agent, meId, org);
   const fix = planLine ? planLineFix(planLine, agent, meId, org) : null;
-  const locked = (
-    <EventPillText>
-      <Text variant="footnote" tone="muted">
-        {!planLine && agent
-          ? noAiLockedLine(t, agent, ownerNameIn(agent, dir.memberById, roles))
-          : t("noAi.lockedAdmins")}
-      </Text>
-    </EventPillText>
+  // Not theirs to connect: whom to ask, as words.
+  const asks = (
+    <EventPillAction
+      key="ask"
+      label={askLabel(t, agent, ownerNameIn(agent, dir.memberById, roles))}
+      disabled={ask.disabled}
+      onPress={ask.onPress}
+    />
   );
-  const title = answering
-    ? t("noAi.card.answering", { name })
+  const title = told
+    ? t("noAi.card.connected", { name })
     : planLine
       ? t(planLineKey(planLine, card.why), {
           name,
@@ -147,7 +155,7 @@ export function NoAiCard({ message: m }: { message: Message }) {
   const answerNow = async () => {
     setAnswer("pending");
     try {
-      await api.chat.answerNow(orgId, m.id);
+      setTaken(await pressAnswerNow(api, qc, orgId, m.id));
       setAnswer("answering");
     } catch (error) {
       const code = (error as { code?: string }).code;
@@ -178,14 +186,15 @@ export function NoAiCard({ message: m }: { message: Message }) {
       setMoving(false);
     }
   };
-  // Its agent has an AI now (or is answering): a decided request, one pill with "Answer now" in it.
-  if (answering || (!planLine && (ready || answer === "pending")))
+  if (answering) return <AnsweringPill name={name} />;
+  // Its agent has an AI now: a decided request, one pill with "Answer now" in it, until it was told to.
+  if (told || (!planLine && (ready || answer === "pending")))
     return (
       <AskDone
         done
         words={title}
         actions={
-          !answering && mayAnswer ? (
+          !told && mayAnswer ? (
             <EventPillAction
               key="answer"
               label={t("noAi.card.answerNow")}
@@ -258,10 +267,15 @@ export function NoAiCard({ message: m }: { message: Message }) {
       forMe={action !== null}
       mark="bolt"
       words={title}
-      actions={ownAction ? [ownAction, action] : action}
-      below={action || fix === "retry" ? null : locked}
+      actions={ownAction ? [ownAction, action] : (action ?? (fix === "retry" ? null : asks))}
     />
   );
+}
+
+/** Told to answer, and its answer not here yet: still going, so never the check of what is done. */
+function AnsweringPill({ name }: { name: string }) {
+  const { t } = useTranslation();
+  return <AskWaiting forMe={false} mark="clock" words={t("noAi.card.answering", { name })} />;
 }
 
 /**
@@ -275,10 +289,6 @@ function KeptCard({ message: m, card, hold }: { message: Message; card: NoAiCard
   const dir = useDirectory();
   const status = useAiStatus(orgId);
   const meId = useMeId();
-  // A card in a thread is answered there.
-  const channel = useMessages(orgId, m.channelId, !m.threadId).data;
-  const thread = useThreadMessages(orgId, m.threadId ? m.channelId : undefined, m.threadId ?? "");
-  const messages = m.threadId ? thread.data : channel;
   const started = useRef(false);
   const failed = useFailed();
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -288,9 +298,7 @@ function KeptCard({ message: m, card, hold }: { message: Message; card: NoAiCard
   const state = keptCardState({ hold, paid: false, ready: ai !== undefined && ai !== "no_ai" });
   // Who asked, its owner (or one who holds the role that answers for it, ADR 0085, addendum of 2026-11-21) or an admin.
   const mayAnswer = card.forUserId === meId || ownsIn(dir.memberById, meId, agent) || managesAgent(agent);
-  const replied = messages?.some(
-    (x) => x.author.id === card.agentId && x.createdAt > m.createdAt && !noAiCardOf(x.meta),
-  );
+  const replied = useRepliedSince(orgId, m, card.agentId);
   /** `tapped`: the person pressed "Answer now", so a refusal says why; the start on opening fails quietly. */
   const start = (tapped: boolean) => {
     setAnswer("pending");
@@ -309,20 +317,22 @@ function KeptCard({ message: m, card, hold }: { message: Message; card: NoAiCard
     start(false);
   }, [state, mayAnswer, replied]);
   const answering = !replied && answer !== null;
-  // Not known yet: no moment of "Plano ativo" on a card an AI has long answered.
-  if (state === "connect" && !status.data) return null;
+  // Not known yet, or it can't be read: no moment of "Plano ativo" on a card an AI has long answered. Its row leaves
+  // the message's words to this card, so it always says the one thing that is true of it.
+  if (state === "connect" && !status.data) return <AskNote agentId={card.agentId} title={t("noAi.kept.title")} />;
   const code = hold ?? "payment";
   // With no team yet, the way to one needs no model.
   const noTeam = isRightHand(agent) && can(org, "create_agents") && dir.agents.every(isRightHand);
   if (state === "answer") {
-    const title = t(answering ? "noAi.card.answering" : "noAi.card.connected", { name });
+    if (answering) return <AnsweringPill name={name} />;
+    const title = t("noAi.card.connected", { name });
     return (
       <AskDone
         done
         words={title}
         actions={
           // The start refused: never a promise with nothing behind it.
-          !answering && !replied && mayAnswer ? (
+          !replied && mayAnswer ? (
             <EventPillAction key="answer" label={t("noAi.card.answerNow")} onPress={() => start(true)} />
           ) : null
         }
@@ -350,15 +360,15 @@ function KeptCard({ message: m, card, hold }: { message: Message; card: NoAiCard
       />
     );
   }
-  // Paying has no button here: the sentence says where, or who can.
+  // Paying has no button here: the sentence says what comes next for who pays, or who can.
   return (
     <AskNote
       agentId={card.agentId}
       title={t("noAi.kept.title")}
       hint={t(code === "payment" ? "noAi.kept.plan" : "standing.billing.sub")}
       text={
-        paysHere(can(org, "manage_billing"))
-          ? t("common.joinSentences", { a: t(`noAi.kept.wait.${code}`), b: t("connectAi.billingWeb") })
+        can(org, "manage_billing")
+          ? withPlanNext(t, t(`noAi.kept.wait.${code}`), planNextHere(org))
           : t("noAi.kept.askAdmin")
       }
       action={

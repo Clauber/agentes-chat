@@ -1,15 +1,21 @@
 import { expect, test } from "bun:test";
-import { type AgentAction, applyReceiptEvent } from "@agenteschat/client";
+import { type AgentAction, type ApiClient, applyReceiptEvent } from "@agenteschat/client";
 import { act } from "react";
-import { ADA_ID, asked, controls, ORG_ID, press, seedState, show, until, words } from "../render";
+import { ADA_ID, asked, controls, meWithRole, ORG_ID, press, seedState, show, until, words } from "../render";
 import { message } from "./fixtures";
 
 const { AgentReceiptLine } = await import("../../src/features/chat/AgentReceipts");
 const { Receipts } = await import("../../src/features/chat/Receipts");
 const { SheetHostProvider } = await import("../../src/features/shared/SheetHost");
 
-test("under a message its agent failed on: try again says so while it is out, and with two more ways a ⋯ holds them", async () => {
-  let done = () => {};
+/** A server of one's own: a failed answer can be reported from it. */
+const selfHosted = (api: ApiClient) => {
+  const { health } = api.system;
+  api.system.health = async () => ({ ...(await health()), edition: "selfhost" });
+};
+
+/** The receipt of a message Ada failed on. */
+const failedWith = (errorCode: string) => {
   const at = { channelId: "c1", messageId: "m1" };
   const routed = applyReceiptEvent({}, { type: "message.routed", ...at, seenBy: [ADA_ID], pickedBy: [ADA_ID] });
   const failed = applyReceiptEvent(routed, {
@@ -18,33 +24,65 @@ test("under a message its agent failed on: try again says so while it is out, an
     agentId: ADA_ID,
     runId: "r1",
     status: "failed",
-    errorCode: "run.model_unlisted",
+    errorCode,
   });
+  return failed.m1;
+};
+
+test("under a message its agent failed on: try again says so while it is out, what ends the cause beside it and the report behind a ⋯", async () => {
+  let done = () => {};
   await show(
     <SheetHostProvider>
       <AgentReceiptLine
         message={message({ id: "m1" })}
-        receipt={failed.m1}
+        receipt={failedWith("run.model_unlisted")}
         mine
         connectInline
         onRetry={() => new Promise<void>((ok) => (done = ok))}
       />
     </SheetHostProvider>,
-    {
-      server: (api) => {
-        const { health } = api.system;
-        api.system.health = async () => ({ ...(await health()), edition: "selfhost" });
-      },
-    },
+    { server: selfHosted },
   );
-  await until(() => expect(controls()).toEqual([expect.stringContaining("Ada"), "Try again", "More options"]));
+  await until(() =>
+    expect(controls()).toEqual([expect.stringContaining("Ada"), "Try again", "Change model", "More options"]),
+  );
   await press("More options");
-  expect(controls()).toEqual(["Change model", "Send a report"]);
-  await press("Change model");
+  expect(controls()).toEqual(["Send a report"]);
+  await press("Send a report");
+  await press("Close");
   await press("Try again");
   expect(controls()).toContain("Trying again… (off)");
   await act(async () => done());
   expect(controls()).toContain("Try again");
+});
+
+test("an answer its key or account failed has the way out in sight, and who may only ask asks once", async () => {
+  const line = (code: string) => (
+    <SheetHostProvider>
+      <AgentReceiptLine
+        message={message({ id: "m1" })}
+        receipt={failedWith(code)}
+        mine
+        connectInline
+        onRetry={async () => {}}
+      />
+    </SheetHostProvider>
+  );
+  for (const [code, cure] of [
+    ["run.provider_invalid_key", "Use an API key"],
+    ["run.account_missing", "Choose another account"],
+  ] as const) {
+    await show(line(code), { server: selfHosted });
+    await until(() => expect(controls().slice(1)).toEqual(["Try again", cure, "More options"]));
+  }
+  const state = seedState();
+  for (const a of state.agents) a.ownerUserId = "u-joao";
+  meWithRole(state, []);
+  await show(line("run.provider_invalid_key"), { state, server: selfHosted });
+  await until(() => expect(controls().slice(1)).toEqual(["Try again", "Ask João", "More options"]));
+  await press("Ask João");
+  expect(controls()).toContain("Ask João (off)");
+  expect(asked(state, "notifications.askAdmins")).toHaveLength(1);
 });
 
 const inMs = (ms: number) => new Date(Date.now() + ms).toISOString();

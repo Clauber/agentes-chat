@@ -91,6 +91,7 @@ describe("a skill's page", () => {
     await press("Keep the agents' version");
     expect(asked(state, "skills.dismissUpdate")).toEqual([[ORG_ID, id]]);
     expect(controls()).not.toContain("Show change");
+    expect(words()).toContain("Kept the agents' version");
     await press("Undo");
     expect(asked(state, "skills.reopenUpdate")).toEqual([[ORG_ID, id]]);
     expect(controls()).toContain("Show change");

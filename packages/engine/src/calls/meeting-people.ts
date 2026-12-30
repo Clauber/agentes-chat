@@ -48,8 +48,11 @@ export type SeatPeopleEvent = {
 /** Tiles of people who left that are still named: their last line may come after them. */
 const GONE_KEPT = 200;
 
-/** A name as strangers typed it, on one line, with nothing hidden in it. */
-export const tileName = (name: string) => cutText(cleanOutside(name).replace(/\s+/g, " ").trim(), 80);
+/** Words of strangers' as they typed them, on one line, with nothing hidden in them. */
+export const outsideLine = (text: string, max: number) => cutText(cleanOutside(text).replace(/\s+/g, " ").trim(), max);
+
+/** A name as strangers typed it. What somebody presents is a tile of its own under their name: it is them. */
+export const tileName = (name: string) => outsideLine(name, 80).replace(/\s*\((?:presentation|presenting)\)$/i, "");
 
 const keepPeople = (tx: Executor, meetingId: string, people: MeetingPeople) =>
   tx.update(callMeetings).set({ people }).where(eq(callMeetings.id, meetingId));
@@ -66,7 +69,7 @@ type PeopleKept = {
  * that meeting is over.
  */
 export async function keepMeetingPeople(
-  deps: Pick<CallsDeps, "db">,
+  deps: Pick<CallsDeps, "db" | "now">,
   event: SeatPeopleEvent,
 ): Promise<PeopleKept | null> {
   return deps.db.transaction(async (tx) => {
@@ -97,8 +100,11 @@ export async function keepMeetingPeople(
     const gone = before.filter((p) => !keys.has(p.key)).map((p) => ({ ...p, sure: null, here: false }));
     const { total, fresh } = event;
     const items = [...gone.slice(-GONE_KEPT), ...here];
-    const { fresh: _, ...kept } = row.people ?? {};
-    await keepPeople(tx, event.seatId, { ...kept, total, ...(fresh ? { fresh } : {}), items });
+    const { fresh: _, emptyAt: since, ...kept } = row.people ?? {};
+    const left =
+      here.length === 0 && (since ?? (before.some((p) => p.here) && (deps.now?.() ?? new Date()).toISOString()));
+    const emptyAt = left ? { emptyAt: left } : {};
+    await keepPeople(tx, event.seatId, { ...kept, total, ...(fresh ? { fresh } : {}), ...emptyAt, items });
     const ours = (people: MeetingPerson[]) => people.filter((p) => p.sure).length;
     return {
       orgId: row.orgId,

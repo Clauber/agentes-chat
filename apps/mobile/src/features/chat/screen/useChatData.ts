@@ -1,5 +1,6 @@
 import {
   type Channel,
+  callRecapUpdateOf,
   cardsInto,
   changeMessage,
   channelsQuery,
@@ -141,6 +142,7 @@ export function useChatData({
   const dmAgentId = dm?.with.type === "agent" ? dm.with.id : null;
   const dmAgent = dmAgentId ? dir.agentById.get(dmAgentId) : undefined;
   const rightHandId = useMemo(() => dir.agents.find(isRightHand)?.id, [dir.agents]);
+  /** A direct conversation, or a thread of one. */
   const convoDm = Boolean(dm) || thread.data?.channelKind === "dm";
   const dmAgentColor = dmAgent ? agentLook(dmAgent).color : undefined;
   const rowLook = useConversationLook(convoDm, dmAgentColor, channelId);
@@ -467,6 +469,9 @@ export function useChatData({
         leaveOlder(event);
         return;
       }
+      const recap = callRecapUpdateOf(event);
+      const recapped = recap && olderNow.current.rows.find((m) => m.id === recap.messageId);
+      if (recapped) changeOlder({ ...recapped, meta: { ...recapped.meta, callRecap: recap.recap } });
       if (event.type !== "message.created") return;
       if (event.changedMessage) changeOlder(event.changedMessage);
       // Too long for its event: read alone, as only the latest page is read again for it.
@@ -524,6 +529,7 @@ export function useChatData({
     channelThreads,
     coding,
     consults,
+    convoDm,
     dm,
     dmAgent,
     dmAgentId,

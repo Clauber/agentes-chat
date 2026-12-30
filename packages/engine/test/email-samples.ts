@@ -70,6 +70,23 @@ export const EMAIL_SAMPLES: Record<string, EmailTemplate> = {
     email: "",
     url: `${APP}/org/${ORG}/settings/members`,
   },
+  /** Not expired: no seat left, or a link that took all its people. */
+  "invite_request-seats.en": {
+    kind: "invite_request",
+    locale: "en",
+    orgName: "Souza Bakery",
+    email: "bruno@lima.dev",
+    full: "seats",
+    url: `${APP}/org/${ORG}/settings/invites`,
+  },
+  "invite_request-full-link.en": {
+    kind: "invite_request",
+    locale: "en",
+    orgName: "Souza Bakery",
+    email: "",
+    full: "link",
+    url: `${APP}/org/${ORG}/settings/invites`,
+  },
   "calendar_invite.en": {
     kind: "calendar_invite",
     locale: "en",

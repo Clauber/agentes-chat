@@ -241,6 +241,16 @@ describe("artifacts made by agents", () => {
     expect(row?.excerpt.startsWith("Oi mundo <>x<<<")).toBe(true);
   });
 
+  test("a file with a NUL in its name and its words is saved", async () => {
+    f = await setup();
+    const file = await createArtifact(f.artifactDeps, person(f.owner.id), f.org.id, {
+      title: "Dump\0 1",
+      content: { kind: "html", html: "<p>ELF\0 header</p>" },
+    });
+    const [row] = await f.db.select().from(schema.artifacts).where(eq(schema.artifacts.id, file.id));
+    expect(row).toMatchObject({ title: "Dump\ufffd 1", excerpt: "ELF\ufffd header" });
+  });
+
   test("html is stored as is and flagged untrusted", async () => {
     f = await setup({ artifactTools: true, reply: driveAgent() });
     await grantScopes(f.db, f.org.id, f.agent.id, DRIVE);

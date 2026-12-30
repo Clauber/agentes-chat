@@ -177,9 +177,9 @@ export {
 
 import { publishChannelEvent } from "../events";
 import { cutText } from "../format";
-import { outboundRefusal, recordRead } from "../outbound";
+import { outboundRefusal, readsIdOf, recordRead } from "../outbound";
 import { ACTIVE_RUN_STATUSES } from "../run-inbox";
-import { releaseProfileTurns, replyThreadOf } from "../runs";
+import { holderIdOf, releaseProfileTurns, replyThreadOf } from "../runs";
 import { neutralizeUntrusted } from "../untrusted";
 
 const { agents, agentRuns, machines, secretRequests, users } = schema;
@@ -1045,7 +1045,12 @@ export function createBrowserToolSource(
     const deadline = now() + waitMs;
     let waiting = false;
     for (;;) {
-      const t = await takeProfileTurn(ctx.db, { orgId: ctx.orgId, profileId, agentId: ctx.agentId, runId: ctx.runId });
+      const t = await takeProfileTurn(ctx.db, {
+        orgId: ctx.orgId,
+        profileId,
+        agentId: ctx.agentId,
+        runId: holderIdOf(ctx),
+      });
       if (t.ok || t.reason !== "busy" || now() >= deadline || ctx.signal?.aborted) {
         if (waiting) await announceWait(ctx, null);
         if (t.ok) return t;
@@ -1119,6 +1124,13 @@ export function createBrowserToolSource(
     const machineId = picked.item.id === home ? null : picked.item.id;
     const from = await runBrowserMachine(ctx.db, ctx.runId);
     if (machineId === from) return null;
+    // The move is kept on the run, for its next calls: a background task has none.
+    if (!ctx.runId) {
+      return {
+        content: "In a background task the browser runs on your own computer: leave `computer` out.",
+        isError: true,
+      };
+    }
     // Moved only to a browser that can be used now: one turned off or offline there would leave the run without any.
     if (machineId) {
       const there = await machineOf(ctx, undefined, machineId);
@@ -1236,7 +1248,12 @@ export function createBrowserToolSource(
      */
     const renew = async (): Promise<BrowserReply | null> => {
       if (!profileId) return null;
-      const t = await takeProfileTurn(ctx.db, { orgId: ctx.orgId, profileId, agentId: ctx.agentId, runId: ctx.runId });
+      const t = await takeProfileTurn(ctx.db, {
+        orgId: ctx.orgId,
+        profileId,
+        agentId: ctx.agentId,
+        runId: holderIdOf(ctx),
+      });
       if (t.ok) return null;
       if (t.reason === "busy") return { ok: false, text: await busyText(ctx.db, ctx.orgId, t) };
       await switchRunBrowser(ctx.db, ctx.runId, null);
@@ -1605,7 +1622,7 @@ export function createBrowserToolSource(
         // A script's addresses are checked as it opens them, against what it read on its way there too (ADR 0117).
         mayOpen: async (url) => (await openRefusal(ctx, url))?.content ?? null,
         onScriptRead: (text, url) => {
-          recordRead(ctx.runId, "browser_do", text, url ? { url } : undefined, scripts.splice(0));
+          recordRead(readsIdOf(ctx), "browser_do", text, url ? { url } : undefined, scripts.splice(0));
         },
         last: seen.within(key, FRESH_LOOK_MS),
         before: seen.within(key, KNOWN_LOOK_MS),
@@ -2748,6 +2765,8 @@ export function createBrowserToolSource(
 
   return {
     name: "browser",
+    // Not `request_secret`: the computer's tools give it too.
+    serves: [...definitions.map((t) => t.name), "browser_profile"],
     readPage,
     screens,
     async tools(ctx, run) {

@@ -11,6 +11,7 @@ import {
 } from "@agenteschat/client";
 import {
   callMeetingOf,
+  callRecapOf,
   MEETING_PLATFORMS,
   recapStateOf,
   recordingLength,
@@ -30,7 +31,7 @@ import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { useArtifacts } from "../files/source";
 import { useDirectory, useMeId, useNow, useOrgId } from "../shared/hooks";
 import { copyText } from "../shared/parts";
-import { callClock, callRecapOf } from "./logic";
+import { callClock } from "./logic";
 import { MeetingGoogleOffer } from "./MeetingGoogle";
 import { type MeetingAct, meetingActs, meetingClockFrom, meetingThere, meetingWords } from "./meeting";
 import { useMeetingWays } from "./queries";

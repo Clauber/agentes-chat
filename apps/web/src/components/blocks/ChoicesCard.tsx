@@ -4,7 +4,6 @@ import {
   type ChoiceDraft,
   choiceDetail,
   choiceFailure,
-  choiceSummary,
   emptyDraft,
   moveStep,
   otherChoice,
@@ -16,12 +15,9 @@ import { Button, CloseButton, codeAndBold, overLimit, Spinner, Textarea } from "
 import { type KeyboardEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
-import { AnswerWords, type RequestAnswer, RequestCard, RequestChoices } from "@/components/RequestCard";
+import { RequestCard, RequestChoices, RequestResult } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
-import { TYPED_VALUES } from "@/i18n";
-import { Trans } from "@/i18n/Trans";
-import { inlineWords } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import "./blocks.css";
 
@@ -31,9 +27,11 @@ import "./blocks.css";
  * (an option's description a quiet line under it), and "Another answer" the last row, opening a field to write the
  * answer instead, sent with Send (or Enter). Several questions go one at a time: "1 of 2" on the first line, Back, the
  * dots and Next at the footer's end. A click (or its number, or arrows and Enter) answers at once: it goes to the agent
- * as the person's message, and the card then shows everyone what was asked and what was picked, as a decided question.
- * The × folds the card for this reader only. The app's own card, like a vote: a pick is an act of the person's, and the
- * card waits on no one in particular, so it never joins the bar of requests waiting for you.
+ * as the person's message, and the card stays as it was, on the step it was answered on, for everyone: what was picked
+ * marked, who picked it and when in the last line's place. Back and Next still go through the questions.
+ * The × folds the card for this reader only, until it is answered: the pick's message under it draws nothing, so the
+ * card comes back to say it. The app's own card, like a vote: a pick is an act of the person's, and the card waits on no
+ * one in particular, so it never joins the bar of requests waiting for you.
  */
 export function ChoicesCard({ id, version }: { id: string; version?: number }) {
   const { t, i18n } = useTranslation();
@@ -65,73 +63,7 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
   const agent = dir.anyAgent(a.createdBy.id);
   const several = questions.length > 1;
 
-  if (answered) {
-    // A decided question: what was asked stays, and who picked what, and when, where the options were. One question:
-    // its words, then "You answered: …". Several: each with what was picked, then who chose.
-    const summary = choiceSummary(questions, answered.picks, answered.others);
-    const name = dir.memberById.get(answered.userId)?.name ?? t("blocks.someone");
-    const by = answered.userId === me.user.id ? null : name;
-    const only = several ? undefined : summary[0];
-    const how: RequestAnswer = {
-      done: true,
-      text: only ? (
-        by ? (
-          <Trans
-            i18nKey="question.answered"
-            values={{ name: by, answer: only.label }}
-            components={{ b: <AnswerWords text={only.label} /> }}
-            {...TYPED_VALUES}
-          />
-        ) : (
-          <Trans
-            i18nKey="question.answeredByYou"
-            values={{ answer: only.label }}
-            components={{ b: <AnswerWords text={only.label} /> }}
-            {...TYPED_VALUES}
-          />
-        )
-      ) : (
-        t("choices.answeredBy", { name })
-      ),
-      time: whenAt(t, i18n.language, answered.at),
-    };
-    return (
-      <RequestCard
-        id={id}
-        kind="question"
-        agent={agent}
-        label={a.title}
-        mine={false}
-        lead={only?.question}
-        body={
-          several ? (
-            <ul className="choices__summary">
-              {summary.map((s) => (
-                <li key={s.question}>
-                  <span className="choices__asked">{inlineWords(s.question, "sq")}</span>
-                  <span className="choices__picked" data-written={s.written ? "" : undefined}>
-                    {codeAndBold(s.label, "s")}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          ) : undefined
-        }
-        answer={how}
-        // In a conversation it folds to one line: what was picked for one question, how many for several.
-        receipt={
-          several
-            ? by
-              ? t("choices.receiptBy", { name: by, count: questions.length })
-              : t("choices.receipt", { count: questions.length })
-            : how.text
-        }
-        what={a.title}
-      />
-    );
-  }
-
-  if (closed) {
+  if (closed && !answered) {
     return (
       <p className="choices__closed">
         <span>{t("choices.closed", { title: a.title })}</span>
@@ -142,11 +74,28 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
     );
   }
 
-  const d = draft ?? emptyDraft(questions);
+  const by =
+    answered && answered.userId !== me.user.id && (dir.memberById.get(answered.userId)?.name ?? t("blocks.someone"));
+  const how = answered
+    ? {
+        done: true,
+        text: by ? t("question.answered", { name: by }) : t("question.answeredByYou"),
+        time: whenAt(t, i18n.language, answered.at),
+      }
+    : undefined;
+  const open = draft ?? emptyDraft(questions);
+  const d: ChoiceDraft = answered
+    ? { step: open.step, picks: answered.picks, others: answered.others ?? questions.map(() => null) }
+    : open;
   const q = questions[d.step];
   if (!q) return null;
   const other = otherChoice(q);
   const picked = d.picks[d.step];
+  const wrote = picked === other;
+  // Answered by someone else meanwhile, the field goes with the question.
+  const typing = writing && !answered;
+  // Who picked and when take "Another answer"'s line, so the steps' row stays as it was; under written words, the buttons'.
+  const told = how && !wrote ? <RequestResult answer={how} /> : undefined;
   const mark = t(a.content.goOn ? "choices.goingWith" : "choices.recommended");
   // Another question's options replace the focused button: the first of them takes the focus, so keys keep working.
   const focusFirst = () =>
@@ -159,10 +108,12 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
     if (answer.isPending) return;
     const next = pickChoice(d, option, written);
     setDraft(next.draft);
-    closeWriting();
+    // The field stays while its words are on their way: the answer takes its place.
+    if (!next.send || written === undefined) closeWriting();
     if (next.send)
       answer.mutate(next.send, {
         onError: (e) => {
+          setDraft(d);
           if (!answeredFirst(e)) {
             const words = { failed: t("choices.failed"), fix: t("choices.tooLongFix") };
             toast.show(choiceFailure(t, i18n.language, e, words), "error");
@@ -211,7 +162,16 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
       label={a.title}
       mine={false}
       source={several ? t("choices.step", { step: d.step + 1, total: questions.length }) : undefined}
-      close={<CloseButton label={t("choices.close")} onClick={() => setClosed(true)} />}
+      close={
+        // Answered, it goes and its room stays: the question keeps its lines, so the card keeps its height.
+        <CloseButton
+          label={t("choices.close")}
+          style={answered ? { visibility: "hidden" } : undefined}
+          onClick={() => setClosed(true)}
+        />
+      }
+      answer={told ? undefined : how}
+      ended={how ? "dated" : false}
       lead={q.question}
       body={
         <>
@@ -226,20 +186,21 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
               words={codeAndBold}
               onPick={pick}
               disabled={answer.isPending}
+              readOnly={Boolean(answered)}
               other={
-                writing
+                typing || told
                   ? undefined
                   : {
-                      label: t("ask.otherAnswer"),
+                      label: (wrote && d.others[d.step]) || t("ask.otherAnswer"),
                       onClick: write,
                       ref: reopen,
-                      picked: picked === other,
-                      description: d.others[d.step] ?? undefined,
+                      picked: wrote,
                     }
               }
+              told={told}
             />
           </fieldset>
-          {writing && (
+          {typing && (
             <div className="rq__field">
               <Textarea
                 rows={2}
@@ -263,7 +224,7 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
         </>
       }
       actions={
-        writing ? (
+        typing ? (
           <>
             <Button
               type="submit"
@@ -317,7 +278,7 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
         )
       }
       what={q.question}
-      onSubmit={writing ? send : undefined}
+      onSubmit={typing ? send : undefined}
       locked={answer.isPending}
     />
   );

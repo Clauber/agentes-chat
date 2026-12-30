@@ -26,9 +26,11 @@ import {
 } from "@agenteschat/client/lib/access-levels";
 import { channelsAfter, sameAudience } from "@agenteschat/client/lib/agent-edit";
 import { hasAgentOwner } from "@agenteschat/client/lib/agent-owner";
+import { amountProblem, amountText } from "@agenteschat/client/lib/amounts";
 import { audienceOf, audiencePatch, managesAgent } from "@agenteschat/client/lib/audience";
 import { firstName } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { readBudget } from "@agenteschat/client/lib/new-agent";
 import { addsAgentsTo } from "@agenteschat/client/lib/permissions";
 import { rolePicksInSight } from "@agenteschat/client/lib/personal-view";
 import { planOf } from "@agenteschat/client/lib/plans";
@@ -188,7 +190,7 @@ function AboutYouStep({ typed }: { typed: string | null }) {
       busy={save.isPending}
       action={{
         label: t("common.save"),
-        disabled: !text || !settings.isSuccess,
+        disabled: !text || !settings.data,
         onPress: () =>
           save.mutate(
             { context: text },
@@ -205,41 +207,52 @@ function AboutYouStep({ typed }: { typed: string | null }) {
       }}
     >
       <Gap />
-      <GroupedList>
-        {LIFE_AREAS.map((area) => (
-          <GroupedRow
-            key={area}
-            label={t(`teamPlan.lifeArea.${area}`)}
-            checked={picked.has(area)}
-            many
-            onPress={() => toggle(area)}
-          />
-        ))}
-      </GroupedList>
-      <GroupedHeader
-        {...(other
-          ? {}
-          : {
-              hint: {
-                name: t("common.about", { label: t("agentSetup.firstRun.about.linePersonal") }),
-                text: t("agentSetup.firstRun.about.optionalPersonal"),
-              },
-            })}
-      >
-        {t("agentSetup.firstRun.about.linePersonal")}
-      </GroupedHeader>
-      {/* The list draws the field's surface, as Edit agent's fields. */}
-      <GroupedList>
-        <TextArea
-          value={shown}
-          onChangeText={setLine}
-          accessibilityLabel={t("agentSetup.firstRun.about.linePersonal")}
-          minHeight={88}
-          scrollEnabled={false}
-          editable={!save.isPending}
-          style={styles.bare}
-        />
-      </GroupedList>
+      {/* Nothing to pick or write before what is saved is here: it would go over it unseen. */}
+      {!settings.data ? (
+        settings.isError ? (
+          <LoadFailed error={settings.error} onRetry={() => void settings.refetch()} />
+        ) : (
+          <Bones />
+        )
+      ) : (
+        <>
+          <GroupedList>
+            {LIFE_AREAS.map((area) => (
+              <GroupedRow
+                key={area}
+                label={t(`teamPlan.lifeArea.${area}`)}
+                checked={picked.has(area)}
+                many
+                onPress={() => toggle(area)}
+              />
+            ))}
+          </GroupedList>
+          <GroupedHeader
+            {...(other
+              ? {}
+              : {
+                  hint: {
+                    name: t("common.about", { label: t("agentSetup.firstRun.about.linePersonal") }),
+                    text: t("agentSetup.firstRun.about.optionalPersonal"),
+                  },
+                })}
+          >
+            {t("agentSetup.firstRun.about.linePersonal")}
+          </GroupedHeader>
+          {/* The list draws the field's surface, as Edit agent's fields. */}
+          <GroupedList>
+            <TextArea
+              value={shown}
+              onChangeText={setLine}
+              accessibilityLabel={t("agentSetup.firstRun.about.linePersonal")}
+              minHeight={88}
+              scrollEnabled={false}
+              editable={!save.isPending}
+              style={styles.bare}
+            />
+          </GroupedList>
+        </>
+      )}
     </SettingsPage>
   );
 }
@@ -680,7 +693,7 @@ function WhoStep({ agent, mode: at }: { agent: Agent; mode: AudienceMode | undef
 
 /** "How Leo works": its instructions, its monthly limit when it pays per use, its model on its AI's screen. */
 function HowStep({ agent }: { agent: Agent }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
   const owns = useOwnsAgent();
   const update = useUpdateAgent(orgId, agent.id);
@@ -695,10 +708,12 @@ function HowStep({ agent }: { agent: Agent }) {
   // Its owner: the person, or one who holds the role that answers for it (ADR 0085, addendum of 2026-11-21).
   const picksModel = onApi && (manages || owns(agent));
   const [instructions, setInstructions] = useState(agent.instructions);
-  const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
-  const typed = budget.trim().replace(",", ".");
-  const amount = typed === "" ? null : Number(typed);
-  const budgetOk = amount === null || (Number.isFinite(amount) && amount >= 0);
+  const [budget, setBudget] = useState(
+    agent.monthlyBudgetUsd == null ? "" : amountText(i18n.language, agent.monthlyBudgetUsd),
+  );
+  const { amount, invalid } = readBudget(budget, i18n.language);
+  // A saved 0 left as it is is no mistake.
+  const budgetOk = !invalid || amount === agent.monthlyBudgetUsd;
   const newBudget = seesBudget && amount !== (agent.monthlyBudgetUsd ?? null);
   const { busy, run } = useStepSave(agent, "how", instructions !== agent.instructions || newBudget);
   const save = () =>
@@ -740,7 +755,7 @@ function HowStep({ agent }: { agent: Agent }) {
             {t("agentSetup.how.budget")}
           </GroupedHeader>
           <BudgetField value={budget} onChangeText={setBudget} editable={!busy} label={t("agentSetup.how.budget")} />
-          {budgetOk ? null : <GroupedFooter>{t("agent.budgetInvalid")}</GroupedFooter>}
+          {budgetOk ? null : <GroupedFooter wrong>{amountProblem(t, i18n.language, budget)}</GroupedFooter>}
         </>
       ) : null}
       {picksModel ? (

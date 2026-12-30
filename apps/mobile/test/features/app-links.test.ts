@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, test } from "bun:test";
 import { APP_PAGES, appPagePath } from "@agenteschat/client/lib/app-pages";
 import { APP_LINK_PATHS, APP_LINK_WEB_QUERIES } from "../../../server/src/app-links";
 import { APP_LINK_PATTERNS } from "../../app.config";
@@ -27,6 +27,12 @@ const linkOf = (url: string) => {
   expect(web).toBe(url.slice(W.length));
   return params;
 };
+
+const os = process.env.EXPO_OS;
+afterEach(() => {
+  if (os === undefined) delete process.env.EXPO_OS;
+  else process.env.EXPO_OS = os;
+});
 
 describe("web addresses → the app's screens", () => {
   test("a conversation at a message, a DM, a thread, in their workspace", () => {
@@ -96,6 +102,7 @@ describe("web addresses → the app's screens", () => {
     expect(to("/settings/usage?tab=accounts")).toBe("/ai-accounts");
     expect(to("/settings/usage?tab=agents")).toBe("/usage?view=agents");
     expect(to("/settings/usage?tab=usage")).toBe("/usage");
+    expect(to("/settings/usage?tab=usage&by=departments")).toBe("/usage?view=departments");
     expect(to("/settings/usage?tab=people")).toBe("/usage?view=people");
     expect(to("/settings/usage?person=u-joao")).toBe("/person-usage/u-joao");
     expect(to("/settings/usage?person=..%2Fsettings")).toBe("/ai-accounts");
@@ -157,9 +164,19 @@ describe("web addresses → the app's screens", () => {
     expect(ownLinkHref(`${W}/org/${O}/routines?open=r1`, `${W}/`)).toContain(
       `to=${encodeURIComponent("/routines/r1")}`,
     );
-    expect(ownLinkHref(`${W}/org/${O}/settings/billing`, W)).toBeNull();
     expect(ownLinkHref(`https://example.com/org/${O}/settings/roles`, W)).toBeNull();
     expect(ownLinkHref("not a link", W)).toBeNull();
+  });
+
+  test("Plan and billing opens its page from inside the app on Android; on the iPhone the app has none", () => {
+    const url = `${W}/org/${O}/settings/billing`;
+    process.env.EXPO_OS = "android";
+    expect(appLinkFromUrl(url, O)).toEqual({ href: "/settings/billing" });
+    expect(linkOf(url)).toEqual({ org: O, to: "/settings/billing" });
+    expect(ownLinkHref(url, W, O)).toBe("/settings/billing");
+    process.env.EXPO_OS = "ios";
+    expect(appLinkFromUrl(url, O)).toEqual({ web: `/org/${O}/settings/billing` });
+    expect(ownLinkHref(url, W, O)).toBeNull();
   });
 
   test("invitations, password resets and sign-ups keep their own paths", () => {
@@ -180,7 +197,6 @@ describe("web addresses → the app's screens", () => {
 
   test("pages the app lacks, and odd ids, open the website; the app's own links stay as they are", () => {
     expect(appLinkFromUrl(`${W}/org/${O}/calendar`)).toEqual({ web: `/org/${O}/calendar` });
-    expect(appLinkFromUrl(`${W}/org/${O}/settings/billing`)).toEqual({ web: `/org/${O}/settings/billing` });
     // A sign-in's result or an action only the website runs stays the website's.
     for (const path of [
       "/settings/connectors?mail=connected&account=x",

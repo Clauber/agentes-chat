@@ -28,7 +28,7 @@ export interface WorkItem {
   since: string;
   /** A run stopped on a person (your ok, your answer): it isn't working, it waits ("esperando você"). */
   waiting: boolean;
-  /** Work another agent handed it: that agent ("ajudando a Ada"), listed where it was handed off. */
+  /** Work another agent handed it: that agent ("a pedido da Ada"), listed where it was handed off. */
   forAgentId: string | null;
   /** The reply that handed it off, once posted: where its row opens the thread. */
   messageId: string | null;

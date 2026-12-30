@@ -1,7 +1,7 @@
 import { Button, Dialog, DialogBody, DialogFooter } from "@agenteschat/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import type { Field } from "@/lib/agent-edit";
+import type { Edits } from "@/lib/agent-edit";
 import { useAgentEdit } from "./context";
 
 /**
@@ -20,8 +20,8 @@ export function EditDialog({
   open: boolean;
   onClose: () => void;
   title: string;
-  fields: Field[];
-  reverts?: Field[];
+  fields: (keyof Edits)[];
+  reverts?: (keyof Edits)[];
   children: ReactNode;
 }) {
   const { t } = useTranslation();

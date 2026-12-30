@@ -108,6 +108,19 @@ describe("an offline computer: the notice", () => {
     expect(dialog.textContent).not.toContain("Dá para voltar");
   });
 
+  test("many agents wait: two by name and how many more, with four faces", async () => {
+    const data = outages();
+    const [first] = data.outages[0]?.agents ?? [];
+    for (const name of ["Bento", "Dora", "Enzo", "Gil", "Hugo", "Iris", "Joel"])
+      if (first) data.outages[0]?.agents.push({ ...first, agentId: `a-${name}`, name });
+    const { api } = setup(data);
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(8);
+    const notice = screen().getByRole("region", { name: "Computadores desconectados" });
+    expect(notice.textContent).toContain("Ada, Atlas e mais 7 esperam por ele");
+    expect(notice.querySelectorAll(".outage__crew > *")).toHaveLength(4);
+  });
+
   test("the Cloud's computer stopped answering: it is looked after, and there is no other computer to switch to", async () => {
     const data = outages();
     const first = data.outages[0];

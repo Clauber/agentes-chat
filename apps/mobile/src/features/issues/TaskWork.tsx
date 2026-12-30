@@ -23,7 +23,7 @@ import {
 import { AMONG_OTHERS } from "@/ui/entrances";
 import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
-import { openConnectAi } from "../ai/NoAiCard";
+import { useAiWayOut } from "../ai/way-out";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory, useNow, useOrgId } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
@@ -62,6 +62,7 @@ export function WorkCard({ issue: i }: { issue: Issue }) {
   const ai = useAiStatus(orgId);
   const reduced = useReducedMotion();
   const w = i.work;
+  const way = useAiWayOut(w?.agentId ?? "");
   if (!w || !isOpen(i)) return null;
   // Stopped because the agent has nothing to think with: say so, and the way out is connecting one.
   const noAi = aiStateOf(ai.data, w.agentId) === "no_ai";
@@ -117,12 +118,9 @@ export function WorkCard({ issue: i }: { issue: Issue }) {
           ) : null}
           <View style={styles.acts}>
             {noAi ? (
-              <Button
-                variant="primary"
-                size="sm"
-                label={t("mobile.ai.connect")}
-                onPress={() => openConnectAi({ agentId: w.agentId })}
-              />
+              way && (
+                <Button variant="primary" size="sm" label={way.label} disabled={way.disabled} onPress={way.onPress} />
+              )
             ) : (
               <Button
                 variant="primary"

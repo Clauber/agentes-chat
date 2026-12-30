@@ -69,6 +69,8 @@ export const ENGLISH: Record<string, string> = {
   "Monta o resumo da semana.": "Puts together the week's summary.",
   "Decisões, entregas e pendências.": "Decisions, deliveries and what is pending.",
   Atendimento: "Support",
+  Engenharia: "Engineering",
+  Jurídico: "Legal",
   "Tom e respostas padrão do suporte.": "The support team's tone and standard answers.",
   "Seja breve e cordial.": "Be brief and kind.",
   "Seja cordial.": "Be kind.",

@@ -21,6 +21,7 @@ import { NO_MCP_RESULT_FILES_ENV } from "./mcp";
 import { validateNetworkMark } from "./network-mark";
 import { agentId8 } from "./paths";
 import {
+  AGENT_CLIS,
   AGENT_DISK_TMP_ROOT,
   AGENT_RAM_ROOT,
   AGENT_TMP_POOL,
@@ -454,6 +455,17 @@ const parsePasswd = (text: string): PasswdEntry[] =>
     return name && /^\d+$/.test(uid) ? [{ name, uid: Number(uid), comment }] : [];
   });
 
+/**
+ * The listed users this computer has. A new system disk has none of them until each agent's next start (`ensure`):
+ * `agents.json` and the homes are kept, `/etc/passwd` isn't. All of them when the computer can't say.
+ */
+export function madeUsers(users: AgentUser[], run: RunCommand = runSync): AgentUser[] {
+  const passwd = run("getent", ["passwd"]);
+  if (passwd.code !== 0) return users;
+  const names = new Set(parsePasswd(passwd.output).map((e) => e.name));
+  return users.filter((u) => names.has(u.user));
+}
+
 function freeUid([first, last]: [number, number], used: Set<number>): number {
   for (let uid = first; uid <= last; uid++) if (!used.has(uid)) return uid;
   throw new RunnerError("internal", `No uid is left for a new agent user in ${first}-${last}`);
@@ -717,7 +729,7 @@ export function systemLauncher(
     // Its plugins' launchers ahead of their programs (its own home's too), so a plugin runs by its name. Here and not
     // in `agentEnv`: the containers service's command is hashed (`ensureContainers`), and a new one restarts every
     // agent's containers.
-    PATH: `${AGENT_PATH}:${home}/.local/bin:${home}/${PLUGIN_RUN}:${home}/${PLUGIN_BIN}`,
+    PATH: `${AGENT_CLIS}:${AGENT_PATH}:${home}/.local/bin:${home}/${PLUGIN_RUN}:${home}/${PLUGIN_BIN}`,
     ...(containers ? { CONTAINER_HOST: socket, DOCKER_HOST: docker ? dockerSocket(u.uid) : socket } : {}),
   };
   if (!systemd) return { prefix: command, env, home };

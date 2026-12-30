@@ -414,6 +414,7 @@ export class AccountBrains {
       relay: { socketPath, command: this.o.relay },
       where: (cwd) => workers.turnContext(agent, cwd ? { cwd } : {}, signal),
       text: async (cwd) => (await workers.turnContext(agent, { cwd, text: true }, signal)).text ?? "",
+      cli: () => accounts.sharedCommand([])[0] ?? "",
       launch: async (cwd) => {
         await this.refreshOver(configDir, signal);
         const l = (this.o.launcher ?? accountLauncher)(signIn, user, cwd, grants);

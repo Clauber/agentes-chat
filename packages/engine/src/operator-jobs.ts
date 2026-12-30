@@ -13,7 +13,7 @@ import {
   UuidCursor,
   uuidOf,
 } from "./operator-paging";
-import { jobsOfRun, LANE_SLOW_FOR_MS } from "./outbox";
+import { jobsOfRun, LANE_SLOW_FOR_MS, waitsSinceSql } from "./outbox";
 
 /**
  * Jobs and usage for the operator API (ADR 0056): what waits in the queue or failed there, and what model calls
@@ -107,7 +107,7 @@ const jobsIn = (q: JobFilters, now: Date) =>
     q.stuck
       ? // Literal states, never parameters: a prepared statement's plan for any values can then still read the open jobs
         // alone (`outbox_open_created_idx`); with parameters it walks every job from the newest.
-        sql`((${outbox.status} = 'pending' and ${lt(outbox.nextAttemptAt, new Date(now.getTime() - OPERATOR_JOB_STUCK_MS))})
+        sql`((${outbox.status} = 'pending' and ${waitsSinceSql} < ${new Date(now.getTime() - OPERATOR_JOB_STUCK_MS).toISOString()}::timestamptz)
           or (${outbox.status} = 'processing' and ${lt(outbox.lockedUntil, now)}))`
       : undefined,
     q.from ? gte(outbox.createdAt, q.from) : undefined,
@@ -202,7 +202,7 @@ export async function operatorJobSummary(db: Database, query: JobFilters, now = 
       status: outbox.status,
       jobs: count(),
       // A null never reaches a decoder: the type says it may still come back.
-      oldestDueAt: sql<Date | null>`min(${outbox.nextAttemptAt}) filter (where ${due})`.mapWith(
+      oldestDueAt: sql<Date | null>`min(${waitsSinceSql}) filter (where ${due})`.mapWith(
         (v: string | Date): Date | null => new Date(v),
       ),
     })

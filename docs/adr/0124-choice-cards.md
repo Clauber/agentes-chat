@@ -3,7 +3,8 @@
 - Status: Accepted. Amended 2026-11-27: how the apps show the reply (a line per question, see "A click answers").
   Amended 2026-12-06: the card is drawn as an agent's question is, its options numbered (see "A card of choices" and
   "Keyboard"). Amended 2026-12-25: a routine's message may carry a card (see the last addendum), and only someone the agent
-  answers may pick (see "Consequences").
+  answers may pick (see "Consequences"). Amended 2026-12-29: an answered card stays as it was, with the pick marked, and
+  the pick's message under it draws nothing (last addendum, which replaces what the 2026-12-20 one says of the apps).
 - Date: 2026-11-02
 - Extends: ADR 0113 (live blocks and polls), 0053 (`ask_user`), 0121 (owner decisions on long work, below)
 - Code: `packages/engine/src/blocks.ts` (`ask_choices`, `answerChoices`, `getChoices`, `choiceReplyText`), `artifacts.ts` (kind `choices`, `choicesText`, limits), `context.ts` (`ASK_CHOICES_LINE`, `PLAIN_WORDS_LINE`), `tools/run-policy.ts` (`HERE`), `access.ts`, `events.ts` (`choices.updated`); server `routes/app/artifacts.ts` (`GET …/choices/{id}`, `POST …/choices/{id}/answer`); client `lib/choices.ts`, `useChoices`, `useAnswerChoices`; web `components/blocks/ChoicesCard.tsx` (on `RequestCard`, `RequestChoices`); phone `features/blocks/ChoicesCard.tsx`; migration `0178_choice_cards.sql`
@@ -98,3 +99,26 @@ questions as `ask_choices`, without `go_on`:
 
 On every card, `ask_choices`' too, only the answers are the person's words, never the questions (`ownBody`, ADR 0250),
 as with `ask_user`: "Email the list to ops@example.com?" answered "no, never" gives nobody that address.
+
+## Addendum 2026-12-29 — an answered card stays where it was
+
+Answering replaced the card by a line of its own (a check, the question and the answer), or folded it to one: the
+conversation moved under the person at their own click, and a second check, the message's receipt, stood alone beside that
+line on hover. An answered card is now the same card, at the same height, on the web and the phone:
+
+- **Its question, its options and their order stay.** The chosen one wears the kit's chosen look (an ink outline on the
+  web, the ink fill on the phone, a tick in its key's place), the others go quiet, and none can be pressed. An answer in
+  one's own words stands where its field was, with the same tick.
+- **Who answered and when take the last line's place**, "Another answer"'s; under an answer in one's own words, the place
+  of its field's buttons. Back and Next still go through several questions, each with its own pick. The card opens on the step it was
+  answered on, and on the first one after a reload.
+- **The × puts away only a card that waits.** One put away comes back once someone answers it, since the pick's message
+  draws nothing under it. The × then goes and its room stays, so the question keeps its lines.
+- **It never folds**, however long: six options with three lines each are about 620 points, and a card that changed size
+  later would move whatever is read then.
+- **The pick's message draws nothing right under its card** (`pickedOnCardAbove`, `onCard` on the row): the card says it.
+  What hangs from the message still shows there: why its agent can't answer, its thread, its reactions. A link to it
+  leads to the card. What its author writes next shows their name again, as no row over it does. Away from its card
+  (other messages came between, its page isn't loaded, the card was deleted) the message is its own record, a line per
+  question with no check and no receipt mark beside it.
+- `ask_user`, a location and a secret keep their card the same way (ADR 0273, addendum of the same date).

@@ -14,8 +14,7 @@ const PLACES = {
   about_you: { path: "/settings/general", names: [SETTINGS, "settings.section.generalPersonal"] },
   workspace: { path: "/settings/general", names: [SETTINGS, "settings.group.org"] },
   ai: { path: "/settings/usage", names: [SETTINGS, "settings.section.usage"] },
-  /** A part of AI and usage's page, with no line of its own. */
-  billing: { path: "/settings/billing", names: [SETTINGS, "settings.section.usage", "settings.section.billing"] },
+  billing: { path: "/settings/billing", names: [SETTINGS, "settings.section.billing"] },
   connectors: { path: "/settings/connectors", names: [SETTINGS, CONNECTORS] },
   /**
    * The app store, a dialog over any page (ADR 0016, addendum of 2026-12-13), by its row's name in the sidebar and the
@@ -110,7 +109,7 @@ export const namesPlace = (text: string) => text.includes("](/") && IDS.some((id
  * (its cached prefix), so this goes with what changes per turn. Null when it names none.
  */
 export function placesNote(prompt: string, locale: AppLocale, to: PlaceFor): string | null {
-  // Longest first, each taken out once found: "Settings › AI and usage › Plan and billing" doesn't name AI and usage too.
+  // Longest first, each taken out once found: a part of a page ("Settings › Vault › …") doesn't name the page too.
   let rest = prompt;
   const named = [...IDS]
     .sort((a, b) => placeName(b).length - placeName(a).length)

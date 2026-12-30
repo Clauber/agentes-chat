@@ -49,12 +49,17 @@ import { useDeviceMutation, useDevices } from "./queries";
 
 export const openComputer = (id: string) => router.push(`/settings/devices/${id}`);
 export const openPhone = (id: string) => router.push(`/settings/devices/phone/${id}`);
+const THIS_PHONE = Platform.OS === "ios" ? "/settings/devices/iphone-setup" : "/settings/devices/android-setup";
 /** This phone's own guide: Android's setup, or the iPhone's steps on the Mac. */
 export const openThisPhone = (machineId?: string) =>
   router.push({
-    pathname: Platform.OS === "ios" ? "/settings/devices/iphone-setup" : "/settings/devices/android-setup",
+    pathname: THIS_PHONE,
     params: machineId ? { machine: machineId } : {},
   });
+/** The computer that guide needs first: how to connect one, which comes back to the guide by itself. */
+export const openComputerForThisPhone = () =>
+  router.push({ pathname: "/settings/devices/connect", params: { kind: "app", phone: "1" } });
+export const backToThisPhone = () => router.dismissTo(THIS_PHONE);
 
 /**
  * Configurações › Dispositivos, as the web's: computers with the phones plugged into them nested under each (status

@@ -86,8 +86,8 @@ work; "Ausente" told people an agent due back later was gone.
     titled by what the latest consultation asked (`subject`, one line of at most 120 characters, `consultSubject`) for
     the same viewers only: whoever doesn't read the anchor, admins included, never gets the question's words. A computer
     brain that parks mid-turn announces its status and its consultation at once (`suspendRunForTool`).
-20. **One set of words and one clock.** Lists say "ajudando a Ada · 22 min", "#vendas", "esperando você · 3 min",
-    "esperando aprovação", "na fila"; chips "Trabalhando · 22 min"; the profile card "Trabalhando · ajudando a Ada". Work
+20. **One set of words and one clock.** Lists say "a pedido da Ada · 22 min", "#vendas", "esperando você · 3 min",
+    "esperando aprovação", "na fila"; chips "Trabalhando · 22 min"; the profile card "Trabalhando · a pedido da Ada". Work
     counts from the hand-off, or the run's start; a wait from when it began (`formatLineTime`); lists tick once a minute
     and show no time in the first one.
 21. **The right hand is each person's own** (ADR 0137). Its face, its busy state and its work come only from the

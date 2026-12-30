@@ -32,7 +32,8 @@ export function CloseIfFirst() {
 }
 
 /**
- * The way on from an invitation that leads this person nowhere. Signed out: the sign-in. Signed in: another account,
+ * The way on from an invitation that leads this person nowhere. Signed out: the sign-in, for who has an account (someone
+ * new who made one there would end up in a workspace of their own). Signed in: another account,
  * which asks first because it signs this one out (`stay`: the invitation goes on from there, signed out), and apart
  * from it the way back to the app (`CloseIfFirst`).
  */
@@ -48,7 +49,12 @@ export function LeaveButton({ stay = false }: { stay?: boolean }) {
   };
   if (!session.signedIn && !leaving)
     return (
-      <Button variant="secondary" wide label={t("mobile.reset.toSignIn")} onPress={() => router.replace("/sign-in")} />
+      <Button
+        variant="secondary"
+        wide
+        label={t("invite.ask.haveAccountSignIn")}
+        onPress={() => router.replace("/sign-in")}
+      />
     );
   return (
     <>

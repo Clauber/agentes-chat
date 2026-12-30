@@ -198,7 +198,7 @@ export const legalRu: Partial<Record<LegalKind, LegalDocument>> = {
       "Что мы собираем, что и куда отправляют агенты, кто может видеть ваше рабочее пространство и какие у вас есть права.",
     courtesy:
       "Настоящий документ является ознакомительным переводом. В случае расхождений между ним и версией на английском языке преимущественную силу имеет версия на английском языке.",
-    updated: "2026-12-26",
+    updated: "2026-12-29",
     sections: [
       {
         id: "overview",
@@ -416,7 +416,7 @@ export const legalRu: Partial<Record<LegalKind, LegalDocument>> = {
         id: "contact",
         heading: "17. Контакты",
         blocks: [
-          "AGENTESCHAT, LLC, осуществляющая деятельность под наименованием agentes.chat. Уведомления: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. Запросы по вопросам защиты данных из ЕС, Соединённого Королевства и Бразилии поступают нашей команде по вопросам конфиденциальности по тому же адресу. За помощью по Сервису пишите по адресу support@agentes.chat. По всем остальным вопросам пишите по адресу hello@agentes.chat.",
+          "AGENTESCHAT, LLC, осуществляющая деятельность под наименованием agentes.chat. Уведомления: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. Запросы по вопросам защиты данных из ЕС, Соединённого Королевства и Бразилии поступают нашей команде по вопросам конфиденциальности по тому же адресу. Наш юридический представитель в Бразилии: Agentes Chat Tecnologia Ltda, CNPJ 70.431.016/0001-34, privacy@agentes.chat. За помощью по Сервису пишите по адресу support@agentes.chat. По всем остальным вопросам пишите по адресу hello@agentes.chat.",
         ],
       },
     ],

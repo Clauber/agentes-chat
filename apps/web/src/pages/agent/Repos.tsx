@@ -5,6 +5,7 @@ import {
   useGitHubRepos,
   useInstallGitHubApp,
   useSetAgentMergeRepos,
+  useUndoAgentRepos,
 } from "@agenteschat/client";
 import { can as orgCan } from "@agenteschat/client/lib/permissions";
 import {
@@ -19,6 +20,7 @@ import {
   repoExists,
   repoListOf,
   repoName,
+  reposText,
   toggleRepo,
 } from "@agenteschat/client/lib/repos";
 import {
@@ -41,12 +43,13 @@ import { AppOnlyRepos } from "@/components/AppOnlyRepos";
 import { ErrorState, LoadingLine } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
 import { navigateAway } from "@/lib/navigate";
-import { ChangedTag, useAgentEdit, WasLine } from "./context";
+import { useToast } from "@/lib/toast";
+import { useAgentEdit } from "./context";
 
 /*
  * Which GitHub repositories the agent may use:
  * in GitHub's dialog on Aplicativos, the chips and "Mudar"; the
- * choice happens in a dialog. Changes go to the page's draft (save bar).
+ * choice happens in a dialog. Each change saves at once, with Desfazer.
  */
 
 const entryIcon = (entry: string, first: boolean): IconName => (first ? "pin" : isAccount(entry) ? "members" : "repo");
@@ -111,7 +114,6 @@ function RepoRow({
   title,
   hint,
   text,
-  status,
   change,
   children,
 }: {
@@ -119,7 +121,6 @@ function RepoRow({
   hint: ReactNode;
   /** What is chosen, when it is no list (every repository, none). */
   text: string | undefined;
-  status?: ReactNode;
   /** The row's action, for who may use it. */
   change: ReactNode;
   children: ReactNode;
@@ -130,7 +131,6 @@ function RepoRow({
       className="agp-repos"
       title={title}
       hint={{ name: t("common.about", { label: title }), text: hint }}
-      status={status}
       value={text}
       under={!text && <span className="agp-repos__list">{children}</span>}
     >
@@ -143,9 +143,8 @@ function RepoRow({
 export function ReposBlock() {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const { g, draft, set, can, changeOf, errors, pickRepos } = useAgentEdit();
+  const { g, repos: r, saveRepos, can, pickRepos } = useAgentEdit();
   const listing = useGitHubRepos(org.id);
-  const r = draft.repos;
   if (!r) return <LoadingLine width={180} />;
   const editable = can("repos");
   const list = r.mode === "all" ? [] : r.list;
@@ -158,26 +157,13 @@ export function ReposBlock() {
           {r.mode === "all" && ` ${t("repos.allHelp", g)}`}
         </>
       }
-      text={r.mode === "all" ? t("repos.all") : list.length === 0 ? t("repos.noneChosen") : undefined}
-      status={
-        errors.repos ? (
-          <span className="newag__err" role="alert">
-            <Icon name="info" size={14} />
-            {errors.repos}
-          </span>
-        ) : (
-          changeOf("repos") && <WasLine changeKey="repos" />
-        )
-      }
+      text={r.mode === "all" ? t("repos.all") : undefined}
       change={
-        <>
-          {changeOf("repos") && <ChangedTag changeKey="repos" />}
-          {editable && (
-            <Button variant="link" onClick={() => pickRepos()}>
-              {r.mode === "all" ? t("repos.choose") : t("repos.change")}
-            </Button>
-          )}
-        </>
+        editable && (
+          <Button variant="link" onClick={() => pickRepos()}>
+            {r.mode === "all" ? t("repos.choose") : t("repos.change")}
+          </Button>
+        )
       }
     >
       {list.map((e, i) => (
@@ -186,9 +172,10 @@ export function ReposBlock() {
           entry={e}
           first={i === 0}
           gone={!repoExists(listing.data, e)}
-          editable={editable}
-          onFirst={() => set("repos", { mode: "some", list: makeFirst(list, e) })}
-          onRemove={() => set("repos", { mode: "some", list: list.filter((x) => x !== e) })}
+          // The last one has no Remove: with none left the agent would have every repository.
+          editable={editable && list.length > 1}
+          onFirst={() => saveRepos({ mode: "some", list: makeFirst(list, e) })}
+          onRemove={() => saveRepos({ mode: "some", list: list.filter((x) => x !== e) })}
         />
       ))}
     </RepoRow>
@@ -197,8 +184,7 @@ export function ReposBlock() {
 
 /**
  * "Pode fazer merge sem perguntar", under the repositories: where the agent merges with no approval card, for its
- * owner or an admin to choose. Saved at once, outside the page's save bar, like "Aprovar sempre": it is a permission
- * on its own, with its own line in the audit.
+ * owner or an admin to choose. A permission on its own, with its own line in the audit.
  */
 export function MergeReposBlock() {
   const { t } = useTranslation();
@@ -239,7 +225,28 @@ function MergeRepoDialog({ chosen, onClose }: { chosen: string[]; onClose: () =>
   const { org } = useOrg();
   const { agent, g, saved } = useAgentEdit();
   const listing = useGitHubRepos(org.id);
-  const save = useSetAgentMergeRepos(org.id, agent.id);
+  const toast = useToast();
+  const set = useSetAgentMergeRepos(org.id, agent.id);
+  const undo = useUndoAgentRepos(org.id, agent.id, true);
+  // A failure says itself (the app's one toast for a save that failed).
+  const failed = () => {};
+  const save = () =>
+    void set.mutateAsync(pick).then((after) => {
+      onClose();
+      toast.show(
+        t("agent.savedToast", g),
+        "info",
+        {
+          label: t("agentPage.undo"),
+          run: () => void undo.mutateAsync({ before: chosen, after }).catch(failed),
+          keeps: true,
+        },
+        t("approval.valueLine", {
+          label: t("repos.merge.label"),
+          value: reposText(t, { mode: "some", list: after }),
+        }),
+      );
+    }, failed);
   const [pick, setPick] = useState(chosen);
   const [q, setQ] = useState("");
   const query = q.trim().toLowerCase();
@@ -265,7 +272,7 @@ function MergeRepoDialog({ chosen, onClose }: { chosen: string[]; onClose: () =>
           <ErrorState message={t("repos.unavailable")} onRetry={() => void listing.refetch()} />
         </div>
       ) : (
-        <Locked when={save.isPending}>
+        <Locked when={set.isPending}>
           <DialogSearchList
             query={q}
             onQueryChange={setQ}
@@ -299,7 +306,7 @@ function MergeRepoDialog({ chosen, onClose }: { chosen: string[]; onClose: () =>
       )}
       <DialogFooter bar>
         <Button onClick={onClose}>{t("common.cancel")}</Button>
-        <Button variant="primary" loading={save.isPending} onClick={() => save.mutate(pick, { onSuccess: onClose })}>
+        <Button variant="primary" loading={set.isPending} onClick={save}>
           {t("common.save")}
         </Button>
       </DialogFooter>
@@ -383,7 +390,7 @@ function AccountRows({
  * "Repositórios da Ada": "Todos os repositórios" on top of
  * the list, which is always there (with Todos on, all of it checked and dimmed); search; the
  * organization's repositories by account. The button says what it will do ("Usar 2
- * repositórios") and puts the choice in the draft. `add` ("Liberar") starts with it checked.
+ * repositórios") and saves the choice. `add` ("Liberar") starts with it checked.
  */
 export function RepoDialog({
   add,
@@ -396,11 +403,11 @@ export function RepoDialog({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const { agent, g, draft } = useAgentEdit();
+  const { agent, g, repos } = useAgentEdit();
   const listing = useGitHubRepos(org.id);
   const app = useGitHubApp(org.id);
   const install = useInstallGitHubApp(org.id);
-  const current = draft.repos ?? { mode: "all", list: [] };
+  const current = repos ?? { mode: "all", list: [] };
   const [pick, setPick] = useState<RepoChoice>(() =>
     add && !covers(current.list, add) ? { mode: "some", list: [...current.list, add] } : current,
   );

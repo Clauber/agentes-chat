@@ -125,6 +125,68 @@ describe("binary files", () => {
   });
 });
 
+describe("a file longer than one read", () => {
+  /** What read_file shows of the file: only its words, without the notes around them. */
+  const wordsOf = (content: string) =>
+    /<external_data source="[^"]*">\n([\s\S]*)\n<\/external_data>/.exec(content)?.[1] ?? "";
+
+  /** Reads as an agent does: on from the offset each part gives, until one gives none. */
+  async function readAll(ctx: ToolContext, path: string) {
+    const parts: string[] = [];
+    let offset: number | undefined = 0;
+    while (offset !== undefined && parts.length < 20) {
+      const { content } = await call(ctx, "read_file", { path, ...(offset ? { offset } : {}) });
+      parts.push(content);
+      const next = /call this again with offset (\d+)\]/.exec(content)?.[1];
+      offset = next === undefined ? undefined : Number(next);
+    }
+    return parts;
+  }
+
+  test("a meeting's transcript is read to its end, and its first part says it isn't the whole", async () => {
+    f = await setup({ machines: true, reply: () => ({ chunks: ["ok"] }) });
+    const { runner } = await connectedComputer(f);
+    const ctx = await runCtx();
+    const lines = Array.from(
+      { length: 1900 },
+      (_, i) => `[${i}] Ana: a decisão número ${i} fica para amanhã de manhã.`,
+    );
+    const transcript = lines.join("\n");
+    expect((await call(ctx, "write_file", { path: "reuniao.txt", content: "x" })).isError).toBeFalsy();
+    const key = [...runner.files.keys()].find((k) => k.endsWith("reuniao.txt")) as string;
+    runner.files.set(key, new TextEncoder().encode(transcript));
+
+    const parts = await readAll(ctx, "reuniao.txt");
+    expect(parts.length).toBeGreaterThan(1);
+    expect(parts.map(wordsOf).join("")).toBe(transcript);
+    // Said before the words too: a model that only reads it after a long part sums up the part as the meeting.
+    expect(parts[0]?.indexOf("Not the whole text")).toBeLessThan(parts[0]?.indexOf("[0] Ana") as number);
+    expect(parts.at(-1)).not.toContain("offset");
+    expect((await call(ctx, "read_file", { path: "reuniao.txt", offset: 9_000_000 })).content).toContain(
+      `The text has ${transcript.length} characters`,
+    );
+
+    // Codex drops the middle of a result past 48,000 bytes: in Japanese that is 16,000 characters.
+    const japanese = Array.from({ length: 2000 }, (_, i) => `[${i}] 次の会議で合計を確認する。\n`).join("");
+    const english = Array.from({ length: 1500 }, (_, i) => `[${i}] The total is checked tomorrow.\n`).join("");
+    const onComputer = { ...ctx, bridge: { machineId: "m1" } };
+    for (const text of [japanese, english + japanese, japanese + english]) {
+      runner.files.set(key, new TextEncoder().encode(text));
+      const bridged = await readAll(onComputer, "reuniao.txt");
+      for (const part of bridged) expect(Buffer.byteLength(part)).toBeLessThan(40_000);
+      expect(bridged.map(wordsOf).join("")).toBe(text);
+
+      // Claude asks for the rest all at once, counting the offsets by the first part's length: nothing is skipped,
+      // also where the text starts in English and goes on in Japanese, which weighs three times as much.
+      const size = wordsOf(bridged[0] as string).length;
+      const ahead = await Promise.all(
+        bridged.map((_, i) => call(onComputer, "read_file", { path: "reuniao.txt", offset: i * size })),
+      );
+      expect(ahead.map((part) => wordsOf(part.content)).join("")).toBe(text);
+    }
+  });
+});
+
 describe("search_files", () => {
   test("matches come as path:line:text inside the outside-data envelope; an older runner is told to update", async () => {
     f = await setup({ machines: true, reply: () => ({ chunks: ["ok"] }) });

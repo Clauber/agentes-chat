@@ -196,7 +196,7 @@ describe("inbox items", () => {
     expect(
       notificationHref(notification({ id: "n", kind: "issue_comment", source: { issueId: "i1", channelId: "c1" } })),
     ).toBe("/issues");
-    // The workspace's billing hold has no screen in the app: its web page opens in the browser.
+    // The workspace's billing hold goes by its web path (`openWebPath`).
     const hold = notification({ id: "n", kind: "org_standing", latest: { billingHold: "past_due" } });
     expect(notificationHref(hold)).toBeNull();
     expect(notificationWebPath(hold, "o1")).toBe("/org/o1/settings/billing");

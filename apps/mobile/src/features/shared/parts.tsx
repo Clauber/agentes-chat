@@ -33,6 +33,7 @@ import {
   useHeaderSlot,
   useScrollUnderPushedOptions,
   useTheme,
+  useToast,
 } from "@/ui";
 import { BAR_MAX_SCALE, BAR_SUBTITLE, BAR_TITLE } from "@/ui/cover";
 import { ROW_ICON, ROW_SMALL, useRowPlace } from "@/ui/Grouped";
@@ -685,6 +686,21 @@ export function copyText(
     },
     () => false,
   );
+}
+
+/**
+ * Copies in the open a text and says it went (`said`, where the system says nothing of its own), or that it couldn't.
+ * Whoever asks for it calls it `copyText` too: `test/copy.test.tsx` lists what every call by that name copies.
+ */
+export function useCopyText(): (text: string, said: string) => void {
+  const { t } = useTranslation();
+  const toast = useToast();
+  return useLatest((text: string, said: string) => {
+    void copyText(text, { confirm: () => toast({ title: said, icon: "copy" }) }).then((went) => {
+      if (went) successHaptic();
+      else toast({ title: t("mobile.app.failed"), icon: "x" });
+    });
+  });
 }
 
 /** Code only (branches, commands). */

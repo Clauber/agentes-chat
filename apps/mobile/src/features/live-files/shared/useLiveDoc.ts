@@ -3,7 +3,7 @@ import type { PeerUser } from "@agenteschat/live/awareness";
 import { useIsFocused } from "expo-router";
 import { useEffect, useMemo, useRef } from "react";
 import { AppState } from "react-native";
-import { lastCookie, readCookie } from "@/lib/auth";
+import { cookieReady, lastCookie } from "@/lib/auth";
 import { useServer } from "@/lib/server";
 import { createSocketFactory } from "@/lib/socket";
 import { INACTIVE_GRACE_MS, useAppActive } from "@/lib/useAppActive";
@@ -122,7 +122,7 @@ export function useLiveDoc(fileId: string, options: { kind?: LiveKind | null; aw
   // The cookie is read again at every (re)connect.
   const socketFactory = useMemo(() => createSocketFactory(lastCookie), []);
   useEffect(() => {
-    void readCookie();
+    void cookieReady();
   }, []);
   const view = useLiveRoom(orgId, fileId, {
     socketFactory,

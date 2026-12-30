@@ -5,8 +5,6 @@ import {
   accountPlugins,
   type CodexPlugin,
   CodexPluginWatch,
-  emptyDirectory,
-  fnv1a64,
   openPlugins,
   putStandIn,
   RETRY_AFTER_MS,
@@ -222,43 +220,4 @@ test("two processes on one account count one failure once", async () => {
   await b.w.done;
   const mark = JSON.parse(readFileSync(path.join(c.base, "1.0.0", ".agentes-retry.json"), "utf8"));
   expect(mark.times).toBe(1);
-});
-
-test("the public plugin directory is there already, empty and fresh, under the account's own name", () => {
-  // FNV-1a's published 64-bit values.
-  expect(["", "a", "foobar"].map(fnv1a64)).toEqual(["cbf29ce484222325", "af63dc4c8601ec8c", "85944171f73967e8"]);
-
-  const { home } = codexHome();
-  const saved = path.join(home, "cache", "remote_plugin_catalog");
-  const signIn = (claims: unknown) => {
-    const id = `x.${Buffer.from(JSON.stringify({ "https://api.openai.com/auth": claims })).toString("base64url")}.x`;
-    const tokens = {
-      access_token: "fake-access",
-      refresh_token: "fake-refresh",
-      account_id: "account-1",
-      id_token: id,
-    };
-    writeFileSync(path.join(home, "auth.json"), JSON.stringify({ tokens }));
-  };
-  const name = (user: string, team: boolean) =>
-    `${fnv1a64(`{"chatgpt_base_url":"https://chatgpt.com/backend-api/","account_id":"account-1","chatgpt_user_id":"${user}","is_workspace_account":${team}}`)}.json`;
-
-  emptyDirectory(home, NOW);
-  expect(existsSync(saved)).toBe(false);
-
-  signIn({ chatgpt_user_id: "user-1", user_id: "other" });
-  mkdirSync(saved, { recursive: true });
-  writeFileSync(path.join(saved, name("user-1", false)), "an old whole directory");
-  emptyDirectory(home, NOW);
-  expect(readdirSync(saved).sort()).toEqual([name("user-1", false), name("user-1", true)].sort());
-  for (const file of readdirSync(saved))
-    expect(JSON.parse(readFileSync(path.join(saved, file), "utf8"))).toEqual({
-      schema_version: 1,
-      fetched_at: "2026-12-25T12:00:00.000Z",
-      plugins: [],
-    });
-
-  signIn({ user_id: "user-2" });
-  emptyDirectory(home, NOW);
-  expect(readdirSync(saved)).toContain(name("user-2", true));
 });

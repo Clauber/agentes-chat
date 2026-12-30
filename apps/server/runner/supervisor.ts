@@ -42,6 +42,7 @@ import { DESKTOP_USE_OPS } from "./desktop";
 import { SHOW_MS } from "./desktop-browser";
 import { freeMemoryNow, MIN_FREE_BYTES } from "./desktop-session";
 import { NetworkChangingError, RunnerError, toMachineError } from "./errors";
+import { SliceFull } from "./full-slice";
 import { localCloneSlot } from "./git";
 import type { RequestScope } from "./handlers";
 import { readJson, writeJson } from "./json-file";
@@ -108,6 +109,7 @@ const RECENT_AGENT_PAUSE_MS = 1000;
 const RECENT_AGENT_QUIET_MS = 5000;
 /** How long a worker may take to say hello once started. */
 const WORKER_START_TIMEOUT_MS = 20_000;
+const START_LATE = "The agent's worker didn't start on this computer in time";
 /** How long a crashed worker's last stderr lines get to arrive after its exit. */
 const CRASH_WORDS_WAIT_MS = 200;
 /** A worker that ran this long before it stopped starts again without a wait. */
@@ -440,6 +442,11 @@ export interface SupervisorOptions {
    * (`recheck`). Absent: the start checks it.
    */
   prepareAgain?: (user: AgentUser, signal: AbortSignal) => Promise<void>;
+  /**
+   * System mode: ends what an agent left running in its full slice (`freeSlice`) while `idle` holds; why there is
+   * still no room, or null. Absent: a full slice is told as it is.
+   */
+  freeSlice?: (agentId: string, full: SliceFull, idle: () => boolean) => Promise<SliceFull | null>;
   /** Tests: how long until the agents whose worker can't start are first checked again. */
   recheckMs?: number;
   /** Tests: `WORKER_START_TIMEOUT_MS`. */
@@ -479,7 +486,10 @@ export interface SupervisorOptions {
   accounts?: (agentId: string) => string[];
   /** The language of the agent's person (`MachineAgent.locale`). */
   locale?: (agentId: string) => string | undefined;
-  /** Is the agent on this computer now? `agents.json` keeps the users of the deleted, archived and moved ones. */
+  /**
+   * Does the server name the agent here now, in its list or by asking something for it? `agents.json` keeps the users
+   * of the deleted, archived and moved ones.
+   */
   here?: (agentId: string) => boolean;
   /** Root's shared git cache (`systemGitCache`); without it a worker's clones get none. */
   gitCache?: (input: { connection: string; repo: string; github: string; uid: number }) => Promise<string | null>;
@@ -581,6 +591,8 @@ interface Worker {
   silent: number;
   /** Started only to see whether it can (`tryAgain`): it ends after its hello. */
   trying: boolean;
+  /** Its start waits for room in the agent's slice (`makeRoom`). */
+  freeing: boolean;
   lastWords: string;
 }
 
@@ -624,6 +636,8 @@ export class Supervisor {
   private readonly failing = new Map<string, WorkerFailure>();
   /** The next look at them (`recheck`), and how many looks in a row left one failing (the backoff). */
   private recheckTimer: ReturnType<typeof setTimeout> | null = null;
+  /** The agents whose full slice is being freed (`makeRoom`), with what comes of it. */
+  private readonly freeing = new Map<string, Promise<SliceFull | null>>();
   private rechecks = 0;
   private rechecking = false;
 
@@ -678,17 +692,16 @@ export class Supervisor {
   private async startRecent(users: AgentUser[]) {
     const { signal } = this.preparing;
     const since = Date.now() - RECENT_AGENT_MS;
-    const here = this.opts.here ?? (() => true);
     const quietIn = () => this.askedAt + (this.opts.quietMs ?? RECENT_AGENT_QUIET_MS) - Date.now();
     for (const [agentId, at] of [...this.recent].reverse()) {
       const user = users.find((u) => u.id === agentId);
-      if (!user || at < since || !here(agentId)) continue;
+      if (!user || at < since || !this.here(agentId)) continue;
       await this.prepared?.(agentId);
       do await new Promise((r) => setTimeout(r, Math.max(RECENT_AGENT_PAUSE_MS, quietIn())));
       while (!this.closed && quietIn() > 0);
       if (this.closed || ((this.opts.memAvailable ?? freeMemoryNow)() ?? 0) < MIN_FREE_BYTES) return;
       // The server's list of the agents here may have come meanwhile.
-      if (!here(agentId)) continue;
+      if (!this.here(agentId)) continue;
       // One that can't start is in the log; its next request tries again.
       await this.ready(this.entry(user, false), signal).catch(() => {});
     }
@@ -700,7 +713,7 @@ export class Supervisor {
     this.opts.guard?.start();
     const users = readAgentUsers(this.opts.home);
     this.prepared = this.opts.prepareExisting?.(users, this.preparing.signal, (agentId, err) =>
-      this.cantStart(agentId, err instanceof Error ? err.message : String(err)),
+      this.failed(agentId, err),
     );
     for (const agentId of new Set([...this.owners.values()].map((o) => o.agentId))) {
       const user = users.find((u) => u.id === agentId);
@@ -741,12 +754,13 @@ export class Supervisor {
     let w = this.entryNow(req.agent);
     if (!w) {
       const started = Date.now();
-      w = await this.entryAfterNetworkSwitch(req.agent, "dropped", scope.signal);
+      const room = this.freeing.has(String(req.agent.id));
+      w = await this.entryAfterWait(req.agent, "dropped", scope.signal);
       // The server's deadline for these is their own timeout plus a fixed slack, so the wait comes out of the
       // command's time rather than getting it cancelled partway through.
       if (req.op === "exec" || req.op === "git.sync") {
         const left = Math.floor(Math.max(1, req.timeoutSeconds) - (Date.now() - started) / 1000);
-        if (left < 1) throw new NetworkChangingError(0);
+        if (left < 1) throw room ? new RunnerError("internal", START_LATE) : new NetworkChangingError(0);
         req = { ...req, timeoutSeconds: left };
       }
     }
@@ -1272,31 +1286,37 @@ export class Supervisor {
       await this.prepared(String(agent.id));
       if (this.closed) throw new RunnerError(closedCode, STOPPING);
     }
-    return this.entryNow(agent) ?? (await this.entryAfterNetworkSwitch(agent, closedCode, signal));
+    return this.entryNow(agent) ?? (await this.entryAfterWait(agent, closedCode, signal));
   }
 
-  /** The agent's worker, or null while its network is switching (`entryAfterNetworkSwitch`). */
+  /** The agent's worker, or null while its network is switching or its full slice is freed (`entryAfterWait`). */
   private entryNow(agent: AgentScope): Worker | null {
     try {
       return this.entry(this.opts.user(agent));
     } catch (error) {
-      if (error instanceof NetworkChangingError) return null;
+      if (error instanceof NetworkChangingError || this.roomFor(agent.id, error)) return null;
       throw error;
     }
   }
 
   /**
    * The switch completes once the agent's old sessions retire (idle, or forced at the drain deadline), so new work
-   * waits for it instead of failing; past the deadline plus a margin it fails with the switch's own message.
+   * waits for it instead of failing; past the deadline plus a margin it fails with the switch's own message. It waits
+   * for room in the agent's full slice too (`makeRoom`), once.
    */
-  private async entryAfterNetworkSwitch(
+  private async entryAfterWait(
     agent: AgentScope,
     closedCode: "dropped" | "internal",
     signal?: AbortSignal,
   ): Promise<Worker> {
     let until: number | undefined;
+    let room = this.freeing.get(String(agent.id));
     for (;;) {
-      await new Promise((r) => setTimeout(r, NETWORK_SWITCH_POLL_MS));
+      if (room) {
+        const still = await room;
+        if (still) throw still;
+        room = undefined;
+      } else await new Promise((r) => setTimeout(r, NETWORK_SWITCH_POLL_MS));
       // A closing supervisor's workers no longer count as running, so the check alone would hand back a worker
       // that never starts again.
       if (this.closed) throw new RunnerError(closedCode, STOPPING);
@@ -1345,6 +1365,7 @@ export class Supervisor {
         greeted: false,
         silent: 0,
         trying: false,
+        freeing: false,
         lastWords: "",
       };
       this.workers.set(user.id, w);
@@ -1367,8 +1388,7 @@ export class Supervisor {
           reject(err);
         },
       };
-      const late = () =>
-        waiter.reject(new RunnerError("internal", "The agent's worker didn't start on this computer in time"));
+      const late = () => waiter.reject(new RunnerError("internal", START_LATE));
       const timer = setTimeout(late, this.startMs);
       const abort = () => waiter.reject(new RunnerError("internal", "Canceled"));
       const done = () => {
@@ -1388,8 +1408,8 @@ export class Supervisor {
   }
 
   /** Starts the worker now, or once its backoff ends; nothing when it runs or a start is set. */
-  private launch(w: Worker) {
-    if (this.closed || w.proc || w.timer) return;
+  private launch(w: Worker, freed = false) {
+    if (this.closed || w.proc || w.timer || w.freeing) return;
     const wait = w.notBefore - Date.now();
     if (wait > 0) {
       w.timer = setTimeout(() => {
@@ -1404,14 +1424,18 @@ export class Supervisor {
       w.user = this.withNetwork(w.user);
       proc = this.opts.start(w.user);
     } catch (err) {
-      const why = err instanceof Error ? err.message : String(err);
-      this.opts.log(`couldn't start the worker of ${w.user.user}: ${why}`);
-      // What waits for it learns why now, not from the start's timeout.
-      const failed = new RunnerError("internal", `The agent's worker couldn't start on this computer: ${why}`);
-      for (const waiter of [...w.waiters]) waiter.reject(failed);
-      // A network that is changing over is a wait, not a computer where nothing runs.
-      if (!(err instanceof NetworkChangingError)) this.cantStart(w.user.id, why);
-      this.stopped(w, null);
+      const room = freed ? null : this.roomFor(w.user.id, err);
+      if (!room) {
+        this.notStarted(w, err);
+        return;
+      }
+      // What waits for it waits for the room too.
+      w.freeing = true;
+      void room.then((still) => {
+        w.freeing = false;
+        if (still) this.notStarted(w, still);
+        else this.launch(w, true);
+      });
       return;
     }
     w.proc = proc;
@@ -1465,6 +1489,18 @@ export class Supervisor {
     });
   }
 
+  private notStarted(w: Worker, err: unknown) {
+    if (this.closed) return;
+    const why = err instanceof Error ? err.message : String(err);
+    this.opts.log(`couldn't start the worker of ${w.user.user}: ${why}`);
+    // What waits for it learns why now, not from the start's timeout.
+    const failed = new RunnerError("internal", `The agent's worker couldn't start on this computer: ${why}`);
+    for (const waiter of [...w.waiters]) waiter.reject(failed);
+    // A network that is changing over is a wait, not a computer where nothing runs.
+    if (!(err instanceof NetworkChangingError)) this.cantStart(w.user.id, why);
+    this.stopped(w, null);
+  }
+
   /** The worker exited: what it ran fails, and it starts again after a backoff when it has tasks or requests waiting. */
   private stopped(w: Worker, proc: WorkerProcess | null, code?: unknown) {
     if (proc && w.proc !== proc) return;
@@ -1506,9 +1542,63 @@ export class Supervisor {
     else w.trying = false;
   }
 
-  /** The agents whose worker can't start here now (`hello.workersFailed`). */
+  private here(agentId: string): boolean {
+    return this.opts.here?.(agentId) ?? true;
+  }
+
+  /** The agents of this computer whose worker can't start here now (`hello.workersFailed`). */
   workersFailed(): WorkerFailure[] {
-    return [...this.failing.values()].slice(0, WORKER_FAILURES_MAX);
+    return [...this.failing.values()].filter((f) => this.here(f.agentId)).slice(0, WORKER_FAILURES_MAX);
+  }
+
+  /**
+   * The agents the server names here changed: one that left is no longer told, one that came is. The next look
+   * (`recheck`) forgets one that left: back after it, it is told again once it is asked for.
+   */
+  agentsChanged() {
+    if (this.failing.size > 0) this.sayFailing();
+  }
+
+  /** An agent's user, network or check failed before its worker's start: told as one that can't start. */
+  refused(agentId: string, err: unknown) {
+    // A network that is changing over is a wait, and a worker that runs has started.
+    if (err instanceof NetworkChangingError || this.workers.get(agentId)?.proc) return;
+    this.failed(agentId, err);
+  }
+
+  /** An agent's check said no: told as it is, but a full slice only once there is no making room in it. */
+  private failed(agentId: string, err: unknown) {
+    if (!this.roomFor(agentId, err)) this.cantStart(agentId, err instanceof Error ? err.message : String(err));
+  }
+
+  /** `makeRoom` for a failure that is a full slice, where this computer can make some; null for any other. */
+  private roomFor(agentId: string, err: unknown): Promise<SliceFull | null> | null {
+    const free = this.opts.freeSlice;
+    return free && err instanceof SliceFull && !this.closed ? this.makeRoom(agentId, err, free) : null;
+  }
+
+  /**
+   * Nothing of an agent starts in a full slice, and what it left running there doesn't go by itself: that is ended,
+   * once at a time for each agent and never under a worker that runs. Null: there is room, and the start may be tried
+   * again. Otherwise why there is none, told as what keeps the agent from working; the next look (`recheck`) tries again.
+   */
+  private makeRoom(agentId: string, full: SliceFull, free: NonNullable<SupervisorOptions["freeSlice"]>) {
+    const going = this.freeing.get(agentId);
+    if (going) return going;
+    const room = free(agentId, full, () => !this.closed && !this.workers.get(agentId)?.proc)
+      .catch((err: unknown) => {
+        this.opts.log(`couldn't free agent ${full.uid}'s slice: ${err instanceof Error ? err.message : String(err)}`);
+        return full;
+      })
+      .then((still) => {
+        this.freeing.delete(agentId);
+        // Its worker started meanwhile, so it had the room.
+        if (!still || this.workers.get(agentId)?.proc) return null;
+        this.cantStart(agentId, still.message);
+        return still;
+      });
+    this.freeing.set(agentId, room);
+    return room;
   }
 
   private cantStart(agentId: string, why: string) {
@@ -1518,13 +1608,13 @@ export class Supervisor {
     this.recheckLater();
     if (before?.error === error) return;
     this.failing.set(agentId, { agentId, since: before?.since ?? new Date().toISOString(), error });
-    this.sayFailing();
+    if (this.here(agentId)) this.sayFailing();
   }
 
   /** The agent's worker can start here again (or the agent is gone). */
   private canStart(agentId: string) {
     if (!this.failing.delete(agentId)) return;
-    this.sayFailing();
+    if (this.here(agentId)) this.sayFailing();
     if (this.failing.size > 0) return;
     this.rechecks = 0;
     if (this.recheckTimer) clearTimeout(this.recheckTimer);
@@ -1554,7 +1644,7 @@ export class Supervisor {
       for (const agentId of users.length > 0 ? [...this.failing.keys()] : []) {
         if (this.closed) return;
         const user = users.find((u) => u.id === agentId);
-        if (user) await this.tryAgain(user);
+        if (user && this.here(agentId)) await this.tryAgain(user);
         else this.canStart(agentId);
       }
     } catch (err) {
@@ -1571,10 +1661,18 @@ export class Supervisor {
     const signal = this.preparing.signal;
     await this.prepared?.(user.id);
     if (this.opts.prepareAgain) {
+      const { prepareAgain } = this.opts;
       const deadline = AbortSignal.any([signal, AbortSignal.timeout(PREPARE_DEADLINE_MS)]);
       const gaveUp = new Promise<void>((r) => deadline.addEventListener("abort", () => r(), { once: true }));
+      const check = () => Promise.race([prepareAgain(user, deadline), gaveUp]);
       try {
-        await Promise.race([this.opts.prepareAgain(user, deadline), gaveUp]);
+        await check().catch(async (err: unknown) => {
+          const room = this.roomFor(user.id, err);
+          if (!room) throw err;
+          const still = await room;
+          if (still) throw still;
+          await check();
+        });
       } catch (err) {
         // A check that didn't end in time, or a network changing over, said nothing about the agent.
         if (!deadline.aborted && !(err instanceof NetworkChangingError))

@@ -18,6 +18,7 @@ import {
   mcpPreset,
   postPersonMessage,
   type RequestHeader,
+  refreshCustomServer,
   saveCustomTools,
   setAgentScopes,
   storeCustomConnection,
@@ -344,13 +345,19 @@ test("a server that repeats what it was sent in its refusal: no error, answer, r
   expect(words).not.toContain(VALUE);
   expect(words).not.toContain("test-key");
 
+  // Connected while it took them, refused since.
   const logged: unknown[] = [];
   const deps = depsOf(fx, { connect: connectOverHttp, log: { warn: (...line: unknown[]) => logged.push(line) } });
-  const { server } = await connected(fx, deps, {
-    serverUrl: SERVER,
-    apiKey: "test-key",
-    headers: [h("X-API-Key", VALUE)],
-  });
+  const { server: added } = await connected(
+    fx,
+    { ...deps, connect: recorder().connect },
+    {
+      serverUrl: SERVER,
+      apiKey: "test-key",
+      headers: [h("X-API-Key", VALUE)],
+    },
+  );
+  const server = await refreshCustomServer(deps, fx.owner.id, fx.org.id, added.id);
   expect(server.toolsError).toContain("gateway: X-API-Key");
   expect(logged).toHaveLength(1);
   const said = JSON.stringify([server, logged, await fx.db.select().from(schema.connectorConnections)]);

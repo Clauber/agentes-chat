@@ -265,6 +265,9 @@ html:not([data-pointer]) .onbw__me:focus-visible {
   line-height: 22px;
   text-wrap: pretty;
 }
+.onbx__lead[data-pending] {
+  visibility: hidden;
+}
 .onbx > * {
   flex: none;
 }
@@ -331,12 +334,12 @@ html:not([data-pointer]) .onbx__back:focus-visible {
 }
 /* A way out in words alone ("Not now"): no arrow, its text on the box's edge. */
 .onbx__back--text {
-  padding-inline: 8px;
+  padding-inline: var(--ghost-plate);
 }
-/* Among the buttons at the footer's end the footer pulls it to that edge by its end: a pull at its start too would leave
-   the group narrower than its words. */
+/* Among the buttons at the footer's end the footer pulls it to that edge by its end: a pull at its start past what its
+   plate has over the gap would leave the group narrower than its words. */
 .onbx__foot > :last-child > .onbx__back--text {
-  margin-inline-start: 0;
+  margin-inline-start: calc(var(--space-2) - var(--ghost-plate));
 }
 .onbx__note {
   display: inline-flex;
@@ -668,6 +671,10 @@ html:not([data-pointer]) .onbx__back:focus-visible {
   .onbx__title {
     font-size: var(--text-h2);
     line-height: 27px;
+  }
+  /* As wide as the footer, under its main button: no pull to either side. */
+  .onbx__foot > :last-child > .onbx__back--text {
+    margin-inline-start: 0;
   }
   /* The way back as a square beside the buttons, which share the rest of the row. */
   .onbx .ac-dialog__foot:has(.onbx__back-label) {

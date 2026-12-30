@@ -322,10 +322,10 @@ describe("the working line while an agent asks another", () => {
     await settle();
     expect(bar()).toBe("Ada está perguntando para Atlas…");
     expect(typingBar().querySelectorAll(".ac-typing__text b")).toHaveLength(2);
-    // The one asked does the work: its face leads the row in its aura, thinking; no face twice on the line.
+    // The one asked does the work: its face leads the row in its aura, thinking; each name has its own.
     const worker = document.querySelector(".working-tail__face .ac-avatar--agent > .ac-aura")?.parentElement;
     expect(worker?.classList.contains("ac-avatar--thinking")).toBe(true);
-    expect(document.querySelectorAll(".working-tail .ac-avatar")).toHaveLength(1);
+    expect(typingBar().querySelectorAll(".ac-typing__text .ac-who > .ac-avatar--agent + b")).toHaveLength(2);
     const clock = typingBar().querySelector(".ac-typing__clock") as HTMLElement;
     expect(clock.className).toContain("ac-num");
     expect(clock.textContent).toMatch(/^\d+:\d\d$/);

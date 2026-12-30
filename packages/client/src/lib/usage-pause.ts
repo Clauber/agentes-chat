@@ -197,14 +197,19 @@ export function usageWaitFix(
   );
 }
 
-/** Notes of a wait on a whole plan's limit that another account of its AI ends, the agent thinking with it at once. */
+/** Notes of a wait on a whole plan (its limit, a subscription that ended) that another AI ends at once. */
 const PLAN_WAIT_NOTES = new Set([
   "plan_limit_wait",
   "plan_limit_wait_unknown",
   "plan_limit_wait_reset",
   "plan_limit_all_wait",
   "plan_limit_all_wait_unknown",
+  "plan_inactive_wait",
 ]);
+
+/** A note whose wait another AI ends, whoever reads it: "Use another AI", or whom to ask for one. */
+export const waitsOnAi = (meta: Record<string, unknown> | null | undefined) =>
+  usageWaitFix(meta, { admin: true, owner: true }) !== null && meta?.bodyCode !== "budget_wait";
 
 /**
  * `usageWaitFix`'s rule, for a wait on a spent budget (`budget`), on one model's own refusal (`model`) or on a whole

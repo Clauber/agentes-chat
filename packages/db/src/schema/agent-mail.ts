@@ -106,6 +106,32 @@ export const agentMailDomains = pgTable(
   ],
 );
 
+/**
+ * What stands under an agent's emails, as a person chose it. `picture` and `photo` name an uploaded one of the
+ * workspace's. The line that says it is an AI is no part of it: the server adds it to every email.
+ * Mirror: `AgentSignature` in packages/client.
+ */
+export type AgentSignature =
+  | {
+      kind: "made";
+      background: "color" | "light" | "day" | "night" | { photo: string };
+      logo: boolean;
+      line: string | null;
+    }
+  | { kind: "picture"; picture: string; line: string | null }
+  | { kind: "text"; text: string | null };
+
+/** The picture an email carries, and the words under it, which are its text's last lines too. */
+export interface AgentMailPicture {
+  /** Its file (`agent-mail/signature.ts` in the engine), named by the hash of its bytes. */
+  picture: string;
+  /** What is read where it doesn't show. */
+  alt: string;
+  lines: string[];
+  /** Says it is an AI, after the agent's name where the picture doesn't have it. */
+  ai: string;
+}
+
 /** An agent's own email address (ADR 0333). `id` is also the app id of its email rooms' messages. */
 export const agentAddresses = pgTable(
   "agent_addresses",
@@ -135,6 +161,8 @@ export const agentAddresses = pgTable(
     writers: text().$type<"anyone" | "team" | "list">().notNull().default("anyone"),
     /** Addresses and `@domains`, lower case. */
     writerRules: text().array().notNull().default(sql`'{}'::text[]`),
+    /** Its own signature, the same on every address it has; null: the workspace's. */
+    signature: jsonb().$type<AgentSignature>(),
     /** An agent's earlier address keeps receiving after it moves to another domain. */
     isCurrent: boolean().notNull().default(true),
     /**
@@ -262,9 +290,14 @@ export const agentMailItems = pgTable(
     /** In: where its sender wants answers. Never followed by itself: an answer goes to who wrote. */
     replyTo: text().array().notNull().default(sql`'{}'::text[]`),
     subject: text(),
-    /** Plain text. The HTML is never stored. */
+    /** Plain text. The HTML of one that came in is never stored. */
     text: text(),
     attachments: jsonb().$type<AgentMailAttachment[]>().notNull().default([]),
+    /**
+     * Out: the picture it carries, with the whole email as HTML around it. Written as it begins, whatever the settings
+     * say later: the provider refuses a repeated send that is not the same to the byte.
+     */
+    signature: jsonb().$type<AgentMailPicture & { html: string }>(),
     state: text().$type<AgentMailItemState>().notNull(),
     /** Why it was held (`person`: someone here did), why nobody answered it, or why it was not sent. */
     reason: text(),

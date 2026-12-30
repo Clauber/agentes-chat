@@ -18,6 +18,7 @@ export * from "./api/agent-email";
 export * from "./api/agent-proxies";
 export * from "./api/ai-hub";
 export * from "./api/apps";
+export * from "./api/billing";
 export * from "./api/client";
 export * from "./api/context";
 export * from "./api/databases";
@@ -128,6 +129,7 @@ export {
   HANDOFF_OVER,
   HELD_STALE_MS,
   type HeldPlace,
+  handoffEnding,
   handoffIsMine,
   handoffScreen,
   heldRowsIn,
@@ -342,6 +344,7 @@ export {
   useDeleteDashboard,
   useHomeBoard,
   useHomeDashboard,
+  useHomeParts,
   usePinnableBlocks,
   usePinWidget,
   usePressWidget,

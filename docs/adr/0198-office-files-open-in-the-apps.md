@@ -4,7 +4,7 @@
 - Date: 2026-11-17
 - Amends: 0025 §3 (uploads past images, PDF and video were download only)
 - Amended by: 0200 (a Word document opens as a live document, its pictures kept; documents download as `.docx`,
-  `.md` and PDF)
+  `.md` and PDF), 0339 §6 (on the phone each stands on a page of its own, an editable copy its one button)
 - Amended 2026-12-25: files the apps have no view of their own for (below)
 - Code: engine `packages/engine/src/office/*` (`readXlsx`, `writeXlsx`, `readCsv`, `readXls`, `readPptx`,
   `writePptx`, `docxToHtml`, `slidesPdf`), routes in `apps/server/src/routes/app/live.ts` (`…/preview`,

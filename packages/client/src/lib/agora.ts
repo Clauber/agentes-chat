@@ -62,12 +62,12 @@ const PHRASE = {
   budget: "agentWork.budget",
 } as const satisfies Record<Exclude<AgoraTaskState, "working">, string>;
 
-/** The agent a task helps (work it handed off), when the reader reads where: "ajudando a Ada". */
+/** The agent a task helps (work it handed off), when the reader reads where: "a pedido da Ada". */
 export const helpsWhom = (item: AgoraItem) =>
   item.kind === "task" && item.task.delegation?.from ? item.task.delegation.agentId : null;
 
 /**
- * What a row says after its agent's name, an agent's line's phrase without its time: "ajudando a Ada" (`forName`: the
+ * What a row says after its agent's name, an agent's line's phrase without its time: "a pedido da Ada" (`forName`: the
  * agent it helps), "trabalhando", "numa rotina", "esperando você", "esperando aprovação", "na fila", "retorno às 00:32".
  */
 export function agoraPhrase(
@@ -84,7 +84,7 @@ export function agoraPhrase(
   if (item.state === "working") {
     if (forName) {
       const g = agentGrammar(forName);
-      return t("chat.consultPanel.helping", { name: g.name, context: g.context });
+      return t("chat.consultPanel.asked", { name: g.name, context: g.context });
     }
     return t(item.task.background ? "agentWork.routine" : "agentWork.working");
   }

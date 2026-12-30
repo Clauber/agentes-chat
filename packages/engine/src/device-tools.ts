@@ -43,7 +43,7 @@ import { lineLocale } from "./requester";
 import { machineScope } from "./right-hand-seats";
 import type { ArtifactCapture } from "./run-tools";
 import { runnerUpdateWay } from "./runner-update";
-import { replyThreadOf } from "./runs";
+import { holderIdOf, replyThreadOf } from "./runs";
 import { SANDBOX_SCOPE, SandboxUnavailableError, truncateOutput, withConnectedMachine } from "./sandbox";
 import { sessionFolder, sessionPathOn, shownPath } from "./session-paths";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
@@ -198,7 +198,7 @@ export function createDeviceToolSource(deps: DeviceToolDeps): ToolSource {
         `The agentes app on ${host.name} is too old to reach phones. ${runnerUpdateWay(status)}`,
         "device.runner_outdated",
       );
-    const stopped = await phoneStoppedBy(ctx.db, ctx.orgId, phone.id, ctx.runId);
+    const stopped = await phoneStoppedBy(ctx.db, ctx.orgId, phone.id, holderIdOf(ctx));
     if (stopped) {
       const who = stopped.name.trim().split(/\s+/)[0] || stopped.name;
       return refusal(
@@ -266,7 +266,7 @@ export function createDeviceToolSource(deps: DeviceToolDeps): ToolSource {
     label: string,
   ): Promise<MachineReplies[Op] | ToolOutput> {
     const hub = hubOf() as MachineCaller;
-    const holder = phoneHolder({ runId: ctx.runId, agentId: ctx.agentId, userId: r.requester, label });
+    const holder = phoneHolder({ runId: holderIdOf(ctx), agentId: ctx.agentId, userId: r.requester, label });
     try {
       const reply = await hub.call<Op>(r.host.id, {
         op,

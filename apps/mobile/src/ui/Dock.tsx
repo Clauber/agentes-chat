@@ -43,16 +43,17 @@ export interface DockShape {
  * nothing to do there says no shape: the glass leaves, and rises again once there is something.
  *
  * `ground`: what scrolls under it dissolves into the page's color before it. `null` over a drawing that runs to the
- * screen's edges, whatever it holds: its words then have a ground of their own in the glass (`dockVeil`). Place it last
- * in the page, which keeps `dockRoom` at its own end.
+ * screen's edges, whatever it holds: its words then have a ground of their own in the glass (`dockVeil`). `bright`: what
+ * goes by under it is light whatever the theme (a PDF's pages, slides), so in the dark they have that ground too. Place
+ * it last in the page, which keeps `dockRoom` at its own end.
  */
-export function Dock({ shape, ground }: { shape: DockShape | null; ground?: null }) {
+export function Dock({ shape, ground, bright = false }: { shape: DockShape | null; ground?: null; bright?: boolean }) {
   const { reducedMotion } = useTheme();
   const { shown, leaving } = useLeaving(shape, reducedMotion ? 0 : motion.fast);
   // The one a page opens with just stands there.
   const [there, setThere] = useState(true);
   if (there && !shape) setThere(false);
-  return shown ? <Floating shape={shown} on={!leaving} there={there} ground={ground} /> : null;
+  return shown ? <Floating shape={shown} on={!leaving} there={there} ground={ground} bright={bright} /> : null;
 }
 
 /** The glass itself, for as long as it is on screen: `on` until it leaves, `there` if its page opened with it. */
@@ -61,11 +62,13 @@ function Floating({
   on,
   there,
   ground,
+  bright,
 }: {
   shape: DockShape;
   on: boolean;
   there: boolean;
   ground: null | undefined;
+  bright: boolean;
 }) {
   const theme = useTheme();
   const { colors } = theme;
@@ -101,7 +104,7 @@ function Floating({
               glass={glass}
               on={on}
               there={there}
-              veiled={ground === null || shape.veiled === true}
+              veiled={ground === null || shape.veiled === true || (bright && theme.scheme === "dark")}
             >
               {shape.content}
             </GlassShape>

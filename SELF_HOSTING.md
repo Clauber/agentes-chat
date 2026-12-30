@@ -38,15 +38,17 @@ log then warns of a `Host` that is no address of this server). If the app has th
 answer nothing, except the app's own addresses (`PUBLIC_URL`, `EXTRA_TRUSTED_ORIGINS`). The web server needs
 to forward only:
 
-- GET and HEAD for `/`, `/s/`, `/api/public-drive/`, `/assets/`, `/report` and `/robots.txt`, preserving
-  range requests and the `Accept` and `Sec-Fetch-*` headers, which tell a person's visit from a program's;
+- GET and HEAD for `/`, `/s/`, `/api/public-drive/`, `/api/fonts/`, `/assets/`, `/report` and `/robots.txt`,
+  preserving range requests and the `Accept` and `Sec-Fetch-*` headers, which tell a person's visit from a
+  program's. Without `/api/fonts/`, presentations show in the browser's own fonts;
 - POST for `/report`, with the `Origin` header.
 
 Keep link paths out of proxy logs and caches. The hostname needs no entry in `EXTRA_TRUSTED_ORIGINS`: one
 listed there stays an address of the app. Setting the URL alone does not make a private host reachable.
 Share a test file and open the copied address from a signed-out browser on the recipient's network.
 
-The address answers at most 300 requests a minute from one network, and as many for the pages' own scripts.
+The address answers at most 300 requests a minute from one network, and 3,000 for the pages' own
+scripts and fonts: one visit to a presentation loads some 90 of them.
 
 With `CONTENT_REPORT_EMAIL=abuse@example.com` and email on, every link's page also has **Report**, a short
 form anyone can send. You get one email per report, with the link and the ids of its workspace, its file
@@ -821,7 +823,7 @@ them unreadable.
 | `agentes-server service install` | Starts it with this computer: at login on macOS (launchd), from boot on Linux (a systemd user unit, kept after you log out). `uninstall` and `status` too. |
 | `agentes-server migrate` | Updates the database to this version, then exits (every start does it too). |
 | `agentes-server db dump --out agentes.sql` | The whole database as SQL. |
-| `agentes-server db restore --in agentes.sql` | A dump into a folder with no database yet (or the upgrade, below). If it fails, the folder stays as it was. |
+| `agentes-server db restore --in agentes.sql` | A dump into a folder with no database yet (or the upgrade, below). It also takes a Postgres server's plain `pg_dump` in UTF-8, whose owners and grants are left out, but not an archive (`-Fc`, `-Ft`). If it fails, the folder stays as it was. |
 | `agentes-server db check` | Opens the database and prints what wrote it. |
 | `agentes-server telemetry` | Prints the next usage report, exactly, and sends nothing. |
 | `agentes-server version` | Its version, and its PGlite's and Postgres's. |
@@ -1007,7 +1009,7 @@ ones a self-hosted instance usually touches:
 | `LANDING_URL` | | The agentes.chat landing page's address, which turns on its waiting list. Leave it unset. |
 | `SMTP_URL` | | Email through your SMTP server: `smtps://user:password@smtp.example.com:465`, or `smtp://` for STARTTLS on 587, which is then required (`?requireTLS=false` at the end allows a relay without TLS on a trusted network). |
 | `MILLIONSEND_API_KEY`, `MILLIONSEND_API_URL` | `https://api.millionsend.com` for the URL | Email through a Resend-compatible API instead: MillionSend, your own MillionSend, or Resend (`https://api.resend.com`). |
-| `AGENT_MAIL_API_KEY`, `AGENT_MAIL_API_URL`, `AGENT_MAIL_WEBHOOK_SECRET`, `AGENT_MAIL_DOMAIN` | | Email addresses for agents, through MillionSend: all four or none (below). `AGENT_MAIL_ONLY_ORGS` keeps them to some workspaces, `AGENT_MAIL_NEW_ADDRESSES=off` gives no agent a new one by itself, and `AGENT_MAIL_OWN_DOMAIN_ORGS` says which may use a domain of their own. |
+| `AGENT_MAIL_API_KEY`, `AGENT_MAIL_API_URL`, `AGENT_MAIL_WEBHOOK_SECRET`, `AGENT_MAIL_DOMAIN` | | Email addresses for agents, through MillionSend: all four or none (below). `AGENT_MAIL_ONLY_ORGS` keeps them to some workspaces, `AGENT_MAIL_NEW_ADDRESSES=off` gives no agent a new one by itself, `AGENT_MAIL_OWN_DOMAIN_ORGS` says which may use a domain of their own, and `AGENT_MAIL_SIGNATURE_ORGS` which sign with a picture. |
 | `EMAIL_FROM`, `EMAIL_REPLY_TO` | `agentes.chat <ping@HOST>`, HOST being the host of `PUBLIC_URL` | Sender of the app's emails. Its domain must be verified with your email provider. |
 | `EMAIL_ART` | `auto` | Where emails get their pictures (the logo, agents' faces): from this server's `/email/` when its address is public, else attached to each message. `attach` always attaches them, for a public address people outside still can't open (an access proxy, a VPN, an IP allowlist). |
 | `FILES_DIR` | `/data/files`, set by the compose file | Folder for uploaded files, on the `files` volume. |
@@ -1135,6 +1137,12 @@ on where it can't, which may take hours to see a new record. Each domain is adde
 it, or after 30 days without its DNS records, so its emails count for that team like all the others. A domain whose email already goes somewhere else is refused:
 a name under it, such as `agents.example.com`, works.
 
+An agent's emails end with its name and `AI agent at <workspace>`, in the workspace's language. List a workspace in `AGENT_MAIL_SIGNATURE_ORGS` (ids, or
+`*` for every one) and the first email of each conversation also carries a picture the server draws of the agent, with
+its name and the workspace's. People can pick its background, or have the agent sign with a picture or a text of their
+own. Jev checks what they write or upload before it is saved: without a Jev key the workspace's small model reads the
+text, nothing looks at a picture, and only addresses and phone numbers in the text are always refused.
+
 **Password reset** needs email, so it shows only with `SMTP_URL` or `MILLIONSEND_API_KEY` set: "Forgot
 my password" on the sign-in page emails a link to the web app's reset page (`/reset-password`).
 
@@ -1153,7 +1161,7 @@ except one a sign-in provider confirmed, which needs email to change.
 
 **Voice messages on this machine.** The `speech` profile runs NVIDIA's Parakeet on this server, as agentes.chat's Cloud does: add `speech` to `COMPOSE_PROFILES` and set `LOCAL_SPEECH_URL=http://speech:8000/v1`, then `docker compose up -d`. The first pull is about 1 GB, its models included; once it has started, it needs no internet, and its network reaches only the app. Parakeet knows 25 European languages and picks the one spoken, once a language guess gives them together at least `SPEECH_LANGUAGE_MIN` (0.7); another language, an unsure guess, a recording it hears no words in, or one that arrives when every worker is taken, goes to the next engine at once, so give it one: `SPEECH_ENGINES=local,deepinfra` with `DEEPINFRA_API_KEY`, for example. Without one, a recording in another language goes out as audio with no words, and a busy server's wait for the job's retries; `SPEECH_LANGUAGE_MIN=0` then gives Parakeet every recording, unsure ones included. By default it takes up to 4 CPUs and 4 GB of memory (`SPEECH_CPUS`, `SPEECH_MEMORY`; Docker refuses more CPUs than the machine has, so set `SPEECH_CPUS=2` on a 2-CPU server), runs 2 recordings at once on 2 threads each (`SPEECH_WORKERS`, `SPEECH_THREADS`) and lets 4 more wait up to 3 seconds each (`SPEECH_QUEUE`, `SPEECH_WAIT_SECONDS`); a short note takes a few seconds. `LOCAL_SPEECH_API_KEY`, when set, is the key both sides use. The service runs `ghcr.io/agentes-chat/speech`, published with each release under the app's tags, and `AGENTES_SPEECH_IMAGE` holds a version; from a checkout, `docker build -t agentes-speech:local deploy/speech` builds it (downloading the models from Hugging Face), with `AGENTES_SPEECH_IMAGE=agentes-speech:local`.
 
-**Calls.** Voice and video calls, with people and with agents, need a voice service: it carries the calls' audio and video, hears what is said and gives agents their voices. agentes.chat Cloud provides it; this project doesn't include one. Without `VOICE_SERVICE_URL`, `VOICE_SERVICE_TOKEN` and `VOICE_BRIDGE_TOKEN` (all three or none) a self-hosted server has no calls, and the apps show no call button. The protocol a voice service speaks is in `docs/adr/0298-calls.md`.
+**Calls.** Voice and video calls, with people and with agents, need a voice service: it carries the calls' audio and video, hears what is said and gives agents their voices. agentes.chat Cloud provides it; this project doesn't include one. Without `VOICE_SERVICE_URL`, `VOICE_SERVICE_TOKEN` and `VOICE_BRIDGE_TOKEN` (all three or none) a self-hosted server has no calls, and the apps show no call button, unless agentes.chat turned calls on for it (**agentes.chat's voice service** in Optional services and what they receive). The protocol a voice service speaks is in `docs/adr/0298-calls.md`.
 
 Recordings are kept with your files, outside the Drive, for `VOICE_RETENTION_DAYS` (90 by default; 0 keeps them forever). A daily sweep then deletes the audio; the message and its words stay for agents and search, and the player says the recording is gone.
 
@@ -1523,7 +1531,7 @@ party only when you turn that service on:
 | Another provider (OpenAI- or Anthropic-compatible) | An organization's endpoint (Settings → AI and usage → Other provider) | What the other model providers receive, sent to the address the organization typed. When it is saved, the server also reads that address's model list and makes one small test call per model. |
 | OpenRouter | An organization's key | What the other model providers receive, passed on by OpenRouter to the model's own provider (the organization's OpenRouter privacy settings decide which may keep it). While a workspace has an OpenRouter key, the server also reads OpenRouter's public model list, with no key: about once an hour, and up to once a minute while agents' runs ask for a model the list lacks. |
 | OpenCode | Always on | Nothing of yours: the server reads OpenCode Go's public model list, with no key, at boot and about once an hour, so that plan's model picker stays current. If the list is out of reach, the picker uses the list built into this version. |
-| Coding CLIs' vendors | On by default (`CLI_RELEASES`). `CLI_RELEASES=off` in `.env` stops every one of these reads | Nothing of yours: about once an hour, even with no computer connected, the server reads each coding CLI's newest release the way its own installer does, with no key, so connected computers get new versions without a server update (ADR 0327): `api.github.com` (Codex, OpenCode), `downloads.claude.ai` (Claude Code), `cursor.com` and `downloads.cursor.com` (Cursor), `x.ai` (Grok Build), Google's `run.app` manifest service and `storage.googleapis.com` (the Antigravity CLI), and `static.devin.ai` (the Devin CLI). Cursor and Grok Build publish no hash, so for each new version of either the server downloads every build twice, 30 minutes apart, and compares them. Each vendor sees this server's IP address. |
+| Coding CLIs' vendors | On by default (`CLI_RELEASES`). `CLI_RELEASES=off` in `.env` stops every one of these reads | Nothing of yours: about once an hour, even with no computer connected, the server reads each coding CLI's newest release the way its own installer does, with no key, so connected computers get new versions without a server update (ADR 0327): `api.github.com` (Codex, OpenCode), `downloads.claude.ai` (Claude Code), `cursor.com` and `downloads.cursor.com` (Cursor), `x.ai` (Grok Build), Google's `run.app` manifest service and `storage.googleapis.com` (the Antigravity CLI), and `static.devin.ai` (the Devin CLI). Cursor and Grok Build publish no hash, so for each new version of either the server downloads every build twice, 30 minutes apart, and compares them. Each vendor sees this server's IP address. What your agents then run: "New versions of the coding CLIs" below. |
 | TypeSafe Jev | `TYPESAFE_API_KEY`, or the key the owner adds in **Settings → AI and usage** (the variable wins). Either way it is your own key, so TypeSafe bills your account; with an OpenRouter key (`sk-or-…`) the same requests go through OpenRouter, which passes them on to TypeSafe and bills your OpenRouter account. | To pick which agent answers a message nobody @mentioned: the channel's name and topic, the message (up to 4,000 characters), recent messages (up to 800 each), and the name, role, description and tools of the channel's agents. To pick an agent's model or the tools they load: their name, role and instructions (up to 1,500 characters), the message (up to 2,000) and recent messages (up to 400 each). Also the messages and memory items it is asked to judge (a request to stop, a hand-off, a permission change, whether to archive a memory), a long run's task and latest words with the tool calls and the start of the results it may set aside, a mission's commands it is asked to rate with the mission's goal and current step, the names and descriptions of a connector's tools, and, when a message meets no AI connected, that message (up to 4,000 characters), to tell whether it asks to connect one. When an agent is about to publish a post or make a public link (only with `ASKED_MEANS_APPROVED` on; it is off by default), to tell whether the person had asked for it: what they typed for it, everything they typed in that conversation in the day before (to anyone, in any of its threads) and what they wrote after it in any conversation that agent takes part in, or in the comments of those files; the agent's messages and questions their words answer; the names of the files they attached; and the post's words and files, or the file's name with those of up to 10 other files called much the same. That is up to 8,000 characters of what was said, and as many again for each part of what they wrote after; past that, or in a confidential thread, nothing is sent and the card opens. With `ASKED_MEASURE` on (off by default), the same of the person's words, but not what they wrote after, with the action an approval card shows and up to 10 other cards of that request for the same app, all with their parameters (up to 8,000 characters more), to count which cards they had already asked for; nothing where any of it carries a credential. For a person who talks to several workspaces from an outside chat, that message (up to 2,000 characters), the post it replied to (up to 1,000) and, per workspace, its name, the start of its context, its agents' names and roles, its channels' names and its people's first names, to tell which workspace the message is about (only Jev reads this: without it, the message stays in the workspace the person talks to). On agents' computers, what is on the screen it is asked to look at: the page's address, its text and a screenshot. Without it, a small model on one of the organization's API keys picks and judges instead, each person's own plan picks for their own messages on a server that had a workspace before 2026-11-18, and simple rules do the rest. Some memory and tool decisions go back to what they did before Jev, nothing guesses what to connect, and nothing is read from images. |
 | Voyage AI, DeepInfra, OpenAI or another embeddings server | `EMBEDDINGS_PROVIDER=voyage` with `VOYAGE_API_KEY`, or `EMBEDDINGS_PROVIDER=openai` with `EMBEDDINGS_URL` | The text of what `EMBEDDINGS_KINDS` lists (memory items by default) as it is indexed, up to 8,000 characters each, and search queries. With `EMBEDDINGS_FALLBACK_URL`, some search queries also go to that second server. The `embeddings` profile keeps them on this machine. Without one, search is full-text only. |
 | Web search for agents | Always on: DuckDuckGo's HTML page with no key, unless `BRAVE_SEARCH_API_KEY` (Brave Search) or `SEARXNG_URL` (your own SearXNG) is set; an agent with a browser on their computer searches there instead (Google, then Bing or DuckDuckGo) | The words an agent searches for (`web_search`). `web_fetch` opens the public pages an agent asks for, from this server: never an internal or private address. |
@@ -1532,6 +1540,7 @@ party only when you turn that service on:
 | MillionSend or Resend | `MILLIONSEND_API_KEY` | Each email the app sends: recipients, subject and body, links included. `SMTP_URL` uses your own mail server instead. |
 | MillionSend, for agents' own addresses | `AGENT_MAIL_API_KEY` with the other `AGENT_MAIL_*` | Each agent's address and name with its workspace's name, and every email the agent gets or sends: people outside write to that MillionSend, which keeps the email and its files and checks them, and this server reads them there. |
 | agentes.chat push relay | A phone signed in to the instance: an Android phone unless `FIREBASE_SERVICE_ACCOUNT` is set, an iPhone unless `APNS_KEY` is, neither when `PUSH_SENDER` is `direct` or `off` | Once, to register the instance: its version. Then, for each push to that phone: its push token (FCM's or Apple's; for an iPhone also the app's bundle id), a title (up to 80 characters), a line of text (up to 180) and what the notification opens (ids of the workspace, conversation or request), which the relay passes to Firebase Cloud Messaging or to Apple without keeping them. |
+| agentes.chat's voice service | The server's owner copies the **Server ID** in **Settings → About agentes.chat**, with the button or by hand, on a server without `VOICE_SERVICE_URL`. `CALLS_SERVICE_URL=` (empty) in `.env` turns it off: no Server ID, and nothing asked | From the copy, for 7 days at most or until the answer is yes: the question whether this server has calls, with its Server ID, the secret that proves the ID, the server's version and the number of the protocol it speaks. It asks at once, each minute for an hour, then every 15 minutes, and each minute too while the page with the ID is open; copying again starts over. Until the ID is copied, opening the page sends nothing. Once agentes.chat turned calls on for the server, while people use the app or agents work: the same question, at most once a minute for each process of the server (after one that failed, at most every 15 seconds); and, in a call or not, a request for the list of voices when an agent's settings or page is opened or an agent changes its voice, and one for each sample played, with the voice, the language and the pace. Every request carries the ID, its secret and the protocol's number. A server too old for the voice service has no calls until it is updated, and says so under its Server ID. In a call: its sound, video and shared screens, the names of who is in it and of the call, and people's connection addresses, as in any video call; and for the agents in it, what is said and what they answer, their name, role and instructions, the workspace's name, context and the names to recognize when spoken, the conversation's last messages, and, while an agent works for the call, what it is doing, the title and site of the page in its browser, and what it is waiting for. The keys and plans agents think with never go there. Back comes, for the server to keep and act on: who joined, left and spoke, what was said, and a picture of the screen someone shares as they ask for work, which is where an agent's work for a call starts. |
 | Firebase Cloud Messaging (Google) | An Android phone signed in to the instance (through the relay above, or directly with `FIREBASE_SERVICE_ACCOUNT`) | For each push to that phone: its FCM token, the title, the line of text and what the notification opens. Directly, also a request signed with the service account's key, for an access token. |
 | Apple Push Notification service | An iPhone signed in to the instance (through the relay above, or directly with `APNS_KEY`) | For each push to that iPhone: its device token, the app's bundle id, the title, the line of text and what the notification opens. Directly, each request also carries a token signed with the APNs key. |
 | Your browser's push service (Google, Mozilla, Apple, Microsoft) | Someone turns on **Notifications in this browser** (`WEB_PUSH=off` hides it) | For each push to that browser: the notification encrypted to that browser (RFC 8291), which the push service can't read, the instance's public key, and a contact for the instance: `PUBLIC_URL` when it is a public https address, else the `EMAIL_FROM` address, else agentes.chat's site. |
@@ -1539,6 +1548,25 @@ party only when you turn that service on:
 | A Chatwoot-compatible support chat you choose | `SUPPORT_CHAT_URL`, `SUPPORT_CHAT_WEBSITE_TOKEN` and `SUPPORT_CHAT_HMAC_TOKEN`, all three | When a signed-in person opens **Contact us**, their browser or phone loads that server's chat page and sends it their id (signed with `SUPPORT_CHAT_HMAC_TOKEN` by this server), name and email, the workspace's id, their role and the app's version, then what they write there. Nothing before they open it. |
 | The picture host of a bridged surface | A surface (`SURFACE_*` or `SURFACES`) whose service sends the sender's picture when it links them | When an account with a linked sender who has a picture opens **Linked accounts** or the link's confirm step, their browser or phone loads that picture straight from the address the service sent (https only): the host gets the viewer's IP address and user agent and when they looked, no referrer and no cookie of this server. Nothing when the service sends no picture: the apps show initials. |
 | Tailscale | `COMPOSE_PROFILES=tailscale`, or the desktop app's **Access from other devices** | Its coordination server keeps the server's name, tailnet addresses and public keys, as for any device in your tailnet. Connections are encrypted end to end (WireGuard), through Tailscale's relays when no direct path exists; with Funnel, visitors' connections pass through Tailscale's servers, still encrypted to this server. The HTTPS certificate comes from Let's Encrypt, which publishes the server's name in the public Certificate Transparency log. |
+
+**New versions of the coding CLIs.** They follow their vendors by themselves; you have no step to take.
+
+- *Computers whose runner was set up with `--system`*, this server's own included: a new stable release is found within
+  the hour, each computer downloads it within 30 minutes (one that was asleep, once it is awake again), and its
+  agents start with it from their next turn on.
+- *A person's own computer* runs its own copy of a CLI while that is as new, otherwise the runner's.
+- *An exception*: a version that needs a change in agentes.chat first (today OpenCode 2). The agents of a `--system`
+  computer stay on the copy its setup installed until a server update has that change, then follow by themselves again.
+- *A `--system` computer whose setup installed no copy of a CLI*, or one too old to run turns: its agents run the
+  runner's download, each new version as it comes, OpenCode 2 included.
+
+What you can still do: `CLI_RELEASES=off` in `.env` and a restart stop it all, and the agents of `--system` computers go
+back to the copy their setup installed. To choose per CLI instead, set `OPERATOR_API_TOKEN` (the operator API, above):
+`PUT /clis/releases/{cli}/{version}/state` with `{"state":"held"}` takes those agents off one bad release, back to the
+one before (or their setup's copy), until the CLI's next. With that token set, a CLI none of your agents followed yet
+waits for you to send it once, with `{"state":"fleet"}`; those already followed go on by themselves. A person's own
+computer keeps a version it already runs either way, and so do the agents of a `--system` computer with no copy from its
+setup to go back to, unless the earlier version is still on its disk (the runner keeps one for about a day).
 
 **Error reports (optional).** With `SENTRY_DSN` (a project's DSN on a Sentry-compatible server), the
 server reports its unexpected errors: crashes, requests that fail with a 500, background jobs that fail,
@@ -2168,11 +2196,17 @@ curl -fsSL http://127.0.0.1:3000/api/machines/install.sh | sh -s -- --system --d
 ```
 
 Within a minute it shows as "This server's computer" in each of those organizations, and agents
-without a computer start using it; admins stop it per organization there. `HOST_COMPUTER_TOKEN` can't
-be set with `ALLOW_SIGNUP=true`, and a new token retires the old one's connections when the server
-restarts. Its agents reach the app at the address the runner connects to and the ports Docker publishes
-on public addresses (Caddy's 80 and 443), never Postgres or the containers' network; a service you run
-natively on this machine for them takes `sudo agentes-runner services allow tcp/<port>` (`tcp/443` for
+without a computer start using it; admins stop it per organization there. On Linux as root, an AI account
+works only in the organization it was connected in, so connect it in each one that needs it. One connected
+with an older version, which didn't keep that, still shows in all of them. It goes from all of them when
+any one of them removes it or is deleted, or when the person it belongs to there leaves. To replace it,
+remove it first, then connect it in each organization that needs it and give it to its agents again:
+connecting it while the old one is still there can be refused as a duplicate.
+
+`HOST_COMPUTER_TOKEN` can't be set with `ALLOW_SIGNUP=true`, and a new token retires the old one's
+connections when the server restarts. Its agents reach the app at the address the runner connects to and
+the ports Docker publishes on public addresses (Caddy's 80 and 443), never Postgres or the containers'
+network; a service you run natively on this machine for them takes `sudo agentes-runner services allow tcp/<port>` (`tcp/443` for
 agentes.chat behind a `tailscale serve`, an nginx or a Caddy outside Docker). The Kotlin compile daemon
 doesn't run there: the computer keeps the default uid range, and Kotlin compiles inside Gradle.
 
@@ -2337,6 +2371,16 @@ the app is down, the app restarted while it ran: on 0.1.1 or older, a starting a
 migration in a way the migration waits for too, so neither ends. Stop `migrate` with Ctrl-C and run
 `docker compose up -d`: the new version finishes the migration as it starts.
 
+Any other migration needs its table to itself for a moment, and a running dump holds every table until
+it ends. The migration asks for 5 seconds at a time, for about 5 minutes, and logs `a migration waited
+too long for a lock` with what holds it. If the dump takes longer, the upgrade stops with a
+`lock timeout` error. Nothing is lost, and there is nothing to restore:
+
+- After `docker compose up -d`, the app restarts and tries again by itself. It is down until the dump
+  ends, then it comes up.
+- `docker compose run --rm agentes migrate` doesn't try again, and the running version keeps serving. Run
+  it again once the dump has ended, and only then run `docker compose up -d`.
+
 Migrations only go forward, and a version refuses to start on a database that a newer one migrated.
 Take a dump before a big jump (Backups below): rolling back is the previous pin plus that dump.
 
@@ -2436,7 +2480,7 @@ where it can reach them (`S3_*`, or Postgres without `FILES_DIR`), and one on th
 outside Docker a `PORT` of its own. The built-in database (on this computer, without Docker) belongs
 to one process and takes no worker.
 
-Each process brakes before the kernel stops it: its job slots stop growing past 70% of its container's
+Each process brakes before the kernel stops it: its job slots stop growing past 80% of its container's
 memory limit and its long jobs shed past 85%, so the limit is what decides when. Once workers take
 the runs, the app mostly holds the open apps' connections: give it `AGENTES_MEMORY=4g` and
 `OUTBOX_MAX_IN_FLIGHT_CEILING=32`, and each worker its own `AGENTES_WORKER_MEMORY` (`8g`, as above).
@@ -2445,7 +2489,8 @@ reconnects to the others, instead of the whole machine swapping.
 
 A worker whose memory keeps it from taking the runs that wait, for two minutes, stops on its own as for a
 deploy (its log says `starts over`) and hands its work back: `restart: unless-stopped`, as above, starts
-it again. Elsewhere, have your supervisor start it again after any exit, a clean one too.
+it again. Beside another worker it does so earlier, one at a time: once its memory only grew and passes 70%
+of its limit, at a minute when no run waits. Elsewhere, have your supervisor start it again after any exit, a clean one too.
 
 When a process is overloaded (its event loop late by over `LOAD_SHED_EVENT_LOOP_MS`, or a database
 connection slower than `LOAD_SHED_DB_WAIT_MS` to come), it turns new connections and the apps' reads
@@ -2533,8 +2578,8 @@ To lose less than a day with dumps, dump more often:
 hours of your choice instead, such as the quiet hours of your users, `BACKUP_HOURS` lists them in UTC
 (`BACKUP_HOURS=2,8` dumps at 02:00 and 08:00 UTC) and replaces `BACKUP_INTERVAL_HOURS`. Each dump is
 the whole database, so with hourly dumps a shorter `BACKUP_RETENTION_DAYS` keeps the bucket small. While
-a dump runs, an upgrade's migration that changes a table waits for it to end, and the app's requests to
-that table wait behind the migration: once a dump takes minutes, upgrade between dumps.
+a dump runs, an upgrade can't change a table: it tries for about 5 minutes, then stops with an error
+(*Upgrades* says what to do). Once a dump takes minutes, upgrade between dumps.
 Create a private bucket for the dumps alone, since they hold every message, and a key that can read,
 write and delete in it. Then add to `.env`:
 
@@ -2703,6 +2748,9 @@ On a new server: the compose file and the old `.env`, `docker compose up -d --wa
 restore commands above (with the old `.env`, `list` and `fetch` reach the bucket from there too), then
 `docker compose up -d`. Restore into the version that took the dump or a newer one.
 
+A restored copy keeps the original's Server ID, so while both run they are one server to agentes.chat's voice service
+and can end each other's calls: set `CALLS_SERVICE_URL=` (empty) in the `.env` of the one that isn't the real one.
+
 On Tailscale, the new server needs a key of its own: its login stays in the old server's
 `tailscale-state` volume. On https://console.tailscale.com/admin/machines, remove the old server
 (its **⋯** menu, **Remove**) so the new one gets the same name, then run the setup in the restored
@@ -2754,6 +2802,10 @@ before the upgrade. "Migration … does not match the database's applied migrati
 the migration, the field that differs (hash or date) and both values. Either the image was built from
 edited migrations (committed migrations never change), or the database once ran a build that was never
 released. Nothing was migrated; open an issue with that line.
+
+**`a migration waited too long for a lock`.** Something reads the database while the upgrade wants to
+change it, usually a dump; the line names it. It is tried again for about 5 minutes. After that nothing is
+lost and there is nothing to restore: *Upgrades*, above, says what to do.
 
 **`Invalid configuration`, then restarts.** A required value is missing or malformed in `.env`; the
 log lists each one.

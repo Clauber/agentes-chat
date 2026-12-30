@@ -338,8 +338,10 @@ describe("the Cloud's plan gate tells the truth", () => {
 
   test("the phone's words for a hold: where to pay for whoever pays, who can for anyone else, never a link", () => {
     const t = ((key: string, o?: { a: string; b: string }) => (o ? `${o.a} ${o.b}` : key)) as unknown as TFunction;
-    expect(planHoldPhoneLine(t, true)).toBe("connectAi.billing connectAi.billingWeb");
-    expect(planHoldPhoneLine(t, false)).toBe("connectAi.billing standing.billing.askAdmin");
+    expect(planHoldPhoneLine(t, "connectAi.billingWeb")).toBe("connectAi.billing connectAi.billingWeb");
+    expect(planHoldPhoneLine(t, "standing.billing.askAdmin")).toBe("connectAi.billing standing.billing.askAdmin");
+    // Nothing left to say: what the hold stops, alone.
+    expect(planHoldPhoneLine(t, null)).toBe("connectAi.billing");
   });
 
   test("a kept message follows the hold first: a key saved earlier reads as ready and changes nothing", () => {
@@ -353,13 +355,17 @@ describe("the Cloud's plan gate tells the truth", () => {
 
   test("on the phone a hold closes keys in words, with the same way out", () => {
     const t = ((key: string, o?: { a: string; b: string }) => (o ? `${o.a} ${o.b}` : key)) as unknown as TFunction;
-    expect(planHoldPhoneLine(t, true, "keys")).toBe("connectAi.key.closed connectAi.billingWeb");
+    expect(planHoldPhoneLine(t, "connectAi.billingWeb", "keys")).toBe("connectAi.key.closed connectAi.billingWeb");
   });
 
   test("on the phone the onboarding's team waits for its plan in words, with the same way out", () => {
     const t = ((key: string, o?: { a: string; b: string }) => (o ? `${o.a} ${o.b}` : key)) as unknown as TFunction;
-    expect(planHoldPhoneLine(t, true, "team")).toBe("standing.billing.teamReady connectAi.billingWeb");
-    expect(planHoldPhoneLine(t, false, "team")).toBe("standing.billing.teamReady standing.billing.askAdmin");
+    expect(planHoldPhoneLine(t, "connectAi.billingWeb", "team")).toBe(
+      "standing.billing.teamReady connectAi.billingWeb",
+    );
+    expect(planHoldPhoneLine(t, "standing.billing.askAdmin", "team")).toBe(
+      "standing.billing.teamReady standing.billing.askAdmin",
+    );
   });
 
   test("a dimmed plan's rows always have words: the hold's, the computer's, or that it has none", () => {

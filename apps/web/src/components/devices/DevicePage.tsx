@@ -426,11 +426,8 @@ function ComputerPage({ machineId }: { machineId: string }) {
   const tasksEditable = mayChangeTasks(d, me.user.id, admin);
   const pausedFromApps = status.kind === "paused" ? pausedByText(t, i18n.language, machine?.paused, me.user.id) : null;
   const pausable = machine?.canManage && machine.online ? machine : null;
-  const save = (input: Parameters<typeof update.mutate>[0], done?: string) =>
-    update.mutate(input, {
-      onSuccess: () => done && toast.show(done),
-      onError: (err) => toast.show(errorText(t, err), "error"),
-    });
+  const save = (input: Parameters<typeof update.mutate>[0]) =>
+    update.mutate(input, { onError: (err) => toast.show(errorText(t, err), "error") });
   const target: DeviceTarget = { kind: "computer", device: d };
   // This server's own computer stops being used here (and can be again), it isn't removed.
   const host = d.machineKind === "host";
@@ -558,7 +555,7 @@ function ComputerPage({ machineId }: { machineId: string }) {
               id="dv-pc-about"
               description={d.description}
               editable={d.mayManage}
-              onSave={(description) => save({ id: d.id, description }, t("devices.description.saved"))}
+              onSave={(description) => update.mutateAsync({ id: d.id, description })}
             />
           )}
           <WhoCanUseRow
@@ -884,15 +881,7 @@ function PhonePage({ phoneId }: { phoneId: string }) {
               id="dv-phone-about"
               description={p.description}
               editable={p.mayManage}
-              onSave={(description) =>
-                update.mutate(
-                  { id: p.id, description },
-                  {
-                    onSuccess: () => toast.show(t("devices.description.saved")),
-                    onError: (err) => toast.show(errorText(t, err), "error"),
-                  },
-                )
-              }
+              onSave={(description) => update.mutateAsync({ id: p.id, description })}
             />
           )}
           {p.audience ? (

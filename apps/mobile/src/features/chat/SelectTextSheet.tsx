@@ -68,8 +68,9 @@ export function SelectTextSheet({
   const name = app?.name ?? (dir.nameOf(message.author) || t("mobile.chat.someone"));
   // The words its row shows (`rowWordsOf`), a reminder's without the mentions it opens with.
   const body = useMemo(() => {
-    // Of one that only passes another on (ADR 0337), that one's.
-    const words = rowWordsOf(message, t, i18n.language, false).body || (forwardedOf(message.meta)?.body ?? "");
+    const shown = rowWordsOf(message, t, i18n.language, false);
+    // Of one whose card says them, the message's own. Of one that only passes another on (ADR 0337), that one's.
+    const words = shown.body || shown.said || (forwardedOf(message.meta)?.body ?? "");
     return isReminderMessage(message.meta) && reminderOf(message.meta) && words ? reminderWords(words) : words;
   }, [message, t, i18n.language]);
   return (

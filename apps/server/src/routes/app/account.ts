@@ -50,6 +50,7 @@ import {
   pinnedOwner,
   previewInvitation,
   queueInvitationEmail,
+  queuePlanEmailNow,
   removalPreview,
   removeAvatar,
   removeMember,
@@ -473,7 +474,7 @@ export function accountRoutes(deps: AppDeps) {
             }),
             referralsUrl: z.string().nullable().openapi({
               description:
-                "The referral service (REFERRALS_URL, ADR 0192): a signed-in person opens it through `POST /api/app/referrals-link`. Null: no referrals.",
+                "The referral service (REFERRALS_URL, ADR 0192): a signed-in person opens it through `POST /api/app/referrals-link`. Null: none here, and a self-hosted server's owners and admins get agentes.chat Cloud's program.",
             }),
             cloud: z.boolean().openapi({
               description:
@@ -769,6 +770,9 @@ export function accountRoutes(deps: AppDeps) {
                 description:
                   "An email invitation: how its address signs in (ADR 0090), so the page asks only what is missing.",
               }),
+            paused: z.literal(true).optional().openapi({
+              description: "With `closed`: its workspace takes nobody now, so a new invitation wouldn't open either.",
+            }),
             full: z
               .literal(true)
               .optional()
@@ -1828,10 +1832,16 @@ export function accountRoutes(deps: AppDeps) {
       security,
       summary: "Save how far you got in setting up your workspace",
       description:
-        "Its owner only (403 for anyone else). `step`: the furthest step reached, saved as each one is passed (a skipped one counts); it only moves forward, so an earlier one changes nothing. `finished`: the onboarding is over, for good; the answer then says where the workspace opens (`rightHandId`) and carries `GET /me` as it is now. Until then the apps open the onboarding instead of the workspace (`onboarding` in `GET /me`).",
+        "Its owner only (403 for anyone else). `step`: the furthest step reached, saved as each one is passed (a skipped one counts); it only moves forward, so an earlier one changes nothing. `finished`: the onboarding is over, for good; the answer then says where the workspace opens (`rightHandId`) and carries `GET /me` as it is now. Until then the apps open the onboarding instead of the workspace (`onboarding` in `GET /me`). `planByEmail`, with `finished`: a workspace waiting for its first plan has its owner emailed about it now instead of an hour after, once (an app that can't say where a plan is chosen).",
       request: {
         params: OrgParams,
-        body: body(z.object({ step: z.enum(ONBOARDING_STEPS).optional(), finished: z.literal(true).optional() })),
+        body: body(
+          z.object({
+            step: z.enum(ONBOARDING_STEPS).optional(),
+            finished: z.literal(true).optional(),
+            planByEmail: z.literal(true).optional(),
+          }),
+        ),
       },
       responses: {
         200: json(
@@ -1848,8 +1858,9 @@ export function accountRoutes(deps: AppDeps) {
     async (c) => {
       const user = c.get("user");
       const { orgId } = c.req.valid("param");
-      const input = c.req.valid("json");
+      const { planByEmail, ...input } = c.req.valid("json");
       const saved = await saveOnboarding(db, user.id, orgId, input);
+      if (input.finished && planByEmail) await queuePlanEmailNow(db, user.id, orgId);
       return c.json({ ...saved, ...(input.finished ? await opened(user, orgId, c.req.raw.headers) : {}) }, 200);
     },
   );

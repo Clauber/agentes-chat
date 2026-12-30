@@ -258,7 +258,7 @@ describe("the list", () => {
       .map((h) => h.textContent);
     expect(heads).toEqual(["Esperando você1", "Trabalhando1", "Em espera2"]);
 
-    const helping = rowOf("Atlas ajudando a Ada");
+    const helping = rowOf("Atlas a pedido da Ada");
     expect(helping.querySelector(".tm-hit small")?.textContent).toBe("#general › Corrigir o link de cancelar");
     expect(helping.querySelector(".agora-row__time")?.textContent).toBe("22 min");
     // Ada's face beside her name, as in Atlas's message header.
@@ -291,7 +291,7 @@ describe("the list", () => {
     const state = seedState({ taskManager: busy() });
     const { router } = await go(state);
     await click(agora());
-    await click(rowOf("Atlas ajudando a Ada").querySelector(".tm-hit") as HTMLElement);
+    await click(rowOf("Atlas a pedido da Ada").querySelector(".tm-hit") as HTMLElement);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/threads/t-link`);
     expect(router.state.location.search).toEqual({ m: "m-asked" });
     expect(screen().queryByRole("dialog", { name: "Agora" })).toBeNull();
@@ -325,7 +325,7 @@ describe("the list", () => {
     await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Cancelar retorno" }));
     expect(state.calls.some((c) => c.method === "chat.cancelFollowUp" && c.args[1] === "m-return")).toBe(true);
 
-    expect(await menuOf(rowOf("Atlas ajudando a Ada"))).toEqual(["Ver passos", "Parar"]);
+    expect(await menuOf(rowOf("Atlas a pedido da Ada"))).toEqual(["Ver passos", "Parar"]);
     await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Parar" }));
     const ask = within(list()).getByRole("alertdialog", { name: "Parar a tarefa de Atlas?" });
     // Work Ada handed it: she is told, and won't ask again on her own.
@@ -542,9 +542,9 @@ describe("the list", () => {
     );
     const r = await go(state);
     await click(agora());
-    expect(rowOf(`${long} ajudando a Ada`)).toBeTruthy();
-    expect(rowOf(`Ada ajudando o ${long}`)).toBeTruthy();
-    // A short name stays whole beside a long phrase: the phrase ends in "…" first ("Ada ajudando o Bartolomeu Co…").
+    expect(rowOf(`${long} a pedido da Ada`)).toBeTruthy();
+    expect(rowOf(`Ada a pedido do ${long}`)).toBeTruthy();
+    // A short name stays whole beside a long phrase: the phrase ends in "…" first ("Ada a pedido do Bartolomeu Co…").
     const css = readFileSync(join(import.meta.dir, "../src/components/agora.css"), "utf8");
     expect(css).toContain(".agora-row__who > b:not([data-long]) {\n  flex: none;\n}");
     expect(css).toContain(".agora-row__who:has(> b:not([data-long])) > .agora-row__phrase {\n  flex: 0 1 auto;");

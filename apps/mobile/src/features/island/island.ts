@@ -1,6 +1,6 @@
 import type { NotificationEvent } from "@agenteschat/client";
 import { createIsland, type OnScreen, raisesIsland, settledBy } from "@agenteschat/client/lib/island";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { useCallback } from "react";
 import { AppState } from "react-native";
 import { openConversationNow } from "@/lib/push";

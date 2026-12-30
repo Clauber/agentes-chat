@@ -1,6 +1,6 @@
 import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull, or, schema } from "@agenteschat/db";
 import { getAgent } from "./agents";
-import { decidesAgentApprovals, keepAgentRule } from "./approval-rules";
+import { decidesAgentApprovals, keepAgentRule, removedRule } from "./approval-rules";
 import { managesAgent, ownsAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import {
@@ -26,8 +26,10 @@ import { place } from "./places";
 import { isRightHand, isRightHandId, RIGHT_HAND_COMPUTER_GRANTS, RIGHT_HAND_GRANTS } from "./right-hand";
 import { isSensitive } from "./tools/gateway";
 import {
+  ACCESS_AREAS,
   type AccessState,
   ALL_TOOLS,
+  areaOf,
   BUILTIN_SCOPES,
   CONNECTOR_ALL,
   freshGrantedKeys,
@@ -726,25 +728,61 @@ export async function addAgentRule(
   if (!connection) throw new NotFoundError("Connection not found");
   const known = connection.scopes.some((s) => s.tools.some((tool) => tool.rule === input.tool));
   await db.transaction(async (tx) => {
-    // Its owner and level stay as checked until the rule is in: a handover running now waits for it and drops it
-    // (`dropAgentRules`).
-    const [agent] = await tx
-      .select({
-        ownerUserId: agents.ownerUserId,
-        ownerRoleId: agents.ownerRoleId,
-        approvalsLevel: agents.approvalsLevel,
-      })
-      .from(agents)
-      .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)))
-      .for("share");
-    if (!agent) throw new NotFoundError("Agent not found");
-    const may = connection.ownerUserId
-      ? connection.ownerUserId === actorId
-      : await decidesAgentApprovals(tx, orgId, actorId, agent);
-    if (!may) throw new ForbiddenError("Only the agent's owner or an admin can change this");
+    const agent = await lockToKeep(tx, actorId, orgId, agentId, connection);
     if (agent.approvalsLevel !== "risky" || !known)
       throw new ConflictError("This action can't be approved for good", "approval.always_unavailable");
     await keepAgentRule(tx, actorId, { orgId, agentId, connectionId: input.connectionId }, input.tool);
+  });
+}
+
+/**
+ * The agent, for who may keep a rule on it: who decides its approvals, or on a personal connection its person. Its
+ * owner and level stay as checked until the rule is in: a handover running now waits for it and drops it
+ * (`dropAgentRules`).
+ */
+async function lockToKeep(
+  tx: Executor,
+  actorId: string,
+  orgId: string,
+  agentId: string,
+  connection: { ownerUserId?: string | null } | null,
+) {
+  const [agent] = await tx
+    .select({
+      ownerUserId: agents.ownerUserId,
+      ownerRoleId: agents.ownerRoleId,
+      approvalsLevel: agents.approvalsLevel,
+    })
+    .from(agents)
+    .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)))
+    .for("share");
+  if (!agent) throw new NotFoundError("Agent not found");
+  const may = connection?.ownerUserId
+    ? connection.ownerUserId === actorId
+    : await decidesAgentApprovals(tx, orgId, actorId, agent);
+  if (!may) throw new ForbiddenError("Only the agent's owner or an admin can change this");
+  return agent;
+}
+
+/**
+ * Undo of a rule this person took off (`PUT …/agents/{id}/approval-rules/{ruleId}`): the same rule again, whatever it
+ * covered (an action, a branch, a command's kind), for who may keep one now. At any level: taking it off was too.
+ */
+export async function restoreAgentRule(db: Database, actorId: string, orgId: string, agentId: string, ruleId: string) {
+  await requirePermission(db, actorId, orgId, "read");
+  await db.transaction(async (tx) => {
+    const rule = await removedRule(tx, actorId, orgId, agentId, ruleId);
+    if (!rule) throw new NotFoundError("Rule not found");
+    const { connectionId, tool, action } = rule;
+    const [connection] = connectionId
+      ? await tx
+          .select({ ownerUserId: connectorConnections.ownerUserId })
+          .from(connectorConnections)
+          .where(and(eq(connectorConnections.id, connectionId), activeService(orgId)))
+      : [];
+    if (connectionId && !connection) throw new NotFoundError("Connection not found");
+    await lockToKeep(tx, actorId, orgId, agentId, connection ?? null);
+    await keepAgentRule(tx, actorId, { orgId, agentId, connectionId }, tool, action);
   });
 }
 
@@ -1111,15 +1149,6 @@ export function hasApp(grants: ScopeGrant[], id: string, any = false): boolean {
 
 const AREA_LINE = "area:";
 const lineArea = (id: string) => (id.startsWith(AREA_LINE) ? id.slice(AREA_LINE.length) : null);
-
-/** A built-in scope's area, as the Access tab groups them (client `builtinArea` in `lib/access-levels.ts`). */
-const areaOf = (scope: string) => {
-  const prefix = scope.split(":")[0] ?? "";
-  return prefix === "memory" ? "context" : prefix === "artifacts" ? "drive" : prefix;
-};
-
-/** The built-in areas an agent's Access tab shows a level for ("drive", "issues", "sandbox"…). */
-export const ACCESS_AREAS = [...new Set(Object.keys(BUILTIN_SCOPES).map(areaOf))];
 
 const areaScopes = (area: string) => Object.keys(BUILTIN_SCOPES).filter((s) => areaOf(s) === area);
 

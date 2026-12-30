@@ -1,6 +1,8 @@
 import { isWorkAreaAnswer, WORK_AREA_ANSWERS } from "@agenteschat/client/lib/work-area";
 import { eq, schema } from "@agenteschat/db";
 import {
+  LANE_SLOW_MS,
+  lateRoutines,
   liveProcesses,
   OPERATOR_AGENT_MAIL_DAYS,
   operatorListOrgs,
@@ -183,6 +185,9 @@ const Vitals = z
             description:
               "Runs their own workspace held back, in none of the counts beside this one: it had runs at work and waits past its share of the workers, while another workspace's later run was claimed at once. One workspace's burst, not slow workers.",
           }),
+        routines: z.object({ late: z.number().int(), workspaces: z.number().int() }).openapi({
+          description: `Routines' jobs waiting over ${LANE_SLOW_MS.background / 60_000} minutes for a worker (\`late\`), in none of the counts beside this one, and how many workspaces they are of (\`workspaces\`): one workspace's burst waits for its own share, many workspaces' waits mean slow workers.`,
+        }),
       })
       .openapi({
         description: `How long agents' runs for people wait for a worker (routines' background runs, which wait behind them by design, left out): those claimed in the last ${RUN_CLAIM_WINDOW_MS / 60_000} minutes and those still waiting (created in the last hour). Growing while every process looks idle: jobs aren't being claimed.`,
@@ -420,7 +425,11 @@ export function registerOperatorOrgs(
     }),
     async (c) => {
       const now = new Date();
-      const [processes, claims] = await Promise.all([liveProcesses(db, now), runClaimWaits(db, now)]);
+      const [processes, claims, routines] = await Promise.all([
+        liveProcesses(db, now),
+        runClaimWaits(db, now),
+        lateRoutines(db, now),
+      ]);
       return c.json(
         {
           at: now.toISOString(),
@@ -445,7 +454,7 @@ export function registerOperatorOrgs(
             clientVitals: p.clientVitals ?? null,
             machineHellosBusy: p.machineHellosBusy ?? 0,
           })),
-          runClaims: claims,
+          runClaims: { ...claims, routines },
         },
         200,
       );

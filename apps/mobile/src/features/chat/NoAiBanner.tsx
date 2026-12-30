@@ -1,20 +1,21 @@
 import { useAiStatus } from "@agenteschat/client";
+import { isSideOffer } from "@agenteschat/client/lib/ai-way-out";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { mayConnectAi, noAiLockedLine, noAiStatusKey } from "@agenteschat/client/lib/no-ai";
+import { mayConnectAi, noAiStatusKey } from "@agenteschat/client/lib/no-ai";
 import { useTranslation } from "react-i18next";
 import { StyleSheet } from "react-native";
 import { useOrg } from "@/providers/org";
 import { InfoHint, Notice, Text } from "@/ui";
 import { openConnectAi } from "../ai/NoAiCard";
-import { useDirectory, useMeId, useOwnerRoles } from "../shared/hooks";
-import { ownerNameIn } from "../shared/owner";
+import { useAiWayOut } from "../ai/way-out";
+import { useDirectory, useMeId } from "../shared/hooks";
 import type { NoAiBannerView } from "./no-ai-banner";
 
 /**
  * Above the box, as on the web (ADR 0061): an agent's DM whose agent has no AI says so, and a conversation
  * with agents in a workspace with no AI at all says the agents don't have one yet, each with "Connect"
  * (./no-ai-banner.ts decides which, and when the agent's no-AI card right above says it already), for that agent or for
- * the team. Who may not reads who can behind the ⓘ (`noAiLockedLine`), never a notice with no way out.
+ * the team. Who may not asks who can ("Ask Ana", `useAiWayOut`), never a notice with no way out.
  */
 export function NoAiBanner({ banner }: { banner: NoAiBannerView }) {
   const { t } = useTranslation();
@@ -22,11 +23,11 @@ export function NoAiBanner({ banner }: { banner: NoAiBannerView }) {
   const { orgId, org } = useOrg();
   const status = useAiStatus(orgId);
   const meId = useMeId();
-  const roles = useOwnerRoles();
   const agent = banner.kind === "agent" ? dir.agentById.get(banner.agentId) : undefined;
   const name = banner.kind === "agent" ? (agent?.name ?? t("channel.unknownAgent")) : "";
   const action = t("connectAi.title.any");
   const connect = () => openConnectAi(banner.agentId ? { agentId: banner.agentId } : {});
+  const way = useAiWayOut(banner.kind === "agent" ? banner.agentId : "");
   const acts = banner.kind === "org" || mayConnectAi(agent, meId, org);
   const line =
     banner.kind === "agent" ? (
@@ -35,19 +36,13 @@ export function NoAiBanner({ banner }: { banner: NoAiBannerView }) {
       </Text>
     ) : null;
   return (
-    <Notice floats icon="bolt" action={acts ? { label: action, onPress: connect } : undefined}>
+    <Notice
+      floats
+      icon="bolt"
+      action={acts ? { label: action, onPress: connect } : way ? { ...way, aside: isSideOffer(way.to) } : undefined}
+    >
       {banner.kind === "agent" ? (
-        acts || !agent ? (
-          line
-        ) : (
-          <InfoHint
-            name={t("common.about", { label: action })}
-            text={noAiLockedLine(t, agent, ownerNameIn(agent, dir.memberById, roles))}
-            variant="small"
-          >
-            {line}
-          </InfoHint>
-        )
+        line
       ) : banner.askInChat ? (
         <InfoHint name={t("common.about", { label: action })} text={t("noAi.banner.orgHint")} variant="small">
           <Text variant="small" tone="ink2" style={styles.strong}>

@@ -17,8 +17,7 @@ import {
 } from "@agenteschat/live/spreadsheet";
 import * as Clipboard from "expo-clipboard";
 import { useTranslation } from "react-i18next";
-import { useToast } from "@/ui";
-import { copyText, successHaptic, useLatest } from "../../shared/parts";
+import { useCopyText, useLatest } from "../../shared/parts";
 import { pickAct } from "../shared/pick-act";
 import type { FileDock } from "../talk/FileDock";
 import { aboutCells, CELL_ICONS, type CellAct, cellActs, placeName, UNDER } from "./cell-acts";
@@ -50,7 +49,7 @@ export function useCellActs({
   onMade: (chosen: GridSelection, on: LiveLayout) => void;
 }): (chosen: GridSelection) => void {
   const { t } = useTranslation();
-  const toast = useToast();
+  const copyText = useCopyText();
   const attempt = useSheetAttempt();
 
   const run = (act: CellAct, { doc, engine, id }: OpenSheet, now: () => { layout: LiveLayout; on: GridSelection }) => {
@@ -91,12 +90,7 @@ export function useCellActs({
         const { r1, c1, r2, c2 } = now().on.box;
         const { tsv, cells } = copyRange(doc, { sheet: id, r1, c1, r2, c2 }, engine, locale);
         copied = { tsv, cells, source: { sheet: id, r1, c1 } };
-        void copyText(tsv, { confirm: () => toast({ title: t("mobile.live.sheet.copied"), icon: "copy" }) }).then(
-          (went) => {
-            if (went) successHaptic();
-            else toast({ title: t("mobile.app.failed"), icon: "x" });
-          },
-        );
+        copyText(tsv, t("mobile.live.sheet.copied"));
         return;
       }
       case "paste":

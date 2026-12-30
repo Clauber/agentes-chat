@@ -352,6 +352,21 @@ label.imp-row__text {
   color: var(--ink2);
   font-size: var(--text-sm);
 }
+/* Who will be able to use an agent: as wide as its words, so the names' tip opens by them. */
+.imp-who {
+  align-self: flex-start;
+  gap: var(--space-1);
+}
+.imp-who[data-names] > :last-child,
+.imp-access__line[data-names] {
+  text-decoration: underline dotted var(--line2);
+  text-underline-offset: 3px;
+  cursor: default;
+}
+.imp-access__line,
+.imp-who__tip > span {
+  display: block;
+}
 .imp-row[data-off] .imp-row__title {
   color: var(--muted);
 }

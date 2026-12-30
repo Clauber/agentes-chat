@@ -95,7 +95,7 @@ describe("timeline", () => {
     expect(mergeTimeline([a, c], [[b, a]]).map((m) => m.id)).toEqual(["a", "b", "c"]);
   });
 
-  test("a direct choice reply shows the question once in a DM and inside the thread, in every chat style", () => {
+  test("a pick right under its card is said by the card, once, in a DM and inside the thread, in every chat style", () => {
     for (const threadId of [null, "thread"]) {
       const card = message({
         id: "card",
@@ -113,12 +113,19 @@ describe("timeline", () => {
         meta: { choiceReply: { id: "color", answers: [{ question: "Qual cor?", answer: "Verde" }] } },
       });
       for (const style of ["comfortable", "left", "bubbles", "compact"] as const) {
-        const first = (ms: Message[]) => buildRows(ms, undefined, style).find((r) => r.kind === "message");
-        expect(first([card, reply])).toMatchObject({ message: card, answeredChoiceId: "color" });
-        expect(first([card, message({ id: "other", threadId, createdAt: at(9.5) }), reply])).not.toHaveProperty(
-          "answeredChoiceId",
+        const picked = (ms: Message[]) =>
+          buildRows(ms, undefined, style).find((r) => r.kind === "message" && r.message.id === "answer");
+        expect(picked([card, reply])).toMatchObject({ onCard: true });
+        expect(picked([card, message({ id: "other", threadId, createdAt: at(9.5) }), reply])).not.toHaveProperty(
+          "onCard",
         );
-        expect(first([card])).not.toHaveProperty("answeredChoiceId");
+        expect(picked([reply])).not.toHaveProperty("onCard");
+        // It draws no name: what its author writes next shows theirs.
+        const next = message({ id: "next", threadId, createdAt: at(8) });
+        const grouped = (ms: Message[]) =>
+          buildRows(ms, undefined, style).find((r) => r.kind === "message" && r.message.id === "next");
+        expect(grouped([card, reply, next])).toMatchObject({ grouped: false });
+        expect(grouped([reply, next])).toMatchObject({ grouped: true });
       }
     }
   });

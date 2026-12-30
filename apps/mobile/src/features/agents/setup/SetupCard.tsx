@@ -5,7 +5,7 @@ import { audienceOf, editsAgent, managesAgent } from "@agenteschat/client/lib/au
 import { firstName, joinNames } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { aiStateOf, planHoldPhoneLine } from "@agenteschat/client/lib/no-ai";
-import { addsAgentsTo, can } from "@agenteschat/client/lib/permissions";
+import { addsAgentsTo } from "@agenteschat/client/lib/permissions";
 import { isRightHand } from "@agenteschat/client/lib/right-hand";
 import {
   askedLine,
@@ -23,7 +23,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, Platform, StyleSheet, View } from "react-native";
 import Animated, { Easing, FadeIn } from "react-native-reanimated";
-import { paysHere } from "@/lib/store";
+import { planNextHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import {
   CARD_PAD,
@@ -270,7 +270,7 @@ export function AgentSetupCard({ agent, channelId }: { agent: Agent; channelId: 
             icon: STEP_ICON[s],
             done: false,
             dim: true,
-            title: planHoldPhoneLine(t, paysHere(can(org, "manage_billing"))),
+            title: planHoldPhoneLine(t, planNextHere(org)),
           };
         }
         return {

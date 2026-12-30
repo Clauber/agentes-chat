@@ -31,6 +31,7 @@ import {
 } from "@agenteschat/client/lib/agent-setup";
 import { accountInLine } from "@agenteschat/client/lib/ai-accounts";
 import type { AiChoice } from "@agenteschat/client/lib/ai-choice";
+import { amountQuestion } from "@agenteschat/client/lib/amounts";
 import { sensitiveAsks } from "@agenteschat/client/lib/approvals-level";
 import { audiencePatch, PRIVATE_AUDIENCE } from "@agenteschat/client/lib/audience";
 import { thinksWith } from "@agenteschat/client/lib/brain";
@@ -568,6 +569,7 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
     ownerRoleId,
     audience,
     budget,
+    locale,
     modelOk:
       plan !== null || connectPlan !== null || connectAfter || (isAuto(model) ? usable.size > 0 : usable.has(model)),
   };
@@ -586,10 +588,10 @@ function NewAgentFlow({ channelId = null }: { channelId?: string | null }) {
     }
     if (e.field === "audience")
       return e.code === "noOwner" ? t("audience.modeText.noOwner") : t("audience.pickSomeone");
-    if (e.field === "budget") return t("newAgent.budgetInvalid");
+    if (e.field === "budget") return amountQuestion(t, locale, budget) ?? t("newAgent.budgetInvalid");
     return t("newAgent.errors.modelUnavailable");
   };
-  const { amount, invalid: budgetInvalid } = readBudget(budget);
+  const { amount, invalid: budgetInvalid } = readBudget(budget, locale);
   const defaultBudget = settings.data?.defaultAgentBudgetUsd;
   const budgetShown = amount ?? defaultBudget;
   const start = startOf(ownerId);

@@ -1,5 +1,7 @@
-import { type AdminAsk, type AppNotification, useAddChannelMember, useAskAdmins } from "@agenteschat/client";
+import { type AdminAsk, ApiError, type AppNotification, useAddChannelMember, useAskAdmins } from "@agenteschat/client";
+import { serverHost } from "@agenteschat/client/lib/server";
 import { useTranslation } from "react-i18next";
+import { serverUrl } from "@/lib/server";
 import { Button, GroupedList, GroupedRow, useToast } from "@/ui";
 import { useErrorToast, useOrgId } from "./hooks";
 
@@ -14,7 +16,14 @@ export function useAskAdmin(ask: AdminAsk): { label: string; disabled: boolean; 
     disabled: send.isPending || send.isSuccess,
     onPress: () =>
       // Said also once the row or the line is gone, where `mutate`'s own callbacks aren't called.
-      void send.mutateAsync(ask).then(() => toast({ title: t("adminAsk.sent"), icon: "check" }), failed),
+      void send.mutateAsync(ask).then(
+        () => toast({ title: t("adminAsk.sent"), icon: "check" }),
+        (error) =>
+          // A server from before a service could be asked for by itself wants the message of an agent's card.
+          error instanceof ApiError && error.params?.field === "messageId"
+            ? toast({ title: t("mobile.auth.server.serverTooOld", { host: serverHost(serverUrl()) }), icon: "x" })
+            : failed(error),
+      ),
   };
 }
 

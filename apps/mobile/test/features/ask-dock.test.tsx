@@ -5,7 +5,21 @@ import { act, fireEvent } from "../../../../packages/ui/node_modules/@testing-li
 import { meAsAdmin, withChatPrefs } from "../../../web/test/fake-api";
 import { above, drag, message, openChat, pass } from "../chat";
 import { chatList, styleOf } from "../native";
-import { ADA_ID, asked, controls, ENG_ID, field, on, press, seedState, toPress, type, until, words } from "../render";
+import {
+  ADA_ID,
+  asked,
+  controls,
+  ENG_ID,
+  field,
+  on,
+  press,
+  pressable,
+  seedState,
+  toPress,
+  type,
+  until,
+  words,
+} from "../render";
 import { approval } from "./fixtures";
 
 /** Ada asks me for a secret in this message of #eng. */
@@ -102,7 +116,8 @@ describe("the requests over the field", () => {
     // The card over the field says it for a moment, then leaves the conversation's own to say it.
     await pass(1_600);
     expect(controls()).not.toContain("Skip");
-    expect(words()).toContain("You answered: Blue");
+    expect(pressable(/Blue$/)).toBeNull();
+    expect(words()).toContain("BlueYou answered");
   });
 
   test("refused over the field because it had ended, a question stops asking in the conversation too", async () => {

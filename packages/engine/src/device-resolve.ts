@@ -1,7 +1,7 @@
 import type { PhoneReason, PubSub } from "@agenteschat/adapters";
 import { and, type Database, type Executor, eq, gt, inArray, isNull, rowsOf, schema, sql } from "@agenteschat/db";
 import { getAgentCached } from "./agents";
-import { accountablePerson, mixedWidget, runAuthorityById } from "./authority";
+import { accountablePerson, mixedWidget } from "./authority";
 import { caches, cachesEnabled } from "./cache";
 import { announceCodeSessionById } from "./code-session-events";
 import {
@@ -27,7 +27,7 @@ import { place } from "./places";
 import { isRightHand } from "./right-hand";
 import { toolMachineId } from "./right-hand-seats";
 import { personAtComputerWay } from "./runner-update";
-import { replyThreadOf } from "./runs";
+import { authorityOfCall, replyThreadOf } from "./runs";
 import type { ToolContext, ToolOutput } from "./tools/types";
 
 const { deviceAccessRequests, machinePhones, machines } = schema;
@@ -140,7 +140,7 @@ export const phoneAliases = (p: MachinePhoneRow) => [p.model, p.serial].filter(B
 export async function deviceRequester(ctx: ToolContext): Promise<string | null> {
   const person = await taskRequester(ctx).catch(() => null);
   if (person) return person;
-  const authority = await runAuthorityById(ctx.db, ctx.orgId, ctx.runId);
+  const authority = await authorityOfCall(ctx);
   if (mixedWidget(authority)) return null;
   const routine = accountablePerson(authority);
   if (routine) return routine;

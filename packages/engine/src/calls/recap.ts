@@ -1,33 +1,51 @@
-import { and, asc, type Database, eq, isNotNull, isNull, schema, sql } from "@agenteschat/db";
+import type { PubSub } from "@agenteschat/adapters";
+import { cutAtWord } from "@agenteschat/adapters/redact";
+import { and, asc, type Database, type Executor, eq, isNotNull, isNull, or, schema, sql } from "@agenteschat/db";
 import { serverText } from "@agenteschat/i18n";
 import { requireChannelAccess } from "../channels";
 import { safeZone, zoneOf } from "../context";
-import { ForbiddenError, NotFoundError } from "../errors";
+import { personAgentDmKey } from "../dms";
+import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishChannelEvent, publishMessageCreated } from "../events";
-import { clockOf, clockSeconds, genderLine } from "../format";
+import { clockOf, clockSeconds, genderLine, utcDayMs } from "../format";
 import type { ModelGateway, ServerModel } from "../gateway";
-import { createIssue } from "../issues";
+import { createIssue, type IssueInput, type IssueSource } from "../issues";
 import { insertMessage, messageView } from "../messages";
+import { fold } from "../names-in";
 import { can } from "../organizations";
 import { BusyJobError, PermanentJobError } from "../outbox";
 import { personLocale } from "../requester";
+import { enqueueIndex } from "../search";
+import { AUDIENCE_MAX } from "../task-access";
 import { callVocabulary } from "./bridge";
-import {
-  callPerson,
-  callRoomTitle,
-  callsOnOwnAi,
-  MEETING_NAME,
-  meetingIdentity,
-  outsideMeetingOf,
-  voiceConfigUnread,
-} from "./calls";
-import { meetingPeople } from "./meeting-people";
+import { senderOf } from "./calendar-joins";
+import { callPerson, callRoomTitle, callsOnOwnAi, MEETING_NAME, meetingIdentity, voiceConfigUnread } from "./calls";
+import { refusalOf } from "./meeting-invites";
+import { meetingPeople, outsideLine } from "./meeting-people";
+import { MEETING_PLATFORM } from "./meetings";
 import { agentCallMeta, writeAnsweredLine } from "./missed-line";
+import { callRecapOf } from "./recap-text";
 import { recapRecordings } from "./recordings";
-import { type CallOwner, type CallRecapCard, UTTERANCE_MARKS, type UtteranceMark } from "./types";
+import { visitedPerson } from "./seats";
+import { type CallOwner, type CallRecapCard, type CallRecapItem, UTTERANCE_MARKS, type UtteranceMark } from "./types";
 import { type CannotWrite, type VoiceAiDeps, type WrittenAsk, writeOnOwnAi } from "./voice-ai";
 
-const { calls, callMeetings, callParticipants, callUtterances, channels, agents, users, messages } = schema;
+const {
+  calls,
+  calendarAttendees,
+  calendarEvents,
+  callMeetings,
+  callParticipants,
+  callUtterances,
+  channelMembers,
+  channels,
+  agents,
+  issues,
+  meetingInvites,
+  organizationMembers,
+  users,
+  messages,
+} = schema;
 
 /** Fewer words than this and there is nothing to sum up, unless an agent answered someone (`worthARecap`). */
 export const RECAP_MIN_WORDS = 40;
@@ -50,6 +68,10 @@ export const RECAP_WAIT_MS = 6 * 3600_000;
 const RECAP_LOOK_MS = { min: 15_000, max: 10 * 60_000 };
 /** How soon the voice service's switch is asked for again, where it was never read. */
 const UNREAD_LOOK_MS = 30_000;
+/** How long a press may take to make a step's task: past it, that press stopped halfway and another may make it. */
+const MAKING_MS = 60_000;
+/** A task's title, as New task takes it. */
+const TITLE_CHARS = 300;
 /** What an agent's AI comes back from. */
 const COMES_BACK: ReadonlySet<string> = new Set(["limit", "getting_ready", "offline", "failing"]);
 
@@ -66,7 +88,7 @@ Each line of the transcript is "[m:ss] <speaker id> <name>: <words>"; a person's
 The lines come from speech recognition, which mishears names: a word that sounds like one of the names and products listed before the transcript is that one, written as listed.
 Answer in the language most of the call was spoken in.
 Every action item, decision and section has "at": the time in brackets of the transcript line it comes from, copied as it is there ("4:05"). One that no line says is left out.
-- actionItems: every distinct problem, request, idea to build and to-do raised in the call, each its own item even when nobody took it, at most ${RECAP_ITEMS}, each one short and concrete. It says what its line says and no more: never a cause, a failure or a figure nobody spoke of. Something praised, or said to work, is no problem and no item. Two mentions of the same thing are one item. Something said and then taken back ("actually, leave it", "não, esquece"), and something said as a joke, is no item and no decision: read on for how it ended. What someone asked an agent and it answered or did during the call is no item. owner is the speaker id ("u1", "a2") of who said they would do it or agreed when asked, else null: null too for one whose id starts with "g", whose name the item's text then says, and when the call says the people in it won't act on it themselves (feedback or reports for someone else). due is a date (YYYY-MM-DD) only when one was said ("Friday" is the first one after the call's date), else null.
+- actionItems: every distinct problem, request, idea to build and to-do raised in the call, each its own item even when nobody took it, at most ${RECAP_ITEMS}, each one short and concrete. It says what its line says and no more: never a cause, a failure or a figure nobody spoke of. Something praised, or said to work, is no problem and no item. Two mentions of the same thing are one item. Something said and then taken back ("actually, leave it", "não, esquece"), and something said as a joke, is no item and no decision: read on for how it ended. What someone asked an agent and it answered or did during the call is no item. owner is the speaker id ("u1", "a2", "g3") of who said they would do it or agreed when asked, and the text doesn't start with their name; else null: null too for "g0", whom nobody could name, and when the call says the people in it won't act on it themselves (feedback or reports for someone else). due is a date (YYYY-MM-DD) only when one was said ("Friday" is the first one after the call's date), else null.
 - decisions: what was decided, at most 10, each text one line.
 - sections: the call's parts in order, at most 8, each with a short title and two or three sentences; its at is the line where it starts.
 Write people's names as the lines have them, and never decide who a line with no name is from.
@@ -115,19 +137,11 @@ const RECAP_SCHEMA = {
 
 const str = (v: unknown, max: number) => (typeof v === "string" ? v.trim().slice(0, max) : "");
 
-/** `meta.callRecap` of a message, or null: tolerates anything stored there. */
-export function callRecapOf(meta: Record<string, unknown> | null | undefined): CallRecapCard | null {
-  const card = meta?.callRecap as Partial<CallRecapCard> | undefined;
-  return card && card.v === 1 && typeof card.callId === "string" && Array.isArray(card.actionItems)
-    ? (card as CallRecapCard)
-    : null;
-}
-
 /**
  * Who was in the call, by speaker id, with their names: an agent called again, that didn't come back, spoke all the same.
  * Of an outside meeting, its people of the workspace too.
  */
-async function rosterOf(db: Database, call: Pick<typeof calls.$inferSelect, "id" | "orgId">) {
+export async function rosterOf(db: Database, call: Pick<typeof calls.$inferSelect, "id" | "orgId">) {
   const callId = call.id;
   const rows = await db
     .select({
@@ -189,6 +203,94 @@ export async function recapAuthor(db: Database, orgId: string, firstAgent: strin
   return lodi?.id ?? firstAgent;
 }
 
+/**
+ * What a recap says of an outside meeting; null: an ordinary call. `strangers`: the names it showed that nothing proved to
+ * be the workspace's. `heardMs`: when the last words ended.
+ */
+async function meetingFacts(
+  db: Database,
+  call: typeof calls.$inferSelect,
+  channel: Pick<typeof channels.$inferSelect, "dmKey">,
+  roster: Awaited<ReturnType<typeof rosterOf>>,
+  heardMs: number,
+) {
+  const [meeting] = await db
+    .select()
+    .from(callMeetings)
+    .where(and(eq(callMeetings.orgId, call.orgId), eq(callMeetings.callId, call.id)));
+  if (!meeting) return null;
+  const items = meeting.people?.items ?? [];
+  const members = items.length
+    ? await db
+        .select({ id: users.id, name: users.name })
+        .from(organizationMembers)
+        .innerJoin(users, eq(users.id, organizationMembers.userId))
+        .where(eq(organizationMembers.orgId, call.orgId))
+    : [];
+  const plain = (name: string) => fold(name).replace(/\s+/g, " ").trim();
+  const named = new Map<string, typeof members>();
+  for (const m of members) named.set(plain(m.name), [...(named.get(plain(m.name)) ?? []), m]);
+  const listed = new Set(roster.map((r) => r.id));
+  const outsiders = new Map<string, NonNullable<CallRecapCard["outsiders"]>[number]>();
+  for (const { name, userId } of items) {
+    if (userId && listed.has(userId)) continue;
+    const proven = userId ? members.find((m) => m.id === userId) : undefined;
+    const same = proven ? [proven] : (named.get(plain(name)) ?? []);
+    const face = same.length === 1 && same[0] && !listed.has(same[0].id) ? same[0].id : undefined;
+    const shown = proven ? outsideLine(proven.name, 80) : name;
+    if (shown && !outsiders.has(face ?? shown))
+      outsiders.set(face ?? shown, {
+        name: shown,
+        ...(face ? { userId: face } : {}),
+        ...(proven ? { member: true as const } : {}),
+      });
+  }
+  const strangers = [...new Set(items.flatMap((p) => (!p.userId && p.name ? [p.name] : [])))].slice(0, OUTSIDERS);
+  // It is let in some time after it was sent, and may stay a while with nobody there.
+  const from = (meeting.joinedAt ?? call.startedAt).getTime();
+  const end = (call.endedAt ?? new Date()).getTime();
+  const { emptyAt } = meeting.people ?? {};
+  const over = Math.max(emptyAt ? Date.parse(emptyAt) : end, call.startedAt.getTime() + heardMs);
+  const platform = MEETING_PLATFORM[meeting.platform];
+  return {
+    id: meeting.id,
+    platform,
+    title: (await meetingEventTitle(db, meeting, channel)) || platform,
+    strangers,
+    outsiders: [...outsiders.values()].slice(0, OUTSIDERS),
+    durationMs: Math.max(0, Math.min(over, end) - from),
+  };
+}
+
+/**
+ * The title of the calendar event or invitation that sent the agent to this meeting. Only one of who sent it, and only in
+ * their own chat with it, where it sends from: a pasted link's meeting may be on an event others don't see.
+ */
+async function meetingEventTitle(
+  db: Database,
+  { id, orgId, byUserId, agentId }: typeof callMeetings.$inferSelect,
+  channel: Pick<typeof channels.$inferSelect, "dmKey">,
+): Promise<string> {
+  if (!byUserId || channel.dmKey !== personAgentDmKey(byUserId, agentId)) return "";
+  const [invite] = await db
+    .select({ title: meetingInvites.title })
+    .from(meetingInvites)
+    .where(and(eq(meetingInvites.orgId, orgId), eq(meetingInvites.userId, byUserId), eq(meetingInvites.meetingId, id)));
+  const events = await db
+    .select({ event: calendarEvents, guest: calendarAttendees })
+    .from(calendarAttendees)
+    .innerJoin(calendarEvents, eq(calendarEvents.id, calendarAttendees.eventId))
+    .where(
+      and(
+        eq(calendarAttendees.orgId, orgId),
+        eq(calendarAttendees.attendeeId, agentId),
+        eq(calendarAttendees.meetingId, id),
+      ),
+    );
+  const event = events.find((e) => senderOf(e.guest, e.event) === byUserId)?.event;
+  return outsideLine(event?.title || invite?.title || "", 200);
+}
+
 /** The card's facts that need no model: the call, its length and who was in it, with nothing summed up yet. */
 function emptyCard(
   call: typeof calls.$inferSelect,
@@ -197,7 +299,7 @@ function emptyCard(
   words: number,
   state: CallRecapCard["state"],
   recordings: CallRecapCard["recordings"],
-  outside: { names: string[] } | null,
+  meeting: Awaited<ReturnType<typeof meetingFacts>>,
 ): CallRecapCard {
   const endedAt = call.endedAt ?? new Date();
   return {
@@ -206,7 +308,7 @@ function emptyCard(
     title,
     startedAt: call.startedAt.toISOString(),
     endedAt: endedAt.toISOString(),
-    durationMs: Math.max(0, endedAt.getTime() - call.startedAt.getTime()),
+    durationMs: meeting?.durationMs ?? Math.max(0, endedAt.getTime() - call.startedAt.getTime()),
     participants: roster.map((r) => ({ kind: r.kind, id: r.id, name: r.name })),
     actionItems: [],
     decisions: [],
@@ -214,10 +316,17 @@ function emptyCard(
     words,
     state,
     ...(recordings?.length ? { recordings } : {}),
-    ...(outside ? { outside: true } : {}),
-    ...(outside?.names.length ? { outsiders: outside.names.map((name) => ({ name })) } : {}),
+    ...(meeting ? { outside: true } : {}),
+    ...(meeting?.outsiders.length ? { outsiders: meeting.outsiders } : {}),
   };
 }
+
+const lastHeard = (lines: { endMs: number }[]) => lines.reduce((last, l) => Math.max(last, l.endMs), 0);
+
+/** The message's own words, which pushes quote and agents read as the workspace's: an event's title is a stranger's. */
+const bodyNames = (card: CallRecapCard, meeting: { platform: string } | null) => ({
+  name: meeting?.platform ?? card.title,
+});
 
 /** A recap's message: one of an outside meeting tells what people from outside said, which no agent takes as orders. */
 const recapMeta = (
@@ -257,7 +366,12 @@ export async function openCallRecap(
   const [call] = await db.select().from(calls).where(eq(calls.id, callId));
   if (call?.state !== "ended" || call.recapMessageId || !call.hadAgent) return null;
   const lines = await db
-    .select({ speaker: callUtterances.speaker, text: callUtterances.text, startMs: callUtterances.startMs })
+    .select({
+      speaker: callUtterances.speaker,
+      text: callUtterances.text,
+      startMs: callUtterances.startMs,
+      endMs: callUtterances.endMs,
+    })
     .from(callUtterances)
     .where(eq(callUtterances.callId, callId));
   const words = lines.reduce((n, l) => n + wordsIn(l.text), 0);
@@ -267,18 +381,11 @@ export async function openCallRecap(
   const roster = await rosterOf(db, call);
   const authorId = await recapAuthor(db, call.orgId, roster.find((r) => r.kind === "agent")?.id ?? null);
   if (!authorId) return null;
-  const title = await callRoomTitle(db, channel);
-  const card = emptyCard(
-    call,
-    title,
-    roster,
-    words,
-    "writing",
-    await recapRecordings(db, callId),
-    (await outsideMeetingOf(db, call)) ? { names: await outsiderNames(db, call) } : null,
-  );
+  const meeting = await meetingFacts(db, call, channel, roster, lastHeard(lines));
+  const title = meeting?.title ?? (await callRoomTitle(db, channel));
+  const card = emptyCard(call, title, roster, words, "writing", await recapRecordings(db, callId), meeting);
   const locale = await personLocale(db, callPerson(call));
-  const bodyParams = { name: title };
+  const bodyParams = bodyNames(card, meeting);
   const posted = await db.transaction(async (tx) => {
     // The job got there first (it never waits on this): its card stands.
     const [fresh] = await tx.select().from(calls).where(eq(calls.id, callId)).for("update");
@@ -410,13 +517,15 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
     if (line) await publishMessageCreated(deps.pubsub, line);
     return null;
   }
+  const [channel] = await db.select().from(channels).where(eq(channels.id, call.channelId));
+  if (!channel) return null;
   const roster = await rosterOf(db, call);
   // Short ids, never the uuids: on every line those take over a third of the prompt, and one the model copies wrong
   // loses its item's owner.
   const speakers = new Map(roster.map((r, i) => [r.speaker, { ...r, short: `${r.speaker[0]}${i + 1}` }]));
-  const meeting = await outsideMeetingOf(db, call);
+  const meeting = await meetingFacts(db, call, channel, roster, lastHeard(lines));
   const guest = meeting && meetingIdentity(meeting.id);
-  const strangers = meeting ? await outsiderNames(db, call) : [];
+  const strangers = meeting?.strangers ?? [];
   const firstAgent = roster.find((r) => r.kind === "agent")?.id ?? null;
   const vocabulary = [
     ...new Set([...roster.map((r) => r.name), ...strangers, ...(await callVocabulary(db, call.orgId))]),
@@ -450,7 +559,9 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
     throw new BusyJobError("the voice service's switch was never read", UNREAD_LOOK_MS);
   let parts: Record<string, unknown>[] | null = null;
   if (await callsOnOwnAi(deps, call.orgId)) {
-    const agentIds = roster.flatMap((r) => (r.kind === "agent" ? [r.id] : []));
+    const agentIds: string[] = [];
+    // One that came into another agent's direct call would read lines from before it did.
+    for (const r of roster) if (r.kind === "agent" && !(await visitedPerson(db, call.id, r.id))) agentIds.push(r.id);
     parts = await writtenByAgents(deps, call, agentIds, { head, text: said });
     if (!parts) return null;
   } else {
@@ -481,6 +592,8 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
     const who = [...speakers.values()].find((r) => r.short === v);
     return who ? { kind: who.kind, id: who.id } : null;
   };
+  /** Someone of an outside meeting nothing proves to be a member owns nothing: the card only says the name it showed. */
+  const ownerNameOf = (v: unknown) => strangers[Number(/^g(\d+)$/.exec(str(v, 20))?.[1] ?? 0) - 1];
   const starts = new Map(lines.map((l) => [Math.floor(l.startMs / 1000), l.startMs]));
   /** When the line an entry names was said; undefined: no line was said then, so nothing in the call backs it. */
   const saidAt = (entry: Record<string, unknown>) => starts.get(clockSeconds(str(entry?.at, 20)) ?? -1);
@@ -493,29 +606,22 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
     return each.flat();
   };
   const backed = (entry: Record<string, unknown>) => saidAt(entry) !== undefined;
-  const [channel] = await db.select().from(channels).where(eq(channels.id, call.channelId));
-  if (!channel) return null;
-  const title = await callRoomTitle(db, channel);
+  // As it was posted: a repeating event is on its next date by now.
+  const title = (meeting && waiting?.card.title) || meeting?.title || (await callRoomTitle(db, channel));
   const card: CallRecapCard = {
-    ...emptyCard(
-      call,
-      title,
-      roster,
-      words,
-      "posted",
-      await recapRecordings(db, callId),
-      meeting && { names: strangers },
-    ),
+    ...emptyCard(call, title, roster, words, "posted", await recapRecordings(db, callId), meeting),
     actionItems: list("actionItems", RECAP_ITEMS, backed).flatMap((i, n) => {
       const text = str(i.text, 1000);
       const due = str(i.due, 10);
+      const ownerName = ownerNameOf(i.owner);
       return text
         ? [
             {
               id: `a${n + 1}`,
               text,
               owner: ownerOf(i.owner),
-              due: /^\d{4}-\d{2}-\d{2}$/.test(due) ? due : null,
+              ...(ownerName ? { ownerName } : {}),
+              due: utcDayMs(due) === null ? null : due,
               taskNumber: null,
             },
           ]
@@ -530,11 +636,15 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
   if (waiting && call.recapMessageId) {
     const messageId = call.recapMessageId;
     // Decided once: of two workers on the same job, the second finds the card written.
-    const [filled] = await db
-      .update(messages)
-      .set({ meta: sql`jsonb_set(${messages.meta}, '{callRecap}', ${JSON.stringify(card)}::jsonb)` })
-      .where(and(eq(messages.id, messageId), sql`${messages.meta}->'callRecap'->>'state' = 'writing'`))
-      .returning({ id: messages.id });
+    const filled = await db.transaction(async (tx) => {
+      const [row] = await tx
+        .update(messages)
+        .set({ meta: sql`jsonb_set(${messages.meta}, '{callRecap}', ${JSON.stringify(card)}::jsonb)` })
+        .where(and(eq(messages.id, messageId), sql`${messages.meta}->'callRecap'->>'state' = 'writing'`))
+        .returning({ id: messages.id });
+      if (row) await enqueueIndex(tx, { orgId: call.orgId, kind: "message", sourceId: row.id });
+      return row;
+    });
     if (!filled) return null;
     await publishChannelEvent(deps.pubsub, {
       type: "call_recap.updated",
@@ -548,7 +658,7 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
   const authorId = await recapAuthor(db, call.orgId, firstAgent);
   if (!authorId) return null;
   const locale = await personLocale(db, callPerson(call));
-  const bodyParams = { name: title };
+  const bodyParams = bodyNames(card, meeting);
   const posted = await db.transaction(async (tx) => {
     // Two workers on the same job: the second finds the recap there.
     const [fresh] = await tx.select().from(calls).where(eq(calls.id, callId)).for("update");
@@ -569,15 +679,57 @@ export async function postCallRecap(deps: RecapDeps, callId: string): Promise<st
 }
 
 /**
- * "Make tasks" on a recap card: one task per action item, its owner assigned, in the call's conversation (so who sees
- * the tasks is who reads it). Decided once: a second press, on any device, gets the card as the first one made it.
+ * Changes a card under its message's lock, so what others write on it meanwhile stays. Null: `change` found nothing to
+ * change, or the message holds no recap.
+ */
+async function changeRecap(db: Executor, messageId: string, change: (card: CallRecapCard) => boolean) {
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ meta: messages.meta, channelId: messages.channelId, threadId: messages.threadId })
+      .from(messages)
+      .where(eq(messages.id, messageId))
+      .for("update");
+    const recap = callRecapOf(row?.meta as Record<string, unknown>);
+    if (!row || !recap || !change(recap)) return null;
+    await tx
+      .update(messages)
+      .set({ meta: sql`jsonb_set(${messages.meta}, '{callRecap}', ${JSON.stringify(recap)}::jsonb)` })
+      .where(eq(messages.id, messageId));
+    return { channelId: row.channelId, threadId: row.threadId, messageId, recap };
+  });
+}
+
+type ChangedRecap = NonNullable<Awaited<ReturnType<typeof changeRecap>>>;
+
+export const publishRecap = (pubsub: PubSub | undefined, changed: ChangedRecap) =>
+  publishChannelEvent(pubsub, { type: "call_recap.updated", ...changed });
+
+/** A step of a recap to make a task of; what is left out is as the card has it. */
+export type RecapTaskInput = Pick<IssueInput, "description" | "assignees" | "dueDate" | "projectId"> & {
+  id: string;
+  title?: string;
+};
+
+class StepTaken extends Error {}
+
+/** The card as it is now, with what this press did: a step another press made or is making is in neither list. */
+export type RecapTasksMade = CallRecapCard & {
+  made: { id: string; issueId: string; number: number }[];
+  failed: { id: string; code: string }[];
+};
+
+/**
+ * "Create tasks" on a recap card: a task for each of `items`, or for every step without one, in the call's conversation
+ * (so who sees the tasks is who reads it). Each step is claimed on its own, so two people never make it twice and what
+ * one leaves out can be made later.
  */
 export async function makeRecapTasks(
-  deps: Pick<RecapDeps, "db" | "pubsub">,
+  deps: Pick<RecapDeps, "db" | "pubsub"> & { log?: { error(message: string, data?: Record<string, unknown>): void } },
   userId: string,
   orgId: string,
   callId: string,
-): Promise<CallRecapCard> {
+  items?: RecapTaskInput[],
+): Promise<RecapTasksMade> {
   const { db } = deps;
   const [call] = await db
     .select()
@@ -587,63 +739,150 @@ export async function makeRecapTasks(
   const { membership } = await requireChannelAccess(db, userId, orgId, call.channelId);
   if (!can(membership, "post")) throw new ForbiddenError();
   const messageId = call.recapMessageId;
-  const claimed = await db
-    .update(messages)
-    .set({ meta: sql`jsonb_set(${messages.meta}, '{callRecap,state}', '"tasks_made"')` })
-    .where(
-      and(
-        eq(messages.id, messageId),
-        eq(messages.channelId, call.channelId),
-        sql`${messages.meta}->'callRecap'->>'state' = 'posted'`,
-      ),
-    )
-    .returning({ meta: messages.meta, threadId: messages.threadId });
-  if (claimed.length === 0) {
-    const [row] = await db.select({ meta: messages.meta }).from(messages).where(eq(messages.id, messageId));
-    const card = callRecapOf(row?.meta as Record<string, unknown>);
-    if (!card) throw new NotFoundError("This call has no recap", "call.no_recap");
-    return card;
-  }
-  const card = callRecapOf(claimed[0]?.meta as Record<string, unknown>) as CallRecapCard;
+  const recapNow = async () => {
+    const found = await recapMessageOf(db, messageId);
+    if (!found) throw new NotFoundError("This call has no recap", "call.no_recap");
+    return found;
+  };
+  const { card } = await recapNow();
+  const locale = await personLocale(db, userId);
+  const made: RecapTasksMade["made"] = [];
+  const failed: RecapTasksMade["failed"] = [];
+  let numbered = false;
   const actor = { type: "person" as const, userId };
-  const source = { type: "message" as const, channelId: call.channelId, messageId };
-  for (const item of card.actionItems) {
+  for (const pick of items ?? card.actionItems.map(({ id }): RecapTaskInput => ({ id }))) {
+    const step = card.actionItems.find((i) => i.id === pick.id);
+    if (!step) {
+      failed.push({ id: pick.id, code: "not_found" });
+      continue;
+    }
+    const source = { type: "message" as const, channelId: call.channelId, messageId, itemId: step.id };
+    const claim = new Date().toISOString();
+    const onStep = (change: (now: CallRecapItem, whole: CallRecapCard) => boolean) =>
+      changeRecap(db, messageId, (whole) => {
+        const now = whole.actionItems.find((i) => i.id === step.id);
+        return now !== undefined && change(now, whole);
+      });
     const input = {
-      title: item.text.slice(0, 300),
-      dueDate: item.due,
+      title: pick.title ?? cutAtWord(step.text, TITLE_CHARS),
+      // What its title and who has it can't say: the end of a long step, the name of someone who is no member.
+      description:
+        pick.description ??
+        [
+          step.text.length > TITLE_CHARS ? step.text : "",
+          step.ownerName ? serverText(locale, "callRecap.tookOn", { name: step.ownerName }) : "",
+        ]
+          .filter(Boolean)
+          .join("\n\n"),
+      assignees: pick.assignees ?? (step.owner ? [{ type: step.owner.kind, id: step.owner.id }] : []),
+      dueDate: pick.dueDate !== undefined ? pick.dueDate : utcDayMs(step.due ?? "") === null ? null : step.due,
+      projectId: pick.projectId,
       source,
       channelId: call.channelId,
+      // A press slower than its claim lasts makes no task: another may have the step by now. The message stays locked
+      // until the task is stored, so whoever takes the step over next finds it.
+      onlyIf: async (tx: Executor) => {
+        const [row] = await tx
+          .select({ meta: messages.meta })
+          .from(messages)
+          .where(eq(messages.id, messageId))
+          .for("update");
+        const now = callRecapOf(row?.meta as Record<string, unknown>)?.actionItems.find((i) => i.id === step.id);
+        if (now?.making !== claim) throw new StepTaken();
+      },
     };
-    const owner = item.owner ? [{ type: item.owner.kind, id: item.owner.id }] : [];
-    // An owner who may no longer take tasks here leaves the task unassigned rather than unmade.
-    const issue = await createIssue(deps, actor, orgId, { ...input, assignees: owner }).catch(() =>
-      createIssue(deps, actor, orgId, input),
-    );
-    item.taskNumber = issue.number;
+    let leftHalfway = false;
+    const claimed = await onStep((now) => {
+      if (now.taskNumber || (now.making && Date.now() - Date.parse(now.making) < MAKING_MS)) return false;
+      leftHalfway = now.making !== undefined;
+      now.making = claim;
+      return true;
+    });
+    if (!claimed) continue;
+    const found = leftHalfway ? await taskOfStep(db, orgId, source) : undefined;
+    let task = found;
+    let refused = "";
+    try {
+      task ??= await createIssue(deps, actor, orgId, input).catch(async (error) => {
+        const code = refusalOf(error)?.code;
+        // Nobody chose: an owner who may no longer take tasks here leaves the task unassigned rather than unmade.
+        if (!items && code) return createIssue(deps, actor, orgId, { ...input, assignees: [] });
+        if (code !== "issue.assignee_outside") throw error;
+        // Somebody chosen who can't read the conversation: the task is for its people and them.
+        const people = await peopleIn(db, call.channelId);
+        const assigned = input.assignees.flatMap((a) => (a.type === "person" ? [a.id] : []));
+        // A list holds so many: one more would leave somebody of the conversation out without a word.
+        if (new Set([userId, ...people, ...assigned]).size > AUDIENCE_MAX)
+          throw new ValidationError("This conversation has too many people to add one to a task", "call.task_people");
+        const audience = { mode: "people" as const, userIds: people };
+        return createIssue(deps, actor, orgId, { ...input, audience });
+      });
+    } catch (error) {
+      if (error instanceof StepTaken) continue;
+      // The task is there when only what follows its making failed: never a second one.
+      task = await taskOfStep(db, orgId, source);
+      if (!task) {
+        const refusal = refusalOf(error);
+        if (!refusal) deps.log?.error("recap task not made", { orgId, callId, error });
+        refused = refusal?.code ?? "internal_error";
+      }
+    }
+    const number = task?.number ?? null;
+    const kept = await onStep((now, whole) => {
+      // Slower than a claim lasts: another press took the step over, and what the card says of it is that one's.
+      if (now.making !== claim && (now.making || now.taskNumber)) return false;
+      now.taskNumber = number;
+      delete now.making;
+      if (whole.actionItems.every((i) => i.taskNumber)) whole.state = "tasks_made";
+      return true;
+    });
+    if (!kept) continue;
+    if (task) numbered = true;
+    if (refused) failed.push({ id: step.id, code: refused });
+    // One found was made by another press, with what that one wrote.
+    else if (task && !found) made.push({ id: step.id, issueId: task.id, number: task.number });
   }
-  card.state = "tasks_made";
-  await db
-    .update(messages)
-    .set({ meta: sql`jsonb_set(${messages.meta}, '{callRecap}', ${JSON.stringify(card)}::jsonb)` })
-    .where(eq(messages.id, messageId));
-  await publishChannelEvent(deps.pubsub, {
-    type: "call_recap.updated",
-    channelId: call.channelId,
-    threadId: claimed[0]?.threadId ?? null,
-    messageId,
-    recap: card,
-  });
-  return card;
+  const now = await recapNow();
+  if (numbered)
+    await publishRecap(deps.pubsub, { channelId: call.channelId, threadId: now.threadId, messageId, recap: now.card });
+  return { ...now.card, made, failed };
 }
 
-/** The people a meeting showed that nothing proved to be the workspace's, by name alone. */
-async function outsiderNames(db: Database, call: Pick<typeof calls.$inferSelect, "id" | "orgId">) {
-  const [row] = await db
-    .select({ people: callMeetings.people })
-    .from(callMeetings)
-    .where(and(eq(callMeetings.orgId, call.orgId), eq(callMeetings.callId, call.id)));
-  const names = (row?.people?.items ?? []).flatMap((p) => (!p.userId && p.name ? [p.name] : []));
-  return [...new Set(names)].slice(0, OUTSIDERS);
+/** The people in a conversation. */
+async function peopleIn(db: Database, channelId: string) {
+  const rows = await db
+    .select({ userId: channelMembers.userId })
+    .from(channelMembers)
+    .where(and(eq(channelMembers.channelId, channelId), isNotNull(channelMembers.userId)));
+  return rows.flatMap((r) => r.userId ?? []);
+}
+
+/** The task a step of a recap has already, of a press that stopped before it wrote it on the card. */
+async function taskOfStep(db: Database, orgId: string, source: IssueSource) {
+  const [task] = await db
+    .select({ id: issues.id, number: issues.number })
+    .from(issues)
+    .where(and(eq(issues.orgId, orgId), sql`${issues.source} @> ${JSON.stringify(source)}::jsonb`))
+    .limit(1);
+  return task;
+}
+
+/** Deleted tasks give their steps back to the recaps they came from, to be made again: the cards that changed. */
+export async function giveStepsBack(tx: Executor, gone: Pick<typeof issues.$inferSelect, "number" | "source">[]) {
+  const sources = gone.map((r) => r.source as IssueSource);
+  const from = new Set(sources.flatMap((s) => (s.type === "message" ? [s.messageId] : [])));
+  const numbers = new Set(gone.map((r) => r.number));
+  const changed: ChangedRecap[] = [];
+  for (const messageId of from) {
+    const recap = await changeRecap(tx, messageId, (card) => {
+      const steps = card.actionItems.filter((i) => i.taskNumber && numbers.has(i.taskNumber));
+      for (const step of steps) step.taskNumber = null;
+      if (steps.length > 0) card.state = "posted";
+      return steps.length > 0;
+    });
+    if (recap) changed.push(recap);
+  }
+  return changed;
 }
 
 /** What was said in a call, for someone who reads its conversation (people only: agents use `read_call_transcript`). */
@@ -668,11 +907,14 @@ export async function callTranscript(db: Database, orgId: string, callId: string
   }));
 }
 
-/** The conversation a call happened in, or null for no such call in the workspace. */
-export async function callChannel(db: Database, orgId: string, callId: string) {
+/** A call of the workspace, by its id or its recap message's, with the conversation it happened in; null: no such call. */
+export async function callOfRecap(db: Database, orgId: string, id: string) {
+  // Whoever reads the conversation sees a confidential message's id too, and nothing of what it holds.
+  const readable = sql`not exists (select 1 from ${messages} where ${messages.orgId} = ${orgId}
+    and ${messages.id} = ${calls.recapMessageId} and ${messages.meta}->>'confidential' = 'true')`;
   const [row] = await db
-    .select({ channelId: calls.channelId })
+    .select({ id: calls.id, orgId: calls.orgId, channelId: calls.channelId, startedAt: calls.startedAt })
     .from(calls)
-    .where(and(eq(calls.orgId, orgId), eq(calls.id, callId)));
-  return row?.channelId ?? null;
+    .where(and(eq(calls.orgId, orgId), or(eq(calls.id, id), and(eq(calls.recapMessageId, id), readable))));
+  return row ?? null;
 }

@@ -14,9 +14,9 @@ import {
   usageWays,
 } from "@agenteschat/client/lib/usage-parts";
 import { DOT_DROP } from "@agenteschat/ui/usage/pen";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
+import { StyleSheet, View, type ViewInstance } from "react-native";
 import { Filters, type FiltersProps, fonts, Segmented, Text, textLineOf, useFontScale } from "@/ui";
 import { CARD_PAD } from "@/ui/rhythm";
 import { useOrgId } from "../shared/hooks";
@@ -53,12 +53,18 @@ export function Period({
   view,
   sources,
   onAccount,
+  way,
+  onWays,
   aside = null,
 }: {
   view: UsageOverview;
   /** Every account; none in one account's view. */
   sources: OverviewSource[];
   onAccount: (key: string) => void;
+  /** What it opens split by: by agent, unless it was opened for something else. */
+  way?: UsageWay | undefined;
+  /** It is drawn split by `way`, everything over its list at its size: where that list starts. */
+  onWays?: ((ways: ViewInstance) => void) | undefined;
   /** At the end of the number's first line: what to do with the whole period. */
   aside?: ReactNode;
 }) {
@@ -66,7 +72,7 @@ export function Period({
   const locale = i18n.language;
   const groups = useAgentGroups(useOrgId()).data;
   const ways = useMemo(() => usageWays(view, sources, groups), [view, sources, groups]);
-  const [picked, setBy] = useState<UsageWay>("agents");
+  const [picked, setBy] = useState<UsageWay>(way ?? "agents");
   const by = ways.includes(picked) ? picked : (ways[0] ?? "agents");
   const [pinned, setPinned] = useState<string | null>(null);
   const cuts = useMemo(() => usageCuts(t, locale, view, sources, by, groups), [t, locale, view, sources, by, groups]);
@@ -77,6 +83,14 @@ export function Period({
   const { first, hot, plan } = chart;
   const day = hot === null ? null : dayWords(locale, view, cuts, cut, hot);
   const tokens = (n: number) => formatTokensShort(t, locale, n);
+  const start = useRef<ViewInstance>(null);
+  const drawn = by === way && plan.width > 0;
+  useEffect(() => {
+    if (!drawn || !onWays) return;
+    // The number over the chart takes its size in the same pass as the chart: a frame later both have it.
+    const frame = requestAnimationFrame(() => start.current && onWays(start.current));
+    return () => cancelAnimationFrame(frame);
+  }, [drawn, onWays]);
   return (
     <>
       <UsageCard>
@@ -102,14 +116,16 @@ export function Period({
           </Text>
         ) : null}
         {ways.length > 1 ? (
-          <Ways
-            value={by}
-            onChange={(key) => {
-              setPinned(null);
-              setBy(key as UsageWay);
-            }}
-            items={ways.map((key) => ({ key, label: t(WAY_LABEL[key]) }))}
-          />
+          <View ref={start}>
+            <Ways
+              value={by}
+              onChange={(key) => {
+                setPinned(null);
+                setBy(key as UsageWay);
+              }}
+              items={ways.map((key) => ({ key, label: t(WAY_LABEL[key]) }))}
+            />
+          </View>
         ) : null}
         <CutList
           view={view}

@@ -920,7 +920,8 @@ html:not([data-pointer]) .arrival-have__link:focus-visible {
   align-items: flex-start;
 }
 .arrival-feedback__attach > .ac-btn {
-  margin-left: -12px;
+  margin-left: calc(-1 * var(--ghost-plate));
+  padding-inline: var(--ghost-plate);
 }
 .arrival-feedback__limits {
   color: var(--faint);

@@ -4,6 +4,7 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import type { Message } from "@agenteschat/client";
+import { installTitleTips, TITLE_TIP_OPEN_MS } from "@agenteschat/ui";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { DESKTOP_QUERY } from "@/components/NavDrawer";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
@@ -183,4 +184,14 @@ test("Ver perfil from a thread, then closed: the focus goes back to what opened 
   await settle(4);
   expect(document.querySelector(".thread-panel")).toBeNull();
   expect(document.activeElement).toBe(reply);
+});
+
+test("the dim beside a panel says no words under a resting pointer", async () => {
+  await openThread();
+  const uninstall = installTitleTips();
+  const scrim = document.querySelector(".thread-panel__scrim") as HTMLElement;
+  await act(async () => void fireEvent.pointerOver(scrim, { pointerType: "mouse" }));
+  await act(() => new Promise((r) => setTimeout(r, TITLE_TIP_OPEN_MS + 20)));
+  expect(screen().queryByRole("tooltip", { hidden: true })).toBeNull();
+  uninstall();
 });

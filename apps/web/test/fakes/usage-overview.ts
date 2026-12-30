@@ -64,6 +64,15 @@ export function usageByDepartment(state: FakeState) {
   return state;
 }
 
+/** Two of them with a monthly budget: one past 80%, one over it. */
+export function usageDepartmentBudgets(state: FakeState) {
+  usageByDepartment(state);
+  const [support, eng] = state.agentGroups ?? [];
+  if (support) Object.assign(support, { monthlyBudgetUsd: 150, spentUsd: 126.4, budgetUsedPercent: 84.3 });
+  if (eng) Object.assign(eng, { monthlyBudgetUsd: 1200, spentUsd: 1310, budgetUsedPercent: 109.2 });
+  return state;
+}
+
 const HOUR = 3_600_000;
 const at = (hours: number) => new Date(Date.now() + hours * HOUR).toISOString();
 

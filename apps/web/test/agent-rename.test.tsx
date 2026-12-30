@@ -157,9 +157,9 @@ describe("renaming an agent on its page", () => {
     expect(handleAfterRename(saved, "Cláudio Bot")).toBe("claudiobot");
     expect(handleAfterRename(saved, "🙂")).toBe("ada");
     expect(handleAfterRename(saved, "Claudio", "clau")).toBe("clau");
-    expect(changedKeys(saved, { name: "Claudio" }).map((c) => c.key)).toEqual(["name", "handle"]);
+    expect(changedKeys(saved, { name: "Claudio" }, "pt-BR")).toEqual(["name", "handle"]);
     // Desfazer on Menções keeps the @ it has while the name changes.
-    expect(changedKeys(saved, { name: "Claudio", handle: "ada" }).map((c) => c.key)).toEqual(["name"]);
+    expect(changedKeys(saved, { name: "Claudio", handle: "ada" }, "pt-BR")).toEqual(["name"]);
   });
 });
 

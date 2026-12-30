@@ -12,6 +12,7 @@ import {
   callsRinging,
   callToken,
   callTranscript,
+  callUnavailable,
   closeAgentCall,
   declineCall,
   ForbiddenError,
@@ -34,6 +35,7 @@ import {
   startRecording,
   stopAgentScreen,
   stopRecording,
+  visitsAvailable,
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
@@ -49,7 +51,6 @@ import {
   CallPace,
   CallPersonInvite,
   CallPresence,
-  CallRecapCard,
   CallRecording,
   CallRecordingStart,
   CallStart,
@@ -57,6 +58,7 @@ import {
   CallsRinging,
   CallTranscript,
   CallView,
+  RecapTasksMade,
   VoiceWord,
 } from "./call-schemas";
 import {
@@ -73,6 +75,7 @@ import {
   requireSession,
   security,
 } from "./context";
+import { Assignees, DueDate, ProjectId } from "./issues";
 
 const tags = ["Calls"];
 const ChannelParams = OrgParams.extend({ channelId: z.uuid() });
@@ -82,6 +85,27 @@ const CallAgentParams = CallParams.extend({ agentId: z.uuid() });
 const CallPersonParams = CallParams.extend({ userId: z.string().regex(/^[A-Za-z0-9_-]{1,62}$/) });
 const RecordingParams = CallParams.extend({ recordingId: z.uuid() });
 const VoiceParams = OrgParams.extend({ voiceId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/) });
+const RecapTasks = z
+  .object({
+    items: z
+      .array(
+        z.object({
+          id: z.string().max(64),
+          title: z.string().min(1).max(300).optional(),
+          description: z.string().max(50_000).optional(),
+          assignees: Assignees.optional(),
+          dueDate: DueDate.optional(),
+          projectId: ProjectId.optional(),
+        }),
+      )
+      .min(1)
+      .max(40)
+      .openapi({
+        description:
+          "The steps to make tasks of, by the id of their action item; a field left out is as the card has it.",
+      }),
+  })
+  .openapi("RecapTasks");
 
 const STARTS = { limit: 30, windowMs: 60_000 };
 const ACTIVITY = { limit: 4, windowMs: 60_000 };
@@ -105,7 +129,13 @@ export function callRoutes(deps: AppDeps) {
   app.use("/calls/ringing", requireSession(deps.auth));
   const engine = (): CallsEngine => {
     const calls = deps.extras?.calls;
-    if (!calls) throw new ConflictError("Calls can't be started in this workspace now", "call.unavailable");
+    if (!calls) throw callUnavailable();
+    return calls;
+  };
+  /** The same, where this workspace has calls now. */
+  const engineOn = async (orgId: string): Promise<CallsEngine> => {
+    const calls = engine();
+    if (!(await callsAvailable(calls, orgId))) throw callUnavailable();
     return calls;
   };
   // A phone app from before the forwarding unit's call client hears of no calls, and is told to update if it asks.
@@ -161,7 +191,14 @@ export function callRoutes(deps: AppDeps) {
       const user = c.get("user");
       if (!(await allowed("read", user.id, READS))) return slow(c);
       const calls = deps.extras?.calls;
-      const none = { available: false, recording: false, guests: false, ownAi: false, agentCalls: false };
+      const none = {
+        available: false,
+        recording: false,
+        guests: false,
+        visits: false,
+        ownAi: false,
+        agentCalls: false,
+      };
       if (!calls || !joinsCalls(c.req.raw.headers)) return c.json(none, 200);
       // Each app asks this when it opens: a phone updated since it last registered its push rings from now on.
       if (c.req.header(APP_CLIENT_HEADER) === MOBILE_CLIENT) await notePhoneJoinsCalls(deps.db, user.id);
@@ -172,6 +209,7 @@ export function callRoutes(deps: AppDeps) {
           available,
           recording: available && (await recordingAvailable(calls)),
           guests: available && (await guestsAvailable(calls)),
+          visits: available && (await visitsAvailable(calls)),
           ownAi: available && (await callsOnOwnAi(calls, orgId)),
           agentCalls: await agentCallsOn(calls, orgId),
         },
@@ -422,7 +460,9 @@ export function callRoutes(deps: AppDeps) {
       summary: "Bring an agent into the call",
       description:
         "The same rules as talking to the agent here. An agent that isn't in the channel is added only for someone who " +
-        "may place it there (else 403 `call.agent_not_member`). It may answer `joining`: it joins in a moment.",
+        "may place it there (else 403 `call.agent_not_member`). In another agent's direct call, where `GET " +
+        "/calls/available` says `visits` (else 403 `call.agent_not_here`): it sees and hears only what happens from " +
+        "then on. It may answer `joining`: it joins in a moment.",
       request: { params: CallParams, body: body(CallAgentInvite) },
       responses: { 200: json(CallView), ...errors, ...tooMany },
     }),
@@ -620,22 +660,45 @@ export function callRoutes(deps: AppDeps) {
     },
   );
 
+  const recapDeps = { db: deps.db, pubsub: deps.adapters.pubsub, log: deps.log };
+
   app.openapi(
     createRoute({
       method: "post",
       path: "/organizations/{orgId}/calls/{callId}/recap/tasks",
       tags,
       security,
-      summary: "Make a task of each action item on the call's recap (once)",
-      description: "A second press, from any device, gets the card the first one made.",
+      summary: "Make a task of every action item without one on the call's recap",
       request: { params: CallParams },
-      responses: { 200: json(CallRecapCard), ...errors, ...tooMany },
+      responses: { 200: json(RecapTasksMade), ...errors, ...tooMany },
     }),
     async (c) => {
       const { orgId, callId } = c.req.valid("param");
       const user = c.get("user");
       if (!(await allowed("tasks", user.id, ACTIONS))) return slow(c);
-      return c.json(await makeRecapTasks({ db: deps.db, pubsub: deps.adapters.pubsub }, user.id, orgId, callId), 200);
+      return c.json(await makeRecapTasks(recapDeps, user.id, orgId, callId), 200);
+    },
+  );
+
+  // A method of its own: a server from before the choice reads no body on the POST, and would make every one.
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/calls/{callId}/recap/tasks",
+      tags,
+      security,
+      summary: "Make tasks of the action items sent, of the ones on the call's recap",
+      description:
+        "Answers the card with `made` and `failed` (by code). A step another press made or is making is in neither. " +
+        "Someone assigned who can't read the conversation makes that task one for its people and them, or fails where they are too many.",
+      request: { params: CallParams, body: body(RecapTasks) },
+      responses: { 200: json(RecapTasksMade), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, callId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed("tasks", user.id, ACTIONS))) return slow(c);
+      return c.json(await makeRecapTasks(recapDeps, user.id, orgId, callId, c.req.valid("json").items), 200);
     },
   );
 
@@ -654,7 +717,7 @@ export function callRoutes(deps: AppDeps) {
       const user = c.get("user");
       if (!(await allowed("read", user.id, READS))) return slow(c);
       await requireMember(user.id, orgId);
-      return c.json(await engine().voice.voices(orgId), 200);
+      return c.json(await (await engineOn(orgId)).voice.voices(orgId), 200);
     },
   );
 
@@ -681,7 +744,7 @@ export function callRoutes(deps: AppDeps) {
       const user = c.get("user");
       if (!(await allowed("read", user.id, READS))) return slow(c);
       await requireMember(user.id, orgId);
-      const sample = await engine().voice.preview(orgId, voiceId, lang, pace);
+      const sample = await (await engineOn(orgId)).voice.preview(orgId, voiceId, lang, pace);
       if (!sample) throw new NotFoundError("No such voice", "call.voice_not_found");
       return new Response(sample.body, {
         headers: { "content-type": sample.contentType, "cache-control": "private, max-age=86400" },

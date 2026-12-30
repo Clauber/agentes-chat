@@ -247,6 +247,10 @@ const RoutineRun = z
       description: "A webhook routine's run: how many calls it carried (`/runs/{runId}/calls` reads them).",
     }),
     script: RunScriptMark.optional().openapi({ description: "What its script did (ADR 0317)." }),
+    aiBack: z.literal(true).optional().openapi({
+      description:
+        "The newest run failed, and the routine's agent has answered with its AI since (its runs' list only).",
+    }),
     finishedAt: z.string().nullable(),
   })
   .openapi("RoutineRun");
@@ -414,6 +418,10 @@ const Routine = z
     access: Access,
     report: Report,
     ownActions: OwnActions,
+    toldThere: z.object({ name: z.string() }).nullable().openapi({
+      description:
+        "Your own linked outside chat its report also goes to, as you asked the assistant (ADR 0187 §17); null for anyone else's routine.",
+    }),
     pausedReason: z.string().nullable().openapi({
       description:
         "Why it paused itself (`creator_left`, `creator_no_access`, `agent_archived`, `agent_not_in_channel`, `audience`, `failing`, `done`: its agent ended it, what it waited for happened); null when a person paused it.",
@@ -901,6 +909,10 @@ export function routineRoutes(deps: AppDeps) {
             scriptsAllowed: z.boolean().optional().openapi({
               description:
                 "Whether its agent may make it a habit (ADR 0317), a widget's routine's too (off by default): `true` lets its next firing ask for one, `false` retires its habit at once.",
+            }),
+            toldThere: z.boolean().optional().openapi({
+              description:
+                "`false` stops sending its report to your linked outside chat (ADR 0187 §17); `true` takes that back. It never starts one: that is asked of the assistant.",
             }),
             model: z.string().max(200).nullable().optional().openapi({
               description:

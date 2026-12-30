@@ -11,6 +11,7 @@ import {
   NotFoundError,
   PersonLimitError,
   runErrorDetail,
+  SignatureError,
   TooManyError,
   UnauthorizedError,
   ValidationError,
@@ -132,6 +133,12 @@ function domainError(error: unknown): [ContentfulStatusCode, string, string, Rec
   // The email provider didn't answer a person's own request, or not as it should: its words name our account there.
   if (error instanceof AgentMailError) {
     return [503, "agent_mail.service_down", "The email service isn't answering right now, try again in a minute"];
+  }
+  // A signature for an agent's emails that may not be saved, or that nothing could check (ADR 0333).
+  if (error instanceof SignatureError) {
+    return error.reason
+      ? [422, "agent_mail.signature_refused", error.message, { reason: error.reason }]
+      : [503, "agent_mail.signature_unchecked", error.message];
   }
   // Hono's own refusals: a body that isn't the JSON or form it claims to be (a dropped upload too).
   if (error instanceof HTTPException && error.status < 500) return [error.status, "invalid_request", error.message];

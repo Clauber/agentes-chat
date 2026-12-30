@@ -185,5 +185,5 @@ export function slidesToData(doc: Y.Doc): DeckData {
     }
     return out;
   });
-  return { w: deck.w, h: deck.h, theme: deck.theme, slides, media };
+  return { w: deck.w, h: deck.h, theme: deck.theme, ...(deck.fonts ? { fonts: deck.fonts } : {}), slides, media };
 }

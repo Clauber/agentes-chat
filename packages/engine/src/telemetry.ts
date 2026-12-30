@@ -169,7 +169,7 @@ export async function saveHostLoad(
 }
 
 /** A summary from over a day ago says nothing about the last day. */
-const fresh = <T extends { at: string }>(record: T | null, now: Date): Omit<T, "at"> | null => {
+export const fresh = <T extends { at: string }>(record: T | null, now: Date): Omit<T, "at"> | null => {
   if (!record || now.getTime() - Date.parse(record.at) > DAY_MS) return null;
   const { at: _at, ...rest } = record;
   return rest;

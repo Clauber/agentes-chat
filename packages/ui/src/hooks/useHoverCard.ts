@@ -186,8 +186,11 @@ const onItsWay = (card: Card) => shown.slice(shown.indexOf(card)).some((c) => wh
 const inside = (card: Card, el: HTMLElement | null): boolean =>
   Boolean(el && (card.content?.contains(el) || shown.some((c) => c.content?.contains(el) && inside(card, c.trigger))));
 
+/** A right-click menu (`MenuAt`) is up. The page behind still gets the pointer, and a card would open over its entries. */
+const menuUp = () => document.querySelector(".ac-menu--at") !== null;
+
 function hoverOpen(card: Card) {
-  if ([...pinned].some((c) => !inside(c, card.trigger))) return;
+  if (menuUp() || [...pinned].some((c) => !inside(c, card.trigger))) return;
   const from = leaving(card);
   if (from) close(from);
   set(card, "hover");
@@ -251,7 +254,8 @@ function listen(on: boolean) {
  * them, it closes `HOVER_CLOSE_MS` later. One card at a time: resting on another trigger opens that one's card
  * instead, after a short rest, and a scroll that takes the trigger from under the pointer closes it. Cards inside a card (a
  * member's profile in the member list) open beside it. A card a press or a key opened stays until Esc or a press
- * elsewhere, and pins the cards it sits in; while it is up hover opens nothing outside it.
+ * elsewhere, and pins the cards it sits in; while it is up hover opens nothing outside it. While a right-click menu is
+ * up hover opens nothing.
  */
 export function useHoverCard(openMs: number): HoverCard {
   const [open, render] = useState<HoverCardOpen>(false);

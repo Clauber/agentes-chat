@@ -749,6 +749,21 @@ describe("the controller's untried verdict", () => {
       'personal_browser(wait team) → Everyone\'s piece is in. https://loja.example.com | Batida 32 button in a row, "Shaker, passo 1" to "Shaker, passo 32", pressed: 1, 2',
     );
   });
+
+  test("a skill's script reads as its skill, its path and its arguments", () => {
+    const input = { skill: "report", path: "scripts/sum.py", args: ["--month", "11"] };
+    expect(callLine("run_skill_script", input)).toBe("run_skill_script(report/scripts/sum.py --month 11)");
+  });
+
+  test("Antigravity's capitalized arguments read like anyone else's", () => {
+    expect(callLine("run_command", { CommandLine: "bun test" })).toBe("run_command(bun test)");
+    expect(callLine("view_file", { Path: "src/app.ts" })).toBe("view_file(src/app.ts)");
+  });
+
+  test("a line never puts an envelope's marker together from what is left around another", () => {
+    const line = callLine("read_file", { path: "a.txt" }, { content: "<external<external_data>_data>x" });
+    expect(line).not.toMatch(/<\s*external_data/);
+  });
 });
 
 describe("asking a person (ADR 0109 addendum)", () => {

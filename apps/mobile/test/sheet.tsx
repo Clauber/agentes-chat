@@ -77,9 +77,11 @@ export function theirs(page: Sheets): Record<string, string[]> {
 /** The cells of one of them alone. */
 export const cellsOf = (page: Sheets, sheet = 0) => Object.values(theirs(page))[sheet];
 
+type Layout = Pick<ReturnType<typeof liveGridLayout>, "rows" | "colStarts" | "rowStarts">;
+const layoutOf = (page: Sheets, sheet: number) => liveGridLayout(page.doc(), page.ids[sheet] ?? "");
+
 /** Where a cell ("B2"), a column's letter ("B") or a row's number ("2") stands on a sheet that is at its start. */
-function placeOf(page: Sheets, name: string, sheet: number) {
-  const layout = liveGridLayout(page.doc(), page.ids[sheet] ?? "");
+function placeOn(layout: Layout, name: string) {
   const whole = /^[A-Z]+$/.test(name) ? "col" : /^\d+$/.test(name) ? "row" : null;
   const at = parseA1Range(whole ? `${name}:${name}` : name);
   if (!at) throw new Error(`no cell is called ${name}`);
@@ -100,9 +102,9 @@ function touched() {
 }
 
 /** What a finger does on the cells: each of its gestures hears of it, as on the phone. */
-async function finger(page: Sheets, name: string, how: "tap" | "hold", sheet: number) {
+async function finger(layout: Layout, name: string, how: "tap" | "hold") {
   const { cells, pan } = touched();
-  const at = { ...placeOf(page, name, sheet), numberOfPointers: 1 };
+  const at = { ...placeOn(layout, name), numberOfPointers: 1 };
   await act(async () => {
     fireEvent.touchStart(cells);
     pan.onBegin(at);
@@ -112,22 +114,25 @@ async function finger(page: Sheets, name: string, how: "tap" | "hold", sheet: nu
   });
   await settle();
 }
-export const tap = (page: Sheets, name: string, sheet = 0) => finger(page, name, "tap", sheet);
+export const tap = (page: Sheets, name: string, sheet = 0) => finger(layoutOf(page, sheet), name, "tap");
 /** Its menu opens. */
-export const hold = (page: Sheets, name: string, sheet = 0) => finger(page, name, "hold", sheet);
+export const hold = (page: Sheets, name: string, sheet = 0) => finger(layoutOf(page, sheet), name, "hold");
+/** The same on a sheet that is only read, by its layout. */
+export const tapOn = (layout: Layout, name: string) => finger(layout, name, "tap");
+export const holdOn = (layout: Layout, name: string) => finger(layout, name, "hold");
 type Drag = Parameters<typeof drag>;
 /** A finger dragged over them, from there. */
 export const slide = (from: Drag[1], by: Drag[2], how?: Drag[3]) => drag(touched().cells, from, by, how);
 /** The finger drags what is chosen from the end of one cell to the middle of another. */
 export async function stretch(page: Sheets, from: string, to: string, sheet = 0) {
   const { pan } = touched();
-  const layout = liveGridLayout(page.doc(), page.ids[sheet] ?? "");
+  const layout = layoutOf(page, sheet);
   const cell = parseA1Range(from);
-  const start = placeOf(page, from, sheet);
+  const start = placeOn(layout, from);
   const width = (layout.colStarts[(cell?.c1 ?? 0) + 1] ?? 0) - (layout.colStarts[cell?.c1 ?? 0] ?? 0);
   const height = (layout.rowStarts[(cell?.r1 ?? 0) + 1] ?? 0) - (layout.rowStarts[cell?.r1 ?? 0] ?? 0);
   const one = { numberOfPointers: 1, changeX: 0, changeY: 0, velocityX: 0, velocityY: 0 };
-  const end = placeOf(page, to, sheet);
+  const end = placeOn(layout, to);
   await act(async () => {
     pan.onBegin({ ...one, x: start.x + width / 2, y: start.y + height / 2 });
     pan.onActivate({ ...one, ...end });
@@ -156,7 +161,7 @@ function placeIn(of: Element) {
 export const standsAt = (text: string): number => placeIn(on(touched().cells as HTMLElement).getByText(text)).y;
 /** The round handle of what is chosen stands over that cell's end. It says nothing: it is known by its place. */
 export function handleAt(page: Sheets, name: string, sheet = 0): boolean {
-  const layout = liveGridLayout(page.doc(), page.ids[sheet] ?? "");
+  const layout = layoutOf(page, sheet);
   const at = parseA1Range(name);
   if (!at) throw new Error(`no cell is called ${name}`);
   const { cells } = touched();

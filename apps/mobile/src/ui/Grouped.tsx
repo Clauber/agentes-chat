@@ -39,7 +39,7 @@ import { OnCard } from "./on-card";
 import { Pressable } from "./Pressable";
 import { PRESS_DELAY } from "./PressScale";
 import { cardEdge, withAlpha } from "./palette";
-import { CheckMark, Disclosure, MenuMark, ROW_MARK } from "./RowMarks";
+import { CheckboxMark, CheckMark, Disclosure, MenuMark, ROW_MARK, SomeMark } from "./RowMarks";
 import { ROW_MENU_ROOM, RowMenu, type RowMenuProps } from "./RowMenu";
 import { RowPressable } from "./RowPressable";
 import { SOFT_RADIUS } from "./radius";
@@ -96,7 +96,7 @@ const LABEL_GAP = ANDROID ? INFO_GAP - 2 : INFO_GAP;
 const VALUE_SLACK = LABEL_SLACK;
 
 /** The lines under a row's label: 13/18 in the quiet ink, Material's 14/20 on Android. */
-const SMALL_TEXT = { variant: ANDROID ? "subhead" : "footnote", tone: "muted" } as const;
+export const SMALL_TEXT = { variant: ANDROID ? "subhead" : "footnote", tone: "muted" } as const;
 
 /** How far a nested row (`tree`: a phone under its computer) moves in, and where its branch line runs. */
 const NEST = 24;
@@ -147,7 +147,7 @@ export function SheetLists({ inset, children }: { inset: number; children: React
 }
 
 /** A row's side room: the sheet's margin on a sheet, the card's own on a page. */
-const useRowSides = () => useContext(SheetInset) ?? GROUPED_ROW.padX;
+export const useRowSides = () => useContext(SheetInset) ?? GROUPED_ROW.padX;
 
 /**
  * Told where a row's label reads (its first line's middle, from the row's top) while the row stands what ends it on
@@ -191,8 +191,8 @@ function useSheetBleed() {
  */
 function leads(props: unknown, depth = 0): boolean {
   if (!props || typeof props !== "object" || depth > 2) return false;
-  const p = props as { icon?: unknown; logo?: unknown; leading?: unknown; children?: unknown };
-  if (p.icon || p.logo || p.leading) return true;
+  const p = props as { icon?: unknown; logo?: unknown; leading?: unknown; many?: unknown; children?: unknown };
+  if (p.icon || p.logo || p.leading || p.many === "box") return true;
   const inner = isValidElement(p.children) ? p.children.props : null;
   return inner ? leads(inner, depth + 1) : false;
 }
@@ -548,10 +548,16 @@ interface RowProps {
    * row's buttons stay in one column (a row without the dots had its buttons pushed out to where the dots stand).
    */
   moreRoom?: boolean;
-  /** Whether this option is chosen: a check at the row's end. TalkBack says which kind of choice it is (`many`). */
-  checked?: boolean;
-  /** `checked` is one of several picks (a list that takes many). */
-  many?: boolean;
+  /**
+   * Whether this option is chosen: a check at the row's end, a dash when only some of what it stands for are (`"mixed"`,
+   * a "Select all"). TalkBack says which kind of choice it is (`many`).
+   */
+  checked?: boolean | "mixed";
+  /**
+   * `checked` is one of several picks (a list that takes many). `"box"`: a box at the row's start, on or off, in place
+   * of the check at its end: for rows that end in a button of their own, where an empty end reads as nothing to pick.
+   */
+  many?: boolean | "box";
   /** A switch on the right (the whole row toggles). */
   toggle?: boolean;
   danger?: boolean;
@@ -597,6 +603,8 @@ interface RowProps {
   /** A level in a tree of any depth (a folder picker): moved in a step per level, a thin guide line per level. */
   depth?: number;
   onLongPress?: () => void;
+  /** What `below` says in words, for VoiceOver, which reads the row as one element. */
+  said?: string;
 }
 
 export interface RowButton {
@@ -679,7 +687,7 @@ function Row({
   onLongPress,
   said,
   labelAfter,
-}: RowProps & { said?: string; labelAfter?: ReactNode }) {
+}: RowProps & { labelAfter?: ReactNode }) {
   const { colors: c } = useTheme();
   const { width, fontScale, fullWidth } = useRowType();
   const layout = listTextLayout(fontScale, requestedLabelLines, requestedSubLines, toggle !== undefined);
@@ -737,12 +745,13 @@ function Row({
   // At accessibility sizes, stack a setting and its note under the label. Keep short counts at the end.
   const trailing = (valueLeading && !wholeValue) || (figure && inlineFigure(fullWidth, value));
   const summary = stacked && !trailing ? [value, valueNote].filter(Boolean).join(" · ") : "";
-  const choice = rowChoice(ANDROID ? "android" : "ios", checked, many);
+  const boxed = many === "box";
+  const choice = rowChoice(ANDROID ? "android" : "ios", checked, Boolean(many));
   // A switch answers the finger as it flips, as `Toggle` does: the system's switch feel for where it lands (Android's
   // on or off, iOS's selection tick). An option not yet chosen (`checked` false) ticks as it is chosen on iOS, as the
   // app's pickers do (`PickerSheet`), where Android's lists give a pick none. The chosen one and a plain row give none.
   const press =
-    (toggle !== undefined || (checked === false && !ANDROID)) && onPress
+    (toggle !== undefined || ((checked === false || checked === "mixed") && !ANDROID)) && onPress
       ? () => {
           if (toggle !== undefined) haptics.toggle(!toggle);
           else haptics.selection();
@@ -750,7 +759,13 @@ function Row({
         }
       : onPress;
   // A line icon or a logo: one column, one size.
-  const glyph = logo ?? (icon ? iconOf(icon, mark, danger ? c.danger : c.ink2) : null);
+  const glyph = boxed ? (
+    <View style={styles.box}>
+      <CheckboxMark on={checked ?? false} />
+    </View>
+  ) : (
+    (logo ?? (icon ? iconOf(icon, mark, danger ? c.danger : c.ink2) : null))
+  );
   // What goes under the label goes under the lead too: the lead, the label and the end share one centred line.
   const flat = media && Boolean(glyph || leading);
   // At the largest letters a switch goes under the words. Where a word would break beside its icon, the icon goes over
@@ -789,12 +804,13 @@ function Row({
     setTail((was) => (was?.x === next?.x && was?.y === next?.y ? was : next));
     if (labelLines !== 1) linesOf("label")(e);
   };
-  // Past two lines of text, or with more under them (`below`): the row is tall, its label starting where a one-line
-  // row's does, and what leads and ends it on the label's first line. Up to two (a label and its small line, or a label
-  // that wraps once) everything is centred on the row: on the label's first line the icon stood above the words and the
-  // small line read as hanging under it.
+  // Past two lines of text, or with more under them (`below`, a button that went under): the row is tall, its label
+  // starting where a one-line row's does, and what leads and ends it on the label's first line. Up to two (a label and
+  // its small line, or a label that wraps once) everything is centred on the row: on the label's first line the icon
+  // stood above the words and the small line read as hanging under it.
   const wraps = laid.label + (sub ? laid.sub : 0) + (summary ? 1 : 0) > 2;
-  const tall = !flat && (Boolean(below) || Boolean(belowText) || ((labelLines !== 1 || subLines !== 1) && wraps));
+  const tall =
+    !flat && (Boolean(below) || Boolean(belowText) || actionUnder || ((labelLines !== 1 || subLines !== 1) && wraps));
   // A media row's head (its lead, its label and its end) with a label that wraps: on the label's first line.
   const headFirst = flat && laid.label > 1;
   const line = alignToLabel(tall || headFirst, separate) ? textLineOf("body", fontScale) : null;
@@ -1034,10 +1050,8 @@ function Row({
           <MenuMark />
         </View>
       ) : null}
-      {checked ? (
-        <View style={[onLine(ROW_MARK.check), dim]}>
-          <CheckMark />
-        </View>
+      {checked && !boxed ? (
+        <View style={[onLine(ROW_MARK.check), dim]}>{checked === "mixed" ? <SomeMark /> : <CheckMark />}</View>
       ) : null}
       {toggle !== undefined ? (
         <View style={[switchOnLine, dim]}>
@@ -1434,6 +1448,7 @@ function StackedField({ label, hint, children, onPress, fills = false }: Omit<Gr
 
 const styles = StyleSheet.create({
   off: { opacity: 0.4 },
+  box: { height: ICON, justifyContent: "center" },
   marked: { fontWeight: "600" },
   list: { borderRadius: SOFT_RADIUS, borderCurve: "continuous", overflow: "hidden" },
   piece: { overflow: "hidden", borderCurve: "continuous" },

@@ -733,9 +733,9 @@ function EmailInvitations({
   const resend = useResendInvitation(org.id);
   const revoke = useRevokeInvitation(org.id);
   const [copied, copy] = useCopied();
-  // Cancelled ones wait for Desfazer out of sight; each one's timer revokes it.
+  // Cancelled ones wait for Desfazer out of sight, each with what stops it from being revoked.
   const [hidden, setHidden] = useState<Set<string>>(new Set());
-  const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
+  const waiting = useRef(new Map<string, () => void>());
   // Sent again from here: until when it works now.
   const [resent, setResent] = useState<Record<string, string>>({});
   const [editing, setEditing] = useState<InvitationWithStatus | null>(null);
@@ -753,19 +753,26 @@ function EmailInvitations({
     });
   const takeOff = (inv: InvitationWithStatus, said: "cancelled" | "dropped") => {
     setHidden((prev) => new Set(prev).add(inv.id));
-    // It still goes when this page is left meanwhile: the toast offering Desfazer outlives it.
-    const timer = setTimeout(() => {
-      timers.current.delete(inv.id);
+    // It still goes when this page is left meanwhile (the toast offering Desfazer outlives it), and at once when the
+    // whole app closes, which ends the timer and Desfazer with it.
+    const go = () => {
+      stop();
       revoke.mutate(inv.id, { onError: () => unhide(inv.id) });
-    }, undoWindow.ms);
-    timers.current.set(inv.id, timer);
+    };
+    const timer = setTimeout(go, undoWindow.ms);
+    const stop = () => {
+      clearTimeout(timer);
+      window.removeEventListener("pagehide", go);
+      waiting.current.delete(inv.id);
+    };
+    window.addEventListener("pagehide", go);
+    waiting.current.set(inv.id, stop);
     toast.show(t(`members.invitations.${said}`, { email: inv.email }), "info", {
       label: t("members.undo"),
       run: () => {
-        const pending = timers.current.get(inv.id);
-        if (!pending) return;
-        clearTimeout(pending);
-        timers.current.delete(inv.id);
+        const stop = waiting.current.get(inv.id);
+        if (!stop) return;
+        stop();
         unhide(inv.id);
       },
     });

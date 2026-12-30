@@ -14,18 +14,30 @@ export async function enableSvgRasterizer(): Promise<boolean> {
     const require = createRequire(import.meta.url);
     await resvg.initWasm(readFileSync(require.resolve("@resvg/resvg-wasm/index_bg.wasm")));
     const brand = brandFontFiles();
-    setSvgRasterizer(async (svg, opts) => {
-      const fontBuffers = opts?.fonts?.length ? [...brand, ...opts.fonts] : brand;
-      const drawing = new resvg.Resvg(new TextDecoder().decode(svg), {
-        font: { fontBuffers, loadSystemFonts: false, defaultFontFamily: "Onest" },
-        ...(opts?.width ? { fitTo: { mode: "width" as const, value: opts.width } } : {}),
+    const open = (svg: string, fonts: readonly Uint8Array[] = [], width?: number) =>
+      new resvg.Resvg(svg, {
+        font: { fontBuffers: [...brand, ...fonts], loadSystemFonts: false, defaultFontFamily: "Onest" },
+        ...(width ? { fitTo: { mode: "width" as const, value: width } } : {}),
       });
-      try {
-        return drawing.render().asPng();
-      } finally {
-        drawing.free();
-      }
-    });
+    setSvgRasterizer(
+      async (svg, opts) => {
+        const drawing = open(new TextDecoder().decode(svg), opts?.fonts, opts?.width);
+        try {
+          return drawing.render().asPng();
+        } finally {
+          drawing.free();
+        }
+      },
+      (svg, fonts) => {
+        const drawing = open(svg, fonts);
+        try {
+          const box = drawing.getBBox();
+          return box ? box.x + box.width : 0;
+        } finally {
+          drawing.free();
+        }
+      },
+    );
     return true;
   } catch {
     return false;

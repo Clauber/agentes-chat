@@ -96,6 +96,14 @@ export const Affix: Story = {
     children: <AffixInput prefix="agentes.chat/" defaultValue="acme" />,
   },
 };
+/** Beside small controls: a budget typed on a card. */
+export const AffixSmall: Story = {
+  name: "Affix small",
+  args: {
+    label: "Monthly budget",
+    children: <AffixInput prefix="$" size="sm" inputMode="decimal" defaultValue="150" />,
+  },
+};
 export const AffixAction: Story = {
   name: "Affix with action",
   args: {

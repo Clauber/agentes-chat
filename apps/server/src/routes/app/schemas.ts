@@ -1153,6 +1153,10 @@ const MessageBase = z.object({
         .literal("mention_needed")
         .optional()
         .openapi({ description: "No step could read it and no rule fit: only a mention reaches an agent." }),
+      request: z
+        .literal(true)
+        .optional()
+        .openapi({ description: "Every agent it went to passed, and it does ask them for something." }),
     })
     .optional()
     .openapi({ description: "People's messages: agents that saw it, picked it up, and how their runs ended." }),

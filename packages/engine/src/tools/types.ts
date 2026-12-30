@@ -109,9 +109,10 @@ export interface ToolContext {
    * computer brain (Claude Code, Codex) on this machine. `taskId`: a mission
    * task's executor (its tools are the mission's, bound to that task). Tools
    * only for computer brains (`permission_prompt`) look at this. `tokenId`: a run's, checked again as the call goes on
-   * record.
+   * record. `startedByRunId`: only on a background task outside a mission, the run that started it, whose bounds it
+   * keeps; "" when that run is gone. `firstTaskId`: with it, the first of the tasks it resumes, itself when none.
    */
-  bridge?: { machineId: string; taskId?: string; tokenId?: string };
+  bridge?: { machineId: string; taskId?: string; tokenId?: string; startedByRunId?: string; firstTaskId?: string };
   /**
    * The run waits on a card its computer brain's call posted this turn (`BridgeIdentity.askOnly`): a call that needs an
    * approval joins that card, and the notebook, memory and follow-up tools still run (`keepsPlan` in gateway.ts); any
@@ -252,6 +253,11 @@ export interface ToolDefinition {
   /** Name shown to the model: `^[a-zA-Z0-9_-]{1,64}$`, unique within a run. */
   name: string;
   description: string;
+  /**
+   * Its description points to the conversation's Claude Code session id in `# This turn` (`run_code` on a connected
+   * computer with commands allowed and no managed sign-in): the turn gets the id when the tool is offered.
+   */
+  claudeCodeSession?: true;
   inputSchema: JsonSchema;
   /**
    * What is listed instead where the description or the input names a thing of the workspace beyond the connection it
@@ -432,7 +438,7 @@ export interface ToolDefinition {
   ): Promise<false | Pick<AskedAlready, "prepared">>;
   /**
    * Whether a saved yes (a rule, a routine's own actions) covers this call as far as its files go: each is `person`'s,
-   * who the run works for, or this agent's.
+   * who the run works for, or this agent's; for `send_file_to_url`, whether the address is one a file may go to.
    */
   ownFiles?(input: Record<string, unknown>, person: string): Promise<boolean>;
   /** Human summary of a call, for approval cards. `whole`: for one to read first, so nothing of it is left out. */
@@ -519,6 +525,11 @@ export interface ListedFor {
    * doesn't apply now and what to do instead.
    */
   calling?: true;
+  /**
+   * Read to run a call of a tool this source `serves`, and no other source is asked: nobody reads a description, so one
+   * that takes reads of its own may go without. A call of `find_tools` reads them all, and is never this.
+   */
+  alone?: boolean;
   /** `missionOfRun`, `getSandboxSettings` and `browserProfilesFor`, read when a source first asks, once for all. */
   mission?(): Promise<RunMission | null>;
   sandbox?(): Promise<SandboxSettings>;

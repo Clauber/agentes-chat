@@ -187,8 +187,8 @@
     "refused": "Reddedildi",
     "refusedSubF": "{{name}} bir dahaki sefere bunu hatırlayacak.",
     "refusedSubM": "{{name}} bir dahaki sefere bunu hatırlayacak.",
-    "alwaysUndoF": "Geri almak için profilini açın, Her zaman onaylananlar bölümüne gidin.",
-    "alwaysUndoM": "Geri almak için profilini açın, Her zaman onaylananlar bölümüne gidin.",
+    "alwaysUndoF": "Geri almak için profilini açın, “Sormadan yapar” bölümüne gidin.",
+    "alwaysUndoM": "Geri almak için profilini açın, “Sormadan yapar” bölümüne gidin.",
     "via": "Kanal",
     "answers": "“{{subject}}” yanıtlanır",
     "answersFrom": "“{{subject}}” yanıtlanır, gönderen: {{from}}",
@@ -451,8 +451,6 @@
     "question": {
       "own": "Kendi sözlerimle yanıtla",
       "placeholder": "Yanıtınız",
-      "answered": "{{name}} yanıtladı: {{answer}}",
-      "answeredByYou": "Yanıtınız: {{answer}}",
       "taken": "Bu soru zaten yanıtlandı ya da kapatıldı.",
       "closed": "Yanıtsız kapatıldı."
     },
@@ -986,11 +984,17 @@
       "routine_failed_other": "Rutin başarısız oldu",
       "run_failed_one": "Tamamlanamadı",
       "run_failed_other": "Tamamlanamadı",
-      "admin_ask_channel_agent": "{{names}}, {{agent}} ajanını #{{label}} kanalına eklemenizi istiyor",
+      "admin_ask_channel_agent_one": "{{names}}, {{agent}} ajanını #{{label}} kanalına eklemenizi istiyor",
+      "admin_ask_channel_agent_other": "{{names}}, {{agent}} ajanını #{{label}} kanalına eklemenizi istiyor",
       "admin_ask_create_agents": "{{names}}, ajan oluşturabilmek istiyor",
-      "admin_ask_webhook": "{{names}}, rutinler için {{service}} webhook'unu kurmanızı istiyor",
-      "admin_ask_voice": "{{names}}, sesli mesajları açmanızı istiyor",
-      "admin_ask_connector": "{{names}}, {{service}} bağlamanı istiyor",
+      "admin_ask_webhook_one": "{{names}}, rutinler için {{service}} webhook'unu kurmanızı istiyor",
+      "admin_ask_webhook_other": "{{names}}, rutinler için {{service}} webhook'unu kurmanızı istiyor",
+      "admin_ask_voice_one": "{{names}}, sesli mesajları açmanızı istiyor",
+      "admin_ask_voice_other": "{{names}}, sesli mesajları açmanızı istiyor",
+      "admin_ask_connector_one": "{{names}}, {{service}} bağlamanı istiyor",
+      "admin_ask_connector_other": "{{names}}, {{service}} bağlamanı istiyor",
+      "admin_ask_agent_ai_one": "{{names}}, şu an yanıt veremeyen {{agent}} için bir yapay zeka istiyor",
+      "admin_ask_agent_ai_other": "{{names}}, şu an yanıt veremeyen {{agent}} için bir yapay zeka istiyor",
       "routine_paused_one": "Rutin duraklatıldı",
       "routine_paused_other": "Rutin duraklatıldı",
       "routine_script_one": "Rutin alışkanlığa dönüştü",
@@ -1152,6 +1156,7 @@
       "members": "üyeler, kişiler, ekip",
       "invites": "davet et, davet, bağlantı",
       "roles": "izinler, roller",
+      "billing": "fatura, kart, iptal, ödeme, abonelik",
       "usage": "maliyet, harcama, plan, token, bütçe, yapay zekâ kullanım grafikleri, tüketim, modeller",
       "connectors": "entegrasyonlar, MCP, hizmetler, bağlayıcılar, uygulama mağazası",
       "skills": "beceriler",
@@ -1339,8 +1344,6 @@
     "openImage": "Görseli aç",
     "imageOf": "Görsel {{index}} / {{count}}",
     "place": "{{index}} / {{count}}",
-    "previous": "Önceki görsel",
-    "next": "Sonraki görsel",
     "noPreviewTitle": "Önizleme yok",
     "noPreview": "Bu dosya uygulamada açılmıyor. Açmak için başka bir uygulamaya gönderin.",
     "album": {
@@ -1376,7 +1379,7 @@
         "pdf": "Bir noktayı işaretlemek için sayfaya basılı tutun"
       },
       "pdfPage": "Sayfa {{page}} / {{count}}",
-      "pdfFailed": "Bu PDF gösterilemedi."
+      "pdfFailed": "Bu PDF gösterilemedi"
     }
   },
   "issues": {
@@ -2100,6 +2103,7 @@
       "appShows": "Burada kendiliğinden görünür, paylaşana kadar yalnızca sizin içindir.",
       "appWaiting": "Bilgisayarlarınızdan biri bekleniyor…",
       "appConnected": "Bağlandı: {{name}}",
+      "asServer": "{{name}} sunucu olarak çalışıyor, telefon için ise uygulamayla bağlanmış bir bilgisayar gerekir.",
       "appLine": "Uygulamayı ona yükleyemiyor musunuz? Terminalde bir satır kullanın",
       "unix": "Linux ve macOS",
       "windows": "Windows",
@@ -2153,6 +2157,7 @@
       "title": "Bu iPhone'u bağlayın",
       "with": "{{host}} ile",
       "noHost": "Bir iPhone, sizin bir Mac'iniz üzerinden bağlanır. Önce bir Mac bağlayın.",
+      "connectMac": "Mac bağla",
       "step1": "{{host}} bilgisayarına takın",
       "step2": "Bu iPhone'da Güven'e dokunun",
       "step2Text": "Ardından parolanızı girin.",
@@ -2402,7 +2407,8 @@
     "another": "Başka bir yapay zeka",
     "whoUses": "Bu yapay zekayı kullanan ajanlar",
     "useOn": "{{name}} için kullan",
-    "useOn_female": "{{name}} için kullan"
+    "useOn_female": "{{name}} için kullan",
+    "chatgptCode": "<0>{{where}}</0> bölümünde <1>{{name}}</1> seçeneğini açın."
   },
   "crash": {
     "text": "Devam etmek için yeniden deneyin.",
@@ -3487,12 +3493,9 @@
       "actionItems": "Sonraki adımlar",
       "decisions": "Kararlar",
       "summary": "Özet",
-      "noOwner": "Sorumlu yok",
-      "due": "Son tarih {{date}}",
+      "notStarted_one": "{{count}} görev oluşturuldu ama ajanı başlamadı.",
+      "notStarted_other": "{{count}} görev oluşturuldu ama ajanları başlamadı.",
       "task": "Görev #{{number}}",
-      "more_one": "Özette {{count}} tane daha",
-      "more_other": "Özette {{count}} tane daha",
-      "makeTasks": "Görevleri oluştur",
       "open": "Özeti aç",
       "tabRecap": "Özet",
       "tabTranscript": "Döküm",

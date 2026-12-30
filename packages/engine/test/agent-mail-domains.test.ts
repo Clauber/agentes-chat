@@ -34,7 +34,7 @@ import {
   scheduleDeletion,
   sendingWaits,
   setAddressEnabled,
-  setAddressWriters,
+  setAddressSettings,
   setAgentMailServer,
   setOwnDomainInUse,
   updateAgentEmail,
@@ -680,7 +680,7 @@ describe("the agents' addresses", () => {
 
   test("moved, stopped, removed and added again: one working address each at every step, and no email lost", async () => {
     const ada = await make("Ada");
-    await setAddressWriters(f.db, ada, { writers: "list", writerRules: ["@example.edu"] });
+    await setAddressSettings(f.db, ada, { writers: "list", writerRules: ["@example.edu"] });
     await drain();
     const each = async () => {
       const rows = await f.db
@@ -893,7 +893,7 @@ describe("the agents' addresses", () => {
     expect(rows.map((r) => r.enabled)).toEqual([true, true]);
     // Email that came to either while it was off stays out.
     expect(rows.every((r) => r.receivesFrom.getTime() > r.createdAt.getTime())).toBe(true);
-    const issued = await issuedBy(() => setAddressWriters(f.db, ada, { writers: "team", writerRules: [] }));
+    const issued = await issuedBy(() => setAddressSettings(f.db, ada, { writers: "team", writerRules: [] }));
     expect((await addressesOf(ada.id)).map((r) => r.writers)).toEqual(["team", "team"]);
     // The agent is held first, or a move under way would keep the old answer on the address it makes; and never in a
     // way that has the agent's new messages wait, whose foreign keys ask for a key share.

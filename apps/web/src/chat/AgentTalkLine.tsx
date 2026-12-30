@@ -12,8 +12,8 @@ import "./agent-talk.css";
 /**
  * One agent asking another, the one way it shows in a conversation: "[face] Theo ⇄ [face] Atlas", each face right
  * before its own name, centred, with no verb, subject, place, time, preview or hairlines (`talk-line.ts`). The arrows
- * carry the state while it isn't done: the working agent's colour with a pulse, amber waiting on you, red failed; the
- * two that need the reader are said in words after the names, and every state in the line's tip and its label. The
+ * carry the state while it isn't done: the working agent's colour, amber waiting on you, red failed; the agents at
+ * work (`working`) move in their aura as they do everywhere; the two that need the reader are said in words after the names, and every state in the line's tip and its label. The
  * whole line is one button: it opens the two agents' conversation (`onOpen`). `tip`: what the line leaves out (the
  * question, why it failed), on hover.
  */
@@ -21,6 +21,7 @@ export function AgentTalkLine({
   askers,
   asked,
   state,
+  working = [],
   onOpen,
   pressed,
   expanded,
@@ -32,6 +33,8 @@ export function AgentTalkLine({
   askers: readonly string[];
   asked: readonly string[];
   state: AgentTalkState | null;
+  /** Who works on it now: none while it waits or is in line. */
+  working?: readonly string[];
   onOpen?: () => void;
   /** Its conversation is open over the page. */
   pressed?: boolean;
@@ -58,7 +61,7 @@ export function AgentTalkLine({
         // biome-ignore lint/suspicious/noArrayIndexKey: a list's words have no identity of their own
         <Fragment key={k}>{p}</Fragment>
       ) : (
-        <AgentWho key={p.agentId} agentId={p.agentId} name={nameOf(p.agentId)} />
+        <AgentWho key={p.agentId} agentId={p.agentId} name={nameOf(p.agentId)} working={working.includes(p.agentId)} />
       ),
     );
   // The names are for the eye; the arrows say the whole line, its state too, to a screen reader.

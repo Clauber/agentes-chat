@@ -90,6 +90,20 @@ export const words: EmailWords = {
     next: "Verwacht je deze persoon? Stuur dan een nieuwe uitnodiging.",
     button: "Nieuwe uitnodiging sturen",
     why: (org) => `Je krijgt deze e-mail omdat je deze uitnodiging hebt gemaakt of de leden van ${org} beheert.`,
+    full: {
+      seats: {
+        headline: "Iemand wacht op een plek",
+        body: (email) => [{ b: email }, " opende de uitnodiging voor je werkruimte, maar er is geen plek meer."],
+        next: "Wie de werkruimte beheert, kan een plek toevoegen. Daarna werkt dezelfde link.",
+      },
+      link: {
+        headline: "Een uitnodigingslink heeft de limiet bereikt",
+        body: () =>
+          "Iemand opende een uitnodigingslink voor je werkruimte, maar die heeft al iedereen binnengelaten die mocht.",
+        next: "Verhoog de limiet en dezelfde link werkt weer.",
+      },
+      button: "Uitnodigingen openen",
+    },
     personal: {
       body: (email) =>
         email

@@ -1,6 +1,5 @@
 import { type ArtifactRef, type LiveRef, newClientId, type ReplyRef } from "@agenteschat/client";
 import { deviceFailure } from "@agenteschat/client/lib/errors";
-import { can } from "@agenteschat/client/lib/permissions";
 import type { DraftQuote } from "@agenteschat/client/lib/quotes";
 import { playSound } from "@agenteschat/client/lib/sounds";
 import { VOICE_MAX_MS, VOICE_MIN_MS } from "@agenteschat/client/lib/voice";
@@ -21,7 +20,7 @@ import { AccessibilityInfo, Alert, AppState, Linking, Platform } from "react-nat
 import { useSharedValue } from "react-native-reanimated";
 import { appAudio, inCall, voiceAudio } from "@/lib/audio-mode";
 import { reportError } from "@/lib/error-reports";
-import { paysHere } from "@/lib/store";
+import { planNextHere } from "@/lib/store";
 import { allowFeedbackWhileRecording } from "@/lib/voice-session";
 import { useOrgMaybe } from "@/providers/org";
 import { haptics, useToast } from "@/ui";
@@ -130,7 +129,7 @@ const removeFile = (uri: string) => {
 export function useSayVoiceRefusal() {
   const { t } = useTranslation();
   const toast = useToast();
-  const mayPay = paysHere(can(useOrgMaybe()?.org ?? null, "manage_billing"));
+  const planNext = planNextHere(useOrgMaybe()?.org);
   return useCallback(
     (reason: VoiceRefusal) => {
       // A call holds the microphone and the speaker (`inCall`): voice messages wait for it to end.
@@ -138,11 +137,11 @@ export function useSayVoiceRefusal() {
       if (reason === "plan")
         toast({
           title: t("voice.plan"),
-          subtitle: t(mayPay ? "connectAi.billingWeb" : "standing.billing.askAdmin"),
+          ...(planNext ? { subtitle: t(planNext) } : {}),
           icon: "x",
         });
     },
-    [mayPay, t, toast],
+    [planNext, t, toast],
   );
 }
 

@@ -1,6 +1,6 @@
 import type { PubSub } from "@agenteschat/adapters";
 import { COMMAND_MAX_SECONDS } from "@agenteschat/adapters/call-time";
-import { and, type Database, desc, eq, inArray, isNull, lt, ne, or, schema, sql } from "@agenteschat/db";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, lt, ne, or, schema, sql } from "@agenteschat/db";
 import { asksPlanOwner } from "./ai-accounts/plan-ask";
 import { type AiStatusDeps, backgroundAiState, rightHandWorkAi } from "./ai-status";
 import { stopRun } from "./cancel";
@@ -363,13 +363,13 @@ export const AGENT_QUEUE_POLL_MS = 60_000;
 
 /**
  * One routine of an agent at a time on schedule: a scheduled run whose agent is working on another routine's run
- * goes back in line (`queued`, `event.waitingFor` names that routine for Rotinas) and looks again every
- * `AGENT_QUEUE_POLL_MS`, for at most `AGENT_QUEUE_MS` after its slot; then it starts beside it. Two runs of one
- * agent at once shared its computer and its temp files. A manual or event run never waits here. Returns whether it
- * went back in line.
+ * goes back in line (`queued`, `event.waitingFor` names that routine for Rotinas) and looks again as the agent becomes
+ * free (`wakeNextRoutine`), at the latest every `AGENT_QUEUE_POLL_MS`, for at most `AGENT_QUEUE_MS` after its slot; then
+ * it starts beside it. Two runs of one agent at once shared its computer and its temp files. A manual or event run never
+ * waits here. Returns whether it went back in line.
  */
 export async function queueBehindAgentRoutine(
-  deps: FiringDeps,
+  deps: { db: Executor },
   routine: Pick<RoutineRow, "id" | "orgId" | "agentId">,
   run: Pick<RunRow, "id" | "orgId" | "trigger" | "at">,
   now = new Date(),
@@ -412,6 +412,20 @@ export async function queueBehindAgentRoutine(
     });
     return true;
   });
+}
+
+/**
+ * `queueBehindAgentRoutine` in the transaction that starts the run, one routine of an agent at a time: two that look in
+ * the same instant each find the agent free, and only a start the other can see tells them apart.
+ */
+export async function behindAsItStarts(
+  tx: Executor,
+  routine: Pick<RoutineRow, "id" | "orgId" | "agentId">,
+  run: Pick<RunRow, "id" | "orgId" | "trigger" | "at">,
+): Promise<boolean> {
+  if (run.trigger !== "schedule") return false;
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`routine-start:${routine.agentId}`}))`);
+  return queueBehindAgentRoutine({ db: tx }, routine, run);
 }
 
 /** A run that waits for its agent's AI to be back: in line, not at work. */

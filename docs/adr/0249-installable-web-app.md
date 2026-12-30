@@ -32,10 +32,9 @@ icon per device; in a browser that pick is the tab's icon.
 
 1. **A static manifest, `apps/web/public/manifest.webmanifest`, linked from `index.html`.** Name and short name
    `agentes.chat`, the page's description, `id`, `start_url` and `scope` `/`, and `display: standalone`.
-   `theme_color` is the light theme's bar colour (`#f6f6f4`, the page's own `theme-color`, which still wins, dark
-   included, once the page is open); `background_color` is the page's light background before its CSS loads
-   (`#f6f9fd`), shown behind the icon while Android launches it. A manifest can't name a dark colour, so a launch in
-   dark mode starts light for a moment.
+   `theme_color` is the light theme's bar colour (the page's own `theme-color`, which still wins, dark included, once
+   the page is open); `background_color` is the page's light background before its CSS loads, shown behind the icon
+   while Android launches it. A manifest can't name a dark colour, so a launch in dark mode starts light for a moment.
 2. **Icons: 192 and 512 PNG for `any`, and a 512 PNG for `maskable`, all from ADR 0179's generator.** None is drawn
    by hand: `node packages/ui/scripts/app-icons.mjs` writes them from the shipped icon's scene (Night) with the
    web's other files. `any` is the full-bleed icon, `icon-512.png` as before and the same scene at 192

@@ -22,8 +22,8 @@ export interface AgentVoicePatch {
 
 /** The calls routes (`/api/app/organizations/{orgId}/…`, ADR 0297). */
 export interface CallsApi {
-  /** `guests`: people outside a direct conversation may be invited into its call. Absent from an older server: no. */
-  available(orgId: string): Promise<{ available: boolean; guests?: boolean; ownAi?: boolean }>;
+  /** As `CallsAvailability` in packages/client/src/calls/types.ts: what an older server leaves out is a no. */
+  available(orgId: string): Promise<{ available: boolean; guests?: boolean; visits?: boolean; ownAi?: boolean }>;
   live(orgId: string): Promise<CallView[]>;
   /** Who is in a live call now; the call's channel only where I may see it (never a DM). */
   presence(orgId: string): Promise<CallPresence[]>;
@@ -60,7 +60,6 @@ export interface CallsApi {
   /** Turns a person's microphone off for everyone (owners and admins); they turn it back on themselves. */
   mutePerson(orgId: string, callId: string, userId: string): Promise<unknown>;
   transcript(orgId: string, callId: string): Promise<{ items: TranscriptItem[] }>;
-  makeTasks(orgId: string, callId: string): Promise<unknown>;
   voices(orgId: string): Promise<VoiceOption[]>;
   /** The address of a voice's short sample (audio) at a speaking pace, fetched with the session. */
   previewUrl(orgId: string, voiceId: string, lang: string, pace: CallPace): string;
@@ -107,7 +106,6 @@ export function callsOver(request: Requester, base: string): CallsApi {
     mutePerson: (orgId, callId, userId) =>
       request(`${call(orgId, callId)}/people/${enc(userId)}/mute`, { method: "POST", json: {} }),
     transcript: (orgId, callId) => request(`${call(orgId, callId)}/transcript`),
-    makeTasks: (orgId, callId) => request(`${call(orgId, callId)}/recap/tasks`, { method: "POST", json: {} }),
     voices: (orgId) => request(`${org(orgId)}/voices`),
     previewUrl: (orgId, voiceId, lang, pace) =>
       `${base}${org(orgId)}/voices/${enc(voiceId)}/preview?lang=${enc(lang)}&pace=${pace}`,

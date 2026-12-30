@@ -403,6 +403,7 @@ function useMore(s: Skill | undefined, manages: boolean, gone: () => void) {
         sf: "lightbulb",
         label: t("skills.agentsImproveThis"),
         checked: improves,
+        disabled: s.agentsImprove == null && !settings.data,
         section: "agents",
         onPress: () => change({ agentsImprove: !improves }),
       },

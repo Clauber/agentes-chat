@@ -55,12 +55,15 @@ import {
   type LaneLimits,
   LOOP_LATE_MS,
   listenForRunCancels,
+  liveProcesses,
   type MachineCaller,
   type MailDeps,
   MEETING_INVITES_JOB,
   type OutboxJob,
   onceOnDatabase,
+  outgrown,
   type PluginDeps,
+  type PumpTune,
   pollGitHub,
   pollMailWatches,
   pollTelegramBots,
@@ -96,6 +99,7 @@ import {
   retryStoppedWidgets,
   runDueWikiGitSyncs,
   type SiteIcons,
+  settleAgentAiAsks,
   settleAllUnanswered,
   settlePlanNearLimits,
   stopHeldTurn,
@@ -118,6 +122,7 @@ import {
 } from "@agenteschat/engine";
 import { isExpectedError } from "./http/errors";
 import type { Logger } from "./logger";
+import { PROCESS_VITALS_EVERY_MS } from "./process-health";
 
 /** What each lane's jobs are, as an alarm says it. */
 const LANE_WORDS: Record<Lane, string> = {
@@ -199,7 +204,7 @@ export interface WorkerDeps {
   machines?: Pick<MachineCaller, "call" | "status">;
   /**
    * Stops this process as a deploy does, for its supervisor to start it again: a worker that memory keeps from taking
-   * runs (`heldByMemory`). Absent: a process that serves people, too, never does.
+   * runs, or soon will (`startsOver`). Absent: a process that serves people, too, never does.
    */
   startOver?: () => void;
   /** Plugins on agents' computers (ADR 0280): installs left mid-way, invitations, and ready ones looked at again. */
@@ -298,6 +303,35 @@ const SITE_ICON_SWEEP_RUNNING = 4;
 /** Workers that memory holds start over this far apart, and none sooner after its own start (`WorkerDeps.startOver`). */
 const WORKER_START_OVER_GAP_MS = 10 * 60_000;
 
+/**
+ * Whether a worker of `memoryBytes` starts over now, and why, told at each look at its slots
+ * (`startsOver(db, bytes)(tune, upMs)`): memory already keeps it from the runs that wait (`heldByMemory`), or soon will
+ * (`outgrown`), which it does only beside another worker, all of them up a while: that one takes the runs meanwhile. It
+ * waits while one's last vitals are overdue: that one may be gone. One at a time across the workers. Not one just
+ * started: its memory fills with the runs themselves, and starting over would only put them off.
+ */
+export function startsOver(db: Database, memoryBytes = 0) {
+  const held = heldByMemory(memoryBytes);
+  const soon = outgrown(memoryBytes);
+  const besideAnother = async (now: Date) => {
+    const workers = (await liveProcesses(db, now)).filter((p) => p.role === "worker");
+    const up = (p: (typeof workers)[number]) =>
+      now.getTime() - p.startedAt.getTime() > WORKER_START_OVER_GAP_MS &&
+      now.getTime() - p.seenAt.getTime() < 1.5 * PROCESS_VITALS_EVERY_MS;
+    return workers.length > 1 && workers.every(up);
+  };
+  return async (tune: PumpTune, upMs: number, now = new Date()) => {
+    const cut = held(tune);
+    if (upMs <= WORKER_START_OVER_GAP_MS) return null;
+    const early = soon(tune, now);
+    if (!cut && !(early && (await besideAnother(now)))) return null;
+    if (!(await claimSweep(db, "worker.startOver", WORKER_START_OVER_GAP_MS, now))) return null;
+    return cut
+      ? "memory keeps this worker from taking the runs that wait"
+      : "this worker's memory grew near where it would take fewer runs";
+  };
+}
+
 /** How often each background job runs. */
 export const WORKER_INTERVALS_MS = {
   outbox: 1_000,
@@ -394,7 +428,8 @@ export const WORKER_INTERVALS_MS = {
   planRechecks: 60_000,
   /**
    * AI accounts a computer's list left out past their grace, with no list since (`dropMissingAccounts`), and the
-   * near-limit notices of plans now gone or renewed (`settlePlanNearLimits`).
+   * near-limit notices of plans now gone or renewed (`settlePlanNearLimits`) and the asks for an AI for an agent that has
+   * one again (`settleAgentAiAsks`).
    */
   missingAccounts: 60_000,
   /** Phones whose setup sat on one step for 10 minutes, each reported once (`claimStuckPhoneSetups`). */
@@ -493,10 +528,17 @@ export function startWorkers(deps: WorkerDeps) {
       beat = now;
     }, WORKER_INTERVALS_MS.loopBeat),
   );
-  const held = heldByMemory(deps.outbox?.memoryBytes);
+  const over = startsOver(db, deps.outbox?.memoryBytes);
   every("outboxTune", WORKER_INTERVALS_MS.outboxTune, async () => {
     const t = await outboxPump.tune({ lateBeats });
-    const lanes = { quick: t.quick, long: t.long, waits: t.waits, braked: t.braked, lateBeats };
+    const lanes = {
+      quick: t.quick,
+      long: t.long,
+      waits: t.waits,
+      braked: t.braked,
+      lateBeats,
+      memory: Math.round(t.memory * 100) / 100,
+    };
     lateBeats = 0;
     if (t.resized) {
       log.info("job slots resized", lanes);
@@ -506,19 +548,10 @@ export function startWorkers(deps: WorkerDeps) {
       const message = slowLaneMessage(lane, deps.builtInDatabase);
       log.error(message, { job: "outbox", lane, ...lanes, error: new Error(message) });
     }
-    // One at a time across the workers, so the others take the runs meanwhile. Not one just started: its memory fills
-    // with the runs themselves, and starting over would only put them off.
-    if (
-      held(t) &&
-      deps.startOver &&
-      process.uptime() * 1000 > WORKER_START_OVER_GAP_MS &&
-      (await claimSweep(db, "worker.startOver", WORKER_START_OVER_GAP_MS))
-    ) {
-      log.warn(
-        "memory keeps this worker from taking the runs that wait: it hands its work back and starts over",
-        lanes,
-      );
-      deps.startOver();
+    const why = deps.startOver && (await over(t, process.uptime() * 1000));
+    if (why) {
+      log.warn(`${why}: it hands its work back and starts over`, lanes);
+      deps.startOver?.();
     }
   });
 
@@ -566,6 +599,7 @@ export function startWorkers(deps: WorkerDeps) {
   every("missingAccounts", WORKER_INTERVALS_MS.missingAccounts, async () => {
     await dropMissingAccounts({ db, pubsub: deps.pubsub });
     await settlePlanNearLimits({ db, pubsub: deps.pubsub });
+    await settleAgentAiAsks({ db, pubsub: deps.pubsub });
   });
   every("skillUpdates", WORKER_INTERVALS_MS.skillUpdates, async () => {
     if ((await enqueueSkillUpdates(db)) > 0) void ticks.get("outbox")?.();

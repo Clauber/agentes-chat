@@ -43,6 +43,8 @@ export interface MailSummary {
   subject: string;
   /** ISO 8601. */
   date: string;
+  /** When the server got it, ISO 8601: `date` may be only what its sender wrote. Absent where the server doesn't say. */
+  receivedAt?: string;
   /** Up to ~200 characters of plain text. */
   snippet: string;
   unread: boolean;

@@ -191,6 +191,68 @@ async function requoteChanged(deps: NotificationDeps, read: typeof messages.$inf
   if (now && wordsStamp(now) !== wordsStamp(read)) await requoteNotifications(deps, now);
 }
 
+/** Where a message is, for the apps to open it there, and what that place is called. Null: its file is gone. */
+async function placeOfMessage(
+  db: NotificationDeps["db"],
+  message: Pick<typeof messages.$inferSelect, "id" | "orgId" | "channelId" | "threadId">,
+  channel: { kind: string; name: string },
+) {
+  const { orgId, channelId } = message;
+  // A live file's conversation (ADR 0199): named by its file, and the apps open the file with it at this message.
+  const file = channel.kind === "file" ? await fileOfConversation(db, orgId, channelId) : null;
+  if (channel.kind === "file" && !file) return null;
+  // A code session's conversation (ADR 0215): named by the session, and the apps open it on the Code page.
+  const codeSession = channel.kind === "code" ? await codeSessionOfChannel(db, orgId, channelId) : null;
+  const label = channel.kind === "channel" ? channel.name : (file?.title ?? codeSession?.title);
+  const where: NotificationSource = {
+    channelId,
+    ...(message.threadId ? { threadId: message.threadId } : {}),
+    messageId: message.id,
+    ...(channel.kind === "dm" ? { dmId: channelId } : {}),
+    ...(file ? { artifactId: file.id } : {}),
+    ...(codeSession ? { codeSessionId: codeSession.id } : {}),
+  };
+  return { file, label, where };
+}
+
+/**
+ * What an agent's message leaves out because others read it too, told to the one person it is for (ADR 0187 §17): in
+ * their inbox and on their devices, opening that message.
+ */
+export async function notifyAside(
+  deps: NotificationDeps,
+  message: Pick<typeof messages.$inferSelect, "id" | "orgId" | "channelId" | "threadId" | "authorAgentId">,
+  userId: string,
+  text: string,
+) {
+  const { orgId, channelId } = message;
+  const [channel] = await deps.db
+    .select({ kind: channels.kind, name: channels.name })
+    .from(channels)
+    .where(and(eq(channels.id, channelId), eq(channels.orgId, orgId)));
+  if (!channel || (await inChannel(deps, channelId, [userId])).length === 0) return;
+  const place = await placeOfMessage(deps.db, message, channel);
+  if (!place) return;
+  const [issue] =
+    channel.kind === "task"
+      ? await deps.db
+          .select()
+          .from(issues)
+          .where(and(eq(issues.orgId, orgId), eq(issues.conversationChannelId, channelId)))
+      : [];
+  await notify(deps, {
+    orgId,
+    userIds: [userId],
+    kind: "agent_reply",
+    groupKey: `told_there:${message.id}`,
+    actor: agent(message.authorAgentId),
+    source: issue
+      ? { ...issueSource(issue), messageId: message.id }
+      : { ...place.where, ...(place.label ? { label: place.label } : {}) },
+    latest: { text },
+  });
+}
+
 /** Returns what its thread was called in the items it wrote; undefined when none is named by a thread. */
 async function notifyOf(
   deps: NotificationDeps,
@@ -228,20 +290,9 @@ async function notifyOf(
   // inbox and the push quote it as it is.
   const unasked = message.authorType === "agent" && !message.agentRunId && typeof meta.forUserId === "string";
   const latest = { text, ...(media ? { media } : {}), ...(written && !unasked ? { meta: written } : {}) };
-  // A live file's conversation (ADR 0199): named by its file, and the apps open the file with it at this message.
-  const file = channel.kind === "file" ? await fileOfConversation(db, orgId, message.channelId) : null;
-  if (channel.kind === "file" && !file) return;
-  // A code session's conversation (ADR 0215): named by the session, and the apps open it on the Code page.
-  const codeSession = channel.kind === "code" ? await codeSessionOfChannel(db, orgId, message.channelId) : null;
-  const label = channel.kind === "channel" ? channel.name : (file?.title ?? codeSession?.title);
-  const where: NotificationSource = {
-    channelId: message.channelId,
-    ...(message.threadId ? { threadId: message.threadId } : {}),
-    messageId: message.id,
-    ...(channel.kind === "dm" ? { dmId: message.channelId } : {}),
-    ...(file ? { artifactId: file.id } : {}),
-    ...(codeSession ? { codeSessionId: codeSession.id } : {}),
-  };
+  const place = await placeOfMessage(db, message, channel);
+  if (!place) return;
+  const { file, label, where } = place;
   // Who is in this conversation's live call follows it there: nothing of it rings them until they leave.
   const inCall = await peopleInLiveCall(db, message.channelId);
   const viaApp = answersAppOf(meta);
@@ -1806,6 +1857,8 @@ export const DISK_WARN_USE = 0.85;
 export const DISK_LAST_USE = 0.95;
 /** Under this share the warning is armed again, so a disk hovering at the line doesn't notify on every report. */
 export const DISK_REARM_USE = 0.8;
+/** How long after an agent suggested a clean-up (`load.diskAsked`) no agent suggests another, however the disk moves. */
+export const DISK_ASKED_MS = 7 * 24 * 3600_000;
 
 /**
  * The highest line (`DISK_WARN_USE`, `DISK_LAST_USE`) a disk crossed since it was last under `DISK_REARM_USE`, else 0,

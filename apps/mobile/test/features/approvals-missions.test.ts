@@ -213,12 +213,12 @@ describe("Aprovar sempre on the phone", () => {
     const pt = await translator("pt-BR");
     expect(approveAlwaysToast(pt, "Ada")).toEqual({
       title: "Aprovado. Ada não pede mais para isso.",
-      subtitle: "Para desfazer, abra o perfil dela, em Aprovado sempre.",
+      subtitle: 'Para desfazer, abra o perfil dela, em "Faz sem perguntar".',
     });
-    expect(approveAlwaysToast(pt, "Theo").subtitle).toBe("Para desfazer, abra o perfil dele, em Aprovado sempre.");
+    expect(approveAlwaysToast(pt, "Theo").subtitle).toBe('Para desfazer, abra o perfil dele, em "Faz sem perguntar".');
     expect(approveAlwaysToast(await translator("en"), "Ada")).toEqual({
       title: "Approved. Ada won't ask for this again.",
-      subtitle: "To undo it, go to Always approved on their profile.",
+      subtitle: 'To undo it, go to "Does without asking" on their profile.',
     });
   });
 

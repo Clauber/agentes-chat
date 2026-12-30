@@ -35,6 +35,7 @@ import {
   InkOrbit,
   RADIUS,
   RISE_IN,
+  RowAction,
   RowPressable,
   SCREEN_X,
   SkeletonList,
@@ -288,13 +289,14 @@ function Foot({ session, data, talk }: { session: CodingSessionView; data: Codin
           {sessionStopped(t, data, steps)}
         </Text>
         {data.state === "disconnected" && view.refresh ? (
-          <Button
-            variant="secondary"
-            size="sm"
-            label={t("coding.checkConnection")}
-            loading={act.isPending}
-            onPress={() => act.mutate({ action: "refresh" })}
-          />
+          <View style={styles.aside}>
+            <RowAction
+              strong
+              label={t("coding.checkConnection")}
+              disabled={act.isPending}
+              onPress={() => act.mutate({ action: "refresh" })}
+            />
+          </View>
         ) : null}
       </View>,
     );
@@ -607,5 +609,7 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   ship: { flexDirection: "row", alignItems: "center", gap: SPACE[3] },
+  // Its room over and under the words taken back: a finger's target stays, the line is as tall as its sentence.
+  aside: { marginVertical: -SPACE[2] },
   asks: { gap: SPACE[3] },
 });

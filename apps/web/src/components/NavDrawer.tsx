@@ -323,6 +323,7 @@ export function NavScrim() {
       type="button"
       className="shell__scrim"
       tabIndex={-1}
+      data-no-tip=""
       aria-label={t("shell.closeNav")}
       onClick={() => drawer.close({ restoreFocus: true })}
     />

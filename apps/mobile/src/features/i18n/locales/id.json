@@ -180,8 +180,8 @@
     "refused": "Ditolak",
     "refusedSubF": "{{name}} akan ingat lain kali.",
     "refusedSubM": "{{name}} akan ingat lain kali.",
-    "alwaysUndoF": "Untuk membatalkannya, buka profilnya, di Selalu disetujui.",
-    "alwaysUndoM": "Untuk membatalkannya, buka profilnya, di Selalu disetujui.",
+    "alwaysUndoF": "Untuk membatalkannya, buka profilnya, di “Dilakukan tanpa bertanya”.",
+    "alwaysUndoM": "Untuk membatalkannya, buka profilnya, di “Dilakukan tanpa bertanya”.",
     "via": "Melalui",
     "answers": "Membalas “{{subject}}”",
     "answersFrom": "Membalas “{{subject}}”, dari {{from}}",
@@ -435,8 +435,6 @@
     "question": {
       "own": "Jawab dengan kata-kataku sendiri",
       "placeholder": "Jawabanmu",
-      "answered": "{{name}} menjawab: {{answer}}",
-      "answeredByYou": "Kamu menjawab: {{answer}}",
       "taken": "Pertanyaan ini sudah dijawab atau ditutup.",
       "closed": "Ditutup tanpa jawaban."
     },
@@ -937,11 +935,12 @@
       "routine_finished_other": "Rutinitas selesai",
       "routine_failed_other": "Rutinitas gagal",
       "run_failed_other": "Tidak bisa selesai",
-      "admin_ask_channel_agent": "{{names}} memintamu menambahkan {{agent}} ke #{{label}}",
+      "admin_ask_channel_agent_other": "{{names}} memintamu menambahkan {{agent}} ke #{{label}}",
       "admin_ask_create_agents": "{{names}} meminta izin membuat agen",
-      "admin_ask_webhook": "{{names}} memintamu menyiapkan webhook {{service}} untuk rutinitas",
-      "admin_ask_voice": "{{names}} memintamu menyalakan pesan suara",
-      "admin_ask_connector": "{{names}} memintamu menghubungkan {{service}}",
+      "admin_ask_webhook_other": "{{names}} memintamu menyiapkan webhook {{service}} untuk rutinitas",
+      "admin_ask_voice_other": "{{names}} memintamu menyalakan pesan suara",
+      "admin_ask_connector_other": "{{names}} memintamu menghubungkan {{service}}",
+      "admin_ask_agent_ai_other": "{{names}} meminta AI untuk {{agent}}, yang sekarang tidak bisa menjawab",
       "routine_paused_other": "Rutinitas dijeda",
       "routine_script_other": "Rutinitas menjadi kebiasaan",
       "routine_stalled_other": "Rutinitas menunggu komputer",
@@ -1067,6 +1066,7 @@
       "members": "anggota, orang, tim",
       "invites": "undang, undangan, tautan",
       "roles": "izin, peran",
+      "billing": "faktur, kartu, batalkan, pembayaran, langganan, tagihan",
       "usage": "biaya, pengeluaran, paket, token, anggaran, grafik penggunaan AI, konsumsi, model",
       "connectors": "integrasi, MCP, layanan, konektor, toko aplikasi",
       "skills": "keterampilan",
@@ -1250,8 +1250,6 @@
     "openImage": "Buka gambar",
     "imageOf": "Gambar {{index}} dari {{count}}",
     "place": "{{index}} dari {{count}}",
-    "previous": "Gambar sebelumnya",
-    "next": "Gambar berikutnya",
     "noPreviewTitle": "Tidak ada pratinjau",
     "noPreview": "File ini tidak bisa dibuka di aplikasi. Kirim ke aplikasi lain untuk membukanya.",
     "album": {
@@ -1283,7 +1281,7 @@
         "pdf": "Sentuh lama halaman untuk menandai satu titik"
       },
       "pdfPage": "Halaman {{page}} dari {{count}}",
-      "pdfFailed": "PDF ini tidak bisa ditampilkan."
+      "pdfFailed": "PDF ini tidak bisa ditampilkan"
     }
   },
   "issues": {
@@ -1986,6 +1984,7 @@
       "appShows": "Komputer itu muncul di sini dengan sendirinya, hanya untuk Anda sampai Anda membagikannya.",
       "appWaiting": "Menunggu komputer Anda…",
       "appConnected": "Terhubung: {{name}}",
+      "asServer": "{{name}} berjalan sebagai server, sedangkan ponsel butuh komputer yang terhubung lewat aplikasi.",
       "appLine": "Tidak bisa memasang aplikasinya di sana? Pakai satu baris di terminal",
       "unix": "Linux dan macOS",
       "windows": "Windows",
@@ -2039,6 +2038,7 @@
       "title": "Hubungkan iPhone ini",
       "with": "Dengan {{host}}",
       "noHost": "iPhone terhubung lewat salah satu Mac-mu. Hubungkan Mac dulu.",
+      "connectMac": "Hubungkan Mac",
       "step1": "Colokkan ke {{host}}",
       "step2": "Ketuk Percayai di iPhone ini",
       "step2Text": "Lalu masukkan kode sandimu.",
@@ -2284,7 +2284,8 @@
     "another": "AI lain",
     "whoUses": "Siapa yang memakai AI ini?",
     "useOn": "Pakai di {{name}}",
-    "useOn_female": "Pakai di {{name}}"
+    "useOn_female": "Pakai di {{name}}",
+    "chatgptCode": "Di <0>{{where}}</0>, aktifkan <1>{{name}}</1>."
   },
   "crash": {
     "text": "Coba lagi untuk melanjutkan.",
@@ -3333,11 +3334,8 @@
       "actionItems": "Langkah berikutnya",
       "decisions": "Keputusan",
       "summary": "Ringkasan",
-      "noOwner": "Tanpa penanggung jawab",
-      "due": "Paling lambat {{date}}",
+      "notStarted_other": "{{count}} tugas sudah dibuat, tetapi agennya belum mulai.",
       "task": "Tugas #{{number}}",
-      "more_other": "{{count}} lagi di ringkasan",
-      "makeTasks": "Buat tugas",
       "open": "Buka ringkasan",
       "tabRecap": "Ringkasan",
       "tabTranscript": "Transkrip",

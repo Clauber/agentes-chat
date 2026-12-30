@@ -5,7 +5,7 @@ import { ATLAS_ID, on, seedState, show, words } from "../render";
 const { DriveRow } = await import("../../src/features/drive/DriveRow");
 const { FileCard } = await import("../../src/features/drive/FileCard");
 const { FileRow } = await import("../../src/features/files/FileRow");
-const { DeckPage } = await import("../../src/features/live-files/office/OfficePages");
+const { DocumentViewer } = await import("../../src/features/files/DocumentViewer");
 const { PresentFaces } = await import("../../src/features/live-files/shared/HereFaces");
 
 const FILE = {
@@ -65,9 +65,11 @@ test.each([
 test("an uploaded deck's slides are read out: their words are all the screen has", async () => {
   const text = { type: "text", x: 0, y: 0, w: 400, h: 100, text: [{ runs: [{ text: "Sales grew" }] }] };
   const deck = { theme: "paper", media: {}, slides: [{ elements: [text] }] };
-  const detail = { id: "f1", kind: "file", title: "Plan.pptx", content: { kind: "file", name: "Plan.pptx" } };
-  await show(<DeckPage detail={detail as unknown as ArtifactDetail} />, {
+  const content = { kind: "file", name: "Plan.pptx", contentType: "application/octet-stream", size: 9 };
+  const detail = { ...FILE, shownVersion: 1, kind: "file", title: "Plan.pptx", content };
+  await show(<DocumentViewer id="f1" />, {
     server: (api) => {
+      api.artifacts.get = async () => detail as unknown as ArtifactDetail;
       api.live = { ...api.live, officePreview: async () => ({ kind: "deck", deck }) } as unknown as typeof api.live;
     },
   });

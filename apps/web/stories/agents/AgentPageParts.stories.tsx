@@ -110,6 +110,25 @@ export const RepositoriesDialog: StoryObj = screen(page("?tab=access"), {
   },
 });
 
+/** Both lists changed one after the other: a toast for each names its list and keeps its own Undo. */
+export const RepositoriesSaved: StoryObj = screen(page("?tab=access"), {
+  state: withRepos,
+  prepare: withGitHub,
+  play: async () => {
+    const block = await repoBlock(0);
+    await userEvent.click(block.getByRole("button", { name: /^acme\/web/ }));
+    await userEvent.click(await body().findByRole("menuitem", { name: "Remove from the list" }, { timeout: 5000 }));
+    await body().findByText(/^Which repositories: /, {}, { timeout: 5000 });
+    await userEvent.click((await repoBlock(1)).getByRole("button", { name: "Change" }));
+    const picker = within(await dialog("Where Ada merges without asking"));
+    await userEvent.click(await picker.findByRole("checkbox", { name: /acme\/checkout/ }, { timeout: 5000 }));
+    await userEvent.click(picker.getByRole("button", { name: "Save" }));
+    await expect(
+      await body().findByText("Can merge without asking: No repositories", {}, { timeout: 5000 }),
+    ).toBeVisible();
+  },
+});
+
 /** GitHub through the app alone: under the list, why others are missing and the way to an account that has them. */
 export const RepositoriesThroughTheApp: StoryObj = screen(page("?tab=access"), {
   state: (s) => {

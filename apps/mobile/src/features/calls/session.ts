@@ -44,7 +44,7 @@ import * as Notifications from "expo-notifications";
 import { useSyncExternalStore } from "react";
 import { AppState } from "react-native";
 import { callAudio, endCallAudio } from "@/lib/audio-mode";
-import { lastCookie, readCookie } from "@/lib/auth";
+import { cookieReady, lastCookie } from "@/lib/auth";
 import { watchOtherCall } from "@/lib/call-audio";
 import { reportError } from "@/lib/error-reports";
 import { createHolder } from "@/lib/push-payload";
@@ -440,7 +440,7 @@ function openRealtime(place: string, orgId: string) {
     createSocket: createSocketFactory(() => lastCookie(place)),
     browserFrameSockets: false,
   });
-  void readCookie(place).then(() => {
+  void cookieReady(place).then(() => {
     if (realtime === connection) connection.start();
   });
   return connection;

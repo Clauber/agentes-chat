@@ -4,12 +4,18 @@ import type { AppNotification } from "../src/api/types";
 import { upcomingAt } from "../src/lib/format";
 import {
   DONE_MS,
+  HOME_PARTS,
   homeDone,
+  homeParts,
+  homeTiles,
   homeWaiting,
   homeWidgetFailures,
+  isUsualHome,
+  showsPart,
   startPlace,
   stepPermissions,
   upcomingRoutines,
+  withPartShown,
 } from "../src/lib/home";
 
 const NOW = new Date(2026, 9, 31, 14, 0).getTime();
@@ -48,6 +54,48 @@ describe("what opens when the app starts", () => {
     });
     // Nowhere kept on this device yet: the home.
     expect(startPlace({ page: "last", channelId: null }, { last: null, inChannel: mine })).toEqual({ kind: "home" });
+  });
+});
+
+describe("what Início shows (ADR 0135, addendum of 2026-12-30)", () => {
+  const keys = (parts: ReturnType<typeof homeParts>) => parts.map((p) => p.key);
+
+  test("who never chose has every part in the usual order", () => {
+    expect(keys(homeParts([]))).toEqual([...HOME_PARTS]);
+    expect(isUsualHome(homeParts(undefined))).toBe(true);
+  });
+
+  test("a part put away keeps its place, and coming back it is as before", () => {
+    const parts = homeParts([]);
+    const without = withPartShown(parts, "waiting", false);
+    expect(keys(without)).toEqual(keys(parts));
+    expect([showsPart(without, "waiting"), showsPart(without, "recents"), isUsualHome(without)]).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect(isUsualHome(withPartShown(without, "waiting", true))).toBe(true);
+  });
+
+  test("another order is a choice too, and what is saved reads back the same", () => {
+    const parts = homeParts(homeTiles([...homeParts([])].reverse()));
+    expect(keys(parts)).toEqual([...HOME_PARTS].reverse());
+    expect(isUsualHome(parts)).toBe(false);
+  });
+
+  test("a part the board doesn't name goes after the one that usually comes before it", () => {
+    const parts = homeParts([
+      { key: "widgets", position: 0 },
+      { key: "waiting", position: 1, hidden: true },
+      { key: "recents", position: 2 },
+    ]);
+    expect(keys(parts)).toEqual(["widgets", "done", "routines", "waiting", "working", "recents"]);
+    expect(showsPart(parts, "waiting")).toBe(false);
+  });
+
+  test("a part of a newer version is left out", () => {
+    const newer = { key: "weather" as "recents", position: 0 };
+    expect(keys(homeParts([newer]))).toEqual([...HOME_PARTS]);
   });
 });
 

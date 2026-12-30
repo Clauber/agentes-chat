@@ -12,6 +12,7 @@ import { type CodexBrainEvent, CodexThreads } from "../../runner/brain-codex";
 import {
   acpProblem,
   githubConfigDir,
+  OPENCODE_AGENT,
   OPENCODE_CHAT_PERMISSION,
   OPENCODE_MCP_SERVER,
   OPENCODE_NAME_MAX,
@@ -39,8 +40,8 @@ const managers: AccountManager[] = [];
 const realHome = process.env.HOME;
 afterEach(async () => {
   for (const m of managers.splice(0)) await m.close();
-  for (const name of ["FAKE_OPENCODE_LOG", "FAKE_OPENCODE_VERSION", "OPENCODE_PERMISSION", "ANTHROPIC_API_KEY"]) {
-    delete process.env[name];
+  for (const name of Object.keys(process.env)) {
+    if (/^(FAKE_OPENCODE_|OPENCODE_PERMISSION$|ANTHROPIC_API_KEY$)/.test(name)) delete process.env[name];
   }
   process.env.HOME = realHome;
   removeDirs(dirs);
@@ -60,20 +61,98 @@ const VERSIONS = ["1", "2"] as const;
 
 // ── What a turn sends ──────────────────────────────────────────────────────────
 
-test("the turn's config: each profile's rules allow or deny, never ask; the chat lock; the model, the key, the free tier", () => {
+/**
+ * The tools OpenCode puts in the model's request under `permission`: the last rule that matches a tool decides, as both
+ * versions read it. 2.x reads the rules for `bash` and `task` as `shell`'s and `subagent`'s, and asks for `write` by
+ * `edit`.
+ */
+function offered(permission: Record<string, string>, tools: string[], v2 = false) {
+  const rename: Record<string, string> = v2 ? { bash: "shell", task: "subagent" } : {};
+  const rules = Object.entries(permission).map(([name, effect]) => ({
+    match: new RegExp(`^${(rename[name] ?? name).replaceAll("*", ".*").replaceAll("?", ".")}$`),
+    effect,
+  }));
+  return tools.filter((t) => rules.findLast((r) => r.match.test(t === "write" ? "edit" : t))?.effect === "allow");
+}
+const READS = [`${BRIDGE}post`, "read", "glob", "grep", "skill", "webfetch", "websearch"];
+/** Each version's own tools (1.19.3 and 2.6.7, on a model of OpenCode's). */
+const OWN = ["edit", "write", "question", "execute", "external_directory"];
+const V1_TOOLS = [...READS, "todowrite", "invalid", "bash", "task", ...OWN];
+const V2_TOOLS = [
+  ...READS,
+  ...OWN,
+  "shell",
+  "subagent",
+  "automation_create",
+  "automation_list",
+  "opencode_session_create",
+  "opencode_session_prompt",
+  "opencode_worktree_create",
+  "generate_image",
+  "generate_video",
+  "classify",
+  "a_tool_of_the_next_version",
+];
+
+test("a turn's tools: the known ones by profile, ours, and nothing else a version brings", () => {
+  const rules = (input: Parameters<typeof opencodeConfig>[0]) => JSON.parse(opencodeConfig(input)).permission;
+  const work = rules({ profile: "work" });
+  const plan = rules({ profile: "plan" });
+  expect(offered(work, V1_TOOLS)).toEqual([...READS, "todowrite", "invalid", "bash", "task", "edit", "write"]);
+  expect(offered(plan, V1_TOOLS)).toEqual([...READS, "todowrite", "invalid"]);
+  expect(offered(work, V2_TOOLS, true)).toEqual([...READS, "edit", "write", "shell"]);
+  expect(offered(plan, V2_TOOLS, true)).toEqual(READS);
+  // OpenCode 1 lets its subagents start subagents of their own once a rule names `task`.
+  expect(Object.keys(work)).not.toContain("task");
+  expect(Object.keys(work)).not.toContain("todowrite");
+  for (const permission of [work, plan, OPENCODE_CHAT_PERMISSION]) {
+    // Never `ask`: OpenCode 2 ends the turn when a request is refused.
+    expect(Object.values(permission).every((v) => v === "allow" || v === "deny")).toBe(true);
+  }
+  expect(offered(rules({ profile: "work", chat: true }), V2_TOOLS, true)).toEqual([`${BRIDGE}post`]);
+  expect(offered(rules({ profile: "work", mute: true }), V2_TOOLS, true)).toEqual([]);
+});
+
+const LOWER = { bash: "allow", edit: "allow", task: "allow", external_directory: "allow" };
+for (const [shape, lower] of Object.entries({ 'a "*" first': { "*": "ask", ...LOWER }, "names only": LOWER })) {
+  test(`settings below ours that name the same tools (${shape}): each turn's are the same as with none`, () => {
+    const turns = {
+      work: [...READS, "todowrite", "invalid", "bash", "task", "edit", "write"],
+      plan: [...READS, "todowrite", "invalid"],
+      chat: [`${BRIDGE}post`],
+      mute: [],
+    };
+    for (const [kind, tools] of Object.entries(turns)) {
+      const profile = kind === "plan" ? "plan" : "work";
+      const ours = JSON.parse(opencodeConfig({ profile, chat: kind === "chat", mute: kind === "mute" })).permission;
+      // OpenCode 1 merges the two as a spread does: a key both name keeps its first place, with our effect.
+      expect(offered({ ...lower, ...ours }, V1_TOOLS)).toEqual(tools);
+    }
+  });
+}
+
+test("the turn's rules are its own agent's too, under a name of ours: rules for OpenCode's agents aren't for it", () => {
+  for (const turn of [{}, { chat: true }, { mute: true }]) {
+    const config = JSON.parse(opencodeConfig({ profile: "plan", ...turn }));
+    expect(config.agent).toEqual({ [OPENCODE_AGENT]: { mode: "primary", permission: config.permission } });
+  }
+});
+
+test("the turn's config: no automation runs in any turn; the model, the key, the free tier", () => {
+  for (const turn of [{}, { chat: true }, { mute: true }]) {
+    expect(JSON.parse(opencodeConfig({ profile: "work", ...turn }))).toMatchObject({
+      share: "disabled",
+      autoupdate: false,
+      automations: false,
+    });
+  }
   const work = JSON.parse(opencodeConfig({ profile: "work" }));
-  expect(work.permission).toEqual({ "*": "allow", external_directory: "deny", question: "deny", execute: "deny" });
-  expect(work).toMatchObject({ share: "disabled", autoupdate: false });
   // Our bridge goes with the session, never in the config.
   expect(work.mcp).toBeUndefined();
   expect(work.model).toBeUndefined();
-  const plan = opencodePermissions("plan");
-  expect(plan).toMatchObject({ "*": "allow", edit: "deny", bash: "deny", task: "deny", execute: "deny" });
-  for (const rules of [work.permission, plan, OPENCODE_CHAT_PERMISSION]) {
-    expect(Object.values(rules).every((v) => v === "allow" || v === "deny")).toBe(true);
-  }
+  // OpenCode 1 refuses to start on a config with OpenCode 2's own list of rules.
+  expect(work.permissions).toBeUndefined();
   const chat = JSON.parse(opencodeConfig({ profile: "work", chat: true, model: "opencode/glm-5.3" }));
-  expect(chat.permission).toEqual({ "*": "deny", [`${BRIDGE}*`]: "allow" });
   expect(chat).toMatchObject({ model: "opencode/glm-5.3", small_model: "opencode/glm-5.3" });
   const keyed = JSON.parse(opencodeConfig({ profile: "work", key: true }));
   expect(keyed.provider.opencode.options.apiKey).toBe("{env:OPENCODE_API_KEY}");
@@ -424,6 +503,7 @@ const logOf = (file: string): Logged[] =>
         .map((l) => JSON.parse(l) as Logged)
     : [];
 const methods = (file: string) => logOf(file).flatMap((l) => (l.method ? [l.method] : []));
+const SET = "session/set_config_option";
 const prompts = (file: string) => logOf(file).flatMap((l) => (l.method === "session/prompt" ? [l.text] : []));
 
 /** One turn through the handler: its final event, and every event it streamed. */
@@ -437,6 +517,139 @@ async function runTurn(ctx: object, req: MachineRequest, signal = new AbortContr
   const reply = (await handleRequest(ctx as never, req, scope as never)) as { final: CodexBrainEvent };
   return { final: reply.final, events };
 }
+
+/** The OpenCode sessions kept for `SESSION` in the folder `ws`. */
+const sessionsOf = (home: string, ws: string) =>
+  Object.entries(JSON.parse(readFileSync(opencodeSessionsFile(home), "utf8")) as Record<string, string>)
+    .filter(([key]) => key.startsWith(`${SESSION}|${ws}`))
+    .map(([, kept]) => kept.split(" ")[0]);
+
+test.skipIf(!posix)(
+  "a conversation OpenCode 2 went on with starts over on OpenCode 1, and the other way round after that; the rest go on",
+  async () => {
+    const root = tempDir("brain-opencode-");
+    dirs.push(root);
+    const { ctx } = turnContext(root);
+    const log = path.join(root, "opencode.log");
+    process.env.FAKE_OPENCODE_LOG = log;
+    const OTHER = SESSION.replace(/1$/, "2");
+    let n = 0;
+    /** One turn of a conversation on a version: whether OpenCode's session went on, or started over with the context. */
+    const on = async (version: (typeof VERSIONS)[number], id = SESSION) => {
+      process.env.FAKE_OPENCODE_VERSION = version;
+      const req = turn({
+        runId: run(++n),
+        session: { id, resume: true },
+        prompt: "and now?",
+        promptFresh: "all of it",
+      });
+      const { final, events } = await runTurn(ctx, req);
+      expect(final).toMatchObject({ type: "done" });
+      const fresh = events.some((e) => e.type === "session_fresh");
+      expect(prompts(log).at(-1)).toBe(fresh ? "You are Dev, the team's developer.\n\nall of it" : "and now?");
+      return fresh ? "over" : "on";
+    };
+    expect([await on("1"), await on("1", OTHER)]).toEqual(["over", "over"]);
+    // The new version takes the old one's conversation along.
+    expect([await on("2"), await on("2")]).toEqual(["on", "on"]);
+    // Back on the old one: what was said on the new one isn't in its session. A conversation only it ran goes on.
+    expect([await on("1"), await on("1")]).toEqual(["over", "on"]);
+    expect(await on("1", OTHER)).toBe("on");
+    // Forward again: OpenCode 2 took its copy the first time, without what the old one ran since.
+    expect([await on("2"), await on("2", OTHER), await on("2", OTHER)]).toEqual(["over", "over", "on"]);
+    // An older server sends no context to start over with: the session goes on as this version has it.
+    process.env.FAKE_OPENCODE_VERSION = "1";
+    await runTurn(ctx, turn({ runId: run(++n), session: { id: SESSION, resume: true }, prompt: "and then?" }));
+    expect(prompts(log).at(-1)).toBe("and then?");
+  },
+  30_000,
+);
+
+for (const when of ["still runs", "ends while OpenCode 2 starts"]) {
+  test.skipIf(!posix)(
+    `a turn of OpenCode 1 that ${when} when OpenCode 2 first takes its copy: the conversation starts over there`,
+    async () => {
+      const root = tempDir("brain-opencode-");
+      dirs.push(root);
+      const { ctx } = turnContext(root);
+      const log = path.join(root, "opencode.log");
+      process.env.FAKE_OPENCODE_LOG = log;
+      const go = path.join(root, "go");
+      process.env.FAKE_OPENCODE_GO = go;
+      const [OTHER, IDLE] = ["2", "3"].map((n) => SESSION.replace(/1$/, n));
+      const say = (n: number, id: string | undefined, prompt: string) =>
+        runTurn(ctx, turn({ runId: run(n), session: { id, resume: true }, prompt, promptFresh: `all, ${prompt}` }));
+      const until = async (done: () => boolean) => {
+        while (!done()) await Bun.sleep(10);
+      };
+      process.env.FAKE_OPENCODE_VERSION = "1";
+      await say(1, IDLE, "WORDS");
+      const long = say(2, SESSION, "HOLD");
+      await until(() => prompts(log).length === 2);
+
+      process.env.FAKE_OPENCODE_VERSION = "2";
+      const ready = path.join(root, "ready");
+      process.env.FAKE_OPENCODE_READY_AT = ready;
+      const first = say(3, OTHER, "WORDS");
+      await until(() => logOf(log).filter((l) => l.start).length === 3);
+      if (when === "still runs") {
+        writeFileSync(ready, "");
+        await first;
+        writeFileSync(go, "");
+        await long;
+      } else {
+        writeFileSync(go, "");
+        await long;
+        writeFileSync(ready, "");
+        await first;
+      }
+      const fresh = async (n: number, id: string | undefined) =>
+        (await say(n, id, "WORDS")).events.some((e) => e.type === "session_fresh");
+      expect(await fresh(4, SESSION)).toBe(true);
+      expect(await fresh(5, SESSION)).toBe(false);
+      expect(await fresh(6, IDLE)).toBe(false);
+    },
+    20_000,
+  );
+}
+
+test.skipIf(!posix)("an OpenCode without our agent, whose rules are the turn's, reads no prompt", async () => {
+  const root = tempDir("brain-opencode-");
+  dirs.push(root);
+  const { ctx } = turnContext(root);
+  const log = path.join(root, "opencode.log");
+  process.env.FAKE_OPENCODE_LOG = log;
+  process.env.FAKE_OPENCODE_NO_AGENT = "1";
+  expect((await runTurn(ctx, turn())).final).toMatchObject({ type: "error", code: "opencode_failed" });
+  expect(prompts(log)).toEqual([]);
+});
+
+test.skipIf(!posix)(
+  "an OpenCode 1 that refuses OpenCode 2's settings runs the turn without them; its other errors aren't tried twice",
+  async () => {
+    const root = tempDir("brain-opencode-");
+    dirs.push(root);
+    const { ctx } = turnContext(root);
+    const log = path.join(root, "opencode.log");
+    process.env.FAKE_OPENCODE_LOG = log;
+    process.env.FAKE_OPENCODE_VERSION = "1";
+    process.env.FAKE_OPENCODE_STRICT = "1";
+    const { final, events } = await runTurn(ctx, turn());
+    expect(final).toMatchObject({ type: "done", text: "All good." });
+    expect(events.filter((e) => e.type === "error" || e.type === "done")).toHaveLength(1);
+    const [refused, taken] = logOf(log).flatMap((l) => (l.start ? [JSON.parse(l.config ?? "")] : []));
+    const { automations, plugins, websearch, ...rest } = refused;
+    expect([automations, plugins, websearch]).toEqual([false, ["-opencode.tools"], { provider: "exa" }]);
+    expect(taken).toEqual(rest);
+
+    const starts = () => logOf(log).filter((l) => l.start).length;
+    delete process.env.FAKE_OPENCODE_STRICT;
+    const before = starts();
+    expect((await runTurn(ctx, turn({ runId: run(2), prompt: "BADKEY" }))).final).toMatchObject({ type: "error" });
+    expect(starts()).toBe(before + 1);
+  },
+  20_000,
+);
 
 for (const version of VERSIONS) {
   test.skipIf(!posix)(
@@ -471,7 +684,7 @@ for (const version of VERSIONS) {
       // The turn's folder, never the runner's own `$PWD`.
       expect(start?.pwd).toBe(start?.cwd);
       expect(start?.config).not.toContain("tok_run");
-      expect(methods(log)).toEqual(["initialize", "session/new", "session/prompt"]);
+      expect(methods(log)).toEqual(["initialize", "session/new", SET, "session/prompt"]);
       const created = logOf(log).find((l) => l.method === "session/new");
       expect(created?.params).toMatchObject({
         cwd: expect.stringContaining(`dev-${AGENT.id.slice(0, 8)}`),
@@ -487,22 +700,19 @@ for (const version of VERSIONS) {
         ],
       });
       expect(prompts(log)).toEqual(["You are Dev, the team's developer.\n\nrun the tests"]);
-      const stored = JSON.parse(readFileSync(opencodeSessionsFile(home), "utf8")) as Record<string, string>;
-      expect(Object.values(stored)).toEqual(["ses_fake0001"]);
-      expect(Object.keys(stored)[0]).toStartWith(`${SESSION}|${ws}`);
+      expect(sessionsOf(home, ws)).toEqual(["ses_fake0001"]);
 
       // The next turn resumes it: no context again, no new session.
       expect((await runTurn(ctx, turn({ runId: run(2), prompt: "and now?" }))).final).toMatchObject({ type: "done" });
-      expect(methods(log).slice(3)).toEqual(["initialize", "session/resume", "session/prompt"]);
+      expect(methods(log).slice(4)).toEqual(["initialize", "session/resume", SET, "session/prompt"]);
       expect(prompts(log).at(-1)).toBe("and now?");
 
       // A model named: set on the resumed session; one OpenCode doesn't offer fails the turn in its words.
       await runTurn(ctx, turn({ runId: run(3), model: "opencode/glm-5.3", prompt: "x" }));
-      expect(logOf(log).find((l) => l.method === "session/set_config_option")?.params).toEqual({
-        sessionId: "ses_fake0001",
-        configId: "model",
-        value: "opencode/glm-5.3",
-      });
+      expect(logOf(log).flatMap((l) => (l.method === SET ? [l.params] : []))).toEqual([
+        ...[1, 2, 3].map(() => ({ sessionId: "ses_fake0001", configId: "mode", value: OPENCODE_AGENT })),
+        { sessionId: "ses_fake0001", configId: "model", value: "opencode/glm-5.3" },
+      ]);
       const missing = await runTurn(ctx, turn({ runId: run(4), model: "opencode/missing" }));
       expect(missing.final).toMatchObject({
         type: "error",
@@ -529,9 +739,9 @@ for (const version of VERSIONS) {
       mkdirSync(path.join(home, "brain"), { recursive: true });
       writeFileSync(opencodeSessionsFile(home), JSON.stringify({ [key]: "ses_gone" }));
       expect((await runTurn(ctx, turn({ prompt: "and now?" }))).final).toMatchObject({ type: "done" });
-      expect(methods(log)).toEqual(["initialize", "session/resume", "session/new", "session/prompt"]);
+      expect(methods(log)).toEqual(["initialize", "session/resume", "session/new", SET, "session/prompt"]);
       expect(prompts(log)).toEqual(["You are Dev, the team's developer.\n\nand now?"]);
-      expect(JSON.parse(readFileSync(opencodeSessionsFile(home), "utf8"))).toEqual({ [key]: "ses_fake0001" });
+      expect(sessionsOf(home, ws)).toEqual(["ses_fake0001"]);
     },
     20_000,
   );
@@ -577,7 +787,7 @@ for (const version of VERSIONS) {
       const whole = "The conversation so far:\n\nUser: build it\n\nYou: built\n\nNow answer this:\n\nand now?";
       const req = turn({ session: { id: SESSION, resume: true }, prompt: "and now?", promptFresh: whole });
       expect((await runTurn(ctx, req)).final).toMatchObject({ type: "done" });
-      expect(methods(log)).toEqual(["initialize", "session/new", "session/prompt"]);
+      expect(methods(log)).toEqual(["initialize", "session/new", SET, "session/prompt"]);
       expect(prompts(log)).toEqual([`You are Dev, the team's developer.\n\n${whole}`]);
     },
     20_000,

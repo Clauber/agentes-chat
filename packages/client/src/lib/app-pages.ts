@@ -8,7 +8,13 @@ import type { Permission } from "./permissions";
  * `label`: the card's title, the screen's own name (an agent's and a channel's are their names).
  */
 export const APP_PAGES = {
-  billing: { web: "/settings/billing", phone: null, may: "manage_billing", label: "settings.section.billing" },
+  billing: {
+    web: "/settings/billing",
+    // Android's alone: a phone that never opens the plan's page (`webPathOpens`, apps/mobile) doesn't here either.
+    phone: "/settings/billing",
+    may: "manage_billing",
+    label: "settings.section.billing",
+  },
   delete_workspace: {
     web: "/settings/general?delete=1",
     phone: null,

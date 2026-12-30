@@ -458,6 +458,25 @@ describe("phone tools", () => {
     const told = (await notificationsOf(w.sam.id)).filter((n) => n.kind === "device.in_use");
     expect(told).toHaveLength(1);
     expect(told[0]?.source).toMatchObject({ phoneId: w.phone.id, label: "Pixel 8", runId: ctx.runId });
+    // A background task has no run: it holds the phone itself.
+    const taskId = crypto.randomUUID();
+    const bridge = { machineId: crypto.randomUUID(), taskId, startedByRunId: ctx.runId };
+    const task = { ...ctx, runId: "", threadRootId: "", triggerMessageId: "", bridge };
+    const shot = await call(task, "phone_screenshot", { phone: "pixel 8" });
+    expect(shot.content).toStartWith("Took a screenshot of Pixel 8 (1080×2400). It is shown in this conversation");
+    expect(w.asked.at(-1)).toMatchObject({ op: "phone.screenshot", holder: { runId: taskId } });
+    // It uses what the person who asked for it may, not what the agent's owner may.
+    const lia = await addMember(f.db, f.org.id, "member", "Lia Souza");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: lia.id });
+    await f.db
+      .update(schema.machinePhones)
+      .set({ audienceMode: "owner", ownerUserId: f.owner.id })
+      .where(eq(schema.machinePhones.id, w.phone.id));
+    const asks = w.asked.length;
+    const hers = { ...task, bridge: { ...bridge, startedByRunId: (await runCtx("@dev oi", lia.id)).runId } };
+    expect((await call(hers, "phone_screenshot", { phone: "pixel 8" })).isError).toBe(true);
+    expect(w.asked).toHaveLength(asks);
+    expect((await call(task, "phone_screenshot", { phone: "pixel 8" })).isError).toBeFalsy();
   });
 
   test("from a confidential thread a phone read is said in the tool's own words: the run's label reaches neither the host nor the owner", async () => {

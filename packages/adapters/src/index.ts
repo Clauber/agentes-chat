@@ -74,6 +74,7 @@ export { createBitwardenSource } from "./vault/bitwarden";
 export { createOnePasswordSource } from "./vault/onepassword";
 export * from "./vault/site";
 export * from "./vault/source";
+export * from "./voice-server";
 export * from "./voice-service";
 export * from "./web-push";
 

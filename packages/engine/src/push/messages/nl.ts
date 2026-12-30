@@ -108,13 +108,15 @@ export const strings: Partial<PushStrings> = {
   deviceFolderTitle: (a, f, d) => (f ? `${a} vraagt om ${f} op je ${d}` : `${a} vraagt om een map op je ${d}`),
   deviceFolderBody: "Sta het toe in de app op die computer.",
   adminAskTitle: (a, what, l) =>
-    what === "voice"
-      ? `${a} vraagt je spraakberichten aan te zetten`
-      : what === "channel_agent"
-        ? `${a} vraagt je een agent toe te voegen aan #${l}`
-        : what === "create_agents"
-          ? `${a} vraagt om agents te mogen maken`
-          : `${a} vraagt je de ${l}-webhook voor routines in te stellen`,
+    what === "agent_ai"
+      ? `${a} vraagt om een AI voor ${l}, die nu niet kan antwoorden`
+      : what === "voice"
+        ? `${a} vraagt je spraakberichten aan te zetten`
+        : what === "channel_agent"
+          ? `${a} vraagt je een agent toe te voegen aan #${l}`
+          : what === "create_agents"
+            ? `${a} vraagt om agents te mogen maken`
+            : `${a} vraagt je de ${l}-webhook voor routines in te stellen`,
   deviceWaitingTitle: (p, d) => `De agent van ${p} wacht op je ${d}`,
   deviceWaitingBody: "Hij begint zodra die terug is.",
   teamWeekReady: "De week van je team staat klaar",

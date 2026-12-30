@@ -358,7 +358,6 @@ th.pu-num .pu-sort {
 .pu-pick {
   display: inline-flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   align-items: center;
   gap: 8px;
 }

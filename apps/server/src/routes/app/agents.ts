@@ -1,6 +1,7 @@
 import {
   type AgentBrainSummary,
   type AgentEmailLine,
+  type AgentGroupView,
   type Agent as AgentRow,
   type AudienceInput,
   adjustTeamAgent,
@@ -75,6 +76,7 @@ import {
   proposeChannelMove,
   publishAgentsChanged,
   publishMachineAgentsChanged,
+  putOffTeamTasks,
   removeCredentialCopies,
   requireAgentManager,
   requirePermission,
@@ -246,7 +248,8 @@ const AgentFields = z.object({
     description:
       "A role that answers for it instead of a person (ADR 0085, addendum of 2026-11-21): one of the workspace's own. Naming it clears `ownerUserId`, and naming a person clears it.",
   }),
-  monthlyBudgetUsd: z.number().min(0).nullable().optional().openapi({
+  // The column holds nano-USD in 8 bytes.
+  monthlyBudgetUsd: z.number().min(0).max(1_000_000_000).nullable().optional().openapi({
     description:
       "Spend cap per calendar month (UTC), admins only. Null = the workspace default (every agent has a budget).",
   }),
@@ -484,6 +487,7 @@ const TeamProposalCard = z
       .nullable()
       .optional(),
     undoneAt: z.string().optional(),
+    tasksLaterAt: z.string().optional().openapi({ description: "Whoever created it put its first tasks off." }),
   })
   .openapi("TeamProposalCard", {
     description:
@@ -1581,6 +1585,22 @@ export function agentRoutes(deps: AppDeps) {
 
   app.openapi(
     createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/team-proposals/{messageId}/later",
+      tags,
+      security,
+      summary: "Put off the first tasks under a team I created from its card: they don't show again",
+      request: { params: TeamParams },
+      responses: { 200: json(TeamCardResult), ...errors },
+    }),
+    async (c) => {
+      const { orgId, messageId } = c.req.valid("param");
+      return c.json(await putOffTeamTasks(teamDeps(), c.get("user").id, orgId, messageId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
       method: "patch",
       path: "/organizations/{orgId}/team-proposals/{messageId}/agents/{handle}",
       tags,
@@ -2191,8 +2211,29 @@ export function agentRoutes(deps: AppDeps) {
         icon: z.string().openapi({ description: "One of the roles' icons." }),
         leadUserId: z.string().nullable().openapi({ description: "Who leads the setor (ADR 0148)." }),
         backupUserId: z.string().nullable().openapi({ description: "Who covers for the lead." }),
+        budgetUsedPercent: z.number().optional().openapi({
+          description: "With a monthly budget: the share its agents used this month, those out of sight included.",
+        }),
+        monthlyBudgetUsd: z
+          .number()
+          .nullable()
+          .optional()
+          .openapi({ description: "Its monthly budget (null: none), only for who sees money (`view_usage`)." }),
+        spentUsd: z
+          .number()
+          .optional()
+          .openapi({ description: "What its agents spent this month, beside `monthlyBudgetUsd`." }),
       }),
     ),
+  });
+  const groupsOut = (list: AgentGroupView[]) => ({
+    groups: list.map(({ monthlyBudgetNanoUsd, spentNanoUsd, ...g }) => ({
+      ...g,
+      ...(monthlyBudgetNanoUsd === undefined
+        ? {}
+        : { monthlyBudgetUsd: monthlyBudgetNanoUsd === null ? null : nanoUsdToUsd(monthlyBudgetNanoUsd) }),
+      ...(spentNanoUsd === undefined ? {} : { spentUsd: nanoUsdToUsd(spentNanoUsd) }),
+    })),
   });
   const GroupLook = {
     color: z.string().max(20).optional(),
@@ -2213,7 +2254,7 @@ export function agentRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json({ groups: await listAgentGroups(db, c.get("user").id, orgId) }, 200);
+      return c.json(groupsOut(await listAgentGroups(db, c.get("user").id, orgId)), 200);
     },
   );
 
@@ -2242,7 +2283,7 @@ export function agentRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      return c.json({ groups: await createAgentGroup(groups, c.get("user").id, orgId, c.req.valid("json")) }, 201);
+      return c.json(groupsOut(await createAgentGroup(groups, c.get("user").id, orgId, c.req.valid("json"))), 201);
     },
   );
 
@@ -2253,7 +2294,7 @@ export function agentRoutes(deps: AppDeps) {
       tags,
       security,
       summary:
-        "Rename a group, move it among the groups (`index`), or set its color, icon, lead or substitute (owners and admins)",
+        "Rename a group, move it among the groups (`index`), or set its color, icon, lead, substitute or monthly budget (owners and admins)",
       request: {
         params: GroupParams,
         body: body(
@@ -2263,6 +2304,10 @@ export function agentRoutes(deps: AppDeps) {
             ...GroupLook,
             leadUserId: z.string().min(1).max(200).nullable().optional(),
             backupUserId: z.string().min(1).max(200).nullable().optional(),
+            monthlyBudgetUsd: z.number().positive().nullable().optional().openapi({
+              description:
+                "What its agents may spend in a calendar month (UTC), in US$; null: none. It warns at 80% and 100% and stops nobody. Takes seeing money too (`view_usage`).",
+            }),
           }),
         ),
       },
@@ -2270,8 +2315,14 @@ export function agentRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, groupId } = c.req.valid("param");
+      const { monthlyBudgetUsd, ...patch } = c.req.valid("json");
       return c.json(
-        { groups: await updateAgentGroup(groups, c.get("user").id, orgId, groupId, c.req.valid("json")) },
+        groupsOut(
+          await updateAgentGroup(groups, c.get("user").id, orgId, groupId, {
+            ...patch,
+            monthlyBudgetNanoUsd: budget(monthlyBudgetUsd),
+          }),
+        ),
         200,
       );
     },
@@ -2289,7 +2340,7 @@ export function agentRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, groupId } = c.req.valid("param");
-      return c.json({ groups: await deleteAgentGroup(groups, c.get("user").id, orgId, groupId) }, 200);
+      return c.json(groupsOut(await deleteAgentGroup(groups, c.get("user").id, orgId, groupId)), 200);
     },
   );
 
@@ -2307,7 +2358,7 @@ export function agentRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, groupId } = c.req.valid("param");
       const { into } = c.req.valid("json");
-      return c.json({ groups: await mergeAgentGroups(groups, c.get("user").id, orgId, groupId, into) }, 200);
+      return c.json(groupsOut(await mergeAgentGroups(groups, c.get("user").id, orgId, groupId, into)), 200);
     },
   );
 
@@ -2364,7 +2415,7 @@ export function agentRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(
-        { groups: await moveAgentToGroup(groups, c.get("user").id, orgId, agentId, c.req.valid("json")) },
+        groupsOut(await moveAgentToGroup(groups, c.get("user").id, orgId, agentId, c.req.valid("json"))),
         200,
       );
     },

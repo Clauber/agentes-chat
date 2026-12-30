@@ -8,7 +8,7 @@ import { rasterPicture, SVG_TYPE, sanitizeSvg } from "./live/svg";
 import { fetchWebPicture } from "./live/web-pictures";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "./net-guard";
 import { outboundRefusal } from "./outbound";
-import { replyThreadOf } from "./runs";
+import { holderIdOf, replyThreadOf } from "./runs";
 import {
   SCRIPT_RESULT_CHARS,
   type ToolContext,
@@ -522,7 +522,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   providers.push({
     id: "duckduckgo",
     search: (query, _limit, ctx) =>
-      duckDuckGoLine(ctx.runId, ctx.signal, async () => {
+      duckDuckGoLine(holderIdOf(ctx), ctx.signal, async () => {
         const open = await lentFirst(ctx.orgId, http);
         const res = await open(`https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`, {
           headers: { "user-agent": USER_AGENT, accept: "text/html" },
@@ -708,7 +708,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
 
   /** A page's text, for a part of it (`again`) as this run last read it. */
   async function readPage(asked: string, ctx: ToolContext, again: boolean): ReturnType<typeof getPage> {
-    const key = `${ctx.runId} ${asked}`;
+    const key = `${holderIdOf(ctx)} ${asked}`;
     const kept = recentPages.get(key);
     if (again && kept && Date.now() - kept.at < RECENT_PAGE_MS) return kept.page;
     const got = await getPage(asked, ctx);
@@ -1027,10 +1027,8 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     },
   });
 
-  return {
-    name: "web",
-    tools: async () => [search, fetchTool, imageSearch, ...(deps.artifacts ? [showImage(deps.artifacts)] : [])],
-  };
+  const tools = [search, fetchTool, imageSearch, ...(deps.artifacts ? [showImage(deps.artifacts)] : [])];
+  return { name: "web", serves: tools.map((t) => t.name), tools: async () => tools };
 }
 
 /** Runs whose shown pictures are counted at once: past it the oldest count is dropped. */

@@ -318,12 +318,12 @@ async function restore(dir: string, input: string): Promise<number> {
   if (folderVersion(files.db)?.pgMajor === PG_MAJOR) {
     return fail(EXIT.error, `${files.db} already holds a database. Restore into a new folder (--data) instead.`);
   }
-  const text = readFileSync(resolve(input), "utf8");
+  const file = readFileSync(resolve(input));
   const { building, complete } = restoreFolders(files.db);
   // What a restore that stopped halfway left: its own copies only.
   for (const leftover of [building, complete]) rmSync(leftover, { recursive: true, force: true });
   try {
-    await restorePglite(building, text);
+    await restorePglite(building, file);
     renameSync(building, complete);
   } finally {
     rmSync(building, { recursive: true, force: true });

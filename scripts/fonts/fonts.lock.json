@@ -741,5 +741,116 @@
     "OFL.txt": "1f9d81d094273d82f3898a1ee8b598a717d050ecbf5ff7bede105b704880157b"
    }
   }
+ ],
+ "names": [
+  {
+   "id": "arabic",
+   "source": "google",
+   "commit": "83c62e30d87daa70216dab6b984d00d20d96d585",
+   "dir": "ofl/notosansarabic",
+   "files": [
+    "NotoSansArabic[wdth,wght].ttf"
+   ],
+   "license": "OFL.txt",
+   "sha256": {
+    "NotoSansArabic[wdth,wght].ttf": "63111b5b2e074dd48cc67692e0a2726d86ee94c1c37fe8598257b7b4e87e869e",
+    "OFL.txt": "07fc70bfeb985cc1a87a8587d0a0c80bab11c86c9dc3fd95b6f0cb332f983e96"
+   }
+  },
+  {
+   "id": "hebrew",
+   "source": "google",
+   "commit": "83c62e30d87daa70216dab6b984d00d20d96d585",
+   "dir": "ofl/notosanshebrew",
+   "files": [
+    "NotoSansHebrew[wdth,wght].ttf"
+   ],
+   "license": "OFL.txt",
+   "sha256": {
+    "NotoSansHebrew[wdth,wght].ttf": "7ef36a2c3593758cdb622e1bdef4f84523e92fbc3ccc667438dd80ff54c2de88",
+    "OFL.txt": "9b9fe028b5ba74d231659a1bbaf0ed09b11e759d1ca6a070999e16d151616b47"
+   }
+  },
+  {
+   "id": "devanagari",
+   "source": "google",
+   "commit": "83c62e30d87daa70216dab6b984d00d20d96d585",
+   "dir": "ofl/notosansdevanagari",
+   "files": [
+    "NotoSansDevanagari[wdth,wght].ttf"
+   ],
+   "license": "OFL.txt",
+   "sha256": {
+    "NotoSansDevanagari[wdth,wght].ttf": "14ec4af41f27482216d1c2229f417ff9b1425e1babb014e57d1d40d03229853e",
+    "OFL.txt": "a216f6f8d85c7228093e0ee5e258d9d377e6671f68acb4db1930b29583d0f331"
+   }
+  },
+  {
+   "id": "thai",
+   "source": "google",
+   "commit": "83c62e30d87daa70216dab6b984d00d20d96d585",
+   "dir": "ofl/notosansthai",
+   "files": [
+    "NotoSansThai[wdth,wght].ttf"
+   ],
+   "license": "OFL.txt",
+   "sha256": {
+    "NotoSansThai[wdth,wght].ttf": "5a1c559bb539583c8a1fd99d1c5b9491e5e14478c9cd2bd0970d5c3096cc9ef8",
+    "OFL.txt": "2e98fd23a52d253db8612cd5942c8f2ff4111b21d2367050fdca91d8ccc374a0"
+   }
+  },
+  {
+   "id": "japanese",
+   "source": "google",
+   "commit": "83c62e30d87daa70216dab6b984d00d20d96d585",
+   "dir": "ofl/notosansjp",
+   "files": [
+    "NotoSansJP[wght].ttf"
+   ],
+   "license": "OFL.txt",
+   "encodings": [
+    "cp932"
+   ],
+   "sha256": {
+    "NotoSansJP[wght].ttf": "c2f3b4d463500a2ddcd3849cded1fceeb9fd6d1c32e6cbecd568453ba50fc68f",
+    "OFL.txt": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9"
+   }
+  },
+  {
+   "id": "chinese",
+   "source": "google",
+   "commit": "83c62e30d87daa70216dab6b984d00d20d96d585",
+   "dir": "ofl/notosanssc",
+   "files": [
+    "NotoSansSC[wght].ttf"
+   ],
+   "license": "OFL.txt",
+   "encodings": [
+    "gb2312",
+    "big5"
+   ],
+   "sha256": {
+    "NotoSansSC[wght].ttf": "a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da",
+    "OFL.txt": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9"
+   }
+  },
+  {
+   "id": "korean",
+   "source": "google",
+   "commit": "83c62e30d87daa70216dab6b984d00d20d96d585",
+   "dir": "ofl/notosanskr",
+   "files": [
+    "NotoSansKR[wght].ttf"
+   ],
+   "license": "OFL.txt",
+   "encodings": [
+    "euc_kr"
+   ],
+   "without": "U+4E00-9FFF,U+F900-FAFF",
+   "sha256": {
+    "NotoSansKR[wght].ttf": "194018e6b2b293a7964f037b25c0249ce1418bc9ab3c971060a03aa57861e252",
+    "OFL.txt": "1c05c68c34f9708415aada51f17e1b0092d2cea709bf4a94cd38114f9e73d7d9"
+   }
+  }
  ]
 }

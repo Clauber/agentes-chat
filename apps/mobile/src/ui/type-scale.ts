@@ -96,6 +96,21 @@ export function capWithin(own: number | null | undefined, box: number | undefine
   return own != null && own > 0 ? Math.min(own, box) : box;
 }
 
+/**
+ * Android stops a text's letters at its cap and lets the line go on growing with the system's text size: at twice the
+ * size a caption's letters are 15.6 and their line 28, so the second of two lines left the box made for both. This is
+ * the line to ask for, so that both stop together.
+ *
+ * The system multiplies a size by its text size up to 12, and past that a point more is about a point more (Android
+ * 14's curve). A line over 28 doesn't pass its letters as it is.
+ */
+export function cappedLine(lineHeight: number, cap: number, system: number): number {
+  if (system <= cap || lineHeight > 28) return lineHeight;
+  const drawn = lineHeight * cap;
+  const bend = 12 * system;
+  return Math.min(lineHeight, drawn <= bend ? drawn / system : 12 + drawn - bend);
+}
+
 /** Three labels plus their counts compete for a compact phone's width as the type grows.
  * Move all counts to the second line together, even if only one of the labels is long. */
 export const stackSegmentCounts = (fontScale: number, items: readonly { count?: number | undefined }[]) =>
@@ -195,6 +210,47 @@ const ANDROID: Record<TypeStyle, TypeMetrics> = {
  */
 export const APP_TEXT_SCALE = { xs: 13 / 17, sm: 15 / 17, md: 1, lg: 19 / 17, xl: 21 / 17 } as const;
 export type AppTextSize = keyof typeof APP_TEXT_SCALE;
+
+/**
+ * How Android 14 and up grow text: along a curve, large letters less than small ones, so a title doesn't outgrow the
+ * screen. For each text size setting, what the sizes and lines of `CURVE_SP` (sp) come to (dp); between two sizes or two
+ * settings it is a straight line. The system's own tables (AOSP `FontScaleConverterFactory`), which React Native
+ * doesn't hand to the app.
+ */
+const CURVE_SP = [8, 10, 12, 14, 18, 20, 24, 30, 100] as const;
+const CURVES = [
+  [1, CURVE_SP],
+  [1.05, [8.4, 10.5, 12.6, 14.8, 18.6, 20.6, 24.4, 30, 100]],
+  [1.1, [8.8, 11, 13.2, 15.6, 19.2, 21.2, 24.8, 30, 100]],
+  [1.15, [9.2, 11.5, 13.8, 16.4, 19.8, 21.8, 25.2, 30, 100]],
+  [1.2, [9.6, 12, 14.4, 17.2, 20.4, 22.4, 25.6, 30, 100]],
+  [1.3, [10.4, 13, 15.6, 18.8, 21.6, 23.6, 26.4, 30, 100]],
+  [1.5, [12, 15, 18, 22, 24, 26, 28, 30, 100]],
+  [1.8, [14.4, 18, 21.6, 24.4, 27.6, 30.8, 32.8, 34.8, 100]],
+  [2, [16, 20, 24, 26, 30, 34, 36, 38, 100]],
+] as const;
+const CURVE_SCALES = CURVES.map(([scale]) => scale);
+
+/** `x` read off the line through the points (`xs`, `ys`); before the first and past the last, in that point's proportion. */
+function along(xs: readonly number[], ys: readonly number[], x: number): number {
+  const next = xs.findIndex((at) => at >= x);
+  const end = next < 0 ? xs.length - 1 : next;
+  const [x1 = 1, y1 = 1] = [xs[end], ys[end]];
+  if (next <= 0) return (x * y1) / x1;
+  const [x0 = 0, y0 = 0] = [xs[end - 1], ys[end - 1]];
+  return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+}
+
+/**
+ * The points a text size or a line of `sp` takes on Android 14 and up at the system's text size `scale`: 16 is 28 at 2,
+ * not 32, and a 24 line 36, not 48. Under the default size, and past the largest setting it has a curve for, `scale`
+ * times as large.
+ */
+export function androidSp(sp: number, scale: number): number {
+  if (scale <= 1 || scale > 2) return sp * scale;
+  const grown = CURVES.map(([, points]) => along(CURVE_SP, points, sp));
+  return along(CURVE_SCALES, grown, scale);
+}
 
 /** A size and its line at `k`, in whole points, the line keeping the style's own ratio to its size. */
 export function scaleMetrics(
@@ -437,13 +493,13 @@ export const inlineDrop = (os: "ios" | "android", size: number, line: { fontSize
 export const INLINE_MARK = 0.85;
 
 /**
- * A chip in a line of words (`InlineChip`), at the system's text size `k` in a column `columnWidth` wide: the room it
+ * A chip in a line of words (`InlineChip`), the `line` as it is drawn, in a column `columnWidth` wide: the room it
  * takes in the line (the capitals' height, so its middle is theirs and it never reaches over the font's ascent), the
  * height of the plate it draws over that room (the line's), and its widest (half the column's, so it fits a line of
  * any message: a chip wider than what's left of a line moved to the next on Android, but was drawn where it was).
  */
-export function inlineChipBox(line: { fontSize: number; lineHeight: number }, k: number, columnWidth: number) {
-  return { room: 2 * CAPS_MIDDLE * line.fontSize * k, height: line.lineHeight * k, maxWidth: columnWidth / 2 };
+export function inlineChipBox(line: { fontSize: number; lineHeight: number }, columnWidth: number) {
+  return { room: 2 * CAPS_MIDDLE * line.fontSize, height: line.lineHeight, maxWidth: columnWidth / 2 };
 }
 
 /** The box that sets a lead `size` tall (an icon, a maker's mark) on a line's reading middle, never above its top. */

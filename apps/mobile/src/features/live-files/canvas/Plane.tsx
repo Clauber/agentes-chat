@@ -1,7 +1,7 @@
 import type { LiveRoom } from "@agenteschat/client";
 import type { PeerUser } from "@agenteschat/live/awareness";
 import type { ImageSource } from "expo-image";
-import { type ComponentProps, startTransition, useMemo, useRef, useState } from "react";
+import { type ComponentProps, startTransition, useMemo, useState } from "react";
 import { type LayoutChangeEvent, StyleSheet, View } from "react-native";
 import { GestureDetector } from "react-native-gesture-handler";
 import Animated, { LayoutAnimationConfig, useAnimatedReaction, useSharedValue } from "react-native-reanimated";
@@ -10,6 +10,7 @@ import { haptics } from "@/ui";
 import { touchHeld, touchLanded } from "@/ui/touched";
 import { useLatest } from "../../shared/parts";
 import { HOLDER } from "../shared/holder";
+import { useTwice } from "../shared/useTwice";
 import type { TalkPin } from "../talk/logic";
 import { BoardThings } from "./BoardThings";
 import { type Laid, laidFor } from "./board";
@@ -56,10 +57,6 @@ interface PlaneProps extends Omit<Parameters<typeof useLines>[0], "touch"> {
   onStretch: (id: string, box: WBox) => void;
 }
 
-/** Two taps this close in time (ms) and place (points) are one double tap. */
-const TWICE_MS = 300;
-const TWICE_NEAR = 32;
-
 /**
  * A canvas on the phone (ADR 0196 §2, ADR 0339): everything on it, over the page's `Ground`, and what a finger does
  * there. One finger moves the plane, or what is chosen when it lands on it; two always move and zoom it; with the pen or an arrow one
@@ -95,7 +92,7 @@ export function Plane({
   const lines = useLines({ touch, view: file, onStroke, onArrow });
 
   const draws = tool === "pen" || tool === "arrow";
-  const last = useRef<{ when: number; p: Pt } | null>(null);
+  const isTwice = useTwice();
   const tapped = useLatest<Parameters<Hears>, void>((p: Pt, cam: Cam, frame: Frame) => {
     const at = toWorld(p, cam);
     if (draws) {
@@ -104,11 +101,7 @@ export function Plane({
       return;
     }
     const under = underTap(p, cam, frame, file, pins);
-    const now = Date.now();
-    const { when = 0, p: there = p } = last.current ?? {};
-    const twice = !under && now - when < TWICE_MS && Math.hypot(p.x - there.x, p.y - there.y) < TWICE_NEAR;
-    last.current = under || twice ? null : { when: now, p };
-    onTap({ under, at }, twice);
+    onTap({ under, at }, isTwice(p, under !== null));
   });
   const held = useLatest<Parameters<Hears>, void>((p: Pt, cam: Cam, frame: Frame) => {
     haptics.medium();

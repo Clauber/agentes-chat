@@ -6,6 +6,7 @@ import { type QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams } from "expo-router";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Platform } from "react-native";
 import { AskAiView, AskListView, MoreAisView } from "@/features/onboarding/AskSheet";
 import { appsLine, stepProgress, zoneLabel } from "@/features/onboarding/logic";
 import {
@@ -21,6 +22,7 @@ import { areaAgent, type StepApp } from "@/features/onboarding/steps";
 import { UsageNote } from "@/features/onboarding/UsageNote";
 import { agentLook } from "@/features/shared/logic";
 import { useSheet } from "@/features/shared/SheetHost";
+import { planNextKey } from "@/lib/store-rules";
 import { type HeaderAction, useHeaderActionOptions } from "@/ui/headerActions";
 import { router } from "@/ui/navigation";
 import { usePreviewLocale } from "./locale";
@@ -263,6 +265,9 @@ export function PreviewOnboardingAgent() {
   );
 }
 
+/** As the first run says it to the workspace's owner on this phone. */
+const PLAN_NEXT = planNextKey(true, "payment", Platform.OS);
+
 export function PreviewOnboardingPlan() {
   const { t, i18n } = useTranslation();
   const agent = areaAgent(AREA);
@@ -271,7 +276,7 @@ export function PreviewOnboardingPlan() {
       progress={stepProgress(t, STEPS, "plan")}
       agent={agent}
       places={nextAreas(false, AREA).slice(0, 4)}
-      words={planWords(t, { area: AREA, name: FIRST_AREAS[AREA].name, org: ORG, personal: false, mayPay: true })}
+      words={planWords(t, { area: AREA, name: FIRST_AREAS[AREA].name, org: ORG, personal: false, next: PLAN_NEXT })}
       appsLine={appsLine(t, i18n.language, ["Gmail"])}
       pending={false}
       onEnter={() => {}}

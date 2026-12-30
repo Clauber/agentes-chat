@@ -378,6 +378,7 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
     },
     scopes: {
       "ads.read": s("Read ads", "List ad accounts, campaigns, ad sets and ads, and read their results."),
+      "pages.read": s("Read Pages", "List the Facebook Pages shared in the sign-in, and read what they published."),
       "ads.write": s(
         "Manage ads",
         "Create campaigns, ad sets and ads (always paused), edit and pause them. Turning one on and changing a budget always ask; archiving and deleting ask.",
@@ -389,6 +390,8 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
       list_ad_sets: { scope: "ads.read", ours: true },
       list_ads: { scope: "ads.read", ours: true },
       get_insights: { scope: "ads.read", ours: true },
+      list_pages: { scope: "pages.read", ours: true },
+      list_page_posts: { scope: "pages.read", ours: true },
       create_campaign: { scope: "ads.write", ours: true },
       create_ad_set: { scope: "ads.write", ours: true },
       create_ad: { scope: "ads.write", ours: true },

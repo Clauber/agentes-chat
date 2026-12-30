@@ -3,9 +3,9 @@ import type { Message } from "../api/types";
 import { parseMarkdown, plainLines } from "./markdown";
 
 /**
- * A long message from one agent to another in a conversation (ADR 0034): the apps show its first paragraph and
- * "Ver mais", which opens the whole message in place. Messages to people stay whole, and so does everything inside a
- * thread view.
+ * A long message from one agent to another in a conversation, or the report of work another agent handed it (ADR 0034):
+ * the apps show its first paragraph and "Ver mais", which opens the whole message in place. Other messages to people
+ * stay whole, and so does everything inside a thread view.
  */
 
 /** About how many characters fit on one line of a message: the web's column and the phone's. */
@@ -22,8 +22,9 @@ const OPENING_MENTION = new RegExp(`^\\s*@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})${HAND
 
 /**
  * An agent's message to another agent: it answers another agent's message (`meta.toAgent`, set by the server on
- * every message of a run that agent's message started; `meta.joined` before it), or it opens by mentioning another
- * agent ("@Iris, …"). `agentOf` reads a handle as an agent's id.
+ * every message of a run that agent's message started; `meta.joined` before it), it reports the work that agent handed
+ * it (`meta.handedReport`), or it opens by mentioning another agent ("@Iris, …"). `agentOf` reads a handle as an
+ * agent's id.
  */
 export function talksToAgent(
   m: Pick<Message, "author" | "body" | "meta">,
@@ -33,7 +34,7 @@ export function talksToAgent(
   const self = m.author.id;
   const to = m.meta?.toAgent;
   if (typeof to === "string" && to !== self) return true;
-  if (m.meta?.joined === true) return true;
+  if (m.meta?.joined === true || m.meta?.handedReport !== undefined) return true;
   const handle = m.body.match(OPENING_MENTION)?.[1];
   const id = handle ? agentOf(handle.toLowerCase()) : undefined;
   return Boolean(id && id !== self);

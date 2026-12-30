@@ -13,14 +13,16 @@ import {
   sql,
 } from "@agenteschat/db";
 import { listsAgentSql, listsAllAgents, managesAgent, REACH_COLUMNS } from "./audience";
+import { resolveGroupBudget } from "./budget-paused-rows";
 import { channelsInSector, writeChannelOrder } from "./channel-sectors";
 import { channelAudienceSql, managesChannel } from "./channels";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { cutText } from "./format";
-import { getMembership, type Membership, requirePermission } from "./organizations";
+import { can, getMembership, type Membership, requirePermission } from "./organizations";
 import { ROLE_COLORS, ROLE_ICONS } from "./permissions";
 import { forgetTeam } from "./team";
+import { budgetPercent, groupSpendThisMonth } from "./usage";
 
 const { agentGroups, agents, channelMembers, channels } = schema;
 
@@ -36,9 +38,14 @@ export interface AgentGroupView {
   icon: string;
   leadUserId: string | null;
   backupUserId: string | null;
+  /** With a monthly budget only: the share its agents used this month, archived ones and ones out of sight too. */
+  budgetUsedPercent?: number;
+  /** The same in money, only to who sees it (`view_usage`): null for one with no budget. */
+  monthlyBudgetNanoUsd?: number | null;
+  spentNanoUsd?: number;
 }
 
-/** What a group's look and people may change to; null clears a person. */
+/** What a group's look, people and monthly budget may change to; null clears a person or the budget. */
 export interface AgentGroupPatch {
   name?: string;
   index?: number;
@@ -46,6 +53,7 @@ export interface AgentGroupPatch {
   icon?: string;
   leadUserId?: string | null;
   backupUserId?: string | null;
+  monthlyBudgetNanoUsd?: number | null;
 }
 
 export interface AgentGroupDeps {
@@ -54,6 +62,8 @@ export interface AgentGroupDeps {
 }
 
 export const MAX_GROUPS = 50;
+/** As the workspace's budget for agents without their own: the column takes no number of any size. */
+const MAX_BUDGET_NANO_USD = 1_000_000 * 1_000_000_000;
 
 const groupNotFound = () => new NotFoundError("Group not found", "agent_group.not_found");
 
@@ -94,9 +104,10 @@ const groupRows = (db: Executor, orgId: string) =>
     .where(eq(agentGroups.orgId, orgId))
     .orderBy(asc(agentGroups.position), asc(agentGroups.createdAt));
 
-/** The workspace's groups with their agents (archived ones left out). No permission check. */
-export async function agentGroupViews(db: Executor, orgId: string): Promise<AgentGroupView[]> {
+/** The workspace's groups with their agents (archived ones left out), amounts only with `money`. No permission check. */
+export async function agentGroupViews(db: Executor, orgId: string, money = false): Promise<AgentGroupView[]> {
   const groups = await groupRows(db, orgId);
+  const spent = groups.some((g) => g.monthlyBudgetNanoUsd !== null) ? await groupSpendThisMonth(db, orgId) : null;
   const members = await db
     .select({ id: agents.id, groupId: agents.groupId })
     .from(agents)
@@ -110,8 +121,19 @@ export async function agentGroupViews(db: Executor, orgId: string): Promise<Agen
     icon: g.icon,
     leadUserId: g.leadUserId,
     backupUserId: g.backupUserId,
+    ...budgetOf(g.monthlyBudgetNanoUsd, spent?.get(g.id) ?? 0, money),
   }));
 }
+
+const budgetOf = (budget: number | null, spent: number, money: boolean) =>
+  budget === null
+    ? money
+      ? { monthlyBudgetNanoUsd: null }
+      : {}
+    : {
+        budgetUsedPercent: budgetPercent(spent, budget),
+        ...(money ? { monthlyBudgetNanoUsd: budget, spentNanoUsd: spent } : {}),
+      };
 
 /**
  * Tells every open app of the workspace to read the groups again (an org broadcast), and gives them as they are now to
@@ -220,7 +242,7 @@ async function sectorsWithChannels(db: Database, userId: string, orgId: string) 
 export async function listAgentGroups(db: Database, userId: string, orgId: string): Promise<AgentGroupView[]> {
   const membership = await requirePermission(db, userId, orgId, "read");
   const [groups, rows, withChannels] = await Promise.all([
-    agentGroupViews(db, orgId),
+    agentGroupViews(db, orgId, can(membership, "view_usage")),
     db
       .select({ id: agents.id })
       .from(agents)
@@ -279,7 +301,7 @@ export async function createAgentGroup(
 
 /**
  * Renames a group, moves it among the groups (`index`: its place among the others), or changes its color, icon, lead
- * or substitute. Owners and admins.
+ * or substitute. Owners and admins. Its monthly budget takes seeing money too (`view_usage`).
  */
 export async function updateAgentGroup(
   deps: AgentGroupDeps,
@@ -289,15 +311,27 @@ export async function updateAgentGroup(
   patch: AgentGroupPatch,
 ): Promise<AgentGroupView[]> {
   await requirePermission(deps.db, userId, orgId, "manage_agents");
+  const budget = patch.monthlyBudgetNanoUsd;
+  if (budget !== undefined) {
+    await requirePermission(deps.db, userId, orgId, "view_usage");
+    if (budget !== null && !(budget > 0 && budget <= MAX_BUDGET_NANO_USD))
+      throw new ValidationError("A department's budget is more than zero and at most US$1,000,000");
+  }
   const name = patch.name === undefined ? undefined : cleanName(patch.name);
-  const set = { ...(await lookOf(deps.db, orgId, patch)), ...(name === undefined ? {} : { name }) };
+  const set = {
+    ...(await lookOf(deps.db, orgId, patch)),
+    ...(name === undefined ? {} : { name }),
+    ...(budget === undefined ? {} : { monthlyBudgetNanoUsd: budget }),
+  };
   const index = patch.index;
+  let budgetChanged = false;
   await deps.db.transaction(async (tx) => {
     if (name !== undefined) await lockNames(tx, orgId);
     const groups = await groupRows(tx, orgId);
     const group = groups.find((g) => g.id === groupId);
     if (!group) throw groupNotFound();
     if (name !== undefined) requireNameFree(groups, name, group.id);
+    budgetChanged = budget !== undefined && budget !== group.monthlyBudgetNanoUsd;
     if (Object.keys(set).length > 0) await tx.update(agentGroups).set(set).where(eq(agentGroups.id, group.id));
     if (index === undefined) return;
     const order = placeAt(
@@ -309,6 +343,7 @@ export async function updateAgentGroup(
       if (g.position !== i) await tx.update(agentGroups).set({ position: i }).where(eq(agentGroups.id, g.id));
     }
   });
+  if (budgetChanged) await resolveGroupBudget(deps, orgId, groupId);
   return announce(deps, userId, orgId);
 }
 
@@ -344,12 +379,13 @@ export async function deleteAgentGroup(
       await writeChannelOrder(tx, orgId, null, [...(await channelsInSector(tx, orgId, null)), ...moving]);
     await tx.delete(agentGroups).where(eq(agentGroups.id, group.id));
   });
+  await resolveGroupBudget(deps, orgId, groupId);
   return announce(deps, userId, orgId);
 }
 
 /**
  * Merges sector `fromId` into `intoId`: its agents and channels go to the end of `intoId`'s, in their order, `intoId`
- * takes its lead and backup where it has none, and `fromId` is deleted. Who may delete `fromId` (`deleteAgentGroup`).
+ * takes its lead, backup and monthly budget where it has none, and `fromId` is deleted. Who may delete `fromId` (`deleteAgentGroup`).
  */
 export async function mergeAgentGroups(
   deps: AgentGroupDeps,
@@ -395,13 +431,15 @@ export async function mergeAgentGroups(
       .update(channels)
       .set({ groupId: into.id })
       .where(and(eq(channels.orgId, orgId), eq(channels.groupId, from.id)));
-    const people = {
+    const kept = {
       ...(into.leadUserId ? {} : { leadUserId: from.leadUserId }),
       ...(into.backupUserId ? {} : { backupUserId: from.backupUserId }),
+      ...(into.monthlyBudgetNanoUsd !== null ? {} : { monthlyBudgetNanoUsd: from.monthlyBudgetNanoUsd }),
     };
-    if (Object.keys(people).length) await tx.update(agentGroups).set(people).where(eq(agentGroups.id, into.id));
+    if (Object.keys(kept).length) await tx.update(agentGroups).set(kept).where(eq(agentGroups.id, into.id));
     await tx.delete(agentGroups).where(eq(agentGroups.id, from.id));
   });
+  await resolveGroupBudget(deps, orgId, fromId);
   return announce(deps, userId, orgId);
 }
 
