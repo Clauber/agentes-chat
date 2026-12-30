@@ -7,10 +7,12 @@ import {
   eq,
   gte,
   inArray,
+  isNotNull,
   isNull,
   lt,
   ne,
   or,
+  type SQL,
   schema,
   sql,
 } from "@agenteschat/db";
@@ -29,6 +31,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from ".
 import { publishChannelEvent, publishMessageCreated } from "../events";
 import { followThread } from "../follows";
 import { cutText, plainWords } from "../format";
+import { githubOpenTo } from "../git/audience";
 import { ownTyped } from "../message-origin";
 import {
   getMessage,
@@ -36,6 +39,7 @@ import {
   insertMessage,
   insertMessageWithRuns,
   isThreadArchived,
+  type Message,
   messageView,
   threadRoot,
 } from "../messages";
@@ -47,6 +51,7 @@ import { lineLocale, personBehindCall } from "../requester";
 import { NOT_FOR_PEOPLE, SAY_NOW_MAX } from "../say-now";
 import { redactCredentials, scrubSignIns } from "../tool-detail";
 import type { ToolContext } from "../tools/types";
+import { reportHome } from "../works";
 import {
   type CodingAccess,
   type CodingDeps,
@@ -57,7 +62,8 @@ import {
   resolveCoding,
 } from "./access";
 import { mayMergePull, mergePull, readChecks } from "./github";
-import { allowsRequestedApp, codingRequestTexts } from "./project-request";
+import { type CodingPlace, codingPlace, requireOpenRequest } from "./place";
+import { allowsRequestedApp, codingRequest, codingRequestTexts } from "./project-request";
 import { mayReferenceProject, projectName, requestedProject, resolveLaunch, resolveProject } from "./projects";
 import {
   CodingLaunchRejected,
@@ -65,6 +71,7 @@ import {
   type CodingProject,
   CodingRefused,
   type CodingSession,
+  CodingUnconfirmed,
   type PendingCodingLaunch,
 } from "./provider";
 import { awaitsChecks, sessionAppOf } from "./steps";
@@ -74,6 +81,8 @@ import { visibleCodingTask } from "./visibility";
 const { codingTasks: tasks } = schema;
 export const CODING_POLL = "coding.poll";
 const LEASE_MS = 3 * 60_000;
+/** How long someone's own change waits for a read of the session to end. */
+const READ_WAIT_MS = 10_000;
 const DAY = 86_400_000;
 const match = (orgId: string, id: string) => and(eq(tasks.orgId, orgId), eq(tasks.id, id));
 const active = (state: CodingTask["state"]) => ["working", "waiting", "disconnected"].includes(state);
@@ -193,7 +202,11 @@ export async function currentAccess(deps: CodingDeps, task: CodingTask) {
   const { channel, membership } = await requireChannelAccess(db, createdBy, orgId, channelId);
   if (!can(membership, "post")) throw new ForbiddenError();
   await requireDmWriter(db, orgId, membership, channel);
-  const eligible = await eligibleChannelAgents(db, orgId, channelId, [agentId], { requesterUserId: createdBy });
+  const eligible = await eligibleChannelAgents(db, orgId, channelId, [agentId], {
+    requesterUserId: createdBy,
+    // The agent that passed the work on is in the conversation. This one needn't be.
+    askedOnce: task.askedRootId ? [agentId] : [],
+  });
   if (!eligible.length) throw new ForbiddenError();
   // Preferences affect new tasks only. Always recheck the grants of this exact
   // connection or computer, including when the preference was cleared or changed.
@@ -269,7 +282,8 @@ async function controlledCard(deps: CodingDeps, actorId: string, row: CodingTask
   if (!allowed) return codingCard(row, { canControl: false });
   const [targetLabel, canMerge] = await Promise.all([
     codingTargetLabel(deps.db, actorId, row),
-    row.prState === "open" && decidesMerge(deps.db, actorId, row).then((may) => may && mayMergePull(deps, row)),
+    row.prState === "open" &&
+      decidesMerge(deps.db, actorId, row).then((may) => may && mayMergePull(deps, row, actorId)),
   ]);
   return codingCard(row, { canControl: true, canMerge: canMerge === true, targetLabel });
 }
@@ -295,13 +309,15 @@ async function decidesMerge(db: Database, actorId: string, row: CodingTask) {
 export async function mergeCodingTask(deps: CodingDeps, actorId: string, orgId: string, id: string) {
   const { row, canControl } = await readFor(deps.db, actorId, orgId, id);
   if (!canControl || !(await decidesMerge(deps.db, actorId, row))) throw new ForbiddenError();
-  const access = await currentAccess(deps, row);
+  if (!(await githubOpenTo(deps.db, orgId, actorId)))
+    throw new ForbiddenError("The team's GitHub isn't open to you", "connector.not_for_you");
+  await currentAccess(deps, row);
   if (active(row.state) || !row.session?.prUrl) throw new ConflictError("There is no pull request to merge yet");
   // A person merges what they were shown: checks that turned red or started again since then stop it.
-  const checks = await readChecks(deps, row, row.session.prUrl);
+  const checks = await readChecks(deps, row, actorId, row.session.prUrl);
   if (checks?.prState !== "open" || checks.ci === "failed" || checks.ci === "pending")
     throw new ConflictError("The pull request changed. Check it before merging");
-  const outcome = await mergePull(deps, row, checks.head);
+  const outcome = await mergePull(deps, row, actorId, checks.head);
   if (outcome === "refused") throw new ConflictError("GitHub didn't merge this pull request");
   await recordAudit(deps.db, {
     orgId,
@@ -311,7 +327,7 @@ export async function mergeCodingTask(deps: CodingDeps, actorId: string, orgId: 
     channelId: row.channelId,
     details: { provider: row.provider, queued: outcome === "queued" },
   });
-  const updated = await changeTask(deps, row, access, { action: "refresh" }, { type: "person", id: actorId });
+  const updated = await changeTask(deps, row, { action: "refresh" }, { type: "person", id: actorId });
   return { ...(await controlledCard(deps, actorId, updated, true)), queued: outcome === "queued" };
 }
 
@@ -321,8 +337,7 @@ export async function reconcileCodingTask(deps: CodingDeps, orgId: string, id: s
   if (!row?.session || row.state === "starting") return;
   if (row.state === state && !awaitsChecks({ kind: "task", row })) return;
   if (row.leaseUntil && row.leaseUntil > new Date()) return;
-  const access = await currentAccess(deps, row);
-  await changeTask(deps, row, access, { action: "refresh" }, { type: "agent", id: row.agentId });
+  await changeTask(deps, row, { action: "refresh" }, { type: "agent", id: row.agentId });
 }
 
 function clean(text: string, limit: number) {
@@ -349,6 +364,17 @@ function acknowledgement(raw: string | undefined, prompt: string) {
 }
 
 type LaunchFailure = CodingLaunchRejected["reason"] | "unconfirmed";
+
+/** Another task was started in this one's thread. */
+async function sharesThread(tx: Executor, { id, orgId, channelId, threadId }: CodingTask) {
+  if (!threadId) return false;
+  const [other] = await tx
+    .select({ id: tasks.id })
+    .from(tasks)
+    .where(and(eq(tasks.orgId, orgId), eq(tasks.channelId, channelId), eq(tasks.threadId, threadId), ne(tasks.id, id)))
+    .limit(1);
+  return !!other;
+}
 
 async function announce(
   tx: Executor,
@@ -377,7 +403,8 @@ async function announce(
       : "";
   // A dedicated thread already names its task. In a shared conversation, say which task is speaking.
   const root = !started && threadId ? await getMessage(tx, orgId, threadId) : null;
-  const dedicated = (root?.meta.codingTask as { id?: unknown } | undefined)?.id === row.id;
+  const own = (root?.meta.codingTask as { id?: unknown } | undefined)?.id === row.id;
+  const dedicated = own && !(await sharesThread(tx, row));
   const acknowledged = !threadId && "trigger" in cause;
   const status = [
     !dedicated && !launchFailure && app,
@@ -508,7 +535,7 @@ async function withChecks(deps: CodingDeps, row: CodingTask, remote: CodingSessi
   const previous = same ? { prState: row.prState, ci: row.ci } : { prState: null, ci: null };
   if (!session.prUrl || (!check && same)) return { state: session.state, session, ...previous };
   try {
-    const checks = await readChecks(deps, row, session.prUrl);
+    const checks = await readChecks(deps, row, row.createdBy, session.prUrl);
     delete session.checkRetry;
     session.prDetails = checks?.prDetails;
     return { state: session.state, session, prState: checks?.prState ?? null, ci: checks?.ci ?? null };
@@ -518,50 +545,18 @@ async function withChecks(deps: CodingDeps, row: CodingTask, remote: CodingSessi
   }
 }
 
-export async function startCodingTask(
-  deps: CodingDeps,
+interface ProjectChoice {
+  projectId?: string;
+  project?: string;
+}
+
+/** The project a launch works in, from the app's live list and the person's own words. */
+async function launchProject(
   ctx: ToolContext,
   dest: Destination,
   access: CodingAccess,
-  input: { title: string; prompt: string; message?: string; projectId?: string; project?: string },
-): Promise<{
-  row: CodingTask;
-  posted?: { messageId: string; text: string };
-  error?: string;
-  modelQuestion?: CodingModelQuestion;
-}> {
-  const { orgId, agentId, channelId, runId } = ctx;
-  const createdBy = await personBehindCall(ctx);
-  if (!createdBy || !UUID.test(runId) || ctx.confidential || ctx.background || ctx.codeSession)
-    throw new ForbiddenError();
-  const { channel, membership } = await requireChannelAccess(deps.db, createdBy, orgId, channelId);
-  if (!can(membership, "post")) throw new ForbiddenError();
-  await requireDmWriter(deps.db, orgId, membership, channel);
-  const existingThread = ctx.threadRootId === ctx.triggerMessageId ? null : ctx.threadRootId;
-  if (existingThread) {
-    if (await isThreadArchived(deps.db, orgId, existingThread)) throw new ForbiddenError();
-    const root = await threadRoot(deps.db, orgId, existingThread);
-    if (root?.channelId !== channelId) throw new NotFoundError();
-    // Tasks launched inside an ordinary discussion keep the person's message as their thread root.
-    const [bound] = await deps.db
-      .select({ id: tasks.id })
-      .from(tasks)
-      .where(
-        and(
-          eq(tasks.orgId, orgId),
-          eq(tasks.channelId, channelId),
-          eq(tasks.threadId, existingThread),
-          eq(tasks.agentId, agentId),
-          ne(tasks.runId, runId),
-        ),
-      )
-      .limit(1);
-    if (bound || (root.authorType === "agent" && root.meta.codingTask))
-      throw new ValidationError(
-        "This thread already has a coding task. Use coding_task_status and send_coding_message to continue it. Start separate work in the main conversation.",
-      );
-  }
-  // Recheck the live list after approval, before writing a task, opening a thread or touching a checkout.
+  input: ProjectChoice,
+): Promise<CodingProject> {
   const request = await codingRequestTexts(ctx);
   if (!allowsRequestedApp(request, dest.provider))
     throw new ValidationError(
@@ -573,20 +568,73 @@ export async function startCodingTask(
   });
   if (!projects) throw new ValidationError("Couldn't list projects. Check the connection and access. No task started.");
   const selected = resolveLaunch(projects, { ...input, defaultProjectId: dest.projectId }, request);
-  if (selected.status !== "matched") {
-    const reason = {
-      empty: "This destination has no accessible projects.",
-      choose: "There is more than one project.",
-      ambiguous: "Several projects match the request.",
-      stale_default: "The saved project is no longer available.",
-      missing: "The requested project isn't available here.",
-      mismatch: "The chosen project does not match the request.",
-    }[selected.status];
+  if (selected.status === "matched") return selected.project;
+  const reason = {
+    empty: "This destination has no accessible projects.",
+    choose: "There is more than one project.",
+    ambiguous: "Several projects match the request.",
+    stale_default: "The saved project is no longer available.",
+    missing: "The requested project isn't available here.",
+    mismatch: "The chosen project does not match the request.",
+  }[selected.status];
+  throw new ValidationError(
+    `${reason} No task started. Check coding_projects, then ask_user if needed. Never substitute another project.`,
+  );
+}
+
+/** Throws what stops a launch, before a person is asked to approve it. */
+export async function checkLaunch(
+  deps: CodingDeps,
+  ctx: ToolContext,
+  dest: Destination,
+  access: CodingAccess,
+  input: ProjectChoice & { separate: boolean },
+) {
+  const place = await codingPlace(ctx);
+  await requireOpenRequest(deps.db, ctx.orgId, place);
+  // Whoever approved it saw what it opens, and the launch checks its project once more.
+  if (ctx.approved) return;
+  const here = input.separate ? [] : await sessionsInThread(deps.db, ctx, place);
+  if (here.length)
     throw new ValidationError(
-      `${reason} No task started. Check coding_projects, then ask_user if needed. Never substitute another project.`,
+      `This thread already has coding sessions, newest first: ${JSON.stringify(here)}. What the person asks of one goes to it: yours with send_coding_message and its id, another agent's through that agent. If their words don't say which, it is the newest. For new work, about none of these, call start_coding_task again with separate: true. No task started.`,
     );
+  if (access.asks("start") && mayListProjects(ctx, access, "start")) await launchProject(ctx, dest, access, input);
+}
+
+/** Listing a computer's projects runs a command there, which can need the same approval as the call itself. */
+const mayListProjects = (ctx: ToolContext, access: CodingAccess, op: "start" | "send") =>
+  !!access.mcp || !!ctx.approved || !access.asks(op);
+
+export async function startCodingTask(
+  deps: CodingDeps,
+  ctx: ToolContext,
+  dest: Destination,
+  access: CodingAccess,
+  input: ProjectChoice & { title: string; prompt: string; message?: string },
+): Promise<{
+  row: CodingTask;
+  posted?: { messageId: string; text: string };
+  error?: string;
+  modelQuestion?: CodingModelQuestion;
+}> {
+  const { orgId, agentId, runId } = ctx;
+  const createdBy = await personBehindCall(ctx);
+  if (!createdBy || !UUID.test(runId) || ctx.confidential || ctx.background || ctx.codeSession)
+    throw new ForbiddenError();
+  const place = await codingPlace(ctx);
+  const { channelId, threadId: existingThread, askedRunId, askedRootId } = place;
+  const { channel, membership } = await requireChannelAccess(deps.db, createdBy, orgId, channelId);
+  if (!can(membership, "post")) throw new ForbiddenError();
+  await requireDmWriter(deps.db, orgId, membership, channel);
+  if (existingThread) {
+    if (await isThreadArchived(deps.db, orgId, existingThread)) throw new ForbiddenError();
+    const root = await threadRoot(deps.db, orgId, existingThread);
+    if (root?.channelId !== channelId) throw new NotFoundError();
   }
-  const project = selected.project;
+  // Recheck the live list after approval, before writing a task, opening a thread or touching a checkout.
+  const project = await launchProject(ctx, dest, access, input);
+  const asked = await codingRequest(ctx, createdBy);
   // A model retry can get a new tool use id even though it is the same request in the same run.
   const requestKey = sha256(JSON.stringify([dest.provider, dest.targetId, project.id, input.prompt]));
   const result = await deps.db.transaction(async (tx) => {
@@ -599,6 +647,8 @@ export async function startCodingTask(
         threadId: existingThread,
         createdBy,
         runId,
+        askedRunId,
+        askedRootId,
         requestKey,
         title: clean(input.title, 120),
         project: clean(projectName(project), 200),
@@ -629,10 +679,11 @@ export async function startCodingTask(
       details: { provider: dest.provider },
     });
     const message = await announce(tx, row, {
-      trigger: ctx.triggerMessageId,
+      trigger: asked?.id ?? ctx.triggerMessageId,
       message: acknowledgement(input.message, input.prompt),
     });
     if (!message || message.meta.confidential) throw new ForbiddenError();
+    await requireOpenRequest(tx, orgId, place);
     // A root per task, even when a single request launches several jobs. If the person asked
     // inside a thread, stay there. The root, title, follow and task binding commit together.
     if (!existingThread) {
@@ -661,11 +712,13 @@ export async function startCodingTask(
       threadId: message.id,
       change: "created",
     }).catch(() => {});
+  // Another agent that asked on their behalf still waits for an answer. Work it handed over is reported right there.
+  const told = !existingThread && (!askedRootId || (await reportHome(deps.db, { id: runId, orgId })) !== null);
   const pending: PendingCodingLaunch = {
     taskId: row.id,
     prompt: input.prompt,
     approved: ctx.approved === true,
-    ...(!existingThread && { posted: { messageId: message.id, text: message.body } }),
+    ...(told && { posted: { messageId: message.id, text: message.body } }),
   };
   const opened = await launch(deps, row, project, pending);
   return { ...opened, ...(pending.posted && opened.row.state === "working" && { posted: pending.posted }) };
@@ -737,7 +790,7 @@ export async function resumeCodingLaunch(
     row?.provider !== "t3" ||
     row.runId !== ctx.runId ||
     row.agentId !== ctx.agentId ||
-    row.channelId !== ctx.channelId ||
+    (!row.askedRootId && row.channelId !== ctx.channelId) ||
     !row.createdBy ||
     row.state !== "waiting" ||
     row.session ||
@@ -820,12 +873,14 @@ export async function resumeCodingLaunch(
     throw error;
   });
   if (!opened) return refused;
+  const note = await openedElsewhere(deps.db, opened.row);
   return {
     content: JSON.stringify({
       id: row.id,
       state: opened.row.state,
       error: opened.error,
       ...(pending.posted && opened.row.state === "working" && { acknowledged: true }),
+      ...(note && { note }),
     }),
     isError: opened.row.state !== "working",
   };
@@ -849,14 +904,24 @@ async function claim(db: Database, task: CodingTask) {
   return claimed;
 }
 
+/** The task once a read in flight ended. A working session is read every few seconds, and nobody should fail on that. */
+async function afterRead(db: Database, task: CodingTask) {
+  for (const until = Date.now() + READ_WAIT_MS; ; await Bun.sleep(200)) {
+    const row = (await findTask(db, task.orgId, task.id)) ?? task;
+    if (!row.leaseUntil || row.leaseUntil <= new Date() || Date.now() >= until) return row;
+  }
+}
+
+/** A poll brings the access it checked. Anyone else's is checked after the wait, which is long enough to lose it. */
 async function changeTask(
   deps: CodingDeps,
-  task: CodingTask,
-  access: CodingAccess,
+  found: CodingTask,
   input: CodingAction,
   actor: { type: "agent" | "person"; id: string },
-  poll = false,
+  poll?: CodingAccess,
 ) {
+  const task = poll ? found : await afterRead(deps.db, found);
+  const { provider } = poll ?? (await currentAccess(deps, task));
   const prior = task.session;
   if (input.action === "send" && input.prompt.includes("\0")) throw new ValidationError("Invalid coding message");
   if (!prior || task.state === "starting") throw new ConflictError("There is no remote session");
@@ -866,7 +931,6 @@ async function changeTask(
   if (!poll && task.threadId && (await isThreadArchived(deps.db, task.orgId, task.threadId)))
     throw new ForbiddenError();
   const row = await claim(deps.db, task);
-  const provider = access.provider;
   let session: CodingSession;
   try {
     if (input.action === "send") session = await provider.send(prior, input.prompt, Bun.randomUUIDv7());
@@ -880,8 +944,7 @@ async function changeTask(
     }
     // A lost acknowledgement is ambiguous. Reconcile with reads only. Never resend a command in the worker.
     const saved = await settle(deps, row, { state: "disconnected", session: prior });
-    if (input.action !== "refresh")
-      throw new ConflictError("The coding app did not confirm this change. Refresh before trying again");
+    if (input.action !== "refresh") throw new CodingUnconfirmed();
     return saved;
   }
   const check = !poll || session.state === "completed" || row.revision % 5 === 0;
@@ -906,8 +969,7 @@ export async function controlCodingTask(
 ) {
   const { row, canControl } = await readFor(deps.db, actorId, orgId, id);
   if (!canControl) throw new ForbiddenError();
-  const access = await currentAccess(deps, row);
-  const updated = await changeTask(deps, row, access, input, { type: "person", id: actorId });
+  const updated = await changeTask(deps, row, input, { type: "person", id: actorId });
   return controlledCard(deps, actorId, updated, true);
 }
 
@@ -927,7 +989,7 @@ export async function pollCodingTask(deps: CodingDeps, orgId: string, id: string
   if (!row.session || (!active(row.state) && !watchesPull(row))) return;
   const access = await accessOrDisconnect(deps, row);
   if (!access) return;
-  await changeTask(deps, row, access, { action: "refresh" }, { type: "agent", id: row.agentId }, true);
+  await changeTask(deps, row, { action: "refresh" }, { type: "agent", id: row.agentId }, access);
 }
 
 /** An agent brings a task's own requester's words to it, with what they could do on its card. */
@@ -940,17 +1002,14 @@ export async function sendToCodingTask(
 ) {
   const { row, canControl } = await readFor(deps.db, personId, orgId, id);
   if (!canControl) throw new ForbiddenError();
-  const access = await currentAccess(deps, row);
-  await changeTask(deps, row, access, { action: "send", prompt }, { type: "agent", id: agentId });
+  await changeTask(deps, row, { action: "send", prompt }, { type: "agent", id: agentId });
 }
 
-type Chat = Pick<ToolContext, "agentId" | "orgId" | "channelId" | "threadRootId" | "triggerMessageId">;
+type Chat = Pick<ToolContext, "db" | "agentId" | "orgId" | "runId" | "channelId" | "threadRootId" | "triggerMessageId">;
 
 /** Replies to a top-level card, its update or its original request belong to that task too. */
-async function inConversation(db: Database, ctx: Chat) {
-  const { orgId, channelId, agentId } = ctx;
-  const local = and(eq(tasks.orgId, orgId), eq(tasks.agentId, agentId), eq(tasks.channelId, channelId));
-  const threadId = ctx.threadRootId === ctx.triggerMessageId ? null : ctx.threadRootId;
+async function inConversation(db: Database, orgId: string, { channelId, threadId }: CodingPlace) {
+  const here = and(eq(tasks.orgId, orgId), eq(tasks.channelId, channelId));
   const { agentRuns } = schema;
   const requests = db
     .select({ id: agentRuns.id })
@@ -963,46 +1022,84 @@ async function inConversation(db: Database, ctx: Chat) {
         threadId ? eq(agentRuns.triggerMessageId, threadId) : undefined,
       ),
     );
-  if (!threadId) return and(local, or(isNull(tasks.threadId), inArray(tasks.runId, requests)));
+  // Asked in the main conversation, a session has a thread of its own.
+  if (!threadId)
+    return and(here, or(isNull(tasks.threadId), inArray(tasks.runId, requests), ne(tasks.askedRootId, tasks.threadId)));
   const root = await getMessage(db, orgId, threadId);
-  const ref =
-    root?.authorAgentId === agentId && !root.deletedAt && root.channelId === channelId
-      ? ((root.meta.codingTask ?? root.meta.codingUpdate) as { id?: unknown } | undefined)
-      : undefined;
-  const card =
-    typeof ref?.id === "string" && UUID.test(ref.id) ? and(isNull(tasks.threadId), eq(tasks.id, ref.id)) : undefined;
-  return and(local, or(eq(tasks.threadId, threadId), card, inArray(tasks.runId, requests)));
+  const id = root && root.channelId === channelId ? taskOnCard(root) : undefined;
+  const card = id ? and(isNull(tasks.threadId), eq(tasks.id, id)) : undefined;
+  return and(
+    here,
+    or(eq(tasks.threadId, threadId), card, inArray(tasks.runId, requests), eq(tasks.askedRootId, threadId)),
+  );
+}
+
+/** The task a card or an update of the app is about. */
+function taskOnCard(message: Message) {
+  if (message.authorType !== "agent" || message.deletedAt) return;
+  const { id } = (message.meta.codingTask ?? message.meta.codingUpdate ?? {}) as { id?: unknown };
+  return typeof id === "string" && UUID.test(id) ? id : undefined;
 }
 
 const onTarget = (dest: Destination) => and(eq(tasks.provider, dest.provider), eq(tasks.targetId, dest.targetId));
 
-export async function taskFromChat(
+/** An agent another one asked is told of its own sessions only: it isn't in the conversation it opens them in. */
+const mayHear = (ctx: Chat, place: CodingPlace) => (place.askedRootId ? eq(tasks.agentId, ctx.agentId) : undefined);
+
+/** A task as an agent in its conversation finds it. */
+async function taskHere(deps: CodingDeps, ctx: ToolContext, dest: Destination, id: string) {
+  if (!UUID.test(id)) throw new NotFoundError();
+  const { agents } = schema;
+  const place = await codingPlace(ctx);
+  const [found] = await deps.db
+    .select({ row: tasks, handle: agents.handle })
+    .from(tasks)
+    .innerJoin(agents, and(eq(agents.orgId, tasks.orgId), eq(agents.id, tasks.agentId)))
+    .where(
+      and(
+        eq(tasks.id, id),
+        or(ne(tasks.agentId, ctx.agentId), onTarget(dest)),
+        mayHear(ctx, place),
+        await inConversation(deps.db, ctx.orgId, place),
+      ),
+    );
+  if (!found) throw new NotFoundError("No coding task with this id in this conversation");
+  await requireVisibleOrigin(deps.db, found.row);
+  return found;
+}
+
+/** The same task, once this agent may change it for the person behind the call. Throws what stops it. */
+export async function taskToChange(
   deps: CodingDeps,
   ctx: ToolContext,
   dest: Destination,
   id: string,
-  input?: CodingAction,
+  action: "send" | "stop",
 ) {
-  if (!UUID.test(id)) throw new NotFoundError();
-  const [row] = await deps.db
-    .select()
-    .from(tasks)
-    .where(and(eq(tasks.id, id), onTarget(dest), await inConversation(deps.db, ctx)));
-  if (!row) throw new NotFoundError("No coding task with this id in this conversation");
-  await requireVisibleOrigin(deps.db, row);
-  if (!input) return row;
-  if (!row.createdBy || (await personBehindCall(ctx)) !== row.createdBy) throw new ForbiddenError();
+  const { row, handle } = await taskHere(deps, ctx, dest, id);
+  if (row.agentId !== ctx.agentId)
+    throw new ForbiddenError(`This session is @${handle}'s. Pass the request on to that agent. Nothing changed.`);
+  if (!row.createdBy || (await personBehindCall(ctx)) !== row.createdBy)
+    throw new ForbiddenError(
+      "Only the person who asked for this session can send it changes or stop it. Nothing changed.",
+    );
+  const missing = unopened(row);
+  if (missing) throw new ValidationError(missing);
   const access = await currentAccess(deps, row);
-  if (input.action === "send") {
+  if (action === "send") {
     const texts = await codingRequestTexts(ctx);
     const separate =
-      "This thread is bound to one coding session. Ask the person to start separate work in the main conversation.";
+      "The person's words name another app or project than this session's. If they want new work, start it with start_coding_task and separate: true. Nothing sent.";
     if (!allowsRequestedApp(texts, row.provider)) throw new ValidationError(separate);
-    if (mayReferenceProject(texts)) {
+    if (mayReferenceProject(texts) && mayListProjects(ctx, access, action)) {
       const projects = await access.provider.projects().catch(() => null);
       if (!projects) throw new ValidationError("Couldn't verify the project. Nothing sent. Check the connection.");
       // Resolve the full title against the live list. "Store Admin" must never be shortened to "Store".
-      const project = requestedProject(texts, projects);
+      const project = requestedProject(
+        texts,
+        projects,
+        projects.find((p) => p.id === row.projectId),
+      );
       if (
         project !== undefined &&
         project !== row.project &&
@@ -1011,16 +1108,86 @@ export async function taskFromChat(
         throw new ValidationError(separate);
     }
   }
-  return changeTask(deps, row, access, input, { type: "agent", id: ctx.agentId });
+  return row;
+}
+
+export async function taskFromChat(
+  deps: CodingDeps,
+  ctx: ToolContext,
+  dest: Destination,
+  id: string,
+  input?: { action: "send"; prompt: string } | { action: "stop" },
+) {
+  if (!input) return (await taskHere(deps, ctx, dest, id)).row;
+  const row = await taskToChange(deps, ctx, dest, id, input.action);
+  return changeTask(deps, row, input, { type: "agent", id: ctx.agentId });
+}
+
+/** What an agent that opened a session for another one's request still has to say. Null when it was asked directly. */
+export async function openedElsewhere(db: Database, row: CodingTask) {
+  if (!row.askedRootId || !row.session) return null;
+  const rest = (await reportHome(db, { id: row.runId, orgId: row.orgId }))
+    ? "Your report goes there too: leave out what the card already says."
+    : "Tell the agent that asked you only that it is open, so nobody repeats it.";
+  return `It opened in the conversation where the person asked, with a card of yours. Its questions, results and updates reach them there by themselves. ${rest}`;
+}
+
+/** Why a task has no session to write to. Null once its app confirmed one. */
+export function unopened({ session, state }: CodingTask) {
+  if (session) return null;
+  if (state === "starting") return "This session is still opening. What it says arrives in its thread by itself.";
+  if (state === "waiting") return "This session waits for the person to choose a model on its question.";
+  return "The app never confirmed this session, so nothing can be sent to it. If the person still wants the work, start it again with start_coding_task.";
+}
+
+/** The sessions of a conversation, newest first, as an agent there reads them. */
+async function sessionsHere(db: Database, ctx: Chat, where: SQL | undefined) {
+  const { agents } = schema;
+  const [rows, person] = await Promise.all([
+    db
+      .select({ task: tasks, handle: agents.handle })
+      .from(tasks)
+      .innerJoin(agents, and(eq(agents.orgId, tasks.orgId), eq(agents.id, tasks.agentId)))
+      .where(and(where, visibleCodingTask))
+      .orderBy(desc(tasks.createdAt), desc(tasks.id))
+      .limit(10),
+    personBehindCall(ctx),
+  ]);
+  return rows.map(({ task, handle }) => ({
+    id: task.id,
+    title: task.title,
+    project: task.project,
+    app: codingApps[task.provider].label,
+    state: unopened(task) && !["starting", "waiting"].includes(task.state) ? "never_opened" : task.state,
+    startedAt: task.createdAt.toISOString(),
+    ...(task.agentId !== ctx.agentId && { agent: `@${handle}` }),
+    ...(task.createdBy !== person && { askedByAnotherPerson: true }),
+  }));
 }
 
 export async function codingTasksHere(db: Database, ctx: Chat, dest: Destination) {
-  return db
-    .select({ id: tasks.id, title: tasks.title, state: tasks.state, project: tasks.project })
-    .from(tasks)
-    .where(and(onTarget(dest), await inConversation(db, ctx), visibleCodingTask))
-    .orderBy(desc(tasks.updatedAt))
-    .limit(10);
+  const place = await codingPlace(ctx);
+  const theirs = or(ne(tasks.agentId, ctx.agentId), onTarget(dest));
+  return sessionsHere(db, ctx, and(theirs, mayHear(ctx, place), await inConversation(db, ctx.orgId, place)));
+}
+
+/** The sessions a start in a thread could be mistaken for: this agent's, or the one the thread was opened for. */
+async function sessionsInThread(db: Database, ctx: Chat, place: CodingPlace) {
+  if (!place.threadId) return [];
+  const root = await getMessage(db, ctx.orgId, place.threadId);
+  const id = root && taskOnCard(root);
+  return sessionsHere(
+    db,
+    ctx,
+    and(
+      or(eq(tasks.agentId, ctx.agentId), id ? eq(tasks.id, id) : undefined),
+      mayHear(ctx, place),
+      // One request may open several. A launch that never opened leaves nothing to go on with.
+      ne(tasks.runId, ctx.runId),
+      or(isNotNull(tasks.session), inArray(tasks.state, ["starting", "waiting"])),
+      await inConversation(db, ctx.orgId, place),
+    ),
+  );
 }
 
 /** A conversation can list recent and active tasks independently of which messages are loaded. Controls are checked on each task. */

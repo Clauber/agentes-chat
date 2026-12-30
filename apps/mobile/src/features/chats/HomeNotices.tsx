@@ -8,6 +8,7 @@ import { useSetupNotice } from "../computer/SetupWait";
 import { useOutageNotices } from "../outages/OutageNotice";
 import { useConfirmEmailNotice } from "./ConfirmEmailNotice";
 import { useInvitedNotice } from "./InvitedNotice";
+import { useTwoStepNotice } from "./TwoStepNotice";
 
 /**
  * The notices on top of Conversas, most urgent first, as the web's: the first shows and "+2 more" opens the rest.
@@ -17,11 +18,12 @@ export function HomeNotices() {
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(false);
   const calls = useLiveCallNotices();
+  const twoStep = useTwoStepNotice();
   const outages = useOutageNotices();
   const setup = useSetupNotice();
   const email = useConfirmEmailNotice();
   const invited = useInvitedNotice();
-  const [first, ...rest] = [...calls, ...outages, setup, email, invited].filter((notice) => notice !== null);
+  const [first, ...rest] = [...calls, twoStep, ...outages, setup, email, invited].filter((notice) => notice !== null);
   if (!first) return null;
   return (
     <>

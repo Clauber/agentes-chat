@@ -40,6 +40,7 @@ import { cutText, stringsOf } from "./format";
 import { commentIssue } from "./issues";
 import { hasKpis, type KpiReading, kpiBetter, kpiSourcesExist, readKpis, sharpKpi, stopKpi } from "./kpis";
 import { getMessage, postPersonMessage } from "./messages";
+import { adminReadsSql, withOwnReach } from "./own-reach";
 import { maySql } from "./permissions";
 import { pushStrings } from "./push-messages";
 import { personLocale } from "./requester";
@@ -578,7 +579,7 @@ export async function buildTeamWeek(db: Database, w: Window): Promise<BuiltCard 
 /** A channel this person reads: public, theirs, or any channel for an administrator. Over `channels c`. */
 const visibleSql = (w: Window) => sql`(c.visibility = 'public' or exists (select 1 from channel_members vm
     where vm.channel_id = c.id and vm.user_id = ${w.userId})
-    or (c.kind = 'channel' and ${maySql(w.orgId, sql`${w.userId}::text`, "administrator")}))`;
+    or (c.kind = 'channel' and ${adminReadsSql(w.orgId, sql`${w.userId}::text`)}))`;
 
 /** The team's runs (no built-in agent's) that began between two moments. Over `agent_runs r`. */
 const teamRunsSql = (w: Window, start: Date, end: Date) => sql`r.org_id = ${w.orgId}
@@ -1369,7 +1370,7 @@ export async function postTeamWeek(
       quiet,
     });
   } else {
-    const week = await buildTeamWeek(db, w);
+    const week = await withOwnReach(() => buildTeamWeek(db, w));
     if (week && deps.writeLead) week.lead = (await weekLead(deps, w, week)) ?? undefined;
     built = week && { card: week, push: true };
   }

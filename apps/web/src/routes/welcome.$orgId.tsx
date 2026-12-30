@@ -1,4 +1,3 @@
-import { useMe } from "@agenteschat/client";
 import { membershipIn, settingUp } from "@agenteschat/client/lib/guards";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
@@ -29,7 +28,7 @@ export const Route = createFileRoute("/welcome/$orgId")({
     useEffect(() => {
       if (returned) window.history.replaceState(null, "", window.location.pathname);
     }, [returned]);
-    useServerLocale(useMe().data?.user);
+    useServerLocale();
     return <MemberOnboardingPage orgId={orgId} returned={returned} />;
   },
 });

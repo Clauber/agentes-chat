@@ -55,6 +55,15 @@ function parseRequest(value: string | undefined): RequestRecord | null {
   return null;
 }
 
+/**
+ * What a session handed over by another one keeps of it: it signed in when that one did, so it proves no fresher
+ * sign-in (`signedInLately`). `signedInAt` is when this device did, for the person's recent sign-ins (ADR 0353).
+ */
+export const handedOverFrom = (session: { createdAt: Date }) => ({
+  createdAt: session.createdAt,
+  signedInAt: new Date(),
+});
+
 export function desktopSignIn() {
   return {
     id: "desktop-sign-in",
@@ -116,11 +125,10 @@ export function desktopSignIn() {
           const source = await ctx.context.internalAdapter.findSession(found.value);
           if (!source || source.session.expiresAt <= new Date()) return ctx.json({ signedIn: false });
           const { user } = source;
-          // It signed in when the browser's session did: it proves no fresher sign-in (`signedInLately`).
           const session = await ctx.context.internalAdapter.createSession(
             user.id,
             undefined,
-            { createdAt: source.session.createdAt },
+            handedOverFrom(source.session),
             true,
           );
           await setSessionCookie(ctx, { session, user });

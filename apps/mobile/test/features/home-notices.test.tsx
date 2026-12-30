@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { controls, press, seedState, show, words } from "../render";
+import { asked, controls, press, seedState, show, words } from "../render";
 
 const { HomeNotices } = await import("../../src/features/chats/HomeNotices");
 
@@ -31,5 +31,15 @@ test("the email and the invitation can wait: closed, each stays closed, and the 
   await press("Close");
   expect(controls()).toEqual([]);
   await show(<HomeNotices />, { state });
+  expect(controls()).toEqual([]);
+});
+
+test("two-step sign-in about to turn off says when, and one press keeps it on", async () => {
+  const state = seedState();
+  if (state.me) Object.assign(state.me.user, { twoStep: true, twoStepOffAt: "2027-01-05T18:00:00.000Z" });
+  await show(<HomeNotices />, { state });
+  expect(words()).toContain("turns off on Jan\u00a05");
+  await press("Keep it on");
+  expect(asked(state, "account.keepTwoStep")).toHaveLength(1);
   expect(controls()).toEqual([]);
 });

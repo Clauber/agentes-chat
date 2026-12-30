@@ -1,5 +1,6 @@
 import {
   type Skill,
+  type SkillChange,
   type SkillDraft,
   useDraftSkill,
   useSkillAction,
@@ -7,9 +8,10 @@ import {
   useSkills,
 } from "@agenteschat/client";
 import { isGone } from "@agenteschat/client/lib/errors";
-import { upperFirst } from "@agenteschat/client/lib/format";
+import { relativeTime, upperFirst } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { RIGHT_HAND_DEFAULT, rightHandOf } from "@agenteschat/client/lib/right-hand";
+import { skillChangeSays, skillReview, skillsToDecide, skillViewer } from "@agenteschat/client/lib/skill-changes";
 import { skillTitle, waitingUpdate } from "@agenteschat/client/lib/skills";
 import { modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { memo, useMemo, useRef, useState } from "react";
@@ -47,6 +49,7 @@ import { PaperScreen } from "../shared/PaperScreen";
 import { Loaded, useLatest } from "../shared/parts";
 import { useSearchDock } from "../shared/SearchDock";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
+import { ByFace } from "./ChangeCard";
 import { DRAFT_AGENTS, type Drafted, DraftTray } from "./DraftTray";
 import { installHref } from "./install";
 import { LinkTray } from "./LinkTray";
@@ -54,6 +57,7 @@ import { knowersOf, SKILLS_INLINE, type SkillGroup, skillGroups, skillRowLine } 
 import { SkillFace } from "./SkillFace";
 import { usePickZip } from "./usePickZip";
 import { skillHref, useSkillActs } from "./useSkillActs";
+import { useSkillNames } from "./useSkillNames";
 import { useWritesGlass } from "./useWritesGlass";
 import { useSkillScopes } from "./WhoseRow";
 
@@ -64,8 +68,8 @@ const FIRST = 16;
 
 /**
  * Skills (ADR 0339): what the agents know how to do, each with who knows it and how much it was used this week, the most
- * used first. The team's own come first, then the person's, then those that came together from a repository, folded
- * under its name. A press opens the skill, and a hold does what is done to one: teaching it to an agent, its name, its
+ * used first. What waits for the person to decide leads (ADR 0348). The team's own come next, then the person's, then
+ * those that came together from a repository, folded under its name. A press opens the skill, and a hold does what is done to one: teaching it to an agent, its name, its
  * text, taking it out.
  *
  * Its glass teaches something new: said in one's own words, the right hand writes the skill, and it is read and given
@@ -177,14 +181,15 @@ function Skills() {
   const { rows, more } = useGrowingList(q, FIRST);
   const shown = firstOf(listed, rows);
 
-  const open = useLatest((s: Skill) => router.push(skillHref(s.id) as never));
+  const waiting = skillsToDecide(q ? [] : (all ?? []));
+  const open = useLatest((s: Skill, change?: string) =>
+    router.push(skillHref(s.id, change ? { change } : {}) as never),
+  );
   const menu = useLatest((s: Skill) => {
-    const { teach: give, rename, edit, remove } = acts.items(s);
-    // Somebody else's own is only taken out: who manages agents doesn't read it.
-    const items = s.ownerUserId && s.ownerUserId !== me ? [remove] : [give, rename, edit, remove];
+    const items = actsOn(s, me, admin, acts.items(s));
     chooseAction(
       skillTitle(s),
-      items.map((item, i) => ({ ...item, ...(i > 0 && item === remove ? { starts: true } : {}) })),
+      items.map((item, i) => ({ ...item, ...(i > 0 && item.section === "out" ? { starts: true } : {}) })),
       t("common.cancel"),
     );
   });
@@ -193,19 +198,11 @@ function Skills() {
       ? t("skills.personal.others")
       : g.key === "mine"
         ? t("skills.page.mine")
-        : groups.some((other) => other.key === "mine")
+        : waiting.length > 0 || groups.some((other) => other.key === "mine")
           ? t(modeKey(org, "vault.tab.team"))
           : null;
   const rowOf = (s: Skill, among = false) => (
-    <SkillRow
-      key={s.id}
-      skill={s}
-      me={me}
-      among={among}
-      manages={s.ownerUserId ? s.ownerUserId === me : admin}
-      onOpen={open}
-      onHold={menu}
-    />
+    <SkillRow key={s.id} skill={s} me={me} among={among} admin={admin} onOpen={open} onHold={menu} />
   );
   return (
     <PaperScreen
@@ -249,6 +246,14 @@ function Skills() {
         <NoMatch q={search.q} onClear={search.clear} />
       ) : (
         <>
+          {waiting.length > 0 ? (
+            <View>
+              <SectionHeader title={t("skills.page.waiting")} />
+              {waiting.map(({ skill, change }) => (
+                <WaitRow key={skill.id} skill={skill} change={change} onOpen={open} />
+              ))}
+            </View>
+          ) : null}
           {shown.map((g) => {
             if (g.repo)
               return (
@@ -300,6 +305,56 @@ function Skills() {
   );
 }
 
+/** What may be done to a skill from its row. Somebody else's own is only taken out: who manages agents doesn't read it. */
+function actsOn(
+  s: Skill,
+  me: string,
+  admin: boolean,
+  acts: ReturnType<ReturnType<typeof useSkillActs>["items"]>,
+): HeaderMenuItem[] {
+  if (s.ownerUserId && s.ownerUserId !== me) return admin ? [acts.remove] : [];
+  const you = skillViewer(s, me, admin);
+  return [
+    ...(admin || s.ownerUserId === me ? [acts.teach] : []),
+    ...(you.level === "edit" ? [acts.rename] : []),
+    ...(you.level === "use" ? [] : [acts.edit]),
+    ...(you.manages ? [acts.remove] : []),
+  ];
+}
+
+/** A skill with a change that waits for the reader: whose, and what for or what its evaluation found. */
+const WaitRow = memo(function WaitRow({
+  skill: s,
+  change: c,
+  onOpen,
+}: {
+  skill: Skill;
+  change: SkillChange;
+  onOpen: (s: Skill, change: string) => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const names = useSkillNames();
+  const { avatar } = useRowSize();
+  const who = c.by?.type === "agent" ? names.agent(c.by.id) : names.person(c.by?.id ?? "");
+  const says = skillReview(t, c, names).find((l) => l.tone === "look")?.text ?? skillChangeSays(t, c);
+  const title = skillTitle(s);
+  const line = says ? `${who}: ${says}` : who;
+  return (
+    <ListRow
+      onPress={() => onOpen(s, c.id)}
+      accessibilityRole="button"
+      accessibilityLabel={`${title}, ${line}`}
+      leading={<ByFace by={c.by} size={avatar} />}
+      title={title}
+      titleLines={2}
+      time={relativeTime(t, i18n.language, c.createdAt)}
+      sub={line}
+      unread
+      dot
+    />
+  );
+});
+
 /**
  * A skill among the others: the faces of who knows it, what it is called, and in a quiet line who they are and how much
  * it was used this week, or that its update waits for the person to choose. Somebody else's own says only whose it is.
@@ -308,7 +363,7 @@ const SkillRow = memo(function SkillRow({
   skill: s,
   me,
   among,
-  manages,
+  admin,
   onOpen,
   onHold,
 }: {
@@ -316,8 +371,8 @@ const SkillRow = memo(function SkillRow({
   me: string;
   /** It stands with the team's: one's own is said to be so. */
   among: boolean;
-  /** It is theirs to change. */
-  manages: boolean;
+  /** They manage agents. */
+  admin: boolean;
   onOpen: (s: Skill) => void;
   onHold: (s: Skill) => void;
 }) {
@@ -327,7 +382,8 @@ const SkillRow = memo(function SkillRow({
   const title = skillTitle(s);
   const theirs = s.ownerUserId && s.ownerUserId !== me ? s.ownerUserId : null;
   const knowers = knowersOf(s, dir.agentById);
-  const update = manages ? waitingUpdate(s) : null;
+  const you = skillViewer(s, me, admin);
+  const update = you.answers ? waitingUpdate(s) : null;
   const line = theirs
     ? upperFirst(t("skills.personal.of", { name: dir.nameOf({ type: "person", id: theirs }) }), i18n.language)
     : update
@@ -335,7 +391,7 @@ const SkillRow = memo(function SkillRow({
       : skillRowLine(t, i18n.language, s, knowers, among && s.ownerUserId === me);
   return (
     <ListRow
-      {...(manages || theirs ? heldRow(t("common.more"), () => onHold(s)) : {})}
+      {...(admin || (!theirs && you.level !== "use") ? heldRow(t("common.more"), () => onHold(s)) : {})}
       onPress={() => (theirs ? onHold(s) : onOpen(s))}
       opens={!theirs}
       accessibilityRole="button"

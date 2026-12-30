@@ -136,7 +136,12 @@ describe("the skill library as people read it (ADR 0020, amendment of 2026-11-25
     await recordSkillUse(f.db, ctx, skill.id);
 
     const [listed] = await listSkills(f.db, f.owner.id, f.org.id);
-    expect(listed).toMatchObject({ id: skill.id, weekUses: 2, agentIds: [f.agent.id] });
+    expect(listed).toMatchObject({
+      id: skill.id,
+      weekUses: 2,
+      weekByAgent: { [f.agent.id]: 2 },
+      agentIds: [f.agent.id],
+    });
     const mine = (await agentSkillList(f.db, f.owner.id, f.org.id, f.agent.id)).find((s) => s.id === skill.id);
     expect(mine).toMatchObject({ enabled: true, agentWeekUses: 2 });
     const [last] = await skillRecentUses(f.db, f.owner.id, f.org.id, skill.id);
@@ -444,6 +449,22 @@ describe("the skill library as people read it (ADR 0020, amendment of 2026-11-25
     const [still] = await f.db.select().from(schema.skills).where(eq(schema.skills.id, skill.id));
     expect(still?.version).toBe(1);
     expect(still?.body).not.toContain("returns");
+
+    // Asked with the editor open: the change is made on what it holds, not on the saved text it would throw away.
+    const typing = { description: "Every Monday, the week's sales.", body: "1. Pull the sales.\n2. Post in #board." };
+    await proposeSkillRewrite(
+      f.context,
+      deps(f),
+      f.owner.id,
+      f.org.id,
+      skill.id,
+      "Take out the returns",
+      undefined,
+      typing,
+    );
+    const asked = JSON.stringify(f.provider.calls.at(-1)?.request.messages);
+    expect(asked).toContain("#board");
+    expect(asked).not.toContain("Compare with last week");
 
     const applied = await saveSkillText(deps(f), f.owner.id, f.org.id, skill.id, {
       ...proposal,

@@ -27,6 +27,7 @@ import { recordAudit } from "./audit";
 import { runAuthorityById, runPerson, UUID } from "./authority";
 import { closedToRun } from "./calls/asked";
 import { requireChannelAccess } from "./channels";
+import { goesOnInSession } from "./coding/place";
 import { traceHandOff } from "./consultations";
 import { attributeSubject } from "./context/outcomes";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -68,6 +69,7 @@ import { notifyIssueChanged } from "./notification-producers";
 import { can, getMembership, requireActiveMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { runReadOutsideById } from "./outside";
+import { adminReads, inTheApp, ownReachOnly } from "./own-reach";
 import { membersWhoMaySql } from "./permissions";
 import { routineCreatorReader } from "./right-hand";
 import { queueTaskCheck, queueTaskEnd, tellTaskEnd } from "./right-hand-follow";
@@ -286,7 +288,8 @@ type AgentActor = { type: "agent"; agentId: string; channelId: string; runId?: s
 
 type IssueRow = typeof issues.$inferSelect;
 /** The columns that say who sees a task. */
-type TaskScope = Pick<IssueRow, "channelId" | "restricted" | "audienceUserIds">;
+type TaskScope = Pick<IssueRow, "channelId" | "restricted" | "audienceUserIds"> &
+  Partial<Pick<IssueRow, "createdByType" | "createdById">>;
 /** What an agent's reach also reads of a task: with its `id`, whether the agent is assigned to it. */
 type TaskRef = TaskScope & Partial<Pick<IssueRow, "id" | "conversationChannelId">>;
 
@@ -359,7 +362,7 @@ async function checkAssignee(db: Database, orgId: string, a: WorkActor, scope: T
       throw new ValidationError("That agent does not exist in this organization", "issue.agent_unknown");
   } else if (!(await getMembership(db, a.id, orgId))) {
     throw new ValidationError("That person is not a member of this organization", "issue.person_unknown");
-  } else if (!(await personSees(db, a.id, orgId, scope))) {
+  } else if (!(await inTheApp(() => personSees(db, a.id, orgId, scope)))) {
     throw new ValidationError(
       "That person can't see this task. Add them to who sees it first",
       "issue.assignee_outside",
@@ -472,7 +475,8 @@ async function inConversation(db: Database, userId: string, orgId: string, chann
 async function personSees(db: Database, userId: string, orgId: string, t: TaskScope) {
   if (t.restricted ? t.audienceUserIds.includes(userId) : !t.channelId) return true;
   const membership = await getMembership(db, userId, orgId);
-  if (membership && can(membership, "administrator")) return true;
+  if (membership && adminReads(membership)) return true;
+  if (ownReachOnly() && t.createdByType === "person" && t.createdById === userId) return true;
   return !t.restricted && !!t.channelId && inConversation(db, userId, orgId, t.channelId);
 }
 
@@ -565,10 +569,10 @@ const seenByConversationSql = (alias: string, person: string | null, channelId: 
       and not (c.kind = 'channel' and c.visibility = 'public')
       ${person ? sql`and ${taskSeenSql(alias, sql`${person}::text`)}` : sql``}
       and not exists (select 1 from ${channelMembers} h where h.channel_id = c.id and h.user_id is not null
-        and not ${taskSeenSql(alias, sql`h.user_id`)})
+        and not ${inTheApp(() => taskSeenSql(alias, sql`h.user_id`))})
       -- A live file's conversation has no people in it: whoever reads the file reads it (ADR 0199).
       and not (c.kind = 'file' and exists (select 1 from organization_members fh where fh.org_id = c.org_id
-        and ${fileConversationReaderSql(sql`c.id`, sql`fh.user_id`)} and not ${taskSeenSql(alias, sql`fh.user_id`)})))`;
+        and ${inTheApp(() => sql`${fileConversationReaderSql(sql`c.id`, sql`fh.user_id`)} and not ${taskSeenSql(alias, sql`fh.user_id`)}`)})))`;
 
 /** Of `ids`, the tasks an agent may list in its run's conversation for `person` (`seenByConversationSql`). */
 async function seenByConversation(db: Database, person: string | null, channelId: string, ids: string[]) {
@@ -1254,7 +1258,13 @@ export async function createIssue(
     .map((text) => ({ id: Bun.randomUUIDv7(), text, done: false }));
   const [parent] = input.parentIssueId
     ? await db
-        .select({ channelId: issues.channelId, restricted: issues.restricted, audienceUserIds: issues.audienceUserIds })
+        .select({
+          channelId: issues.channelId,
+          restricted: issues.restricted,
+          audienceUserIds: issues.audienceUserIds,
+          createdByType: issues.createdByType,
+          createdById: issues.createdById,
+        })
         .from(issues)
         .where(and(eq(issues.id, input.parentIssueId), eq(issues.orgId, orgId)))
     : [];
@@ -1354,7 +1364,7 @@ export async function createIssue(
       { summary: `New issue #${view.number} (id ${view.id})`, issueId: view.id, number: view.number, origin },
       {
         dedupeKey: `issue:${view.id}`,
-        visibleTo: (userId) => personSees(db, userId, orgId, row),
+        visibleTo: (userId) => inTheApp(() => personSees(db, userId, orgId, row)),
       },
     ).catch(() => 0);
   }
@@ -1819,7 +1829,7 @@ export async function updateIssue(
       },
       {
         dedupeKey: `issue-updated:${row.id}:${row.updatedAt.getTime()}`,
-        visibleTo: (userId) => personSees(db, userId, orgId, row),
+        visibleTo: (userId) => inTheApp(() => personSees(db, userId, orgId, row)),
         ...(by.routineId ? { exceptRoutineId: by.routineId, dailyCap: CHAINED_RUNS_PER_DAY } : {}),
       },
     ).catch(() => 0);
@@ -2887,9 +2897,9 @@ export async function linkIssueToWork(
 
 /**
  * A card follows its work (ADR 0121 §4): queued → A fazer, working → Em andamento, waiting on a person, paused or
- * failed → the blocked badge in its stage, done → Feito (in review when the agent moved it there or a criterion is
- * still open; a merge that only this work held closes it then), stopped → back to A fazer. An update is an activity
- * event on it.
+ * failed → the blocked badge in its stage, done → Feito (in review when the agent moved it there, a criterion is
+ * still open or it goes on in a coding session; a merge that only this work held closes it then), stopped → back to
+ * A fazer. An update is an activity event on it.
  */
 export async function setWorkIssueState(
   deps: IssueDeps,
@@ -2906,12 +2916,13 @@ export async function setWorkIssueState(
   let status: IssueStatus = current.status;
   let blocked: IssueRow["blocked"] = null;
   const ended = input.ended ?? (view.status === "live" || view.status === "queued" ? null : view.status);
-  // A run ending "done" only means its turn ended: with criteria still open the work isn't finished, a person reviews it.
+  // A run ending "done" only means its turn ended: with criteria still open, or a coding session it opened, the work
+  // isn't finished, a person reviews it.
   if (ended === "done")
     status =
       current.status === "in_review" || current.status === "done"
         ? current.status
-        : current.criteria.some((c) => !c.done)
+        : current.criteria.some((c) => !c.done) || (await goesOnInSession(deps.db, work))
           ? "in_review"
           : "done";
   else if (ended === "canceled") status = "todo";
@@ -3000,7 +3011,7 @@ async function conversationReaders(db: Database, orgId: string, ids: string[]) {
     await db.execute(sql`select t.conversation_channel_id as channel_id, om.user_id
       from ${issues} t join ${organizationMembers} om on om.org_id = t.org_id
       where t.org_id = ${orgId}::uuid and t.id = any(${`{${ids.join(",")}}`}::uuid[])
-        and t.conversation_channel_id is not null and ${taskSeenSql("t", sql`om.user_id`)}`),
+        and t.conversation_channel_id is not null and ${inTheApp(() => taskSeenSql("t", sql`om.user_id`))}`),
   );
   return new Set(rows.map((r) => `${r.channel_id} ${r.user_id}`));
 }
@@ -3069,7 +3080,7 @@ export async function setIssueAudience(
     for (const id of changed) await enqueueIndex(tx, { orgId, kind: "issue", sourceId: id });
     await tx.execute(sql`delete from ${notifications} n using ${issues} t
       where n.org_id = ${orgId}::uuid and t.id = any(${`{${changed.join(",")}}`}::uuid[])
-        and n.source->>'issueId' = t.id::text and not ${taskSeenSql("t", sql`n.user_id`)}`);
+        and n.source->>'issueId' = t.id::text and not ${inTheApp(() => taskSeenSql("t", sql`n.user_id`))}`);
     return updated;
   });
   await keepFilesWithTask(deps, actor, row, row.artifactIds);

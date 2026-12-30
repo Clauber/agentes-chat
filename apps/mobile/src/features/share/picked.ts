@@ -1,24 +1,25 @@
 /**
- * An agent picked among the system share sheet's suggestions (ADR 0213), as the share extension's link says it:
- * `…?nonce=…&to=<workspace>/<agent>#media`. Pure, so it is read the same way on every platform and in tests.
+ * Who was picked among the system share sheet's suggestions (ADR 0213), as the share extension's link says it:
+ * `…?nonce=…&to=<workspace>/<person or agent>#media`. Pure, so it is read the same way on every platform and in tests.
  */
-export interface PickedAgent {
+export interface PickedSuggestion {
   orgId: string;
-  agentId: string;
+  /** The person's or the agent's. */
+  id: string;
 }
 
-/** A suggestion's conversation id: the workspace and the agent, so a pick made for another workspace is told apart. */
-export const suggestionId = (orgId: string, agentId: string) => `${orgId}/${agentId}`;
+/** A suggestion's conversation id: the workspace and who, so a pick made for another workspace is told apart. */
+export const suggestionId = (orgId: string, id: string) => `${orgId}/${id}`;
 
 /** A suggestion's conversation id read back; null for anything else. */
-export function pickedOf(id: string | null | undefined): PickedAgent | null {
-  const [orgId, agentId, extra] = (id ?? "").split("/");
-  if (!orgId || !agentId || extra !== undefined) return null;
-  return { orgId, agentId };
+export function pickedOf(conversation: string | null | undefined): PickedSuggestion | null {
+  const [orgId, id, extra] = (conversation ?? "").split("/");
+  if (!orgId || !id || extra !== undefined) return null;
+  return { orgId, id };
 }
 
-/** The agent picked in the share sheet, from the share extension's link; null: the share came without a pick. */
-export function pickedOfShareLink(url: string | null | undefined): PickedAgent | null {
+/** Who was picked in the share sheet, from the share extension's link; null: the share came without a pick. */
+export function pickedOfShareLink(url: string | null | undefined): PickedSuggestion | null {
   const value = /[?&]to=([^&#]+)/.exec(url ?? "")?.[1];
   if (!value) return null;
   try {

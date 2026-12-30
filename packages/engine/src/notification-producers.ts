@@ -3,7 +3,7 @@ import { appLocale } from "@agenteschat/i18n/locale";
 import type { PlanModel } from "@agenteschat/providers/plans";
 import { HANDLE_END } from "@agenteschat/tokens/handle-end";
 import { answersAppOf, waitsOnPerson } from "./app-answers";
-import { approvalCardThreads, approvalOriginOf, notifiedIds } from "./approvals";
+import { approvalCardThreads, approvalOriginOf, emailLineOf, notifiedIds } from "./approvals";
 import { agentManagerIds, agentOwnerIds, OWNER_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { accountablePerson, runAuthorityById } from "./authority";
@@ -13,11 +13,12 @@ import { readableChannelIds, readsOrMayJoin } from "./channels";
 import { codeSessionOfChannel } from "./code-sessions";
 import { confidentialThreadSql, isConfidential } from "./confidential";
 import { followThread, threadFollowChoices } from "./follows";
-import { cutMarked } from "./format";
+import { cutMarked, cutTextEnd } from "./format";
 import { wordsStamp } from "./forwarded";
 import { type Assignee, assigneesOfIssue } from "./issue-assignees";
 import { fileOfConversation } from "./live/conversation";
 import { type TaskEnd, taskEndLine } from "./machine-task-text";
+import { senderParts } from "./mail/text";
 import { isMediaAfterReply } from "./media";
 import { inMillisecondOf } from "./message-place";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
@@ -36,15 +37,20 @@ import {
   requoteNotifications,
   resolveNotifications,
   retargetNotifications,
+  SNIPPET_LENGTH,
   threadLabel,
   unaskedGroup,
 } from "./notifications";
+import { inTheApp } from "./own-reach";
 import { maySql, type RolePermission } from "./permissions";
 import { withoutBlockers } from "./person-blocks";
 import { routinePlanWaitGroup } from "./routine-plan-waits";
 import { replyThreadOf } from "./runs";
 import { secretLabelOf } from "./secrets";
+import { skillChangeDeciders, skillDeciders } from "./skill-access";
+import { type SkillCheck, skillFailure } from "./skill-check-result";
 import { adminChannelSql, fileConversationReaderSql, taskReaderSql, taskReadersAmong } from "./task-access";
+import { isOwnMail } from "./tools/run-policy";
 
 /**
  * Where notifications come from: each flow calls one of these after
@@ -95,12 +101,16 @@ async function inChannel(deps: NotificationDeps, channelId: string, userIds: str
   if (ids.length === 0) return [];
   // A task's conversation (ADR 0145) and a live file's (ADR 0199) have no people in them: whoever reads the task or
   // the file is there.
+  // Who hears of it is who reads it in the app, whether or not an agent's turn sent it.
+  const reads = inTheApp(
+    () => sql`${adminChannelSql(sql`${channels.orgId}`, sql`u.id`)}
+        or (${channels.kind} = 'task' and ${taskReaderSql(sql`${channelId}::uuid`, sql`u.id`)})
+        or (${channels.kind} = 'file' and ${fileConversationReaderSql(sql`${channelId}::uuid`, sql`u.id`)})`,
+  );
   const rows = rowsOf<{ id: string }>(
     await deps.db.execute(sql`select u.id from ${schema.users} u join ${channels} on ${channels.id} = ${channelId}::uuid
       where u.id = any(${`{${ids.join(",")}}`}::text[]) and (exists (select 1 from ${channelMembers} m
-        where m.channel_id = ${channels.id} and m.user_id = u.id) or ${adminChannelSql(sql`${channels.orgId}`, sql`u.id`)}
-        or (${channels.kind} = 'task' and ${taskReaderSql(sql`${channelId}::uuid`, sql`u.id`)})
-        or (${channels.kind} = 'file' and ${fileConversationReaderSql(sql`${channelId}::uuid`, sql`u.id`)}))`),
+        where m.channel_id = ${channels.id} and m.user_id = u.id) or ${reads})`),
   );
   return rows.map((r) => r.id);
 }
@@ -291,6 +301,9 @@ async function notifyOf(
   // inbox and the push quote it as it is.
   const unasked = message.authorType === "agent" && !message.agentRunId && typeof meta.forUserId === "string";
   const latest = { text, ...(media ? { media } : {}), ...(written && !unasked ? { meta: written } : {}) };
+  // A routine's report: its own choice among what notifies. A reminder isn't one: the person asked for it.
+  const reported = !meta.reminder && (meta.routine ?? meta.viaRoutine);
+  const byRoutine = reported ? { routine: true as const } : {};
   const place = await placeOfMessage(db, message, channel);
   if (!place) return;
   const { file, label, where } = place;
@@ -352,7 +365,10 @@ async function notifyOf(
     const byUserId = (meta.agentDm as { byUserId?: unknown } | undefined)?.byUserId;
     const [by] =
       message.authorType === "agent" && typeof byUserId === "string" && byUserId
-        ? await db.select({ name: schema.users.name }).from(schema.users).where(eq(schema.users.id, byUserId))
+        ? await db
+            .select({ id: schema.users.id, name: schema.users.name })
+            .from(schema.users)
+            .where(eq(schema.users.id, byUserId))
         : [];
     await notify(deps, {
       orgId,
@@ -361,7 +377,7 @@ async function notifyOf(
       groupKey: unasked ? `${unaskedGroup(message.channelId)}${message.id}` : `dm:${message.id}`,
       actor,
       source: where,
-      latest: by?.name ? { ...latest, onBehalfOf: by.name } : latest,
+      latest: { ...latest, ...byRoutine, ...(by?.name ? { onBehalfOf: by.name, onBehalfOfId: by.id } : {}) },
     });
     return;
   }
@@ -384,7 +400,7 @@ async function notifyOf(
       groupKey: `mention:${message.id}`,
       actor,
       source: { ...where, label: thread?.label ?? label },
-      latest,
+      latest: { ...latest, ...byRoutine },
     });
     for (const u of mentioned) done.add(u);
   }
@@ -651,7 +667,7 @@ export async function notifyQuestion(deps: NotificationDeps, q: QuestionRow) {
     .select({
       kind: channels.kind,
       name: channels.name,
-      email: sql<string | null>`(select ${messages.meta}->>'emailLine' from ${messages}
+      card: sql<Record<string, string | undefined> | null>`(select ${messages.meta} from ${messages}
         where ${messages.orgId} = ${q.orgId}::uuid and ${messages.id} = ${q.messageId}::uuid)`,
     })
     .from(channels)
@@ -659,8 +675,19 @@ export async function notifyQuestion(deps: NotificationDeps, q: QuestionRow) {
   // Asked in a confidential thread (ADR 0190): what the agent typed stays on its card there.
   const sealed = await sealedPlace(deps, q.orgId, q.threadId ?? q.messageId, q.runId);
   // Asked for an email: whose it is comes first, wherever the question is read or answered from.
-  const text = channel?.email ? `${cutMarked(channel.email, EMAIL_LINE_LENGTH)} ${q.text}` : q.text;
-  const latest = sealed ? { text: "" } : { text: notificationSnippet(text), suggestions: q.choices ?? undefined };
+  const { emailLine, emailFrom, emailSubject, why } = channel?.card ?? {};
+  const lead = emailLead(emailLine, emailFrom);
+  const email = emailLine
+    ? {
+        question: q.text,
+        ...(emailFrom ? { emailFrom, emailSubject } : { emailLine }),
+        // Without the line its card's opens with, and cut: past `MAX_NOTIFY_BYTES` no open inbox hears of the question.
+        why: cutMarked((why ?? "").replace(emailLine, "").trim(), EMAIL_WHY_LENGTH) || undefined,
+      }
+    : undefined;
+  const latest = sealed
+    ? { text: "" }
+    : { text: afterLead(lead, q.text, SNIPPET_LENGTH), suggestions: q.choices ?? undefined, email };
   const context = sealed ? "" : await questionContext(deps, q);
   // The message before it only for who reads its channel: an owner it falls back to may not.
   const readers = new Set<string>();
@@ -692,6 +719,43 @@ export async function notifyQuestion(deps: NotificationDeps, q: QuestionRow) {
 
 /** How much of the line about the email behind a question goes before it: a push shows 180 characters of both. */
 const EMAIL_LINE_LENGTH = 90;
+
+const QUOTED = /"(?:[^"\\]|\\.)*"/.source;
+
+/** What the quote a text opens with holds; "" when it isn't one of ours (an agent's own reason may open with any). */
+function firstQuoted(text: string): string {
+  try {
+    return String(JSON.parse(new RegExp(`^${QUOTED}`).exec(text)?.[0] ?? '""'));
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * The line on whose email it is as a notification opens with it. Whoever wrote picked their name: one that would push
+ * the address out of it leaves it instead. An address too long for it keeps its end, which says whose it is.
+ */
+function emailLead(line = "", from = firstQuoted(line)): string {
+  if (JSON.stringify(from).length <= EMAIL_LINE_LENGTH) return cutMarked(line, EMAIL_LINE_LENGTH);
+  const address = `<${senderParts(from).address}>`;
+  return address.length > EMAIL_LINE_LENGTH ? `…${cutTextEnd(address, EMAIL_LINE_LENGTH - 1)}` : address;
+}
+
+/** `text` cleaned of its Markdown behind the lead, which is not: an address has to come out as it is. */
+const afterLead = (lead: string, text: string, max: number) =>
+  lead ? `${lead} ${notificationSnippet(text, max - lead.length - 1)}`.trimEnd() : notificationSnippet(text, max);
+
+/** Why an approval is asked for, for its notification. */
+function reasonSnippet(approval: ApprovalRow, max: number): string {
+  const { why } = approval;
+  const line = emailLineOf(approval);
+  return firstQuoted(line)
+    ? afterLead(emailLead(line), why.slice(line.length).trimStart(), max)
+    : notificationSnippet(why, max);
+}
+
+/** How much of the agent's reason an email's question carries to the inbox. Its card has it whole. */
+const EMAIL_WHY_LENGTH = 500;
 
 /** How much of the message before a question its inbox entry carries, line breaks kept. */
 const QUESTION_CONTEXT_LENGTH = 1500;
@@ -864,8 +928,11 @@ export async function notifyApproval(deps: NotificationDeps, approval: ApprovalR
 
 /** `sealed`: asked in a confidential thread (ADR 0190), so neither its title nor its why leaves its card. */
 const approvalLatest = (approval: ApprovalRow, sealed: boolean) => ({
-  title: sealed ? "" : notificationSnippet(approval.title, 200),
-  text: sealed ? "" : notificationSnippet(approval.why, 200),
+  // An email's names whom it goes to, whose address has to come out as it is.
+  title: sealed
+    ? ""
+    : (isOwnMail({ ...approval, name: approval.tool }) ? cutMarked : notificationSnippet)(approval.title, 200),
+  text: sealed ? "" : reasonSnippet(approval, 200),
   origin: approvalOriginOf(approval.origin) ?? undefined,
   expiresAt: approval.expiresAt.toISOString(),
 });
@@ -2025,19 +2092,29 @@ export async function notifyPlatformAiRefused(
   return true;
 }
 
+/** What people call a skill: the title written or picked for it, else its file's name. */
+const skillLabel = (s: { name: string; title?: string | null }) => s.title?.trim() || s.name;
+
 const skillWaitingGroup = (skillId: string) => `skill_update:waiting:${skillId}:`;
 
 /**
  * An update of a skill from its link: applied (`updated`), waiting because it changes what runs (`waiting`, the files)
  * or would replace what agents changed (`latest.reason` `edited`),
- * or refused (`failed`, its code). Who hears it: `to` an update, who manages skills a waiting one, both a refusal
- * (`to` may have lost the right or left the workspace, which only who manages skills can fix). `edited`: an agent
+ * or refused (`failed`, its code). Who hears it: `to` an update, who decides (`skillDeciders`) a waiting one, who
+ * manages skills and `to` a refusal (`to` may have lost the right or left the workspace, which only who manages skills can fix). `edited`: an agent
  * changed a skill a person made ("Agentes melhoram as skills sozinhos"), told to `to` (its author) in one row per
  * skill that gathers the agents' changes while unread.
  */
 export async function notifySkillUpdate(
   deps: NotificationDeps,
-  skill: { id: string; orgId: string; name: string; ownerUserId?: string | null },
+  skill: {
+    id: string;
+    orgId: string;
+    name: string;
+    title: string | null;
+    ownerUserId?: string | null;
+    responsibleUserId?: string | null;
+  },
   what:
     | { state: "updated"; version: number }
     | { state: "waiting"; hash: string; scripts: string[]; edited?: boolean }
@@ -2052,6 +2129,7 @@ export async function notifySkillUpdate(
         ? `skill_update:edited:${skill.id}`
         : `skill_update:${what.state}:${skill.id}:${what.state === "updated" ? what.version : what.reason}:${Date.now()}`;
   if (what.state === "edited" && !to) return;
+  const managers = () => adminsOf(deps, skill.orgId, "manage_agents");
   await notify(deps, {
     orgId: skill.orgId,
     ...(what.state === "edited" ? { actor: { type: "agent" as const, id: what.agentId } } : {}),
@@ -2060,11 +2138,13 @@ export async function notifySkillUpdate(
       ? [skill.ownerUserId]
       : to && (what.state === "updated" || what.state === "edited")
         ? [to]
-        : [...(await adminsOf(deps, skill.orgId, "manage_agents")), ...(to && what.state === "failed" ? [to] : [])],
+        : what.state === "waiting"
+          ? await skillDeciders({ ownerUserId: null, responsibleUserId: skill.responsibleUserId ?? null }, managers)
+          : [...(await managers()), ...(to ? [to] : [])],
     kind: "skill_update",
     groupKey: key,
     waiting: what.state === "waiting",
-    source: { skillId: skill.id, label: skill.name },
+    source: { skillId: skill.id, label: skillLabel(skill) },
     latest: {
       statusTo: what.state,
       ...(what.state === "waiting" ? { title: what.scripts.join(", ") } : {}),
@@ -2077,6 +2157,151 @@ export async function notifySkillUpdate(
 /** The skill's waiting update was applied or refused: its notices are done. */
 export const resolveSkillWaiting = (deps: NotificationDeps, orgId: string, skillId: string) =>
   resolveNotifications(deps, orgId, { groupKeyPrefix: skillWaitingGroup(skillId) });
+
+const skillChangeGroup = (changeId: string, state: "waiting" | "returned" = "waiting") =>
+  `skill_change:${state}:${changeId}`;
+
+/**
+ * A change to a team skill by someone who doesn't answer for it (ADR 0348). `waiting`: who decides it is asked (`skillChangeDeciders`),
+ * until someone does (`resolveSkillChange`). `live`: it passed its evaluation, and the person responsible hears it, one row
+ * per skill while unread. `returned`: it failed the evaluation, and only its author hears it, with why. `approved` and
+ * `refused` (with the word left, if any): its author hears how it ended. An agent's own change has no author to tell.
+ * `statusTo` is the closest state builds from before this know, and `reason` says which it is.
+ */
+export async function notifySkillChange(
+  deps: NotificationDeps,
+  skill: {
+    id: string;
+    orgId: string;
+    name: string;
+    title: string | null;
+    ownerUserId: string | null;
+    responsibleUserId: string | null;
+    approverRoleId: string | null;
+  },
+  change: {
+    id: string;
+    byUserId: string | null;
+    byAgentId: string | null;
+    decidedByUserId: string | null;
+    decidedByAgentId: string | null;
+    words: string | null;
+    note: string | null;
+    check: SkillCheck | null;
+  },
+  state: "waiting" | "live" | "returned" | "approved" | "refused",
+  /** Only these of the people it would tell. */
+  only?: (userId: string) => boolean,
+) {
+  const decided = state === "approved" || state === "refused";
+  const returned = state === "returned";
+  const to =
+    decided || returned
+      ? [change.byUserId]
+      : state === "live"
+        ? [skill.responsibleUserId]
+        : await skillChangeDeciders(deps.db, skill, change.byUserId, () =>
+            adminsOf(deps, skill.orgId, "manage_agents"),
+          );
+  const [by, agent] = decided
+    ? [change.decidedByUserId, change.decidedByAgentId]
+    : returned
+      ? [null, null]
+      : [change.byUserId, change.byAgentId];
+  const said = decided ? change.note : returned ? skillFailure(change.check) : change.words;
+  await notify(deps, {
+    orgId: skill.orgId,
+    ...(by
+      ? { actor: { type: "user" as const, id: by } }
+      : agent
+        ? { actor: { type: "agent" as const, id: agent } }
+        : {}),
+    userIds: to.filter((id): id is string => !!id && (!only || only(id))),
+    kind: "skill_update",
+    groupKey:
+      state === "waiting" || state === "returned"
+        ? skillChangeGroup(change.id, state)
+        : state === "live"
+          ? `skill_update:edited:${skill.id}`
+          : `skill_change:${state}:${change.id}`,
+    waiting: state === "waiting",
+    source: { skillId: skill.id, changeId: change.id, label: skillLabel(skill) },
+    latest: {
+      statusTo: { waiting: "waiting", live: "edited", approved: "updated", returned: "failed", refused: "failed" }[
+        state
+      ],
+      reason: state === "waiting" ? "change" : state,
+      ...(said ? { text: notificationSnippet(said) } : {}),
+    },
+  });
+}
+
+/** Who decides on a change that waits isn't who it was: it leaves the inbox of whoever isn't asked now, and reaches the others. */
+export async function reaskSkillChange(
+  deps: NotificationDeps,
+  skill: Parameters<typeof notifySkillChange>[1],
+  change: Parameters<typeof notifySkillChange>[2],
+) {
+  const groupKey = skillChangeGroup(change.id, "waiting");
+  const holding = await deps.db
+    .select({ userId: notifications.userId })
+    .from(notifications)
+    .where(
+      and(eq(notifications.orgId, skill.orgId), eq(notifications.groupKey, groupKey), isNull(notifications.doneAt)),
+    );
+  const held = new Set(holding.map((h) => h.userId));
+  const now = new Set(
+    await skillChangeDeciders(deps.db, skill, change.byUserId, () => adminsOf(deps, skill.orgId, "manage_agents")),
+  );
+  await resolveNotifications(deps, skill.orgId, { groupKey, userIds: [...held].filter((id) => !now.has(id)) });
+  await notifySkillChange(deps, skill, change, "waiting", (id) => !held.has(id));
+}
+
+/** The change was decided, taken back or replaced: nobody is asked about it, nor told to fix it, any more. */
+export async function resolveSkillChange(deps: NotificationDeps, orgId: string, changeId: string) {
+  for (const state of ["waiting", "returned"] as const)
+    await resolveNotifications(deps, orgId, { groupKey: skillChangeGroup(changeId, state) });
+}
+
+/**
+ * `actorId`, who isn't responsible for the skill, changed who sees and edits it, or made someone else responsible: the
+ * person who was hears it.
+ */
+export async function notifySkillAccess(
+  deps: NotificationDeps,
+  skill: { id: string; orgId: string; name: string; title: string | null; responsibleUserId: string | null },
+  actorId: string,
+  what: "access" | "taken",
+) {
+  if (!skill.responsibleUserId || skill.responsibleUserId === actorId) return;
+  await notify(deps, {
+    orgId: skill.orgId,
+    actor: { type: "user", id: actorId },
+    userIds: [skill.responsibleUserId],
+    kind: "skill_update",
+    groupKey: `skill_change:${what}:${skill.id}:${Date.now()}`,
+    source: { skillId: skill.id, label: skillLabel(skill) },
+    latest: { statusTo: "updated", reason: what },
+  });
+}
+
+/** `actorId` made someone else the person responsible for a skill: they hear it. */
+export async function notifySkillGiven(
+  deps: NotificationDeps,
+  skill: { id: string; orgId: string; name: string; title: string | null; responsibleUserId: string | null },
+  actorId: string,
+) {
+  if (!skill.responsibleUserId) return;
+  await notify(deps, {
+    orgId: skill.orgId,
+    actor: { type: "user", id: actorId },
+    userIds: [skill.responsibleUserId],
+    kind: "skill_update",
+    groupKey: `skill_change:given:${skill.id}:${Date.now()}`,
+    source: { skillId: skill.id, label: skillLabel(skill) },
+    latest: { statusTo: "updated", reason: "given" },
+  });
+}
 
 // ── Workspace standing (ADR 0056 §8) ──────────────────────────────────────────
 

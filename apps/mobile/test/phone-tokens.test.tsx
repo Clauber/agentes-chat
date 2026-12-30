@@ -50,7 +50,7 @@ mock.module("expo-widgets", () => ({
   },
 }));
 
-const { registerForPush, unregisterPush, unregisterPushOn } = await import("../src/lib/push");
+const { clearPushesOf, registerForPush, unregisterPush, unregisterPushOn } = await import("../src/lib/push");
 const { markSignedIn } = await import("../src/lib/server");
 const { setLiveActivityOn } = await import("../src/features/live-activity/switch");
 const { useLiveActivity } = await import("../src/features/live-activity/useLiveActivity.ios");
@@ -93,6 +93,9 @@ test("the phone tells its servers its push token once, again when asked or when 
   expect(await after(quietly())).toEqual([...forgotten("tok-1"), ...everywhere]);
   // Signed out of one server: only that one forgets it, and the next registration goes whatever was kept.
   expect(await after(unregisterPushOn(WORK))).toEqual([`DELETE ${WORK}/devices/tok-2`]);
+  expect(await after(quietly())).toEqual(everywhere);
+  // A session that ended by itself took the registration with it: signing in again sends it.
+  await clearPushesOf(HOME);
   expect(await after(quietly())).toEqual(everywhere);
   // Turned off: every server forgets it, and nothing goes on its own; asked for again, it goes.
   expect(await after(unregisterPush())).toEqual(forgotten("tok-2"));

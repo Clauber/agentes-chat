@@ -1,4 +1,5 @@
 import { useAuthConfig } from "@agenteschat/client";
+import { TWO_STEP_NEEDED } from "@agenteschat/client/lib/errors";
 import { type HumanAction, humanCheckHeaders, withHumanCheck } from "@agenteschat/client/lib/human-check";
 import { CODE_LENGTH, CODE_RESEND_MS, typedCode } from "@agenteschat/client/lib/join-requests";
 import { emailTypoFix, isEmail, webmailOf } from "@agenteschat/client/lib/text";
@@ -20,6 +21,7 @@ import { useHumanCheck } from "./HumanCheck";
 import { passwordlessWay, refusalOf } from "./human-check";
 import { ResendLine } from "./InviteSteps";
 import { DidYouMean, ErrorLine } from "./invite-parts";
+import { SecondStep } from "./SecondStep";
 import { refusalWords, thrownWords } from "./SignInStages";
 import { type PushedStep, type SignInStep, signInStepHref, stepDepth, useSignInStepFlow } from "./sign-in-flow";
 import { LAST_EMAIL, Quiet } from "./sign-in-parts";
@@ -208,6 +210,7 @@ export function EmailCodeStep() {
       const refused = refusalOf(
         await authClient().$fetch("/sign-in/email-code", { method: "POST", body: { email, code: value } }),
       );
+      if (refused?.code === TWO_STEP_NEEDED) return step.push("twoStep");
       if (refused) {
         haptics.warning();
         setCode("");
@@ -280,6 +283,20 @@ export function EmailCodeStep() {
       ) : null}
       <ResendLine resendAt={resendAt} hidden={pending} onResend={() => void resend()} />
     </AuthScaffold>
+  );
+}
+
+/** The account has two-step sign-in: its second step, then in. Back to signing in goes down to the e-mail's screen. */
+export function TwoStepStep() {
+  const step = useStep(null);
+  return (
+    <SecondStep
+      onDone={() => {
+        rememberSignIn("email");
+        void writeValue(LAST_EMAIL, step.flow?.email ?? "");
+      }}
+      onStartOver={step.toEmail}
+    />
   );
 }
 

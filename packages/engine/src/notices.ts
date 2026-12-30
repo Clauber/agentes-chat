@@ -244,7 +244,16 @@ export const threadActivitySql = (meta: SQL): SQL =>
   sql`(not ${quietNoticeSql(meta)} and ${meta}->>'mediaAfter' is null)`;
 
 /** What a helper posts for the person: its own row in the apps (mirrors `FOR_PEOPLE` in the client's consult-group.ts). */
-const FOR_PEOPLE = ["approvalId", "question", "secretRequest", "files", "artifacts", "media", "actionCard"];
+const FOR_PEOPLE = [
+  "approvalId",
+  "question",
+  "secretRequest",
+  "files",
+  "artifacts",
+  "media",
+  "actionCard",
+  "codingTask",
+];
 
 /**
  * How many replies a thread's messages are to people: the updates, the report and the answer's notice of one question

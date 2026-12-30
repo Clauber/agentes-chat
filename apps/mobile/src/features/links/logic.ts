@@ -54,6 +54,7 @@ export type AppHref =
   | "/me/members"
   | "/me/approvals"
   | "/me/account"
+  | "/me/sign-ins"
   | "/settings/right-hand"
   | "/settings/storage"
   | "/settings/email"
@@ -328,8 +329,8 @@ export function notificationHref(
   )
     return isSafeId(s.agentId) ? `/agent/${s.agentId}` : null;
   if (n.kind === "approval") return isSafeId(s.approvalId) ? `/approval/${s.approvalId}` : null;
-  // A sign-in on another device: Conta, where a new password on the web ends every other session.
-  if (n.kind === "new_sign_in") return "/me/account";
+  // A sign-in on another device: my recent sign-ins, which sign the others out. A GitHub account linked: Conta.
+  if (n.kind === "new_sign_in") return n.latest?.reason === "github" ? "/me/account" : "/me/sign-ins";
   if (n.kind === "admin_ask" && n.latest?.reason === "agent_ai")
     return isSafeId(s.agentId) ? `/agent-ai/${s.agentId}` : null;
   // The agent's model left its plan's list: its model, to choose another.
@@ -373,8 +374,11 @@ export function notificationHref(
   if (n.kind === "approval_cover") return "/me/approvals";
   // What the right hand does without asking: its own settings.
   if (n.kind === "right_hand_paused") return "/settings/right-hand";
-  // An update of a skill from its link: the skill's page, where what waits is applied.
-  if (n.kind === "skill_update") return isSafeId(s.skillId) ? `/settings/skills/${s.skillId}` : "/settings/skills";
+  // An update of a skill, from its link or by someone's change: the skill's page, open on that change.
+  if (n.kind === "skill_update")
+    return isSafeId(s.skillId)
+      ? `/settings/skills/${s.skillId}${isSafeId(s.changeId) ? `?change=${s.changeId}` : ""}`
+      : "/settings/skills";
   if (n.kind === "machine_connected")
     return isSafeId(s.machineId) ? `/settings/devices/${s.machineId}` : "/settings/devices";
   // A device's notice (someone's agent on it, asking for it, waiting for it, a computer asking to join): the device.

@@ -133,9 +133,29 @@ export function mayReferenceProject(texts: string[]) {
   );
 }
 
+/** The project one of `namedProject`'s matches names. Undefined for ordinary talk about a project. */
+function namedIn(text: string, match: RegExpExecArray, projects: CodingProject[]) {
+  const word = match[5];
+  // Quotes and absolute folders are explicit even when the target is missing.
+  if (!word) return match.slice(1, 5).find(Boolean);
+  const value = word.replace(/\.$/, "");
+  if (projectPath(value)) return value;
+  // "The project has a bug" names no project. Match the longest live title before its first word.
+  const rest = folded(text.slice(match.index + match[0].length - word.length));
+  const full = projects
+    .map(projectName)
+    .filter((name) => {
+      const title = folded(name);
+      return title.includes(" ") && rest.startsWith(title) && /^(?:$|[\s.,:;!?])/.test(rest.slice(title.length));
+    })
+    .sort((a, b) => b.length - a.length);
+  return full[0] ?? (matching(projects, value).length ? value : undefined);
+}
+
 /** A direct repository link or an explicitly named project in the request must still match when a
- * model forgets the project argument. Only a new project reference in the person's reply supersedes it. */
-function reference(text: string, answer: boolean, projects: CodingProject[]) {
+ * model forgets the project argument. Only a new project reference in the person's reply supersedes it.
+ * One request can name several projects, each for a session of its own: `chosen` is the one meant now. */
+function reference(text: string, answer: boolean, projects: CodingProject[], chosen?: CodingProject) {
   const links = new Set<string>();
   for (const m of text.matchAll(githubLink)) {
     const key = repositoryKey(m[1]?.replace(/\.$/, ""));
@@ -147,24 +167,9 @@ function reference(text: string, answer: boolean, projects: CodingProject[]) {
     const value = text.trim();
     if (projectPath(value) || projects.some((p) => folded(projectName(p)) === folded(value))) return value;
   }
-  for (const named of text.matchAll(namedProject)) {
-    const word = named[5];
-    // Quotes and absolute folders are explicit even when the target is missing.
-    if (!word) return named.slice(1, 5).find(Boolean);
-    const value = word.replace(/\.$/, "");
-    if (projectPath(value)) return value;
-    // "The project has a bug" names no project. Match the longest live title before its first word.
-    const rest = folded(text.slice(named.index + named[0].length - word.length));
-    const full = projects
-      .map(projectName)
-      .filter((name) => {
-        const title = folded(name);
-        return title.includes(" ") && rest.startsWith(title) && /^(?:$|[\s.,:;!?])/.test(rest.slice(title.length));
-      })
-      .sort((a, b) => b.length - a.length);
-    if (full[0]) return full[0];
-    if (matching(projects, value).length) return value;
-  }
+  const named = [...text.matchAll(namedProject)].flatMap((match) => namedIn(text, match, projects) ?? []);
+  const project = named.find((name) => chosen && matching(projects, name).includes(chosen)) ?? named[0];
+  if (project) return project;
   if (answer) {
     const last = text.split(" · ").at(-1)?.trim();
     if (last && (projectPath(last) || /^[\w.-]+\/[\w.-]+$/.test(last))) return last;
@@ -176,9 +181,9 @@ function reference(text: string, answer: boolean, projects: CodingProject[]) {
   return undefined;
 }
 
-export function requestedProject(texts: string[], projects: CodingProject[]) {
+export function requestedProject(texts: string[], projects: CodingProject[], chosen?: CodingProject) {
   for (let i = texts.length - 1; i >= 0; i--) {
-    const ref = reference(texts[i] ?? "", i > 0, projects);
+    const ref = reference(texts[i] ?? "", i > 0, projects, chosen);
     if (ref) return ref;
   }
   return undefined;
@@ -189,11 +194,11 @@ export function resolveLaunch(
   input: { project?: string; projectId?: string; defaultProjectId?: string | null },
   texts: string[],
 ): ProjectResolution {
-  const reference = requestedProject(texts, projects);
-  if (!reference) return resolveProject(projects, input);
+  const supplied = resolveProject(projects, input);
+  const reference = requestedProject(texts, projects, supplied.status === "matched" ? supplied.project : undefined);
+  if (!reference) return supplied;
   const constrained = resolveProject(projects, { ...input, project: reference });
   if (!input.project) return constrained;
-  const supplied = resolveProject(projects, input);
   if (constrained.status !== "matched") return constrained;
   // An explicit answer (e.g. a repository URL) can narrow the original ambiguous title.
   if (supplied.status === "ambiguous" && supplied.candidates.some((p) => p.id === constrained.project.id))

@@ -2,6 +2,7 @@
  * Test fake — agent tool access, same shapes and resolution order as the
  * backend (packages/engine/src/access.ts): deny > tool > connector > scope > all.
  * - `GET/PUT /api/app/organizations/{orgId}/agents/{agentId}/access`
+ * - `PUT /api/app/organizations/{orgId}/connectors/{connectionId}/agents`
  */
 import type {
   AccessInput,
@@ -12,6 +13,7 @@ import type {
   Connection,
   CustomServer,
 } from "@agenteschat/client";
+import { inputWithLevels } from "@agenteschat/client/lib/access-levels";
 
 type FakeTool = {
   name: string;
@@ -249,6 +251,18 @@ export function createFakeAccess(
       log("access.set", orgId, agentId, input);
       inputs.set(agentId, structuredClone(input));
       return tree(orgId, input);
+    },
+    setConnection: async (orgId, connectionId, agents) => {
+      log("access.setConnection", orgId, connectionId, agents);
+      const saved = [];
+      for (const { agentId, level } of agents) {
+        const now = await tree(orgId, of(agentId), true);
+        const input = inputWithLevels(now, of(agentId).scopes, { [`connector:${connectionId}`]: level });
+        inputs.set(agentId, input);
+        const { all, connectors } = await tree(orgId, input, true);
+        saved.push({ agentId, all, connection: connectors.find((c) => c.connectionId === connectionId) ?? null });
+      }
+      return { agents: saved, failed: [] };
     },
     holders: (connectionId) => [...inputs].filter(([, i]) => i.connectors[connectionId]).map(([id]) => id),
     takeOff: (connectionId, agentId) => {

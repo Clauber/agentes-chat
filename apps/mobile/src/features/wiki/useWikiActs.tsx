@@ -23,6 +23,7 @@ import { useSheet } from "../shared/SheetHost";
 import { onEditors } from "./logic";
 import { openWikiHistory } from "./open";
 import { WikiNameTray } from "./WikiNameTray";
+import { WikiReplaceTray } from "./WikiReplaceTray";
 import { WikiWhoSees } from "./WikiWhoSees";
 
 /** A page as a list has it, or as its own page does, which knows for certain whether I edit it. */
@@ -73,6 +74,13 @@ export function useWikiActs() {
           gone?.();
         }, failed),
     });
+
+  /** A page another one had replaced, whole ("") or in a part, is the one to go by again. */
+  const holdsAgain = (p: Known, part: string) =>
+    void action.mutateAsync({ type: "replaced", slug: p.slug, by: null, part: part || undefined }).then(() => {
+      successHaptic();
+      toast({ title: t("wiki.replaced.undone") });
+    }, failed);
 
   /** Each as an item of a menu. */
   const items = (p: Known, gone?: () => void) =>
@@ -152,11 +160,18 @@ export function useWikiActs() {
   /** And from its own page, among all of the wiki's (`pages`), which tell what came along with it. */
   const pageMenu = (p: Known, pages: WikiPageSummary[], gone: () => void): HeaderMenuItem[] => {
     const its = items(p, gone);
+    const replace: HeaderMenuItem = {
+      icon: "swap",
+      sf: "arrow.left.arrow.right",
+      label: t("wiki.replaced.menu"),
+      section: "page",
+      onPress: () => sheet.open(<WikiReplaceTray page={p} pages={pages} />),
+    };
     const imported = writes ? wikiImportOf(pages, p) : null;
     return [
       its.copy,
       its.history,
-      ...(edits(p) ? [its.name] : []),
+      ...(edits(p) ? [its.name, ...(pages.length > 1 ? [replace] : [])] : []),
       ...(keeps(p) ? [its.pin, its.context, its.sees] : []),
       ...(admin ? [its.lock] : []),
       ...(edits(p) ? [its.remove] : []),
@@ -180,7 +195,7 @@ export function useWikiActs() {
         : []),
     ];
   };
-  return { writes, edits, keeps, rowMenu, pageMenu };
+  return { writes, edits, keeps, rowMenu, pageMenu, holdsAgain };
 }
 
 /**

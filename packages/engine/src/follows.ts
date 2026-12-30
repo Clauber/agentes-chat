@@ -1,6 +1,6 @@
 import { and, type Executor, eq, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
 
-const { threadFollows, messages } = schema;
+const { channelReads, threadFollows, messages } = schema;
 
 /**
  * Who follows a thread (the inbox and the phone app's "Seguir"). A person's
@@ -22,9 +22,50 @@ export function followsThreadSql(orgId: string | SQL, userId: string | SQL, root
   )`;
 }
 
+/** The person unfollowed it on purpose: it leaves their Threads even where they are mentioned. */
+export const mutedThreadSql = (orgId: string | SQL, userId: string | SQL, root: SQL): SQL =>
+  sql`exists (select 1 from ${threadFollows} mf
+    where mf.org_id = ${orgId}::uuid and mf.root_message_id = ${root} and mf.user_id = ${userId} and not mf.following)`;
+
+/**
+ * `thread_follows.updated_at` of a follow the person didn't choose after muting its channel: the server's own
+ * (`followThread`), or one from before the mute (`setChannelMuted`). They follow the thread, and the mute still holds.
+ */
+export const FOLLOW_NOT_CHOSEN = new Date(0);
+
+/**
+ * Whether what is said in this place reaches none of the person's devices (ADR 0071, amendment of 2026-12-29): their
+ * choice about the thread first (muted, or followed by hand since the channel was muted), else the channel's mute.
+ * `root`: the thread's first message, which a message outside threads is for itself.
+ */
+export function mutedPlaceSql(orgId: string | SQL, userId: string | SQL, channelId: SQL, root: SQL): SQL {
+  return sql`coalesce(
+    (select case when not tf.following then true when tf.updated_at > ${FOLLOW_NOT_CHOSEN.toISOString()}::timestamptz then false end
+      from ${threadFollows} tf
+      where tf.org_id = ${orgId}::uuid and tf.root_message_id = ${root} and tf.user_id = ${userId}),
+    (select mr.muted from ${channelReads} mr
+      where mr.org_id = ${orgId}::uuid and mr.channel_id = ${channelId} and mr.user_id = ${userId}),
+    false)`;
+}
+
+/** The people among `userIds` who muted this place (`mutedPlaceSql`). */
+export async function mutedAmong(
+  db: Executor,
+  orgId: string,
+  place: { channelId: string; rootId?: string | null },
+  userIds: readonly string[],
+): Promise<Set<string>> {
+  if (userIds.length === 0) return new Set();
+  const rows = rowsOf<{ id: string }>(
+    await db.execute(sql`select u.id from unnest(${`{${userIds.join(",")}}`}::text[]) as u(id)
+      where ${mutedPlaceSql(orgId, sql`u.id`, sql`${place.channelId}::uuid`, sql`${place.rootId ?? null}::uuid`)}`),
+  );
+  return new Set(rows.map((r) => r.id));
+}
+
 /**
  * These people follow the thread from now on (a card in it waits on them): its replies count as unread for them. A
- * choice already made, following or muted, stays.
+ * choice already made, following or muted, stays, and a muted channel stays muted (`FOLLOW_NOT_CHOSEN`).
  */
 export async function followThread(
   db: Executor,
@@ -37,7 +78,14 @@ export async function followThread(
   await db
     .insert(threadFollows)
     .values(
-      [...new Set(userIds)].map((userId) => ({ orgId, channelId, rootMessageId: rootId, userId, following: true })),
+      [...new Set(userIds)].map((userId) => ({
+        orgId,
+        channelId,
+        rootMessageId: rootId,
+        userId,
+        following: true,
+        updatedAt: FOLLOW_NOT_CHOSEN,
+      })),
     )
     .onConflictDoNothing();
 }

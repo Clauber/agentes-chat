@@ -1,12 +1,16 @@
 import type { Skill } from "@agenteschat/client";
 import { useSkillAction, useSkills } from "@agenteschat/client";
 import { answerWithin, noAnswer } from "@agenteschat/client/lib/errors";
+import { can } from "@agenteschat/client/lib/permissions";
+import { skillViewer } from "@agenteschat/client/lib/skill-changes";
 import { skillTitle } from "@agenteschat/client/lib/skills";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useOrg } from "@/providers/org";
+import { GroupedList, GroupedRow } from "@/ui";
 import { useFailed } from "../routines/hooks";
 import { AgentsTray } from "../shared/AgentsTray";
-import { useDirectory, useOrgId } from "../shared/hooks";
+import { useDirectory, useMeId } from "../shared/hooks";
 import { useKnowers } from "./useKnowers";
 
 /**
@@ -17,10 +21,14 @@ const saves = new Map<string, Promise<void>>();
 /** How long one is waited for: one that never gets an answer would hold every later one of its skill. */
 const ANSWER_MS = 30_000;
 
-/** Which agents know a skill, each touch saved: on, they use it whenever the work asks for it. */
-export function SkillAgentsTray({ skill }: { skill: Pick<Skill, "id" | "name" | "title" | "agentIds"> }) {
+/**
+ * Which agents know a skill, each touch saved: on, they use it whenever the work asks for it. For who manages a team
+ * one, whether the agents made from now on do too.
+ */
+export function SkillAgentsTray({ skill }: { skill: Skill }) {
   const { t } = useTranslation();
-  const orgId = useOrgId();
+  const { orgId, org } = useOrg();
+  const me = useMeId() ?? "";
   const dir = useDirectory();
   const action = useSkillAction(orgId);
   const failed = useFailed();
@@ -52,14 +60,42 @@ export function SkillAgentsTray({ skill }: { skill: Pick<Skill, "id" | "name" | 
     });
     saves.set(key, saving);
   };
+  const manages = !now.ownerUserId && skillViewer(now, me, can(org, "manage_agents")).manages;
+  const [born, setBorn] = useState<boolean | null>(null);
+  const newOnes = born ?? now.defaultForNewAgents;
+  const forNew = () => {
+    setBorn(!newOnes);
+    action.mutate(
+      { type: "update", id: skill.id, patch: { defaultForNewAgents: !newOnes } },
+      {
+        onError: (error) => {
+          failed(error);
+          setBorn(newOnes);
+        },
+      },
+    );
+  };
   return (
     <AgentsTray
-      title={t("skills.agents.dialogTitle", { name: skillTitle(now) })}
-      subtitle={t("skills.agents.dialogText")}
+      title={t("skills.one.agents")}
+      subtitle={t("skills.one.agentsText", { name: skillTitle(now) })}
       agents={dir.agents}
       picked={dir.agents.filter((a) => touched.get(a.id) ?? known.includes(a.id)).map((a) => a.id)}
       onPick={(agentId, on) => save([agentId], on)}
       onAll={save}
+      after={
+        manages ? (
+          <GroupedList>
+            <GroupedRow
+              icon="personAdd"
+              label={t("skills.one.newAgents")}
+              sub={t("skills.one.newAgentsText")}
+              toggle={newOnes}
+              onPress={forNew}
+            />
+          </GroupedList>
+        ) : undefined
+      }
     />
   );
 }

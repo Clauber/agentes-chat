@@ -1,4 +1,4 @@
-import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull, or, schema } from "@agenteschat/db";
+import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull, schema } from "@agenteschat/db";
 import { getAgent } from "./agents";
 import { decidesAgentApprovals, keepAgentRule, removedRule } from "./approval-rules";
 import { managesAgent, ownsAgent, REACH_COLUMNS } from "./audience";
@@ -12,11 +12,12 @@ import {
   PERSONAL_BROWSER,
 } from "./browser/types";
 import { caches } from "./cache";
+import { isFor, isForSql, knowsOf, knowsOfSql } from "./connectors/audience";
 import { CONNECTOR_CATALOG, catalogToolName, fullToolScope, rememberedVerb } from "./connectors/catalog";
-import { connectorGrantValidator, toolPrefixOfConnection } from "./connectors/connections";
+import { connectorGrantProblem, toolPrefixOfConnection } from "./connectors/connections";
 import { COMPOSIO_EXECUTOR, classifiedTools, customScope, isCustom, type ToolAccess } from "./connectors/custom";
 import { exposedToolName } from "./connectors/mcp";
-import { auditLabel, othersLabel, othersPersonal, seesOthersOnAgent } from "./connectors/personal";
+import { auditLabel, othersLabel, othersPersonal, seesOthersOnAgent, teamOrOwn } from "./connectors/personal";
 import { activeService } from "./connectors/transport";
 import { sha256 } from "./crypto";
 import { APPS_TOOLS } from "./desktop/person-apps";
@@ -511,14 +512,18 @@ export interface AccessTree {
 /**
  * Every tool the org offers, from the catalogs (no network): built-ins, catalog connectors, classified custom tools.
  * Without `viewer`, the team's connections alone. With it, also the viewer's own personal ones, and everyone else's
- * with no scopes or tools (only their name and person: an agent's page shows that it holds one).
+ * with no scopes or tools (only their name and person: an agent's page shows that it holds one). A team connection for
+ * some people only (ADR 0350) is there for them and for who manages connectors.
  */
 export async function orgToolCatalog(db: Database, orgId: string, options: { viewer?: string } = {}) {
   const connections = await db
     .select()
     .from(connectorConnections)
     .where(
-      and(activeService(orgId), options.viewer === undefined ? isNull(connectorConnections.ownerUserId) : undefined),
+      and(
+        activeService(orgId),
+        options.viewer === undefined ? isNull(connectorConnections.ownerUserId) : knowsOfSql(options.viewer),
+      ),
     )
     .orderBy(asc(connectorConnections.createdAt));
   const out: {
@@ -614,6 +619,16 @@ function widens(current: Set<string>, next: Map<string, ScopeGrant>) {
   return false;
 }
 
+/** Whether `next`, the grants asked on one connection, lets the agent do more there than `current` does. */
+function givesMore(current: Set<string>, connectionId: string, next: Map<string, ScopeGrant>) {
+  const deny = toolDenyScope("");
+  const grants = [...next.values()].filter((g) => !g.scope.startsWith(deny));
+  if (grants.length === 0) return false;
+  const whole = current.has(grantKey(null, ALL_TOOLS)) || current.has(grantKey(connectionId, CONNECTOR_ALL));
+  if (!whole && grants.some((g) => !current.has(grantKey(connectionId, g.scope)))) return true;
+  return [...current].some((key) => key.startsWith(grantKey(connectionId, deny)) && !next.has(key));
+}
+
 function scopeState(granted: Set<string>, connectionId: string | null, scope: string): AccessState {
   if (granted.has(grantKey(connectionId, scope))) return "granted";
   const writeScope = impliedByWrite(scope);
@@ -701,13 +716,33 @@ async function treeAs(
   orgId: string,
   agent: { id: string; builtin?: string | null },
   others: boolean,
+  all?: Awaited<ReturnType<typeof orgToolCatalog>>,
 ) {
   const granted = await freshGrantedKeys(db, orgId, agent.id);
-  const catalog = (await orgToolCatalog(db, orgId, { viewer: actorId })).filter(
+  const catalog = (all ?? (await orgToolCatalog(db, orgId, { viewer: actorId }))).filter(
     (c) => !othersPersonal(c, actorId) || (others && holdsConnection(granted, c.connectionId)),
   );
   return treeFor(granted, catalog, isRightHand(agent));
 }
+
+/** What a save reads the same for every agent: read once when it saves many (`setConnectionLevels`). */
+async function accessReads(db: Database, actorId: string, orgId: string) {
+  const membership = await requirePermission(db, actorId, orgId, "read");
+  const live = await db
+    .select({
+      id: connectorConnections.id,
+      ownerUserId: connectorConnections.ownerUserId,
+      connector: connectorConnections.connector,
+      toolPrefix: connectorConnections.toolPrefix,
+      audienceEveryone: connectorConnections.audienceEveryone,
+      audienceRoleIds: connectorConnections.audienceRoleIds,
+      audienceUserIds: connectorConnections.audienceUserIds,
+    })
+    .from(connectorConnections)
+    .where(activeService(orgId));
+  return { membership, live, catalog: await orgToolCatalog(db, orgId, { viewer: actorId }) };
+}
+type AccessReads = Awaited<ReturnType<typeof accessReads>>;
 
 /**
  * "Aprovar sempre" for one tool of a connected app before it ever asks (`POST …/agents/{id}/approval-rules`): the rule
@@ -802,8 +837,12 @@ export async function getAgentAccess(
 }
 
 /** The agent's grants on active connections and built-ins as a `setAgentAccess` body that keeps them all. */
-async function heldInput(db: Database, orgId: string, agentId: string): Promise<AccessInput> {
-  const live = await db.select({ id: connectorConnections.id }).from(connectorConnections).where(activeService(orgId));
+async function heldInput(
+  db: Database,
+  orgId: string,
+  agentId: string,
+  live: readonly { id: string }[],
+): Promise<AccessInput> {
   const active = new Set(live.map((r) => r.id));
   const input: AccessInput = { all: false, connectors: {}, scopes: [], tools: { allow: [], deny: [] } };
   for (const key of await freshGrantedKeys(db, orgId, agentId)) {
@@ -832,9 +871,10 @@ export async function giveConnection(
   agentId: string,
   connectionId: string,
 ): Promise<AccessTree> {
-  const input = await heldInput(db, orgId, agentId);
+  const reads = await accessReads(db, actorId, orgId);
+  const input = await heldInput(db, orgId, agentId, reads.live);
   input.connectors[connectionId] = true;
-  return setAgentAccess(db, actorId, orgId, agentId, input);
+  return setAgentAccess(db, actorId, orgId, agentId, input, { reads });
 }
 
 export type ConnectionLevel = "none" | "read" | "write";
@@ -896,13 +936,18 @@ export async function setConnectionLevel(
   agentId: string,
   connectionId: string,
   level: ConnectionLevel,
+  options: { reads?: AccessReads } = {},
 ): Promise<AccessTree> {
-  const tree = await getAgentAccess(db, actorId, orgId, agentId, { others: true });
+  const reads = options.reads ?? (await accessReads(db, actorId, orgId));
+  const agent = await getAgent(db, orgId, agentId);
+  if (!agent) throw new NotFoundError("Agent not found");
+  const others = seesOthersOnAgent(reads.membership, agent, actorId);
+  const tree = await treeAs(db, actorId, orgId, agent, others, reads.catalog);
   const c = tree.connectors.find((x) => x.connectionId === connectionId);
   if (!c) throw new NotFoundError("No active connection with this id");
   if (!connectionLevels(c).includes(level))
     throw new ValidationError(`${c.label} has no read-only tools: its levels are none and write.`);
-  const input = await heldInput(db, orgId, agentId);
+  const input = await heldInput(db, orgId, agentId, reads.live);
   if (input.all && level !== "write") {
     input.all = false;
     for (const grant of everyToolBut(tree, [connectionId]))
@@ -915,8 +960,53 @@ export async function setConnectionLevel(
   input.tools.deny = input.tools.deny.filter((t) => t.connectionId !== connectionId);
   if (level === "read") for (const scope of readScopesOf(c)) input.scopes.push({ connectionId, scope });
   if (level === "write") input.connectors[connectionId] = true;
-  return setAgentAccess(db, actorId, orgId, agentId, input, { others: true });
+  return setAgentAccess(db, actorId, orgId, agentId, input, { others: true, reads });
 }
+
+/** One agent after `setConnectionLevels`: what the connection is on it now, null when its tree no longer has it. */
+export interface ConnectionLevelSaved {
+  agentId: string;
+  /** Its access tree's `all`: lowering one connection spells "every tool" out. */
+  all: boolean;
+  connection: ConnectorBranch | null;
+}
+
+/**
+ * One connection's level on many agents in one call ("Selecionar todos" on "Quem usa"), each by `setConnectionLevel` and
+ * so by its rules, in a transaction of its own. An agent it is refused on is in `failed` and the others keep theirs;
+ * refused on every one, it throws the first refusal.
+ */
+export async function setConnectionLevels(
+  db: Database,
+  actorId: string,
+  orgId: string,
+  connectionId: string,
+  changes: readonly { agentId: string; level: ConnectionLevel }[],
+) {
+  const reads = await accessReads(db, actorId, orgId);
+  const agents: ConnectionLevelSaved[] = [];
+  const refused: { agentId: string; error: ForbiddenError | NotFoundError | ValidationError }[] = [];
+  for (const { agentId, level } of changes) {
+    try {
+      const tree = await setConnectionLevel(db, actorId, orgId, agentId, connectionId, level, { reads });
+      const connection = tree.connectors.find((c) => c.connectionId === connectionId) ?? null;
+      agents.push({ agentId, all: tree.all, connection });
+    } catch (error) {
+      if (!(error instanceof ForbiddenError || error instanceof NotFoundError || error instanceof ValidationError))
+        throw error;
+      refused.push({ agentId, error });
+    }
+  }
+  const [first] = refused;
+  if (first && agents.length === 0) throw first.error;
+  return {
+    agents,
+    failed: refused.map(({ agentId, error }) => ({ agentId, code: error.code, message: error.message })),
+  };
+}
+
+/** Refusing to give an agent an app that isn't for the person who gives it (ADR 0350). */
+const NOT_FOR_YOU = "Only the people an app is for can give it to an agent";
 
 /**
  * `PUT …/agents/{id}/access`: replaces the agent's grants. Who manages the agent (`managesAgent`, ADR 0085 addendum
@@ -930,24 +1020,15 @@ export async function setAgentAccess(
   orgId: string,
   agentId: string,
   input: AccessInput,
-  options: { others?: boolean } = {},
+  options: { others?: boolean; reads?: AccessReads } = {},
 ): Promise<AccessTree> {
-  const membership = await requirePermission(db, actorId, orgId, "read");
+  const { membership, live, catalog } = options.reads ?? (await accessReads(db, actorId, orgId));
   const agent = await getAgent(db, orgId, agentId);
   if (!agent) throw new NotFoundError("Agent not found");
   const admin = managesAgent(agent, actorId, membership);
   if (!admin && !ownsAgent(agent, actorId, membership.roleIds)) {
     throw new ForbiddenError("Only an admin or the agent's owner can change the agent's access");
   }
-  const live = await db
-    .select({
-      id: connectorConnections.id,
-      ownerUserId: connectorConnections.ownerUserId,
-      connector: connectorConnections.connector,
-      toolPrefix: connectorConnections.toolPrefix,
-    })
-    .from(connectorConnections)
-    .where(activeService(orgId));
   const active = new Map(live.map((r) => [r.id, r]));
   const current = await freshGrantedKeys(db, orgId, agentId);
   const rows: ScopeGrant[] = [];
@@ -959,7 +1040,7 @@ export async function setAgentAccess(
   }
   for (const grant of input.scopes ?? []) {
     if (grant.connectionId) {
-      const problem = await connectorGrantValidator(db, orgId, grant);
+      const problem = connectorGrantProblem(active.get(grant.connectionId), grant.scope);
       if (problem) throw new ValidationError(problem);
     } else if (!isBuiltinScope(grant.scope) && !current.has(grantKey(null, grant.scope))) {
       // A row the catalog has since dropped (`captcha:solve`) rides along when a caller saves back what the agent
@@ -994,13 +1075,25 @@ export async function setAgentAccess(
   }
   const unique = new Map(rows.map((r) => [grantKey(r.connectionId, r.scope), r]));
   // Someone else's personal connection: only its person gives it to an agent. What a save says of one (its page shows
-  // no tools of it) keeps what the agent holds, unless it turns the connection off (`connectors[id]: false`).
-  const theirs = new Set(live.filter((c) => othersPersonal(c, actorId)).map((c) => c.id));
+  // no tools of it) keeps what the agent holds, unless it turns the connection off (`connectors[id]: false`). A team
+  // one for others only (ADR 0350) that they don't know of is kept the same way.
+  const theirs = new Set(
+    live.filter((c) => othersPersonal(c, actorId) || !knowsOf(c, actorId, membership)).map((c) => c.id),
+  );
   for (const [key, grant] of unique) {
     if (!grant.connectionId || !theirs.has(grant.connectionId)) continue;
     if (!holdsConnection(current, grant.connectionId))
-      throw new ForbiddenError("Only its person gives a personal connection to an agent");
+      throw active.get(grant.connectionId)?.ownerUserId
+        ? new ForbiddenError("Only its person gives a personal connection to an agent")
+        : new ForbiddenError(NOT_FOR_YOU, "connector.not_for_you");
     unique.delete(key);
+  }
+  // Who manages connectors sees one that isn't for them, and may take it off an agent or narrow it there, not give it.
+  const actor = { userId: actorId, roleIds: membership.roleIds };
+  for (const c of live) {
+    if (theirs.has(c.id) || isFor(c, actor)) continue;
+    const asked = new Map([...unique].filter(([, g]) => g.connectionId === c.id));
+    if (givesMore(current, c.id, asked)) throw new ForbiddenError(NOT_FOR_YOU, "connector.not_for_you");
   }
   for (const key of current) {
     const connectionId = key.slice(0, key.indexOf("|"));
@@ -1064,7 +1157,8 @@ export async function setAgentAccess(
     });
   });
   caches.scopes.deletePrefix(`${orgId}:${agentId}`);
-  return treeAs(db, actorId, orgId, agent, options.others === true && seesOthersOnAgent(membership, agent, actorId));
+  const others = options.others === true && seesOthersOnAgent(membership, agent, actorId);
+  return treeAs(db, actorId, orgId, agent, others, catalog);
 }
 
 /**
@@ -1432,9 +1526,7 @@ export async function resolveApps(db: Executor, orgId: string, names: string[], 
     .where(
       and(
         activeService(orgId),
-        personId
-          ? or(isNull(connectorConnections.ownerUserId), eq(connectorConnections.ownerUserId, personId))
-          : isNull(connectorConnections.ownerUserId),
+        personId ? and(teamOrOwn(personId), isForSql(personId)) : isNull(connectorConnections.ownerUserId),
       ),
     )
     .orderBy(asc(connectorConnections.createdAt));
@@ -1543,6 +1635,8 @@ const UNLISTED_REASONS: Record<UnlistedWhy, string> = {
   github_app:
     "connected and enabled for you, but the workspace's GitHub App has no working installation (removed or suspended on GitHub, or the App isn't set up on this server); ask an admin to install the GitHub App again from Connectors",
   unreachable: `connected and enabled for you, but its server didn't answer or refused the sign-in when listing its tools; ${ASK_ADMIN}`,
+  audience:
+    "only for some people of this workspace, and whoever this work is for, or someone who wrote into it, isn't one of them; say so, and that who manages connectors can change who it is for",
 };
 
 /** The same for the own connection of the person behind the run, whom the agent asks instead of an admin. */
@@ -1550,6 +1644,8 @@ const UNLISTED_OWN_REASONS: Record<UnlistedWhy, string> = {
   sign_in: `the connection of the person you work for here, enabled for you, but its sign-in stopped working; ask them to reconnect it in ${place("connectors")}`,
   github_app: `the connection of the person you work for here, enabled for you, but none of its tools reached this run; ask them to check it in ${place("connectors")}`,
   unreachable: `the connection of the person you work for here, enabled for you, but its server didn't answer or refused the sign-in when listing its tools; ask them to check it in ${place("connectors")}`,
+  audience:
+    "only for some people of this workspace, and whoever this work is for, or someone who wrote into it, isn't one of them; say so, and that who manages connectors can change who it is for",
 };
 
 /**

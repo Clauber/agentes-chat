@@ -19,7 +19,6 @@ import {
   isQuietGeneral,
   keptWhenClosed,
   listedSectors,
-  missionState,
   missionsWaiting,
   missionWaitingItems,
   onMyList,
@@ -94,6 +93,11 @@ describe("which threads are conversations of their own", () => {
         }),
       ),
     ).toBe(true);
+  });
+  test("one that waits on me, or that mentions me though I don't follow it, whoever talks there", () => {
+    const participants = [{ type: "agent" as const, id: "a1" }];
+    expect(isListedThread(thread({ id: "t", participants, needsYou: true }))).toBe(true);
+    expect(isListedThread(thread({ id: "t", participants, following: false }))).toBe(true);
   });
   test("an agent answering one person is not a thread to list; archived ones never are", () => {
     expect(
@@ -189,7 +193,7 @@ describe("a personal workspace's #general (ADR 0159)", () => {
   });
 });
 
-describe("where a thread or mission lives", () => {
+describe("where a thread lives", () => {
   const mission = { id: "m", agentId: "a-theo", status: "active", planDone: 3, planTotal: 8, waitingYou: 0 } as const;
   const rows = buildConversations({
     channels: [],
@@ -219,8 +223,7 @@ describe("where a thread or mission lives", () => {
   test("a DM by who it is with, never its internal name", () => {
     expect(place("t:t2")).toEqual({ kind: "with", name: "Theo" });
   });
-  test("a DM not in the list falls back to the mission's agent, else nothing", () => {
-    expect(place("t:t3", (w) => (w.id === "a-theo" ? "Theo" : ""))).toEqual({ kind: "with", name: "Theo" });
+  test("a DM not in the list: nothing, never its internal name", () => {
     expect(place("t:t3")).toBeNull();
     expect(place("t:t3", () => "")).toBeNull();
   });
@@ -401,10 +404,10 @@ describe("the home's Recentes", () => {
     expect(recentOf(hiddenOf.manager, empty)).toEqual(["d:d0"]);
   });
 
-  test("the Threads tab: threads and missions by latest activity", () => {
+  test("the Threads tab by latest activity: a mission still open is a thread like any other", () => {
     expect(threadRows(rows).map((r) => [r.key, r.kind])).toEqual([
       ["t:t1", "thread"],
-      ["t:t2", "mission"],
+      ["t:t2", "thread"],
     ]);
     expect(threadRows([])).toEqual([]);
   });
@@ -413,7 +416,7 @@ describe("the home's Recentes", () => {
     expect(unreadThreadCount(rows)).toBe(0);
     const withUnread = rows.map((r) => (r.key === "t:t2" || r.key === "d:d0" ? { ...r, unread: 2 } : r));
     expect(unreadThreadCount(withUnread)).toBe(1);
-    expect(unreadThreadCount(withUnread.filter((r) => r.kind !== "mission"))).toBe(0);
+    expect(unreadThreadCount(withUnread.filter((r) => r.kind !== "thread"))).toBe(0);
   });
 
   test("a thread's unread replies (threads I follow) come from the server and light its row", () => {
@@ -535,60 +538,25 @@ describe("the Esperando você strip", () => {
 });
 
 describe("the Threads tab", () => {
-  const ms = (id: string, over: Partial<NonNullable<Parameters<typeof thread>[0]["mission"]>>, working = false) =>
-    thread({
-      id,
-      title: `Missão ${id}`,
-      working,
-      mission: { id: `m-${id}`, agentId: "theo", status: "active", planDone: 2, planTotal: 5, waitingYou: 0, ...over },
-    });
   const rows = buildConversations({
     channels: [],
     dms: [],
     threads: [
-      ms("run", {}, true),
-      ms("wait", { planDone: 4, planTotal: 9, waitingYou: 2 }),
-      ms("paused", { status: "paused", planDone: 3, planTotal: 8 }),
-      ms("done", { status: "done", planDone: 10, planTotal: 10 }),
-      ms("closing", { status: "awaiting_close", planDone: 6, planTotal: 6 }),
       thread({
         id: "th",
         title: "Fechamento",
+        state: "closed",
+        lastActivityAt: at(1),
         lastMessage: { author: { type: "agent", id: "nina" }, excerpt: "Pronto", createdAt: at(1) },
       }),
+      thread({ id: "run", title: "Erro no login", lastActivityAt: at(5) }),
     ],
   });
   const byId = (id: string) => {
     const r = rows.find((x) => x.key === `t:${id}`);
-    if (!r || (r.kind !== "thread" && r.kind !== "mission")) throw new Error(id);
+    if (r?.kind !== "thread") throw new Error(id);
     return r;
   };
-
-  test("a mission's state: working, waiting on you, paused, done", () => {
-    expect(["run", "wait", "paused", "done", "closing"].map((id) => missionState(byId(id)))).toEqual([
-      "working",
-      "waiting",
-      "paused",
-      "done",
-      "done",
-    ]);
-    expect(missionState(byId("th"))).toBeNull();
-    // needsYou alone also means waiting on you; canceled is its own.
-    expect(missionState({ ...byId("paused"), needsYou: true })).toBe("waiting");
-    const done = byId("done");
-    if (!done.mission) throw new Error("mission");
-    expect(missionState({ ...done, mission: { ...done.mission, status: "canceled" } })).toBe("canceled");
-  });
-
-  test("a mission row: where, the items and what waits on you as its badge", () => {
-    expect(threadRowLines(byId("wait"))).toEqual({
-      kind: "mission",
-      where: "#produto",
-      state: "waiting",
-      progress: { done: 4, total: 9 },
-      badge: 2,
-    });
-  });
 
   test("a thread row: where, no state, its unread as the badge, the last reply's author as the face", () => {
     const r = byId("th");
@@ -598,24 +566,11 @@ describe("the Threads tab", () => {
     expect(byId("run").face).toEqual({ type: "person", id: "u1" });
   });
 
-  test("in a DM, a mission says who it is with", () => {
-    const r = { ...byId("run"), channelKind: "dm" as const, dmWith: null };
-    expect(threadRowLines(r, (w) => (w.id === "theo" ? "Theo" : "")).where).toBe("Theo");
-  });
-
-  test("sections: Missões, then Threads; empty ones left out", () => {
-    expect(threadSections(rows).map((s) => [s.key, s.rows.length])).toEqual([
-      ["missions", 5],
-      ["threads", 1],
+  test("one section, a closed thread after the open ones; none with nothing to list", () => {
+    expect(threadSections(rows).map((s) => [s.key, s.rows.map((r) => r.key)])).toEqual([
+      ["threads", ["t:run", "t:th"]],
     ]);
-    expect(threadSections(rows.filter((r) => r.kind !== "mission")).map((s) => s.key)).toEqual(["threads"]);
     expect(threadSections([])).toEqual([]);
-  });
-
-  test("a finished mission goes after the live ones (the row carries no mark of it)", () => {
-    const missions = threadSections(rows).find((s) => s.key === "missions")?.rows ?? [];
-    expect(missions.at(-1)?.key).toBe("t:done");
-    expect(missions.slice(0, -1).some((r) => r.key === "t:done")).toBe(false);
   });
 
   test("its collapsed sections are remembered on their own keys", () => {

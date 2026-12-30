@@ -58,6 +58,7 @@ import { ErrorBoundary } from "@agenteschat/client/lib/error-boundary";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatTime, listTime, upperFirst } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
+import { RECENT_SIGN_INS_OPEN } from "@agenteschat/client/lib/notifications";
 import { noInternetAgents, noInternetTip, waitingAgents } from "@agenteschat/client/lib/outages";
 import { can, makesAgents, managesChannel } from "@agenteschat/client/lib/permissions";
 import { AVAILABILITIES, agentFaceWord, isOutOfOffice, presenceOfAvailability } from "@agenteschat/client/lib/presence";
@@ -206,7 +207,9 @@ import "../pages/calendar.css";
 // editor (and the avatar's from it), the look of the chat and the sign-in pages.
 const ProfileDialog = lazyDialog(() => import("./AccountSettings").then((m) => m.ProfileDialog));
 const EmailDialog = lazyDialog(() => import("./AccountSettings").then((m) => m.EmailDialog));
+const TwoStepDialog = lazyDialog(() => import("./TwoStep").then((m) => m.TwoStepDialog));
 const AddPasswordDialog = lazyDialog(() => import("./AddPassword").then((m) => m.AddPasswordDialog));
+const RecentSignInsDialog = lazyDialog(() => import("./RecentSignIns").then((m) => m.RecentSignInsDialog));
 const DeleteAccountDialog = lazyDialog(() => import("./DeleteAccount").then((m) => m.DeleteAccountDialog));
 const OpenOnPhoneDialog = lazyDialog(() => import("./OpenOnPhone").then((m) => m.OpenOnPhoneDialog));
 
@@ -2617,6 +2620,8 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
     phone: useEverTrue(phone),
     email: useEverTrue(account === "email"),
     password: useEverTrue(account === "password"),
+    twoStep: useEverTrue(account === "two-step"),
+    signIns: useEverTrue(account === RECENT_SIGN_INS_OPEN),
     delete: useEverTrue(account === "delete"),
   };
   // The app's "Show QR code" for this server (Settings › Server on this {{device}}, ADR 0265).
@@ -2824,6 +2829,14 @@ function AccountMenu({ personal = false, rail = false }: { personal?: boolean; r
         )}
         {mounted.email && <EmailDialog open={account === "email"} onClose={() => setAccount(null)} />}
         {mounted.password && <AddPasswordDialog open={account === "password"} onClose={() => setAccount(null)} />}
+        {mounted.twoStep && <TwoStepDialog open={account === "two-step"} onClose={() => setAccount(null)} />}
+        {mounted.signIns && (
+          <RecentSignInsDialog
+            open={account === RECENT_SIGN_INS_OPEN}
+            onClose={() => setAccount(null)}
+            onNewPassword={() => setAccount("password")}
+          />
+        )}
         {mounted.delete && <DeleteAccountDialog open={account === "delete"} onClose={() => setAccount(null)} />}
       </Suspense>
     </>

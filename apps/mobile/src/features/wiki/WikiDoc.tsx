@@ -1,8 +1,11 @@
 import type { WikiPageSummary } from "@agenteschat/client";
-import { resolveWikiLink } from "@agenteschat/client/lib/wiki";
-import { memo, useMemo } from "react";
+import { replacedWhen, resolveWikiLink } from "@agenteschat/client/lib/wiki";
+import type { Replaced } from "@agenteschat/ui/replaced";
+import { memo, type ReactElement, useMemo } from "react";
+import { Trans, useTranslation } from "react-i18next";
 import { Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { Icon, LineIcon, Text, type TextVariant, weights } from "@/ui";
+import { Button, Icon, LineIcon, Text, type TextVariant, weights } from "@/ui";
+import { OnCard } from "@/ui/on-card";
 import { RADIUS } from "@/ui/radius";
 import { SPACE } from "@/ui/rhythm";
 import { TapText } from "@/ui/TapText";
@@ -15,27 +18,33 @@ import { type DocBlock, type DocRun, docBlocks } from "./logic";
 /**
  * A page as it reads: headings, paragraphs, lists, quotes, code, tables and rules, with the chat's marks; a
  * `[[link]]` to a page that exists in the accent (it opens), to one that doesn't yet dashed (it creates); tasks
- * check with a tap when the person may edit (`onToggleTask`, the task's line in the text).
+ * check with a tap when the person may edit (`onToggleTask`, the task's line in the text). Where it says that another
+ * page replaced it, or a part of it (`Replaced`), whoever edits it may say it holds again (`onHolds`).
  */
 export const WikiDoc = memo(function WikiDoc({
   body,
   pages,
   onOpenLink,
   onToggleTask,
-}: {
+  onHolds,
+}: DocActs & {
   body: string;
   /** Every page, to tell links that exist from those that don't. */
   pages: WikiPageSummary[];
-  onOpenLink: (title: string, page: WikiPageSummary | undefined) => void;
-  onToggleTask?: ((line: number) => void) | undefined;
 }) {
   const blocks = useMemo(() => docBlocks(body), [body]);
   return (
     <View style={styles.doc}>
       {blocks.map((b, i) => (
-        // Blocks have no ids; their order is the text's.
-        // biome-ignore lint/suspicious/noArrayIndexKey: see above
-        <WikiBlock key={i} block={b} pages={pages} onOpenLink={onOpenLink} onToggleTask={onToggleTask} />
+        <WikiBlock
+          // biome-ignore lint/suspicious/noArrayIndexKey: blocks have no ids; their order is the text's
+          key={i}
+          block={b}
+          pages={pages}
+          onOpenLink={onOpenLink}
+          onToggleTask={onToggleTask}
+          onHolds={onHolds}
+        />
       ))}
     </View>
   );
@@ -47,15 +56,20 @@ interface Links {
   onOpenLink?: ((title: string, page: WikiPageSummary | undefined) => void) | undefined;
 }
 
+interface DocActs extends Links {
+  onToggleTask?: ((line: number) => void) | undefined;
+  onHolds?: ((replaced: Replaced) => void) | undefined;
+}
+
 /** One of its blocks, for a text too long to be drawn whole. */
 export const WikiBlock = memo(function WikiBlock({
   block: b,
   pages,
   onOpenLink,
   onToggleTask,
-}: Links & {
+  onHolds,
+}: DocActs & {
   block: DocBlock;
-  onToggleTask?: ((line: number) => void) | undefined;
 }) {
   const c = useColors();
   const runs = (r: DocRun[], line: TextVariant = "body") => (
@@ -151,6 +165,20 @@ export const WikiBlock = memo(function WikiBlock({
           </View>
         </View>
       );
+    case "replaced":
+      return (
+        <ReplacedNote
+          replaced={b.replaced}
+          link={runs([
+            {
+              kind: "link",
+              title: b.replaced.target,
+              label: { kind: "text", text: b.replaced.title },
+            } satisfies DocRun,
+          ])}
+          onHolds={onHolds}
+        />
+      );
     case "code":
       return (
         <ScrollView
@@ -177,6 +205,48 @@ export const WikiBlock = memo(function WikiBlock({
 });
 
 const NO_PAGES: WikiPageSummary[] = [];
+
+/** What a page says of itself, or of a part of it, once another one holds: the page to read, who confirmed it and when. */
+function ReplacedNote({
+  replaced,
+  link,
+  onHolds,
+}: Pick<DocActs, "onHolds"> & {
+  replaced: Replaced;
+  /** The page that holds. */
+  link: ReactElement;
+}) {
+  const { t, i18n } = useTranslation();
+  const c = useColors();
+  const { part } = replaced;
+  const when = replacedWhen(t, i18n.language, replaced);
+  return (
+    <OnCard.Provider value>
+      <View style={[styles.quote, styles.callout, { backgroundColor: c.plate }]}>
+        <LineIcon name="alert" color={c.amber} />
+        <View style={[styles.grow, styles.replaced]}>
+          <View>
+            <Text variant="body" style={styles.calloutTitle} selectable>
+              <Trans
+                i18nKey={part ? "wiki.replaced.part" : "wiki.replaced.page"}
+                values={{ part }}
+                components={{ page: link }}
+              />
+            </Text>
+            {when ? (
+              <Text variant="footnote" tone="muted">
+                {when}
+              </Text>
+            ) : null}
+          </View>
+          {onHolds ? (
+            <Button variant="secondary" size="sm" label={t("wiki.replaced.undo")} onPress={() => onHolds(replaced)} />
+          ) : null}
+        </View>
+      </View>
+    </OnCard.Provider>
+  );
+}
 
 const CALLOUTS = { note: "info", tip: "checkc", warning: "alert" } as const;
 
@@ -241,6 +311,7 @@ const styles = StyleSheet.create({
   quote: { paddingHorizontal: 12, paddingVertical: 10, borderRadius: RADIUS.md },
   callout: { flexDirection: "row", gap: SPACE[2] },
   calloutTitle: { fontWeight: weights.semibold },
+  replaced: { gap: SPACE[2], alignItems: "flex-start" },
   // As a diff's block (`DiffView`).
   code: { borderRadius: 14, padding: 12 },
   rule: { height: StyleSheet.hairlineWidth, marginVertical: 8 },

@@ -9,6 +9,7 @@ import {
   setAgentAccess,
   setAgentMergeRepositories,
   setAgentRepositories,
+  setConnectionLevels,
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { OthersQuery } from "./connectors-custom";
@@ -33,25 +34,20 @@ const Tool = z.object({
   state: State,
 });
 const Scope = z.object({ scope: z.string(), label: z.string(), state: State, tools: z.array(Tool) });
+const Connector = z.object({
+  connectionId: z.uuid(),
+  connector: z.string(),
+  label: z.string(),
+  custom: z.boolean(),
+  state: State,
+  scopes: z.array(Scope),
+  ownerUserId: z.string().nullable().openapi({
+    description:
+      "A personal connection's person; null: the team's. Someone else's comes only with `others=1`, while the agent holds some of it, with no scopes or tools: who may change the agent turns it off with `connectors[id]: false`.",
+  }),
+});
 const AccessTree = z
-  .object({
-    all: z.boolean(),
-    builtins: z.array(Scope),
-    connectors: z.array(
-      z.object({
-        connectionId: z.uuid(),
-        connector: z.string(),
-        label: z.string(),
-        custom: z.boolean(),
-        state: State,
-        scopes: z.array(Scope),
-        ownerUserId: z.string().nullable().openapi({
-          description:
-            "A personal connection's person; null: the team's. Someone else's comes only with `others=1`, while the agent holds some of it, with no scopes or tools: who may change the agent turns it off with `connectors[id]: false`.",
-        }),
-      }),
-    ),
-  })
+  .object({ all: z.boolean(), builtins: z.array(Scope), connectors: z.array(Connector) })
   .openapi("AgentAccess");
 const ToolRef = z.object({ connectionId: z.uuid().nullable(), name: z.string().max(64) });
 
@@ -114,6 +110,49 @@ export function accessRoutes(deps: AppDeps) {
       // The right hand's shared seat goes with its last computer grant: the workspace's computer hears it now.
       if (await isRightHandId(db, orgId, agentId)) await publishMachineAgentsChanged(deps.adapters.pubsub, orgId);
       return c.json(tree, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/connectors/{connectionId}/agents",
+      tags,
+      security,
+      summary: "Set one connection's level on many agents at once",
+      description:
+        "Each agent by the rules of `PUT …/agents/{agentId}/access`, every other grant of it kept, and each audited. Refused on some, those come in `failed` and the others are saved; refused on every one, the first refusal is the answer.",
+      request: {
+        params: OrgParams.extend({ connectionId: z.uuid() }),
+        body: body(
+          z.object({
+            agents: z
+              .array(z.object({ agentId: z.uuid(), level: z.enum(["none", "read", "write"]) }))
+              .min(1)
+              .max(500),
+          }),
+        ),
+      },
+      responses: {
+        200: json(
+          z.object({
+            agents: z.array(
+              z.object({
+                agentId: z.uuid(),
+                all: z.boolean(),
+                connection: Connector.nullable().openapi({ description: "Null: its access no longer lists it." }),
+              }),
+            ),
+            failed: z.array(z.object({ agentId: z.uuid(), code: z.string(), message: z.string() })),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, connectionId } = c.req.valid("param");
+      const { agents } = c.req.valid("json");
+      return c.json(await setConnectionLevels(db, c.get("user").id, orgId, connectionId, agents), 200);
     },
   );
 

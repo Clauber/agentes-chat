@@ -60,6 +60,8 @@ describe("settings found by name (at the foot of the workspace's, and in the app
         } as never),
         appIcon: true,
         about: true,
+        twoStep: true,
+        recentSignIns: true,
       }),
     );
     expect(everything.filter((e) => e.id === "email")).toHaveLength(2);
@@ -84,6 +86,7 @@ describe("settings found by name (at the foot of the workspace's, and in the app
     expect(member).toContain("start");
     expect(member).not.toContain("appIcon");
     expect(member).not.toContain("about");
+    expect(member).not.toContain("twoStep");
     // An admin's include the workspace itself.
     expect(ids([...ALL, "manage_roles"])).toEqual(expect.arrayContaining(["general", "roles", "audit", "members"]));
   });

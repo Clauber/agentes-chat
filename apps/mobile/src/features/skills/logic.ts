@@ -1,6 +1,7 @@
-import type { Agent, Skill, SkillDetail, SkillEvent } from "@agenteschat/client";
+import type { Agent, Skill } from "@agenteschat/client";
 import { namesText, upperFirst } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { myChangeText } from "@agenteschat/client/lib/skill-changes";
 import { bySkillUse, searchSkills, skillRepo, skillScopes } from "@agenteschat/client/lib/skills";
 import type { TFunction } from "i18next";
 import type { IconName } from "@/ui";
@@ -93,38 +94,14 @@ export const knowersOf = <A extends Pick<Agent, "id">>(
 ): A[] => (s.agentIds ?? []).flatMap((id) => agentById.get(id) ?? []);
 
 /**
- * What happened to a skill, the latest first. A server from before it kept a history tells the agents' changes and when
- * its link last wrote it: the same lines are made of them.
- */
-export function skillHistory(s: Pick<SkillDetail, "history" | "changes" | "lastUpdate">): SkillEvent[] {
-  if (s.history) return s.history;
-  const last = s.lastUpdate;
-  const newest = last?.agentId ? s.changes?.find((c) => c.agentId === last.agentId && !c.undone) : undefined;
-  const plain = { words: null, before: null, after: null, undoable: false, undone: false };
-  const events: SkillEvent[] = (s.changes ?? []).map((c) => ({
-    ...plain,
-    id: c.id,
-    at: c.at,
-    kind: "agent",
-    by: { type: "agent", id: c.agentId },
-    before: c.before,
-    after: c.after,
-    undoable: c === newest,
-    undone: c.undone,
-  }));
-  if (last && !last.agentId)
-    events.push({ ...plain, id: `link-${last.at}`, at: last.at, kind: "link", by: null, undoable: true });
-  return events.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
-}
-
-/**
  * Who knows a skill and how much it was used this week: "Ada e Téo · 5 vezes esta semana". The only one who knows what
- * they learned by themselves is said to have learned it. `own`: among the team's, one's own is said to be so.
+ * they learned by themselves is said to have learned it. `own`: among the team's, one's own is said to be so. One that
+ * only some people see says so, and one with a change of the reader's own where that stands.
  */
 export function skillRowLine(
   t: TFunction,
   locale: string,
-  s: Pick<Skill, "agentIds" | "agentsCount" | "weekUses" | "origin" | "ownerAgentId">,
+  s: Pick<Skill, "agentIds" | "agentsCount" | "weekUses" | "origin" | "ownerAgentId" | "access" | "myChange">,
   knowers: readonly Pick<Agent, "id" | "name">[],
   own = false,
 ): string {
@@ -141,10 +118,13 @@ export function skillRowLine(
               knowers.map((a) => a.name),
             );
   const uses = s.weekUses ?? 0;
+  const change = myChangeText(t, s);
+  if (change) return upperFirst(change, locale);
   return [
     own ? upperFirst(t("skills.page.onlyYours"), locale) : null,
     who,
     uses > 0 ? t("skills.agentTab.week", { count: uses }) : null,
+    s.access?.everyone === "none" ? t("skills.page.few") : null,
   ]
     .filter(Boolean)
     .join(" · ");

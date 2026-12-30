@@ -34,6 +34,7 @@ export const Route = createFileRoute("/org/$orgId/settings_/$section")({
         ? redirect({
             to: "/org/$orgId/skills/$skillId",
             params: { orgId: params.orgId, skillId: search.skill },
+            search: { change: search.change },
             replace: true,
           })
         : redirect({

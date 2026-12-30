@@ -68,7 +68,7 @@ test("main.tsx decides first: the unknown host's screen before any session, rout
   expect(body.indexOf("await showUnknownHost(")).toBeGreaterThan(check);
   for (const start of [
     "catchEarlyErrors()",
-    "createApiClient()",
+    "createApiClient(",
     "createRouter(",
     "createRoot(root",
     "installSounds()",

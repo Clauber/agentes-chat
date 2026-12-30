@@ -169,7 +169,17 @@ export function useRowMenus() {
               icon: muted ? ("sound" as const) : ("mute" as const),
               symbol: muted ? ("speaker.wave.2" as const) : ("speaker.slash" as const),
               label: t(muted ? "mobile.chats.swipe.unmute" : "mobile.chats.swipe.mute"),
-              run: () => void muteChannel({ channelId: channel.id, muted: !muted }).catch(failed),
+              run: () =>
+                void muteChannel({ channelId: channel.id, muted: !muted })
+                  .then(() => {
+                    if (muted) return;
+                    toast({
+                      title: t("mobile.chat.muted", { channel: channel.name }),
+                      subtitle: t("contextMenu.mutedNote"),
+                      icon: "mute",
+                    });
+                  })
+                  .catch(failed),
             },
             {
               key: "members" as const,

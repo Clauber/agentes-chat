@@ -112,8 +112,10 @@ describe("route guards", () => {
     expect(screen().getByText("Nenhuma thread ainda")).toBeTruthy();
     // Nothing to search or filter yet: the empty state alone under the tabs.
     expect(screen().queryByPlaceholderText("Buscar threads")).toBeNull();
-    // All says it in its title alone; the other tabs only say they're empty and lead back to All.
-    expect(document.querySelector(".ac-empty__text")).toBeNull();
+    // All says what brings a thread here; the other tabs only say they're empty and lead back to All.
+    expect(document.querySelector(".ac-empty__text")?.textContent).toBe(
+      "Siga uma thread ou seja mencionado em uma, e ela aparece aqui.",
+    );
     cleanup();
     for (const [tab, title] of [
       ["working", "Nenhum agente trabalhando agora"],

@@ -152,9 +152,10 @@ export const organizationMembers = pgTable(
     statusUntil: timestamp({ withTimezone: true }),
     /**
      * What reaches this person's devices as a notification, by category (ADR 0071 §8): `{ "threads": true }`;
-     * a category not here keeps its default (`NOTICE_DEFAULTS` in packages/engine/src/notice-prefs.ts).
+     * a category not here keeps its default (`NOTICE_DEFAULTS` in packages/engine/src/notice-prefs.ts). `from` is
+     * whose notifications they picked by name (`NoticeFrom`, there too), read with `noticePrefsSql`.
      */
-    noticePrefs: jsonb().$type<Record<string, boolean>>().notNull().default({}),
+    noticePrefs: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     /**
      * What opens when the app starts in this workspace (ADR 0108): `home` (Início, Conversas on the phone), `last`
      * (where the person was, which each device keeps) or `channel` (`start_channel_id`).

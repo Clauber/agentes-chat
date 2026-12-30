@@ -6,7 +6,7 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { listedText } from "@agenteschat/client/lib/voice";
 import { Button, EmojiPickerPopover, MessageBarTime, MoreMenu } from "@agenteschat/ui";
 import { chartBlocksOf, chartBlockToWidgetSpec } from "@agenteschat/ui/widgets/spec";
-import { useMemo, useState } from "react";
+import { Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useChannelActions } from "@/components/channel-actions";
 import { MenuEntries } from "@/components/DesktopMenus";
@@ -22,15 +22,17 @@ import {
   selectedTextAt,
   tidy,
 } from "@/lib/context-menu";
+import { lazyDialog } from "@/lib/lazy-dialog";
 import { publicOrigin } from "@/lib/public-origin";
 import { useToast } from "@/lib/toast";
 import { ForwardDialog } from "./ForwardDialog";
 import { CorrectionDialog } from "./MessageFeedback";
 import { selectionSource } from "./QuoteSelection";
 import { DOWN, type MessageReactionState, ReactButton, reactionOf } from "./Reactions";
-import { SaveToWikiDialog } from "./SaveToWiki";
 import { useFollowToggle } from "./threads/ThreadBits";
 import { useChannelThread } from "./threads/ThreadLines";
+
+const SaveToWikiDialog = lazyDialog(() => import("./SaveToWiki").then((m) => m.SaveToWikiDialog));
 
 /** A message's address (`messagePath`): its conversation, or a reply's thread, with `?m=` (it scrolls to it). */
 export const messageLink = (
@@ -345,13 +347,15 @@ export function useMessageMenu(
   const dialog = (
     <>
       {saving !== null && (
-        <SaveToWikiDialog
-          open
-          onClose={() => setSaving(null)}
-          text={saving}
-          source={{ kind: "message", channelId: message.channelId, messageId: message.id }}
-          from={t("wiki.fromMessage", { channel: channelName })}
-        />
+        <Suspense fallback={null}>
+          <SaveToWikiDialog
+            open
+            onClose={() => setSaving(null)}
+            text={saving}
+            source={{ kind: "message", channelId: message.channelId, messageId: message.id }}
+            from={t("wiki.fromMessage", { channel: channelName })}
+          />
+        </Suspense>
       )}
       {forwarding && <ForwardDialog message={message} onClose={() => setForwarding(false)} />}
       {pinningChart && chart && message.author.id && (

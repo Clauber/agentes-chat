@@ -175,12 +175,22 @@ describe("tool names where people see them", () => {
         const request = approval({
           tool,
           connector: provider === "t3" ? "custom:c1" : null,
-          title: `${app} · Cart total`,
+          title: `${app}: Cart total`,
           scope: provider === "t3" ? "custom:c1:write" : "sandbox:run",
         });
         expect(approvalTitle(pt, request)).toBe(approvalTitle(pt, { ...request, tool: operation }));
       }
     }
+  });
+
+  test("an approval of a coding session's change says which session", () => {
+    const name = "Melhorar a busca: acentos";
+    const asks = (operation: string, over: Partial<Approval>) =>
+      approvalTitle(pt, approval({ tool: `${operation}__orca_0123456789abcdef`, scope: "sandbox:run", ...over }));
+    expect(asks("start_coding_task", { title: "Orca", params: { title: name } })).toBe(`Iniciar a sessão “${name}”`);
+    const named = { title: `Orca · Studio: ${name}`, params: { task_id: "01a2c727-1119-74cc-b1db-4d7d1aaff685" } };
+    expect(asks("send_coding_message", named)).toBe(`Enviar instruções para “${name}”`);
+    expect(asks("stop_coding_task", named)).toBe(`Parar a sessão “${name}”`);
   });
 
   test("an import approval distinguishes cloning from adding a folder and keeps the absolute path off the card", () => {

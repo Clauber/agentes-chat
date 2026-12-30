@@ -1,3 +1,4 @@
+import { TWO_STEP_NEEDED, waitsForCode } from "@agenteschat/client/lib/errors";
 import {
   earlyAccessHeaders,
   earlyAccessState,
@@ -7,6 +8,7 @@ import {
 import { humanCheckHeaders } from "@agenteschat/client/lib/human-check";
 import { createAuthClient } from "better-auth/client";
 import { announceAccountChange, leaveFor, loadAs } from "@/lib/accounts";
+import { DESKTOP_CLIENT_HEADERS, inDesktopApp } from "@/lib/desktop";
 import type { AuthClient, AuthResult } from "./client";
 
 type Refusal = {
@@ -19,16 +21,19 @@ type Refusal = {
 } | null;
 
 /** No answer at all (the fetch threw): status 0, which `authErrorText` says as offline or out of reach. */
-const NO_ANSWER: AuthResult = { ok: false, status: 0, code: "network", message: "" };
+const NO_ANSWER: Extract<AuthResult, { ok: false }> = { ok: false, status: 0, code: "network", message: "" };
 
 /** A call's refusal as the pages read it; one that got no answer settles as `NO_ANSWER`, so no page spins forever. */
-async function toResult(call: Promise<{ error?: Refusal }>): Promise<AuthResult> {
+async function toResult(call: Promise<{ data?: unknown; error?: Refusal }>): Promise<AuthResult> {
   let error: Refusal | undefined;
+  let data: unknown;
   try {
-    ({ error } = await call);
+    ({ data, error } = await call);
   } catch {
     return NO_ANSWER;
   }
+  // A right password isn't a sign-in yet: every caller that knows no second step must read it as not signed in.
+  if (waitsForCode(data)) return { ok: false, status: 403, code: TWO_STEP_NEEDED, message: "" };
   return error
     ? {
         ok: false,
@@ -60,6 +65,8 @@ export function createBetterAuthClient(origin = window.location.origin, language
     fetchOptions: {
       onRequest: (request) => {
         if (language) request.headers.set("accept-language", language());
+        if (inDesktopApp())
+          for (const [name, value] of Object.entries(DESKTOP_CLIENT_HEADERS)) request.headers.set(name, value);
       },
     },
   });
@@ -109,6 +116,21 @@ export function createBetterAuthClient(origin = window.location.origin, language
       ),
     signInEmailCode: ({ email, code }) =>
       toResult(client.$fetch("/sign-in/email-code", { method: "POST", body: { email, code } })),
+    twoStep: ({ code, recovery, remember }) =>
+      toResult(
+        client.$fetch(recovery ? "/two-factor/verify-backup-code" : "/two-factor/verify-totp", {
+          method: "POST",
+          body: { code, trustDevice: remember },
+        }),
+      ),
+    twoStepLost: async (code) => {
+      const answer = client.$fetch<{ offAt?: string | null }>("/two-factor/lost", {
+        method: "POST",
+        body: code ? { code } : {},
+      });
+      const result = await toResult(answer);
+      return result.ok ? { ok: true, offAt: (await answer).data?.offAt ?? null } : result;
+    },
     resetPassword: ({ token, newPassword }) => toResult(client.resetPassword({ token, newPassword })),
     // Only this account leaves the browser; the others signed in on it stay (ADR 0183). Never Better Auth's own
     // sign-out, which ends every one of them. With another account still in, the browser is on it now: the app loads

@@ -298,7 +298,7 @@ export interface WorkspaceAction {
 
 /** What each key lets a role's people do, for the model choosing them. */
 const KEY_WORDS =
-  "post: write in channels; create_channels; record_calls: record a call (everyone in it is told); bring_agents_out: send Lodi to a Google Meet or Teams meeting; mention_everyone; manage_channels: rename, archive and arrange channels; talk_to_agents: call agents by name in channels; dm_agents: write to agents in DMs (their right hand always); assign_work: give agents long work; manage_routines: the routines of agents they talk to; approve_actions: decide agents' approvals (merges, deploys, emails); create_agents; manage_agents: change the agents they talk to (owners and administrators: every agent); pair_computers; own_browsers, own_computers: their own agents' browser or computer; control_browsers, control_computers: every agent's; manage_connectors: connect apps; manage_credentials: AI keys; edit_wiki; upload_files; review_memory: agents' memory and instructions; invite_people; view_usage; view_audit; configure: the workspace's settings; manage_members: people's roles and removing people; manage_roles; manage_billing; administrator: all of them.";
+  "post: write in channels; create_channels; record_calls: record a call (everyone in it is told); bring_agents_out: send Lodi to a Google Meet or Teams meeting; mention_everyone; manage_channels: rename, archive and arrange channels; talk_to_agents: call agents by name in channels; dm_agents: write to agents in DMs (their right hand always); assign_work: delete tasks agents or apps created; manage_routines: the routines of agents they talk to; approve_actions: decide agents' approvals (merges, deploys, emails); create_agents; manage_agents: change the agents they talk to (owners and administrators: every agent); pair_computers; own_browsers, own_computers: their own agents' browser or computer; control_browsers, control_computers: every agent's; manage_connectors: connect apps; manage_credentials: AI keys; edit_wiki; upload_files; review_memory: agents' memory and instructions; invite_people; view_usage; view_audit; configure: the workspace's settings; manage_members: people's roles and removing people; manage_roles; manage_billing; administrator: all of them.";
 
 const KEYS = { type: "array", items: { enum: [...ROLE_PERMISSIONS] }, maxItems: ROLE_PERMISSIONS.length };
 
@@ -941,7 +941,7 @@ const notificationsAction: WorkspaceAction = {
       category: {
         enum: [...NOTICE_CATEGORIES],
         description:
-          "waiting: approvals and questions for them; waitingEmail: the email about approvals still waiting; replies: agents' answers; mentions: people's mentions and DMs; agentMentions: agents' mentions and DMs; agentCalls: whether agents may ring them, in a call, when something is urgent; threads: threads they follow; tasks; routines: routines and missions; computers; reactions.",
+          "waiting: approvals and questions for them; waitingEmail: the email about approvals still waiting; replies: agents' answers; mentions: people's mentions; directMessages: people's DMs; agentMentions: agents' mentions; agentMessages: agents' DMs; routineReports: what routines report; agentCalls: whether agents may ring them, in a call, when something is urgent; threads: threads they follow; tasks; routines: routines that stopped or failed; computers; reactions.",
       },
       on: { type: "boolean" },
     },
@@ -2098,7 +2098,7 @@ async function ownHelpComputers(db: Database, orgId: string, person: string) {
 
 const computerHelpAction: WorkspaceAction = {
   id: "set_computer_help",
-  does: "How one of their own computers helps their agents. first: their agents' asks, routines and long work start there whenever it is free (a reply to a person still starts on the agent's own computer, unless that one is full or away). help: only when the agent's own computer is full or away. off: never. Runs there use their own AI sign-in on that computer, and missions, code sessions and agents with repositories stay on the agent's own computer. Use it when work waits in line on the team's computer and they have a computer of their own.",
+  does: "How one of their own computers helps their agents. first: their agents' asks, routines and long work start there whenever it is free (a reply to a person still starts on the agent's own computer, unless that one is full or away). help: only when the agent's own computer is full or away. off: never. Runs there use their own AI sign-in on that computer, and code sessions and agents with repositories stay on the agent's own computer. Use it when work waits in line on the team's computer and they have a computer of their own.",
   input: {
     type: "object",
     properties: {

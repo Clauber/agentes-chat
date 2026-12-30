@@ -37,6 +37,7 @@ import { issueWorkOf } from "@agenteschat/client/lib/issues";
 import { replyToWorkHere, type WorkLineView } from "@agenteschat/client/lib/long-work";
 import { detailsAt, indentOf, MENTION, nestLevel, type TableAlign, tableAt } from "@agenteschat/client/lib/markdown";
 import { messageMediaOf } from "@agenteschat/client/lib/media";
+import { MISSIONS_RETIRED } from "@agenteschat/client/lib/missions-retired";
 import {
   answeredNotices,
   isAgentOnlyNotice,
@@ -657,6 +658,8 @@ export type ChatRow =
       wordless?: true;
       /** In a DM, right after another agent's message: its name, which the DM leaves out otherwise. */
       named?: true;
+      /** The root of a thread opened for a coding session that holds others too: its card shows there, as theirs do. */
+      sharedRoot?: true;
       /** The works its run handed over whose cards it draws (`placeConsults`). */
       works?: readonly WorkView[];
       /** Its run's questions drawn elsewhere here, space-joined: its pair row leaves them out. */
@@ -1524,11 +1527,17 @@ export function pinTarget(
 export const SLASH_COMMANDS = ["mission", "summary", "remind", "plan", "pause", "resume", "stop"] as const;
 export type SlashCommand = (typeof SLASH_COMMANDS)[number];
 
-export function parseSlash(text: string): { command: SlashCommand; arg: string } | null {
+/** What acts on the conversation's own mission. */
+const MISSION_COMMANDS: ReadonlySet<SlashCommand> = new Set(["plan", "pause", "resume", "stop"]);
+
+/** `inMission`: the conversation has one, which these commands drive. */
+export function parseSlash(text: string, inMission = false): { command: SlashCommand; arg: string } | null {
   const m = /^\/([a-z]+)(?:\s+([\s\S]*))?$/.exec(text.trim());
   if (!m) return null;
   const command = m[1] as SlashCommand;
   if (!SLASH_COMMANDS.includes(command)) return null;
+  // Missions are retired (ADR 0029): "/mission" and what drives one are plain words where there is none.
+  if (MISSIONS_RETIRED && (command === "mission" || (!inMission && MISSION_COMMANDS.has(command)))) return null;
   return { command, arg: (m[2] ?? "").trim() };
 }
 
@@ -1981,6 +1990,12 @@ export function parseInline(text: string): Inline[] {
   marks(text, out, "text");
   return joined(out);
 }
+
+/** `parseInline` of a text whose start (`written`) is outside words, shown as they are: no mark or link is read there. */
+export const parseAfter = (written: string, text: string): Inline[] =>
+  written && text.startsWith(written)
+    ? [{ kind: "text", text: written }, ...parseInline(text.slice(written.length))]
+    : parseInline(text);
 
 /**
  * Blocks: collapsed `<details>` (outside fenced code), then in the text around them fenced code (with its language),

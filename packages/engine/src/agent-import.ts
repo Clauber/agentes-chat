@@ -1,10 +1,11 @@
 import { ValidationError } from "./errors";
-import { can, requirePermission } from "./organizations";
+import { requirePermission } from "./organizations";
 import {
   encodePath,
   fetchGithub,
   GithubMissingError,
   type GithubReadDeps,
+  githubFor,
   hiddenRepository,
   parseGithubUrl,
 } from "./skills";
@@ -176,7 +177,8 @@ async function readHidden(deps: AgentImportDeps, orgId: string, target: GithubTa
  *
  * A repository github.com hides is read through the workspace's GitHub (the
  * GitHub App's token for it, else the connection's) for who edits any agent
- * (`manage_agents`, as installing a skill from a private repository asks):
+ * (`manage_agents`, as installing a skill from a private repository asks)
+ * and is one of the people GitHub is for (`githubFor`):
  * `github.repo_missing` when none reads it, or for anyone else.
  */
 export async function readGithubImport(
@@ -198,8 +200,7 @@ export async function readGithubImport(
     return await readPublic(deps, target);
   } catch (missing) {
     if (!(missing instanceof GithubMissingError)) throw missing;
-    const through = can(membership, "manage_agents") ? deps : { ...deps, github: undefined };
-    const hidden = await readHidden(through, orgId, target);
+    const hidden = await readHidden(await githubFor(deps, { userId: actorId, orgId, membership }), orgId, target);
     if (!hidden) throw missing;
     return hidden;
   }

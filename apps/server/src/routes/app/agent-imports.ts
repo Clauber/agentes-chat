@@ -329,7 +329,7 @@ export function agentImportRoutes(deps: AppDeps) {
       security,
       summary: "Read the files behind a GitHub link to import (nothing is saved)",
       description:
-        "A file link reads that file. A folder link reads, relative to the folder: its Markdown/JSON/YAML, `agents/` (one level of folders), `skills/` (SKILL.md and other Markdown), `cron/jobs.json` and `memory/*.md` (newest first), up to 200 files and 8 MB (4 MB per file). A private repository (github.com answers 404) is read through the workspace's GitHub for who edits any agent: the GitHub App's token for it, else the GitHub connection's, never sent to the app. `github.repo_missing` says in `connection` how the GitHub connection fared (`none`, `refused`, `ok`) and in `app` whether the GitHub App is installed on some account for the workspace.",
+        "A file link reads that file. A folder link reads, relative to the folder: its Markdown/JSON/YAML, `agents/` (one level of folders), `skills/` (SKILL.md and other Markdown), `cron/jobs.json` and `memory/*.md` (newest first), up to 200 files and 8 MB (4 MB per file). A private repository (github.com answers 404) is read through the workspace's GitHub for who edits any agent: the GitHub App's token for it, else the GitHub connection's, never sent to the app. `github.repo_missing` says in `connection` how the GitHub connection fared (`none`, `refused`, `ok`) and in `app` whether the GitHub App is installed on some account for the workspace. `connector.not_for_you`: the workspace's GitHub is only for some people, and not for who asks.",
       request: {
         params: OrgParams,
         body: body(

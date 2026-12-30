@@ -745,7 +745,7 @@ describe("receipts this build doesn't expect", () => {
 });
 
 describe("mission proposed already investigated", () => {
-  test("findings with icons per kind, refs as code chips linked to the repo, the decision highlighted, plan, Ajustar / Começar and the note", async () => {
+  test("findings with icons per kind, refs as code chips linked to the repo, the decision highlighted, the plan, and no way to start it", async () => {
     const state = seedState();
     state.agentRepos = { [ADA_ID]: ["acme/loja-ios"] };
     const api = createFakeApi(state);
@@ -821,7 +821,7 @@ describe("mission proposed already investigated", () => {
     expect(refs[0]?.getAttribute("href")).toContain("https://github.com/search?q=");
     expect(card.textContent).toContain("Plano · 3 itens");
     expect(card.textContent).toContain("Disparar após a 1ª viagem concluída");
-    expect(within(card).getByRole("button", { name: "Começar" })).toBeTruthy();
-    expect(card.textContent).toContain("Começar libera escrever: branch, código e PR. Investigar não precisou de ok.");
+    // Only read: no proposal starts since missions were retired (ADR 0029).
+    expect(within(card).queryByRole("button", { name: "Começar" })).toBeNull();
   });
 });

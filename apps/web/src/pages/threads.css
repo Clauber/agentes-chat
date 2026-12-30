@@ -152,6 +152,10 @@
   max-width: 55%;
   min-width: 0;
 }
+/* On one line with the last message it keeps to the row's middle: the name rises only over a second line. */
+.thread-row :is(.thread-row__head, .thread-row__end) {
+  margin-top: 0;
+}
 .thread-row__head .thread-row__name {
   flex: 0 1 auto;
   max-width: none;
@@ -298,27 +302,36 @@ html:not([data-pointer]) .thread-row__resolved:focus-visible {
 @container threads (max-width: 1000px) {
   /* Two lines beside the 28px face: a face line. The face on the row's top, the name's capitals on its top edge (the
      kit's `.ac-captop` rise on the name's 20px line), and the state and time centred on the name's line (whose middle
-     the rise puts at the capitals' top), not on the row's. 3px more on top keeps a 32px "Resolved" inside the row. */
+     the rise puts at the capitals' top), not on the row's. 11 above and below keeps a 32px "Resolved" inside the row. */
   .thread-row {
     align-items: start;
-    padding-top: 11px;
+    padding-block: 11px;
+    --name-rise: calc(var(--cap-top) - 10px);
   }
   .thread-row__title {
     flex-direction: column;
     align-items: stretch;
     gap: 2px;
   }
-  .thread-row__head {
+  .thread-row .thread-row__head {
     max-width: 100%;
-    margin-top: calc(var(--cap-top) - 10px);
+    margin-top: var(--name-rise);
   }
   .thread-row__name {
     max-width: 100%;
     line-height: 20px;
   }
+  /* A state's pill fills the name's line: its top meets the face's, and the name centres on it instead of rising (the
+     kit's rule for a line that ends on one). */
+  .thread-row:has(.thread-row__state > .ac-chip) {
+    --name-rise: 1px;
+  }
   .thread-row__end {
     grid-template-columns: 192px 64px;
     translate: 0 calc(var(--cap-top) - 50%);
+  }
+  .thread-row__end:has(> .thread-row__state > .ac-chip) {
+    translate: none;
   }
   .thread-row__who {
     display: none;
@@ -340,6 +353,10 @@ html:not([data-pointer]) .thread-row__resolved:focus-visible {
     gap: 4px 8px;
     translate: none;
   }
+  /* The pill is under the words now: the name rises beside its face again. */
+  .thread-row:has(.thread-row__state > .ac-chip) {
+    --name-rise: calc(var(--cap-top) - 10px);
+  }
   .thread-row__state {
     justify-content: flex-start;
   }
@@ -353,6 +370,18 @@ html:not([data-pointer]) .thread-row__resolved:focus-visible {
     position: static;
     transform: none;
     margin-left: auto;
+  }
+  /* No state to show: the time ends the last message's line, never a line of its own with nothing before it. */
+  .thread-row:has(> .thread-row__end > .thread-row__state:empty) {
+    grid-template-columns: 28px minmax(0, 1fr) minmax(var(--control-h-sm), auto);
+    > .thread-row__end {
+      grid-column: 3;
+      align-self: end;
+    }
+    .thread-row__actions {
+      position: absolute;
+      transform: translateY(-50%);
+    }
   }
   /* Touch: the ⋯ ends the title's first line (its 20px line box sits at the row's top plus the rise), so it never takes
      a line of its own under the row, and the time keeps its place on the state's line. */
@@ -374,6 +403,15 @@ html:not([data-pointer]) .thread-row__resolved:focus-visible {
     }
     .thread-row .thread-row__ago {
       visibility: visible;
+    }
+    /* The ⋯ stands over the time, in its column: the title needs no room for it. */
+    .thread-row:has(> .thread-row__end > .thread-row__state:empty) {
+      .thread-row__title {
+        padding-right: 0;
+      }
+      .thread-row__actions {
+        transform: none;
+      }
     }
   }
 }

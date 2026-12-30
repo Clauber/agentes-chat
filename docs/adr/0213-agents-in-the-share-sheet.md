@@ -44,3 +44,20 @@ Ours wasn't: sharing always took the app's icon, then a pick among every agent.
 - Suggestions reach phones only with a new native build, and appear after the person has sent to an agent from that
   build; iOS decides how many and which, and doesn't show them in the simulator.
 - Android has its own way (sharing shortcuts); it is a separate decision.
+
+## Amendment (2026-12-29): people too, by the places a message is forwarded to
+
+"Compartilhar com…" listed agents only, so a photo for a colleague had to go through the conversation's own picker.
+
+1. **The list is forwarding's** (`forwardPlaces`, ADR 0337): people, agents and the channels the person may post in, the
+   latest talked in first, then who they never wrote to, by name, with one search over all of them. An agent whose
+   audience doesn't take the person isn't there, nor somebody they blocked (ADR 0347), which now holds for forwarding
+   too. One conversation at a time.
+2. **One message.** Someone never written to gets their direct conversation opened first (`dms.open`); if that fails
+   nothing was handed over and the button tries again. The conversation then sends the words and files as its own, with
+   its own retry.
+3. **People are suggested too.** A message sent to a person is donated as one to an agent is (`suggestPerson`), with
+   the photo the pushes' faces keep on the phone, else the app's icon. The id is `<workspace>/<person>`, read by the
+   same `pickedOfShareLink`. The native module and the extension don't change. A person's push still carries no
+   conversation id (ADR 0071, amendment of 2026-12-10), so receiving one suggests nobody.
+4. **Android** still offers the app alone in its share sheet; the list inside is the same.

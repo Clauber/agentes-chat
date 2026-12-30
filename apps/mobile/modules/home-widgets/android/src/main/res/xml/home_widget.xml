@@ -2,8 +2,8 @@
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
   android:configure="chat.agentes.homewidgets.ChooseWidgetActivity"
   android:description="@string/home_widget_description"
-  android:initialLayout="@layout/home_widget"
-  android:previewLayout="@layout/home_widget"
+  android:initialLayout="@layout/home_team_still"
+  android:previewLayout="@layout/home_team_still"
   android:minWidth="296dp"
   android:minHeight="110dp"
   android:minResizeWidth="110dp"
@@ -13,4 +13,4 @@
   android:resizeMode="horizontal|vertical"
   android:updatePeriodMillis="0"
   android:widgetCategory="home_screen"
-  android:widgetFeatures="reconfigurable" />
+  android:widgetFeatures="reconfigurable|configuration_optional" />

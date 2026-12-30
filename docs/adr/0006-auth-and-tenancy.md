@@ -50,3 +50,12 @@ receive it.
 - **Accounts from before.** One already in a workspace is never locked out: some pay, and a mistyped address may never
   get the link. The workspace keeps working under a line on top of the work area (web `ConfirmEmailBanner`, phone
   `ConfirmEmailNotice` on Conversas) with "Send a new link" and "Change address", and it may make more workspaces.
+
+## Addendum (2026-12-29): what a mailbox takes back
+
+- **The first time a reset's link or an emailed sign-in code confirms the address** (`confirmByMailbox`), every session
+  ends, with its AI apps, tokens and pushes, and every provider linked before goes. A provider's own sign-in passes by the
+  password, so whoever had made the account with somebody else's address came back in through theirs. The account's own
+  person, who linked one before confirming, links it again.
+- **A confirmation link takes nothing back**: it can't tell its opener from whoever signed up, whose password keeps
+  working. Its email says to ignore it when it wasn't them.

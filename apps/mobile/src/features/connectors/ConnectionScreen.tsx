@@ -42,6 +42,7 @@ import { errorHaptic, goBack, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { TextArea } from "../shared/TextArea";
 import { AgentFaces, DisconnectSheet, useConnectionItem, useConnectionUsers } from "./Access";
+import { AudienceRow } from "./AppAudience";
 import { CodingModeRow } from "./CodingModeRow";
 import { ConnectionCover } from "./ConnectionCover";
 import { openWho, useConnectNow } from "./connect";
@@ -62,8 +63,9 @@ const openRename = (id: string) => router.push(connectorsHref("/rename", { id })
  * A connection, a screen pushed over Conectores (ADR 0016 addendum of 2026-12-10): connecting asked nothing, so this is
  * where its defaults change. Its service's art under a clear bar (a plug's for a server by address), its mark, its
  * name (`ConnectionCover`), the account it signed in as (or that it needs signing in again, with the one button that
- * does it), then a row each: who uses it (their faces, a screen with every agent or only the ones picked), what they
- * can do (a screen of its tools by how they work) and the routine the app brought (ADR 0242), with its switch.
+ * does it), then a row each: who uses it (their faces, a screen with every agent or only the ones picked), who may ask
+ * them to (`AudienceRow`, for who manages connectors), what they can do (a screen of its tools by how they work) and the
+ * routine the app brought (ADR 0242), with its switch.
  * Everything else is in the bar's "…": sign in again, rename, another account of a server by address, to the team,
  * disconnect (the app's sheet, with the faces of who loses it).
  * Each change saves at once. Who can't change it reads the rows. GitHub also lists the agentes.chat app's accounts and
@@ -286,6 +288,7 @@ function Connection({ id }: { id: string }) {
               )}
               {...(acts.giveToAgents ? { chevron: true, onPress: () => openWho(item.id) } : {})}
             />
+            <AudienceRow id={item.id} />
             <GroupedRow
               label={t("connectorUse.tools")}
               value={t("connectors.toolsCount", { count: item.tools })}

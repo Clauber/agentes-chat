@@ -571,6 +571,70 @@ test("two tasks in an existing discussion keep separate details and never replac
   expect(panel.queryByRole("combobox", { name: "Tarefas desta thread" })).toBeNull();
 });
 
+test("a thread opened for one session shows both as cards once it holds another, under a plain header", async () => {
+  const state = seedState();
+  const api = createFakeApi(state);
+  const say = (id: string, threadId: string | null, body: string, meta: Record<string, unknown>, person = false) =>
+    state.messages.push({
+      id,
+      channelId: ENG_ID,
+      threadId,
+      author: person ? { type: "person", id: state.me?.user.id ?? "" } : { type: "agent", id: ADA_ID },
+      body,
+      meta,
+      mentionedAgentIds: [],
+      agentRunId: null,
+      createdAt: new Date().toISOString(),
+    });
+  say("asked", null, "The cart total is wrong. Can you fix it?", {}, true);
+  say("root", null, "I will check the totals.", {
+    codingTask: { id: "Totals", requestId: "asked", acknowledged: true },
+  });
+  const actions: [string, CodingAction][] = [];
+  const read = (id: string): CodingTask => ({
+    id,
+    title: id,
+    threadId: "root",
+    provider: "t3",
+    project: "acme/shop",
+    state: "working",
+    canControl: true,
+    url: null,
+    prUrl: null,
+    prState: null,
+    ci: null,
+    text: null,
+    updatedAt: new Date().toISOString(),
+  });
+  api.code.task = async (_, id) => read(id);
+  api.code.act = async (_, id, input) => {
+    actions.push([id, input]);
+    return { ...read(id), state: "stopped" };
+  };
+  const open = async () => {
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}?thread=root`, { api });
+    await settle(10);
+  };
+  // Alone, its header says how it stands and no card repeats it.
+  await open();
+  expect(threadPanel().getByRole("button", { name: "Detalhes da programação" })).toBeTruthy();
+  expect(threadPanel().queryByRole("region", { name: "Sessão no T3 Code" })).toBeNull();
+  cleanup();
+
+  say("again", "root", "Now export the receipts as PDF, in another session.", {}, true);
+  say("second", "root", "PDF", { codingTask: { id: "PDF" } });
+  await open();
+  const panel = threadPanel();
+  expect(panel.queryByRole("button", { name: "Detalhes da programação" })).toBeNull();
+  expect(panel.getByRole("region", { name: "Mensagens" }).textContent).toMatch(
+    /Can you fix it\?.*I will check the totals\..*Totals.*in another session\..*PDF/s,
+  );
+  const cards = panel.getAllByRole("region", { name: "Sessão no T3 Code" }) as HTMLElement[];
+  expect(cards).toHaveLength(2);
+  await click(within(cards[0] as HTMLElement).getByRole("button", { name: "Parar" }));
+  expect(actions).toEqual([["Totals", { action: "stop" }]]);
+});
+
 test("the ordinary thread and its renamed title remain available when the app status cannot be read", async () => {
   const state = seedState();
   const message = {

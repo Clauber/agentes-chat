@@ -34,6 +34,8 @@ import {
   parseSkillMarkdown,
   postPersonMessage,
   RIGHT_HAND,
+  readGithubImport,
+  readGithubNotes,
   reimportSkill,
   revokeConnection,
   SKILL_LIMITS,
@@ -41,6 +43,7 @@ import {
   saveSkill,
   setAgentAccess,
   setAgentSkills,
+  setConnectionAudience,
   setSurface,
   type ToolContext,
   type TooManyError,
@@ -1010,6 +1013,34 @@ describe("private repositories", () => {
     );
     await expect(reimportSkill(deps, member.id, f.org.id, skill.id)).rejects.toBeInstanceOf(ForbiddenError);
     expect(github.requests.length).toBe(before);
+  });
+
+  test("where the team's GitHub is only for some people, only they read a private link, for a skill, notes or an agent (ADR 0350)", async () => {
+    f = await setup();
+    const connection = await connectGithub();
+    const github = privateGithub();
+    const deps = { ...skillDeps(), fetch: github.fetch, github: { connectors: connectors() } };
+    const url = "https://github.com/acme/private/tree/main/team/review";
+    const { id } = (await importSkillFromUrl(deps, f.owner.id, f.org.id, url)) as SkillDetail;
+    const bia = await addMember(f.db, f.org.id, "admin", "Bia");
+    await setConnectionAudience(f.db, f.owner.id, f.org.id, connection.id, {
+      everyone: false,
+      roleIds: [],
+      userIds: [bia.id],
+    });
+    const ways = (who: string) => [
+      () => importSkillFromUrl(deps, who, f.org.id, url, { list: true }),
+      () => importPickedSkills(deps, who, f.org.id, url, ["team/review"]),
+      () => reimportSkill(deps, who, f.org.id, id),
+      () => updateSkillFromSource(deps, who, f.org.id, id),
+      () => readGithubNotes(deps, who, f.org.id, url),
+      () => readGithubImport(deps, who, f.org.id, url),
+    ];
+    // Being the owner, or managing connectors, doesn't make someone one of them.
+    const before = github.requests.length;
+    for (const read of ways(f.owner.id)) await expect(read()).rejects.toMatchObject({ code: "connector.not_for_you" });
+    expect(github.requests.slice(before).filter((r) => r.auth)).toEqual([]);
+    for (const read of ways(bia.id)) await read();
   });
 
   test("updating falls back to the workspace's other GitHub connection when the one that read it no longer can, and keeps it", async () => {

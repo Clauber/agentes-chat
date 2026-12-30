@@ -7,6 +7,7 @@ import { publishChannelEvent } from "../events";
 import { ago } from "../format";
 import { computerPreparing } from "../machine-provisioning";
 import { missionOfRun } from "../mission-context";
+import { closedToRun } from "../personal-use";
 import { isRightHand } from "../right-hand";
 import { machineScope, NO_HOME_MESSAGE, toolMachineId } from "../right-hand-seats";
 import { replyThreadOf } from "../runs";
@@ -171,9 +172,10 @@ export function createGitToolSource(deps: GitToolDeps): ToolSource {
       async execute(input, c) {
         try {
           const connections = await activeConnections(c.db, c.orgId);
-          const keys = await grantedScopeKeys(c.db, c.orgId, c.agentId);
+          const [keys, closed] = await Promise.all([grantedScopeKeys(c.db, c.orgId, c.agentId), closedToRun(c)]);
           const reads = new Set<string>(
             teamGitConnections(connections)
+              .filter(({ connection }) => !closed.has(connection.id))
               .filter(({ host, connection }) => gitAccess(keys, connection.id, host.id).read)
               .map(({ host }) => host.id),
           );

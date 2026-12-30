@@ -252,7 +252,7 @@ const skillState = (s: typeof skills.$inferSelect, op: SkillOp) =>
   op === "delete" || op === "restore"
     ? Boolean(s.deletedAt) === (op === "delete")
     : op === "lock" || op === "unlock"
-      ? s.locked === (op === "lock")
+      ? (s.agentsLevel === "use") === (op === "lock")
       : s.autoUpdate === (op === "auto_update_on");
 
 async function skillOp(deps: ActionDeps, actorId: string, orgId: string, id: string, op: SkillOp) {

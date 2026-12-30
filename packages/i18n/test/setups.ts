@@ -224,6 +224,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "deleteAccount.serverOwner",
     // Where no email goes, which the Cloud always sends, a password proves it's you (`deletionProof`).
     "proof.addPassword",
+    // Both the app and the recovery codes lost (ADR 0352): only a server that sends no email has no way out of its own.
+    "twoStep.signIn.lostNoEmail",
     // An owner's new-password link exists only where no email goes too (ADR 0158): "Forgot password" pointing to it
     // and the link's refusals.
     "auth.forgotHere.",
@@ -261,6 +263,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "proof.willSend",
     "proof.sent",
     "errors.reauth.code",
+    // The way out for who lost the app and the recovery codes, by a code to the account's address (ADR 0352).
+    "twoStep.signIn.lostLead",
     // An address held for an account that just left it (`changeAccountEmail`): only a server that sends e-mail holds it.
     "auth.flow.emailHeld",
     // An address never confirmed holds anything back only where the server sends e-mail (`emailConfirmation`).

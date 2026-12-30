@@ -1,4 +1,5 @@
 import type { Agent } from "@agenteschat/client";
+import type { QuestionEmail } from "@agenteschat/client/lib/agent-questions";
 import { askKindWords } from "@agenteschat/client/lib/approval-words";
 import { choiceOfKey } from "@agenteschat/client/lib/choices";
 import { plainLine } from "@agenteschat/client/lib/markdown";
@@ -207,6 +208,30 @@ export function askOf(
   return ask ? { ask, on: ask.kind === "approval" ? "approval" : "answer" } : null;
 }
 
+/**
+ * What a question's card says of the email it is asked for: who wrote it, in sight, and behind "Details" its subject
+ * and the agent's reason. Nothing for any other question.
+ */
+export function questionEmailParts(t: TFunction, email: QuestionEmail | null) {
+  if (!email) return undefined;
+  const { from, subject, why } = email;
+  return {
+    about: from,
+    more: t("common.details"),
+    moreName: t("approval.requestDetails"),
+    details: (subject || why) && (
+      <>
+        {subject && (
+          <p className="rq__origin">
+            {t("approval.valueLine", { label: t("approval.email.subject"), value: subject })}
+          </p>
+        )}
+        {why && <p className="rq__origin rq__why-all">{inlineWords(why, "rq-w")}</p>}
+      </>
+    ),
+  };
+}
+
 /** setTimeout's longest wait (about 24.8 days): a later deadline is waited for in steps. */
 const LONGEST_WAIT = 2_147_483_647;
 
@@ -295,6 +320,7 @@ export function RequestCard({
   elsewhere,
   close,
   lead,
+  about,
   heading,
   more,
   moreName,
@@ -344,6 +370,8 @@ export function RequestCard({
    * The agent's own words, at a message's size. A question says what it asks and a pending approval says why in full.
    */
   lead?: ReactNode;
+  /** One quiet line under those words, of the server's: whose email a question is about. */
+  about?: string;
   /**
    * What it asks for, under the agent's words, quieter (an approval's action, a secret's key, ADR 0273): its title,
    * then where it acts, after the service's `mark` at the text's size (never a tile). Decided, the card folds to it and
@@ -595,6 +623,7 @@ export function RequestCard({
   const rest = (
     <>
       {!heading && why}
+      {about && <p className="rq__why rq__why--whole">{about}</p>}
       {/* In a conversation the title line holds the title: here only where it acts. */}
       {heading && (!inChat || heading.where) && (
         <div className="rq__heading">

@@ -22,7 +22,7 @@ import {
   PHASE_STATUS,
 } from "@agenteschat/client/lib/approval-card";
 import { aheadPhase, approvalEndedAt } from "@agenteschat/client/lib/approval-kind";
-import { approvalWords } from "@agenteschat/client/lib/approval-origin";
+import { approvalWords, writtenWhy } from "@agenteschat/client/lib/approval-origin";
 import {
   type ApprovalEffect,
   type ApprovalUndo,
@@ -112,7 +112,7 @@ import { useReveal } from "@/hooks/useReveal";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { TYPED_VALUES } from "@/i18n";
 import { Trans } from "@/i18n/Trans";
-import { inlineWords, Markdown } from "@/lib/markdown";
+import { Markdown, wordsAfter } from "@/lib/markdown";
 import { useToast } from "@/lib/toast";
 import "./approvals.css";
 
@@ -1021,7 +1021,7 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
       {why && (
         <div className="ap-review__sect">
           <p ref={whyBox} className={cx("ap-review__why", foldWhy && "is-folded")}>
-            {inlineWords(why)}
+            {wordsAfter(writtenWhy(a), why)}
           </p>
           {foldWhy && whyCut && (
             <Button variant="link" className="folded-body__more" onClick={() => setWhyOpen(true)}>

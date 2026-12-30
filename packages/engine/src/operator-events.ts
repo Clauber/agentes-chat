@@ -1,5 +1,5 @@
 import type { DesktopStart } from "@agenteschat/adapters";
-import { and, asc, type Database, type Executor, eq, lt, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
+import { and, asc, type Database, type Executor, eq, lt, ne, or, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
 import { z } from "zod";
 import { decodeCursor, encodeCursor } from "./cursor";
 import { ValidationError } from "./errors";
@@ -43,6 +43,7 @@ export type OperatorEventType =
   | "task.finished"
   | "desktop_control.ended"
   | "content.viewed"
+  | "access_records.viewed"
   | "support.requested"
   | "support.replied"
   | "platform_ai.threshold"
@@ -89,6 +90,15 @@ export async function recordContentViewed(
 ) {
   const { orgId, ...data } = view;
   await insertEvents(db, [{ type: "content.viewed", orgId, data }]);
+}
+
+/** `access_records.viewed`, whether events are on or not: an account's access records never leave without it (ADR 0353). */
+export async function recordAccessViewed(
+  db: Executor,
+  view: { userId: string; reason: string; operator: string; from: string; to: string },
+) {
+  const { userId, ...data } = view;
+  await insertEvents(db, [{ type: "access_records.viewed", userId, data }]);
 }
 
 /**
@@ -339,11 +349,19 @@ export async function adoptRestoredOperatorEvents(db: Executor): Promise<number>
   return moved.length;
 }
 
-/** Deletes events older than `days`; returns how many. */
-export async function pruneOperatorEvents(db: Executor, days = OPERATOR_EVENTS_KEEP_DAYS): Promise<number> {
+/**
+ * Deletes events older than `days`; returns how many. Who read an account's access records stays at least as long as
+ * the records do (`accessRecordsDays`, ADR 0353).
+ */
+export async function pruneOperatorEvents(
+  db: Executor,
+  days = OPERATOR_EVENTS_KEEP_DAYS,
+  accessRecordsDays = 0,
+): Promise<number> {
+  const before = (n: number) => lt(operatorEvents.createdAt, new Date(Date.now() - n * 86_400_000));
   const deleted = await db
     .delete(operatorEvents)
-    .where(lt(operatorEvents.createdAt, new Date(Date.now() - days * 86_400_000)))
+    .where(and(before(days), or(ne(operatorEvents.type, "access_records.viewed"), before(accessRecordsDays))))
     .returning({ id: operatorEvents.id });
   return deleted.length;
 }

@@ -186,9 +186,14 @@ address is on for every agent.
     a teammate the run asked in its own conversation with them, also when it works in a channel. The rest that speaks in
     a conversation stays refused.
     Its card, its notification and an outside chat carry the server's line with the email's sender and subject, as an
-    approval's does. No address on it is a link and each of the agent's texts is one line, so none passes for the
-    server's: the agent wrote them while it read a stranger's email. The card is marked `readOutside` (ADR 0117), so the
-    person's other work in that conversation doesn't take it for a proposal of the agent's or learn from it.
+    approval's does. On the card that line comes in its parts, so the question reads at a glance: the question, then who
+    wrote it, always with the address (a stranger picks their own name), and behind "Details" the subject and the
+    agent's reason. So the agent writes only what it needs to know, never who wrote or about what, and its reason, which
+    every other question must give (ADR 0053), may be left out. Any other question keeps its reason in sight, as it may
+    be all that says what is asked. No address on it is a link and each of the agent's texts is one line, so none passes
+    for the server's: the agent wrote them while it read a stranger's email. The card is marked `readOutside` (ADR
+    0117), so the person's other work in that conversation doesn't take it for a proposal of the agent's or learn from
+    it.
     What the person answers is from inside the workspace. From the moment they do, `holdsInside` counts the question
     itself, so what an outsider's run sends waits on the card a person reads whole (item 7), and it sets no follow-up:
     a computer brain may still be in the turn it asked in. Asked again there, it hears that it was answered, never the
@@ -301,7 +306,9 @@ address is on for every agent.
 - Deleting an agent deletes its email, its rooms and its inbox. What it sent in the last 7 days stays as rows with no
   words, names or recipients, so that deleting an agent doesn't clear the workspace's bounces.
 - A server where the feature is turned off later still deletes the email it has in its time.
-- Turning an address off keeps it and its inbox. Email that arrives meanwhile is not brought in later.
+- Turning an address off keeps it and its inbox. A job then has the inbox refuse email while the sender's server hands it
+  over (`receiving`: 550 5.2.1), so that server tells its sender: we send no email about it. A MillionSend from before
+  that field goes on taking the email. What still arrives is dropped, and not brought in later.
 - Resetting a workspace deletes its agents, so its assistant gets a new address: the old name can't be told apart from
   one given again.
 - An email somebody let out of MillionSend's quarantine there is taken in here by the next look at it, but for one a person

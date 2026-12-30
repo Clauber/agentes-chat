@@ -362,6 +362,141 @@ describe("calls in a conversation", () => {
     expect(document.querySelector(".call-mini")).toBeTruthy();
   });
 
+  test("the small window and the notices keep over the message box on top, and a thread leaves the window in reach", async () => {
+    // The conversation's message box takes 100 at the window's foot, a thread's 160.
+    const tall = (el: HTMLElement) => (!el.matches(".channel__composer") ? 0 : el.closest(".thread-panel") ? 160 : 100);
+    // The conversation's is as wide as the page, until a column stands beside it. The thread's is over its right half.
+    let wide = window.innerWidth;
+    const half = window.innerWidth / 2;
+    const layout = (
+      name: "offsetHeight" | "offsetTop" | "offsetLeft" | "offsetWidth",
+      of: (el: HTMLElement) => number,
+    ) => {
+      const real = Object.getOwnPropertyDescriptor(HTMLElement.prototype, name) as PropertyDescriptor;
+      Object.defineProperty(HTMLElement.prototype, name, {
+        configurable: true,
+        get(this: HTMLElement) {
+          return of(this);
+        },
+      });
+      return () => Object.defineProperty(HTMLElement.prototype, name, real);
+    };
+    const restore = [
+      layout("offsetHeight", tall),
+      layout("offsetTop", (el) => (tall(el) ? window.innerHeight - tall(el) : 0)),
+      layout("offsetLeft", (el) => (tall(el) === 160 ? half : 0)),
+      layout("offsetWidth", (el) => (tall(el) === 160 ? half : tall(el) ? wide : 0)),
+    ];
+    const Observer = globalThis.ResizeObserver;
+    const boxes = new Set<() => void>();
+    globalThis.ResizeObserver = class extends Observer {
+      constructor(private readonly seen: ResizeObserverCallback) {
+        super(seen);
+      }
+      override observe(el: Element) {
+        if (!el.matches(".channel__composer")) return;
+        const tell = () => this.seen([], this);
+        boxes.add(tell);
+        tell();
+      }
+    };
+    const beside = async (width: number) => {
+      wide = width;
+      for (const tell of boxes) tell();
+      // A box in a glide is read once it rests.
+      await act(() => new Promise((done) => setTimeout(done, 150)));
+    };
+    const state = withCall(seedState());
+    state.messages.push({
+      id: "m-general",
+      channelId: GENERAL_ID,
+      threadId: null,
+      author: { type: "person", id: "u-joao" },
+      body: "Bom dia",
+      mentionedAgentIds: [],
+      agentRunId: null,
+      createdAt: NOW.toISOString(),
+    });
+    const { router } = await open(state);
+    await click(screen().getByRole("button", { name: "Entrar" }));
+    const go = (thread?: string) =>
+      act(async () => {
+        await router.navigate({
+          to: "/org/$orgId/c/$channelId",
+          params: { orgId: ORG_ID, channelId: GENERAL_ID },
+          search: { thread },
+        });
+      });
+    const mini = () => document.querySelector("body > .call-mini") as HTMLElement;
+    const foot = () =>
+      window.innerHeight - Number.parseFloat(mini().style.top) - Number.parseFloat(mini().style.height);
+    const notices = () => (document.querySelector(".ac-toasts") as HTMLElement).style;
+    await go();
+    await settle(4);
+    expect(foot()).toBe(100 + 16);
+    expect(notices().getPropertyValue("--foot-room")).toBe("100px");
+    // In their corner, it lifts them over its own bar.
+    expect(notices().getPropertyValue("--call-room")).toBe(
+      `${window.innerHeight - Number.parseFloat(mini().style.top)}px`,
+    );
+    // A column opens beside the conversation: its box now ends where the window starts, so the window comes down to
+    // the corner. The wider notices still reach the box.
+    await beside(Number.parseFloat(mini().style.left));
+    expect(foot()).toBeLessThan(20);
+    expect(notices().getPropertyValue("--foot-room")).toBe("100px");
+    // Dragged over the box it is held by the pointer alone. Let go, it rises over it, and comes down back at the right.
+    const drag = (from: number, to: number, down = 0) => {
+      fireEvent.pointerDown(mini(), { button: 0, clientX: from, clientY: 500 });
+      fireEvent.pointerMove(mini(), { clientX: to, clientY: 500 + down });
+      const held = mini().style.transform;
+      fireEvent.pointerUp(mini(), { clientX: to, clientY: 500 + down });
+      return held;
+    };
+    const across = window.innerWidth - 100;
+    expect(drag(across, 100)).toEndWith(", 0px)");
+    expect(mini().style.left).toBe("16px");
+    expect(foot()).toBe(100 + 16);
+    drag(100, across, 100);
+    expect(foot()).toBe(16);
+    // Let go a little over the box on the other side, it rests on it.
+    drag(across, 100, -134);
+    expect(foot()).toBe(100 + 16);
+    drag(100, across, 100);
+    expect(foot()).toBe(16);
+    // The browser's window resized: the box beside it moves with it, so the window keeps its corner, at once and in a
+    // much taller page, and its height when it was left above it.
+    const resize = (width: number, height: number) => {
+      wide += width - window.innerWidth;
+      Object.assign(window, { innerWidth: width, innerHeight: height });
+      act(() => void window.dispatchEvent(new Event("resize")));
+    };
+    const { innerWidth, innerHeight } = window;
+    resize(innerWidth - 60, innerHeight);
+    expect(foot()).toBe(16);
+    resize(innerWidth - 60, innerHeight + 200);
+    expect(foot()).toBe(16);
+    drag(200, 200, -134);
+    resize(innerWidth, innerHeight + 200);
+    expect(foot()).toBe(16 + 134);
+    drag(200, 200, 134);
+    resize(innerWidth, innerHeight);
+    await beside(window.innerWidth);
+    expect(foot()).toBe(100 + 16);
+    await go("m-general");
+    await settle(4);
+    const pane = document.querySelector("body > .thread-panel") as HTMLElement;
+    expect(foot()).toBe(160 + 16);
+    // One layer, the later on top.
+    expect(pane.compareDocumentPosition(mini()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(mini().closest("[inert]")).toBeNull();
+    await go();
+    await settle(4);
+    expect(foot()).toBe(100 + 16);
+    cleanup();
+    globalThis.ResizeObserver = Observer;
+    for (const put of restore) put();
+  });
+
   test("raised hands show on their tiles with their place in line, and an agent stopped from speaking", async () => {
     await open(
       withCall(

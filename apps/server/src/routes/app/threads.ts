@@ -136,7 +136,10 @@ const ListQuery = z.object({
   tab: Tab.optional(),
   agentId: z.uuid().optional(),
   needsYou: z.stringbool().optional(),
-  mine: z.stringbool().optional(),
+  mine: z.stringbool().optional().openapi({
+    description:
+      "Over every conversation the list is always mine: the threads I follow, am mentioned in, or where something waits on me. Within a channel, every thread of it unless this narrows it the same way.",
+  }),
   q: z.string().max(200).optional(),
   cursor: z.string().max(400).optional(),
   limit: z.coerce.number().int().min(1).max(100).optional(),

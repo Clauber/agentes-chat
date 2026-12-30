@@ -15,17 +15,20 @@ import {
 import { and, type Database, eq, isNull, lte, or, schema } from "@agenteschat/db";
 import { getAgentCached } from "../agents";
 import { recordAudit } from "../audit";
+import { isLimited } from "../connectors/audience";
 import { activeConnections } from "../connectors/connections";
 import { ago } from "../format";
 import type { MachineCaller, MachineCallOptions, MachineStatus } from "../machine-hub";
 import { MachineOfflineError, MachinePausedError, REMOVED_COMPUTER_MESSAGE } from "../machines";
 import { missionOfRun } from "../mission-context";
+import { closedToRun, closedToWorkingRuns } from "../personal-use";
 import { isRightHand } from "../right-hand";
 import { rightHandPlaceOn } from "../right-hand-seats";
 import { runnerUpdateWay } from "../runner-update";
 import { SAY_NOW_TOOL } from "../say-now";
 import { standingRefusal } from "../standing";
 import { grantedScopeKeys } from "../tools/scopes";
+import { gitHostsClosedTo, githubLimited } from "./audience";
 import { agentCommitEmail, GIT_TOKEN_TTL_SECONDS, gitProxyBase, issueGitToken, machineGitGen } from "./credential";
 import { appTokenForRepo, botIdentity, boundInstallations, type GitHubAppConfig, type GitHubHttp } from "./github-app";
 import {
@@ -38,6 +41,7 @@ import {
   refInList,
   repoRefName,
   teamGitConnection,
+  teamGitConnections,
 } from "./hosts";
 import { gitAccess, gitScopes } from "./proxy";
 import { agentRepositoryList, type CodeCheckout, codePrompt, repoInList } from "./repos";
@@ -58,7 +62,9 @@ type KnownCheckout = schema.KnownCheckout;
  * alone (contents: read), so its fetches go straight to GitHub instead of
  * through this server; pushes still go through the proxy. Never the
  * connection's own (OAuth or pasted) token: without the App, all of it goes
- * through the proxy.
+ * through the proxy. So does all of it where the team's GitHub is only for
+ * some people (ADR 0350): the proxy asks at each command who the agent works
+ * for, and a token left on the computer would answer to nobody for its hour.
  */
 export interface MachineGitDeps {
   db: Database;
@@ -159,8 +165,9 @@ export async function machineGitSetup(
 
 /**
  * Single-repository read tokens of our GitHub App for the repositories among `repos` the agent may use, keyed by
- * repository; empty without the App, on an older runner, where the App isn't installed, or for an agent that is
- * archived, held or suspended (as the proxy refuses it). Only what the runner takes as an installation token
+ * repository; empty without the App, on an older runner, where the App isn't installed, where the team's GitHub is only
+ * for some people (`githubLimited`: whoever the agent works for next would find the token there), or for an agent that
+ * is archived, held or suspended (as the proxy refuses it). Only what the runner takes as an installation token
  * (`GITHUB_APP_TOKEN`), never the connection's own. Never throws: a repository without a token fetches through the
  * proxy. Each token handed out is audited as a fetch (`via: github-direct`): the fetches themselves no longer pass
  * through us.
@@ -180,6 +187,7 @@ export async function directFetchTokens(
       .from(schema.agents)
       .where(and(eq(schema.agents.id, target.agentId), eq(schema.agents.orgId, target.orgId)));
     if (!agent || agent.archivedAt || (await standingRefusal(deps.db, target.orgId, target.agentId))) return out;
+    if (await githubLimited(deps.db, target.orgId)) return out;
     const list = await agentRepositoryList(deps.db, target.orgId, target.agentId);
     const tenant = { db: deps.db, orgId: target.orgId };
     await Promise.all(
@@ -234,7 +242,14 @@ async function checkoutsOnMachine(
 export async function cloneOnMachine(
   deps: MachineGitDeps,
   target: { orgId: string; agentId: string; machineId: string; scope: AgentScope },
-  input: { repo: string; dir?: string; signal?: AbortSignal; onOutput?: MachineCallOptions["onOutput"] },
+  input: {
+    repo: string;
+    dir?: string;
+    signal?: AbortSignal;
+    onOutput?: MachineCallOptions["onOutput"];
+    /** Who it is for, where no run says it (a code session being made ready): refused where the host isn't for them. */
+    forPerson?: string | null;
+  },
 ): Promise<GitSyncRepo> {
   const status = await deps.hub.status(target.machineId);
   const unavailable = machineGitUnavailable(status, target.orgId);
@@ -242,7 +257,11 @@ export async function cloneOnMachine(
   const ref = parseRepoRef(input.repo);
   if (!ref) throw new Error(`${input.repo} names no repository`);
   const host = GIT_HOSTS[ref.host];
-  const setup = await machineGitSetup(deps, target.orgId, target.agentId, target.machineId, target.scope, ref.host);
+  const closed =
+    input.forPerson !== undefined && (await gitHostsClosedTo(deps.db, target.orgId, input.forPerson)).has(ref.host);
+  const setup = closed
+    ? null
+    : await machineGitSetup(deps, target.orgId, target.agentId, target.machineId, target.scope, ref.host);
   if (!setup) {
     throw new Error(
       `You have no git access to ${host.label} here (scope ${gitScopes(ref.host).read}), or ${host.label} isn't connected.`,
@@ -462,8 +481,36 @@ const syncedElsewhere = (row: CheckoutRow | undefined, now: Date) =>
       now.getTime() - row.syncStartedAt.getTime() < CHECKOUT_WAIT_MS,
   );
 
-/** Where the agent's git runs on the computer, each git host's setup GitHub first; null when nothing can run there. */
-async function gitOn(deps: MachineGitDeps, orgId: string, agentId: string, machineId: string) {
+type Hosts = ReadonlySet<GitHostId>;
+const NO_HOST: Hosts = new Set();
+
+/**
+ * The git hosts only for some people (ADR 0350) that the agent may not use: in `runId`'s work (`run`), and in all it
+ * works on now (`now`), as the proxy judges each command (`closedToWorkingRuns`). Without a run, both are the latter.
+ */
+async function closedHosts(
+  db: Database,
+  { orgId, agentId }: { orgId: string; agentId: string },
+  runId?: string,
+): Promise<{ run: Hosts; now: Hosts }> {
+  const limited = teamGitConnections(await activeConnections(db, orgId)).filter((c) => isLimited(c.connection));
+  if (limited.length === 0) return { run: NO_HOST, now: NO_HOST };
+  const [working, closed] = await Promise.all([
+    Promise.all(limited.map((c) => closedToWorkingRuns(db, agentId, c.connection))),
+    runId ? closedToRun({ db, orgId, agentId, runId }) : null,
+  ]);
+  const now = new Set(limited.filter((_, i) => working[i]).map((c) => c.host.id));
+  return { run: closed ? new Set(limited.filter((c) => closed.has(c.connection.id)).map((c) => c.host.id)) : now, now };
+}
+
+/** The entries of a list of repositories on the hosts that aren't closed. */
+const onOpenHosts = (names: readonly string[], closed: Hosts) => names.filter((r) => !closed.has(hostOfEntry(r)));
+
+/**
+ * Where the agent's git runs on the computer, each git host's setup GitHub first, but the `closed` ones; null when
+ * nothing can run there.
+ */
+async function gitOn(deps: MachineGitDeps, orgId: string, agentId: string, machineId: string, closed: Hosts) {
   const status = await deps.hub.status(machineId);
   if (!status || machineGitUnavailable(status, orgId)) return null;
   // Every git host the workspace connected and this agent may read (ADR 0227), GitHub first: each one's checkouts
@@ -471,6 +518,7 @@ async function gitOn(deps: MachineGitDeps, orgId: string, agentId: string, machi
   const setups = (
     await Promise.all(
       GIT_HOST_IDS.map(async (host) => {
+        if (closed.has(host)) return [];
         const setup = await machineGitSetup(deps, orgId, agentId, machineId, undefined, host);
         return setup ? [{ host, setup }] : [];
       }),
@@ -534,7 +582,9 @@ const syncOn = (
 /**
  * A sync (fetch + fast-forward of each default branch) of the agent's checkouts, started now in this process and
  * kept in `syncing` until it ends; what it found is written for every process's next turn. A repository still in its
- * backoff after a failure is left out. Never throws: a sync that fails resolves null.
+ * backoff after a failure is left out, and so are those of a host that isn't for whoever the agent works for now
+ * (`closed`): they stay as they were, with no failure to wait out when its people come back. Never throws: a
+ * sync that fails resolves null.
  */
 function startCheckoutSync(
   deps: MachineGitDeps,
@@ -543,14 +593,16 @@ function startCheckoutSync(
   list: CheckoutList,
   before: readonly KnownCheckout[],
   now: Date,
+  closed: Hosts,
 ): Promise<KnownCheckout[] | null> {
   const { machineId } = at;
-  const { status, setups, github } = git;
+  const { status, setups } = git;
   const sync = async (): Promise<KnownCheckout[] | null> => {
+    const github = closed.has("github") ? undefined : git.github;
     const waiting = new Set(before.filter((b) => (b.retryAt ?? 0) > now.getTime()).map((b) => b.repo.toLowerCase()));
     const due = (repo: string) => !waiting.has(repo.toLowerCase());
     const found =
-      list.wildcard && deps.github && status.protocol >= GIT_STATELESS_TOKEN_PROTOCOL
+      github && list.wildcard && deps.github && status.protocol >= GIT_STATELESS_TOKEN_PROTOCOL
         ? await checkoutsOnMachine(deps.hub, machineId, git.first.setup.agent)
         : [];
     // A repository in its backoff is left out, so the computer isn't asked for every checkout it has
@@ -587,7 +639,7 @@ function startCheckoutSync(
       answered.push(...reply.repos);
     }
     for (const { host, setup } of setups) {
-      if (host === "github") continue;
+      if (host === "github" || closed.has(host)) continue;
       const refs = list.otherRefs.filter((ref) => ref.host === host && due(repoRefName(ref)));
       if (refs.length === 0) continue;
       const request = refs
@@ -597,7 +649,9 @@ function startCheckoutSync(
       for (const r of reply.repos) answered.push({ ...r, repo: repoRefName({ host, path: r.repo }) });
     }
     const done = deps.now?.() ?? new Date();
-    const merged = mergeCheckouts(before, answered, done.getTime());
+    const left = before.filter((b) => closed.has(hostOfEntry(b.repo)));
+    const asOf = before.filter((b) => !left.includes(b));
+    const merged = [...mergeCheckouts(asOf, answered, done.getTime()), ...left];
     await deps.db.update(schema.agentCheckouts).set({ repos: merged, syncedAt: done }).where(checkoutKey(at));
     return merged;
   };
@@ -654,10 +708,11 @@ export async function prepareAgentCode(deps: MachineGitDeps, turn: CodeTurn): Pr
   const machineId = turn.session?.machineId;
   if (!machineId) return null;
   try {
-    const git = await gitOn(deps, turn.orgId, turn.agentId, machineId);
+    const at = { orgId: turn.orgId, agentId: turn.agentId, machineId };
+    const closed = await closedHosts(deps.db, at, turn.runId);
+    const git = await gitOn(deps, turn.orgId, turn.agentId, machineId, closed.run);
     if (!git) return null;
     const now = deps.now?.() ?? new Date();
-    const at = { orgId: turn.orgId, agentId: turn.agentId, machineId };
     const [row] = await deps.db.select().from(schema.agentCheckouts).where(checkoutKey(at));
     // A chat turn starts in the agent's folder (""); a mission's turn (its thread) works in the mission's own folder;
     // a session started afresh there because its folder was gone stays there. Those update no checkout, but their
@@ -692,12 +747,13 @@ export async function prepareAgentCode(deps: MachineGitDeps, turn: CodeTurn): Pr
       creditLine(deps, turn),
       checkoutList(deps, turn.orgId, turn.agentId, git),
     ]);
-    const known = row?.syncedAt ? row.repos : null;
+    const known = row?.syncedAt ? row.repos.filter((r) => !closed.run.has(hostOfEntry(r.repo))) : null;
     const unknown = !known || list.answerable.some((r) => !known.some((k) => sameRepo(k.repo, r)));
     const key = `${turn.agentId}\0${machineId}`;
     let updating = syncing.has(key) || syncedElsewhere(row, now);
-    if (!updating && (await claimCheckoutSync(deps.db, at, now, unknown ? 0 : CHECKOUT_SYNC_EVERY_MS))) {
-      void startCheckoutSync(deps, at, git, list, known ?? [], now);
+    const syncs = git.setups.some(({ host }) => !closed.now.has(host));
+    if (!updating && syncs && (await claimCheckoutSync(deps.db, at, now, unknown ? 0 : CHECKOUT_SYNC_EVERY_MS))) {
+      void startCheckoutSync(deps, at, git, list, row?.syncedAt ? row.repos : [], now, closed.now);
       updating = true;
     }
     const fresh = freshnessLine({
@@ -711,8 +767,8 @@ export async function prepareAgentCode(deps: MachineGitDeps, turn: CodeTurn): Pr
     return codeSetupOf(known ?? [], {
       turn,
       every: list.every,
-      explicit: known ? list.explicit : [],
-      others: known ? list.others : [],
+      explicit: known ? onOpenHosts(list.explicit, closed.run) : [],
+      others: known ? onOpenHosts(list.others, closed.run) : [],
       credit,
       fresh,
       updating,
@@ -743,7 +799,8 @@ export async function waitForCheckouts(
   at: { orgId: string; agentId: string; machineId: string },
   signal?: AbortSignal,
 ): Promise<CheckoutsWaited | null> {
-  const git = await gitOn(deps, at.orgId, at.agentId, at.machineId);
+  const closed = (await closedHosts(deps.db, at)).now;
+  const git = await gitOn(deps, at.orgId, at.agentId, at.machineId, closed);
   if (!git) return null;
   const key = `${at.agentId}\0${at.machineId}`;
   const read = async () => (await deps.db.select().from(schema.agentCheckouts).where(checkoutKey(at)))[0];
@@ -763,7 +820,7 @@ export async function waitForCheckouts(
       })();
     } else if (await claimCheckoutSync(deps.db, at, now, CHECKOUT_FRESH_MS)) {
       const list = await checkoutList(deps, at.orgId, at.agentId, git);
-      running = startCheckoutSync(deps, at, git, list, row?.syncedAt ? row.repos : [], now);
+      running = startCheckoutSync(deps, at, git, list, row?.syncedAt ? row.repos : [], now, closed);
     }
   }
   const credential = syncing.get(`${key}\0credential`);
@@ -780,7 +837,7 @@ export async function waitForCheckouts(
   const row = await read();
   const list = await agentRepositoryList(deps.db, at.orgId, at.agentId);
   return {
-    checkouts: (row?.repos ?? []).filter((r) => refInList(list, r.repo)),
+    checkouts: (row?.repos ?? []).filter((r) => refInList(list, r.repo) && !closed.has(hostOfEntry(r.repo))),
     syncedAt: row?.syncedAt ?? null,
     done,
   };

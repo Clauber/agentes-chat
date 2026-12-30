@@ -4,6 +4,7 @@ import { and, countQueries, eq, inArray, isNull, rowsOf, schema, sql, tracingLog
 import { issuedBy } from "@agenteschat/db/testing";
 import {
   AGENT_MAIL_PROVISION_JOB,
+  AGENT_MAIL_RECEIVING_JOB,
   AGENT_MAIL_RELEASE_JOB,
   AGENT_MAIL_RENAME_JOB,
   addressForNewAgent,
@@ -246,17 +247,17 @@ describe("names", () => {
     await world();
     const ada = await make("Ada");
     await drain();
-    const { renameInbox } = ms.mail;
+    const { updateInbox } = ms.mail;
     let crossed = false;
-    ms.mail.renameInbox = async (inboxId, names) => {
+    ms.mail.updateInbox = async (inboxId, sent) => {
       if (!crossed) {
         crossed = true;
         // The newer rename, whole, between this one's read and its call.
         await updateAgent(f.db, f.owner.id, f.org.id, ada.id, { name: "Hopper" });
         await f.db.delete(outbox).where(eq(outbox.kind, "agent_mail.rename"));
-        await renameInbox(inboxId, fromNames("Hopper", "Acme"));
+        await updateInbox(inboxId, { fromNames: fromNames("Hopper", "Acme"), receiving: true });
       }
-      return renameInbox(inboxId, names);
+      return updateInbox(inboxId, sent);
     };
     await updateAgent(f.db, f.owner.id, f.org.id, ada.id, { name: "Grace" });
     await drain();
@@ -575,6 +576,164 @@ describe("on and off", () => {
     await remove(f.agent.id);
     await drain();
     expect(inboxes()).toEqual([]);
+  });
+});
+
+describe("a switched-off address refuses its email", () => {
+  const receives = async (agentId: string) => {
+    const own = await currentAddress(f.db, agentId);
+    return [...ms.inboxes.values()].find((i) => i.address === own?.address)?.receiving;
+  };
+  const off = (agent: { id: string; orgId: string }) => setAddressEnabled(f.db, agent, false);
+  const on = (agent: { id: string; orgId: string }) => setAddressEnabled(f.db, agent, true);
+  const write = async (agentId: string) =>
+    ms.deliver({ from: "Rui <rui@example.net>", to: (await address(agentId)) ?? "" });
+
+  test("off, a sender is refused; on, the inbox takes email again, its id the same", async () => {
+    await world();
+    const ada = await make("Ada");
+    await drain();
+    const before = await currentAddress(f.db, ada.id);
+    await off(ada);
+    await drain();
+    await expect(write(ada.id)).rejects.toThrow("550 5.2.1");
+    await on(ada);
+    await drain();
+    expect((await write(ada.id)).webhooks).toHaveLength(1);
+    expect((await currentAddress(f.db, ada.id))?.inboxId).toBe(before?.inboxId ?? "");
+  });
+
+  test("switches that cross end on the last one, whichever call the provider hears last", async () => {
+    await world();
+    const ada = await make("Ada");
+    const { updateInbox } = ms.mail;
+    for (const last of [true, false]) {
+      ms.mail.updateInbox = updateInbox;
+      await setAddressEnabled(f.db, ada, last);
+      await drain();
+      let crossed = false;
+      ms.mail.updateInbox = async (ref, sent) => {
+        if (!crossed) {
+          crossed = true;
+          // The other switch and its job, whole, between this one's read and its call.
+          await setAddressEnabled(f.db, ada, last);
+          await drain();
+          expect(await receives(ada.id)).toBe(last ? "enabled" : "disabled");
+        }
+        return updateInbox(ref, sent);
+      };
+      await setAddressEnabled(f.db, ada, !last);
+      await drain();
+      expect(crossed).toBe(true);
+      expect(await receives(ada.id)).toBe(last ? "enabled" : "disabled");
+    }
+  });
+
+  test("turned off while its inbox is being made, the inbox refuses once it is there", async () => {
+    await world();
+    const ada = await make("Ada");
+    const { createInbox } = ms.mail;
+    ms.mail.createInbox = async (input) => {
+      const made = await createInbox(input);
+      await off(ada);
+      return made;
+    };
+    await drain();
+    expect(await receives(ada.id)).toBe("disabled");
+  });
+
+  test("turned off after an inbox was made whose answer was lost, that one refuses too; on takes it over", async () => {
+    await world();
+    ms.next("POST /inboxes", "lost");
+    const ada = await make("Ada");
+    await drain();
+    await off(ada);
+    await drain(later(MINUTE));
+    expect((await currentAddress(f.db, ada.id))?.inboxId).toBeNull();
+    await drain(later(5 * MINUTE));
+    expect(await receives(ada.id)).toBe("disabled");
+    await on(ada);
+    await drain(later(6 * MINUTE));
+    expect(await currentAddress(f.db, ada.id)).toMatchObject({ state: "ready", inboxId: [...ms.inboxes.keys()][0] });
+    expect(await receives(ada.id)).toBe("enabled");
+  });
+
+  test("made without email, or turned off before its inbox was asked for, an agent gets none", async () => {
+    await world();
+    const ada = await make("Ada", { email: false });
+    const bob = await make("Bob");
+    await off(bob);
+    await drain(later(5 * MINUTE));
+    expect(ms.inboxes.size).toBe(0);
+    expect((await jobs(AGENT_MAIL_RECEIVING_JOB)).map((j) => [j.payload.addressId, j.status])).toEqual([
+      [(await currentAddress(f.db, bob.id))?.id, "done"],
+    ]);
+    await on(ada);
+    await drain();
+    expect(await receives(ada.id)).toBe("enabled");
+  });
+
+  test("a provider that can't answer is asked again until it does", async () => {
+    await world();
+    const ada = await make("Ada");
+    await drain();
+    await off(ada);
+    ms.next("PATCH /inboxes", { status: 429, name: "rate_limit_exceeded" });
+    ms.next("PATCH /inboxes", "unreachable");
+    await drain();
+    await drain(later(MINUTE));
+    expect(await receives(ada.id)).toBe("enabled");
+    await drain(later(10 * MINUTE));
+    expect(await receives(ada.id)).toBe("disabled");
+  });
+
+  // A 422 is each of the three names it could go by refused, one after the other.
+  for (const [status, name, times] of [
+    [403, "restricted_api_key", 1],
+    [422, "validation_error", 3],
+  ] as const)
+    test(`a switch refused with a ${status} still reaches the inbox`, async () => {
+      await world();
+      const ada = await make("Ada");
+      await drain();
+      for (const [turn, receiving] of [[off, "disabled"] as const, [on, "enabled"] as const]) {
+        await turn(ada);
+        ms.next("PATCH /inboxes", { status, name }, times);
+        await drain();
+        expect(await receives(ada.id)).not.toBe(receiving);
+        await drain(later(10 * MINUTE));
+        expect(await receives(ada.id)).toBe(receiving);
+      }
+    });
+
+  test("an inbox gone at the provider fails no job, and is made again once the address is on", async () => {
+    await world();
+    const ada = await make("Ada");
+    await drain();
+    ms.inboxes.clear();
+    const errors: unknown[] = [];
+    const run = () => drainOutbox(f.db, f.handlers, { onError: (_, error) => errors.push(error) });
+    await off(ada);
+    await run();
+    expect(ms.inboxes.size).toBe(0);
+    await on(ada);
+    await run();
+    expect(errors).toEqual([]);
+    expect(await receives(ada.id)).toBe("enabled");
+    expect(await currentAddress(f.db, ada.id)).toMatchObject({ state: "ready", inboxId: [...ms.inboxes.keys()][0] });
+  });
+
+  test("an older provider takes the call and goes on taking the email, and no job fails", async () => {
+    await world();
+    ms.state.hasReceiving = false;
+    const ada = await make("Ada");
+    await drain();
+    await off(ada);
+    const errors: unknown[] = [];
+    await drainOutbox(f.db, f.handlers, { onError: (_, error) => errors.push(error) });
+    expect(errors).toEqual([]);
+    expect((await jobs(AGENT_MAIL_RECEIVING_JOB)).map((j) => j.status)).toEqual(["done"]);
+    expect((await write(ada.id)).webhooks).toHaveLength(1);
   });
 });
 

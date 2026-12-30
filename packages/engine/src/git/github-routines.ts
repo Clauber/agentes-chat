@@ -6,6 +6,7 @@ import { cutText } from "../format";
 import { enqueue } from "../outbox";
 import { queueEventRun, type RoutineEventPayload } from "../routine-events";
 import { quotedUntrusted, UNTRUSTED_MAX_CHARS, untrustedBlock } from "../untrusted";
+import { githubOpenTo } from "./audience";
 import { connectionToken } from "./branches";
 import { type AppPermissions, appRepoToken, boundInstallations } from "./github-app";
 import type { GitHubAppAccess } from "./github-call";
@@ -124,10 +125,29 @@ export function normalizeGitHubFilter(input: unknown): GitHubRoutineFilter {
 }
 
 /**
- * Refuses a filter that names a repository its agent may not use (`agent_repositories`), or a comment author who isn't
- * a member of the workspace.
+ * Refuses a routine on pull requests of someone the team's GitHub isn't for (ADR 0350), as `connectorNotYours` does for
+ * an app's events: the routine reads them with that account.
  */
-export async function checkGitHubFilter(db: Executor, orgId: string, agentId: string, filter: GitHubRoutineFilter) {
+export async function requireGitHubFor(db: Database, orgId: string, userId: string | null) {
+  if (await githubOpenTo(db, orgId, userId)) return;
+  throw new ValidationError(
+    "The team's GitHub is only for some people: only a routine of theirs can wait on its events",
+    "routine.connector_not_for_you",
+  );
+}
+
+/**
+ * Refuses a filter of a routine of `creatorId` (`requireGitHubFor`), one that names a repository its agent may not use
+ * (`agent_repositories`), or a comment author who isn't a member of the workspace.
+ */
+export async function checkGitHubFilter(
+  db: Database,
+  orgId: string,
+  agentId: string,
+  filter: GitHubRoutineFilter,
+  creatorId: string | null,
+) {
+  await requireGitHubFor(db, orgId, creatorId);
   const allowed = await agentRepositoryList(db, orgId, agentId);
   const outside = allowed.length > 0 ? filter.repos.find((r) => !withinRepos(allowed, [r])) : undefined;
   if (outside) {
@@ -387,14 +407,15 @@ export function matchesGitHubFilter(f: GitHubRoutineFilter, x: GitHubEventFacts)
 
 /**
  * Job `github.routine_event`: the pull request is read once, then each routine listening to the event whose filters
- * take it and whose agent may use the repository gets it (`queueEventRun`), deduped by the event's identity, in a line
- * of its pull request's own, at most `maxRunsPerPr` new runs of it a day. Returns how many routines got it.
+ * take it, whose agent may use the repository and whose creator GitHub is for gets it (`queueEventRun`), deduped by the
+ * event's identity, in a line of its pull request's own, at most `maxRunsPerPr` new runs of it a day. Returns how many
+ * routines got it.
  */
 export async function handleGitHubRoutineEvent(deps: GitHubRoutineDeps, orgId: string, e: GitHubPrEvent) {
   const { db } = deps;
   const named = parseRepo(e.repo);
   if (!named || !isGitHubPrEvent(e.event)) return 0;
-  const rows = await db
+  const listening = await db
     .select()
     .from(routines)
     .where(
@@ -406,6 +427,9 @@ export async function handleGitHubRoutineEvent(deps: GitHubRoutineDeps, orgId: s
         eq(routines.event, e.event),
       ),
     );
+  // The list may have narrowed since the routine was made, or its creator left it.
+  const may = await Promise.all(listening.map((r) => githubOpenTo(db, orgId, r.createdByUserId)));
+  const rows = listening.filter((_, i) => may[i]);
   if (rows.length === 0) return 0;
   const facts = await prFacts(deps, orgId, e);
   const key = e.repo.toLowerCase();

@@ -74,7 +74,7 @@ import { outsideContextNote, promptName } from "../surfaces/outside-posts";
 import { noAgentText } from "../team";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { neutralizeUntrusted, untrustedBlock } from "../untrusted";
-import { wikiHitsForAgent } from "../wiki";
+import { wikiHitsForAgent, wikiReplacedNotes } from "../wiki";
 import { inWorkspaceWords } from "../workspace-mode";
 import { answeredProposal, placeRows, settleRequested } from "./asked";
 import { recordContextUse } from "./feedback";
@@ -380,7 +380,15 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             )
           ).map((m) => [m.id, m]),
         );
-        const speakers = await speakersOf(ctx.db, [...items.values()]);
+        const [speakers, replaced] = await Promise.all([
+          speakersOf(ctx.db, [...items.values()]),
+          wikiReplacedNotes(
+            ctx.db,
+            await wikiActorOfCall(ctx),
+            ctx.orgId,
+            hits.filter((h) => h.kind === "wiki").map((h) => h.sourceId),
+          ),
+        ]);
         const shown = hits
           // Rules come whole in "# Rules people gave you", and only those that hold for this run's person.
           .filter((h) => items.get(h.sourceId)?.kind !== "rule")
@@ -393,7 +401,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             const by = m ? ` ${m.who} in ${theirs ?? m.where} ${m.link}` : theirs ? ` from ${theirs}` : "";
             // The index's own copy of a message may be older than its thread's mark (ADR 0190).
             const snippet = isConfidential(m?.meta) ? CONFIDENTIAL_STUB : h.snippet.replace(/\s+/g, " ");
-            const text = `${label} id=${h.sourceId} (${h.createdAt.toISOString().slice(0, 10)})${by} ${snippet}${linkText(item?.link)}`;
+            const text = `${label} id=${h.sourceId} (${h.createdAt.toISOString().slice(0, 10)})${by} ${replaced.has(h.sourceId) ? `${replaced.get(h.sourceId)} ` : ""}${snippet}${linkText(item?.link)}`;
             // Only what came from outside stays in the envelope (ADR 0167): the team's trusted memory, its messages
             // that relay nothing from outside and the wiki read as the team's.
             const inside = item ? item.trust === "low" : m ? m.meta?.readOutside === true : h.kind !== "wiki";

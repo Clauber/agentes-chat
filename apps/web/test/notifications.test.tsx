@@ -11,6 +11,7 @@ import { dispatchPushOpen, pushOpenPath } from "../src/lib/push-open";
 import { setSoundChoice } from "../src/lib/sounds";
 import { appCss } from "./app-css";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, type FakeState, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
+import { emailQuestion } from "./fakes/email-question";
 import { notification } from "./fakes/notifications";
 import { renderApp, screen, settle } from "./render";
 
@@ -789,6 +790,22 @@ describe("Notificações", () => {
     await click(within(item).getByRole("button", { name: "Abrir a conversa" }));
     await settle(4);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/c/${ENG_ID}`);
+  });
+
+  test("a question asked for an email is titled by the question alone, who wrote under it, the rest behind Details", async () => {
+    const { latest } = emailQuestion({ agentId: ADA_ID, channelId: `dm-${ADA_ID}`, createdAt: ago(5) });
+    const source = { channelId: `dm-${ADA_ID}`, dmId: `dm-${ADA_ID}`, questionId: "q-mail" };
+    const actors = [{ type: "agent" as const, id: ADA_ID }];
+    await go(seed([notification({ id: "n-mail", kind: "agent_question", waiting: true, actors, source, latest })]));
+    const question = "Do we ship to Portugal, and how long does it take?";
+    expect(row("n-mail").querySelector(".ib-row__line")?.textContent).toBe(question);
+    const item = await open("n-mail");
+    expect(item.querySelector(".rq__lead")?.textContent).toBe(question);
+    expect(item.textContent).toContain("Rui Prado <rui.prado@example.net>");
+    expect(item.textContent).not.toMatch(/Shipping to Portugal|The wiki has the prices/);
+    await click(within(item).getByRole("button", { name: "Detalhes do pedido" }));
+    expect(item.textContent).toContain("Assunto: Shipping to Portugal");
+    expect(item.textContent).toContain("The wiki has the prices, but not where we deliver.");
   });
 
   test("a long message before a question opens whole from its preview", async () => {

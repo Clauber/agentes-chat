@@ -1219,6 +1219,7 @@ beforeAll(async () => {
     ...paths.map((path): Call => [path]),
     // The read-only token never opens content.
     ...["run", "task", "session"].map((kind): Call => [`/review/${kind}/${run.id}?${review}`, 403]),
+    [`/review/users/someone/access-records?${review}&from=2026-01-01T00:00:00Z&to=2026-01-02T00:00:00Z`, 403],
     // Refusals answer in words of their own, never with what is stored.
     [`/orgs/${UNKNOWN}`, 404],
     ["/users/nobody", 404],

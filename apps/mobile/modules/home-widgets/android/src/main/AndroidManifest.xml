@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <!-- The person's agents are read with the app closed (HomeTeam.kt), once there is a network to read them on. -->
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <application>
     <receiver
       android:name=".HomeWidgetProvider"
@@ -9,6 +12,10 @@
       </intent-filter>
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/home_widget" />
     </receiver>
+    <service
+      android:name=".HomeTeamJob"
+      android:exported="false"
+      android:permission="android.permission.BIND_JOB_SERVICE" />
     <activity
       android:name=".ChooseWidgetActivity"
       android:exported="true"

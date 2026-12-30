@@ -411,7 +411,18 @@ function WholeAccount({ me, disabled }: { me: Me; disabled?: boolean }) {
 }
 
 /** The person's other workspaces to go to (none suspended), the first that opens as the main action. */
-function OtherWorkspaces({ org, me, disabled }: { org: OrgSummary; me: Me; disabled?: boolean }) {
+export function OtherWorkspaces({
+  org,
+  me,
+  disabled,
+  quiet = false,
+}: {
+  org: OrgSummary;
+  me: Me;
+  disabled?: boolean;
+  /** The screen has a main action of its own: none of these is it. */
+  quiet?: boolean;
+}) {
   const { t, i18n } = useTranslation();
   const others = otherWorkspaces(me.organizations, org.id);
   const notes = workspaceNotes(t, i18n.language, me.organizations);
@@ -426,7 +437,7 @@ function OtherWorkspaces({ org, me, disabled }: { org: OrgSummary; me: Me; disab
           size="lg"
           block
           disabled={disabled}
-          variant={i === 0 && workspaceOpens(o) ? "primary" : "default"}
+          variant={!quiet && i === 0 && workspaceOpens(o) ? "primary" : "default"}
         >
           <Link to="/org/$orgId" params={{ orgId: o.id }}>
             {workspaceLabel(o.name, notes.get(o.id))}

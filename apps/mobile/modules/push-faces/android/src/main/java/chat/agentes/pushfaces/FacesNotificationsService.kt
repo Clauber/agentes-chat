@@ -1,6 +1,8 @@
 package chat.agentes.pushfaces
 
 import android.content.Context
+import android.content.Intent
+import chat.agentes.homewidgets.HomeWidgetProvider
 import expo.modules.notifications.notifications.model.NotificationBehaviorRecord
 import expo.modules.notifications.notifications.model.triggers.FirebaseNotificationTrigger
 import expo.modules.notifications.service.NotificationsService
@@ -66,6 +68,10 @@ internal class FacesPresentationDelegate(context: Context) : ExpoPresentationDel
     val built = super.createNotification(notification, notificationBehavior)
     val trigger = notification.notificationRequest.trigger as? FirebaseNotificationTrigger
     val from = trigger?.let { Sender.of(it.remoteMessage) }
+    // It just finished something or needs the person, so what the Home Screen says of it may be old (ADR 0307).
+    if (from?.agent == true) {
+      context.sendBroadcast(Intent(context, HomeWidgetProvider::class.java).setAction(HomeWidgetProvider.SPOKE))
+    }
     // A face is never worth the push: anything that fails leaves expo's notification as it was.
     val made =
       from?.let { runCatching { Conversations.dress(context, built, it, System.currentTimeMillis()) }.getOrNull() }

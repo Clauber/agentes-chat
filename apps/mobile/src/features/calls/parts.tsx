@@ -703,12 +703,17 @@ const styles = StyleSheet.create({
   says: { flexDirection: "row", alignItems: "flex-start", justifyContent: "center", gap: SPACE[2] },
   ringOut: { ...StyleSheet.absoluteFill, borderWidth: 2 },
   words: { gap: SPACE[1] },
-  // Over a camera's room, the name on a plate of the page's color, so it reads on any room.
+  // Over a camera's room, the name on a plate of the page's color, so it reads on any room. It stands 8 from the tile's
+  // corner, as the marks do and as on the web, and no taller than its line: in a small tile an agent's eyes are over it.
   wordsOnCamera: {
     alignSelf: "flex-start",
     maxWidth: "100%",
+    minHeight: SPACE[6],
+    justifyContent: "center",
+    marginLeft: -SPACE[1],
+    marginBottom: -SPACE[1],
     paddingHorizontal: SPACE[2],
-    paddingVertical: SPACE[1],
+    paddingVertical: SPACE[1] / 2,
     borderRadius: SPACE[2],
   },
   naming: { width: SPACE[8] * 2, height: SPACE[3], borderRadius: SPACE[1] },

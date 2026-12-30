@@ -43,8 +43,8 @@ import {
   publishUserEvent,
 } from "../events";
 import type { MachineCaller } from "../machine-hub";
-import { noticeOn, noticePrefsOf } from "../notice-prefs";
-import { notify, resolveNotifications } from "../notifications";
+import { noticeOn, noticePrefsOf, noticePrefsSql } from "../notice-prefs";
+import { type NotificationActor, notify, resolveNotifications } from "../notifications";
 import { can, getMembership, type Membership, requireActiveMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { requireContact } from "../person-blocks";
@@ -1062,7 +1062,7 @@ async function ringsOf(db: Executor, userId: string, where: SQL | undefined) {
       id: notifications.id,
       orgId: notifications.orgId,
       orgName: organizations.name,
-      prefs: organizationMembers.noticePrefs,
+      prefs: noticePrefsSql,
       source: notifications.source,
       reason: sql<CallRingEndedEvent["reason"] | null>`${notifications.latest}->>'reason'`,
       createdAt: notifications.createdAt,
@@ -1114,7 +1114,8 @@ async function ringsOf(db: Executor, userId: string, where: SQL | undefined) {
       ...(r.line ? { reason: r.line } : {}),
       endsAt: new Date(r.createdAt.getTime() + RING_MS).toISOString(),
     };
-    const alert = noticeOn(noticePrefsOf(r.prefs), { kind: "call_incoming", waiting: true });
+    const actors: NotificationActor[] = r.fromId ? [{ type: r.fromAgent ? "agent" : "user", id: r.fromId }] : [];
+    const alert = noticeOn(noticePrefsOf(r.prefs), { kind: "call_incoming", waiting: true, actors });
     return { ring, live: r.live, reason: r.reason, alert };
   });
 }

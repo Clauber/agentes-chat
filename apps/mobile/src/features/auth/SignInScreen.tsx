@@ -441,6 +441,7 @@ export function SignInScreen({
               onWrong={setWrong}
               onWorking={setWorking}
               onForgot={() => push("forgot", email, options, "password")}
+              onSecondStep={() => push("twoStep", email, options)}
             />
           ) : null}
 

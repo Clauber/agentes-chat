@@ -514,6 +514,13 @@ html:not([data-pointer]) .rq__more:focus-visible {
   border-radius: var(--radius-md);
   background: var(--sunken);
 }
+/* An email question's (its line on who wrote stands over them) are words alone. Away from its conversation (the dock, the
+   inbox) nothing sets a well apart, so they read on the edge of the words over them. */
+.rq[data-ask-kind="question"]:not(.rq--titled) > .rq__why ~ .rq__details {
+  margin-inline: 0;
+  padding-inline: 0;
+  background: none;
+}
 /* A decided run's requests, listed in its well: each one's why, "Detalhes" at its first line's end, hairlines between. */
 .rq__runs {
   display: flex;

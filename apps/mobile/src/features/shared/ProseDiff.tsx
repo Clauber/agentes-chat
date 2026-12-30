@@ -1,4 +1,5 @@
-import type { DiffLine } from "@agenteschat/ui/diff";
+import { type DiffLine, diffProse } from "@agenteschat/ui/diff";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { DiffView } from "@/ui";
 import { MessageText } from "../chat/MessageText";
@@ -17,4 +18,10 @@ export function ProseDiff({ lines }: { lines: DiffLine[] }) {
       folded={(count) => t("proposals.sameLines", { count })}
     />
   );
+}
+
+/** The whole text as it reads, with what a change takes out and puts in marked where it happens. */
+export function MarkedProse({ before, after }: { before: string; after: string }) {
+  const lines = useMemo(() => diffProse(before, after), [before, after]);
+  return <DiffView lines={lines} render={(text, kind) => <MessageText body={text} muted={kind === "del"} />} />;
 }

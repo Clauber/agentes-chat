@@ -14,8 +14,10 @@ import {
   looksLikePassword,
   matchesName,
   nameIsPassword,
+  splitAtNames,
   textParts,
   webmailOf,
+  wordIndex,
 } from "../src/lib/text";
 
 test("a name typed to confirm: case, extra spaces, width forms and invisible characters aside, never a part", () => {
@@ -259,4 +261,44 @@ test("a long text in parts: cut at a line's end, else at a space, never inside a
 
 test("a line joined by dots never wraps to one that opens with a dot", () => {
   expect(dotEndsLine("Ada · Due tomorrow · 3 files")).toBe("Ada\u00a0· Due tomorrow\u00a0· 3 files");
+});
+
+test("a name is found as a whole word: with no space after it, a change of script ends it", () => {
+  expect(wordIndex("Maximizing it · Max is on it", "Max")).toBe(16);
+  expect(wordIndex("Adamant", "Ada")).toBe(-1);
+  expect(wordIndex("Адам", "Ада")).toBe(-1);
+  expect(wordIndex("Adaを手伝っています", "Ada")).toBe(0);
+  expect(wordIndex("已删除Ada", "Ada")).toBe(3);
+  // The rest of a longer name in the same script is not a change of script.
+  expect(wordIndex("Adamを手伝っています", "Ada")).toBe(-1);
+  expect(wordIndex("佐々木さんが参加", "佐")).toBe(0);
+  expect(wordIndex("佐々木と佐が参加", "佐")).toBe(4);
+});
+
+test("a Japanese, Korean or Chinese name with its own script right beside it", () => {
+  expect(wordIndex("さくらに頼む", "さくら")).toBe(0);
+  expect(wordIndex("今日はさくらが担当", "さくら")).toBe(3);
+  expect(wordIndex("민수에게 요청", "민수")).toBe(0);
+  expect(wordIndex("已删除小明", "小明")).toBe(3);
+  expect(wordIndex("已将小明添加到频道", "小明")).toBe(2);
+  // Where it stands clear wins, then where it opens a word: never inside someone else's name before it.
+  expect(wordIndex("田中屋と田中が参加", "田中")).toBe(4);
+  expect(wordIndex("민수연 님이 민수 님을 추가했습니다", "민수")).toBe(7);
+  // A Korean name never starts inside a word.
+  expect(wordIndex("김민수가 왔습니다", "민수")).toBe(-1);
+});
+
+test("a name that starts someone else's name: each has its own place", () => {
+  expect(splitAtNames("민수연이 민수를 추가했습니다", ["민수", "민수연"])).toEqual([1, "이 ", 0, "를 추가했습니다"]);
+  expect(splitAtNames("山田まりが山田を追加しました", ["山田", "山田まり"])).toEqual([1, "が", 0, "を追加しました"]);
+  expect(splitAtNames("Ada Lima added Ada", ["Ada", "Ada Lima"])).toEqual([1, " added ", 0]);
+  expect(splitAtNames("Ada Lima left", ["Ada", "Ada Lima"])).toEqual([1, " left"]);
+});
+
+test("a word made of two names is neither of them", () => {
+  expect(splitAtNames("DevBot called Dev and Bot", ["Dev", "Bot"])).toEqual(["DevBot called ", 0, " and ", 1]);
+  expect(splitAtNames("DevBots: Dev, Bots", ["Dev", "Bots"])).toEqual(["DevBots: ", 0, ", ", 1]);
+  expect(splitAtNames("DevBot left", ["Dev", "Bot"])).toEqual(["DevBot left"]);
+  // Two names with nothing between them, in two scripts, are still two.
+  expect(splitAtNames("さくらMaxに頼む", ["さくら", "Max"])).toEqual([0, 1, "に頼む"]);
 });

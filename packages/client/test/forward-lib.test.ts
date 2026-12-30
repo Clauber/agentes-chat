@@ -28,6 +28,7 @@ const input = {
     { id: "theo", name: "theo", role: "", canTalk: true },
     { id: "closed", name: "closed", canTalk: false },
   ] as Agent[],
+  blocked: new Set<string>(),
 };
 
 test("places: the latest talked in first, then who has no conversation yet, and never where I can't write", () => {
@@ -37,6 +38,15 @@ test("places: the latest talked in first, then who has no conversation yet, and 
   expect(places.find((p) => p.name === "Bia")?.channelId).toBeUndefined();
   expect(matchPlaces(places, "jose").map((p) => p.name)).toEqual(["José"]);
   expect(matchPlaces(places, "#gen").map((p) => p.name)).toEqual(["general"]);
+});
+
+test("someone I blocked is never offered, talked to before or not", () => {
+  const places = forwardPlaces({ ...input, blocked: new Set(["José", "Bia"]) });
+  expect(places.map((p) => p.name)).toEqual(["general", "ada", "theo"]);
+});
+
+test("what comes from outside may go to every conversation of mine", () => {
+  expect(forwardPlaces({ ...input, from: undefined })[0]?.name).toBe("here");
 });
 
 test("without the right to write to agents, none is offered", () => {

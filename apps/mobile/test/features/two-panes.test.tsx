@@ -27,7 +27,7 @@ test("another row asks before it replaces a form with changes, and only then", a
   expect(pressable("Discard")).toBeNull();
   await press(/^Notifications, /);
   await press("Discard");
-  expect(words()).toContain("What notifies you");
+  expect(words()).toContain("Notification level");
   await press("Edit");
   await press("Status, Available");
   await press("Write a status");
@@ -42,7 +42,7 @@ test("a form saved stays beside the list, a new one: what is typed next asks aga
   await type("Your @", "walter-newer");
   await press(/^Notifications, /);
   await press("Discard");
-  expect(words()).toContain("What notifies you");
+  expect(words()).toContain("Notification level");
 });
 
 test.each(["Save", "Clear status"])("%s: the status stays beside the list too, and a phone goes back", async (name) => {

@@ -7,6 +7,7 @@ import {
   MINI_MIN,
   miniFit,
   miniGrip,
+  miniMax,
   miniStart,
   miniTileCount,
   resizeMini,
@@ -47,6 +48,19 @@ describe("the call's small window", () => {
     expect(snapMini({ ...size, x: 900, y: 560 }, view)).toMatchObject({ y: view.height - 200 - MINI_MARGIN });
     // Dragged past the page: kept whole inside it.
     expect(snapMini({ ...size, x: 5000, y: -400 }, view)).toMatchObject({ x: view.width - 300 - MINI_MARGIN, y: 16 });
+  });
+
+  test("keeps under the app's title bar and over what stands at the page's foot, and comes back down when that goes", () => {
+    const busy = { ...view, top: 48, foot: 100 };
+    const start = miniStart(view);
+    expect(clampMini(start, busy).y + start.h).toBe(view.height - 100 - MINI_MARGIN);
+    // Dragged onto the message box: held over it. Let go there, its place is the page's own corner.
+    expect(clampMini({ ...start, y: 780 }, busy).y + start.h).toBe(view.height - 100 - MINI_MARGIN);
+    const dropped = snapMini({ ...start, y: 780 }, busy);
+    expect(dropped).toEqual(start);
+    expect(clampMini(dropped, { ...view, foot: 300 }).y + start.h).toBe(view.height - 300 - MINI_MARGIN);
+    expect(snapMini({ ...start, y: 0 }, busy).y).toBe(48 + MINI_MARGIN);
+    expect(miniMax({ ...busy, foot: 400 }).h).toBe(view.height - 48 - 400 - 2 * MINI_MARGIN);
   });
 
   test("resized from the corner facing the page's middle, within its limits", () => {

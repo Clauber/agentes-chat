@@ -40,7 +40,7 @@ const bring = async (how: string) => {
   await press(how);
 };
 /** What the tray that gives a skill to agents says under its title. */
-const WHO = "Each agent turned on uses it whenever a task calls for it.";
+const WHO = "Who knows how to do";
 afterEach(() => openedFromCard({ url: "", agentId: "" }));
 
 describe("a link on GitHub", () => {
@@ -184,7 +184,7 @@ describe("a link on GitHub", () => {
     await from();
     await press("Install");
     await settle();
-    expect(controls()).toContain("Who knows it, Ada");
+    expect(controls()).toContain("Ada, Not used yet");
     expect(words()).not.toContain(WHO);
     await from();
     await press(/Ada/);
@@ -199,7 +199,7 @@ describe("a link on GitHub", () => {
     });
     await press("Install");
     await settle();
-    expect(words()).toContain("Agents with deploy");
+    expect(words()).toContain("Who knows how to do deploy.");
   });
 
   test("an address from outside that names an agent turns nothing on for them", async () => {
@@ -225,7 +225,7 @@ describe("a .zip of the phone", () => {
     await settle();
     expect(asked(state, "skills.import")).toEqual([[ORG_ID, { zipBase64: btoa("one") }]]);
     expect(words()).toContain("Skill enviada installed.");
-    expect(words()).toContain("Agents with Skill enviada");
+    expect(words()).toContain("Who knows how to do Skill enviada.");
   });
 
   test("with several lists them, and another file starts with none of them picked", async () => {
@@ -242,7 +242,7 @@ describe("a .zip of the phone", () => {
     await press("Install 1 skill");
     expect(asked(state, "skills.importPickedZip")).toEqual([[ORG_ID, ["skills/triage"]]]);
     await settle();
-    expect(words()).toContain("Agents with triage");
+    expect(words()).toContain("Who knows how to do triage.");
   });
 
   test("too big for a skill says so at once, with a link as the way in", async () => {

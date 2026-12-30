@@ -62,6 +62,10 @@ const ahead = () => new Date(Date.now() + 86_400_000).toISOString();
 const Card = () => <ApprovalInline approvalId="merge" messageId="m1" />;
 const Sheet = ({ id }: { id: string }) => <ApprovalSheet id={id} />;
 
+/** Whose email led to a request, in the server's line, and the agent's reason after it. */
+const EMAIL_LINE = '"Rui +1 415 555 0100 <_rui_@example.net>": "*Hours* #general"';
+const mailed = { emailLine: EMAIL_LINE, why: `${EMAIL_LINE}\n\nHe asks for **ten** percent.` };
+
 /** These words are on screen, in this order. */
 function inOrder(...parts: string[]) {
   const at = parts.map((part) => words().indexOf(part));
@@ -84,6 +88,17 @@ test("a plan ask is answered once, never, for everyone or always for that person
   await press("Everyone");
   expect(asked(state, "approvals.approve")).toHaveLength(1);
 });
+
+for (const [where, page] of [
+  ["in its conversation", <Card key="card" />],
+  ["on its page", <Sheet key="sheet" id="merge" />],
+] as const)
+  test(`whose email led to a request reads as written, with nothing to press in it: ${where}`, async () => {
+    await show(page, { state: withApprovals(merge(mailed)) });
+    await until(() => expect(words()).toContain(`${EMAIL_LINE} He asks for ten percent.`));
+    expect(controls().filter((name) => /415|general|example\.net/.test(name))).toEqual([]);
+    expect(document.querySelectorAll('a, [role="link"]')).toHaveLength(0);
+  });
 
 describe("deciding a request", () => {
   const inChat = <ApprovalInline approvalId="send" messageId="m1" />;

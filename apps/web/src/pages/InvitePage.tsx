@@ -8,7 +8,14 @@ import {
   useMe,
   useTellInviter,
 } from "@agenteschat/client";
-import { authErrorText, errorCode, errorText, invitedErrorText, knownErrorText } from "@agenteschat/client/lib/errors";
+import {
+  authErrorText,
+  errorCode,
+  errorText,
+  invitedErrorText,
+  knownErrorText,
+  TWO_STEP_NEEDED,
+} from "@agenteschat/client/lib/errors";
 import { formatShortDate, joinNames } from "@agenteschat/client/lib/format";
 import { INVITATION_MAIL_PARAM, signInPath } from "@agenteschat/client/lib/guards";
 import { type HumanAction, type HumanCheck, withHumanCheck } from "@agenteschat/client/lib/human-check";
@@ -46,7 +53,16 @@ import {
 } from "@agenteschat/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, Navigate, useNavigate } from "@tanstack/react-router";
-import { type FormEvent, type KeyboardEvent, type ReactNode, type Ref, useEffect, useRef, useState } from "react";
+import {
+  type FormEvent,
+  type KeyboardEvent,
+  type ReactNode,
+  type Ref,
+  Suspense,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useAuth } from "@/auth/context";
@@ -61,6 +77,7 @@ import { TYPED_VALUES } from "@/i18n";
 import { Trans } from "@/i18n/Trans";
 import { inDesktopApp } from "@/lib/desktop";
 import { useHumanCheck } from "@/lib/human-check";
+import { preloadable } from "@/lib/lazy-dialog";
 import { lookOf } from "@/lib/look";
 import { useOpenJoined } from "@/lib/member-welcome";
 import { publicOrigin } from "@/lib/public-origin";
@@ -68,6 +85,9 @@ import { softBreaks } from "@/lib/soft-breaks";
 import { STORAGE_KEYS, sessionStore } from "@/lib/storage";
 import { NameHint, PasswordHelp, passwordHelp, TermsLine } from "@/pages/AuthPage";
 import "./invite.css";
+
+/** Loaded once a right password asks for it: the sign-in pages are in the first load, and few accounts have it on. */
+const SecondStep = preloadable(() => import("@/components/SecondStep").then((m) => m.SecondStep));
 
 /**
  * An invitation's page (ADR 0090), in the sign-in's language: the workspace on top, its first agent asking one thing
@@ -513,6 +533,8 @@ function EmailInvitation({
   const [error, setError] = useState<string | null>(null);
   const [wrong, setWrong] = useState(false);
   const [pending, setPending] = useState(false);
+  // The password was right and the account asks for its second step (ADR 0352).
+  const [second, setSecond] = useState(false);
   const running = useRef(false);
   const header = useRef<HTMLElement>(null);
   const human = useHumanCheck(EMAIL_CHECKS[step] ?? null);
@@ -604,6 +626,11 @@ function EmailInvitation({
         auth.signIn({ email: invited, password }, humanCheck),
       );
       if (!result.ok) {
+        if (result.code === TWO_STEP_NEEDED) {
+          await SecondStep.load().catch(() => null);
+          setSecond(true);
+          return false;
+        }
         setWrong(result.status === 401);
         // Checked by code: a refused origin is a 403 too, and its own words tell an admin what to fix.
         setError(result.status === 401 ? null : authErrorText(t, result));
@@ -859,6 +886,27 @@ function EmailInvitation({
       );
       break;
   }
+
+  if (second)
+    return (
+      <AuthShell>
+        <Suspense fallback={null}>
+          <SecondStep
+            onDone={() => {
+              setSecond(false);
+              rememberSignIn("email");
+              void run(() => accept(true));
+            }}
+            onStartOver={(why) => {
+              setSecond(false);
+              setPassword("");
+              go("password");
+              if (why) setError(why);
+            }}
+          />
+        </Suspense>
+      </AuthShell>
+    );
 
   return (
     <InviteScreen

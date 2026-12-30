@@ -31,7 +31,10 @@ export type KeyPurpose =
   | "connector-media"
   | "drive-public-link"
   | "surface-sign-up"
-  | "app-files";
+  | "app-files"
+  | "access-records"
+  | "access-records-iv"
+  | "home-widget";
 
 function deriveKey(masterSecret: string, purpose: KeyPurpose): Buffer {
   return Buffer.from(hkdfSync("sha256", masterSecret, "agentes.chat", `agentes.chat/${purpose}/v1`, 32));
@@ -48,8 +51,12 @@ export function deriveSecret(masterSecret: string, purpose: KeyPurpose): string 
  * `aad` is authenticated but not stored: decrypting with a different `aad`
  * (e.g. another org's id) fails.
  */
-export function aesGcmEncrypt(key: Uint8Array, plaintext: Uint8Array, aad: string): string {
-  const iv = randomBytes(12);
+export function aesGcmEncrypt(
+  key: Uint8Array,
+  plaintext: Uint8Array,
+  aad: string,
+  iv: Uint8Array = randomBytes(12),
+): string {
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   cipher.setAAD(Buffer.from(aad, "utf8"));
   const ciphertext = Buffer.concat([cipher.update(plaintext), cipher.final()]);
@@ -181,6 +188,11 @@ export function connectorMediaSignature(masterSecret: string, payload: string): 
   return createHmac("sha256", deriveKey(masterSecret, "connector-media")).update(payload).digest("base64url");
 }
 
+/** What proves the key of a phone's Home Screen widget (ADR 0307, `home-team/key.ts`): an HMAC of its session's id. */
+export function homeWidgetProof(masterSecret: string, sessionId: string): string {
+  return createHmac("sha256", deriveKey(masterSecret, "home-widget")).update(sessionId).digest("base64url");
+}
+
 /**
  * The token of an email invitation (ADR 0090): an HMAC of its id, as a workspace's link, so its link can be copied
  * again and sending it again keeps it, while only its hash is stored.
@@ -254,4 +266,26 @@ export function safeEqual(a: string, b: string): boolean {
   const ab = Buffer.from(a);
   const bb = Buffer.from(b);
   return ab.length === bb.length && timingSafeEqual(ab, bb);
+}
+
+/**
+ * An access record's network address (ADR 0353), sealed for its account. The nonce comes from the address itself, so one
+ * address of one account always seals the same and its day's row is found again; no two addresses share one.
+ */
+export function sealAccessAddress(masterSecret: string, userId: string, address: string): string {
+  const iv = createHmac("sha256", deriveKey(masterSecret, "access-records-iv"))
+    .update(`${userId}|${address}`)
+    .digest()
+    .subarray(0, 12);
+  return aesGcmEncrypt(deriveKey(masterSecret, "access-records"), Buffer.from(address), userId, iv);
+}
+
+/** The address `sealAccessAddress` sealed, or null when another `AGENTES_SECRET` sealed it. */
+export function openAccessAddress(masterSecret: string, userId: string, sealed: string): string | null {
+  try {
+    return aesGcmDecrypt(deriveKey(masterSecret, "access-records"), sealed, userId).toString("utf8");
+  } catch (error) {
+    if (error instanceof SealedValueError) return null;
+    throw error;
+  }
 }

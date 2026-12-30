@@ -209,33 +209,34 @@ export function SwipeRow({
   const actions = behind === 1 ? lefts : rights;
   const outermost = actions[actions.length - 1];
   return (
-    <View>
-      {behind === 0 || !outermost ? null : ANDROID ? (
-        <SwipeBehind action={outermost} toward={behind} x={x} armed={armed} />
-      ) : (
-        <SwipeKeys
-          key={behind}
-          actions={actions}
-          full={full}
-          toward={behind}
-          x={x}
-          armed={armed}
-          row={row}
-          open={open}
-          onKey={(action) => {
-            haptics.light();
-            close();
-            action.onAction();
-          }}
-        />
-      )}
-      <GestureDetector gesture={gesture}>
+    // Over the keys too: a finger that goes on from one of them is still the row's, or the page under it would go back.
+    <GestureDetector gesture={gesture}>
+      <View collapsable={false}>
+        {behind === 0 || !outermost ? null : ANDROID ? (
+          <SwipeBehind action={outermost} toward={behind} x={x} armed={armed} />
+        ) : (
+          <SwipeKeys
+            key={behind}
+            actions={actions}
+            full={full}
+            toward={behind}
+            x={x}
+            armed={armed}
+            row={row}
+            open={open}
+            onKey={(action) => {
+              haptics.light();
+              close();
+              action.onAction();
+            }}
+          />
+        )}
         <Animated.View collapsable={false} style={at}>
           {children}
           {/* Open, the row itself is only the way to close it, as in the system's lists. */}
           {open ? <Pressable accessible={false} style={StyleSheet.absoluteFill} onPress={close} /> : null}
         </Animated.View>
-      </GestureDetector>
-    </View>
+      </View>
+    </GestureDetector>
   );
 }

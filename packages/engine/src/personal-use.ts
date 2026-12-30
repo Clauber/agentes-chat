@@ -1,4 +1,4 @@
-import { and, type Database, eq, inArray, isNotNull, isNull, like, ne, not, schema } from "@agenteschat/db";
+import { and, type Database, eq, inArray, isNotNull, isNull, like, ne, not, or, schema } from "@agenteschat/db";
 import { getAgent } from "./agents";
 import { namesLabel, namesOf } from "./approvals";
 import { canTalkTo, speakerFor } from "./audience";
@@ -9,12 +9,23 @@ import {
   runAuthorityById,
   runChain,
   steeredByOthers,
+  whoSteered,
 } from "./authority";
+import { isFor, isLimited, openTo } from "./connectors/audience";
 import { exposedToolName } from "./connectors/catalog";
+import {
+  activeConnections,
+  type ConnectorConnection,
+  nativeToolPrefix,
+  toolPrefixOfConnection,
+} from "./connectors/connections";
 import { auditLabel } from "./connectors/personal";
+import { parseRepoRef } from "./git/hosts/refs";
+import { firstTaskOf } from "./machine-tasks";
 import { getMembership } from "./organizations";
 import { routineCreatorOf } from "./requester";
 import { isRightHandId, rightHandReader } from "./right-hand";
+import { askedByRunOf } from "./runs";
 import { outsideText } from "./tools/run-policy";
 import type { ToolContext } from "./tools/types";
 import { vaultPersonOfRun } from "./vault/access";
@@ -59,7 +70,7 @@ export async function ownerApprovers(
 const personOfRun = (authority: RunAuthority | null) =>
   authority && !actsForNobody(authority) ? (accountablePerson(authority) ?? routineCreatorOf(authority)) : null;
 
-type RunRef = Pick<ToolContext, "db" | "orgId" | "agentId" | "runId">;
+type RunRef = Pick<ToolContext, "db" | "orgId" | "agentId" | "runId" | "bridge">;
 
 /**
  * Who a person's own connection serves in a run (ADR 0099 addendum): the person a personal Vault item or skill serves
@@ -94,6 +105,130 @@ export async function othersSpoke(db: Database, orgId: string, personId: string,
     )
     .limit(1);
   return Boolean(answered);
+}
+
+/** Why an app of the team isn't this run's to use, after its name. */
+export const CLOSED_APP =
+  "is only for some people of this workspace, and whoever this work is for, or someone who wrote into it, isn't one of them. Say so plainly, with nothing you may have read from it before; who manages connectors can change who it is for.";
+
+const NOTHING_CLOSED: ReadonlyMap<string, ConnectorConnection> = new Map();
+
+/**
+ * The team connections a run may not use, by id: those for some people only (`connectors/audience.ts`) when one of the
+ * people behind it isn't one of them. Behind it are the person it works for (as the Vault reads them,
+ * `vaultPersonOfRun`: who asked, else a routine's creator, and for the right hand only in their own DM with it) and
+ * whoever else wrote into it or answered a question of its; with nobody, every one of them is closed. A background task
+ * is for whoever the run that started it was for (`askedByRunOf`). Reads nothing more than the cached connections while
+ * all of them are for everyone.
+ */
+export async function closedToRun(ctx: RunRef): Promise<ReadonlyMap<string, ConnectorConnection>> {
+  const limited = (await activeConnections(ctx.db, ctx.orgId)).filter(isLimited);
+  if (limited.length === 0) return NOTHING_CLOSED;
+  const runId = askedByRunOf(ctx);
+  const people = runId ? await everyoneBehind({ ...ctx, runId }) : null;
+  return new Map(limited.filter((c) => !people?.every((p) => isFor(c, p))).map((c) => [c.id, c]));
+}
+
+/** Everyone whose words a run works on, with their roles; null when that includes nobody or someone who left. */
+async function everyoneBehind(run: { db: Database; orgId: string; agentId: string; runId: string }) {
+  const { db, orgId } = run;
+  const { personId } = await vaultPersonOfRun(db, run);
+  if (!personId) return null;
+  const runIds = (await runChain(db, orgId, run.runId))?.runIds ?? [run.runId];
+  const [steered, answered] = await Promise.all([
+    whoSteered(db, orgId, personId, runIds),
+    db
+      .selectDistinct({ by: schema.agentQuestions.answeredByUserId })
+      .from(schema.agentQuestions)
+      .where(
+        and(
+          eq(schema.agentQuestions.orgId, orgId),
+          inArray(schema.agentQuestions.runId, runIds),
+          isNotNull(schema.agentQuestions.answeredByUserId),
+        ),
+      ),
+  ]);
+  const ids = [...new Set([personId, ...steered, ...answered.map((a) => a.by)])];
+  const people = await Promise.all(
+    ids.map(async (userId) => {
+      const membership = userId === null ? null : await getMembership(db, userId, orgId);
+      return userId !== null && membership ? { userId, roleIds: membership.roleIds } : null;
+    }),
+  );
+  return people.every((p) => p !== null) ? people : null;
+}
+
+/**
+ * Whether a team connection is closed to what an agent does now, where nothing says which of its work does it (a git
+ * command on its computer): closed unless all of its work of now may use it. That is its runs, its background tasks,
+ * each for whoever the run that started it was for (it goes on after that run ends), and the code sessions being made
+ * ready, for whoever opened them (their repository is cloned before any run).
+ */
+export async function closedToWorkingRuns(db: Database, agentId: string, connection: ConnectorConnection) {
+  if (!isLimited(connection)) return false;
+  const { orgId } = connection;
+  const { agentRuns, codeSessions, machineTasks } = schema;
+  const [runs, tasks, sessions] = await Promise.all([
+    db
+      .select({ runId: agentRuns.id })
+      .from(agentRuns)
+      .where(
+        and(
+          eq(agentRuns.orgId, orgId),
+          eq(agentRuns.agentId, agentId),
+          inArray(agentRuns.status, ["running", "waiting_approval"]),
+        ),
+      ),
+    db
+      .select()
+      .from(machineTasks)
+      .where(
+        and(
+          eq(machineTasks.orgId, orgId),
+          eq(machineTasks.agentId, agentId),
+          isNull(machineTasks.endedAt),
+          // One in our queue does nothing yet: it is on its computer once it was sent there to start.
+          or(
+            eq(machineTasks.status, "running"),
+            and(eq(machineTasks.status, "queued"), isNull(machineTasks.startRequest)),
+          ),
+        ),
+      ),
+    db
+      .select({ createdBy: codeSessions.createdBy, repo: codeSessions.repo })
+      .from(codeSessions)
+      .where(
+        and(
+          eq(codeSessions.orgId, orgId),
+          eq(codeSessions.agentId, agentId),
+          eq(codeSessions.worktreeState, "preparing"),
+          isNull(codeSessions.archivedAt),
+        ),
+      ),
+  ]);
+  const runMay = async (runId: string) => !(await closedToRun({ db, orgId, agentId, runId })).has(connection.id);
+  // A session of someone it isn't for never gets as far as the computer (`cloneOnMachine`): it closes nothing here.
+  const cloning = sessions.filter((s) => parseRepoRef(s.repo)?.host === connection.connector);
+  if (runs.length + tasks.length === 0) {
+    const theirs = await Promise.all(cloning.map((s) => openTo(db, connection, s.createdBy)));
+    return !theirs.includes(true);
+  }
+  const may = await Promise.all([
+    ...runs.map((r) => runMay(r.runId)),
+    ...tasks.map(async (task) => {
+      const first = await firstTaskOf(db, task);
+      return first.runId ? runMay(first.runId) : openTo(db, connection, first.requestedByUserId);
+    }),
+  ]);
+  return may.includes(false);
+}
+
+/** What the model tells people when a call names a tool of an app that isn't for who is behind the run; else null. */
+export async function closedAppNote(ctx: RunRef, toolName: string): Promise<string | null> {
+  const app = [...(await closedToRun(ctx)).values()].find((c) =>
+    [toolPrefixOfConnection(c), nativeToolPrefix(c)].some((p) => toolName.startsWith(exposedToolName(p, ""))),
+  );
+  return app ? `${app.label} ${CLOSED_APP}` : null;
 }
 
 /**

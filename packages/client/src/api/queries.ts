@@ -150,6 +150,7 @@ import type {
   AgentsPause,
   AiStatus,
   ApiRule,
+  AppAudience,
   AppNotification,
   Approval,
   ApprovalCoverInput,
@@ -181,6 +182,7 @@ import type {
   ChannelOverride,
   ComputerSetup,
   Connection,
+  ConnectionAudience,
   ConnectionResources,
   CustomServer,
   DeletionProofInput,
@@ -239,6 +241,8 @@ import type {
   MySuggestion,
   NotebookPage,
   NoticeCategory,
+  NoticeFrom,
+  NoticeLevel,
   NoticePrefs,
   NotificationCount,
   NotificationEvent,
@@ -279,10 +283,14 @@ import type {
   SidebarView,
   SignInProvider,
   Skill,
+  SkillAccessPatch,
+  SkillChange,
+  SkillDetail,
   SkillDraftInput,
   SkillInput,
   SkillPatch,
   SkillSettings,
+  SkillText,
   SpeechKey,
   SpeechKeyInput,
   StartChoice,
@@ -296,6 +304,7 @@ import type {
   ThreadAction,
   ThreadAfterReturn,
   ThreadFilters,
+  ThreadFollow,
   ThreadInfo,
   ThreadPage,
   ThreadPatch,
@@ -308,6 +317,8 @@ import type {
   WebhookSetup,
   WikiBulkFailed,
   WikiBulkTarget,
+  WikiFollow,
+  WikiMessageSource,
   WikiPage,
   WikiPageInput,
   WikiPageSummary,
@@ -4827,6 +4838,37 @@ export function useRenameConnection(orgId: string) {
   });
 }
 
+/** The team's connected apps with who each is for (ADR 0350), for who manages connectors. */
+export function useAppAudiences(orgId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.appAudiences(orgId),
+    queryFn: () => api.connectors.audiences?.(orgId) ?? [],
+    enabled: enabled && Boolean(api.connectors.audiences),
+  });
+}
+
+/** Who a team app is for. What agents may use changes with it, so their access is read again. */
+export function useSetAppAudience(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, audience }: { id: string; audience: ConnectionAudience }) => {
+      if (!api.connectors.setAudience) throw new Error("not supported");
+      return api.connectors.setAudience(orgId, id, audience);
+    },
+    onSuccess: (audience, { id }) => {
+      qc.setQueryData<AppAudience[]>(
+        keys.appAudiences(orgId),
+        (list) => list && patchIn<AppAudience>(id, { audience })(list),
+      );
+      void qc.invalidateQueries({ queryKey: keys.connections(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.customServers(orgId) });
+      void qc.invalidateQueries({ queryKey: keys.access(orgId) });
+    },
+  });
+}
+
 /** "Tirar de um agente": the agent loses every grant on the connection; its access tree and the lists change. */
 export function useTakeConnectionOffAgent(orgId: string) {
   const api = useApi();
@@ -8898,14 +8940,17 @@ export function useSaveDraftedSkill(orgId: string) {
   });
 }
 
-/** "Pedir ao Lodi": the change written as the person asks, nothing saved until they apply it (`useSaveSkillText`). */
+/**
+ * "Pedir ao Lodi": the change written as the person asks, on the text the editor holds (`text`) or else the skill's own.
+ * Nothing is saved until they apply it (`useSaveSkillText`).
+ */
 export function useProposeSkillChange(orgId: string, id: string) {
   const api = useApi();
   return useMutation({
     meta: { silent: true },
-    mutationFn: (words: string) => {
+    mutationFn: ({ words, text }: { words: string; text?: SkillText }) => {
       if (!api.skills.propose) throw new Error("not supported");
-      return api.skills.propose(orgId, id, words);
+      return api.skills.propose(orgId, id, words, text);
     },
   });
 }
@@ -8948,7 +8993,89 @@ export function useSkillUsage(orgId: string, enabled: boolean) {
   return usage;
 }
 
-type SkillChange =
+/** One change to a team skill, with the text and files before and after. */
+export const useSkillChange = (orgId: string, changeId: string | null) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.skillChange(orgId, changeId ?? ""),
+    queryFn: () => api.skills.change?.(orgId, changeId ?? "") ?? Promise.reject(new Error("not supported")),
+    enabled: !!changeId && !!api.skills.change,
+    retry: false,
+    // Still being read by its evaluation or by an agent: how it ends shows without a reload where no event tells it.
+    refetchInterval: (q) =>
+      q.state.data?.status === "checking" || q.state.data?.opinions?.some((o) => o.state === "reading") ? 3000 : false,
+  });
+};
+
+/** What one version of a skill changed ("Ver mudança"); a kept version never changes. */
+export const useSkillVersion = (orgId: string, id: string, version: number | null) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.skillVersion(orgId, id, version ?? 0),
+    queryFn: () => api.skills.version?.(orgId, id, version ?? 0) ?? Promise.reject(new Error("not supported")),
+    enabled: version !== null && !!api.skills.version,
+    retry: false,
+    staleTime: Number.POSITIVE_INFINITY,
+  });
+};
+
+/** Who sees and edits a skill, shown at once; a refusal puts it back. */
+export function useSetSkillAccess(orgId: string, id: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: SkillAccessPatch) => {
+      if (!api.skills.setAccess) throw new Error("not supported");
+      return api.skills.setAccess(orgId, id, patch);
+    },
+    ...optimistic(qc, ({ responsibleUserId, ...access }: SkillAccessPatch) => [
+      edit<SkillDetail>(keys.skill(orgId, id), (s) => ({
+        ...s,
+        ...(responsibleUserId ? { responsibleUserId } : {}),
+        ...(s.access ? { access: { ...s.access, ...access } } : {}),
+      })),
+    ]),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.skills(orgId) }),
+  });
+}
+
+/** What is decided about a change that waits, or a version brought back. */
+export type SkillDecision =
+  | { type: "approve"; changeId: string; version: number; text?: SkillText }
+  | { type: "refuse"; changeId: string; note?: string }
+  | { type: "withdraw"; changeId: string }
+  | { type: "reopen"; changeId: string }
+  | { type: "ask"; changeId: string; agentId: string }
+  | { type: "restore"; id: string; version: number };
+
+/** `silent`: the screen says every refusal itself (the skill moved, someone decided first). */
+export function useDecideSkillChange(orgId: string, { silent = false } = {}) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    ...(silent ? { meta: { silent: true } } : {}),
+    mutationFn: (d: SkillDecision): Promise<SkillChange | SkillDetail> => {
+      const s = api.skills;
+      const sent =
+        d.type === "approve"
+          ? s.approveChange?.(orgId, d.changeId, { version: d.version, ...(d.text ? { text: d.text } : {}) })
+          : d.type === "refuse"
+            ? s.refuseChange?.(orgId, d.changeId, d.note)
+            : d.type === "withdraw"
+              ? s.withdrawChange?.(orgId, d.changeId)
+              : d.type === "reopen"
+                ? s.reopenChange?.(orgId, d.changeId)
+                : d.type === "ask"
+                  ? s.askOpinion?.(orgId, d.changeId, d.agentId)
+                  : s.restoreVersion?.(orgId, d.id, d.version);
+      if (!sent) throw new Error("not supported");
+      return sent;
+    },
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.skills(orgId) }),
+  });
+}
+
+type SkillAction =
   | {
       type: "import";
       input: (
@@ -8979,7 +9106,7 @@ export function useSkillAction(orgId: string, { silent = false } = {}) {
   const qc = useQueryClient();
   return useMutation({
     ...(silent ? { meta: { silent: true } } : {}),
-    mutationFn: (action: SkillChange): Promise<unknown> => {
+    mutationFn: (action: SkillAction): Promise<unknown> => {
       switch (action.type) {
         case "import":
           return api.skills.import(orgId, action.input, action.upload);
@@ -9014,7 +9141,7 @@ export function useSkillAction(orgId: string, { silent = false } = {}) {
       }
     },
     // A skill's switches, one switched on or off for an agent, the workspace's switch and a removal show at once.
-    ...optimistic(qc, (action: SkillChange) => {
+    ...optimistic(qc, (action: SkillAction) => {
       if (action.type === "update") {
         const { id, patch } = action;
         const one = <T extends { id: string }>(x: T): T => (x.id === id ? { ...x, ...patch } : x);
@@ -9648,6 +9775,31 @@ export const useWikiTree = (orgId: string, enabled = true) => {
   });
 };
 
+/** The folders with no page yet and the ones with an access of their own: what the tree's pages don't say. */
+export const useWikiFolders = (orgId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.wikiFolders(orgId),
+    queryFn: () => api.wiki.folders(orgId),
+    enabled,
+    staleTime: 30_000,
+  });
+};
+
+/** Makes a folder, renames it or puts it in another: its pages' paths change with it, so the wiki is read again. */
+export function useWikiFolderAction(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    meta: { silent: true },
+    mutationFn: async (action: { type: "create"; folder: string } | { type: "move"; from: string; to: string }) =>
+      action.type === "create"
+        ? { ...(await api.wiki.createFolder(orgId, action.folder)), moved: 0, kept: 0 }
+        : api.wiki.moveFolder(orgId, action.from, action.to),
+    onSuccess: () => qc.invalidateQueries({ queryKey: keys.wiki(orgId) }),
+  });
+}
+
 export const useWikiPage = (orgId: string, slug: string | null) => {
   const api = useApi();
   return useQuery({
@@ -9697,14 +9849,12 @@ type WikiChange =
   | { type: "lock"; slug: string; locked: boolean }
   | { type: "pin"; slug: string; pinned: boolean }
   | { type: "context"; slug: string; on: boolean }
-  | { type: "audience"; slug: string; access: WikiAccess }
+  | { type: "audience"; slug: string; access: WikiAccess | WikiFollow }
   | { type: "who"; slug: string; audience: WikiAccess["audience"] }
-  | {
-      type: "append";
-      slug: string;
-      text: string;
-      source: { kind: "message"; channelId: string; messageId: string };
-    };
+  | { type: "append"; slug: string; text: string; source: WikiMessageSource; wider?: boolean }
+  | { type: "save"; title: string; text: string; source: WikiMessageSource }
+  /** `by` null: it holds again. */
+  | { type: "replaced"; slug: string; by: string | null; part?: string };
 
 /** What a wiki change does to the page as listed, before the answer; null where only the answer knows. */
 function wikiPatch(action: WikiChange): Partial<WikiPageSummary> | null {
@@ -9742,13 +9892,21 @@ export function useWikiAction(orgId: string) {
         case "who":
           return api.wiki.audience(orgId, action.slug, { audience: action.audience });
         case "append":
-          return api.wiki.append(orgId, action.slug, { text: action.text, source: action.source });
+          return api.wiki.append(orgId, action.slug, {
+            text: action.text,
+            source: action.source,
+            wider: action.wider,
+          });
+        case "save":
+          return api.wiki.save(orgId, { title: action.title, text: action.text, source: action.source });
+        case "replaced":
+          return api.wiki.replaced(orgId, action.slug, { by: action.by, part: action.part });
       }
     },
     // A lock, a pin, the agents' switch, a new title or folder show at once on the page and in the tree.
     ...optimistic(qc, (action: WikiChange) => {
       const patch = wikiPatch(action);
-      if (!patch || action.type === "create") return [];
+      if (!patch || !("slug" in action)) return [];
       const { slug } = action;
       return [
         edit<WikiPage>(keys.wikiPage(orgId, slug), (page) => ({ ...page, ...patch })),
@@ -9770,7 +9928,7 @@ export const useWikiTrash = (orgId: string, enabled = true) => {
   return useQuery({ queryKey: keys.wikiTrash(orgId), queryFn: () => api.wiki.trash(orgId), enabled });
 };
 
-/** Delete, restore or purge many pages, or set their agents: the whole wiki is read again after. */
+/** Move, delete, restore or purge many pages, or set who reads and edits them: the whole wiki is read again after. */
 export function useWikiBulk(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
@@ -9781,7 +9939,9 @@ export function useWikiBulk(orgId: string) {
         | { type: "delete"; target: WikiBulkTarget }
         | { type: "restore"; ids: string[] }
         | { type: "purge"; ids?: string[] }
-        | { type: "agents"; ids: string[]; agentIds: string[] | null },
+        | { type: "agents"; ids: string[]; agentIds: string[] | null }
+        | { type: "move"; ids: string[]; folder: string }
+        | { type: "audience"; ids: string[]; access: WikiAccess | WikiFollow },
     ) => {
       // One shape for every action: how many changed, how many this person couldn't reach, and which failed.
       const none: WikiBulkFailed = [];
@@ -9801,6 +9961,14 @@ export function useWikiBulk(orgId: string) {
         case "agents": {
           const r = await api.wiki.setAgents(orgId, action.ids, action.agentIds);
           return { count: r.changed, kept: 0, failed: r.failed };
+        }
+        case "move": {
+          const r = await api.wiki.moveMany(orgId, action.ids, action.folder);
+          return { count: r.moved, kept: r.kept, failed: r.failed };
+        }
+        case "audience": {
+          const r = await api.wiki.setAudienceMany(orgId, action.ids, action.access);
+          return { count: r.changed, kept: r.kept, failed: r.failed };
         }
       }
     },
@@ -10297,6 +10465,33 @@ export function useSetNoticePref(orgId: string) {
       return { before };
     },
     onError: (_error, _input, context) => qc.setQueryData(keys.noticePrefs(orgId), context?.before),
+    onSuccess: (prefs) => qc.setQueryData(keys.noticePrefs(orgId), prefs),
+  });
+}
+
+/** How much notifies, every category at once. The level moves at once, its switches as the server answers. */
+export function useSetNoticeLevel(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (level: NoticeLevel) => api.notifications.setPrefLevel(orgId, level),
+    onMutate: async (level) => {
+      await qc.cancelQueries({ queryKey: keys.noticePrefs(orgId) });
+      const before = qc.getQueryData<NoticePrefs>(keys.noticePrefs(orgId));
+      qc.setQueryData<NoticePrefs>(keys.noticePrefs(orgId), (prefs) => (prefs ? { ...prefs, level } : prefs));
+      return { before };
+    },
+    onError: (_error, _input, context) => qc.setQueryData(keys.noticePrefs(orgId), context?.before),
+    onSuccess: (prefs) => qc.setQueryData(keys.noticePrefs(orgId), prefs),
+  });
+}
+
+/** Only what these people, roles and agents send notifies me. Shown once the server has it: the dialog waits. */
+export function useSetNoticeFrom(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (from: NoticeFrom) => api.notifications.setPrefFrom(orgId, from),
     onSuccess: (prefs) => qc.setQueryData(keys.noticePrefs(orgId), prefs),
   });
 }
@@ -11529,6 +11724,9 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
   else if (e.type === "thread.read") {
     clearThreadUnread(qc, orgId, e.threadId);
     refreshThreadUnread(qc, orgId);
+  } else if (e.type === "thread.follow") {
+    // Followed or left on any of my devices: Threads lists the ones I follow, and counts them.
+    applyThreadFollow(qc, orgId, e);
   } else if (e.type === "surface_link.changed") void qc.invalidateQueries({ queryKey: keys.surfaceLinks });
   else if (e.type === "place.visited")
     readOncePerBurst(`${orgId}:recents`, () => void qc.invalidateQueries({ queryKey: keys.recents(orgId) }));
@@ -11638,6 +11836,12 @@ export function usePinMessage(orgId: string) {
   });
 }
 
+/** A thread I follow or left: its view, the lists of threads (mine), the Threads marks and the channels' unread. */
+function applyThreadFollow(qc: QueryClient, orgId: string, { threadId, following }: ThreadFollow) {
+  qc.setQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId), (t) => (t ? { ...t, following } : t));
+  refreshThreadUnread(qc, orgId);
+}
+
 /** Follow or unfollow a thread; the thread views and the channel list (unread) follow. */
 export function useFollowThread(orgId: string) {
   const api = useApi();
@@ -11650,13 +11854,7 @@ export function useFollowThread(orgId: string) {
     ...optimistic(qc, ({ threadId, following }: { threadId: string; following: boolean }) =>
       threadEdits(orgId, threadId, (t) => ({ ...t, following })),
     ),
-    onSuccess: (result) => {
-      qc.setQueryData<ThreadInfo>(keys.threadInfo(orgId, result.threadId), (t) =>
-        t ? { ...t, following: result.following } : t,
-      );
-      void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
-      void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
-    },
+    onSuccess: (result) => applyThreadFollow(qc, orgId, result),
   });
 }
 

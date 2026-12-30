@@ -937,8 +937,8 @@ const WAIT_PHRASE = {
 
 /**
  * One consultation's phrase: "Dev is asking Infra", "Infra answered. Dev is writing". Work handed off says the other
- * agent's state: "Atlas reading the Drive", "Atlas asked by Ada" (in the words of the reply that comes after it), "Atlas
- * is done. Ada is writing". A name the line's leading face isn't right before has its own (`face`). Either way, what waits on the person reading
+ * agent's state: "Atlas reading the Drive", "Atlas for Ada" (its face says it works), "Atlas is done. Ada is writing". A
+ * name the line's leading face isn't right before has its own (`face`). Either way, what waits on the person reading
  * ("Atlas is waiting for your approval") or on someone else ("Atlas is waiting for an approval") takes the phrase.
  */
 function consultPhrase(
@@ -961,7 +961,7 @@ function consultPhrase(
     if (!note) return t("chat.consult.asking", { from: asker, to });
     return c.step
       ? t("chat.consult.doing", { name: mark(c.toName), doing: c.step })
-      : t("chat.consult.helping", { to: mark(c.toName), from: asker, context: agentGrammar(from.name).context });
+      : t("chat.consult.helping", { to: mark(c.toName), from: asker });
   }
   if (c.status === "answered") return t(note ? "chat.consult.done" : "chat.consult.answered", { from: asker, to });
   if (note) return t("chat.consult.notDone", { from: asker, to });

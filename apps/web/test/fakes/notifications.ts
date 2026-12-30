@@ -7,6 +7,8 @@
 import type {
   ApiClient,
   AppNotification,
+  NoticeCategory,
+  NoticeLevel,
   NoticePrefs,
   NotificationCounts,
   NotificationFilter,
@@ -34,15 +36,31 @@ const DEFAULT_PREFS: NoticePrefs = {
     { id: "waitingEmail", on: true },
     { id: "replies", on: true },
     { id: "mentions", on: true },
+    { id: "directMessages", on: true },
     { id: "agentMentions", on: true },
+    { id: "agentMessages", on: true },
+    { id: "routineReports", on: true },
     { id: "threads", on: false },
     { id: "tasks", on: false },
     { id: "routines", on: true },
     { id: "computers", on: true },
     { id: "reactions", on: false },
   ],
+  level: "agents",
+  from: null,
   phones: 0,
 };
+
+/** What each level turns on, as the server's `levelPrefs`; the email is in none. */
+const levelOn = (level: NoticeLevel, id: NoticeCategory): boolean =>
+  level === "all" ||
+  (level === "people"
+    ? id === "waiting" || id === "mentions" || id === "directMessages"
+    : DEFAULT_PREFS.categories.find((c) => c.id === id)?.on === true);
+const levelOf = (categories: NoticePrefs["categories"]): NoticeLevel | null =>
+  (["people", "agents", "all"] as const).find((l) =>
+    categories.every((c) => c.id === "waitingEmail" || c.id === "agentCalls" || c.on === levelOn(l, c.id)),
+  ) ?? null;
 
 const counts = (items: AppNotification[], now: number): NotificationCounts =>
   Object.fromEntries(
@@ -163,6 +181,21 @@ export function createFakeNotifications(
       log("notifications.setPref", orgId, category, on);
       inbox.prefs ??= structuredClone(DEFAULT_PREFS);
       inbox.prefs.categories = inbox.prefs.categories.map((c) => (c.id === category ? { ...c, on } : c));
+      if (inbox.prefs.level !== "chosen") inbox.prefs.level = levelOf(inbox.prefs.categories);
+      return structuredClone(inbox.prefs);
+    },
+    setPrefFrom: async (orgId, from) => {
+      log("notifications.setPrefFrom", orgId, from);
+      inbox.prefs = { ...(inbox.prefs ?? structuredClone(DEFAULT_PREFS)), level: "chosen", from };
+      return structuredClone(inbox.prefs);
+    },
+    setPrefLevel: async (orgId, level) => {
+      log("notifications.setPrefLevel", orgId, level);
+      inbox.prefs ??= structuredClone(DEFAULT_PREFS);
+      inbox.prefs.categories = inbox.prefs.categories.map((c) =>
+        c.id === "waitingEmail" ? c : { ...c, on: levelOn(level, c.id) },
+      );
+      inbox.prefs.level = level;
       return structuredClone(inbox.prefs);
     },
     askAdmins: async (orgId, ask) => {

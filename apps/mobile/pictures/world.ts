@@ -4,6 +4,7 @@ import { englishAnswers, inEnglish } from "../../web/stories/english";
 import { createFakeApi, fakeLiveOf, seedState } from "../../web/test/fake-api";
 import { FakeSocket, fakeSockets } from "../../web/test/fake-socket";
 import { giveAdaApps } from "../../web/test/fakes/agent-apps";
+import { SIGN_INS } from "../../web/test/sign-ins";
 import { archived, departments, ownList, proposals } from "./agents";
 import { messageChanges, messageChangesApi } from "./changes";
 import { conversation, conversationApi } from "./conversation";
@@ -76,6 +77,11 @@ export function current(): Built {
   if (interactive) conversation(state);
   if (interactive) messageChanges(state);
   if (state.me) state.me.user = { ...state.me.user, locale: "en", localeAuto: false };
+  state.recentSignIns = SIGN_INS.map((s) => ({
+    ...s,
+    countryName: s.country === "US" ? "United States" : s.countryName,
+    current: s.client === "phone",
+  }));
   const named = Platform.OS === "ios" ? Settings.get("sample") : null;
   const sample = typeof named === "string" ? SAMPLES[named] : undefined;
   sample?.state?.(state);

@@ -14,6 +14,7 @@ import {
 } from "@agenteschat/client";
 import { plainInline } from "@agenteschat/client/lib/markdown";
 import { lastLines } from "@agenteschat/client/lib/missions";
+import { MISSIONS_RETIRED } from "@agenteschat/client/lib/missions-retired";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import {
@@ -509,6 +510,8 @@ export function PlanCard({ missionId, goal }: { missionId: string; goal: string 
   const items = (m.plan.items ?? []).filter((i) => i.status !== "dropped");
   const findings = m.findings ?? [];
   const investigated = findings.length > 0;
+  // No proposal starts since missions were retired (ADR 0029): its card is only read.
+  const starts = !MISSIONS_RETIRED && m.canAct;
   return (
     <View style={[investigated ? styles.inv : styles.askcard, frame.style, ownTop]}>
       <View style={styles.row}>
@@ -552,7 +555,7 @@ export function PlanCard({ missionId, goal }: { missionId: string; goal: string 
           {t(`mobile.mission.plan.planning${g}`, { name })}
         </Text>
       ) : null}
-      {m.canAct ? (
+      {starts ? (
         <View style={styles.acts}>
           <View style={styles.grow}>
             <Button
@@ -617,7 +620,7 @@ export function PlanCard({ missionId, goal }: { missionId: string; goal: string 
           </View>
         </View>
       ) : null}
-      {m.canAct && investigated ? (
+      {starts && investigated ? (
         <Text variant="footnote" tone="faint" style={styles.note}>
           {t("missions.findings.note")}
         </Text>

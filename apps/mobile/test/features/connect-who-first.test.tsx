@@ -23,7 +23,8 @@ import {
 const { ServicePage } = await import("../../src/features/connectors/ServicePage");
 const { ComputerHandoffScreen } = await import("../../src/features/connectors/ComputerHandoff");
 const { ConnectFormScreen } = await import("../../src/features/connectors/ConnectForm");
-const { WhoScreen } = await import("../../src/features/connectors/Access");
+const { WhoPickScreen, WhoScreen } = await import("../../src/features/connectors/Access");
+const { ConnectionScreen } = await import("../../src/features/connectors/ConnectionScreen");
 
 type Request = Parameters<ApiClient["customConnectors"]["connect"]>[1];
 
@@ -216,4 +217,24 @@ test("one level for every agent picked on a connection, from the row over theirs
   await press("Read");
   await until(() => expect(controls()).toContain("All, Read"));
   expect(controls().filter((name) => /^(Ada|Atlas).*Read$/.test(name))).toHaveLength(2);
+});
+
+test("who may use an app: everyone as it connects, closed there to whoever closes it, a role and a person, and its screen says so", async () => {
+  const state = seedState();
+  await show(<WhoPickScreen connectionId="conn-gh" fresh />, { state });
+  expect(controls()).toContain("People with access, Everyone");
+  await press(/^People with access/);
+  await press(/^People with access/);
+  await press("Restricted access");
+  await press("Add a person or a role");
+  await press(/^Admin/);
+  await press(/^João/);
+  await press("Back");
+  await press("Save");
+  expect(asked(state, "connectors.setAudience")).toEqual([
+    [ORG_ID, "conn-gh", { everyone: false, roleIds: ["role-admin"], userIds: ["u-walter", "u-joao"] }],
+  ]);
+  await until(() => expect(controls()).toContain("People with access, Admin, Walter, and João"));
+  await show(<ConnectionScreen id="conn-gh" />, { state });
+  expect(controls()).toContain("People with access, Admin, Walter, and João");
 });

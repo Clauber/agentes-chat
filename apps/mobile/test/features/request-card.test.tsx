@@ -36,6 +36,14 @@ describe("a request on its card in the inbox", () => {
     for (const said of ["Approved", WHY]) expect(words()).toContain(said);
   });
 
+  test("whose email led to it reads as written, with nothing to press in it", async () => {
+    const emailLine = '"Rui +1 415 555 0100 <_rui_@example.net>": "*Hours* #general"';
+    await drawn(merge({ emailLine, why: `${emailLine}\n\nHe asks for **ten** percent.` }));
+    expect(words()).toContain(`${emailLine} He asks for ten percent.`);
+    // The card itself opens the request: no part of the line is a press of its own.
+    expect(controls().filter((name) => /^(\+1|#general|_?rui)/.test(name))).toEqual([]);
+  });
+
   test("in a strip too short for its reason it is only opened: nothing is approved from its first lines", async () => {
     const state = await drawn(merge({ why: LONG }), 330);
     expect(controls().filter((name) => /approve/i.test(name))).toEqual([]);

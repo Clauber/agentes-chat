@@ -52,6 +52,7 @@ import { PERSONAL_BROWSER } from "./browser/types";
 import { callAskBehind, otherWork, visitedBehindRun } from "./calls/asked";
 import { callOfRun } from "./calls/waiting";
 import { canceledBy, stopRun } from "./cancel";
+import { openedCard } from "./coding/place";
 import { isConfidential, isConfidentialRun, threadIsConfidential } from "./confidential";
 import { getChannelCached } from "./context";
 import { deliverNotice, publishDelivery } from "./delivery";
@@ -1883,7 +1884,9 @@ async function settleOwed(
           eq(agentConsultations.status, "open"),
         ),
       );
-    return { rows: rows.filter((r) => !ending?.pending.includes(r.messageId)), reply: ending?.reply?.trim() || null };
+    // With nothing to add to the coding session it opened for them, the words on its card are the answer.
+    const reply = ending?.reply?.trim() || (rows.length > 0 && (await openedCard(deps.db, run))?.body) || null;
+    return { rows: rows.filter((r) => !ending?.pending.includes(r.messageId)), reply };
   };
   const read = await owed();
   const apart = await answerApart(deps.db, run, read.rows);
@@ -3487,20 +3490,27 @@ async function stopUnwantedRun(
   return stopped && { run, previous: stopped.previousStatus };
 }
 
+interface ConsultationOrigin extends Pick<AgentRun, "channelId" | "threadRootId" | "triggerMessageId"> {
+  runId: string;
+  threadId: string | null;
+  owed?: string;
+}
+
 /**
  * Where people see a consulted run's cards: the conversation of the run that
  * started the chain of questions and hand-offs (the agents' DM has no person
  * in it), or where the routine reports when a routine's run asked (nobody
  * reads its room). Null when the run answers neither. `owed`: the consultation whose answer the agent that asked there
  * still passes on; none once it closed, for a heads-up, or for a routine's, whose report is posted apart.
+ * `runId`, `triggerMessageId`: the run there, and what woke it.
  */
 export async function consultationOrigin(
   db: Executor,
   orgId: string,
   runId: string,
-): Promise<{ channelId: string; threadRootId: string; threadId: string | null; owed?: string } | null> {
+): Promise<ConsultationOrigin | null> {
   let current = runId;
-  let origin: { channelId: string; threadRootId: string; threadId: string | null; owed?: string } | null = null;
+  let origin: ConsultationOrigin | null = null;
   for (let depth = 0; depth < MAX_HANDOFF_LINKS; depth++) {
     const [row] = await db
       .select({
@@ -3530,14 +3540,18 @@ export async function consultationOrigin(
     if (report) {
       if (await answersAgentsOnly(db, orgId, runId)) return null;
       return {
+        runId: row.askerRunId,
         channelId: report.channelId,
         threadRootId: report.threadId ?? asker.threadRootId,
+        triggerMessageId: asker.triggerMessageId,
         threadId: report.threadId,
       };
     }
     origin = {
+      runId: row.askerRunId,
       channelId: asker.channelId,
       threadRootId: asker.threadRootId,
+      triggerMessageId: asker.triggerMessageId,
       threadId: replyThreadOf(asker),
       ...(row.owed ? { owed: row.id } : {}),
     };
@@ -3724,22 +3738,32 @@ export const askThrough = (handle: string) =>
   `Not asked: no person reads this task's conversation. @${handle} handed you this work and talks with the person. If it is a choice of taste or approach and you can recommend one, don't ask: go on with it, and say in your answer which you chose and that they can ask for another. If you really need their answer, end your turn now with your question in your answer, addressed to the person, with the choices: it goes back to @${handle}, which asks them where they are and hands you their answer.`;
 
 /**
- * Where a run's card for a person goes (a Connect card, an invite, a proposal): where it replies, or, from an agents'
- * DM or a handed task's conversation the person isn't in (`asksThroughAsker`), which no person reads, the conversation
- * where the person behind the chain asked (`consultationOrigin`, as
- * `postPauseCards` places questions). Null when no person would see it there.
+ * Whether people read the conversation a run works in: not an agents' DM, nor a handed task's that its person isn't in
+ * (`asksThroughAsker`).
+ */
+export async function worksInSight(
+  ctx: Pick<ToolContext, "orgId" | "channelId" | "runId"> & { db: Executor },
+): Promise<boolean> {
+  const [here] = await ctx.db
+    .select({ kind: channels.kind, dmKey: channels.dmKey })
+    .from(channels)
+    .where(and(eq(channels.orgId, ctx.orgId), eq(channels.id, ctx.channelId)));
+  if (!here) return true;
+  if (isAgentOnlyDm(here)) return false;
+  return here.kind !== "task" || !ctx.runId || !(await asksThroughAsker(ctx.db, { ...ctx, id: ctx.runId }));
+}
+
+/**
+ * Where a run's card for a person goes (a Connect card, an invite, a proposal): where it replies, or, from a
+ * conversation no person reads (`worksInSight`), the one where the person behind the chain asked
+ * (`consultationOrigin`, as `postPauseCards` places questions). Null when no person would see it there.
  */
 export async function cardPlace(
   ctx: Pick<ToolContext, "orgId" | "channelId" | "runId" | "threadRootId" | "triggerMessageId" | "replyInThread"> & {
     db: Executor;
   },
 ): Promise<{ channelId: string; threadId: string | null } | null> {
-  const [here] = await ctx.db
-    .select({ kind: channels.kind, dmKey: channels.dmKey })
-    .from(channels)
-    .where(and(eq(channels.orgId, ctx.orgId), eq(channels.id, ctx.channelId)));
-  const relayed = here?.kind === "task" && ctx.runId && (await asksThroughAsker(ctx.db, { ...ctx, id: ctx.runId }));
-  if (!here || (!isAgentOnlyDm(here) && !relayed))
+  if (await worksInSight(ctx))
     return { channelId: ctx.channelId, threadId: replyThreadOf({ ...ctx, replyInThread: ctx.replyInThread === true }) };
   const origin = ctx.runId ? await consultationOrigin(ctx.db, ctx.orgId, ctx.runId) : null;
   return origin ? { channelId: origin.channelId, threadId: origin.threadId } : null;

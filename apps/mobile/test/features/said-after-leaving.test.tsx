@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { type ApiClient, ApiError } from "@agenteschat/client";
 import { type ReactNode, useState } from "react";
 import { act } from "../../../../packages/ui/node_modules/@testing-library/react";
-import { GENERAL_ID, meWithRole, seedDm } from "../../../web/test/fake-api";
+import { GENERAL_ID, meWithRole } from "../../../web/test/fake-api";
 import { connect, pass, pickAtlas, say } from "../chat";
 import { ADA_ID, ATLAS_ID, ENG_ID, type FakeState, press, seedState, settle, show, words } from "../render";
 import { mission, notification } from "./fixtures";
@@ -41,8 +41,6 @@ interface Case {
 
 const add: Case["call"] = (api, answer) => (api.chat.addMember = answer);
 const askAdmins: Case["call"] = (api, answer) => (api.notifications.askAdmins = answer);
-let dm = "";
-
 const CASES: Case[] = [
   {
     what: "Add to channel, over the field",
@@ -85,16 +83,6 @@ const CASES: Case[] = [
     screen: () => <AdminAskAdd n={asker} />,
     ask: () => press("Add to channel"),
     call: add,
-  },
-  {
-    what: "/mission",
-    screen: (state) => {
-      dm = seedDm(state, { type: "agent", id: ADA_ID });
-      return chat(dm);
-    },
-    channelId: () => dm,
-    ask: () => say("/mission Tidy the shelves"),
-    call: (api, answer) => (api.missions.create = answer),
   },
   {
     what: "/pause",

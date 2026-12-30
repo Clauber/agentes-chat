@@ -341,13 +341,13 @@
     "to": "받는 사람",
     "line": "덧붙일 말이 있으면 적어 주세요",
     "send": "{{name}}에게 보내기",
-    "pick": "에이전트 선택",
+    "pick": "보낼 곳 선택",
     "more": "+{{count}}",
     "firstTen": "처음 {{count}}개만 이 메시지로 보내요.",
     "waiting": "받는 중…",
     "nothing": "공유할 항목이 없어요",
     "nothingHint": "보낼 항목을 열고 공유를 탭하세요.",
-    "noneTakes": "여기에는 내 메시지를 받는 에이전트가 없습니다",
+    "noneTakes": "여기에는 내 메시지를 받는 사람이 없습니다",
     "noAgents": "아직 에이전트가 없어요",
     "noAgentsHint": "에이전트를 만들면 여기에 나타나서 바로 받을 수 있어요.",
     "createAgent": "에이전트 만들기"
@@ -1170,6 +1170,10 @@
     "accountNoWorkspace": "아직 워크스페이스가 없습니다",
     "teamServerLeadShort": "브라우저에서 여는 것과 같은 주소입니다.",
     "teamServerQuestion": "서버 주소가 무엇인가요?",
+    "twoStep": {
+      "noApp": "인증 앱을 찾을 수 없어요. 사용하는 앱에 키를 복사하세요.",
+      "share": "다른 곳에 저장"
+    },
     "computerSignIn": {
       "title": "컴퓨터에서 로그인",
       "stepOpen": "컴퓨터에서 {{server}}을(를) 여세요.",
@@ -2736,7 +2740,7 @@
       "screenIos": "홈 화면의 빈 공간을 길게 누르세요. 편집을 누른 다음 위젯 추가를 누르거나 +를 누르세요. agentes를 검색해 위젯을 추가하세요.",
       "screenChoose": "표시할 내용을 선택하려면 위젯을 길게 누르고 위젯 편집을 누르세요.",
       "screenLatest": "이 iPhone에는 마지막으로 허용한 위젯이 표시돼요.",
-      "screenAndroid": "홈 화면의 빈 공간을 길게 누르세요. 위젯을 누르고 agentes를 검색한 다음 위젯을 선택하세요."
+      "screenAndroid": "홈 화면의 빈 공간을 길게 누르세요. 위젯을 누르고 agentes를 검색해 위젯을 추가하세요. 표시할 내용을 선택하려면 위젯을 길게 누르고 설정을 여세요."
     },
     "example": {
       "stats1": "방문자",
@@ -2844,7 +2848,7 @@
     },
     "threads": {
       "title": "주제마다 따로 나누는 대화",
-      "text": "메시지를 길게 눌러 스레드에서 답장하거나 미션으로 전환하세요.",
+      "text": "스레드를 팔로우하거나 스레드에서 멘션되면 여기에 표시됩니다.",
       "action": "채팅으로 이동"
     },
     "chats": {
@@ -3152,7 +3156,7 @@
     "orderSub": "한도에 도달하면 에이전트가 다음 계정으로 이어갑니다.",
     "orderGroup": "{{plan}} · {{computer}}",
     "keyFallback": "모든 요금제가 한도에 도달하면 API 키로 계속",
-    "keyFallbackHint": "마지막 계정 다음에는 사용량만큼 청구되는 워크스페이스 API 키로 이어갑니다. 미션은 키로 넘어가지 않아요.",
+    "keyFallbackHint": "마지막 계정 다음에는 사용량만큼 청구되는 워크스페이스 API 키로 이어갑니다.",
     "keyFallbackLocked": "관리자만 변경할 수 있어요.",
     "limits": "한도",
     "usage": "에이전트별 사용량",

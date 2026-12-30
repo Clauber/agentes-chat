@@ -68,6 +68,7 @@ import {
   versionDoc,
 } from "./live/preview";
 import { docOf, liveDocMeta, loadStored, toB64 } from "./live/store";
+import { adminReadsSql, inTheApp } from "./own-reach";
 import { cleanPeaks, voiceRecording } from "./voice";
 
 export { tableToCsv };
@@ -994,12 +995,14 @@ function runSharedSql(personId: string | null, channelId: string) {
  * `channelReaderSql` too.
  */
 function readersSeeSql(channelId: string) {
-  return and(
-    sql`not exists (select 1 from organization_members runr where runr.org_id = ${artifactCol("org_id")}
+  return inTheApp(() =>
+    and(
+      sql`not exists (select 1 from organization_members runr where runr.org_id = ${artifactCol("org_id")}
       and ${channelReaderSql(sql`${channelId}::uuid`, sql`runr.user_id`)} and not ${fileSeenSql(sql`runr.user_id`)})`,
-    sql`not exists (select 1 from ${channels} runc join organization_members runo on runo.org_id = runc.org_id
+      sql`not exists (select 1 from ${channels} runc join organization_members runo on runo.org_id = runc.org_id
       where runc.id = ${channelId}::uuid and runc.kind = 'channel' and runc.visibility = 'public'
         and not ${fileSeenSql(sql`runo.user_id`)})`,
+    ),
   ) as SQL;
 }
 
@@ -1197,14 +1200,23 @@ const heldRolesRead = (userId: string, orgId: string, asked: boolean) =>
   sql<{
     admin: boolean;
     roles: string[];
-  }>`select coalesce(${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator")}, false) as admin,
+  }>`select coalesce(${adminReadsSql(sql`${orgId}::uuid`, sql`${userId}::text`)}, false) as admin,
     array(select hr.role_id from organization_member_roles hr where hr.org_id = ${orgId}::uuid and hr.user_id = ${userId}) as roles
     where ${asked}::boolean`;
 
-/** Whether a people list's roles reach this person: one they hold, or administrator, who always sees a list. */
-async function sharedByRole(db: Database, userId: string, orgId: string, roleIds: string[]) {
+/**
+ * Whether a people list's roles reach this person: one they hold, or administrator, who always sees a list (`admin`:
+ * the condition that says so; `personEdits` asks the key itself).
+ */
+async function sharedByRole(
+  db: Database,
+  userId: string,
+  orgId: string,
+  roleIds: string[],
+  admin: SQL = adminReadsSql(sql`${orgId}::uuid`, sql`${userId}::text`),
+) {
   const [row] = rowsOf<{ yes: boolean | string }>(
-    await db.execute(sql`select (${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator")}
+    await db.execute(sql`select (${admin}
       or exists (select 1 from organization_member_roles sr where sr.org_id = ${orgId}::uuid and sr.user_id = ${userId}
         and sr.role_id = any(${`{${roleIds.join(",")}}`}::uuid[]))) as yes`),
   );
@@ -1237,7 +1249,8 @@ async function personEdits(
   if (!a.editorsLimited || madeByPerson(a, userId) || a.editorUserIds.includes(userId)) return true;
   if (a.channelId && a.conversationEdits && (await readsWhereItLives(db, userId, orgId, a.channelId))) return true;
   // Administrators always edit (`sharedByRole` counts them).
-  return sharedByRole(db, userId, orgId, a.editorRoleIds);
+  const admin = maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator");
+  return sharedByRole(db, userId, orgId, a.editorRoleIds, admin);
 }
 
 /** Whether a person changes who sees a file (`setFileSharing`, `setFileAccess`): they read it where it lives and edit it. */

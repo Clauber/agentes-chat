@@ -48,6 +48,7 @@ const groups = [
   "signIns",
   "standing",
   "talkAsk",
+  "twoStep",
   "vault",
   "voice",
   "widgets",

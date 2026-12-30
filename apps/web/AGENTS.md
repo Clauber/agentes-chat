@@ -63,6 +63,7 @@ exists; a job that isn't here gets its line when it gets its first dialog. [`tes
 | Connect a computer or a phone | `ConnectDialog`, over the page the person is on, never a trip to Settings |
 | Who sees a thing | `WhoSeesDialog`; `AccessDialog` where each person has a level |
 | Pick agents, pick people | `AgentCheckList`; `PeoplePicker` |
+| Pick people, roles and agents together | a `DialogSearchList` of `CheckRow`s by kind, its `filter` the kinds, as `NoticeFromDialog` |
 | An agent asks for something in the chat | `RequestCard`; an offer or a note, `RequestNote`: the main button first, the quiet one after |
 | Read what a message said before an edit | Edited, by its time: `MessageHistoryDialog` |
 | Make tasks of a call's recap | Create tasks on its card: `RecapTasksDialog` |

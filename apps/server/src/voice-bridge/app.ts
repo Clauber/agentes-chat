@@ -270,7 +270,7 @@ export function createVoiceBridgeApp(calls: CallsEngine, token: string, version:
       summary: "Which agents answer a person's turn, in order",
       description:
         "An agent's own AI reads the turn, what was said before it and who is in the call, or a rule picks where none " +
-        "can. Where the switch leaves the workspace out, the model `VOICE_WHO_MODEL` names does, recorded as router " +
+        "can (in an outside meeting, only an agent the turn calls). Where the switch leaves the workspace out, the model `VOICE_WHO_MODEL` names does, recorded as router " +
         "usage. When it fails, can't be read or isn't in time, the one agent the turn calls or asks answers; with none, " +
         "and in an outside meeting, it is 409 (`call.who_failed`): nobody answers that turn.",
       request: { body: body(VoiceWho) },

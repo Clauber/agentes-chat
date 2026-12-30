@@ -11,6 +11,7 @@ import {
 import { threadWorkState } from "@agenteschat/client/lib/agent-work";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { previewBody } from "@agenteschat/client/lib/message-body";
+import { MISSIONS_RETIRED } from "@agenteschat/client/lib/missions-retired";
 import { can } from "@agenteschat/client/lib/permissions";
 import { threadStatus, threadTitle } from "@agenteschat/client/lib/threads";
 import {
@@ -41,7 +42,6 @@ import { ActorAvatar } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
 import { useActorFilterOptions, useFilterCopy } from "@/components/filters";
 import { ErrorState, LoadingList } from "@/components/Loading";
-import { MissionStatusChip, missionSummaryStatusKey } from "@/components/missions/MissionBits";
 import { NewMissionDialog } from "@/components/missions/MissionDialogs";
 import { MissionsTab } from "@/components/missions/MissionList";
 import { useOrg } from "@/components/org-context";
@@ -58,7 +58,8 @@ import { THREAD_TABS, type ThreadsTab } from "./thread-tabs";
 import "./threads.css";
 
 /**
- * Threads: the subjects that left the channels and DMs. Tabs, search
+ * Threads: mine among the subjects that left the channels and DMs, the ones I follow, am mentioned in or that wait on
+ * me (the server's rule; with a channel picked, all of its threads). Tabs, search
  * and filters, rows grouped by channel (DMs together) with the tag, people
  * and time in fixed columns, hover actions, ⋯, multi-select with the
  * floating bar, and the thread itself in the panel beside the list. A thread with replies I haven't read carries the
@@ -82,7 +83,6 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   const [channel, setChannel] = useState<string[]>(initialChannel ? [initialChannel] : []);
   const [agent, setAgent] = useState<string[]>([]);
   const [needsYou, setNeedsYou] = useState(false);
-  const [mine, setMine] = useState(false);
   // The thread open in the panel beside the list, in the URL (`?open=…`).
   const [openId, setOpenId] = useOpenParam();
   const [picked, setPicked] = useState<Set<string>>(() => new Set());
@@ -99,7 +99,7 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   const missions = tab === "missions";
   usePageTitle([missions ? t("missions.title") : t("threads.title")]);
   // The server's rule. With none yet, the empty state holds the button (the same two lists it reads, unfiltered).
-  const opensMissions = can(org, "post") && can(org, "assign_work");
+  const opensMissions = !MISSIONS_RETIRED && can(org, "post") && can(org, "assign_work");
   const openMissions = useMissionList(org.id, { status: "open" }, missions);
   const closedMissions = useMissionList(org.id, { status: "closed" }, missions);
   const noMissions = missions && openMissions.data?.missions.length === 0 && closedMissions.data?.missions.length === 0;
@@ -108,7 +108,6 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
     ...(channel[0] ? { channelId: channel[0] } : {}),
     ...(agent[0] ? { agentId: agent[0].slice("agent:".length) } : {}),
     ...(needsYou ? { needsYou: true } : {}),
-    ...(mine ? { mine: true } : {}),
     ...(query ? { q: query } : {}),
   };
   const list = useThreadList(org.id, filters, !missions);
@@ -121,19 +120,18 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
   const unread = (useUnreadThreads(org.id).data?.count ?? 0) + useTasksUnread(org.id).unread;
   const markAllRead = useMarkAllThreadsRead(org.id);
   const selected = threads.filter((x) => picked.has(x.id));
-  const filtered = Boolean(channel.length || agent.length || needsYou || mine || query);
+  const filtered = Boolean(channel.length || agent.length || needsYou || query);
   // No thread anywhere yet: the empty state alone, with no search or filters over a list of nothing.
   const nothingYet = tab === "all" && !filtered && list.isSuccess && threads.length === 0;
   const clearFilters = () => {
     setChannel([]);
     setAgent([]);
     setNeedsYou(false);
-    setMine(false);
     setQ("");
   };
   // A new tab or filter starts a new selection.
   // biome-ignore lint/correctness/useExhaustiveDependencies: resets when the list's filters change
-  useEffect(() => setPicked(new Set()), [tab, channel, agent, needsYou, mine, query]);
+  useEffect(() => setPicked(new Set()), [tab, channel, agent, needsYou, query]);
   // Esc clears the selection (the details dialog closes itself first).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -273,15 +271,6 @@ export function ThreadsPage({ initialTab, initialChannel }: { initialTab?: Threa
                         node: (
                           <FilterToggle icon="waiting" pressed={needsYou} onPressedChange={setNeedsYou}>
                             {t("threads.needsYou")}
-                          </FilterToggle>
-                        ),
-                      },
-                      {
-                        key: "mine",
-                        active: mine,
-                        node: (
-                          <FilterToggle icon="person" pressed={mine} onPressedChange={setMine}>
-                            {t("threads.mine")}
                           </FilterToggle>
                         ),
                       },
@@ -483,7 +472,6 @@ function ThreadRow({
   const people = actorsOf(thread);
   const last = thread.lastMessage;
   const more = t("threads.more", { title });
-  const missionAgent = thread.mission ? actors.name({ type: "agent", id: thread.mission.agentId }) : "";
   const lead = leadOf(thread);
   const status = threadStatus(thread);
   const unread = thread.unread ?? 0;
@@ -496,9 +484,7 @@ function ThreadRow({
   const leadWorks = lead.type === "agent" && lead.id === worker;
   // The tag shows only what asks for something: open and quiet shows nothing.
   const tag =
-    thread.mission && thread.state === "open" ? (
-      <MissionStatusChip status={missionSummaryStatusKey(thread.mission, thread.working)} />
-    ) : status !== "open" || thread.wait ? (
+    status !== "open" || thread.wait ? (
       <ThreadStatusChip thread={thread} />
     ) : thread.suggestedResolved && thread.canManage ? (
       <button
@@ -536,32 +522,24 @@ function ThreadRow({
         />
       </span>
       <div className="thread-row__title">
-        <span className="thread-row__head">
+        <span className="thread-row__head ac-captop">
           <button type="button" className="thread-row__name" onClick={onOpen}>
             {title}
           </button>
           {unread > 0 && <UnreadCount count={unread} quiet />}
         </span>
-        {thread.mission ? (
-          <span className="thread-row__last thread-row__mission">
-            <b>{t("missions.pinned.lab")}</b> ·{" "}
-            {t("missions.items", { done: thread.mission.planDone, count: thread.mission.planTotal })}
-            {missionAgent ? ` · ${missionAgent}` : ""}
+        {last && (
+          <span className="thread-row__last">
+            {last.author.type === "person" && blocked.has(last.author.id ?? "")
+              ? t("moderation.block.foldedLine")
+              : t("threads.lastLine", {
+                  name: actors.name(lastActor(last.author)),
+                  text: previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind),
+                })}
           </span>
-        ) : (
-          last && (
-            <span className="thread-row__last">
-              {last.author.type === "person" && blocked.has(last.author.id ?? "")
-                ? t("moderation.block.foldedLine")
-                : t("threads.lastLine", {
-                    name: actors.name(lastActor(last.author)),
-                    text: previewBody(t, last.excerpt, last.meta ?? null, last.mediaKind),
-                  })}
-            </span>
-          )
         )}
       </div>
-      <div className="thread-row__end">
+      <div className="thread-row__end ac-captop">
         <span className="thread-row__state">{tag}</span>
         <span className="thread-row__who">
           <AvatarStack aria-label={people.map((p) => actors.name(p)).join(", ")}>
@@ -684,7 +662,9 @@ function ThreadsEmpty({
             </Button>
           )
         }
-      />
+      >
+        {t("threads.empty.allText")}
+      </EmptyState>
     );
   }
   return (

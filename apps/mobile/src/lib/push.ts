@@ -97,6 +97,8 @@ export async function clearShownPushes(stale: (ids: string[]) => readonly string
  * Never throws.
  */
 export async function clearPushesOf(place: string): Promise<void> {
+  // The server forgot this phone with the session, so the next sign-in registers it whatever was kept.
+  void writeValue(PUSH_REGISTERED, null);
   // Read before the tray is: signing out goes on meanwhile and forgets the account.
   const signedIn = signedInServers();
   const accounts = placeAccounts();

@@ -137,6 +137,10 @@ export const Approval = z
       .string()
       .nullable()
       .openapi({ description: "The agent's required reason: what it found and why this action." }),
+    emailLine: z.string().optional().openapi({
+      description:
+        "What `why` opens with when an email led to it: who wrote it and its subject. Outside words, drawn as written.",
+    }),
     origin: ApprovalOrigin.nullable().openapi({
       description:
         "Asked while nobody was watching: by a routine, or by unattended work. Null where an email started the work.",

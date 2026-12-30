@@ -13,7 +13,7 @@ const { HandoffCard } = await import("../../src/features/browser/HandoffCard");
 const { QuestionCard } = await import("../../src/features/chat/cards");
 const { WidgetScreen } = await import("../../src/features/dashboards/WidgetScreen");
 const { JoinRequestsScreen } = await import("../../src/features/members/JoinRequestsScreen");
-const { PlanCard, ReviewCardView } = await import("../../src/features/missions/cards");
+const { ReviewCardView } = await import("../../src/features/missions/cards");
 const { RemindSheet } = await import("../../src/features/reminders/RemindSheet");
 const { ReportProblemSheet } = await import("../../src/features/report/ReportProblemSheet");
 const { PromptForm } = await import("../../src/features/shared/PromptForm");
@@ -128,14 +128,6 @@ const PLACES: [
     /./,
     "Send",
     "artifacts.answerChoices",
-  ],
-  [
-    "what to change in a mission's plan",
-    <PlanCard key="" missionId="ms1" goal="" />,
-    () => press(/^Change/),
-    /./,
-    "Send",
-    "missions.message",
   ],
   [
     "why one can't help in an agent's browser now",

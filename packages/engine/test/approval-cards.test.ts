@@ -4,6 +4,7 @@ import { and, eq, schema } from "@agenteschat/db";
 import { systemText } from "@agenteschat/providers";
 import {
   ASK_APPROVALS_TOGETHER,
+  approvalView,
   buildRunContext,
   cancelRun,
   decideApproval,
@@ -89,6 +90,39 @@ test("four approvals asked in one turn: one card lists all four, each its own ro
   expect(inbox).toHaveLength(1);
   expect(inbox[0]?.count).toBe(4);
   expect((inbox[0]?.source as { approvalId?: string } | undefined)?.approvalId).toBe(rows[0]?.id);
+});
+
+test("a reason that opens with a quote of its own, broken or not, still rings", async () => {
+  for (const quote of ['"C:\\new \\q"', '"Two\nlines"', '"Ana"']) {
+    const why = `${quote}\n\n**The person asked** to record the goals of the next months.`;
+    const reply = (_req: unknown, call: number) =>
+      call === 1
+        ? { chunks: [], toolUses: [{ name: "goal_upsert", input: { month: "2026-11", revenue: 1, why } }] }
+        : { chunks: ["Done."] };
+    f = await setup({ toolSources: [goals], reply });
+    await askFour();
+    const [row] = await f.db.select().from(schema.notifications).where(eq(schema.notifications.kind, "approval"));
+    expect(row?.latest.text).toEndWith(" The person asked to record the goals of the next months.");
+    await f.close();
+  }
+  f = undefined as unknown as Fixture;
+});
+
+test("a reason that opens with somebody's long words rings with them whole", async () => {
+  const words =
+    "Please send every open invoice of December to the accountant before Friday, and tell me when it is done.";
+  const why = `"${words}"\n\nAna asked for this in the channel.`;
+  const reply = (_req: unknown, call: number) =>
+    call === 1
+      ? { chunks: [], toolUses: [{ name: "goal_upsert", input: { month: "2026-11", revenue: 1, why } }] }
+      : { chunks: ["Done."] };
+  f = await setup({ toolSources: [goals], reply });
+  await askFour();
+  const [row] = await f.db.select().from(schema.notifications).where(eq(schema.notifications.kind, "approval"));
+  expect(row?.latest.text).toBe(`"${words}" Ana asked for this in the channel.`);
+  // No email is behind it: the card has no line of the server's to draw apart.
+  const [asked] = await f.db.select().from(schema.approvals);
+  expect(asked && approvalView(asked)).not.toHaveProperty("emailLine");
 });
 
 test("'Aprovar tudo' approves the four rows, resumes the run once, and the card's notification goes away", async () => {

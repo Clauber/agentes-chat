@@ -458,7 +458,7 @@ function ownMailTools(o: {
       const recipients = everyone(email);
       if (!plainLines(str(input.body)).trim()) return refuse("Write the email in body.");
       if (email.to.length === 0) return refuse("Give at least one address in to.");
-      const invalid = recipients.find((a) => !isEmailAddress(a) || stripInvisible(a) !== a);
+      const invalid = recipients.find((a) => !isEmailAddress(a) || plainLines(stripInvisible(a)) !== a);
       if (invalid) return refuse(`"${oneLine(invalid, 80)}" is not an email address.`);
       if (recipients.length > RECIPIENTS_MAX) return refuse(`An email goes to at most ${RECIPIENTS_MAX} people.`);
       // It may have joined the run of somebody who is still here, which `senderLeft` says nothing of.

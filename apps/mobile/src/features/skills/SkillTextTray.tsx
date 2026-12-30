@@ -1,20 +1,31 @@
-import { type SkillDetail, useSaveSkillText, useSkill } from "@agenteschat/client";
+import {
+  type SkillChange,
+  type SkillDetail,
+  useDecideSkillChange,
+  useSaveSkillText,
+  useSkill,
+} from "@agenteschat/client";
+import { can } from "@agenteschat/client/lib/permissions";
+import { skillSavesText, skillViewer } from "@agenteschat/client/lib/skill-changes";
 import { type SkillText, skillChangedMeanwhile, skillTextOn, skillTitle } from "@agenteschat/client/lib/skills";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { StyleSheet } from "react-native";
 import { placeKey } from "@/lib/server";
-import { Button, GroupedHeader, Locked, SheetFoot, SheetTitle, TOUCH, useSheetWay, useToast } from "@/ui";
+import { useOrg } from "@/providers/org";
+import { Button, GroupedHeader, Locked, SheetFoot, SheetTitle, Text, TOUCH, useSheetWay } from "@/ui";
 import { useFailed } from "../routines/hooks";
 import { useUnsavedGuard } from "../settings/parts";
 import { useHoldWhileBusy } from "../shared/hold-screen";
-import { useOrgId } from "../shared/hooks";
+import { useMeId, useOrgId } from "../shared/hooks";
 import { Loaded, successHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { overLimit, TextArea } from "../shared/TextArea";
 import { SkillDiff } from "./SkillDiff";
 import { SkillWaits } from "./SkillWaits";
 import { useSecretGuard } from "./useSecretGuard";
-import { useUndoSkill } from "./useUndoSkill";
+import { useSkillNames } from "./useSkillNames";
+import { useSkillSaved } from "./useSkillSaved";
 
 /** How much each text holds (the server's own limits). */
 const WHEN = { max: 1024 };
@@ -42,14 +53,23 @@ const begin = (s: SkillDetail, from?: SkillText): Editing => {
 /** What was being written as its writer left for where a key found in it is kept, to go on with here. In memory only. */
 const left = new Map<string, Editing>();
 
+interface Opened {
+  id: string;
+  /** It starts from this text: an agent's proposal, or `change`'s. */
+  from?: SkillText | undefined;
+  /** The change it starts on: the person's own to fix, or one that waits for them, which saving then lets in. */
+  change?: SkillChange | undefined;
+  onSaved?: (() => void) | undefined;
+}
+
 /**
  * A skill's own text, to write in: when it is for, and how it is done. Saved, it is the skill's next version, with the
- * way back in what is said. `from`: it starts from this text (an agent's proposal), and `onSaved` once it is saved.
+ * way back in what is said, or a change that waits, as its foot says (ADR 0348).
  */
-export function SkillTextTray(props: { id: string; from?: SkillText; onSaved?: () => void }) {
+export function SkillTextTray(props: Opened) {
   const { t } = useTranslation();
   const skill = useSkill(useOrgId(), props.id);
-  if (!skill.data) return <SkillWaits title={t("skills.one.editText")} skill={skill} />;
+  if (!skill.data) return <SkillWaits title={t("skills.edit")} skill={skill} />;
   return <Editor s={skill.data} read={() => skill.refetch().then((r) => r.data)} {...props} />;
 }
 
@@ -57,24 +77,29 @@ function Editor({
   s,
   read,
   from,
+  change,
   onSaved,
-}: {
+}: Opened & {
   s: SkillDetail;
   /** The skill as the server has it now. */
   read: () => Promise<SkillDetail | undefined>;
-  from?: SkillText;
-  onSaved?: () => void;
 }) {
   const { t } = useTranslation();
   const sheet = useSheet();
   const { startAt } = useSheetWay();
-  const toast = useToast();
   const failed = useFailed();
-  const undo = useUndoSkill();
+  const says = useSkillSaved();
   const guard = useSecretGuard();
-  const save = useSaveSkillText(useOrgId(), s.id);
-  const kept = `${placeKey()}|${s.id}`;
-  const [now, setNow] = useState(() => (from ? undefined : left.get(kept)) ?? begin(s, from));
+  const names = useSkillNames();
+  const { orgId, org } = useOrg();
+  const you = skillViewer(s, useMeId() ?? "", can(org, "manage_agents"));
+  const save = useSaveSkillText(orgId, s.id);
+  const approve = useDecideSkillChange(orgId);
+  // Somebody else may decide it meanwhile: saving still says so, and never makes a change of the person's own.
+  const [theirs] = useState(() => (change?.mayDecide ? change : null));
+  const pending = save.isPending || approve.isPending;
+  const kept = `${placeKey()}|${s.id}|${change?.id ?? ""}`;
+  const [now, setNow] = useState(() => (from && !change ? undefined : left.get(kept)) ?? begin(s, from));
   useEffect(() => {
     left.delete(kept);
   }, [kept]);
@@ -83,19 +108,17 @@ function Editor({
   // Nothing written yet: one starts from what the skill says by now.
   if (!from && !typed && save.isIdle && s.version !== on.version) setNow(begin(s));
   const leave = useUnsavedGuard(typed);
-  const saved = useHoldWhileBusy(save.isPending);
+  const saved = useHoldWhileBusy(pending);
   const write = (part: Partial<SkillText>) => setNow((was) => ({ ...was, text: { ...was.text, ...part } }));
 
   const saveIt = async () => {
     try {
-      await save.mutateAsync({ ...text, version: on.version });
+      const done = theirs
+        ? await approve.mutateAsync({ type: "approve", changeId: theirs.id, version: on.version, text })
+        : await save.mutateAsync({ ...text, version: on.version });
       successHaptic();
       onSaved?.();
-      toast({
-        title: t("skills.saved", { name: skillTitle(s) }),
-        icon: "check",
-        action: { label: t("skills.undo"), onPress: () => void undo(s) },
-      });
+      says(s, done);
       leave();
       saved(sheet.close);
     } catch (error) {
@@ -110,16 +133,17 @@ function Editor({
     }
   };
   const when = t("skills.description");
-  const how = t("skills.one.how");
+  const how = t("skills.one.text");
+  const edits = you.level === "edit";
   const empty = !text.description.trim() || !text.body.trim();
   return (
     <>
       <SheetTitle
-        title={t("skills.one.editText")}
+        title={t("skills.edit")}
         subtitle={skillTitle(s)}
         hint={s.source === "url" && s.sourceUrl ? t("skills.editLinkNote") : undefined}
       />
-      <Locked when={save.isPending}>
+      <Locked when={pending}>
         {since ? (
           <Loaded>
             <GroupedHeader>{t("skills.one.changes")}</GroupedHeader>
@@ -150,14 +174,16 @@ function Editor({
         />
       </Locked>
       <SheetFoot>
+        <Text variant="footnote" tone="muted" style={styles.says}>
+          {skillSavesText(t, s, you, names, theirs)}
+        </Text>
         <Button
           variant="primary"
           wide
-          label={t("skills.one.saveAs", { version: on.version + 1 })}
-          loading={save.isPending}
+          label={t(edits ? "common.save" : "skills.change.sendForApproval")}
+          loading={pending}
           disabled={
-            !save.isPending &&
-            (same(text, on) || empty || overLimit(text.description, WHEN) || overLimit(text.body, HOW))
+            !pending && (same(text, on) || empty || overLimit(text.description, WHEN) || overLimit(text.body, HOW))
           }
           onPress={() =>
             guard(`${text.description}\n${text.body}`, {
@@ -178,3 +204,5 @@ function Editor({
 
 /** Room to write in, when there is little yet. */
 const BODY = 160;
+
+const styles = StyleSheet.create({ says: { textAlign: "center" } });

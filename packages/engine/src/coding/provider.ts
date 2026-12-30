@@ -50,6 +50,13 @@ export class CodingLaunchRejected extends Error {
  */
 export class CodingRefused extends ConflictError {}
 
+/** The app's answer to a change was lost, so it may have made it. */
+export class CodingUnconfirmed extends ConflictError {
+  constructor() {
+    super("The coding app did not confirm this change. Refresh before trying again");
+  }
+}
+
 /** One step of a session: what it did and to what (`coding_steps`). */
 export interface CodingStep {
   position: number;

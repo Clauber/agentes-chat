@@ -4,19 +4,31 @@ import { act } from "../../../../packages/ui/node_modules/@testing-library/react
 import { goTo } from "../native";
 import { ORG_ID, on, phone, press, Stacked, seedState, settle, show, type, until } from "../render";
 
-const { dropWidget } = await import("@agenteschat/client");
+const { ApiError, dropWidget, NetworkError } = await import("@agenteschat/client");
 const { createHomeStore } = await import("../../src/features/home-widgets/logic");
 let picks = "";
 let file = "[]";
+let team: string | null = null;
+let told: string | null = null;
 const homeWidgets = createHomeStore({
   read: () => picks,
   save: (next) => {
     picks = next;
   },
+  team: {
+    read: () => told,
+    save: (place) => {
+      told = place;
+    },
+  },
   display: {
     read: () => file,
     replace: (next) => {
       file = next;
+      return true;
+    },
+    team: (next) => {
+      team = next;
       return true;
     },
   },
@@ -63,7 +75,7 @@ markShown();
 beforeEach(() => writeValue(orgValueName(HERE), ORG_ID));
 const App = ({ children }: { children: ReactNode }) => <Fragment key={usePlace()}>{children}</Fragment>;
 const Where = () => <output>{useOrgGate().state?.org?.name}</output>;
-async function open() {
+async function open(key = async () => "ahw_session.proof") {
   const state = seedState();
   const [org] = state.me?.organizations ?? [];
   if (org) state.me?.organizations.push({ ...org, id: OTHER, name: "Globex" });
@@ -80,8 +92,14 @@ async function open() {
       <Where />
       <Stacked first={<p>Chats</p>} screens={screens} />
     </App>,
-    // What the widgets say isn't asked here: no answer comes.
-    { state, server: (api) => (api.dashboards.widget = () => new Promise(() => {})) },
+    {
+      state,
+      server: (api) => {
+        // What the widgets say isn't asked here: no answer comes.
+        api.dashboards.widget = () => new Promise(() => {});
+        api.push.homeWidgetKey = key;
+      },
+    },
   );
 }
 const go = async (href: string) => {
@@ -166,4 +184,27 @@ test("a widget taken off its board leaves the Home Screen, and none leaves as th
     await until(() => expect(titles()).not.toContain("New tickets"));
     expect(homeWidgets.choices().map((choice) => choice.widgetId)).toEqual(["visits", "sales"]);
   });
+});
+
+test("the key to the person's agents is asked again after no answer, and goes where the server has none", async () => {
+  markLaunched();
+  team = null;
+  let offline = true;
+  const key = async () => {
+    if (offline) throw new NetworkError(new Error("offline"));
+    return "ahw_session.proof";
+  };
+  await open(key);
+  offline = false;
+  await act(async () => goTo({ app: "background" }));
+  await act(async () => goTo({ app: "active" }));
+  const given = { url: HERE, key: "ahw_session.proof", language: "en" };
+  await until(() => expect(JSON.parse(team ?? "null")).toEqual(given));
+  offline = true;
+  await open(key);
+  expect(JSON.parse(team ?? "null")).toEqual(given);
+  await open(async () => {
+    throw new ApiError(404, "not_found", "Route not found");
+  });
+  await until(() => expect(team).toBeNull());
 });

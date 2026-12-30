@@ -6,6 +6,7 @@ For example, “@ada use T3 Code to fix the cart total in Shop and test the chan
 when more than one target or project fits, or before substituting another app.
 
 A new request in the main chat gets its own thread. A request inside an existing discussion stays there.
+A thread can hold several sessions.
 The agent sends a brief to the selected project. The coding app owns the checkout, tools and coding session.
 People who can read the conversation can see the project name, progress, questions, result and links. Pick a
 conversation with the right audience and keep credentials out of the brief.
@@ -145,15 +146,16 @@ in the app and ask the agent to check again.
   computer. Use quotes around a path with spaces. Importing and starting work have separate permissions.
   If T3 Code cannot confirm a clone, check the folder before trying again.
 - In Orca, open the local repository on the paired computer first.
-- For a different project during an existing task, make a new request in the main conversation.
-  Follow-ups in the original thread stay with its coding session.
+- For a different project during an existing task, ask in the same thread. It opens a session of its own there, and
+  the first one goes on. One request can also name two projects: each gets its session.
 
 ## Request and follow work
 
 Try “@dev fix the coupon calculation in Shop, add a regression test and open a pull request.”
 Manage which repositories the connection can access in the coding app.
 
-- Approve the agent's request if prompted. The server tracks progress even when you close the chat.
+- Approve the agent's request if prompted. It names the session it starts, changes or stops. The server tracks progress
+  even when you close the chat.
 - The agent replies in the main chat with a card under its message. The card shows what the session does now, a
   trace of all it did and what it waits for. A question can be answered on the card. When the work is ready, choose
   **Review changes**.
@@ -178,12 +180,18 @@ Manage which repositories the connection can access in the coding app.
   even without an @mention. The agent can answer a question in chat or continue the same remote session.
   Address a teammate by mentioning them or replying to their message. Only the requester can instruct the
   agent to change the remote session. App permissions and approvals still apply.
-- For another change in parallel, return to the main conversation and ask there. Each task has a separate
-  thread, history and draft. Use the usual thread list to find previous work. Requests made inside an
-  existing discussion stay there. If several tasks share that discussion, mention the agent and name the task.
+- For new work, ask in the same thread, whether the first session ended or not. For example, “In another session,
+  export the receipts as PDF too.” It opens there with a card of its own, apart from the first. Asked in the main
+  conversation, it gets a separate thread, history and draft. Use the usual thread list to find previous work.
+- In a thread with several sessions, say which one a change is for. If your words don't tell, it goes to the newest.
+- The agent you ask can pass the work on to a colleague, such as a lead handing it to a developer. The session opens
+  where you asked, with the colleague's card, and its questions and results reach you there. Reply in its thread to go
+  on: the colleague hears you even without being in the channel. A task made for work passed on this way waits in
+  review while the session goes on. Close it when the result is good.
 - T3 Code and Orca threads open in the usual thread panel on the web. Closing the panel returns you to
   the conversation and its draft. Open **Coding details** in the thread header to see the project, open a
   linked session, copy a branch name or review a pull request. On the phone, use the thread menu.
+  A thread with several sessions has a plain header, and each session shows as its card: press the one you want.
   Each task in a shared discussion has its own details. Only available information appears. A requester
   with permission can see the connection or computer name.
 - Finishing a coding turn makes its result available in the thread. The discussion stays open for review.
@@ -203,8 +211,8 @@ Manage which repositories the connection can access in the coding app.
   permissions on GitHub. Missing evidence leaves CI unknown. Open pull requests are tracked for up to 14 days
   from task creation. A pull request is only merged when someone presses **Merge**.
 - After a dropped connection, check the app and refresh. If the original launch could not be confirmed, look in
-  the coding app before starting again. A change of preference affects new requests. Existing sessions
-  stay on the original account or computer. To remove access, revoke the connector or the computer
+  the coding app first, then ask for it again in the same thread. A change of preference affects new requests.
+  Existing sessions stay on the original account or computer. To remove access, revoke the connector or the computer
   permission. Stop the worker before disconnecting if you want it to end.
 - Earlier sessions remain accessible from Code while open. Use chat for new work.
 

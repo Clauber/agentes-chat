@@ -368,13 +368,13 @@
     "to": "Do",
     "line": "Dopisz coś, jeśli chcesz",
     "send": "Wyślij do: {{name}}",
-    "pick": "Wybierz agenta",
+    "pick": "Wybierz miejsce docelowe",
     "more": "+{{count}}",
     "firstTen": "Do tej wiadomości trafi pierwszych {{count}}.",
     "waiting": "Odbieranie…",
     "nothing": "Nie ma nic do udostępnienia",
     "nothingHint": "Otwórz to, co chcesz wysłać, i stuknij Udostępnij.",
-    "noneTakes": "Żaden agent tutaj nie przyjmuje od Ciebie wiadomości",
+    "noneTakes": "Nikt tutaj nie przyjmuje od Ciebie wiadomości",
     "noAgents": "Nie ma jeszcze agentów",
     "noAgentsHint": "Utwórz agenta, a pojawi się tutaj, gotowy do odbioru.",
     "createAgent": "Utwórz agenta"
@@ -1453,6 +1453,10 @@
     "accountNoWorkspace": "Nie ma jeszcze przestrzeni roboczej",
     "teamServerLeadShort": "Ten sam, który otwierasz w przeglądarce.",
     "teamServerQuestion": "Jaki jest adres serwera?",
+    "twoStep": {
+      "noApp": "Nie znaleziono aplikacji uwierzytelniającej. Skopiuj klucz do swojej.",
+      "share": "Zapisz gdzie indziej"
+    },
     "computerSignIn": {
       "title": "Zaloguj się na komputerze",
       "stepOpen": "Na komputerze otwórz {{server}}.",
@@ -3145,7 +3149,7 @@
       "screenIos": "Przytrzymaj puste miejsce na ekranie początkowym. Stuknij Edytuj, a następnie Dodaj widżet, lub stuknij +. Wyszukaj agentes i dodaj widżet.",
       "screenChoose": "Aby wybrać zawartość, przytrzymaj widżet i stuknij Edytuj widżet.",
       "screenLatest": "Ten iPhone wyświetla ostatni zatwierdzony widżet.",
-      "screenAndroid": "Przytrzymaj puste miejsce na ekranie głównym. Wybierz Widżety, wyszukaj agentes i wybierz widżet."
+      "screenAndroid": "Przytrzymaj puste miejsce na ekranie głównym. Wybierz Widżety, wyszukaj agentes i dodaj widżet. Aby wybrać zawartość, przytrzymaj widżet i otwórz jego ustawienia."
     },
     "example": {
       "stats1": "Odwiedzający",
@@ -3262,7 +3266,7 @@
     },
     "threads": {
       "title": "Każdy temat we własnej rozmowie",
-      "text": "Przytrzymaj wiadomość, aby odpowiedzieć w wątku albo zamienić ją w misję.",
+      "text": "Obserwuj wątek albo daj się w nim wspomnieć, a pojawi się tutaj.",
       "action": "Przejdź do czatów"
     },
     "chats": {
@@ -3609,7 +3613,7 @@
     "orderSub": "Po osiągnięciu limitu agenci przechodzą na następne konto.",
     "orderGroup": "{{plan}} · {{computer}}",
     "keyFallback": "Kontynuuj z kluczem API, gdy wszystkie plany osiągną limit",
-    "keyFallbackHint": "Po ostatnim koncie agenci korzystają z klucza API workspace'u, rozliczanego za użycie. Misje nigdy nie przechodzą na klucz.",
+    "keyFallbackHint": "Po ostatnim koncie agenci korzystają z klucza API workspace'u, rozliczanego za użycie.",
     "keyFallbackLocked": "Tylko admin może to zmienić.",
     "limits": "Limity",
     "usage": "Użycie według agenta",

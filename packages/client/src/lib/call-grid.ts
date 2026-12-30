@@ -36,11 +36,13 @@ export function fitTiles(
 }
 
 /**
- * A phone-wide stage's square tiles, `gap` apart: two columns at least while it is wider than tall, and one under the
- * other when it is taller (two tiles side by side there would leave most of it empty).
+ * A phone-wide stage's square tiles, `gap` apart: two columns at least, except one or two tiles on a stage taller than
+ * wide, one under the other (side by side they would leave most of it empty). Three stand two over one however tall the
+ * stage is: in one column they are hardly bigger, leave both sides empty and change places as a line over them comes or
+ * goes.
  */
 export const fitSquares = (box: { width: number; height: number }, count: number, gap: number): TileFit =>
-  fitTiles(box, count, { ratio: 1, gap, minColumns: box.height > box.width ? 1 : 2 });
+  fitTiles(box, count, { ratio: 1, gap, minColumns: box.height > box.width && count < 3 ? 1 : 2 });
 
 /** At most `cap` tiles: past it, the last place goes to a "+N" tile standing for the rest. */
 export function capTiles<T>(list: readonly T[], cap: number): { shown: T[]; more: T[] } {

@@ -7,6 +7,7 @@ import {
   projectPath,
   publicProject,
   repositoryKey,
+  requestedProject,
   resolveLaunch,
   resolveProject,
 } from "../src/coding/projects";
@@ -145,6 +146,25 @@ test("request and answer constrain the launch even if an agent drops or changes 
     status: "matched",
     project: windows,
   });
+});
+
+test("a request that names two projects opens a session in each, and in no other", () => {
+  const blog = { id: "blog", name: "Blog", path: "/private/Blog" };
+  const all = [shop, api, blog];
+  const request = ["No projeto Shop API corrija o total e no projeto Blog corrija a busca."];
+  for (const project of [api, blog]) {
+    expect(resolveLaunch(all, { project: project.name, projectId: project.id }, request)).toEqual({
+      status: "matched",
+      project,
+    });
+    expect(resolveLaunch(all, { projectId: project.id }, request)).toEqual({ status: "matched", project });
+    expect(requestedProject(request, all, project)).toBe(project.name);
+  }
+  expect(resolveLaunch(all, { project: "Shop", projectId: "web" }, request).status).toBe("mismatch");
+  // Nothing chosen, or only the saved default: the first one they named.
+  expect(resolveLaunch(all, { defaultProjectId: "web" }, request)).toMatchObject({ project: api });
+  // Their last word still wins.
+  expect(resolveLaunch(all, { project: "Blog" }, [...request, "Só no projeto Shop API"]).status).toBe("mismatch");
 });
 
 test("two different GitHub links need a choice even when only one is local", () => {

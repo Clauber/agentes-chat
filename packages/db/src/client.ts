@@ -77,9 +77,10 @@ export interface DatabaseHandle {
    * exactly this build's (`assertMigrationsMatch`). Processes booting
    * together (the app and its workers) take turns on an advisory lock
    * (`MIGRATIONS_LOCK`): drizzle's migrator takes none, and two of them
-   * would both apply, and both record, a migration with no DDL. `onLocked` hears of each try that gave up on a lock.
+   * would both apply, and both record, a migration with no DDL. `onLocked` hears of each try that gave up on a lock:
+   * what held it, and whether it was a deadlock, which ends too soon for its other side to be seen.
    */
-  migrate: (onLocked?: (blockedBy: object[]) => void) => Promise<void>;
+  migrate: (onLocked?: (blockedBy: object[], deadlock: boolean) => void) => Promise<void>;
   /** Cheap connectivity check for health endpoints. */
   ping: () => Promise<void>;
   /** `select 1` on a new connection of its own, outside the pool: whether the database answers whatever the pool's state. */
@@ -116,9 +117,14 @@ const LOCKED_RETRY_MS = 5 * 60_000;
  * a concurrent build waits by design, and holds nobody meanwhile.
  *
  * Any other step that waited past the connection's `lock_timeout`, or lost a deadlock, is rolled back whole and tried
- * again (`LOCKED_RETRY_MS`), after `onLocked`.
+ * again (`LOCKED_RETRY_MS`), after `onLocked`, told whether it was a deadlock.
  */
-export async function migrateInSteps(db: unknown, folder: string, upTo?: number, onLocked?: () => void) {
+export async function migrateInSteps(
+  db: unknown,
+  folder: string,
+  upTo?: number,
+  onLocked?: (deadlock: boolean) => void,
+) {
   // Both of Drizzle's Postgres migrators are `dialect.migrate(readMigrationFiles(config), session, config)`.
   const { dialect, session } = db as { dialect: PgDialect; session: PgSession };
   const all = readMigrationFiles({ migrationsFolder: folder }).slice(0, upTo);
@@ -144,10 +150,11 @@ export async function migrateInSteps(db: unknown, folder: string, upTo?: number,
       } catch (error) {
         // The driver's error is under Drizzle's. A step keeps the lock of every table it has altered, so a query that
         // holds a later table and waits for an earlier one is a deadlock (40P01): Postgres may end the migration.
-        const { code, cause } = error as { code?: string; cause?: { code?: string } };
+        const { code: own, cause } = error as { code?: string; cause?: { code?: string } };
+        const code = cause?.code ?? own;
         until ||= Date.now() + LOCKED_RETRY_MS;
-        if (!["55P03", "40P01"].includes(cause?.code ?? code ?? "") || Date.now() >= until) throw error;
-        onLocked?.();
+        if ((code !== "55P03" && code !== "40P01") || Date.now() >= until) throw error;
+        onLocked?.(code === "40P01");
         await Bun.sleep(LOCKED_PAUSE_MS);
       }
     }
@@ -230,8 +237,8 @@ export function createDatabase(options: DatabaseOptions): DatabaseHandle {
             () => {},
           );
         if (onLocked) watch = setInterval(look, 2_000);
-        await migrateInSteps(drizzle(lock, { casing: "snake_case" }), migrationsFolder, undefined, () => {
-          onLocked?.(blockedBy);
+        await migrateInSteps(drizzle(lock, { casing: "snake_case" }), migrationsFolder, undefined, (deadlock) => {
+          onLocked?.(blockedBy, deadlock);
           blockedBy = [];
         });
         const [unlocked] = await lock`select pg_advisory_unlock(${MIGRATIONS_LOCK}::bigint) as ok`;

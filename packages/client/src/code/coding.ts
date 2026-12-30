@@ -223,15 +223,23 @@ function codingPriority(task?: ConversationCodingTask) {
   return tone === "active" ? 1 : 2;
 }
 
-export type CodingRoot = { id: string; threadId: string; agentId: string; requestId: string | null };
+export interface CodingRoot {
+  id: string;
+  threadId: string;
+  agentId: string;
+  requestId: string | null;
+  /** Its thread holds other sessions too: each shows there as its card, under a plain thread's header. */
+  shared: boolean;
+}
 
-/** Only a dedicated thread gets a session subtitle. Existing discussions keep their own title and options. */
+/** The session a thread was opened for. Existing discussions keep their own title and options. */
 export function codingRoot(
   messages: readonly Pick<Message, "id" | "author" | "threadId" | "meta" | "local" | "channelId">[],
   channelId: string,
   threadId: string,
 ): CodingRoot | null {
   let root: CodingRoot | null = null;
+  let shared = false;
   for (const m of messages) {
     if (
       m.channelId !== channelId ||
@@ -243,11 +251,14 @@ export function codingRoot(
       continue;
     const id = codingTaskId(m.meta);
     if (!id) continue;
-    if (m.threadId) return null;
+    if (m.threadId) {
+      shared = true;
+      continue;
+    }
     const requestId = (m.meta?.codingTask as { requestId?: unknown } | undefined)?.requestId;
-    root = { id, agentId: m.author.id, threadId, requestId: typeof requestId === "string" ? requestId : null };
+    root = { id, agentId: m.author.id, threadId, requestId: typeof requestId === "string" ? requestId : null, shared };
   }
-  return root;
+  return root && { ...root, shared };
 }
 
 /** Show the person's own words if already available in this chat. A brief passed to an app can be private. */

@@ -13,7 +13,7 @@ import { router } from "@/ui/navigation";
 import { approvalTitleText, useApprovalSources } from "../approvals/parts";
 import { WhenAsksLink } from "../approvals/when-asks";
 import { AskWaiting } from "../chat/asks";
-import { parseInline } from "../chat/logic";
+import { parseAfter, parseInline } from "../chat/logic";
 import { Spans } from "../chat/MessageSpans";
 import { useDirectory } from "../shared/hooks";
 import { successHaptic } from "../shared/parts";
@@ -101,7 +101,7 @@ export function OfferApprovals({ card }: { card: ApprovalsCard }) {
                     ) : null}
                     {row.why ? (
                       <Text variant="footnote" tone="muted">
-                        <Spans inline={parseInline(row.why)} line="footnote" />
+                        <Spans inline={parseAfter(row.written, row.why)} line="footnote" />
                       </Text>
                     ) : null}
                   </View>

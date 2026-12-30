@@ -24,6 +24,7 @@ import {
   useTaskConversation,
   useThreadMessages,
 } from "@agenteschat/client";
+import { questionEmailOf } from "@agenteschat/client/lib/agent-questions";
 import { approvalCardItems } from "@agenteschat/client/lib/approval-card";
 import { approvalOriginWords } from "@agenteschat/client/lib/approval-origin";
 import { appCreatedLine } from "@agenteschat/client/lib/apps";
@@ -119,9 +120,10 @@ import { type Dir, Face, Headline, joinerOf, nameOf, SystemFace, sayWords } from
 import { useOrg } from "@/components/org-context";
 import { UsageLimitActions } from "@/components/PeopleUsage";
 import { AllowTalkButton } from "@/components/ReachLines";
-import { RequestCard, RequestChoices } from "@/components/RequestCard";
+import { questionEmailParts, RequestCard, RequestChoices } from "@/components/RequestCard";
 import { ChangeRequestCard } from "@/components/RightHandCards";
 import { CardSky, colorOf, prepareBurst } from "@/components/Sky";
+import { SkillChangeRead } from "@/components/skills/SkillChangeRead";
 import { TalkRequestActions } from "@/components/TalkAsks";
 import { WidgetNoticeActions, widgetNoticeLine } from "@/components/widgets/WidgetNotice";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -1071,7 +1073,7 @@ function InboxRead({
       />
     );
   } else if (n.kind === "agent_question") {
-    const title = l.title ?? l.text ?? "";
+    const title = l.email?.question ?? l.title ?? l.text ?? "";
     const suggestions = l.suggestions ?? [];
     const waitedMs = Date.now() - new Date(n.createdAt).getTime();
     const g = agentGrammar(name);
@@ -1091,6 +1093,7 @@ function InboxRead({
         preview={l.context && <MessageBody body={l.context} resolveMention={dir.mentionName} className="rq-said" />}
         details={longContext && <MessageBody body={l.context ?? ""} resolveMention={dir.mentionName} />}
         more={longContext ? t("notifications.wait.whole") : undefined}
+        {...questionEmailParts(t, questionEmailOf(l.email))}
         body={
           <>
             {l.title && l.text && (
@@ -1195,6 +1198,9 @@ function InboxRead({
         )}
         {n.kind === "change_request" && !isCardAsk(n) && <ChangeRequestCard n={n} say={said} />}
         {n.kind === "usage_limit" && <UsageLimitActions n={n} />}
+        {n.kind === "skill_update" && n.source.skillId && n.source.changeId && !n.doneAt && (
+          <SkillChangeRead skillId={n.source.skillId} changeId={n.source.changeId} />
+        )}
         <DeviceNoticeActions n={n} />
         <NoInternetNoticeActions n={n} />
         <AdminAskActions n={n} />
@@ -1244,7 +1250,7 @@ function InboxRead({
             )}
             {/* What the right hand found names its way out on the button; anything else only opens. */}
             <Button
-              variant={canReply || again ? "default" : "primary"}
+              variant={canReply || again || (n.kind === "skill_update" && n.waiting) ? "default" : "primary"}
               title={t("notifications.openTip")}
               onClick={() => h.onOpen(n)}
             >

@@ -116,6 +116,7 @@ function OnePage({ slug }: { slug: string }) {
                 pages={pages}
                 onOpenLink={openWikiLink}
                 onToggleTask={edits ? ticks.tick : undefined}
+                onHolds={edits ? ({ part }) => acts.holdsAgain(read, part) : undefined}
               />
             ) : (
               <Text variant="body" tone="muted">

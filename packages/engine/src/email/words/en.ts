@@ -407,6 +407,93 @@ export const en = {
       "It works for 10 minutes. If it wasn't you, don't share it and tell the people who run this server." as Text,
     why: "You got this email because someone asked to sign in to your agentes.chat account with a code.",
   },
+  /** Two-step sign-in (ADR 0352): what changed (`two_step`), and the code of who lost the app (`two_step_code`). */
+  twoStep: {
+    preheader: "If it wasn't you, check your account now.",
+    on: {
+      subject: "Two-step sign-in is on",
+      body: (email: string): Text => [
+        "The account ",
+        { b: email },
+        " now asks for a code from your authenticator app when you sign in.",
+      ],
+    },
+    off: {
+      subject: "Two-step sign-in is off",
+      body: (email: string): Text => [
+        "The account ",
+        { b: email },
+        " no longer asks for a second code when you sign in.",
+      ],
+    },
+    codes: {
+      subject: "You have new recovery codes",
+      body: (email: string): Text => [
+        "New recovery codes were made for the account ",
+        { b: email },
+        ". The old ones no longer work.",
+      ],
+    },
+    recovery: {
+      subject: "A recovery code was used to sign in",
+      body: (email: string, left: number): Text => [
+        "Someone signed in to the account ",
+        { b: email },
+        ` with a recovery code. Codes left: ${left}.`,
+      ],
+    },
+    ending: {
+      subject: "Two-step sign-in will turn off",
+      body: (email: string, day: string): Text => [
+        "Someone who can open this mailbox said they lost the authenticator app and the recovery codes of the account ",
+        { b: email },
+        ". Two-step sign-in turns off on ",
+        { nobr: `${day}.` },
+      ],
+      keep: "Wasn't you, or found the app? Open Your account before that day and press Keep it on. If it wasn't you, change your password too." as Text,
+    },
+    locked: {
+      subject: "Wrong codes locked your second step",
+      body: (email: string): Text => [
+        "Someone passed the first step of the sign-in to the account ",
+        { b: email },
+        " and then typed 10 wrong codes. They didn't get in. For 15 minutes no code works, not even a right one.",
+      ],
+      notYou:
+        "Wasn't you? Someone may know your password. Set a new one: if you're signed out, press Forgot my password on the sign-in page." as Text,
+      why: "You got this email because of wrong codes at the second step of your agentes.chat account.",
+    },
+    provider: {
+      subject: (provider: string) => `${provider} can now sign in to your account`,
+      body: (email: string, provider: string): Text => [
+        "The account ",
+        { b: email },
+        ` can now be opened with ${provider}, which has its own second step. It won't ask for the code from your app.`,
+      ],
+      notYou: (provider: string): Text => `Wasn't you? Unlink ${provider} in Your account and change your password.`,
+    },
+    code: {
+      subject: (code: string) => `${code} is your code to turn off two-step sign-in`,
+      preheader: "Type it on the sign-in page. It works for 10 minutes.",
+      headline: "Lost your app and recovery codes?",
+      body: (email: string): Text => [
+        "Type this code on the sign-in page to turn off two-step sign-in for the account ",
+        { b: email },
+        ". It turns off 7 days later.",
+      ],
+      why: "You got this email because someone signing in to your agentes.chat account said they lost the authenticator app.",
+    },
+    codeOn: {
+      subject: (code: string) => `${code} is your code to set up two-step sign-in`,
+      preheader: "Type it in agentes.chat. It works for 10 minutes.",
+      headline: "Set up two-step sign-in",
+      body: (email: string): Text => ["Type this code to set up two-step sign-in for the account ", { b: email }, "."],
+      why: "You got this email because your account asked to set up two-step sign-in on agentes.chat.",
+    },
+    notYou: "Wasn't you? Change your password and check two-step sign-in in Your account." as Text,
+    button: "Open Your account",
+    why: "You got this email because two-step sign-in changed on your agentes.chat account.",
+  },
   emailChange: {
     code: {
       subject: (code: string) => `${code} is your code to change your email`,
@@ -689,6 +776,19 @@ export const en = {
         },
       },
     },
+  },
+  /** A sign-in from a browser or app new to the account (ADR 0353). */
+  newSignIn: {
+    subject: "New sign-in to your agentes.chat account",
+    preheader: "From a browser or app your account hadn't used before.",
+    headline: "New sign-in to your account",
+    body: "Your account was signed in from a browser or app it hadn't used before." as Text,
+    facts: { when: "When", using: "With", place: "From" },
+    notYou: "Not you? Sign out your other devices, then set a new password. Both are behind this button." as Text,
+    button: "See recent sign-ins",
+    why: "You got this email because your agentes.chat account was signed in from a new browser or app.",
+    phoneApp: "Phone app",
+    desktopApp: "Desktop app",
   },
   /** An outside chat surface linked to the account (ADR 0187), or unlinked by it. */
   githubLinked: {

@@ -95,6 +95,11 @@ export function withRowHolders(roles: readonly OrgRole[], row: string, holders: 
   });
 }
 
+/** Whether a person administers the workspace: its owner, or one whose roles say so. */
+export const administers = (p: Pick<Person, "role" | "roleIds">, roles: readonly OrgRole[]) =>
+  p.role === "owner" ||
+  roles.some((r) => r.permissions.includes("administrator") && (isEveryone(r) || (p.roleIds ?? []).includes(r.id)));
+
 /** A person's level on a row: an owner's is the highest, anyone else's the most `everyone` or a role of theirs gives. */
 const personLevel = (p: Pick<Person, "role" | "roleIds">, roles: readonly OrgRole[], row: string) =>
   p.role === "owner"

@@ -601,7 +601,7 @@ p {
   .issues-col > .issues-col__cards,
   .side-col__scroll,
   .thread-panel__page,
-  .wiki-nav,
+  .wiki-tree__scroll,
   .wiki__center,
   .cal-list,
   .cal-week__scroll,
@@ -620,7 +620,7 @@ p {
     .issues-col > .issues-col__cards,
     .side-col__scroll,
     .thread-panel__page,
-    .wiki-nav,
+    .wiki-tree__scroll,
     .wiki__center,
     .cal-list,
     .cal-week__scroll,
@@ -672,7 +672,7 @@ p {
         .issues-col > .issues-col__cards,
         .side-col__scroll,
         .thread-panel__page,
-        .wiki-nav,
+        .wiki-tree__scroll,
         .wiki__center,
         .cal-list,
         .cal-week__scroll,
@@ -723,7 +723,7 @@ p {
           .issues-col > .issues-col__cards,
           .side-col__scroll,
           .thread-panel__page,
-          .wiki-nav,
+          .wiki-tree__scroll,
           .wiki__center,
           .cal-list,
           .cal-week__scroll,
@@ -740,7 +740,7 @@ p {
           .issues-col > .issues-col__cards,
           .side-col__scroll,
           .thread-panel__page,
-          .wiki-nav,
+          .wiki-tree__scroll,
           .wiki__center,
           .cal-list,
           .cal-week__scroll,
@@ -4047,7 +4047,7 @@ html:not([data-pointer]) .link-preview:focus-visible {
   gap: 8px;
 }
 
-/* Skills: pills, picks, diffs, the file viewer, the picker */
+/* Skills: pills, picks, the picker */
 .skill-pill {
   gap: var(--space-1);
 }
@@ -4112,54 +4112,6 @@ html:not([data-pointer]) .link-preview:focus-visible {
   align-items: center;
   gap: 8px;
   margin: 0;
-}
-.skill-diff {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  min-width: 0;
-}
-.skill-diff h4 {
-  margin: 4px 0 0;
-}
-/* Long texts scroll inside their diff: every line stays, none cut. */
-.skill-diff .ac-diff {
-  max-height: 320px;
-  overflow: auto;
-}
-.skill-diff__file {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.skill-diff__file > .skill-file {
-  padding: 0;
-}
-.skill-file {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: none;
-  font: inherit;
-  color: inherit;
-  text-align: left;
-}
-.skill-file code {
-  font-family: var(--font-mono);
-  font-variant-ligatures: none;
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-.skill-file .ac-chip {
-  margin-left: 0;
-}
-.skill-file[data-kind="binary"] code {
-  color: var(--ink-muted);
 }
 .skill-picker {
   display: flex;
@@ -4941,6 +4893,13 @@ html:not([data-pointer]) .settings__link:focus-visible {
   font-weight: 600;
   overflow-wrap: anywhere;
   cursor: pointer;
+}
+/* With a line under its name, the face stays on the name's own. */
+.cflow-agents > .cflow-agent:has(> .cflow-agent__name > :nth-child(2)) > :is(.ac-avatar, .cflow-agent__all-icon) {
+  align-self: flex-start;
+}
+.cflow-agents > .cflow-agent > .cflow-agent__name:has(> :nth-child(2)) > :first-child {
+  line-height: 24px;
 }
 .cflow-agent:has(.ac-switch:disabled) .cflow-agent__name {
   cursor: default;
@@ -5828,6 +5787,11 @@ html:not([data-pointer]) .msg-reminder--link:focus-visible {
   outline: none;
   border-radius: 2px;
   box-shadow: var(--focus-ring);
+}
+/* Who asked it, then "See conversation" as far from that as that is from what is before it; short of room, under it. */
+.msg-talker {
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
 }
 .msg-reminder--then {
   margin-left: var(--space-1);
@@ -14103,60 +14067,65 @@ html:not([data-pointer]) .store-back:focus-visible {
   overflow-wrap: anywhere;
 }
 
-/* A live connection down for two minutes: a small pill over the top of the work area, its cause and one way out. */
+/* A live connection down for two minutes: one line over the page, on the window's own ground, its cause and one way out.
+   Everything starts under it (`--window-top`, `--shell-top`), as under the desktop app's title bar. */
 .reconnect-pill {
   position: fixed;
-  top: var(--space-3);
-  left: 0;
-  right: 0;
-  width: max-content;
-  margin-inline: auto;
+  inset: 0 0 auto;
   z-index: var(--z-toast);
   display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: var(--space-2) var(--space-3);
-  max-width: calc(100vw - 2 * var(--space-4));
-  /* As the kit's toast: its icon as far from its start as its button from its end. */
-  padding: var(--space-2);
-  /* Round on one line, still round-cornered when the words take two on a phone. */
-  border-radius: 20px;
-  background: var(--glass-solid);
-  box-shadow: var(--e2);
+  align-items: flex-start;
+  justify-content: center;
+  gap: var(--space-3);
+  /* Under a tablet's status bar, whose height the page then starts under too. The page's sheet has its own 8 over it. */
+  padding: calc(env(safe-area-inset-top, 0px) + var(--space-2)) var(--space-4) 0;
+  background: var(--side);
   font-size: var(--text-sm);
-  color: var(--ink);
+  line-height: 18px;
+  color: var(--ink-muted);
 }
-/* A narrow window has no free middle in its header, and what a page starts with is its way back: the pill has a strip
-   of its own over the app, and everything starts under it, as under the desktop app's title bar, which has the room at
-   every width. */
+.reconnect-pill__text {
+  min-width: 0;
+}
+html:not([data-desktop]) {
+  --window-top: var(--reconnect-room, 0px);
+  --shell-top: var(--reconnect-room, 0px);
+}
+html:not([data-desktop]) .shell {
+  padding-top: var(--window-top);
+}
+/* The desktop app's title bar has the room already, free in its middle. */
+html[data-desktop] .reconnect-pill {
+  align-items: center;
+  width: max-content;
+  height: var(--titlebar-h);
+  margin-inline: auto;
+  padding-block: 0;
+  background: none;
+}
 @media (max-width: 760px) {
-  html:not([data-desktop]) {
-    --window-top: var(--reconnect-room, 0px);
-  }
-  html:not([data-desktop]) .shell {
-    padding-top: var(--window-top);
-  }
+  /* The top of the workspace's bar, on its ground: the icon on the menu's line, the way out on the search's (the bar's
+     padding and the air in each one's box). */
   html:not([data-desktop]) .reconnect-pill {
-    top: calc(env(safe-area-inset-top, 0px) + var(--space-2));
+    justify-content: space-between;
+    gap: var(--space-2);
+    padding: var(--space-2) calc(var(--space-2) + var(--space-3)) var(--space-1);
+    /* A border, so the room it is given (`clientHeight`) leaves the notch out: each header keeps clear of it by itself. */
+    border-top: env(safe-area-inset-top, 0px) solid transparent;
+    background: var(--surface);
+  }
+  /* A conversation has no such bar (responsive.css): its header's ground, and its last icon's line. */
+  html:not([data-desktop])
+    .shell:has(.shell__pages > :not([style*="display: none"]):not([style*="display:none"]) .channel__header)
+    > .reconnect-pill {
+    padding-right: calc(var(--space-3) + var(--space-half));
+    background: var(--pane);
   }
 }
-@media (max-width: 760px) and (prefers-reduced-motion: no-preference) {
+@media (prefers-reduced-motion: no-preference) {
   html:not([data-desktop]) .shell {
     transition: padding-top var(--dur-panel) var(--out);
   }
-}
-.reconnect-pill__text {
-  display: flex;
-  /* Too narrow for the words beside the button (a small phone): the button goes under them, at the end. */
-  flex: 1 1 16em;
-  gap: var(--space-2);
-  min-width: 0;
-}
-.reconnect-pill__text > :last-child {
-  min-width: 0;
-}
-@media (prefers-reduced-motion: no-preference) {
   .reconnect-pill {
     animation: reconnect-pill-in 0.2s var(--out) both;
   }

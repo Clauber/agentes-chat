@@ -2,6 +2,7 @@ import { eq, schema } from "@agenteschat/db";
 import { listChannels, namesChannel, typedChannelName } from "../channels";
 import { findMember } from "../chat-tools";
 import { ValidationError } from "../errors";
+import { inTheApp } from "../own-reach";
 import { canonicalJson } from "../tools/json-schema";
 import type { ToolContext } from "../tools/types";
 import type { ActionDeps, ActionServices } from "../workspace-actions";
@@ -83,10 +84,12 @@ export async function personNamed(ctx: Pick<ToolContext, "db" | "orgId">, who: s
     : `No one called "${who}" in this workspace.`;
 }
 
-/** A channel the person sees, by name. */
+/** A channel the person sees in the app, by the name they gave: an administrator may act on one they aren't in. */
 export async function channelNamed(ctx: Pick<ToolContext, "db" | "orgId">, person: string, name: string) {
   const wanted = typedChannelName(name);
-  const channel = (await listChannels(ctx.db, person, ctx.orgId)).find((c) => namesChannel(c.name, wanted));
+  const channel = (await inTheApp(() => listChannels(ctx.db, person, ctx.orgId))).find((c) =>
+    namesChannel(c.name, wanted),
+  );
   return channel ?? `They see no channel #${wanted}.`;
 }
 

@@ -118,7 +118,15 @@ import {
   taskReaderSql,
 } from "./task-access";
 import { WEB_USAGE_PROVIDER } from "./web-tools";
-import { linkedTo, pagesBySlugRead, pagesOf, parseWikiLinks, syncWikiLinks, withWikiLinks } from "./wiki-links";
+import {
+  linkedTo,
+  pagesBySlugRead,
+  pagesOf,
+  parseWikiLinks,
+  slugsNamed,
+  syncWikiLinks,
+  withWikiLinks,
+} from "./wiki-links";
 import { type WorkView, workViews } from "./works";
 
 export { stopChecksSettled } from "./steering";
@@ -1210,10 +1218,11 @@ export async function insertMessageWithRuns(
     or ${rightHandReaches(agent, sql`${input.channelId}::uuid`)} or ${agent}.id = any(${askOnce}::uuid[]))`;
   // A dedicated coding thread belongs to one agent, even between turns. A plain follow-up
   // by the requester addresses that agent in chat. Only its tools can reach the coding app.
+  // Asked by another agent, it hears them there without being in the channel.
   // A shared discussion has no coding card as its root and keeps normal routing. DMs already
   // address the agent. Keep the extra read out of the main timeline and other people's posts.
   const coding = schema.codingTasks;
-  const codingRecipient =
+  const codingThread =
     userId &&
     threadId &&
     startRuns &&
@@ -1222,7 +1231,7 @@ export async function insertMessageWithRuns(
     !everyone &&
     !quotedPeer &&
     ownTyped({ authorType: input.author.type, origin, meta: input.meta })
-      ? sql`union all
+      ? sql`coding_thread as (
         select ${coding.agentId} from ${coding}
         join ${messages} cr on cr.org_id = ${coding.orgId} and cr.channel_id = ${coding.channelId}
           and cr.id = ${coding.threadId} and cr.author_agent_id = ${coding.agentId}
@@ -1236,10 +1245,10 @@ export async function insertMessageWithRuns(
           and (${quotedAgentId}::uuid is null or ca.id = ${quotedAgentId}::uuid)
           and exists (select 1 from ${channels} cc where cc.id = ${coding.channelId}
             and cc.org_id = ${coding.orgId} and cc.kind = 'channel')
-          and (exists (select 1 from ${channelMembers} cm where cm.agent_id = ca.id and cm.channel_id = ${coding.channelId})
-            or ${rightHandReaches(sql`ca`, inChannel.channelId)})
-          and ${audienceSql("ca", sql`${userId}::text`, inChannel)}`
-      : sql``;
+          and (${coding.askedRootId} is not null or ${reached(sql`ca`)})
+          and ${audienceSql("ca", sql`${userId}::text`, inChannel)}
+      ), `
+      : null;
   const threadOk = sql`(${threadId}::uuid is null or exists (
           select 1 from ${messages} r where r.id = ${threadId}::uuid and r.org_id = ${input.orgId}::uuid
             and r.channel_id = ${input.channelId}::uuid and r.thread_id is null
@@ -1394,7 +1403,7 @@ export async function insertMessageWithRuns(
             select 1 from ${messages} r where r.id = ${threadId}::uuid and r.org_id = ${input.orgId}::uuid
               and r.channel_id = ${input.channelId}::uuid and r.thread_id is null))
         returning q.id, q.run_id, q.agent_id
-      ), work_thread as (
+      ), ${codingThread ?? sql``}work_thread as (
         -- An explicit reply to a work card or report, and a message in the thread where
         -- the agent works address it without a mention. Ordinary main-timeline messages remain independent.
         select distinct w.agent_id from ${schema.agentWorks} w
@@ -1409,7 +1418,7 @@ export async function insertMessageWithRuns(
           and not ${forAnother(sql`w.agent_id`)}
           and exists (select 1 from ${channels} wc where wc.id = ${input.channelId}::uuid and wc.kind = 'channel')
           and ${audienceSql("wa", sql`${userId}::text`, inChannel)}
-        ${codingRecipient}
+        ${codingThread ? sql`union all select agent_id from coding_thread` : sql``}
       ), task_agent as (
         -- A task's conversation is a DM with the task's agent: what names nobody there is for it, an ok or a status
         -- line too ("feito", "pago"), never the router's to drop. Naming a person or quoting another agent goes to
@@ -1429,7 +1438,7 @@ export async function insertMessageWithRuns(
           ${audienceSql("a", sql`${userId}::text`, { ...inChannel, plan: false })} as allowed
         from ${agents} a
         where ${startRuns}::boolean and a.org_id = ${input.orgId}::uuid and a.archived_at is null
-          and ${reached(sql`a`)}
+          and (${reached(sql`a`)}${codingThread ? sql` or a.id in (select agent_id from coding_thread)` : sql``})
           and a.id not in (select agent_id from answered)
           and a.id <> all(${referenced}::uuid[])
           and (a.id in (select id from mentioned) or a.id in (select agent_id from work_thread)
@@ -3245,7 +3254,7 @@ async function withDetails(db: Database, orgId: string, lists: Message[][], root
   const received = list.filter((m) => m.authorType === "person" || m.mentionedAgentIds.length > 0);
   const lastOf = lists.map(lastByRun);
   const links = list.map((m) => parseWikiLinks(m.body));
-  const slugs = links.flat().map((l) => l.slug);
+  const slugs = links.flat().flatMap((l) => slugsNamed(l.title));
   const read = await readTogether(
     db,
     {

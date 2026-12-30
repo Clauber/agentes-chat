@@ -3,14 +3,14 @@ import { and, type Database, eq, inArray, or, schema, sql } from "@agenteschat/d
 import { UUID } from "../authority";
 import { caches } from "../cache";
 import { channelAudienceSql, requireChannelAccess } from "../channels";
-import { ConflictError, ForbiddenError } from "../errors";
+import { ForbiddenError } from "../errors";
 import { publishChannelEvent } from "../events";
 import { cutText } from "../format";
 import { parseChannelNames } from "../messages";
 import { can } from "../organizations";
 import { adminChannelSql } from "../task-access";
 import { type CodingDeps, ownSessionSources } from "./access";
-import { CodingRefused, type CodingSession } from "./provider";
+import { CodingRefused, type CodingSession, CodingUnconfirmed } from "./provider";
 import type { CodingRef } from "./refs";
 import { cleanLine, type SessionApp, type SessionSource } from "./source";
 import { type CodingLink, sessionAppOf } from "./steps";
@@ -327,7 +327,7 @@ export async function controlCodingLink(deps: CodingDeps, actorId: string, link:
         : await provider.stop(link.session);
   } catch (error) {
     if (error instanceof CodingRefused) throw error;
-    throw new ConflictError("The coding app did not confirm this change. Refresh before trying again");
+    throw new CodingUnconfirmed();
   }
   const saved = await saveLink(deps, link, session);
   return codingLinkCard(saved ?? link, actorId);

@@ -306,41 +306,6 @@ describe("Responder inside a thread", () => {
     expect(document.body.textContent).toContain("A mensagem que você estava respondendo não está mais aqui.");
   });
 
-  test("answering a mission's plan and a message are one at a time: the words go to the one on the composer", async () => {
-    const state = seeded();
-    const api = createFakeApi(state);
-    const mission = await api.missions.create(ORG_ID, {
-      agentId: ADA_ID,
-      goal: "Fotos",
-      title: "Fotos",
-      channelId: ENG_ID,
-    });
-    api.missions.get = async () => ({ ...mission, status: "proposed", canAct: true });
-    state.messages.push(
-      inThread(
-        "t-3",
-        "o plano",
-        25,
-        { type: "agent", id: ADA_ID },
-        {
-          missionPlan: { missionId: mission.id, title: "Fotos", goal: "Fotos", computer: "mac", executor: "claude" },
-        },
-      ),
-    );
-    await renderApp(URL_OF("?thread=m-1"), { api });
-    await settle(10);
-    const pill = () => panel().querySelector(".composer-reply");
-    const change = () => within(panel()).getByRole("button", { name: "Mudar algo" });
-    await replyTo("t-1");
-    await click(change());
-    await settle(2);
-    expect(panel().querySelector(".composer-quote")).toBeNull();
-    expect(pill()).toBeTruthy();
-    await replyTo("t-1");
-    expect(panel().querySelector(".composer-quote")).toBeTruthy();
-    expect(pill()).toBeNull();
-  });
-
   test("an archived thread has no composer, so no Responder", async () => {
     const state = seeded();
     const api = createFakeApi(state);

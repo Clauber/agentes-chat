@@ -17,6 +17,7 @@ import {
   pauseMission,
   postPersonMessage,
   resumeMission,
+  scheduleKeepGoing,
   startMission,
   updatePlan,
 } from "../src";
@@ -57,7 +58,7 @@ async function agentMission(options: Parameters<typeof setup>[0]) {
 }
 
 describe("a mission keeps going between people's messages", () => {
-  test("a run that ends with plan items open and nothing waiting on a person: the mission goes on by itself", async () => {
+  test("a run that ends with plan items open wakes nobody by itself since missions were retired; a wake-up moves the plan", async () => {
     await agentMission({
       reply: (req) => {
         const last = lastText(req);
@@ -95,16 +96,22 @@ describe("a mission keeps going between people's messages", () => {
     await drainOutbox(f.db, f.handlers);
     expect((await missionRow()).planDone).toBe(0);
 
-    // The run ended: a check is scheduled a while later, not run at once.
-    const pending = (await keepGoingJobs()).filter((j) => j.status === "pending");
-    expect(pending.length).toBeGreaterThan(0);
-    expect(pending.every((j) => j.nextAttemptAt.getTime() > Date.now())).toBe(true);
-
+    // The run ended: nothing is scheduled, and a check an older version left in the queue wakes nobody.
+    const wakeUp = async () =>
+      (await f.db.select().from(schema.messages).where(eq(schema.messages.threadId, view.threadId))).find(
+        (m) => (m.meta.missionInbox as { text?: string } | undefined)?.text === KEEP_GOING_PROMPT,
+      );
+    expect(await keepGoingJobs()).toEqual([]);
+    await scheduleKeepGoing(f.db, { id: view.id, orgId: f.org.id });
     await dueNow();
     await drainOutbox(f.db, f.handlers);
-    const notice = (await f.db.select().from(schema.messages).where(eq(schema.messages.threadId, view.threadId))).find(
-      (m) => (m.meta.missionInbox as { text?: string } | undefined)?.text === KEEP_GOING_PROMPT,
-    );
+    expect((await keepGoingJobs()).map((j) => j.status)).toEqual(["done"]);
+    expect(await wakeUp()).toBeUndefined();
+    expect(await missionRow()).toMatchObject({ status: "active", planDone: 0 });
+
+    expect(await keepMissionGoing(md(), view.id)).toBe(true);
+    await drainOutbox(f.db, f.handlers);
+    const notice = await wakeUp();
     expect(notice).toBeTruthy();
     const woken = (await f.db.select().from(schema.agentRuns)).find((r) => r.triggerMessageId === notice?.id);
     expect(woken?.status).toBe("done");

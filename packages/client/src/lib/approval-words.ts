@@ -53,6 +53,9 @@ const OWN_TITLES = new Set([
   "vault_make_server_key",
 ]);
 
+/** What an agent does to a session in a connected coding app (ADR 0320), said with the session's name. */
+const CODING_TITLES = new Set(["start_coding_task", "send_coding_message", "stop_coding_task"]);
+
 /** GitHub's actions whose server title says what they touch (engine `connectors/catalog.ts`), by their own name. */
 const GITHUB_TITLES = new Set([
   "merge_pull_request",
@@ -314,8 +317,14 @@ function wordedTitle(t: TFunction, approval: TitledApproval): string | null {
   // A command that takes a certificate (engine `certificateTitle`): among its `keys`, only that title says which is one.
   const certificate = approval.tool === "run_code" ? /^Use the certificate (.+)$/.exec(approval.title)?.[1] : null;
   if (certificate) return t("approval.titles.certificate", { name: certificate });
-  if (codingToolBaseName(approval.tool) === "import_coding_project")
+  const coding = codingToolBaseName(approval.tool);
+  if (coding === "import_coding_project")
     return p.repository ? t("approval.titles.clone_coding_project") : t("toolNames.label.import_coding_project");
+  if (CODING_TITLES.has(coding)) {
+    // Which session: a thread can hold several. The server's title names it after its app.
+    const name = quoted(p.title ?? approval.title.split(": ").slice(1).join(": "));
+    if (name) return t(`approval.titles.${coding}`, { name, defaultValue: approval.title });
+  }
   if (OWN_TITLES.has(plainGitTool(approval.tool)))
     return t(`approval.titles.${plainGitTool(approval.tool)}`, {
       language: say(p.language),

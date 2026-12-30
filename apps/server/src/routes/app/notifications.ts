@@ -11,11 +11,16 @@ import {
   markNotificationDone,
   markNotificationRead,
   NOTICE_CATEGORIES,
+  NOTICE_LEVELS,
   NOTIFICATION_FILTERS,
   NOTIFICATION_KINDS,
+  type NoticeCategory,
   type NoticePrefsView,
   noticePrefsView,
+  noticeSplits,
   notificationCounts,
+  setNoticeFrom,
+  setNoticeLevel,
   setNoticePref,
   snoozeNotification,
   talkAsksIn,
@@ -117,6 +122,19 @@ const Notification = z
       context: z.string().optional().openapi({
         description: "`agent_question`: the message its run posted just before asking (markdown), what it refers to.",
       }),
+      email: z
+        .object({
+          question: z.string(),
+          emailLine: z.string().optional(),
+          emailFrom: z.string().optional(),
+          emailSubject: z.string().optional(),
+          why: z.string().optional(),
+        })
+        .optional()
+        .openapi({
+          description:
+            "`agent_question` asked for an email, which `text` leads with in one line: the question alone, who wrote the email, its subject and the agent's reason.",
+        }),
       expiresAt: z.string().optional(),
       round: z.number().int().optional(),
       rounds: z.number().int().optional(),
@@ -247,22 +265,51 @@ const TalkAsk = z
   })
   .openapi("TalkAsk");
 
-const NoticeCategory = z.enum(NOTICE_CATEGORIES).openapi({
+const NoticeCategorySchema = z.enum(NOTICE_CATEGORIES).openapi({
   description:
-    "`waiting` (approvals, questions, help in the browser, anything waiting on you), `waitingEmail` (the email about approvals still waiting, no device's), `replies` (an agent's answer to you), `mentions` (people's mentions and DMs), `agentMentions` (agents' mentions and DMs), `agentCalls` (no notification: whether an agent may ring you, in a call, when something is urgent; off, only when you ask), `threads`, `tasks`, `routines` (missions and routines that stopped or failed), `computers`, `reactions`.",
+    "`waiting` (approvals, questions, help in the browser, anything waiting on you), `waitingEmail` (the email about approvals still waiting, no device's), `replies` (an agent's answer to you), `mentions` (people's mentions), `directMessages` (people's DMs and missed calls), `agentMentions` (agents' mentions), `agentMessages` (agents' DMs), `routineReports` (what a routine delivers, in a mention or a DM), `agentCalls` (no notification: whether an agent may ring you, in a call, when something is urgent; off, only when you ask), `threads`, `tasks`, `routines` (missions and routines that stopped or failed), `computers`, `reactions`.",
 });
+const NoticeFromSchema = z
+  .object({
+    allPeople: z.boolean().openapi({ description: "Everyone here, whatever `roleIds` and `userIds` say." }),
+    allAgents: z.boolean().openapi({ description: "Every agent, whatever `agentIds` says." }),
+    roleIds: z.array(z.uuid()).max(500),
+    userIds: z.array(z.string().max(100)).max(2_000),
+    agentIds: z.array(z.uuid()).max(2_000),
+  })
+  .openapi("NoticeFrom");
 const NoticePrefs = z.object({
-  categories: z.array(z.object({ id: NoticeCategory, on: z.boolean() })),
+  categories: z.array(z.object({ id: NoticeCategorySchema, on: z.boolean() })),
+  level: z
+    .enum([...NOTICE_LEVELS, "chosen"])
+    .nullable()
+    .openapi({
+      description:
+        "What the choices add up to: `people` (what people say to you), `agents` (people and agents, the defaults), `all`, or `chosen` (only what the ones in `from` send you); null when they are a mix of your own. What waits on you notifies in every one.",
+    }),
+  from: NoticeFromSchema.nullable().openapi({
+    description:
+      "The people, roles and agents you picked by name. It decides while `level` is `chosen`; under another level it is only kept for you to go back to. Null when you never picked any.",
+  }),
   phones: z.number().int().openapi({ description: "Your phones that get pushes (the phone app)." }),
 });
-/** Categories an installed phone app from before them has no words for: its settings would show their key. */
-const NEWER_CATEGORIES: ReadonlySet<string> = new Set(["waitingEmail", "agentMentions"]);
+/** The first `all` whose apps have words for a category that came later: the settings of others would show its key. */
+const SINCE: Partial<Record<NoticeCategory, 1 | 2 | 3>> = {
+  waitingEmail: 1,
+  agentMentions: 1,
+  agentCalls: 2,
+  directMessages: 3,
+  agentMessages: 3,
+  routineReports: 3,
+};
 const AllQuery = z.object({
-  all: z.enum(["1", "2"]).optional().openapi({
+  all: z.enum(["1", "2", "3"]).optional().openapi({
     description:
-      "`2`: every category, `agentCalls` where agents may call people. `1`: without `agentCalls`. Absent: without `waitingEmail` and `agentMentions` either. Older apps have no words for those.",
+      "`3`: every category, `agentCalls` where agents may call people. `2`: without `directMessages`, `agentMessages` and `routineReports`, which `mentions` and `agentMentions` then switch. `1`: without `agentCalls` either. Absent: nor `waitingEmail` and `agentMentions`. Older apps have no words for those.",
   }),
 });
+type All = "1" | "2" | "3" | undefined;
+const known = (id: NoticeCategory, all: All) => (SINCE[id] ?? 0) <= Number(all ?? 0);
 
 /**
  * The person's inbox: mentions, thread replies, DMs, agents' questions,
@@ -276,15 +323,15 @@ export function notificationRoutes(deps: AppDeps) {
   app.use("/organizations/*", requireSession(deps.auth));
   const nd = { db, pubsub: adapters.pubsub };
   /** What this app shows: `waitingEmail` only where the server sends email, `agentCalls` where agents may call. */
-  const shownPrefs = async (view: NoticePrefsView, orgId: string, all?: "1" | "2"): Promise<NoticePrefsView> => {
-    const calls = all === "2" && deps.extras?.calls;
+  const shownPrefs = async (view: NoticePrefsView, orgId: string, all: All): Promise<NoticePrefsView> => {
+    const calls = known("agentCalls", all) && deps.extras?.calls;
     const agentCalls = calls && (await agentCallsOn(calls, orgId));
     return {
       ...view,
       categories: view.categories.filter(({ id }) =>
         id === "agentCalls"
           ? agentCalls
-          : (all || !NEWER_CATEGORIES.has(id)) && (id !== "waitingEmail" || adapters.email.delivers === true),
+          : known(id, all) && (id !== "waitingEmail" || adapters.email.delivers === true),
       ),
     };
   };
@@ -450,21 +497,34 @@ export function notificationRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/notification-prefs",
       tags,
       security,
-      summary: "Turn one category of notifications on or off for me in this workspace",
+      summary:
+        "Turn one category of notifications on or off for me in this workspace, or set how much notifies or whose do",
       request: {
         params: OrgParams,
         query: AllQuery,
-        body: body(z.object({ category: NoticeCategory, on: z.boolean() })),
+        body: body(
+          z.union([
+            z.object({ category: NoticeCategorySchema, on: z.boolean() }),
+            z.object({ level: z.enum(NOTICE_LEVELS) }),
+            z.object({ from: NoticeFromSchema }),
+          ]),
+        ),
       },
       responses: { 200: json(NoticePrefs), ...errors },
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const { category, on } = c.req.valid("json");
+      const input = c.req.valid("json");
       const { all } = c.req.valid("query");
       const userId = c.get("user").id;
-      // An app that shows one switch for both means both: it has no other to quiet the agents'.
-      if (!all && category === "mentions") await setNoticePref(db, orgId, userId, "agentMentions", on);
+      if ("level" in input)
+        return c.json(await shownPrefs(await setNoticeLevel(db, orgId, userId, input.level), orgId, all), 200);
+      if ("from" in input)
+        return c.json(await shownPrefs(await setNoticeFrom(db, orgId, userId, input.from), orgId, all), 200);
+      const { category, on } = input;
+      // An app from before a category was split shows one switch for all of it: it has no other to quiet the rest.
+      for (const split of noticeSplits(category, (c) => known(c, all)))
+        await setNoticePref(db, orgId, userId, split, on);
       return c.json(await shownPrefs(await setNoticePref(db, orgId, userId, category, on), orgId, all), 200);
     },
   );

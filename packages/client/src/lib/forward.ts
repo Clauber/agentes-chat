@@ -111,19 +111,22 @@ export interface ForwardPlace {
 
 /**
  * Where a message can go, the latest talked in first: my channels where I may post and my DMs, then the people and
- * agents I have no DM with yet, by name. Never the conversation it is in.
+ * agents I have no DM with yet, by name. Never the conversation it is in, nor someone I blocked (ADR 0347). What another
+ * app shares with the phone goes to the same places.
  */
 export function forwardPlaces(input: {
   org: OrgSummary;
   me: string;
-  /** The conversation the message is in. */
-  from: string;
+  /** The conversation the message is in; none for what comes from outside. */
+  from?: string;
   channels: readonly Channel[];
   dms: readonly DirectMessage[];
   members: readonly Member[];
   agents: readonly Agent[];
+  /** The people I blocked (`useBlockedPeople`). */
+  blocked: ReadonlySet<string>;
 }): ForwardPlace[] {
-  const { org, me, from, channels, dms, members, agents } = input;
+  const { org, me, from, channels, dms, members, agents, blocked } = input;
   const agentById = new Map(agents.map((a) => [a.id, a]));
   const about = (a: Agent | undefined) => (a?.role?.trim() ? { about: a.role.trim() } : {});
   const recent = [
@@ -134,7 +137,7 @@ export function forwardPlaces(input: {
         place: { key: c.id, kind: "channel" as const, id: c.id, name: c.name, channelId: c.id },
       })),
     ...dms
-      .filter((d) => d.with.type === "person" || writesDm(org, agentById.get(d.with.id)))
+      .filter((d) => (d.with.type === "person" ? !blocked.has(d.with.id) : writesDm(org, agentById.get(d.with.id))))
       .map((d) => ({
         at: d.lastMessage?.createdAt ?? "",
         place: {
@@ -152,7 +155,7 @@ export function forwardPlaces(input: {
   const talked = new Set(dms.map((d) => d.with.id));
   const others: ForwardPlace[] = [
     ...members
-      .filter((m) => m.userId !== me && !talked.has(m.userId))
+      .filter((m) => m.userId !== me && !talked.has(m.userId) && !blocked.has(m.userId))
       .map((m) => ({ key: m.userId, kind: "person" as const, id: m.userId, name: m.name })),
     ...agents
       .filter((a) => !talked.has(a.id) && startsDm(org, a))

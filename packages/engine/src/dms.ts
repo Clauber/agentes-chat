@@ -21,7 +21,7 @@ import { getChannelCached } from "./context";
 import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent, publishPlaceVisited, publishUserEvent } from "./events";
-import { followsThreadSql, threadReadAtSql } from "./follows";
+import { FOLLOW_NOT_CHOSEN, followsThreadSql, threadReadAtSql } from "./follows";
 import { landedAfterSql } from "./message-place";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
 import { agentsTalkSql, quietNoticeSql } from "./notices";
@@ -31,7 +31,7 @@ import { requireContact } from "./person-blocks";
 import { isRightHand } from "./right-hand";
 import { accountInUse, closedRefusal } from "./standing";
 
-const { channels, channelMembers, channelReads, messages, agents, users, organizationMembers } = schema;
+const { channels, channelMembers, channelReads, messages, agents, users, organizationMembers, threadFollows } = schema;
 
 export type DmTarget = { userId: string } | { agentId: string };
 
@@ -641,7 +641,8 @@ export async function markChannelUnread(
 }
 
 /**
- * Mutes (or unmutes) a channel for me: it never looks unread to me, though a mention of me still counts. My other
+ * Mutes (or unmutes) a channel for me: it never looks unread to me, though a mention of me still counts, and nothing
+ * said there alerts my devices (`mutedPlaceSql`), its threads included but for one I follow after muting. My other
  * devices hear `channel.muted`. Not a DM: its lists count every unread message, muted or not.
  */
 export async function setChannelMuted(
@@ -661,11 +662,31 @@ export async function setChannelMuted(
     );
   if (!member) throw new NotFoundError("Channel not found");
   if (member.kind === "dm") throw new ValidationError("Only a channel can be muted", "channel.mute_dm");
-  // Never read yet: the new row reads from my joining (listChannels' fallback), so muting marks nothing read.
-  await db
-    .insert(channelReads)
-    .values({ orgId, channelId, userId: actorId, muted, lastReadAt: member.joinedAt })
-    .onConflictDoUpdate({ target: [channelReads.channelId, channelReads.userId], set: { muted } });
+  await db.transaction(async (tx) => {
+    const [before] = await tx
+      .select({ muted: channelReads.muted })
+      .from(channelReads)
+      .where(and(eq(channelReads.channelId, channelId), eq(channelReads.userId, actorId)))
+      .for("update");
+    // Never read yet: the new row reads from my joining (listChannels' fallback), so muting marks nothing read.
+    await tx
+      .insert(channelReads)
+      .values({ orgId, channelId, userId: actorId, muted, lastReadAt: member.joinedAt })
+      .onConflictDoUpdate({ target: [channelReads.channelId, channelReads.userId], set: { muted } });
+    if (!muted || before?.muted) return;
+    // The threads I followed until now go quiet with it: I follow them still, and one I follow from here on alerts.
+    await tx
+      .update(threadFollows)
+      .set({ updatedAt: FOLLOW_NOT_CHOSEN })
+      .where(
+        and(
+          eq(threadFollows.orgId, orgId),
+          eq(threadFollows.channelId, channelId),
+          eq(threadFollows.userId, actorId),
+          eq(threadFollows.following, true),
+        ),
+      );
+  });
   await publishUserEvent(pubsub, orgId, actorId, { type: "channel.muted", channelId, muted });
 }
 

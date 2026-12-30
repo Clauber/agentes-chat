@@ -879,11 +879,11 @@ export async function learnRun(
     if (!loaded.includes(slug)) continue;
     try {
       const change = await changeSkillAsAgent(
-        { db, pubsub: deps.pubsub, judge: judgeOf(deps) },
+        { db, pubsub: deps.pubsub, judge: judgeOf(deps), context: deps },
         ctx,
         slug,
         fix.body,
-        runTrust.trust,
+        runTrust,
       );
       out.skills.push({ slug, action: change.action });
     } catch {

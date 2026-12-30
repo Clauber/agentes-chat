@@ -71,6 +71,7 @@ export function trustPeer(
   if (isInternal(address) || isTrusted(address, trustedProxies)) return;
   headers.set("x-forwarded-for", address);
   headers.delete("x-real-ip");
+  headers.delete("cf-ipcountry");
 }
 
 /**

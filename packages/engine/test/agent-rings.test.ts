@@ -41,6 +41,7 @@ import {
   ring,
   ringTimedOut,
   sayAgentOpening,
+  setNoticeFrom,
   setNoticePref,
   startAgentCall,
   startOrJoinCall,
@@ -1422,6 +1423,13 @@ test("the person's switch and the agent's: off, only what was asked for rings, a
   expect(await forCai()).toEqual({ called: false, why: "person_off", left: true });
   await rang(await asked(cai), cai);
   await setNoticePref(f.db, f.org.id, cai.id, "agentCalls", true);
+  later(60_000);
+  // Nor does an agent they left out of the ones they want to hear from, but for the call they asked for.
+  const from = { allPeople: true, allAgents: false, roleIds: [], userIds: [], agentIds: [] };
+  await setNoticeFrom(f.db, f.org.id, cai.id, from);
+  expect(await urgent(cai)).toEqual({ called: false, why: "person_off", left: true });
+  await rang(await asked(cai), cai);
+  await setNoticeFrom(f.db, f.org.id, cai.id, { ...from, agentIds: [f.agent.id] });
   later(60_000);
 
   const callPeople = (on: boolean) =>

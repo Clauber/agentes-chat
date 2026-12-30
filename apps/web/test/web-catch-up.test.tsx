@@ -89,7 +89,6 @@ describe("the whole app", () => {
     "notifications.waiting",
     "notifications.list",
     "notifications.talkAsks",
-    "missions.list",
     "browser.agentHandoff",
     "agents.activeRuns",
     "chat.channels",
