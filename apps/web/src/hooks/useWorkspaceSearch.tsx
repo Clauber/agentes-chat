@@ -13,7 +13,7 @@ import {
   searchSortFor,
   searchWords,
 } from "@agenteschat/client/lib/search-filters";
-import { linkOptions } from "@tanstack/react-router";
+import { linkOptions, useRouter } from "@tanstack/react-router";
 import {
   createContext,
   type ReactNode,
@@ -130,6 +130,12 @@ function useWorkspaceSearch() {
   const { input, chips, filter, sort } = draft;
   const [mode, setMode] = useState<"search" | "commands">("search");
   const [committed, commit] = useState<SearchSnapshot | null>(null);
+  const router = useRouter();
+  const updateSearch = (next: SearchSnapshot) => {
+    commit(next);
+    const { href, state } = router.state.location;
+    if (state.workspaceSearch) router.history.replace(href, { ...state, workspaceSearch: next });
+  };
   const parsed = parseSearch(input, directory, words);
   const q = mode === "search" ? parsed.text : "";
   const effectiveSort = searchSortFor(sort, q);
@@ -183,6 +189,7 @@ function useWorkspaceSearch() {
     setSort: (sort: SearchSort | null) => setDraft((previous) => ({ ...previous, sort })),
     committed,
     commit,
+    updateSearch,
     search,
     debouncing,
     hits: debouncing || search.isPlaceholderData || search.isError || mode !== "search" ? [] : (search.data ?? []),
@@ -209,9 +216,9 @@ function useWorkspaceSearch() {
       saveRecent(rememberSearch(recent, text));
     },
     clear: () => {
-      const next = { ...draft, chips: [], input: "" };
+      const next = { ...draft, chips: [], input: "", focus: undefined, scroll: 0 };
       setDraft(next);
-      commit(next);
+      updateSearch(next);
     },
   };
 }

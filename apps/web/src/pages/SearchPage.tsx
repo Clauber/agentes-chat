@@ -124,13 +124,9 @@ export function SearchPage({ scope }: { scope?: string }) {
   const hits = unavailableScope || search.isPlaceholderData || search.isError ? [] : (search.data ?? []);
   const active = !unavailableScope && hasSearch(chips, q);
   const updateSearch = (next: typeof submitted) => {
-    ws.commit(next);
     const state = { ...next, focus: undefined, scroll: page.current?.closest("main")?.scrollTop ?? 0 };
     saved.current = state;
-    router.history.replace(router.state.location.href, {
-      ...router.state.location.state,
-      workspaceSearch: state,
-    });
+    ws.updateSearch(state);
   };
   const setChips = (value: typeof chips | ((previous: typeof chips) => typeof chips)) => {
     const next = typeof value === "function" ? value(chips) : value;

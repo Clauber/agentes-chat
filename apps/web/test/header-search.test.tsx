@@ -169,6 +169,23 @@ describe("one workspace search", () => {
     expect(screen().queryByRole("link", { name: /o login está devolvendo 401/ })).toBeNull();
   });
 
+  test("Back to a cleared search keeps its field and results empty", async () => {
+    const { router } = await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(seedState()) });
+    await settle(6);
+    await focus();
+    await typeIn("login");
+    await key("Enter");
+    expect(screen().getByRole("link", { name: /o login está devolvendo 401/ })).toBeTruthy();
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Limpar busca" })));
+    await settle(4);
+    await typeIn("another search");
+    await key("Enter");
+    await act(async () => router.history.back());
+    await settle(6);
+    expect(box().value).toBe("");
+    expect(screen().queryByRole("link", { name: /o login está devolvendo 401/ })).toBeNull();
+  });
+
   test("Back between submitted searches restores each query and its results", async () => {
     const { router } = await renderApp(`/org/${ORG_ID}/home`, { api: createFakeApi(seedState()) });
     await settle(6);
