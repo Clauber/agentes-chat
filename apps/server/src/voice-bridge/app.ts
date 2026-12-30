@@ -106,8 +106,10 @@ export function createVoiceBridgeApp(calls: CallsEngine, token: string, version:
       await applyVoiceEvents(calls, events.filter((e) => !e.type.startsWith("seat")) as VoiceEvent[]);
       // After what was said: a meeting's end closes its call, which its last words come before.
       for (const event of events) {
-        if (event.type === "seat") await applySeatEvent(calls, event);
-        else if (event.type === "seat_people") {
+        if (event.type === "seat") {
+          await applySeatEvent(calls, event);
+          if (event.stats) log?.info("meeting guest", { ...event.stats, callId: event.callId });
+        } else if (event.type === "seat_people") {
           // Counts alone, never who: they say whether people there can prove who they are, and what it costs them.
           const seen = await seatPeople(calls, event);
           if (seen) log?.info("meeting proof", seen);
@@ -328,7 +330,7 @@ export function createVoiceBridgeApp(calls: CallsEngine, token: string, version:
       summary:
         "A call control an agent moves when someone asks it out loud: start or stop the recording, invite someone, stop its work, keep its pace",
       description:
-        "Moves as the person who asked, with their permissions: a refusal (`recording.forbidden`, `call.invitee_not_found`, " +
+        "Moves as the person who asked, with their permissions: a refusal (`recording.forbidden`, `call.invitee_not_found`, `call.not_named`, " +
         "…) comes back with a message the agent can say. Starting a recording already on, or stopping one that is off or work already over, is done. `pace` answers `kept`: false when who asked can't change the agent, so it holds for this call alone.",
       request: { body: body(VoiceControl) },
       responses: { 200: json(z.union([VoiceOk, VoiceKept])), ...errors },

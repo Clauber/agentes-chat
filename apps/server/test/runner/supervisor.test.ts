@@ -25,6 +25,7 @@ import {
   type WorkerFailure,
 } from "@agenteschat/adapters/machine-protocol";
 import { sealSecret, secretAad, vaultAad } from "@agenteschat/adapters/secret-box";
+import { writeAgents } from "../../runner/access";
 import { AccountBrains, type AccountBrainsOptions } from "../../runner/account-brains";
 import { SELF_CHECK_DEFERRED, SELF_CHECK_EVERY_MS } from "../../runner/account-check";
 import { AccountManager } from "../../runner/accounts";
@@ -37,6 +38,7 @@ import type { Dial, Socket, SocketHandlers } from "../../runner/connection";
 import { type DaemonOptions, RunnerDaemon } from "../../runner/daemon";
 import { DesktopSessions } from "../../runner/desktop-session";
 import { NetworkChangingError, RunnerError } from "../../runner/errors";
+import { SliceFull } from "../../runner/full-slice";
 import { type HandlerContext, handleRequest, type RequestScope } from "../../runner/handlers";
 import { defaultSystem } from "../../runner/holds";
 import { readLines } from "../../runner/lines";
@@ -666,6 +668,230 @@ test("trying again stops with the session, and drops an agent that is gone from 
   await sleep(50);
   expect(t.workers).toHaveLength(0);
   expect(t.sup.workersFailed()).toMatchObject([{ agentId: ANA.id, error: "no IPv6 loopback" }]);
+});
+
+test("an agent the server no longer names isn't told and isn't tried again; one it names is", async () => {
+  let here = [ANA.id];
+  const checks: string[] = [];
+  const t = setup({
+    recheckMs: 300,
+    here: (id) => here.includes(id),
+    prepareExisting: (_users, _signal, onFailed) => {
+      for (const a of [ANA, BIA]) onFailed(a.id, new Error("no IPv6 loopback"));
+      return async () => {};
+    },
+    prepareAgain: async (user) => {
+      checks.push(user.id);
+      throw new Error("no IPv6 loopback");
+    },
+  });
+  t.sup.boot();
+  t.sup.attach();
+  const told = () =>
+    t.up
+      .filter((f) => f.type === "workers.changed")
+      .map((f) => (f.failed as WorkerFailure[]).map((failure) => failure.agentId));
+  expect(t.sup.workersFailed()).toMatchObject([{ agentId: ANA.id, error: "no IPv6 loopback" }]);
+  // Moved here meanwhile, its failure is real too; the other one left.
+  here = [BIA.id];
+  t.sup.agentsChanged();
+  expect(told()).toEqual([[BIA.id]]);
+  await waitFor(() => checks.length >= 2);
+  expect(checks.slice(0, 2)).toEqual([BIA.id, BIA.id]);
+  expect(t.sup.workersFailed()).toMatchObject([{ agentId: BIA.id, error: "no IPv6 loopback" }]);
+  expect(t.workers).toHaveLength(0);
+  here = [];
+  t.sup.agentsChanged();
+  expect(told()).toEqual([[BIA.id], []]);
+});
+
+const FULL = { slice: "agents-21000.slice", max: 4096, shared: false };
+const sliceFull = () => new SliceFull(21000, FULL, ", so agent 21000's isolation check couldn't run: Cannot fork");
+const IN_USE = "in use by a background task. It can start again once that ends or this computer restarts";
+const stillFull = () => new SliceFull(21000, FULL, `, ${IN_USE}`);
+const LIMIT = "Agent 21000 is at the limit of 4096 processes and threads (agents-21000.slice)";
+
+/** Ana's slice is full (`full`), Bia's has room; each freeing waits for `room`, which says what came of it. */
+function fullSetup(over: Partial<SupervisorOptions> = {}) {
+  const state = { full: true };
+  const freed: { agentId: string; err: SliceFull; idle: () => boolean; room: (still: SliceFull | null) => void }[] = [];
+  const t = setup({
+    start: (user) => {
+      if (user.id === ANA.id && state.full) throw sliceFull();
+      const w = new FakeWorker(user);
+      t.workers.push(w);
+      return w;
+    },
+    freeSlice: (agentId, err, idle) => new Promise((room) => freed.push({ agentId, err, idle, room })),
+    ...over,
+  });
+  /** The `i`th freeing's end: room, or why not. */
+  const room = (i: number, still: SliceFull | null = null) => {
+    if (!still) state.full = false;
+    freed[i]?.room(still);
+  };
+  const told = () => t.up.filter((f) => f.type === "workers.changed").map((f) => f.failed as WorkerFailure[]);
+  const answer = async (w: FakeWorker, n = 1) =>
+    w.send({ type: "result", id: (await requestOn(w, n)).id, ok: true, data: execDone });
+  return { ...t, state, freed, room, told, answer };
+}
+
+test("an agent's full slice is freed once while its requests wait, then its worker starts; another agent works on", async () => {
+  const t = fullSetup();
+  t.sup.boot();
+  t.sup.attach();
+  const runs = [1, 2].map(() => handleRequest(t.ctx, exec(ANA), scope().scope));
+  await waitFor(() => t.freed.length === 1);
+  expect(t.freed[0]).toMatchObject({ agentId: ANA.id, err: { uid: 21000, full: FULL } });
+  expect(t.freed[0]?.idle()).toBe(true);
+
+  const bia = handleRequest(t.ctx, exec(BIA), scope().scope);
+  await waitFor(() => t.of(BIA.id).length === 1);
+  t.last(BIA.id).hello();
+  await t.answer(t.last(BIA.id));
+  expect(await bia).toMatchObject({ exitCode: 0 });
+  expect(t.of(ANA.id)).toHaveLength(0);
+
+  t.room(0);
+  await waitFor(() => t.of(ANA.id).length === 1);
+  const ana = t.last(ANA.id);
+  // From here on what runs in its slice is its worker's.
+  expect(t.freed[0]?.idle()).toBe(false);
+  ana.hello();
+  for (const n of [1, 2]) await t.answer(ana, n);
+  for (const run of await Promise.all(runs)) expect(run).toMatchObject({ exitCode: 0 });
+  expect(t.freed).toHaveLength(1);
+  // Nobody was told of a failure that wasn't one.
+  expect(t.told()).toEqual([]);
+  expect(t.sup.workersFailed()).toEqual([]);
+});
+
+test("a full slice with nothing to end: the request fails with the true reason, told once, and tried again until there is room", async () => {
+  const t = fullSetup({
+    recheckMs: 20,
+    prepareAgain: async () => {
+      if (t.state.full) throw sliceFull();
+    },
+  });
+  t.sup.boot();
+  t.sup.attach();
+  const run = handleRequest(t.ctx, exec(ANA), scope().scope).catch((err: Error) => err);
+  await waitFor(() => t.freed.length === 1);
+  t.room(0, stillFull());
+  expect(await run).toMatchObject({
+    message: `The agent's worker couldn't start on this computer: ${LIMIT}, ${IN_USE}`,
+  });
+  const failure = { agentId: ANA.id, error: `${LIMIT}, ${IN_USE}` };
+  expect(t.told()).toMatchObject([[failure]]);
+
+  // Each next look tries again; the same reason isn't told again.
+  for (const i of [1, 2]) {
+    await waitFor(() => t.freed.length === i + 1);
+    t.room(i, stillFull());
+  }
+  await waitFor(() => t.freed.length === 4);
+  expect(t.told()).toHaveLength(1);
+  t.room(3);
+  await waitFor(() => t.of(ANA.id).length === 1);
+  t.last(ANA.id).hello();
+  await waitFor(() => t.sup.workersFailed().length === 0);
+  expect(t.told()).toMatchObject([[failure], []]);
+}, 20_000);
+
+test("a full slice found as the agent's user is prepared is freed the same way, and its second failure isn't waited for again", async () => {
+  const t = fullSetup({
+    // As the daemon does: told, then thrown.
+    user: (agent) => {
+      if (agent.id === ANA.id && t.state.full) {
+        t.sup.refused(ANA.id, sliceFull());
+        throw sliceFull();
+      }
+      return userOf(agent);
+    },
+  });
+  t.sup.boot();
+  t.sup.attach();
+  const read = () =>
+    handleRequest(t.ctx, { op: "read", path: "notes.md", maxBytes: 100, agent: ANA }, scope().scope).catch(
+      (err: Error) => err,
+    );
+  const ends = [handleRequest(t.ctx, exec(ANA), scope().scope).catch((err: Error) => err), read()];
+  await waitFor(() => t.freed.length === 1);
+  await sleep(20);
+  expect(t.freed).toHaveLength(1);
+  t.room(0, stillFull());
+  for (const end of await Promise.all(ends)) expect(end).toMatchObject({ message: `${LIMIT}, ${IN_USE}` });
+  expect(t.told()).toMatchObject([[{ agentId: ANA.id, error: `${LIMIT}, ${IN_USE}` }]]);
+
+  // Freed, and full again at once: this request fails now, and the slice is freed for the next one.
+  const again = read();
+  await waitFor(() => t.freed.length === 2);
+  t.freed[1]?.room(null);
+  expect(await again).toMatchObject({ message: sliceFull().message });
+  await waitFor(() => t.freed.length === 3);
+  const last = handleRequest(t.ctx, exec(ANA), scope().scope);
+  t.room(2);
+  await waitFor(() => t.of(ANA.id).length === 1);
+  t.last(ANA.id).hello();
+  await t.answer(t.last(ANA.id));
+  expect(await last).toMatchObject({ exitCode: 0 });
+  await waitFor(() => t.sup.workersFailed().length === 0);
+});
+
+test("a full slice found at boot is freed before anything asks for the agent, and told only when it stays full", async () => {
+  for (const still of [null, stillFull()]) {
+    const t = fullSetup({
+      prepareExisting: (_users, _signal, onFailed) => {
+        onFailed(ANA.id, sliceFull());
+        return async () => {};
+      },
+    });
+    t.sup.boot();
+    expect(t.freed).toHaveLength(1);
+    expect(t.sup.workersFailed()).toEqual([]);
+    t.room(0, still);
+    await sleep(20);
+    expect(t.sup.workersFailed()).toMatchObject(still ? [{ agentId: ANA.id, error: still.message }] : []);
+    expect(t.workers).toHaveLength(0);
+  }
+});
+
+test("a freeing that fails or finds the slice full again is no loop; without one the check's own words are told", async () => {
+  let frees = 0;
+  const t = fullSetup({
+    freeSlice: async () => {
+      // Room, says the first; the start then finds it full again.
+      if (++frees > 1) throw new Error("no systemctl");
+      return null;
+    },
+  });
+  t.sup.boot();
+  const run = () => handleRequest(t.ctx, exec(ANA), scope().scope).catch((err: Error) => err.message);
+  expect(await run()).toContain(sliceFull().message);
+  expect(frees).toBe(1);
+  expect(await run()).toContain(sliceFull().message);
+  expect(frees).toBe(2);
+  expect(t.logs.join("\n")).toContain("couldn't free agent 21000's slice: no systemctl");
+
+  const bare = fullSetup({ freeSlice: undefined });
+  bare.sup.boot();
+  const failed = handleRequest(bare.ctx, exec(ANA), scope().scope).catch((err: Error) => err.message);
+  expect(await failed).toContain(sliceFull().message);
+  expect(bare.sup.workersFailed()).toMatchObject([{ agentId: ANA.id, error: sliceFull().message }]);
+});
+
+test("closing while a slice is freed: the request is dropped at once, nothing more is ended and no worker starts", async () => {
+  const t = fullSetup();
+  t.sup.boot();
+  const run = errorCode(() => handleRequest(t.ctx, exec(ANA), scope().scope));
+  await waitFor(() => t.freed.length === 1);
+  await t.sup.close(0);
+  expect(await run).toBe("dropped");
+  expect(t.freed[0]?.idle()).toBe(false);
+  t.room(0);
+  await sleep(20);
+  expect(t.workers).toHaveLength(0);
+  expect(t.sup.workersFailed()).toEqual([]);
 });
 
 test("a check that fails in the background at boot says that agent can't work, before anything asks for it", () => {
@@ -3534,7 +3760,11 @@ test.if(posix)(
 );
 
 /** A system-mode daemon with `count` listed agents, its checks `check`, connected and welcomed. */
-async function systemDaemon(count: number, check: NonNullable<NonNullable<DaemonOptions["workers"]>["check"]>) {
+async function systemDaemon(
+  count: number,
+  check: NonNullable<NonNullable<DaemonOptions["workers"]>["check"]>,
+  { named = false, userMade }: { named?: boolean; userMade?: (user: AgentUser) => void } = {},
+) {
   const agents = Array.from({ length: count }, (_, i) => {
     const n = String(i).padStart(2, "0");
     return { id: `c0ffee${n}-0000-4000-8000-0000000000${n}`, handle: `agent${n}`, name: `Agent ${n}` };
@@ -3542,6 +3772,7 @@ async function systemDaemon(count: number, check: NonNullable<NonNullable<Daemon
   const users: AgentUser[] = agents.map((a, i) => ({ id: a.id, user: `ag-${a.id.slice(0, 8)}`, uid: 21000 + i }));
   const home = newHome();
   writeFileSync(path.join(home, AGENT_USERS_FILE), JSON.stringify(users));
+  if (named) writeAgents(home, agents);
   const ws = tempDir("root-ws-");
   dirs.push(ws);
   writeConfig(
@@ -3578,6 +3809,7 @@ async function systemDaemon(count: number, check: NonNullable<NonNullable<Daemon
       user: (agent) => {
         const u = users.find((x) => x.id === agent.id);
         if (!u) throw new RunnerError("bad_request", "No such agent");
+        userMade?.(u);
         return u;
       },
       start: (user) => {
@@ -3679,6 +3911,104 @@ test.if(posix)(
         await waitFor(() => s.sent.some((f) => f.id === `r${i}`));
       }
       expect(now).toEqual([failed.id]);
+    } finally {
+      await daemon.stop();
+    }
+  },
+);
+
+test.if(posix)(
+  "a system-mode runner on a new system disk: agents with no user yet aren't told as failed, and none starts before its check passes",
+  async () => {
+    const made = new Set<string>();
+    const background: string[] = [];
+    let holds = false;
+    // The real check: it runs as the agent, so it fails for a user the computer doesn't have.
+    const check = (user: AgentUser) => {
+      if (!made.has(user.id)) throw new Error(`setpriv: failed to parse reuid: '${user.user}'`);
+      if (!holds) throw new Error("Agent 21000's isolation doesn't hold");
+    };
+    const { agents, daemon, s, workers } = await systemDaemon(
+      3,
+      {
+        made: (users) => users.filter((u) => made.has(u.id)),
+        background: async (user) => {
+          background.push(user.id);
+          check(user);
+        },
+        now: check,
+      },
+      { named: true, userMade: (user) => made.add(user.id) },
+    );
+    const ana = agents[0] as (typeof agents)[0];
+    const failed = () => s.of("workers.changed").map((f) => f.failed as WorkerFailure[]);
+    const ask = async (id: string) => {
+      s.frame({ type: "request", id, ...exec(ana) });
+      await waitFor(() => s.sent.some((f) => f.id === id) || workers.length > 0);
+    };
+    try {
+      s.frame({ type: "welcome", machineId: "m1", name: "box", heartbeatMs: 25_000 });
+      expect(s.of("hello")[0]).toMatchObject({ workersFailed: [] });
+      expect(background).toEqual([]);
+
+      // Asked for: its user is made, and its isolation, checked first, really doesn't hold.
+      await ask("r1");
+      expect(s.sent.find((f) => f.id === "r1")).toMatchObject({ ok: false });
+      expect(workers).toHaveLength(0);
+      const told = [{ agentId: ana.id, error: "Agent 21000's isolation doesn't hold" }];
+      expect(failed()).toMatchObject([told]);
+
+      holds = true;
+      await ask("r2");
+      expect(workers.map((w) => w.user.id)).toEqual([ana.id]);
+      expect(made).toEqual(new Set([ana.id]));
+      workers[0]?.hello();
+      await waitFor(() => failed().length === 2);
+      expect(failed()).toMatchObject([told, []]);
+    } finally {
+      await daemon.stop();
+    }
+  },
+);
+
+test.if(posix)(
+  "a system-mode runner tells a real failure of an agent its list never named, once asked for it, until that agent leaves",
+  async () => {
+    const broken = (user: AgentUser) => {
+      throw new Error(`Agent ${user.uid}'s isolation doesn't hold`);
+    };
+    const { agents, daemon, s, workers } = await systemDaemon(2, { background: async (u) => broken(u), now: broken });
+    const [listed, visitor] = agents as [(typeof agents)[0], (typeof agents)[0]];
+    const told = () => s.of("workers.changed").map((f) => (f.failed as WorkerFailure[]).map((w) => w.agentId));
+    const ask = async (id: string) => {
+      s.frame({ type: "request", id, ...exec(visitor) });
+      await waitFor(() => s.sent.some((f) => f.id === id));
+      expect(s.sent.find((f) => f.id === id)).toMatchObject({ ok: false });
+      expect(workers).toHaveLength(0);
+    };
+    try {
+      s.frame({ type: "welcome", machineId: "m1", name: "box", heartbeatMs: 25_000 });
+      s.frame({ type: "agents", agents: [listed] });
+      await waitFor(() => told().at(-1)?.length === 1);
+      expect(told().at(-1)).toEqual([listed.id]);
+
+      // Pointed at another computer, it runs a command here: the failure its check at the start had is told now.
+      await ask("r1");
+      expect(told().at(-1)).toEqual([listed.id, visitor.id]);
+      // The list changing without it says nothing about it.
+      s.frame({ type: "agents", agents: [] });
+      await waitFor(() => told().at(-1)?.length === 1);
+      expect(told().at(-1)).toEqual([visitor.id]);
+      s.frame({ type: "agents", agents: [], deleted: [visitor.id] });
+      await waitFor(() => told().at(-1)?.length === 0);
+
+      // Named in the list for a while, it leaves with it.
+      await ask("r2");
+      expect(told().at(-1)).toEqual([visitor.id]);
+      s.frame({ type: "agents", agents: [visitor] });
+      s.frame({ type: "agents", agents: [] });
+      await waitFor(() => told().at(-1)?.length === 0);
+      expect(workers).toHaveLength(0);
     } finally {
       await daemon.stop();
     }
@@ -4209,6 +4539,45 @@ test.if(posix)("the login switch going away stops that login's running CLIs, and
     await daemon.stop();
   }
 });
+
+test.if(posix)(
+  "only the server's own computer tells its organizations' accounts apart, not a runner with the computer to itself",
+  async () => {
+    const accounts = tempDir("accounts-");
+    dirs.push(accounts);
+    const ORG = "0193dddd-0000-7000-8000-000000000001";
+    const kept = path.join(accounts, "claude_code", SHARED_LOGIN);
+    mkdirSync(kept, { recursive: true });
+    writeFileSync(path.join(kept, "provider.json"), JSON.stringify({ provider: "glm", key: "not-a-real-key" }));
+    writeFileSync(`${kept}.org`, "0193dddd-0000-7000-8000-000000000002");
+    const look = async (managedBy?: "host") => {
+      const home = newHome();
+      // No token: it connects nowhere, and still says what is on the computer.
+      writeConfig({ mode: "system", orgId: ORG, ...(managedBy ? { managedBy } : {}) } as StoredConfig, home);
+      const daemon = new RunnerDaemon({
+        probeEgress: async () => null,
+        home,
+        mode: "start",
+        log: () => {},
+        watch: false,
+        executors: () => ({}),
+        self: { command: ["/opt/agentes-runner/agentes-runner"], compiled: true },
+        caffeinate: false,
+        systemAccounts: { root: accounts, chown: async () => {} },
+        selfCheck: async () => null,
+      });
+      daemon.start();
+      try {
+        return (await daemon.accountsList()).accounts.map((a) => a.id);
+      } finally {
+        await daemon.stop();
+      }
+    };
+    expect(await look("host")).toEqual([]);
+    expect(await look()).toEqual([SHARED_LOGIN]);
+  },
+  20_000,
+);
 
 test.if(posix)(
   "a system-mode runner hosts a shared CLI login's turns in root, and tells them apart by its marker",

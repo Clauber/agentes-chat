@@ -106,15 +106,14 @@ export function WidgetNoticeActions({
     );
   }
   const widgetId = notice.widgetId;
-  const connects = !!aiWay && "connect" in aiWay;
   const resolves = notice.kind === "failed" && !!widgetId && !needsAi;
   // Nothing to press here: no empty slot left in the row's gap.
-  if (!connects && !resolves && !open) return null;
+  if (!aiWay && !resolves && !open) return null;
   return (
     <span className="wn-acts">
-      {aiWay && "connect" in aiWay && (
-        <Button size="sm" variant={quiet ? undefined : "primary"} onClick={stop(aiWay.connect)}>
-          {t("connectAi.title.any")}
+      {aiWay && (
+        <Button size="sm" variant={quiet ? undefined : "primary"} disabled={aiWay.off} onClick={stop(aiWay.run)}>
+          {aiWay.label}
         </Button>
       )}
       {notice.kind === "failed" && widgetId && !needsAi && (

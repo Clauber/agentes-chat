@@ -204,6 +204,8 @@ describe("a plan with no agentes.chat plan in force", () => {
     for (const choice of PLAN_CHOICES) {
       await pickCard(dialog, CARD[choice] ?? planLabel(i18next.t, choice));
       expect(within(dialog).getByRole("heading", { name: planTitle(i18next.t, choice) })).toBeTruthy();
+      // ChatGPT's own setting needs no computer: only the sign-in after it waits.
+      if (choice === "chatgpt") await click(buttonNamed(dialog, "Já está ligado") as HTMLElement);
       expect(disabledButtons(dialog).length).toBeGreaterThan(0);
       expect(shownText(dialog)).toMatch(/assim que o computador ficar pronto/);
     }

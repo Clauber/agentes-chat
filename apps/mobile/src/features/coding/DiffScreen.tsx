@@ -1,20 +1,14 @@
 import { type CodeDiffFile, type CodeDiffScope, useCodeDiff, useCodeSession } from "@agenteschat/client";
-import { parsePatch } from "@agenteschat/client/lib/artifacts";
-import type { DiffLine } from "@agenteschat/ui/diff";
-import { memo, useMemo } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
-import { StyleSheet, View } from "react-native";
-import { DiffView, EmptyState, GroupedHeader, GroupedList, GroupedRow, SCREEN_X, SkeletonList, Text } from "@/ui";
+import { StyleSheet } from "react-native";
+import { EmptyState, GroupedList, GroupedRow, SCREEN_X, SkeletonList, Text } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
 import { LoadFailed } from "../shared/FirstUse";
 import { useOrgId, usePullRefresh } from "../shared/hooks";
 import { PaperList } from "../shared/PaperList";
+import { FilePatch } from "./FilePatch";
 import { splitPath } from "./logic";
-
-/** A unified patch as the app's diff lines: its hunks run on (the view folds what stays the same). */
-function patchLines(patch: string): DiffLine[] {
-  return parsePatch(patch).flatMap((l) => (l.kind === "hunk" ? [] : [{ kind: l.kind, text: l.text }]));
-}
 
 /**
  * A diff in a session (ADR 0215), pushed from Git: the whole change since its base, one change not committed, or one
@@ -61,7 +55,7 @@ export function DiffScreen({
       side={SCREEN_X}
       data={all && !cut ? files : NO_FILES}
       keyExtractor={(f) => f.path}
-      renderItem={({ item: f }) => <FilePatch path={f.path} added={f.added} removed={f.removed} patch={f.patch} />}
+      renderItem={({ item: f }) => <FilePatch path={f.path} patch={f.patch} />}
       // A file's patch is a screen or more by itself.
       initialNumToRender={2}
       maxToRenderPerBatch={2}
@@ -91,22 +85,6 @@ export function DiffScreen({
 }
 
 const NO_FILES: CodeDiffFile[] = [];
-
-/** One file's change under its path; its patch is read once, however often the list draws it. */
-const FilePatch = memo(function FilePatch({
-  path,
-  added,
-  removed,
-  patch,
-}: Pick<CodeDiffFile, "path" | "added" | "removed" | "patch">) {
-  const lines = useMemo(() => patchLines(patch), [patch]);
-  return (
-    <View>
-      <GroupedHeader>{`${path}  +${added} −${removed}`}</GroupedHeader>
-      <DiffView lines={lines} />
-    </View>
-  );
-});
 
 const styles = StyleSheet.create({
   note: { paddingHorizontal: SPACE[1], paddingTop: 16, paddingBottom: 12 },

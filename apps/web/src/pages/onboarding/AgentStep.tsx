@@ -218,7 +218,7 @@ export function AgentStep({
     if (returned.mail === "connected" && mail.data) {
       back.current = true;
       const box = mail.data.find((m) => m.id === returned.account) ?? mail.data[0];
-      if (box) setMailFlow({ step: 1, account: box });
+      if (box) setMailFlow({ step: "done", account: box });
     }
   }, [returned, agent, connections.data, servers.data, catalog.data, mail.data]);
 

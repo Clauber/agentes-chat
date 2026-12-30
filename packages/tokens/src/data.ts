@@ -1,6 +1,6 @@
 /**
  * Colors for a whole split into kinds (a disk by what takes it), in a fixed order: each slot's light-theme and
- * dark-theme step, validated as a set for color blindness and against the raised surfaces (`#ffffff`, `#1c1c1b`).
+ * dark-theme step, validated as a set for color blindness and against the raised surfaces (`#ffffff`, `#161618`).
  * Three light steps sit under 3:1 there, so a chart using them names every part beside its amount.
  */
 export const DATA_SERIES = [

@@ -3,7 +3,7 @@ import { isLiveFileKind, useArtifacts } from "@agenteschat/client";
 import { relativeTime } from "@agenteschat/client/lib/format";
 import { Button, CloseButton, cx, Icon } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
-import { type ReactNode, type RefObject, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { useArtifactViewer, useAuthorName } from "@/components/artifacts/viewer-context";
@@ -11,11 +11,12 @@ import { DrivePreview } from "@/components/drive/DrivePreview";
 import { useOpenLive } from "@/components/live/open";
 import { useOrg } from "@/components/org-context";
 import { PanelGrip, SIDE_COLUMN_DOCK } from "@/components/PanelGrip";
+import { useKeptId } from "@/hooks/useKeptId";
 import { useNow } from "@/hooks/useNow";
 import { queryVisible } from "@/lib/activity-dom";
 import { leaveAnimated } from "@/lib/leave";
 import { recentFilesFilters } from "@/lib/prefetch";
-import { STORAGE_KEYS, storage, storedStrings } from "@/lib/storage";
+import { STORAGE_KEYS } from "@/lib/storage";
 import "./side-column.css";
 import { ErrorState } from "@/components/Loading";
 
@@ -61,7 +62,8 @@ export function SideSection({
   className?: string;
 }) {
   const bodyId = useId();
-  const [folded, toggle] = useFolded(id);
+  const { org, me } = useOrg();
+  const [folded, fold] = useKeptId(`${STORAGE_KEYS.sideColumnFolded}.${me.user.id}.${org.id}`, id);
   const folds = children !== undefined && children !== null && children !== false;
   const open = folds && !folded;
   const words = (
@@ -79,7 +81,7 @@ export function SideSection({
             className="side-sec__toggle"
             aria-expanded={open}
             aria-controls={open ? bodyId : undefined}
-            onClick={toggle}
+            onClick={() => fold(!folded)}
           >
             {words}
           </Button>
@@ -97,19 +99,6 @@ export function SideSection({
       )}
     </section>
   );
-}
-
-/** Whether the person folded the section `id`, kept per person and workspace in this browser, and what folds it. */
-function useFolded(id: string): [boolean, () => void] {
-  const { org, me } = useOrg();
-  const key = `${STORAGE_KEYS.sideColumnFolded}.${me.user.id}.${org.id}`;
-  const [folded, setFolded] = useState(() => storedStrings(key).includes(id));
-  const toggle = () => {
-    const rest = storedStrings(key).filter((k) => k !== id);
-    storage.set(key, JSON.stringify(folded ? rest : [...rest, id]));
-    setFolded(!folded);
-  };
-  return [folded, toggle];
 }
 
 /** What `useRecentFiles` read: the newest files to list, and whether its first read is still out. */

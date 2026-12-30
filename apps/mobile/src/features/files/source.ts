@@ -249,9 +249,10 @@ export function useArtifacts(orgId: string, refs: { id: string; version?: number
   });
 }
 
-/** The text of a Markdown or text file: what the server kept (small files) or the download. */
+/** The text of a Markdown or text file, or of a diagram: what the server kept (small files) or the download. */
 export async function fileText(api: ApiClient, orgId: string, a: ArtifactDetail): Promise<string> {
   if (a.content.kind === "document") return a.content.markdown;
+  if (a.content.kind === "diagram") return a.content.mermaid;
   if (a.content.kind === "file" && a.content.text !== undefined) return a.content.text;
   const r = await remote(api, orgId, a.id, a.shownVersion);
   const res = await fetch(r.uri, { headers: r.headers, credentials: "omit" });
@@ -311,7 +312,7 @@ export async function localCopy(
 }
 
 /**
- * A PDF's copy in the cache for the system's renderer, which reads a file, never a link (`PdfPages`): one per version,
+ * A PDF's copy in the cache for the system's renderer, which reads a file, never a link (`PdfFile`): one per version,
  * kept while the cache keeps it, so the PDF opens again without downloading it.
  */
 export async function pdfCopy(api: ApiClient, orgId: string, a: ArtifactDetail): Promise<string> {

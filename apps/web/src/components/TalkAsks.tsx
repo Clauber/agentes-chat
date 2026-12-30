@@ -8,14 +8,23 @@ import {
   useTalkAsks,
   useWidenAudience,
 } from "@agenteschat/client";
-import { audienceWith, canTalk, planKeepsOut, unavailableNotice } from "@agenteschat/client/lib/audience";
+import { audienceWith, unavailableNotice } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
-import { isRightHand } from "@agenteschat/client/lib/right-hand";
-import { lockedMentions, type TalkLine, talkLinesOf, talkRefusal } from "@agenteschat/client/lib/talk-asks";
+import {
+  lockedMentions,
+  mayHaveTalkLines,
+  nobodyWords,
+  type Silence,
+  type TalkLine,
+  type TalkPlace,
+  talkLinesOf,
+  talkRefusal,
+} from "@agenteschat/client/lib/talk-asks";
 import { Button, Icon, MenuItem, MoreMenu } from "@agenteschat/ui";
-import type { MouseEvent } from "react";
+import { createContext, type MouseEvent, useContext } from "react";
 import { useTranslation } from "react-i18next";
+import { withAgentFaces } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { PlanOwnerOnlyRow, usePlanShare } from "@/components/PlanOwnerOnly";
 import { useWidenAsk } from "@/components/ReachLines";
@@ -25,11 +34,20 @@ import { useToast } from "@/lib/toast";
 import { useLive } from "@/realtime/context";
 import "./agent-actions.css";
 
+/** The asks to talk of the conversation drawn here (`useTalkPlace`). */
+export const TalkPlaceContext = createContext<TalkPlace | null>(null);
+
+/** `TalkAskLines` where the message may have one: any other row reads nothing. */
+export function TalkAskSlot({ message }: { message: Message }) {
+  const place = useContext(TalkPlaceContext);
+  return mayHaveTalkLines(message, place) ? <TalkAskLines message={message} silence={place?.silence ?? null} /> : null;
+}
+
 /**
- * "Pedir para falar" under a person's message (`talkLinesOf`): to its author, why an agent it named stays quiet and
- * the way to ask; to whoever looks after that agent, the ask to decide in place. Nobody else sees a thing.
+ * "Pedir para falar" under a person's message (`talkLinesOf`): to its author, why an agent it named stays quiet (or
+ * every agent here, when it named none) and the way to ask; to whoever looks after that agent, the ask to decide in place. Nobody else sees a thing.
  */
-export function TalkAskLines({ message }: { message: Message }) {
+function TalkAskLines({ message, silence }: { message: Message; silence: Silence | null }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
@@ -37,7 +55,7 @@ export function TalkAskLines({ message }: { message: Message }) {
   const refusal = talkRefusal(can(org, "talk_to_agents"), useCallsAgentsHere(org.id, message.channelId));
   // Just sent, the live notice says it already (`LiveNotices`); this is what stays after it.
   const saidLive = useLive((s) => s.notices[message.channelId]?.some((n) => n.messageId === message.id) ?? false);
-  const lines = talkLinesOf(message, me.user.id, dir.agentById, asks, refusal).filter(
+  const lines = talkLinesOf(message, me.user.id, dir.agentById, asks, refusal, silence).filter(
     (l) => l.kind !== "refused" || !saidLive,
   );
   if (lines.length === 0) return null;
@@ -61,16 +79,25 @@ function TalkRow({ line, message }: { line: TalkLine; message: Message }) {
   const name = agent?.name ?? t("channel.unknownAgent");
   if (line.kind === "decide") return agent ? <DecideRow line={line} agent={agent} /> : null;
   if (line.kind === "plan") return agent ? <PlanOwnerOnlyRow agent={agent} resend /> : null;
+  const nobody =
+    line.kind === "nobody" ? nobodyWords(t, line.agents, (id) => dir.memberById.get(id)?.name, dir.roleName) : null;
   const sentence =
-    line.kind === "refused"
-      ? unavailableNotice(t, line, agent, () => undefined)
-      : line.kind === "locked"
-        ? t("talkAsk.locked", { name })
-        : line.kind === "denied"
-          ? t("talkAsk.denied", { name })
-          : line.ask.sentTo.length === 1
-            ? t("talkAsk.sent", { name, person: dir.memberById.get(line.ask.sentTo[0] ?? "")?.name ?? name })
-            : t("talkAsk.sentTeam", { name });
+    line.kind === "nobody"
+      ? (nobody?.text ?? "")
+      : line.kind === "refused"
+        ? unavailableNotice(t, line, agent, () => undefined)
+        : line.kind === "locked"
+          ? t("talkAsk.locked", { name })
+          : line.kind === "denied"
+            ? t("talkAsk.denied", { name })
+            : line.ask.sentTo.length === 1
+              ? t("talkAsk.sent", { name, person: dir.memberById.get(line.ask.sentTo[0] ?? "")?.name ?? name })
+              : t("talkAsk.sentTeam", { name });
+  const sentTo = line.kind === "sent" && line.ask.sentTo.length === 1 ? line.ask.sentTo[0] : undefined;
+  const named = [
+    { name, agentId: line.agentId },
+    { name: dir.memberById.get(sentTo ?? "")?.name ?? "", personId: sentTo },
+  ];
   return (
     <div className="ag-rc ac-msgcard" role="status">
       <span className="ag-rc__ic" aria-hidden="true">
@@ -78,13 +105,14 @@ function TalkRow({ line, message }: { line: TalkLine; message: Message }) {
       </span>
       <span className="ac-actline">
         <span className="ag-rc__tx">
-          <span className="ag-rc__sentence">{sentence}</span>
+          <span className="ag-rc__sentence">{withAgentFaces(sentence, named)}</span>
         </span>
-        {line.kind === "locked" && (
+        {(line.kind === "locked" || nobody) && (
           <span className="ac-acts">
             <Button
-              size="sm"
+              variant="link"
               loading={ask.isPending}
+              disabled={message.local !== undefined}
               onClick={() =>
                 ask.mutate(
                   { messageId: message.id, agentId: line.agentId },
@@ -92,7 +120,7 @@ function TalkRow({ line, message }: { line: TalkLine; message: Message }) {
                 )
               }
             >
-              {t("talkAsk.ask")}
+              {nobody?.ask ? t("audience.plan.ask", { owner: nobody.ask }) : t("talkAsk.ask")}
             </Button>
           </span>
         )}
@@ -133,10 +161,15 @@ function DecideRow({ line, agent }: { line: TalkLine & { kind: "decide" }; agent
   const dir = useDirectory(org.id);
   const { run, always, busy, dialog } = useTalkDecision(agent, line.ask);
   const person = dir.memberById.get(line.ask.requesterUserId)?.name ?? t("channel.unknownPerson");
+  const title = t("talkAsk.requestTitle", { person, name: agent.name });
   return (
     <>
       <RequestNote
-        title={t("talkAsk.requestTitle", { person, name: agent.name })}
+        label={title}
+        title={withAgentFaces(title, [
+          { name: person, personId: line.ask.requesterUserId },
+          { name: agent.name, agentId: agent.id },
+        ])}
         actions={
           <>
             <Button size="sm" variant="primary" disabled={busy} onClick={() => run("once")}>
@@ -235,26 +268,6 @@ export function TalkComposerHint({ agents }: { agents: readonly Agent[] }) {
         <ComposerHintLine key={a.id} agent={a} />
       ))}
     </>
-  );
-}
-
-/**
- * Whether a message that names nobody would get silence here: the channel has agents of its own (`here`), and none
- * answers me. The right hand counts for neither: the router never leaves it a message as the only one left.
- */
-export const nobodyAnswers = (here: readonly Agent[]) => {
-  const own = here.filter((a) => !isRightHand(a));
-  return own.length > 0 && !own.some((a) => canTalk(a) && !planKeepsOut(a));
-};
-
-/** Over the composer, the first time I write in such a channel: silence would leave me waiting. */
-export function NobodyAnswersHint() {
-  const { t } = useTranslation();
-  return (
-    <div className="composer-hint ac-iconline" role="status">
-      <Icon name="lock" size={16} />
-      <span>{t("talkAsk.nobodyHere")}</span>
-    </div>
   );
 }
 

@@ -32,6 +32,17 @@ test("a toast given no tone is a done confirmation, green like the phone's, neve
   expect(store.get().map((x) => x.tone)).toEqual(["success", "info"]);
 });
 
+test("an action whose page is gone leaves the toast, whose words stay", () => {
+  const store = createToastStore();
+  const page = new AbortController();
+  store.show("Notion conectado", "success", { label: "Ajustar", run: () => {}, until: page.signal });
+  expect(store.get()[0]?.actions).toHaveLength(1);
+  page.abort();
+  expect(store.get()[0]).toMatchObject({ text: "Notion conectado", actions: [] });
+  store.show("Linear conectado", "success", { label: "Ajustar", run: () => {}, until: page.signal });
+  expect(store.get()[1]?.actions).toBeUndefined();
+});
+
 test("an older toast stands clear of the newer one, so its button can be pressed: coming in, shown and leaving", async () => {
   const HEIGHT = 44;
   const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight") as PropertyDescriptor;

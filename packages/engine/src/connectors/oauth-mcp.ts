@@ -326,8 +326,8 @@ export async function ensureOAuthClient(
    * server refuses beside the first (an http loopback address, ADR 0265 §5) is left out of a second try. `returns`:
    * where this sign-in may come back to this server, `PUBLIC_URL`'s callback (the first of `redirectUris`) unless said.
    * `relay`: the sign-in comes back through the desktop app (ADR 0299): no CIMD (its document lists no loopback
-   * address), and a server that refuses `PUBLIC_URL`'s callback is asked once more with the desktop app's addresses
-   * alone.
+   * address). Whoever asked, a server that refuses `PUBLIC_URL`'s callback and takes no CIMD document of ours is asked
+   * once more with the desktop app's addresses alone.
    */
   input: { redirectUris: string[]; returns?: string[]; scope: string | null; preferCimd?: boolean; relay?: boolean },
 ): Promise<OAuthClientRow | NotApproved | null> {
@@ -503,19 +503,24 @@ async function registerClient(
     redirectUris = redirectUris.slice(0, 1);
     ({ res, refusal } = await register(name));
   }
+  // Our CIMD document (ADR 0297) comes before the computer's way: it needs no app there.
+  const viaCimd = refused(res) ? await cimd() : null;
+  if (viaCimd && !("notApproved" in viaCimd)) return viaCimd;
   // A server that lets in only the apps it listed and apps on a person's computer (Intercom, Square, Vercel: "not in
-  // the allowlist" for our https callback): a client that returns only through the desktop app.
+  // the allowlist" for our https callback): a client that returns only through the desktop app. Asked at once, so a
+  // refusal says that neither way works there; its words are the ones about our own address. Not after "too slow" or
+  // "too many": those say nothing of our address, and this client would send every later sign-in through the computer.
   const relayOnly = input.redirectUris.filter(isRelayRedirect);
-  if (refused(res) && input.relay && relayOnly.length > 0) {
+  if (res && refused(res) && ![408, 429].includes(res.status) && relayOnly.length > 0) {
+    const asked = redirectUris;
     redirectUris = relayOnly;
-    ({ res, refusal } = await register(name));
+    const alone = await register(name);
+    if (alone.res?.ok) ({ res, refusal } = alone);
+    else redirectUris = asked;
   }
   // RFC 7591: 400 for a redirect URI or metadata it won't take, 401 or 403 for a registration closed to us.
   if (res && [400, 401, 403].includes(res.status)) {
-    const viaCimd = await cimd();
-    return viaCimd && !("notApproved" in viaCimd)
-      ? viaCimd
-      : { ...viaCimd, notApproved: true, ...refusalDetail(refusal) };
+    return { ...viaCimd, notApproved: true, ...refusalDetail(refusal) };
   }
   if (!res?.ok) return null;
   const body = (await res.json().catch(() => ({}))) as {

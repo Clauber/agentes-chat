@@ -3,6 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 import { MACHINE_PROTOCOL_VERSION } from "@agenteschat/adapters";
+import { freePort } from "./free-port";
 
 /** What a real server process does with its sockets on SIGTERM, with and without `SHUTDOWN_HANDOVER_MS`. */
 
@@ -25,9 +26,7 @@ const model = Bun.serve({
 });
 beforeAll(() => {
   root = mkdtempSync(join(os.tmpdir(), "agentes-handover-"));
-  const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
-  port = probe.port ?? 0;
-  void probe.stop(true);
+  port = freePort();
   url = `http://127.0.0.1:${port}`;
 });
 afterAll(async () => {
@@ -44,15 +43,24 @@ const status = () =>
   );
 
 async function start(env: Record<string, string> = {}) {
-  const child = Bun.spawn([process.execPath, NATIVE, "--data", join(root, "data")], {
-    env: { ...process.env, PORT: String(port), WEB_DIR: join(root, "no-web"), TELEMETRY: "off", ...env },
-    stdout: "ignore",
-    stderr: "ignore",
-  });
-  children.push(child);
-  for (const until = Date.now() + 60_000; (await status()) !== 200; await Bun.sleep(100))
-    if (Date.now() > until) throw new Error("the server didn't start");
-  return child;
+  for (;;) {
+    url = `http://127.0.0.1:${port}`;
+    const child = Bun.spawn([process.execPath, NATIVE, "--data", join(root, "data")], {
+      env: { ...process.env, PORT: String(port), WEB_DIR: join(root, "no-web"), TELEMETRY: "off", ...env },
+      stdout: "ignore",
+      stderr: "ignore",
+    });
+    children.push(child);
+    for (const until = Date.now() + 60_000; ; await Bun.sleep(100)) {
+      if (child.exitCode !== null) {
+        if (child.exitCode === 5) break;
+        throw new Error(`the server exited ${child.exitCode}`);
+      }
+      if ((await status()) === 200) return child;
+      if (Date.now() > until) throw new Error("the server didn't start");
+    }
+    port = freePort();
+  }
 }
 
 let cookie = "";

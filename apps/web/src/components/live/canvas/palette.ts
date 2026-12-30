@@ -14,13 +14,13 @@ export const SOFT: Record<NoteColor, { light: string; dark: string }> = {
   blue: { light: SOFT_FILLS.blue, dark: "#1e3449" },
   green: { light: SOFT_FILLS.green, dark: "#1f3d27" },
   purple: { light: SOFT_FILLS.purple, dark: "#33294d" },
-  gray: { light: SOFT_FILLS.gray, dark: "#2e2e2c" },
+  gray: { light: SOFT_FILLS.gray, dark: "#2e2e31" },
 };
 
 const DARK_OF = new Map(Object.values(SOFT).map((c) => [c.light.toLowerCase(), c.dark]));
 
 const INKS = ["#151514", "#ffffff"] as const;
-const DARK_INKS = ["#efefec", "#151514"] as const;
+const DARK_INKS = ["#f1f1f3", "#151514"] as const;
 
 /** The style a stored fill draws with: its light and dark tones and the ink that reads on each. */
 export function fillStyle(fill: string): CSSProperties {
@@ -44,7 +44,7 @@ export function isInk(color: string): boolean {
 }
 
 /** The ink's tone on the dark canvas. */
-export const DARK_INK = "#efefec";
+export const DARK_INK = "#f1f1f3";
 
 /**
  * A border's, a line's or a pen stroke's color and width as CSS variables (`--stroke-light`, `--stroke-dark`,

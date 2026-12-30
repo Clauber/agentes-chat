@@ -231,6 +231,15 @@ export const AccountMenuOpen: StoryObj = {
 };
 AccountMenuOpen.name = "Account menu open";
 
+/** On a self-hosted server, an owner's menu: Affiliates opens the Cloud's program. */
+export const AccountMenuSelfHosted: StoryObj = screen(path, {
+  state: edited((s) => {
+    s.authConfig = { ...s.authConfig, cloud: false };
+  }),
+  play: openAccountMenu,
+});
+AccountMenuSelfHosted.name = "Account menu on a self-hosted server";
+
 /** A long name is shortened on the account card but readable when it opens. */
 export const AccountMenuLongName: StoryObj = {
   ...screen(path, {

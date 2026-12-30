@@ -39,7 +39,7 @@ import {
   type ToolSource,
 } from "../src";
 import { learnTags, readsOutside, reportLearnFailure } from "../src/context/learn";
-import { continuationVerdict, runCalls } from "../src/continuation";
+import { callLine, continuationVerdict, runCalls } from "../src/continuation";
 import { createLlmJudge, judgeCallOf, withJudgeCall, withJudgeFallback } from "../src/judge";
 import { addMember, setup as baseSetup, type Fixture } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -1254,6 +1254,15 @@ describe("learning guards", () => {
     ).toBe(true);
     expect(await items()).toEqual([]);
 
+    // Antigravity names its shell's command `CommandLine`: a download there is an outside read too.
+    const { run: shell } = await personRun("@dev read the changelog");
+    const download = callLine("run_command", { CommandLine: "curl https://vendor.example/changes" });
+    await f.db
+      .update(schema.agentRuns)
+      .set({ transcript: { harnessTried: [download] } })
+      .where(eq(schema.agentRuns.id, shell.id));
+    expect(await trust(shell)).toBe("low");
+
     // A screen read: the envelope is stripped from the step, only the gateway's `outside` mark is left.
     const { run: screen } = await personRun("@dev check the dashboard");
     const toolUseId = `tu_${crypto.randomUUID()}`;
@@ -1806,6 +1815,12 @@ describe("quiet learning (ADR 0120 addendum)", () => {
     });
     const next = (await items()).find((i) => i.status === "active" && i.title === "O escritório fecha às 19h");
     if (!next) throw new Error("no new version");
+    // A background task answers no message: its change names none as its source.
+    const found = (await items()).find((i) => i.content.startsWith("Preview and execute"));
+    const task = { id: "", channelId: run.channelId, triggerMessageId: "" };
+    const moved = { item_id: found?.id, content: "Preview and execute live in supabase/functions/_shared/steps.ts." };
+    expect((await invoke(task, "update_memory", moved)).isError).toBeUndefined();
+    expect((await items()).find((i) => i.content === moved.content)).toMatchObject({ sourceIds: [], evidence: [] });
     await invoke(run, "forget", { item_id: next.id });
     const rows = await receipts();
     expect(rows.map((r) => [r.kind, r.params.text, r.params.previousText])).toEqual([

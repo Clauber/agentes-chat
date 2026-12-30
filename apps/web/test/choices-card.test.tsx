@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { ApiError, type ArtifactDetail } from "@agenteschat/client";
+import { ApiError, type ArtifactDetail, keys, type Message } from "@agenteschat/client";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
@@ -7,8 +7,10 @@ setupDom();
 import { MessageLookContext } from "@agenteschat/ui";
 import { act, cleanup, fireEvent } from "@testing-library/react";
 import { ChoicesCard } from "@/components/blocks/ChoicesCard";
-import { ADA_ID, createFakeApi } from "./fake-api";
-import { renderPage, settle } from "./render";
+import { CARDS, type Card, cardMessages, serveCards } from "../stories/chat/answered-cards";
+import { said } from "../stories/chat/said";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { renderApp, renderPage, settle } from "./render";
 
 afterEach(cleanup);
 
@@ -29,8 +31,9 @@ async function card(questions = QUESTIONS, answer?: () => Promise<never>) {
       content: { kind: "choices", questions },
     }) as unknown as ArtifactDetail;
   if (answer) api.artifacts.answerChoices = answer;
-  await renderPage(<ChoicesCard id="card-1" />, { api, org: true });
+  const page = await renderPage(<ChoicesCard id="card-1" />, { api, org: true });
   await settle(6);
+  return page;
 }
 
 const focused = () => document.activeElement as HTMLElement;
@@ -39,6 +42,13 @@ const key = async (k: string) => {
   await settle(4);
 };
 const option = () => document.querySelector(".rq__choice") as HTMLElement;
+/** Each answer's row: its words, whether it is the chosen one, whether it can be pressed. */
+const rows = () =>
+  [...document.querySelectorAll<HTMLElement>(".rq__choice")].map((b) => [
+    b.textContent,
+    "chosen" in b.dataset,
+    b.matches("button:enabled"),
+  ]);
 const text = (selector: string) => [...document.querySelectorAll(selector)].map((e) => e.textContent);
 const footButton = (label: string) =>
   [...document.querySelectorAll(".rq__foot button")].find((b) => b.textContent === label) as
@@ -83,11 +93,17 @@ test("drawn as an agent's question: Pergunta, the question at a message's size, 
   await settle(4);
   expect(sent).toHaveLength(1);
   expect((sent[0] as unknown[])[0]).toEqual([1]);
-  // Answered: a decided question, its words kept and what was picked where the rows were.
+  // Answered: the same card, its rows in their order with the picked one marked, who answered on the last one's place.
   expect(document.querySelector(".rq__kind")?.textContent).toBe("Perguntou");
   expect(document.querySelector(".rq__lead")?.textContent).toBe("Qual cor?");
-  expect(document.querySelector(".rq__choice")).toBeNull();
-  expect(document.querySelector(".rq__result-text")?.textContent).toBe("Você respondeu: Verde");
+  expect(rows()).toEqual([
+    ["1AzulA de hoje", false, false],
+    ["Verde", true, false],
+  ]);
+  expect(document.querySelector(".rq__choices > li:last-child .rq__result-text")?.textContent).toBe("Você respondeu");
+  // Its number keys answer nothing more.
+  await act(async () => fireEvent.keyDown(document.querySelector(".rq__choices") as HTMLElement, { key: "1" }));
+  expect(sent).toHaveLength(1);
 });
 
 test("the × folds the card for this reader, and Mostrar de novo brings it back", async () => {
@@ -102,6 +118,27 @@ test("the × folds the card for this reader, and Mostrar de novo brings it back"
   await act(async () => fireEvent.click(again as HTMLElement));
   await settle(2);
   expect(document.querySelector(".rq__lead")?.textContent).toBe("Quando?");
+});
+
+test("a card put away comes back once someone else answers it, with no × and its room kept", async () => {
+  const { services } = await card([QUESTIONS[0] as (typeof QUESTIONS)[number]]);
+  const close = () => document.querySelector(".rq__close button") as HTMLElement;
+  expect(close().style.visibility).toBe("");
+  await act(async () => fireEvent.click(close()));
+  await settle(2);
+  expect(document.querySelector(".rq")).toBeNull();
+  const answer = { userId: "u-joao", picks: [1], messageId: "m-1", at: new Date().toISOString() };
+  await act(
+    async () => void services.queryClient.setQueryData(keys.choices(ORG_ID, "card-1"), { id: "card-1", answer }),
+  );
+  await settle(2);
+  expect(document.querySelector(".choices__closed")).toBeNull();
+  expect(rows()).toEqual([
+    ["1Hoje", false, false],
+    ["Amanhã", true, false],
+  ]);
+  expect(document.querySelector(".rq__result-text")?.textContent).toContain("João");
+  expect(close().style.visibility).toBe("hidden");
 });
 
 test("several questions: one at a time, 1 de 2 on the first line, Left and Right keep the focus on the rows, so number keys keep answering", async () => {
@@ -170,9 +207,8 @@ test("Outra resposta: the last row opens a field; Enter sends what was written, 
   };
   await renderPage(<ChoicesCard id="card-1" />, { api, org: true });
   await settle(6);
-  const rows = [...document.querySelectorAll(".rq__choice")];
-  expect(rows.map((r) => r.textContent)).toEqual(["1Azul", "2Verde", "Outra resposta"]);
-  await act(async () => fireEvent.click(rows[2] as HTMLElement));
+  expect(text(".rq__choice")).toEqual(["1Azul", "2Verde", "Outra resposta"]);
+  await act(async () => fireEvent.click(document.querySelector(".rq__choice--other") as HTMLElement));
   await settle(2);
   // Opening it sends nothing: the person writes first.
   expect(sent).toEqual([]);
@@ -184,7 +220,9 @@ test("Outra resposta: the last row opens a field; Enter sends what was written, 
   expect(sent).toHaveLength(1);
   expect((sent[0] as unknown[])[0]).toEqual([2]);
   expect((sent[0] as unknown[])[2]).toEqual(["Um vermelho bem escuro"]);
-  expect(document.querySelector(".rq__result-text")?.textContent).toBe("Você respondeu: Um vermelho bem escuro");
+  expect(document.querySelector(".rq__field")).toBeNull();
+  expect(rows().at(-1)).toEqual(["Um vermelho bem escuro", true, false]);
+  expect(document.querySelector(".rq__foot .rq__result-text")?.textContent).toBe("Você respondeu");
 });
 
 test("Outra resposta from the keyboard: no number of its own, Down to its row opens the field; Cancelar sends nothing", async () => {
@@ -205,7 +243,7 @@ test("Outra resposta from the keyboard: no number of its own, Down to its row op
   expect(document.querySelector(".rq__result")).toBeNull();
 });
 
-test("an agent's code between backticks stays code: in the question and in the summary once answered", async () => {
+test("an agent's code between backticks stays code: in the question, and still once answered", async () => {
   await card([
     { question: "Rodo `bun test` antes do merge?", options: [{ label: "Sim" }, { label: "Não" }] },
     QUESTIONS[1] as (typeof QUESTIONS)[number],
@@ -215,7 +253,8 @@ test("an agent's code between backticks stays code: in the question and in the s
   await settle(4);
   await act(async () => fireEvent.click(option()));
   await settle(6);
-  expect(document.querySelector(".choices__asked code.ac-inlinecode")?.textContent).toBe("bun test");
+  await act(async () => fireEvent.click(footButton("Voltar") as HTMLElement));
+  expect(document.querySelector(".rq__lead code.ac-inlinecode")?.textContent).toBe("bun test");
 });
 
 test("a written answer is never cut: a counter near a message's limit, past it the field says so and Enviar waits", async () => {
@@ -323,7 +362,7 @@ test("a link in an option's line opens on its own, outside the option's button, 
   expect(sent).toEqual([[0]]);
 });
 
-test("answered in a conversation it folds to one line, how many and when; a click opens it and its chevron folds it", async () => {
+test("several questions, answered: the card stays on its step, and Voltar goes through what was picked", async () => {
   const api = createFakeApi();
   api.artifacts.get = async (_orgId, id) =>
     ({
@@ -341,20 +380,50 @@ test("answered in a conversation it folds to one line, how many and when; a clic
     { api, org: true },
   );
   await settle(6);
-  await act(async () => fireEvent.click(option()));
+  await act(async () => fireEvent.click(document.querySelectorAll(".rq__choice")[1] as HTMLElement));
   await settle(4);
   await act(async () => fireEvent.click(option()));
   await settle(6);
-  const line = document.querySelector(".rq__receipt") as HTMLButtonElement;
-  expect(line.getAttribute("aria-expanded")).toBe("false");
-  expect(document.querySelector(".rq__receipt-words")?.textContent).toStartWith("Você respondeu 2 perguntas");
-  expect(document.querySelector(".choices__summary")).toBeNull();
-  await act(async () => fireEvent.click(line));
-  await settle(2);
-  expect(text(".choices__asked")).toEqual(["Quando?", "Quem revisa?"]);
-  const fold = document.querySelector('.rq__chev[aria-label="Recolher"]') as HTMLButtonElement;
-  expect(fold.getAttribute("aria-expanded")).toBe("true");
-  await act(async () => fireEvent.click(fold));
-  await settle(2);
-  expect(document.querySelector(".rq__receipt")).toBeTruthy();
+  expect(document.querySelector(".rq__top-words")?.textContent).toBe("Quem revisa? · 2 de 2");
+  expect(rows()).toEqual([
+    ["Lia", true, false],
+    ["2Theo", false, false],
+  ]);
+  // Who and when take the last line, the steps' row under it as it was.
+  expect(document.querySelector(".rq__choice-told .rq__result-text")?.textContent).toBe("Você respondeu");
+  await act(async () => fireEvent.click(footButton("Voltar") as HTMLElement));
+  expect(document.querySelector(".rq__top-words")?.textContent).toBe("Quando? · 1 de 2");
+  expect(rows()[1]).toEqual(["Amanhã", true, false]);
+  expect(footButton("Voltar")?.disabled).toBe(true);
+  expect(footButton("Próxima")?.disabled).toBe(false);
+});
+
+test("in the conversation the card says the pick: its message adds no line and no mark, and only what hangs from it shows", async () => {
+  const card = CARDS[0] as Card;
+  const [asked, pick] = cardMessages(card) as [Message, Message];
+  const receipts = { seenBy: [ADA_ID], pickedBy: [], handled: [{ agentId: ADA_ID, runId: "r-1", status: "done" }] };
+  const open = async (messages: Message[]) => {
+    const state = seedState();
+    state.messages = [...state.messages.filter((m) => m.channelId !== ENG_ID), ...messages] as typeof state.messages;
+    const api = createFakeApi(state);
+    serveCards(api);
+    await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
+    await settle(8);
+  };
+  const row = () => document.querySelector(`[data-message-id="${pick.id}"]`) as HTMLElement;
+  await open([asked, { ...pick, receipts } as Message]);
+  expect(document.querySelector(".rq__choice[data-chosen]")?.textContent).toContain("Forest");
+  expect(row().childElementCount).toBe(0);
+  cleanup();
+  await open([
+    asked,
+    { ...pick, receipts, reactions: [{ reaction: "tada", count: 1, userIds: ["u-joao"] }] } as Message,
+  ]);
+  expect(row().querySelector(".ac-react")).toBeTruthy();
+  expect(row().querySelector(".choice-reply")).toBeNull();
+  cleanup();
+  // Something was said in between: the pick is a line of its own, with no mark on it.
+  await open([asked, said("m-between", { type: "person", id: "u-joao" }, "Lunch?", card.minutes - 0.5), pick]);
+  expect(row().querySelector(".choice-reply")?.textContent).toBe("Which cover goes on the brochure? Forest");
+  expect(row().querySelectorAll(".ac-receipt__check, .choice-reply svg")).toHaveLength(0);
 });

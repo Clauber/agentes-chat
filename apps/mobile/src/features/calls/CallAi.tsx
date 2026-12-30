@@ -7,6 +7,7 @@ import { Button, Text, useTheme } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
 import { openAgentEdit } from "../agents/AgentEditScreen";
 import { openConnectAi } from "../ai/NoAiCard";
+import { useAiWayOut } from "../ai/way-out";
 import { type PlanShareAction, usePlanShare } from "../chat/PlanOwnerOnly";
 import { openComputer } from "../computer/open";
 import { useDirectory, useMeId, useOrgId, useOwnerRoles } from "../shared/hooks";
@@ -50,6 +51,9 @@ export function CallAiCard({ agentId, ai, onClose }: { agentId: string; ai: Call
   const share = usePlanShare(agent);
   const name = dir.anyAgent(agentId)?.name ?? t("channel.unknownAgent");
   const fix = agent ? callAiFix(ai, agent, meId, org) : null;
+  // Its AI is what stops it: whoever may not change it asks who may, in place of the line that says who that is.
+  const asksAi = ai.code === "no_ai" || ai.code === "limit";
+  const way = useAiWayOut(agentId);
   const go = (label: string, open: () => void): PlanShareAction[] => [
     {
       label,
@@ -68,7 +72,9 @@ export function CallAiCard({ agentId, ai, onClose }: { agentId: string; ai: Call
         ? go(t("usageCard.raiseBudget"), () => openAgentEdit(agentId))
         : fix === "computer"
           ? go(t("outage.view"), () => openComputer(agentId))
-          : (shared?.actions ?? []);
+          : fix === "ask" && asksAi && way
+            ? [{ label: way.label, primary: true, disabled: way.disabled, onPress: way.onPress }]
+            : (shared?.actions ?? []);
   return (
     <View style={[styles.card, { backgroundColor: colors.raised, boxShadow: shadows.e2 }]}>
       <Text variant="title">{callAiShort(t, ai, i18n.language)}</Text>
@@ -82,7 +88,7 @@ export function CallAiCard({ agentId, ai, onClose }: { agentId: string; ai: Call
             (id) => roles?.find((r) => r.id === id)?.name,
           )}
       </Text>
-      {agent && fix === "ask" ? (
+      {agent && fix === "ask" && !(asksAi && way) ? (
         <Text variant="subhead" tone="muted">
           {callAiAsk(t, ai, agent, ownerNameIn(agent, dir.memberById, roles))}
         </Text>
@@ -99,7 +105,7 @@ export function CallAiCard({ agentId, ai, onClose }: { agentId: string; ai: Call
               key={a.label}
               variant={a.primary ? "primary" : "secondary"}
               label={a.label}
-              disabled={shared?.busy}
+              disabled={shared?.busy || a.disabled}
               onPress={a.onPress}
             />
           ))}

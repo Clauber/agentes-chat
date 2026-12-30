@@ -13,6 +13,10 @@ For each family it writes, under <out-dir>/<id>/:
 - static/: TrueType instances the server measures text with, draws pictures with and embeds in PDFs (every 100 from
   300 to 800 the family covers, and italic 400 and 700), cut to Latin and Latin Extended;
 
+for each of the lock's `names`, under <out-dir>/names/<id>/, its license and one TrueType instance, what the server
+draws a name in that script with in a picture (`nameFont`): between regular and bold, and of Chinese, Japanese and
+Korean only the characters of the `encodings` it names, less those `without` (Korean names' Chinese characters);
+
 and <out-dir>/catalog.json, which `packages/engine/src/fonts/library.ts` reads.
 
 A family whose license reserves its name (`"reserved": true` in the lock) is shipped as its authors' own files only:
@@ -33,6 +37,7 @@ from io import BytesIO
 
 STATIC_WEIGHTS = [300, 400, 500, 600, 700, 800]
 ITALIC_WEIGHTS = [400, 700]
+NAME_WEIGHT = 600
 LATIN = "U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0100-024F,U+0259,U+1E00-1EFF,U+2000-206F,U+2074,U+20A0-20CF,U+2113,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD"
 
 
@@ -83,7 +88,7 @@ def sources(entry):
 def lock(path):
     with open(path) as f:
         data = json.load(f)
-    for entry in data["fonts"]:
+    for entry in data["fonts"] + data["names"]:
         entry["sha256"] = {}
         for name in sources(entry):
             entry["sha256"][name] = hashlib.sha256(fetch(url_of(entry, name))).hexdigest()
@@ -108,7 +113,31 @@ def axes_of(font):
     return {a.axisTag: (a.minValue, a.defaultValue, a.maxValue) for a in font["fvar"].axes}
 
 
-def latin_subset(font):
+def ranges(text):
+    unicodes = []
+    for part in text.split(","):
+        part = part.replace("U+", "")
+        lo, _, hi = part.partition("-")
+        unicodes.extend(range(int(lo, 16), int(hi or lo, 16) + 1))
+    return unicodes
+
+
+def writes(char, encoding):
+    """Whether the encoding has a code of its own for the character (EUC-KR spells rare syllables out in eight bytes)."""
+    try:
+        return len(char.encode(encoding)) <= 2
+    except UnicodeEncodeError:
+        return False
+
+
+def characters_of(entry, font):
+    if "encodings" not in entry:
+        return font.getBestCmap()
+    written = {cp for cp in range(0x20, 0x30000) if any(writes(chr(cp), e) for e in entry["encodings"])}
+    return written.difference(ranges(entry["without"])) if "without" in entry else written
+
+
+def cut(font, unicodes):
     from fontTools import subset
 
     options = subset.Options()
@@ -118,11 +147,6 @@ def latin_subset(font):
     options.glyph_names = False
     options.hinting = False
     subsetter = subset.Subsetter(options)
-    unicodes = []
-    for part in LATIN.split(","):
-        part = part.replace("U+", "")
-        lo, _, hi = part.partition("-")
-        unicodes.extend(range(int(lo, 16), int(hi or lo, 16) + 1))
     subsetter.populate(unicodes=unicodes)
     subsetter.subset(font)
 
@@ -184,7 +208,7 @@ def build_family(entry, out):
             for w in [w for w in wanted if lo <= w <= hi]:
                 pins = {tag: (w if tag == "wght" else default) for tag, (_, default, _) in axes.items()}
                 inst = instancer.instantiateVariableFont(TTFont(BytesIO(data)), pins, updateFontNames=False)
-                latin_subset(inst)
+                cut(inst, ranges(LATIN))
                 key = f"{w}{'i' if italic else ''}"
                 save(inst, os.path.join(root, "static", f"{fid}-{key}.ttf"))
                 record["static"][key] = f"{fid}/static/{fid}-{key}.ttf"
@@ -194,26 +218,44 @@ def build_family(entry, out):
                 static = TTFont(BytesIO(data))
                 if "fvar" in static:
                     static = instancer.instantiateVariableFont(static, {t: d for t, (_, d, _) in axes.items()})
-                latin_subset(static)
+                cut(static, ranges(LATIN))
                 key = f"{w}{'i' if italic else ''}"
                 save(static, os.path.join(root, "static", f"{fid}-{key}.ttf"))
                 record["static"][key] = f"{fid}/static/{fid}-{key}.ttf"
     return record
 
 
+def build_name(entry, out):
+    from fontTools.ttLib import TTFont
+    from fontTools.varLib import instancer
+
+    root = f"names/{entry['id']}"
+    os.makedirs(os.path.join(out, root), exist_ok=True)
+    with open(os.path.join(out, root, os.path.basename(entry["license"])), "wb") as f:
+        f.write(checked(entry, entry["license"]))
+    font = TTFont(BytesIO(checked(entry, entry["files"][0])))
+    pins = {tag: (NAME_WEIGHT if tag == "wght" else default) for tag, (_, default, _) in axes_of(font).items()}
+    # Cut first: an instance of all of a Chinese family takes minutes.
+    cut(font, characters_of(entry, font))
+    font = instancer.instantiateVariableFont(font, pins, updateFontNames=False)
+    save(font, os.path.join(out, root, f"{entry['id']}.ttf"))
+    return f"{root}/{entry['id']}.ttf"
+
+
 def build(lock_path, out):
     with open(lock_path) as f:
         data = json.load(f)
     os.makedirs(out, exist_ok=True)
-    catalog = {"fonts": {}}
+    catalog = {"fonts": {}, "names": {}}
     # One process per family: instancing is the slow part, and families don't share anything.
     from concurrent.futures import ProcessPoolExecutor
 
     with ProcessPoolExecutor() as pool:
-        futures = {entry["id"]: pool.submit(build_family, entry, out) for entry in data["fonts"]}
-        for fid, future in futures.items():
-            catalog["fonts"][fid] = future.result()
-            print(fid, "ok", file=sys.stderr)
+        for key, build_one in (("fonts", build_family), ("names", build_name)):
+            futures = {entry["id"]: pool.submit(build_one, entry, out) for entry in data[key]}
+            for fid, future in futures.items():
+                catalog[key][fid] = future.result()
+                print(fid, "ok", file=sys.stderr)
     with open(os.path.join(out, "catalog.json"), "w") as f:
         json.dump(catalog, f, indent=1)
 

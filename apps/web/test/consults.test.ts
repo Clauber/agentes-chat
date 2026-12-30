@@ -19,6 +19,9 @@ import {
   bothAtIt,
   facesOf,
   listNames,
+  markedPieces,
+  markFaced,
+  markInk,
   peopleGroups,
   someoneTypes,
   toolActivity,
@@ -226,6 +229,22 @@ describe("the working line's sentence", () => {
     expect(peopleGroups([recording("Rui"), person("Marina"), recording("Gabi")])).toEqual([
       { kind: "typing", names: ["Marina"] },
       { kind: "recordingVoice", names: ["Rui", "Gabi"] },
+    ]);
+  });
+
+  test("a line that names two agents, or people, hands each name with whose face goes before it", () => {
+    const consult = { to: "theo", toName: "Theo", status: "answered", since: 0, kind: "note" } as const;
+    const faces = (list: ActivityEntry[]) =>
+      markedPieces(barWords(t, list, markInk, markFaced).join("")).flatMap((p) =>
+        p.bold ? [[p.text, p.agentId ?? p.personId ?? null]] : [],
+      );
+    expect(faces([{ ...agent("iris"), consult }])).toEqual([
+      ["Theo", "theo"],
+      ["Iris", "iris"],
+    ]);
+    expect(faces([person("Ana"), recording("Rui")])).toEqual([
+      ["Ana", "Ana"],
+      ["Rui", "Rui"],
     ]);
   });
 

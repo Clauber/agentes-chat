@@ -37,7 +37,13 @@ export function tabKeys(tab: AiUsageTab, orgId: string, meId: string) {
     case "agents":
       return [keys.agents(orgId), keys.aiAccounts(orgId), keys.credentials(orgId)];
     case "usage":
-      return [keys.planUsage(orgId), keys.composioUsage(orgId), keys.usageReport(orgId)];
+      return [
+        keys.planUsage(orgId),
+        keys.composioUsage(orgId),
+        keys.usageReport(orgId),
+        // What each department used of its budget.
+        keys.agentGroups(orgId),
+      ];
     case "people":
       return [keys.peopleUsage(orgId), keys.personUsage(orgId, meId)];
   }

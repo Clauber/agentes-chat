@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import type { ManagedTask, RunStep } from "@agenteschat/client";
 import { fakeMachinesOf } from "../../../web/test/fake-api";
+import { emailToReadFirst } from "../../../web/test/fakes/read-first-sample";
 import { ADA_ID, ATLAS_ID, asked, controls, ENG_ID, press, pressable, seedState, show, type, words } from "../render";
 import { approval, managedTask } from "./fixtures";
 
@@ -91,6 +92,21 @@ test("a task shows its own request, not another agent's that waits too", async (
   await show(<TaskScreen runId="r1" />, { state });
   await press("Approve");
   expect(asked(state, "approvals.approve").map((args) => args[1])).toEqual(["merge"]);
+});
+
+test("an email to several people names them all over its words, one to a single person only in its title", async () => {
+  for (const cc of [["billing@example.com"], []]) {
+    const state = seedState();
+    const task = managedTask({ agentId: ADA_ID, channelId: ENG_ID, status: "waiting_approval" });
+    state.taskManager = { tasks: [task], ended: [], activity: {} };
+    const email = Object.assign(emailToReadFirst(state), { readFirst: false, runId: "r1", agentId: ADA_ID });
+    if (email.email)
+      Object.assign(email.email, { to: ["ana@example.com"], cc, bcc: [], subject: "October", body: "Hi." });
+    state.approvals = [email];
+    await show(<TaskScreen runId="r1" />, { state });
+    expect(words()).toContain("October");
+    expect(words().includes("ana@example.com, billing@example.com")).toBe(cc.length > 0);
+  }
 });
 
 test("a task being stopped isn't offered to be stopped again", async () => {

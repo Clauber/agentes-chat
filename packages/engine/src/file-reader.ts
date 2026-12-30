@@ -288,7 +288,7 @@ export function readForModel(file: ReadFile): ModelFile {
 let decoding: Promise<unknown> = Promise.resolve();
 
 /** A picture's smaller copy, one at a time (each takes 4 bytes a pixel while it decodes); null when none can be made. */
-function smallerPicture(bytes: Uint8Array): Promise<Uint8Array | null> {
+export function smallerPicture(bytes: Uint8Array): Promise<Uint8Array | null> {
   const made = decoding.then(() =>
     new Bun.Image(bytes, { maxPixels: DECODE_PIXELS })
       .resize(SMALLER_SIDE, SMALLER_SIDE, { fit: "inside", withoutEnlargement: true })

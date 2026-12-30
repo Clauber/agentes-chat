@@ -633,6 +633,26 @@ test("a call for the workspace's own keys only never falls back to the platform'
   expect(f.provider.calls).toHaveLength(2);
   expect(await f.gateway.hasModelCredential(agent, true)).toBe(false);
   expect(await f.gateway.hasModelCredential(agent)).toBe(true);
+
+  // A self-hosted server's key is its operator's own: in both places, or an agent would be told it has AI and fail.
+  const selfHosted = createModelGateway({
+    db: f.db,
+    keyWrappers: [f.keyWrapper],
+    providers: { anthropic: f.provider },
+    platformCredentials: { resolve: async () => ({ apiKey: "platform-key" }) },
+    platformKeysAreOwn: true,
+  });
+  expect(await selfHosted.hasModelCredential(agent, true)).toBe(true);
+  await selfHosted.stream({
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    system: "You talk in a call.",
+    messages: [{ role: "user", content: "hello" }],
+    maxTokens: 100,
+    onDelta: () => {},
+    ...own,
+  });
+  expect(f.provider.calls.at(-1)?.apiKey).toBe("platform-key");
 });
 
 test("a new budget keeps what a call's answers for nobody spent, and leaves the calls' own model out", async () => {

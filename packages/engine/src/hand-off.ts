@@ -34,6 +34,7 @@ import { holdPastedError } from "./pasted-errors";
 import { locksTurn } from "./right-hand";
 import type { RoutineBrief } from "./routine-brief";
 import { WEBHOOK_EVENT } from "./routine-hooks";
+import { wakeNextRoutine } from "./routine-line";
 import { commitScriptReport, lockScriptDelivery } from "./routine-scripts/guards";
 import { personCanPost, type RoutinePausedReason } from "./routine-state";
 import type { RoutineDeps } from "./routines";
@@ -42,6 +43,7 @@ import { type AgentRun, addRunStep } from "./runs";
 import { localDateTimeOf } from "./schedule-reader";
 import { enqueueIndex } from "./search";
 import { REQUEST_SECRET_TOOL } from "./secrets";
+import { toldThereNote } from "./surfaces/told-there";
 import { maskCredentials } from "./tool-detail";
 import { reachesTeammates, turnMeans } from "./tools/directory";
 import type { ToolContext, ToolDefinition, ToolSource } from "./tools/types";
@@ -177,6 +179,8 @@ export async function deliverRoutineReport(
     )
     .returning({ id: routineRuns.id });
   if (!open) return null;
+  // Its report is out: what is left of its turn holds none of its agent's other routines.
+  await wakeNextRoutine(tx, run.orgId, run.agentId);
   const relays = await runReadOutsideById(tx, run.orgId, run.id);
   if (!input.wake) {
     // Agents and people it names outside that conversation: its mention reaches nobody, and the tool's result says so.
@@ -195,11 +199,20 @@ export async function deliverRoutineReport(
       run.orgId,
       await filesOfRun(tx, run.orgId, run.id, brief.deliverTo.channelId),
     );
+    const there = await toldThereNote(tx, run.orgId, brief.routineId, brief.deliverTo.channelId);
+    const body = there.line ? `${text.trim()}\n\n${there.line}` : text;
     // Said again in the same place the same day: added to its post of today, which notifies nobody and counts as
     // nothing unread (a routine's repeats were most of a busy channel's noise). One that mentions someone is meant to
-    // reach them: a message of its own. So is the answer of a run started by hand: who asked is waiting for it.
+    // reach them: a message of its own. So is the answer of a run started by hand: who asked is waiting for it, and one
+    // that also goes to its person's outside chat, where each is a message, or whose own job tells them why it didn't.
     const today =
-      input.gif || input.card || input.ends || brief.trigger === "manual" || parseMentionHandles(fold(text)).length > 0
+      input.gif ||
+      input.card ||
+      input.ends ||
+      there.asked ||
+      there.said ||
+      brief.trigger === "manual" ||
+      parseMentionHandles(fold(text)).length > 0
         ? null
         : await postOfToday(tx, { orgId: run.orgId, agentId: run.agentId, brief, adding: text.length });
     if (today) {
@@ -214,7 +227,7 @@ export async function deliverRoutineReport(
       const [message] = await tx
         .update(messages)
         .set({
-          body: `${today.body}\n\n${text.trim()}`,
+          body: `${today.body}\n\n${body.trim()}`,
           meta: {
             ...today.meta,
             ...(artifacts.length > 0 ? { artifacts } : {}),
@@ -249,7 +262,7 @@ export async function deliverRoutineReport(
       threadId: brief.deliverTo.threadId ?? undefined,
       // Nobody is behind it (authority.ts) and it wakes nobody: a root at hop 0, like a reminder.
       author: { type: "agent", agentId: run.agentId, runId: null, hop: 0, stretchId: null },
-      body: text,
+      body,
       meta: {
         routine: { id: brief.routineId, name: brief.name, runId: brief.routineRunId },
         // Kept as `send_gif` keeps it: no URL, and its title never reaches the model (ADR 0091 §6).
@@ -259,6 +272,7 @@ export async function deliverRoutineReport(
         ...(unreached.length > 0 ? { unreachedAgents: unreached } : {}),
         ...(missed.length > 0 ? { unreachedPeople: missed } : {}),
         ...(relays ? { readOutside: true } : {}),
+        ...there.said,
       },
     });
     await tx.update(routineRuns).set({ messageId: message.id }).where(eq(routineRuns.id, brief.routineRunId));

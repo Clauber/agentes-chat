@@ -15,8 +15,9 @@ import { publishChannelEvent, publishMessageCreated } from "./events";
 import { queueLiveActivityRun } from "./live-activity-queue";
 import type { MachineHub } from "./machine-hub";
 import { cancelOrgTasks, type TaskCall } from "./machine-tasks";
-import { insertMessage, type Message, messageView } from "./messages";
+import { type Message, messageView } from "./messages";
 import { resolveQuestionNotifications } from "./notification-producers";
+import { insertReplyWithOffers } from "./offer-cards";
 import { can, type Membership, requireActiveMembership } from "./organizations";
 import { enqueue, jobsOfRun, type OutboxPump, releaseJobs } from "./outbox";
 import { type AgentQuestionRow, publishQuestion, syncQuestionMessage } from "./questions";
@@ -420,7 +421,8 @@ export async function cancelRun(
   // It ended as the person pressed stop, but what it asked was still on: that stopped, and its agent reads so.
   const by = options.byAgentId;
   if (helpers.length > 0 && isTerminal(row.run.status)) {
-    await tellAgentStopped(deps, row.run, row.run.status, userId, options.reason, helpers, by).catch(() => null);
+    if (options.tell !== false)
+      await tellAgentStopped(deps, row.run, row.run.status, userId, options.reason, helpers, by).catch(() => null);
     return { id: row.run.id, status: row.run.status, previousStatus: row.run.status };
   }
   // The agent's owner or who manages it decides for the whole conversation; who asked, only for what they sent.
@@ -500,7 +502,7 @@ export async function stopRun(
           sent || !actor.agentId
             ? []
             : await tx.select({ name: agents.name }).from(agents).where(eq(agents.id, actor.agentId));
-        heldPost = await insertMessage(tx, {
+        heldPost = await insertReplyWithOffers(tx, {
           orgId,
           channelId: moved.channelId,
           threadId: replyThreadOf(moved),

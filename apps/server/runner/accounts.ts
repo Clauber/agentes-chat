@@ -64,6 +64,7 @@ import {
   planModel,
   planOf,
 } from "@agenteschat/providers/plans";
+import { agentsFile } from "./agent-reach";
 import { type Launcher, PROBE_AGENT_UID } from "./agent-users";
 import {
   AGY_SIGN_IN_FILE,
@@ -115,7 +116,7 @@ import {
   usageCrossed,
   withRateLimit,
 } from "./plan-usage";
-import { type RunCommand, runSync } from "./service";
+import { AGENT_CLIS, type RunCommand, runSync } from "./service";
 import type { TaskSecrets } from "./tasks";
 
 /**
@@ -161,6 +162,8 @@ import type { TaskSecrets } from "./tasks";
  *   ChatGPT or Gemini one is its CLI's own sign-in there, and `grant` hands what
  *   a turn needs to the agent's worker (protocol 58: a copy of Gemini's, tried
  *   once as the sign-in ends, `agyCopyFails`).
+ * - The server's own computer in system mode runs one runner per organization over these same folders: a new account
+ *   keeps its organization beside it (`<id>.org`), and only that organization's runner sees it (`accountsOrg`).
  * - Claude's own login for all agents (`sharedLogin`; `<id>.method` says
  *   `cli_shared`, read as `cli_login` by everything outside this file): the
  *   folder here stays root's and empty; the CLI's store is the sign-in's OS
@@ -1642,6 +1645,12 @@ export interface AccountManagerOptions {
   /** System mode: folders are lent to agents' users (`lendTo`); `chown` never follows a link (tests: a fake). */
   lending?: { chown: Chown };
   /**
+   * System mode, the server's own computer: every organization's runner there keeps its accounts under the same `root`,
+   * so each new one says whose it is (`<id>.org`) and the others' runners pass it by. Undefined where one runner has
+   * the computer to itself.
+   */
+  accountsOrg?: () => string | undefined;
+  /**
    * System mode: Grok Build's folders, outside `root` (`GROK_ACCOUNT_HOMES`); what root writes beside them stays under
    * `root`. Left out, they are under `root` as every other kind's.
    */
@@ -1837,6 +1846,7 @@ export class AccountManager {
     return names.some(
       (id) =>
         isAccountId(id) &&
+        !this.isOthers("antigravity", id) &&
         (this.logins.get(id)?.state === "waiting" || !existsSync(path.join(this.dirOf("antigravity", id), SIGNING_IN))),
     );
   }
@@ -1869,11 +1879,26 @@ export class AccountManager {
   }
 
   /**
-   * A file root keeps beside a folder (`<id>.invalid`, `<id>.lent`, `<id>.shared`, `<id>.method`), out of reach of
-   * whoever the folder is lent to.
+   * A file root keeps beside a folder (`<id>.invalid`, `<id>.lent`, `<id>.shared`, `<id>.method`, `<id>.org`), out
+   * of reach of whoever the folder is lent to.
    */
-  private marker(kind: AccountKind, id: string, name: "invalid" | "lent" | "shared" | "method") {
+  private marker(kind: AccountKind, id: string, name: "invalid" | "lent" | "shared" | "method" | "org") {
     return path.join(this.opts.root, kind, `${id}.${name}`);
+  }
+
+  /**
+   * Another organization's account on a computer several share (`accountsOrg`): never listed, used, lent, taken back or
+   * removed here. One from before accounts said whose they are has no `<id>.org` and stays every organization's, so no
+   * agent loses the account it thinks with. A file that can't be read is nobody's here.
+   */
+  private isOthers(kind: AccountKind, id: string): boolean {
+    const org = this.opts.accountsOrg?.();
+    if (!org) return false;
+    try {
+      return readFileSync(this.marker(kind, id, "org"), "utf8").trim() !== org;
+    } catch (err) {
+      return errnoCode(err) !== "ENOENT";
+    }
   }
 
   /** System mode: made for all agents, so root keeps it and never lends it. */
@@ -1909,7 +1934,12 @@ export class AccountManager {
 
   /** Claude's own login for all agents: the CLI's store is its own user's. */
   isCliShared(kind: AccountKind, id: string) {
-    return this.opts.lending !== undefined && isAccountId(id) && this.rawMethod(kind, id) === CLI_SHARED;
+    return (
+      this.opts.lending !== undefined &&
+      isAccountId(id) &&
+      this.rawMethod(kind, id) === CLI_SHARED &&
+      !this.isOthers(kind, id)
+    );
   }
 
   /**
@@ -1943,7 +1973,10 @@ export class AccountManager {
   /** The argv of the Claude CLI behind `prefix`. A missing CLI must fail to start, not exit 127 behind the launcher. */
   sharedCommand(prefix: readonly string[]): string[] {
     const [file, ...pre] = this.opts.commands?.claude_code ?? [COMMAND.claude_code];
-    const cli = resolveCommand(file ?? "", process.env.PATH);
+    // The agents' own link where there is one (`CliCopies.linkForAgents`), so a hold brings these turns back too.
+    const theirs =
+      this.opts.lending && !this.opts.commands?.claude_code ? agentsFile(COMMAND.claude_code, [AGENT_CLIS]) : null;
+    const cli = theirs ?? resolveCommand(file ?? "", process.env.PATH);
     return isExecutable(cli) ? [...prefix, cli, ...pre] : [cli, ...pre];
   }
 
@@ -1980,13 +2013,13 @@ export class AccountManager {
 
   /** Whether an account's folder is here (signing in again included). */
   has(id: string) {
-    return isAccountId(id) && ACCOUNT_KINDS.some((k) => existsSync(this.dirOf(k, id)));
+    return isAccountId(id) && ACCOUNT_KINDS.some((k) => existsSync(this.dirOf(k, id)) && !this.isOthers(k, id));
   }
 
   /** An account's folder for a brain turn; null when it isn't here (or is still signing in). */
   accountDir(kind: AccountKind, id: string): string | null {
     if (!isAccountKind(kind) || !isAccountId(id)) return null;
-    if (this.starting.has(id) || this.logins.get(id)?.state === "waiting") return null;
+    if (this.starting.has(id) || this.logins.get(id)?.state === "waiting" || this.isOthers(kind, id)) return null;
     const dir = this.dirOf(kind, id);
     try {
       return statSync(dir).isDirectory() ? dir : null;
@@ -2102,7 +2135,7 @@ export class AccountManager {
     const dir = this.dirOf(kind, loginId);
     let toToken = false;
     if (again) {
-      if (!existsSync(dir) || existsSync(path.join(dir, SIGNING_IN))) {
+      if (!existsSync(dir) || existsSync(path.join(dir, SIGNING_IN)) || this.isOthers(kind, loginId)) {
         throw new RunnerError("not_found", "That account is no longer on this computer");
       }
       const kept = this.keptMethod(kind, loginId);
@@ -2210,6 +2243,10 @@ export class AccountManager {
       await chmod(dir, 0o700).catch(() => undefined);
       // Until it signs in: a runner that dies mid sign-in leaves this behind, and the list skips (then clears) it.
       await writeFile(path.join(dir, SIGNING_IN), "", { mode: 0o600 });
+      // Before it can sign in, so no other organization's runner ever lists it. Signing in again leaves an account from
+      // before this as it is: the other organizations' agents may think with it.
+      const org = this.opts.accountsOrg?.();
+      if (org) await writeFile(this.marker(kind, loginId, "org"), org, { mode: 0o600 });
     }
     // The method this sign-in uses; signing in again keeps it, unless an older server's sign-in changes it.
     const signsIn: AuthMethod | typeof CLI_SHARED = cliShared
@@ -2935,6 +2972,7 @@ export class AccountManager {
     if (this.isCliShared(kind, id)) this.opts.sharedLogin?.remove(id);
     await rm(this.dirOf(kind, id), { recursive: true, force: true });
     await rm(this.marker(kind, id, "method"), { force: true });
+    await rm(this.marker(kind, id, "org"), { force: true });
   }
 
   // ── Accounts ───────────────────────────────────────────────────────────────
@@ -3129,7 +3167,7 @@ export class AccountManager {
    */
   listedModels(kind: ListingKind): CursorModelInfo[] | undefined {
     const lists = [...this.listedBy(kind)]
-      .filter(([id]) => id === "" || existsSync(this.dirOf(kind, id)))
+      .filter(([id]) => id === "" || (existsSync(this.dirOf(kind, id)) && !this.isOthers(kind, id)))
       .map(([, list]) => list)
       .sort((a, b) => b.length - a.length);
     const all = new Map<string, CursorModelInfo>();
@@ -3140,6 +3178,8 @@ export class AccountManager {
   /** An account's list from its look: kept (the older runner's single list goes), and the server told if it changed. */
   private keepListed(kind: ListingKind, id: string, list: CursorModelInfo[]) {
     if (list.length === 0) return;
+    // Another organization's runner writes this file too: what it added since is read, never written over.
+    if (this.opts.accountsOrg?.()) delete this.listed[kind];
     const before = this.listedBy(kind);
     const next = new Map<string, CursorModelInfo[]>();
     for (const [other, was] of before) {
@@ -3167,7 +3207,7 @@ export class AccountManager {
         throw err;
       });
       for (const e of entries.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
-        if (!e.isDirectory() || !isAccountId(e.name)) continue;
+        if (!e.isDirectory() || !isAccountId(e.name) || this.isOthers(kind, e.name)) continue;
         // A new account still signing in isn't one yet; one signing in again still is (listed as it is now).
         const login = this.logins.get(e.name);
         if (login?.state === "waiting" && !login.again) continue;
@@ -3270,6 +3310,7 @@ export class AccountManager {
     if (!isAccountId(id)) throw new RunnerError("bad_request", "Invalid account id");
     const login = this.logins.get(id);
     if (login?.state === "waiting") return this.cancel(id);
+    if (this.isOthers(kind, id)) return false;
     const dir = this.dirOf(kind, id);
     const markers = () =>
       Promise.all([
@@ -3277,6 +3318,7 @@ export class AccountManager {
         rm(this.marker(kind, id, "lent"), { force: true }),
         rm(this.marker(kind, id, "shared"), { force: true }),
         rm(this.marker(kind, id, "method"), { force: true }),
+        rm(this.marker(kind, id, "org"), { force: true }),
       ]);
     if (!existsSync(dir)) {
       await markers();
@@ -3492,7 +3534,7 @@ export class AccountManager {
    * refused it. Null for an account made for one agent, whose folder is lent instead (`lendTo`).
    */
   async grant(kind: AccountKind, id: string): Promise<AccountGrant | null> {
-    if (!isAccountKind(kind) || !isAccountId(id) || !this.isShared(kind, id)) return null;
+    if (!isAccountKind(kind) || !isAccountId(id) || !this.isShared(kind, id) || this.isOthers(kind, id)) return null;
     // Signing in again keeps what it has until the new one is kept: only a refusal, or nothing kept, is signed out.
     if (existsSync(this.marker(kind, id, "invalid"))) return { kind: "none" };
     if (this.isCliShared(kind, id)) return { kind: "hosted" };
@@ -3668,7 +3710,7 @@ export class AccountManager {
       const entries = await readdir(path.join(this.opts.root, kind)).catch(() => [] as string[]);
       for (const name of entries) {
         const id = name.endsWith(".lent") ? name.slice(0, -5) : "";
-        if (!isAccountId(id)) continue;
+        if (!isAccountId(id) || this.isOthers(kind, id)) continue;
         const uid = this.lentTo(kind, id);
         if (!uid || uids.get(id) === uid) continue;
         await this.serial(id, async () => {
@@ -3885,6 +3927,7 @@ export class AccountManager {
       for (const name of names) {
         const id = name.endsWith(".invalid") ? name.slice(0, -".invalid".length) : "";
         if (this.closed || !isAccountId(id) || this.logins.get(id)?.state === "waiting") continue;
+        if (this.isOthers(kind, id)) continue;
         if (kind === "claude_code" && !this.isCliShared(kind, id)) continue;
         // One sign-in's user that can't be made must not keep the others from their check.
         const check = await this.recheck(kind, id).catch(() => "skip" as const);

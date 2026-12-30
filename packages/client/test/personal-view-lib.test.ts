@@ -9,7 +9,6 @@ import {
   PERSONAL_SETTINGS,
   personalHelperRole,
   personalRoleKey,
-  personalSettingsHost,
   personalSettingsNav,
   rolePicksInSight,
   settingsSectionNameKey,
@@ -46,7 +45,6 @@ describe("a personal workspace's settings list", () => {
       "account",
       "computers",
     ]);
-    // Billing is on AI and usage's page, not listed again.
     expect(advanced.map((s) => s.id)).toEqual(["notifications", "members", "roles", "skills", "storage"]);
   });
 
@@ -66,18 +64,10 @@ describe("a personal workspace's settings list", () => {
     expect(personalSettingsNav(open).advanced.map((s) => s.id)).toEqual(["members", "roles"]);
   });
 
-  test("a section the person can't open is left out; a part whose page they can't open stays under Advanced", () => {
+  test("a section the person can't open is left out", () => {
     const { main, advanced } = personalSettingsNav(sections(["account", "vault", "billing", "skills"]));
-    expect(main.map((s) => s.id)).toEqual(["account", "vault"]);
-    expect(advanced.map((s) => s.id)).toEqual(["billing", "skills"]);
-  });
-
-  test("a part's page: AI and usage for billing, when it opens", () => {
-    const open = new Set(["connectors", "usage"]);
-    expect(personalSettingsHost("billing", open)).toBe("usage");
-    expect(personalSettingsHost("skills", open)).toBeNull();
-    expect(personalSettingsHost("vault", open)).toBeNull();
-    expect(personalSettingsHost("billing", new Set(["connectors"]))).toBeNull();
+    expect(main.map((s) => s.id)).toEqual(["account", "billing", "vault"]);
+    expect(advanced.map((s) => s.id)).toEqual(["skills"]);
   });
 
   test("names and lines: a personal workspace's own for the sections it renames, the usual ones elsewhere", () => {

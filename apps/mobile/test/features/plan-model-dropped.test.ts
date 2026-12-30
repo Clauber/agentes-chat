@@ -19,3 +19,18 @@ test("an agent's model that left its plan's list opens where another is chosen: 
   });
   expect(notificationHref({ ...n, source: { agentId: "../x" } })).toBeNull();
 });
+
+test("an ask for an agent's AI opens where another is chosen: its AI on the phone, Quem pensa's accounts on the web", () => {
+  const n = notification({
+    id: "n-ask",
+    kind: "admin_ask",
+    source: { agentId: "ag-1", label: "Ada" },
+    latest: { reason: "agent_ai" },
+  });
+  expect(notificationHref(n)).toBe("/agent-ai/ag-1");
+  expect(openTarget(n)).toEqual({
+    to: "/org/$orgId/agents/$agentId",
+    params: { agentId: "ag-1" },
+    search: { sec: "brain", brain: "switch" },
+  });
+});

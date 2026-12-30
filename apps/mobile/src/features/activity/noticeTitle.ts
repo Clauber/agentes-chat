@@ -3,7 +3,13 @@ import { appCreatedLine } from "@agenteschat/client/lib/apps";
 import { newSignInLine } from "@agenteschat/client/lib/devices";
 import { formatUsd, upperFirst } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
-import { headlineName, isCardAsk, restrictionOf, workspaceHeadline } from "@agenteschat/client/lib/notifications";
+import {
+  departmentBudgetLine,
+  headlineName,
+  isCardAsk,
+  restrictionOf,
+  workspaceHeadline,
+} from "@agenteschat/client/lib/notifications";
 import { usageWhen } from "@agenteschat/client/lib/plan-usage";
 import { teamWatchLine } from "@agenteschat/client/lib/team-watch";
 import type { TFunction } from "i18next";
@@ -37,7 +43,7 @@ function cardAskLine(t: TFunction, n: AppNotification): string | null {
     n.source.action === "team_proposal"
       ? t("notifications.what.changeRequestTeam", { name, count: n.latest.agents ?? 0 })
       : n.source.action === "connect_app"
-        ? t("notifications.what.adminAskConnector", { name, service: label })
+        ? t("notifications.what.adminAskConnector", { names: name, count: 1, service: label })
         : t("notifications.what.changeRequestSkill", { name, skill: label });
   return sentence.replace(/<\/?b>/g, "");
 }
@@ -110,6 +116,7 @@ export function useNoticeTitle(n: AppNotification) {
     cardAskLine(t, n) ??
     planWaitLine(t, i18n.language, n) ??
     (n.kind === "plan_near_limit" ? planNearLine(t, n.latest) : null) ??
+    (n.kind === "department_budget" ? departmentBudgetLine(t, n) : null) ??
     (n.kind === "budget_paused"
       ? t("chat.body.usage_paused_budget", { agent: NAMES, percent: n.latest.percent ?? 0 })
       : n.kind === "new_sign_in"

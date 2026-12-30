@@ -203,9 +203,11 @@ test("say: the words, and whose ask they answer when core knows", async () => {
   });
   await voice?.say("org", CALL, "agent", "It is done.", "v1", { unposted: true, askedBy: "u:abc" });
   await voice?.say("org", CALL, "agent", "It is done.");
+  await voice?.say("org", CALL, "agent", "I asked Support.", null, { more: true });
   expect(bodies).toEqual([
     { text: "It is done.", voiceId: "v1", unposted: true, askedBy: "u:abc" },
     { text: "It is done." },
+    { text: "I asked Support.", more: true },
   ]);
 });
 

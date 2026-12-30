@@ -1,4 +1,5 @@
 import { useUpdateAgent } from "@agenteschat/client";
+import { amountProblem, amountText } from "@agenteschat/client/lib/amounts";
 import { actsAloneLine, approvalsLevelOf, sensitiveAsks } from "@agenteschat/client/lib/approvals-level";
 import {
   agentsReach,
@@ -80,7 +81,7 @@ export function AgentEditScreen({ id }: { id: string }) {
 }
 
 function EditForm({ id }: { id: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const c = useColors();
   const toast = useToast();
   const failed = useFailed();
@@ -118,8 +119,9 @@ function EditForm({ id }: { id: string }) {
   const draft = saved
     ? { ...saved, ...edits, handle: handleAfterRename(saved, edits.name ?? saved.name, edits.handle) }
     : null;
-  const budgetText = typedBudget ?? (agent?.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
-  const budget = readBudget(budgetText);
+  const budgetText =
+    typedBudget ?? (agent?.monthlyBudgetUsd == null ? "" : amountText(i18n.language, agent.monthlyBudgetUsd));
+  const budget = readBudget(budgetText, i18n.language);
   const budgetMoved =
     typedBudget !== null && (budget.invalid || budget.amount !== (agent?.monthlyBudgetUsd ?? null)) && admin;
   const edited = saved && draft ? agentChanges(saved, draft, fields) : null;
@@ -361,7 +363,9 @@ function EditForm({ id }: { id: string }) {
           {admin ? (
             <>
               <BudgetSection agent={agent} value={budgetText} onChangeText={setBudget} />
-              {budget.invalid ? <GroupedFooter wrong>{t("agent.budgetInvalid")}</GroupedFooter> : null}
+              {budget.invalid ? (
+                <GroupedFooter wrong>{amountProblem(t, i18n.language, budgetText)}</GroupedFooter>
+              ) : null}
             </>
           ) : null}
           {instructions}

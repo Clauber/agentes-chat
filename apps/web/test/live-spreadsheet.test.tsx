@@ -22,7 +22,7 @@ import type * as Y from "yjs";
 import type { LiveEditorSearch, LiveSelection } from "@/components/live/editor";
 import { Spreadsheet, WorkbookView } from "@/components/live/spreadsheet";
 import { useLiveRoomWeb } from "@/components/live/useLiveRoomWeb";
-import { type OpenMenu, setMenuHost } from "@/lib/context-menu";
+import { type OpenMenu, setMenuHost, setMenuReporter } from "@/lib/context-menu";
 import { createFakeApi, fakeLiveOf, ORG_ID, seedState } from "./fake-api";
 import { renderPage, screen } from "./render";
 
@@ -46,6 +46,31 @@ let realGetContext: HTMLCanvasElement["getContext"] | null = null;
 let menu: OpenMenu | null = null;
 /** The menu open now, whoever opened it since the test last read it. */
 const opened = () => menu;
+/** Letting go of the right button at a point: whether it still picks the menu item under it. */
+const letGo = (at: { clientX: number; clientY: number }) => fireEvent.pointerUp(document.body, { button: 2, ...at });
+/** A right click's menu: it ends in the report entry, and letting go where it opened picks nothing, once. */
+async function expectRightClickMenu(el: HTMLElement, at: { clientX: number; clientY: number }) {
+  const reported: EventTarget[] = [];
+  setMenuReporter({ label: "Relatar um problema aqui", run: (target) => void reported.push(target) });
+  const rightClick = async () => {
+    menu = null;
+    await act(() => {
+      fireEvent.contextMenu(el, at);
+    });
+    await waitFor(() => expect(menu).not.toBeNull());
+  };
+  await rightClick();
+  expect(letGo({ clientX: at.clientX + 2, clientY: at.clientY + 2 })).toBe(false);
+  expect(letGo(at)).toBe(true);
+  // Pressed, dragged onto an item and let go: that picks it.
+  await rightClick();
+  expect(letGo({ clientX: at.clientX + 20, clientY: at.clientY + 30 })).toBe(true);
+  const last = opened()?.entries.at(-1);
+  if (last?.kind !== "item") throw new Error("no last item");
+  expect(last.label).toBe("Relatar um problema aqui");
+  last.run();
+  expect(reported).toEqual([el]);
+}
 beforeEach(() => {
   setMenuHost((open) => {
     menu = open;
@@ -71,6 +96,7 @@ afterAll(() => {
 });
 afterEach(() => {
   setMenuHost(null);
+  setMenuReporter(null);
   cleanup();
   closeAllLiveRooms();
   menu = null;
@@ -466,6 +492,24 @@ describe("the spreadsheet editor", () => {
     expect(s.cell(0, 1)?.v).toBe("a");
   });
 
+  test("a right click on a cell or on a sheet tab opens a menu like any other's; a tab's keys give no release to skip", async () => {
+    await open([["a"], ["b"]]);
+    await expectRightClickMenu(scroller(), over(1, 0));
+    const tab = screen().getAllByRole("tab")[0] as HTMLElement;
+    await expectRightClickMenu(tab, { clientX: 10, clientY: 10 });
+    menu = null;
+    await act(() => {
+      fireEvent.keyDown(tab, { key: "ContextMenu" });
+    });
+    expect(opened()?.entries.flatMap((e) => (e.kind === "item" ? [e.label] : []))).toEqual([
+      "Renomear",
+      "Duplicar",
+      "Cor",
+      "Excluir",
+    ]);
+    expect(letGo({ clientX: 0, clientY: 0 })).toBe(true);
+  });
+
   test("sorting by a column's letter, or by one of its cells, takes each row whole, between the names and the total", async () => {
     const s = await open([
       ["Região", "Pedidos"],
@@ -735,6 +779,11 @@ describe("an uploaded workbook, read-only", () => {
       fireEvent.click(screen().getByRole("tab", { name: "Notas" }));
     });
     expect(bar().value).toBe("ok");
+  });
+
+  test("a right click on its cells opens a menu like any other's", async () => {
+    await renderPage(<WorkbookView workbook={workbook} />, { api: createFakeApi(seedState()) });
+    await expectRightClickMenu(scroller(), over(1, 1));
   });
 
   test("a workbook with no sheets says it is empty", async () => {

@@ -84,6 +84,7 @@ struct DashboardChoice: AppEntity {
   var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(title)") }
 }
 
+// No `defaultResult`: WidgetKit asks for it once and stores that first card in every later placement, gone or not.
 @available(iOS 17.0, *)
 struct DashboardChoices: EntityQuery {
   func entities(for identifiers: [String]) async throws -> [DashboardChoice] {
@@ -96,10 +97,6 @@ struct DashboardChoices: EntityQuery {
 
   func suggestedEntities() async throws -> [DashboardChoice] {
     Card.read().map { DashboardChoice(id: $0.key, title: $0.title) }
-  }
-
-  func defaultResult() async -> DashboardChoice? {
-    Card.read().first.map { DashboardChoice(id: $0.key, title: $0.title) }
   }
 }
 
@@ -117,10 +114,17 @@ private struct Entry: TimelineEntry {
 /// The system clock fits while the hours have at most two digits (ADR 0324 §7).
 private let clockWindow: TimeInterval = 100 * 3_600 - 1
 
+/// An empty placement looks again by itself: the cards may only have been out of reach (a phone not unlocked since it
+/// started).
+private let emptyFor: TimeInterval = 1_800
+
 private func turning(_ entry: Entry) -> Timeline<Entry> {
-  guard let to = entry.card?.countdownDate else { return Timeline(entries: [entry], policy: .never) }
+  guard let card = entry.card else {
+    return Timeline(entries: [entry], policy: .after(entry.date.addingTimeInterval(emptyFor)))
+  }
+  guard let to = card.countdownDate else { return Timeline(entries: [entry], policy: .never) }
   let turns = [to.addingTimeInterval(-clockWindow), to].filter { $0 > entry.date }
-  return Timeline(entries: [entry] + turns.map { Entry(date: $0, card: entry.card) }, policy: .never)
+  return Timeline(entries: [entry] + turns.map { Entry(date: $0, card: card) }, policy: .never)
 }
 
 @available(iOS 17.0, *)
@@ -129,8 +133,12 @@ private struct ChosenCard: AppIntentTimelineProvider {
 
   func snapshot(for configuration: ChooseDashboardWidget, in context: Context) async -> Entry {
     let cards = Card.read()
+    // Nothing chosen on this placement yet: the latest widget the person allowed.
     guard let key = configuration.card?.id else { return Entry(card: cards.first) }
-    return Entry(card: cards.first { $0.key == key })
+    let card = cards.first { $0.key == key }
+    // The same widget allowed again comes back under its own key (`keyOf`). The keys from before were random, and one
+    // that is gone never came back.
+    return Entry(card: card ?? (key.hasPrefix("w-") ? nil : cards.first))
   }
 
   func timeline(for configuration: ChooseDashboardWidget, in context: Context) async -> Timeline<Entry> {

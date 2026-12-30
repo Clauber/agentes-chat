@@ -28,6 +28,8 @@ export const replyAloneKey = (routing: AiRouting | undefined) =>
 export interface Decider {
   rule: Exclude<Extract<DecidedBy, { step: "rule" }>["rule"], "alone">;
   text: string;
+  /** The agent `text` names. */
+  agentId: string;
 }
 
 /**
@@ -44,7 +46,7 @@ export function deciderOf(t: TFunction, view: ReceiptView, names: { agent: (id: 
       ? status.agents[0]
       : undefined;
   if (by?.step !== "rule" || by.rule === "alone" || first === undefined) return null;
-  return { rule: by.rule, text: t(`receipts.by.${by.rule}`, agentGrammar(names.agent(first))) };
+  return { rule: by.rule, text: t(`receipts.by.${by.rule}`, agentGrammar(names.agent(first))), agentId: first };
 }
 
 /**

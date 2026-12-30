@@ -101,7 +101,6 @@ export function AgentThinks({ f, agent, now }: { f: Flow; agent: Agent; now: Thi
       )}
       title={title}
       line={line || (onKey ? "" : <AgentAnswers agent={agent} choice={now.choice} account={now.account} />)}
-      day={day}
       onEnd={f.leave}
       foot={
         <View style={styles.foot}>

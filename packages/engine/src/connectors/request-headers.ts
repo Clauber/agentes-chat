@@ -11,7 +11,7 @@ export const MAX_REQUEST_HEADERS = 10;
 /** An HTTP token (RFC 9110 §5.6.2), at most 64 characters. */
 const NAME = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/;
 /** Tab or printable ASCII: a line break in a value would start another header. */
-const VALUE = /^[\t\x20-\x7E]{1,2000}$/;
+export const isHeaderValue = (value: string) => /^[\t\x20-\x7E]{1,2000}$/.test(value);
 
 /**
  * Names a person can't set: the ones the HTTP client decides for each request, and the ones the MCP SDK's streamable
@@ -68,7 +68,7 @@ export function checkRequestHeaders(headers: RequestHeader[], withKey: boolean):
       );
     }
     const value = typed.value.trim();
-    if (!VALUE.test(value)) {
+    if (!isHeaderValue(value)) {
       throw new ValidationError(
         `${name} needs a value of 1 to 2,000 letters, digits and symbols, on one line`,
         "connector.header_value",

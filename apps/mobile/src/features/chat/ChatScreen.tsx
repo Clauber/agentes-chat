@@ -29,7 +29,7 @@ import { hydrateSavedChat } from "@/lib/snapshot";
 import { useOrg } from "@/providers/org";
 import { usePush } from "@/providers/push";
 import { EmptyState, TextCap, useToast } from "@/ui";
-import { BarFade } from "@/ui/BarFade";
+import { BarFade, BarHold } from "@/ui/BarFade";
 import { BAR_FADE, barFade } from "@/ui/bar-fade";
 import { COMPOSER_FIELD, createComposerFloat } from "@/ui/Composer";
 import { ChatEdgeScope, EdgeBlur } from "@/ui/EdgeBlur";
@@ -64,6 +64,7 @@ import { PEEK_BAR } from "./HeaderPill";
 import { useStillWhileHeld } from "./hold/store";
 import { useListEnd } from "./list-end";
 import { CHAT_TEXT_MAX_SCALE, isPage, orderPins, PAGE_X, replyTalkFile } from "./logic";
+import { NoAgentHere } from "./NoAgentHere";
 import { endsOnNoAiCard, noAiBanner } from "./no-ai-banner";
 import { placeKey, placeMessage, takeHandedPlace, useReadingPlace } from "./reading-place";
 import { ConversationRowData } from "./row-data";
@@ -85,6 +86,7 @@ import { useDockFollow } from "./screen/useDockFollow";
 import { useFollowEnd } from "./screen/useFollowEnd";
 import { useKeepPlace } from "./screen/useKeepPlace";
 import { HereReturns, type WorkLine } from "./screen/work-line";
+import { TalkPlaceScope } from "./TalkAsks";
 import { ThreadLanding, useMarkThreadOpen } from "./thread-open";
 import { WorkingRunsContext } from "./WorkLine";
 
@@ -463,6 +465,16 @@ function Chat({
   // A personal workspace's group conversation (ADR 0159), from a server that lists its agents: its cover at its start,
   // in its greeting while it is empty.
   const group = useGroupConversation(dm || isThread ? null : channel, roster.data);
+  // An empty channel with no agent in it: nobody answers there, so it says so and offers one.
+  const noAgentHere =
+    channel !== undefined &&
+    !dm &&
+    !isThread &&
+    !group &&
+    member &&
+    channel.can?.post !== false &&
+    roster.data !== undefined &&
+    !roster.data.some((m) => m.type === "agent");
   const startCover = useMemo(
     () => (group && channel ? <GroupCover name={channel.name} group={group} /> : null),
     [group, channel],
@@ -866,6 +878,7 @@ function Chat({
             band={topBand}
             solid={topHold}
           />
+          <BarHold bar={headerHeight} />
         </>
       ) : (
         <BarFade color={c.bg} bar={headerHeight} />
@@ -976,91 +989,98 @@ function Chat({
                   {/* Mounted before the first message too: a list that appears while the keyboard is already up never
                   hears it open, and its first message landed under it. */}
                   {listUp && readable ? (
-                    <ChatList
-                      openingLine={openingLine}
-                      openingSize={hasPin || peeking || pane !== null ? null : openingSize}
-                      focused={focused}
-                      when={when}
-                      dir={dir}
-                      meId={meId}
-                      canMission={canMission}
-                      canReply={canReply}
-                      flashId={flashId}
+                    <TalkPlaceScope
                       channelId={channelId}
-                      orgId={orgId}
-                      connectInline={connectInline}
-                      hands={hands}
-                      offerAt={offerAt}
-                      consultFolds={consultFolds}
-                      isFresh={isFresh}
-                      isThread={isThread}
-                      linkThreads={linkThreads}
-                      replying={replying}
-                      quiet={quiet}
-                      rhythm={rhythm}
-                      seenBy={seenBy}
-                      seenId={seenId}
-                      walled={walled}
-                      markAt={markAt}
-                      receipt={receipt}
-                      receiptId={receiptId}
-                      receipts={receipts}
-                      atStart={atStart}
-                      startCover={startCover}
-                      headerHeight={headerHeight}
-                      keyboardDragSettled={listEnd.dragSettled}
-                      keyboardDragStarted={listEnd.dragStarted}
-                      dmAgent={dmAgent}
-                      fetchOlder={fetchOlder}
-                      loadingOlder={loadingOlder}
-                      olderFailed={olderFailed}
-                      rightHand={rightHand}
-                      setupIntro={setupIntro}
-                      waveFrom={waveFrom}
-                      dragging={dragging}
-                      takeOver={takeOver}
-                      movement={movement}
-                      glide={follow.glide}
-                      releaseAtEnd={releaseAtEnd}
-                      openPinsHere={openPinsHere}
-                      goToPinHere={goToPinHere}
-                      pins={pins}
-                      stickers={stickers}
-                      placed={placed}
-                      settled={settled}
-                      listFade={listFade}
-                      listFrame={listFrame}
-                      watchList={watchList}
-                      rightHandId={rightHandId}
-                      dm={dm}
-                      thread={thread}
-                      jumpToMessage={jumpToMessage}
-                      rowLook={rowLook}
-                      stoppedRuns={stoppedRuns}
-                      stopsMoved={stopsMoved}
-                      openedMessages={openedMessages}
-                      workLine={workLine}
-                      timePull={timePull}
-                      timePan={timePan}
-                      attachList={attachList}
-                      listRef={follow.listRef}
-                      listScroll={listScroll}
-                      shownRows={shownRows}
-                      readHold={readHold}
-                      far={far}
-                      gap={gap}
-                      freeze={freeze}
-                      onListReady={onListReady}
-                      loadOlder={loadOlder}
-                      loadNewer={loadNewer}
-                      onListScroll={onListScroll}
-                      lift={lift}
-                      listEnd={listEnd.end}
-                      listFloor={listEnd.floor}
-                      listPad={listPad}
-                      hasPin={hasPin}
-                      topEdge={edgeInList && !hasPin ? topEdge : null}
-                    />
+                      threadId={threadId}
+                      list={list}
+                      here={channel?.isMember === true && !dm && !gap && !thread.data?.mission && !thread.data?.context}
+                    >
+                      <ChatList
+                        openingLine={openingLine}
+                        openingSize={hasPin || peeking || pane !== null ? null : openingSize}
+                        focused={focused}
+                        when={when}
+                        dir={dir}
+                        meId={meId}
+                        canMission={canMission}
+                        canReply={canReply}
+                        flashId={flashId}
+                        channelId={channelId}
+                        orgId={orgId}
+                        connectInline={connectInline}
+                        hands={hands}
+                        offerAt={offerAt}
+                        consultFolds={consultFolds}
+                        isFresh={isFresh}
+                        isThread={isThread}
+                        linkThreads={linkThreads}
+                        replying={replying}
+                        quiet={quiet}
+                        rhythm={rhythm}
+                        seenBy={seenBy}
+                        seenId={seenId}
+                        walled={walled}
+                        markAt={markAt}
+                        receipt={receipt}
+                        receiptId={receiptId}
+                        receipts={receipts}
+                        atStart={atStart}
+                        startCover={startCover}
+                        headerHeight={headerHeight}
+                        keyboardDragSettled={listEnd.dragSettled}
+                        keyboardDragStarted={listEnd.dragStarted}
+                        dmAgent={dmAgent}
+                        fetchOlder={fetchOlder}
+                        loadingOlder={loadingOlder}
+                        olderFailed={olderFailed}
+                        rightHand={rightHand}
+                        setupIntro={setupIntro}
+                        waveFrom={waveFrom}
+                        dragging={dragging}
+                        takeOver={takeOver}
+                        movement={movement}
+                        glide={follow.glide}
+                        releaseAtEnd={releaseAtEnd}
+                        openPinsHere={openPinsHere}
+                        goToPinHere={goToPinHere}
+                        pins={pins}
+                        stickers={stickers}
+                        placed={placed}
+                        settled={settled}
+                        listFade={listFade}
+                        listFrame={listFrame}
+                        watchList={watchList}
+                        rightHandId={rightHandId}
+                        dm={dm}
+                        thread={thread}
+                        jumpToMessage={jumpToMessage}
+                        rowLook={rowLook}
+                        stoppedRuns={stoppedRuns}
+                        stopsMoved={stopsMoved}
+                        openedMessages={openedMessages}
+                        workLine={workLine}
+                        timePull={timePull}
+                        timePan={timePan}
+                        attachList={attachList}
+                        listRef={follow.listRef}
+                        listScroll={listScroll}
+                        shownRows={shownRows}
+                        readHold={readHold}
+                        far={far}
+                        gap={gap}
+                        freeze={freeze}
+                        onListReady={onListReady}
+                        loadOlder={loadOlder}
+                        loadNewer={loadNewer}
+                        onListScroll={onListScroll}
+                        lift={lift}
+                        listEnd={listEnd.end}
+                        listFloor={listEnd.floor}
+                        listPad={listPad}
+                        hasPin={hasPin}
+                        topEdge={edgeInList && !hasPin ? topEdge : null}
+                      />
+                    </TalkPlaceScope>
                   ) : null}
                   {showList ? null : (
                     // A conversation with nothing yet: the agent's first day or a quiet line, over the empty list, above
@@ -1111,6 +1131,10 @@ function Chat({
                                 onAsk={onSend}
                                 group={group}
                               />
+                            ) : noAgentHere && channel ? (
+                              <View style={[styles.center, { paddingBottom: dockHeight }]}>
+                                <NoAgentHere channel={channel} members={roster.data ?? []} />
+                              </View>
                             ) : (
                               <View style={[styles.center, { paddingBottom: dockHeight }]}>
                                 {/* No button: the composer under it is the next step. */}

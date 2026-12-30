@@ -73,10 +73,7 @@ let came: string | null = null;
  * its session waits under its own prefix.
  */
 export async function setServer(next: string) {
-  if (next !== place) {
-    came = place;
-    homeWidgets?.activate(null);
-  }
+  if (next !== place) came = place;
   place = next;
   await writeValue(SERVER, savedServer(next, API_URL));
   for (const listener of listeners) listener();
@@ -151,6 +148,7 @@ export async function followServerMove(check: ServerCheck | null): Promise<boole
   writeValueSync(PREFIXES, JSON.stringify(prefixes));
   saveAccounts(next.accounts);
   saveSignedIn(next.signedIn);
+  homeWidgets?.moved(old, check.server);
   await setServer(next.place);
   return true;
 }

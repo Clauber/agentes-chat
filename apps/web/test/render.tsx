@@ -188,6 +188,13 @@ export async function showIn(services: { i18n: AppServices["i18n"] }, lang: Loca
   (globalThis as { geometrySnapshot?: () => void }).geometrySnapshot?.();
 }
 
+/** An element's words as a screen reader says them: without the marks and the faces' initials (`aria-hidden`). */
+export function saidIn(el: Element | null | undefined) {
+  const copy = el?.cloneNode(true) as Element | undefined;
+  for (const hidden of copy?.querySelectorAll('[aria-hidden="true"]') ?? []) hidden.remove();
+  return copy?.textContent ?? "";
+}
+
 /** A talk line's words ("Ada ⇄ Atlas"), its arrows icon read as "⇄". */
 export function talkWords(line: Element | null | undefined) {
   const text = line?.querySelector(".ac-eventpill__text")?.cloneNode(true) as HTMLElement | undefined;

@@ -275,7 +275,7 @@ export async function captchaPolicyRefusal(
     .limit(1);
   if (!browser) return "browser_scope";
   await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`captcha:${input.orgId}:${input.agentId}`}))`);
-  const runId = input.runId ?? crypto.randomUUID();
+  const runId = input.runId || crypto.randomUUID();
   const [limits] = await db
     .select({
       challenge: sql<number>`count(*) filter (where ${captchaAttempts.challengeFingerprint} = ${input.fingerprint})::int`,

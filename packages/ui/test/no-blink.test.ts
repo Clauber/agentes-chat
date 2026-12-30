@@ -7,7 +7,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { addLiveBrain } from "../src/brain/live";
 import { addLiveComputer } from "../src/computer/live";
-import { switchTheme, THEME_SWITCHING_ATTR } from "../src/theme";
+import { DARK_TONE_ATTR, DEFAULT_DARK_TONE, switchDarkTone, switchTheme, THEME_SWITCHING_ATTR } from "../src/theme";
 
 const ROOT = join(import.meta.dir, "../../..");
 const files = (dir: string, ext: RegExp): string[] =>
@@ -44,6 +44,19 @@ describe("switching the theme", () => {
     expect(root.hasAttribute(THEME_SWITCHING_ATTR)).toBe(false);
   });
 
+  test("the dark theme's tone comes in the same way, and the default one leaves nothing on the page", async () => {
+    const root = document.documentElement;
+    switchDarkTone("black");
+    expect(root.getAttribute(DARK_TONE_ATTR)).toBe("black");
+    expect(root.hasAttribute(THEME_SWITCHING_ATTR)).toBe(true);
+    await frame();
+    await frame();
+    await frame();
+    expect(root.hasAttribute(THEME_SWITCHING_ATTR)).toBe(false);
+    switchDarkTone(DEFAULT_DARK_TONE);
+    expect(root.hasAttribute(DARK_TONE_ATTR)).toBe(false);
+  });
+
   test("the stylesheet turns transitions off under it, the pseudo-elements' too", () => {
     const off = rules("packages/ui/src/styles/components.css").find(([sel]) =>
       sel.includes(`[${THEME_SWITCHING_ATTR}]`),
@@ -55,7 +68,9 @@ describe("switching the theme", () => {
 
   test("the apps change the theme only through it (boot scripts before the first paint aside)", () => {
     const writers = [...files("apps/web/src", /\.tsx?$/), ...files("apps/desktop/src", /\.tsx?$/)].filter((f) =>
-      /dataset\.theme\s*=[^=]|setAttribute\(\s*["']data-theme["']/.test(readFileSync(join(ROOT, f), "utf8")),
+      /dataset\.(theme|dark)\s*=[^=]|setAttribute\(\s*["']data-(theme|dark)["']/.test(
+        readFileSync(join(ROOT, f), "utf8"),
+      ),
     );
     expect(writers).toEqual([]);
   });

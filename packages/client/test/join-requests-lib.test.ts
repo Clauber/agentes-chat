@@ -28,6 +28,18 @@ describe("askView: an invitation link's page", () => {
     });
   });
 
+  test("a full link says so to who has nothing there yet; an ask and its answer keep their own state", () => {
+    const full = { full: true } as const;
+    const asked = (status: "pending" | "approved" | "denied") => you({ request: { status, reason: null } });
+    expect(askView(full, false)).toEqual({ state: "full" });
+    expect(askView({ ...full, you: you() }, false)).toEqual({ state: "full" });
+    expect(askView(full, true)).toEqual({ state: "sent" });
+    expect(askView({ ...full, you: you({ member: true, orgId: "o1" }) }, false).state).toBe("in");
+    expect(
+      (["pending", "approved", "denied"] as const).map((s) => askView({ ...full, you: asked(s) }, false).state),
+    ).toEqual(["sent", "approvedEmail", "denied"]);
+  });
+
   test("signed in: the server's answer wins over what the page knows", () => {
     expect(askView({ you: you() }, false)).toEqual({ state: "form" });
     expect(askView({ you: you({ request: { status: "pending", reason: null } }) }, false)).toEqual({ state: "sent" });

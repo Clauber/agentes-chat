@@ -186,15 +186,15 @@ export function findDevice(devices: readonly ComputerDevice[] | undefined, id: s
   return null;
 }
 
-/** Computers that can take a phone from this person: theirs, single-user (a server install has no USB phones). */
+export const isOff = (d: Pick<ComputerDevice, "status">) => d.status.kind === "offline";
+
+/** Why a computer of this person's can't take their phone: an iPhone needs a Mac, a server install has no USB phones. */
+export const notForPhone = (d: Pick<ComputerDevice, "os" | "systemMode">, platform: "android" | "ios") =>
+  platform === "ios" && computerKind(d.os) !== "mac" ? "notMac" : d.systemMode ? "server" : null;
+
+/** Computers that can take a phone from this person: theirs, and none of `notForPhone`'s. */
 export const phoneHosts = (devices: readonly ComputerDevice[], meId: string | null, platform: "android" | "ios") =>
-  devices.filter(
-    (d) =>
-      d.machineKind === "connected" &&
-      d.ownerUserId === meId &&
-      !d.systemMode &&
-      (platform === "android" || computerKind(d.os) === "mac"),
-  );
+  devices.filter((d) => d.machineKind === "connected" && d.ownerUserId === meId && !notForPhone(d, platform));
 
 const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "");
 
@@ -211,6 +211,30 @@ export function thisPhoneOn(
   const same = model ? real.filter((p) => norm(p.model) === norm(model)) : [];
   return same[0] ?? (real.length === 1 ? (real[0] ?? null) : null);
 }
+
+/**
+ * The computer a phone's guide works through: the one `picked`, one of `hosts` on that already sees this phone
+ * (somebody else's computer sees theirs), the one `found` before, off for a moment or not, else the first of them that
+ * is on (its picker changes it). One that is off only while none is on. Undefined only while there is none.
+ */
+export const guideHost = (
+  devices: readonly ComputerDevice[],
+  hosts: readonly ComputerDevice[],
+  { picked, found }: { picked: string | null; found: string | null },
+  platform: "android" | "ios",
+  model: string | null | undefined,
+) => {
+  const on = hosts.filter((d) => !isOff(d));
+  const seen = (list: readonly ComputerDevice[]) => list.find((d) => thisPhoneOn(d.phones, platform, model));
+  return (
+    devices.find((d) => d.id === picked) ??
+    seen(on) ??
+    hosts.find((d) => d.id === found) ??
+    on[0] ??
+    seen(hosts) ??
+    hosts[0]
+  );
+};
 
 /** Where an Android phone is in its setup, from what its computer reports. */
 export type AndroidStage = "looking" | "allow" | "done";

@@ -1186,7 +1186,7 @@ export function Spreadsheet(props: LiveEditorProps) {
     return entries;
   };
 
-  const onMenu = (x: number, y: number, at: CellPos, area: GridArea) => {
+  const onMenu = (x: number, y: number, at: CellPos, area: GridArea, target: EventTarget) => {
     if (!source) return;
     if (edit && !commit()) return;
     // A right click outside the selection selects what it landed on first.
@@ -1197,7 +1197,7 @@ export function Spreadsheet(props: LiveEditorProps) {
       (area === "row" && at.r >= range.r1 && at.r <= range.r2 && (sel.whole === "rows" || sel.whole === "all"));
     if (!inside) onPress(at, area, { shift: false, meta: false });
     focusGrid();
-    requestAnimationFrame(() => openContextMenu(x, y, menuEntries(area)));
+    requestAnimationFrame(() => openContextMenu(x, y, menuEntries(area), target));
   };
 
   // ── Toolbar ─────────────────────────────────────────────────────────────────────────────────────────────────────

@@ -24,7 +24,12 @@ export const ShortStep: StoryObj = screen(DM, {
   state: offer({ page: "appearance", why: OPEN_PAGE_WHY.appearance }),
 });
 
-/** No reason given: the card is as wide as its button, which fills it on a phone. */
+/** No reason given, under the reply that says the step: the card is as wide as its button, which fills it on a phone. */
+export const UnderItsReply: StoryObj = screen(DM, {
+  state: offer({ page: "vault" }, { bodyCode: "action_open_page", mediaAfter: "m-said" }),
+});
+
+/** No reason and no reply over it (the turn ended without one): the screen's name leads the card. */
 export const NoReason: StoryObj = screen(DM, { state: offer({ page: "vault" }) });
 
 /** A member who may not change roles: who can open it, in the place of the button. */

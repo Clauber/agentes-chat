@@ -7,6 +7,7 @@ import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
 import {
   Button,
   CloseButton,
+  cx,
   GroupHeading,
   HandChip,
   Icon,
@@ -16,7 +17,7 @@ import {
   ScrollArea,
 } from "@agenteschat/ui";
 import { useNavigate } from "@tanstack/react-router";
-import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { AgentPanel } from "@/components/AgentPanel";
@@ -114,7 +115,7 @@ function CallPerson({ member, hand = false }: { member: CallMember; hand?: boole
                   </Button>
                 )}
               </CallAiDetails>
-            ) : (
+            ) : member.guest ? null : (
               t("call.page.agent")
             )}
           </span>
@@ -185,17 +186,27 @@ function CallPeople({ channelId }: { channelId: string }) {
   );
 }
 
-/** The call's page to and from full screen. */
-function useFullScreen(el: RefObject<HTMLElement | null>) {
+/**
+ * The call's page to and from full screen. The whole document is what goes, and the call covers it (`is-full`): menus,
+ * dialogs and tips open in <body>, and beside a full screen element of the call's own nobody would see them.
+ */
+function useFullScreen() {
   const [on, setOn] = useState(false);
   useEffect(() => {
-    const sync = () => setOn(document.fullscreenElement !== null && document.fullscreenElement === el.current);
+    const whole = () => document.fullscreenElement === document.documentElement;
+    const sync = () => setOn(whole());
     document.addEventListener("fullscreenchange", sync);
-    return () => document.removeEventListener("fullscreenchange", sync);
-  }, [el]);
+    return () => {
+      document.removeEventListener("fullscreenchange", sync);
+      // The page left with the call on it: nothing else would give the screen back.
+      if (whole()) void document.exitFullscreen?.().catch(() => {});
+    };
+  }, []);
   const supported = typeof document !== "undefined" && document.fullscreenEnabled === true;
   const toggle = () =>
-    void (document.fullscreenElement ? document.exitFullscreen() : el.current?.requestFullscreen())?.catch(() => {});
+    void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(
+      () => {},
+    );
   return { on, supported, toggle };
 }
 
@@ -255,9 +266,8 @@ export function CallPage({
   const title = dm ? t("call.withName", { name: place }) : place;
   // The tab reads as the conversation's own does: "#eng", or a DM's "Call with Ada".
   usePageTitle(title ? [dm || guest || isPersonal(org) ? title : `#${title}`] : null);
-  const page = useRef<HTMLElement>(null);
   const [body, setBody] = useState<HTMLDivElement | null>(null);
-  const full = useFullScreen(page);
+  const full = useFullScreen();
   const driving = useDriving(channelId) !== null;
   // Full screen, Esc goes to the computer they are in control of: held, it leaves full screen.
   useKeyboardLock(full.on && driving);
@@ -306,7 +316,7 @@ export function CallPage({
   }, [focus, inCall, left, leaveFocus]);
   const pops = inCall && popOutKind() !== null;
   const view = (
-    <main ref={page} className="shell__main shell__main--chat call-page" aria-label={title}>
+    <main className={cx("shell__main shell__main--chat call-page", full.on && "is-full")} aria-label={title}>
       <header className="channel__header">
         {!focus && <NavToggle />}
         <div className="ac-actline channel__line">

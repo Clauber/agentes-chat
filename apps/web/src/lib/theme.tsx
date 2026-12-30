@@ -1,4 +1,15 @@
-import { ACCENT_ATTR, type AccentTokens, accentPalette, accentSky, isAccentHex, switchTheme } from "@agenteschat/ui";
+import {
+  ACCENT_ATTR,
+  type AccentTokens,
+  accentPalette,
+  accentSky,
+  DARK_TONES,
+  type DarkTone,
+  DEFAULT_DARK_TONE,
+  isAccentHex,
+  switchDarkTone,
+  switchTheme,
+} from "@agenteschat/ui";
 import { setSkyColors } from "@agenteschat/ui/agent/engine";
 import {
   createContext,
@@ -18,6 +29,9 @@ interface ThemeContextValue {
   preference: ThemePreference;
   resolved: "light" | "dark";
   setPreference: (value: ThemePreference) => void;
+  /** How dark the dark theme is on this device, whichever theme shows now. */
+  darkTone: DarkTone;
+  setDarkTone: (value: DarkTone) => void;
 }
 
 const ThemeContext = createContext<ThemeContextValue | null>(null);
@@ -29,9 +43,16 @@ function readPreference(): ThemePreference {
   return saved === "light" || saved === "dark" ? saved : "system";
 }
 
-/** Light/dark via `data-theme` on <html> (tokens.css), following the system unless the person picks one. */
+const readDarkTone = (): DarkTone =>
+  DARK_TONES.find((tone) => tone === storage.get(STORAGE_KEYS.darkTone)) ?? DEFAULT_DARK_TONE;
+
+/**
+ * Light/dark via `data-theme` on <html> (tokens.css), following the system unless the person picks one, and the dark
+ * theme's tone via `data-dark`.
+ */
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [preference, setPreferenceState] = useState<ThemePreference>(readPreference);
+  const [darkTone, setDarkToneState] = useState<DarkTone>(readDarkTone);
   const [systemDark, setSystemDark] = useState(() => media()?.matches ?? false);
 
   useEffect(() => {
@@ -46,14 +67,25 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     switchTheme(resolved);
   }, [resolved]);
+  useEffect(() => {
+    switchDarkTone(darkTone);
+  }, [darkTone]);
 
   const setPreference = useCallback((value: ThemePreference) => {
     setPreferenceState(value);
     if (value === "system") storage.remove(STORAGE_KEYS.theme);
     else storage.set(STORAGE_KEYS.theme, value);
   }, []);
+  const setDarkTone = useCallback((value: DarkTone) => {
+    setDarkToneState(value);
+    if (value === DEFAULT_DARK_TONE) storage.remove(STORAGE_KEYS.darkTone);
+    else storage.set(STORAGE_KEYS.darkTone, value);
+  }, []);
 
-  const value = useMemo(() => ({ preference, resolved, setPreference }), [preference, resolved, setPreference]);
+  const value = useMemo(
+    () => ({ preference, resolved, setPreference, darkTone, setDarkTone }),
+    [preference, resolved, setPreference, darkTone, setDarkTone],
+  );
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 

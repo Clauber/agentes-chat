@@ -196,4 +196,18 @@ describe("handed tasks on the board (F2)", () => {
     await board({ status: "done", backgroundWork: work({ status: "done", state: null, result }) });
     expect(document.querySelector(".issue-card__result")?.textContent).toBe("Draft saved in Drive.");
   });
+
+  test("once done, its page says who handed it, with their face before their name", async () => {
+    const api = createFakeApi(seedState());
+    const { id, number } = await api.issues.create(ORG_ID, { title: "October sales report" });
+    const done = work({ status: "done", state: null, finishedAt: ago(1), issue: { id, number } });
+    const get = api.issues.get;
+    api.issues.get = async (...args) => ({ ...(await get(...args)), criteria: [], backgroundWork: done });
+    const r = await renderApp(`/org/${ORG_ID}/issues/${number}`, { api });
+    await settle(8);
+    await showIn(r.services, "en");
+    const meta = document.querySelector(".issue-work__text small");
+    expect(meta?.textContent).toContain("handed by Ada");
+    expect(meta?.querySelector(".ac-who > .ac-avatar")).not.toBeNull();
+  });
 });

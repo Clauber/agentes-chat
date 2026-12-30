@@ -357,7 +357,7 @@ function Who({ n, dir, className }: { n: AppNotification; dir: Dir; className?: 
   return <SystemFace n={n} className={cx("ni__sys", className)} />;
 }
 
-function Line({ n, className }: { n: IslandNotice; className?: string }) {
+function Line({ n, className, wraps }: { n: IslandNotice; className?: string; wraps?: boolean }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   // A request's title in words, from the request itself (the notification keeps the tool's raw title), as the phone.
@@ -366,12 +366,13 @@ function Line({ n, className }: { n: IslandNotice; className?: string }) {
   // What the right hand found is its headline: nothing under it says it again.
   const line = n.elsewhere
     ? n.elsewhere.body
-    : n.kind === "team_watch" || n.kind === "budget_paused"
+    : n.kind === "team_watch" || n.kind === "budget_paused" || n.kind === "department_budget"
       ? ""
       : request
         ? approvalTitle(t, request)
         : noticeLine(n, (kind) => mediaWord(t, kind));
-  return line ? <span className={className}>{softBreaks(line, "\\\\/_")}</span> : null;
+  // A soft break wraps even a line that `nowrap` keeps whole, so only the open notice has them.
+  return line ? <span className={className}>{wraps ? softBreaks(line, "\\\\/_") : line}</span> : null;
 }
 
 /** Where a notice happened: whether it has a place to open, and opening it there (read, and off the island). */
@@ -526,7 +527,7 @@ function NoticeRow({
         <CloseButton label={t("island.dismiss")} onClick={onDismiss} />
       </span>
       <div className="ac-mediarow__body">
-        <Line n={n} className={cx("ni__text", canOpen && !waiting && "ni__text--preview")} />
+        <Line n={n} wraps className={cx("ni__text", canOpen && !waiting && "ni__text--preview")} />
         {done ? (
           <p className="ni__done" role="status">
             <Icon name="check" size={16} />

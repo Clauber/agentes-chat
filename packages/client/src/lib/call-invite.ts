@@ -1,5 +1,7 @@
+import type { Agent } from "../api/types";
 import { callIdentity } from "./call-card";
 import type { CallSeatState } from "./call-seat";
+import { isRightHand } from "./right-hand";
 
 /** What the list says of who has a seat already, being called too: inviting them again would do nothing. */
 export const INVITE_BUSY_KEY = {
@@ -12,11 +14,13 @@ export const INVITE_BUSY_KEY = {
 /**
  * Who "Invite" in a call offers (ADR 0298), on the web and the phone: the conversation's people, or everyone when I
  * may add people to it (`joins`: inviting adds them), and the agents, all but me and who is in the call or ringing. A
- * direct conversation adds nobody: anyone else of the workspace comes to its call alone (`guest`), after its people.
+ * direct conversation adds nobody: anyone else of the workspace comes to its call alone (`guest`), after its people. Nor
+ * does any agent but the right hand come into its call, except where it is with an agent (`visits`: that one sees and
+ * hears only from when it joins).
  * Those are `here`, for the list to say why they can't be picked rather than leave someone out in silence. The server
  * checks it all again.
  */
-export function callInvitees<P extends { userId: string }, A extends { id: string }>(input: {
+export function callInvitees<P extends { userId: string }, A extends Pick<Agent, "id" | "builtin">>(input: {
   me: string;
   people: readonly P[];
   agents: readonly A[];
@@ -28,6 +32,8 @@ export function callInvitees<P extends { userId: string }, A extends { id: strin
   dm: boolean;
   /** This server takes guests in a direct call (`CallsAvailability.guests`). */
   guests: boolean;
+  /** Any agent may come into another agent's direct call here (`CallsAvailability.visits`). */
+  visits: boolean;
   /** Everyone's seat in the call (`callSeats`). */
   seats: ReadonlyMap<string, CallSeatState>;
 }): {
@@ -45,7 +51,9 @@ export function callInvitees<P extends { userId: string }, A extends { id: strin
     ...others.filter((p) => members.has(p.userId)).map((p) => ({ ...p, joins: false, guest: false })),
     ...(guests || input.mayAdd ? outside.map((p) => ({ ...p, joins: !guests, guest: guests })) : []),
   ];
-  const agents = input.agents.filter((a) => !agentBusy(a.id));
+  const own = new Set((input.members ?? []).filter((m) => m.type === "agent").map((m) => m.id));
+  const anyAgent = !input.dm || (input.visits && own.size > 0);
+  const agents = input.agents.filter((a) => !agentBusy(a.id) && (anyAgent || own.has(a.id) || isRightHand(a)));
   const here = <T>(list: readonly T[], of: (one: T) => CallSeatState | undefined) =>
     list.flatMap((one) => {
       const state = of(one);

@@ -12,8 +12,9 @@ import {
   widgetWaiting,
   widgetWaitText,
 } from "@agenteschat/client";
+import { askLabel } from "@agenteschat/client/lib/ai-way-out";
 import { relativeTime } from "@agenteschat/client/lib/format";
-import { maySetAgentAi, noAiLockedLine, planKeyIntent } from "@agenteschat/client/lib/no-ai";
+import { maySetAgentAi, planKeyIntent } from "@agenteschat/client/lib/no-ai";
 import { isEveryone, sortRoles } from "@agenteschat/client/lib/roles";
 import { createWidgetModes, widgetModeKey } from "@agenteschat/client/lib/widget-mode";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
@@ -26,6 +27,7 @@ import { useOrg } from "@/providers/org";
 import { openConnectAi } from "../ai/NoAiCard";
 import { usePlanHold } from "../ai/parts";
 import { placesOf, withPlace } from "../me/logic";
+import { useAskAdmin } from "../shared/AdminAsk";
 import { useDirectory, useMeId, useNow, useOrgId, useOwnerRoles } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { ownerNameIn } from "../shared/owner";
@@ -183,16 +185,21 @@ export function useWidgetWords() {
 export function useWidgetAiWay(
   agentId: string | null | undefined,
   reason?: string | null,
-): { connect: () => void } | { locked: string } | null {
+): { label: string; disabled: boolean; onPress: () => void } | null {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const dir = useDirectory();
   const meId = useMeId();
   const roles = useOwnerRoles();
   const hold = usePlanHold(orgId, org);
+  const ask = useAskAdmin({ what: "agent_ai", agentId: agentId ?? "" });
   const agent = agentId ? dir.agentById.get(agentId) : undefined;
   if (!agent || hold) return null;
   if (maySetAgentAi(agent, meId, org))
-    return { connect: () => openConnectAi({ agentId: agent.id, ...planKeyIntent(agent, reason) }) };
-  return { locked: noAiLockedLine(t, agent, ownerNameIn(agent, dir.memberById, roles)) };
+    return {
+      label: t("connectAi.title.any"),
+      disabled: false,
+      onPress: () => openConnectAi({ agentId: agent.id, ...planKeyIntent(agent, reason) }),
+    };
+  return { ...ask, label: askLabel(t, agent, ownerNameIn(agent, dir.memberById, roles)) };
 }

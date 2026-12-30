@@ -1,10 +1,10 @@
-import { useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { drafts } from "@/lib/drafts";
 import { DOCK, type DockShape } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
 import { useFailed } from "../routines/hooks";
 import { GlassSaid, SAID_MS } from "../shared/AskGlass";
+import { useFocusTold } from "../shared/focus";
 import { useOrgId } from "../shared/hooks";
 import { successHaptic, useLatest } from "../shared/parts";
 import type { BarControl } from "../tabs/control";
@@ -87,22 +87,14 @@ export function useWriting({
   useEffect(() => close, [orgId, close]);
 
   // A refusal that comes once one is elsewhere, or is writing another, is only said: the words wait where they are kept.
-  const front = useRef(false);
-  const focused = useIsFocused();
-  useEffect(() => {
-    front.current = focused;
-    return () => {
-      front.current = false;
-    };
-  }, [focused]);
-
+  const front = useFocusTold();
   const made = useLatest((made: Made, from: Begun) => {
     leave(from.kind, orgId);
     successHaptic();
     const it = show({ at: "said", made });
     end();
     made.went.catch((error: unknown) => {
-      if (front.current && (shown.current === it || shown.current === null)) begin(from);
+      if (front.get() && (shown.current === it || shown.current === null)) begin(from);
       else if (!leftOf(from.kind, orgId).words) {
         leave(from.kind, orgId, from.words, from.picked);
         drafts.left();

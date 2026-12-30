@@ -771,6 +771,40 @@ async function withCertificate(over: Partial<VaultItemInput> = {}) {
   return { ...v, certificate, command, level, invoke, file, opened };
 }
 
+test("a background task a routine's work led to gets only the keys that routine lists", async () => {
+  const v = await vaultSetup();
+  await createVaultItem(v.vault, f.owner.id, f.org.id, {
+    kind: "key",
+    scope: "team",
+    title: "Acme deploys",
+    keyName: "ACME_DEPLOY_KEY",
+    secret: KEY_VALUE,
+    access: { everyone: true, roleIds: [], userIds: [], allAgents: true, agentIds: [] },
+  });
+  const command = { language: "bash", code: "deploy", keys: ["ACME_DEPLOY_KEY"] };
+  const taskOf = (from: ToolContext): ToolContext => ({
+    ...from,
+    runId: "",
+    triggerMessageId: "",
+    bridge: { machineId: v.machineId, taskId: crypto.randomUUID(), startedByRunId: from.runId },
+  });
+  const report = await insertMessage(f.db, {
+    orgId: f.org.id,
+    channelId: f.general.id,
+    author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+    body: "The nightly check found one thing.",
+    meta: { notice: { kind: "routine_handoff", text: "One thing", refs: { runId: (await routineCtx()).runId } } },
+  });
+  const [woken] = await f.db.transaction((tx) => createAgentRuns(tx, report, [f.agent.id], "mention"));
+  if (!woken) throw new Error("no run");
+  const ana = await v.runFor(f.owner.id);
+  const refused = await v.call(taskOf({ ...ana, runId: woken.id }), "run_code", command);
+  expect(refused.isError).toBe(true);
+  expect(v.computer.opened).toEqual([]);
+  expect((await v.call(taskOf(ana), "run_code", command)).isError).toBeFalsy();
+  expect(v.computer.opened).toEqual([{ use: "env:ACME_DEPLOY_KEY", value: KEY_VALUE }]);
+});
+
 test("a certificate asks before each command that takes it, with nothing to keep, then goes as a file", async () => {
   const v = await withCertificate();
   const ana = await v.runFor(f.owner.id);

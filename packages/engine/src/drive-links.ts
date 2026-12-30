@@ -19,7 +19,7 @@ import { inertText } from "./email/inert";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { queueFeedback } from "./feedback";
 import { writeCheckpoint } from "./live/checkpoints";
-import { officePreview } from "./live/office";
+import { deckForVisitors, officePreview, savedDeckPreview } from "./live/office";
 import { isReadFile } from "./live/read-file";
 import { docOf } from "./live/store";
 import { officeFormatOf } from "./office";
@@ -356,8 +356,15 @@ const media = (r: Entry) => {
   const type = fileContentType(r.name ?? "", r.contentType);
   return r.kind === "file" && DIRECT_MEDIA.has(type) ? type : null;
 };
+/**
+ * A PDF the viewer draws from its bytes. None of `DIRECT_MEDIA`: at its own address it stays a download, since a
+ * browser would open it there with no notice over it.
+ */
+const PDF = "application/pdf";
+const isPdf = (r: Entry) =>
+  r.kind === "file" && r.size <= OFFICE_LIMITS.inputBytes && fileContentType(r.name ?? "", r.contentType) === PDF;
 const previewable = (r: Entry) =>
-  ["table", "document", "spreadsheet", "diff", "diagram"].includes(r.kind) ||
+  ["table", "document", "spreadsheet", "slides", "diff", "diagram"].includes(r.kind) ||
   (r.kind === "file" &&
     r.size <= OFFICE_LIMITS.inputBytes &&
     (Boolean(officeFormatOf(r.name ?? "", r.contentType)) || isReadFile(r.name ?? "", r.contentType)));
@@ -377,7 +384,7 @@ export async function openPublicDrive(deps: PublicLinkDeps, token: string) {
         name: row.name,
         kind: row.kind,
         size: row.size,
-        media: media(row),
+        media: media(row) ?? (isPdf(row) ? PDF : null),
         preview: previewable(row),
       },
     ],
@@ -406,17 +413,22 @@ export async function publicDrivePreview(deps: PublicLinkDeps, token: string, ke
   const { link, row } = await resolve(deps, token, key);
   if (!previewable(row)) throw missing();
   const actor = person(link.createdBy);
-  if (row.kind === "file") {
-    const preview = await officePreview(deps, actor, link.orgId, row.artifactId, row.version);
+  if (row.kind === "file" || row.kind === "slides") {
+    const preview =
+      row.kind === "slides"
+        ? await savedDeckPreview(deps, link.orgId, row.artifactId, row.version)
+        : await officePreview(deps, actor, link.orgId, row.artifactId, row.version);
     if (preview.kind !== "deck") return preview;
+    // An uploaded deck's preview is the app's own; a saved one's is made for visitors already.
+    const deck = row.kind === "slides" ? preview.deck : deckForVisitors(preview.deck);
     // JSON carries no bytes, and an address of each picture would be one more to guard: they go inside.
     const media = Object.fromEntries(
-      Object.entries(preview.deck.media).map(([name, { bytes, ...m }]) => [
+      Object.entries(deck.media).map(([name, { bytes, ...m }]) => [
         name,
         bytes ? { ...m, url: `data:${m.type};base64,${Buffer.from(bytes).toString("base64")}` } : m,
       ]),
     );
-    return { ...preview, deck: { ...preview.deck, media } };
+    return { ...preview, deck: { ...deck, media } };
   }
   if (row.kind === "spreadsheet") {
     const doc = docOf(await liveSnapshotOf(deps, link.orgId, row.artifactId, row.version), []);

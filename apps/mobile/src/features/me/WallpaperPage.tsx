@@ -16,38 +16,23 @@ import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import { WALLPAPER_LIFT, WALLPAPER_PAGE } from "@agenteschat/ui/sky/wallpaper";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, StyleSheet, useWindowDimensions, View } from "react-native";
+import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import {
-  GroupedHeader,
-  GroupedList,
-  GroupedRow,
-  haptics,
-  Icon,
-  PressScale,
-  SCREEN_X,
-  Text,
-  useTheme,
-  useToast,
-} from "@/ui";
+import { GroupedHeader, GroupedList, GroupedRow, haptics, PictureTile, SCREEN_X, Text, useTheme, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { ChatWallpaper, useWallpaperName, WallpaperThumb } from "../chat/ChatWallpaper";
 import { bubbleFill } from "../chat/logic";
 import { type WallpaperTarget, wallpaperHrefs, wallpaperKey } from "../chat/wallpaper-logic";
-import { pickWallpaperPhoto, setPickedWallpaperPhoto } from "../chat/wallpaper-photo";
+import { pickPhoto, setPickedWallpaperPhoto } from "../chat/wallpaper-photo";
 import { useDirectory } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { PaperScreen } from "../shared/PaperScreen";
 import { ChatPreview, SAMPLE_HUE } from "./ChatLookPage";
 
-const ANDROID = Platform.OS === "android";
-
 /** Between the tiles, across and down. */
 const GAP = 10;
 /** A tile's width to its height, a phone's screen in small (as the design). */
 const TILE_ASPECT = 0.64;
-/** A tile's corner (and on Android its press's, the ripple kept inside it). */
-const TILE_CORNER = 12;
 const FAMILIES = [
   { key: "sky", tiles: WALLPAPER_FAMILIES.sky },
   { key: "drawings", tiles: WALLPAPER_FAMILIES.drawings },
@@ -75,43 +60,22 @@ function Tile({
   width: number;
   onPress: () => void;
 }) {
-  const { colors, scheme } = useTheme();
+  const { scheme } = useTheme();
   const height = Math.round(width / TILE_ASPECT);
-  const chosen = on ? (
-    <>
-      <View pointerEvents="none" style={[styles.ring, { borderColor: colors.ink }]} />
-      <View pointerEvents="none" style={[styles.tick, { backgroundColor: colors.ink, borderColor: colors.grouped }]}>
-        <Icon name="check" size={13} color={colors.raised} />
-      </View>
-    </>
-  ) : null;
-  const press = (
-    // The press scales on iOS, the chosen ring and check with it; the pick's own selection tick is its haptic. On
-    // Android its ripple keeps to the tile's corners, which clip what the press holds: the ring, outside the tile, and
-    // the check stand over it instead.
-    <PressScale
-      haptic={false}
-      onPress={onPress}
-      accessibilityRole="radio"
-      accessibilityState={{ checked: on }}
-      accessibilityLabel={label}
-      style={ANDROID ? { width, height, borderRadius: TILE_CORNER } : { width, height }}
-    >
-      <View style={[styles.tile, { width, height, backgroundColor: WALLPAPER_PAGE[scheme] }]}>
-        <ChatWallpaper wallpaper={shows} width={width} height={height} tile />
-        <View style={[styles.mini, styles.miniTheirs, { backgroundColor: WALLPAPER_LIFT[scheme] }]} />
-        <View style={[styles.mini, styles.miniMine, { backgroundColor: mine }]} />
-        <View pointerEvents="none" style={[styles.edge, { borderColor: colors.line2 }]} />
-      </View>
-      {ANDROID ? null : chosen}
-    </PressScale>
-  );
-  if (!ANDROID) return press;
   return (
-    <View style={{ width, height }}>
-      {press}
-      {chosen}
-    </View>
+    <PictureTile
+      on={on}
+      label={label}
+      width={width}
+      height={height}
+      tick
+      onPress={onPress}
+      style={{ backgroundColor: WALLPAPER_PAGE[scheme] }}
+    >
+      <ChatWallpaper wallpaper={shows} width={width} height={height} tile />
+      <View style={[styles.mini, styles.miniTheirs, { backgroundColor: WALLPAPER_LIFT[scheme] }]} />
+      <View style={[styles.mini, styles.miniMine, { backgroundColor: mine }]} />
+    </PictureTile>
   );
 }
 
@@ -170,10 +134,10 @@ export function WallpaperPage({ target }: { target: WallpaperTarget }) {
     if (preparing) return;
     setPreparing(true);
     try {
-      const photo = await pickWallpaperPhoto(target);
+      const photo = await pickPhoto();
       if (photo === "failed") toast({ title: t("mobile.app.failed"), icon: "x" });
       else if (photo) {
-        setPickedWallpaperPhoto(photo);
+        setPickedWallpaperPhoto({ ...photo, target });
         router.push(wallpaperHrefs.photo);
       }
     } finally {
@@ -275,31 +239,8 @@ const styles = StyleSheet.create({
   previewGap: { height: 16 },
   listGap: { height: 20 },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: GAP },
-  tile: { borderRadius: TILE_CORNER, overflow: "hidden" },
-  edge: {
-    position: "absolute",
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    borderRadius: TILE_CORNER,
-    borderWidth: StyleSheet.hairlineWidth,
-  },
   // A message from each side, as the design's: theirs higher on the left, mine lower on the right.
   mini: { position: "absolute", height: 10, borderRadius: 5, boxShadow: "0px 0px 0px 0.5px rgba(0, 0, 0, 0.08)" },
   miniTheirs: { left: 7, bottom: 36, width: "58%" },
   miniMine: { right: 7, bottom: 20, width: "44%" },
-  // The chosen tile: a 2-point ring of ink, 2 points off its edge (the page shows through the gap).
-  ring: { position: "absolute", top: -4, left: -4, right: -4, bottom: -4, borderRadius: 16, borderWidth: 2 },
-  tick: {
-    position: "absolute",
-    top: 4,
-    right: 4,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
-    borderWidth: 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
 });

@@ -1153,8 +1153,8 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     description: "Meta (Facebook and Instagram) ad campaigns and results.",
     icon: "meta",
     // Meta's server takes only apps a business made in Meta for Developers. Without this server's own Meta app (the
-    // native connector, ADR 0170) it connects through Composio's own Meta app when this server has Composio, else an
-    // admin pastes theirs (`setOwnOAuthClient`).
+    // native connector, ADR 0170), or while Meta reviews it (`connectorsInReview`), it connects through Composio's own
+    // Meta app when this server has Composio, else an admin pastes theirs (`setOwnOAuthClient`).
     serverUrl: "https://mcp.facebook.com/ads",
     ownAppOnly: true,
     account: { tool: "METAADS_GET_USER", args: { fields: "id,name" }, id: ["id"], name: "name" },
@@ -1913,14 +1913,25 @@ export const MCP_PRESETS: readonly McpPreset[] = [
 
 export const mcpPreset = (id: string) => MCP_PRESETS.find((p) => p.id === id) ?? null;
 
+/**
+ * The presets by one of their addresses, read once: a connection's preset is asked for at every tool call, once per
+ * tool. Filled from the last, so of two presets with one key the list's first stays.
+ */
+const presetsBy = (key: (p: McpPreset) => string | undefined) =>
+  new Map([...MCP_PRESETS].reverse().map((p) => [key(p), p]));
+const BY_TOOLKIT = presetsBy((p) => p.composio?.toolkit);
+const BY_ADDRESS = presetsBy((p) => canonicalResource(p.serverUrl));
+const BY_HOST = presetsBy((p) => new URL(p.serverUrl).hostname);
+
 /** The preset a connection came from, by either of its addresses (its server's or its Composio toolkit's), if any. */
 export function presetForServer(serverUrl: string | null | undefined) {
   if (!serverUrl) return null;
   const toolkit = composioToolkitOf(serverUrl);
-  if (toolkit) return MCP_PRESETS.find((p) => p.composio?.toolkit === toolkit) ?? null;
-  const url = canonicalResource(serverUrl);
-  return MCP_PRESETS.find((p) => canonicalResource(p.serverUrl) === url) ?? null;
+  return (toolkit ? BY_TOOLKIT.get(toolkit) : BY_ADDRESS.get(canonicalResource(serverUrl))) ?? null;
 }
+
+/** The first preset whose server is on `host`, if any. */
+export const presetOnHost = (host: string) => BY_HOST.get(host) ?? null;
 
 /**
  * The preset a connection came from: the one it keeps when connected at an address of one's own (`McpPreset.address`),
@@ -1988,6 +1999,6 @@ export function composioAction(way: ComposioWay, name: string): string | null {
  * asks for no sign-in. An address the catalog publishes (a preset's, a Composio toolkit's) stays whole.
  */
 export const serverUrlShown = (serverUrl: string) =>
-  presetForServer(serverUrl) || composioToolkitOf(serverUrl) || !URL.canParse(serverUrl)
+  !URL.canParse(serverUrl) || presetForServer(serverUrl) || composioToolkitOf(serverUrl)
     ? serverUrl
     : new URL(serverUrl).origin;

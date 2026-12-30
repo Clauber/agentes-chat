@@ -637,3 +637,85 @@ test("a Telegram routine that hears no bot says why on its page, with the way ou
   await show(<RoutineForm editId="rt" />, { server: lacks(null, { createdByUserId: "u-joao" }) });
   expect(words()).not.toContain(NO_BOT);
 });
+
+test("a routine held by its agent's AI has the way out beside what holds it, gone once an AI is there", async () => {
+  const run = (code: string): RoutineRun =>
+    ({
+      id: "run",
+      at: "2030-01-01T09:00:00Z",
+      status: "failed",
+      code,
+      summary: "",
+      brain: null,
+      link: null,
+    }) as RoutineRun;
+  const failing = (code: string) =>
+    routineIs({ state: "failing", active: true, failuresInRow: 1 }, () => ({ runs: async () => [run(code)] }));
+  await show(<RoutineScreen id="rt" />, { server: failing("provider_no_credit") });
+  await pressAction("Failing (1 in a row)", "Use another AI");
+  expect(phone.opened.at(-1)).toBe(`/agent-ai/${ADA_ID}`);
+  // It found no AI then, and the agent has one now: nothing to change, and Run now is there.
+  await show(<RoutineScreen id="rt" />, { server: failing("no_ai") });
+  expect(words()).not.toContain("Use another AI");
+  expect(controls()).toContain("Run now");
+  // On again, though its key failed its last time: that run says so, as in the web's list of them.
+  const on = (last: RoutineRun) => routineIs({ state: "active", active: true }, () => ({ runs: async () => [last] }));
+  await show(<RoutineScreen id="rt" />, { server: on(run("credential_revoked")) });
+  expect(words()).toContain("Use another AI");
+  // Its agent answered since, or the plan that made it miss its time is back: nothing to change.
+  for (const over of [
+    { ...run("credential_revoked"), aiBack: true as const },
+    { ...run("waiting_plan_late"), status: "missed" as const },
+  ]) {
+    await show(<RoutineScreen id="rt" />, { server: on(over) });
+    expect(words()).not.toContain("Use another AI");
+  }
+});
+
+test("a routine paused at its plan's limit continues while the plan lets it, and has another AI once it doesn't", async () => {
+  const waits = {
+    id: "run",
+    at: "2030-01-01T09:00:00Z",
+    status: "waiting",
+    code: "waiting_plan",
+    summary: "",
+    brain: null,
+    link: null,
+  } as RoutineRun;
+  const paused = (over: Partial<NonNullable<Routine["usagePause"]>>) =>
+    routineIs(
+      { state: "usage_paused", usagePause: { source: "plan", resetsAt: null, extraOff: false, ...over } },
+      () => ({ runs: async () => [waits] }),
+    );
+  await show(<RoutineScreen id="rt" />, { server: paused({}) });
+  expect(words()).toContain("Continue now");
+  expect(words()).not.toContain("Use another AI");
+  for (const spent of [{ extraOff: true }, { extraUsedUp: true }]) {
+    await show(<RoutineScreen id="rt" />, { server: paused(spent) });
+    expect(words()).toContain("Use another AI");
+    expect(words()).not.toContain("Continue now");
+  }
+});
+
+test("a routine told on one's own outside chat says so where it delivers, and stops there with a way back", async () => {
+  const sent: RoutinePatch[] = [];
+  const told: Partial<Routine> = { target: { type: "dm" }, toldThere: { name: "Example Chat" } };
+  const server = routineIs(told, ({ routines: { list } }) => ({
+    update: async (_org, _id, patch) => {
+      sent.push(patch);
+      const [saved] = await list(ORG_ID);
+      if (!saved) throw new Error("no routine");
+      return { ...saved, id: "rt" };
+    },
+  }));
+  await show(page, { server });
+  expect(words()).toContain("by DM and on Example Chat");
+  await press("Where it delivers, by DM and on Example Chat");
+  await press("Stop on Example Chat");
+  await press("Undo");
+  expect(sent).toEqual([{ toldThere: false }, { toldThere: true }]);
+
+  // An older server says nothing of it.
+  await show(page, { server: routineIs({ target: { type: "dm" } }) });
+  expect(words()).not.toContain("Example Chat");
+});

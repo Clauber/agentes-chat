@@ -3,7 +3,7 @@ import type { LegalDocument } from "./types";
 export const privacyEn: LegalDocument = {
   title: "Privacy Policy",
   summary: "What we collect, what agents send where, who can see your workspace, and the rights you have.",
-  updated: "2026-12-26",
+  updated: "2026-12-29",
   sections: [
     {
       id: "overview",
@@ -221,7 +221,7 @@ export const privacyEn: LegalDocument = {
       id: "contact",
       heading: "17. Contact",
       blocks: [
-        "AGENTESCHAT, LLC, doing business as agentes.chat. Notices: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. EU, UK and Brazil data-protection inquiries reach our privacy team at the same address. For help with the Service, write to support@agentes.chat. For anything else, write to hello@agentes.chat.",
+        "AGENTESCHAT, LLC, doing business as agentes.chat. Notices: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. EU, UK and Brazil data-protection inquiries reach our privacy team at the same address. Our legal representative in Brazil is Agentes Chat Tecnologia Ltda, CNPJ 70.431.016/0001-34, reachable at privacy@agentes.chat. For help with the Service, write to support@agentes.chat. For anything else, write to hello@agentes.chat.",
       ],
     },
   ],

@@ -58,7 +58,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { paysHere } from "@/lib/store";
+import { planNextHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
 import {
   Button,
@@ -518,7 +518,13 @@ export function PlanWithoutAgent({
       ) : null}
       {free ? (
         <GroupedList>
-          <GroupedRow label={t("connectAi.own.free")} chevron onPress={() => onFree(free.machineId)} />
+          <GroupedRow
+            label={t("connectAi.own.free")}
+            // One of the two choices, as the key under it: on Android the same mark leads both, so their words line up.
+            checked={false}
+            chevron
+            onPress={() => onFree(free.machineId)}
+          />
           <GroupedRow
             label={t("agentPage.work.brain.add.title.opencode")}
             checked={withKey}
@@ -726,6 +732,7 @@ export function PlanSteps({
             <GroupedRow
               label={kind === "opencode" ? t("connectAi.own.free") : t("connectAi.own.shared")}
               {...(ownPlan ? { sub: `${planLabel(t, choice)} ${ownPlan}` } : {})}
+              checked={false}
               onPress={() => void saveOwn()}
             />
           ) : null}
@@ -841,7 +848,7 @@ function GateWait({
   if (gate.state === "loading") wait = <SkeletonList rows={2} />;
   else if (gate.state === "billing") {
     // A hold stops the Model Gateway for keys too, and paying happens on the web.
-    wait = <InfoCard icon="pause">{planHoldPhoneLine(t, org ? paysHere(can(org, "manage_billing")) : false)}</InfoCard>;
+    wait = <InfoCard icon="pause">{planHoldPhoneLine(t, planNextHere(org))}</InfoCard>;
   } else if (gate.state === "preparing") {
     const setup = gate.view;
     // A hold decides when anything runs there: it speaks alone. The wait is the app's own (its steps, the time left,

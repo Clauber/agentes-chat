@@ -34,8 +34,6 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
-import { TYPED_VALUES } from "@/i18n";
-import { Trans } from "@/i18n/Trans";
 import { inlineWords } from "@/lib/markdown";
 import { inPlaceClick } from "@/lib/navigate";
 import { useToast } from "@/lib/toast";
@@ -44,7 +42,7 @@ import { useOpenAgentPanel } from "./agent-panel-context";
 import { SiteIcon } from "./browser/SiteIcon";
 import { ChangeInChat } from "./ChangeLine";
 import { useOrg } from "./org-context";
-import { AnswerWords, type RequestAnswer, RequestCard, RequestChoices, showRequest, useExpired } from "./RequestCard";
+import { type RequestAnswer, RequestCard, RequestChoices, showRequest, useExpired } from "./RequestCard";
 import { SecretInput } from "./SecretInput";
 import { AskSecretAgain } from "./SecretItemsCard";
 import { savesToVault, VaultSaveLine, vaultSaveInput } from "./vault/VaultSave";
@@ -52,6 +50,8 @@ import "./proposals.css";
 
 /** How long a failed "Save to the Vault" keeps the typed value for Retry (ADR 0144), at most. */
 const VAULT_RETRY_MS = 2 * 60_000;
+/** A secret that was sent, on its card: the same dots whatever it is. */
+const SECRET_DOTS = "••••••••";
 
 /** The host of a site the request names (`https://host`), or null. */
 const hostOf = (site: string | null | undefined) => {
@@ -335,45 +335,35 @@ function WordsQuestionCard({ question, asker, why }: { question: AgentQuestion; 
   const agent = dir.anyAgent(question.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
   const done = current.status === "answered";
-  const who = current.answeredByUserId === me.user.id ? null : dir.memberById.get(current.answeredByUserId ?? "")?.name;
-  // Answered, or closed with no answer (its run stopped, it expired): the same card, the question still its words,
-  // and who answered what, and when, where the choices and the footer were.
-  const answerText = current.answer ?? "";
+  const by = current.answeredByUserId;
+  const who = by === me.user.id ? null : (dir.memberById.get(by ?? "")?.name ?? t("blocks.someone"));
+  // Answered, or closed with no answer (its run stopped, it expired): the same card, what was chosen marked in its
+  // place, and who answered and when where the buttons were.
   const how: RequestAnswer | undefined = done
     ? {
         done: current.answer !== null && !current.withdrawn && !current.dismissed,
-        text: current.withdrawn ? (
-          t("question.withdrawn", agentGrammar(name))
-        ) : current.dismissed ? (
-          who ? (
-            t("question.dismissed", { name: who })
-          ) : (
-            t("question.dismissedByYou")
-          )
-        ) : current.answer === null ? (
-          t(ended ? "question.alreadyAnswered" : "question.closed")
-        ) : who ? (
-          <Trans
-            i18nKey="question.answered"
-            values={{ name: who, answer: answerText }}
-            components={{ b: <AnswerWords text={answerText} /> }}
-            {...TYPED_VALUES}
-          />
-        ) : (
-          <Trans
-            i18nKey="question.answeredByYou"
-            values={{ answer: answerText }}
-            components={{ b: <AnswerWords text={answerText} /> }}
-            {...TYPED_VALUES}
-          />
-        ),
+        text: current.withdrawn
+          ? t("question.withdrawn", agentGrammar(name))
+          : current.dismissed
+            ? who
+              ? t("question.dismissed", { name: who })
+              : t("question.dismissedByYou")
+            : current.answer === null
+              ? t(ended ? "question.alreadyAnswered" : "question.closed")
+              : who
+                ? t("question.answered", { name: who })
+                : t("question.answeredByYou"),
         time: current.answeredAt ? whenAt(t, i18n.language, current.answeredAt) : undefined,
       }
     : undefined;
   // Open: a request card, the choices a list in its body, each with its number key, and "Outra resposta" the list's
-  // last line, opening a field to write one. For someone else, it says who it waits for and nothing else.
-  const mine = !done && questionWaitsOn(current, me.user.id);
+  // last line, opening a field to write one. Someone else reads the same choices, and who it waits for.
+  const forMe = questionWaitsOn(current, me.user.id);
+  const mine = !done && forMe;
   const choices = current.choices ?? [];
+  const chosen = done && current.answer !== null ? choices.indexOf(current.answer) : -1;
+  // An answer in one's own words stands where its field was.
+  const written = done && chosen < 0 ? current.answer : null;
   const send = () => {
     if (text.trim() && !tooLong && !busy) answer.mutate({ text: text.trim() });
   };
@@ -387,8 +377,8 @@ function WordsQuestionCard({ question, asker, why }: { question: AgentQuestion; 
       {error}
     </p>
   ) : null;
-  const reason = why?.trim() && !done ? <p className="rq__why rq__why--whole">{inlineWords(why, "rq-w")}</p> : null;
-  const field = writing && (
+  const reason = why?.trim() ? <p className="rq__why rq__why--whole">{inlineWords(why, "rq-w")}</p> : null;
+  const field = mine && writing && (
     <div className="rq__field">
       <Textarea
         rows={2}
@@ -422,22 +412,30 @@ function WordsQuestionCard({ question, asker, why }: { question: AgentQuestion; 
       })}
       lead={current.text}
       answer={how}
-      receipt={how?.text}
       body={
-        reason || (mine && choices.length > 0) || (mine && field) || errorLine ? (
+        reason || choices.length > 0 || written || field || errorLine ? (
           <>
             {reason}
-            {mine && choices.length > 0 && (
+            {(choices.length > 0 || written) && (
               <RequestChoices
-                choices={choices.map((label) => ({ label, busy: picking(label) }))}
+                choices={choices.map((label, i) => ({
+                  label,
+                  busy: picking(label),
+                  picked: done ? i === chosen : undefined,
+                }))}
                 onPick={(i) => pick(choices[i])}
                 disabled={busy}
+                readOnly={!mine}
                 other={
-                  writing ? undefined : { label: t("ask.otherAnswer"), onClick: () => setWriting(true), ref: reopen }
+                  written
+                    ? { label: written, picked: true }
+                    : field || !forMe
+                      ? undefined
+                      : { label: t("ask.otherAnswer"), onClick: () => setWriting(true), ref: reopen }
                 }
               />
             )}
-            {mine && field}
+            {field}
             {errorLine}
           </>
         ) : undefined
@@ -605,11 +603,12 @@ function LocationCard({ question, asker }: { question: AgentQuestion; asker?: st
   const sharedWords = () =>
     [
       by ? t("question.location.sharedBy", { name: by }) : t("question.location.shared"),
+      place?.address,
       place?.approximate ? t("question.location.approximate") : null,
     ]
       .filter(Boolean)
       .join(" · ");
-  // Decided: what was asked stays (the place, when the device named it), and how it ended where the buttons were.
+  // Decided: what was asked stays, and how it ended (with the place, when the device named it) where the buttons were.
   const outcome: Omit<RequestAnswer, "time"> = current.withdrawn
     ? { done: false, text: t("question.withdrawn", agentGrammar(name)) }
     : current.dismissed
@@ -638,8 +637,7 @@ function LocationCard({ question, asker }: { question: AgentQuestion; asker?: st
       waitingFor={t("ask.waitingFor", {
         name: dir.memberById.get(current.requestedForUserId ?? "")?.name ?? t("channel.unknownPerson"),
       })}
-      // The agent's words while it asks; decided, the place it was given, when its device named one.
-      lead={done ? (place?.address ?? undefined) : current.text}
+      lead={current.text}
       answer={how}
       body={
         error ? (
@@ -699,6 +697,8 @@ export function SecretCard({
   const navigate = useNavigate();
   const [value, setValue] = useState("");
   const [username, setUsername] = useState("");
+  // Typed and sent here: what stood around the value (its username, the Vault's line) stays, off, so the card keeps its size.
+  const [sent, setSent] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // "Save to the Vault" (ADR 0144): a site's password or a variable, saved after it went to the computer.
   const [keep, setKeep] = useState(true);
@@ -728,13 +728,18 @@ export function SecretCard({
   useEffect(() => {
     if (pending) return;
     setValue("");
-    setUsername("");
-  }, [pending]);
+    if (!sent) setUsername("");
+  }, [pending, sent]);
   const savable = mine && savesToVault(current);
   // What they already keep in the Vault for it: shared in one press, before any field (ADR 0144 §6).
   const { saved, loading: looking } = useSavedForSecret(org.id, current.id, savable && pending);
   const [another, setAnother] = useState(false);
-  const typing = saved.length === 0 || another;
+  // Ended while on screen, the card keeps its size: its fields stay, empty and off. Come back to, it has none.
+  const wasOpen = useRef(pending);
+  // What was offered stays on the card once one of it was shared, marked.
+  const offered = useRef(saved);
+  if (pending) offered.current = saved;
+  const typing = offered.current.length === 0 || another;
   const withUsername = asksUsername(current);
   // Refused: the computer can't take it now and the card goes on, or the request ended and the card says how.
   const failed = async (err: unknown) => {
@@ -800,6 +805,7 @@ export function SecretCard({
     onMutate: () => setError(null),
     onSuccess: (res, { text, keep }) => {
       setValue("");
+      setSent(true);
       live.secretAnswered(res);
       if (keep) saveToVault(vaultSaveInput(current, text));
     },
@@ -833,8 +839,9 @@ export function SecretCard({
     deliver.mutate({ text: value, user, keep: savable && keep }, { onSettled: () => deliver.reset() });
   };
   const label = secretLabel(t, current, agentName);
-  // A request card; only the person asked gets the field (the whole card is its form). Closed, the same card: how it
-  // ended and when where the field and the buttons were, never its value.
+  // A request card; only the person asked gets the field (the whole card is its form). Closed, the same card: what was
+  // shared marked in its place, else dots of one fixed length (never its value, nor how long it is), and how it ended
+  // and when where the buttons were.
   const ended = secretEndedAt(current);
   const how: RequestAnswer | undefined = pending
     ? undefined
@@ -857,6 +864,14 @@ export function SecretCard({
         ) : undefined,
       };
   const host = hostOf(current.site);
+  const choices = (list: typeof saved) =>
+    list.map((s) => ({
+      id: s.id,
+      label: s.username || s.title,
+      description: s.username && s.title !== host ? s.title : undefined,
+      busy: share.isPending && share.variables === s.id,
+      picked: share.isSuccess && !share.isPending ? share.variables === s.id : undefined,
+    }));
   return (
     <>
       <RequestCard
@@ -868,8 +883,7 @@ export function SecretCard({
         mine={mine}
         waitingFor={t("ask.waitingFor", { name: person })}
         answer={how}
-        // The agent's words while it's asked; closed, the card keeps what it was and how it ended.
-        lead={pending ? current.purpose : undefined}
+        lead={current.purpose}
         // What it is, and where it's typed only when that's a place the person knows (a site, a file): nothing about
         // how it travels or that it's encrypted (ADR 0273).
         // The site's mark at the text's size before where it's typed; no icon beside the title.
@@ -886,20 +900,16 @@ export function SecretCard({
               .join(" · ") || undefined,
         }}
         body={
-          mine && pending ? (
+          mine && (pending || (wasOpen.current && current.status !== "delivered")) ? (
             <>
-              {saved.length > 0 && (
+              {offered.current.length > 0 && (
                 <>
                   <p className="rq__note">{t("vault.card.already", { agent: agentName })}</p>
                   <RequestChoices
-                    choices={saved.map((s) => ({
-                      id: s.id,
-                      label: s.username || s.title,
-                      description: s.username && s.title !== host ? s.title : undefined,
-                      busy: share.isPending && share.variables === s.id,
-                    }))}
+                    choices={choices(offered.current)}
                     onPick={(i) => saved[i] && share.mutate(saved[i].id)}
                     disabled={busy}
+                    readOnly={!pending}
                     other={another ? undefined : { label: t("vault.card.another"), onClick: () => setAnother(true) }}
                   />
                 </>
@@ -923,9 +933,10 @@ export function SecretCard({
                   {codeDigits ? (
                     // A verification code (ADR 0144): one box per digit, typed by the agent's browser, never saved.
                     <CodeInput
+                      size="md"
                       length={codeDigits}
                       max={CODE_DIGITS.max}
-                      value={value}
+                      value={pending ? value : ""}
                       onChange={setValue}
                       label={label}
                       boxLabel={(n, total) => t("vault.card.codeBox", { n, total })}
@@ -934,8 +945,10 @@ export function SecretCard({
                     />
                   ) : (
                     <SecretInput
-                      value={value}
-                      placeholder={t(withUsername ? "vault.field.password" : "secret.placeholder")}
+                      value={pending ? value : ""}
+                      placeholder={
+                        pending ? t(withUsername ? "vault.field.password" : "secret.placeholder") : undefined
+                      }
                       aria-label={label}
                       invalid={Boolean(error)}
                       disabled={looking}
@@ -952,9 +965,37 @@ export function SecretCard({
                 </p>
               )}
               {savable && typing && (
-                <VaultSaveLine request={current} checked={keep} onCheckedChange={setKeep} disabled={busy || looking} />
+                <VaultSaveLine
+                  request={current}
+                  checked={pending && keep}
+                  onCheckedChange={setKeep}
+                  disabled={busy || looking}
+                />
               )}
             </>
+          ) : mine && current.status === "delivered" ? (
+            share.isSuccess ? (
+              <>
+                <p className="rq__note">{t("vault.card.already", { agent: agentName })}</p>
+                <RequestChoices
+                  choices={choices(offered.current)}
+                  other={another ? undefined : { label: t("vault.card.another") }}
+                  readOnly
+                />
+              </>
+            ) : (
+              <>
+                {sent && withUsername && (
+                  <div className="rq__field">
+                    <Input value={username} aria-label={t("vault.field.usernamePlaceholder")} disabled />
+                  </div>
+                )}
+                <RequestChoices choices={[]} other={{ label: SECRET_DOTS, picked: true }} readOnly />
+                {sent && savable && (
+                  <VaultSaveLine request={current} checked={keep} onCheckedChange={setKeep} disabled />
+                )}
+              </>
+            )
           ) : undefined
         }
         actions={
@@ -985,7 +1026,7 @@ export function SecretCard({
         }
         what={label}
         onSubmit={mine && pending ? submit : undefined}
-        locked={busy}
+        locked={busy || (!pending && current.status !== "delivered")}
       />
       {(vaultSave === "failed" || vaultSave === "dropped") && (
         <div className="vlt-save__failed">

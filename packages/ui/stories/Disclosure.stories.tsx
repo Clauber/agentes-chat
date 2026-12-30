@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { type ComponentProps, useId, useState } from "react";
 import { fn } from "storybook/test";
 import { Avatar } from "../src/components/Avatar";
+import { Button } from "../src/components/Button";
 import { Disclosure } from "../src/components/Disclosure";
 
 const meta = {
@@ -28,30 +29,28 @@ type Story = StoryObj<Partial<ComponentProps<typeof Disclosure>>>;
 export const Closed: Story = {};
 export const Open: Story = { args: { defaultOpen: true } };
 
-function CardSection() {
+function LineAndBody() {
   const [open, setOpen] = useState(true);
   const id = useId();
   return (
-    <section className="ac-card wg wg--fixed">
-      <div className="wg__head">
-        <h2 className="wg__title">
-          <Disclosure
-            className="wg__toggle"
-            summary="Recent conversations"
-            controls={id}
-            open={open}
-            onOpenChange={setOpen}
-          />
-        </h2>
-        <a href="#conversations">View all</a>
+    <>
+      <div style={{ display: "flex", justifyContent: "space-between", gap: "var(--space-4)" }}>
+        <Disclosure
+          className="ac-iconline"
+          summary="Adjust the time"
+          controls={id}
+          open={open}
+          onOpenChange={setOpen}
+        />
+        <Button variant="link">Use the workspace's</Button>
       </div>
-      <div id={id} hidden={!open} style={{ padding: "var(--space-4)" }}>
-        The team meeting moved to Friday.
+      <div id={id} hidden={!open} style={{ paddingBlock: "var(--space-2)" }}>
+        Every weekday at 08:00.
       </div>
-    </section>
+    </>
   );
 }
-export const SeparateBody: Story = { render: () => <CardSection /> };
+export const SeparateBody: Story = { render: () => <LineAndBody /> };
 export const WithReset: Story = {
   name: "With back to defaults",
   args: { defaultOpen: true, reset: { label: "Back to defaults", onReset: fn() } },

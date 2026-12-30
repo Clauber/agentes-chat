@@ -24,7 +24,7 @@ import { releaseAddresses } from "./agent-mail/addresses";
 import { releaseOwnDomain } from "./agent-mail/domains";
 import { recordAudit } from "./audit";
 import { orgMessageCount } from "./billing-link";
-import { caches } from "./cache";
+import { caches, invalidateOrg } from "./cache";
 import { stopOrgWork } from "./cancel";
 import { type ConnectorDeps, revokeAtProvider } from "./connectors/connections";
 import { emailLocale, modeStamp, queueEmail } from "./email";
@@ -656,8 +656,7 @@ export async function purgeWorkspace(
       .catch(() => undefined);
   }
   for (const install of gone.installs) forgetInstallationTokens(install.id);
-  caches.standing.delete(`${orgId}:`);
-  caches.membership.deletePrefix(`${orgId}:`);
+  invalidateOrg(orgId);
   // On a server without the operator API, the only trace it leaves.
   deps.log?.info("workspace deleted", { orgId, requestedBy: gone.requestedBy, via: gone.via });
   return true;

@@ -244,6 +244,26 @@ describe("receipts", () => {
     } as Message);
     expect(receiptView(listed.m1).status).toEqual({ kind: "passed", agents: ["ada"] });
     expect(receiptTicks(listed.m1)).toBe("checks");
+    // Read again, it does ask for something: the receipt says so, live and after a reload.
+    const again = step(s, {
+      type: "message.routed",
+      messageId: "m1",
+      seenBy: ["atlas"],
+      pickedBy: [],
+      strategy: "router",
+      request: true,
+    });
+    expect(receiptView(again.m1).status).toEqual({ kind: "passed", agents: ["ada"], request: true });
+    const reloaded = seedReceipt({}, {
+      ...person(),
+      receipts: {
+        seenBy: ["ada", "atlas"],
+        pickedBy: ["ada"],
+        handled: [{ agentId: "ada", runId: "r0", status: "done", passed: true }],
+        request: true,
+      },
+    } as Message);
+    expect(receiptView(reloaded.m1).status).toEqual({ kind: "passed", agents: ["ada"], request: true });
     // One answer is the answer, whoever else passed.
     let two = routedTo(["ada", "atlas"]);
     two = step(two, {

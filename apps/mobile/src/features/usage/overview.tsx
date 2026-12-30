@@ -9,10 +9,11 @@ import {
   sourceNote,
   sourcePickLine,
 } from "@agenteschat/client/lib/usage-overview";
+import type { UsageWay } from "@agenteschat/client/lib/usage-parts";
 import { firstDay, statusLine } from "@agenteschat/client/lib/usage-parts";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View, type ViewInstance } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, EmptyState, IconButton, Refreshing, Text } from "@/ui";
 import { router } from "@/ui/navigation";
@@ -41,6 +42,8 @@ export function UsageOverviewCards({
   onPeriod,
   account,
   onAccount,
+  way,
+  onWays,
 }: {
   view: UsageOverview;
   /** The last view's numbers stand in while the next period's or account's load. */
@@ -50,6 +53,8 @@ export function UsageOverviewCards({
   account: string | null;
   /** Every account (null) or one; `top`: picked down the page, whose view then starts at the page's top. */
   onAccount: (key: string | null, top?: boolean) => void;
+  way?: UsageWay | undefined;
+  onWays?: ((ways: ViewInstance) => void) | undefined;
 }) {
   const { t } = useTranslation();
   const sources = useMemo(() => overviewSources(t, view.sources ?? []), [t, view.sources]);
@@ -74,6 +79,8 @@ export function UsageOverviewCards({
               view={view}
               sources={shown ? [] : sources}
               onAccount={open}
+              way={way}
+              onWays={onWays}
               aside={!shown && !firstDay(view) ? <Tell view={view} /> : null}
             />
           ) : (

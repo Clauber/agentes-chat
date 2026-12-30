@@ -387,6 +387,8 @@ export interface Host {
   diskAccess(): Promise<boolean>;
   /** macOS: whether the app, and the runners it starts, may use other apps' controls (asks nothing). True elsewhere. */
   accessibilityAccess(): Promise<boolean>;
+  /** macOS: asks for Accessibility as `requestScreenAccess` asks for Screen Recording. It takes effect at once. */
+  requestAccessibilityAccess(): Promise<boolean>;
   /** macOS: a short Bonjour browse, which raises the Local Network prompt the first time. Nothing says the answer. */
   askLocalNetwork(): Promise<void>;
   /** System Settings › Privacy & Security on the permission's own list (the microphone: for voice messages). */

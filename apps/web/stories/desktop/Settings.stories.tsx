@@ -53,12 +53,22 @@ const dangerDialog = (fold: string, button: string) => async () => {
   await dialogOpen();
 };
 
-/** This Mac's sections at the end of the settings list, Overview marked while two things need the person. */
+/** This Mac's sections at the end of the settings list, opened, Overview marked while two things need the person. */
 export const ThisMac: StoryObj = screen(settings("general"), {
   desktop: { health: { needs: 2, server: true } },
-  play: () => scrollTo("Server on this Mac"),
+  play: async () => {
+    await userEvent.click(await page().findByRole("button", { name: /^This Mac/ }, { timeout: 5000 }));
+    await scrollTo("Server on this Mac");
+  },
 });
 ThisMac.name = "This Mac in the settings list";
+
+/** Advanced and This Mac closed, as they come: This Mac's header carries the mark of what needs the person. */
+export const ThisMacClosed: StoryObj = screen(settings("general"), {
+  desktop: { health: { needs: 2, server: true } },
+  play: () => scrollTo("This Mac"),
+});
+ThisMacClosed.name = "This Mac closed in the settings list";
 
 /** Appearance: how a right click looks (the app's menu or the system's), only in the app. */
 export const Account: StoryObj = screen(settings("appearance"), { desktop: {}, play: () => scrollTo("Right click") });

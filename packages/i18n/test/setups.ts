@@ -113,6 +113,7 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "sidebarColumn.settingsServer",
     // Settings › About's newer release and computers ahead: self-hosted servers only (`useServerUpdate`).
     "settings.about.update.",
+    "settings.about.callsUpdate",
     "settings.about.computersAhead_one",
     "settings.about.computersAhead_other",
     // A server that sends no e-mail can't confirm a new address: only there (`email.no_mail`).
@@ -140,6 +141,8 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "connectors.needsApp",
     // An MCP server can't fetch the client ID metadata document from a non-public `PUBLIC_URL`: the Cloud's is public.
     "connectFlow.needsPublicUrl",
+    // Composio's key isn't set on this server: the listing marks it off the Cloud only (`composioOffers`).
+    "connectFlow.ownApp.composio",
     // The server's own GitHub App lacks its callback URL: an app made from Settings, which the Cloud never has.
     "githubApp.callback.",
     "brain.reasons.no_computer",
@@ -286,6 +289,7 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "desktop.background.bodyMac",
     // The steps in System Settings show only for a permission macOS refused (Pair.tsx `PermissionAskSheet`).
     "desktop.permissionAsk.steps.",
+    "desktop.permissionAsk.stillOff",
     // The app icon's hint shows only in the Mac's desktop app (AppIconPicker.tsx): its Dock and Finder.
     "appIcon.hintMac",
     "desktop.prefs.updates.",

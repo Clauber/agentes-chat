@@ -1,4 +1,5 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
+import { spawn } from "node:child_process";
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ASK_IN_CHAT, approvalMessage, PLAN_MESSAGE } from "@agenteschat/adapters/command-policy";
@@ -7,6 +8,7 @@ import { sealSecret, secretAad } from "@agenteschat/adapters/secret-box";
 import { brainKey } from "../../runner/brain";
 import {
   CODEX_LIVE_SEARCH,
+  CODEX_THREAD_HELD_MS,
   type CodexBrainEvent,
   CodexEventMapper,
   CodexThreads,
@@ -41,11 +43,19 @@ import { removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
 const servers: CodexAppServers[] = [];
-const ENV = ["FAKE_CODEX_LOG", "FAKE_CODEX_NO_APP", "FAKE_CODEX_EXEC_MS", "FAKE_CODEX_PLUGINS"];
+const ENV = [
+  "FAKE_CODEX_LOG",
+  "FAKE_CODEX_NO_APP",
+  "FAKE_CODEX_EXEC_MS",
+  "FAKE_CODEX_PLUGINS",
+  "FAKE_CODEX_LOCK",
+  "FAKE_CODEX_LINGER_MS",
+];
 const CODEX_HOME = process.env.CODEX_HOME;
 afterEach(() => {
   for (const s of servers.splice(0)) s.close();
   for (const k of ENV) delete process.env[k];
+  setSystemTime();
   if (CODEX_HOME === undefined) delete process.env.CODEX_HOME;
   else process.env.CODEX_HOME = CODEX_HOME;
   removeDirs(dirs);
@@ -669,6 +679,151 @@ test.skipIf(!posix)("cancel: the turn is interrupted, ends canceled, and the pro
   expect(t.runs.size).toBe(0);
 });
 
+test.skipIf(!posix)(
+  "a turn sent right after a stop waits for the stopped app-server to exit, then resumes the same thread",
+  async () => {
+    const t = await setup();
+    process.env.FAKE_CODEX_LOCK = path.join(t.root, "lock");
+    process.env.FAKE_CODEX_LINGER_MS = "700";
+    const stopped = start(t.ctx, request(12, "WAIT"));
+    await waitFor(() => deltas(stopped.events).includes("Working"), 10_000);
+    stopped.abort.abort();
+    const next = start(t.ctx, request(13, "hello", { promptFresh: "the whole conversation" }));
+    await Promise.all([stopped.done, next.done]);
+    expect(next.events.at(-1)).toMatchObject({ type: "done", text: "pong" });
+    expect(t.starts().map((s) => s.start)).toEqual(["app-server", "app-server"]);
+    // Asked once: the one before had let the thread go by then.
+    expect(t.rpcs("thread/resume")).toHaveLength(1);
+    expect(t.rpcs("thread/start")).toHaveLength(1);
+    expect(next.events.some((e) => e.type === "session_fresh")).toBe(false);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "a thread another process still has is asked for again, on an app-server and on exec, never begun anew",
+  async () => {
+    const t = await setup();
+    const lock = path.join(t.root, "lock");
+    process.env.FAKE_CODEX_LOCK = lock;
+    new CodexThreads(codexThreadsFile(t.home)).set(SESSION, THREAD);
+    // A process this runner doesn't know (one the runner before it left behind), gone in a moment.
+    const hold = () => writeFileSync(lock, String(spawn("sleep", ["0.7"]).pid));
+    hold();
+    const app = start(t.ctx, request(2, "hi"));
+    await app.done;
+    expect(app.events.at(-1)).toMatchObject({ type: "done", text: "pong" });
+    expect(t.rpcs("thread/resume").length).toBeGreaterThan(1);
+    expect(t.rpcs("thread/start")).toHaveLength(0);
+
+    // The session's own app-server, idle, has it now: it closes for exec.
+    const viaExec = { mcp: { token: "tok", url: "https://bridge.example/mcp" } };
+    const exec = start(t.ctx, request(3, "hi", viaExec));
+    await exec.done;
+    expect(exec.events.at(-1)).toMatchObject({ type: "done", text: "exec: hi" });
+    expect(t.starts().map((s) => s.start)).toEqual(["app-server", "exec"]);
+    expect(t.app.size).toBe(0);
+
+    hold();
+    const again = start(t.ctx, request(4, "hi", viaExec));
+    await again.done;
+    expect(again.events.at(-1)).toMatchObject({ type: "done", text: "exec: hi" });
+    expect(again.events.some((e) => e.type === "error")).toBe(false);
+    expect(t.starts().length).toBeGreaterThan(3);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "a stop while a turn waits for a closing app-server ends it at once, and the next turn still resumes the thread",
+  async () => {
+    const t = await setup();
+    const lock = path.join(t.root, "lock");
+    process.env.FAKE_CODEX_LOCK = lock;
+    process.env.FAKE_CODEX_LINGER_MS = "2000";
+    /** Whether the app-server that has the thread still runs. */
+    const heldBy = (pid: number) => Number(readFileSync(lock, "utf8")) === pid && process.kill(pid, 0);
+    const first = start(t.ctx, request(12, "WAIT"));
+    await waitFor(() => deltas(first.events).includes("Working"), 10_000);
+    const slow = Number(readFileSync(lock, "utf8"));
+    first.abort.abort();
+    await first.done;
+
+    // This one's own process goes at once: the slow one is still the one to wait for.
+    process.env.FAKE_CODEX_LINGER_MS = "0";
+    const second = start(t.ctx, request(13, "hello"));
+    // Sent right before its thread is opened.
+    await waitFor(() => t.rpcs("plugin/installed").length === 2, 10_000);
+    second.abort.abort();
+    await second.done;
+    expect(second.events.at(-1)).toMatchObject({ type: "error", code: "canceled" });
+    expect(heldBy(slow)).toBe(true);
+
+    process.env.FAKE_CODEX_LINGER_MS = "2000";
+    const third = start(t.ctx, request(14, "hello"));
+    await third.done;
+    expect(third.events.at(-1)).toMatchObject({ type: "done", text: "pong" });
+    expect(t.rpcs("thread/resume")).toHaveLength(1);
+    expect(t.rpcs("thread/start")).toHaveLength(1);
+
+    // On exec's road: Codex isn't even started.
+    const idle = Number(readFileSync(lock, "utf8"));
+    const exec = start(t.ctx, request(15, "hi", { mcp: { token: "tok", url: "https://bridge.example/mcp" } }));
+    await waitFor(() => t.app.size === 0, 10_000);
+    exec.abort.abort();
+    await exec.done;
+    expect(exec.events.at(-1)).toMatchObject({ type: "error", code: "canceled" });
+    expect(heldBy(idle)).toBe(true);
+    expect(t.starts().filter((s) => s.start === "exec")).toHaveLength(0);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "a thread never let go: a stop ends the asking, and past its time an app-server begins anew and exec fails",
+  async () => {
+    const t = await setup();
+    const lock = path.join(t.root, "lock");
+    process.env.FAKE_CODEX_LOCK = lock;
+    new CodexThreads(codexThreadsFile(t.home)).set(SESSION, THREAD);
+    const holder = spawn("sleep", ["60"]);
+    writeFileSync(lock, String(holder.pid));
+    const viaExec = { mcp: { token: "tok", url: "https://bridge.example/mcp" } };
+    const resumes = () => t.rpcs("thread/resume").length;
+    const execs = () => t.starts().filter((s) => s.start === "exec").length;
+    try {
+      for (const [n, asked, extra] of [
+        [2, resumes, {}],
+        [3, execs, viaExec],
+      ] as const) {
+        const turn = start(t.ctx, request(n, "hi", extra));
+        await waitFor(() => asked() > 1, 10_000);
+        turn.abort.abort();
+        await turn.done;
+        expect(turn.events.at(-1)).toMatchObject({ type: "error", code: "canceled" });
+      }
+      expect(t.rpcs("thread/start")).toHaveLength(0);
+
+      /** The turn once it asked twice more and the clock went past the time it has. */
+      const pastItsTime = async (n: number, asked: () => number, extra: Record<string, unknown>) => {
+        const before = asked();
+        const turn = start(t.ctx, request(n, "hi", extra));
+        await waitFor(() => asked() > before + 1, 10_000);
+        setSystemTime(new Date(Date.now() + CODEX_THREAD_HELD_MS));
+        await turn.done;
+        setSystemTime();
+        return turn.events.at(-1);
+      };
+      expect(await pastItsTime(4, resumes, {})).toMatchObject({ type: "done", text: "pong" });
+      expect(t.rpcs("thread/start")).toHaveLength(1);
+      expect(await pastItsTime(5, execs, viaExec)).toMatchObject({ type: "error", code: "codex_failed" });
+    } finally {
+      holder.kill();
+    }
+  },
+  20_000,
+);
+
 test.skipIf(!posix)("a usage limit is limit + plan_limit, as exec's", async () => {
   const t = await setup();
   const turn = start(t.ctx, request(13, "LIMIT"));
@@ -1117,6 +1272,49 @@ test.skipIf(!posix)(
   },
 );
 
+test.skipIf(!posix)(
+  "an accepted command that failed in the sandbox is asked once: its retry gets the same answer",
+  async () => {
+    const asked: unknown[] = [];
+    let answer: unknown = { behavior: "allow" };
+    const t = await setup({
+      ask: async (_process, _tool, args): Promise<IpcReply> => {
+        if (!args.refused) asked.push((args.input as { command: string }).command);
+        return { ok: true, text: JSON.stringify(answer) };
+      },
+    });
+    let n = 0;
+    const turn = async (prompt: string) => {
+      asked.length = 0;
+      const { events, done } = start(t.ctx, request(++n, prompt));
+      await done;
+      return { said: answerOf(events), asked: [...asked] };
+    };
+    const [install, other] = ["npm install left-pad", "npm install other"];
+    expect(await turn(`RETRY:same APPROVE ${install}`)).toEqual({ said: "decision: accept, accept", asked: [install] });
+    // One the computer decides by itself: asked of nobody, either time.
+    expect(await turn("RETRY:same APPROVE git status")).toEqual({ said: "decision: accept, accept", asked: [] });
+    // One acceptance covers one retry; and only that very command's, of the same item, in the same turn.
+    expect(await turn(`RETRY:same,same APPROVE ${install}`)).toEqual({
+      said: "decision: accept, accept, accept",
+      asked: [install, install],
+    });
+    expect((await turn(`RETRY:other APPROVE ${install}`)).asked).toEqual([install, other]);
+    for (const how of ["item", "turn"])
+      expect((await turn(`RETRY:${how} APPROVE ${install}`)).asked).toEqual([install, install]);
+    // Nor a host the network rules hold back, nor a checkpoint only a person passes: Codex took no earlier yes for these.
+    for (const how of ["network", "human"])
+      expect((await turn(`RETRY:${how} APPROVE ${install}`)).asked).toEqual([install, install]);
+    // A turn's acceptance is none for the next turn's.
+    expect((await turn(`RETRY:alone APPROVE ${install}`)).asked).toEqual([install]);
+
+    // Never accepted before: decided as any first question, a refusal included.
+    answer = { behavior: "deny", message: "A person said no." };
+    expect(await turn(`RETRY:alone APPROVE ${install}`)).toEqual({ said: "decision: decline", asked: [install] });
+    expect(await turn("RETRY:alone APPROVE gh pr merge 1")).toEqual({ said: "decision: decline", asked: [] });
+  },
+);
+
 test.skipIf(!posix)("a plan turn's approvals are refused on the computer, never asked of anyone", async () => {
   const asked: unknown[] = [];
   const told: Array<Record<string, unknown>> = [];
@@ -1163,6 +1361,24 @@ test.skipIf(!posix)(
     // A server that sends no names: nothing to compare, the process stays.
     await turn(25);
     expect(t.starts()).toHaveLength(2);
+    expect(t.app.size).toBe(1);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "an app-server of another version than the computer's Codex now is replaced at the next turn, resumed",
+  async () => {
+    const t = await setup();
+    let version = "codex-cli 0.172.0";
+    const ctx = { ...t.ctx, codexVersion: () => version };
+    await start(ctx, request(26, "hi")).done;
+    await start(ctx, request(27, "hi")).done;
+    expect(t.starts()).toHaveLength(1);
+    version = "codex-cli 0.180.0";
+    await start(ctx, request(28, "hi")).done;
+    expect(t.starts()).toHaveLength(2);
+    expect(t.rpcs("thread/resume")).toEqual([expect.objectContaining({ threadId: THREAD })]);
     expect(t.app.size).toBe(1);
   },
   20_000,

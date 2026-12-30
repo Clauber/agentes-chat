@@ -12,6 +12,7 @@ import {
   Keyboard,
   type NativeScrollEvent,
   type NativeSyntheticEvent,
+  Platform,
   ScrollView,
   type ScrollViewInstance,
   type StyleProp,
@@ -22,7 +23,8 @@ import Animated, { useAnimatedStyle, useSharedValue, withTiming } from "react-na
 import { LivePause } from "@/agent/live";
 import { FADE_OUT } from "./entrances";
 import { SheetLists } from "./Grouped";
-import { SHEET_TOP, SHEET_X } from "./rhythm";
+import { SOFT_BUTTON } from "./IconButton";
+import { SHEET_GAP, SHEET_TOP, SHEET_X } from "./rhythm";
 import { SheetContent, useSheetBody } from "./SheetContent";
 import { useSays } from "./SheetHead";
 import { motion, useTheme } from "./theme";
@@ -42,6 +44,15 @@ const SLIDE = 24;
 const AWAY = 10_000;
 const COMES = { duration: motion.base, easing: motion.easeOut };
 const GOES = { duration: motion.fast, easing: motion.easeOut };
+
+/**
+ * The least a sheet measures on an iPhone. Up to 100 points iOS 26 lifts it off the screen's edge and draws it smaller,
+ * without the home indicator's room that the foot of every sheet counts on (`useSheetBody`): a tray that says one line
+ * had it on its very edge.
+ */
+const LEAST = 102;
+/** What the head pinned over a page takes of that, at the least. */
+const HEAD = SHEET_TOP + SOFT_BUTTON + SHEET_GAP;
 
 /** For how long a page that begins further down is held there: the sheet takes its height as it opens. */
 const BEGINS_MS = 800;
@@ -243,7 +254,12 @@ function Page({
           accessibilityElementsHidden={!shown}
           importantForAccessibility={shown ? "auto" : "no-hide-descendants"}
           {...(over && !reducedMotion ? { exiting: FADE_OUT } : {})}
-          style={[body, footed ? styles.overFoot : null, shown ? null : [styles.aside, { top: -scrolled() }], moves]}
+          style={[
+            body,
+            footed ? styles.overFoot : headed ? styles.underHead : styles.whole,
+            shown ? null : [styles.aside, { top: -scrolled() }],
+            moves,
+          ]}
         >
           <LivePause paused={!shown}>
             <SheetLists inset={SHEET_X}>{children}</SheetLists>
@@ -258,6 +274,8 @@ const styles = StyleSheet.create({
   fill: { flex: 1 },
   // The foot brings the room to the sheet's edge.
   overFoot: { paddingBottom: 0 },
+  underHead: Platform.OS === "ios" ? { minHeight: LEAST - HEAD } : {},
+  whole: Platform.OS === "ios" ? { minHeight: LEAST } : {},
   // As wide as it was, so nothing in it is laid out again.
   aside: { position: "absolute", left: 0, right: 0 },
 });

@@ -53,6 +53,8 @@ export interface ToastAction {
   run: () => void;
   /** The only way back for this one thing: the same words said of another don't take its toast away. */
   keeps?: true;
+  /** Where it still does something: once this aborts, the toast keeps its words alone. */
+  until?: AbortSignal;
 }
 
 interface ToastApi {
@@ -100,7 +102,7 @@ export function createToastStore() {
       detail?: string,
       icon?: IconName,
     ) {
-      const actions = action ? (Array.isArray(action) ? action : [action]) : [];
+      const actions = (action ? (Array.isArray(action) ? action : [action]) : []).filter((a) => !a.until?.aborted);
       const text = typeof words === "string" ? words : words.text;
       const toast = {
         id: nextId++,
@@ -114,6 +116,13 @@ export function createToastStore() {
       // The same words replace the older one ("Salvo" after "Salvo": the newest detail and Desfazer).
       toasts = [...toasts.filter((t) => t.text !== text || t.actions?.some((a) => a.keeps)), toast].slice(-3);
       emit();
+      for (const action of actions)
+        action.until?.addEventListener("abort", () => {
+          toasts = toasts.map((t) =>
+            t.id === toast.id ? { ...t, actions: t.actions?.filter((a) => a !== action) } : t,
+          );
+          emit();
+        });
       setTimeout(() => {
         toasts = toasts.map((t) => (t.id === toast.id ? { ...t, leaving: true } : t));
         emit();

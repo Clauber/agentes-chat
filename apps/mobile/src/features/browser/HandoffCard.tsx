@@ -3,6 +3,7 @@ import {
   type BrowserHandoff,
   drivesOnDesktop,
   HANDOFF_OVER,
+  handoffEnding,
   handoffIsMine,
   handoffScreen,
   useBrowserHandoff,
@@ -16,11 +17,11 @@ import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, LineIcon, PressScale, Text } from "@/ui";
-import { AskButtons, AskCard, AskFoot, useAskStore } from "../chat/asks";
+import { AskButtons, AskCard, AskFoot, useAskStore, useExpired } from "../chat/asks";
 import { useCardWell, useMessageCardFrame } from "../chat/look";
 import { openComputer } from "../computer/open";
 import { IconTile } from "../connectors/ConnectorIcon";
-import { useColors, useDirectory, useEdition, useErrorToast, useMeId, useOrgId, useWhen } from "../shared/hooks";
+import { useColors, useDirectory, useEdition, useErrorToast, useMeId, useOrgId } from "../shared/hooks";
 import { agentLook, genderOf } from "../shared/logic";
 import { ownsIn } from "../shared/owner";
 import { BrowserCard } from "./BrowserCard";
@@ -40,17 +41,18 @@ import { useFinishHandoff } from "./useFinishHandoff";
  * from the message (`meta.browserHandoff`) and is refreshed from the server. A push or the inbox opens this card.
  */
 export function HandoffCard({ handoff: fromMessage }: { handoff: BrowserHandoff }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const orgId = useOrgId();
   const meId = useMeId();
   const c = useColors();
   const frame = useMessageCardFrame();
   const openId = useOpenHandoffId();
   const dir = useDirectory();
-  const when = useWhen();
   const fresh = useBrowserHandoff(orgId, fromMessage.id);
   const h: BrowserHandoff = fresh.data ?? fromMessage;
-  const state = cardStateOf(h, meId);
+  // It stops waiting the moment it expires, even before the server's event says so.
+  const expired = useExpired(h.status === "pending" ? h.expiresAt : null);
+  const state = expired ? "expired" : cardStateOf(h, meId);
   const desktop = handoffScreen(h) === "desktop";
   // A browser request whose window is on the agent's screen, for someone who may drive the screen: helped there.
   const screenQ = useDesktopStatus(orgId, h.agentId, {
@@ -65,9 +67,8 @@ export function HandoffCard({ handoff: fromMessage }: { handoff: BrowserHandoff 
   // Over: the same request card, what was asked still its words, and how it ended and who did it where its buttons were.
   if (state === "done" || state === "failed" || state === "expired" || state === "cancelled" || state === "withdrawn") {
     const name = dir.agentById.get(h.agentId)?.name ?? t("channel.unknownAgent");
-    const g = agentGrammar(name);
-    const time = h.resolvedAt ? when.short(h.resolvedAt) : "";
     const helper = h.controllerUserId ? dir.memberById.get(h.controllerUserId)?.name : undefined;
+    const ending = handoffEnding(t, i18n.language, h, { meId, helper, agent: name });
     return (
       <AskCard
         id={h.id}
@@ -83,29 +84,7 @@ export function HandoffCard({ handoff: fromMessage }: { handoff: BrowserHandoff 
           title: where(name),
           detail: null,
         }}
-        answer={{
-          done: state === "done" || state === "withdrawn",
-          words:
-            state === "done"
-              ? h.controllerUserId === meId
-                ? t(desktop ? "desktop.card.doneByYou" : "browser.card.doneByYou", { ...g, time, agent: name })
-                : helper
-                  ? t(desktop ? "desktop.card.doneBy" : "browser.card.doneBy", {
-                      ...g,
-                      time,
-                      agent: name,
-                      name: helper,
-                    })
-                  : t(desktop ? "desktop.card.doneAt" : "browser.card.doneAt", { ...g, time, agent: name })
-              : state === "failed"
-                ? t("browser.card.failed")
-                : state === "cancelled"
-                  ? t("browser.card.cancelled")
-                  : state === "withdrawn"
-                    ? t("browser.card.withdrawn", g)
-                    : t("browser.card.expired", g),
-          note: state === "failed" ? h.note : null,
-        }}
+        answer={{ done: ending.done, words: ending.text, time: ending.time, note: state === "failed" ? h.note : null }}
       />
     );
   }

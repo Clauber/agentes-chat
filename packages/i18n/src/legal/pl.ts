@@ -198,7 +198,7 @@ export const legalPl: Partial<Record<LegalKind, LegalDocument>> = {
       "Jakie dane zbieramy, co i dokąd wysyłają agenci, kto może widzieć Twój obszar roboczy oraz jakie przysługują Ci prawa.",
     courtesy:
       "Niniejszy dokument jest tłumaczeniem grzecznościowym. W przypadku rozbieżności z wersją angielską pierwszeństwo ma wersja angielska.",
-    updated: "2026-12-26",
+    updated: "2026-12-29",
     sections: [
       {
         id: "overview",
@@ -416,7 +416,7 @@ export const legalPl: Partial<Record<LegalKind, LegalDocument>> = {
         id: "contact",
         heading: "17. Kontakt",
         blocks: [
-          "AGENTESCHAT, LLC, prowadząca działalność pod nazwą agentes.chat. Zawiadomienia: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. Zapytania dotyczące ochrony danych z UE, Wielkiej Brytanii i Brazylii trafiają do naszego zespołu ds. prywatności pod tym samym adresem. Aby uzyskać pomoc dotyczącą Usługi, napisz na adres support@agentes.chat. We wszystkich innych sprawach napisz na adres hello@agentes.chat.",
+          "AGENTESCHAT, LLC, prowadząca działalność pod nazwą agentes.chat. Zawiadomienia: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. Zapytania dotyczące ochrony danych z UE, Wielkiej Brytanii i Brazylii trafiają do naszego zespołu ds. prywatności pod tym samym adresem. Naszym przedstawicielem prawnym w Brazylii jest Agentes Chat Tecnologia Ltda, CNPJ 70.431.016/0001-34, z którym można się skontaktować pod adresem privacy@agentes.chat. Aby uzyskać pomoc dotyczącą Usługi, napisz na adres support@agentes.chat. We wszystkich innych sprawach napisz na adres hello@agentes.chat.",
         ],
       },
     ],

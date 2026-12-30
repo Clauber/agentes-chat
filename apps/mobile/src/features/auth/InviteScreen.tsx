@@ -23,11 +23,13 @@ import {
 import { breaksAfterAt, emailTypoFix, isEmail } from "@agenteschat/client/lib/text";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { type ComponentRef, type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AccessibilityInfo, ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { signOut } from "@/features/account";
 import { useNow } from "@/features/shared/hooks";
+import { firstName } from "@/features/shared/logic";
 import { useOrgGate } from "@/providers/org";
 import { useSession } from "@/providers/session";
 import { Button, haptics, Icon, InfoHint, Locked, Text, useTheme } from "@/ui";
@@ -40,7 +42,7 @@ import { arriveIn, welcomeNewcomer } from "./arrive";
 import { EmailSteps } from "./EmailSteps";
 import { useHumanCheck } from "./HumanCheck";
 import { CheckCancelled, failureText } from "./human-check";
-import { InviteGone, InviteLoadFailed, InviteLoading } from "./InviteGone";
+import { InviteGone, InviteLoadFailed, InviteLoading, InviteNoRoom } from "./InviteGone";
 import { forgetInvite, keepAsk, rememberInvite, waitingAsk } from "./invite";
 import { AgentsThere, CloseIfFirst, DidYouMean, ErrorLine, LeaveButton, Said } from "./invite-parts";
 import type { Asked } from "./invite-steps";
@@ -98,7 +100,7 @@ function Invitation({ token, mail, onAsked }: { token: string; mail?: string; on
   // Paused, or being deleted: it takes nobody, as a closed link says.
   if (invitation.closed) {
     return (
-      <AuthScaffold title={t("invite.ask.closedTitle")} subtitle={t("invite.ask.closedText")} expression="closed">
+      <AuthScaffold {...closedWords(t, invitation)} expression="closed">
         <LeaveButton />
       </AuthScaffold>
     );
@@ -107,9 +109,12 @@ function Invitation({ token, mail, onAsked }: { token: string; mail?: string; on
   const org = invitation.orgName;
   if (invitation.full) {
     return (
-      <AuthScaffold title={t(modeKey(invitation, "invite.fullTitle"), { org })} subtitle={t("invite.fullLead")}>
-        <LeaveButton />
-      </AuthScaffold>
+      <InviteNoRoom
+        token={token}
+        by={invitation.invitedBy}
+        title={t(modeKey(invitation, "invite.fullTitle"), { org })}
+        lead={t("invite.fullLead")}
+      />
     );
   }
 
@@ -191,6 +196,12 @@ function Invitation({ token, mail, onAsked }: { token: string; mail?: string; on
   );
 }
 
+/** Turned off or run out, or a workspace that takes nobody now (paused, being deleted): neither names who sent it. */
+const closedWords = (t: TFunction, preview: InvitationPreview) =>
+  preview.paused
+    ? { title: t("invite.pausedTitle"), subtitle: t("invite.pausedLead") }
+    : { title: t("invite.ask.closedTitle"), subtitle: t("invite.ask.closedText") };
+
 /**
  * Which way a link asks: one question per screen when signed out where email goes out (`LinkSteps`, ADR 0090 §1);
  * the account's own form when signed in, the typed form of ADR 0068 where no email goes out, and a link that no longer
@@ -207,7 +218,8 @@ function LinkInvitation({
 }) {
   const session = useSession();
   const emails = sendsEmail(useAuthConfig().data);
-  if (session.signedIn || preview.closed || !emails) return <AskToJoin token={token} preview={preview} />;
+  if (session.signedIn || preview.closed || preview.full || !emails)
+    return <AskToJoin token={token} preview={preview} />;
   return <LinkSteps token={token} preview={preview} onAsked={onAsked} />;
 }
 
@@ -294,14 +306,25 @@ function AskToJoin({ token, preview }: { token: string; preview: InvitationPrevi
     }
   };
 
+  if (view.state === "full") {
+    const by = preview.invitedBy ? firstName(preview.invitedBy) : null;
+    return (
+      <InviteNoRoom
+        token={token}
+        by={preview.invitedBy}
+        title={t("invite.ask.fullTitle")}
+        lead={by ? t("invite.ask.fullLead", { name: by }) : t("invite.ask.fullLeadNoName")}
+      />
+    );
+  }
+
   let title: string;
   let subtitle: string | undefined;
   let expression: "happy" | "closed" | undefined;
   let body: ReactNode = null;
   switch (view.state) {
     case "closed":
-      title = t("invite.ask.closedTitle");
-      subtitle = t("invite.ask.closedText");
+      ({ title, subtitle } = closedWords(t, preview));
       expression = "closed";
       body = <LeaveButton />;
       break;

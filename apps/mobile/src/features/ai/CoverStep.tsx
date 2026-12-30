@@ -6,12 +6,13 @@ import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import Animated, { type SharedValue, useAnimatedReaction } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { dockRoom, PAGE_X, SCREEN_X, Text, useTheme } from "@/ui";
+import { dockRoom, PAGE_X, SCREEN_X, Text } from "@/ui";
 import { BUTTON_SIZES } from "@/ui/Button";
 import { NavBarScrim } from "@/ui/navigation";
 import { PageFoot } from "@/ui/PageFoot";
 import { SCROLL_BARS } from "@/ui/scroll-bars";
 import { os } from "@/ui/Text";
+import { useColors } from "../shared/hooks";
 import { groundComes, PaperBar, usePaper } from "../shared/PaperPage";
 
 const ANDROID = Platform.OS === "android";
@@ -21,8 +22,11 @@ const ANDROID = Platform.OS === "android";
  */
 const BAR_HEIGHT = 44;
 export const COVER_SCENE = 112;
-/** The back arrow over the night, in both themes (the clock over it is white too). */
-const NIGHT_INK = "#ffffff";
+/**
+ * The back arrow over the sky, night or day, in both themes (the clock over it is white too): the top of the day's sky
+ * is a deep blue, where white reads better than the page's dark ink.
+ */
+const SKY_INK = "#ffffff";
 /** Between a focused field and the keyboard (or the action over it) when the page scrolls it into view. */
 const FIELD_CLEARANCE = 24;
 /** Half the way over which the bar's ground comes in. */
@@ -33,22 +37,20 @@ const UNDER_SCENE = 4;
 const NO_WAY_BACK = { headerBackVisible: false, gestureEnabled: false };
 
 /**
- * A step under a night cover (every page of Adicionar IA, and "Quem usa?"): the scene edge to edge and up behind the
+ * A step under a cover of sky (every page of Adicionar IA, and "Quem usa?"): the scene edge to edge and up behind the
  * clear bar (`scene`, given the scroll and its whole height), then the step's title, big, with one line under it
  * (`line`: whose account, whom they answer; words, or a line of its own), then the page. The bar takes the title once it
- * has scrolled under it; over the night the clock reads in white, and on Android the back arrow too, until the bar's
+ * has scrolled under it; over the sky the clock reads in white, and on Android the back arrow too, until the bar's
  * ground comes over it. `fields`: the page has a field, scrolled clear of the keyboard on both systems. `foot`: the
- * step's one action, at the screen's foot over the keyboard (`PageFoot`). `day`: the scene is the day (a key that now thinks,
- * ADR 0160, addendum of 2026-12-13), whose light theme takes the page's own ink. `onEnd`: the flow is over, so nothing
- * goes back to a step already done: the bar has no arrow, a swipe does nothing and Android's back leaves as the button at
- * the foot does.
+ * step's one action, at the screen's foot over the keyboard (`PageFoot`). `onEnd`: the flow is over, so nothing goes
+ * back to a step already done: the bar has no arrow, a swipe does nothing and Android's back leaves as the button at the
+ * foot does.
  */
 export function CoverStep({
   scene,
   title,
   line,
   fields = false,
-  day = false,
   onEnd,
   foot,
   children,
@@ -57,31 +59,28 @@ export function CoverStep({
   title: string;
   line?: ReactNode;
   fields?: boolean;
-  day?: boolean;
   onEnd?: () => void;
   foot?: ReactNode;
   children?: ReactNode;
 }) {
-  const { colors: c, scheme } = useTheme();
-  // A light sky under the bar: the clock and the back arrow keep the theme's own dark ink.
-  const night = !(day && scheme === "light");
+  const c = useColors();
   const insets = useSafeAreaInsets();
   const { paper, onScroll } = usePaper();
   const { y, bar, gone } = paper;
   // The scene goes up behind the bar: on Android the navigator's own (Material 3's 64 points under the clock).
   const cover = (ANDROID ? bar : insets.top + BAR_HEIGHT) + COVER_SCENE;
-  // Whether the bar still stands over the night, its ground less than half in.
+  // Whether the bar still stands over the sky, its ground less than half in.
   const turns = groundComes(cover, bar) + GROUND_HALF;
-  const [overNight, setOverNight] = useState(true);
+  const [overSky, setOverSky] = useState(true);
   useAnimatedReaction(
     () => y.value < turns,
     (now, before) => {
-      if (now !== before) scheduleOnRN(setOverNight, now);
+      if (now !== before) scheduleOnRN(setOverSky, now);
     },
     [turns],
   );
   const focused = useIsFocused();
-  const tint = useMemo(() => ({ headerTintColor: overNight && night ? NIGHT_INK : c.ink }), [overNight, night, c.ink]);
+  const tint = useMemo(() => ({ headerTintColor: overSky ? SKY_INK : c.ink }), [overSky, c.ink]);
   const ended = onEnd !== undefined;
   useEffect(() => {
     if (!onEnd || !focused) return;
@@ -96,7 +95,7 @@ export function CoverStep({
   const content = (
     <>
       {scene(y, cover)}
-      {/* The night stays behind as the page goes up: the page passes over it, on a ground of its own. */}
+      {/* The sky stays behind as the page goes up: the page passes over it, on a ground of its own. */}
       <View style={[styles.body, { backgroundColor: c.bg }]}>
         <View style={styles.intro}>
           <Text
@@ -151,7 +150,7 @@ export function CoverStep({
       ) : (
         <NavBarScrim color={c.bg} />
       )}
-      {focused && night && overNight ? <StatusBar style="light" /> : null}
+      {focused && overSky ? <StatusBar style="light" /> : null}
       <PaperBar paper={paper} title={title} cover={cover} />
       {ANDROID ? <Stack.Screen options={tint} /> : null}
       {ended ? <Stack.Screen options={NO_WAY_BACK} /> : null}

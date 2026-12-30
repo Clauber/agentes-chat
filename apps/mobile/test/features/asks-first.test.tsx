@@ -436,7 +436,7 @@ const ASKS: [string, Ask][] = [
     {
       ui: <ConnectRoutineRow item={{ def: { id: "github" } } as ConnectedItem} />,
       server: routineIs({ name: "PRs waiting for review", state: "running" }),
-      press: ["PRs waiting for review"],
+      press: ["Tell me which PRs are waiting for review"],
       title: "Pause “PRs waiting for review”?",
       yes: "Pause",
       method: "routines.setActive",
@@ -582,7 +582,7 @@ test("the switch of a routine an app brought is off for who may not change it", 
     method: "routines.setActive",
     sent: [],
   });
-  expect(controls()).toEqual([expect.stringMatching(/^PRs waiting for review.*\(off\)$/)]);
+  expect(controls()).toEqual([expect.stringMatching(/^Tell me which PRs are waiting for review.*\(off\)$/)]);
 });
 
 test("a routine that isn't running is paused at once", async () => {

@@ -92,6 +92,19 @@ export const words: EmailWords = {
     button: "Yeni davet gönder",
     why: (org) =>
       `Bu e-postayı, bu daveti siz oluşturduğunuz ya da ${org} çalışma alanının üyelerini yönettiğiniz için aldınız.`,
+    full: {
+      seats: {
+        headline: "Biri yer bekliyor",
+        body: (email) => [{ b: email }, " çalışma alanınızın davetini açtı ama boş yer yok."],
+        next: "Çalışma alanını yöneten kişi bir yer ekleyebilir, ardından aynı bağlantı çalışır.",
+      },
+      link: {
+        headline: "Bir davet bağlantısı sınırına ulaştı",
+        body: () => "Biri çalışma alanınızın davet bağlantısını açtı ama bağlantı izin verilen herkesi zaten aldı.",
+        next: "Sınırı yükseltin, aynı bağlantı yeniden çalışsın.",
+      },
+      button: "Davetleri aç",
+    },
     personal: {
       body: (email) =>
         email

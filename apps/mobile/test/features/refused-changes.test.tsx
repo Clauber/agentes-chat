@@ -119,7 +119,7 @@ const CHANGES: [string, Change][] = [
             .slice(0, 1)
             .map((r) => ({ ...r, agentId: ADA_ID, name: "PRs waiting for review", active: true }));
       },
-      act: () => press(/PRs waiting for review/),
+      act: () => press(/PRs are waiting for review/),
       method: "routines.setActive",
     },
   ],

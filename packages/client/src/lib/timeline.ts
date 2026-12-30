@@ -1,7 +1,7 @@
 import { replaceEqualDeep } from "@tanstack/react-query";
 import type { Approval, Message, ReplyRef } from "../api/types";
 import type { LiveRun } from "../realtime/streams";
-import { choiceAnsweredBelow } from "./choices";
+import { pickedOnCardAbove } from "./choices";
 import { messageMediaOf } from "./media";
 import { wordsGone } from "./message-changes";
 import {
@@ -147,7 +147,8 @@ export type TimelineItem =
       grouped: boolean;
       /** A reply shown away from the message it answers (others came in between): that message, quoted. */
       context?: ReplyRef;
-      answeredChoiceId?: string;
+      /** A pick on the choice card of the row above, which says it already (`pickedOnCardAbove`). */
+      onCard?: true;
     }
   | { kind: "approval"; key: string; approval: Approval }
   | { kind: "run"; key: string; run: LiveRun };
@@ -227,13 +228,8 @@ export function buildTimeline(messages: Message[], approvals: Approval[], runs: 
     }
     if (entry.item.kind === "message") {
       const m = entry.item.message;
-      if (m.meta?.choiceReply) {
-        const above = out.at(-1);
-        if (above?.kind === "message") {
-          const id = choiceAnsweredBelow(above.message, m);
-          if (id) above.answeredChoiceId = id;
-        }
-      }
+      const above = out.at(-1);
+      const onCard = above?.kind === "message" && pickedOnCardAbove(above.message, m);
       // A routine's answer (or an automatic line: a notice) always shows its own header, and nothing groups under it.
       const routine = Boolean(routineReplyOf(m)) || isEventLine(m.meta);
       const prevRoutine = Boolean(prev && (routineReplyOf(prev) || isEventLine(prev.meta)));
@@ -267,8 +263,10 @@ export function buildTimeline(messages: Message[], approvals: Approval[], runs: 
           groupsWith(prev && { author: prev.author, createdAt: before }, m.author, lastAt) &&
           sameByline(prev?.meta, m.meta),
         ...(context ? { context } : {}),
+        ...(onCard ? { onCard } : {}),
       });
-      prev = m;
+      // It draws no name, so what its author writes next shows theirs, never read as the agent's words over it.
+      prev = onCard ? null : m;
       lastShown = m;
     } else {
       out.push(entry.item);

@@ -2,6 +2,7 @@ import type { BrowserHandoff } from "@agenteschat/client";
 import {
   drivesOnDesktop,
   HANDOFF_OVER,
+  handoffEnding,
   handoffIsMine,
   handoffScreen,
   isWaitingHandoff,
@@ -11,7 +12,7 @@ import {
   useDesktopStatus,
 } from "@agenteschat/client";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
-import { formatTime, upperFirst } from "@agenteschat/client/lib/format";
+import { upperFirst } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { Button, Icon } from "@agenteschat/ui";
 import { useQuery } from "@tanstack/react-query";
@@ -64,7 +65,6 @@ export function BrowserHandoffCard({ handoff }: { handoff: BrowserHandoff }) {
   const mineInControl = active && current.controllerUserId === me.user.id;
   const helper = current.controllerUserId ? dir.memberById.get(current.controllerUserId)?.name : undefined;
   const settled = !waiting && !active;
-  const status = current.status === "pending" ? "expired" : current.status;
   const onDesktop = handoffScreen(current) === "desktop";
   // The window of a browser request on the agent's screen, for someone who may drive that screen: they help there.
   const desktop = useDesktopStatus(org.id, current.agentId, { enabled: !onDesktop && (waiting || active) });
@@ -95,7 +95,6 @@ export function BrowserHandoffCard({ handoff }: { handoff: BrowserHandoff }) {
     else latest.current.show();
   }, [asked]);
   const showBrowser = !opensDesktop && ((here && (waiting || active)) || mineInControl);
-  const time = current.resolvedAt ? formatTime(i18n.language, current.resolvedAt) : "";
   const screenIcon = onDesktop ? "computer" : "globe";
   const groupLabel = onDesktop ? t("desktop.card.group", g) : t("browser.card.group", g);
   // A request card like every other, waiting, with someone helping or over. "Ver a tela" shows the agent's browser
@@ -109,27 +108,8 @@ export function BrowserHandoffCard({ handoff }: { handoff: BrowserHandoff }) {
   const askedName = asker ? dir.memberById.get(asker)?.name : undefined;
   const answer: RequestAnswer | undefined = settled
     ? {
-        done: status === "done" || status === "withdrawn",
-        text:
-          status === "done"
-            ? current.controllerUserId === me.user.id
-              ? t(onDesktop ? "desktop.card.doneByYou" : "browser.card.doneByYou", { time, ...g, agent: name })
-              : helper
-                ? t(onDesktop ? "desktop.card.doneBy" : "browser.card.doneBy", {
-                    ...g,
-                    time,
-                    agent: name,
-                    name: helper,
-                  })
-                : t(onDesktop ? "desktop.card.doneAt" : "browser.card.doneAt", { ...g, time, agent: name })
-            : status === "failed"
-              ? t("browser.card.failed")
-              : status === "cancelled"
-                ? t("browser.card.cancelled")
-                : status === "withdrawn"
-                  ? t("browser.card.withdrawn", g)
-                  : t("browser.card.expired", g),
-        note: status === "failed" && current.note ? <>“{inlineWords(current.note)}”</> : undefined,
+        ...handoffEnding(t, i18n.language, current, { meId: me.user.id, helper, agent: name }),
+        note: current.status === "failed" && current.note ? <>“{inlineWords(current.note)}”</> : undefined,
       }
     : undefined;
   return (

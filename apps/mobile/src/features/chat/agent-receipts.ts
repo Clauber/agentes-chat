@@ -58,6 +58,7 @@ export type ReceiptWords =
   | "receipts.line"
   | "receipts.handled"
   | "receipts.passed"
+  | "receipts.untaken"
   | "receipts.canceled"
   | "receipts.failed"
   | "receipts.nobody"
@@ -93,7 +94,11 @@ export function receiptLine(receipt: MessageReceipt | undefined): ReceiptLine | 
     case "handled":
     case "passed":
     case "canceled": {
-      const label = { key: `receipts.${status.kind}` as const, agents: status.agents };
+      const untaken = status.kind === "passed" && status.request;
+      const label = {
+        key: untaken ? ("receipts.untaken" as const) : (`receipts.${status.kind}` as const),
+        agents: status.agents,
+      };
       return { ...faces(status.agents), mark, words: null, label, action: null, alert: false };
     }
     case "waiting":

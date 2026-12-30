@@ -2,6 +2,7 @@
   "app": {
     "pt-BR": [
       "channel.original",
+      "home.customize.widgets",
       "connectors.store.apps",
       "call.page.chat",
       "agentPage.voice.looks.natural",
@@ -399,6 +400,7 @@
     ],
     "es": [
       "channel.original",
+      "home.customize.widgets",
       "meetingInvite.answer.no",
       "approval.planAsk.no",
       "call.page.chat",
@@ -732,6 +734,8 @@
       "agentEmail.folder.spam"
     ],
     "fr": [
+      "home.customize.widgets",
+      "connectorUse.resources.pages",
       "channel.original",
       "call.voice.noise.standard",
       "connectors.store.suggestions",
@@ -1022,6 +1026,7 @@
       "shell.notifications",
       "shell.routines",
       "shell.soundPixel",
+      "shell.darkToneGraphite",
       "shell.soundTactile",
       "skills.body",
       "skills.version",
@@ -1328,9 +1333,11 @@
       "agentPage.voice.paces.normal",
       "agentEmail.folder.spam",
       "agentEmail.date",
-      "agentEmail.domain.records.type"
+      "agentEmail.domain.records.type",
+      "agentEmail.signature.title"
     ],
     "de": [
+      "home.customize.widgets",
       "connectors.store.apps",
       "call.page.chat",
       "call.page.agent",
@@ -2370,6 +2377,7 @@
       "publicLink.reportLink"
     ],
     "nl": [
+      "home.customize.widgets",
       "call.voice.camera",
       "call.camera.device",
       "call.camera.numbered",
@@ -3695,6 +3703,7 @@
       "format.tokensBillions"
     ],
     "id": [
+      "connectAi.chatgptCode.where",
       "call.page.chat",
       "artifacts.versionShort",
       "coding.branch",
@@ -4308,6 +4317,7 @@
       "agentEmail.folder.spam"
     ],
     "pl": [
+      "connectAi.chatgptCode.where",
       "call.page.agent",
       "artifacts.versionShort",
       "surface.approval.pullRequest",

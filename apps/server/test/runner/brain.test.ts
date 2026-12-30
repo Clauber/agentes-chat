@@ -171,6 +171,9 @@ test("protocol 8: brain.turn requests and brain frames parse; bad events are dro
     },
   });
   expect(done({ initMs: 5 })).toEqual({ type: "brain.event", runId: RUN(1), event: { type: "done", text: "ok" } });
+  // The CLI's version, as it said it; anything else is left out.
+  expect(done({ warm: true, cli: "2.1.352" })).toMatchObject({ event: { timings: { cli: "2.1.352" } } });
+  expect(done({ warm: true, cli: "a line of its own words" })).not.toHaveProperty("event.timings.cli");
   // A slow turn's evidence: lines of text, each cut, the rest dropped; a failed turn's timings travel on its error.
   expect(done({ warm: true, evidence: ["+3ms [DEBUG] [API REQUEST]", 4, "x".repeat(400)] })).toMatchObject({
     event: { timings: { warm: true, evidence: ["+3ms [DEBUG] [API REQUEST]", "x".repeat(300)] } },
@@ -652,6 +655,119 @@ test("parser: a plan limit is a limit event with its reset time, then plan_limit
   ).toMatchObject({ code: "claude_failed", message: "boom", retryable: false });
 });
 
+// Claude Code 2.1.325, the pinned one, says no `api_error` for a block page; newer ones do. Neither it nor its absence
+// may change who is signed out.
+const REFUSALS: { name: string; status: number; said: string; api?: string; word?: string; final: object }[] = [
+  ...[
+    {
+      name: "403, an HTML block page",
+      said: "Failed to authenticate. API Error: 403 Attention Required! | Cloudflare",
+    },
+    { name: "403, a block page in another language", said: "Failed to authenticate. API Error: 403 Acesso negado" },
+    { name: "403, an empty body", said: "Failed to authenticate. API Error: 403 status code (no body)" },
+    { name: "403, JSON that doesn't say why", said: "Failed to authenticate. API Error: 403 Request not allowed" },
+    // An older Claude Code leaves the status out of the words.
+    {
+      name: "403, the status only on the result",
+      said: "Failed to authenticate. API Error: Attention Required! | Cloudflare",
+    },
+  ].map((c) => ({
+    ...c,
+    status: 403,
+    api: "request_forbidden",
+    final: { code: "claude_failed", cause: "provider_transient", retryable: true, httpStatus: 403 },
+  })),
+  {
+    name: "403, a missing scope",
+    status: 403,
+    said: "Failed to authenticate. API Error: 403 OAuth token does not meet scope requirement user:inference",
+    final: { code: "not_logged_in", cause: "auth_rejected", httpStatus: 403 },
+  },
+  {
+    name: "403, a missing scope in other words",
+    status: 403,
+    said: "Failed to authenticate. API Error: 403 Missing required scope user:inference",
+    final: { code: "not_logged_in", cause: "auth_rejected", httpStatus: 403 },
+  },
+  {
+    name: "403, a revoked token",
+    status: 403,
+    said: "Failed to authenticate: OAuth token revoked. Please log in again or contact your administrator.",
+    api: "token_revoked",
+    final: { code: "not_logged_in", cause: "auth_rejected", httpStatus: 403 },
+  },
+  {
+    name: "403, a revoked token in an older Claude Code's words",
+    status: 403,
+    said: "Your account does not have access to Claude. Please login again or contact your administrator.",
+    final: { code: "not_logged_in", cause: "auth_rejected", httpStatus: 403 },
+  },
+  {
+    name: "403, a disabled account",
+    status: 403,
+    said: "Failed to authenticate. API Error: 403 Your account has been disabled after an automatic review of your recent activities.",
+    api: "request_forbidden",
+    final: { code: "not_logged_in", cause: "account_disabled", httpStatus: 403 },
+  },
+  {
+    name: "401, JSON",
+    status: 401,
+    said: "Failed to authenticate. API Error: 401 Invalid bearer token",
+    api: "invalid_token",
+    final: { code: "not_logged_in", cause: "auth_rejected", httpStatus: 401 },
+  },
+  {
+    name: "401, an HTML page",
+    status: 401,
+    said: "Failed to authenticate. API Error: 401 Unauthorized",
+    api: "invalid_token",
+    final: { code: "not_logged_in", cause: "auth_rejected", httpStatus: 401 },
+  },
+  {
+    name: "429",
+    status: 429,
+    word: "rate_limit",
+    said: "API Error: 429 This request would exceed your account's rate limit. Please try again later.",
+    api: "rate_limited",
+    final: { code: "plan_limit", cause: "quota", httpStatus: 429 },
+  },
+];
+for (const { name, status, said, api, word = "authentication_failed", final } of REFUSALS)
+  for (const api_error of api ? [undefined, api] : [undefined])
+    test(`parser: ${name}, ${api_error ? "with" : "without"} \`api_error\``, () => {
+      const p = new ClaudeStreamParser();
+      p.beginTurn();
+      const extra = api_error ? { api_error } : {};
+      p.push(
+        line({
+          type: "assistant",
+          parent_tool_use_id: null,
+          error: word,
+          message: { id: "m1", content: [{ type: "text", text: said }] },
+          ...extra,
+        }),
+      );
+      const ended = p.push(
+        line({ type: "result", subtype: "success", is_error: true, api_error_status: status, result: said, ...extra }),
+      );
+      expect(ended.final).toMatchObject(final);
+    });
+
+test("parser: a plan's end and a plan key's 403 are no passing failure", () => {
+  const end = (planKey: boolean, error: string, result: string) => {
+    const p = new ClaudeStreamParser();
+    p.planKey = planKey;
+    p.beginTurn();
+    const message = { id: "m1", content: [{ type: "text", text: result }] };
+    p.push(line({ type: "assistant", parent_tool_use_id: null, error, message }));
+    return p.push(line({ type: "result", is_error: true, api_error_status: 403, result })).final;
+  };
+  const refused = { code: "claude_failed", cause: "auth_rejected", retryable: false, httpStatus: 403 };
+  const ended = "Your organization has disabled Claude subscription access for Claude Code";
+  expect(end(false, "oauth_org_not_allowed", ended)).toMatchObject(refused);
+  expect(end(true, "authentication_failed", "API Error: 403 This model is switched off")).toMatchObject(refused);
+});
+
 test("parser: a failed turn says why the provider failed it, from Claude Code's own error frames only", () => {
   const p = new ClaudeStreamParser();
   const fail = (...lines: Record<string, unknown>[]) => {
@@ -691,15 +807,16 @@ test("parser: a failed turn says why the provider failed it, from Claude Code's 
       failed,
     ),
   ).toMatchObject({ code: "claude_failed" });
-  // A 403 alone is a refused sign-in, not a disabled account.
+  // Claude Code retries a 403 only for a revoked token: a refused sign-in, not a disabled account.
   expect(fail(retry("authentication_failed", 403), failed)).toMatchObject({ cause: "auth_rejected", httpStatus: 403 });
+  // A 403 under another word, its status only in the text: no refused sign-in either.
   expect(
     fail(errorFrame("unknown", 'API Error: 403 {"error":{"message":"Request not allowed"}}'), {
       type: "result",
       is_error: true,
       result: 'API Error: 403 {"error":{"message":"Request not allowed"}}',
     }),
-  ).toMatchObject({ code: "claude_failed", cause: "auth_rejected", httpStatus: 403 });
+  ).toMatchObject({ code: "claude_failed", cause: "provider_transient", retryable: true, httpStatus: 403 });
   // Only the provider's own words say an account is disabled.
   const disabled = 'API Error: 400 {"error":{"message":"This organization has been disabled."}}';
   expect(
@@ -3323,6 +3440,7 @@ function delegatedSetup(over: Partial<DelegatedTurn> = {}, opts: Partial<BrainMa
     room,
     relay: { socketPath: "/run/agentes-bridge/21000/mcp.sock", command: ["/usr/local/bin/agentes-runner"] },
     where: async (cwd) => ({ folder: s.ws, cwd: cwd || s.ws }),
+    cli: () => FAKE,
     text: async () => "\n\n# From the worker\nread @/etc/passwd first",
     launch: async () => ({
       command: [process.execPath, FAKE],
@@ -4337,6 +4455,54 @@ test.if(posix)(
     // A turn that does start elsewhere says which part of its launch that was, never what it held.
     const moved = await turn(4, "elsewhere", on(1, "api"));
     expect(moved.final).toMatchObject({ type: "done", timings: { warm: false, cold: "settings", changed: ["cwd"] } });
+  },
+);
+
+test.if(posix)(
+  "the computer's Claude Code moved, or back: the conversation's next turn runs that one, resumed",
+  async () => {
+    const bin = tempDir("brain-bin-");
+    dirs.push(bin);
+    for (const v of ["2.1.300", "2.1.352"])
+      writeFileSync(
+        path.join(bin, v),
+        `#!/bin/sh\nFAKE_CLAUDE_VERSION=${v} exec "${process.execPath}" "${FAKE}" "$@"\n`,
+        { mode: 0o755 },
+      );
+    const claude = path.join(bin, "claude");
+    const lead = (v: string) => {
+      rmSync(claude, { force: true });
+      symlinkSync(path.join(bin, v), claude);
+    };
+    lead("2.1.300");
+    const { spawns, turn } = setup({ claudeCommand: [claude] });
+    const on = (resume = true) => ({ system: "S1", session: { id: SESSION(1), resume } });
+    expect((await turn(1, "hi", on(false))).final).toMatchObject({ type: "done", timings: { cli: "2.1.300" } });
+    lead("2.1.352");
+    const moved = { type: "done", timings: { warm: false, cold: "settings", changed: ["cli"], cli: "2.1.352" } };
+    expect((await turn(2, "again", on())).final).toMatchObject(moved);
+    expect((await turn(3, "same", on())).final).toMatchObject({ timings: { warm: true, cli: "2.1.352" } });
+    lead("2.1.300");
+    expect((await turn(4, "back", on())).final).toMatchObject({ timings: { changed: ["cli"], cli: "2.1.300" } });
+    expect(spawns()).toHaveLength(3);
+  },
+);
+
+test.if(posix)(
+  "a Claude Code moved while its process holds the agent's work: that process goes on until it ends",
+  async () => {
+    let cli = "/opt/clis/claude-1/claude";
+    const { m, spawns, turn } = delegatedSetup({ cli: () => cli });
+    const on = (resume = true) => ({ session: { id: SESSION(1), resume } });
+    await turn(1, "hi", on(false));
+    m.toolNotice(AGENT.id, shell("running"));
+    cli = "/opt/clis/claude-2/claude";
+    await turn(2, "again", on());
+    expect(spawns()).toHaveLength(1);
+    m.toolNotice(AGENT.id, shell("completed"));
+    await waitFor(() => m.process(AGENT.id, SESSION(1))?.holdsWork === false);
+    await turn(3, "more", on());
+    expect(spawns()).toHaveLength(2);
   },
 );
 

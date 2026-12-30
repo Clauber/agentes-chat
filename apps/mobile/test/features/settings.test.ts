@@ -103,7 +103,7 @@ describe("the workspace's settings on the phone: who opens what (the web's sub-n
     ];
     // Email (ADR 0333) is there only where the server gives agents an address.
     const agentMail = { domain: "agents.example.com", suffix: null, newAgents: true, ownDomain: false };
-    expect(visibleSections({ ...as("owner", all), agentMail }).length).toBe(SETTINGS_SECTIONS.length);
+    expect(visibleSections({ ...as("owner", all), agentMail }, true).length).toBe(SETTINGS_SECTIONS.length);
     expect(ids(all)).not.toContain("email");
     expect(visibleSections({ ...as("member", ["read"]), agentMail }).map((s) => s.id)).not.toContain("email");
     // Integration apps (ADR 0251): only for who manages connectors.
@@ -136,6 +136,17 @@ describe("the workspace's settings on the phone: who opens what (the web's sub-n
     expect(ids(["read", "view_audit"])).toContain("audit");
     expect(ids(["read", "create_agents"])).toContain("import");
     expect(visibleSections(undefined).map((s) => s.id)).toEqual(["usage", "connectors", "apps", "approvals"]);
+  });
+
+  test("Plan and billing stands with the workspace's own rows, only on a phone that may say where the plan is paid", () => {
+    const org = { id: "o", name: "Acme", role: "owner" as const, permissions: ["read", "manage_billing"] };
+    const listed = (billing: boolean) => visibleSections(org, billing).map((s) => s.id);
+    expect(listed(true)).toEqual(["members", "billing", ...listed(false).filter((id) => id !== "members")]);
+    expect(listed(false)).not.toContain("billing");
+    const personal = { ...org, mode: "personal" as const };
+    const { main, advanced } = personalSections(personal, 0, true);
+    expect(main.map((s) => s.id)).toEqual(["usage", "billing", "connectors", "vault", "computers"]);
+    expect(advanced.map((s) => s.id)).not.toContain("billing");
   });
 
   test("every settings screen is in the stack, pushed", () => {

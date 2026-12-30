@@ -674,6 +674,7 @@ test("the screen server starts while the look is written; the session waits for 
   const starting = t.desktops.ensure(dev);
   expect(t.desktops.hasActivity(dev.id)).toBe(true);
   expect(t.desktops.processId(dev.id)).toBeNull();
+  expect(t.desktops.processes(dev.id)).toBeNull();
   await waitFor(() => t.fake.of("Xtigervnc").length === 1);
   // X is up and the look still writes XFCE's files: XFCE doesn't start before they are all there.
   await new Promise((resolve) => setTimeout(resolve, 20));
@@ -681,8 +682,12 @@ test("the screen server starts while the look is written; the session waits for 
   t.fake.of("agentes-look")[0]?.exit(0);
   expect(await starting).toMatchObject({ started: true });
   expect(t.fake.of("dbus-launch")).toHaveLength(1);
+  const pids = ["Xtigervnc", "dbus-launch"].map((name) => t.fake.of(name)[0]?.pid ?? 0);
+  expect(t.desktops.processes(dev.id)).toEqual({ pids, display: 20 });
+  expect(t.desktops.processes(ops.id)).toBeNull();
   await t.desktops.stop(dev);
   expect(t.desktops.hasActivity(dev.id)).toBe(false);
+  expect(t.desktops.processes(dev.id)).toBeNull();
 
   // A screen server that doesn't start fails the start once the look is done, never under it.
   t.fake.failXvnc("no display");

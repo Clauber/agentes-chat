@@ -19,6 +19,7 @@ import {
   heldLine,
   unansweredLine,
   waitsLine,
+  withoutSignature,
 } from "@agenteschat/client/lib/agent-email";
 import { editsAgent, mayAsk, writesDm } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
@@ -62,6 +63,7 @@ import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useRefetchOnReturn, useWhen } from "../shared/hooks";
 import { AsksLine, EmailNotes, NoAgentEmail, useCopyAddress, useEmailNames, useMoveToSpam } from "./AgentEmailScreen";
 import { LINE_ICON } from "./agent-email";
+import { EmailSignature } from "./SignatureParts";
 
 /** Opens one conversation of an agent's email from one of its folders. */
 export const openAgentEmailThread = (id: string, thread: string, folder: EmailFolder) =>
@@ -352,6 +354,8 @@ function EmailCard({
   const dir = useDirectory();
   const [open, setOpen] = useState(false);
   const ours = item.direction === "out";
+  // The server's own picture of the agent's, never one that came in.
+  const signature = ours && item.signature?.picture ? item.signature : null;
   const who = ours ? agent.name : emailWho(item.fromName, item.fromAddress, names);
   const [to, more] = [item.to[0], item.to.length + item.cc.length - 1];
   // Whose answer it is says nothing of who got it.
@@ -405,9 +409,10 @@ function EmailCard({
         <HeldEmail threadId={threadId} item={item} agent={agent} />
       ) : item.text ? (
         <Text variant="body" selectable>
-          {sentText(item.text)}
+          {sentText(signature ? withoutSignature(item.text, signature) : item.text)}
         </Text>
       ) : null}
+      {signature ? <EmailSignature agent={agent.name} {...signature} /> : null}
       <EmailFiles threadId={threadId} item={item} agentId={agent.id} sending={sending} onSending={onSending} />
       {line ? <FactLine icon={LINE_ICON[line.sign]}>{line.text}</FactLine> : null}
       {unanswered ? <FactLine icon="info">{unanswered}</FactLine> : null}

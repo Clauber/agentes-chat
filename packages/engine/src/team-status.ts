@@ -3,6 +3,7 @@ import { lineInEnglish, loadAgentStatuses } from "./agent-status";
 import { readerOfRun } from "./agents-dm-reads";
 import { listApprovals } from "./approvals";
 import { seesAgentDetails } from "./audience";
+import { closedToRun } from "./calls/asked";
 import { publicChannelIds, readsOrMayJoin } from "./channels";
 import { proposalsWaitingFor } from "./context/proposals";
 import { listIssues, nameableIn } from "./issues";
@@ -11,6 +12,7 @@ import { appPageLink } from "./message-links";
 import { getMembership } from "./organizations";
 import { personBehindCall } from "./requester";
 import { isRightHandId, readsAlone, rightHandReader } from "./right-hand";
+import { askedByRunOf } from "./runs";
 import { loadTeam } from "./team";
 import type { ToolDefinition, ToolSource } from "./tools/types";
 import { cleanOutside } from "./untrusted";
@@ -58,7 +60,11 @@ export async function teamStatus(
   personId: string,
   now = new Date(),
   only?: SupervisorScope,
+  /** The run that reads it for them, which may read less (`closedToRun`). */
+  runId?: string,
 ) {
+  const closed = await closedToRun(db, orgId, runId);
+  const outOfSight = closed.length ? "you can't read from here" : "this person can't see";
   const membership = await getMembership(db, personId, orgId);
   // The department's name comes with the row: one join, never a query per agent.
   const team = (
@@ -99,7 +105,7 @@ export async function teamStatus(
             group by r.agent_id, r.channel_id`),
         )
       : [],
-    listIssues(db, { type: "person", userId: personId }, orgId, { limit: 200 }),
+    listIssues(db, { type: "person", userId: personId, runId }, orgId, { limit: 200 }),
     only ? [] : listApprovals(db, personId, orgId, { status: "pending", limit: 200 }),
     only ? 0 : proposalsWaitingFor(db, personId, orgId),
     ids.length && !only
@@ -128,6 +134,7 @@ export async function teamStatus(
     ...ended.map((r) => r.channel_id),
   ];
   let reads = await readsOrMayJoin(db, orgId, personId, places);
+  for (const id of closed) reads.delete(id);
   if (only?.shared) {
     const open = await publicChannelIds(db, orgId, places);
     reads = new Set([...reads].filter((id) => open.has(id) || id === only.channelId));
@@ -138,8 +145,9 @@ export async function teamStatus(
     return new Set(ids.filter((_, i) => readers[i] === personId));
   };
   // What they handed on runs in the agents' DM, which no person reads: it is still theirs to hear about, not others'.
+  // Where a conversation is closed, it may be that one's work.
   const theirs = await forThem(
-    only?.shared
+    only?.shared || closed.length
       ? []
       : [...runsNow.map((r) => ({ runId: r.id, channelId: r.channelId })), ...[...works.values()].flat()]
           .filter((r) => !reads.has(r.channelId))
@@ -173,7 +181,7 @@ export async function teamStatus(
     if (shown) {
       const link = shown.issue ? ` ${appPageLink(orgId, `/issues/${shown.issue.number}`)}` : "";
       working.push(`- @${a.handle}: on "${clean(shown.title)}"${where(shown.channelId)}${link}`);
-    } else if (unseen && !plain) working.push(`- @${a.handle}: busy with something this person can't see`);
+    } else if (unseen && !plain) working.push(`- @${a.handle}: busy with something ${outOfSight}`);
     else if (line) working.push(`- @${a.handle}: ${clean(lineInEnglish(line) ?? "working")}`);
     else if (status?.presence === "busy") working.push(`- @${a.handle}: working`);
     else quiet.push(`@${a.handle}`);
@@ -200,9 +208,9 @@ export async function teamStatus(
       .filter((r) => Number(r.failed) > 0)
       .map((r) => {
         const seenHere = reads.has(r.channel_id);
-        return `- @${handle.get(r.agent_id)}: ${r.failed}${seenHere ? where(r.channel_id) : " somewhere this person can't see"}`;
+        return `- @${handle.get(r.agent_id)}: ${r.failed}${seenHere ? where(r.channel_id) : ` somewhere ${outOfSight}`}`;
       });
-  const waiting = approvals.filter((a) => a.canDecide);
+  const waiting = approvals.filter((a) => a.canDecide && !closed.includes(a.channelId));
   const asked = await forThem(questions.map((q) => q.runId));
   const needs = [
     waiting.length ? `- ${waiting.length} approvals: offer_approvals shows them` : "",
@@ -279,7 +287,7 @@ export function createTeamStatusToolSource(): ToolSource {
     async execute(_input, ctx) {
       const person = await rightHandReader(ctx);
       if (!person) return { content: ONLY_ONE_READER, isError: true };
-      return { content: await teamStatus(ctx.db, ctx.orgId, person) };
+      return { content: await teamStatus(ctx.db, ctx.orgId, person, undefined, undefined, askedByRunOf(ctx)) };
     },
   };
   const supervisorTool: ToolDefinition = {
@@ -299,7 +307,7 @@ export function createTeamStatusToolSource(): ToolSource {
         channelId: ctx.channelId,
         shared: !(await readsAlone(ctx.db, ctx.channelId, person)),
       };
-      return { content: await teamStatus(ctx.db, ctx.orgId, person, new Date(), scope) };
+      return { content: await teamStatus(ctx.db, ctx.orgId, person, undefined, scope, askedByRunOf(ctx)) };
     },
   };
   const personalTool: ToolDefinition = {

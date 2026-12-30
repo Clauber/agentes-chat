@@ -22,7 +22,7 @@ export interface FakeDatabases {
   nextError: DatabaseConnectError | null;
   /** The next connection's user can change data. */
   canWrite: boolean;
-  /** A whole server's databases. */
+  /** The databases of the server every address is on. */
   server: string[];
   /** Per agent, per connection. */
   agentDatabases: Map<string, Map<string, AgentDatabase>>;
@@ -66,7 +66,7 @@ export function createFakeDatabases(log: (method: string, ...args: unknown[]) =>
       const database = input.database || url?.pathname.slice(1) || (whole ? (listed[0] ?? "") : "postgres");
       const connection: DatabaseConnection = {
         id: crypto.randomUUID(),
-        label: input.label ?? database,
+        label: input.label ?? (whole ? (input.host ?? url?.hostname ?? "") : database),
         provider: input.provider ?? "other",
         host: input.host ?? url?.hostname ?? "",
         port: input.port ?? (url?.port ? Number(url.port) : 5432),
@@ -85,7 +85,7 @@ export function createFakeDatabases(log: (method: string, ...args: unknown[]) =>
         agents: [],
       };
       fake.connections.push(connection);
-      return clone(connection);
+      return { ...clone(connection), otherDatabases: fake.server.filter((n) => n !== database).length };
     },
     update: async (orgId, connectionId, input) => {
       log("databases.update", orgId, connectionId, input);

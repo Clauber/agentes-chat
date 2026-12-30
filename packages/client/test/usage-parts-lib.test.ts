@@ -8,6 +8,7 @@ import {
   dayMarks,
   dayParts,
   firstDay,
+  groupBudget,
   hourTip,
   matchCuts,
   nightAnswers,
@@ -23,6 +24,7 @@ import {
   usageFacts,
   usageHours,
   usageKinds,
+  usageWays,
 } from "../src/lib/usage-parts";
 
 /** Consumo as one page (ADR 0296, addendum of 2026-12-23): its parts, its readings and the pictures' words. */
@@ -131,6 +133,35 @@ describe("the period by who used it", () => {
     expect(recordUse(list, [100, 700, 200], null)).toMatchObject({ at: 1, best: { key: "a" } });
   });
 
+  test("a department's budget is beside this month of every account alone, over it when over", () => {
+    const groups = [
+      { ...group("a", "agent-0"), budgetUsedPercent: 40, monthlyBudgetUsd: 150, spentUsd: 60 },
+      { ...group("b", "agent-1"), budgetUsedPercent: 104, monthlyBudgetUsd: 50, spentUsd: 52.5 },
+      { ...group("c", "agent-2"), budgetUsedPercent: 80.5 },
+      group("d", "agent-3"),
+    ];
+    const texts = (v = view()) => cuts("departments", v, groups).all.map((c) => c.budget && plain(c.budget.text));
+    expect(texts()).toEqual([
+      "US$ 60 de US$ 150 · restam US$ 90",
+      "US$ 52,50 de US$ 50 · US$ 2,50 acima",
+      "81% do orçamento",
+      undefined,
+      undefined,
+    ]);
+    const none = [undefined, undefined, undefined, undefined, undefined];
+    expect(texts(view({ period: "last30" }))).toEqual(none);
+    expect(texts(view({ account: "api" }))).toEqual(none);
+    // The budget used up alone says 100%.
+    expect(plain(groupBudget(pt, "pt-BR", { budgetUsedPercent: 99.9 })?.text)).toBe("99% do orçamento");
+    expect(plain(groupBudget(pt, "pt-BR", { budgetUsedPercent: 100 })?.text)).toBe("100% do orçamento");
+    // And so for who sees the amounts, where the share is written beside them.
+    const amounts = { monthlyBudgetUsd: 150, spentUsd: 149.9 };
+    expect(groupBudget(pt, "pt-BR", { ...amounts, budgetUsedPercent: 99.9 })?.percent).toBe(99);
+    expect(groupBudget(pt, "pt-BR", { ...amounts, budgetUsedPercent: 100 })?.percent).toBe(100);
+    // Taken off here and not answered yet: gone at once.
+    expect(groupBudget(pt, "pt-BR", { budgetUsedPercent: 40, monthlyBudgetUsd: null })).toBeNull();
+  });
+
   test("many departments fold into one row, never the agents in none; an empty department has no row", () => {
     const agents = Array.from({ length: 8 }, (_, i) => ({ agentId: `agent-${i}`, name: `A${i}`, tokens: 200 - i }));
     const groups = [...Array.from({ length: 7 }, (_, i) => group(`${i}`, `agent-${i}`)), group("empty", "gone")];
@@ -139,6 +170,29 @@ describe("the period by who used it", () => {
     expect(list.rest?.name).toBe("+4 setores");
     expect(list.all).toHaveLength(8);
     expect(matchCuts(list, "setor 5").rows.map((c) => c.name)).toEqual(["Setor 5"]);
+    // Near or over its budget, one keeps its row: the notice about it opens this list.
+    const near = groups.map((g, i) => ({ ...g, budgetUsedPercent: i === 6 ? 120 : i === 1 ? 79 : undefined }));
+    const told = cuts("departments", view({ tokens: 1_572, agents }), near);
+    expect(told.shown.map((c) => c.name)).toEqual(["Setor 0", "Setor 1", "Setor 6", "Sem setor"]);
+    expect(told.rest?.name).toBe("+4 setores");
+    const many = cuts(
+      "departments",
+      view({ tokens: 1_572, agents }),
+      groups.map((g) => ({ ...g, budgetUsedPercent: 80 })),
+    );
+    expect(many.shown).toHaveLength(8);
+    expect(many.rest).toBeNull();
+  });
+
+  test("an archived agent's use stays in the department it was in", () => {
+    const v = view();
+    v.agents = v.agents.map((a) => (a.agentId === "agent-0" ? { ...a, departmentId: "a" } : a));
+    const names = cuts("departments", v, [group("a"), group("b", "agent-1")]).all.map((c) => [c.name, c.tokens]);
+    expect(names.slice(0, 2)).toEqual([
+      ["Setor a", v.agents[0]?.tokens ?? 0],
+      ["Setor b", v.agents[1]?.tokens ?? 0],
+    ]);
+    expect(usageWays(v, [], [group("a")])).toContain("departments");
   });
 
   test("the search is there for a long list alone, and finds a model by its maker", () => {

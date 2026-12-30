@@ -412,8 +412,12 @@
   }
 }
 
-/* Its own page in the desktop app: the workspace is the window less its title bar (desktop.css), so the rail and the
-   preview fill that area, not the whole window, and their foot doesn't sink under its edge. */
+/* Its own page: the workspace is the window less the strip over it (`--window-top`), in the desktop app less its title
+   bar (desktop.css), so the rail and the preview fill that area, not the whole window, and their foot doesn't sink under
+   its edge. */
+.shell .newag {
+  --onb-h: calc(100dvh - var(--window-top));
+}
 html[data-desktop] .shell .newag {
   --onb-h: calc(100dvh - var(--titlebar-h));
 }

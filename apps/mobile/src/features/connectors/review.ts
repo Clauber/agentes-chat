@@ -36,7 +36,7 @@ export function reviewTarget(
 ): ReviewTarget {
   const server = servers?.find((s) => s.id === connectionId);
   if (server) return { kind: "server", server };
-  if (def?.kind === "catalog") return { kind: "catalog", def };
+  if (def && (def.kind === "catalog" || def.tools.length > 0)) return { kind: "catalog", def };
   return !servers || fetching ? { kind: "loading" } : { kind: "none" };
 }
 

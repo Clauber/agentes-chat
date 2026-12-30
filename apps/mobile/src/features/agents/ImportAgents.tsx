@@ -1,7 +1,8 @@
 import { type AgentGroup, useAgentGroups, useApps, useMe, useNewAgentsStartPrivate } from "@agenteschat/client";
 import { aiAppImport } from "@agenteschat/client/lib/apps";
-import { stripCodeTags } from "@agenteschat/client/lib/format";
+import { joinNames, namesText, stripCodeTags, upperFirst } from "@agenteschat/client/lib/format";
 import {
+  accessShown,
   bundleOrigin,
   cardName,
   defaultMethod,
@@ -10,9 +11,16 @@ import {
   type ImportMethod,
   importApplyErrorText,
   importFailureText,
+  itemId,
+  KEPT_NAMES,
+  kindIds,
   kindsLine,
   mcpClient,
+  notHere,
+  notHereText,
+  ownersAndRoles,
   retryable,
+  saysAccess,
   todoLine,
 } from "@agenteschat/client/lib/import/flow";
 import { EXPORT_PROMPT } from "@agenteschat/client/lib/import/index";
@@ -37,6 +45,8 @@ import {
   GroupedList,
   GroupedRow,
   Icon,
+  InfoHint,
+  LineIcon,
   Locked,
   LogoMark,
   RoleMark,
@@ -45,6 +55,7 @@ import {
   useTheme,
 } from "@/ui";
 import { router } from "@/ui/navigation";
+import { SPACE } from "@/ui/rhythm";
 import { Note, openPage } from "../ai/parts";
 import { usePersonalView } from "../settings/hooks";
 import { Gap, useUnsavedGuard } from "../settings/parts";
@@ -63,10 +74,13 @@ import {
   todoHref,
 } from "./import";
 import { IMPORT_LOGO } from "./import-logos";
+import { AUDIENCE_ICON } from "./NewAudience";
 import { type AgentImport, holdAgentImport } from "./useAgentImport";
 
 /** A source's mark in its row: a list row's tile. */
 const MARK = 32;
+/** The mark of a small line under an agent's role. */
+const FACT_MARK = 16;
 
 /** A source's logo on a neutral tile: our own mark for our export, an icon for any other app. */
 function SourceMark({ card, size = MARK }: { card: ImportCard; size?: number }) {
@@ -488,15 +502,77 @@ function RequestSteps({ card }: { card: "grok-bot" | "chatgpt-dots" | "other" })
   );
 }
 
-/** The department a new agent goes to: the workspace's own with its mark, else the name of one made with it. */
+/** The department a new agent goes to, with its mark: one made by the import gets the mark every new one starts with. */
 function GoesTo({ name, group }: { name: string; group: AgentGroup | undefined }) {
   return (
-    <View style={styles.goesTo}>
-      {group ? <RoleMark color={group.color ?? "graphite"} icon={group.icon ?? "person"} size={16} /> : null}
-      <Text variant="footnote" tone="muted" style={styles.fill}>
+    <View style={styles.fact}>
+      <LineIcon variant="footnote" size={FACT_MARK}>
+        <RoleMark color={group?.color ?? "graphite"} icon={group?.icon ?? "person"} size={FACT_MARK} />
+      </LineIcon>
+      <Text variant="footnote" tone="muted" style={styles.shrink}>
         {name}
       </Text>
     </View>
+  );
+}
+
+/** Who will be able to use a new agent, or uses one it updates now, the names behind an ⓘ. */
+function WhoUses({ who }: { who: NonNullable<ReturnType<typeof accessShown>> }) {
+  const { t } = useTranslation();
+  const { colors: c } = useTheme();
+  const words = (
+    <View style={styles.fact}>
+      <LineIcon name={AUDIENCE_ICON[who.mode]} variant="footnote" size={FACT_MARK} color={c.muted} />
+      <Text variant="footnote" tone="muted" style={styles.shrink}>
+        {who.text}
+      </Text>
+    </View>
+  );
+  return who.more.length > 0 ? (
+    <InfoHint
+      variant="footnote"
+      size={FACT_MARK}
+      name={t("common.about", { label: t("audience.section") })}
+      text={who.more.join("\n")}
+    >
+      {words}
+    </InfoHint>
+  ) : (
+    words
+  );
+}
+
+/**
+ * Under the agents that come: keep who could use each one there, and while it is on, who of them isn't here yet and
+ * which owners and roles stay behind, the first of each by name and the rest behind an ⓘ.
+ */
+function KeepAccess({ imp, planned }: { imp: AgentImport; planned: NonNullable<AgentImport["planned"]> }) {
+  const { t } = useTranslation();
+  const { bundle, items } = planned;
+  const pick = new Set(imp.picks);
+  const missing = imp.keepAccess ? notHere(items, pick) : [];
+  const left = imp.keepAccess ? ownersAndRoles(t, bundle, items, pick) : [];
+  const [first, second] = [
+    ...(missing.length > 0 ? [notHereText(t, missing)] : []),
+    ...(left.length > 0 ? [t("onboarding.import.access.left", { names: namesText(t, left, KEPT_NAMES) })] : []),
+  ];
+  const label = t("onboarding.import.access.keep");
+  const every = [
+    ...(missing.length > KEPT_NAMES ? [notHereText(t, missing, missing.length)] : []),
+    ...(left.length > KEPT_NAMES ? [t("onboarding.import.access.left", { names: joinNames(left, t) })] : []),
+  ];
+  return (
+    <GroupedList>
+      <GroupedRow
+        label={label}
+        {...(every.length > 0 ? { hint: { name: t("common.about", { label }), text: every.join("\n") } } : {})}
+        {...(first ? { status: first, subLines: 0 } : {})}
+        {...(second ? { belowText: second } : {})}
+        toggle={imp.keepAccess}
+        disabled={imp.accessSent}
+        onPress={() => imp.setKeepAccess(!imp.keepAccess)}
+      />
+    </GroupedList>
   );
 }
 
@@ -505,7 +581,7 @@ function GoesTo({ name, group }: { name: string; group: AgentGroup | undefined }
  * stays behind, as the lists' own rows. Another file or reply is the system's back away; the bar's button imports.
  */
 export function ImportPreview({ imp, orgId }: { imp: AgentImport; orgId: string }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { solo } = usePersonalView();
   const startPrivate = useNewAgentsStartPrivate();
   const departments = useAgentGroups(orgId).data;
@@ -518,6 +594,7 @@ export function ImportPreview({ imp, orgId }: { imp: AgentImport; orgId: string 
   const agents = agentRows(bundle, items, pick, imp.blocked);
   const groups = kindGroups(items, pick, imp.blocked);
   const summary = kindsLine(t, (kind) => items.filter((i) => i.kind === kind && i.action !== "skip").length);
+  const keeps = saysAccess(bundle, items);
   const nameOf = (key: string) => bundle.agents.find((a) => a.key === key)?.name ?? key;
 
   return (
@@ -541,12 +618,15 @@ export function ImportPreview({ imp, orgId }: { imp: AgentImport; orgId: string 
       <GroupedHeader>{t("onboarding.import.groups.agent")}</GroupedHeader>
       <GroupedList>
         {agents.map((a) => {
-          // A new agent says nothing: it's what every row would say.
-          const status = a.status === "create" ? "" : t(`onboarding.import.status.${a.status}`);
           const why = a.reason ? t(`onboarding.import.why.${a.reason}`) : "";
           const renamed = a.wanted ? t("onboarding.import.renamed", { handle: a.handle, wanted: a.wanted }) : "";
           const asks = a.asks ? t(`onboarding.import.asks.${a.asks}`) : "";
-          const note = [status, why, renamed, asks].filter(Boolean).join(" · ");
+          const item = items.find((i) => itemId(i) === a.id);
+          const who = item ? accessShown(t, planned, item, imp.keepAccess) : null;
+          // A new agent says nothing: it's what every row would say. One that waits for a yes says why instead.
+          const status = a.status === "create" || who?.why ? "" : t(`onboarding.import.status.${a.status}`);
+          const note = upperFirst([status, who?.why, why, renamed, asks].filter(Boolean).join(" · "), i18n.language);
+          const group = departments?.find((d) => d.name === a.department);
           const sub = [a.role, !a.wanted && a.handle && `@${a.handle}`].filter(Boolean).join(" · ");
           return (
             <GroupedRow
@@ -556,11 +636,21 @@ export function ImportPreview({ imp, orgId }: { imp: AgentImport; orgId: string 
               }
               label={a.name}
               {...(sub ? { sub, subLines: 2 } : {})}
+              // Why it starts unticked is never cut.
+              {...(who?.why ? { subLines: 0 } : {})}
               {...(note ? { belowText: note } : {})}
-              {...(a.department
+              {...(who?.text || a.department
                 ? {
-                    leadingSaid: `${t("agentGroups.group")}: ${a.department}`,
-                    below: <GoesTo name={a.department} group={departments?.find((d) => d.name === a.department)} />,
+                    leadingSaid: [
+                      ...(who?.text ? [`${t("audience.section")}: ${[who.text, ...who.more].join(". ")}`] : []),
+                      ...(a.department ? [`${t("agentGroups.group")}: ${a.department}`] : []),
+                    ].join(", "),
+                    below: (
+                      <View style={[styles.facts, note ? styles.noted : null]}>
+                        {who?.text ? <WhoUses who={who} /> : null}
+                        {a.department ? <GoesTo name={a.department} group={group} /> : null}
+                      </View>
+                    ),
                   }
                 : {})}
               checked={a.free && a.on}
@@ -575,7 +665,9 @@ export function ImportPreview({ imp, orgId }: { imp: AgentImport; orgId: string 
           );
         })}
       </GroupedList>
-      {!solo && startPrivate && agents.some((a) => a.status === "create") ? (
+      {keeps ? (
+        <KeepAccess imp={imp} planned={planned} />
+      ) : !solo && startPrivate && agents.some((a) => a.status === "create") ? (
         <GroupedFooter>{t("onboarding.import.private")}</GroupedFooter>
       ) : null}
 
@@ -585,8 +677,14 @@ export function ImportPreview({ imp, orgId }: { imp: AgentImport; orgId: string 
           <GroupedList>
             {groups.map((g) => {
               const label = t(`onboarding.import.report.kinds.${g.kind}`, { count: g.total });
+              const rows = items.filter((i) => i.kind === g.kind);
               return g.free.length > 0 ? (
-                <GroupedRow key={g.kind} label={label} toggle={g.on} onPress={() => imp.toggle(g.free, !g.on)} />
+                <GroupedRow
+                  key={g.kind}
+                  label={label}
+                  toggle={g.on}
+                  onPress={() => imp.toggle(kindIds(rows, !g.on), !g.on)}
+                />
               ) : (
                 <GroupedRow
                   key={g.kind}
@@ -656,8 +754,12 @@ function ErrorText({ text }: { text: string }) {
 }
 
 const styles = StyleSheet.create({
-  goesTo: { flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 4 },
+  facts: { gap: SPACE[1], paddingTop: SPACE[1] },
+  // As far from the line that says why as from each other.
+  noted: { paddingBottom: SPACE[1] },
+  fact: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   fill: { flex: 1 },
+  shrink: { flexShrink: 1 },
   paste: { maxHeight: 320 },
   bold: { fontWeight: "600" },
   tile: { borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", justifyContent: "center" },

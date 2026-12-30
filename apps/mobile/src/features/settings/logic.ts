@@ -50,6 +50,7 @@ export type SettingsSection =
   | "storage"
   | "computers"
   | "usage"
+  | "billing"
   | "import"
   | "vault";
 
@@ -75,8 +76,11 @@ export interface SettingsEntry {
   icon: IconName;
   /** The phone's screen for it. */
   href: string;
-  /** Who opens it: the web's rule (`apps/web/src/pages/settings-sections.ts`), but for Membros (see there). */
-  allowed: (org: OrgSummary | null | undefined) => boolean;
+  /**
+   * Who opens it: the web's rule (`apps/web/src/pages/settings-sections.ts`), but for Membros (see there). `billing`:
+   * this person has Plan and billing on this phone (`useBillingShown`).
+   */
+  allowed: (org: OrgSummary | null | undefined, billing?: boolean) => boolean;
 }
 
 /**
@@ -98,6 +102,14 @@ export const SETTINGS_SECTIONS: readonly SettingsEntry[] = [
   },
   // Cargos (ADR 0085): who manages roles, as on the web.
   { id: "roles", group: "org", icon: "shield", href: "/settings/roles", allowed: (o) => can(o, "manage_roles") },
+  // Plan and billing (ADR 0079): only where a billing service runs, for who manages it, and never on the iPhone.
+  {
+    id: "billing",
+    group: "org",
+    icon: "wallet",
+    href: "/settings/billing",
+    allowed: (_o, billing) => billing === true,
+  },
   // "IA e uso", for everyone (ADR 0063), opening on Contas as the web's: the AIs with their meters, what each agent
   // thinks with, and how much was used, in tokens and percentages; money only for who has `view_usage`.
   { id: "usage", group: "agents", icon: "chart", href: "/ai-accounts", allowed: () => true },
@@ -154,7 +166,8 @@ export const SECTION_SHORT: Partial<Record<SettingsSection, string>> = {
 };
 
 /** The sections this membership opens, in order. */
-export const visibleSections = (org: OrgSummary | null | undefined) => SETTINGS_SECTIONS.filter((s) => s.allowed(org));
+export const visibleSections = (org: OrgSummary | null | undefined, billing = false) =>
+  SETTINGS_SECTIONS.filter((s) => s.allowed(org, billing));
 
 // ── A personal workspace's settings (ADR 0159 §3) ───────────────────────────
 
@@ -167,13 +180,16 @@ export interface PersonalSettings {
 
 /**
  * A personal workspace's settings on the phone (ADR 0159 §3), from the sections this person opens, as the web lists
- * them (`personalSettingsNav`): About you, AI and usage, Connectors, Vault and Computers in one list, with People
+ * them (`personalSettingsNav`): About you, AI and usage, Plan and billing, Connectors, Vault and Computers in one list, with People
  * after About you once someone else is a member (`others`, unknown while loading: it doesn't); every other one under
  * Advanced. Only where a section is listed changes: each opens the same screen, with the same permission, as in a
  * team's workspace.
  */
-export const personalSections = (org: OrgSummary | null | undefined, others: number | undefined): PersonalSettings =>
-  personalSettingsNav(visibleSections(org), others);
+export const personalSections = (
+  org: OrgSummary | null | undefined,
+  others: number | undefined,
+  billing = false,
+): PersonalSettings => personalSettingsNav(visibleSections(org, billing), others);
 
 /**
  * A personal workspace's Advanced screen in the order it draws: Approvals first, as the web's Advanced, then the rest

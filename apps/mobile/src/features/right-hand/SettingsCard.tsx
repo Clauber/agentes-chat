@@ -40,7 +40,8 @@ import { AgentProposalView } from "../agents/ProposalCard";
 import { useDelegateUndoAction } from "../agents/RightHandDelegate";
 import { useInDock } from "../chat/ask-dock-parts";
 import { ASK_FACE, type AskAnswer, AskButtons, AskCard, AskFoot } from "../chat/asks";
-import { AgentFace } from "../shared/Face";
+import { useChipLine } from "../chat/look";
+import { AgentFace, withAgentFaces } from "../shared/Face";
 import { LoadFailed } from "../shared/FirstUse";
 import { useColors, useDirectory, useMeId, useWhen } from "../shared/hooks";
 import { RuleChoiceView } from "./RuleChoiceCard";
@@ -184,6 +185,7 @@ function SettingsRow({
         dir.anyAgent(delegate.agentId)?.name ?? "",
       )
     : null;
+  const footnote = useChipLine("footnote");
   const byRightHand = delegated && (delegate?.state === "approved" || delegate?.state === "undone");
   const outcome = proposalOutcome(t, p, meId);
 
@@ -226,7 +228,11 @@ function SettingsRow({
           <View style={styles.lines}>
             {first && delegated && !answer ? (
               <Text variant="footnote" tone="muted">
-                {delegated}
+                {withAgentFaces(
+                  delegated,
+                  [{ name: dir.anyAgent(delegate?.agentId ?? "")?.name ?? "", agentId: delegate?.agentId }],
+                  footnote,
+                )}
               </Text>
             ) : null}
             {lines.map((l) => (

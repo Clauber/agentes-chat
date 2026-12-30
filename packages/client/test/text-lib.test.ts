@@ -5,6 +5,7 @@ import {
   breaksAfterAt,
   breaksAfterDots,
   breaksAfterSlashes,
+  dotEndsLine,
   emailTypoFix,
   excerpt,
   holdsText,
@@ -254,4 +255,8 @@ test("a long text in parts: cut at a line's end, else at a space, never inside a
   expect(parts.length).toBeGreaterThan(5);
   expect(Math.max(...parts.map((part) => part.length))).toBeLessThanOrEqual(2000);
   expect(parts.join("\n")).toBe(email);
+});
+
+test("a line joined by dots never wraps to one that opens with a dot", () => {
+  expect(dotEndsLine("Ada · Due tomorrow · 3 files")).toBe("Ada\u00a0· Due tomorrow\u00a0· 3 files");
 });

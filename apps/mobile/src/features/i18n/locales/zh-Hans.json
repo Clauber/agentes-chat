@@ -180,8 +180,8 @@
     "refused": "已拒绝",
     "refusedSubF": "{{name}} 下次会记住。",
     "refusedSubM": "{{name}} 下次会记住。",
-    "alwaysUndoF": "如需撤销，请打开她的资料，在“始终批准”中操作。",
-    "alwaysUndoM": "如需撤销，请打开他的资料，在“始终批准”中操作。",
+    "alwaysUndoF": "如需撤销，请打开她的资料，在“无需询问直接执行”中操作。",
+    "alwaysUndoM": "如需撤销，请打开他的资料，在“无需询问直接执行”中操作。",
     "via": "通过",
     "answers": "回复“{{subject}}”",
     "answersFrom": "回复“{{subject}}”，来自 {{from}}",
@@ -435,8 +435,6 @@
     "question": {
       "own": "用我自己的话回答",
       "placeholder": "你的回答",
-      "answered": "{{name}} 回答：{{answer}}",
-      "answeredByYou": "你回答：{{answer}}",
       "taken": "这个问题已被回答或已关闭。",
       "closed": "未回答即已关闭。"
     },
@@ -937,11 +935,12 @@
       "routine_finished_other": "例行工作已完成",
       "routine_failed_other": "例行工作失败",
       "run_failed_other": "无法完成",
-      "admin_ask_channel_agent": "{{names}} 请你把 {{agent}} 加入 #{{label}}",
+      "admin_ask_channel_agent_other": "{{names}} 请你把 {{agent}} 加入 #{{label}}",
       "admin_ask_create_agents": "{{names}} 请求获得创建智能体的权限",
-      "admin_ask_webhook": "{{names}} 请你为例行任务设置 {{service}} Webhook",
-      "admin_ask_voice": "{{names}} 请你开启语音消息",
-      "admin_ask_connector": "{{names}} 请你连接 {{service}}",
+      "admin_ask_webhook_other": "{{names}} 请你为例行任务设置 {{service}} Webhook",
+      "admin_ask_voice_other": "{{names}} 请你开启语音消息",
+      "admin_ask_connector_other": "{{names}} 请你连接 {{service}}",
+      "admin_ask_agent_ai_other": "{{names}} 请你给现在无法回答的 {{agent}} 配一个 AI",
       "routine_paused_other": "例行工作已暂停",
       "routine_script_other": "例行工作已成为习惯",
       "routine_stalled_other": "例行工作正在等待电脑",
@@ -1067,6 +1066,7 @@
       "members": "成员, 团队",
       "invites": "邀请, 邀请函, 链接",
       "roles": "权限, 角色",
+      "billing": "账单、发票、银行卡、取消、付款、订阅、扣款",
       "usage": "费用, 开销, 套餐, token, 预算, AI 用量图表, 消耗, 模型",
       "connectors": "集成, MCP, 服务, 连接器, 应用商店",
       "skills": "技能",
@@ -1250,8 +1250,6 @@
     "openImage": "打开图片",
     "imageOf": "第 {{index}} 张图片，共 {{count}} 张",
     "place": "{{index}}/{{count}}",
-    "previous": "上一张图片",
-    "next": "下一张图片",
     "noPreviewTitle": "无预览",
     "noPreview": "这个文件无法在应用里打开。请发送到其他应用打开。",
     "album": {
@@ -1283,7 +1281,7 @@
         "pdf": "长按页面以标记一个位置"
       },
       "pdfPage": "第 {{page}} 页，共 {{count}} 页",
-      "pdfFailed": "无法显示此 PDF。"
+      "pdfFailed": "无法显示此 PDF"
     }
   },
   "issues": {
@@ -1986,6 +1984,7 @@
       "appShows": "它会自动出现在这里，在你共享之前只有你能用。",
       "appWaiting": "正在等待你的电脑…",
       "appConnected": "已连接：{{name}}",
+      "asServer": "{{name}} 以服务器方式运行，而手机需要一台通过应用连接的电脑。",
       "appLine": "无法在上面安装应用？改用终端里的一行命令",
       "unix": "Linux 和 macOS",
       "windows": "Windows",
@@ -2039,6 +2038,7 @@
       "title": "连接这台 iPhone",
       "with": "通过 {{host}}",
       "noHost": "iPhone 需要通过你的一台 Mac 连接。请先连接一台 Mac。",
+      "connectMac": "连接 Mac",
       "step1": "插到 {{host}}",
       "step2": "在这台 iPhone 上点按“信任”",
       "step2Text": "然后输入你的密码。",
@@ -2284,7 +2284,8 @@
     "another": "其他 AI",
     "whoUses": "谁使用这个 AI？",
     "useOn": "用于 {{name}}",
-    "useOn_female": "用于 {{name}}"
+    "useOn_female": "用于 {{name}}",
+    "chatgptCode": "在 <0>{{where}}</0> 中开启 <1>{{name}}</1>。"
   },
   "crash": {
     "text": "请重试以继续。",
@@ -3333,11 +3334,8 @@
       "actionItems": "待办事项",
       "decisions": "决定",
       "summary": "摘要",
-      "noOwner": "无负责人",
-      "due": "截止 {{date}}",
+      "notStarted_other": "已创建 {{count}} 个任务，但智能体没有开始。",
       "task": "任务 #{{number}}",
-      "more_other": "纪要中还有 {{count}} 项",
-      "makeTasks": "创建任务",
       "open": "打开纪要",
       "tabRecap": "纪要",
       "tabTranscript": "文字记录",

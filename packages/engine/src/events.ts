@@ -605,6 +605,8 @@ export type ChannelEvent =
       reason?: string;
       /** The router's step that picked (ADR 0074). */
       decidedBy?: DecidedBy;
+      /** Read again after every agent passed, it does ask them for something. */
+      request?: true;
       /** With `no_ai`: the Connect step the message asks for (`aiConnectIntent`). */
       intent?: ConnectIntent["intent"];
       provider?: string;
@@ -1017,7 +1019,7 @@ export async function publishMessageCreated(
   options: { activity?: boolean; goesOn?: boolean; changed?: boolean; byWriter?: boolean } = {},
 ) {
   // The parts of a long agent text written ahead of this one go out first, each as the message it is.
-  const { before, ...message } = posted;
+  const { before, after, ...message } = posted;
   if (message.deleted) return;
   for (const part of before ?? []) await publishMessageCreated(pubsub, part, { goesOn: options.goesOn });
   const inline = Buffer.byteLength(JSON.stringify(message)) <= INLINE_LIMIT;
@@ -1033,20 +1035,22 @@ export async function publishMessageCreated(
     ...(options.goesOn ? { goesOn: true as const } : {}),
     ...(options.changed ? { changed: true as const } : {}),
   });
-  if (options.activity === false) return;
-  try {
-    const line = activityLine(message);
-    await pubsub.publish(chatActivityTopic, {
-      type: "channel.activity",
-      channelId: message.channelId,
-      threadId: message.threadId,
-      authorUserId,
-      mentionedUserIds: message.mentionedUserIds,
-      ...(line ? { line } : {}),
-    });
-  } catch {
-    // Best effort: the lists catch up when they're read again.
+  if (options.activity !== false) {
+    try {
+      const line = activityLine(message);
+      await pubsub.publish(chatActivityTopic, {
+        type: "channel.activity",
+        channelId: message.channelId,
+        threadId: message.threadId,
+        authorUserId,
+        mentionedUserIds: message.mentionedUserIds,
+        ...(line ? { line } : {}),
+      });
+    } catch {
+      // Best effort: the lists catch up when they're read again.
+    }
   }
+  for (const card of after ?? []) await publishMessageCreated(pubsub, card, { goesOn: options.goesOn });
 }
 
 /**
@@ -1075,10 +1079,11 @@ export async function publishRouted(
     runs: Pick<AgentRun, "id" | "agentId" | "threadRootId" | "triggerMessageId" | "replyInThread">[];
     reason?: string;
     decidedBy?: DecidedBy;
+    request?: true;
     referenced?: string[];
   } & Partial<ConnectIntent>,
 ) {
-  const { strategy, seenBy, runs, reason, decidedBy, referenced, ...intent } = routed;
+  const { strategy, seenBy, runs, reason, decidedBy, request, referenced, ...intent } = routed;
   await publishChannelEvent(pubsub, {
     type: "message.routed",
     channelId: message.channelId,
@@ -1090,6 +1095,7 @@ export async function publishRouted(
     ...(referenced?.length ? { referenced } : {}),
     ...(reason ? { reason } : {}),
     ...(decidedBy ? { decidedBy } : {}),
+    ...(request ? { request } : {}),
     ...intent,
   });
   // Loaded on call: imported at the top, runs.ts closes a cycle back to this module that breaks the engine's start-up.

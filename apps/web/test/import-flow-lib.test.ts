@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type {
   ApiClient,
+  BundleAgent,
   ImportedFile,
   ImportFileInput,
   ImportInput,
@@ -12,12 +13,14 @@ import type { TFunction } from "i18next";
 import { createI18n } from "@/i18n";
 import { type AgentFile, ImportError } from "@/lib/import";
 import {
+  accessWords,
   agentsArrived,
   agentsSince,
   applyInChunks,
   asksOf,
   blockedItems,
   bundleOrigin,
+  comesByDefault,
   copyAgentFiles,
   defaultMethod,
   filesNotes,
@@ -25,12 +28,17 @@ import {
   IMPORT_CARDS,
   importFailureText,
   isGithubLink,
+  kindIds,
   NOT_GITHUB,
+  notHere,
+  ownersAndRoles,
   PER_APPLY,
   picksOf,
   retryable,
+  saysAccess,
   sliceBundle,
   todoLine,
+  widerPicked,
 } from "@/lib/import-flow";
 
 const bundle = (over: Partial<MigrationBundle> = {}): MigrationBundle => ({
@@ -191,6 +199,81 @@ describe("what comes", () => {
   });
 });
 
+describe("who will be able to use each agent", () => {
+  const t = ((key: string, values?: Record<string, unknown>) =>
+    `${key.split(".").at(-1)}${values ? ` ${JSON.stringify(Object.values(values))}` : ""}`) as unknown as TFunction;
+  const access = (mode: "everyone" | "people" | "owner", people: string[] = [], missing: string[] = []) => ({
+    ...item("agent:a"),
+    access: { mode, people, missing },
+  });
+
+  test("in few words, the names and who isn't here behind them; only the importer when it isn't kept", () => {
+    expect(accessWords(t, access("everyone"), true)).toEqual({ mode: "everyone", text: "everyone", more: [] });
+    const some = access("people", ["Ana"], ["bia@example.com"]);
+    expect(accessWords(t, some, true)?.text).toBe("people [1]");
+    expect(accessWords(t, some, true)?.more).toHaveLength(2);
+    expect(accessWords(t, some, false)).toEqual({ mode: "owner", text: "onlyYou", more: [] });
+    expect(accessWords(t, access("owner", [], ["bia@example.com"]), true)).toMatchObject({ text: "onlyYou" });
+    expect(accessWords(t, { ...some, action: "unchanged" }, true)).toBeNull();
+    expect(accessWords(t, item("agent:a"), true)).toBeNull();
+  });
+
+  test("one it updates says who uses them now, kept or not; one the file leaves people out of starts unticked", () => {
+    const update = { ...access("people", ["Ana"]), action: "update" as const };
+    const wider = { ...update, wider: true as const };
+    expect(accessWords(t, update, false)).toMatchObject({ mode: "people", text: "people [1]" });
+    expect(accessWords(t, update, false)).not.toHaveProperty("why");
+    expect(accessWords(t, wider, true)?.why).toMatch(/wider_here.*wider/);
+    // Who may not know who uses the agent still hears why it isn't ticked.
+    expect(accessWords(t, { ...wider, access: undefined }, true)).toMatchObject({ text: "", more: [] });
+    expect(accessWords(t, { ...update, access: undefined }, true)).toBeNull();
+    expect([update, wider, { ...wider, action: "skip" as const }].map(comesByDefault)).toEqual([true, false, false]);
+    // Its box brings the ones that come by themselves, and leaves out every one, ticked by hand or not.
+    expect([kindIds([wider], true), kindIds([wider], false)]).toEqual([[], ["agent:a"]]);
+    expect(widerPicked([wider], new Set())).toEqual([]);
+    expect(widerPicked([wider, access("owner")], new Set(["agent:a"]))).toEqual(["agent:a"]);
+    const b = bundle({ notes: [{ key: "n", agent: "a", kind: "note", content: "x" }] });
+    const without = (i: ImportItemResult) => [...blockedItems(b, [i, item("note:n")], new Set(["note:n"])).keys()];
+    expect([without(update), without(wider)]).toEqual([[], ["note:n"]]);
+    // Nothing to keep where the only one that says it is already here.
+    expect(saysAccess(bundle({ agents: [{ ...agent("a"), access: "private" }] }), [update])).toBe(false);
+  });
+
+  test("who isn't here, each once, of the agents that come", () => {
+    const of = (id: string, ...missing: string[]) => ({ ...access("owner", [], missing), ...item(id) });
+    const items = [
+      of("agent:a", "x@example.com"),
+      of("agent:b", "x@example.com", "y@example.com"),
+      of("agent:c", "z@example.com"),
+    ];
+    expect(notHere(items, new Set(["agent:a", "agent:b"]))).toEqual(["x@example.com", "y@example.com"]);
+  });
+
+  test("the owners and roles left behind, only of the agents that come; something to keep, only for one it makes", () => {
+    const agentOf = (key: string, access?: "everyone") => ({ ...bundle().agents[0], key, access }) as BundleAgent;
+    const b = bundle({
+      agents: [agentOf("a"), agentOf("b", "everyone")],
+      leftOut: [
+        { kind: "role", label: "Finance (A)", agent: "a" },
+        { kind: "owner", label: "Nina (A)", agent: "a" },
+        { kind: "role", label: "Legal (B)", agent: "b" },
+        { kind: "role", label: "Support" },
+        { kind: "file", label: "x" },
+      ],
+    });
+    const items = [access("owner"), item("agent:b")];
+    expect(ownersAndRoles(t, b, items, new Set(["agent:a"]))).toEqual([
+      'asOwner ["Nina (A)"]',
+      "Finance (A)",
+      "Support",
+    ]);
+    expect(ownersAndRoles(t, b, items, new Set())).toEqual(["Support"]);
+    // Only the one already here says who could use it.
+    expect(saysAccess(b, items)).toBe(false);
+    expect(saysAccess(b, [access("owner"), { ...access("everyone"), key: "b" }])).toBe(true);
+  });
+});
+
 describe("applying in chunks", () => {
   const many = bundle({
     notes: Array.from({ length: 450 }, (_, i) => ({ key: `n${i}`, agent: null, kind: "note", content: `${i}` })),
@@ -223,7 +306,7 @@ describe("applying in chunks", () => {
     const progress: number[] = [];
     const report = await applyInChunks(api, "org", { bundle: many, pick: ids }, new Map(), (n) => progress.push(n));
     expect(inputs.map((i) => i.pick?.length)).toEqual([200, 200, 50]);
-    expect(inputs.every((i) => i.dryRun === false)).toBe(true);
+    expect(inputs.every((i) => i.dryRun === false && !i.keepAccess)).toBe(true);
     expect(inputs[1]?.bundle.notes.map((n) => n.key)).toEqual(ids.slice(200, 400).map((id) => id.slice(5)));
     expect(progress).toEqual([200, 400, 450]);
     expect(report.map((i) => `${i.kind}:${i.key}`)).toEqual(ids);
@@ -233,10 +316,11 @@ describe("applying in chunks", () => {
   test("after a chunk fails, trying again keeps what the first try made as made", async () => {
     const { api, inputs } = server((call) => call === 2);
     const done = new Map<string, ImportItemResult>();
-    const input = { bundle: many, pick: ids };
+    const input = { bundle: many, pick: ids, keepAccess: true };
     await expect(applyInChunks(api, "org", input, done)).rejects.toThrow("down");
     const report = await applyInChunks(api, "org", input, done);
     expect(inputs).toHaveLength(5);
+    expect(inputs.every((i) => i.keepAccess)).toBe(true);
     expect(report).toHaveLength(450);
     // The first 200 come back unchanged from the server on the second try: still counted as made.
     expect(report.every((i) => i.action === "create")).toBe(true);

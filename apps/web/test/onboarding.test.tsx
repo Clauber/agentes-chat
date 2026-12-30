@@ -377,6 +377,51 @@ describe("what the workspace is for, first (ADR 0159)", () => {
     expect(eyebrow()).toBe("Passo 2 de 3");
   });
 
+  const costLine = () => box().querySelector(".onb__answer .onbx__lead")?.textContent;
+  test("on agentes.chat Cloud, what a month costs for each answer, from the billing service's list, before Continue", async () => {
+    plans(PLANS);
+    await open(newcomer(true), "/onboarding", 10);
+    expect(costLine()).toBe(
+      "A partir de $49 por mês. Os agentes pensam com o plano do Claude ou do ChatGPT que você já tem.",
+    );
+    await click(answer(/^Para mim(?!ha)/), 4);
+    expect(costLine()).toContain("A partir de $29 por mês.");
+    // Asked once, on the first step.
+    await click(answer(/Para meu time/), 4);
+    await click(button(/^Continuar/), 8);
+    expect(heading()).toBe(NAME);
+    expect(costLine()).toBeUndefined();
+  });
+
+  test("the cost with no figure where the price list can't be read, and none on a self-hosted server", async () => {
+    plans(null);
+    await open(newcomer(true), "/onboarding", 10);
+    expect(costLine()).toBe(
+      "O agentes.chat é pago por mês. Os agentes pensam com o plano do Claude ou do ChatGPT que você já tem.",
+    );
+    cleanup();
+    await open(newcomer(false), "/onboarding", 10);
+    expect(costLine()).toBeUndefined();
+  });
+
+  test("no cost for whoever may not make a workspace here: Continue is off and there is nothing to buy", async () => {
+    plans(PLANS);
+    const state = newcomer(true);
+    if (state.me) state.me.user = { ...state.me.user, canCreateWorkspace: false };
+    await open(state, "/onboarding", 10);
+    expect(continueOff()).toBe(true);
+    expect(costLine()).toBeUndefined();
+  });
+
+  test("while the price list is on its way, the priced sentence keeps the line's room, unseen", async () => {
+    globalThis.fetch = (() => new Promise(() => {})) as unknown as typeof fetch;
+    await open(newcomer(true), "/onboarding", 10);
+    expect(box().querySelector(".onb__answer .onbx__lead")?.hasAttribute("data-pending")).toBe(true);
+    expect(costLine()).toBe(
+      "A partir de $00 por mês. Os agentes pensam com o plano do Claude ou do ChatGPT que você já tem.",
+    );
+  });
+
   test("Enter on an answer presses the step's button, and the focus goes to the new step's title", async () => {
     const state = newcomer(false);
     await open(state, "/onboarding", 10);
@@ -1070,7 +1115,7 @@ describe("meeting the first agent and connecting its apps (ADR 0264, ADR 0242)",
     expect(left).toEqual(["https://composio.example/connect/gmail"]);
     cleanup();
 
-    // Back from Google: the flow reopens on what the mailbox does, then who may use it, Iara writing.
+    // Back from Google: the flow asks which agent uses the mailbox, Iara picked and writing.
     mail.accounts = [
       {
         id: "mail-1",
@@ -1092,12 +1137,12 @@ describe("meeting the first agent and connecting its apps (ADR 0264, ADR 0242)",
     ];
     await renderApp("/onboarding?mail=connected&account=mail-1", { api });
     await settle(20);
-    expect(screen().getByRole("dialog", { name: "O que atende@acme.com.br faz" })).toBeTruthy();
-    await click(within(flow()).getByRole("button", { name: "Continuar" }), 8);
-    const iara = within(flow()).getByRole("radiogroup", { name: "Nível de Iara" });
-    expect(within(iara).getByRole("radio", { checked: true }).textContent).toBe("Ler e escrever");
-    const lodi = within(flow()).getByRole("radiogroup", { name: "Nível de Lodi" });
-    expect(within(lodi).getByRole("radio", { checked: true }).textContent).toBe("Sem acesso");
+    expect(screen().getByRole("dialog", { name: "Qual agente vai usar?" }).textContent).toContain(
+      "atende@acme.com.br conectado",
+    );
+    const picks = within(flow()).getAllByRole("checkbox", { name: /^(Iara|Lodi)/ });
+    expect(picks.map((c) => c.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+    expect(within(flow()).getByRole("button", { name: "Acesso de Iara: Ler e escrever" })).toBeTruthy();
   });
 
   test("on a server without Composio, Gmail connected by app password from the onboarding row shows as connected", async () => {
@@ -1129,18 +1174,12 @@ describe("meeting the first agent and connecting its apps (ADR 0264, ADR 0242)",
     expect(mail.accounts.map((m) => ({ provider: m.provider, preset: m.preset }))).toEqual([
       { provider: "imap", preset: "gmail" },
     ]);
-    // Its addresses, what it does, who may use it (Iara writing), the rules, and done.
-    expect(screen().getByRole("dialog", { name: "Endereços de atende@acme.com.br" })).toBeTruthy();
-    await click(within(flow()).getByRole("button", { name: "Continuar" }), 8);
-    expect(screen().getByRole("dialog", { name: "O que atende@acme.com.br faz" })).toBeTruthy();
-    await click(within(flow()).getByRole("button", { name: "Continuar" }), 8);
-    expect(screen().getByRole("dialog", { name: "Quem pode usar atende@acme.com.br" })).toBeTruthy();
-    const iara = within(flow()).getByRole("radiogroup", { name: "Nível de Iara" });
-    expect(within(iara).getByRole("radio", { checked: true }).textContent).toBe("Ler e escrever");
-    await click(within(flow()).getByRole("button", { name: "Continuar" }), 10);
-    expect(screen().getByRole("dialog", { name: "Regras em atende@acme.com.br" })).toBeTruthy();
-    await click(within(flow()).getByRole("button", { name: "Concluir" }), 10);
-    expect(screen().queryByRole("dialog", { name: "Regras em atende@acme.com.br" })).toBeNull();
+    // Which agent uses it: Iara, picked. Done, and nothing else to answer.
+    expect(screen().getByRole("dialog", { name: "Qual agente vai usar?" }).textContent).toContain(
+      "atende@acme.com.br conectado",
+    );
+    await click(within(flow()).getByRole("button", { name: "Pronto" }), 10);
+    expect(screen().queryByRole("dialog", { name: "Qual agente vai usar?" })).toBeNull();
     expect(calls(state, "mail.setAgent").length).toBeGreaterThan(0);
     // The row says Connected, with the address (and when its routine runs).
     const [row] = appRows();
@@ -1995,6 +2034,7 @@ describe("the worst case, measured by CI's geometry in German and Russian too", 
   };
 
   test("the first question, a team's name, the work, its agent and Other, with the longest names", async () => {
+    plans(PLANS);
     const first = await open(newcomer(true, { name: PERSON }), "/onboarding", 10);
     expect(heading()).toBe(PURPOSE);
     await languages(first.services);

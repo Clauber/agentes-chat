@@ -447,10 +447,10 @@
     "value": "{{name}} will remember next time."
   },
   "approval.alwaysUndoF": {
-    "value": "To undo it, go to Always approved on their profile."
+    "value": "To undo it, go to \"Does without asking\" on their profile."
   },
   "approval.alwaysUndoM": {
-    "value": "To undo it, go to Always approved on their profile."
+    "value": "To undo it, go to \"Does without asking\" on their profile."
   },
   "approval.via": {
     "value": "Through"
@@ -1077,12 +1077,6 @@
   },
   "chat.question.placeholder": {
     "value": "Your answer"
-  },
-  "chat.question.answered": {
-    "value": "{{name}} answered: {{answer}}"
-  },
-  "chat.question.answeredByYou": {
-    "value": "You answered: {{answer}}"
   },
   "chat.question.taken": {
     "value": "This question was already answered or closed."
@@ -2338,19 +2332,37 @@
     }
   },
   "activity.kind.admin_ask_channel_agent": {
-    "value": "{{names}} asks you to add {{agent}} to #{{label}}"
+    "value": {
+      "one": "{{names}} asks you to add {{agent}} to #{{label}}",
+      "other": "{{names}} ask you to add {{agent}} to #{{label}}"
+    }
   },
   "activity.kind.admin_ask_create_agents": {
     "value": "{{names}} asks to be able to create agents"
   },
   "activity.kind.admin_ask_webhook": {
-    "value": "{{names}} asks you to set up the {{service}} webhook for routines"
+    "value": {
+      "one": "{{names}} asks you to set up the {{service}} webhook for routines",
+      "other": "{{names}} ask you to set up the {{service}} webhook for routines"
+    }
   },
   "activity.kind.admin_ask_voice": {
-    "value": "{{names}} asks you to turn on voice messages"
+    "value": {
+      "one": "{{names}} asks you to turn on voice messages",
+      "other": "{{names}} ask you to turn on voice messages"
+    }
   },
   "activity.kind.admin_ask_connector": {
-    "value": "{{names}} asks you to connect {{service}}"
+    "value": {
+      "one": "{{names}} asks you to connect {{service}}",
+      "other": "{{names}} ask you to connect {{service}}"
+    }
+  },
+  "activity.kind.admin_ask_agent_ai": {
+    "value": {
+      "one": "{{names}} asks for an AI for {{agent}}, who can't answer now",
+      "other": "{{names}} ask for an AI for {{agent}}, who can't answer now"
+    }
   },
   "activity.kind.routine_paused": {
     "value": {
@@ -2782,6 +2794,9 @@
   },
   "settingsSearch.words.roles": {
     "value": "permissions"
+  },
+  "settingsSearch.words.billing": {
+    "value": "invoice, card, cancel, payment, subscription, charge"
   },
   "settingsSearch.words.usage": {
     "value": "costs, spend, plan, tokens, budget, AI usage charts, consumption, models"
@@ -3284,12 +3299,6 @@
   "files.place": {
     "value": "{{index}} of {{count}}"
   },
-  "files.previous": {
-    "value": "Previous picture"
-  },
-  "files.next": {
-    "value": "Next picture"
-  },
   "files.noPreviewTitle": {
     "value": "No preview"
   },
@@ -3375,7 +3384,7 @@
     "value": "Page {{page}} of {{count}}"
   },
   "files.talk.pdfFailed": {
-    "value": "Couldn't show this PDF."
+    "value": "Couldn't show this PDF"
   },
   "issues.title": {
     "value": "Tasks"
@@ -5108,6 +5117,9 @@
   "devices.connect.appConnected": {
     "value": "Connected: {{name}}"
   },
+  "devices.connect.asServer": {
+    "value": "{{name}} runs as a server, and a phone needs a computer connected with the app."
+  },
   "devices.connect.appLine": {
     "value": "Can't install the app on it? Use a terminal line"
   },
@@ -5248,6 +5260,9 @@
   },
   "devices.iphone.noHost": {
     "value": "An iPhone connects through a Mac of yours. Connect one first."
+  },
+  "devices.iphone.connectMac": {
+    "value": "Connect a Mac"
   },
   "devices.iphone.step1": {
     "value": "Plug into {{host}}"
@@ -5850,6 +5865,9 @@
   "ai.useOn": {
     "value": "Use on {{name}}",
     "female": "Use on {{name}}"
+  },
+  "ai.chatgptCode": {
+    "value": "In <0>{{where}}</0>, turn on <1>{{name}}</1>."
   },
   "crash.text": {
     "value": "Try again to carry on."
@@ -8414,23 +8432,14 @@
   "phoneCall.recap.summary": {
     "value": "Summary"
   },
-  "phoneCall.recap.noOwner": {
-    "value": "No owner"
-  },
-  "phoneCall.recap.due": {
-    "value": "Due {{date}}"
+  "phoneCall.recap.notStarted": {
+    "value": {
+      "one": "{{count}} task was created, but its agent didn't start.",
+      "other": "{{count}} tasks were created, but their agents didn't start."
+    }
   },
   "phoneCall.recap.task": {
     "value": "Task #{{number}}"
-  },
-  "phoneCall.recap.more": {
-    "value": {
-      "one": "{{count}} more in the recap",
-      "other": "{{count}} more in the recap"
-    }
-  },
-  "phoneCall.recap.makeTasks": {
-    "value": "Make tasks"
   },
   "phoneCall.recap.open": {
     "value": "Open the recap"

@@ -23,8 +23,10 @@
       "turnOnAdd": "agentes.chat을 켜세요. 목록에 없나요? +를 클릭하고 응용 프로그램에서 agentes.chat을 고르세요.",
       "automation": "agentes.chat 아래에서 에이전트가 제어하려는 앱을 켜세요.",
       "reopen": "macOS가 물으면 종료 후 다시 열기를 고르세요. agentes.chat이 여기로 다시 열리고 에이전트는 알아서 계속해요.",
-      "back": "여기로 돌아와 허용했어요를 클릭하세요."
+      "back": "여기로 돌아와 허용했어요를 클릭하세요.",
+      "backOn": "여기로 돌아오세요. 에이전트는 알아서 계속해요."
     },
+    "stillOff": "이미 켜져 있나요? macOS에 이전 버전 앱의 허용 기록이 남아 있을 수 있어요. 목록에서 agentes.chat을 선택해 −를 클릭한 다음, +를 클릭하고 응용 프로그램에서 agentes.chat을 고르세요.",
     "panes": {
       "screen": "화면 기록",
       "screen15": "화면 및 시스템 오디오 녹음",

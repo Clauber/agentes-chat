@@ -138,7 +138,8 @@ export function letsGo(camera: SheetCamera, vx: number, vy: number) {
   const { low, high } = cameraEnds(per, frameOf(camera), camera.axes.get());
   const since = Date.now() - moved.get();
   const go = {
-    x: { velocity: -thrown(vx, since), low: low.x, high: high.x, per },
+    // What fits from side to side stays, however slanted the finger left it.
+    x: { velocity: high.x > low.x ? -thrown(vx, since) : 0, low: low.x, high: high.x, per },
     y: { velocity: -thrown(vy, since), low: low.y, high: high.y, per },
   };
   rest.set({ x: restOf(x.get(), go.x), y: restOf(y.get(), go.y) });

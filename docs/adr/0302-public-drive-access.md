@@ -1,8 +1,8 @@
 # 0302. Public Drive access
 
 - Status: Amended by [0309](0309-file-only-public-links.md) for file selection, by
-  [0338](0338-asked-means-approved.md) for the approval of a link the person asked for, and twice on
-  2026-12-25 (below)
+  [0338](0338-asked-means-approved.md) for the approval of a link the person asked for, twice on
+  2026-12-25 and on 2026-12-30 (below)
 - Date: 2026-12-13
 - Supersedes [0300](0300-temporary-drive-links.md)
 
@@ -99,3 +99,25 @@ used to change only the address written in a link, while every link kept working
 
 Without `DRIVE_PUBLIC_URL` links stay on the app's address, with the notice, the pages and Report.
 A direct file address given to a program still carries no warning, and neither does a download.
+
+## Amendment, 2026-12-30: presentations and PDFs open on the page
+
+The viewer showed a presentation uploaded as `.pptx` and left one made in the app, and every PDF, as a file to
+download.
+
+- **A presentation made in the app** is drawn from the version the link pinned, never the live file. Its pictures and
+  its own fonts travel inside the preview: the address they have in the app needs a session. A heavy PNG or JPEG goes
+  smaller. A font whose licence is restricted stays out and its text falls back to the kind's own; the pictures and
+  fonts of one presentation stop at the size an uploaded one may unpack to.
+- **Hidden slides and speaker notes stay out of the page**, for a presentation made in the app and for an uploaded
+  `.pptx`: the author chose not to show them, and the whole preview can be read in the browser. The file the same page
+  downloads is still the whole one, with both.
+- **A PDF** up to the size of an uploaded office file (25 MB) is drawn by the page itself, with pdf.js, from the bytes
+  of the link. The file's own address still sends it as an attachment, so no browser opens it as a page of that origin.
+  A larger one, or one the page can't read, is a download. It is read in parts of 1 MiB: each part counts to the
+  300 below, and in parts of 64 KB one long PDF spent most of them.
+- **The content address serves `/api/fonts/*`** too: the catalog's fonts are the server's own files, public on the app's
+  address already.
+- **Limits.** The built files and those fonts have 3,000 requests a minute per network in place of 300. They are the
+  same static files for everyone, and one visit to a presentation loads some 90, so the fifth person of an office to
+  open a link in the same minute got a blank page. Everything else keeps its 300.

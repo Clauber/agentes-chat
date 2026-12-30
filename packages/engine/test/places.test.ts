@@ -29,7 +29,7 @@ test("departments are managed on Team's own view, which the link opens", () => {
 });
 
 test("a place with no line of its own is named through the page that holds it", () => {
-  expect(placeName("billing", "pt-BR")).toBe("Configurações › IA e uso › Plano e cobrança");
+  expect(placeName("billing", "pt-BR")).toBe("Configurações › Plano e cobrança");
   expect(placeName("voice", "pt-BR")).toBe("Configurações › Workspace › Voz");
   // A personal workspace's page for it is About you, and its Devices has a line of its own anywhere.
   const personal = { ...to, personal: true };

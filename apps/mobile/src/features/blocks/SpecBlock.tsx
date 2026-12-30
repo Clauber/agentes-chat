@@ -1,5 +1,6 @@
 import { type BlockChange, useBlockReply, useBlockValues } from "@agenteschat/client";
 import type { ChartSpec } from "@agenteschat/client/lib/chart";
+import { useTypedNumber } from "@agenteschat/client/lib/use-typed-number";
 import type { AgentColorName } from "@agenteschat/ui/agent/engine";
 import {
   type BlockViewPart,
@@ -280,7 +281,7 @@ function Part({ part: p, values, accent }: { part: BlockViewPart; values: Values
         </View>
       );
     case "field":
-      return <Field part={p} onChange={set} />;
+      return p.input === "number" ? <NumberField part={p} onChange={set} /> : <Field part={p} onChange={set} />;
     case "switch":
       return (
         <Pressable
@@ -567,13 +568,34 @@ function Slider({
   );
 }
 
-function Field({
-  part,
-  onChange,
-}: {
-  part: Extract<BlockViewPart, { kind: "field" }>;
-  onChange: (value: string) => void;
-}) {
+type FieldPart = Extract<BlockViewPart, { kind: "field" }>;
+
+function NumberField({ part, onChange }: { part: FieldPart; onChange: (value: string) => void }) {
+  const { t, i18n } = useTranslation();
+  const number = useTypedNumber(t, i18n.language, part.value, onChange);
+  return (
+    <View>
+      <Label text={part.label} />
+      <TextArea
+        value={number.text}
+        onChangeText={number.type}
+        onBlur={number.leave}
+        placeholder={part.placeholder}
+        multiline={false}
+        minHeight={44}
+        keyboardType="decimal-pad"
+        accessibilityLabel={part.label}
+      />
+      {number.question ? (
+        <Text variant="footnote" tone="danger" accessibilityLiveRegion="polite">
+          {number.question}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+function Field({ part, onChange }: { part: FieldPart; onChange: (value: string) => void }) {
   const big = part.input === "textarea";
   // The app's text field: one line, or a few for a long answer.
   return (
@@ -585,7 +607,6 @@ function Field({
         placeholder={part.placeholder}
         multiline={big}
         minHeight={big ? 88 : 44}
-        keyboardType={part.input === "number" ? "decimal-pad" : "default"}
         accessibilityLabel={part.label}
       />
     </View>

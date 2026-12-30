@@ -6,6 +6,7 @@ import {
   type NativeStackNavigationOptions,
   type Theme as NavigationTheme,
   Stack,
+  // biome-ignore lint/style/noRestrictedImports: `LandOn` sends the person on, also as the app starts there
   useFocusEffect,
   useNavigation,
   useRoute,

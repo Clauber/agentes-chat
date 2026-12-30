@@ -297,7 +297,9 @@ html:not([data-pointer]) .ag-fb__more:focus-visible {
   color: var(--muted);
 }
 /* Several actions in a row (Responder esta vez, Deixar sempre, Agora não): on a phone the one that doesn't fit beside
-   the others goes under them, never past the card's edge. */
+   the others goes under them, never past the card's edge. An action that is words alone takes a button's height, so it
+   sits on the sentence's line, and under the sentence as far from the card's edge as the sentence is. */
 .ag-rc > .ac-actline > .ac-acts {
+  min-height: var(--control-h-sm);
   flex-wrap: wrap;
 }

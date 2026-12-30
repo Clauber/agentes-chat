@@ -1,19 +1,10 @@
-import {
-  type Agent,
-  type AgentAccess,
-  useAgentAccess,
-  useAgents,
-  useApprovalRules,
-  useQuickLevels,
-} from "@agenteschat/client";
+import { type Agent, type AgentAccess, useAgentAccess, useAgents, useApprovalRules } from "@agenteschat/client";
 import {
   type AccessResource,
   accessParts,
   asksAt,
   inUse,
-  type Level,
   levelOf,
-  levelWord,
   toolLabel,
 } from "@agenteschat/client/lib/access-levels";
 import { managesAgent } from "@agenteschat/client/lib/audience";
@@ -38,8 +29,8 @@ import { CreateAgentButton } from "@/components/new-agent/new-agent-context";
 import { useOrg } from "@/components/org-context";
 import { useAgentsAccess } from "@/hooks/useAgentsAccess";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { useSaveLevels } from "@/hooks/useSaveLevels";
 import { lookOf } from "@/lib/look";
-import { useToast } from "@/lib/toast";
 import "./connectors.css";
 import "./agents-access.css";
 
@@ -151,36 +142,16 @@ function NoAgents() {
 function AgentAccessDialog({ agent, onClose }: { agent: Agent; onClose: () => void }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const toast = useToast();
   const access = useAgentAccess(org.id, agent.id);
   const rules = useApprovalRules(org.id, agent.id).data ?? null;
   const items = useConnectedById();
-  const quick = useQuickLevels(org.id, agent.id);
+  const levels = useSaveLevels(agent);
   const { apps, builtins } = access.data ? accessParts(access.data) : { apps: [], builtins: [] };
-
-  // A failure says itself (the app's one toast for a save that failed), and the row is back at the level it had.
-  const failed = () => {};
-  const save = (r: AccessResource, name: string, level: Level) =>
-    quick.set.mutateAsync({ [r.id]: level }).then(
-      ({ before }) =>
-        toast.show(
-          r.kind === "connector"
-            ? t(`agentPage.overview.appsNow.${level}`, { agent: agent.name, name })
-            : t("access.levelNow", {
-                agent: agent.name,
-                resource: name,
-                level: t(`access.level.${levelWord(r.area, level)}`),
-              }),
-          "info",
-          { label: t("agentPage.undo"), run: () => void quick.undo.mutateAsync(before).catch(failed) },
-        ),
-      failed,
-    );
 
   const row = (r: AccessResource) => {
     const name = resourceName(t, r, items);
     // While a level is on its way, the one asked for.
-    const level = quick.asked[r.id] ?? levelOf(r);
+    const level = levels.asked[r.id] ?? levelOf(r);
     // Its CLI's own shell and files go with "Run code" (ADR 0252 addendum), as its page says.
     const note = runCodeNote(t, r.area, agent.brain?.kind, level);
     return (
@@ -197,7 +168,7 @@ function AgentAccessDialog({ agent, onClose }: { agent: Agent; onClose: () => vo
         extra={note ? <span className="muted">{note}</span> : undefined}
         levels={r.levels}
         value={level}
-        onChange={(next) => void save(r, name, next)}
+        onChange={(next) => levels.save([r], next)}
       />
     );
   };

@@ -27,6 +27,7 @@ import { requireAiSharing } from "./ai-sharing";
 import { ARTIFACT_TRASH_DAYS, type ArtifactDeps, deleteArtifact, restoreArtifact } from "./artifacts";
 import { recordAudit } from "./audit";
 import { rewriteHandoffNotes } from "./browser/handoff";
+import { caches } from "./cache";
 import { MESSAGE_DELETED } from "./changed-messages";
 import { postRefusal, requireAccessTo } from "./channels";
 import { renameSessionOf } from "./code-sessions";
@@ -432,6 +433,7 @@ export async function restoreMessage(
 ): Promise<MessageView> {
   const { message } = await changeableBy(deps.db, userId, orgId, messageId, "delete");
   const events = holdEvents(deps.pubsub);
+  const deletedRuns: string[] = [];
   const back = await deps.db.transaction(async (tx) => {
     const before = await locked(tx, message);
     if (!before.deletedAt) return null;
@@ -482,7 +484,7 @@ export async function restoreMessage(
     const { proposals, cards } = await rememberAgain(held, orgId, undo.learned);
     const asked: Awaited<ReturnType<typeof askAgain>> = [];
     for (const m of [after, ...passedOn.map((copy) => copy.after)])
-      if (!wordsGone(m)) asked.push(...(await askAgain(tx, m)));
+      if (!wordsGone(m)) asked.push(...(await askAgain(tx, m, deletedRuns)));
     if (undo.learned.length > 0) await publishListChanged(events.pubsub, orgId, "memory");
     await recordAudit(tx, {
       orgId,
@@ -501,6 +503,7 @@ export async function restoreMessage(
       asked,
     };
   });
+  for (const id of deletedRuns) caches.runTriggers.delete(`${orgId}:${id}`);
   await events.flush();
   for (const m of back?.changed ?? []) await tell(deps, m, true);
   if (back) await proposalsBack(deps, back.proposals).catch(() => {});
@@ -522,7 +525,7 @@ export async function restoreMessage(
  * twice; nor an agent the person no longer reaches there; nor a day later, when nobody waits for that answer anymore.
  */
 const ASK_AGAIN_MS = 86_400_000;
-async function askAgain(tx: Executor, m: Message) {
+async function askAgain(tx: Executor, m: Message, deleted: string[]) {
   const ended = await tx
     .select({
       run: agentRuns,
@@ -556,6 +559,7 @@ async function askAgain(tx: Executor, m: Message) {
   for (const { run: old } of ended) {
     if (!reached.some((a) => a.id === old.agentId) || (await didWork(tx, old.id, true))) continue;
     await tx.delete(agentRuns).where(eq(agentRuns.id, old.id));
+    deleted.push(old.id);
     const next = await startOrJoinRun(tx, m, old.agentId, old.trigger, { after: old });
     if (!next) continue;
     if ("created" in next) asked.push({ old, runId: next.created.id, created: next.created });

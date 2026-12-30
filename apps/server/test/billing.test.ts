@@ -111,9 +111,16 @@ describe("the billing link", () => {
     // Once it is set up, another one waits for this one's plan.
     const finished = await owner(`/api/app/organizations/${orgId}/onboarding`, {
       method: "PATCH",
-      json: { finished: true },
+      json: { finished: true, planByEmail: true },
     });
     expect(finished.status).toBe(200);
+    // An app that can't say where a plan is chosen has the owner emailed about it, the second on the third day.
+    const mails = await t.db
+      .select()
+      .from(schema.outbox)
+      .where(eq(schema.outbox.kind, "plan.waiting"))
+      .orderBy(schema.outbox.nextAttemptAt);
+    expect(mails.map((m) => m.payload)).toEqual([{ step: 0 }, { step: 1 }]);
     const another = await owner("/api/app/organizations", { json: { name: "Gama" } });
     expect(another.status).toBe(403);
     expect(await another.json()).toMatchObject({ error: { code: "org.create_unpaid", params: { orgId } } });

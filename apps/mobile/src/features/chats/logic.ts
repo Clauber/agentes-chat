@@ -192,7 +192,8 @@ export function buildConversations(input: {
       with: d.with,
       last: d.lastMessage
         ? {
-            author: d.lastMessage.authorType === "agent" ? { type: "agent", id: d.with.id } : null,
+            author:
+              d.lastMessage.authorType === "agent" ? { type: "agent", id: d.lastMessage.authorId ?? d.with.id } : null,
             text: previewOf(d.lastMessage.body),
             ...(d.lastMessage.threadId && { threadId: d.lastMessage.threadId }),
             ...(d.lastMessage.meta ? { meta: d.lastMessage.meta } : {}),

@@ -23,8 +23,10 @@
       "turnOnAdd": "agentes.chat’i açın. Listede yok mu? + düğmesine tıklayın ve Uygulamalar’dan agentes.chat’i seçin.",
       "automation": "agentes.chat altında, ajanın denetlemek istediği uygulamayı açın.",
       "reopen": "macOS sorduğunda Çık ve Yeniden Aç’ı seçin: agentes.chat burada yeniden açılır ve ajan kendiliğinden devam eder.",
-      "back": "Buraya dönün ve İzin verdim’e tıklayın."
+      "back": "Buraya dönün ve İzin verdim’e tıklayın.",
+      "backOn": "Buraya dönün. Ajan kendiliğinden devam eder."
     },
+    "stillOff": "Zaten açık mı? macOS uygulamanın önceki bir sürümünü saklamış olabilir. Listede agentes.chat’i seçip − düğmesine tıklayın, ardından + düğmesine tıklayın ve Uygulamalar’dan agentes.chat’i seçin.",
     "panes": {
       "screen": "Ekran Kaydı",
       "screen15": "Ekran ve Sistem Sesi Kaydı",

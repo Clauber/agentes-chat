@@ -29,6 +29,7 @@ import {
 } from "./accounts";
 import { saveMailAttachment } from "./attachment";
 import { cardFiles, fileIdsArg, fileIdsOf, filesToAttach, shownName, withBytes, withFilesWords } from "./files";
+import { mailedLinks } from "./mailed-links";
 import { agentMailPolicies, type MailPolicy } from "./policies";
 import { type MailPreview, type MailPreviewFile, mailDetail, withoutReplyPrefix } from "./preview";
 import {
@@ -39,6 +40,7 @@ import {
   matchesAddressRules,
   normalizeAddress,
   oneLine,
+  withoutHalfLink,
   wrapUntrusted,
 } from "./text";
 
@@ -179,7 +181,7 @@ function summaryLine(m: MailSummary) {
     `subject: ${oneLine(m.subject, 300)}`,
     ...(m.folder ? [`folder: ${m.folder}`] : []),
     ...(flags ? [`flags: ${flags}`] : []),
-    `snippet: ${oneLine(m.snippet, 200)}`,
+    `snippet: ${withoutHalfLink(oneLine(m.snippet, 200))}`,
   ].join("\n");
 }
 
@@ -266,6 +268,9 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
     const label = `[Email ${account.address}]`;
     const owner = account.createdByUserId;
     const own = [...new Set([...mailboxAddresses(account), ...(policy.fromAddress ? [policy.fromAddress] : [])])];
+    /** When an email arrived; null for one the mailbox wrote itself, which may be an old draft with new words. */
+    const arrived = (m: MailSummary) =>
+      m.receivedAt && m.from && !own.includes(normalizeAddress(m.from.address)) ? new Date(m.receivedAt) : null;
     /** The agent's own address, when a person pinned one: the only From it may use. */
     const pinned = policy.fromAddress;
     const allowedFrom = pinned ? [pinned] : own;
@@ -390,9 +395,10 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
             );
             const visible = results.filter((m) => !messageRefusal(policy, m, t));
             if (visible.length === 0) return { content: "No messages found.", data: { count: 0 } };
+            const shown = visible.map((m) => ({ at: arrived(m), text: wrapUntrusted(summaryLine(m)) }));
             return {
               content: wrapUntrusted(visible.map(summaryLine).join("\n\n")),
-              data: { count: visible.length },
+              data: { count: visible.length, ...(await mailedLinks(ctx, own, shown)) },
             };
           } catch (error) {
             return failure(ctx.db, account, error);
@@ -411,7 +417,9 @@ export function createMailToolSource(deps: MailToolDeps): ToolSource {
           try {
             const m =
               recalled(account.id, str(input.message_id)) ?? (await read(ctx.db, account, str(input.message_id)));
-            return { content: wrapUntrusted(messageText(m)), data: { messageId: m.id } };
+            const content = wrapUntrusted(messageText(m));
+            const links = await mailedLinks(ctx, own, [{ at: arrived(m), text: content }]);
+            return { content, data: { messageId: m.id, ...links } };
           } catch (error) {
             return failure(ctx.db, account, error);
           }

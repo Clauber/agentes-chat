@@ -1,8 +1,11 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { TFunction } from "i18next";
 import { useEffect, useState } from "react";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
 import type { AgentBrowserSettings, BrowserHandoff, DesktopStatus, PageTarget, ScreenKind } from "../api/types";
+import { upperFirst, whenAt } from "../lib/format";
+import { agentGrammar } from "../lib/grammar";
 import { edit, optimistic } from "../lib/optimistic";
 import { can } from "../lib/permissions";
 import { screenId } from "../lib/seat";
@@ -67,6 +70,43 @@ export function noteLooksSecret(note: string): boolean {
 export function isWaitingHandoff(h: Pick<BrowserHandoff, "status" | "expiresAt">, now = Date.now()): boolean {
   if (h.status !== "pending") return false;
   return !h.expiresAt || new Date(h.expiresAt).getTime() > now;
+}
+
+/**
+ * How a request for help ended, as its card says it on the web and the phone: who did it or left it, and when. Only
+ * what the request itself records: the card can't know what the agent did next. One still `pending` ran out while on
+ * screen, before the server's word. `helper`: the name of who had control, when this screen knows it.
+ */
+export function handoffEnding(
+  t: TFunction,
+  locale: string,
+  h: Pick<BrowserHandoff, "status" | "controllerUserId" | "resolvedAt" | "expiresAt">,
+  who: { meId: string | null; helper: string | undefined; agent: string },
+): { done: boolean; text: string; time: string | undefined } {
+  const mine = h.controllerUserId !== null && h.controllerUserId === who.meId;
+  const text = () => {
+    switch (h.status) {
+      case "done":
+        if (mine) return t("browser.card.doneByYou");
+        return who.helper ? t("browser.card.doneBy", { name: who.helper }) : t("browser.card.done");
+      case "failed":
+        return t("browser.card.failed");
+      case "cancelled":
+        return t("browser.card.cancelled");
+      case "withdrawn":
+        return t("browser.card.withdrawn", agentGrammar(who.agent));
+      default:
+        if (!h.controllerUserId) return t("browser.card.expired");
+        if (mine) return t("browser.card.leftByYou");
+        return upperFirst(t("browser.card.leftBy", { name: who.helper ?? t("agentActions.someone") }), locale);
+    }
+  };
+  const at = h.resolvedAt ?? h.expiresAt;
+  return {
+    done: h.status === "done" || h.status === "withdrawn",
+    text: text(),
+    time: at ? whenAt(t, locale, at) : undefined,
+  };
 }
 
 /**

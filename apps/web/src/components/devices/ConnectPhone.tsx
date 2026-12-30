@@ -78,6 +78,7 @@ import { useToast } from "@/lib/toast";
 import { FlowFooter, type FlowProps } from "./flow";
 import { DevicePortrait } from "./parts";
 import { useDevices, useUpdatePhone, useWifiPairing } from "./queries";
+import { SettingRowDrawing } from "./SettingRowDrawing";
 import { ShareSwitch } from "./ShareSwitch";
 import { Step } from "./Step";
 
@@ -130,26 +131,6 @@ export function WifiIphoneOffer({ host, card = false }: { host: ComputerDevice; 
 
 /** While a phone flow is open, the list is asked every 2 s too: the phone may show up between events. */
 const PHONE_POLL_MS = 2000;
-
-/** A tiny drawing of the phone's own setting row, the row to find ringed: a tap count or its switch. */
-function SettingRowDrawing({ title, sub, taps }: { title: string; sub: string; taps?: number }) {
-  return (
-    <div className="dv-setting" role="img" aria-label={title}>
-      <span className="dv-setting__text">
-        <b>{title}</b>
-        <small>{sub}</small>
-      </span>
-      {taps ? (
-        <span className="dv-setting__tap">
-          <Icon name="pointer" size={14} />
-          {taps}×
-        </span>
-      ) : (
-        <span className="dv-setting__switch" data-on="" />
-      )}
-    </div>
-  );
-}
 
 /**
  * Android's own "Allow USB debugging?" prompt, drawn in the app's language with Android's own words for it (we can

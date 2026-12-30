@@ -49,6 +49,7 @@ describe("IA e uso's tabs", () => {
       overview: keys.usageOverview("o", "month", "a1"),
       composio: keys.composioUsage("o"),
       report: keys.usageReport("o"),
+      departments: keys.agentGroups("o"),
       people: keys.peopleUsage("o"),
       mine: keys.personUsage("o", "u1"),
       other: keys.aiAccounts("o2"),
@@ -62,7 +63,7 @@ describe("IA e uso's tabs", () => {
     };
     expect(read("accounts")).toEqual(["hub", "order", "apiKeys", "status", "agents", "settings", "plans", "overview"]);
     expect(read("agents")).toEqual(["hub", "order", "apiKeys", "status", "agents"]);
-    expect(read("usage")).toEqual(["plans", "overview", "composio", "report"]);
+    expect(read("usage")).toEqual(["plans", "overview", "composio", "report", "departments"]);
     expect(read("people")).toEqual(["people", "mine"]);
   });
 });

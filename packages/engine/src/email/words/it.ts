@@ -83,6 +83,20 @@ export const words: EmailWords = {
     next: "Se aspetti questa persona, mandale un nuovo invito.",
     button: "Manda un nuovo invito",
     why: (org) => `Ricevi questa email perché hai creato questo invito, o gestisci i membri di ${org}.`,
+    full: {
+      seats: {
+        headline: "Qualcuno aspetta un posto",
+        body: (email) => [{ b: email }, " ha aperto l’invito per il tuo spazio di lavoro, ma non ci sono più posti."],
+        next: "Chi gestisce lo spazio di lavoro può aggiungere un posto, e poi lo stesso link funzionerà.",
+      },
+      link: {
+        headline: "Un link di invito ha raggiunto il limite",
+        body: () =>
+          "Qualcuno ha aperto un link di invito per il tuo spazio di lavoro, ma ha già fatto entrare tutte le persone consentite.",
+        next: "Alza il limite e lo stesso link funzionerà di nuovo.",
+      },
+      button: "Apri gli inviti",
+    },
     personal: {
       body: (email) =>
         email

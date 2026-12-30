@@ -17,7 +17,7 @@ import { consultationOfNotice } from "./notices";
  * One agent asking another, drawn the same way wherever it shows (a reply's questions, a hand-off under the reply that
  * handed it, another agent's request or channel @mention in a DM, an answer far from its reply, a mention passed on by
  * direct message): "[face] Theo ⇄ [face] Atlas", centred, with no subject, place, time or preview. The arrows carry the
- * state while it isn't done (colour, and a pulse at work); its words are the arrows' tip and label. The web's
+ * state while it isn't done (its colour) and the agent at work moves in its aura; its words are the arrows' tip and label. The web's
  * `AgentTalkLine` and the phone's draw it; a click opens the two agents' conversation (a mention: where it was written).
  */
 
@@ -200,9 +200,13 @@ export function talkCardQuestion(items: readonly ConsultPairItem[], pair: Pick<C
   return shown?.question ? plainWords(shown.question) || null : null;
 }
 
-/** The agents still at work on what they were asked: each in its aura. */
+/** The agents still at work on what they were asked, on the phone's card and the web's line: each in its aura. */
 export const talkCardWorking = (items: readonly ConsultPairItem[], pair: Pick<ConsultPair, "tone">) =>
-  pair.tone === "live" ? items.filter((c) => c.status === "open").map((c) => c.consultedAgentId) : [];
+  pair.tone === "live" ? items.filter((c) => c.status === "open" && !c.waiting).map((c) => c.consultedAgentId) : [];
+
+/** The same for handed work (`state`: `talkStateOfWork`): its agent, never while the work waits or is in line. */
+export const talkWorkWorking = (w: Pick<WorkView, "agentId" | "status" | "state">, state: AgentTalkState | null) =>
+  state?.tone === "working" && w.status === "live" && w.state === "working" ? [w.agentId] : [];
 
 /**
  * The card's state for each word of a pair's line (`chat.consultPair`, the group's count): the same words as a line

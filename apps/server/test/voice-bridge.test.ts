@@ -342,6 +342,13 @@ test("work asked out loud starts the agent's own run, posted as nobody else", as
 });
 
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+/** One more member of the workspace, who comes into the call. */
+const alsoIn = async (email: string) => {
+  const them = await joinByInvitation(t, owner, org.orgId, email);
+  await them(`/api/app/organizations/${org.orgId}/calls/${callId}/token`, { json: {} });
+  const { user } = (await (await them("/api/auth/get-session")).json()) as { user: { id: string } };
+  return user.id;
+};
 const myId = async () => {
   const me = (await (await owner("/api/app/me")).json()) as { id?: string; user?: { id: string } };
   return me.user?.id ?? me.id ?? "";
@@ -432,7 +439,7 @@ test("an answer to a person sees their camera as they started speaking, never so
   ]);
   expect(JSON.stringify(seen)).toContain("camera as they started speaking");
   // Another person's face never goes with an answer to someone else.
-  await (await ask(face, `u:${crypto.randomUUID()}`)).text();
+  await (await ask(face, `u:${await alsoIn("leo@example.com")}`)).text();
   expect(t.provider.calls.at(-1)?.request.messages).toHaveLength(1);
 });
 
@@ -618,6 +625,21 @@ test("a line cut short and a raised hand are kept with their mark, and each line
   expect(JSON.stringify(logged.filter((l) => l.msg === "voice line"))).not.toContain("relatório");
 });
 
+test("how a guest's meeting went is logged with its end, numbers and codes alone; one that says more is still an end", async () => {
+  const end = async (stats?: unknown) => {
+    const before = logged.length;
+    const seat = { id: "g1", type: "seat", callId, seatId: crypto.randomUUID(), state: "ended", reason: "alone" };
+    const events = [{ ...seat, at: new Date().toISOString(), stats }];
+    expect((await call(`${VOICE_PREFIX}/events`, VOICE, { json: { events } })).status).toBe(200);
+    return logged.slice(before).filter((l) => l.msg !== "voice bridge call");
+  };
+  const stats = { holes: 2, lossPct: 0.4, path: "udp", "unnamed.two_lit": 7 };
+  expect(await end(stats)).toEqual([expect.objectContaining({ msg: "meeting guest", fields: { ...stats, callId } })]);
+  expect(await end()).toEqual([]);
+  // Nothing left out either: the end itself was read.
+  expect(await end({ said: "words of somebody there" })).toEqual([]);
+});
+
 test("an event this server can't read is left out, and what was said around it is kept", async () => {
   const said = (id: string, startMs: number, text: string) => ({
     id,
@@ -651,23 +673,66 @@ test("the OpenAPI document is the committed contract", async () => {
 });
 
 test("a pace asked for aloud is kept for every call only when who asked may change the agent", async () => {
-  const bia = await joinByInvitation(t, owner, org.orgId, "bia@example.com");
-  const idOf = async (b: Browser) =>
-    ((await (await b("/api/auth/get-session")).json()) as { user: { id: string } }).user.id;
   const ask = (speaker: string, json: object) =>
     call(`${VOICE_PREFIX}/control`, VOICE, { json: { callId, agentId: org.agentId, speaker, ...json } });
   const saved = async () =>
     (await t.db.select().from(schema.agents).where(eq(schema.agents.id, org.agentId)))[0]?.callPace;
-  const me = `u:${await idOf(owner)}`;
+  const me = `u:${await myId()}`;
   const said = voice.nows.length;
   const kept = await ask(me, { action: "pace", pace: "slower" });
   expect([kept.status, await kept.json()]).toEqual([200, { kept: true }]);
   expect(await saved()).toBe("slower");
   // The call it was asked in has it already: an echo there could undo a newer one.
   expect(voice.nows.slice(said)).toEqual([]);
-  const not = await ask(`u:${await idOf(bia)}`, { action: "pace", pace: "faster" });
+  const not = await ask(`u:${await alsoIn("bia@example.com")}`, { action: "pace", pace: "faster" });
   expect([not.status, await not.json()]).toEqual([200, { kept: false }]);
   expect(await saved()).toBe("slower");
   expect((await ask(me, { action: "pace" })).status).toBe(400);
   expect((await ask(me, { action: "pace", pace: "hurried" })).status).toBe(400);
+});
+
+test("nothing is asked, stopped, changed or answered in the name of a member who isn't in the call", async () => {
+  const eva = await joinByInvitation(t, owner, org.orgId, "eva@example.com");
+  const { user } = (await (await eva("/api/auth/get-session")).json()) as { user: { id: string } };
+  const base = { callId, agentId: org.agentId, speaker: `u:${user.id}` };
+  const asked = t.provider.calls.length;
+  for (const [route, json] of [
+    ["control", { action: "pace", pace: "faster" }],
+    ["control", { action: "stop_work" }],
+    ["control", { action: "record" }],
+    ["handoff", { text: "Tidy the deploy notes" }],
+    ["reply", { system: "x", messages: [{ role: "user", content: "hi" }], maxTokens: 10 }],
+  ] as const) {
+    const res = await call(`${VOICE_PREFIX}/${route}`, VOICE, { json: { ...base, ...json } });
+    expect([route, (await res.text()).includes("call.speaker")]).toEqual([route, true]);
+  }
+  expect(t.provider.calls.length).toBe(asked);
+});
+
+test("who sat in the call and left still counts while they are rung again, and after they turn that down", async () => {
+  const path = `/api/app/organizations/${org.orgId}/calls/${callId}`;
+  const ivo = await joinByInvitation(t, owner, org.orgId, "ivo@example.com");
+  const { user } = (await (await ivo("/api/auth/get-session")).json()) as { user: { id: string } };
+  const speaker = `u:${user.id}`;
+  const answer = async () => {
+    const json = { system: "x", messages: [{ role: "user", content: "hi" }], maxTokens: 10 };
+    const res = await call(`${VOICE_PREFIX}/reply`, VOICE, {
+      json: { callId, agentId: org.agentId, speaker, ...json },
+    });
+    await res.text();
+    return res.status;
+  };
+  const ring = () => owner(`${path}/people`, { json: { userId: user.id } });
+  await ring();
+  expect(await answer()).toBe(403);
+  await ivo(`${path}/token`, { json: {} });
+  const at = new Date(Date.now() + 5).toISOString();
+  const arrived = { id: crypto.randomUUID(), type: "participant", callId, identity: speaker, joined: true, at };
+  await call(`${VOICE_PREFIX}/events`, VOICE, { json: { events: [arrived] } });
+  await ivo(`${path}/leave`, { json: {} });
+  expect(await answer()).toBe(200);
+  await ring();
+  expect(await answer()).toBe(200);
+  await ivo(`${path}/decline`, { json: {} });
+  expect(await answer()).toBe(200);
 });

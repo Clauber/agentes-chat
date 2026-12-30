@@ -34,7 +34,8 @@ import {
 import type { ModelGateway } from "../gateway";
 import { pictureSize } from "../image-size";
 import { enqueue, type JobHandlers } from "../outbox";
-import { type ProviderFailure, providerFailureOf, replyThreadOf } from "../runs";
+import { askedByRunOf, type ProviderFailure, providerFailureOf, replyThreadOf } from "../runs";
+import type { ToolContext } from "../tools/types";
 import { originFor } from "./access";
 import { getAsset, type LiveAsset, putAsset, readPictureFile } from "./assets";
 import type { LiveDocs } from "./docs";
@@ -771,6 +772,7 @@ export interface AgentImageContext {
   orgId: string;
   agentId: string;
   runId?: string | null;
+  bridge?: ToolContext["bridge"];
   channelId: string;
   /** The run's thread root, trigger and `replyInThread`: where its reply goes (`replyThreadOf`). */
   threadRootId?: string | null;
@@ -806,14 +808,17 @@ export interface AgentImageInput {
   timeoutMs?: number;
 }
 
-/** The agent behind a context, as the Drive's rules see it, in its reply's conversation. */
+/**
+ * The agent behind a context, as the Drive's rules see it, in its reply's conversation. A background task's pictures are
+ * its starting run's: a canvas's are made by a job, which finds whose limit they count on by the run alone.
+ */
 function agentActorOf(ctx: AgentImageContext): Extract<ArtifactActor, { type: "agent" }> {
   return {
     type: "agent",
     agentId: ctx.agentId,
     channelId: ctx.channelId,
     threadId: threadOfContext(ctx),
-    runId: ctx.runId ?? null,
+    runId: askedByRunOf(ctx) || null,
   };
 }
 

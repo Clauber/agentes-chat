@@ -4,15 +4,15 @@ import type { DayInk } from "./days";
 
 /*
  * The usage page's colours (ADR 0296, addendum of 2026-12-23): the page is ink, an agent or a department keeps its
- * own colour, and models and accounts, which have none, are steps of the same ink.
+ * own colour, and models and accounts, which have none, are steps of the same ink, as cool as the page's grays.
  */
 
 export const dayInk = (dark: boolean): DayInk =>
-  dark ? { on: "#e9e7e1", rest: "#33322f", ahead: "#262523" } : { on: "#2a2927", rest: "#dddbd5", ahead: "#efeeea" };
+  dark ? { on: "#e7e7eb", rest: "#323238", ahead: "#25252a" } : { on: "#29292e", rest: "#dbdbe1", ahead: "#eeeef0" };
 
 const STEPS = {
-  light: ["#2a2927", "#66645e", "#989690", "#b4b2ab", "#cdcbc4"],
-  dark: ["#e9e7e1", "#a5a39c", "#74726c", "#5b5954", "#454340"],
+  light: ["#29292e", "#63636a", "#95959c", "#b1b1b8", "#cacad0"],
+  dark: ["#e7e7eb", "#a2a2a9", "#717179", "#595960", "#434349"],
 } as const;
 
 /** The tone of the model or account in place `i` of its list. */

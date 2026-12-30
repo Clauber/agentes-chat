@@ -552,7 +552,8 @@ function MemberChanges({ message, card }: { message: Message; card: MemberChange
 
 /**
  * The right hand's offer to open a screen (`offer_open_page`), in its turn as one of its messages: the step the person
- * takes there in its words (`openPageWords`), then a button that names where it goes. The screen asks what it always
+ * takes there in its words (`openPageWords`), then a button that names where it goes, alone right under a reply that
+ * says the step. The screen asks what it always
  * asks (a deletion's code and typed name, Stripe, our key dialogs) and checks who may: who can't reads whom to ask in
  * the button's place.
  */
@@ -584,17 +585,18 @@ export function OpenPageCardView({ message, card }: { message: Message; card: Op
     ? section.allowed(org, server) && (section.id !== "links" || links !== false) && (!page.may || can(org, page.may))
     : !page.may || can(org, page.may);
   const go = allowed && path ? () => void navigate({ href: `/org/${org.id}${path}` }) : undefined;
-  const { lead, button } = openPageWords(t, card, message, {
+  const { title, lead, button, full } = openPageWords(t, card, message, {
     screen,
     locale: i18n.language,
   });
   return (
     <RequestNote
       label={t("chat.body.action_open_page")}
+      title={go ? title : undefined}
       lead={lead}
       actions={
         go && (
-          <Button size="sm" variant="primary" wrap onClick={go}>
+          <Button size="sm" variant="primary" wrap aria-label={full} onClick={go}>
             {button}
           </Button>
         )

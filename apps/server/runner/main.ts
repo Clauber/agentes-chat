@@ -28,7 +28,7 @@ import {
   TOOL_LABELS,
   TOOL_NAMES,
 } from "./access";
-import { type AgentUser, AgentUsers, agentGid, denySchedulers, systemLauncher } from "./agent-users";
+import { type AgentUser, AgentUsers, agentGid, denySchedulers, madeUsers, systemLauncher } from "./agent-users";
 import { appPrograms, appProgramsHome } from "./app-programs";
 import { findChrome } from "./browser";
 import {
@@ -737,7 +737,7 @@ async function host(p: Parsed): Promise<number> {
         denySchedulers(user.user);
         ensureBrowserBindPolicy(user, thisRunner(), policy);
       };
-      prepareAgents(computer.agentUsers(), prepare, policy, log);
+      prepareAgents(madeUsers(computer.agentUsers()), prepare, policy, log);
     }
     await computer.run();
     log("stopped");
@@ -953,7 +953,20 @@ async function update(): Promise<number> {
       chrome,
     );
   }
-  return printed(term, "update", (print) => installService({ print }), `Updated ${script}.`, chrome);
+  return printed(term, "update", (print) => installAsNew(script, print), `Updated ${script}.`, chrome);
+}
+
+/**
+ * The service installed by the script `update` just wrote: this process still holds the old one, whose service file
+ * would miss what the new version changed in it. The new one draws its lines in this command's frame.
+ */
+function installAsNew(script: string, print: (line: string) => void): number {
+  const r = spawnSync(process.execPath, [script, "service", "install"], {
+    env: { ...process.env, AGENTES_FRAME: "1" },
+    stdio: "inherit",
+  });
+  if (r.status === null) print(`service install didn't finish: ${r.error?.message ?? r.signal}`);
+  return r.status ?? 1;
 }
 
 function status(): number {

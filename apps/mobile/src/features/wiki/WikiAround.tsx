@@ -1,6 +1,6 @@
 import type { WikiBacklink, WikiGraph, WikiPage, WikiPageSummary } from "@agenteschat/client";
 import { plainLine } from "@agenteschat/client/lib/markdown";
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";

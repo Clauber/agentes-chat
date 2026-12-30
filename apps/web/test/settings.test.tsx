@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import type { Credential } from "@agenteschat/client";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
@@ -11,6 +11,7 @@ import { applyDesktopDevice } from "@/lib/desktop";
 import { setNavigateAway } from "@/lib/navigate";
 import { addKey, chooseAi } from "./ai-picker";
 import { aiRows, rowState, rowSub, rowTitle } from "./ai-rows";
+import { fakeBillingService } from "./billing-service";
 import {
   connectedNames,
   connectionLine,
@@ -33,7 +34,14 @@ import { pick as pickOption } from "./new-agent-flow";
 import { shareRow, usageTab } from "./plan-rows";
 import { renderApp, screen, settle, showIn } from "./render";
 
-afterEach(() => cleanup());
+let billingBack = () => {};
+beforeEach(() => {
+  billingBack = fakeBillingService();
+});
+afterEach(() => {
+  billingBack();
+  cleanup();
+});
 
 /** Opens a key row's ⋯ menu in Settings › Chaves de provedor. */
 async function keyMenu(label: string) {
@@ -716,14 +724,13 @@ describe("Configurações do workspace", () => {
     const state = seedState();
     state.authConfig = { ...state.authConfig, billingUrl: "https://billing.example.com" };
     await go(state, "settings/billing");
-    // Its own address opens the page that holds it, at it: the entry the list marks is the page shown.
-    expect(nav().queryByRole("link", { name: "Plano e cobrança" })).toBeNull();
-    expect(nav().getByRole("link", { name: "IA e uso" }).getAttribute("aria-current")).toBe("page");
-    expect(screen().getByRole("heading", { level: 2, name: "IA e uso" })).toBeTruthy();
+    // An entry of its own, and its address opens it.
+    expect(nav().getByRole("link", { name: "Plano e cobrança" }).getAttribute("aria-current")).toBe("page");
+    expect(screen().queryByRole("heading", { level: 2, name: "IA e uso" })).toBeNull();
     expect(screen().getByRole("heading", { level: 2, name: "Plano e cobrança" })).toBeTruthy();
     // In sight, not behind an ⓘ: where to change the card or cancel.
     expect(screen().getByText("Troque o cartão, baixe faturas ou cancele na nossa página de cobrança.")).toBeTruthy();
-    await click(screen().getByRole("button", { name: "Abrir plano e cobrança" }));
+    await click(screen().getByRole("button", { name: "Abrir página de cobrança" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "orgs.billingLink")?.args).toEqual([ORG_ID, "settings"]);
     // The app's theme rides along, outside the signed token, for the billing service's pages to open in.

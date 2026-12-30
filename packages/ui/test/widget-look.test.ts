@@ -129,7 +129,7 @@ describe("every ground stays legible", () => {
         expect(contrast(t.muted, mixHex(t.ground, t.ink, 0.05))).toBeGreaterThanOrEqual(4.5);
       });
       test(`${ground}, ${theme}: at rest its charts' tone reads on the standard card`, () => {
-        const card = dark ? "#1c1c1b" : "#ffffff";
+        const card = dark ? "#161618" : "#ffffff";
         expect(contrast(restTone(ground, dark), card)).toBeGreaterThanOrEqual(4.3);
       });
     }

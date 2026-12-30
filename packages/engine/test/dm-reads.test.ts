@@ -180,7 +180,7 @@ describe("a DM's last message, as the lists show it", () => {
     expect(await last(bia.id)).toMatchObject({ body: "Viu o orçamento?", mine: false });
   });
 
-  test("what agents said to each other in it is never its line: it shows under the DM's agent, whoever wrote it", async () => {
+  test("what agents said to each other in it is never its line; a colleague's report is, by who wrote it", async () => {
     f = await setup();
     const helper = await createAgent(
       f.db,
@@ -200,13 +200,15 @@ describe("a DM's last message, as the lists show it", () => {
       });
     await say(f.agent.id, "Pedi para a Iris olhar.");
     // The helper's report copied home, its words to the agent, and the answer's notice under the agent's name.
-    await say(helper.id, "Done, sent the result.", { handedReport: { fromMessageId: crypto.randomUUID() } });
+    const report = await say(helper.id, "Done, sent the result.", {
+      handedReport: { fromMessageId: crypto.randomUUID() },
+    });
     await say(helper.id, "Checked it for you.", { toAgent: f.agent.id });
     await say(f.agent.id, "iris: Done", {
       notice: { kind: "consult_reply", text: "Done", refs: { answer: "Done, sent the result." } },
     });
     const row = (await listDms(f.db, f.owner.id, f.org.id)).find((d) => d.channelId === dm.id);
-    expect(row?.lastMessage?.body).toBe("Pedi para a Iris olhar.");
+    expect(row?.lastMessage).toMatchObject({ id: report.id, body: "Done, sent the result.", authorId: helper.id });
     expect(row?.unread).toBe(4);
   });
 });

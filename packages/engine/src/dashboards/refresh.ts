@@ -20,6 +20,7 @@ import { can, getMembership, type Membership } from "../organizations";
 import { routineBriefOf } from "../routine-brief";
 import { type EventMerge, queueEventRun, routineInFlight } from "../routine-events";
 import { haltRoutineRuns } from "../routine-firing";
+import { wakeNextRoutine } from "../routine-line";
 import { commitScriptReport, lockScriptDelivery } from "../routine-scripts/guards";
 import { retireScript, widgetChanged } from "../routine-scripts/store";
 import { ROUTINE_FATIGUE_LIMIT } from "../routine-state";
@@ -884,6 +885,7 @@ export async function applyWidgetUpdate(
       .update(routineRuns)
       .set({ status: "reported", code: null, summary })
       .where(and(eq(routineRuns.id, rr.id), inArray(routineRuns.status, OPEN_RUN)));
+    await wakeNextRoutine(tx, orgId, widget.agentId);
     if (script) await commitScriptReport(tx, orgId, script);
     return updated ?? widget;
   });

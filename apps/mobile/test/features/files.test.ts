@@ -25,7 +25,6 @@ import {
   fileRoute,
   isMediaFile,
   mediaViewOf,
-  pageStep,
   photoCaption,
   resolveDownloadUrl,
   STRIP,
@@ -41,7 +40,6 @@ import {
   videoHeight,
   viewerControls,
   viewerHeading,
-  viewerToolbar,
   whereKnown,
   withExtension,
 } from "../../src/features/files/logic";
@@ -371,25 +369,6 @@ describe("viewer", () => {
     expect(barsTookTap(1000 + BAR_TAP_MS, 1000)).toBe(true);
     expect(barsTookTap(1001 + BAR_TAP_MS, 1000)).toBe(false);
     expect(barsTookTap(60_000, 1000)).toBe(false);
-  });
-
-  test("‹ › go one picture at a time and never round past the first or the last", () => {
-    expect(pageStep(1, 1, 4)).toBe(2);
-    expect(pageStep(1, -1, 4)).toBe(0);
-    expect(pageStep(0, -1, 4)).toBeNull();
-    expect(pageStep(3, 1, 4)).toBeNull();
-    expect(pageStep(0, 1, 1)).toBeNull();
-  });
-
-  test("the toolbar reserves full touch targets for paging, conversation and sending, even at 320", () => {
-    expect(viewerToolbar(358, 44, "8 de 8", 1)).toEqual({ counter: 48, talk: "label" });
-    expect(viewerToolbar(358, 44, "", 1)).toEqual({ counter: 0, talk: "preview" });
-    for (const touch of [44, 48]) {
-      const { counter, talk } = viewerToolbar(288, touch, "100 von 100", 1.3);
-      expect(talk).toBe("icon");
-      expect(counter).toBeGreaterThan(0);
-      expect(counter + 4 * touch + 16).toBeLessThanOrEqual(288);
-    }
   });
 
   test("what waits in the field: one card for every file, its picture a square as tall as its words' three lines", () => {

@@ -202,6 +202,16 @@ test("a mailbox's other addresses: normalised, a default among them, pinned agen
   expect(after).toMatchObject({ account: { aliases: ["support@acme.com"], defaultFrom: null } });
   expect((await getAgentMail(f.db, f.owner.id, f.org.id, f.agent.id))[0]?.policy.fromAddress).toBeNull();
 
+  // Addresses found while the person was changing the list: made from the list before their change, they are left out.
+  const found = { aliases: ["support@acme.com", "old@acme.com"], aliasesWere: [] };
+  expect(await updateMailAccount(deps, f.owner.id, f.org.id, account.id, found)).toMatchObject({
+    account: { aliases: ["support@acme.com"] },
+  });
+  found.aliasesWere = ["support@acme.com"] as never[];
+  expect(await updateMailAccount(deps, f.owner.id, f.org.id, account.id, found)).toMatchObject({
+    account: { aliases: ["support@acme.com", "old@acme.com"] },
+  });
+
   // Someone else's mailbox reads as missing to a member who doesn't manage connectors.
   const member = await addMember(f.db, f.org.id, "member");
   await expect(updateMailAccount(deps, member.id, f.org.id, account.id, { aliases: [] })).rejects.toBeInstanceOf(

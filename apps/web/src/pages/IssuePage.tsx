@@ -1,6 +1,7 @@
 import type { Actor, Issue, IssueActivity, IssuePatch, IssuePriority, WorkView } from "@agenteschat/client";
 import {
   keys,
+  useAiStatus,
   useChannels,
   useDms,
   useIssue,
@@ -17,6 +18,7 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { webUrl } from "@agenteschat/client/lib/guards";
 import { NO_PROJECT } from "@agenteschat/client/lib/issue-projects";
 import { conversationIsWork, handedFinished, issueEventText } from "@agenteschat/client/lib/issues";
+import { aiStateOf } from "@agenteschat/client/lib/no-ai";
 import { can } from "@agenteschat/client/lib/permissions";
 import { toggleTask } from "@agenteschat/client/lib/wiki";
 import { foldSteps } from "@agenteschat/client/lib/work";
@@ -57,7 +59,8 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { renderIdRef } from "@/chat/IdRef";
-import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
+import { ActorAvatar, AgentAvatar, withAgentFace } from "@/components/AgentAvatar";
+import { AiWayOutButton } from "@/components/AiWayOut";
 import { actorKey, useActors } from "@/components/actors";
 import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
 import { IssueWorkBlock, IssueWorkStatus } from "@/components/BackgroundWork";
@@ -721,6 +724,7 @@ function WorkBox({ issue: i }: { issue: Issue }) {
   const toast = useToast();
   const action = useIssueAction(org.id);
   const stepText = useStepText();
+  const ai = useAiStatus(org.id, i.work?.state === "stalled").data;
   const stop = useMutation({
     mutationFn: (runId: string) => api.agents.cancelRun(org.id, runId),
     onSettled: () => void qc.invalidateQueries({ queryKey: keys.issues(org.id) }),
@@ -772,6 +776,8 @@ function WorkBox({ issue: i }: { issue: Issue }) {
   const name = actors.name({ type: "agent", id: w.agentId });
   const g = agentGrammar(name);
   const stalled = w.state === "stalled";
+  // Asking it to continue leads nowhere while it has no AI.
+  const noAi = stalled && aiStateOf(ai, w.agentId) === "no_ai";
   const waiting = w.state === "waiting_approval" || w.state === "waiting_input";
   const when = relativeTime(t, i18n.language, w.since);
   const steps = taskSteps(w.steps, i.number);
@@ -821,22 +827,30 @@ function WorkBox({ issue: i }: { issue: Issue }) {
       {stalled ? (
         <>
           {last && <p className="issue-work__last">{t("issues.work.lastStep", { step: stepText(last) })}</p>}
-          {w.reason && <p className="issue-work__last">{t(`issues.work.reason.${w.reason}`)}</p>}
+          {(noAi || w.reason) && (
+            <p className="issue-work__last">
+              {noAi ? t("noAi.agent", g) : w.reason && t(`issues.work.reason.${w.reason}`)}
+            </p>
+          )}
           <div className="issue-work__actions">
-            <Button
-              size="sm"
-              variant="primary"
-              icon="play"
-              loading={action.isPending}
-              onClick={() =>
-                action.mutate(
-                  { type: "ask", id: i.id, agentId: w.agentId },
-                  { onSuccess: () => toast.show(t("issues.work.resumed", g)) },
-                )
-              }
-            >
-              {t("issues.work.continue")}
-            </Button>
+            {noAi ? (
+              <AiWayOutButton agentId={w.agentId} variant="primary" />
+            ) : (
+              <Button
+                size="sm"
+                variant="primary"
+                icon="play"
+                loading={action.isPending}
+                onClick={() =>
+                  action.mutate(
+                    { type: "ask", id: i.id, agentId: w.agentId },
+                    { onSuccess: () => toast.show(t("issues.work.resumed", g)) },
+                  )
+                }
+              >
+                {t("issues.work.continue")}
+              </Button>
+            )}
           </div>
         </>
       ) : (
@@ -898,7 +912,9 @@ function HandedDoneBox({ issue: i, work }: { issue: Issue; work: WorkView }) {
         <AgentAvatar agentId={work.agentId} name={name} size="sm" state="idle" />
         <span className="issue-work__text">
           <b>{t("issues.work.finishedTitle", { name })}</b>
-          <small>{by ? t("issues.work.finishedMeta", { when, name: by }) : when}</small>
+          <small>
+            {by ? withAgentFace(t("issues.work.finishedMeta", { when, name: by }), by, work.handedBy?.agentId) : when}
+          </small>
         </span>
       </div>
       {work.result && <p className="issue-work__result">{work.result.text}</p>}
@@ -1063,7 +1079,7 @@ function History({ activity, loaded }: { activity: IssueActivity[]; loaded: bool
             <Icon name={a.event === "agent_asked" ? "agent" : "waiting"} size={16} />
             <span>
               <b className="issue-event__who">{a.textParams?.login ?? actors.name(a.author)}</b>{" "}
-              {issueEventText(t, a, actors.name)}
+              {issueEventText(t, i18n.language, a, actors.name)}
               {a.auto && (
                 <Chip icon="repeat" className="issue-event__auto" title={t("issues.autoHint")}>
                   {t("issues.auto")}

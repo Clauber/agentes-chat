@@ -48,6 +48,8 @@ export interface SettingsReach {
   org: OrgSummary | null | undefined;
   /** People other than me in a personal workspace (its People row), unknown while loading. */
   others?: number | undefined;
+  /** Plan and billing is on this phone (`useBillingShown`). */
+  billing?: boolean;
   /** This build carries other app icons (ADR 0179). */
   appIcon?: boolean;
   /** The server has an About page. */
@@ -285,10 +287,10 @@ function workspace(reach: SettingsReach): SettingEntry[] {
   });
   const sections = personal
     ? (() => {
-        const { main, advanced } = personalSections(org, reach.others);
+        const { main, advanced } = personalSections(org, reach.others, reach.billing);
         return [...main.map((s) => entry(s, [SETTINGS])), ...advanced.map((s) => entry(s, [SETTINGS, ADVANCED]))];
       })()
-    : visibleSections(org).map((s) => {
+    : visibleSections(org, reach.billing).map((s) => {
         const group = groupLabel(s.group);
         return entry(s, group ? [SETTINGS, group] : [SETTINGS]);
       });

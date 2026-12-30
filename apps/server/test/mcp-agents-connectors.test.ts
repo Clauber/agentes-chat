@@ -44,7 +44,7 @@ const tickets: ToolSource = {
 const mcpConnect: McpConnect = async (connection, headers) => {
   if (new URL(connection.serverUrl).hostname === "down.example.com")
     throw new Error(`connect failed with ${headers.authorization}`);
-  if (headers.authorization !== `Bearer ${BEARER}`) throw new Error("401");
+  if (![BEARER, "example-key"].some((key) => headers.authorization === `Bearer ${key}`)) throw new Error("401");
   return {
     listTools: async () => [
       { name: "search_tickets", description: "Search tickets", inputSchema: { type: "object" }, readOnlyHint: true },
@@ -97,7 +97,7 @@ describe("tools/list", () => {
     const names = (JSON.parse(raw) as { result: { tools: { name: string }[] } }).result.tools.map((x) => x.name);
     for (const name of AREA_TOOL_NAMES) expect(names).toContain(name);
     // The whole list with every area tool of ADR 0119 addenda of 2026-12-08: the ceiling is mcp.test.ts's.
-    expect(raw.length).toBeLessThan(62_247);
+    expect(raw.length).toBeLessThan(62_350);
     const reader = await connectApp(t, b, orgId, { access: "read", name: "Reader" });
     const read = (
       (await (await mcp(t, reader.access, { jsonrpc: "2.0", id: 2, method: "tools/list" })).json()) as {
@@ -262,6 +262,36 @@ describe("agents", () => {
     expect(rows.map((r) => r.handle)).toEqual(["dev-3"]);
   });
 
+  test("a department's budget: set and read by who may, the percentage alone for a member", async () => {
+    const { b, orgId, agentId, call, api } = await setup();
+    const made = await api(b, "/agent-groups", { method: "POST", json: { name: "Sales", agentIds: [agentId] } });
+    const id = ((await made.json()) as { groups: { id: string }[] }).groups[0]?.id;
+    const set = await call("agent_lifecycle", {
+      action: "department_budget",
+      department_id: id,
+      monthly_budget_usd: 150,
+    });
+    expect(set.structuredContent).toMatchObject({
+      departments: [{ id, budget_used_percent: 0, monthly_budget_usd: 150, spent_usd: 0 }],
+    });
+    const seen = (r: Awaited<ReturnType<typeof callTool>>) =>
+      (r.structuredContent as { department_budget?: unknown }).department_budget;
+    expect(seen(await call("read_agent", { agent: "@dev" }))).toEqual({
+      budget_used_percent: 0,
+      monthly_budget_usd: 150,
+      spent_usd: 0,
+    });
+    const member = await joinByInvitation(t, b, orgId, "member@example.com");
+    const app = await connectApp(t, member, orgId, MANAGE);
+    expect(seen(await callTool(t, app.access, "read_agent", { agent: "@dev" }))).toEqual({ budget_used_percent: 0 });
+    const refused = await callTool(t, app.access, "agent_lifecycle", {
+      action: "department_budget",
+      department_id: id,
+      monthly_budget_usd: null,
+    });
+    expect(refused.isError).toBe(true);
+  });
+
   test("agent_access: its owner may narrow what it uses, not widen it, as on the route", async () => {
     const { b, orgId, agentId, api } = await setup();
     const member = await joinByInvitation(t, b, orgId, "member@example.com");
@@ -394,8 +424,8 @@ describe("connectors", () => {
       api_key: BEARER,
       idempotency_key: "desk-2",
     });
-    // A server that doesn't answer is connected with the reason its tools weren't read, the key taken out of it.
-    expect((data(down) as { server: { tools_error: string } }).server.tools_error).toContain("[hidden]");
+    // A server that doesn't answer isn't connected: the key it couldn't check is in none of the words.
+    expect(down.isError).toBe(true);
     expect(JSON.stringify(down)).not.toContain(BEARER);
     const audit = await t.db.select().from(schema.auditLog).where(eq(schema.auditLog.orgId, orgId));
     expect(JSON.stringify(audit)).not.toContain(BEARER);

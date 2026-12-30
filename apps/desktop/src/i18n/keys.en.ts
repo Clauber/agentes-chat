@@ -31,7 +31,12 @@ export const desktopEn = {
       reopen:
         "When macOS asks, choose Quit & Reopen: agentes.chat opens again here, and the agent continues on their own.",
       back: "Come back here and click I allowed it.",
+      /** The app sees by itself that it is on: nothing to click. */
+      backOn: "Come back here. The agent continues on their own.",
     },
+    /** Asked twice and macOS still refuses: its switch may be on for an earlier version of the app. */
+    stillOff:
+      "Already on? macOS may have kept an earlier version of the app. In the list, select agentes.chat and click −, then click + and choose agentes.chat in Applications.",
     /** The panes as macOS names them in this language. */
     panes: {
       screen: "Screen Recording",

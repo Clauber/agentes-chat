@@ -317,8 +317,9 @@ describe("one login per agent, one instruction at a time", () => {
       const { dialog } = await team();
       await pickPlan(dialog, "ChatGPT");
       const panel = within(dialog).getByRole("region", { name: "Seu plano do ChatGPT" });
+      await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
       await signIn(dialog, "Entrar com ChatGPT");
-      expect([...panel.querySelectorAll(".agp-addacct__step > i")].map((i) => i.textContent)).toEqual(["1", "2"]);
+      expect([...panel.querySelectorAll(".agp-addacct__step > i")].map((i) => i.textContent)).toEqual(["", "2"]);
     } finally {
       (LOGIN_PER_AGENT as { codex: boolean }).codex = was;
     }

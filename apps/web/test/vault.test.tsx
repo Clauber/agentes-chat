@@ -1086,6 +1086,8 @@ describe("the secret request card: Save to the Vault (ADR 0144)", () => {
     const code = within(card()).getByRole("group", { name: t("secret.labelCode", { host: "shop.example.com" }) });
     const boxes = within(code).getAllByRole("textbox") as HTMLInputElement[];
     expect(boxes).toHaveLength(6);
+    // As tall as the row of dots that takes its place once sent.
+    expect(code.classList.contains("ac-code--md")).toBe(true);
     expect(boxes[0]?.getAttribute("aria-label")).toBe(t("vault.card.codeBox", { n: 1, total: 6 }));
     expect(boxes[0]?.getAttribute("autocomplete")).toBe("one-time-code");
     expect(boxes[0]?.getAttribute("inputmode")).toBe("numeric");

@@ -11,7 +11,6 @@ import {
 } from "node:fs";
 import { cp, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { readCodexAuth } from "./accounts";
 import { awakeClock } from "./awake";
 
 /**
@@ -169,52 +168,6 @@ export function openPlugins(home: string, now = Date.now()) {
         // the next one tries again
       }
     }
-}
-
-/** Where Codex keeps the public plugin directory it downloaded, one file per account. */
-const DIRECTORY = path.join("cache", "remote_plugin_catalog");
-const CHATGPT_URL = "https://chatgpt.com/backend-api/";
-
-/** FNV-1a, 64 bits, in hex: how Codex names an account's file. */
-export function fnv1a64(text: string): string {
-  let hash = 0xcbf29ce484222325n;
-  for (const byte of Buffer.from(text)) hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);
-  return hash.toString(16).padStart(16, "0");
-}
-
-/**
- * Has an account's Codex find the public plugin directory already downloaded, and empty. Asked for its plugins, Codex
- * (read and measured in 0.180.0) fetches that directory page by page unless its copy is under 3 hours old: 150 pages
- * and 336 MB on 2026-12-28, uncompressed, and saved only after the last page, so a process that closes sooner leaves
- * the next one to begin again. What the account installed is asked for apart, and stays. The directory only offers
- * plugins to install, which an agent finds by searching. Only in an account's own home, the runner's. Never throws: at
- * worst Codex downloads it.
- */
-export function emptyDirectory(home: string, now = Date.now()) {
-  try {
-    const auth = readCodexAuth(home);
-    if (!auth?.accountId) return;
-    const { tokens } = JSON.parse(auth.text) as { tokens: { id_token?: unknown } };
-    const claims = JSON.parse(Buffer.from(String(tokens.id_token).split(".")[1] ?? "", "base64url").toString("utf8"));
-    const of = claims["https://api.openai.com/auth"] ?? {};
-    mkdirSync(path.join(home, DIRECTORY), { recursive: true });
-    // Codex decides by the plan whether the account is a team's: both names, so no list of plans is kept here.
-    for (const team of [false, true]) {
-      const key = {
-        chatgpt_base_url: CHATGPT_URL,
-        account_id: auth.accountId,
-        chatgpt_user_id: of.chatgpt_user_id ?? of.user_id ?? null,
-        is_workspace_account: team,
-      };
-      writeWhole(path.join(home, DIRECTORY, `${fnv1a64(JSON.stringify(key))}.json`), {
-        schema_version: 1,
-        fetched_at: new Date(now).toISOString(),
-        plugins: [],
-      });
-    }
-  } catch {
-    // no ChatGPT sign-in here, or a disk that refused
-  }
 }
 
 /** Versions as people order them: 1.10.0 after 1.9.0. */

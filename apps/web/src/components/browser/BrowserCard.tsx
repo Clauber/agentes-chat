@@ -125,6 +125,7 @@ import { MachineToolButton } from "../devices/ToolOneClick";
 import { useOrg } from "../org-context";
 import { ReportProblem } from "../ReportProblem";
 import { colorOf } from "../Sky";
+import { WindowFocus } from "../WindowFocus";
 import { useComputerEdition } from "../WorkspaceComputer";
 import { AddressBar } from "./AddressBar";
 import { AgentCursor } from "./AgentCursor";
@@ -1391,7 +1392,7 @@ export function BrowserCard({
       />
     ) : null;
 
-  return (
+  const card = (
     // biome-ignore lint/a11y/useSemanticElements: a labelled group inside a message, not a fieldset
     <div
       ref={root}
@@ -1840,6 +1841,14 @@ export function BrowserCard({
         </div>
       )}
     </div>
+  );
+  // The dialog holds the full screen of the card in it.
+  return surface ? (
+    card
+  ) : (
+    <WindowFocus on={full} onLeave={shrink} className="brw-spot">
+      {card}
+    </WindowFocus>
   );
 }
 

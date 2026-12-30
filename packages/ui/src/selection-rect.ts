@@ -1,4 +1,25 @@
 /**
+ * What sets the text area's type, copied one by one: `font` reads as "" while a property it can't hold is set
+ * (`font-size-adjust`, which the apps set on the body), and the copy would then have the page's own line height.
+ */
+const TYPE = [
+  "fontFamily",
+  "fontSize",
+  "fontSizeAdjust",
+  "fontStretch",
+  "fontStyle",
+  "fontWeight",
+  "fontFeatureSettings",
+  "fontKerning",
+  "fontVariant",
+  "letterSpacing",
+  "lineHeight",
+  "lineBreak",
+  "tabSize",
+  "wordBreak",
+] as const;
+
+/**
  * The box, in the window, of the text selected in a text area (a text area has no ranges to measure): a hidden copy
  * of it with the same type, padding and width holds the same words, the selected ones in a span, and the span's lines
  * are read. Cut to what the text area shows, so a selection scrolled out of it is its nearest edge. Without layout
@@ -21,12 +42,10 @@ export function selectionRect(el: HTMLTextAreaElement, start: number, end: numbe
     top: `${box.top + el.clientTop - el.scrollTop}px`,
     width: `${el.clientWidth}px`,
     padding: cs.padding,
-    font: cs.font,
-    letterSpacing: cs.letterSpacing,
-    tabSize: cs.tabSize,
     whiteSpace: "pre-wrap",
     overflowWrap: "break-word",
   });
+  for (const p of TYPE) copy.style[p] = cs[p];
   document.body.append(copy);
   const lines = Array.from(picked.getClientRects()).filter((r) => r.width > 0 || r.height > 0);
   copy.remove();

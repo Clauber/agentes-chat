@@ -86,6 +86,9 @@ test("the server's pins and the retry op reach the runner", () => {
     parseServerFrame(JSON.stringify({ type: "clis.pins", pins: { claude: {} }, released: ["claude"] })),
   ).toMatchObject({ released: ["claude"] });
   expect(parseServerFrame(JSON.stringify({ type: "clis.pins", pins: { claude: {} }, released: "claude" }))).toBeNull();
+  const named = { type: "clis.pins", pins: { claude: {} }, agentClis: { claude: "2.1.325" } };
+  expect(parseServerFrame(JSON.stringify(named))).toMatchObject({ agentClis: { claude: "2.1.325" } });
+  expect(parseServerFrame(JSON.stringify({ ...named, agentClis: "claude" }))).toBeNull();
   expect(parseServerFrame(JSON.stringify({ type: "request", id: "1", op: "cli.fetch", cli: "codex" }))).toMatchObject({
     op: "cli.fetch",
   });

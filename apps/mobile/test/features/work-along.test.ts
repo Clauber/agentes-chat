@@ -38,20 +38,20 @@ const item = (over: Partial<WorkItem> = {}): WorkItem => ({
 describe("the work-along line, the phone's Agora (ADR 0128 addendum)", () => {
   test("its words: whom it helps, what waits on you, what it is on", async () => {
     const t = await translator("pt-BR");
-    expect(alongWords(t, item({ forAgentId: "ada" }), "Atlas", "Ada")).toBe("Atlas · ajudando a Ada");
+    expect(alongWords(t, item({ forAgentId: "ada" }), "Atlas", "Ada")).toBe("Atlas · a pedido da Ada");
     expect(alongWords(t, item({ waiting: true, forAgentId: "ada" }), "Atlas", "Ada")).toBe("Atlas · esperando você");
     expect(alongWords(t, item({ what: "Corrigir o link" }), "Atlas")).toBe("Atlas · Corrigir o link");
     expect(alongWords(t, item(), "Atlas")).toBe("Atlas está trabalhando");
     const en = await translator("en");
-    expect(alongWords(en, item({ forAgentId: "ada" }), "Atlas", "Ada")).toBe("Atlas · helping Ada");
+    expect(alongWords(en, item({ forAgentId: "ada" }), "Atlas", "Ada")).toBe("Atlas · asked by Ada");
     // On a short line the names and a title give way, the words between them stay whole.
     const long = "Bartolomeu Constantino de Albuquerque e Vasconcelos";
     expect(markedPieces(alongWords(t, item({ forAgentId: "ada" }), long, "Ada", markInk))).toEqual([
       { text: long, bold: true },
-      { text: " · ajudando a ", bold: false },
+      { text: " · a pedido da ", bold: false },
       { text: "Ada", bold: true },
     ]);
-    // A short name stays whole beside a long one: "Ada · ajudando o Bartolomeu…".
+    // A short name stays whole beside a long one: "Ada · a pedido do Bartolomeu…".
     expect(markedPieces(alongWords(t, item({ forAgentId: "atlas" }), "Ada", long, markInk)).map(givesWay)).toEqual([
       false,
       false,

@@ -24,9 +24,9 @@ export function useNoticeClosed(id: string) {
 }
 
 /**
- * A notice on top of Conversas: a neutral card with its color only on the icon, what happened in bold, the detail under
- * it, then its buttons (`children`). `waiting`: it waits on the person (amber), else it only tells (muted).
- * `onClose`: it can wait, so it has a ×.
+ * A notice on top of Conversas: a neutral card, what happened in bold beside its icon, the detail under it, then its
+ * buttons (`children`). `waiting`: it waits on the person (its icon in ink), else it only tells (muted): on the home
+ * nothing is said in amber. `onClose`: it can wait, so it has a ×.
  */
 export function HomeNotice({
   icon,
@@ -58,7 +58,7 @@ export function HomeNotice({
             accessibilityRole="summary"
             accessibilityLabel={sub ? `${title}. ${sub}` : title}
           >
-            <LineIcon name={icon} variant="callout" size={16} color={waiting ? c.amber : c.muted} />
+            <LineIcon name={icon} variant="callout" size={16} color={waiting ? c.ink : c.muted} />
             <View style={styles.tx}>
               <Text variant="callout" tone="ink" style={styles.bold}>
                 {title}

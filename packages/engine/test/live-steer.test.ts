@@ -361,7 +361,7 @@ test("a message sent before the turn is steerable is handed to it as soon as it 
   expect((run?.transcript as { request?: string } | null)?.request).toContain("e atualiza a doc");
 });
 
-/** Past `WORKING_TEXT_MAX`: a stretch this long is read as the answer (a stopped reply keeps it). */
+/** A stretch this long (`answerSized`) is read as the answer (a stopped reply keeps it). */
 const LONG = "Vou olhar cada arquivo do projeto antes de mexer em qualquer coisa. ".repeat(5);
 
 test("a computer brain's stretches, a call and a message read mid-answer: none of its words go out before its reply", async () => {

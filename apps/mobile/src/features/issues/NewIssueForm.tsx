@@ -2,27 +2,23 @@ import {
   type Actor,
   type Issue,
   type IssuePriority,
-  useAiStatus,
   useIssueAction,
   useIssueColumns,
   useIssueProjects,
 } from "@agenteschat/client";
 import { FIELD_LIMITS } from "@agenteschat/client/lib/field-limits";
-import { dueLabel, upperFirst } from "@agenteschat/client/lib/format";
 import { pickableProjects } from "@agenteschat/client/lib/issue-projects";
-import { assigneeNames, PRIORITIES } from "@agenteschat/client/lib/issues";
-import { aiStateOf } from "@agenteschat/client/lib/no-ai";
+import { PRIORITIES } from "@agenteschat/client/lib/issues";
 import { type AudienceChoice, EVERYONE } from "@agenteschat/client/lib/who-sees";
 import { useLocalSearchParams } from "expo-router";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { GROUPED_ROW, GroupedFooter, GroupedHeader, GroupedList, GroupedRow, useToast } from "@/ui";
+import { GroupedList, GroupedRow, useToast } from "@/ui";
 import { NAME_MOST } from "../new/write";
 import { wholeOf } from "../new/written";
 import { chooseAction, SettingsPage, useUnsavedGuard } from "../settings/parts";
-import { Face } from "../shared/Face";
-import { useDirectory, useErrorToast, useMeId, useOrgId } from "../shared/hooks";
+import { useDirectory, useErrorToast, useOrgId } from "../shared/hooks";
 import { goBack, successHaptic } from "../shared/parts";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { overLimit, TextArea } from "../shared/TextArea";
@@ -30,7 +26,7 @@ import { TitleArea } from "../shared/TitleArea";
 import { useWhoSeesLabel, WhoWillSeeTray } from "../shared/WhoSees";
 import { columnOfIssue } from "./logic";
 import { ProjectDot, useColumnLabel } from "./parts";
-import { pickDue } from "./pick-due";
+import { TaskDue, TaskWho } from "./TaskFields";
 import { useStartAgent } from "./useStartAgent";
 import { useTaskPicks } from "./useTaskPicks";
 
@@ -56,17 +52,14 @@ export function NewIssueForm() {
 }
 
 function TaskForm() {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const sheet = useSheet();
-  const locale = i18n.language;
   const toast = useToast();
   const failed = useErrorToast();
   const dir = useDirectory();
-  const meId = useMeId();
   const orgId = useOrgId();
   const action = useIssueAction(orgId);
   const start = useStartAgent();
-  const ai = useAiStatus(orgId);
   const columns = useIssueColumns(orgId);
   const columnLabel = useColumnLabel();
   const from = useLocalSearchParams<{ column?: string; project?: string; agent?: string; written?: string }>();
@@ -85,7 +78,7 @@ function TaskForm() {
   const [due, setDue] = useState<string | null>(begun?.due ?? null);
   const [audience, setAudience] = useState<AudienceChoice>(EVERYONE);
   const seesLabel = useWhoSeesLabel();
-  const { pickWho, pickProject } = useTaskPicks();
+  const { pickProject } = useTaskPicks();
   const ready =
     title.trim().length > 0 &&
     !overLimit(title, TITLE_LIMIT) &&
@@ -93,10 +86,6 @@ function TaskForm() {
     !action.isPending;
   // A back swipe with a task half written asks first, as the web's dialog keeps it from a stray click.
   const leave = useUnsavedGuard(title.trim() !== "" || text.trim() !== "");
-  const whoName = (a: Actor | null) =>
-    !a ? t("mobile.issues.nobody") : a.type === "person" && a.id === meId ? t("mobile.issues.you") : dir.nameOf(a);
-  const [only] = who;
-  const whoRole = who.length === 1 && only?.type === "agent" ? (dir.agentById.get(only.id)?.role ?? "") : "";
   // The first agent picked starts on the task once it exists; the others it is given to only have it.
   const starter = who.find((a) => a.type === "agent");
 
@@ -146,10 +135,6 @@ function TaskForm() {
       })),
       t("common.cancel"),
     );
-  const askDue = async () => {
-    const day = await pickDue(t, due);
-    if (day !== undefined) setDue(day);
-  };
   return (
     <SettingsPage
       title={t("mobile.issues.form.title")}
@@ -173,34 +158,7 @@ function TaskForm() {
           minHeight={96}
           limit={DESCRIPTION_LIMIT}
         />
-        <View>
-          <GroupedHeader>{t("mobile.issues.form.who")}</GroupedHeader>
-          <GroupedList>
-            <GroupedRow
-              label={
-                only
-                  ? assigneeNames(
-                      t,
-                      who.map((a) => whoName(a)),
-                    )
-                  : whoName(null)
-              }
-              leading={only ? <Face who={only} size={GROUPED_ROW.lead} live={false} /> : undefined}
-              icon={only ? undefined : "agent"}
-              value={whoRole || undefined}
-              menu
-              onPress={() => void pickWho(who, setPicked)}
-            />
-          </GroupedList>
-          {starter ? (
-            <GroupedFooter>
-              {/* "Starts as soon as it's created" isn't true for an agent with no AI: it waits for one. */}
-              {aiStateOf(ai.data, starter.id) === "no_ai"
-                ? t("mobile.ai.taskNoAi", { name: dir.agentById.get(starter.id)?.name ?? "" })
-                : t("mobile.issues.form.agentStarts")}
-            </GroupedFooter>
-          ) : null}
-        </View>
+        <TaskWho value={who} onChange={setPicked} />
         {/* Its facts under a list of their own, with no heading: each row names itself. */}
         <View style={styles.details}>
           <GroupedList>
@@ -223,13 +181,7 @@ function TaskForm() {
               menu
               onPress={pickPriority}
             />
-            <GroupedRow
-              icon="clock"
-              label={t("mobile.issues.form.due")}
-              value={due ? upperFirst(dueLabel(t, locale, due), locale) : t("mobile.issues.form.dueChoice.none")}
-              menu
-              onPress={() => void askDue()}
-            />
+            <TaskDue value={due} onChange={setDue} />
             <GroupedRow
               icon={audience.mode === "everyone" ? "globe" : "lock"}
               label={t("whoSees.label")}

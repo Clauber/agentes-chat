@@ -297,6 +297,8 @@ function renderOne(locale: PushLocale, input: PushTextInput): { title: string; b
     case "budget_paused":
       // The agent's name, then its pause line in the person's language.
       return out(actor, text || s.openBody);
+    case "department_budget":
+      return out(what, text || s.openBody);
     default:
       return out(input.waiting ? s.waitingTitle : actor, text || what || s.openBody);
   }

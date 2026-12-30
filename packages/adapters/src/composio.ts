@@ -626,6 +626,8 @@ export function gmailMessage(raw: Obj): MailMessage {
   // A user label (`Label_12`) is a folder too, and everything outside Spam and Trash is in All Mail.
   const folders = labels.includes("SPAM") || labels.includes("TRASH") ? labels : [...labels, GMAIL_ALL];
   const deliveredTo = gmailDeliveredTo(payload);
+  const receivedAt =
+    toIsoDate(raw.internalDate ?? raw.internal_date) ?? toIsoDate(raw.messageTimestamp ?? raw.message_timestamp);
   return {
     id: str(raw.messageId ?? raw.id ?? raw.message_id) ?? "",
     threadId: str(raw.threadId ?? raw.thread_id),
@@ -635,11 +637,8 @@ export function gmailMessage(raw: Obj): MailMessage {
     to: parseAddressList(headers.to ?? raw.to),
     cc: parseAddressList(headers.cc ?? raw.cc),
     subject: decodeEntities(headers.subject ?? str(raw.subject) ?? str(preview.subject) ?? ""),
-    date:
-      toIsoDate(raw.internalDate ?? raw.internal_date) ??
-      toIsoDate(raw.messageTimestamp ?? raw.message_timestamp) ??
-      toIsoDate(headers.date) ??
-      new Date(0).toISOString(),
+    date: receivedAt ?? toIsoDate(headers.date) ?? new Date(0).toISOString(),
+    ...(receivedAt ? { receivedAt } : {}),
     snippet: snippetOf(toPlainText(snippetSource)),
     unread: labels.includes("UNREAD"),
     flagged: labels.includes("STARRED"),
@@ -910,6 +909,7 @@ function pick(raw: Obj, ...keys: string[]): unknown {
 export function outlookSummary(raw: Obj): MailSummary {
   const flag = obj(raw.flag);
   const preview = str(pick(raw, "bodyPreview", "body_preview")) ?? "";
+  const receivedAt = toIsoDate(pick(raw, "receivedDateTime", "received_date_time"));
   return {
     id: str(raw.id) ?? "",
     threadId: str(pick(raw, "conversationId", "conversation_id")),
@@ -921,9 +921,8 @@ export function outlookSummary(raw: Obj): MailSummary {
     to: parseAddressList(pick(raw, "toRecipients", "to_recipients")),
     cc: parseAddressList(pick(raw, "ccRecipients", "cc_recipients")),
     subject: str(raw.subject) ?? "",
-    date:
-      toIsoDate(pick(raw, "receivedDateTime", "received_date_time", "sentDateTime", "sent_date_time")) ??
-      new Date(0).toISOString(),
+    date: receivedAt ?? toIsoDate(pick(raw, "sentDateTime", "sent_date_time")) ?? new Date(0).toISOString(),
+    ...(receivedAt ? { receivedAt } : {}),
     snippet: snippetOf(toPlainText(preview)),
     unread: pick(raw, "isRead", "is_read") === false,
     flagged: (str(pick(flag, "flagStatus", "flag_status")) ?? "").toLowerCase() === "flagged",

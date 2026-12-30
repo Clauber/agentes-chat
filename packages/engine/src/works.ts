@@ -23,7 +23,7 @@ import { plainLines } from "@agenteschat/ui/markdown";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { notifiedIds } from "./approvals";
 import { type AuthorityRun, runAuthority, samePrincipal, sentViaApp } from "./authority";
-import { callOfRun } from "./calls/tools";
+import { askingCallOf, callOfRun } from "./calls/waiting";
 import { confidentialThreadSql, threadIsConfidential } from "./confidential";
 import { answersHandOffs, consultationOrigin, settleHandedWorkTrace } from "./consultations";
 import { getChannelCached } from "./context";
@@ -732,6 +732,8 @@ export async function workEligible(db: Executor, run: RunLike): Promise<boolean>
   if (run.workId || isTerminal(run.status)) return false;
   // Asked out loud in a call: people wait to hear it there, and its move would post lines in the call's chat.
   if (await movableRun(db, run)) return (await callOfRun(db, run)) === null;
+  // Another agent's, that the call waits to hear: in the background it could say no line there.
+  if (await askingCallOf(db, run)) return false;
   return Boolean(await handedHome(db, run));
 }
 

@@ -927,7 +927,7 @@ describe("Connect a device", () => {
     await click(within(dialog).getByRole("button", { name: "Done" }));
     expect(stepsOf(dialog)).toEqual(["done folded", "current", "waiting folded", "waiting folded"]);
     // Ticked by hand: opened again from its title, it may be unticked.
-    await click(within(dialog).getByRole("button", { name: "Turn on Developer options" }));
+    await click(within(dialog).getByRole("button", { name: "Turn on Developer options (done)" }));
     expect(stepsOf(dialog)).toEqual(["done", "current folded", "waiting folded", "waiting folded"]);
     await click(within(dialog).getByRole("button", { name: "Not done yet" }));
     expect(stepsOf(dialog)).toEqual(["current", "waiting folded", "waiting folded", "waiting folded"]);
@@ -952,7 +952,7 @@ describe("Connect a device", () => {
     await refetch(services);
     // Seen, even before Allow: every step before it ticks by itself, and none may be unticked.
     expect(stepsOf(dialog)).toEqual(["done folded", "done folded", "done folded", "needs"]);
-    await click(within(dialog).getByRole("button", { name: "Turn on Developer options" }));
+    await click(within(dialog).getByRole("button", { name: "Turn on Developer options (done)" }));
     expect(within(dialog).queryByRole("button", { name: "Not done yet" })).toBeNull();
     await click(within(dialog).getByRole("button", { name: "Tap Allow on the phone" }));
     const allow = dialog.querySelector('.dv-step[data-state="needs"]');
@@ -2005,6 +2005,38 @@ describe("A device's page", () => {
     expect(internet.getAttribute("aria-checked")).toBe("false");
     expect(internet.hasAttribute("disabled")).toBe(true);
     expect(screen().queryByRole("button", { name: "Use this one" })).toBeNull();
+  });
+
+  test("a description changed elsewhere while its field has the caret: the field follows, and leaving it sends nothing", async () => {
+    const { state, devices, services } = await open(`/org/${ORG_ID}/settings/devices/${MAC}`);
+    const field = screen().getByRole<HTMLTextAreaElement>("textbox", { name: "Description" });
+    await act(async () => field.focus());
+    const list = acmeDevices();
+    for (const d of list.devices) if (d.id === MAC) d.description = "Runs the nightly builds";
+    devices.set(list);
+    await refetch(services);
+    expect(field.value).toBe("Runs the nightly builds");
+    await act(async () => field.blur());
+    expect(calls(state, "devices.updateComputer")).toEqual([]);
+  });
+
+  test("a description that failed to save keeps what was typed, and leaving the field sends it again", async () => {
+    const { state, devices } = await open(`/org/${ORG_ID}/settings/devices/${MAC}`);
+    const field = screen().getByRole<HTMLTextAreaElement>("textbox", { name: "Description" });
+    const save = devices.client.updateComputer;
+    devices.client.updateComputer = async () => {
+      throw new Error("no answer");
+    };
+    const typed = "The build Mac for the phone app";
+    await act(async () => fireEvent.change(field, { target: { value: typed } }));
+    await act(async () => fireEvent.blur(field));
+    await settle(4);
+    expect(field.value).toBe(typed);
+    devices.client.updateComputer = save;
+    await act(async () => fireEvent.blur(field));
+    await settle(4);
+    expect(calls(state, "devices.updateComputer").map((c) => c.args)).toEqual([[ORG_ID, MAC, { description: typed }]]);
+    expect(field.value).toBe(typed);
   });
 
   test("an admin turns every computer's help off for the workspace from the devices list", async () => {

@@ -2,7 +2,9 @@ import { type ComponentRef, memo, type ReactNode, type RefObject, useMemo } from
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import type { ArtPlace } from "@/ui";
+import { BarHold } from "@/ui/BarFade";
 import { BAR_FADE } from "@/ui/bar-fade";
+import { useScrollFade } from "@/ui/cover";
 import { useContentWidth } from "@/ui/pane";
 import { useReducedMotion } from "@/ui/theme";
 import {
@@ -134,7 +136,8 @@ const BAR_OVER = 96;
 /**
  * What a place's bar stands on once the list goes under it: the sky's own foot, which the header's comes up to and stops
  * at. Its clouds go up with the list, far slower than it, and come in again from under the bar. `late`: how far the page
- * goes first, where what stands in the header's sky is the page's own and must not be covered while it is there.
+ * goes first, where what stands in the header's sky is the page's own and must not be covered while it is there. Nothing
+ * is pressed through it (`BarHold`), where the bar is and not where this sky still comes up to it.
  */
 export const PlaceSkyBar = memo(function PlaceSkyBar({
   at,
@@ -158,21 +161,27 @@ export const PlaceSkyBar = memo(function PlaceSkyBar({
       transform: [{ translateY: Math.max(0, head.value + under + SKY_FOOT - BAR_FADE - gone) }],
     };
   });
+  const holds = useScrollFade(y, late + FOLDS.from, late + FOLDS.to, true);
   const height = BAR_OVER + bar + BAR_FADE;
   return (
-    <Animated.View
-      pointerEvents="none"
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[styles.bar, FROM_LEFT, { height }, folds]}
-    >
-      <SkyField look={look} width={width} height={height} melt={BAR_MELT} lift={BAR_LIFT} style={styles.barField} />
-      {clouds.map((place) => (
-        <BarCloud key={`${place.x} ${place.y}`} at={at} late={late} place={place}>
-          <SkyCloud place={place} look={look} width={width} top={0} moving={moving} />
-        </BarCloud>
-      ))}
-    </Animated.View>
+    <>
+      <Animated.View
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[styles.bar, FROM_LEFT, { height }, folds]}
+      >
+        <SkyField look={look} width={width} height={height} melt={BAR_MELT} lift={BAR_LIFT} style={styles.barField} />
+        {clouds.map((place) => (
+          <BarCloud key={`${place.x} ${place.y}`} at={at} late={late} place={place}>
+            <SkyCloud place={place} look={look} width={width} top={0} moving={moving} />
+          </BarCloud>
+        ))}
+      </Animated.View>
+      <Animated.View pointerEvents="box-none" style={[StyleSheet.absoluteFill, holds]}>
+        <BarHold bar={bar} />
+      </Animated.View>
+    </>
   );
 });
 

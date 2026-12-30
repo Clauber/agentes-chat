@@ -140,3 +140,26 @@ A SaaS with one database per customer would need one connection per database (hu
 - **Joins say what they compare**: with such a table, `USING` takes only visible columns, and `NATURAL` isn't accepted.
 - **The body is the statement that was checked**, byte for byte, and every rule covers each part of a `UNION`. A query that names thousands of tables and columns at once is refused.
 - **Longer lists**: functions of extensions that run a query from text (pg_graphql, pg_duckdb, Apache AGE, Citus, pgRouting, aws_s3), raw pages (pageinspect, pg_walinspect), backups and replication slots, and the relations `pg_toast.*`, `pg_largeobject`, `pg_subscription` and `information_schema.user_mapping_options`. On a whole server, also the views and functions that name its other databases (`pg_stat_progress_*`, `pg_prepared_xacts`, `pg_replication_slots`, `pg_db_role_setting`, `pg_shdescription`, `pg_describe_object()`, `pg_identify_object*()`, `pg_get_object_address()`, `shobj_description()`, `has_database_privilege()`). Extensions not listed are covered by the role's privileges.
+
+## Addendum: connecting in three steps (2026-12-29)
+
+The form asked five things at once, and the flow ended on a list where every agent stood at "No access", so a person
+who pressed on had a database nobody could read.
+
+- **Step 1, where it is and its address.** The provider is read from the address (`databaseProviderOf`), and the select
+  still changes it, for the help on making a read-only user. The name and the address field by field moved under
+  Advanced settings. Left out, the name is the database's or, for one called `postgres`, its provider's.
+- **Step 2, which databases, only where there is a choice.** Connecting answers `otherDatabases`: how many others of the
+  server that user can open, not counting the server's own `postgres`. It is read last in the test and never fails it.
+  With none, the step doesn't show. Its choices and the prefix are the ones of "Databases" on the connected row, saved
+  the same way (tested first). Before it, an address that names a database connects that one, and one that names none
+  connects the whole server. "Just this database" says which one it is, here and on the connected row. With no name
+  typed, the connection goes by what was chosen, the server or that database. Opening a
+  read-only user's one database to the whole server shows the grant it needs.
+- **Step 3, which agent uses it.** One question, the likeliest agent already checked (`likeliestFirst`: the one it was
+  opened for, those that read another database, the person's own, the rest, the right hand last). Done gives it to the
+  ones checked, with the default rules (every table, the sensitive columns hidden). "Nobody yet" and the × end with
+  nobody, and the notice says so. A user that can change data is said so under the list.
+- **The sensitive columns are found again whenever the connection is tested** (another scope, prefix, address or
+  password), since the database it reads may be another one. Agents that already read it keep the rules they have.
+- What each agent may do and its rules left the way in: "Adjust" on that notice opens them, as the connected row does.

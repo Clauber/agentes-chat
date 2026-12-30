@@ -56,8 +56,10 @@ import {
 import { revokeUserApps } from "../src/apps/revoke";
 import { runAuthorityById } from "../src/authority";
 import { callAskBehind, otherWork } from "../src/calls/asked";
+import { sayCallLine } from "../src/calls/bridge";
 import { meetingSpeaker } from "../src/calls/meeting-people";
 import { MEETING_UNPROVEN_JOB } from "../src/calls/meeting-proof";
+import { checkTeamAction, recordTeamAction } from "../src/team-actions";
 import type { ToolContext } from "../src/tools/types";
 import { inAgentDm, lastText } from "./consultation-fixtures";
 import { addMember, addUser, everyoneWithout, type Fixture, SECRET, setup } from "./fixtures";
@@ -603,6 +605,22 @@ test("the refusal is the same, word for word, for a stranger, a colleague and wh
   expect(notes[0]).toBe(notes[1] ?? "");
 });
 
+test("a line of her work before its answer is said there only while she is", async () => {
+  const m = await meeting(BIA, RUI);
+  await m.prove("p2", bia.id);
+  const { run } = await workOf(await m.ask("p2", "How many red chairs are left?"));
+  const line = () => sayCallLine(deps, { runId: run.id, text: "Nine so far." });
+  await line();
+  expect(voice.said).toEqual([
+    expect.objectContaining({ text: "Nine so far.", askedBy: `u:meet_${m.card.meetingId}#p2`, more: true }),
+  ]);
+  // Never the voice this workspace gave it.
+  expect(voice.said[0]?.voiceId).toBeUndefined();
+  await m.people([RUI]);
+  await line();
+  expect(voice.said).toHaveLength(1);
+});
+
 test("she asks and leaves: the answer waits in the app", async () => {
   const m = await meeting(BIA, RUI);
   await m.prove("p2", bia.id);
@@ -806,6 +824,46 @@ test("another member's work goes to their own chat with Lodi, as theirs, with no
   expect(await toolOf(ctx, "show_in_meeting")).toBeDefined();
 });
 
+test("work asked in a meeting reads of an earlier action what it reads of the conversation it was in", async () => {
+  const targets = ["email:rui@example.com"];
+  const acted = async (agentId: string, summary: string) => {
+    const { id: channelId } = await openDm(f.db, bia.id, f.org.id, { agentId }, { pubsub: f.pubsub });
+    const action = { tool: "mail_send", source: "tool" as const, targets, summary, orgId: f.org.id };
+    await recordTeamAction(f.db, { ...action, agentId, runId: null, channelId });
+    return channelId;
+  };
+  /** The notice of a run of this agent's that this message starts. */
+  const told = async (agentId: string, channelId: string, author: Parameters<typeof insertMessage>[1]["author"]) => {
+    const { id } = await insertMessage(f.db, { orgId: f.org.id, channelId, author, body: "Write to Rui" });
+    const place = { orgId: f.org.id, agentId, channelId, threadRootId: id, triggerMessageId: id };
+    const [run] = await f.db
+      .insert(schema.agentRuns)
+      .values({ ...place, trigger: "mention", hop: 1, status: "done" })
+      .returning();
+    return notice({ db: f.db, ...place, runId: run?.id ?? "" });
+  };
+  const notice = async (ctx: ToolContext) => {
+    const check = await checkTeamAction(f.db, ctx, { tool: "mail_send", targets });
+    return check.proceed ? "" : check.notice;
+  };
+  const dm = await acted(lodi, "LODI-DID-THIS");
+  const devs = await acted(f.agent.id, "DEV-DID-THIS");
+  const m = await meeting(ANA, BIA);
+  await m.prove("p2", bia.id);
+  const { ctx, run } = await workOf(await m.ask("p2", "Write to Rui"));
+  expect(ctx.channelId).toBe(dm);
+  // Its own, and what another agent does for it.
+  const lodis = { type: "agent" as const, agentId: lodi, runId: run.id, hop: 1 };
+  for (const said of [await notice(ctx), await told(f.agent.id, devs, lodis)]) {
+    expect(said).toContain("Someone on the team already acted on rui@example.com");
+    expect(said).not.toContain("DID-THIS");
+  }
+  // Asked by her in those chats themselves.
+  const hers = { type: "person" as const, userId: bia.id };
+  expect(await told(lodi, dm, hers)).toContain("LODI-DID-THIS");
+  expect(await told(f.agent.id, devs, hers)).toContain("DEV-DID-THIS");
+});
+
 test("work asked in a meeting that ended acts in no other one", async () => {
   const first = await meeting(ANA);
   await first.prove("p1", f.owner.id);
@@ -999,8 +1057,11 @@ test("the transcript and the recap name who spoke, and people from outside own n
     ["agent", "Lodi"],
     ["person", "Bia Souza"],
   ]);
-  expect(card.outsiders).toEqual([{ name: "Rui Dias" }]);
+  // Google knew Ana, who said nothing: her own picture is there, and she has no part in what was said.
+  expect(card.outsiders).toEqual([{ name: "Ana Prado", userId: f.owner.id, member: true }, { name: "Rui Dias" }]);
   expect(card.actionItems.map((i) => i.owner)).toEqual([null, { kind: "person", id: bia.id }]);
+  // Who said they would is on the card by the name the meeting showed, for a person to say who that is.
+  expect(card.actionItems.map((i) => i.ownerName)).toEqual(["Rui Dias", undefined]);
   expect(asked).toContain("g0 Someone in the meeting: Someone should also book");
   expect(asked).toContain("masculine");
 });

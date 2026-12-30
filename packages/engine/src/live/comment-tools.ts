@@ -2,12 +2,12 @@ import { randomUUID } from "node:crypto";
 import type { PubSub } from "@agenteschat/adapters";
 import { and, asc, eq, isNull, schema } from "@agenteschat/db";
 import type { ToolImage } from "@agenteschat/providers";
-import type { ArtifactActor, ArtifactDeps } from "../artifacts";
+import type { ArtifactDeps } from "../artifacts";
 import { getChannelCached } from "../context";
 import { publishMessageCreated } from "../events";
 import type { Judge } from "../judge";
 import { insertMessage, messageView } from "../messages";
-import { replyThreadOf } from "../runs";
+import { fileActorOf, replyThreadOf } from "../runs";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
 import { getAsset, readPictureFile } from "./assets";
@@ -44,14 +44,6 @@ export interface CommentToolDeps {
 }
 
 type ConversationFile = { id: string; title: string; kind: MediaKind; currentVersion: number };
-
-const actorOf = (ctx: ToolContext): Extract<ArtifactActor, { type: "agent" }> => ({
-  type: "agent",
-  agentId: ctx.agentId,
-  channelId: ctx.channelId,
-  threadId: replyThreadOf(ctx),
-  runId: ctx.runId,
-});
 
 const failed = (error: unknown): ToolOutput => ({
   content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -109,7 +101,7 @@ function findComment(list: PinnedComment[], which: unknown): PinnedComment | nul
 
 /** A picture of the file's as the model takes it, or null when it is gone. */
 async function pictureOf(deps: CommentToolDeps, ctx: ToolContext, fileId: string, assetId: string) {
-  const found = await getAsset(deps.artifacts, actorOf(ctx), ctx.orgId, fileId, assetId).catch(() => null);
+  const found = await getAsset(deps.artifacts, fileActorOf(ctx), ctx.orgId, fileId, assetId).catch(() => null);
   if (!found) return null;
   const bytes = "bytes" in found ? found.bytes : new Uint8Array(await new Response(found.stream).arrayBuffer());
   return { mediaType: found.contentType, data: Buffer.from(bytes).toString("base64") } satisfies ToolImage;
@@ -201,7 +193,7 @@ async function locate(
   target: string,
 ): Promise<LiveAskSelection["mark"] | null> {
   if (!deps.judge) return null;
-  const picture = await readPictureFile(deps.artifacts, actorOf(ctx), ctx.orgId, fileId).catch(() => null);
+  const picture = await readPictureFile(deps.artifacts, fileActorOf(ctx), ctx.orgId, fileId).catch(() => null);
   if (!picture || (picture.contentType !== "image/png" && picture.contentType !== "image/jpeg")) return null;
   const placeholder = `picture_${randomUUID()}`;
   const answers = await deps.judge

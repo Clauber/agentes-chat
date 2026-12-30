@@ -1,3 +1,4 @@
+import { amountQuestion, numberText, readNumber } from "@agenteschat/client/lib/amounts";
 import { cleanChart, SLIDE_CHART_LIMITS, type SlideChart } from "@agenteschat/live/slides";
 import { Button, CloseButton, Dialog, DialogBody, DialogFooter, Field, Input, Segmented } from "@agenteschat/ui";
 import { useState } from "react";
@@ -22,43 +23,11 @@ interface Draft {
   delta: string;
 }
 
-/** How the person's language writes 1234.5: its group and decimal marks. */
-function marks(locale: string): { group: string; decimal: string } {
-  try {
-    const parts = new Intl.NumberFormat(locale).formatToParts(1234.5);
-    return {
-      group: parts.find((p) => p.type === "group")?.value ?? ",",
-      decimal: parts.find((p) => p.type === "decimal")?.value ?? ".",
-    };
-  } catch {
-    return { group: ",", decimal: "." };
-  }
-}
-
-/** A number as the person typed it, or null. "1.234,5" in pt-BR and "1,234.5" in English are both 1234.5. */
-export function parseTypedNumber(text: string, locale: string): number | null {
-  const raw = text.trim().replace(/\s/g, "");
-  if (!raw) return null;
-  const { group, decimal } = marks(locale);
-  let clean: string;
-  if (decimal === ".") clean = raw.split(group).join("");
-  else if (!raw.includes(decimal) && /^[-+]?\d+\.(\d{1,2}|\d{4,})$/.test(raw)) {
-    // "2.5" where a comma is the decimal mark: a point typed as one (a thousands' group has three digits).
-    clean = raw;
-  } else clean = raw.split(group).join("").replace(decimal, ".");
-  if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(clean)) return null;
-  const n = Number(clean);
-  return Number.isFinite(n) ? n : null;
-}
-
-/** A number written the person's way, for the fields. */
-function typed(n: number, locale: string): string {
-  try {
-    return new Intl.NumberFormat(locale, { maximumFractionDigits: 6, useGrouping: false }).format(n);
-  } catch {
-    return String(n);
-  }
-}
+/** A number of the chart as typed, or null. */
+const typedNumber = (text: string, locale: string) => {
+  const n = readNumber(text, locale);
+  return typeof n === "number" ? n : null;
+};
 
 function draftOf(chart: SlideChart | null, locale: string, words: { item: string; series: string }): Draft {
   if (!chart) {
@@ -67,8 +36,8 @@ function draftOf(chart: SlideChart | null, locale: string, words: { item: string
       title: "",
       unit: "",
       labels: [1, 2, 3].map((n) => `${words.item} ${n}`),
-      series: [{ name: words.series, values: [typed(3, locale), typed(5, locale), typed(2, locale)] }],
-      value: typed(42, locale),
+      series: [{ name: words.series, values: [numberText(locale, 3), numberText(locale, 5), numberText(locale, 2)] }],
+      value: numberText(locale, 42),
       delta: "",
     };
   }
@@ -77,15 +46,15 @@ function draftOf(chart: SlideChart | null, locale: string, words: { item: string
     title: chart.title,
     unit: chart.unit ?? "",
     labels: [...chart.labels],
-    series: chart.series.map((s) => ({ name: s.name, values: s.values.map((v) => typed(v, locale)) })),
-    value: chart.value !== undefined ? typed(chart.value, locale) : "",
+    series: chart.series.map((s) => ({ name: s.name, values: s.values.map((v) => numberText(locale, v)) })),
+    value: chart.value !== undefined ? numberText(locale, chart.value) : "",
     delta: chart.delta ?? "",
   };
 }
 
 /** The draft as a chart, or null while it can't be one. */
 export function chartOfDraft(d: Draft, locale: string): SlideChart | null {
-  const numbers = d.series.map((s) => s.values.map((v) => parseTypedNumber(v, locale)));
+  const numbers = d.series.map((s) => s.values.map((v) => typedNumber(v, locale)));
   if (d.type !== "number" && numbers.some((vs) => vs.some((v) => v === null))) return null;
   const raw: Record<string, unknown> = {
     type: d.type,
@@ -98,7 +67,7 @@ export function chartOfDraft(d: Draft, locale: string): SlideChart | null {
   };
   if (d.unit.trim()) raw.unit = d.unit.trim();
   if (d.type === "number") {
-    const value = parseTypedNumber(d.value, locale);
+    const value = typedNumber(d.value, locale);
     if (value === null) return null;
     raw.value = value;
     if (d.delta.trim()) raw.delta = d.delta.trim();
@@ -145,7 +114,7 @@ export function ChartDialog({
     setDraft((d) => ({
       ...d,
       labels: [...d.labels, `${t("live.slides.chart.item")} ${d.labels.length + 1}`],
-      series: d.series.map((s) => ({ ...s, values: [...s.values, typed(0, locale)] })),
+      series: d.series.map((s) => ({ ...s, values: [...s.values, numberText(locale, 0)] })),
     }));
   const removeRow = (row: number) =>
     setDraft((d) => ({
@@ -160,13 +129,16 @@ export function ChartDialog({
         ...d.series,
         {
           name: `${t("live.slides.chart.series")} ${d.series.length + 1}`,
-          values: d.labels.map(() => typed(0, locale)),
+          values: d.labels.map(() => numberText(locale, 0)),
         },
       ],
     }));
   const removeSeries = (col: number) => setDraft((d) => ({ ...d, series: d.series.filter((_, i) => i !== col) }));
   const columns = pie ? draft.series.slice(0, 1) : draft.series;
-  const bad = (text: string) => parseTypedNumber(text, locale) === null;
+  const bad = (text: string) => typedNumber(text, locale) === null;
+  const asked = (text: string) => amountQuestion(t, locale, text, { money: false });
+  const question =
+    draft.type === "number" ? undefined : columns.flatMap((s) => s.values.map(asked)).find((q) => q !== undefined);
 
   return (
     <Dialog
@@ -201,7 +173,7 @@ export function ChartDialog({
           <div className="sl-chartdlg__row">
             <Field
               label={t("live.slides.chart.value")}
-              error={bad(draft.value) ? t("live.slides.chart.notNumber") : undefined}
+              error={bad(draft.value) ? (asked(draft.value) ?? t("live.slides.chart.notNumber")) : undefined}
             >
               <Input
                 value={draft.value}
@@ -314,8 +286,12 @@ export function ChartDialog({
             </div>
           </div>
         )}
-        <div className="sl-chartdlg__preview" aria-hidden="true">
-          {result ? <ChartView spec={result} /> : <p className="sl-chartdlg__invalid">{t("live.slides.chart.fix")}</p>}
+        <div className="sl-chartdlg__preview" aria-hidden={result !== null}>
+          {result ? (
+            <ChartView spec={result} />
+          ) : (
+            <p className="sl-chartdlg__invalid">{question ?? t("live.slides.chart.fix")}</p>
+          )}
         </div>
       </DialogBody>
       <DialogFooter>

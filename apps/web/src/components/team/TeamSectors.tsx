@@ -1,11 +1,14 @@
 import type { AgentGroup, Team, TeamAgent } from "@agenteschat/client";
-import { useAgentGroupAction, useRoutines } from "@agenteschat/client";
+import { useAgentGroupAction, useRoutines, useWorkspaceUsesApi } from "@agenteschat/client";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { setDraftFor } from "@agenteschat/client/lib/drafts";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
+import { budgetLevel } from "@agenteschat/client/lib/plan-usage";
 import { sectorLineChanges, sectorReach, sectorSupervisor } from "@agenteschat/client/lib/team-views";
-import { AvatarStack, Button, Card, codeAndBold, Icon, Select, Tip } from "@agenteschat/ui";
+import { dotEndsLine } from "@agenteschat/client/lib/text";
+import { groupBudget } from "@agenteschat/client/lib/usage-parts";
+import { AvatarStack, Button, Card, codeAndBold, cx, Icon, InfoHint, Meter, Select, Tip } from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,6 +21,7 @@ import {
   MergeGroupDialog,
   useAgentDrag,
 } from "@/components/AgentGroups";
+import { BudgetInput } from "@/components/BudgetInput";
 import { useOrg } from "@/components/org-context";
 import { colorOf } from "@/components/Sky";
 import type { MenuEntry } from "@/lib/context-menu";
@@ -27,12 +31,13 @@ import { useSetReportsTo } from "./ReportsTo";
 import { ChannelName, NoSectors, SectorMark, sectorStyle, useTeamLookups } from "./shared";
 
 const NOBODY = "none";
-/** Who looks after a department: set from its card's "…" while nobody does. */
-type Slot = "lead" | "backup" | "supervisor";
+/** Who looks after a department and what it may spend: set from its card's "…" while empty. */
+type Slot = "lead" | "backup" | "supervisor" | "budget";
 const SLOTS = [
   { slot: "lead", icon: "person", set: "team.sectors.setLead" },
   { slot: "backup", icon: "members", set: "team.sectors.setBackup" },
   { slot: "supervisor", icon: "agent", set: "team.sectors.setSupervisor" },
+  { slot: "budget", icon: "wallet", set: "team.sectors.setBudget" },
 ] as const;
 /** Routines listed on a setor's card before "and N more". */
 const CARD_ROUTINES = 3;
@@ -186,9 +191,10 @@ function SectorCard({
   /** Its "…", with what else goes in it. */
   menu: (more: MenuEntry[]) => ReactNode;
 }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const look = useTeamLookups(groups);
+  const usesApi = useWorkspaceUsesApi(org.id);
   const action = useAgentGroupAction(org.id);
   const toast = useToast();
   const when = useWhen();
@@ -200,10 +206,17 @@ function SectorCard({
     lead: Boolean(group.leadUserId),
     backup: Boolean(group.backupUserId),
     supervisor: sectorSupervisor(group, team.agents) !== null,
+    budget: group.budgetUsedPercent !== undefined,
   };
+  const setsBudget = arranges && can(org, "view_usage");
+  const budget = groupBudget(t, i18n.language, group);
   const has = (slot: Slot) => filled[slot] || setting === slot;
   const empty: MenuEntry[] = SLOTS.filter(
-    ({ slot }) => !has(slot) && (slot !== "supervisor" || reach.agents.length > 0),
+    ({ slot }) =>
+      !has(slot) &&
+      (slot !== "supervisor" || reach.agents.length > 0) &&
+      // On plans alone there is no bill to hold to a budget.
+      (slot !== "budget" || (setsBudget && usesApi)),
   ).map(({ slot, icon, set }) => ({ kind: "item", id: slot, label: t(set), icon, run: () => setSetting(slot) }));
   // Two of one name, made before names were unique: said on the card, with the way to make them one.
   const twin = groups.some((g) => g.id !== group.id && g.name.trim().toLowerCase() === group.name.trim().toLowerCase());
@@ -215,6 +228,11 @@ function SectorCard({
       { onError: (e) => toast.show(errorText(t, e), "error") },
     );
   };
+  const saveBudget = (monthlyBudgetUsd: number | null) =>
+    action.mutateAsync({ type: "update", groupId: group.id, monthlyBudgetUsd }).catch((e) => {
+      toast.show(errorText(t, e), "error");
+      throw e;
+    });
   const person = (key: "leadUserId" | "backupUserId") => {
     const id = group[key] ?? null;
     if (arranges)
@@ -297,6 +315,46 @@ function SectorCard({
             <dt>{t("team.sectors.supervisor")}</dt>
             <dd>
               <SectorSupervisor group={group} team={team} groups={groups} arranges={arranges} />
+            </dd>
+          </>
+        )}
+        {has("budget") && (
+          <>
+            <dt>{t("agentPage.fields.budget")}</dt>
+            <dd className={cx("team-sector-card__budget", !setsBudget && "team-sector-card__budget--read")}>
+              {setsBudget && (
+                <BudgetInput
+                  label={t("team.sectors.budgetOf", { name: group.name })}
+                  size="sm"
+                  className="team-sector-card__amount"
+                  saved={group.monthlyBudgetUsd ?? null}
+                  save={saveBudget}
+                />
+              )}
+              {/* The hint goes with the value: beside its name it would widen the column every other row shares. */}
+              <span className={cx("ac-hintline", setsBudget && "muted small")}>
+                {budget && (
+                  <span
+                    className="team-sector-card__spent tabular"
+                    data-level={budgetLevel(budget.percent) ?? undefined}
+                  >
+                    {dotEndsLine(budget.text)}
+                  </span>
+                )}
+                <InfoHint name={t("common.about", { label: t("team.sectors.budgetOf", { name: group.name }) })}>
+                  {t("team.sectors.budgetHelp")}
+                </InfoHint>
+              </span>
+              {/* The words say it all. */}
+              {budget && (
+                <span
+                  className="team-sector-card__meter"
+                  data-level={budgetLevel(budget.percent) ?? undefined}
+                  aria-hidden="true"
+                >
+                  <Meter size="sm" value={budget.percent} max={100} label={budget.text} marks={[80]} />
+                </span>
+              )}
             </dd>
           </>
         )}

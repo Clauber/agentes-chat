@@ -16,6 +16,7 @@ const FIELDS = [
   "AuthField",
   "PasteField",
   "TypeBar",
+  "AmountTextInput",
 ];
 /** What a field holds or is called, read off its `value`, label or placeholder, or the helper that spreads them. */
 const SECRET =

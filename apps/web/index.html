@@ -27,8 +27,8 @@
     <meta name="twitter:title" content="Your team and your agents, in the same conversation." />
     <meta name="twitter:description" content="AI agents join the chat as teammates, work in the open in the channel and ask before acting as much as you choose." />
     <meta name="twitter:image" content="https://app.agentes.chat/og.png" />
-    <meta name="theme-color" content="#f6f6f4" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#131312" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#f3f4f7" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
     <!-- The browser extension keeps agents out of every page that says this, at any of the server's addresses: they would act in the app as the person (ADR 0341). -->
     <meta name="agentes-chat" content="app" />
     <!-- The name and icons for an installed web app or a home screen shortcut (ADR 0249). -->
@@ -36,11 +36,13 @@
     <!-- Open tabs on a build older than this (an ISO time, a build's agentes-build) run a known-bad version: they move to this one at the first short pause (lib/app-version.ts). Raise it when a fix must reach every open tab. -->
     <meta name="agentes-oldest-good" content="2026-11-28T22:21:09.359Z" />
     <script>
-      // Apply the saved or system theme before the first paint (no flash).
+      // Apply the saved or system theme, and the dark one's saved tone, before the first paint (no flash).
       try {
         var t = localStorage.getItem("agentes.theme");
         if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
         document.documentElement.dataset.theme = t;
+        var tone = localStorage.getItem("agentes.darkTone");
+        if (tone === "graphite" || tone === "black") document.documentElement.dataset.dark = tone;
       } catch (e) {}
     </script>
     <script>
@@ -171,8 +173,8 @@
     </script>
     <style>
       /* Before the app's CSS: the theme's own colour, never white (packages/ui tokens.css --side). */
-      html { background: #f6f9fd; }
-      html[data-theme="dark"] { background: #0b0d11; }
+      html { background: #f3f4f7; }
+      html[data-theme="dark"] { background: #000000; }
       /* Only when the app takes long (first open, slow network): the boot sky (BootSplash) with the mark.
          Opening from the browser's cache renders the app before it shows. React replaces it. */
       .boot { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: #0a3f9c;

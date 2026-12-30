@@ -144,6 +144,7 @@ test("the logo on an invitation's page: through its link or invitation only, whi
     invitedBy: null,
     agents: [],
     closed: true,
+    paused: true,
   });
   await deleting(null);
   expect((await anon(`/api/app/invitations/${tokens.email}/logo/${file}`)).status).toBe(200);

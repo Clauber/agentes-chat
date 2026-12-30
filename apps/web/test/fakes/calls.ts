@@ -19,9 +19,10 @@ import type {
   MeetingInviteAnswer,
   MeetingInviteCard,
   Message,
+  RecapTasksMade,
 } from "@agenteschat/client";
 import { ApiError } from "@agenteschat/client";
-import { callIdentity, meetingInviteOf } from "@agenteschat/client/lib/call-card";
+import { callIdentity, callRecapOf, meetingInviteOf } from "@agenteschat/client/lib/call-card";
 import type { Caption } from "@agenteschat/client/lib/call-faces";
 import { forgetCallSeats } from "@agenteschat/client/lib/call-seat";
 import type { CallAgentActivity, CallMember } from "@agenteschat/client/lib/call-store";
@@ -96,7 +97,7 @@ export interface FakeVoiceCalls {
   ringsOver?: Record<string, CallRingOverReason>;
   voices: CallVoiceOption[];
   transcripts: Record<string, CallTranscriptItem[]>;
-  /** Recaps by call id: Make tasks numbers their items. */
+  /** Recaps by call id: Create tasks numbers the items it is sent, on the message that holds the card too. */
   recaps: Record<string, CallRecapCard>;
   /**
    * How Record answers: the recorder starts at once (`recording`, the default), stays starting (`starting`), or the
@@ -107,6 +108,7 @@ export interface FakeVoiceCalls {
   recordable?: boolean;
   /** Whether people outside a direct conversation may be invited into its call (a server from before: no). */
   guests?: boolean;
+  visits?: boolean;
   /** Agents here speak on their own AI in calls (its `ownAi`); false unless a test turns it on. */
   ownAi?: boolean;
   /** Agents here may call people (its `agentCalls`); left out, as an older server does, unless a test turns it on. */
@@ -168,6 +170,7 @@ export function createFakeCalls(
       available: calls().available,
       recording: calls().available && calls().recordable !== false,
       ...(calls().guests === undefined ? {} : { guests: calls().guests }),
+      ...(calls().visits && { visits: true }),
       ...(calls().ownAi && { ownAi: true }),
       ...(calls().agentCalls && { agentCalls: true }),
     }),
@@ -272,18 +275,26 @@ export function createFakeCalls(
     },
     transcript: async (_orgId, callId) => ({ items: calls().transcripts[callId] ?? [] }),
     closeAgentCall: async (_orgId, callId, closed) => record("calls.closeAgentCall", callId, closed),
-    makeTasks: async (_orgId, callId) => {
-      record("calls.makeTasks", callId);
+    makeTasks: async (_orgId, callId, items) => {
+      record("calls.makeTasks", callId, items);
       const card = calls().recaps[callId];
       if (!card) throw new ApiError(404, "call.not_found", "This call ended");
-      if (card.state === "tasks_made") throw new ApiError(409, "call.tasks_made", "Tasks were made already");
-      const made: CallRecapCard = {
-        ...card,
-        state: "tasks_made",
-        actionItems: card.actionItems.map((item, i) => ({ ...item, taskNumber: 100 + i })),
-      };
-      calls().recaps[callId] = made;
-      return made;
+      const made: RecapTasksMade["made"] = [];
+      const actionItems = card.actionItems.map((item, i) => {
+        if (item.taskNumber !== null || !items.some((picked) => picked.id === item.id)) return item;
+        const number = 100 + i;
+        made.push({ id: item.id, issueId: `i-${number}`, number });
+        return { ...item, taskNumber: number };
+      });
+      const known = new Set(card.actionItems.map((item) => item.id));
+      const failed = items.flatMap(({ id }) => (known.has(id) ? [] : [{ id, code: "not_found" }]));
+      const done = actionItems.every((item) => item.taskNumber !== null);
+      const after: CallRecapCard = { ...card, state: done ? "tasks_made" : card.state, actionItems };
+      calls().recaps[callId] = after;
+      const at = state.messages?.findIndex((m) => callRecapOf(m.meta)?.callId === callId) ?? -1;
+      const message = state.messages?.[at];
+      if (message) state.messages?.splice(at, 1, { ...message, meta: { ...message.meta, callRecap: after } });
+      return { ...after, made, failed };
     },
     startRecording: async (_orgId, callId, input) => {
       record("calls.startRecording", callId, input);

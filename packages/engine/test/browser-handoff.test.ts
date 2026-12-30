@@ -940,6 +940,10 @@ describe("take over", () => {
     expect(handoffResultText({ result: "expired" }, "takeover")).toContain("left without handing it back");
     expect(handoffResultText({ result: "expired" }, "takeover")).not.toContain("handed it back.");
     expect(handoffResultText({ result: "done" }, "takeover")).toContain("handed it back");
+    // Asked for help and somebody came: never told that no one did.
+    const left = handoffResultText({ result: "expired", left: true });
+    expect(left).toContain("left without handing it back");
+    expect(left).not.toContain("No one did it");
 
     await start();
     await post("@dev probe the page");

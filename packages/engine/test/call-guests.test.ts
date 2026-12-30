@@ -43,6 +43,7 @@ import {
   RING_MS,
   removeAgent,
   removePerson,
+  rightHandId,
   ringTimedOut,
   sayRunAnswer,
   startOrJoinCall,
@@ -60,6 +61,7 @@ import {
 } from "../src";
 import { callStep } from "../src/calls/now";
 import { callScreenInUse } from "../src/calls/tools";
+import { executeRun } from "../src/executor";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -1167,9 +1169,9 @@ const spoke = (callId: string, userId: string, text: string, startMs: number) =>
   ]);
 
 /** Work asked aloud once the agent's other work ended: its notice, dated by the test's clock, and its run. */
-async function handoff(callId: string, userId: string, text: string) {
+async function handoff(callId: string, userId: string, text: string, agentId = f.agent.id) {
   await f.db.update(schema.agentRuns).set({ status: "done" });
-  const { messageId } = await voiceHandoff(calls, { callId, agentId: f.agent.id, speaker: `u:${userId}`, text });
+  const { messageId } = await voiceHandoff(calls, { callId, agentId, speaker: `u:${userId}`, text });
   await f.db.update(schema.messages).set({ createdAt: clock }).where(eq(schema.messages.id, messageId));
   const [notice] = await f.db.select().from(schema.messages).where(eq(schema.messages.id, messageId));
   const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, messageId));
@@ -1178,12 +1180,12 @@ async function handoff(callId: string, userId: string, text: string) {
 }
 
 /** What the agent's next spoken answer was given to read. */
-async function answerTo(callId: string, userId: string) {
+async function answerTo(callId: string, userId: string, agentId = f.agent.id) {
   await voiceReply(
     calls,
     {
       callId,
-      agentId: f.agent.id,
+      agentId,
       system: "You are in a call.",
       messages: [{ role: "user", content: "What is the plan?" }],
       maxTokens: 100,
@@ -1196,7 +1198,7 @@ async function answerTo(callId: string, userId: string) {
 
 const messagesIn = (channelId: string) =>
   f.db
-    .select({ body: schema.messages.body })
+    .select({ body: schema.messages.body, meta: schema.messages.meta })
     .from(schema.messages)
     .where(eq(schema.messages.channelId, channelId))
     .orderBy(desc(schema.messages.createdAt));
@@ -1428,7 +1430,12 @@ test("no step of older work reaches the call while a guest is there, nor the wor
 test("the recap's tasks for a guest are made with nobody on them: what was agreed there isn't handed to them", async () => {
   const { callId, guest, dm } = await directCall("ugo");
   await endCall(calls, callId, "empty");
-  const task = (text: string, id: string) => ({ text, owner: { kind: "person", id, name: "Someone" }, due: null });
+  const task = (text: string, id: string) => ({
+    id: `step-${id}`,
+    text,
+    owner: { kind: "person", id, name: "Someone" },
+    due: null,
+  });
   const recap = await insertMessage(f.db, {
     orgId: f.org.id,
     channelId: dm.id,
@@ -1461,4 +1468,230 @@ test("the recap's tasks for a guest are made with nobody on them: what was agree
   // Nor are they told of it.
   const notices = await f.db.select().from(schema.notifications).where(eq(schema.notifications.userId, guest.id));
   expect(notices).toEqual([]);
+});
+
+/**
+ * The owner's direct call with the agent, where the right hand came in: something written in the chat and something said
+ * before that, and one of each after.
+ */
+async function visitedCall(name: string) {
+  const at = await directCall(name);
+  const { dm, callId } = at;
+  const visitor = (await rightHandId(f.db, f.org.id)) ?? "";
+  const both = async (when: string) => {
+    await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: dm.id,
+      author: { type: "person", userId: f.owner.id },
+      body: `${when}-CHAT the blue folder`,
+      createdAt: clock,
+    });
+    await spoke(callId, f.owner.id, `${when}-SAID the blue folder`, clock.getTime() - (await startedAt(callId)));
+  };
+  later(1_000);
+  await both("EARLIER");
+  // Found by search and memory from here on.
+  await f.db.update(schema.agentRuns).set({ status: "done" });
+  await drainOutbox(f.db, f.handlers);
+  // Within the minute of chat an agent is told of from before it joined.
+  later(5_000);
+  voice.setAgentAnswer({ state: "joined" });
+  const addAgent = voice.addAgent.bind(voice);
+  voice.addAgent = async (...args) => {
+    later(4_000);
+    await spoke(callId, f.owner.id, "EARLIER-SAID as it is let in", clock.getTime() - (await startedAt(callId)));
+    later(4_000);
+    return addAgent(...args);
+  };
+  await inviteAgent(calls, f.owner.id, f.org.id, callId, visitor);
+  voice.addAgent = addAgent;
+  later(5_000);
+  await both("LATER");
+  later(1_000);
+  return { ...at, visitor };
+}
+
+test("an agent that comes into another agent's direct call is given only what happens from then on", async () => {
+  const { dm, callId, visitor } = await visitedCall("mila");
+  const own = await openDm(f.db, f.owner.id, f.org.id, { agentId: visitor }, { pubsub: f.pubsub });
+
+  // As it joins, and with each spoken answer: nothing of a chat it isn't in.
+  const context = await voiceContext(calls, callId, visitor);
+  expect(context.recentChat).toEqual([]);
+  expect(context.call.title).toBe("");
+  expect(JSON.stringify(context)).not.toContain("EARLIER");
+  expect(await answerTo(callId, f.owner.id, visitor)).not.toMatch(/EARLIER|LATER-CHAT/);
+
+  const [file] = await f.db
+    .insert(schema.artifacts)
+    .values({
+      orgId: f.org.id,
+      kind: "document",
+      title: "EARLIER-TITLE",
+      channelId: dm.id,
+      createdByType: "user",
+      createdById: f.owner.id,
+      updatedByType: "user",
+      updatedById: f.owner.id,
+    })
+    .returning();
+  await f.db
+    .update(schema.calls)
+    .set({ stageAgentId: f.agent.id, stageFileId: file?.id as string })
+    .where(eq(schema.calls.id, callId));
+  const staged = await answerTo(callId, f.owner.id, visitor);
+  expect(staged).toContain("On the call's screen now");
+  expect(staged).not.toContain("EARLIER");
+
+  // Its work is in the person's own conversation with it, with the lines since it joined.
+  const asked = await handoff(callId, f.owner.id, "Look for the folder", visitor);
+  expect(asked.channelId).toBe(own.id);
+  expect(asked.run.channelId).toBe(own.id);
+  expect(asked.brief).toContain("LATER-SAID");
+  expect(asked.brief).not.toContain("EARLIER");
+  expect(asked.brief).not.toContain("Someone outside this conversation");
+  expect(asked.brief).toContain("not the call's chat");
+  const n = f.provider.calls.length;
+  await executeRun({ ...f.jobDeps, calls }, asked.run.id, { finalAttempt: false });
+  const read = JSON.stringify(f.provider.calls.slice(n).map((c) => c.request));
+  expect(read).toContain("LATER-SAID");
+  expect(read).not.toContain("EARLIER");
+
+  // The conversation's own agent has all of it, as ever.
+  expect(JSON.stringify((await voiceContext(calls, callId, f.agent.id)).recentChat)).toMatch(
+    /EARLIER-CHAT.*LATER-CHAT/,
+  );
+  expect(await answerTo(callId, f.owner.id)).toMatch(/EARLIER-CHAT.*LATER-CHAT/);
+  const theirs = await handoff(callId, f.owner.id, "Look for the folder");
+  expect(theirs.channelId).toBe(dm.id);
+  expect(theirs.brief).toMatch(/EARLIER-SAID[\s\S]*LATER-SAID/);
+  expect(theirs.brief).not.toContain("not the call's chat");
+});
+
+test("what an agent in another agent's direct call leaves unsaid goes to the person's own conversation with it", async () => {
+  const { dm, callId, visitor } = await visitedCall("ugo");
+  const own = await openDm(f.db, f.owner.id, f.org.id, { agentId: visitor }, { pubsub: f.pubsub });
+  await removeAgent(calls, f.owner.id, f.org.id, callId, visitor);
+  await voiceChat(calls, { callId, agentId: visitor, text: "UNSAID one", speaker: `u:${f.owner.id}` });
+  await voiceChat(calls, { callId, agentId: visitor, text: "UNSAID two" });
+  const bodies = async (id: string) => (await messagesIn(id)).map((m) => m.body);
+  expect(await bodies(own.id)).toEqual(expect.arrayContaining(["UNSAID one", "UNSAID two"]));
+  expect((await bodies(dm.id)).join()).not.toContain("UNSAID");
+});
+
+test("work asked of an agent in another agent's direct call is found by the call, and reads only since a guest came", async () => {
+  const { callId, visitor, guest } = await visitedCall("tito");
+  const before = await handoff(callId, f.owner.id, "Look for the folder", visitor);
+  await park(before.run.id, { waitingForBrain: { code: "plan_limit", waitId: "w", resetsAt: "2099-01-01T00:00:00Z" } });
+  expect(await answerTo(callId, f.owner.id, visitor)).toContain("can't go on now");
+  // Its tile shows the right hand's shared place, never the person's own, where this work is.
+  await callScreenInUse(voice, { ...before.run, db: f.db, runId: before.run.id }, "desktop_click");
+  expect(voice.shared).toEqual([]);
+  await voiceControl(calls, { callId, agentId: visitor, speaker: `u:${f.owner.id}`, action: "stop_work" });
+  const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, before.run.id));
+  expect(run?.status).toBe("canceled");
+
+  await invite(callId, guest.id);
+  await callToken(calls, guest.id, f.org.id, callId);
+  await arrive(callId, guest.id);
+  later(5_000);
+  await spoke(callId, guest.id, "GUEST-SAID hello", clock.getTime() - (await startedAt(callId)));
+  const asked = await handoff(callId, f.owner.id, "And the launch?", visitor);
+  expect(asked.brief).toContain("GUEST-SAID");
+  expect(asked.brief).not.toContain("LATER-SAID");
+  expect(asked.brief).toContain("Someone outside this conversation hears the answer.");
+});
+
+test("an agent brought into two people's direct call or a channel's has the conversation, as ever", async () => {
+  const visitor = (await rightHandId(f.db, f.org.id)) ?? "";
+  const kim = await addMember(f.db, f.org.id, "member", "kim-two");
+  const rooms = [
+    await openDm(f.db, f.owner.id, f.org.id, { userId: kim.id }, { pubsub: f.pubsub }),
+    await createChannel(f.db, f.owner.id, f.org.id, { name: "visits", visibility: "public" }, { pubsub: f.pubsub }),
+  ];
+  for (const room of rooms) {
+    const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);
+    await arrive(call.id, f.owner.id);
+    later(1_000);
+    await spoke(call.id, f.owner.id, "EARLIER-SAID the blue folder", 1_000);
+    const author = { type: "person" as const, userId: f.owner.id };
+    await insertMessage(f.db, { orgId: f.org.id, channelId: room.id, author, body: "EARLIER-CHAT", createdAt: clock });
+    later(5_000);
+    voice.setAgentAnswer({ state: "joined" });
+    await inviteAgent(calls, f.owner.id, f.org.id, call.id, visitor);
+    expect(JSON.stringify((await voiceContext(calls, call.id, visitor)).recentChat)).toContain("EARLIER-CHAT");
+    const asked = await handoff(call.id, f.owner.id, "Look for the folder", visitor);
+    expect(asked.channelId).toBe(room.id);
+    expect(asked.brief).toContain("EARLIER-SAID");
+    await endCall(calls, call.id, "empty");
+  }
+});
+
+/** The seat's `guest`, and whether the voice service was told it only visits. */
+async function visits(callId: string, agentId: string) {
+  const seats = await f.db.select().from(schema.callParticipants).where(eq(schema.callParticipants.callId, callId));
+  const seat = seats.find((s) => s.agentId === agentId);
+  return [seat?.guest, voice.joins.filter((j) => j.callId === callId && j.agentId === agentId).at(-1)?.visit];
+}
+
+test("an agent in another agent's direct call is its guest, brought back too; anywhere else it isn't", async () => {
+  const { callId, visitor } = await visitedCall("ivo");
+  expect(await visits(callId, visitor)).toEqual([true, true]);
+  expect(await visits(callId, f.agent.id)).toEqual([false, undefined]);
+  // Everyone in the call sees it, and only people have a topic of their own to hear it on.
+  const { participants } = await getCall(calls, f.owner.id, f.org.id, callId);
+  expect(participants.find((p) => p.id === visitor)?.guest).toBe(true);
+  const heard: string[] = [];
+  const stop = f.pubsub.subscribe(userTopic(f.org.id, visitor), (e) => void heard.push(e.type));
+  await removeAgent(calls, f.owner.id, f.org.id, callId, visitor);
+  await inviteAgent(calls, f.owner.id, f.org.id, callId, visitor);
+  stop();
+  expect(heard).toEqual([]);
+  expect(await visits(callId, visitor)).toEqual([true, true]);
+  await endCall(calls, callId, "empty");
+
+  const kim = await addMember(f.db, f.org.id, "member", "kim-three");
+  const rooms = [
+    await openDm(f.db, f.owner.id, f.org.id, { userId: kim.id }, { pubsub: f.pubsub }),
+    await createChannel(f.db, f.owner.id, f.org.id, { name: "visits-two", visibility: "public" }, { pubsub: f.pubsub }),
+  ];
+  for (const room of rooms) {
+    const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);
+    await arrive(call.id, f.owner.id);
+    await inviteAgent(calls, f.owner.id, f.org.id, call.id, visitor);
+    expect(await visits(call.id, visitor)).toEqual([false, undefined]);
+    await endCall(calls, call.id, "empty");
+  }
+});
+
+test("taken out of another agent's direct call, an agent stops what it was asked there, and says and posts nothing", async () => {
+  const { dm, callId, visitor } = await visitedCall("noe");
+  const own = await openDm(f.db, f.owner.id, f.org.id, { agentId: visitor }, { pubsub: f.pubsub });
+  const visiting = await handoff(callId, f.owner.id, "Look for the folder", visitor);
+  const ours = await handoff(callId, f.owner.id, "Look for the folder");
+  await f.db.update(schema.agentRuns).set({ status: "queued" }).where(eq(schema.agentRuns.id, visiting.run.id));
+  const posted = async () =>
+    [...(await messagesIn(dm.id)), ...(await messagesIn(own.id))].filter((m) => !m.meta.notice);
+  const before = (await posted()).length;
+  await removeAgent(calls, f.owner.id, f.org.id, callId, visitor);
+  const statusOf = async (id: string) =>
+    (await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, id)))[0]?.status;
+  expect([await statusOf(visiting.run.id), await statusOf(ours.run.id)]).toEqual(["canceled", "queued"]);
+  await sayRunAnswer(calls, { callId, agentId: visitor, runId: visiting.run.id, status: "canceled" });
+  expect(voice.said.filter((s) => s.agentId === visitor)).toEqual([]);
+  expect((await posted()).length).toBe(before);
+});
+
+test("an agent that leaves by itself is taken off the voice service, once", async () => {
+  const { callId, visitor } = await visitedCall("rui");
+  const off: string[] = [];
+  const real = voice.removeAgent;
+  voice.removeAgent = async (...at) => {
+    off.push(at[2]);
+    return real(...at);
+  };
+  const left = { type: "agent_state" as const, callId, agentId: visitor, state: "left" as const, voice: "on" as const };
+  await applyVoiceEvents(calls, [{ id: crypto.randomUUID(), ...left }]);
+  await applyVoiceEvents(calls, [{ id: crypto.randomUUID(), ...left }]);
+  expect(off).toEqual([visitor]);
 });

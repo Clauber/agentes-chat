@@ -412,6 +412,7 @@ describe("a background task outside a mission (ADR 0032 addendum 2026-12-21)", (
       await runner.hello(paired.token);
       return { gh, paired, runner };
     })();
+    const { id: runId } = await runningRun();
     const start = (executor: "claude" | "shell") =>
       startMachineTask(
         { db: f.db, pubsub: f.pubsub, call: (f.machineHub as MachineHub).call },
@@ -423,7 +424,7 @@ describe("a background task outside a mission (ADR 0032 addendum 2026-12-21)", (
           machineName: "MacBook",
           channelId: f.general.id,
           threadRootId: null,
-          runId: null,
+          runId,
           requestedByUserId: f.owner.id,
           title: "Read the spec",
           executor,

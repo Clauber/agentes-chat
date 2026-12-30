@@ -18,6 +18,9 @@ const { agents, users, organizationMembers, organizationMemberRoles, orgRoles } 
 export type AudienceMode = "everyone" | "people" | "owner";
 export const AUDIENCE_MODES: readonly AudienceMode[] = ["everyone", "people", "owner"];
 
+/** The most people one agent's audience names. */
+export const AUDIENCE_PEOPLE_MAX = 500;
+
 export interface AgentAudience {
   mode: AudienceMode;
   /**
@@ -903,7 +906,7 @@ export async function setAgentAudience(
   const agent = await audienceEditable(db, actorId, orgId, agentId, options.checked);
   if (!AUDIENCE_MODES.includes(audience.mode)) throw new ValidationError("Unknown audience mode");
   const requested = audience.mode === "people" ? [...new Set(audience.userIds)] : [];
-  if (requested.length > 500) throw new ValidationError("At most 500 people");
+  if (requested.length > AUDIENCE_PEOPLE_MAX) throw new ValidationError(`At most ${AUDIENCE_PEOPLE_MAX} people`);
   // Older apps don't send roles: adding a person there keeps the roles picked.
   const requestedRoles = audience.mode === "people" ? [...new Set(audience.roleIds ?? agent.audienceRoleIds)] : [];
   if (requestedRoles.length > 100) throw new ValidationError("At most 100 roles");

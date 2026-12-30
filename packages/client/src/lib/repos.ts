@@ -1,6 +1,6 @@
 import type { TFunction } from "i18next";
 import type { GitHostAccount, GitHubRepositories } from "../api/types";
-import { joinNames } from "./format";
+import { namesText } from "./format";
 
 /*
  * An agent's repositories:
@@ -46,14 +46,33 @@ export const accountPrefix = (account: GitHostAccount) => account.prefix ?? acco
 export const repoName = (t: TFunction, entry: string) =>
   isAccount(entry) ? t("repos.wholeAccount", { owner: ownerOf(entry) }) : entry;
 
-/** "Todos os repositórios", "acme/loja e acme/api", "Nenhum repositório". */
+/** "Todos os repositórios", "acme/loja, acme/api e mais 3", "Nenhum repositório". */
 export function reposText(t: TFunction, c: RepoChoice) {
   if (c.mode === "all") return t("repos.all");
   if (c.list.length === 0) return t("repos.none");
-  return joinNames(
-    c.list.map((e) => repoName(t, e)),
+  return namesText(
     t,
+    c.list.map((e) => repoName(t, e)),
+    3,
   );
+}
+
+/** One change to a list of repositories: as it was, and as it was left. */
+export interface RepoChange {
+  before: string[];
+  after: string[];
+}
+
+/**
+ * "Desfazer" of one change over the list as it is `now`: what the change took off comes back and what it added goes,
+ * and whatever anyone changed since stays. Nothing changed since: the list as it was, its order too.
+ */
+export function undoRepos(now: string[], { before, after }: RepoChange): string[] {
+  if (now.join("\n") === after.join("\n")) return before;
+  return [
+    ...now.filter((e) => before.includes(e) || !after.includes(e)),
+    ...before.filter((e) => !after.includes(e) && !now.includes(e)),
+  ];
 }
 
 /**

@@ -106,19 +106,6 @@ export function hereFaces<P extends Pick<Peer, "self">>(
   return { shown: others.slice(0, max), more: Math.max(0, others.length - max) };
 }
 
-/** How an Office file shows in the file screen (ADR 0198): a workbook's grid, a deck's slides, a Word page. */
-export type OfficeView = "sheet" | "deck" | "word";
-
-/** What an upload is, in the words over its preview (`live.office.kind.*`): by its name, else by how it shows. */
-export function officeKindOf(name: string, view: OfficeView): "excel" | "ods" | "csv" | "powerpoint" | "word" {
-  const ext = /\.([a-z0-9]{1,8})$/i.exec(name.trim())?.[1]?.toLowerCase() ?? "";
-  if (ext === "ods") return "ods";
-  if (ext === "csv" || ext === "tsv") return "csv";
-  if (view === "deck") return "powerpoint";
-  if (view === "word") return "word";
-  return "excel";
-}
-
 /** What may be done to a part of a file, by the groups its menu shows (`pickAct`): a group with none isn't one. */
 export const actGroups = <A extends string>(acts: readonly (readonly (A | false)[])[]): A[][] =>
   acts.map((group) => group.filter((act) => act !== false)).filter((group) => group.length > 0);

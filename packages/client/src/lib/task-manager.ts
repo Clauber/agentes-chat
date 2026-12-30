@@ -496,14 +496,14 @@ export function waitLeadOf(
   return opens ? { to: "task" } : null;
 }
 
-/** "ajudando a Ada": work another agent handed it, by that agent's name. */
+/** "a pedido da Ada": work another agent handed it, by that agent's name. */
 export function taskHelping(
   t: TFunction,
   task: Pick<ManagedTask, "delegation">,
   agentName: (id: string) => string | undefined,
 ) {
   const name = task.delegation ? agentName(task.delegation.agentId) : undefined;
-  return name ? t("chat.consultPanel.helping", agentGrammar(name)) : null;
+  return name ? t("chat.consultPanel.asked", agentGrammar(name)) : null;
 }
 
 /** Where it is, unless its title already says it (a task with no title of its own is called by its place). */

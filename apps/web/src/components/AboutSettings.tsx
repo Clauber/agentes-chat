@@ -1,14 +1,15 @@
-import { instanceQuery } from "@agenteschat/client";
+import { instanceQuery, useServerId } from "@agenteschat/client";
 import { LICENSE_URL, PUBLIC_SOURCE_URL } from "@agenteschat/client/lib/about";
 import { dockerUpgrade, nativeUpgrade, type ServerRelease } from "@agenteschat/client/lib/server-release";
 import { shownAddress } from "@agenteschat/client/lib/sites";
 import { DOCS_SITE } from "@agenteschat/i18n/docs";
-import { Card, CardHeader, codeAndBold, Icon, SettingRow, SettingRows } from "@agenteschat/ui";
+import { Button, Card, CardHeader, codeAndBold, Icon, SettingRow, SettingRows, SwapLabel } from "@agenteschat/ui";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { useCopied } from "@/components/invite/copied";
 import { LoadingLine } from "@/components/Loading";
 import { CommandBlock } from "@/components/machine-bits";
 import { useOrg } from "@/components/org-context";
@@ -35,6 +36,9 @@ export function AboutSection() {
   const instance = useQuery(instanceQuery(useApi()));
   const source = instance.data?.sourceUrl ?? PUBLIC_SOURCE_URL;
   const server = useServerUpdate();
+  const { org } = useOrg();
+  const serverId = useServerId(org.id);
+  const [copied, copy] = useCopied();
   return (
     <>
       {server.update && <UpdateCard release={server.update} />}
@@ -63,12 +67,38 @@ export function AboutSection() {
           >
             {instance.data ? <span className="ac-num">{instance.data.version}</span> : <LoadingLine width={80} />}
           </SettingRow>
+          {serverId.id && (
+            <SettingRow
+              id="about-server-id"
+              title={t("settings.about.serverId")}
+              status={serverId.outdated ? t("settings.about.callsUpdate") : undefined}
+            >
+              {/* Copied by hand is copied too. */}
+              <span className="about-server-id" onCopy={serverId.copied}>
+                <span className="ac-num about-server-id__value">{serverId.id}</span>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    if (serverId.id) copy("id", serverId.id);
+                    serverId.copied();
+                  }}
+                >
+                  <SwapLabel
+                    icon="copy"
+                    altIcon="check"
+                    label={t("common.copy")}
+                    alt={t("common.copied")}
+                    showAlt={copied === "id"}
+                  />
+                </Button>
+              </span>
+            </SettingRow>
+          )}
           <SettingRow id="about-source" title={t("settings.about.source")}>
             <Out href={source}>
-              <span className="ac-iconline">
-                {shownAddress(source)}
-                <Icon name="external" size={14} />
-              </span>
+              {shownAddress(source)}
+              {"\u00a0"}
+              <Icon name="external" size={14} inline />
             </Out>
           </SettingRow>
           {server.ahead > 0 && (

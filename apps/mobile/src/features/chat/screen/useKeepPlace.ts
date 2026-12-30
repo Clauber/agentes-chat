@@ -1,4 +1,4 @@
-import { useFocusEffect } from "expo-router";
+import { useFocusEffect } from "expo-router/react-navigation";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Keyboard } from "react-native";
 import { KeyboardController, KeyboardEvents } from "react-native-keyboard-controller";

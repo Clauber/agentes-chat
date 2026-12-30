@@ -29,14 +29,13 @@ import { isPlatformCapError } from "./platform-cap";
 import { ANSWER_NUDGE } from "./reply-policy";
 import { personLocale } from "./requester";
 import { isMailRoomKey } from "./routine-brief";
-import { RUN_CODE_TOOL } from "./routine-keys";
 import { deliverNoticeToRun } from "./run-resume";
 import type { AgentRun } from "./runs";
-import { isSayNow } from "./say-now";
+import { isSayNow, isWorkCall } from "./say-now";
 import { runStretchOf } from "./stretch";
 import { handOverStep } from "./tools/directory";
 import { type PolicyTool, toolKind } from "./tools/run-policy";
-import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
+import { neutralizeUntrusted, untrustedBlock, withoutMarkers } from "./untrusted";
 
 /**
  * The continuation controller (ADR 0097): every turn of every run kind that reaches its final answer ends in exactly
@@ -166,6 +165,10 @@ export const droppedNudge = (nudge: string, last: string) =>
  */
 export const owedNudge = (last: string) =>
   `You said you would do more, went on working and ended without writing anything. Your last message is all they have read: ${quoted(last)}. Write the answer to what they asked now, whole, with what you found. If you couldn't finish, say what you have and what is missing. If that message already gives them everything, say so in one line.`;
+
+/** The same when that promise is still held, unsent (a background work's draft, an ask in a call): nobody read it. */
+export const owedHeldNudge = (held: string) =>
+  `You said you would do more, went on working and ended without writing anything. Nobody has read anything from you yet, and what you wrote before is no answer to send: ${quoted(held)}. Write the answer to what they asked now, whole, with what you found and whatever of that still holds. If you couldn't finish, say what you have and what is missing.`;
 
 /** What a run posts after a reply it held back: its new words alone, both, or only the held ones. */
 export type HeldReplyRead = "reply" | "both" | "held";
@@ -986,9 +989,6 @@ const LEARN_QUESTION_PERSONAL = {
   },
 };
 
-/** The head of a result is all a line shows: an envelope's own tags there would take the place of what it says. */
-const ENVELOPE_TAG = /<\/?external_data[^<>]{0,120}>/g;
-
 /**
  * One tool call as the judge reads it: `name(argument) → outcome`, short. A run of code shows its code and what it
  * printed: with neither, a reply that gives the result reads as backed by nothing.
@@ -1002,18 +1002,21 @@ export function callLine(name: string, input: unknown, result?: { content: strin
   const asked = Array.isArray(i.questions)
     ? i.questions.map((q) => (q as { question?: unknown } | null)?.question).filter((q) => typeof q === "string")
     : [];
+  // A skill's script (run_skill_script) reads as what ran: its skill, its path and its arguments.
+  const script =
+    typeof i.skill === "string" && typeof i.path === "string"
+      ? [`${i.skill}/${i.path}`, ...(Array.isArray(i.args) ? i.args : [])].join(" ")
+      : "";
+  // Antigravity capitalizes its own tools' arguments (`CommandLine`, `Path`).
+  const keys = "query url command CommandLine q prompt question message text path Path name code".split(" ");
   // A plan in the person's browser is a whole piece of work in one call: cut like the others, work that was done reads
   // as only claimed, or as still to do.
   const plan = name === PERSONAL_BROWSER;
-  const arg = (
-    plan ? ["do"] : ["query", "url", "command", "q", "prompt", "question", "message", "text", "path", "name"]
-  )
-    .map((k) => i[k])
-    .concat(name === RUN_CODE_TOOL ? i.code : undefined)
+  const arg = [script, ...(plan ? ["do"] : keys).map((k) => i[k])]
     .concat(asked.join(" / "), Array.isArray(i.urls) ? i.urls.join(" ") : "")
     .find((v): v is string => typeof v === "string" && v.trim() !== "");
   const [asks, says] = plan ? [600, 900] : [80, 90];
-  const content = (plan ? result?.content : result?.content.slice(0, 600))?.replace(ENVELOPE_TAG, " ") ?? "";
+  const content = withoutMarkers((plan ? result?.content : result?.content.slice(0, 600)) ?? "");
   // What a plan had left as it was answered is over when a turn ends (`ToolDefinition.left`): read as still being done,
   // finished work is sent back. What colleagues did in the same tab is none of its own work, and what the page shows
   // now, which proves the reply, no longer fits after it.
@@ -1101,6 +1104,7 @@ export async function repeatedCalls(db: Database, run: { id: string; orgId: stri
   const done = new Set<string>();
   let repeated = 0;
   for (const call of await runCalls(db, run)) {
+    if (!isWorkCall(call.name)) continue;
     const { why: _, ...input } = (
       call.input && typeof call.input === "object" ? call.input : { value: call.input }
     ) as Record<string, unknown>;
@@ -1142,10 +1146,12 @@ export interface TurnEnd {
   /** Addressed directly, it wrote nothing (or only the silence word). */
   unanswered: boolean;
   /**
-   * It promised more in its last message, worked since, and this turn wrote nothing: that message, all people have of
-   * its work ("" or none: it owes nothing).
+   * It promised more in its last message, or in the reply it holds until it ends, worked since, and this turn wrote
+   * nothing: that promise, all it has told of its work ("" or none: it owes nothing).
    */
   owed?: string;
+  /** `owed` is still held, unsent: it goes out only if the run ends on it. */
+  owedHeld?: boolean;
   /** The run has no turn left after this one. */
   lastTurn?: boolean;
   /**
@@ -1187,6 +1193,13 @@ export interface TurnEnd {
   readReturns?: ((returns: RunReturn[]) => Promise<ReturnRead>) | null;
   /** Whatever run set it, something brings it back to this conversation (`comesBackHere`), read on a promise. */
   comesBack?(): Promise<boolean>;
+  /** A task it started is still at work, and its end wakes it here (`taskStillRuns`), read on work it owes. */
+  taskRuns?(): Promise<boolean>;
+  /**
+   * What it did since its last message shows somewhere else (`shownSinceLastMessage`), read before failing it. Never
+   * read past a promise it still holds (`owedHeld`).
+   */
+  shownElsewhere?(): Promise<boolean>;
   /** The judgment; null when the workspace has no judge. */
   verdict: (() => Promise<ContinuationVerdict>) | null;
   /** Starts what the judgment reads, called beside `wakesLater` once the judgment may run. */
@@ -1228,6 +1241,7 @@ export async function decideTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
 const UNPOSTED = new Set([
   "owed",
   "owed_cap",
+  "owed_shown",
   "pause",
   "stuck",
   "widget",
@@ -1269,18 +1283,22 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   if (t.quiet) return { outcome: "done", rule: "quiet" };
   if (t.decided && canNudge) return { outcome: "continue", rule: "decision", nudge: decisionNudge(t.decided) };
   // Its work went on past its promise and reached nobody. Asked once for the answer, whatever nudges it had before: each
-  // of them needed new work, and this is where that work is told. Still none, the run failed, never done.
+  // of them needed new work, and this is where that work is told. Still none, the run failed, never done, unless people
+  // see what it did somewhere else (a message it sent, a reminder it set). Not past a promise it still holds: this
+  // conversation read nothing from it, and ending as done would send that promise as its answer.
   if (t.owed && !t.waitsForChoice) {
-    const [wakes, returns, comesBack] = await Promise.all([
+    const [wakes, returns, comesBack, taskRuns] = await Promise.all([
       t.wakesLater().catch(() => false),
       t.returns ? t.returns().catch(() => []) : [],
       t.comesBack ? t.comesBack().catch(() => false) : false,
+      t.taskRuns ? t.taskRuns().catch(() => false) : false,
     ]);
     if (wakes || returns.length > 0) return { outcome: "waiting", rule: "wakes_later" };
-    if (comesBack) return { outcome: "waiting", rule: "comes_back" };
-    return t.state.owedNudged || t.lastTurn
-      ? { outcome: "done", rule: "owed_cap" }
-      : { outcome: "continue", rule: "owed", nudge: owedNudge(t.owed) };
+    if (comesBack || taskRuns) return { outcome: "waiting", rule: "comes_back" };
+    if (!t.state.owedNudged && !t.lastTurn)
+      return { outcome: "continue", rule: "owed", nudge: (t.owedHeld ? owedHeldNudge : owedNudge)(t.owed) };
+    const shown = !t.owedHeld && t.shownElsewhere ? await t.shownElsewhere().catch(() => false) : false;
+    return { outcome: "done", rule: shown ? "owed_shown" : "owed_cap" };
   }
   if (t.unanswered && canNudge) return { outcome: "continue", rule: "answer", nudge: ANSWER_NUDGE };
   if (t.openRequest && !t.state.requestNudged)

@@ -8,7 +8,7 @@
 .nac__grid {
   display: grid;
   grid-template-columns: 440px minmax(0, 1fr);
-  gap: 16px;
+  gap: var(--dialog-pad);
   height: min(560px, calc(100dvh - 256px));
   min-height: 400px;
 }
@@ -520,7 +520,9 @@
   gap: 22px;
   min-height: 0;
   overflow: auto;
-  padding: 4px 4px 12px 2px;
+  /* Room at its sides for focus rings, its margin giving it back: its words stay on the dialog's edge. */
+  margin: 0 calc(-1 * var(--space-1));
+  padding: var(--space-1) var(--space-1) var(--space-3);
 }
 /* Its column gives way before the window does (the list's width at most). */
 .nac__grid:has(> .nac-review) {
@@ -529,7 +531,7 @@
 /* Narrow, under the card in its one column, scrolling with it. */
 .nac__keys[data-steps] .nac-review {
   overflow: visible;
-  padding: 8px 2px 4px;
+  padding: var(--space-2) var(--space-1) var(--space-1);
 }
 .nac-review__sec {
   display: flex;
@@ -761,7 +763,7 @@
   gap: 14px;
   min-height: 0;
   overflow: auto;
-  padding: 14px 18px 18px;
+  padding: var(--space-3) var(--space-4) var(--space-4);
 }
 .nac__body > .nac__handle {
   color: var(--muted);
@@ -802,7 +804,8 @@
 .nac__plus.ac-btn {
   flex: none;
   margin-block: calc(-1 * var(--space-2));
-  margin-inline-end: calc(-1 * var(--space-3));
+  margin-inline-end: calc(-1 * var(--ghost-plate));
+  padding-inline: var(--ghost-plate);
 }
 .nac__chips {
   display: flex;
@@ -852,11 +855,11 @@
   all: unset;
   box-sizing: border-box;
   display: block;
-  width: calc(100% + 12px);
+  width: calc(100% + 2 * var(--space-2));
   max-height: 184px;
   overflow: auto;
-  margin: 0 -6px;
-  padding: 4px 26px 4px 6px;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: var(--space-1) calc(var(--space-6) + var(--space-1)) var(--space-1) var(--space-2);
   border-radius: 6px;
   color: var(--ink2);
   font: inherit;
@@ -884,12 +887,13 @@
 .nac__how:focus-within .nac__pen {
   opacity: 0;
 }
+/* An `.ac-acts`: the ghosts' icons on the field's edge, their plates past it. */
 .nac__tips {
-  display: flex;
   flex-wrap: wrap;
-  gap: 2px 4px;
-  /* The ghosts' words on the field's edge, their plates past it. */
-  margin-inline-start: calc(-1 * var(--space-3));
+}
+/* Last in the card, their plates stand as far from its foot as from its side. */
+.nac__body > .nac__sec:last-child > .nac__tips:last-child {
+  margin-block-end: calc(-1 * var(--ghost-plate));
 }
 /* In the steps' fold: the field and its helpers as a field's parts, a label's distance apart. */
 .nac__how-field {
@@ -1039,6 +1043,9 @@
     /* The tail points up at the agent above it. */
     border-radius: var(--radius-cut) 18px 18px 18px;
   }
+}
+/* A phone's width: "Who can talk" and its choice still share a line. */
+@container nac-card (max-width: 380px) {
   .nac__body {
     padding-inline: 14px;
   }

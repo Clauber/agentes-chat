@@ -136,6 +136,11 @@ export function Tip({
       hover.trigger.onPointerLeave(e);
       setDismissed(false);
     },
+    onContextMenu: (e) => {
+      rest.onContextMenu?.(e);
+      // Its menu takes the tip's place, waiting or open. One on the tip itself (its link) comes through React: it stays.
+      if (e.target instanceof Node && e.currentTarget.contains(e.target)) hover.trigger.onContextMenu();
+    },
     onFocus: (e) => {
       rest.onFocus?.(e);
       // A tap on a button acts: its focus opens nothing there (its long press does).

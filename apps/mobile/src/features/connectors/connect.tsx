@@ -32,6 +32,7 @@ import {
   type ConnectedItem,
   connectedItems,
   connectionActs,
+  hasResources,
   itemName,
   orgAccessChange,
   outcomeText,
@@ -88,6 +89,10 @@ export const openWho = (id: string) => router.push(connectorsHref("/who", { id }
 export const openWhoPick = (id: string, fresh = false) =>
   router.push(connectorsHref("/who-pick", { id, fresh: fresh ? "1" : undefined }) as never);
 
+/** "Ad accounts and Pages" of a connection, pushed over its screen; `fresh`: connecting's last step. */
+export const openResources = (id: string, fresh = false) =>
+  router.push(connectorsHref("/resources", { id, fresh: fresh ? "1" : undefined }) as never);
+
 /** "Conectar pelo endereço": `url`, an address already typed (the search's, a card's). */
 export const openAddress = (opts: { url?: string | undefined; personal?: boolean; codingApp?: CodingProvider } = {}) =>
   router.push(
@@ -138,8 +143,11 @@ export function connectFormParams(target: ConnectTarget, extra: FormExtra = {}):
 /** How a connect a screen asked for ended, so that screen says what went wrong, or what it still needs, in place. */
 export type ConnectEnd =
   | { kind: "done" }
-  /** The page was closed, or GitHub's owner was asked to install (its notice said so): nothing to say. */
-  | { kind: "closed" }
+  /**
+   * The page was closed, or GitHub's owner was asked to install (its notice said so): nothing to say, unless it was
+   * the workspace's own app that signed in there (`ownApp`), whose page may have shown an error to fix in that app.
+   */
+  | { kind: "closed"; ownApp?: boolean }
   | { kind: "needsKey"; needs: NeedsKey }
   | { kind: "failed"; error: unknown; text: string };
 
@@ -231,7 +239,8 @@ export interface Chosen {
 
 /**
  * A new account's notice: the app's routine starts (with one of the agents that use it, when connecting asked), then
- * it says it connected and who uses it, with "Ajustar" to its screen.
+ * it says it connected and who uses it, with "Ajustar" to its screen. Meta Ads goes on to which of its ad accounts and
+ * Pages they use.
  */
 export function useSayConnected() {
   const { t } = useTranslation();
@@ -239,7 +248,8 @@ export function useSayConnected() {
   const startRoutine = useStartConnectRoutine();
   const justConnected = useJustConnected();
   // The first run stays where it is: no "Ajustar" away from it.
-  const stays = useConnectHere().firstRunLater === true;
+  const here = useConnectHere();
+  const stays = here.firstRunLater === true;
   return async (id: string, landing: Landing = {}, chosen: Chosen | null = null) => {
     const now = justConnected(id);
     const routine =
@@ -256,6 +266,9 @@ export function useSayConnected() {
       ...(routine ? { agentId: routine.agentId } : {}),
       ...(stays ? {} : { action: { label: t("connectorUse.adjust"), onPress: () => openConnection(id) } }),
     });
+    // Once the screen before it has gone back.
+    if (hasResources(now) && !stays && !here.agentId && !landing.fromPackage)
+      setTimeout(() => openResources(id, true), 0);
   };
 }
 
@@ -320,6 +333,8 @@ export function useAnnounceConnected() {
       if (landing.onMoved) landing.onMoved(id);
       else router.replace(connectorsHref(`/${encodeURIComponent(id)}`) as never);
     }
+    // A new sign-in may share other ad accounts and Pages, or be another business's.
+    if (hasResources(now)) setTimeout(() => openResources(id, true), 0);
   };
 }
 
@@ -486,7 +501,8 @@ export function useConnectActions() {
           ? { packagePath: landing.packagePath }
           : { service: input.service, address: input.serverUrl, giveTo: landing.giveTo };
         const again = () => byAddress(input, landing);
-        return handOff(res, input.name, to, again) ?? (await signInWith(res.authorizeUrl, input.name, landing));
+        const end = handOff(res, input.name, to, again) ?? (await signInWith(res.authorizeUrl, input.name, landing));
+        return end.kind === "closed" && res.ifRefused === "own_app" ? { ...end, ownApp: true } : end;
       }
       if (res.status === "needs_key") return { kind: "needsKey", needs: res };
       await announce(res.server.id, res.outcome ?? "connected", landing);
@@ -573,6 +589,16 @@ export function useConnectNow() {
     } else if (def) end = await actions.signIn(def, own, landing);
     else return;
     if (end.kind === "needsKey") return openForm(target, { needs: end.needs });
+    if (end.kind === "closed" && end.ownApp && admin) {
+      const name = def ? connectorName(t, def) : item ? itemName(t, item) : "";
+      toast({
+        title: t("connectFlow.ownApp.back", { name }),
+        action: {
+          label: t("connectFlow.ownApp.check"),
+          onPress: () => openForm(target, { needs: { status: "needs_key", reason: "not_approved" } }),
+        },
+      });
+    }
     if (end.kind !== "failed") return;
     // The headers it sends were refused: the screen where they are, saying why.
     if (headerRefusal(end.error)) return openForm(target, { problem: end.text });

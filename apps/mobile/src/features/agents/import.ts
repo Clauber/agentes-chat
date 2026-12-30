@@ -112,7 +112,7 @@ export interface KindGroup {
   /** Items that come: picked new or changed ones, and the ones already here. */
   coming: number;
   total: number;
-  /** What one switch checks or unchecks. */
+  /** What can come now (`kindIds` is what its switch ticks): none, no switch. */
   free: string[];
   on: boolean;
 }

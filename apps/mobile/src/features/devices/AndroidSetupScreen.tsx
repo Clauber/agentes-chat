@@ -40,12 +40,13 @@ import { router } from "@/ui/navigation";
 import { Note, OpenPage, Step, StepsCard, StepText } from "../ai/parts";
 import { Gap, NEXT_FIELD, SettingsPage } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
-import { useMeId, useNow } from "../shared/hooks";
+import { useNow } from "../shared/hooks";
 import { pickOne } from "../shared/PickerSheet";
 import { goBack } from "../shared/parts";
-import { androidStage, phoneFacts, phoneHosts, reasonText, thisPhoneOn } from "./logic";
+import { HostOff, useGuideHost } from "./guide-host";
+import { androidStage, isOff, phoneFacts, reasonText, thisPhoneOn } from "./logic";
 import { ConnectedHero, DevicePortrait, PhoneNameField, useAudienceText } from "./parts";
-import { useDevices, useWifiPairCode } from "./queries";
+import { useWifiPairCode } from "./queries";
 
 /** Android's Settings screens, each with the row to light up (AOSP's `:settings:fragment_args_key`). */
 const SCREENS = {
@@ -53,18 +54,6 @@ const SCREENS = {
   usb: { action: "android.settings.APPLICATION_DEVELOPMENT_SETTINGS", row: "enable_adb" },
   wifi: { action: "android.settings.APPLICATION_DEVELOPMENT_SETTINGS", row: "toggle_adb_wireless" },
 } as const;
-
-/** The computer a phone plugs into: the one named, one already seeing this phone, or the person's only one. */
-function useHost(machineId: string | undefined) {
-  const list = useDevices(4000);
-  const meId = useMeId();
-  const [picked, setPicked] = useState<string | null>(machineId ?? null);
-  const devices = list.data?.devices ?? [];
-  const hosts = phoneHosts(devices, meId, "android");
-  const seeing = devices.find((d) => thisPhoneOn(d.phones, "android", Device.modelName));
-  const host = devices.find((d) => d.id === picked) ?? seeing ?? (hosts.length === 1 ? hosts[0] : undefined);
-  return { list, hosts, host, setPicked };
-}
 
 const STEP_LOOK: Record<StepState, "now" | "done" | "later"> = {
   done: "done",
@@ -87,7 +76,7 @@ export function AndroidSetupScreen({ machineId }: { machineId?: string }) {
   const { t } = useTranslation();
   const toast = useToast();
   const { org } = useOrg();
-  const { list, hosts, host, setPicked } = useHost(machineId);
+  const { list, hosts, host, pick, another } = useGuideHost(machineId);
   const [openedWifi, setOpenedWifi] = useState(false);
   const [ticked, setTicked] = useState<ReadonlySet<AndroidStep>>(() => new Set());
   const [asked, setAsked] = useState<{ step: AndroidStep; at: AndroidStage["kind"] } | null>(null);
@@ -103,7 +92,7 @@ export function AndroidSetupScreen({ machineId }: { machineId?: string }) {
       thisPhoneOn(host.phones, "android", Device.modelName))
     : null;
   const stage = androidStage(phone);
-  const hostDown = host?.status.kind === "offline";
+  const hostDown = host ? isOff(host) : false;
   const reason = phone && phone.status.kind !== "offline" && "reason" in phone.status ? phone.status.reason : null;
   const cable: AndroidStage =
     !phone || stage === "looking"
@@ -133,7 +122,7 @@ export function AndroidSetupScreen({ machineId }: { machineId?: string }) {
       options: hosts.map((h) => ({ key: h.id, label: h.name })),
       value: host?.id ?? null,
     });
-    if (key) setPicked(key);
+    if (key) pick(key);
   };
   const tick = (step: AndroidStep, on: boolean) => {
     setTicked((had) => {
@@ -166,9 +155,7 @@ export function AndroidSetupScreen({ machineId }: { machineId?: string }) {
   const linux = computerKind(host?.os) === "linux";
   // Seen by the computer at all (Wi-Fi): Wireless debugging is on, so its first step is done whatever was tapped here.
   const seen = stage !== "looking";
-  const liveLine = hostDown ? (
-    <Note icon="x">{t("mobile.devices.android.hostOffline", { host: hostName })}</Note>
-  ) : (
+  const liveLine = hostDown ? null : (
     <Note icon={<InkOrbit size={15} />} live>
       {t("mobile.devices.android.looking")}
     </Note>
@@ -201,14 +188,10 @@ export function AndroidSetupScreen({ machineId }: { machineId?: string }) {
       {!host && list.isSuccess ? (
         <View style={styles.block}>
           <Note icon="info">{t("mobile.devices.android.noHost")}</Note>
-          <Button
-            size="sm"
-            variant="secondary"
-            label={t("mobile.devices.connect.title")}
-            onPress={() => router.push("/settings/devices/connect")}
-          />
+          <Button size="sm" variant="primary" label={t("devices.connectComputer")} onPress={another} />
         </View>
       ) : null}
+      {hostDown ? <HostOff hostName={hostName} onAnother={hosts.every(isOff) ? another : undefined} /> : null}
       {host && !wifi ? (
         <View style={styles.steps}>
           <StepsCard>

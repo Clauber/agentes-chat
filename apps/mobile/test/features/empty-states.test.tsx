@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { ApiClient } from "@agenteschat/client";
 import type { ReactNode } from "react";
-import { fakeDashboardsOf } from "../../../web/test/fake-api";
+import { fakeDashboardsOf, withRightHand } from "../../../web/test/fake-api";
 import { ADA_ID, controls, type FakeState, GENERAL_ID, meWithRole, press, seedState, show, words } from "../render";
 
 const { AgentsScreen } = await import("../../src/features/agents/AgentsScreen");
@@ -38,6 +38,7 @@ const nobody = (state: FakeState) => {
   state.members = state.members.filter((m) => m.userId === state.me?.user.id);
 };
 const asIs = () => {};
+const me = { type: "person" as const, id: "u-walter" };
 const targets = <ChatTargets q="" onAgent={() => {}} onPerson={() => {}} onClear={() => {}} />;
 
 /** What is offered of these, on screen now. */
@@ -113,6 +114,22 @@ describe("an empty place offers its first step, and its bar the +, only to who m
         state.channels = seedState().channels.map((c) => ({ ...c, can: { ...c.can, post } as typeof c.can }));
       });
       expect(words().includes("Messages show up here")).toBe(!post);
+    }
+  });
+
+  test("a channel nobody can answer in says so and offers an agent and the right hand; one with an agent doesn't", async () => {
+    for (const [members, says] of [
+      [[me], "No agent in #general yet"],
+      [[me, { type: "person", id: "u-joao" }], "Say hi in #general"],
+      [[me, { type: "agent", id: ADA_ID }], null],
+    ] satisfies [FakeState["channelMembers"][string], string | null][]) {
+      const state = withRightHand(seedState());
+      state.messages = [];
+      state.channelMembers[GENERAL_ID] = members;
+      await show(<ChatScreen channelId={GENERAL_ID} />, { state, seed: false });
+      expect(offered("Add an agent", "Talk to Lodi")).toEqual(says ? ["Add an agent", "Talk to Lodi"] : []);
+      expect(words().includes("No agent in #general yet")).toBe(says === "No agent in #general yet");
+      if (says) expect(words()).toContain(says);
     }
   });
 });

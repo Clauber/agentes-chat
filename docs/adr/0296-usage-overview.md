@@ -226,4 +226,4 @@ Code: `add` in `packages/engine/src/usage-overview.ts`; `departmentCuts` and `us
    whoever sees the page: each department in its own colour and mark, biggest first, then the agents in none, then what agents out of sight
    used, so it adds up to the period. Tokens and shares only: on plans a department's money would read zero. The app
    adds up what it already has of each agent (`UsagePart`), with no other read. An agent counts, with all its past, in
-   the department it is in now. The phone offers it too, in a row that scrolls where the four ways don't fit.
+   the department it is in now, one archived since in the one it was in. The phone offers it too, in a row that scrolls where the four ways don't fit.

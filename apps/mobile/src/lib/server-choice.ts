@@ -13,6 +13,10 @@ export const serverOf = (place: string): string => {
   return at < 0 ? place : place.slice(0, at);
 };
 
+/** A place on `old`, as the same one on `next`; any other as it is (pure). */
+export const movePlace = (place: string, old: string, next: string) =>
+  serverOf(place) === old ? next + place.slice(old.length) : place;
+
 /**
  * What the phone keeps per place, with every place on `old` moved to `next` (the server answers at another port of its
  * name now, `@agenteschat/client` `movedServer`): sessions, accounts and the place the app is on follow, so nobody is
@@ -23,7 +27,7 @@ export function movedSaved<A>(
   old: string,
   next: string,
 ) {
-  const move = (target: string) => (serverOf(target) === old ? next + target.slice(old.length) : target);
+  const move = (target: string) => movePlace(target, old, next);
   const rekey = <T>(byPlace: Record<string, T>) =>
     Object.fromEntries(Object.entries(byPlace).map(([target, value]) => [move(target), value]));
   return {

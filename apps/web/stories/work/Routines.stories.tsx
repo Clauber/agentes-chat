@@ -220,6 +220,22 @@ export const RunWaitsForAi: StoryObj = screen(path, {
   },
 });
 
+/** A run that waits for its agent's plan: another AI as words on the outcome's line. */
+export const RunWaitsForPlan: StoryObj = screen(path, {
+  prepare: (api) => {
+    api.routines.runs = async () => [
+      routineRun({ at: "2026-10-12T12:01:00Z", status: "waiting", code: "waiting_plan" }),
+      routineRun({ at: "2026-10-05T12:00:00Z", status: "reported" }),
+    ];
+  },
+  play: async (context) => {
+    const { t } = storyI18n(context);
+    await openWeekly();
+    await userEvent.click(page().getByRole("tab", { name: new RegExp(`^${t("routines.panel.tabs.runs")}`) }));
+    await expect(await page().findByRole("button", { name: t("noAi.useAnother") })).toBeVisible();
+  },
+});
+
 /** Actual models remain on their runs after the routine's choice changes; older runs can have no model. */
 export const RecordedRunModels: StoryObj = screen(path, {
   prepare: (api) => {

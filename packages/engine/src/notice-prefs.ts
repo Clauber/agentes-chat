@@ -57,6 +57,7 @@ export const NOTICE_KINDS: Record<NoticeCategory, readonly NotificationKind[]> =
     "device.waiting",
     "agents_no_internet",
     "computer_disk_full",
+    "department_budget",
   ],
   reactions: ["reaction"],
 };

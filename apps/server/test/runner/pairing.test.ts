@@ -435,14 +435,14 @@ test("desktop-check without an agent says how to run it in its frame", () => {
   expect(run.stderr.toString()).toBe("■  Usage: agentes-runner desktop-check --agent <handle>\n");
 });
 
-test("update: the new runner is a step done, and a service that won't start is the failure", async () => {
+/**
+ * `agentes-runner update` of a runner whose service is installed, with a fake service manager that keeps its calls:
+ * `next` is the script the server serves, `broken` a service manager that fails to load the service again.
+ */
+async function updateTo(next: string, broken = false) {
   const dir = tempDir("update-");
   dirs.push(dir);
-  const server = Bun.serve({
-    hostname: "127.0.0.1",
-    port: 0,
-    fetch: () => new Response("#!/usr/bin/env node\n// agentes-runner, a newer one\n"),
-  });
+  const server = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response(next) });
   try {
     const home = path.join(dir, "home");
     mkdirSync(home);
@@ -450,23 +450,29 @@ test("update: the new runner is a step done, and a service that won't start is t
       path.join(home, "config.json"),
       JSON.stringify({ server: server.url.origin, machineId: "m1", token: "agm_x", workspace: dir, name: "Notebook" }),
     );
-    // Its service is installed, and the service manager fails to load it again.
     const bin = path.join(dir, "bin");
+    const calls = path.join(dir, "calls");
     mkdirSync(bin);
+    writeFileSync(calls, "");
+    const load = broken ? 'echo "Failed to connect to bus" >&2; exit 1' : "exit 0";
     writeFileSync(
       path.join(bin, "systemctl"),
-      '#!/bin/sh\ncase "$*" in *show-environment*) exit 0 ;; *is-active*) echo active ;; *) echo "Failed to connect to bus" >&2; exit 1 ;; esac\n',
+      `#!/bin/sh\necho "$*" >> "${calls}"\ncase "$*" in *show-environment*) ;; *is-active*) echo active ;; *) ${load} ;; esac\n`,
       { mode: 0o755 },
     );
-    writeFileSync(path.join(bin, "launchctl"), '#!/bin/sh\necho "Load failed: 5: Input/output error" >&2\nexit 5\n', {
-      mode: 0o755,
-    });
+    writeFileSync(path.join(bin, "loginctl"), "#!/bin/sh\necho Linger=yes\n", { mode: 0o755 });
+    // `print` fails: the old agent is gone, so the wait for it ends.
+    writeFileSync(
+      path.join(bin, "launchctl"),
+      `#!/bin/sh\necho "$*" >> "${calls}"\ncase "$1" in print) exit 1 ;; *) ${load} ;; esac\n`,
+      { mode: 0o755 },
+    );
     const unit =
       process.platform === "darwin"
         ? path.join(dir, "Library/LaunchAgents/chat.agentes.runner.plist")
         : path.join(dir, ".config/systemd/user/agentes-runner.service");
     mkdirSync(path.dirname(unit), { recursive: true });
-    writeFileSync(unit, "");
+    writeFileSync(unit, "the installed one\n");
     // The runner as a script of its own, the file update replaces.
     const script = path.join(dir, "agentes-runner.mjs");
     writeFileSync(script, `import ${JSON.stringify(RUNNER)};\n`);
@@ -475,19 +481,69 @@ test("update: the new runner is a step done, and a service that won't start is t
       stdout: "pipe",
       stderr: "pipe",
     });
-    const [stdout, exit] = await Promise.all([new Response(proc.stdout).text(), proc.exited]);
-    expect(exit).toBe(1);
-    expect(readFileSync(script, "utf8")).toContain("a newer one");
-    const lines = stdout.trimEnd().split("\n");
-    expect(lines.slice(0, 2)).toEqual(["agentes.chat update", `◇  Updated ${script}.`]);
-    expect(lines[2]).toMatch(/^■ {2}(systemctl --user daemon-reload failed|launchctl couldn't load)/);
-    // The new runner drives the computer's own Google Chrome: a Linux one without it is told how to get it (elsewhere
-    // the runner installs it from Google itself).
-    if (process.platform !== "linux" || findChrome(dir)) expect(stdout).not.toContain(CHROME_NEEDED);
-    else expect(`${stdout}${await new Response(proc.stderr).text()}`).toContain(CHROME_NEEDED);
+    const [stdout, stderr, exit] = await Promise.all([
+      new Response(proc.stdout).text(),
+      new Response(proc.stderr).text(),
+      proc.exited,
+    ]);
+    return {
+      dir,
+      home,
+      script,
+      exit,
+      stdout,
+      stderr,
+      lines: stdout.trimEnd().split("\n"),
+      unit: readFileSync(unit, "utf8"),
+      calls: readFileSync(calls, "utf8"),
+    };
   } finally {
     server.stop(true);
   }
+}
+
+test("update: the new runner is a step done, and a service that won't start is the failure", async () => {
+  const next = `#!/usr/bin/env node\n// agentes-runner, a newer one\nimport ${JSON.stringify(RUNNER)};\n`;
+  const r = await updateTo(next, true);
+  expect(r.exit).toBe(1);
+  expect(readFileSync(r.script, "utf8")).toBe(next);
+  expect(r.lines.slice(0, 2)).toEqual(["agentes.chat update", `◇  Updated ${r.script}.`]);
+  expect(r.lines[2]).toMatch(/^■ {2}(systemctl --user daemon-reload failed|launchctl couldn't load)/);
+  // The new runner drives the computer's own Google Chrome: a Linux one without it is told how to get it (elsewhere
+  // the runner installs it from Google itself).
+  if (process.platform !== "linux" || findChrome(r.dir)) expect(r.stdout).not.toContain(CHROME_NEEDED);
+  else expect(`${r.stdout}${r.stderr}`).toContain(CHROME_NEEDED);
+}, 30_000);
+
+test("update: the service file is the new runner's, not the one the replaced version would write", async () => {
+  // A newer version whose service file differs: it writes its own, for the home and in the frame of this update.
+  const r = await updateTo(`#!/usr/bin/env node
+// agentes-runner, a newer one
+import { writeFileSync } from "node:fs";
+import os from "node:os";
+import path from "node:path";
+const file = process.platform === "darwin" ? "Library/LaunchAgents/chat.agentes.runner.plist" : ".config/systemd/user/agentes-runner.service";
+writeFileSync(path.join(os.homedir(), file), [...process.argv.slice(2), process.env.AGENTES_RUNNER_HOME, process.env.AGENTES_FRAME].join(" "));
+console.log("◇  Installed by the newer one.");
+`);
+  expect(r.exit).toBe(0);
+  expect(r.unit).toBe(`service install ${r.home} 1`);
+  expect(r.lines.slice(0, 3)).toEqual([
+    "agentes.chat update",
+    `◇  Updated ${r.script}.`,
+    "◇  Installed by the newer one.",
+  ]);
+  expect(r.lines.at(-1)).toBe("Done");
+}, 30_000);
+
+test("update: a new runner that can't start is a failure that leaves the running service as it was", async () => {
+  const r = await updateTo('#!/usr/bin/env node\n// agentes-runner, a broken one\nthrow new Error("broken build");\n');
+  expect(r.exit).toBe(1);
+  expect(r.stderr).toContain("broken build");
+  expect(r.stdout).not.toContain("Done");
+  expect(r.unit).toBe("the installed one\n");
+  // Only read, never reloaded or restarted.
+  expect(r.calls).not.toMatch(/restart|daemon-reload|boot/);
 }, 30_000);
 
 test("a connect link: sent with the device, its maker and workspace read back; a used or expired one in words", async () => {

@@ -1,3 +1,4 @@
+import { maskSecretFields } from "@agenteschat/adapters";
 import { and, type Database, eq, inArray, planOnce, rowsOf, schema, sql } from "@agenteschat/db";
 import { planOf as codingPlan, PLAN_IDS, planModel } from "@agenteschat/providers/plans";
 import { CONSULT_SUBJECT_CHARS, consultSubject } from "@agenteschat/ui/agent-talk";
@@ -27,6 +28,7 @@ import { pendingIds } from "./recovery";
 import { AGENTS_PAUSED_WAIT } from "./run-state";
 import { canceledBySql, creditStopSql, personStopOf, replyThreadOf, shownStatusSql, wentOnSql } from "./runs";
 import { channelReaderSql } from "./task-access";
+import { redactCredentials } from "./tool-detail";
 import { mayContinuePause } from "./usage-pause";
 
 /**
@@ -1034,7 +1036,7 @@ export async function taskSteps(
           }
         : r.kind === "tool_result"
           ? { ...pick(["toolUseId", "name", "isError"]), ...(data.name === PERMISSION_TOOL ? pick(["content"]) : {}) }
-          : pick(["narration", "turn"]);
+          : { ...pick(["turn"]), narration: maskSecretFields(data.narration, redactCredentials) };
     return { seq: Number(r.seq), kind: r.kind, data: shown, createdAt: iso(r.created_at) as string };
   });
   return { run: { createdAt: iso(run.created_at) as string, finishedAt: iso(run.finished_at) }, steps };

@@ -1,3 +1,4 @@
+import type { schema } from "@agenteschat/db";
 import { oneLine } from "./text";
 
 /** A file that would leave with an email. */
@@ -27,6 +28,8 @@ export interface MailPreview {
   original: { subject: string; from: string | null } | null;
   /** Absent on one that takes none. */
   files?: MailPreviewFile[];
+  /** The picture an agent's own email carries, its words the body's last lines too: a yes sends that one. */
+  signature?: schema.AgentMailPicture;
 }
 
 /** Where a file a card or a row names opens (`SentFile`); a live one as it is now, whose state has no version. */
@@ -47,13 +50,15 @@ const HEADERS = {
   originalSubject: "Original-Subject",
   originalFrom: "Original-From",
   file: "File",
+  signature: "Signature",
 } as const;
 
 /** Header lines, a blank line, then the text (already cut by the caller). */
 export function mailDetail(p: MailPreview) {
   const line = (key: string, value: string, max = 500) => `${key}: ${oneLine(value, max)}`;
+  const whole = (key: string, value: string) => line(key, value, Number.POSITIVE_INFINITY);
   /** Each address whole: who gets it is part of what is approved. */
-  const people = (key: string, all: string[]) => line(key, all.join(", "), Number.POSITIVE_INFINITY);
+  const people = (key: string, all: string[]) => whole(key, all.join(", "));
   return [
     line(HEADERS.from, p.from),
     people(HEADERS.to, p.to),
@@ -66,10 +71,21 @@ export function mailDetail(p: MailPreview) {
     ...(p.files ?? []).map(({ id, pin, size, name }) =>
       line(HEADERS.file, `${id ?? "-"} ${pin || "-"} ${size} ${name}`),
     ),
+    ...(p.signature ? [whole(HEADERS.signature, JSON.stringify(p.signature))] : []),
     "",
     p.body,
   ].join("\n");
 }
+
+/**
+ * A detail as people and their apps read it: which file its picture is stays the server's to know. Only an email's own
+ * head loses that line: anywhere else it is part of what is approved.
+ */
+export const shownDetail = (detail: string) => {
+  if (!parseMailDetail(detail)?.signature) return detail;
+  const cut = detail.indexOf("\n\n");
+  return detail.slice(0, cut).replace(/\nSignature: \{"picture":.*$/m, "") + detail.slice(cut);
+};
 
 /** The preview back from `mailDetail`'s text; null when the detail isn't in that format. */
 export function parseMailDetail(detail: string): MailPreview | null {
@@ -94,6 +110,13 @@ export function parseMailDetail(detail: string): MailPreview | null {
       .map((s) => s.trim())
       .filter(Boolean);
   const originalSubject = values.get(HEADERS.originalSubject);
+  let signature: MailPreview["signature"];
+  try {
+    signature = JSON.parse(values.get(HEADERS.signature) ?? "null") ?? undefined;
+  } catch {
+    // Another tool's words, with a line that looks like ours.
+    return null;
+  }
   return {
     from: values.get(HEADERS.from) ?? "",
     to: list(HEADERS.to),
@@ -106,5 +129,6 @@ export function parseMailDetail(detail: string): MailPreview | null {
         ? { subject: originalSubject, from: values.get(HEADERS.originalFrom) ?? null }
         : null,
     ...(files.length > 0 ? { files } : {}),
+    ...(signature ? { signature } : {}),
   };
 }

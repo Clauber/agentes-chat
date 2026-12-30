@@ -10,7 +10,7 @@ import type {
   MachineAccount,
 } from "@agenteschat/client";
 import { ApiError, applyMachineEvent, keys } from "@agenteschat/client";
-import { LOGIN_RECONNECT_MS } from "@agenteschat/client/lib/machines";
+import { CHATGPT_STALL_MS, LOGIN_RECONNECT_MS } from "@agenteschat/client/lib/machines";
 import { LOGIN_PER_AGENT } from "@agenteschat/client/lib/plans";
 import { en } from "@agenteschat/i18n";
 import { icons } from "@agenteschat/ui";
@@ -414,12 +414,13 @@ describe("Conectar uma IA: which AI, then its own steps", () => {
     await choose("ChatGPT");
     expect([mark(), trail(), awake()]).toEqual(["openai", "walk", false]);
     machines?.endLogin("login_1", { state: "done", account: chatgptPlus });
+    await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
     await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
     await settle(8);
     expect([mark(), trail(), awake()]).toEqual(["openai", "done", true]);
   });
 
-  test("ChatGPT: first its settings, then a sign-in that starts only on its button; switching tiles starts nothing", async () => {
+  test("ChatGPT: its setting first, and its sign-in only once the person says it is on", async () => {
     const { state, dialog, choose } = await connect();
     await choose("ChatGPT");
     await choose("Claude");
@@ -427,16 +428,32 @@ describe("Conectar uma IA: which AI, then its own steps", () => {
     await settle(4);
     expect(calls(state, "machines.beginAccountLogin")).toHaveLength(0);
     const panel = within(dialog).getByRole("region", { name: "Seu plano do ChatGPT" });
-    expect(panel.textContent).not.toContain("Plus, Pro, Business");
-    expect(panel.textContent).toContain("Permita o login com código no ChatGPT");
-    expect(within(panel).getByRole("link", { name: "Abrir as configurações do ChatGPT" }).getAttribute("href")).toBe(
-      "https://chatgpt.com/#settings/Security",
-    );
-    // Who has to turn it on stays in view (a member of a Business plan can't do it alone): no ⓘ on this step.
-    expect(shownText(panel)).toContain(
-      "Em Configurações\u00a0›\u00a0Segurança, ligue o login com código de dispositivo para o Codex. No Business ou Enterprise, quem\u00a0administra\u00a0liga.",
-    );
-    expect(within(panel).queryByRole("button", { name: "Sobre Permita o login com código no ChatGPT" })).toBeNull();
+    const states = () => [...panel.querySelectorAll(".agp-addacct__step")].map((s) => s.getAttribute("data-state"));
+    expect(states()).toEqual(["now", "next"]);
+    expect(within(dialog).queryByRole("button", { name: "Entrar com ChatGPT" })).toBeNull();
+    expect(within(dialog).queryByRole("button", { name: "Copiar link" })).toBeNull();
+    // The setting drawn, where it is and who may turn it on (a member of a Business plan can't do it alone).
+    expect(
+      within(panel).getByRole("img", {
+        name: "Login com código de dispositivo para o Codex, Configurações\u00a0›\u00a0Segurança",
+      }),
+    ).toBeTruthy();
+    expect(shownText(panel)).toContain("No Business ou Enterprise, quem\u00a0administra\u00a0liga.");
+    const settings = within(panel).getByRole("link", { name: "Abrir as configurações do ChatGPT" });
+    expect(settings.getAttribute("href")).toBe("https://chatgpt.com/#settings/Security");
+    // The black button is always the next thing to do: the settings, then "It's on".
+    const on = () => within(dialog).getByRole("button", { name: "Já está ligado" });
+    expect([settings, on()].map((b) => b.className.includes("primary"))).toEqual([true, false]);
+    fireEvent.click(settings);
+    await settle(2);
+    expect([settings, on()].map((b) => b.className.includes("primary"))).toEqual([false, true]);
+    await click(on());
+    expect(states()).toEqual(["done", "now"]);
+    // The check is a drawing: the step's own words say it is done, to whoever hears the page.
+    const said = () =>
+      [...panel.querySelectorAll(".agp-addacct__step")].map((s) => s.textContent?.includes("(concluído)"));
+    expect(said()).toEqual([true, false]);
+    expect(within(panel).queryByRole("img")).toBeNull();
     expect(hintOf("Entre com a conta que tem o seu plano", panel).text).toBe(
       "Conta errada? Saia de lá e tente de novo. A conta fica só no MacBook. Você digita a senha na\u00a0página\u00a0do\u00a0ChatGPT.",
     );
@@ -447,10 +464,85 @@ describe("Conectar uma IA: which AI, then its own steps", () => {
     expect(opened).toEqual(["/conectando?kind=codex"]);
     expect(calls(state, "machines.beginAccountLogin").map((c) => c.args)).toEqual([[ORG_ID, "machine_1", "codex"]]);
     expect(popup.location.href).toBe("https://auth.openai.com/codex/device");
+    expect(states()).toEqual(["done", "done", "now"]);
     expect(within(panel).getByLabelText("Código para o ChatGPT").textContent).toBe("ABCD-1234");
     expect(shownText(panel)).toContain("Digite este código na página que abrir.");
     expect(shownText(panel)).not.toContain("Foi você");
     expect(within(panel).getByRole("link", { name: "Abrir de novo" })).toBeTruthy();
+  });
+
+  test("ChatGPT: a while with no answer, what to check, true with the setting on or off; seeing how keeps the same sign-in and its code", async () => {
+    // The stall's timer is the only one this long: it is kept to run by hand, the clock moved past it.
+    const realTimeout = globalThis.setTimeout;
+    let stall: (() => void) | null = null;
+    globalThis.setTimeout = ((fn: () => void, ms?: number, ...rest: unknown[]) => {
+      if (ms === CHATGPT_STALL_MS + 100) {
+        stall = fn;
+        return 0;
+      }
+      return realTimeout(fn, ms, ...rest);
+    }) as typeof setTimeout;
+    try {
+      const { state, dialog, choose } = await connect();
+      await choose("ChatGPT");
+      const panel = within(dialog).getByRole("region", { name: "Seu plano do ChatGPT" });
+      await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
+      expect(stall).toBeNull();
+      await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
+      await settle(6);
+      const line =
+        "Este login continua valendo. Se o ChatGPT não deixar você terminar, confira se o login com código está ligado.";
+      expect(shownText(panel)).not.toContain(line);
+      setSystemTime(new Date(Date.now() + CHATGPT_STALL_MS + 1000));
+      await act(async () => stall?.());
+      expect(shownText(panel)).toContain(line);
+      await click(within(panel).getByRole("button", { name: "Ver como ligar" }));
+      expect(within(panel).getByRole("img")).toBeTruthy();
+      expect(within(panel).queryByLabelText("Código para o ChatGPT")).toBeNull();
+      await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
+      expect(within(panel).getByLabelText("Código para o ChatGPT").textContent).toBe("ABCD-1234");
+      expect(shownText(panel)).not.toContain(line);
+      expect(calls(state, "machines.beginAccountLogin")).toHaveLength(1);
+      expect(calls(state, "machines.cancelAccountLogin")).toHaveLength(0);
+    } finally {
+      globalThis.setTimeout = realTimeout;
+      setSystemTime();
+    }
+  });
+
+  test("ChatGPT: a sign-in that ran out of time is tried again from the setting, any other failure from the sign-in", async () => {
+    for (const [end, first] of [
+      [{ state: "expired" }, "Já está ligado"],
+      [{ state: "failed", code: "timeout" }, "Já está ligado"],
+      [{ state: "failed", code: "network" }, "Entrar com ChatGPT"],
+    ] as const) {
+      const { machines, dialog, choose } = await connect();
+      await choose("ChatGPT");
+      await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
+      machines?.endLogin("login_1", end);
+      await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
+      await settle(8);
+      await click(within(dialog).getByRole("button", { name: "Tentar de novo" }));
+      expect(within(dialog).getByRole("button", { name: first })).toBeTruthy();
+      cleanup();
+    }
+  });
+
+  test("ChatGPT: whoever signed in to it before starts at the sign-in, its setting one press away", async () => {
+    const gpt = {
+      ...account({ id: "acct_gpt", kind: "codex", label: "ChatGPT", provider: null, keyHint: null }),
+      email: "walt@acme.com",
+      machineId: "machine_9",
+      computer: "Servidor",
+    };
+    const { dialog, choose } = await connect({ accounts: [gpt] });
+    await choose("ChatGPT");
+    expect(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })).toBeTruthy();
+    expect(within(dialog).queryByRole("button", { name: "Já está ligado" })).toBeNull();
+    await click(within(dialog).getByRole("button", { name: "Permita o login com código no ChatGPT" }));
+    expect(within(dialog).queryByRole("button", { name: "Entrar com ChatGPT" })).toBeNull();
+    await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
+    expect(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })).toBeTruthy();
   });
 
   test("Cursor: its page opens and the computer finishes by itself; or its API key, sealed like a plan's (ADR 0114)", async () => {
@@ -597,6 +689,7 @@ describe("Conectar uma IA: which AI, then its own steps", () => {
     };
     await signIn("Claude");
     await choose("ChatGPT");
+    await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
     await signIn("ChatGPT");
   });
 
@@ -604,6 +697,7 @@ describe("Conectar uma IA: which AI, then its own steps", () => {
     const { machines, dialog, choose } = await connect();
     machines?.endLogin("login_1", { state: "failed", duplicate: { label: "Trabalho" } });
     await choose("ChatGPT");
+    await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
     await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
     await settle(8);
     expect(dialog.textContent).toContain(
@@ -661,6 +755,7 @@ describe("Conectar uma IA: which AI, then its own steps", () => {
     const { machines, dialog, choose } = await connect();
     machines?.endLogin("login_1", { state: "failed", code: "canceled", message: "Canceled" });
     await choose("ChatGPT");
+    await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
     await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
     await settle(8);
     expect(within(dialog).queryByRole("button", { name: "Tentar de novo" })).toBeNull();
@@ -725,7 +820,7 @@ describe("Conectar uma IA: which AI, then its own steps", () => {
     // ChatGPT's alike: none reported for Codex, so only its sign-in.
     await choose("ChatGPT");
     expect(within(panel()).queryByRole("button", { name: "A conta que os seus agentes dividem" })).toBeNull();
-    expect(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Já está ligado" })).toBeTruthy();
   });
 
   test("ChatGPT's own sign-in to share once the computer reports it (the usage it read with it)", async () => {
@@ -1151,7 +1246,7 @@ describe("Conectar uma IA: which AI, then its own steps", () => {
       } as { type: string });
     });
     await settle(6);
-    expect(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Já está ligado" })).toBeTruthy();
     expect(panel.textContent).not.toContain("sendo instalado");
   });
 
@@ -1435,6 +1530,7 @@ describe("Conectar uma IA: which AI, then its own steps", () => {
     // For Atlas alone: one sign-in, no turns.
     expect(dialog.querySelector(".ai-strip")).toBeNull();
     machines?.endLogin("login_1", { state: "done", account: chatgptPlus });
+    await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
     await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
     await settle(8);
     expect(calls(state, "agents.setBrain").map((c) => c.args)).toEqual([
@@ -1484,6 +1580,7 @@ describe("whom the agent answers on the person's plan: one line once she thinks 
     // Before the sign-in there is nobody to answer with it, so nothing asks.
     expect(shownText(dialog)).not.toMatch(/responde|atende/i);
     machines?.endLogin("login_1", { state: "done", account: chatgptPlus });
+    await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
     await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
     await settle(8);
     expect(calls(state, "agents.setBrain").map((c) => c.args)).toEqual([
@@ -1930,6 +2027,7 @@ describe("All agents: one plan for the team, a login per agent", () => {
       const panel = within(dialog).getByRole("region", { name: "Seu plano do ChatGPT" });
       expect(facesOf(panel)).toEqual(["now", "next", "next"]);
       expect(shownText(panel)).toContain("Entre com ChatGPT para a Ada");
+      await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
       await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
       await settle(8);
       expect(calls(state, "agents.setBrain")[0]?.args).toEqual([ORG_ID, ADA_ID, { brain: "codex", account: "acct_1" }]);
@@ -1984,6 +2082,7 @@ describe("All agents: one plan for the team, a login per agent", () => {
       machines?.endLogin("login_1", { state: "done", account: plus(1, "walt@acme.com") });
       machines?.endLogin("login_2", { state: "done", account: plus(2, "other@acme.com") });
       await choose("ChatGPT");
+      await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
       await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
       await settle(8);
       await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
@@ -2003,6 +2102,7 @@ describe("All agents: one plan for the team, a login per agent", () => {
     const { state, machines, dialog, choose } = await connect();
     machines?.endLogin("login_1", { state: "failed", duplicate: { label: "ChatGPT Plus", account: chatgptPlus } });
     await choose("ChatGPT");
+    await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
     await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
     await settle(8);
     expect(shownText(dialog)).toContain(
@@ -2034,6 +2134,7 @@ describe("All agents: one plan for the team, a login per agent", () => {
       const { machines, dialog, choose } = await connect();
       machines?.endLogin("login_1", { state: "failed", duplicate });
       await choose("ChatGPT");
+      await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
       await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
       await settle(8);
       const who = "account" in duplicate ? "rafael@gmail.com" : "ChatGPT Plus";
@@ -2222,6 +2323,7 @@ describe("A sign-in through a restart of the server or a reconnect of its comput
     const { state, machines, dialog, choose, ask } = await reconnecting();
     await choose("ChatGPT");
     const panel = within(dialog).getByRole("region", { name: "Seu plano do ChatGPT" });
+    await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
     await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
     await settle(6);
     expect(shownText(panel)).toContain("Esperando");
@@ -2241,6 +2343,26 @@ describe("A sign-in through a restart of the server or a reconnect of its comput
     expect(titleOf(dialog)).toBe("A Ada já pensa com rafael@gmail.com");
     expect(shownText(dialog)).not.toMatch(/Não deu para entrar|não respondeu/);
     expect(calls(state, "agents.setBrain").map((c) => c.args[2])).toEqual([{ brain: "codex", account: "acct_plus" }]);
+  });
+
+  test("ChatGPT's setting isn't blamed while its computer is away: the wait counts from when it is back", async () => {
+    const { dialog, choose, ask } = await reconnecting();
+    await choose("ChatGPT");
+    const panel = within(dialog).getByRole("region", { name: "Seu plano do ChatGPT" });
+    await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
+    await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
+    await settle(6);
+    const line = "confira se o login com código está ligado";
+    for (const after of [5_000, 50_000]) {
+      await ask(after, offline);
+      expect(shownText(panel)).toContain("Reconectando…");
+      expect(shownText(panel)).not.toContain(line);
+    }
+    await ask(55_000);
+    expect(shownText(panel)).toContain("Esperando");
+    expect(shownText(panel)).not.toContain(line);
+    await ask(55_000 + CHATGPT_STALL_MS);
+    expect(shownText(panel)).toContain(line);
   });
 
   test("reads failing for the whole wait from the first: the computer didn't answer, with Tentar de novo, which starts nothing", async () => {
@@ -2270,6 +2392,7 @@ describe("A sign-in through a restart of the server or a reconnect of its comput
     const { machines, dialog, choose, ask } = await reconnecting();
     await choose("ChatGPT");
     const panel = within(dialog).getByRole("region", { name: "Seu plano do ChatGPT" });
+    await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
     await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
     await settle(6);
     await ask(5_000, offline);
@@ -2286,6 +2409,7 @@ describe("A sign-in through a restart of the server or a reconnect of its comput
     viewOnline(api, () => online);
     await choose("ChatGPT");
     const panel = within(dialog).getByRole("region", { name: "Seu plano do ChatGPT" });
+    await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
     await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
     await settle(6);
     // Its runner reconnects: the agent's view says offline, and the sign-in can't be read.
@@ -2338,6 +2462,7 @@ describe("A sign-in through a restart of the server or a reconnect of its comput
     api.machines.accountLogin = async () => {
       throw proxy;
     };
+    await click(within(dialog).getByRole("button", { name: "Já está ligado" }));
     await withPopup(() => click(within(dialog).getByRole("button", { name: "Entrar com ChatGPT" })));
     await settle(6);
     expect(shownText(panel)).toContain("Reconectando…");

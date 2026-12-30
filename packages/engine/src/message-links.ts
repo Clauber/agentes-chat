@@ -1,6 +1,7 @@
 import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@agenteschat/db";
 import { filePath, type MessagePlace, messagePath, parseMessageLink } from "@agenteschat/tokens/message-links";
 import { UUID } from "./authority";
+import { recapText } from "./calls/recap-text";
 import { channelCard, requireChannelAccess } from "./channels";
 import { NotFoundError } from "./errors";
 import { withForwarded } from "./forwarded";
@@ -142,7 +143,7 @@ export async function describeMessages(
     threadId: r.threadId,
     createdAt: r.createdAt,
     editedAt: r.authorType === "person" ? r.editedAt : null,
-    body: missedCallText(r.meta) ?? withForwarded(r),
+    body: missedCallText(r.meta) ?? recapText(r.meta) ?? withForwarded(r),
     meta: r.meta ?? null,
     channelKind: r.channelKind,
     channelName: r.channelName,

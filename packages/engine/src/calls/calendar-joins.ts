@@ -14,7 +14,7 @@ import type { CallsEngine } from "./bridge";
 import { CALENDAR_JOINS_JOB, inviteAgent } from "./calls";
 import { AT_ONCE, LEASE_MS, PASSES, refusalOf, SENT_MS, SOON_MS } from "./meeting-invites";
 import { liveMeetings, meetingPlatforms, startMeeting } from "./meetings";
-import { heldHere } from "./seats";
+import { heldHere, visitedPerson } from "./seats";
 
 const { agents, calendarAttendees, calendarEvents, callParticipants, calls } = schema;
 
@@ -48,8 +48,10 @@ async function inBatches(tasks: (() => Promise<unknown>)[]) {
 }
 
 /** Whose rights a guest agent goes with: an event nobody of the workspace put it in takes it nowhere. */
-const senderOf = (guest: AttendeeRow, event: EventRow) =>
-  guest.addedById ?? (event.createdByType === "person" ? event.createdById : null);
+export const senderOf = (
+  guest: Pick<AttendeeRow, "addedById">,
+  event: Pick<EventRow, "createdByType" | "createdById">,
+) => guest.addedById ?? (event.createdByType === "person" ? event.createdById : null);
 
 const notDeleted = isNull(calendarEvents.deletedAt);
 /** Not over for good: a repeating event's row keeps its first date. */
@@ -239,6 +241,8 @@ async function guestsToBring(deps: CallsEngine, callId?: string) {
     );
     const sender = senderOf(guest, event);
     if (wentOut || !sender) continue;
+    // Another agent's direct call: it comes in only when someone there calls it.
+    if (await visitedPerson(db, call.id, guest.attendeeId)) continue;
     // What an invite from its sender would be refused, it is refused: they may invite it themselves and read why.
     bring.set(`${call.id} ${guest.attendeeId}`, () =>
       inviteAgent(deps, sender, event.orgId, call.id, guest.attendeeId, { firstOnly: true }).catch((error) => {

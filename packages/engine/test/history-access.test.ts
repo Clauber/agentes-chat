@@ -22,6 +22,7 @@ import {
   revertMemoryChange,
   setMemberRoles,
   snoozeNotification,
+  taskSteps,
   wakeSnoozedNotifications,
 } from "../src";
 import { addMember, type Fixture, makeAdmin, setup } from "./fixtures";
@@ -60,6 +61,71 @@ describe("run history quotes a conversation only to who reads it", () => {
     expect(inGeneral?.private).toBe(false);
     expect(inGeneral?.what).toBe("@dev check the deploy");
     expect((await getRun(f.db, f.owner.id, f.org.id, inGeneral?.id ?? "")).steps.length).toBeGreaterThan(0);
+  });
+
+  test("a run's steps give what its tools were given and answered without credentials", async () => {
+    f = await setup();
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev check the deploy",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const [run] = await listRuns(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const runId = run?.id ?? "";
+    const key = `sk-ant-${"a1B2".repeat(8)}`;
+    await f.db.insert(schema.agentRunSteps).values([
+      {
+        orgId: f.org.id,
+        runId,
+        seq: 901,
+        kind: "tool_call",
+        data: {
+          toolUseId: "t1",
+          name: "write_file",
+          input: {
+            path: "app.env",
+            content: `KEY=${key}`,
+            options: { password: "hunter2" },
+            args: ["--api-key", "opaque-credential"],
+          },
+        },
+      },
+      {
+        orgId: f.org.id,
+        runId,
+        seq: 902,
+        kind: "tool_result",
+        data: { toolUseId: "t1", name: "write_file", isError: false, content: `Wrote app.env: ${key}` },
+      },
+    ]);
+    const shown = JSON.stringify((await getRun(f.db, f.owner.id, f.org.id, runId)).steps);
+    expect(shown).toContain("app.env");
+    expect(shown).not.toContain(key);
+    expect(shown).not.toContain("hunter2");
+    expect(shown).not.toContain("opaque-credential");
+  });
+
+  test("a run's narration is read without credentials, in its steps and in the task's", async () => {
+    f = await setup();
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev check the deploy",
+    });
+    await drainOutbox(f.db, f.handlers);
+    const [run] = await listRuns(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const runId = run?.id ?? "";
+    const key = `sk-ant-${"a1B2".repeat(8)}`;
+    const narration = `The deploy key is ${key}, trying it now.`;
+    await f.db
+      .insert(schema.agentRunSteps)
+      .values({ orgId: f.org.id, runId, seq: 901, kind: "model_call", data: { turn: 9, narration } });
+
+    const reads = [await getRun(f.db, f.owner.id, f.org.id, runId), await taskSteps(f.db, f.owner.id, f.org.id, runId)];
+    for (const { steps } of reads) {
+      const said = JSON.stringify(steps.filter((s) => s.seq === 901));
+      expect(said).toContain("trying it now");
+      expect(said).not.toContain(key);
+    }
+    const stored = await f.db.select().from(schema.agentRunSteps);
+    expect(stored.find((s) => s.seq === 901 && s.runId === runId)?.data.narration).toBe(narration);
   });
 
   test("a routine's run in a room the viewer isn't in stays marked as the routine's", async () => {

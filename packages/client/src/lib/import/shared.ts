@@ -168,6 +168,8 @@ export type LeftOutKind =
   | "messaging"
   | "task"
   | "team"
+  | "owner"
+  | "role"
   | "secret"
   | "redacted"
   | "file"
@@ -177,6 +179,8 @@ export interface LeftOut {
   kind: LeftOutKind;
   /** What it is, in the source's words (a name, a key, a file). */
   label: string;
+  /** The agent it was about, by key. */
+  agent?: string;
 }
 
 export type Trigger = BundleRoutine["trigger"];
@@ -667,6 +671,7 @@ export interface DraftAgent {
   approvals?: BundleAgent["approvals"];
   /** Its team or department there, by name. */
   department?: string;
+  access?: BundleAgent["access"];
 }
 
 export interface DraftNote {
@@ -721,8 +726,8 @@ export class Draft {
     return this.files.filter((f) => f.name.startsWith(prefix));
   }
 
-  left(kind: LeftOutKind, label: string) {
-    if (label.trim()) this.leftOut.push({ kind, label: label.trim() });
+  left(kind: LeftOutKind, label: string, agent?: string) {
+    if (label.trim()) this.leftOut.push({ kind, label: label.trim(), ...(agent ? { agent } : {}) });
   }
 
   /** Words for the person, in their language (`ParseOptions.say`); without them, the values alone. */
@@ -778,6 +783,7 @@ export class Draft {
       skills: [...new Set(a.skills ?? [])],
       ...(a.approvals ? { approvals: a.approvals } : {}),
       ...(a.department?.trim() ? { department: a.department.trim() } : {}),
+      ...(a.access ? { access: a.access } : {}),
     });
     return key;
   }

@@ -10,7 +10,8 @@ import { type FontMetrics, fontMetrics } from "./sfnt";
  *
  *   <dir>/catalog.json   { fonts: { <id>: { static: { "400": "inter/static/inter-400.ttf", "400i": … },
  *                                           web: [{ file: "inter/web/inter.woff2", weight: "100 900", style: "normal" }, …],
- *                                           license: "inter/OFL.txt" } } }
+ *                                           license: "inter/OFL.txt" } },
+ *                          names: { arabic: "names/arabic/arabic.ttf", … } }
  *
  * Static TrueType instances are what the server measures text with, draws pictures with and embeds in PDFs; the
  * variable WOFF2 files are what browsers load. Without the directory (tests, development) every lookup is null and
@@ -32,6 +33,7 @@ interface CatalogEntry {
 
 let dir: string | null = null;
 let entries: Record<string, CatalogEntry> | null = null;
+let names: Record<string, string> = {};
 let version = "";
 const bytesCache = new Map<string, Uint8Array | null>();
 const metricsCache = new Map<string, FontMetrics | null>();
@@ -47,11 +49,13 @@ export function setFontsDir(path: string | null): void {
 function catalog(): Record<string, CatalogEntry> {
   if (entries) return entries;
   entries = {};
+  names = {};
   if (!dir) return entries;
   try {
     const text = readFileSync(join(dir, "catalog.json"), "utf8");
-    const raw = JSON.parse(text) as { fonts?: Record<string, CatalogEntry> };
+    const raw = JSON.parse(text) as { fonts?: Record<string, CatalogEntry>; names?: Record<string, string> };
     if (raw.fonts && typeof raw.fonts === "object") entries = raw.fonts;
+    if (raw.names && typeof raw.names === "object") names = raw.names;
     version = createHash("sha256").update(text).digest("hex").slice(0, 12);
   } catch {
     // No built fonts here: everything falls back.
@@ -103,6 +107,15 @@ export function catalogStaticFont(id: string, weight: number, italic: boolean): 
   const want = nearestWeight({ weights: weights.length ? (weights as typeof font.weights) : font.weights }, weight);
   const key = has(want, italic) ? `${want}${italic ? "i" : ""}` : has(want, false) ? `${want}` : keys[0];
   return key ? read(entry.static[key]) : null;
+}
+
+/** The scripts a person's, an agent's or a workspace's name may be in that no catalog font draws (`names` in the lock). */
+export type NameScript = "arabic" | "hebrew" | "devanagari" | "thai" | "japanese" | "chinese" | "korean";
+
+/** The font names in a script are drawn with in pictures, or null when it isn't built here. */
+export function nameFont(script: NameScript): Uint8Array | null {
+  catalog();
+  return read(names[script]);
 }
 
 /** A catalog font's faces for browsers, their files relative to `FONTS_DIR`. */

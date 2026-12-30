@@ -475,6 +475,7 @@ export function SkillPage({ id, teach = false }: { id: string; teach?: boolean }
                     <MenuCheckboxItem
                       icon="bulb"
                       checked={s.agentsImprove ?? settings.data?.agentsImprove ?? true}
+                      disabled={s.agentsImprove == null && !settings.data}
                       onCheckedChange={(on) =>
                         action.mutate({ type: "update", id: s.id, patch: { agentsImprove: on } })
                       }

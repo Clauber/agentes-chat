@@ -114,7 +114,8 @@ export interface GridProps {
   onFill(to: GridRange): void;
   onResize(axis: "row" | "col", index: number, size: number): void;
   onAutoFit(axis: "row" | "col", index: number): void;
-  onMenu(x: number, y: number, at: CellPos, area: GridArea): void;
+  /** A right click, and what it landed on (`openContextMenu`'s `target`). */
+  onMenu(x: number, y: number, at: CellPos, area: GridArea, target: EventTarget): void;
   /** The person scrolled the grid themselves (not the editor bringing a cell into view). */
   onUserScroll(): void;
 }
@@ -646,7 +647,7 @@ export const Grid = forwardRef<GridHandle, GridProps>(function Grid(props, ref) 
     const { x, y } = local(e);
     const { at, area } = hit(x, y);
     e.preventDefault();
-    latest.current.onMenu(e.clientX, e.clientY, at, area);
+    latest.current.onMenu(e.clientX, e.clientY, at, area, e.target);
   };
 
   /** Hovering an error cell shows what it means; hovering someone's range shows their tag. */

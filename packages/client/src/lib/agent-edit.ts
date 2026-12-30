@@ -135,8 +135,8 @@ export const sameEditors = (a: EditorsValue, b: EditorsValue) => {
 };
 
 /** The budget typed, as the API takes it (null = the default); undefined when it isn't a valid amount. */
-export const budgetValue = (text: string): number | null | undefined => {
-  const b = readBudget(text);
+export const budgetValue = (text: string, locale: string): number | null | undefined => {
+  const b = readBudget(text, locale);
   return b.invalid ? undefined : b.amount;
 };
 

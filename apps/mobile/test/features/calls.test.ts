@@ -18,7 +18,6 @@ import {
   callerOf,
   callIsOver,
   callMediaListOf,
-  callRecapOf,
   captionOf,
   chipText,
   endedByFailure,
@@ -34,7 +33,6 @@ import {
   inElsewhere,
   liveCallIn,
   mainScreen,
-  mayMakeTasks,
   nameMarks,
   offersCall,
   officeViewsOf,
@@ -459,6 +457,10 @@ describe("tiles", () => {
     expect(tileActions(guest, may)).toEqual(["silence", "remove"]);
     expect(tileActions(guest, { ...may, guest: true })).toEqual(["silence"]);
     expect(tileActions(agent, { ...may, guest: true })).toEqual(["quiet", "camera", "silence", "profile"]);
+    // An agent that came into it goes out too, whoever may talk to it by now.
+    const visitor = { ...agent, guest: true };
+    expect(tileActions(visitor, { ...may, talk: false })).toEqual(["camera", "silence", "profile", "remove"]);
+    expect(tileActions(visitor, { ...may, talk: false, guest: true })).not.toContain("remove");
   });
 
   test("the stage shows six at most: past it raised hands first, then whoever speaks, the last place a +N", () => {
@@ -558,53 +560,6 @@ describe("faces and captions", () => {
 });
 
 describe("recap", () => {
-  const meta = {
-    callRecap: {
-      v: 1,
-      callId: "call-1",
-      title: "Standup",
-      startedAt: "2026-12-12T10:00:00.000Z",
-      endedAt: "2026-12-12T10:14:00.000Z",
-      durationMs: 840_000,
-      participants: [
-        { kind: "person", id: "u1", name: "Walter Demo" },
-        { kind: "agent", id: "a1", name: "Ada" },
-        { kind: "robot", id: "x" },
-      ],
-      actionItems: [
-        { id: "i1", text: "Ship the login fix", owner: { kind: "agent", id: "a1" }, due: null, taskNumber: null },
-        { id: "i2", text: "" },
-      ],
-      decisions: ["Release on Friday", 3],
-      sections: [{ title: "Deploy", text: "It failed at step 3", atMs: 1000 }],
-      words: 320,
-      state: "posted",
-    },
-  };
-
-  test("a recap card is read and cleaned; anything else is none", () => {
-    const card = callRecapOf(meta);
-    expect(card?.participants).toHaveLength(2);
-    expect(card?.actionItems.map((a) => a.id)).toEqual(["i1"]);
-    expect(card?.decisions).toEqual(["Release on Friday"]);
-    expect(card && mayMakeTasks(card)).toBe(true);
-    expect(callRecapOf({ callRecap: { ...meta.callRecap, v: 2 } })).toBeNull();
-    expect(callRecapOf({})).toBeNull();
-  });
-
-  test("Make tasks goes once the tasks are made", () => {
-    const card = callRecapOf({ callRecap: { ...meta.callRecap, state: "tasks_made" } });
-    expect(card && mayMakeTasks(card)).toBe(false);
-  });
-
-  test("a card writing as its call ends, or one that couldn't be written, keeps its state and offers no tasks", () => {
-    for (const state of ["writing", "failed"] as const) {
-      const card = callRecapOf({ callRecap: { ...meta.callRecap, state } });
-      expect(card?.state).toBe(state);
-      expect(card && mayMakeTasks(card)).toBe(false);
-    }
-  });
-
   test("the transcript reads as paragraphs, one speaker's pieces together", () => {
     const merged = transcriptParagraphs([
       { speaker: "u:me", startMs: 0, endMs: 1000, text: "Hi" },

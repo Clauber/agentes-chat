@@ -96,8 +96,24 @@ export interface NativeApp {
   clientSecret: string;
 }
 
+/** An ad account or a Page, as its vendor names it. */
+export interface NativeResource {
+  id: string;
+  name: string;
+  /** The business that owns an ad account; null: a person's own, or not said. */
+  owner: string | null;
+}
+
 export interface NativeService {
   tools: Record<string, NativeTool>;
+  /**
+   * What a sign-in shared that people narrow agents to (`connector_connections.resources`). A kind is null when the
+   * vendor didn't answer for it; a sign-in it refuses throws.
+   */
+  resources?(
+    secret: ConnectionSecret,
+    http: typeof fetch,
+  ): Promise<Record<"adAccounts" | "pages", NativeResource[] | null>>;
   /**
    * The account a sign-in or a pasted key reaches (`@handle` and the vendor's id), once after it. Null: the key is good
    * as far as can be told without a call, and names no account (Clarity, whose calls are counted).

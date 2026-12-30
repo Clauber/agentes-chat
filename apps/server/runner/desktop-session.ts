@@ -1087,6 +1087,12 @@ export class DesktopSessions {
     return d && this.alive(d) ? d.pid : null;
   }
 
+  /** The running desktop's own processes (its X server and its session) and its display; null when none runs. */
+  processes(agentId: string): { pids: number[]; display: number } | null {
+    const d = this.desktops.get(agentId);
+    return d && this.alive(d) ? { pids: [d.pid, d.sessionPid], display: d.display } : null;
+  }
+
   status(agent: Pick<AgentScope, "id">): MachineReplies["desktop.session.status"] {
     const d = this.desktops.get(agent.id);
     if (!d || !this.alive(d)) return { running: false, streams: 0 };

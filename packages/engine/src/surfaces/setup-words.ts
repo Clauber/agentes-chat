@@ -2,7 +2,7 @@ import type { PubSub } from "@agenteschat/adapters";
 import { and, desc, eq, gt, isNotNull, isNull, schema } from "@agenteschat/db";
 import { describeAction, UNDO_WINDOW_MS } from "../agent-actions";
 import type { ReplyRef } from "../messages";
-import { isRightHand } from "../right-hand";
+import { isRightHandId } from "../right-hand";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import type { ActionServices } from "../workspace-actions";
 import { SURFACE_UNDO_TOOL, surfaceOn } from "./config";
@@ -129,11 +129,7 @@ export function createSurfaceUndoToolSource(deps: SurfaceUndoDeps = {}): ToolSou
     name: "surface-undo",
     async tools(ctx) {
       if (!ctx.runId || !surfaceOn()) return [];
-      const [agent] = await ctx.db
-        .select({ builtin: schema.agents.builtin })
-        .from(schema.agents)
-        .where(and(eq(schema.agents.orgId, ctx.orgId), eq(schema.agents.id, ctx.agentId)));
-      return isRightHand(agent) ? [tool] : [];
+      return (await isRightHandId(ctx.db, ctx.orgId, ctx.agentId)) ? [tool] : [];
     },
   };
 }

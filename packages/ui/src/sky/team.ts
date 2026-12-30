@@ -1,5 +1,3 @@
-import type { SkyFrame, SkyOptions } from "./engine";
-
 /** Where a workspace lives: on agentes.chat Cloud, or on a server of one's own. */
 export type Hosting = "cloud" | "own";
 
@@ -10,7 +8,7 @@ export const HOSTING_CAST = [
   { name: "c", look: { color: "green", eyes: "round" } },
 ] as const;
 
-import { mix, parseColor, pixelOf, TEAM_NIGHT } from "./math";
+import { mix, parseColor, pixelOf, type SkyFrame, TEAM_NIGHT } from "./math";
 
 /*
  * The team's sky (ADR 0160): night while they have no AI (or no server keeps them up), day once they think. Drawn by
@@ -103,17 +101,17 @@ export const teamTones = (day: number, surface: string) =>
 export const teamGround = (day: number): "dark" | undefined => (day < 0.5 ? "dark" : undefined);
 
 /** The sky's options at `day` (0 night, 1 day), drawn by the shared sky engine. */
-export function teamSky(day: number): SkyOptions {
+export function teamSky(day: number) {
   return {
     pixel: 4,
     surface: "--raised",
     light: 0,
     sprites: 0,
-    palette: (surface) => teamTones(day, surface),
-    base: (u, v) => {
+    palette: (surface: string) => teamTones(day, surface),
+    base: (u: number, v: number) => {
       const sun = day * 0.2 * Math.exp(-(((u - 0.5) * 1.5) ** 2 + ((v - 1.05) * 2.4) ** 2));
       return Math.min(1, Math.max(0, v ** 0.9 * 0.9 + 0.05 * Math.sin(u * 5.2 + v * 3) + sun));
     },
-    after: (f) => paintOver(f, day),
+    after: (f: SkyFrame) => paintOver(f, day),
   };
 }

@@ -30,6 +30,25 @@ export function approvalText(
   return best;
 }
 
+/** Where a call holds a text of its own, at any depth: the ones above, a letter's HTML and a post's caption. */
+const ANY_TEXT = new Set([...TEXT_KEYS, "caption", "html"]);
+
+/**
+ * Whether the action writes more than the one text its card shows (`approvalText`, `approvalLetter`): a file's text and
+ * its commit's message, a review and its comments on the lines.
+ */
+export function writesSeveral(a: Pick<Approval, "params">): boolean {
+  const texts = new Set<string>();
+  const read = (value: unknown, key: string) => {
+    if (typeof value === "string") {
+      if (ANY_TEXT.has(key.toLowerCase()) && value.trim()) texts.add(value.trim());
+    } else if (value && typeof value === "object")
+      for (const [k, v] of Object.entries(value)) read(v, Array.isArray(value) ? key : k);
+  };
+  read(a.params, "");
+  return texts.size > 1;
+}
+
 const str = (v: unknown) => (typeof v === "string" && sentLine(v)) || null;
 const num = (v: unknown) =>
   typeof v === "number" ? String(v) : typeof v === "string" && /^\d+$/.test(v.trim()) ? v.trim() : null;

@@ -14,8 +14,8 @@ import {
 } from "@agenteschat/client";
 import { codingTiles } from "@agenteschat/client/lib/coding-store";
 import {
-  connectedIds,
   connectedItems,
+  connectionOf,
   connectionReplaced,
   personalAllowed,
   replacesText,
@@ -41,7 +41,7 @@ import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type AppStoreRequest, appStoreReturn } from "@/components/app-store-context";
-import { ConnectFlow, codingConnectFlow, type FlowState, useConnectorReturn } from "@/components/ConnectFlow";
+import { ConnectFlow, codingConnectFlow, useConnectorReturn } from "@/components/ConnectFlow";
 import {
   type CatalogEntry,
   findEntries,
@@ -54,12 +54,12 @@ import {
   type StoreTab,
   useCatalogEntries,
 } from "@/components/ConnectorCatalog";
-import { DatabaseConnectFlow, type DatabaseFlowState } from "@/components/DatabaseConnect";
+import { DatabaseConnectFlow } from "@/components/DatabaseConnect";
 import type { ConnectStart } from "@/components/devices/ConnectDialog";
 import { useDevices } from "@/components/devices/queries";
 import { ErrorState } from "@/components/Loading";
 import { MaestriDialog, type MaestriFlow } from "@/components/MaestriDialog";
-import { MailConnectFlow, type MailFlowState, mailChoices } from "@/components/MailConnect";
+import { MailConnectFlow, mailChoices } from "@/components/MailConnect";
 import { useOrg } from "@/components/org-context";
 import { PluginFlow, type PluginFlowState } from "@/components/plugins/PluginFlow";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -141,20 +141,20 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
   const databases = useDatabases(org.id);
   const [shown, setShown] = useState(request.store);
   const [app, setApp] = useState<string | null>(null);
-  const [flow, setFlow] = useState<FlowState | null>(null);
+  const [flow, setFlow] = useState(request.flow ?? null);
   // What the request opens over the store comes once the store is up: two dialogs opened in one commit hide each
   // other from assistive technology (each hides the rest of the page as it opens), so the one on top would be unread.
   // biome-ignore lint/correctness/useExhaustiveDependencies: once per request, which is this store's own (its key)
   useEffect(() => {
     if (request.app) setApp(request.app);
-    if (request.address) setFlow({ step: 0, def: null, url: request.address, personal: !admin, viaComputer: true });
+    if (request.address) setFlow({ step: 0, def: null, url: request.address, personal: !admin });
   }, []);
   // Back from a service's page: as connecting ends (the routine, one notice with Ajustar).
   useConnectorReturn({ connected: request.connected, outcome: request.outcome, onFlow: setFlow, store: true });
   const githubApp = useGitHubApp(org.id, admin);
   const severalPeople = useDirectory(org.id).members.length > 1;
-  const [mailFlow, setMailFlow] = useState<MailFlowState | null>(null);
-  const [dbFlow, setDbFlow] = useState<DatabaseFlowState | null>(null);
+  const [mailFlow, setMailFlow] = useState(request.mailFlow ?? null);
+  const [dbFlow, setDbFlow] = useState(request.dbFlow ?? null);
   const [pluginFlow, setPluginFlow] = useState<PluginFlowState | null>(null);
   const pluginCatalog = usePluginCatalog(org.id, admin);
   const installs = usePlugins(org.id, admin);
@@ -205,7 +205,7 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
   const { entries, categories, composioOff } = useCatalogEntries({
     // GitHub connects for the team only.
     connectors: personal ? defs.filter((d) => personalAllowed(d.id)) : defs,
-    connected: connectedIds(items),
+    connected: new Set(defs.filter((d) => connectionOf(d, items)).map((d) => d.id)),
     replaces: (id) => {
       const current = connectionReplaced(connections.data, id, personal ? me.user.id : null);
       return current && replacesText(t, current.accountLabel);
@@ -235,7 +235,7 @@ export function AppStore({ request, onClose }: { request: AppStoreRequest; onClo
       // Connected already: a server by address takes another account, a catalog connector a new sign-in. GitHub
       // through the agentes.chat app alone has no sign-in: it offers the app on another account, or an account.
       // The pick holds for another account too: someone else may have connected the service while its dialog was open.
-      const item = items.find((i) => i.def?.id === def.id);
+      const item = connectionOf(def, items);
       setFlow(
         item && !item.viaGithubApp
           ? { step: 0, def, item, ...(item.custom ? { mode: "add", giveTo } : { mode: "reconnect" }) }

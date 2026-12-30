@@ -168,6 +168,8 @@ export interface FakeHost extends Host {
     networkAsks: number;
     /** Screen Recording asked for (`requestScreenAccess`): macOS's prompt the first time, its pane after that. */
     screenAsks: number;
+    /** The same for Accessibility (`requestAccessibilityAccess`). */
+    accessibilityAsks: number;
     setup: SetupState | null;
     panes: (MacPermission | OsPermission)[];
   };
@@ -1091,6 +1093,7 @@ export function createFakeHost(
       notifyAsks: 0,
       networkAsks: 0,
       screenAsks: 0,
+      accessibilityAsks: 0,
       setup: null,
       panes: [],
     },
@@ -1103,6 +1106,11 @@ export function createFakeHost(
     },
     diskAccess: async () => platform !== "mac" || host.mac.disk,
     accessibilityAccess: async () => platform !== "mac" || host.mac.accessibility,
+    requestAccessibilityAccess: async () => {
+      if (host.mac.accessibility) return true;
+      if (host.mac.accessibilityAsks++ > 0) host.mac.panes.push("accessibility");
+      return false;
+    },
     askLocalNetwork: async () => {
       host.mac.networkAsks++;
     },

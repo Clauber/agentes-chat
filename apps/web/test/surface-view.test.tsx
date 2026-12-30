@@ -629,8 +629,14 @@ async function withTab(run: () => Promise<void>) {
   }
 }
 
-const connectAiPage = (over: Partial<typeof CONNECT_AI> = {}) =>
-  open(viewState("connect_ai", { connectAi: { ...CONNECT_AI, ...BACK, ...over } }), { path: "/v/connect-ai" });
+const connectAiPage = (over: Partial<typeof CONNECT_AI> = {}, locale = "en") =>
+  open(
+    viewState("connect_ai", {
+      view: viewOf("connect_ai", { locale }),
+      connectAi: { ...CONNECT_AI, ...BACK, ...over },
+    }),
+    { path: "/v/connect-ai" },
+  );
 
 /** A row of the choices, by its name's start (a coding plan's carries its tier). */
 const pickAi = async (name: string) => {
@@ -800,23 +806,36 @@ test("a connect_ai page: a key is checked on its save, never shown, then the way
   expect(left).toEqual(["https://chat.example.com/open?text="]);
 });
 
+// ChatGPT's setting is reached here in Portuguese alone, whose button is the longest: the geometry check lays out one
+// screen of each kind, so an English one could be measured in its place.
 test("a connect_ai page signs in to ChatGPT through the app's steps, and closes once the computer is signed in", async () => {
-  const { state, app } = await connectAiPage({ what: "chatgpt", canKey: false, agents: [] });
+  const { state, app } = await connectAiPage({ what: "chatgpt", canKey: false, agents: [] }, "pt-BR");
   // The app's own steps: ChatGPT's setting first, then its sign-in on the workspace's computer.
+  await click(screen().getByRole("button", { name: "Já está ligado" }));
   expect(text()).toContain("Acme's computer");
-  await withTab(() => click(screen().getByRole("button", { name: "Sign in with ChatGPT" })));
+  await withTab(() => click(screen().getByRole("button", { name: "Entrar com ChatGPT" })));
   expect(calls(state, "views.beginSignIn")).toEqual([[{ kind: "codex" }]]);
   expect(text()).toContain("ABCD-1234");
   await act(async () => {
     await app.services.queryClient.refetchQueries({ type: "active" });
   });
   await settle(8);
-  expect(screen().getByRole("heading", { level: 1, name: "AI connected" })).toBeTruthy();
+  expect(screen().getByRole("heading", { level: 1, name: "IA conectada" })).toBeTruthy();
+});
+
+test("a connect_ai page starts at ChatGPT's sign-in for who already has ChatGPT there", async () => {
+  const gpt = { ...OWN_ACCOUNT, kind: "codex" as const, label: "Work ChatGPT", plan: "plus" };
+  const have = { accounts: [gpt], account: null, canUseOthersPlans: false, keys: [], ownerId: null };
+  await connectAiPage({ what: "chatgpt", agents: ["Ada"], have });
+  await pickAi("ChatGPT");
+  expect(screen().getByRole("button", { name: "Sign in with ChatGPT" })).toBeTruthy();
+  expect(screen().queryByRole("button", { name: "It's on" })).toBeNull();
 });
 
 test("a connect_ai page whose sign-in ends with the page, as another phone connected, says it was done", async () => {
-  const { state, app } = await connectAiPage({ what: "chatgpt", canKey: false, agents: [] });
-  await withTab(() => click(screen().getByRole("button", { name: "Sign in with ChatGPT" })));
+  const { state, app } = await connectAiPage({ what: "chatgpt", canKey: false, agents: [] }, "pt-BR");
+  await click(screen().getByRole("button", { name: "Já está ligado" }));
+  await withTab(() => click(screen().getByRole("button", { name: "Entrar com ChatGPT" })));
   expect(text()).toContain("ABCD-1234");
   if (state.view) Object.assign(state.view, { ended: true, done: true });
   // Only the sign-in's own read learns the page ended.
@@ -825,11 +844,12 @@ test("a connect_ai page whose sign-in ends with the page, as another phone conne
   });
   await settle(8);
   expect(calls(state, "views.signInStatus").at(-1)).toEqual(["login-view"]);
-  expect(screen().getByRole("heading", { name: "This was already done here." })).toBeTruthy();
+  expect(screen().getByRole("heading", { name: "Isso já foi feito por aqui." })).toBeTruthy();
 });
 
 test("a connect_ai page on a computer where someone else adds the accounts offers no sign-in there", async () => {
   await connectAiPage({ what: "chatgpt", canKey: false, computer: { ...VIEW_COMPUTER, canAdd: false } });
+  expect(screen().queryByRole("button", { name: "It's on" })).toBeNull();
   expect(screen().queryByRole("button", { name: "Sign in with ChatGPT" })).toBeNull();
 });
 

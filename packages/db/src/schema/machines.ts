@@ -4,6 +4,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   foreignKey,
   index,
   integer,
@@ -16,6 +17,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import { refusedByJsonb } from "../storable";
 import { users } from "./auth";
 import { organizations } from "./tenancy";
 
@@ -277,6 +279,8 @@ export interface MachineLoadRecord {
    * until it drops under 80%. `true`, from before the second line: the first.
    */
   diskWarned?: boolean | number;
+  /** The server's own mark: when an agent took the one suggestion to clear this disk (`takeSuggestion`), ISO time. */
+  diskAsked?: string;
   at: string;
 }
 
@@ -748,6 +752,13 @@ export const cliReleases = pgTable(
     /** When it took its state: a canary's soak counts from here. */
     stateAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     /**
+     * Since when the agents of system-mode computers run it too, past their image's copy: from when a person sent it to
+     * every computer (the job, on a server with no operator API to do so), or from when it took over from one they
+     * already ran. Null: they run the image's. Any release of a CLI with it, one held since included, says the CLI is
+     * named: its later releases are the agents' too.
+     */
+    agentsAt: timestamp({ withTimezone: true }),
+    /**
      * When its hashes held: at once for a vendor's own hash, after a second download for one taken here (Cursor's,
      * Grok Build's). Null: sent to no computer yet.
      */
@@ -821,6 +832,23 @@ export const machineDeviceCodes = pgTable(
 );
 
 /**
+ * A reply as the computer gave it. A command's output may hold what jsonb refuses (a NUL between the names `git -z`
+ * lists), and whoever asked reads it there: such a reply is kept as its JSON text, and a key that SQL sets
+ * beside it later (`gone`) is read as the reply's own.
+ */
+const wholeReply = customType<{ data: Record<string, unknown> }>({
+  dataType: () => "jsonb",
+  toDriver: (reply) => {
+    const json = JSON.stringify(reply);
+    return refusedByJsonb(json) ? JSON.stringify({ json }) : json;
+  },
+  fromDriver: (stored) => {
+    const { json, ...set } = stored as Record<string, unknown>;
+    return typeof json === "string" ? { ...JSON.parse(json), ...set } : (stored as Record<string, unknown>);
+  },
+});
+
+/**
  * A request for a machine whose socket is on another replica: the caller
  * writes it here and signals the holder through pub/sub; the holder runs it
  * and writes the reply (NOTIFY payloads are too small for file bodies).
@@ -836,7 +864,7 @@ export const machineRpc = pgTable(
       .references(() => organizations.id, { onDelete: "cascade" }),
     machineId: uuid().notNull(),
     request: jsonb().$type<Record<string, unknown>>().notNull(),
-    reply: jsonb().$type<Record<string, unknown>>(),
+    reply: wholeReply(),
     /** `pending`, `done` or `failed`. */
     status: text().notNull().default("pending"),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),

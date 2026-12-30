@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-26
-- Code: `packages/adapters/src/machine-protocol.ts` (`OS_PERMISSIONS`, `PermissionNeed`, `OS_PERMISSIONS_PROTOCOL` 91, `permissionWaitText`), `apps/server/runner/os-permissions.ts` (`permissionOfOutput`, `PermissionNeeds`), `handlers.ts` (`exec`'s `permission`), `daemon.ts` (`hello.permissions`, `permissions.changed`, the control's `permission.clear`), `packages/engine/src/machine-access.ts` (`storeMachinePermissions`), `machine-hub.ts`, `machine-provider.ts`, `devices.ts`, `apps/web/src/components/devices/DevicePage.tsx`, `apps/mobile/src/features/devices/parts.tsx` (`PermissionWaits`), `apps/desktop/src/windows/Pair.tsx` (`PermissionAskSheet`), `Popover.tsx`, `src-tauri/src/prepare.rs` (`pane_url`, `screen_request`), `packages/engine/src/machine-access.ts` (`wakePermissionWaiter`), `.github/workflows/desktop.yml` (our signing certificate)
+- Code: `packages/adapters/src/machine-protocol.ts` (`OS_PERMISSIONS`, `PermissionNeed`, `OS_PERMISSIONS_PROTOCOL` 91, `permissionWaitText`), `apps/server/runner/os-permissions.ts` (`permissionOfOutput`, `PermissionNeeds`), `handlers.ts` (`exec`'s `permission`), `daemon.ts` (`hello.permissions`, `permissions.changed`, the control's `permission.clear`), `packages/engine/src/machine-access.ts` (`storeMachinePermissions`), `machine-hub.ts`, `machine-provider.ts`, `devices.ts`, `apps/web/src/components/devices/DevicePage.tsx`, `apps/mobile/src/features/devices/parts.tsx` (`PermissionWaits`), `apps/desktop/src/windows/Pair.tsx` (`PermissionAskSheet`), `Popover.tsx`, `src-tauri/src/prepare.rs` (`pane_url`, `screen_request`, `accessibility_request`), `packages/engine/src/machine-access.ts` (`wakePermissionWaiter`), `.github/workflows/desktop.yml` (our signing certificate)
 
 ## Context
 
@@ -13,7 +13,7 @@ On a person's Mac, macOS's privacy controls (TCC) refuse what an agent's work do
 1. **Avoid before asking.** What our own code does never needs a permission it can do without: the agents' Chrome no longer clones its own app at start (`MacAppCodeSignClone` off, ADR 0133 §5), which was what App Management refused each time a browser profile or an agent's browser started.
 2. **One list, one wait per permission.** `OS_PERMISSIONS` names them for both systems. The runner keeps the waits in memory (`PermissionNeeds`): the first ask names it (what asked, redacted, which agent, since when). A runner that starts again (the app reopened, as macOS asks after Screen Recording) asks again only if the work does.
 3. **Detected where it fails.** A failed `exec` on macOS is read for macOS's own refusals (`permissionOfOutput`): `screencapture`'s "could not create image", Apple events' -1743 (Automation), "not allowed assistive access" and -25211 (Accessibility; a bare -1719 is also AppleScript's "Invalid index"), and EPERM, which is App Management on a line naming an app bundle and Full Disk Access otherwise, unless the runner already has Full Disk Access (`fullDiskAccess`, the app's own read): then it is SIP, another user's process or a file's owner, which no permission fixes. Only a runner the app runs reads them (`managedBy: "desktop"`): from a terminal nothing would ask. The reply carries `permission`; the wait goes to the app (`ControlStatus.permissions`) and the server (`hello.permissions`, `permissions.changed`, whole each time, kept in `machines.executors.permissions`, shown only while the computer is online).
-4. **The app asks.** A new wait opens the welcome window on a sheet of its own: what is needed, why, who asked for what, Open Settings on the exact System Settings pane (`pane_url`). Screen Recording and Full Disk Access are read again when the window comes back to the front and end the wait once on; for the others macOS says nothing, so "I allowed it" ends it. Not now leaves it on the menu bar menu, with Allow to open the sheet again.
+4. **The app asks.** A new wait opens the welcome window on a sheet of its own: what is needed, why, who asked for what, Open Settings on the exact System Settings pane (`pane_url`). Screen Recording, Full Disk Access and Accessibility are read again when the window comes back to the front and end the wait once on; for the others macOS says nothing, so "I allowed it" ends it. Not now leaves it on the menu bar menu, with Allow to open the sheet again.
 5. **Everyone else sees the wait.** The computer's page on the web and the phone says "Waiting for <permission> on <computer>", the one way on (allow it in the agentes.chat app there), and who asked for what. The agent's command result ends with the same: it waits on the person, tell them in one line, run it again once allowed, never a way around it.
 
 6. **A grant that matches the build.** macOS keeps a privacy grant with the app's designated requirement. An ad-hoc
@@ -58,3 +58,20 @@ On a person's Mac, macOS's privacy controls (TCC) refuse what an agent's work do
 - The same rule for a device its owner must allow (`reason: "asked"`): the card carries the access request
   (`requestId`) and its owner answers there, Allow (once, for this work) or Not now; anyone else sees who can in its
   details.
+
+## Addendum 2026-12-30: Accessibility is read, and its stale grant forgotten
+
+- Item 6's stale grant traps Accessibility too: after an update of an ad-hoc signed app, System Settings shows
+  agentes.chat on while macOS refuses the new build. The sheet couldn't tell: "I allowed it" ended the wait unread, the
+  agent went on, was refused and asked again, round and round. The app reads Accessibility itself
+  (`AXIsProcessTrusted`), so its sheet has no "I allowed it": it reads again every 3 seconds and when the window comes
+  back to the front, and ends the wait only once macOS says it is on.
+- Its button does what Screen Recording's does (`accessibility_request`): the first press in a run of the app forgets
+  the app's own old entry (`tccutil reset Accessibility <bundle id>`, its own entry only) and raises macOS's prompt;
+  later presses open the pane. An entry that is on for this build is never reset.
+- macOS 27.3 split the permission and shows no prompt for it to an app that isn't an assistive one, which now goes under
+  System & App Protection Override. From 27.3 on (`accessibility_prompts`) the first press opens the pane too, after the
+  reset and the ask; the pane's link is the same.
+- Back from System Settings twice with it still off, the sheet says how to clear the old entry by hand: remove
+  agentes.chat with −, then add it again with +. Only for Accessibility: Screen Recording and Full Disk Access may read
+  off until the app reopens, so a miss there says nothing.

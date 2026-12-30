@@ -33,6 +33,9 @@ const Dm = z
         mediaKind: MediaKind,
         createdAt: z.string(),
         authorType: z.string(),
+        authorId: z.string().nullable().openapi({
+          description: "Who wrote it: in an agent's DM, not always that agent (a colleague's report of handed work).",
+        }),
         mine: z.boolean().openapi({ description: 'You wrote it: the lists say "You:" before it.' }),
       })
       .nullable()

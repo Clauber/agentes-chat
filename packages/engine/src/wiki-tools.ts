@@ -3,13 +3,14 @@ import { type ActionRecord, actWithUndo } from "./agent-actions";
 import { getAgentCached } from "./agents";
 import { agentRoom } from "./artifacts";
 import { canTalkTo, REACH_COLUMNS, speakerFor } from "./audience";
-import { runAuthorityById } from "./authority";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { cutText } from "./format";
 import { can, getMembership } from "./organizations";
 import { chosenAudience, personBehindCall, routineCreatorOfCall, visibleToField, wikiActorOfCall } from "./requester";
 import { isRightHand } from "./right-hand";
+import { authorityOfCall } from "./runs";
 import { audienceOfConversation } from "./task-access";
+import { OFFSET_INPUT, textPage } from "./text-pages";
 import { REFUSALS } from "./tools/run-policy";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { quotedUntrusted } from "./untrusted";
@@ -223,12 +224,7 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
         type: "object",
         properties: {
           page: pageRef,
-          offset: {
-            type: "integer",
-            minimum: 0,
-            maximum: 200_000,
-            description: "Resume at the returned character offset.",
-          },
+          offset: { ...OFFSET_INPUT, description: "Resume at the returned character offset." },
         },
         required: ["page"],
         additionalProperties: false,
@@ -252,15 +248,12 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
             kind: "opened",
           });
           const backlinks = p.backlinks.filter((b) => b.kind === "page").map((b) => `[[${b.title}]]`);
-          const offset = typeof input.offset === "number" ? input.offset : 0;
-          const part = cutText(p.body.slice(offset), 40_000);
-          const next = offset + part.length;
+          const { before, part, after } = textPage(p.body, input, ctx);
           return {
             content: [
               `# ${p.title} (slug ${p.slug}, version ${p.version}${p.folder ? `, folder ${p.folder}` : ""}${p.locked ? ", locked" : ""}${p.canEdit ? "" : ", read-only for you"})`,
               p.tags.length ? `Tags: ${p.tags.join(", ")}` : "",
-              part,
-              next < p.body.length ? `Continues: read_wiki_page with offset ${next}.` : "",
+              `${before}${part}${after}`,
               backlinks.length ? `Linked from: ${backlinks.join(", ")}` : "",
             ]
               .filter(Boolean)
@@ -347,7 +340,7 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
           const mode = str(input.mode);
           const page = str(input.page);
           // A DM copy that only answers changes only a page hidden where they asked: anything else is the run there's.
-          const authority = ctx.runId ? await runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : null;
+          const authority = await authorityOfCall(ctx);
           const answerOnly = authority?.kind === "person" ? authority.answerOnly : undefined;
           if (
             answerOnly &&

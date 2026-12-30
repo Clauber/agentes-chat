@@ -22,9 +22,9 @@ import { albumHeight } from "./mosaic";
  */
 
 /**
- * How the app shows a file: inline picture or video, the document screen (Markdown, text, PDF, an audio file's
- * player), a live file's own screen (ADR 0196), an Office file as the server read it (ADR 0198: a workbook's grid, a
- * deck's slides, a Word document's page; an old table in the same grid), or only its card.
+ * How the app shows a file: inline picture or video, a file's page (Markdown, text and a diagram's source, a diff, a
+ * PDF, an audio file's player), a live file's own screen (ADR 0196), an Office file as the server read it (ADR 0198: a
+ * workbook's grid, a deck's slides, a Word document's page; an old table in the same grid), or only its card.
  */
 export type FileView =
   | "image"
@@ -32,6 +32,7 @@ export type FileView =
   | "audio"
   | "markdown"
   | "text"
+  | "diff"
   | "pdf"
   | "html"
   | "live"
@@ -137,6 +138,14 @@ const KIND_EXT: Record<Exclude<ArtifactKind, "file">, string> = {
   spreadsheet: "xlsx",
   slides: "pptx",
   canvas: "json",
+};
+
+/** How each that isn't a live file opens. A diagram reads as its source, which is what is kept of it. */
+const KIND_VIEW: Partial<Record<ArtifactKind, FileView>> = {
+  html: "html",
+  table: "sheet",
+  diff: "diff",
+  diagram: "text",
 };
 
 const KIND_TYPE: Record<Exclude<ArtifactKind, "file">, FileTypeKey> = {
@@ -245,13 +254,7 @@ export function fileInfo(a: Pick<ArtifactDetail, "kind" | "title" | "content">):
   const ext = KIND_EXT[c.kind];
   const name = withExtension(a.title, ext);
   // A document is a live file (ADR 0200): it opens on its own screen as every live kind.
-  const view: FileView = opensLive(c.kind)
-    ? "live"
-    : c.kind === "html"
-      ? "html"
-      : c.kind === "table"
-        ? "sheet"
-        : "other";
+  const view: FileView = opensLive(c.kind) ? "live" : (KIND_VIEW[c.kind] ?? "other");
   const size = c.kind === "document" ? utf8Bytes(c.markdown) : null;
   return { name, view, type: KIND_TYPE[c.kind], ext: extLabel(ext), size, mime: "" };
 }
@@ -462,12 +465,6 @@ export function shareSource(a: Pick<ArtifactDetail, "kind" | "title" | "content"
   }
 }
 
-/** The picture `by` away in the viewer, which doesn't wrap round: its index, or null past the first or the last. */
-export function pageStep(index: number, by: -1 | 1, count: number): number | null {
-  const to = index + by;
-  return to >= 0 && to < count ? to : null;
-}
-
 interface ViewerControls {
   zoomed: boolean;
   chrome: boolean;
@@ -503,17 +500,6 @@ export const BAR_TAP_MS = 600;
  */
 export const barsTookTap = (now: number, barsTouchedAt: number | null) =>
   barsTouchedAt !== null && now - barsTouchedAt <= BAR_TAP_MS;
-
-/** Keep the arrow positions stable across digit changes. Leave 72 points for a conversation with an unread
- * badge when possible. The PDF reader already has Send a copy in its native header. */
-export function viewerToolbar(width: number, touch: number, position: string, scale: number, sendCopy = true) {
-  const room = width - (sendCopy ? touch + 8 : 0) - (position ? 2 * touch + 8 : 0);
-  const minTalk = Math.max(touch, Math.min(72, room - 32));
-  const counter = position ? Math.max(0, Math.min(room - minTalk, Math.ceil(position.length * 8 * scale))) : 0;
-  const talkWidth = room - counter;
-  const talk = talkWidth >= 224 * scale ? "preview" : talkWidth >= 120 * scale ? "label" : "icon";
-  return { counter, talk } as const;
-}
 
 /** The sender identifies a picture or video. Keep filenames (including generated ones) whole in More. */
 export function viewerHeading(author: string, name: string, date: string, audience: string | null) {

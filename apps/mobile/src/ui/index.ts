@@ -85,7 +85,9 @@ export {
   type GroupedRowProps,
   GroupedTextField,
   ROW_ICON,
+  SMALL_TEXT,
   UnderGroup,
+  useRowSides,
   useUnderGroup,
 } from "./Grouped";
 export { HoldButton, type HoldButtonProps, holdFree } from "./HoldButton";
@@ -158,6 +160,7 @@ export {
 } from "./PageChip";
 export { PictureCarousel, type PictureCarouselProps } from "./PictureCarousel";
 export { PictureEdge } from "./PictureEdge";
+export { PictureTile } from "./PictureTile";
 export { PresenceBadge, type PresenceBadgeProps, WithPresence } from "./PresenceBadge";
 export { Pressable } from "./Pressable";
 export {

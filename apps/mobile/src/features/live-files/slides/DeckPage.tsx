@@ -240,7 +240,7 @@ export function DeckPage({ id, file }: { id: string; file: LiveFile }) {
           }
         />
         <PaperBar paper={paper} title={title} actions={actions} />
-        <Dock shape={shape} />
+        <Dock shape={shape} bright />
         <SlidesLead live={live} fileId={id} quiet={talk.shape !== null} onGo={show} />
       </View>
     </SlideFontsContext.Provider>

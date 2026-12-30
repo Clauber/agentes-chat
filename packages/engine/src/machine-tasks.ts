@@ -20,12 +20,14 @@ import { isAutoModel } from "@agenteschat/providers";
 import { autoPlanModel, claudeCodeModel, planOf } from "@agenteschat/providers/plans";
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
-import { UUID } from "./authority";
+import { runAuthorityById, UUID } from "./authority";
+import { briefOfMessage } from "./background";
 import { WRITE_HOLDING_STATUSES } from "./code-session-write";
 import { createAgentRuns, eligibleChannelAgents } from "./dispatch";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { cutText } from "./format";
 import { routineDeliveryBlock } from "./hand-off";
+import { isLiveTaskRow, LIVE_TASK_STATUSES, liveTaskSqlAs, liveTaskWhere } from "./live-tasks";
 import { taskEndLine, taskEndText } from "./machine-task-text";
 import {
   getMachineById,
@@ -41,11 +43,11 @@ import { getMessage, insertMessage, type Message, messageView } from "./messages
 import { blockedOfTask, missionAllowRules, recordTaskDenials } from "./mission-command-rules";
 import { MISSION_RULES } from "./mission-rules";
 import { recordTaskFinished } from "./operator-events";
+import { forgetRunReads, openTaskReads } from "./outbound";
 import { enqueue } from "./outbox";
 import { place } from "./places";
 import { lineLocale, personBehindCall } from "./requester";
 import { seatLive } from "./right-hand-seats";
-import { routineBriefOf } from "./routine-brief";
 import { issueRunToolToken } from "./run-tool-tokens";
 import { runnerUpdateWay } from "./runner-update";
 import { replyThreadOf } from "./runs";
@@ -82,20 +84,9 @@ export const RESUME_PROMPT =
   "You were interrupted (the computer went offline). Look at your folder (git status when it is a git repository) and continue where you stopped.";
 export const TASK_TEXT_LIMITS = { title: 120, command: 2000, prompt: 20_000, wakeResult: 4000 } as const;
 
-/**
- * A live task: it runs or may (queued, in our queue or being started;
- * running; interrupted and may come back) and hasn't ended. The one
- * predicate for "a task of the mission is live" (ADR 0044): rows
- * (`isLiveTaskRow`), Drizzle queries (`liveTaskWhere`) and raw SQL over an
- * alias (`liveTaskSqlAs`).
- */
-export const LIVE_TASK_STATUSES: readonly MachineTaskStatus[] = ["queued", "running", "interrupted"];
+export { isLiveTaskRow, LIVE_TASK_STATUSES, liveTaskSqlAs, liveTaskWhere };
+
 const ACTIVE = LIVE_TASK_STATUSES as MachineTaskStatus[];
-export const isLiveTaskRow = (t: Pick<MachineTaskRow, "status" | "endedAt"> | null | undefined) =>
-  Boolean(t && LIVE_TASK_STATUSES.includes(t.status) && !t.endedAt);
-export const liveTaskWhere = () => and(isNull(machineTasks.endedAt), inArray(machineTasks.status, ACTIVE));
-export const liveTaskSqlAs = (alias: string) =>
-  sql.raw(`${alias}.ended_at is null and ${alias}.status in (${ACTIVE.map((s) => `'${s}'`).join(", ")})`);
 /** Its start was cut by a drop (`launchTask`): never seen running, it may run there or may never have started. */
 export const isCutStart = (t: Pick<MachineTaskRow, "status" | "startedAt" | "endedAt">) =>
   t.status === "interrupted" && !t.startedAt && !t.endedAt;
@@ -188,6 +179,7 @@ export function machineTaskView(row: MachineTaskRow): MachineTaskView {
 
 /** `machine.task` to the task's conversation (ADR 0010). */
 export async function publishTaskEvent(pubsub: PubSub | undefined, row: MachineTaskRow) {
+  if (row.endedAt && row.status !== "interrupted") forgetRunReads(row.id);
   await publishChannelEvent(pubsub, {
     type: "machine.task",
     channelId: row.channelId,
@@ -532,8 +524,11 @@ export async function launchTask(
     const signIn = await taskSignIn(deps.db, input);
     // The bridge's token (ADR 0032): the runner sends it with each of the executor's calls. A mission task's tools are
     // the mission's; any other CLI task's are the agent's own (addendum 2026-12-21). A shell command has no MCP client.
+    // Work asked for in an outside meeting reads nothing written in its conversation but its thread (`RunAuthority`
+    // `apart`), and those tools read there: its task goes without them.
     const mcpToken =
-      input.mission || input.executor === "claude" || input.executor === "codex"
+      input.mission ||
+      ((input.executor === "claude" || input.executor === "codex") && !(await startedApart(deps.db, row)))
         ? await issueRunToolToken(deps.db, {
             orgId: input.orgId,
             agentId: input.agent.id,
@@ -541,6 +536,7 @@ export async function launchTask(
             taskId: row.id,
           })
         : null;
+    if (mcpToken && row.runId) openTaskReads(row.id, row.runId);
     const session = input.ownSession ? row.id : input.sessionId;
     const started = await deps.call<"task.start">(input.machineId, {
       agent: input.scopeId ? { ...input.agent, id: input.scopeId } : input.agent,
@@ -727,6 +723,26 @@ export async function claimQueuedTask(
 export async function getTask(db: Executor, taskId: string): Promise<MachineTaskRow | null> {
   const [row] = await db.select().from(machineTasks).where(eq(machineTasks.id, taskId));
   return row ?? null;
+}
+
+/** The first of the tasks a task resumes (itself, when it resumes none): the one a run started, which `runId` names. */
+export async function firstTaskOf<T extends Pick<MachineTaskRow, "id" | "runId" | "resumedFromId">>(
+  db: Executor,
+  task: T,
+): Promise<T | MachineTaskRow> {
+  let first: T | MachineTaskRow = task;
+  while (!first.runId && first.resumedFromId) {
+    const before = await getTask(db, first.resumedFromId);
+    if (!before) break;
+    first = before;
+  }
+  return first;
+}
+
+/** Whether the work that started a task is heard apart from its conversation (`RunAuthority` `apart`). */
+async function startedApart(db: Executor, task: Pick<MachineTaskRow, "id" | "orgId" | "runId" | "resumedFromId">) {
+  const behind = await runAuthorityById(db, task.orgId, (await firstTaskOf(db, task)).runId ?? "");
+  return behind.kind === "person" && behind.apart === true;
 }
 
 /** An agent's own task (tools never reach another agent's). */
@@ -1512,7 +1528,8 @@ export async function wakeConversationForTask(deps: TaskDeps, taskId: string, op
     return null;
   }
   const machine = await getMachineById(deps.db, row.machineId);
-  const [origin] = row.runId
+  const { runId } = await firstTaskOf(deps.db, row);
+  const [origin] = runId
     ? await deps.db
         .select({
           hop: agentRuns.hop,
@@ -1523,7 +1540,7 @@ export async function wakeConversationForTask(deps: TaskDeps, taskId: string, op
           replyInThread: agentRuns.replyInThread,
         })
         .from(agentRuns)
-        .where(eq(agentRuns.id, row.runId))
+        .where(eq(agentRuns.id, runId))
     : [];
   const hop = origin?.hop ?? 1;
   // The work it ends is the origin run's, in its stretch (ADR 0089).
@@ -1531,9 +1548,7 @@ export async function wakeConversationForTask(deps: TaskDeps, taskId: string, op
   // A routine's task ends where the routine reports, like its approval cards: nobody reads its room (ADR 0053 §4).
   // Only while the routine may still speak there (deleted, paused, or its creator can't post there: its room keeps
   // the record and nobody is woken), and the run it wakes follows the routine's report policy.
-  const brief = origin?.background
-    ? routineBriefOf((await getMessage(deps.db, row.orgId, origin.triggerMessageId))?.meta)
-    : null;
+  const brief = origin?.background ? await briefOfMessage(deps.db, row.orgId, origin.triggerMessageId) : null;
   const blocked = brief ? await routineDeliveryBlock(deps.db, brief) : null;
   const report = brief && !blocked ? brief.deliverTo : undefined;
   const channelId = report?.channelId ?? row.channelId;
@@ -1544,11 +1559,11 @@ export async function wakeConversationForTask(deps: TaskDeps, taskId: string, op
     [row.agentId],
     row.requestedByUserId ? { requesterUserId: row.requestedByUserId } : {},
   );
-  const locale = await lineLocale(deps.db, row.orgId, row.requestedByUserId, row.runId);
+  const locale = await lineLocale(deps.db, row.orgId, row.requestedByUserId, runId);
   const notice = taskEndNotice(row, machine?.name ?? null, locale);
   const machineTask = {
     ...notice.meta.machineTask,
-    ...(row.runId ? { runId: row.runId } : {}),
+    ...(runId ? { runId } : {}),
     ...(report && brief ? { routine: { name: brief.name, report: brief.report } } : {}),
   };
   const result = await deps.db.transaction(async (tx) => {

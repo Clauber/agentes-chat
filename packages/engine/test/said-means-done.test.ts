@@ -628,7 +628,7 @@ describe("on an outside chat, a check only the turn's own plan could make", () =
         triggerMessageId: trigger.id,
         trigger: "dm",
         hop: 1,
-        status: "running",
+        status: "queued",
       })
       .returning();
     if (!run) throw new Error("no run");

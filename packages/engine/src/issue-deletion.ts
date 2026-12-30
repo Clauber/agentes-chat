@@ -1,6 +1,7 @@
 import { and, eq, inArray, isNull, or, schema } from "@agenteschat/db";
 import type { AgentDeletionDeps } from "./agent-deletion";
 import { recordAudit } from "./audit";
+import { giveStepsBack, publishRecap } from "./calls/recap";
 import { stopRun } from "./cancel";
 import { endChannelWork, markChannelDeleted } from "./channel-deletion";
 import { ForbiddenError } from "./errors";
@@ -84,7 +85,7 @@ export async function deleteIssue(deps: AgentDeletionDeps, userId: string, orgId
   for (const { run, kind } of live)
     await stopRun(deps, orgId, run, kind, { type: "person", id: userId }, { forAll: true }).catch(() => null);
 
-  await db.transaction(async (tx) => {
+  const recaps = await db.transaction(async (tx) => {
     for (const room of rooms) await markChannelDeleted(tx, orgId, room);
     await tx
       .update(agentRuns)
@@ -106,7 +107,9 @@ export async function deleteIssue(deps: AgentDeletionDeps, userId: string, orgId
       target: { type: "issue", id: issue.id },
       details: { number: issue.number, title: issue.title, steps: ids.length - 1 },
     });
+    return giveStepsBack(tx, gone);
   });
+  for (const recap of recaps) await publishRecap(deps.pubsub, recap);
   for (const room of rooms) await endChannelWork(deps, userId, orgId, room);
   await clearIssueNotifications(deps, orgId, ids);
   const tied = await tiedPeople(db, gone);

@@ -61,6 +61,13 @@ they hold no workspace data, so they need no session. Without `FONTS_DIR` (tests
 lists them and every app falls back to its system fonts. Chinese, Japanese and Korean text falls back to the system's
 fonts, as today.
 
+**Names in other scripts** (2026-12-29). A picture the server draws has no system font to fall back to, and the one
+under an agent's emails (ADR 0333) holds two names. So the lock's `names` adds Noto Sans in Arabic, Hebrew, Devanagari,
+Thai, Japanese, Chinese and Korean: one TrueType file each, between regular and bold, for `nameFont` alone, never
+offered in a file. Chinese, Japanese and Korean are cut to the characters of GB 2312 and Big5, Windows' Shift JIS (it has
+surnames' 髙 and 﨑, and ㈱) and KS X 1001, which takes the seven from 40 MB to under 10. A name with a letter past
+those stands in words beside the picture.
+
 ### 2. A workspace's own fonts come from the Drive
 
 A person or an agent uploads a `.ttf`, `.otf` or `.woff` to the Drive like any file (`.woff2` isn't taken: its tables

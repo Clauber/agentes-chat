@@ -16,6 +16,7 @@ import { join } from "node:path";
 import { FOLDER_FILE, openPglite, PG_MAJOR, PGLITE_VERSION } from "@agenteschat/db";
 import { launchdPlistText, systemdUnitText } from "../runner/service";
 import { serviceDefinition } from "../src/native";
+import { freePort } from "./free-port";
 
 /**
  * `agentes-server` as people run it: a real process on a folder of its own, its database built in.
@@ -40,21 +41,28 @@ afterAll(async () => {
   rmSync(root, { recursive: true, force: true });
 });
 
-function freePort(): number {
-  const probe = Bun.serve({ hostname: "127.0.0.1", port: 0, fetch: () => new Response() });
-  const found = probe.port ?? 0;
-  void probe.stop(true);
-  return found;
-}
-
-function start(dir = data, env: Record<string, string> = {}) {
-  const child = Bun.spawn([process.execPath, NATIVE, "--data", dir], {
-    env: { ...process.env, PORT: String(port), WEB_DIR: join(root, "no-web"), ...env },
-    stdout: "ignore",
-    stderr: "pipe",
-  });
-  children.push(child);
-  return { child, stderr: () => new Response(child.stderr).text() };
+async function start(dir = data, env: Record<string, string> = {}, retryPort = true) {
+  const fresh = !existsSync(dir);
+  for (;;) {
+    url = `http://127.0.0.1:${port}`;
+    const child = Bun.spawn([process.execPath, NATIVE, "--data", dir], {
+      env: { ...process.env, PORT: String(port), WEB_DIR: join(root, "no-web"), ...env },
+      stdout: "ignore",
+      stderr: "pipe",
+    });
+    children.push(child);
+    const started = { child, stderr: () => new Response(child.stderr).text() };
+    if (!retryPort) return started;
+    for (
+      const until = Date.now() + 60_000;
+      child.exitCode === null && !existsSync(join(dir, "server.json"));
+      await Bun.sleep(25)
+    )
+      if (Date.now() > until) return started;
+    if (child.exitCode !== 5) return started;
+    if (fresh) rmSync(dir, { recursive: true, force: true });
+    port = freePort();
+  }
 }
 
 async function healthy(base = url, timeoutMs = 60_000) {
@@ -67,7 +75,7 @@ async function healthy(base = url, timeoutMs = 60_000) {
   throw new Error("the server didn't answer /api/health");
 }
 
-async function stop(child: ReturnType<typeof start>["child"]) {
+async function stop(child: Awaited<ReturnType<typeof start>>["child"]) {
   child.kill("SIGTERM");
   return child.exited;
 }
@@ -124,7 +132,7 @@ const call = async (path: string, init: { json?: unknown } = {}) => {
 };
 
 test("a new folder: it starts, migrates and answers only on its own loopback address", async () => {
-  const server = start();
+  const server = await start();
   const health = await healthy();
   expect(health).toMatchObject({ status: "ok", database: "ok" });
   // The folder it made: private, its settings generated once, and what wrote the database.
@@ -183,7 +191,7 @@ test("a new folder: it starts, migrates and answers only on its own loopback add
   expect(org.status).toBe(201);
 
   // One server per folder: a second one says who holds it and exits 3.
-  const second = start();
+  const second = await start();
   expect(await second.child.exited).toBe(3);
   expect(await second.stderr()).toContain(`pid ${server.child.pid}`);
 
@@ -203,7 +211,7 @@ test("the data survives a restart, and a lock whose process is gone is taken ove
     join(data, "server.lock"),
     JSON.stringify({ pid: 1, mode: "server", startedAt: "2026-10-20T08:00:00.000Z", boot: "an-earlier-boot" }),
   );
-  const server = start();
+  const server = await start();
   await healthy();
   const me = await call("/api/app/me");
   expect(me.status).toBe(200);
@@ -216,7 +224,7 @@ test("the data survives a restart, and a lock whose process is gone is taken ove
 test("a taken port exits 5, and a database of another Postgres major exits 4", async () => {
   const other = Bun.serve({ hostname: "127.0.0.1", port, fetch: () => new Response("not agentes.chat") });
   try {
-    const taken = start();
+    const taken = await start(data, {}, false);
     expect(await taken.child.exited).toBe(5);
     expect(await taken.stderr()).toContain(`Port ${port} is taken`);
   } finally {
@@ -225,11 +233,11 @@ test("a taken port exits 5, and a database of another Postgres major exits 4", a
   const old = join(root, "old");
   mkdirSync(join(old, "db"), { recursive: true });
   writeFileSync(join(old, "db", FOLDER_FILE), JSON.stringify({ pglite: "0.3.0", pgMajor: PG_MAJOR - 1 }));
-  const upgrade = start(old);
+  const upgrade = await start(old);
   expect(await upgrade.child.exited).toBe(4);
   expect(await upgrade.stderr()).toContain(`Postgres ${PG_MAJOR - 1}`);
   // As a launchd agent, which starts it again after anything but 0: 0, its reason in the log.
-  const asAgent = start(old, { AGENTES_SERVER_SERVICE: "launchd" });
+  const asAgent = await start(old, { AGENTES_SERVER_SERVICE: "launchd" });
   expect(await asAgent.child.exited).toBe(0);
   expect(readFileSync(join(old, "logs", "server.log"), "utf8")).toContain(`Postgres ${PG_MAJOR - 1}`);
 }, 60_000);
@@ -256,7 +264,7 @@ test("db check, dump, and an upgrade's restore, which keeps the previous databas
   expect((await run("db", "check")).code).toBe(0);
   expect(existsSync(join(data, "db.restored"))).toBe(false);
 
-  const server = start();
+  const server = await start();
   await healthy();
   const me = (await (await call("/api/app/me")).json()) as { organizations: { name: string }[] };
   expect(me.organizations.map((o) => o.name)).toEqual(["Acme"]);
@@ -281,7 +289,7 @@ test("a database another build migrated exits 6 on check and on start, and nothi
   expect(check.code).toBe(6);
   expect(JSON.parse(check.out)).toMatchObject({ ok: false });
   expect(JSON.parse(check.out).mismatch).toContain("does not match");
-  const server = start(other);
+  const server = await start(other);
   expect(await server.child.exited).toBe(6);
 
   const again = openPglite(join(other, "db"));
@@ -297,8 +305,12 @@ test("a database another build migrated exits 6 on check and on start, and nothi
 test("a restore that fails leaves no database behind", async () => {
   const fresh = join(root, "fresh");
   const bad = join(root, "bad.sql");
-  writeFileSync(bad, "create table t (id int);\nthis is not sql;\n");
-  expect((await command(["db", "restore", "--in", bad], fresh)).code).toBe(1);
+  // It stops once the first block of rows is already in.
+  const rows = "COPY public.t (id) FROM stdin;\n1\n\\.\n";
+  writeFileSync(bad, `CREATE TABLE public.t (id integer);\n${rows}${rows.replace("1", "one")}`);
+  const failed = await command(["db", "restore", "--in", bad], fresh);
+  expect(failed.code).toBe(1);
+  expect(failed.err).toContain('Line 6 of the dump: invalid input syntax for type integer: "one"');
   expect(readdirSync(fresh).filter((name) => name.startsWith("db"))).toEqual([]);
   expect((await command(["db", "check"], fresh)).code).toBe(1);
 }, 60_000);
@@ -315,7 +327,7 @@ test("telemetry prints the next usage report, sends nothing, and waits while the
   expect(report.err).toContain("TELEMETRY=off");
   const off = await command(["telemetry"], data, { TELEMETRY: "off" });
   expect(off.err).toContain("Off (TELEMETRY=off)");
-  const server = start();
+  const server = await start();
   await healthy();
   expect((await command(["telemetry"])).code).toBe(3);
   expect(await stop(server.child)).toBe(0);

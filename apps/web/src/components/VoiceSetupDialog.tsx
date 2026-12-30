@@ -206,7 +206,6 @@ export function VoiceSetupCardView({ card }: { card: VoiceSetupCard }) {
       )
     ) : owner ? (
       <EventPillAction
-        primary
         disabled={ask.isPending}
         onClick={() =>
           ask.mutate(

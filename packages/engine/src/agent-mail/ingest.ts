@@ -18,9 +18,16 @@ import {
 } from "@agenteschat/db";
 import { messageRoot, runAuthorityById } from "../authority";
 import { eligibleChannelAgents, startOrJoinRun } from "../dispatch";
-import { cutText } from "../format";
 import type { ModelGateway } from "../gateway";
-import { cutBody, formatAddress, mailboxOf, matchesAddressRules, normalizeAddress, oneLine } from "../mail/text";
+import {
+  cutBeforeLink,
+  cutBody,
+  formatAddress,
+  mailboxOf,
+  matchesAddressRules,
+  normalizeAddress,
+  oneLine,
+} from "../mail/text";
 import { insertMessageWithRuns } from "../messages";
 import { enqueue } from "../outbox";
 import { routineCreatorOf } from "../requester";
@@ -623,7 +630,7 @@ export const senderOf = (item: Pick<AgentMailItem, "fromAddress" | "fromName">) 
  */
 export function mailPart({ id, threadId, text }: AgentMailItem, max: number, start = 0): string {
   const rest = (text ?? "").slice(start);
-  const part = cutText(rest, max);
+  const part = cutBeforeLink(rest, max);
   if (part.length === rest.length) return part;
   const next = `thread_id ${threadId}, email_id ${id} and start ${start + part.length}`;
   return `${part}\n[… ${rest.length - part.length} more characters: to read on, call mail_own_read with ${next}]`;

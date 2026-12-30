@@ -17,6 +17,7 @@ import { WaitingCard } from "../shared/WaitingCard";
 import { CUT_LINES, fitsStrip, STRIP_LINES } from "../shared/waiting-fit";
 import { ApprovalDecision, decisionMenu, useApprovalEntries } from "./ApprovalDecision";
 import { EmailFileLines, filesApart, useEmailFileLines } from "./EmailFiles";
+import { writtenWords } from "./logic";
 import {
   ApprovalMark,
   approvalHeadline,
@@ -26,6 +27,7 @@ import {
   useApproveNow,
   useRefuseApproval,
 } from "./parts";
+import { RequestLines } from "./RequestLines";
 import { RequestOutcome } from "./RequestOutcome";
 
 /**
@@ -34,8 +36,9 @@ import { RequestOutcome } from "./RequestOutcome";
  * details in its ⋯. A touch on its words opens it whole in its tray. Decided here, the key that did it says how it
  * went, and whoever holds the card takes it away after that (`DECISION_STAYS`).
  *
- * It is decided only with the whole reason in sight. In a strip (`width`) with a longer one, its first lines show and
- * its main key opens it instead, as one to read first does anywhere (`Approval.readFirst`).
+ * Under the why, the first lines of what it would send or write (`RequestLines`). It is decided only with the whole
+ * reason and those in sight. In a strip (`width`) with more, the why's first lines show and its main key opens it
+ * instead, as one to read first does anywhere (`Approval.readFirst`).
  */
 export function RequestCard({
   approval: a,
@@ -67,10 +70,19 @@ export function RequestCard({
   const ahead = useAheadWords(asking);
   const why = approvalWords(asking);
   const plan = planAskOf(asking);
+  const writes = writtenWords(asking);
   // What fits is told from its words alone, so a request never shows one way and then the other. A plan's ask has its
   // own answers, which only its card holds: it is always whole.
   const whole =
-    !width || Boolean(plan) || fitsStrip({ title: short, words: [where.card, why, ahead, ...files] }, width, scale, os);
+    !width ||
+    Boolean(plan) ||
+    (!writes?.more &&
+      fitsStrip(
+        { title: short, words: [where.card, why, ahead, writes?.subject, writes?.files, writes?.text, ...files] },
+        width,
+        scale,
+        os,
+      ));
   const title = whole ? short : named;
   const reads = !whole || a.readFirst === true;
   const open = () => {
@@ -142,6 +154,11 @@ export function RequestCard({
           <Text variant="subhead">{ahead}</Text>
         </View>
       ) : null}
+      {whole && writes ? (
+        <View style={styles.writes}>
+          <RequestLines approval={asking} />
+        </View>
+      ) : null}
       {whole ? <EmailFileLines files={asking.email?.files} /> : null}
     </WaitingCard>
   );
@@ -150,4 +167,6 @@ export function RequestCard({
 const styles = StyleSheet.create({
   // Two paragraphs, never read as one.
   apart: { marginTop: SPACE[1] },
+  // What goes out, apart from the agent's own words over it.
+  writes: { marginTop: SPACE[2], marginBottom: SPACE[1] },
 });

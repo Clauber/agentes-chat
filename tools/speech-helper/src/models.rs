@@ -32,6 +32,23 @@ pub const FILES: [&str; 6] = [
     "whisper/tiny-decoder.int8.onnx",
 ];
 
+/// ONNX Runtime's CPU arena keeps all it has grown to for as long as the models are loaded, and it grows again when a
+/// recording of another length doesn't fit in its pieces. Off, a recording's memory is free when it ends, as in
+/// deploy/speech/server.py.
+const SESSION: &str = "EnableCpuMemArena=0\n";
+
+/// sherpa-onnx reads its session options from a file only (`cpu:<path>`), and exits if it can't: beside the models, the
+/// one folder the core always gives us to write. One that can't be written costs memory, never the transcription.
+fn provider(dir: &Path) -> String {
+    let file = dir.join("session.cfg");
+    let there = std::fs::read_to_string(&file).is_ok_and(|s| s == SESSION);
+    if there || std::fs::write(&file, SESSION).is_ok() {
+        format!("cpu:{}", file.to_string_lossy())
+    } else {
+        "cpu".into()
+    }
+}
+
 fn path(dir: &Path, file: &str) -> Option<String> {
     Some(dir.join(file).to_string_lossy().into_owned())
 }
@@ -41,6 +58,7 @@ impl Models {
         if let Some(missing) = FILES.iter().find(|f| !dir.join(f).is_file()) {
             return Err(format!("missing {missing}"));
         }
+        let provider = provider(dir);
         let mut config = OfflineRecognizerConfig::default();
         config.model_config.transducer = OfflineTransducerModelConfig {
             encoder: path(dir, FILES[0]),
@@ -49,7 +67,9 @@ impl Models {
         };
         config.model_config.tokens = path(dir, FILES[3]);
         config.model_config.num_threads = threads;
-        config.model_config.provider = Some("cpu".into());
+        // Unsaid, sherpa-onnx loads the encoder once more, beside the one it keeps, to read its type from it.
+        config.model_config.model_type = Some("nemo_transducer".into());
+        config.model_config.provider = Some(provider.clone());
         let words = OfflineRecognizer::create(&config).ok_or("Parakeet didn't load")?;
         let language = SpokenLanguageIdentification::create(&SpokenLanguageIdentificationConfig {
             whisper: SpokenLanguageIdentificationWhisperConfig {
@@ -58,6 +78,7 @@ impl Models {
                 tail_paddings: 0,
             },
             num_threads: threads,
+            provider: Some(provider),
             ..Default::default()
         })
         .ok_or("Whisper tiny didn't load")?;

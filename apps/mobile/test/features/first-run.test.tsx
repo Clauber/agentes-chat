@@ -20,6 +20,7 @@ const { endOnboarding, onboardingNow, openOnboarding } = await import("../../src
 const { default: FirstPage } = await import("../../app/onboarding/index");
 const { default: StepRoute } = await import("../../app/onboarding/[step]");
 const { OnboardingPage } = await import("../../src/features/onboarding/OnboardingFlow");
+const { IMPORT_AGENTS_HREF } = await import("../../src/features/agents/import");
 const { suspendedOf } = await import("../../src/lib/org-choice");
 const { useOrgGate } = await import("../../src/providers/org");
 const { SuspendedWorkspace } = await import("../../src/ui/auth/SuspendedWorkspace");
@@ -70,6 +71,14 @@ test("opening the workspace takes every step down, then opens it; where the firs
   expect(phone.opened).toEqual([...walked, "/", `/chat/${GENERAL_ID}`]);
   expect(words()).toBe("The app");
   expect(left.times).toBe(0);
+});
+
+test("an app whose agents come along opens the workspace on the import's own screen", async () => {
+  await opened();
+  await swipeBack();
+  await press("Ask your AI");
+  await press("OpenClaw");
+  expect(phone.opened.at(-1)).toBe(IMPORT_AGENTS_HREF);
 });
 
 test("one that failed to open can be tried again", async () => {

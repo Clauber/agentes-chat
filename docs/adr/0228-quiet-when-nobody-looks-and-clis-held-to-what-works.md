@@ -143,8 +143,8 @@ The same for Claude Code, Codex, Cursor, OpenCode, Grok Build and the Antigravit
   the pinned build itself, checks the hash (a mismatch is never used), unpacks it aside and moves it in whole under its
   own home, and every call of that CLI's command runs it (Codex on Windows starts through `codexLaunch`, which takes the
   same copy). The person's install is never touched. One fetch per CLI at
-  a time; a failure waits 30 minutes unless someone asks again. Every process the runner starts runs with each CLI's
-  self-update switched off (`CLI_NO_SELF_UPDATE`), so the version checked is the one that runs.
+  a time; a failure waits 30 minutes unless someone asks again or the pin moves. Every process the runner starts runs
+  with each CLI's self-update switched off (`CLI_NO_SELF_UPDATE`), so the version checked is the one that runs.
 - **System mode** (amended, protocol 88). Each agent is its own OS user, so a CLI is the computer's only when every
   agent's user can start it: root's look is run again as a stand-in agent (no groups, the PATH all agents share) and,
   where that misses, as each agent through its launcher (its groups, its own `~/.local/bin`). One only root starts

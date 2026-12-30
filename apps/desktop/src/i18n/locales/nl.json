@@ -23,8 +23,10 @@
       "turnOnAdd": "Zet agentes.chat aan. Niet in de lijst? Klik op + en kies agentes.chat in Apps.",
       "automation": "Zet onder agentes.chat de app aan die de agent wil bedienen.",
       "reopen": "Kies Stop en open opnieuw als macOS erom vraagt: agentes.chat opent hier weer en de agent gaat vanzelf verder.",
-      "back": "Kom hier terug en klik op Ik heb het toegestaan."
+      "back": "Kom hier terug en klik op Ik heb het toegestaan.",
+      "backOn": "Kom hier terug. De agent gaat vanzelf verder."
     },
+    "stillOff": "Staat het al aan? Misschien heeft macOS een eerdere versie van de app onthouden. Selecteer agentes.chat in de lijst en klik op −. Klik daarna op + en kies agentes.chat in Apps.",
     "panes": {
       "screen": "Schermopname",
       "screen15": "Scherm- en systeemaudio-opname",

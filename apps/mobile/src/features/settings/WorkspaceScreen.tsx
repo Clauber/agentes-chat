@@ -23,6 +23,7 @@ import { SPACE } from "@/ui/rhythm";
 import { OrgAvatar } from "../shared/OrgAvatar";
 import { useSearchDock } from "../shared/SearchDock";
 import { useLitPage, useOpenPage } from "../shared/SplitPanes";
+import { useBillingShown } from "./BillingScreen";
 import { FoundSettings } from "./found";
 import { usePersonalView } from "./hooks";
 import {
@@ -72,9 +73,10 @@ export function WorkspaceScreen() {
 /** A team's: every section this person opens, in the phone's groups, then deleting it. */
 function TeamRows() {
   const { org } = useOrg();
+  const billing = useBillingShown();
   return (
     <>
-      <SectionGroups areas={visibleSections(org)} />
+      <SectionGroups areas={visibleSections(org, billing)} />
       <DeleteWorkspaceRow />
     </>
   );
@@ -89,7 +91,7 @@ function TeamRows() {
 function PersonalRows({ others }: { others: number | undefined }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const { main } = personalSections(org, others);
+  const { main } = personalSections(org, others, useBillingShown());
   const values = useAreaValues(main);
   // Pushed as always; beside the list on a large screen (ADR 0212), lit while it shows.
   const open = useOpenPage();

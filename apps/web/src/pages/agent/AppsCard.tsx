@@ -1,10 +1,4 @@
-import {
-  useAgentAccess,
-  useAgentBrowserSettings,
-  useApprovalRules,
-  useCatalog,
-  useQuickLevels,
-} from "@agenteschat/client";
+import { useAgentAccess, useAgentBrowserSettings, useApprovalRules, useCatalog } from "@agenteschat/client";
 import {
   type AccessResource,
   asksAt,
@@ -17,7 +11,6 @@ import {
 import { approvalsLevelOf } from "@agenteschat/client/lib/approvals-level";
 import { runCodeNote } from "@agenteschat/client/lib/brain";
 import { computerNameOf } from "@agenteschat/client/lib/computer";
-import { errorText } from "@agenteschat/client/lib/errors";
 import { choiceOf, fromMailLevel } from "@agenteschat/client/lib/mail";
 import { addsConnectors, can as orgCan } from "@agenteschat/client/lib/permissions";
 import { isPersonal } from "@agenteschat/client/lib/workspace-mode";
@@ -30,7 +23,6 @@ import {
   DialogFooter,
   EmptyState,
   Icon,
-  Locked,
   LogoMark,
   Menu,
   MenuHeading,
@@ -64,7 +56,6 @@ import { useFocusHome } from "@/hooks/useFocusHome";
 import { ownsOrManages } from "@/lib/agent-edit";
 import { lookOf } from "@/lib/look";
 import { softBreaks } from "@/lib/soft-breaks";
-import { useToast } from "@/lib/toast";
 import { AlwaysApprove } from "./AlwaysApprove";
 import { AppDialog, OthersAppDialog } from "./AppDialog";
 import { ApprovalsLevelRow } from "./ApprovalsLevelRow";
@@ -75,8 +66,8 @@ import { ToolServersRow } from "./ToolServersRow";
 
 /**
  * The agent's apps, one list on Aplicativos and on the overview: its apps, mailboxes and databases, each a row with its
- * level that opens its own dialog; the ones it doesn't use are in "Adicionar app". An app's level is the page's draft
- * (the save bar, on both tabs), the other dialogs save on their own. After them, its built-in tools: the last row on the
+ * level that opens its own dialog; the ones it doesn't use are in "Adicionar app". An app's level saves at once; a
+ * mailbox's and a database's dialogs save level and rules together. After them, its built-in tools: the last row on the
  * overview, whose "Como trabalha" has the approvals; on Aplicativos in a card with how much it asks.
  * Connections: the team's, then the viewer's own personal ones, then other people's personal ones the agent holds, for
  * who may take them off (ADR 0099 addendum).
@@ -84,7 +75,7 @@ import { ToolServersRow } from "./ToolServersRow";
 export function AppsCard({ overview }: { overview?: boolean }) {
   const { t } = useTranslation();
   const { org, me } = useOrg();
-  const { agent, g, viewer, draft, setLevel, can, changeOf, resources, accessState } = useAgentEdit();
+  const { agent, g, viewer, levels, saveLevels, can, resources, accessState } = useAgentEdit();
   const access = useAgentAccess(org.id, agent.id);
   const seesOthers = viewer !== "member" || orgCan(org, "manage_connectors");
   const others = useAgentAccess(org.id, agent.id, seesOthers, { others: true });
@@ -101,27 +92,18 @@ export function AppsCard({ overview }: { overview?: boolean }) {
 
   const editable = can("levels");
   const approvals = approvalsLevelOf(agent);
-  const level = (r: AccessResource) => draft.levels[r.id] ?? "none";
+  const level = (r: AccessResource) => levels[r.id] ?? "none";
   const keptOf = (r: AccessResource) => rules.filter((x) => x.connectionId === r.connectionId).length;
   const connectors = resources
     .filter((r) => r.kind === "connector")
     .sort((a, b) => Number(a.personal) - Number(b.personal));
-  const listed = (r: AccessResource) => level(r) !== "none" || Boolean(changeOf(`levels:${r.id}`)) || keptOf(r) > 0;
+  const listed = (r: AccessResource) => level(r) !== "none" || keptOf(r) > 0;
   const theirs = seesOthers
     ? (others.data?.connectors ?? []).filter((c) => c.ownerUserId && c.ownerUserId !== me.user.id)
     : [];
   const boxes = mail.boxes.filter((b) => fromMailLevel(b.saved?.level) !== "none");
   const databases = data.databases.filter((d) => d.saved?.level === "read");
   const status = (r: AccessResource) => {
-    const was = [`levels:${r.id}`, ...(r.connector === "github" ? ["repos"] : [])]
-      .map((key) => changeOf(key)?.was)
-      .find(Boolean);
-    if (was)
-      return (
-        <>
-          {t("agentPage.before")} <s>{was}</s>
-        </>
-      );
     const asks = asksAt(r, level(r), approvals, kept.data ?? null).length;
     if (asks > 0) return t("agentPage.access.asksBefore", { count: asks });
     const runs = approvals === "risky" ? rulesAt(r, level(r), rules).length : 0;
@@ -137,7 +119,7 @@ export function AppsCard({ overview }: { overview?: boolean }) {
       .map((r) => ({
         ...addableApp(t, r, items),
         onAdd: () => {
-          setLevel(r.id, r.levels.includes("read") ? "read" : "write");
+          saveLevels([r], r.levels.includes("read") ? "read" : "write");
           setOpen(r.id);
         },
       })),
@@ -163,7 +145,8 @@ export function AppsCard({ overview }: { overview?: boolean }) {
   const changesAll = editable && connectors.length > 1;
   // The team's connectors at once: a personal one stays at what its person chose.
   const allConnectors = (l: Level) => {
-    for (const r of connectors) if (!r.personal && r.levels.includes(l)) setLevel(r.id, l);
+    const changed = connectors.filter((r) => !r.personal && r.levels.includes(l) && level(r) !== l);
+    if (changed.length > 0) saveLevels(changed, l);
   };
 
   const shown = connectors.filter(listed);
@@ -323,12 +306,12 @@ export function AppsCard({ overview }: { overview?: boolean }) {
 /** The built-in tools on one row, how many are on, which opens them. `rules`: the commands it runs without asking. */
 function BuiltinsRow({ rules }: { rules: number }) {
   const { t } = useTranslation();
-  const { agent, saved, resources, can } = useAgentEdit();
+  const { agent, levels, resources, can } = useAgentEdit();
   const noChrome = useNoChrome(can("levels"));
   const [open, setOpen] = useState(false);
   const builtins = resources.filter((r) => r.kind === "builtin");
   if (builtins.length === 0) return null;
-  const on = builtins.filter((r) => (saved.levels?.[r.id] ?? "none") !== "none");
+  const on = builtins.filter((r) => (levels[r.id] ?? "none") !== "none");
   return (
     <>
       <SettingRow
@@ -442,9 +425,8 @@ function useNoChrome(asked: boolean): string | null {
 }
 
 /**
- * The built-in tools (Drive, Tarefas, the browser…), one level each, saved together with Salvar and taken back with the
- * toast's "Desfazer", then the commands its computer runs without asking. Who may not change levels reads them and
- * closes.
+ * The built-in tools (Drive, Tarefas, the browser…), one level each, saved at once and taken back with the toast's
+ * "Desfazer" as an app's, then the commands its computer runs without asking. Who may not change levels reads them.
  */
 function BuiltinsDialog({
   open,
@@ -456,21 +438,10 @@ function BuiltinsDialog({
   builtins: AccessResource[];
 }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const toast = useToast();
-  const { agent, g, saved, can, changeOf, revert } = useAgentEdit();
+  const { agent, g, levels, saveLevels, can } = useAgentEdit();
   const items = useConnectedById();
   const noChrome = useNoChrome(open);
-  const quick = useQuickLevels(org.id, agent.id);
-  const [draft, setDraft] = useState<Record<string, Level>>({});
   const editable = can("levels");
-  const savedLevel = (id: string): LevelState => saved.levels?.[id] ?? "none";
-  const level = (r: AccessResource): LevelState => draft[r.id] ?? savedLevel(r.id);
-  const changes = Object.fromEntries(Object.entries(draft).filter(([id, l]) => l !== savedLevel(id)));
-  const close = () => {
-    setDraft({});
-    onClose();
-  };
   const builtinNote = (r: AccessResource, now: LevelState) => {
     if (r.area === "browser" && noChrome && now !== "none")
       return (
@@ -483,66 +454,40 @@ function BuiltinsDialog({
     const note = runCodeNote(t, r.area, agent.brain?.kind, now);
     return note ? <span className="muted">{note}</span> : undefined;
   };
-  const save = () =>
-    quick.set.mutate(changes, {
-      onSuccess: ({ before }) => {
-        for (const id of Object.keys(changes)) if (changeOf(`levels:${id}`)) revert(`levels:${id}`);
-        close();
-        toast.show(t("agentPage.overview.builtinSaved", { ...g, name: agent.name }), "info", {
-          label: t("agentPage.undo"),
-          run: () => quick.undo.mutate(before, { onError: (e) => toast.show(errorText(t, e), "error") }),
-        });
-      },
-      onError: (e) => toast.show(errorText(t, e), "error"),
-    });
   return (
     <Dialog
       open={open}
-      onOpenChange={(o) => !o && close()}
+      onOpenChange={(o) => !o && onClose()}
       title={t("agentPage.access.builtin")}
       closeLabel={t("common.close")}
     >
-      <Locked when={quick.set.isPending}>
-        <DialogBody>
-          <ul className="level-list" aria-label={t("access.kind.builtin")}>
-            {builtins.map((r) => {
-              const name = resourceName(t, r, items);
-              const now = level(r);
-              return (
-                <LevelRow
-                  key={r.id}
-                  icon={<ResourceIcon resource={r} items={items} name={name} />}
-                  area={r.area}
-                  name={name}
-                  hint={levelText(t, r, now, g)}
-                  asks={asksAt(r, now, agent.approvalsLevel).map((x) => toolLabel(t, r, x))}
-                  extra={builtinNote(r, now)}
-                  levels={r.levels}
-                  value={now}
-                  onChange={editable ? (l) => setDraft((d) => ({ ...d, [r.id]: l })) : undefined}
-                />
-              );
-            })}
-          </ul>
-          <AlwaysApprove connectionId={null} />
-        </DialogBody>
-      </Locked>
+      <DialogBody>
+        <ul className="level-list" aria-label={t("access.kind.builtin")}>
+          {builtins.map((r) => {
+            const name = resourceName(t, r, items);
+            const now = levels[r.id] ?? "none";
+            return (
+              <LevelRow
+                key={r.id}
+                icon={<ResourceIcon resource={r} items={items} name={name} />}
+                area={r.area}
+                name={name}
+                hint={levelText(t, r, now, g)}
+                asks={asksAt(r, now, agent.approvalsLevel).map((x) => toolLabel(t, r, x))}
+                extra={builtinNote(r, now)}
+                levels={r.levels}
+                value={now}
+                onChange={editable ? (l) => saveLevels([r], l) : undefined}
+              />
+            );
+          })}
+        </ul>
+        <AlwaysApprove connectionId={null} />
+      </DialogBody>
       <DialogFooter>
-        {editable ? (
-          <>
-            <Button onClick={close}>{t("common.cancel")}</Button>
-            <Button
-              variant="primary"
-              disabled={Object.keys(changes).length === 0}
-              loading={quick.set.isPending}
-              onClick={save}
-            >
-              {t("common.save")}
-            </Button>
-          </>
-        ) : (
-          <Button onClick={close}>{t("common.close")}</Button>
-        )}
+        <Button variant="primary" onClick={onClose}>
+          {t("newAgentCard.app.done")}
+        </Button>
       </DialogFooter>
     </Dialog>
   );

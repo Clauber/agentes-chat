@@ -108,19 +108,34 @@ export const runBrainOf = (run: { brain?: string | null }, agent?: { brain?: str
  */
 const CLI_VERSION_SQL = "[0-9]+(?:\\.[0-9]+)+(?:[-+][0-9A-Za-z.]+)?";
 
+/** `agent_runs.cli`'s name for the CLI of a computer brain. */
+const cliNameOf = (kind: BrainKind) => (kind === "claude_code" ? "claude" : kind);
+
 /**
  * Stores the brain a run thinks with now (`agent_runs.brain`), and for a computer brain on `machineId` its CLI and the
  * version that computer last reported (`agent_runs.cli`, `<cli> <version>`, null when it said none): the failures by
  * CLI version (`operatorCliRuns`).
  */
 export async function recordRunBrain(db: Executor, runId: string, kind: BrainKind, machineId?: string) {
-  const name = kind === "model" ? null : kind === "claude_code" ? "claude" : kind;
+  const name = kind === "model" ? null : cliNameOf(kind);
   const cli =
     name && machineId
       ? sql`(select ${name}::text || ' ' || substring(${schema.machines.executors} -> ${name}::text ->> 'version' from ${CLI_VERSION_SQL}::text)
           from ${schema.machines} where ${schema.machines.id} = ${machineId})`
       : null;
   await db.update(schema.agentRuns).set({ brain: kind, cli }).where(eq(schema.agentRuns.id, runId));
+}
+
+/**
+ * The version a turn's own CLI said it is (`BrainTurnTimings.cli`), over the computer's: a process kept from before a
+ * CLI moved, or a sign-in several agents share, may run another than the computer's list says.
+ */
+export async function recordRunCli(db: Executor, runId: string, kind: BrainKind, version: string) {
+  const cli = `${cliNameOf(kind)} ${version}`;
+  await db
+    .update(schema.agentRuns)
+    .set({ cli })
+    .where(and(eq(schema.agentRuns.id, runId), sql`${schema.agentRuns.cli} is distinct from ${cli}`));
 }
 
 /**

@@ -40,7 +40,8 @@ export function useFieldControl(props: { id?: string; "aria-describedby"?: strin
 }
 
 export interface FieldProps {
-  label: ReactNode;
+  /** Left out only where the words over the control name it already (a step's title), by its `aria-labelledby`. */
+  label?: ReactNode;
   /** Defaults to a generated id. The control picks it up automatically. */
   id?: string;
   /**
@@ -81,16 +82,17 @@ export function Field({ label, id, example, error, labelAside, hint, group, clas
     </label>
   );
   // The ⓘ sits outside the <label>: the label stays the control's name, and pressing the ⓘ never reaches the control.
-  const labelEl = hint ? (
-    <span className="ac-hintline">
-      {labelOnly}
-      <InfoHint name={hint.name} id={hintId}>
-        {hint.text}
-      </InfoHint>
-    </span>
-  ) : (
-    labelOnly
-  );
+  const labelEl =
+    label === undefined ? null : hint ? (
+      <span className="ac-hintline">
+        {labelOnly}
+        <InfoHint name={hint.name} id={hintId}>
+          {hint.text}
+        </InfoHint>
+      </span>
+    ) : (
+      labelOnly
+    );
   return (
     <FieldContext.Provider
       value={{
@@ -366,19 +368,18 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function 
  * Input with a fixed prefix, e.g. "agentes.chat/" + address, or a small action inside its end (a ghost `sm` icon
  * button: the + that adds what's typed).
  */
-export const AffixInput = forwardRef<
-  HTMLInputElement,
-  Omit<InputProps, "size"> & { prefix?: ReactNode; action?: ReactNode }
->(function AffixInput({ prefix, action, className, invalid, ...rest }, ref) {
-  const { labelledBy: _, ...wiring } = useFieldControl({ ...rest, "aria-invalid": invalid ?? rest["aria-invalid"] });
-  return (
-    <div className={cx("ac-input-affix", className)}>
-      {prefix && <span className="ac-input-affix__prefix">{prefix}</span>}
-      <input ref={ref} {...rest} {...wiring} />
-      {action && <span className="ac-input-affix__action">{action}</span>}
-    </div>
-  );
-});
+export const AffixInput = forwardRef<HTMLInputElement, InputProps & { prefix?: ReactNode; action?: ReactNode }>(
+  function AffixInput({ prefix, action, className, invalid, size = "md", ...rest }, ref) {
+    const { labelledBy: _, ...wiring } = useFieldControl({ ...rest, "aria-invalid": invalid ?? rest["aria-invalid"] });
+    return (
+      <div className={cx("ac-input-affix", size === "sm" && "ac-input-affix--sm", className)}>
+        {prefix && <span className="ac-input-affix__prefix">{prefix}</span>}
+        <input ref={ref} {...rest} {...wiring} />
+        {action && <span className="ac-input-affix__action">{action}</span>}
+      </div>
+    );
+  },
+);
 
 /**
  * Search box above a list: the shared SearchField (a field of the ruler; `size="sm"` in

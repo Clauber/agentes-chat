@@ -25,7 +25,7 @@ import { formatBytes } from "./format";
 import { pictureSize } from "./image-size";
 import type { MachineCaller } from "./machine-hub";
 import type { ArtifactCapture } from "./run-tools";
-import { replyThreadOf } from "./runs";
+import { askedByRunOf, replyThreadOf } from "./runs";
 import { type ComputerHandle, withConnectedMachine } from "./sandbox";
 import { BUILTIN_SCOPES, freshGrantedKeys, isAllowed, toolAccess } from "./tools/scopes";
 import type { ToolContext, ToolOutput } from "./tools/types";
@@ -473,7 +473,7 @@ export async function uploadFromComputer(
   const upload = await createUpload(deps.db, {
     orgId: ctx.orgId,
     agentId: ctx.agentId,
-    runId: ctx.runId,
+    runId: askedByRunOf(ctx),
     channelId: ctx.channelId,
     threadId: replyThreadOf(ctx),
     computer: computer.ref,

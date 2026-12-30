@@ -2,6 +2,8 @@ import type { PubSub } from "@agenteschat/adapters";
 import { and, type Database, type Executor, eq, gte, schema, sql } from "@agenteschat/db";
 import { runAuthority } from "./authority";
 import { callAskBehind } from "./calls/asked";
+import { CALL_LINE_JOB } from "./calls/calls";
+import { askingCallOf, unsayable, type WaitingCall, waitingCallOf } from "./calls/waiting";
 import { threadIsConfidential } from "./confidential";
 import { answersQuestion } from "./consultations";
 import { getChannelCached } from "./context";
@@ -10,8 +12,9 @@ import { publishMessageCreated } from "./events";
 import { plainWords } from "./format";
 import { insertMessage, messageView } from "./messages";
 import { missionOfThread } from "./missions";
+import { enqueueBatch } from "./outbox";
 import { runReadOutside } from "./outside";
-import { endsWithSentinel, isSentinelOnly } from "./reply-policy";
+import { endsWithSentinel, isSentinelOnly, PASS_TOOL } from "./reply-policy";
 import { personAmong } from "./run-inbox";
 import { type RunRow, runColumns } from "./run-state";
 import { type AgentRun, isTerminal, replyThreadOf } from "./runs";
@@ -35,6 +38,13 @@ export const SAY_NOW_MAX = 200;
 
 /** A call of `say_now`, by its name as a computer brain's bridge or the gateway records it. */
 export const isSayNow = (name: string) => name === SAY_NOW_TOOL || name.endsWith(`__${SAY_NOW_TOOL}`);
+
+/**
+ * A call that did some of the run's work. Its line on the way (`say_now`) is talk, and a `pass` says it has nothing to
+ * do: refused because a person wrote meanwhile, it found nothing the people weren't told.
+ */
+export const isWorkCall = (name: string) =>
+  !isSayNow(name) && name !== PASS_TOOL && name !== `mcp__agentes__${PASS_TOOL}`;
 
 /** What a run told them on the way (`Transcript.saidNow`): the line, its message, and its assistant turn (model loop). */
 export interface SaidNow {
@@ -76,7 +86,7 @@ export async function sayNowApplies(
     if (thread && (await missionOfThread(db, run.orgId, thread))) return false;
     return (await runAuthority(db, run)).kind === "person";
   }
-  // Asked out loud in a call (`call_ask`): the call already heard it take the ask, and hears its answer.
+  // Asked out loud in a call (`call_ask`): its line is said there (`sayInCall`), never posted.
   const meta =
     triggerMeta !== undefined
       ? triggerMeta
@@ -115,6 +125,8 @@ const REFUSED = {
   words:
     "Not posted: write one short line for a person, in their language, saying what you'll do. No tool or function names, no file paths, no code.",
   empty: "Not posted: the line is empty.",
+  heard: "Not said: not everyone who hears that call may hear this. Go on, and end with your answer.",
+  kept: "Not said: what you read isn't for the call as it is. Go on, and end with your answer.",
 } as const;
 
 const refused = (content: string, isError = true): ToolOutput => ({ content, isError });
@@ -249,6 +261,8 @@ export function createSayNowToolSource(deps: { pubsub?: PubSub }): ToolSource {
       const run = await runOf(ctx);
       if (!run || run.background) return refused(REFUSED.nobody);
       if (run.workId) return refused(REFUSED.work);
+      const call = await waitingCallOf(ctx.db, run);
+      if (call) return sayInCall(ctx.db, run, call, text);
       if (!(await sayNowApplies(ctx.db, run))) return refused(REFUSED.nobody);
       const outcome = await ctx.db.transaction(async (tx) => {
         // Under the run's lock: two calls at once post one line.
@@ -316,14 +330,43 @@ export function createSayNowToolSource(deps: { pubsub?: PubSub }): ToolSource {
       };
     },
   };
+  /** The same call where a run answers an agent a live call waits on: nothing is posted, the line is said there. */
+  const aloud: ToolDefinition = {
+    ...tool,
+    description:
+      "Says one short line aloud, at once, to the person waiting in a live call for what you were asked, in their language. Once; '# Where you are' says when. Your last message is still the whole answer.",
+    describe: () => ({ title: "Tell them in the call" }),
+  };
   return {
     name: "say-now",
     async tools(ctx) {
       // The same list in every run but a background one or one between agents: where it doesn't apply, it says why.
-      // A run answering an agent's question never has it, even where every tool is listed.
+      // A run answering an agent's question has it only for a live call that waits on it, even where every tool is listed.
       if (!ctx.runId || ctx.background) return [];
+      if (await askingCallOf(ctx.db, { ...ctx, id: ctx.runId })) return [aloud];
       return (listsEveryTool(ctx) ? !(await answersQuestion(ctx)) : !(await inAgentOnlyDm(ctx))) ? [tool] : [];
     },
+  };
+}
+
+/**
+ * The line of a run a live call waits on: once a run, queued for `sayCallLine`. It returns no `saidNow`: that would cut
+ * the same words from the run's answer, which the call, or the agent that asked, needs whole.
+ */
+async function sayInCall(db: Database, run: RunRow, call: WaitingCall, text: string): Promise<ToolOutput> {
+  const why = await unsayable(db, run, call);
+  if (why) return refused(REFUSED[why]);
+  const queued = await enqueueBatch(db, [
+    {
+      orgId: run.orgId,
+      kind: CALL_LINE_JOB,
+      payload: { runId: run.id, text },
+      dedupeKey: `${CALL_LINE_JOB}:${run.id}`,
+      maxAttempts: 3,
+    },
+  ]);
+  return {
+    content: `${queued ? "Said in the call." : "You already said a line there: only one goes."} Do the work now; your last message is the whole answer, this line's words included.`,
   };
 }
 

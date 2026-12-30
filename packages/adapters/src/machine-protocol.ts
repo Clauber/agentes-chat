@@ -3189,10 +3189,13 @@ export interface BrainTurnTimings {
   cold?: BrainColdCause;
   /**
    * What differed, by name and never by value: the parts of its launch on `settings` and `warm_settings` (the keys of
-   * the runner's `signature`; `repo`: the repository's own agents and skills; `switch`: the open process took no other
-   * model or effort), and on `warm_mismatch` the block of its system text (the server's to name, by `warmMismatchAt`).
+   * the runner's `signature`; `repo`: the repository's own agents and skills; `cli`: another version of the CLI;
+   * `switch`: the open process took no other model or effort), and on `warm_mismatch` the block of its system text (the
+   * server's to name, by `warmMismatchAt`).
    */
   changed?: string[];
+  /** The CLI's version, as the process that ran the turn said it (Claude Code's `init`). */
+  cli?: string;
   /**
    * Before the turn's own start, which every measure below counts from: how long the computer took to make room for it
    * (idle CLIs closing; left out when it had room at once), and in all from the server's ask to that start (the room, the
@@ -5111,6 +5114,11 @@ export type ServerFrame =
        * fetches past its image's copy for these alone. Absent (an older server): none.
        */
       released?: string[];
+      /**
+       * The CLIs the agents of a system-mode computer run at the runner's own copy, each with the newest version they
+       * may run (its pin's). One left out, and every CLI from an older server, they run at the computer's own copy.
+       */
+      agentClis?: Record<string, string>;
     }
   /** The server closes after sending this (bad token, revoked, outdated runner). */
   | { type: "refused"; reason: "invalid_token" | "revoked" | "outdated" | "replaced"; message: string };
@@ -5705,6 +5713,7 @@ function turnTimingsOf(v: unknown): BrainTurnTimings | undefined {
       ? { cold: v.cold as BrainColdCause }
       : {}),
     ...(!v.warm && changed.length > 0 ? { changed } : {}),
+    ...(isString(v.cli) && /^\d[\w.+-]{0,39}$/.test(v.cli) ? { cli: v.cli } : {}),
     ...Object.fromEntries(measures),
     ...(evidence.length > 0 ? { evidence } : {}),
   };
@@ -6247,6 +6256,7 @@ export function parseServerFrame(raw: string): ServerFrame | null {
   ) {
     return null;
   }
+  if (f.type === "clis.pins" && f.agentClis !== undefined && !isObject(f.agentClis)) return null;
   if (f.type === "browser.handoff" && (!isString(f.agentId) || (f.handoff !== null && !isObject(f.handoff)))) {
     return null;
   }

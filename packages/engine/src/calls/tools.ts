@@ -1,22 +1,30 @@
 import { type CallPace, type VoiceService, VoiceServiceError, type VoiceWord } from "@agenteschat/adapters";
-import { and, type Database, type Executor, eq, isNull, ne, schema } from "@agenteschat/db";
+import { and, type Database, desc, type Executor, eq, isNotNull, isNull, ne, schema, sql } from "@agenteschat/db";
 import { getAgentCached } from "../agents";
+import { audienceSql } from "../audience";
+import { UUID } from "../authority";
 import { agentUsesScreen, browserOnDesktop, endCallControls, openHandoffOn } from "../browser/handoff";
 import { runBrowserProfile } from "../browser/profiles";
 import { agentBrowserPage, openAgentBrowser } from "../browser/tools";
 import { caches } from "../cache";
 import { dmsSpent, oneMember } from "../chat-tools";
+import { threadIsConfidential } from "../confidential";
+import { headsUpSql } from "../consultations";
+import { getChannelCached } from "../context";
+import { isAgentOnlyDm } from "../dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { clockOf } from "../format";
 import { callWhenBack, type MachineCaller } from "../machine-hub";
 import { getMachine } from "../machines";
 import { setNoticePref } from "../notice-prefs";
+import { runReadOutsideById } from "../outside";
 import { place } from "../places";
 import { typedPersonBehindCall } from "../requester";
-import { machineScope, type RunRef, screenPersonOf, toolMachineId } from "../right-hand-seats";
+import { soleReader } from "../right-hand";
+import { machineScope, type RunRef, SHARED_SEAT, screenPersonOf, toolMachineId } from "../right-hand-seats";
 import { REQUEST_PERMISSION_TOOL } from "../tools/permission";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
-import { untrustedBlock } from "../untrusted";
+import { neutralizeUntrusted, untrustedBlock } from "../untrusted";
 import { closedReasons, type NotCalled, RING_REASON_CHARS, startAgentCall } from "./agent-rings";
 import { askedBeforeGuest, callAskBehind, otherWork } from "./asked";
 import { type CallsEngine, inviteByName } from "./bridge";
@@ -26,6 +34,8 @@ import {
   type CallsDeps,
   callHere,
   callViewFor,
+  MEETING_NAME,
+  meetingIdentity,
   outsideMeetingOf,
   publishCall,
   screenStopped,
@@ -34,50 +44,71 @@ import {
 import { callControls, requireInCallWith } from "./control";
 import { tellNow } from "./now";
 import { changedAs, keepPace } from "./pace";
-import { callChannel, callTranscript, markedLine } from "./recap";
+import { callOfRecap, callTranscript, markedLine, rosterOf } from "./recap";
+import { guestHere, JOIN_GRACE_MS, present } from "./seats";
 import { CALL_PERSON_TOOL, INVITE_TO_CALL_TOOL } from "./tool-names";
+import { askedCallOf, callOfRun, liveCallOf } from "./waiting";
 
-const { agents, agentRuns, calls, callParticipants } = schema;
+const { agentConsultations, agents, agentRuns, calls, callParticipants } = schema;
 
 export const READ_CALL_TRANSCRIPT_TOOL = "read_call_transcript";
+/** One answer's lines: under the Tool Gateway's own cap, which would cut a line in half and the envelope's end with it. */
+const TRANSCRIPT_PAGE_CHARS = 45_000;
 
 /**
  * What was said in a call (ADR 0298), for an agent that reads its conversation: the same reach as `read_conversation`
- * (`readable`), never more. The call's id is on its recap card.
+ * (`readable`), never more.
  */
 export function callTranscriptTool(readable: (ctx: ToolContext) => Promise<{ channels: string[] }>): ToolDefinition {
   return {
     name: READ_CALL_TRANSCRIPT_TOOL,
     description:
-      "Read what was said in a call, line by line with who said it and when: `call_id` is on the call's recap card (`callId`).",
+      "Read what was said in a call, line by line with who said it and when. `call_id`: the call's id, or its recap message's. A long call comes in parts: the answer says the `from_minute` to go on from.",
     scope: "context:read",
     inputSchema: {
       type: "object",
-      properties: { call_id: { type: "string", maxLength: 36 } },
+      properties: { call_id: { type: "string", maxLength: 36 }, from_minute: { type: "number", minimum: 0 } },
       required: ["call_id"],
       additionalProperties: false,
     },
     async execute(input, ctx) {
       const notFound = { content: "Not found, or not a call you can read.", isError: true };
-      const callId = typeof input.call_id === "string" ? input.call_id.trim() : "";
-      if (!/^[0-9a-f-]{36}$/i.test(callId)) return notFound;
-      const channelId = await callChannel(ctx.db, ctx.orgId, callId);
-      if (!channelId) return notFound;
+      const id = typeof input.call_id === "string" ? input.call_id.trim() : "";
+      if (!UUID.test(id)) return notFound;
+      const call = await callOfRecap(ctx.db, ctx.orgId, id);
+      if (!call) return notFound;
+      const meeting = await outsideMeetingOf(ctx.db, call);
       // Whoever asked for this run in an outside meeting heard it, wherever the run is. A guest of a direct call reads
       // nothing of it: what was said before they came is the conversation's.
-      const heard =
-        (await callAskBehind(ctx.db, ctx))?.callId === callId &&
-        (await outsideMeetingOf(ctx.db, { id: callId, orgId: ctx.orgId })) !== null;
-      if (!heard && !(await readable(ctx)).channels.includes(channelId)) return notFound;
-      const lines = await callTranscript(ctx.db, ctx.orgId, callId);
+      const heard = meeting !== null && (await callAskBehind(ctx.db, ctx))?.callId === call.id;
+      if (!heard && !(await readable(ctx)).channels.includes(call.channelId)) return notFound;
+      const lines = await callTranscript(ctx.db, ctx.orgId, call.id);
       if (lines.length === 0) return { content: "Nothing was heard in this call." };
-      const text = lines
-        .map((l) => {
-          const who = l.name ? `${l.name}${l.outside ? " (not recognised)" : ""}` : l.speaker;
-          return `[${clockOf(l.startMs / 1000)}] ${who}: ${markedLine(l)}`;
-        })
-        .join("\n");
-      return { content: untrustedBlock("call transcript", text, 60_000) };
+      const nameOf = new Map((await rosterOf(ctx.db, call)).map((r) => [r.speaker, r.name]));
+      const guest = meeting && meetingIdentity(meeting.id);
+      const from = typeof input.from_minute === "number" ? input.from_minute : 0;
+      const left = lines.filter((l) => l.startMs >= Math.floor(from * 60_000));
+      if (left.length === 0) return { content: `Nothing was said in this call from minute ${from} on.` };
+      const page: string[] = [];
+      let size = 0;
+      for (const l of left) {
+        const unknown = l.speaker === guest && !l.name;
+        const who = unknown ? MEETING_NAME : l.name || nameOf.get(l.speaker) || "Someone";
+        const said = `[${clockOf(l.startMs / 1000)}] ${who}${unknown || l.outside ? " (not recognised)" : ""}: ${markedLine(l)}`;
+        // One line each: what is said, or written in a meeting's chat, never passes for another's line.
+        const line = said.replace(/\s+/g, " ");
+        size += neutralizeUntrusted(line).length + 1;
+        if (page.length > 0 && size > TRANSCRIPT_PAGE_CHARS) break;
+        page.push(line);
+      }
+      const next = left[page.length];
+      const more = next
+        ? `\n[There is more: go on with from_minute ${Math.floor(next.startMs / 600) / 100}. The first lines may come again]`
+        : "";
+      return {
+        content: `${untrustedBlock("call transcript", page.join("\n"), 2 * TRANSCRIPT_PAGE_CHARS)}${more}`,
+        ...(meeting ? { outside: true as const } : {}),
+      };
     },
   };
 }
@@ -87,44 +118,6 @@ export function callTranscriptTool(readable: (ctx: ToolContext) => Promise<{ cha
  * while it answers, then the tile goes back to its face by itself.
  */
 export const SCREEN_KEPT_MS = 60_000;
-
-/** The live call a run works for (`callAskBehind`), the agent still in it, or null. */
-export const callOfRun = async (db: Executor, run: Parameters<typeof askedCallOf>[1]) =>
-  (await askedCallOf(db, run))?.id ?? null;
-
-async function askedCallOf(db: Executor, run: { orgId: string; agentId: string; triggerMessageId: string }) {
-  const ask = await callAskBehind(db, run);
-  return ask && liveCallOf(db, run.orgId, run.agentId, { id: ask.callId });
-}
-
-/** The live call (by id, in a conversation, or any) the agent is in now. */
-async function liveCallOf(
-  db: Executor,
-  orgId: string,
-  agentId: string,
-  where?: { id: string } | { channelId: string },
-) {
-  const [live] = await db
-    .select({ id: calls.id, channelId: calls.channelId, screenBy: callParticipants.screenBy })
-    .from(calls)
-    .innerJoin(
-      callParticipants,
-      and(
-        eq(callParticipants.callId, calls.id),
-        eq(callParticipants.agentId, agentId),
-        eq(callParticipants.state, "in"),
-      ),
-    )
-    .where(
-      and(
-        eq(calls.orgId, orgId),
-        where && ("id" in where ? eq(calls.id, where.id) : eq(calls.channelId, where.channelId)),
-        eq(calls.state, "live"),
-      ),
-    )
-    .limit(1);
-  return live ?? null;
-}
 
 /** The call a run may act in: its conversation's, or the one its work was asked in (a guest's, in their own conversation). */
 const callAt = async (ctx: ToolContext) =>
@@ -235,12 +228,12 @@ export async function showAskedScreen(
 export const CALL_SCREEN_EMPTY_NOTE =
   "Your screen isn't showing in this call: either your computer didn't answer, or nothing is open on it and your browser didn't open there. If someone asks to see it, say so in a few words, and pass on as work what they want to see: your screen shows by itself once it is open.";
 
-/** What the talker is told while a card could turn its screen on: its work is what posts one. */
+/** What the talker is told while a card could turn its screen on: its work is what posts one, in `chat`. */
 export const CALL_SCREEN_OFF_NOTE = {
-  permission:
-    "Your screen can't show in this call yet: you don't have the permission to use your browser. If someone asks to see it, never say it's impossible: say that permission is off, and pass it on as work to do. Your work puts a card in this call's chat that turns it on in one click, then shows your screen.",
-  switch:
-    "Your screen can't show in this call yet: the desktop is switched off on your computer. If someone asks to see it, never say it's impossible: say that switch is off, and pass it on as work to do. Your work puts a card in this call's chat that turns it on in one click.",
+  permission: (chat: string) =>
+    `Your screen can't show in this call yet: you don't have the permission to use your browser. If someone asks to see it, never say it's impossible: say that permission is off, and pass it on as work to do. Your work puts a card in ${chat} that turns it on in one click, then shows your screen.`,
+  switch: (chat: string) =>
+    `Your screen can't show in this call yet: the desktop is switched off on your computer. If someone asks to see it, never say it's impossible: say that switch is off, and pass it on as work to do. Your work puts a card in ${chat} that turns it on in one click.`,
 };
 
 /** What the agent's own work reads when its screen can't show, with the switch its reply's card turns on. */
@@ -294,6 +287,15 @@ async function leftSomethingToSee(at: CallScreenAt, tool: string, seen: { hub?: 
   return hasWindow ?? !offDesktop;
 }
 
+/**
+ * Whether a run works on another desktop than its agent's tile in the call shows: the right hand has one for each person
+ * and a shared one, and its tile shows the call's own (`watchesInCall`).
+ */
+async function offItsTile(ctx: Parameters<typeof screenPersonOf>[1] & { db: Executor }, live: { channelId: string }) {
+  const place = await screenPersonOf(ctx.db, ctx);
+  return !!place && place !== ((await soleReader(ctx.db, live.channelId, ctx.agentId)) ?? SHARED_SEAT);
+}
+
 /** What it reads when it would take away a screen a person controls in the call. */
 const SCREEN_CONTROLLED: ToolOutput = {
   content:
@@ -320,6 +322,7 @@ export async function callScreenInUse(
   const live = await askedCallOf(ctx.db, ctx);
   // Never to people from outside: what is on that screen is the workspace's.
   if (!live || live.screenBy === "stopped" || (await outsideMeetingOf(ctx.db, { ...live, orgId: ctx.orgId }))) return;
+  if (await offItsTile(ctx, live)) return;
   if ((!tool.startsWith("desktop_") && !(await callScreenShows(ctx))) || !(await leftSomethingToSee(ctx, tool, seen))) {
     // Out of sight now, or nothing open: it may still go on to its desktop, or back from a profile to its own browser.
     shownRuns.delete(ctx.runId);
@@ -353,7 +356,7 @@ export async function callScreenIdle(
   shownRuns.delete(input.runId);
   const live = await liveCallOf(deps.db, input.orgId, input.agentId, { id: input.callId });
   if (live?.screenBy !== "work" || (await callControls(deps.db, live.id)).has(input.agentId)) return;
-  if (await otherWork(deps.db, input, true)) return;
+  if (await otherWork(deps.db, input, { any: true })) return;
   await deps.voice.shareAgent(input.orgId, input.callId, input.agentId, false);
   await setScreenBy(deps.db, input.callId, input.agentId, null);
 }
@@ -498,7 +501,8 @@ export function createCallVoiceToolSource(deps: CallsDeps): ToolSource {
       if (!show && (await callControls(ctx.db, live.id)).has(ctx.agentId)) return SCREEN_CONTROLLED;
       const again = input.asked_again === true;
       if (show && live.screenBy === "stopped" && !again) return SCREEN_STOPPED;
-      const off = show ? await callScreenOff(ctx) : null;
+      const away = show && (await offItsTile(ctx, live));
+      const off = away ? { why: "out_of_sight" as const } : show ? await callScreenOff(ctx) : null;
       if (off) return screenOffAnswer(off);
       const there = show ? await somethingToShow(deps.hub, ctx) : null;
       if (show && !there) return SCREEN_EMPTY;
@@ -541,7 +545,9 @@ export function createCallVoiceToolSource(deps: CallsDeps): ToolSource {
       const userId = await typedPersonBehindCall(ctx);
       if (!userId) return { content: "Nobody asked for this in the call, so nobody was called.", isError: true };
       try {
-        const { name } = await inviteByName(deps, userId, { orgId: ctx.orgId, id: live.id }, String(input.name ?? ""));
+        const askedAt = (await callAskBehind(ctx.db, ctx))?.askedAt;
+        const call = { orgId: ctx.orgId, id: live.id };
+        const { name } = await inviteByName(deps, userId, call, String(input.name ?? ""), askedAt);
         return { content: `Calling ${name} now. They aren't in the call until they answer.` };
       } catch (error) {
         // What the person may not do, or a name that is nobody's or already there: the agent says it.

@@ -21,9 +21,8 @@ import { formerById } from "@agenteschat/client/lib/directory";
 import { errorText, PartlyContinued, partlyContinuedText } from "@agenteschat/client/lib/errors";
 import { clockHour, formatShortDate, relativeTime, upperFirst } from "@agenteschat/client/lib/format";
 import { namesComputers } from "@agenteschat/client/lib/machines";
-import { onlineManager } from "@tanstack/react-query";
-import { useFocusEffect } from "expo-router";
-import { NavigationContext } from "expo-router/react-navigation";
+import { focusManager, onlineManager } from "@tanstack/react-query";
+import { NavigationContext, useFocusEffect } from "expo-router/react-navigation";
 import type { TFunction } from "i18next";
 import { startTransition, useCallback, useContext, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -520,13 +519,19 @@ export function useSettled(looked: boolean): boolean {
   return looked && settled;
 }
 
-/** Reads a list again each time its screen shows again (a screen over it closed), not as it first opens. */
+/**
+ * Reads a list again each time its screen shows again (a screen over it closed, the app back in front, as from a page it
+ * opened in the browser), not as it first opens.
+ */
 export function useRefetchOnReturn(refetch: () => Promise<unknown>) {
   const opened = useRef(false);
   useFocusEffect(
     useCallback(() => {
       if (opened.current) void refetch();
       opened.current = true;
+      return focusManager.subscribe((inFront) => {
+        if (inFront) void refetch();
+      });
     }, [refetch]),
   );
 }

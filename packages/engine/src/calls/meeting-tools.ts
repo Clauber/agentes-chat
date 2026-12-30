@@ -7,7 +7,7 @@ import { agentsByHandle } from "../agents";
 import { readableTitles } from "../artifacts";
 import { accountablePerson, fedByInbound, fedByWebhook, rootMessageId, runAuthorityById } from "../authority";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
-import { ownBodySql, ownTypedSql } from "../message-origin";
+import { ownTypedSql, wordsOf } from "../message-origin";
 import { callAskOf } from "../notices";
 import { place } from "../places";
 import { callAuthority, personLocale, typedPersonBehindCall } from "../requester";
@@ -276,6 +276,7 @@ export function createMeetingToolSource(calls: () => CallsEngine | undefined): T
 
 /** The ask said in a call that a run's work began with, however it got to this one. */
 async function askAtRoot(ctx: ToolContext) {
+  if (!ctx.triggerMessageId) return null;
   const root = await rootMessageId(ctx.db, ctx.orgId, ctx.triggerMessageId);
   if (!root || root === ctx.triggerMessageId) return null;
   const [m] = await ctx.db
@@ -299,7 +300,7 @@ async function typedLink(ctx: ToolContext, link: string): Promise<{ surface?: st
   // What anyone outside may write feeds these: the address may be theirs.
   if (routine && (fedByWebhook(authority) || fedByInbound(authority))) return null;
   const rows = await ctx.db
-    .select({ body: ownBodySql(), meta: messages.meta })
+    .select({ body: messages.body, meta: messages.meta, origin: messages.origin, authorType: messages.authorType })
     .from(messages)
     .where(
       routine
@@ -314,7 +315,12 @@ async function typedLink(ctx: ToolContext, link: string): Promise<{ surface?: st
     )
     .orderBy(desc(messages.createdAt))
     .limit(OWN_LINES);
-  const said = rows.find((m) => holds(m.body));
+  // A routine's own words are its instructions, posted for it.
+  const words = (m: (typeof rows)[number]) => {
+    const { typed, answers } = wordsOf(m);
+    return routine ? m.body : [typed, ...answers.map((a) => a.answer)].join("\n");
+  };
+  const said = rows.find((m) => holds(words(m)));
   if (!said) return null;
   const { surface } = (said.meta?.via ?? {}) as { surface?: unknown };
   return typeof surface === "string" ? { surface } : {};

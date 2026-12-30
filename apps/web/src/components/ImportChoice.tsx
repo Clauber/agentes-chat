@@ -15,14 +15,24 @@ import {
   RadioGroup,
 } from "@agenteschat/ui";
 import type { TFunction } from "i18next";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { failedOffline } from "@/chat/offline";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { accessOf, ImportAccess, WhoUses } from "@/components/ImportAccess";
 import type { ImportFlowState } from "@/components/ImportFlow";
 import { SectorChip } from "@/components/SectorSelect";
 import type { FlowStep, ImportWorkflow } from "@/lib/import";
-import { agentOwn, blockedItems, choosable, importApplyErrorText, itemId, picksOf } from "@/lib/import-flow";
+import {
+  agentOwn,
+  blockedItems,
+  choosable,
+  comesByDefault,
+  importApplyErrorText,
+  itemId,
+  kindIds,
+  picksOf,
+} from "@/lib/import-flow";
 import { fromApiRule, ruleSentence, scheduleSentence } from "@/lib/recurrence";
 
 /** What comes with the agents, a row each in the second step, in this order. */
@@ -83,7 +93,7 @@ export function useChoiceSheet({
   const lang = i18n.language;
   const planned = flow.planned;
   const [view, setView] = useState<View>(START);
-  // The onboarding's one agent, by its key; the first that can come until the person picks another.
+  // The onboarding's one agent, by its key; the first that comes by default until the person picks another.
   const [chosen, setChosen] = useState<string | null>(null);
   // A new read starts over at the first step.
   const [of, setOf] = useState(planned);
@@ -92,8 +102,8 @@ export function useChoiceSheet({
     setView(START);
     setChosen(null);
   }
-  const canCome = (planned?.items ?? []).filter((i) => i.kind === "agent" && choosable(i)).map((i) => i.key);
-  const chosenKey = one ? ((chosen && canCome.includes(chosen) ? chosen : canCome[0]) ?? null) : null;
+  const canCome = (planned?.items ?? []).filter((i) => i.kind === "agent" && choosable(i));
+  const chosenKey = one ? ((canCome.find((i) => i.key === chosen) ?? canCome.find(comesByDefault))?.key ?? null) : null;
   // Only the one picked comes, with what is its own: the pick follows the choice.
   const { only } = flow;
   useEffect(() => {
@@ -263,7 +273,7 @@ export function useChoiceSheet({
                 : "indeterminate"
         }
         disabled={can.length === 0}
-        onCheckedChange={(next) => flow.toggle(can.map(itemId), next)}
+        onCheckedChange={(next) => flow.toggle(kindIds(rows, next), next)}
         onOpen={() => setView({ step, open: { group: g } })}
       />
     );
@@ -291,6 +301,7 @@ export function useChoiceSheet({
         lead={leadOf(i)}
         title={titleOf(i)}
         line={ownLine(i.key)}
+        who={accessOf(flow, i, t)}
         sector={sectorOf(i)}
       />
     ));
@@ -310,6 +321,7 @@ export function useChoiceSheet({
           ) : (
             <div className="imp-rows imp-choice">{rows}</div>
           )}
+          <ImportAccess flow={flow} />
           {others.length > 0 && (
             <p className="imp-sheet__text">
               {others.length > NAMED_OTHERS
@@ -388,7 +400,12 @@ export function useChoiceSheet({
   let body: ReactNode;
   if (steps[step] === "who") {
     title = nothing ? t("onboarding.import.nothingNew") : t("onboarding.import.choose.who");
-    body = <ul className="imp-rows imp-choice">{agents.map(row)}</ul>;
+    body = (
+      <>
+        <ul className="imp-rows imp-choice">{agents.map(row)}</ul>
+        <ImportAccess flow={flow} />
+      </>
+    );
   } else if (steps[step] === "with") {
     title = t("onboarding.import.choose.with");
     body = (
@@ -564,6 +581,7 @@ function PickRow({
       <label htmlFor={rowId} className="imp-row__text ac-actrow__text">
         <span className="imp-row__title">{title}</span>
         <span className="imp-row__line">{why ?? codeAndBold(line)}</span>
+        {!why && <WhoUses who={accessOf(flow, item, t)} />}
       </label>
       {can && sector}
     </li>
@@ -577,6 +595,7 @@ function OneRow({
   lead,
   title,
   line,
+  who,
   sector,
 }: {
   value: string;
@@ -584,6 +603,7 @@ function OneRow({
   lead: ReactNode;
   title: string;
   line: string;
+  who: ComponentProps<typeof WhoUses>["who"];
   sector: ReactNode;
 }) {
   const rowId = useId();
@@ -596,12 +616,14 @@ function OneRow({
       {radio ? (
         <label htmlFor={rowId} className="imp-row__text ac-actrow__text">
           <span className="imp-row__title">{title}</span>
-          <span className="imp-row__line">{line}</span>
+          <span className="imp-row__line">{codeAndBold(line)}</span>
+          <WhoUses who={who} />
         </label>
       ) : (
         <span className="imp-row__text ac-actrow__text">
           <span className="imp-row__title">{title}</span>
-          <span className="imp-row__line">{line}</span>
+          <span className="imp-row__line">{codeAndBold(line)}</span>
+          <WhoUses who={who} />
         </span>
       )}
       {sector}

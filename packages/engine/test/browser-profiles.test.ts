@@ -324,6 +324,31 @@ test("one agent at a time: the other waits, then hears who has it; the turn ends
   expect((await b.call(bia, "browser_open", { url: "https://chat.example/" })).isError).toBeFalsy();
 });
 
+test("a background task, which has no run, takes the turn in its agent's default profile", async () => {
+  const b = await profilesSetup();
+  const p = await b.profile([f.agent.id, b.bia.id]);
+  await setAgentBrowserProfile(f.db, f.owner.id, f.org.id, f.agent.id, p.id);
+  await setAgentBrowserProfile(f.db, f.owner.id, f.org.id, b.bia.id, p.id);
+  const task: ToolContext = {
+    db: f.db,
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    runId: "",
+    channelId: f.general.id,
+    threadRootId: "",
+    triggerMessageId: "",
+    bridge: { machineId: b.machineId, taskId: crypto.randomUUID() },
+  };
+  const opened = await b.call(task, "browser_open", { url: "https://chat.example/" });
+  expect(opened.isError).toBeFalsy();
+  expect(opened.data?.browserProfile).toEqual({ id: p.id, name: "Shop chat" });
+  expect((await b.call(task, "browser_read", {})).isError).toBeFalsy();
+  // Nobody else drives the page meanwhile, another task of the same agent included.
+  const other = { ...task, bridge: { machineId: b.machineId, taskId: crypto.randomUUID() } };
+  for (const ctx of [await runOf(b.bia.id), other])
+    expect((await b.call(ctx, "browser_open", { url: "https://chat.example/" })).content).toStartWith("profile_busy");
+});
+
 test("a revoke stops the holder's very next command and sends its run back to its own browser", async () => {
   const b = await profilesSetup();
   const p = await b.profile([f.agent.id]);

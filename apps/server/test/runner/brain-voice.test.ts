@@ -171,6 +171,7 @@ function setup(kind: "own" | "shared", over: Partial<VoiceBrainsOptions> = {}) {
     relay: { socketPath: "/run/agentes-bridge/21000/mcp.sock", command: ["agentes-runner"] },
     where: async () => ({ folder: home, cwd: home }),
     text: never("its folder's text"),
+    cli: () => FAKE,
     launch: async () => ({
       command: [process.execPath, FAKE],
       env: { PATH: process.env.PATH, FAKE_CLAUDE_LOG: log, ...extraTool(), CLAUDE_CONFIG_DIR: accountHome },

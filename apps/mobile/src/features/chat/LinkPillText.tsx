@@ -13,12 +13,12 @@ import { useColors } from "../shared/hooks";
 import { SiteIcon } from "../shared/SiteIcon";
 import { LinkWords } from "./LinkWords";
 import { pillLook } from "./logic";
-import { useChipLine, useRowLook } from "./look";
+import { useChipLine, useInBubble } from "./look";
 import { useRowEnv } from "./row-env";
 
-/** A pill's plate and words where it stands (`pillLook`): this conversation's look, and the bubble's ink under it. */
+/** A pill's plate and words where it stands (`pillLook`): in a bubble or on the page, and the bubble's ink under it. */
 function usePillLook(ink: string | undefined) {
-  return pillLook(useRowLook().style === "bubbles", useColors(), ink);
+  return pillLook(useInBubble(), useColors(), ink);
 }
 
 const KIND_ICON: Record<NonNullable<LinkPill["kind"]>, IconName> = {

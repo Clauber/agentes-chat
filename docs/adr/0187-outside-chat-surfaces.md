@@ -12,7 +12,7 @@
   with `voice_clips.via` carried by the voice job) and `deliveries.ts` (`queueSurfaceDelivery` from the
   `notifications.message` job, which shares `quietForPeople` with `notifyMessage`; the `surface.fallback` job;
   `pruneSurfaceRows` beside the message partitions upkeep) and `reactions.ts` (§14: `reactFromSurface`, and
-  `queueSurfaceReaction` from `addAgentReaction`, migration 0410) and `approvals.ts` (`decideSurfaceApproval`, ADR 0226) and `relay.ts` (`planSurfaceRelay`, §13, called by `send_dm` in `chat-tools.ts`) and `turn.ts` (`surfaceRefusal`, called by the tool gateway;
+  `queueSurfaceReaction` from `addAgentReaction`, migration 0410) and `approvals.ts` (`decideSurfaceApproval`, ADR 0226) and `relay.ts` (`planSurfaceRelay`, §13, called by `send_dm` in `chat-tools.ts`) and `told-there.ts` (§17) and `turn.ts` (`surfaceRefusal`, called by the tool gateway;
   the turn's line is in `context.ts`; a forwarded message steered into a run counts in `outside.ts`); the `surface_linked`, `surface_unlinked` and `surface_request` emails in `email.ts`, undone by
   `undoSurfaceLink` (`POST /api/app/surface-undo`); server
   `apps/server/src/surface/app.ts` (`createSurfaceApp`), served by `operatorFetch` in
@@ -135,6 +135,8 @@ is set null when the link ends), so a reply still waiting falls back to the app.
   the right hand are checked again when listed. The card of one of the few approvals the linked person may decide
   from the surface also carries `approval { id, title }`: what will happen, in their language, for the service to show
   whole with two buttons (ADR 0226). Any other approval's card goes out with its link into the app.
+- A list full of what nobody waits for never holds back an answer: past the limit, answers go first, and of what is
+  unprompted at most 5 of one link are listed at once (`UNPROMPTED_PER_LINK`), each link's next before another's later.
 - `POST /approvals/{approvalId}/decision { externalId, decision }` is that person's tap: approve or refuse, by the
   app's own rule of who decides, and only for an approval that link was sent with buttons (ADR 0226).
 - `POST /deliveries/taken { sent, unsent }`: `sent` marks the DM read up to that message; `unsent` (the service
@@ -543,7 +545,8 @@ gets that, where the teammate has a link. Nothing in the schema changes.
   (`RELAY_PER_PAIR_DAY`: a message and a follow-up or two, never a conversation carried on through the right hand)
   and 10 to one teammate from everyone (`RELAY_PER_RECIPIENT_DAY`: their chat stays theirs, and a busy workspace
   waits in the app), and 20 from one person to everyone together (`RELAY_PER_REQUESTER_DAY`: a few notes, never a
-  mailing through other people's chats). The 10 are the chat's: a sender linked to several accounts (§10) gets 10 a
+  mailing through other people's chats). What a person asked to hear themselves (§17) is under none of them and counts
+  in none. The 10 are the chat's: a sender linked to several accounts (§10) gets 10 a
   day across all of them, not 10 each. Past any of them, the message stays in the app. Every message sent with the flag carries
   `meta.surfaceRelay`, the requester's name only on one allowed out, so one refused stays in the app even while the
   teammate's own DM is on the surface (§4), instead of going there unprompted past the limits. Nor does an unprompted post of a run another
@@ -651,8 +654,59 @@ final?" written on the surface is about the last thing in that chat, though newe
 - Rejected: a conversation per surface. What was started in one place is followed up in the other, and one memory of
   both is what makes that work.
 
+### 17. Told on one's own outside chat
+Added 2026-12-28. A person who asks the right hand, in their own words, to hear of something on their own <surface> gets
+it there, now or when it happens. Nothing in the schema changes.
+- What the right hand reads: one line of "# Where you are" says whether it can write to the person's outside chat now, by
+  the service's name and never the number: linked, linked but not written from in 30 days (nothing can be sent first),
+  or not linked, with the one way to link it (`offer_open_page`, `linked_accounts`). Only where a chat surface is
+  bridged, and not on a turn read there already.
+- Now: `send_dm` with `outside_chat` to the very person of the conversation posts the message there and relays it to
+  them (§13), with no line naming who asked. Without the flag it is refused as before, and so is one that can't go, with
+  the reason, since the reply itself is the way to tell them.
+- Later: `outside_chat` on `create_routine`, `update_routine`, `schedule_reminder`, `follow_up` and `tell_agent`, listed to
+  the right hand alone. Only for themselves: a reminder for a colleague, or another's routine, takes none.
+- Whose word it is (`askedForOwnChat`, now and later alike): the message that asks is the person's own, never a token's, a
+  forwarded one or another agent's, and they named the surface themselves: in what they wrote or answered in that
+  conversation in the last day, by writing from the surface, or by answering the agent's own question that names it. It is
+  required whatever the run read, so no page, email or wiki page can ask for it, and an answer to "how often?" still counts
+  after a first message that named it. `namesSurface` reads the name without spaces around it (Japanese, Chinese, Korean)
+  and by what people call it (`ALSO_CALLED`), in §13 too. Refused, the tool says which it was: not theirs, or never
+  named, with what to have them write.
+- Where it is kept (`surfaces/told-there.ts`): `toldThere { userId, linkId, off? }` in the routine's `target`, which already
+  says where it reports (a reminder is a routine), or in the `meta` of the message that asked, for whatever comes back to
+  that request in the conversation it was made in: any run whose chain roots in it (`rootMessageId`) but the one that
+  answered it. What such work posts in other conversations stays there. It names the link it was made for, so it ends
+  when that link ends, and a new link doesn't revive it. A client can't write it: an edit's target keeps the wish the
+  routine had, a copy and a take-over drop it.
+- Going out (`queueToldThere`, in the message's `notifications.message` job): a relay from the person to themselves,
+  `meta.surfaceRelay` with `own`, named by the agent that posted it, so the service sends it as any relay, with its
+  notice outside the chat app's window. The delivery says so (`relay { from, own: true }`), so the service can word
+  that notice as the person's own ask, not a teammate's. No daily count holds it, and it takes none of the room §13 leaves other people's
+  messages: a person may ask to hear of as much as they like. What bounds it is the service's to know, as only it knows
+  what a message costs; one it can't take stays in the app and is told there. In their DM the app tells it only
+  if it isn't sent. In a channel it is told as always (`also`). Each report is then a message of its own, never added to
+  the day's post. Cards keep their notice in the app.
+- Quiet hours are the unread nudge's: what comes within them waits until they end (`surface.told_there` job), the app
+  telling it meanwhile, and isn't sent if it was read there by then. A one-off comes at the moment the person named.
+- When it can't go it stays in the app, and the routine's next message ends with why and the way back, once until one
+  goes out again (`toldThereNote`). A routine whose link ended says so once and forgets the wish. What has no next one (a
+  reminder, a follow-up, handed work) ends with it itself (`stayedHere`). The service gives no reason for a refusal, so
+  the line gives both ways back: a message there, or START, which a service with a stop word opens again on. Only the
+  person's own DM with an agent says it in the message. Where others read it too, the message says nothing of it: the
+  line goes to the person alone, as an item of their inbox that opens the message (`notifyAside`).
+- The person says so and it stops: a routine or a reminder by `update_routine` with `outside_chat: false`, everything
+  else still to come by `stop_outside_chat`, which takes the wish off their messages. `outside_chat: false` on `follow_up`
+  or `tell_agent` takes nothing off, as a model leaves it false by default, and its result names the tool that does.
+  `update_routine` says so in its result when false did turn one off, and leaves another person's alone.
+- Only its person is told of the wish: the routine's view, the calendar and a message's view leave it out. A message's
+  view also leaves out that it went to its person's own chat, or why it didn't (`metaForReaders`).
+- The routine's page, on the web and the phone, says it beside where it reports, to its person alone, and turns it off
+  (`PATCH … { toldThere: false }`, with Undo). `true` only takes that back: a wish starts in the person's own words.
+- Not covered: a value the person's browser watches (ADR 0341 §6) and an action prepared ahead (`schedule_action`).
+
 ### Later
-What a surface may send first, and a confirmation for sensitive acts, are later decisions, each with its own ADR. ADR 0226 settled the confirmation: there is none of its own. A surface turn follows the app's approval rules, and a few simple approvals the person may decide are decided on the surface with two buttons, the rest in the app. The first thing a surface sends first is the unread nudge, ADR 0234. The second is what the right hand posts by itself while the person's conversation is on the surface (§4). The third is a message a teammate asked the right hand, in so many words, to send there (§13).
+What a surface may send first, and a confirmation for sensitive acts, are later decisions, each with its own ADR. ADR 0226 settled the confirmation: there is none of its own. A surface turn follows the app's approval rules, and a few simple approvals the person may decide are decided on the surface with two buttons, the rest in the app. The first thing a surface sends first is the unread nudge, ADR 0234. The second is what the right hand posts by itself while the person's conversation is on the surface (§4). The third is a message a teammate asked the right hand, in so many words, to send there (§13). The fourth is what the person asked to be told there themselves (§17).
 
 ## Consequences
 

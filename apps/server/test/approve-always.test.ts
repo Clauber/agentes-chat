@@ -127,10 +127,19 @@ test("Aprovar sempre over HTTP: who decides approves for good, the next one runs
     ).status,
   ).toBe(404);
   expect((await api(owner, rule, { method: "DELETE" })).status).toBe(204);
+  // Undo is for who removed it, and puts the same rule back.
+  expect((await api(member, rule, { method: "PUT", json: {} })).status).toBe(404);
+  expect((await api(owner, rule, { method: "PUT", json: {} })).status).toBe(204);
+  const { rules } = (await (await api(owner, `/agents/${agentId}/approval-rules`)).json()) as Rules;
+  expect(rules).toMatchObject([{ tool: "close_ticket", action: "" }]);
+  expect(await ask("@dev fecha o 3")).toEqual([]);
+  expect((await api(owner, `/agents/${agentId}/approval-rules/${rules[0]?.id}`, { method: "DELETE" })).status).toBe(
+    204,
+  );
   expect(((await (await api(owner, `/agents/${agentId}/approval-rules`)).json()) as Rules).rules).toEqual([]);
-  const [again] = await ask("@dev fecha o 3");
+  const [again] = await ask("@dev fecha o 4");
   expect(again?.status).toBe("pending");
-  expect(closed).toHaveLength(2);
+  expect(closed).toHaveLength(3);
 });
 
 test("a tool approved for good over HTTP before it asks runs with no card; a member can't, another tool is a 409", async () => {

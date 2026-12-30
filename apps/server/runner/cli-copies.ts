@@ -23,6 +23,7 @@ import {
   type FetchName,
   type RunnerClisInfo,
 } from "@agenteschat/adapters/machine-protocol";
+import { cliVersionProblem } from "@agenteschat/providers/cli-floors";
 import {
   CLI_NO_SELF_UPDATE,
   CLI_PINS,
@@ -52,7 +53,8 @@ import { envValue, isExecutable, ownCommand, setCliPick, windowsShellLine } from
  * `progressGate`). In system mode (`shared`) only where no agent's user reaches a copy of the CLI at all (the
  * computer's setup installs them, root's, so no agent updates them), or past an older one for a vendor
  * release the server moved to (`systemCopy`, ADR 0327): root's, nobody else may change it, each linked from
- * `/usr/local/bin`, which is on every agent's PATH, where nothing else is there.
+ * `/usr/local/bin`, which is on every agent's PATH, where nothing else is there. Past an image's copy the pick is
+ * root's alone, until the server names the CLI for the agents (`linkForAgents`).
  */
 
 /**
@@ -185,7 +187,19 @@ export interface CliCopiesOptions {
    * System mode: every agent's user runs the copies, so they are root's and closed to everyone else's writes, and each
    * is linked from `bin` (`/usr/local/bin`) unless something else is there.
    */
-  shared?: { bin: string };
+  shared?: {
+    bin: string;
+    /**
+     * The folder ahead of `bin` on every agent's PATH (`AGENT_CLIS`), the login shells' file that puts it there too,
+     * whether an agent's user can start the copy at `file`, and where the computer's own `command` is for them.
+     */
+    agents?: {
+      dir: string;
+      profile: string;
+      starts: (file: string) => Promise<boolean>;
+      own: (command: string) => string | null;
+    };
+  };
   /** How long a new pin's background fetches wait here (`pinJitterMs`); a turn or a sign-in asking never waits. */
   jitterMs?: () => number;
   now?: () => number;
@@ -195,7 +209,7 @@ export class CliCopies {
   private pins: CliPins;
   private readonly platform: PinPlatform | null;
   private running: Promise<void> | null = null;
-  private readonly fetching = new Map<PinCli, Promise<Fetched>>();
+  private readonly fetching = new Map<PinCli, { version: string; done: Promise<Fetched> }>();
   private readonly failedAt = new Map<PinCli, number>();
   private readonly picked = new Map<PinCli, string | undefined>();
   private readonly states = new Map<PinCli, CliFetchState>();
@@ -206,6 +220,14 @@ export class CliCopies {
   private readonly ran: Partial<CliPins>;
   /** Background fetches start no earlier than this (`jitterMs` after a new pin). */
   private fetchFrom = 0;
+  /** When the last look at every CLI began, and whether it left a wanted download for later (its moment, a failure). */
+  private lookedAt = 0;
+  private waits = false;
+  /** The server's pins as it sent them, and of those the CLIs it named for the agents (`linkForAgents`). */
+  private sent: { pins: Partial<CliPins>; agents: ReadonlySet<string> } | null = null;
+  /** The version of the computer's own copy at the last look at it; undefined: none. */
+  private readonly ownVersion = new Map<PinCli, string | undefined>();
+  private linking: Promise<unknown> = Promise.resolve();
 
   /** System mode: the copies are the agents' (`shared`). */
   readonly forAgents: boolean;
@@ -235,12 +257,18 @@ export class CliCopies {
    * pin catching up), and a CLI once named released
    * stays so, or a system-mode runner would read its image's older copy as the pin again. Both are kept on disk for a
    * restart, which runs on them before the server's list comes.
+   *
+   * `agents`: the CLIs the agents run at the runner's copy, each with the version it may be at most (`linkForAgents`).
    */
-  async setPins(raw: unknown, released: unknown = []) {
+  async setPins(raw: unknown, released: unknown = [], agents: unknown = {}) {
     // A workspace the person connects to their desktop must not choose what it downloads and runs.
     if (this.opts.preparedHome) return;
     const given = parseCliPins(raw);
     if (!given) return;
+    const named = (agents ?? {}) as Record<string, unknown>;
+    const theirs = Object.entries(given).flatMap(([cli, pin]) => (named[cli] === pin.version ? [cli] : []));
+    this.sent = { pins: given, agents: new Set(theirs) };
+    if (await this.linkForAgents()) this.opts.onChange();
     const next = { ...CLI_PINS, ...given };
     const kept: Partial<CliPins> = {};
     for (const cli of PIN_CLIS) {
@@ -253,25 +281,44 @@ export class CliCopies {
         kept[cli] = next[cli];
       }
     }
-    const follow = new Set([...this.released, ...(Array.isArray(released) ? released.filter(isPinCli) : [])]);
-    const samePins = JSON.stringify(next) === JSON.stringify(this.pins);
-    if (samePins && follow.size === this.released.size) return;
-    if (follow.size !== this.released.size) {
-      this.released = follow;
+    const sent = [...(Array.isArray(released) ? released : []), ...theirs];
+    const follow = new Set([...this.released, ...sent.filter(isPinCli)]);
+    const moved = PIN_CLIS.filter((cli) => JSON.stringify(next[cli]) !== JSON.stringify(this.pins[cli]));
+    const newlyReleased = follow.size !== this.released.size;
+    if (moved.length === 0 && !newlyReleased) {
+      // Sent again at each reconnect, so also as a computer wakes: a download whose moment passed meanwhile is due now,
+      // not at the next timed look, which a computer awake for a few minutes may never get to.
+      if (this.waits && this.now() >= this.fetchFrom) this.lookAgain();
+      return;
+    }
+    // Both set before any write: a newer list that comes during one is never undone by this one.
+    this.released = follow;
+    this.pins = next;
+    // An earlier build's failure says nothing of the new one.
+    for (const cli of moved) this.failedAt.delete(cli);
+    if (newlyReleased) {
       await writeFile(path.join(this.opts.home, RELEASED_FILE), JSON.stringify([...follow]), { mode: 0o600 }).catch(
         () => undefined,
       );
     }
-    if (!samePins) {
-      this.pins = next;
+    if (moved.length > 0 && this.pins === next) {
       const list = JSON.stringify({ ...given, ...kept });
       await writeFile(path.join(this.opts.home, "cli-pins.json"), list, { mode: 0o600 }).catch(() => undefined);
     }
     // A copy already here is used at once; only a download waits for this computer's moment.
-    const wait = this.opts.jitterMs?.() ?? 0;
+    // One that slept through its moment for an earlier pin has none to wait for, or a newer pin at each wake would keep
+    // putting it off.
+    const slept = this.fetchFrom > this.lookedAt && this.now() >= this.fetchFrom;
+    const wait = slept ? 0 : (this.opts.jitterMs?.() ?? 0);
     this.fetchFrom = this.now() + wait;
-    void this.check();
-    if (wait > 0) setTimeout(() => void this.check(), wait).unref?.();
+    this.lookAgain();
+    // A ms past the moment: Node's timers may fire one before it by the clock, and that look would leave the download.
+    if (wait > 0) setTimeout(() => this.lookAgain(), wait + 1).unref?.();
+  }
+
+  /** A look that begins after this: one already running may have passed the CLI that moved. */
+  private lookAgain() {
+    void (this.running ? this.running.then(() => this.check()) : this.check());
   }
 
   /** The runner's copy at `cli`'s pin is on this disk. */
@@ -316,18 +363,22 @@ export class CliCopies {
   /** Every CLI looked at (cheap until a fetch is due); one look at a time, never throws. */
   check(): Promise<void> {
     this.running ??= (async () => {
+      this.lookedAt = this.now();
+      this.waits = false;
       for (const cli of PIN_CLIS) {
-        await this.look(cli).catch((err: unknown) =>
-          this.opts.log(`${cli}: ${err instanceof Error ? err.message : String(err)}`),
-        );
+        await this.look(cli).catch((err: unknown) => {
+          this.waits = true;
+          this.opts.log(`${cli}: ${err instanceof Error ? err.message : String(err)}`);
+        });
       }
+      if (await this.linkForAgents()) this.opts.onChange();
     })().finally(() => {
       this.running = null;
     });
     return this.running;
   }
 
-  private async look(cli: PinCli) {
+  private async look(cli: PinCli): Promise<void> {
     const pin = this.pins[cli];
     const own = await this.ownOf(cli);
     if (own && ownCopyServes(pin, own.version)) return this.use(cli, undefined);
@@ -338,8 +389,16 @@ export class CliCopies {
     const older = !!own || this.confined.has(cli);
     if ((!older || this.opts.preparedHome) && !this.opts.inUse(cli)) return;
     const failed = this.failedAt.get(cli);
-    if (failed && this.now() - failed < RETRY_MS) return;
-    if (this.now() < this.fetchFrom) return;
+    if ((failed && this.now() - failed < RETRY_MS) || this.now() < this.fetchFrom) {
+      this.waits = true;
+      return;
+    }
+    // A turn still fetches an earlier pin's build: this one's comes after it.
+    const going = this.fetching.get(cli);
+    if (going && going.version !== this.pins[cli].version) {
+      await going.done.catch(() => undefined);
+      return this.look(cli);
+    }
     await this.useFetched(cli, await this.fetchOnce(cli));
   }
 
@@ -431,6 +490,7 @@ export class CliCopies {
    */
   private async ownOf(cli: PinCli) {
     const own = await (this.opts.own ?? ownCopy)(cli, this.pins[cli].version, this.released.has(cli));
+    this.ownVersion.set(cli, own?.version);
     if (own && confinedCopy(own.file)) {
       if (!this.confined.has(cli)) {
         this.confined.add(cli);
@@ -443,10 +503,15 @@ export class CliCopies {
 
   /** System mode: `bin/<command>` is the runner's own link to a copy other than this pin's. */
   private async linkedElsewhere(cli: PinCli) {
+    const link = await this.binLink(cli);
+    return link !== null && link !== this.file(cli);
+  }
+
+  /** System mode: the runner's copy `bin/<command>` is its own link to; null: something else is there, or nothing. */
+  private async binLink(cli: PinCli) {
     const bin = this.opts.shared?.bin;
-    if (!bin) return false;
-    const was = await readlink(path.join(bin, CLI_COMMAND[cli])).catch(() => null);
-    return was !== null && this.runnerLink(was) && was !== this.file(cli);
+    const was = bin ? await readlink(path.join(bin, CLI_COMMAND[cli])).catch(() => null) : null;
+    return was !== null && this.runnerLink(was) ? was : null;
   }
 
   private runnerLink(target: string) {
@@ -458,7 +523,7 @@ export class CliCopies {
    * which the pin may have moved past meanwhile.
    */
   private fetchOnce(cli: PinCli): Promise<Fetched> {
-    let running = this.fetching.get(cli);
+    let running = this.fetching.get(cli)?.done;
     if (!running) {
       const pin = this.pins[cli];
       const version = pin.version;
@@ -469,14 +534,15 @@ export class CliCopies {
           return { file, pin };
         })
         .catch((err: unknown) => {
-          this.failedAt.set(cli, this.now());
+          // Of a pin moved past meanwhile, it holds nothing back.
+          if (this.pins[cli].version === version) this.failedAt.set(cli, this.now());
           const reason = failureOf(err);
           this.opts.log(`${cli}: couldn't fetch ${version}: ${err instanceof Error ? err.message : String(err)}`);
           this.tell(cli, { state: "failed", version, reason });
           throw err;
         })
         .finally(() => this.fetching.delete(cli));
-      this.fetching.set(cli, running);
+      this.fetching.set(cli, { version, done: running });
     }
     return running;
   }
@@ -505,6 +571,7 @@ export class CliCopies {
     const launch = file ? (build?.launch ?? []).map((f) => path.join(folder, f)) : [];
     setCliPick(CLI_COMMAND[cli], file, launch);
     if (file && this.opts.shared) await this.link(cli, file);
+    await this.linkForAgents([cli]);
     this.opts.log(file ? `${cli}: running the runner's own ${pin.version}` : `${cli}: running the computer's own`);
     if (file && !this.opts.preparedHome && this.ran[cli]?.version !== pin.version) {
       this.ran[cli] = pin;
@@ -533,15 +600,110 @@ export class CliCopies {
     const to = path.join(bin, CLI_COMMAND[cli]);
     const was = await readlink(to).catch((err: { code?: string }) => (err.code === "ENOENT" ? null : undefined));
     if (was === undefined || (was !== null && !this.runnerLink(was))) return;
+    await mkdir(bin, { recursive: true }).catch(() => undefined);
+    await this.linkTo(cli, to, file);
+  }
+
+  private async linkTo(cli: PinCli, to: string, file: string): Promise<boolean> {
     const tmp = `${to}.${process.pid}.tmp`;
     try {
-      await mkdir(bin, { recursive: true });
       await rm(tmp, { force: true });
       await symlink(file, tmp);
       await rename(tmp, to);
+      return true;
     } catch (err) {
       await rm(tmp, { force: true }).catch(() => undefined);
       this.opts.log(`${cli}: couldn't link ${to}: ${err instanceof Error ? err.message : String(err)}`);
+      return false;
+    }
+  }
+
+  /**
+   * The agents' own link to the runner's copy, in the folder ahead of the image's on every agent's PATH: their workers,
+   * what those start and their shells all find it there, at their next start. For a CLI the server named (`setPins`
+   * `agents`), and for one the computer has no copy of its own to run turns on: none at all, or one older than every
+   * turn needs (`CLI_FLOORS`). Never a copy past the pin sent (one held since) unless those have no other, nor one an
+   * agent's user can't start: then the copy they had stays, else the computer's own. One at a time, in order. True when
+   * a link changed.
+   */
+  private linkForAgents(clis: readonly PinCli[] = PIN_CLIS): Promise<boolean> {
+    const linked = this.linking.then(async () => {
+      let changed = false;
+      for (const cli of clis) if (await this.linkOne(cli)) changed = true;
+      return changed;
+    });
+    this.linking = linked.catch(() => undefined);
+    return linked;
+  }
+
+  private async linkOne(cli: PinCli): Promise<boolean> {
+    const agents = this.opts.shared?.agents;
+    // Before the server's list and this runner's first look, the last run's links stand.
+    if (!agents || !this.sent || !this.picked.has(cli)) return false;
+    const command = CLI_COMMAND[cli];
+    const to = path.join(agents.dir, command);
+    const was = await readlink(to).catch(() => null);
+    const inBin = await this.binLink(cli);
+    const noOwn = inBin !== null || (cli !== "git" && cliVersionProblem(cli, this.ownVersion.get(cli)) !== null);
+    const pin = noOwn || this.sent.agents.has(cli) ? this.sent.pins[cli] : undefined;
+    const picked = this.picked.get(cli);
+    // Nothing picked: the image's copy is as new.
+    if (pin && picked) {
+      const past = (file: string) => isNewerVersion(this.versionIn(cli, file), pin.version);
+      const build = this.platform ? pin.builds[this.platform] : undefined;
+      const named = build && path.join(this.folder(cli, this.opts.home, pin.version), build.executable);
+      const upTo = [named, picked, was].filter((f) => f && this.runnerLink(f) && !past(f));
+      // With no copy of the computer's to go back to, one held since beats none.
+      for (const file of new Set([...upTo, ...(noOwn ? [picked] : [])])) {
+        if (!file || !isExecutable(file)) continue;
+        if (file !== was && !(await agents.starts(file).catch(() => false))) {
+          this.opts.log(`${cli}: an agent can't start ${file}: not theirs`);
+          continue;
+        }
+        await this.forLoginShells(agents);
+        // A worker's Codex is the newest it finds, so the runner's link where the computer has none goes back too.
+        const bin = path.join(this.opts.shared?.bin ?? "", command);
+        const back = inBin !== null && inBin !== file && past(inBin) && (await this.linkTo(cli, bin, file));
+        if (file === was) return back;
+        if (await this.linkTo(cli, to, file)) {
+          this.opts.log(`${cli}: the agents run the runner's ${this.versionIn(cli, file)}`);
+          return true;
+        }
+        // The copy they had stays, but not one held since.
+        if (!was || !this.runnerLink(was) || !past(was)) return false;
+        break;
+      }
+    }
+    if (was === null) return false;
+    // To the computer's own by a link too, where it has one: turns root starts for the agents (`sharedCommand`) follow
+    // the link, and root's own pick may be the copy held.
+    const own = inBin === null ? agents.own(command) : null;
+    if (own === was) return false;
+    if (!own || !(await this.linkTo(cli, to, own))) await rm(to, { force: true });
+    this.opts.log(`${cli}: the agents run the computer's own`);
+    return true;
+  }
+
+  /** A copy's version, as its folder says it (`clis/<cli>-<version>/`). */
+  private versionIn(cli: PinCli, file: string) {
+    const [folder = ""] = path.relative(path.join(this.opts.home, "clis"), file).split(path.sep);
+    return folder.slice(cli.length + 1);
+  }
+
+  /** `/etc/profile` sets the PATH anew in a login shell (an agent's terminal), so the folder is put ahead there too. */
+  private async forLoginShells({ dir, profile }: { dir: string; profile: string }) {
+    const tmp = `${profile}.${process.pid}.tmp`;
+    try {
+      await mkdir(dir, { recursive: true });
+      await chmod(dir, 0o755);
+      const text = `case "$USER" in ag-*) PATH="${dir}:$PATH" ;; esac\n`;
+      if ((await readFile(profile, "utf8").catch(() => null)) === text) return;
+      await writeFile(tmp, text, { mode: 0o644 });
+      await chmod(tmp, 0o644);
+      await rename(tmp, profile);
+    } catch (err) {
+      await rm(tmp, { force: true }).catch(() => undefined);
+      this.opts.log(`couldn't write ${profile}: ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
@@ -556,6 +718,10 @@ export class CliCopies {
       }
     }
     const running = await copiesRunning(earlier.map((c) => c.dir));
+    const agents = this.opts.shared?.agents;
+    const theirs = agents && (await readlink(path.join(agents.dir, CLI_COMMAND[cli])).catch(() => null));
+    if (theirs && this.runnerLink(theirs))
+      running.add(path.join(root, path.relative(root, theirs).split(path.sep)[0] ?? ""));
     for (const dir of copiesToRemove(earlier, running, this.now())) {
       await rm(dir, { recursive: true, force: true }).catch(() => undefined);
     }

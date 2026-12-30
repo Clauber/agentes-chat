@@ -123,7 +123,6 @@ function UpdateTray({ s: opened }: { s: SkillDetail }) {
   const toast = useToast();
   const failed = useFailed();
   const undo = useUndoSkill();
-  const { reopen } = useReopenUpdate();
   const action = useSkillAction(orgId);
   const chosen = useHoldWhileBusy(action.isPending);
   const [choice, setChoice] = useState<"apply" | "keep" | null>(null);
@@ -145,11 +144,13 @@ function UpdateTray({ s: opened }: { s: SkillDetail }) {
         return toast({ title: t("skills.pending.changedAgain", { name }), icon: "info" });
       }
       successHaptic();
-      toast({
-        title: t(apply ? waiting.applied : waiting.kept, { name }),
-        icon: "check",
-        action: { label: t("skills.undo"), onPress: () => (apply ? void undo(s) : reopen(s)) },
-      });
+      // Kept as it is, the page says so where the card stood, with the way back: a toast would only say it twice.
+      if (apply)
+        toast({
+          title: t(waiting.applied, { name }),
+          icon: "check",
+          action: { label: t("skills.undo"), onPress: () => void undo(s) },
+        });
       chosen(sheet.close);
     } catch (error) {
       failed(error);

@@ -214,3 +214,20 @@ already did (ADR 0159 §3a).
    `POST …/agent-proposals/{id}/create`, `POST …/team-proposals/{id}/create`, `POST …/team-templates/{id}/use` and in
    a package's choices. The proposal's card keeps what was chosen (`applied.audience`), the team's in `params.audience`,
    which `propose_team` sets only when the person said everyone talks to its agents (`everyone`).
+
+## Addendum (2026-12-29): where no agent answers a person, their message says so
+
+New agents start private, so a person who joins a team can write in a channel whose agents all answer somebody else. The
+router then asks nobody and nothing came back.
+
+1. **The line.** Under the person's last message in a channel, or in one of its plain threads, when it names nobody and
+   none of the agents that answer there on their own (`autoReply`) answers them (`nobodyAnswers`, `silenceOf`, read once
+   per conversation by `useTalkPlace`): whom those agents answer, by name when it is one person, and "Pedir a João". It
+   stands at every such message and only under the last one, on the web and the phone, and goes once anyone writes after
+   it. Where every agent waits for a mention, such a message is for people and says nothing. A message that names or
+   answers a person, one to everyone, or whose receipt already says why nobody comes (no AI, the month's allowance used
+   up), gets none. An agent the channel lists is named in it: the channel's own members already show it.
+2. **The ask.** The same as "Pedir para falar" under a message that names an agent (`askToTalk`), now also from a message
+   that names none: for the first of those agents, to who looks after it, answered once, always or not now. While one
+   waits, the next message says so and asks nothing again.
+3. **What doesn't change.** Who an agent answers, and that a new one starts private.

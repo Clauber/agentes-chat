@@ -5,7 +5,7 @@
 - Amended by: 0339 (§8, §15 and §16 on the phone: a board's title lists the others in place of a page of boards, a
   question of one or two answers is a tray, a choice opens where it is pressed, and a widget's page reads first)
 - Extends: ADR 0053 (routines and unattended work: a widget is redone by a routine of its own), 0085 (roles and permissions: who sees a board), 0108 (Home: "My Home" is its board), 0113 (live blocks: what is pinned is a chart, not a live block), 0125 (an audience by role, the same model), 0071 (notifications: alerts and requests wait on the person)
-- Code: `packages/db/src/schema/dashboards.ts` (`dashboards`, `dashboard_widgets`, `dashboard_widget_updates`), migration `0199_dashboards.sql`; `packages/ui/src/widgets/spec.ts` (`@agenteschat/ui/widgets/spec`: `WidgetSpec`, `validateWidgetSpec`, `chartBlockToWidgetSpec`, schedules, sizes, caps); `packages/engine/src/dashboards/*` (`access.ts`, `service.ts`, `pin.ts`, `cost.ts`, `suggestions.ts`, `refresh.ts`, `proposals.ts`, `tools.ts`, `events.ts`, `types.ts`), `routines.ts` and `routine-ledger.ts` (the `widget` target), `tools/run-policy.ts` (a widget's refresh run), `notifications.ts` (`widget_alert`, `widget_failed`, `dashboard_proposal`); server `routes/app/dashboards.ts`, `dashboard-schemas.ts`; client `packages/client/src/dashboards/*`; web `packages/ui/src/widgets/*`, `pages/HomePage.tsx` (the mural), `pages/DashboardsPage.tsx`, `pages/DashboardPage.tsx`, `components/dashboards/*`; phone `app/(app)/dashboards.tsx` (pushed from `src/features/chats/DashboardsEntry.tsx` on the home), `src/features/dashboards/*`
+- Code: `packages/db/src/schema/dashboards.ts` (`dashboards`, `dashboard_widgets`, `dashboard_widget_updates`), migration `0199_dashboards.sql`; `packages/ui/src/widgets/spec.ts` (`@agenteschat/ui/widgets/spec`: `WidgetSpec`, `validateWidgetSpec`, `chartBlockToWidgetSpec`, schedules, sizes, caps); `packages/engine/src/dashboards/*` (`access.ts`, `service.ts`, `pin.ts`, `cost.ts`, `suggestions.ts`, `refresh.ts`, `proposals.ts`, `tools.ts`, `events.ts`, `types.ts`), `routines.ts` and `routine-ledger.ts` (the `widget` target), `tools/run-policy.ts` (a widget's refresh run), `notifications.ts` (`widget_alert`, `widget_failed`, `dashboard_proposal`); server `routes/app/dashboards.ts`, `dashboard-schemas.ts`; client `packages/client/src/dashboards/*`; web `packages/ui/src/widgets/*`, `pages/HomePage.tsx` with `components/home/*` (its parts) and `components/widgets/HomeWidgets.tsx` (its widgets), `pages/DashboardsPage.tsx`, `pages/DashboardPage.tsx`, `components/dashboards/*`; phone `app/(app)/dashboards.tsx` (pushed from `src/features/chats/DashboardsEntry.tsx` on the home), `src/features/dashboards/*`
 
 ## Context
 
@@ -162,7 +162,8 @@ people than asked.
    board with no role left (a role deleted) is its owner's alone until shared again.
 9. **"My Home".** Every person has a home board (`kind` `home`, always private, made the first time it is read): the
    widgets of their Home. On the web Home shows it as a mural of four columns where "Waiting on you" and "Working
-   now" are fixed tiles among the widgets (`home_tiles`), moved and resized with them in Organize.
+   now" are fixed tiles among the widgets (`home_tiles`), moved and resized with them in Organize. Since the addendum of
+   2026-12-30 the widgets are one part of Home and those two are others, each put where the person wants it or away.
 10. **Agents make boards and widgets.** Built-in tools, listed for every agent like the chat's own: `list_dashboards`,
     `create_dashboard`, `create_widget` (on a board the person behind the run edits, by default the one they asked it
     to build or their home, with data at once when the agent has it) and `share_dashboard`. A board an agent makes is
@@ -239,8 +240,8 @@ people than asked.
     text the server keeps is clipped only at a word's end.
 18. **A board on Início.** "Use on Home" in any board's menu shows that board on the person's Início instead of My
     Home, for them alone (`organization_members.home_dashboard_id`, `PUT …/dashboards/home-choice`); seeing the board
-    is enough, since Início only shows it. The fixed tiles stay (they are My Home's), the board's widgets follow them,
-    and "+" and Organize change that board when the person edits it. The choice has no foreign key: a board deleted or
+    is enough, since Início only shows it. What else Início shows stays (it is kept on My Home), and "+" and Organize
+    change that board when the person edits it. The choice has no foreign key: a board deleted or
     no longer shown to them reads as none, and Início is My Home again. Meanwhile My Home opens as a board page of its
     own (Dashboards' first card), whose menu brings Início back to it; the chosen board's card says "On Home". Home's
     head says "See all", which opens Dashboards, on the web and the phone.
@@ -349,9 +350,8 @@ people than asked.
     default again clears the preference. The list returns the effective board, the default and whether the member
     follows it. With no visible choice and no default, Home shows the person's own board.
 
-    On the web the five Home sections fold independently, remembered in the browser per member and organization.
-    Folding fixed tiles frees their cells for widgets. Organize temporarily restores the tiles to their saved
-    places. On a phone the board switcher stays beside the title even when the widget strip is folded.
+    Until the addendum of 2026-12-30 the five Home sections folded on the web, remembered in the browser per member and
+    organization. On a phone the board switcher stays beside the title even when the widget strip is folded.
 
 ## Consequences
 
@@ -443,3 +443,45 @@ A task that starts when another is done ("Depois de") follows the same rule: it 
 or last changed what it asks, the files added in its conversation included, or which agents have it. Changed by an agent
 with nobody behind it, it doesn't start by itself. Undo on a routine someone took over since brings back its earlier
 instructions only for its creator now.
+
+## Addendum (2026-12-30): each person chooses what their Home shows
+
+A folded section (§24) stayed on the page as a strip as wide as the board: a title, a chevron and nothing else, up to
+five of them one under the other, in the one browser where they were folded. Someone who doesn't want to see a thing
+wants it gone, and wants what is left in their own order. The two fixed tiles (§9) didn't keep theirs: sized in the
+board's cells, each took three rows for one line of news, and folded or empty it left its place for the top of the grid.
+
+**Home on the web is an ordered list of six parts, each shown or put away**: where the person left off, what waits on
+them, who works now, the widgets, what got done since their last visit and the routines coming up (`HOME_PARTS` in
+`packages/client/src/lib/home.ts`, `HOME_TILE_KEYS` in the engine). Nothing folds.
+
+- "Customize", in Home's header, lists them, each with its switch and the grip that moves it (dragged, or by its keys),
+  and the page beside it changes as they choose. A part's own ⋯ puts it away too, with Undo, and opens that list, also
+  while the widgets are being organized: the list ends Organize, whose moves are kept as they are made.
+- A part shows only with something in it. One that is on with nothing in it says so in the list. "Waiting on you" and
+  "Working now" show while empty too, in one line: that nothing waits is an answer.
+- Panels stand two to a row, as tall as what they hold or as the one beside them. One that would stand alone takes the
+  whole row and lays its own rows side by side (`wideParts`).
+
+**The choice is the person's, on their home board**, so their other browsers and the desktop app follow it:
+`dashboards.home_tiles`, the column the two tiles had, now holds each part's place and whether it is put away. No
+migration: a row from before names two tiles and no `widgets`, and reads as nothing chosen. The usual order is kept as
+nothing chosen as well (an empty list), so whoever never chose, or went back to it, follows what Home brings next, and a
+part added later shows after the one that usually comes before it. What each browser had folded isn't carried over.
+While the choice can't be read, Home shows the usual parts and says so, with a way to try again: a page kept empty until
+it comes would hide what waits on them.
+
+**The widgets are one part**, whichever board Home shows (§18), and a board's grid (§23) holds widgets alone, on Home as
+on its own page. What it costs: a panel goes above or below the widgets, no longer beside one in their grid as a fixed
+tile could. In exchange a panel's height is its own, and the same list says everything Home shows.
+
+With the widgets put away, "+", the board's switcher and Organize leave the header with them. A widget opened by its
+address still opens its panel. One that lands on the person's own home board (made, pinned or moved there, by them or by
+an agent for them) shows the part again: what was just put there would be nowhere to be seen.
+
+**An older app changes nothing it doesn't know.** `PUT …/dashboards/{id}/layout` still takes `tiles`. Without `widgets`
+among them they come from an app that knows two tiles, and what is stored stays. Without `hidden`, a part stays as it
+was.
+
+On the phone the home is Conversas, whose own parts are chosen in Personalizar Conversas and kept on the device
+(ADR 0035).

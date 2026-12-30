@@ -1,4 +1,17 @@
-import { and, type Database, desc, type Executor, eq, inArray, isNull, lt, ne, schema, sql } from "@agenteschat/db";
+import {
+  and,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  schema,
+  sql,
+  type Transaction,
+} from "@agenteschat/db";
 import { sameLook, validateWidgetLook, type WidgetLook, widgetLookOf } from "@agenteschat/ui/widgets/look";
 import {
   clipText,
@@ -71,7 +84,7 @@ import {
   type DashboardRow,
   type DashboardSummaryView,
   type DashboardView,
-  DEFAULT_HOME_TILES,
+  HOME_TILE_KEYS,
   type HomeTile,
   type ShareDashboardInput,
   type UpdateDashboardInput,
@@ -252,8 +265,8 @@ const tooManyWidgets = () =>
     max: WIDGETS_PER_DASHBOARD_MAX,
   });
 
-/** How many widgets a board holds and the position after its last one (and a home board's tiles). */
-async function boardFill(db: Executor, board: Pick<DashboardRow, "id" | "kind" | "homeTiles">) {
+/** How many widgets a board holds, and the positions after its last one and before its first. */
+async function boardFill(db: Executor, boardId: string) {
   const [row] = await db
     .select({
       n: sql<number>`count(*)::int`,
@@ -262,27 +275,72 @@ async function boardFill(db: Executor, board: Pick<DashboardRow, "id" | "kind" |
     })
     .from(dashboardWidgets)
     // Drafts sit on no board: they take no place (ADR 0135 §16).
-    .where(and(eq(dashboardWidgets.dashboardId, board.id), eq(dashboardWidgets.draft, false)));
-  const tiles = board.kind === "home" ? tilesOf(board.homeTiles) : [];
-  const top = Math.max(row?.top == null ? -1 : Number(row.top), ...tiles.map((t) => t.position));
-  const low = Math.min(row?.low == null ? 0 : Number(row.low), ...tiles.map((t) => t.position));
+    .where(and(eq(dashboardWidgets.dashboardId, boardId), eq(dashboardWidgets.draft, false)));
+  const top = row?.top == null ? -1 : Number(row.top);
+  const low = row?.low == null ? 0 : Number(row.low);
   return { count: Number(row?.n ?? 0), next: Math.floor(top) + 1, first: Math.floor(low) - 1 };
 }
 
-/** A home board's tiles as stored, cleaned (unknown keys and repeats dropped, sizes snapped to the board's cells). */
+const byPosition = (a: HomeTile, b: HomeTile) => a.position - b.position;
+
+/**
+ * The parts of a person's Home as stored, in order (unknown keys and repeats dropped): empty while they follow the
+ * usual one, which is also what the two tiles of a row from before the widgets were a part say.
+ */
 function tilesOf(raw: unknown): HomeTile[] {
   if (!Array.isArray(raw)) return [];
   const out: HomeTile[] = [];
   for (const t of raw as Partial<HomeTile>[]) {
-    if (!t || (t.key !== "waiting" && t.key !== "working") || out.some((o) => o.key === t.key)) continue;
+    const key = HOME_TILE_KEYS.find((k) => k === t?.key);
+    if (!key || out.some((o) => o.key === key)) continue;
     out.push({
-      key: t.key,
+      key,
       position: typeof t.position === "number" && Number.isFinite(t.position) ? t.position : 0,
-      w: fitWidth(Number(t.w)),
-      h: fitHeight(Number(t.h)),
+      ...(t.hidden === true && { hidden: true }),
     });
   }
-  return out;
+  return out.some((t) => t.key === "widgets") ? out.sort(byPosition) : [];
+}
+
+/**
+ * The parts an app sent, as they are stored: none for the usual order, so whoever goes back to it keeps following it.
+ * Undefined leaves what is stored: without the widgets among them they come from an app that knows two parts only. One
+ * that sends back what it read without `hidden` leaves each as it was.
+ */
+function tilesToStore(sent: readonly HomeTile[], stored: readonly HomeTile[]): HomeTile[] | undefined {
+  const tiles = sent
+    .map((t): HomeTile => {
+      if (!HOME_TILE_KEYS.includes(t.key)) throw new ValidationError("Unknown part of your home");
+      const hidden = t.hidden ?? stored.find((s) => s.key === t.key)?.hidden ?? false;
+      return { key: t.key, position: layoutPosition(t.position), ...(hidden && { hidden }) };
+    })
+    .sort(byPosition);
+  if (new Set(tiles.map((t) => t.key)).size !== tiles.length) {
+    throw new ValidationError("A part of your home appears twice");
+  }
+  if (!tiles.some((t) => t.key === "widgets")) return undefined;
+  const usual = tiles.length === HOME_TILE_KEYS.length && tiles.every((t, i) => t.key === HOME_TILE_KEYS[i]);
+  return usual && !tiles.some((t) => t.hidden) ? [] : tiles;
+}
+
+/**
+ * A widget came to a board. On a person's Home the widgets show again if they had put them away: what was just put
+ * there would be nowhere to be seen. In a transaction: it holds the board between its read and its write.
+ */
+async function tookWidget(tx: Transaction, boardId: string, at: Date): Promise<void> {
+  // Read now, not with the board: they may have arranged their Home since, or be doing it, and that choice stays.
+  const [board] = await tx
+    .select({ tiles: dashboards.homeTiles })
+    .from(dashboards)
+    .where(eq(dashboards.id, boardId))
+    .for("update");
+  const tiles = tilesOf(board?.tiles);
+  const away = tiles.find((t) => t.key === "widgets" && t.hidden);
+  const shown = away && tilesToStore([...tiles.filter((t) => t !== away), { ...away, hidden: false }], tiles);
+  await tx
+    .update(dashboards)
+    .set({ ...(shown && { homeTiles: shown }), updatedAt: at })
+    .where(eq(dashboards.id, boardId));
 }
 
 // ── Views ────────────────────────────────────────────────────────────────────
@@ -825,7 +883,6 @@ export async function ensureHomeBoard(deps: DashboardDeps, orgId: string, userId
       ownerUserId: userId,
       audience: "private",
       editPolicy: "owner",
-      homeTiles: DEFAULT_HOME_TILES.map((t) => ({ ...t })),
     })
     .onConflictDoNothing()
     .returning();
@@ -838,7 +895,7 @@ export async function ensureHomeBoard(deps: DashboardDeps, orgId: string, userId
   return raced;
 }
 
-/** The person's home board, made on first use (private, `DEFAULT_HOME_TILES`). */
+/** The person's home board, made on first use (private, its parts in the usual order). */
 export async function getOrCreateHome(deps: DashboardDeps, actorId: string, orgId: string): Promise<DashboardView> {
   const membership = await requireActiveMembership(deps.db, actorId, orgId);
   const board = await ensureHomeBoard(deps, orgId, actorId);
@@ -1005,7 +1062,10 @@ function layoutPosition(v: unknown): number {
   return v;
 }
 
-/** Order and sizes of its widgets (and a home board's tiles) after Organize (editors). Unknown ids are refused. */
+/**
+ * Order and sizes of its widgets after Organize (editors), and the parts of its person's Home, in order (a home board).
+ * Unknown ids are refused.
+ */
 export async function saveDashboardLayout(
   deps: DashboardDeps,
   actorId: string,
@@ -1015,7 +1075,7 @@ export async function saveDashboardLayout(
 ): Promise<DashboardView> {
   const { board, viewer } = await requireDashboard(deps.db, actorId, orgId, dashboardId, "edit");
   if (input.tiles !== undefined && board.kind !== "home") {
-    throw new ValidationError("Only your home has fixed tiles", DASHBOARD_ERRORS.homeFixed);
+    throw new ValidationError("Only your home has parts to arrange", DASHBOARD_ERRORS.homeFixed);
   }
   const items = input.widgets.map((w) => ({
     id: w.id,
@@ -1024,14 +1084,7 @@ export async function saveDashboardLayout(
     h: layoutHeight(w.h),
   }));
   if (new Set(items.map((i) => i.id)).size !== items.length) throw new ValidationError("A widget appears twice");
-  let tiles: HomeTile[] | undefined;
-  if (input.tiles !== undefined) {
-    tiles = input.tiles.map((t) => {
-      if (t.key !== "waiting" && t.key !== "working") throw new ValidationError("Unknown tile");
-      return { key: t.key, position: layoutPosition(t.position), w: layoutWidth(t.w), h: layoutHeight(t.h) };
-    });
-    if (new Set(tiles.map((t) => t.key)).size !== tiles.length) throw new ValidationError("A tile appears twice");
-  }
+  const tiles = input.tiles && tilesToStore(input.tiles, tilesOf(board.homeTiles));
   const own = new Set(
     (
       await deps.db
@@ -1210,7 +1263,7 @@ export async function insertWidget(
   const row = await deps.db.transaction(async (tx) => {
     // One insert at a time per board, so two can't both take its last place.
     await tx.execute(sql`select id from dashboards where id = ${board.id}::uuid for update`);
-    const fill = await boardFill(tx, board);
+    const fill = await boardFill(tx, board.id);
     if (!draft && fill.count >= WIDGETS_PER_DASHBOARD_MAX) throw tooManyWidgets();
     if (schedule !== "manual") await assertScheduledRoom(tx, orgId);
     const [made] = await tx
@@ -1247,7 +1300,7 @@ export async function insertWidget(
       })
       .returning();
     if (!made) throw new Error("widget insert failed");
-    if (!draft) await tx.update(dashboards).set({ updatedAt: at }).where(eq(dashboards.id, board.id));
+    if (!draft) await tookWidget(tx, board.id, at);
     return made;
   });
   await publishWidgetChanged(deps.pubsub, board, widgetEvent(row, row.status as WidgetStatus));
@@ -1354,7 +1407,7 @@ export async function updateWidget(
   let target: DashboardRow | null = null;
   if (patch.dashboardId !== undefined && patch.dashboardId !== widget.dashboardId) {
     target = (await requireDashboard(deps.db, actorId, orgId, patch.dashboardId, "edit")).board;
-    const fill = await boardFill(deps.db, target);
+    const fill = await boardFill(deps.db, target.id);
     if (fill.count >= WIDGETS_PER_DASHBOARD_MAX) throw tooManyWidgets();
     if (widget.createdByUserId !== actorId && (widget.routineId || widget.schedule !== "manual"))
       await requireReachableAgent(deps.db, orgId, patch.agentId ?? widget.agentId, actorId, membership);
@@ -1413,10 +1466,8 @@ export async function updateWidget(
   }
   const status = row.status as WidgetStatus;
   if (target) {
-    await deps.db
-      .update(dashboards)
-      .set({ updatedAt: at })
-      .where(inArray(dashboards.id, [board.id, target.id]));
+    await deps.db.update(dashboards).set({ updatedAt: at }).where(eq(dashboards.id, board.id));
+    await deps.db.transaction((tx) => tookWidget(tx, target.id, at));
     await publishWidgetChanged(deps.pubsub, board, { id: row.id, status: "removed" });
     await publishDashboardChanged(deps.pubsub, board);
     await publishWidgetChanged(deps.pubsub, target, { id: row.id, status });
@@ -1560,7 +1611,7 @@ export async function confirmWidget(
   const row = await deps.db.transaction(async (tx) => {
     // One at a time per board, as `insertWidget`, so two can't both take its last place.
     await tx.execute(sql`select id from dashboards where id = ${board.id}::uuid for update`);
-    const fill = await boardFill(tx, board);
+    const fill = await boardFill(tx, board.id);
     if (fill.count >= WIDGETS_PER_DASHBOARD_MAX) throw tooManyWidgets();
     if (schedule !== "manual") await assertScheduledRoom(tx, orgId, draft.id);
     const [made] = await tx
@@ -1581,7 +1632,7 @@ export async function confirmWidget(
       .where(and(eq(dashboardWidgets.id, draft.id), eq(dashboardWidgets.draft, true)))
       .returning();
     if (!made) throw notFound();
-    await tx.update(dashboards).set({ updatedAt: at }).where(eq(dashboards.id, board.id));
+    await tookWidget(tx, board.id, at);
     return made;
   });
   // Its routine (made for the test) now follows its schedule, on its board.

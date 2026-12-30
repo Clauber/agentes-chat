@@ -8,10 +8,12 @@ import { Trans, useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { Icon, type IconName, Pressable, Text, TOUCH } from "@/ui";
 import { router } from "@/ui/navigation";
+import { useChipLine } from "../../chat/look";
 import { ComposerQuote } from "../../chat/QuoteLine";
 import { useRowDirectory, useRowMeId } from "../../chat/row-data";
 import { chatHref } from "../../links/logic";
 import { openLink } from "../../links/open-link";
+import { AgentWho } from "../../shared/Face";
 import { useColors, useOrgId, useWhen } from "../../shared/hooks";
 import { talkIcon } from "../routes";
 import { useFilePictures } from "../slides/pictures";
@@ -166,23 +168,27 @@ export const FileOrigin = memo(function FileOrigin({ artifactId, kind }: { artif
   const meId = useRowMeId();
   const dir = useRowDirectory();
   const file = useArtifact(orgId, artifactId).data;
+  const line = useChipLine("caption");
   if (!file) return <View style={styles.originRoom} />;
   const name = dir.nameOf(file.createdBy);
   const content = file.content;
   const imported = content.kind === "document" ? content.preview?.source?.name : undefined;
   const place = imported ? null : placeOf(file, meId, dir.nameOf, t);
+  // `Trans` hands them the interpolated words: whoever made it draws their own name, after their face.
   const bold = <Text key="b" variant="caption" tone="ink2" style={styles.bold} />;
+  const { type, id } = file.createdBy;
+  const by = <AgentWho key="by" {...(type === "agent" ? { agentId: id } : { personId: id })} name={name} line={line} />;
   const what = t(`live.conversation.this.${kind}`);
   // A person's upload was sent, not made.
   const sent = isMediaKind(kind) && file.createdBy.type === "person";
   const words = imported ? (
-    <Trans i18nKey="mobile.live.talk.imported" values={{ name, file: imported }} components={[bold]} />
+    <Trans i18nKey="mobile.live.talk.imported" values={{ name, file: imported }} components={[id ? by : bold]} />
   ) : place ? (
     <Trans
       i18nKey={sent ? "live.conversation.origin.sentIn" : "live.conversation.origin.from"}
       values={{ name, what, place: place.words }}
       components={[
-        bold,
+        id ? by : bold,
         <Text
           key="place"
           variant="caption"
@@ -198,7 +204,7 @@ export const FileOrigin = memo(function FileOrigin({ artifactId, kind }: { artif
     <Trans
       i18nKey={sent ? "live.conversation.origin.sent" : "live.conversation.origin.made"}
       values={{ name, what }}
-      components={[bold]}
+      components={[id ? by : bold]}
     />
   );
   return (

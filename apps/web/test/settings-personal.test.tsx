@@ -1,10 +1,11 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { setupDom } from "@agenteschat/ui/testing/dom";
 
 setupDom();
 
 import type { OrgRole } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { fakeBillingService } from "./billing-service";
 import { ADMIN_ROLE_ID, createFakeApi, ORG_ID, seedRoles, seedState } from "./fake-api";
 import { shownText } from "./hint";
 import { renderApp, screen, settle } from "./render";
@@ -12,7 +13,14 @@ import { renderApp, screen, settle } from "./render";
 /* Settings in a personal workspace (ADR 0159 §3, §4): one short list and Advanced, About you with the Mode row, the
    switch both ways, and the question inviting asks. Only the view changes: every section still opens. */
 
-afterEach(() => cleanup());
+let billingBack = () => {};
+beforeEach(() => {
+  billingBack = fakeBillingService();
+});
+afterEach(() => {
+  billingBack();
+  cleanup();
+});
 
 type State = ReturnType<typeof seedState>;
 /** Acme as a personal workspace (Walter, its owner, and João). */
@@ -124,14 +132,12 @@ describe("a personal workspace's settings list", () => {
     expect(screen().queryByRole("heading", { level: 2, name: "Skills" })).toBeNull();
   });
 
-  test("AI and usage holds Plan and billing where a billing service runs", async () => {
+  test("Plan and billing is on the short list where a billing service runs", async () => {
     const state = personal();
     state.authConfig = { ...state.authConfig, billingUrl: "https://billing.example.com" };
-    await go(state, "settings/usage");
-    expect(marked()).toBe("IA e uso");
-    expect(screen().getAllByRole("heading", { level: 2, name: "IA e uso" }).length).toBeGreaterThan(0);
-    expect(screen().getByRole("heading", { level: 2, name: "Plano e cobrança" })).toBeTruthy();
-    expect(rows()).not.toContain("Plano e cobrança");
+    await go(state, "settings/billing");
+    expect(marked()).toBe("Plano e cobrança");
+    expect(rows()).toContain("Plano e cobrança");
   });
 
   test("a team's settings are a short list too, in a team's words", async () => {

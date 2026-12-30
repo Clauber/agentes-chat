@@ -22,7 +22,6 @@ import { removeAgentSecrets } from "./secrets";
 import { deleteServerKeysOf, tellServerKeysGone } from "./vault/server-keys";
 
 const {
-  agentBudgetPeriods,
   agentNotebookVersions,
   agentRepositories,
   agentScopes,
@@ -175,7 +174,6 @@ export async function eraseAgent(deps: AgentDeletionDeps, actorId: string, orgId
       agentRepositories,
       mailAgentPolicies,
       dbAgentPolicies,
-      agentBudgetPeriods,
       budgetReservations,
       channelMembers,
     ]) {

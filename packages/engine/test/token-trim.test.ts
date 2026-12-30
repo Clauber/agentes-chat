@@ -852,6 +852,9 @@ test("Claude Code: the system text is the same in every conversation; what holds
   expect(steps).toHaveLength(3);
   for (const step of steps)
     expect(step.data).toMatchObject({ calls: 3, maxUncached: 700, maxContext: 8200, toolSearches: 1 });
+  // Looking our tools up is no work it tried: the turn-end judge never reads it as one.
+  const runs = await f.db.select({ transcript: schema.agentRuns.transcript }).from(schema.agentRuns);
+  expect(runs.map((r) => r.transcript?.harnessTried ?? [])).toEqual([[], [], []]);
 }, 20_000);
 
 test("Claude Code: no rule is lost moving what holds for one conversation out of the system text", async () => {

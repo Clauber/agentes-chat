@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import type { PubSub } from "@agenteschat/adapters";
+import { testConfig } from "@agenteschat/config";
 import { schema } from "@agenteschat/db";
 import { CLI_RELEASES_EVENT, MACHINE_CONTROL_TOPIC } from "@agenteschat/engine";
-import { CLI_PINS } from "@agenteschat/providers/cli-pins";
+import { CLI_NOT_READY, CLI_PINS } from "@agenteschat/providers/cli-pins";
+import { cliReleaseSettingsOf } from "../src/engine";
 import { createLogger } from "../src/logger";
 import { createOperatorApp } from "../src/operator/app";
 import { createTestServer, type TestServer } from "./harness";
@@ -97,9 +99,11 @@ test("a hold and a promotion change the release and tell every hub; an unconfirm
   heard.length = 0;
   const held = await put("codex", "9.1.0", "held");
   expect(held.status).toBe(200);
-  expect(await held.json()).toMatchObject({ state: "held", reason: "held by an operator" });
+  expect(await held.json()).toMatchObject({ state: "held", reason: "held by an operator", agentsAt: null });
   const fleet = await put("codex", "9.1.0", "fleet");
-  expect(await fleet.json()).toMatchObject({ state: "fleet", reason: null });
+  const sent = (await fleet.json()) as { stateAt: string };
+  // On system-mode computers their agents run it too, from now on.
+  expect(sent).toMatchObject({ state: "fleet", reason: null, agentsAt: sent.stateAt });
   await Bun.sleep(0);
   expect(heard).toEqual([{ type: CLI_RELEASES_EVENT }, { type: CLI_RELEASES_EVENT }]);
 
@@ -111,6 +115,19 @@ test("a hold and a promotion change the release and tell every hub; an unconfirm
   // Held before its hash was confirmed: final, as the route says, and `fleet` stays refused.
   expect((await put("cursor", "9.2.0", "held")).status).toBe(200);
   expect((await put("cursor", "9.2.0", "fleet")).status).toBe(409);
+});
+
+test("a CLI is a person's to name only where the operator API lets them", () => {
+  expect(cliReleaseSettingsOf(t.config).agentsFollow).toBe(false);
+  expect(cliReleaseSettingsOf(testConfig({})).agentsFollow).toBe(true);
+});
+
+test("a release this server's code isn't ready for is no agents', whoever sent it", async () => {
+  for (const [cli, version] of Object.entries(CLI_NOT_READY)) {
+    const at = new Date();
+    await t.db.insert(schema.cliReleases).values({ cli, version, channel: "stable", builds: {}, confirmedAt: at });
+    expect(await (await put(cli, version, "fleet")).json()).toMatchObject({ state: "fleet", agentsAt: null });
+  }
 });
 
 test("the public pins: the code's own, or a newer release that went to every computer; never a canary's", async () => {

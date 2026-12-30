@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { ApiError, type CallRecapCard, type Message } from "@agenteschat/client";
-import { formatTime } from "@agenteschat/client/lib/format";
+import { formatTime, toYmd } from "@agenteschat/client/lib/format";
 import { seedDm } from "../../../web/test/fake-api";
 import { fakeVoiceCalls } from "../../../web/test/fakes/calls";
 import { live, openChat } from "../chat";
@@ -23,6 +23,7 @@ import {
 const { MessageRow } = await import("../../src/features/chat/MessageRow");
 const { BrakesSection } = await import("../../src/features/agents/BrakesSection");
 const { NotificationsPage } = await import("../../src/features/me/PreferencePages");
+const { SheetHostProvider } = await import("../../src/features/shared/SheetHost");
 
 /** An agent that calls a person (ADR 0298): what it leaves in their conversation, and the switches for it. */
 
@@ -162,8 +163,17 @@ test("a call I answered that has no recap: a line of its own, with why, Call bac
   expect(words()).toContain(DONE);
 });
 
-test("after a call I answered, its recap has the same button", async () => {
+const recapCard = async () => {
   const { RecapCard } = await import("../../src/features/calls/RecapCard");
+  return ({ message }: { message: Message }) => (
+    <SheetHostProvider>
+      <RecapCard message={message} />
+    </SheetHostProvider>
+  );
+};
+
+test("after a call I answered, its recap has the same button", async () => {
+  const Recap = await recapCard();
   const callRecap: CallRecapCard = {
     v: 1,
     callId: CALL,
@@ -182,13 +192,37 @@ test("after a call I answered, its recap has the same button", async () => {
     state: "posted",
   };
   const agentCall = { ...mark().agentCall, reason: "The sales are in" };
-  await show(<RecapCard message={left({ callRecap, agentCall })} />, { state: withCalls() });
+  await show(<Recap message={left({ callRecap, agentCall })} />, { state: withCalls() });
   expect(words()).toContain("The sales are in");
   await press(ASK);
   expect(words()).toContain(DONE);
   expect(pressable("Undo")).not.toBeNull();
-  await show(<RecapCard message={left({ callRecap })} />, { state: withCalls() });
+  await show(<Recap message={left({ callRecap })} />, { state: withCalls() });
   expect(pressable(ASK)).toBeNull();
+});
+
+test("the recap says a due date in words", async () => {
+  const Recap = await recapCard();
+  const callRecap: CallRecapCard = {
+    v: 1,
+    callId: CALL,
+    title: "The report",
+    startedAt: AT,
+    endedAt: AT,
+    durationMs: 60_000,
+    participants: [],
+    actionItems: [
+      { id: "i1", text: "Send the report", owner: null, due: toYmd(new Date()), taskNumber: 12 },
+      { id: "i2", text: "Book the room", owner: null, due: "2020-03-08", taskNumber: null },
+    ],
+    decisions: [],
+    sections: [],
+    words: 40,
+    state: "posted",
+  };
+  await show(<Recap message={left({ callRecap })} />, { state: withCalls() });
+  expect(words()).toContain("Task #12 · Due today");
+  expect(words()).toContain("Due Mar 8, 2020");
 });
 
 test("the agent's switch shows only where agents may call people, and is saved", async () => {

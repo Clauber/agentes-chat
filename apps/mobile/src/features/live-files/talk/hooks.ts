@@ -50,8 +50,8 @@ import { dropTalkAbout, revealOnOpen, setTalkAbout, takeReveal, useRevealFor, wo
 
 /*
  * A live file's own conversation on the phone (ADR 0199): opening it from the file (made on first use), what it holds
- * live for the line under the file, the file's agent, the canvas's comment pins, and the way back to the file from a
- * message's line about it. A picture, a video or a PDF has the same conversation, its comments pinned on it (ADR 0208).
+ * live for what leads to it, the file's agent, the canvas's comment pins, and the way back to the file from a message's
+ * line about it. A picture, a video or a PDF has the same conversation, its comments pinned on it (ADR 0208).
  * The conversation opens the same way from every file: its own screen pushed over the file, the system's back to it
  * (ADR 0208), by itself only when it is for the person (`useTalkFocus`). In a sheet over the file it loaded heavily and
  * moved as it came up; pushed, it is the conversation as every other one is.
@@ -113,7 +113,7 @@ export function useOpenFileTalk(file: TalkFile | undefined) {
       void (async () => {
         try {
           const at: FileConversationRef = file.conversation ?? (await api.artifacts.conversation(orgId, file.id));
-          // Made just now: the file's head says so (its line, its count).
+          // Made just now: what leads to it says so.
           if (!file.conversation) void qc.invalidateQueries({ queryKey: keys.artifact(orgId, file.id), exact: true });
           wordsToTalk(file.id, at);
           if (open.selection)
@@ -136,7 +136,7 @@ export function useOpenFileTalk(file: TalkFile | undefined) {
  * The file's conversation opens over the file by itself only when it is for the person: a notice or a link named one
  * of its messages (`?m=`, ADR 0199), pushed at that message once the file is known (as a task's, ADR 0145); or a live
  * file has a mention of them, decided once when the file and its unread marks are known (a mention that comes later
- * stays the line's red count, never a screen pushed while they work). Otherwise it stays behind its line.
+ * stays a red count on what leads there, never a screen pushed while they work). Otherwise one opens it.
  */
 export function useTalkFocus(file: TalkFile | undefined, messageId: string | null | undefined) {
   const open = useOpenFileTalk(file);
@@ -272,7 +272,7 @@ export function useMediaPins(
   );
 }
 
-/** What in a conversation changes its line: a message, an agent starting, stepping or ending its turn. */
+/** What in a conversation changes what is said of it: a message, an agent starting, stepping or ending its turn. */
 const RUN_EVENTS: ReadonlySet<string> = new Set([
   "message.created",
   "agent.thinking",

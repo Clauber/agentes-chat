@@ -5,10 +5,12 @@ import {
   appOAuthRedirect,
   BUILTIN_SCOPES,
   type ConnectorDeps,
+  catalogFor,
   completeOAuth,
   composioConnectorsOf,
   composioUsageOf,
   connectionFor,
+  connectionResources,
   connectionViewFor,
   connectOverHttp,
   connectorGrantValidator,
@@ -41,6 +43,7 @@ import {
   revokeAtProvider,
   revokeConnection,
   setAgentScopes,
+  setConnectionResources,
   settleConnectCards,
   startOAuth,
   takeConnectionOffAgent,
@@ -125,6 +128,16 @@ const Connection = z
   })
   .openapi("ConnectorConnection");
 
+/** A kind of a connection's resources: what its sign-in shared, and which of it agents use. */
+const ResourceList = z.object({
+  items: z
+    .array(z.object({ id: z.string(), name: z.string(), owner: z.string().nullable() }))
+    .nullable()
+    .openapi({ description: "`owner`: the business an ad account is of. Null: the vendor didn't answer." }),
+  chosen: z.array(z.string()).nullable().openapi({ description: "Null: all of them, the ones shared later too." }),
+});
+const chosenIds = (id: RegExp) => z.array(z.string().regex(id)).max(1000).nullable().optional();
+
 const ScopeInfo = z.object({ id: z.string(), label: z.string(), description: z.string(), sensitive: z.boolean() });
 
 const CatalogEntry = z
@@ -159,6 +172,10 @@ const CatalogEntry = z
     needsApp: z.boolean().optional().openapi({
       description:
         "A connector of ours that signs in only through a developer app this self-hosted server hasn't registered (its `CONNECTOR_*` variables).",
+    }),
+    composioOffers: z.literal(true).optional().openapi({
+      description:
+        "Composio would connect it with no app of the workspace's own, but this self-hosted server has no `COMPOSIO_API_KEY`.",
     }),
     address: z.enum(["optional", "required"]).optional().openapi({
       description: "A git host at an address of one's own: the connect form asks for it or offers it",
@@ -229,6 +246,7 @@ export function connectorRoutes(deps: AppDeps) {
   const connectorDeps: ConnectorDeps = {
     db,
     inReview,
+    reviewers: config.CONNECTOR_REVIEW_USER_IDS,
     keyWrappers: [adapters.keyWrapper],
     oauthApps,
     publicUrl: config.PUBLIC_URL,
@@ -259,13 +277,19 @@ export function connectorRoutes(deps: AppDeps) {
     (c) =>
       c.json(
         {
-          connectors: connectorListing({
-            oauthApps,
-            mail: adapters.mail,
-            composio,
-            cloud: isAgentesCloud(config.PUBLIC_URL),
-            inReview,
-          }),
+          connectors: connectorListing(
+            catalogFor(
+              {
+                oauthApps,
+                mail: adapters.mail,
+                composio,
+                cloud: isAgentesCloud(config.PUBLIC_URL),
+                inReview,
+                reviewers: config.CONNECTOR_REVIEW_USER_IDS,
+              },
+              c.get("user").id,
+            ),
+          ),
           builtinScopes: Object.entries(BUILTIN_SCOPES).map(([id, s]) => ({
             id,
             label: s.label,
@@ -307,7 +331,7 @@ export function connectorRoutes(deps: AppDeps) {
       security,
       summary: "Connect with an API key (the team's by admins, a personal one by any member)",
       description:
-        "Replaces an existing connection of the same connector and owner (the team, or the person with `personal`); agents keep their grants. A first connection is every agent's, whole (`connector:*`), a personal one its person's own agents', or only `initialAgentIds`'; sensitive tools still ask for approval.",
+        "Replaces an existing connection of the same connector and owner (the team, or the person with `personal`); agents keep their grants. A first connection is every agent's, whole (`connector:*`), a personal one its person's own agents', or only `initialAgentIds`'; sensitive tools still ask for approval. The key is tried first: refused is a 400 `connector.key_refused`, a service that didn't answer a 400 `connector.busy` (`connector.address_unreachable` for a git host at an address of one's own), and nothing changes.",
       request: {
         params: OrgParams,
         body: body(
@@ -361,6 +385,50 @@ export function connectorRoutes(deps: AppDeps) {
       if (personal === false) row = await moveConnectionToTeam(db, userId, orgId, connectionId);
       if (!row) throw new ValidationError("Nothing to change: send a label, or personal: false");
       return c.json(connectionViewFor(row, userId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/connectors/{connectionId}/resources",
+      tags,
+      security,
+      summary: "The ad accounts and Pages a connection shares, and which its agents use",
+      description: "Meta Ads (ADR 0170): read from Meta now. Whoever sees the connection; 404 for any other service.",
+      request: { params: OrgParams.extend({ connectionId: z.uuid() }) },
+      responses: { 200: json(z.object({ adAccounts: ResourceList, pages: ResourceList })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, connectionId } = c.req.valid("param");
+      return c.json(await connectionResources(connectorDeps, c.get("user").id, orgId, connectionId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/connectors/{connectionId}/resources",
+      tags,
+      security,
+      summary: "Choose the ad accounts and Pages a connection's agents use",
+      description:
+        "Null: all of a kind; one left out stays as it was. Holds from the agents' next call. The team's by who manages connectors, a personal one by its person.",
+      request: {
+        params: OrgParams.extend({ connectionId: z.uuid() }),
+        body: body(z.object({ adAccounts: chosenIds(/^act_\d{1,30}$/), pages: chosenIds(/^\d{1,30}$/) })),
+      },
+      responses: {
+        200: json(
+          z.object({ adAccounts: z.array(z.string()).nullable(), pages: z.array(z.string()).nullable() }),
+          "What agents use now",
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, connectionId } = c.req.valid("param");
+      return c.json(await setConnectionResources(db, c.get("user").id, orgId, connectionId, c.req.valid("json")), 200);
     },
   );
 

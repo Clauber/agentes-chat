@@ -88,9 +88,10 @@ export function SheetTabs(props: SheetTabsProps) {
         ]
       : [];
 
-  const openMenu = (tab: SheetTab, x: number, y: number) => {
+  /** `target`: what a right click landed on; the keys give none. */
+  const openMenu = (tab: SheetTab, x: number, y: number, target?: EventTarget) => {
     const list = entries(tab);
-    if (list.length) openContextMenu(x, y, list);
+    if (list.length) openContextMenu(x, y, list, target);
   };
 
   /** Where a tab dropped at `x` lands in the order. */
@@ -221,7 +222,7 @@ export function SheetTabs(props: SheetTabsProps) {
                 onKeyDown={(e) => onTabKey(e, tab, index)}
                 onContextMenu={(e) => {
                   e.preventDefault();
-                  openMenu(tab, e.clientX, e.clientY);
+                  openMenu(tab, e.clientX, e.clientY, e.target);
                 }}
               >
                 {tab.tab && <span className="sheet-tabs__mark" aria-hidden="true" />}

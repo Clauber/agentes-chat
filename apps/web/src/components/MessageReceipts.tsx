@@ -22,7 +22,7 @@ import { deciderOf, everyoneLineOf } from "@agenteschat/client/lib/routing";
 import { AvatarStack, Button, HintLine, Icon, type IconName, PixelSpinner, Popover } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
+import { ActorAvatar, AgentAvatar, withAgentFaces } from "@/components/AgentAvatar";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { useOpenBilling } from "@/components/BillingLinkButton";
 import { FanOutStrip } from "@/components/ComputerQueue";
@@ -216,7 +216,13 @@ function useReceiptWords() {
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const name = (id: string) => dir.agentById.get(id)?.name ?? t("channel.unknownAgent");
-  return { t, i18n, org, me, dir, name };
+  /** The words with these agents' faces before their names. */
+  const faced = (text: string, ids: readonly string[]) =>
+    withAgentFaces(
+      text,
+      ids.map((id) => ({ name: name(id), agentId: id })),
+    );
+  return { t, i18n, org, me, dir, name, faced };
 }
 
 /** A mention of everyone one agent answered for all: one quiet line under it, never one reply each. */
@@ -306,7 +312,7 @@ function ShownReceipt({
   noAi,
   children,
 }: ShownProps & { noAi?: { held: boolean; text: string }; children?: ReactNode }) {
-  const { t, me, dir, name } = useReceiptWords();
+  const { t, me, dir, name, faced } = useReceiptWords();
   const steerText = steered
     ? t(`run.steer.${steerWords(steered, receipt)}`, { name: name(steered.agentId) })
     : undefined;
@@ -332,7 +338,9 @@ function ShownReceipt({
               : (noAi?.text ?? "")
             : status.kind === "platform_cap"
               ? t("receipts.platformCap")
-              : t(`receipts.${status.kind}`, { count: status.agents.length, names: names(status.agents) });
+              : status.kind === "passed" && status.request
+                ? t("receipts.untaken")
+                : t(`receipts.${status.kind}`, { count: status.agents.length, names: names(status.agents) });
   const label = [
     view.picking && t("receipts.picking"),
     view.seen.length > 0 && t("receipts.seenBy", { names: names(view.seen) }),
@@ -397,7 +405,7 @@ function ShownReceipt({
         status?.kind === "plan" ||
         status?.kind === "budget") && (
         <span className="ac-receipt__words">
-          <span>{statusText}</span>
+          <span>{faced(statusText, status.agents)}</span>
         </span>
       )}
       {status?.kind === "failed" && <FailureWords message={message} receipt={receipt} agents={status.agents} />}
@@ -420,7 +428,7 @@ function ReceiptDetails({
   steerText,
   statusText,
 }: ReceiptProps & { steered: SteerState | null; steerText?: string; statusText: string }) {
-  const { t, i18n, org, name } = useReceiptWords();
+  const { t, i18n, org, name, faced } = useReceiptWords();
   const actions = useChannelActions();
   const held = usePlanHold() !== null;
   const status = view.status;
@@ -475,13 +483,13 @@ function ReceiptDetails({
       {steered && (
         <div className="who-by ac-iconline">
           <SteerMark steer={steered} size={14} />
-          <span>{steerText}</span>
+          <span>{faced(steerText ?? "", [steered.agentId])}</span>
         </div>
       )}
       {by && (
         <div className="who-by ac-iconline">
           <Icon name={RULE_ICON[by.rule]} size={14} />
-          <span>{by.text}</span>
+          <span>{faced(by.text, [by.agentId])}</span>
         </div>
       )}
       {nobody && (
@@ -512,7 +520,7 @@ function FailureWords({
   receipt: MessageReceipt | undefined;
   agents: string[];
 }) {
-  const { t, i18n, org, me, name } = useReceiptWords();
+  const { t, i18n, org, me, name, faced } = useReceiptWords();
   const actions = useChannelActions();
   const api = useApi();
   const toast = useToast();
@@ -534,7 +542,7 @@ function FailureWords({
   return (
     <span className="ac-receipt__words">
       <span>
-        <span className="ac-receipt__failed">{failed.lead}</span>
+        <span className="ac-receipt__failed">{faced(failed.lead, agents)}</span>
         {failed.why && " "}
         {failed.why && fullWords ? (
           <HintLine name={t("common.about", { label: failed.why })} hint={fullWords}>

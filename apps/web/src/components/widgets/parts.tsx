@@ -13,15 +13,18 @@ import {
   widgetWaitText,
 } from "@agenteschat/client";
 import { ownsAgentAs } from "@agenteschat/client/lib/agent-owner";
+import { askLabel } from "@agenteschat/client/lib/ai-way-out";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { relativeTime } from "@agenteschat/client/lib/format";
-import { maySetAgentAi, noAiLockedLine, planKeyIntent } from "@agenteschat/client/lib/no-ai";
+import { maySetAgentAi, planKeyIntent } from "@agenteschat/client/lib/no-ai";
 import { Button, Icon, type WidgetWords } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type MouseEvent, type ReactNode, useMemo } from "react";
+import { type MouseEvent, type ReactNode, type Ref, useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { useSendAsk } from "@/components/AdminAsk";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { useAiWayOut } from "@/components/AiWayOut";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { useOpenComputer } from "@/components/computer/open";
 import { useConnectAi } from "@/components/connect-ai-context";
@@ -143,13 +146,12 @@ export function useWidgetCardParts(
 }
 
 /**
- * A failed widget's word in its agent's balloon (ADR 0135 §22), short as the phone's: "I couldn't update this" (or
- * that it needs an AI), never the reason's paragraph; the reason behind its ⓘ (never built yet for the lack of an AI,
- * that it builds by itself once there is one, `useBuildOnceAi`; with no way to connect one here, who can) and in the
- * panel's history; beside the balloon, the way out: Connect while its agent has no AI (`useWidgetLacksAi`,
- * `useWidgetAiWay`), never Resolve then; Allow when all it lacks is this person's word on a tool (`failure.allow`);
- * else Resolve (an update asked now) for whoever may. Undefined unless it failed (`failed`: not while a refresh waits
- * or one was just asked).
+ * A failed widget's word in its agent's balloon (ADR 0135 §22), short as the phone's: "I couldn't update this" (or that
+ * it needs an AI), never the reason's paragraph; the reason behind its ⓘ (never built yet for the lack of an AI, that
+ * it builds by itself once there is one, `useBuildOnceAi`) and in the panel's history; beside the balloon, the way out:
+ * Connect, or whom to ask, while its agent has no AI (`useWidgetLacksAi`, `useWidgetAiWay`), never Resolve then; Allow
+ * when all it lacks is this person's word on a tool (`failure.allow`); else Resolve (an update asked now) for whoever
+ * may. Undefined unless it failed (`failed`: not while a refresh waits or one was just asked).
  */
 function useFailureSaid(
   widget: Widget,
@@ -168,11 +170,10 @@ function useFailureSaid(
   if (!shown) return undefined;
   const words = [failureText(t, widget.failure, name)];
   if (needsAi && !widget.spec) words.push(t("widgets.needsAi.body", { name }));
-  if (way && "locked" in way) words.push(way.locked);
   const line = t(needsAi ? "widgets.failure.saidNoAi" : "widgets.failure.said");
   const detail = words.join(" ");
   const allow = !needsAi && widget.failure?.allow?.length ? onAllow : undefined;
-  const press = needsAi ? (way && "connect" in way ? way.connect : undefined) : (allow ?? onResolve);
+  const press = needsAi ? way?.run : (allow ?? onResolve);
   if (!press) return { line, detail };
   return {
     line,
@@ -181,12 +182,13 @@ function useFailureSaid(
       <button
         type="button"
         className="wg__resolve"
+        disabled={needsAi && way?.off}
         onClick={(e) => {
           e.stopPropagation();
           press();
         }}
       >
-        {t(needsAi ? "connectAi.title.any" : allow ? "widgets.failure.allow.action" : "widgets.failure.resolve")}
+        {needsAi ? way?.label : t(allow ? "widgets.failure.allow.action" : "widgets.failure.resolve")}
       </button>
     ),
   };
@@ -215,22 +217,27 @@ export const failureText = widgetFailureText;
  * What a widget waiting for an AI offers the viewer (the board, its panel, its notice, New widget's test): Connect to
  * whoever may set its agent's AI (for the right hand the workspace's, which a build falls back to when the AI of
  * whoever made the widget can't think; on a plan that can't take it, `reason` a plan line, a key: `planKeyIntent`),
- * else who can. Nothing on a billing hold (an AI comes after the plan, which the hold's own banner says).
+ * else whom to ask. Nothing on a billing hold (an AI comes after the plan, which the hold's own banner says).
  */
 export function useWidgetAiWay(
   agentId: string | null | undefined,
   reason?: string | null,
-): { connect: () => void } | { locked: string } | null {
+): { label: string; run: () => void; off: boolean } | null {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const connect = useConnectAi();
   const held = usePlanHold() !== null;
+  const ask = useSendAsk({ what: "agent_ai", agentId: agentId ?? "" });
   const agent = agentId ? dir.agentById.get(agentId) : undefined;
   if (!agent || !connect || held) return null;
   if (maySetAgentAi(agent, me.user.id, org))
-    return { connect: () => connect.open({ agentId: agent.id, ...planKeyIntent(agent, reason) }) };
-  return { locked: noAiLockedLine(t, agent, dir.ownerName(agent)) };
+    return {
+      label: t("connectAi.title.any"),
+      run: () => connect.open({ agentId: agent.id, ...planKeyIntent(agent, reason) }),
+      off: false,
+    };
+  return { label: askLabel(t, agent, dir.ownerName(agent)), run: ask.send, off: ask.off };
 }
 
 /**
@@ -304,7 +311,8 @@ export function WidgetFoot({
 
 /**
  * What ends a widget's wait sooner, beside its words, for who may do it (`widgetWaitFix`): the agent's budget on
- * its page, its "Who thinks" or its computer opened in place for whoever may watch it.
+ * its page, its "Who thinks" or its computer opened in place for whoever may watch it. At its plan's limit, the
+ * agent's way out (`useAiWayOut`): another AI, or whom to ask for one.
  */
 function WaitFix({ agentId, wait }: { agentId: string; wait: WidgetWait }) {
   const { t } = useTranslation();
@@ -316,6 +324,7 @@ function WaitFix({ agentId, wait }: { agentId: string; wait: WidgetWait }) {
   // Its owner: the person, or whoever holds the role that answers for it (ADR 0085, addendum of 2026-11-21).
   const owner = !!agent && ownsAgentAs(agent, me.user.id, dir.rolesOf(me.user.id));
   const fix = widgetWaitFix(wait, { admin: managesAgent(agent), owner });
+  const way = useAiWayOut(agentId);
   const watches = opensComputer(useDesktopStatus(org.id, agentId, { enabled: fix === "openComputer" }));
   const stop = (e: MouseEvent) => e.stopPropagation();
   if (fix === "openComputer")
@@ -331,7 +340,20 @@ function WaitFix({ agentId, wait }: { agentId: string; wait: WidgetWait }) {
         {t("queue.openComputer")}
       </button>
     ) : null;
-  if (!fix) return null;
+  if (!fix)
+    return wait.code === "plan_limit" && way ? (
+      <Button
+        variant="bare"
+        className="wg__resolve"
+        disabled={way.off}
+        onClick={(e) => {
+          stop(e);
+          way.run();
+        }}
+      >
+        {way.label}
+      </Button>
+    ) : null;
   if (fix === "changeModel")
     return (
       <Button
@@ -365,18 +387,20 @@ function WaitFix({ agentId, wait }: { agentId: string; wait: WidgetWait }) {
 export function BoardActions({
   arranging,
   onDone,
+  doneRef,
   onAdd,
 }: {
   arranging: boolean;
   /** Ends Organize. */
   onDone: () => void;
+  doneRef?: Ref<HTMLButtonElement>;
   /** Absent: no "+" (Home showing a board the person only sees). */
   onAdd?: () => void;
 }) {
   const { t } = useTranslation();
   if (arranging)
     return (
-      <Button size="sm" variant="primary" icon="check" onClick={onDone}>
+      <Button ref={doneRef} size="sm" variant="primary" icon="check" onClick={onDone}>
         {t("widgets.organize.done")}
       </Button>
     );

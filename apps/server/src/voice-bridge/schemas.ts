@@ -138,6 +138,19 @@ const Recording = z
       "video is in the bucket (`POST /recordings/{id}/upload`), `failed` with why. A state never goes back.",
   });
 
+const Code = z.string().regex(/^[\w.-]{1,40}$/);
+/** Left out when it can't be read: the end it comes with still counts. */
+const GuestStats = z
+  .record(Code, z.union([z.number(), Code]))
+  .refine((r) => Object.keys(r).length <= 100, { message: "at most 100 numbers" })
+  .optional()
+  .catch(undefined)
+  .openapi({
+    type: "object",
+    additionalProperties: { anyOf: [{ type: "number" }, { type: "string", maxLength: 40 }] },
+    description:
+      "With `ended`, how the guest's meeting went, logged by core with the call and never kept: numbers and short codes, never words or names.",
+  });
 const Seat = z
   .object({
     id: Id,
@@ -146,6 +159,7 @@ const Seat = z
     seatId: z.uuid(),
     state: z.enum(MEETING_STATES),
     reason: z.enum(MEETING_REASONS).optional(),
+    stats: GuestStats,
     at: Iso,
   })
   .refine((e) => (e.state === "ended") === (e.reason !== undefined), {

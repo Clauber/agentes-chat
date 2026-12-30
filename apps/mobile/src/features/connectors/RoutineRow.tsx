@@ -2,8 +2,8 @@ import { useRoutineAction, useRoutines } from "@agenteschat/client";
 import {
   connectRoutineAgents,
   connectRoutineFound,
-  connectRoutineName,
   connectRoutineOf,
+  connectRoutineOffer,
   suggestedAgent,
   todayYmd,
 } from "@agenteschat/client/lib/connect-routines";
@@ -34,15 +34,15 @@ export function RoutineRow({ item }: { item: ConnectedItem }) {
   const [starting, setStarting] = useState(false);
   const found = connectRoutineOf(item.def?.id);
   if (!found) return null;
-  const name = connectRoutineName(t, found);
+  const suggested = suggestedAgent(connectRoutineAgents(dir.agents));
+  const { title, text } = connectRoutineOffer(t, i18n.language, found, { agent: suggested?.name });
   if (!routines.data || dir.loading) {
     return (
-      <GroupedRow icon="clock" label={name} sub={t("connectFlow.routine.preparing")} media toggle={false} disabled />
+      <GroupedRow icon="clock" label={title} sub={t("connectFlow.routine.preparing")} media toggle={false} disabled />
     );
   }
   const made = connectRoutineFound(t, found, routines.data);
   const agentName = (id: string) => dir.agentById.get(id)?.name ?? "";
-  const suggested = suggestedAgent(connectRoutineAgents(dir.agents));
   const rule = made?.trigger.type === "schedule" ? made.trigger.rule : null;
   const when = rule ? ruleSentence(t, i18n.language, fromApiRule(rule, todayYmd()), new Date(), false) : null;
   const line = made
@@ -53,7 +53,7 @@ export function RoutineRow({ item }: { item: ConnectedItem }) {
         })
       : agentName(made.agentId)
     : suggested
-      ? t(`connectFlow.routine.${found.template}`, { name: suggested.name })
+      ? text
       : t("connectFlow.routine.noAgent");
   const on = made ? made.active : starting;
   const flip = () => {
@@ -72,9 +72,9 @@ export function RoutineRow({ item }: { item: ConnectedItem }) {
   return (
     <GroupedRow
       icon="clock"
-      label={name}
+      label={title}
       sub={line}
-      subLines={3}
+      subLines={0}
       media
       toggle={on}
       disabled={action.isPending || starting || (made ? !made.canManage : !suggested)}

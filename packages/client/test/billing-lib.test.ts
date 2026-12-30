@@ -6,6 +6,10 @@ import type { AppNotification, OrgSummary } from "../src/api/types";
 import {
   BILLING_HOLDS,
   billingHoldOf,
+  chargeTaxText,
+  heldPlan,
+  latePayment,
+  nextChargeText,
   openingOfferOf,
   paidComputerLine,
   paidLine,
@@ -14,6 +18,8 @@ import {
   paidSearch,
   planChoiceOf,
   planDiscountOf,
+  planEndText,
+  planFactsOf,
   planHeldNext,
   planLine,
   planMoveTargets,
@@ -243,6 +249,85 @@ describe("a paid return (the billing service's `?paid=1`)", () => {
     expect(planLine(t, "Equipe", "year")).toBe("billing.planYear:Equipe");
     expect(planLine(t, "Equipe", "month")).toBe("billing.planMonth:Equipe");
     expect(planLine(t, "Equipe", undefined)).toBe("Equipe");
+  });
+
+  test("the plan the billing service answers: what reads, and nothing it left out", () => {
+    const next = { on: "2027-01-12", amount: "$49" };
+    expect(planFactsOf({ offer: null, plan: { name: "Team", period: "month", next } })).toEqual({
+      name: "Team",
+      period: "month",
+      next,
+    });
+    // Ending, nothing is charged next. A late payment may come without its day.
+    expect(planFactsOf({ plan: { name: "Team", next, ends: "2027-01-12", late: {} } })).toEqual({
+      name: "Team",
+      ends: "2027-01-12",
+      late: {},
+    });
+    expect(
+      planFactsOf({ plan: { name: "Team", period: "week", next: { on: "soon", amount: 49 }, ends: "x" } }),
+    ).toEqual({
+      name: "Team",
+    });
+    for (const none of [null, undefined, {}, { offer: null }, { plan: null }, { plan: "Team" }, { plan: { name: "" } }])
+      expect(planFactsOf(none)).toBeNull();
+  });
+
+  test("the next charge with its amount to whoever pays, its day alone to anyone else, the end in its place", () => {
+    const on = "2027-01-12";
+    const of = (plan: object) => ({ name: "Team", ...plan });
+    const amount = "$49";
+    expect(nextChargeText(t, "en", of({ next: { on, amount } }))).toBe(
+      'billing.chargeOn {"amount":"$49","date":"Jan 12, 2027"}',
+    );
+    expect(nextChargeText(t, "en", of({ next: { on } }))).toBe("Jan 12, 2027");
+    expect(nextChargeText(t, "en", of({ ends: on }))).toBeNull();
+    expect(planEndText("en", of({ ends: on }))).toBe("Jan 12, 2027");
+    expect(planEndText("en", of({ next: { on } }))).toBeNull();
+    expect(nextChargeText(t, "en", null)).toBeNull();
+    // The amount is before tax: said under it, never where none shows nor under a charge a credit covers whole.
+    for (const said of [amount, "US$ 1.049,50", "100 $"])
+      expect(chargeTaxText(t, of({ next: { on, amount: said } }))).toBe("billing.tax");
+    for (const none of [null, of({ next: { on } }), of({ ends: on }), of({ next: { on, amount: "$0" } })])
+      expect(chargeTaxText(t, none)).toBeNull();
+    expect(chargeTaxText(t, of({ next: { on, amount: "0,00 $" } }))).toBeNull();
+  });
+
+  test("a late payment: whoever pays may update it, anyone else reads who can", () => {
+    const words = ((key: string, o?: Record<string, string>) =>
+      key === "common.joinSentences" ? `${o?.a} ${o?.b}` : o ? `${key}:${Object.values(o)}` : key) as never;
+    const late = (payer: Parameters<typeof latePayment>[3], until?: string) =>
+      latePayment(words, "en", { name: "Team", late: until ? { until } : {} }, payer);
+    const title = "billing.late";
+    const until = "billing.lateUntil:Jan 19, 2027";
+    expect(late({ you: true, name: null }, "2027-01-19")).toEqual({ title, text: until, mine: true });
+    expect(late(undefined)).toEqual({ title, text: "", mine: true });
+    expect(late({ you: false, name: "Ana" }, "2027-01-19")).toEqual({
+      title,
+      text: `${until} billing.latePayer:Ana`,
+      mine: false,
+    });
+    expect(late({ you: false, name: null })).toEqual({ title, text: "billing.lateAsk", mine: false });
+    expect(latePayment(words, "en", { name: "Team" }, null)).toBeNull();
+    expect(latePayment(words, "en", null, null)).toBeNull();
+  });
+
+  test("held for its plan: the hold's words, who can pay for anyone else, what still works, and where to choose a plan", () => {
+    const words = ((key: string, o?: Record<string, string>) =>
+      key === "common.joinSentences" ? `${o?.a} ${o?.b}` : o ? `${key}:${Object.values(o)}` : key) as never;
+    const sub = "standing.billing.sub";
+    expect(heldPlan(words, "unpaid", { you: true, name: null })).toEqual({
+      title: "standing.billing.unpaid",
+      text: sub,
+    });
+    expect(heldPlan(words, "unpaid", { you: false, name: "Ana" })).toEqual({
+      title: "standing.billing.unpaid",
+      text: `billing.latePayer:Ana ${sub}`,
+    });
+    const choose = "connectAi.billingWeb";
+    expect(heldPlan(words, "payment", null)).toEqual({ title: "standing.billing.payment", text: choose });
+    expect(heldPlan(words, "ended", null).text).toBe(`${sub} ${choose}`);
+    expect(heldPlan(words, "ended", { you: false, name: null }).text).toBe(`billing.lateAsk ${sub}`);
   });
 
   test("what the plan gives, from its limits: seats and files, a bucket of its own counting against none", () => {

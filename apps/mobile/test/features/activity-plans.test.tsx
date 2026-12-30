@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { AppNotification } from "@agenteschat/client";
-import { ATLAS_ID, controls, phone, press, seedState, show } from "../render";
+import { ADA_ID, ATLAS_ID, controls, phone, press, seedState, show } from "../render";
 import { notification } from "./fixtures";
 
 const { ActivityScreen } = await import("../../src/features/activity/ActivityScreen");
@@ -36,6 +36,20 @@ test("a plan almost at its limit says when it resets, after the model it is of, 
   expect(phone.opened).toEqual(["/ai-accounts"]);
 });
 
+const overBudget = notification({
+  id: "dept",
+  kind: "department_budget",
+  actors: [],
+  source: { label: "Engineering" },
+  latest: { percent: 109, text: "Engineering used 109% of this month's budget." },
+});
+
+test("a department near its budget says which and how much, once, in the inbox", async () => {
+  const said = await row(overBudget);
+  expect(said.match(/Engineering used 109% of this month's budget/g)).toHaveLength(1);
+  expect(said).not.toContain("Update the app");
+});
+
 test("routines that wait on one plan say how many and when it is back, while that is still ahead", async () => {
   const waiting = (count: number, resetsAt?: string) =>
     notification({
@@ -51,4 +65,44 @@ test("routines that wait on one plan say how many and when it is back, while tha
   );
   for (const at of [undefined, from(-DAY)])
     expect(await row(waiting(1, at))).toContain("Routine waiting for the plan to reset");
+});
+
+test("an ask several people made names them all, whatever it is for", async () => {
+  const joao = { type: "user" as const, id: "u-joao" };
+  const walter = { type: "user" as const, id: "u-walter" };
+  const ask = (reason: string, actors: AppNotification["actors"]) =>
+    notification({
+      id: "ask",
+      kind: "admin_ask",
+      actors,
+      count: actors.length,
+      source: { agentId: ADA_ID, label: "Ada" },
+      latest: { reason, title: "GitHub" },
+    });
+  for (const reason of ["channel_agent", "webhook", "voice", "connector", "agent_ai"]) {
+    for (const [actors, says] of [
+      [[joao], / asks (you to|for) /],
+      [[joao, walter], / and .+ ask (you to|for) /],
+    ] as const) {
+      const state = seedState();
+      state.notifications = [ask(reason, [...actors])];
+      await show(<ActivityScreen />, { state });
+      expect(controls().join(" | ")).toMatch(says);
+    }
+  }
+});
+
+test("a department near its budget, or over it: one sentence, which opens the usage by department", async () => {
+  const name = await row(
+    notification({
+      id: "budget",
+      kind: "department_budget",
+      actors: [],
+      source: { label: "Claude desk" },
+      latest: { text: "82%", percent: 82 },
+    }),
+  );
+  expect(name).toMatch(/^Claude desk used 82% of this month's budget\., (?!Claude desk|82%)/);
+  await press(/^Claude desk used/);
+  expect(phone.opened).toEqual(["/usage?view=departments"]);
 });

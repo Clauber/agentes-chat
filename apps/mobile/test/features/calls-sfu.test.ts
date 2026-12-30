@@ -83,14 +83,14 @@ type Listener = (e: unknown) => void;
 /** One of the person's events: what a call reads of it. */
 type Said = { type: string } & Record<string, unknown>;
 
-function fakeEngine() {
+function fakeEngine(opened: CallMediaList = { version: 0, members: [], tracks: [] }) {
   const calls: unknown[][] = [];
   const cbs = { track: [] as ((...a: never[]) => void)[], list: [] as Listener[], status: [] as Listener[] };
   let first: unknown;
   let micPending = false;
   const session: SfuSession = {
     sessionId: "s1",
-    list: { version: 0, members: [], tracks: [] },
+    list: opened,
     get micPending() {
       return micPending;
     },
@@ -356,6 +356,15 @@ describe("the phone's call over our own media signaling", () => {
     expect(engine.calls.at(-1)).toEqual([
       "state",
       { mic: true, camera: false, screen: false, hand: null, weak: false },
+    ]);
+  });
+
+  test("who is in the call already is there from the join on, before any other list comes", async () => {
+    const { out } = await connect({ engine: fakeEngine(list) });
+    expect(out.members.map((m) => [m.identity, m.mic])).toEqual([
+      ["u:me", true],
+      ["u:ana", true],
+      ["a:ada", true],
     ]);
   });
 
