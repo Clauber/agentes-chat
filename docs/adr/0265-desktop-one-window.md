@@ -195,7 +195,7 @@ showed only the phone's QR code.
 
 ## Addendum 2026-12-22: Accessibility in Prepare
 
-- Prepare asks four things: notifications, Screen Recording, Full Disk Access and Accessibility (for the person's apps, ADR 0258). Accessibility is read without a prompt (`accessibility_access`, `AXIsProcessTrusted`) and, like Full Disk Access, its Allow opens its System Settings pane; it applies without Quit & Reopen. It isn't one of the essentials Overview watches.
+- Prepare asks four things: notifications, Screen Recording, Full Disk Access and Accessibility (for the person's apps, ADR 0258). Accessibility is read without a prompt (`accessibility_access`, `AXIsProcessTrusted`) and its Allow raises macOS's prompt first and opens its System Settings pane after that, as Screen Recording's does (ADR 0255, addendum of 2026-12-30); it applies without Quit & Reopen. It isn't one of the essentials Overview watches.
 - The pairing card names five things agents get: their own browser (and that the person can connect their own Chrome in Devices), the person's apps, commands and coding tools, folders with the person's OK, and opening at login.
 
 ## Addendum 2026-12-24: started at login, the page runs hidden

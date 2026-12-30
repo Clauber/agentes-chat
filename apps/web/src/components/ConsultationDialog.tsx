@@ -24,7 +24,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { anchorsScroll, markNewest } from "@/chat/anchor";
 import { MessageBody } from "@/chat/MessageBody";
-import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
+import { AgentAvatar, AgentWho, withAgentFace, withAgentFaces } from "@/components/AgentAvatar";
 import { consultLineLabel } from "@/components/ConsultGroup";
 import { type ChannelActions, ChannelActionsContext } from "@/components/channel-actions";
 import { ErrorState, LoadingConversation } from "@/components/Loading";
@@ -195,14 +195,20 @@ export function ConsultationDialog({
       {thought && <p className="cn-line">{thought}</p>}
       {c.status === "answered" && c.answer && !said && (
         <div className="ac-consult__body ac-consult__body--inline consult-answer">
-          <small>{t("chat.consultation.answerOf", { name: to.name, context: to.context })}</small>
+          <small>
+            {withAgentFace(
+              t("chat.consultation.answerOf", { name: to.name, context: to.context }),
+              to.name,
+              c.consultedAgentId,
+            )}
+          </small>
           <div className="ac-consult__text">
             <MessageBody body={c.answer} resolveMention={dir.mentionName} mentionTone={dir.mentionTone} />
           </div>
         </div>
       )}
-      {/* At work, the consulted agent's face over it wears its aura (ADR 0084 §26): the words alone. An answer kept
-          with the agents (its run answers agents only) still says it came. */}
+      {/* At work, its face on the line wears its aura (ADR 0084 §26), in the icon's place. An answer kept with the
+          agents (its run answers agents only) still says it came. */}
       {(state !== "answered" || !c.answer) && (
         <p className={cx("cn-line", state !== "working" && "ac-iconline")} aria-live="polite">
           {state !== "working" && (
@@ -217,7 +223,11 @@ export function ConsultationDialog({
               size={14}
             />
           )}
-          <span className="cn-line__text">{consultLineLabel(t, state, c, to)}</span>
+          <span className="cn-line__text">
+            {withAgentFaces(consultLineLabel(t, state, c, to), [
+              { name: to.name, agentId: c.consultedAgentId, working: state === "working" },
+            ])}
+          </span>
           {reason && <span className="cn-line__text">{reason}</span>}
         </p>
       )}

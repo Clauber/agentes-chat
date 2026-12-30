@@ -7,8 +7,9 @@ import {
   type Message,
   useMessages,
 } from "@agenteschat/client";
+import { callRecapOf } from "@agenteschat/client/lib/call-card";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
-import { act, useState } from "react";
+import { act, type ReactNode, useState } from "react";
 import {
   ADA_ID,
   ATLAS_ID,
@@ -30,10 +31,12 @@ const { connect, draft, openChat, pass, sockets } = await import("../chat");
 const { useCallEntry, useCallStrip } = await import("../../src/features/calls/entry");
 const { Text } = await import("../../src/ui");
 const { EventLine } = await import("../../src/features/chat/EventLine");
-const { callRecapOf } = await import("../../src/features/calls/logic");
+const { SheetHostProvider } = await import("../../src/features/shared/SheetHost");
 const { openRecap, RecapCard } = await import("../../src/features/calls/RecapCard");
 const { RecapScreen } = await import("../../src/features/calls/RecapScreen");
 
+/** A recap's card opens its sheet on the conversation's host. */
+const hosted = (card: ReactNode) => <SheetHostProvider>{card}</SheetHostProvider>;
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const MIN = 60_000;
 const ME = seedState().me?.user.id ?? "";
@@ -391,7 +394,7 @@ test("over, it opens the meeting's recap once the conversation has it, which say
   await until(() => expect(controls()).toEqual(["Open the recap"]));
   await press("Open the recap");
   expect(phone.opened).toEqual(["/call-recap/call-1"]);
-  await show(<EventLine message={posted} gap={0} />);
+  await show(hosted(<EventLine message={posted} gap={0} />));
   expect(words()).toContain("Outside meeting");
 });
 
@@ -525,9 +528,12 @@ test("a call's recap no agent's AI could write says so, with an AI to connect be
   };
   const ai = { agentId: ADA_ID, code: "no_ai", reason: "no_key" };
   const drawn = (state: "ready" | "no_ai") =>
-    show(<RecapCard message={line({ bodyCode: "call_recap", callRecap: { ...card, ai } } as Message["meta"])} />, {
-      state: { ...seedState(), aiStatus: { any: true, agents: [{ agentId: ADA_ID, state }] } },
-    });
+    show(
+      hosted(<RecapCard message={line({ bodyCode: "call_recap", callRecap: { ...card, ai } } as Message["meta"])} />),
+      {
+        state: { ...seedState(), aiStatus: { any: true, agents: [{ agentId: ADA_ID, state }] } },
+      },
+    );
   // Connected since: no longer the reason, nor what to do.
   await drawn("ready");
   await until(() => expect(words()).toContain("The recap couldn't be written"));
@@ -537,7 +543,7 @@ test("a call's recap no agent's AI could write says so, with an AI to connect be
   expect(words()).toContain("No recap: no agent in the call has an AI connected.");
   expect(controls()).toEqual(expect.arrayContaining(["Connect an AI", "Read the transcript"]));
   const limit = { ...card, state: "writing", ai: { agentId: ADA_ID, code: "limit" } };
-  await show(<RecapCard message={line({ bodyCode: "call_recap", callRecap: limit } as Message["meta"])} />);
+  await show(hosted(<RecapCard message={line({ bodyCode: "call_recap", callRecap: limit } as Message["meta"])} />));
   expect(words()).toContain("The recap comes when the agents' AI limit resets.");
   expect(controls()).toContain("Read the transcript");
 });

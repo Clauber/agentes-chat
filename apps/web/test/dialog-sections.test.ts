@@ -31,6 +31,7 @@ const OWN_INSET = /\b(ac-dialog__\w+|ac-steps|pu-drawer__body|consult-dialog__li
 const SECTION_COMPONENTS = new Set([
   "WhichAgent",
   "WhoChoice",
+  "ResourcesPage",
   "ConnectFlow",
   "ConnectedDone",
   "ConnectedRepos",

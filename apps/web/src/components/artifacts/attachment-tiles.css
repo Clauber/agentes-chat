@@ -44,7 +44,7 @@
     cursor: pointer;
   }
   .artifact-tile--more:hover {
-    background: color-mix(in srgb, var(--ink) 8%, var(--plate));
+    background: color-mix(in srgb, var(--ink) calc(8% + var(--tint-lift)), var(--plate));
     box-shadow: inset 0 0 0 1px var(--line2);
   }
   html:not([data-pointer]) .artifact-tile--more:focus-visible {

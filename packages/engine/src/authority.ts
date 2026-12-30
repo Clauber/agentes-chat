@@ -4,7 +4,7 @@ import { caches, cachesEnabled } from "./cache";
 import { threadIsConfidential } from "./confidential";
 import { asksAsPerson } from "./message-origin";
 import { OPEN_MISSION_STATUSES } from "./mission-limits";
-import { PERSON_NOTICES } from "./notices";
+import { callAskOf, PERSON_NOTICES } from "./notices";
 import { getMembership, outsideOfMember } from "./organizations";
 import { type RoutineBrief, routineBriefOf } from "./routine-brief";
 import { RUN_STATE_KEYS, runState } from "./run-state";
@@ -118,14 +118,22 @@ export type AnswerOnly = { channelId: string; watch?: true };
  * Why nobody is behind an unattended run: a routine's report woke it (`routine_report`), its chain roots in a
  * routine's background run (`routine`: the end of a task one started), an agent's own work (`agent`), or an
  * integration app's message (`app`, ADR 0251): outside text, like what a routine reads, so it keeps the same bounds.
+ * `unknown`: a call with no run behind it, a background task whose starting run is gone. It only reads (`toolPolicy`).
  */
-export type UnattendedReason = "routine_report" | "routine" | "agent" | "app";
+export type UnattendedReason = "routine_report" | "routine" | "agent" | "app" | "unknown";
 
 /**
  * Where a chain's root message is: its channel, its thread (null when it is top-level) and itself. `viaApp`: an AI app
- * the person connected sent it in their name (`meta.via`), and reads the answer itself.
+ * the person connected sent it in their name (`meta.via`), and reads the answer itself. `callId`: the call it was asked
+ * out loud in (`callAskOf`).
  */
-export type RootAt = { channelId: string; threadId: string | null; messageId: string; viaApp?: true };
+export type RootAt = {
+  channelId: string;
+  threadId: string | null;
+  messageId: string;
+  viaApp?: true;
+  callId?: string;
+};
 
 /** The conversation a root message is part of: its channel and thread (the message itself when it starts one). */
 const conversationOf = (at: RootAt) => `${at.channelId}:${at.threadId ?? at.messageId}`;
@@ -232,13 +240,17 @@ export async function messageRoot(
 }
 
 /**
- * The message the work of the run `messageId` woke began with, followed back like `messageRoot`: a run that a consult,
- * an answer or a follow-up started leads to the message that started it all. Null for a routine's, or when unknown.
+ * Where the work of the run `messageId` woke began, followed back like `messageRoot`: a run that a consult, an answer or
+ * a follow-up started leads to the message that started it all. Null for a routine's, or when unknown.
  */
-export async function rootMessageId(db: Executor, orgId: string, messageId: string): Promise<string | null> {
+export async function rootAt(db: Executor, orgId: string, messageId: string): Promise<RootAt | null> {
   const root = await readRoot(db, orgId, messageId);
-  return (root && "at" in root && root.at?.messageId) || null;
+  return (root && "at" in root && root.at) || null;
 }
+
+/** The message of `rootAt`. */
+export const rootMessageId = async (db: Executor, orgId: string, messageId: string): Promise<string | null> =>
+  (await rootAt(db, orgId, messageId))?.messageId ?? null;
 
 /** The message that started a run and whether it works in the background, read once (`caches.runTriggers`). */
 export async function runTrigger(db: Executor, orgId: string, runId: string) {
@@ -360,6 +372,8 @@ async function walkRoot(
         : { kind: "person", personId: m.authorUserId, relayed: true, at };
     }
     const notice = noticeOf(m.meta);
+    const call = callAskOf(m.meta);
+    if (call) at.callId = call.callId;
     if (notice?.kind === "routine_handoff") {
       const runId = notice.refs?.runId;
       return { kind: "routine_report", backgroundRunId: typeof runId === "string" ? runId : null };
@@ -766,14 +780,22 @@ export async function authorityOfRun(
   return steeredBy ? steeredAuthority(db, { id, orgId }, steeredBy, null) : authority;
 }
 
-/** Who is behind a run, by its id (the tool context's `runId`); unattended when the run is gone. */
+/**
+ * Who is behind a run, by its id; unattended when the run is gone. With no id nothing says who is: `unknown`, the
+ * narrowest, so a guard that asks with a background task's empty `runId` holds it instead of letting it through.
+ */
 export async function runAuthorityById(db: Executor, orgId: string, runId: string): Promise<RunAuthority> {
+  if (!runId) return { kind: "unattended", personId: null, reason: "unknown" };
   if (!UUID.test(runId)) return { kind: "unattended", personId: null, reason: "agent" };
   const run = await runTrigger(db, orgId, runId);
   return run
     ? authorityOfRun(db, { id: runId, orgId, ...run })
     : { kind: "unattended", personId: null, reason: "agent" };
 }
+
+/** Work whose run can't be found (`runAuthorityById`): not the agent's own, whose accountable person is its owner. */
+export const unknownOrigin = (authority: RunAuthority) =>
+  authority.kind === "unattended" && authority.reason === "unknown";
 
 /**
  * Who answers for a run's requests (approvals, questions, failures): the person behind it, else the

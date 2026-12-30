@@ -237,3 +237,32 @@ Each of these goes when its library does the same:
   with no connection. Who wants that asks an agent.
 - **One native text view for a whole document**, for the system's own selection across paragraphs. It holds no tables
   and no one else's caret, and what others write would be written into the very text one is typing in.
+
+## Amendment (2026-12-30): the web takes the phone's grays, and a dark theme in three tones
+
+The web's dark theme was a warm charcoal page under warm gray cards, what the phone had left behind (ADR 0035, addendum
+of 2026-12-22), and its light page a step off white. A card stood 1.14:1 from the conversation under it, a channel
+already read 7.3:1 from the list, and the inbox's count 1.2:1 from its row. Its layouts, parts and words stay as they
+are. Its colors are now the phone's idea: every gray leans slightly to blue, a light page is white, and words, lines and
+cards stand further from what is behind them (`packages/ui/src/styles/tokens.css`).
+
+- **The dark theme comes in three tones**: Graphite (its pages `#121213`), Dark graphite (`#0c0c0d`, what everybody
+  starts with) and Black (`#000000`). One is picked right under the theme in Settings › Appearance (ADR 0159) and kept
+  on the device, as the theme is: how dark a page should be depends on the screen and the room.
+- **A tone changes the grounds alone**: the page, what stands on it and what is pressed into it. From Graphite to Dark
+  graphite the cards, the fields and the menus go down with the page and stay as far from it, since a page that darkens
+  by itself leaves its cards looking pale. On black they are Dark graphite's. The sidebar is black in the three, and the
+  words, the lines and every color are the same, so a screen is drawn once and measured in each
+  (`packages/ui/test/theme-contrast.test.ts`).
+- **A fill made of a share of the ink**, as a row under the pointer, gives less light the darker its page is, and was
+  gone on black. `--tint-lift` adds to that share what each tone's page needs. On a card it adds nothing.
+- **It is there at the first paint.** The page's own script sets the tone (`data-dark` on `<html>`) with the theme, so
+  no page opens in one and turns to another.
+- **What nobody picks for keeps the default**: a public page, a chart's picture, the desktop app's own windows. An email
+  takes the default's near-black page and never `#000000` or `#ffffff` in a dark rule: some mail apps leave those as
+  they were.
+- **The phone has no such choice.** Its page is black already.
+
+Rejected: black for everybody, the most contrast and the hardest on the eyes for who reads for hours on a large screen;
+a tone kept in the account, for the same reason the theme isn't; a tone for the sidebar too, since a sidebar as light as
+the conversation takes the conversation off the top.

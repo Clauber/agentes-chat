@@ -1,8 +1,17 @@
-import type { ApiClient, ConnectorDef } from "@agenteschat/client";
+import type { ApiClient, ConnectionResources, ConnectorDef } from "@agenteschat/client";
 import type { CodingMode } from "@agenteschat/client/lib/coding-mode";
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import { ADA_ID, ATLAS_ID, type FakeState, meWithRole } from "../../test/fake-api";
+import {
+  listMetaAds,
+  manyAccounts,
+  oneAccount,
+  oneClientOn,
+  sharedByMeta,
+  connectMetaAds as signedInMetaAds,
+  twoClients,
+} from "../../test/fakes/meta-ads";
 import { ORG_ID, screen } from "../app";
 import { keyFocus, onPage } from "../plays";
 
@@ -20,6 +29,7 @@ const meta = {
         "components/OwnApp.tsx",
         "components/MaestriDialog.tsx",
         "components/ConnectorDialog.tsx",
+        "components/ConnectionResources.tsx",
         "components/CodingModeRow.tsx",
         "components/ConnectedRow.tsx",
         "components/ReconnectPill.tsx",
@@ -210,6 +220,24 @@ export const WhoWillUseIt: StoryObj = screen(`${STORE}&app=sentry`, { play: open
 
 /** "What they can do": the tools by the level they work at, each group with its count. */
 export const WhatTheyCanDo: StoryObj = screen(GITHUB, { play: openRow(/^What they can do/) });
+
+/** Which ad accounts and Pages a Meta Ads connection's agents use (ADR 0170), as connecting again opens it. */
+const adAccounts = (shared: ConnectionResources) =>
+  screen(`${SETTINGS}?connected=meta-ads&outcome=reconnected`, {
+    state: (s) => signedInMetaAds(s, shared),
+    prepare: listMetaAds,
+    play: async () => {
+      const page = within(document.body);
+      const dialog = within(await page.findByRole("dialog", { name: "Ad accounts and Pages" }, { timeout: 5000 }));
+      await dialog.findByRole("region", { name: "Pages" }, { timeout: 5000 });
+    },
+  });
+export const AdAccountsAndPages: StoryObj = adAccounts(twoClients());
+export const AdAccountsAndPagesOneClient: StoryObj = adAccounts(oneClientOn());
+export const AdAccountsAndPagesNothingToChoose: StoryObj = adAccounts(oneAccount());
+export const AdAccountsAndPagesNone: StoryObj = adAccounts(sharedByMeta([], []));
+export const AdAccountsAndPagesNotSent: StoryObj = adAccounts(sharedByMeta(twoClients().adAccounts.items, null));
+export const AdAccountsAndPagesMany: StoryObj = { ...adAccounts(manyAccounts()), tags: ["long-text"] };
 
 /**
  * A T3 Code connection (ADR 0320 addendum of 2026-12-26): its server lists the launch tool, so its dialog has

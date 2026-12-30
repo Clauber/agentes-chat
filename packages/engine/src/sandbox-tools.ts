@@ -37,7 +37,6 @@ import { getAgentCached } from "./agents";
 import { FOLDER_INPUT, fileLanded, SHARED_DRIVE_INPUT } from "./artifact-tools";
 import {
   ARTIFACT_LIMITS,
-  type ArtifactActor,
   type ArtifactDeps,
   type ArtifactKind,
   addFileVersion,
@@ -52,7 +51,7 @@ import {
   tableToCsv,
 } from "./artifacts";
 import { recordAudit } from "./audit";
-import { fedByRoutine, runAuthorityById } from "./authority";
+import { fedByRoutine } from "./authority";
 import { MODEL_IMAGE_BYTES, sniffModelImage } from "./avatars";
 import { browsersForRun } from "./browser/device-link";
 import { agentBrowserStatus, browserUnavailableText } from "./browser/status";
@@ -148,7 +147,7 @@ import { isRightHandId } from "./right-hand";
 import { machineScope, runSeatId, seatIdOf } from "./right-hand-seats";
 import { routineKeysAllowed, routineKeysLent } from "./routine-keys";
 import { runnerUpdateWay } from "./runner-update";
-import { addRunStep, replyThreadOf } from "./runs";
+import { addRunStep, authorityOfCall, fileActorOf, replyThreadOf } from "./runs";
 import {
   agentComputerInfo,
   type ComputerHandle,
@@ -497,14 +496,6 @@ const SCRIPT_RUNNERS: Record<string, string> = {
   mjs: "node",
   cjs: "node",
 };
-
-const actorOf = (ctx: ToolContext): Extract<ArtifactActor, { type: "agent" }> => ({
-  type: "agent",
-  agentId: ctx.agentId,
-  channelId: ctx.channelId,
-  threadId: replyThreadOf(ctx),
-  runId: ctx.runId,
-});
 
 function timeoutOf(input: Record<string, unknown>, fallback: number, max: number) {
   const asked = typeof input.timeout_seconds === "number" ? input.timeout_seconds : fallback;
@@ -875,7 +866,7 @@ export function createSandboxToolSource(
     input: Record<string, unknown>,
     artifactId: string | null,
   ) => {
-    const actor = actorOf(ctx);
+    const actor = fileActorOf(ctx);
     if (artifactId)
       return saveVersion(deps.artifacts, deps.live, actor, ctx.orgId, artifactId, {
         content,
@@ -916,8 +907,8 @@ export function createSandboxToolSource(
     const title = str(input.title) || str(input.name) || undefined;
     const file = { name, bytes, contentType, note: str(input.note) || null };
     return artifactId
-      ? addFileVersion(deps.artifacts, actorOf(ctx), ctx.orgId, artifactId, { ...file, title })
-      : createFileArtifact(deps.artifacts, actorOf(ctx), ctx.orgId, { ...file, title: title ?? name });
+      ? addFileVersion(deps.artifacts, fileActorOf(ctx), ctx.orgId, artifactId, { ...file, title })
+      : createFileArtifact(deps.artifacts, fileActorOf(ctx), ctx.orgId, { ...file, title: title ?? name });
   };
   /**
    * An .html file's text, to save it as a page (ADR 0025 §4): null when it can't be one (no such file, a folder, not
@@ -984,7 +975,7 @@ export function createSandboxToolSource(
     const vault = deps.vault;
     const hub = deps.machines?.hub;
     if (!vault || !hub) throw new Error("The Vault isn't available on this server.");
-    const authority = await runAuthorityById(ctx.db, ctx.orgId, ctx.runId);
+    const authority = await authorityOfCall(ctx);
     if (fedByRoutine(authority)) {
       const brief = authority.kind === "person" ? null : authority.brief;
       if (!brief) throw new VaultRefusal("not_allowed", ROUTINE_KEYS_REFUSAL);
@@ -1534,7 +1525,7 @@ export function createSandboxToolSource(
                 let file: string;
                 let label: string;
                 if (artifactId) {
-                  const raw = await storedFileOfArtifact(deps.artifacts, actorOf(ctx), ctx.orgId, artifactId);
+                  const raw = await storedFileOfArtifact(deps.artifacts, fileActorOf(ctx), ctx.orgId, artifactId);
                   file = `${dir}/${cleanFileName(raw.name)}`;
                   label = raw.name;
                   await copyToComputer({ ...deps.artifacts, publicUrl: deps.publicUrl }, ctx, c, file, raw);
@@ -1847,7 +1838,7 @@ export function createSandboxToolSource(
           const filing = input.shared_drive === true || Boolean(str(input.folder).trim());
           const post = typeof input.post === "boolean" ? input.post : !filing;
           const target = targetArtifactId
-            ? await getArtifact(deps.artifacts, actorOf(ctx), ctx.orgId, targetArtifactId)
+            ? await getArtifact(deps.artifacts, fileActorOf(ctx), ctx.orgId, targetArtifactId)
             : null;
           if (target && target.kind !== "file" && !(page && target.kind === "html")) {
             return {
@@ -1980,12 +1971,18 @@ export function createSandboxToolSource(
         try {
           const id = str(input.artifact_id);
           // A voice clip's id (ADR 0100): its recording, as an uploaded file.
-          const voice = await voiceRecording(deps.artifacts, actorOf(ctx), ctx.orgId, id);
-          const a = voice ? null : await getArtifact(deps.artifacts, actorOf(ctx), ctx.orgId, id);
+          const voice = await voiceRecording(deps.artifacts, fileActorOf(ctx), ctx.orgId, id);
+          const a = voice ? null : await getArtifact(deps.artifacts, fileActorOf(ctx), ctx.orgId, id);
           // Loaded only here: the Office writers stay out of the server's start.
           const sheet =
             a?.kind === "spreadsheet"
-              ? await (await import("./live/office")).exportLive(deps.artifacts, actorOf(ctx), ctx.orgId, a.id, "csv")
+              ? await (await import("./live/office")).exportLive(
+                  deps.artifacts,
+                  fileActorOf(ctx),
+                  ctx.orgId,
+                  a.id,
+                  "csv",
+                )
               : null;
           const file = !a
             ? null
@@ -1996,7 +1993,7 @@ export function createSandboxToolSource(
             ? { ...voice, version: 1 }
             : file
               ? null
-              : await storedFileOfArtifact(deps.artifacts, actorOf(ctx), ctx.orgId, id);
+              : await storedFileOfArtifact(deps.artifacts, fileActorOf(ctx), ctx.orgId, id);
           const title = a?.title ?? voice?.name ?? id;
           const name = raw ? cleanFileName(raw.name) : `${slug(title)}.${file?.ext}`;
           const copied = await run(

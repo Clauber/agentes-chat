@@ -133,7 +133,7 @@ const decode = (s: string) => {
  */
 export function outboundUrlProblem(
   url: string,
-  opts: { seen?: (normalized: string) => boolean; privateText?: TextPrints } = {},
+  opts: { seen?: (normalized: string) => boolean; privateText?: ReadText } = {},
 ): { code: OutboundCode; message: string } | null {
   let u: URL;
   try {
@@ -189,7 +189,7 @@ function carriedByMail(u: URL, sentTo: string[]): string {
  * Whether an address's query or fragment copies a private text (`outboundUrlProblem`'s private-text rule alone).
  * `sentTo`: for a link that came by email, the addresses its mailbox reads (`carriedByMail`).
  */
-export function urlCopiesPrivateText(url: string, privateText: TextPrints, sentTo?: string[]): boolean {
+export function urlCopiesPrivateText(url: string, privateText: ReadText, sentTo?: string[]): boolean {
   try {
     const u = new URL(url);
     return privateText.copiedIn(sentTo ? carriedByMail(u, sentTo) : carried(u));
@@ -301,6 +301,14 @@ export class TextPrints {
     return hit;
   }
 
+  copy() {
+    const copy = new TextPrints(this.maxBytes);
+    copy.filters = this.filters.map((filter) => filter.slice());
+    copy.room = this.room;
+    copy.bytes = this.bytes;
+    return copy;
+  }
+
   private has(a: number, b: number) {
     return this.filters.some((filter) => {
       const mask = filter.length * 32 - 1;
@@ -323,6 +331,12 @@ export class TextPrints {
     this.room = Math.floor((words * 32) / BITS_PER_PRINT);
   }
 }
+
+/** What an address's text is compared with: what was read, or `UNKNOWN_TEXT`. */
+export type ReadText = Pick<TextPrints, "copiedIn">;
+
+/** For whoever can't say what it read: any text long enough to be a copy counts as one. */
+export const UNKNOWN_TEXT: ReadText = { copiedIn: (text) => foldText(text).length >= WINDOW };
 
 /**
  * What a guarded `fetch` throws for an address it won't connect to (the server's `publicHttpsFetch`, for hosts people

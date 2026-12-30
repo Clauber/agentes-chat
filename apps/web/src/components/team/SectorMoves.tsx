@@ -120,7 +120,6 @@ export function useSectorMoves(agents: TeamAgent[], groups: AgentGroup[], enable
                 {t("team.list.bulk.clear")}
               </Button>
             )}
-            <span role="status">{t("team.agents", { count: selected.length })}</span>
           </>
         )}
       </Toolbar>
@@ -129,7 +128,9 @@ export function useSectorMoves(agents: TeamAgent[], groups: AgentGroup[], enable
           ? overCount > 0
             ? t("team.sectors.move.confirm", { count: overCount, department: destination(drag.over) })
             : t("team.sectors.move.unchanged")
-          : ""}
+          : enabled
+            ? t("team.agents", { count: selected.length })
+            : ""}
       </p>
       {move && move.kind !== "drag" && (
         <Dialog

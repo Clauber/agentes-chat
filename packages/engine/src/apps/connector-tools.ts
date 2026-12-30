@@ -25,7 +25,7 @@ import {
   saveCustomTools,
   type ToolDecisionInput,
 } from "../connectors/custom";
-import { connectorListing } from "../connectors/listing";
+import { catalogFor, connectorListing } from "../connectors/listing";
 import { ownOAuthClient, removeOwnOAuthClient, setOwnOAuthClient } from "../connectors/own-client";
 import { connectionAgents, personalAgents } from "../connectors/personal";
 import { MCP_PRESETS, mcpPreset } from "../connectors/presets";
@@ -169,7 +169,7 @@ export function registerConnectorTools(deps: AppsToolDeps, p: AppPrincipal, tool
         case "catalog":
           await requirePermission(deps.db, p.userId, p.orgId, "read");
           return {
-            connectors: connectorListing(services(deps).catalog).map((c) => ({
+            connectors: connectorListing(catalogFor(services(deps).catalog, p.userId)).map((c) => ({
               id: c.id,
               label: c.label,
               kind: c.kind,

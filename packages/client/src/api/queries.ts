@@ -63,6 +63,7 @@ import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../l
 import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/machines";
 import { GIF_PAGE, isMediaAfterReply, messageMediaOf, postedMedia } from "../lib/media";
 import { lostForward, wordsGone } from "../lib/message-changes";
+import { noAiCardOf } from "../lib/no-ai";
 import {
   allItems,
   findIn,
@@ -180,6 +181,7 @@ import type {
   ChannelOverride,
   ComputerSetup,
   Connection,
+  ConnectionResources,
   CustomServer,
   DeletionProofInput,
   DirectMessage,
@@ -255,6 +257,7 @@ import type {
   Reminder,
   ReminderInput,
   ReplyRef,
+  ResourceChoice,
   RightHandApprovals,
   RightHandApprovalsInput,
   Role,
@@ -1811,7 +1814,10 @@ export function cacheTeamCard(
   cacheMessageMeta(qc, orgId, where.channelId, where.messageId, () => ({ actionCard: card }));
 }
 
-/** "Criar o time", "Descartar", "Desfazer" and "Ajustar" on the team card: the card comes back as it is now. */
+/**
+ * "Criar o time", "Descartar", "Desfazer", "Ajustar" and its first tasks' "Depois" on the team card: the card comes
+ * back as it is now.
+ */
 export function useTeamCard(orgId: string, where: { channelId: string; messageId: string }) {
   const api = useApi();
   const qc = useQueryClient();
@@ -1828,6 +1834,10 @@ export function useTeamCard(orgId: string, where: { channelId: string; messageId
     }),
     deny: useMutation({ mutationFn: () => api.agents.denyTeam(orgId, messageId), onSuccess: settle }),
     undo: useMutation({ mutationFn: () => api.agents.undoTeam(orgId, messageId), onSuccess: settle }),
+    later: useMutation({
+      mutationFn: () => api.agents.putOffTeamTasks(orgId, messageId),
+      onSuccess: ({ card }) => cacheTeamCard(qc, orgId, where, card),
+    }),
     adjust: useMutation({
       mutationFn: ({
         handle,
@@ -4860,15 +4870,19 @@ export function useCompleteOAuth(orgId: string) {
     // Its callers say why it failed in words of their own (oauthReturnText on the web), once.
     meta: { silent: true },
     // It may finish a catalog connection or a server connected by address (their own list), every agent's.
-    onSuccess: () =>
-      Promise.all([
+    onSuccess: (done) => {
+      // It may share other ad accounts and Pages now: the lists from before are never shown again. Not waited for, they
+      // come from the vendor.
+      if (done.connectionId) void qc.resetQueries({ queryKey: keys.connectionResources(orgId, done.connectionId) });
+      return Promise.all([
         qc.invalidateQueries({ queryKey: keys.connections(orgId) }),
         qc.invalidateQueries({ queryKey: keys.customServers(orgId) }),
         qc.invalidateQueries({ queryKey: keys.access(orgId) }),
         qc.invalidateQueries({ queryKey: keys.githubRepos(orgId) }),
         // The card that offered it is off the screen in the desktop app's window: read before it shows again.
         qc.invalidateQueries({ queryKey: keys.meetingGoogle, refetchType: "all" }),
-      ]),
+      ]);
+    },
   });
 }
 
@@ -5079,6 +5093,47 @@ export function useRemoveGitHubApp(orgId: string) {
   return useMutation({
     mutationFn: (id: string) => api.githubApp.remove(orgId, id),
     onSuccess: () => githubAppChanged(qc, orgId),
+  });
+}
+
+/** What a connection shares and which of it agents use (Meta Ads), read from its vendor. */
+export const useConnectionResources = (orgId: string, connectionId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.connectionResources(orgId, connectionId),
+    queryFn: () => api.connectors.resources(orgId, connectionId),
+    enabled,
+    staleTime: 60_000,
+    retry: false,
+  });
+};
+
+/** Which of it agents use: a check moves at once, and back when the save fails. */
+export function useSetConnectionResources(orgId: string, connectionId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const queryKey = keys.connectionResources(orgId, connectionId);
+  const show = (choice: ResourceChoice) =>
+    qc.setQueryData<ConnectionResources>(
+      queryKey,
+      (now) =>
+        now && {
+          adAccounts: { ...now.adAccounts, ...(choice.adAccounts !== undefined && { chosen: choice.adAccounts }) },
+          pages: { ...now.pages, ...(choice.pages !== undefined && { chosen: choice.pages }) },
+        },
+    );
+  return useMutation({
+    mutationFn: (choice: ResourceChoice) => api.connectors.setResources(orgId, connectionId, choice),
+    onMutate: async (choice) => {
+      await qc.cancelQueries({ queryKey });
+      const before = qc.getQueryData<ConnectionResources>(queryKey);
+      show(choice);
+      return { before };
+    },
+    onError: (_error, _choice, saved) => {
+      if (saved?.before) qc.setQueryData(queryKey, saved.before);
+    },
+    onSuccess: show,
   });
 }
 
@@ -9985,6 +10040,52 @@ export function useThreadMessages(orgId: string, channelId: string | undefined, 
   });
 }
 
+/** A press on "Answer now": the runs that answer it, and how far the conversations this client held then went. */
+export interface AnswerPress {
+  runs: string[];
+  since: string;
+}
+
+/** "Answer now" on a no-AI card, with what `useRepliedSince` needs to know its answer from what was said before it. */
+export async function pressAnswerNow(
+  api: ApiClient,
+  qc: QueryClient,
+  orgId: string,
+  messageId: string,
+): Promise<AnswerPress> {
+  // The server's time, never this device's clock: messages are compared with it.
+  const since = listedMessages(qc, ["org", orgId, "channel"]).reduce(
+    (last, m) => (!m.local && m.createdAt > last ? m.createdAt : last),
+    "",
+  );
+  const { runs } = await api.chat.answerNow(orgId, messageId);
+  return { runs: runs.map((r) => r.runId), since };
+}
+
+/**
+ * Whether `agentId` has said something after `message` where that message stands (its channel, or its thread); undefined
+ * until that is read. Another "no AI" card of its own is not an answer. With `press`, only what came after it counts, or
+ * a run it names that is over (it had answered before this press); null, nobody pressed: it reads nothing.
+ */
+export function useRepliedSince(
+  orgId: string,
+  message: Pick<Message, "channelId" | "threadId" | "createdAt">,
+  agentId: string,
+  press?: AnswerPress | null,
+): boolean | undefined {
+  const { channelId, threadId, createdAt } = message;
+  const enabled = press !== null;
+  const channel = useMessages(orgId, channelId, enabled && !threadId).data;
+  const thread = useThreadMessages(orgId, enabled && threadId ? channelId : undefined, threadId ?? "").data;
+  if (!enabled) return undefined;
+  const since = press && press.since > createdAt ? press.since : createdAt;
+  return (threadId ? thread : channel)?.some(
+    (m) =>
+      (m.author.id === agentId && m.createdAt > since && !noAiCardOf(m.meta)) ||
+      m.receipts?.handled.some((h) => h.status === "done" && press?.runs.some((id) => id === h.runId)),
+  );
+}
+
 /** How far back the context block looks for the start of a range (pages of 200). */
 const RANGE_PAGES = 5;
 
@@ -10221,6 +10322,9 @@ export function useAskToTalk(orgId: string, channelId: string) {
   });
 }
 
+/** Most conversations: nobody silent, nothing asked. One object, so nothing that reads it draws again for it. */
+const NO_ASKS: TalkPlace = { silence: null, asked: new Set() };
+
 /**
  * A conversation's asks to talk, for its messages (`TalkPlace`): my last one shown (`last`) where none of its agents
  * (`here`; null where that isn't asked, as in a DM) answers me, and the messages asked from. Read here, with the
@@ -10238,7 +10342,10 @@ export function useTalkPlace(
   const roster = useRoster(orgId, channelId, here !== null && someKeepOut(here)).data;
   const agents = useMemo(() => (here && roster ? nobodyAnswers(here, roster) : null), [here, roster]);
   const silence = useMemo(() => silenceOf(last, me, agents, people), [last, me, agents, people]);
-  return useMemo(() => ({ silence, asked: new Set(asks?.map((a) => a.messageId)) }), [silence, asks]);
+  return useMemo(
+    () => (silence || asks?.length ? { silence, asked: new Set(asks?.map((a) => a.messageId)) } : NO_ASKS),
+    [silence, asks],
+  );
 }
 
 /** Decides an ask: answer this once, always (once added to who talks to the agent), or not now. */

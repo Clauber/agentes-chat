@@ -41,6 +41,7 @@ import type { ContactOffer } from "./feedback-tools";
 import { inertLinks, pgSafeStringify } from "./format";
 import type { Judge } from "./judge";
 import { queueLiveActivityRun } from "./live-activity-queue";
+import { firstTaskOf } from "./machine-tasks";
 import { insertMessage, type Message, messageView, type PostedMessage, workRequest } from "./messages";
 import { notifyMissionApproval } from "./mission-tools";
 import { notifyQuestion } from "./notification-producers";
@@ -838,7 +839,7 @@ const codeSessionOf = async (
 
 /**
  * The tool context of an identity. A run: its row (org and agent must match).
- * A mission task (`taskId`): the task's channel and thread, no run (the
+ * A task (`taskId`): the task's channel and thread, no run (the
  * gateway records no steps), marked as the task's bridge call. `read`: the run's
  * row, when the token's check just read it.
  */
@@ -852,6 +853,7 @@ async function locate(db: Database, id: BridgeIdentity, read?: RunRow): Promise<
       );
     if (!task) throw new NotFoundError("Task not found");
     const codeSession = await codeSessionOf(db, task.orgId, task.channelId, task.agentId, { taskId: task.id });
+    const first = await firstTaskOf(db, task);
     return {
       run: null,
       ctx: {
@@ -863,7 +865,12 @@ async function locate(db: Database, id: BridgeIdentity, read?: RunRow): Promise<
         threadRootId: task.threadRootId ?? "",
         triggerMessageId: "",
         ...(codeSession ? { codeSession } : {}),
-        bridge: { machineId: id.machineId, taskId: task.id },
+        bridge: {
+          machineId: id.machineId,
+          taskId: task.id,
+          // A mission's tools keep the mission's own gates.
+          ...(task.missionId ? {} : { startedByRunId: first.runId ?? "", firstTaskId: first.id }),
+        },
       },
     };
   }
@@ -906,8 +913,9 @@ const loadedGroupsOf = (state: unknown): string[] | null => {
 
 /**
  * What a background task outside a mission (`agentTools`) leaves out of the agent's tools, neither listed nor called:
- * tools that ask a person, or that work from the run, the message or the thread a call comes from (a task has none of
- * them, and such a call would fail on an empty id).
+ * tools that ask a person, that change how the team works on what a person typed, or that work from the run, its reply,
+ * or the message or thread a call comes from (a task has none of them: such a call would fail, or promise what never
+ * comes).
  */
 const TASK_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "ask_user",
@@ -936,6 +944,57 @@ const TASK_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   "remember",
   "save_how_to",
   "upload_file",
+  "ask_agent",
+  "tell_agent",
+  "release_waiting_agent",
+  "react",
+  "start_poll",
+  "propose_agent",
+  "offer_connect_ai",
+  "offer_connect_app",
+  "offer_answers",
+  "offer_install_skill",
+  "offer_invites",
+  "offer_proxy",
+  "propose_team",
+  "create_dashboard",
+  "create_widget",
+  "share_artifact",
+  "show_block",
+  "show_image",
+  "browser_ask_person",
+  "browser_profile",
+  "browser_solve",
+  "desktop_ask_person",
+  "wait_for_device",
+  "add_agent_to_channel",
+  "set_channel_lead",
+  "update_thread",
+  "create_channel",
+  "create_skill",
+  "update_skill",
+  "update_skill_from_source",
+  "change_skill_scope",
+  "set_reply_style",
+  "commit_co_author",
+  "workspace_action",
+  "ignore_usage_limit",
+  "propose_instruction_change",
+  "propose_settings_change",
+  "request_settings_change",
+  "propose_member_changes",
+  "propose_remove_agents",
+  "request_approval",
+  "request_public_link",
+  "propose_event",
+  "offer_approvals",
+  "offer_open_page",
+  "offer_voice_setup",
+  "set_team_week",
+  "send_feedback",
+  "offer_feedback",
+  "offer_contact_us",
+  "stop_outside_chat",
 ]);
 
 /**

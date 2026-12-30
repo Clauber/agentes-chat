@@ -1,4 +1,5 @@
 import { type InfiniteData, useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { drawnSignature } from "../lib/agent-email";
 import type { ApiClient } from "./client";
 import { useApi } from "./context";
 import { keys } from "./keys";
@@ -7,6 +8,9 @@ import type {
   AgentEmailFilter,
   AgentEmailInput,
   AgentEmailPage,
+  AgentSignature,
+  SignatureOf,
+  SignaturePictureInput,
   WorkspaceEmailInput,
 } from "./types";
 
@@ -147,9 +151,10 @@ export function useAgentEmailActions(orgId: string, agentId: string) {
       // Held back or gone since it was shown: the conversation says so too.
       onError: (_, { threadId }) => void qc.invalidateQueries({ queryKey: thread(threadId) }),
     }),
-    /** Asked for each time, and kept nowhere: it goes with the screen that shows it. */
+    /** Kept nowhere: it goes with the screen that shows it, which also says that it failed. */
     heldText: useMutation({
       gcTime: 0,
+      meta: { silent: true },
       mutationFn: ({ threadId, itemId }: { threadId: string; itemId: string }) =>
         emailOf(api).heldText(orgId, agentId, threadId, itemId),
     }),
@@ -178,13 +183,33 @@ export function useWorkspaceEmail(orgId: string, enabled = true) {
   });
 }
 
-export function useAgentEmailMutations(orgId: string) {
+/**
+ * A signature as it leaves, without its own words, which its screen puts under it as they are typed (`signatureWords`):
+ * the server draws only what they don't change. The last one stands while the next is drawn.
+ */
+export function useSignaturePreview(orgId: string, of: SignatureOf, signature: AgentSignature | undefined) {
+  const api = useApi();
+  const drawn = signature && drawnSignature(signature);
+  return useQuery({
+    queryKey: keys.signaturePreview(orgId, of, drawn),
+    queryFn: () => emailOf(api).signaturePreview(orgId, of, drawn as AgentSignature),
+    enabled: Boolean(drawn && api.agentEmail),
+    // The agent's look, the names and the logo in it may have changed since it was last shown.
+    refetchOnMount: "always",
+    // Never another agent's.
+    placeholderData: (previous, query) => (query?.queryKey.includes(of.agentId) ? previous : undefined),
+  });
+}
+
+/** `silent`: the screen says a failure itself, where it is. */
+export function useAgentEmailMutations(orgId: string, { silent = false }: { silent?: boolean } = {}) {
   const api = useApi();
   const qc = useQueryClient();
   /** The agents' own lines (`Agent.email`) follow either switch. */
   const refreshAgents = () => void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
   return {
     update: useMutation({
+      meta: { silent },
       mutationFn: ({ agentId, ...input }: AgentEmailInput & { agentId: string }) =>
         emailOf(api).update(orgId, agentId, input),
       onSuccess: (saved, { agentId }) => {
@@ -193,16 +218,23 @@ export function useAgentEmailMutations(orgId: string) {
         refreshAgents();
       },
     }),
+    signaturePicture: useMutation({
+      gcTime: 0,
+      meta: { silent },
+      mutationFn: ({ of, ...input }: SignaturePictureInput & { of: SignatureOf }) =>
+        emailOf(api).signaturePicture(orgId, of, input),
+    }),
     updateWorkspace: useMutation({
+      meta: { silent },
       mutationFn: (input: WorkspaceEmailInput) => emailOf(api).updateWorkspace(orgId, input),
       onSuccess: (saved, input) => {
         qc.setQueryData(keys.workspaceEmail(orgId), saved);
         // Whether new agents get one is in `GET /me` (`OrgSummary.agentMail`), and so in "Create agent".
         if (input.newAgents !== undefined) void qc.invalidateQueries({ queryKey: keys.me });
-        if (input.enabled === undefined) return;
-        // Every agent's: the switch of them all reaches ones this list leaves out.
+        if (input.enabled === undefined && !input.signature && input.signatureOwn === undefined) return;
+        // Every agent's: the switch of them all, and what they sign with, reach ones this list leaves out.
         void qc.invalidateQueries({ queryKey: keys.agentsEmail(orgId) });
-        refreshAgents();
+        if (input.enabled !== undefined) refreshAgents();
       },
     }),
   };

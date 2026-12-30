@@ -113,32 +113,123 @@ const LONE_QUOTES = {
   "a function's body": `CREATE FUNCTION public.note() RETURNS integer LANGUAGE sql AS $_$ SELECT 1 /* it's one */ $_$;\n`,
 };
 
-test("a pg_dump with COPY blocks, or an archive, is refused with the options to use, before a database is made", async () => {
+test("an archive, a dump that isn't in UTF-8 and one cut in its rows are refused before a database is made", async () => {
   const folder = join(root, "refused");
-  const copies = Object.values(LONE_QUOTES).map((before) => before + COPY_BLOCK);
-  for (const dump of [...copies, "PGDMP\u0001\u0010\u0000", "toc.dat\u0000\u0000"]) {
-    const refused = restorePglite(folder, dump);
-    await expect(refused).rejects.toBeInstanceOf(DumpFormatError);
-    await expect(refused).rejects.toThrow("pg_dump --inserts --no-owner --no-privileges");
+  const refused: (string | Buffer)[] = [
+    Buffer.from("PGDMP\u0001\u0010\u0000"),
+    "toc.dat\u0000\u0000",
+    "SET client_encoding = 'LATIN1';\n",
+    Buffer.from("SET client_encoding = 'UTF8';\n-- café\n", "latin1"),
+    COPY_BLOCK.replace("\\.\n", ""),
+    `CREATE TABLE public.notes (id integer, body text);\n${COPY_BLOCK}COPY public.notes (id, body) FROM stdin`,
+  ];
+  for (const dump of refused) {
+    const restore = restorePglite(folder, dump);
+    await expect(restore).rejects.toBeInstanceOf(DumpFormatError);
+    await expect(restore).rejects.toThrow("pg_dump --format=plain --encoding=UTF8");
     expect(existsSync(folder)).toBe(false);
   }
 });
 
+/** What a query answers on a database just restored from `dump`. */
+async function restored<T>(name: string, dump: string, query: string): Promise<T[]> {
+  const folder = join(root, name);
+  await restorePglite(folder, dump);
+  const { pg, ready } = openPglite(folder);
+  await ready;
+  const { rows } = await pg.query<T>(query);
+  await pg.close();
+  return rows;
+}
+
+test("a plain pg_dump restores: rows with escapes, and no owners or grants", async () => {
+  const dump = `\\restrict abc
+SET client_encoding = 'UTF8';
+CREATE TABLE public.notes (id integer, body text);
+ALTER TABLE public.notes OWNER TO "an ""owner""";
+ALTER TABLE ONLY public.notes ALTER COLUMN body SET DEFAULT 'an OWNER TO b'::text;
+CREATE TABLE public.empty (id integer);
+COPY public.empty (id) FROM stdin;
+\\.
+COPY public.notes (id, body) FROM stdin;
+1	a\\tb\\nc\\\\d\\r
+2	\\N
+3	\\\\N
+4	
+5	\\\\.
+6	GRANT a 🎉 'quote
+\\.
+ALTER DEFAULT PRIVILEGES FOR ROLE agentes IN SCHEMA public GRANT SELECT ON TABLES TO reader;
+SET SESSION AUTHORIZATION agentes;
+GRANT SELECT ON TABLE public.notes TO "a;reader";
+RESET SESSION AUTHORIZATION;
+ALTER TABLE ONLY public.notes ADD CONSTRAINT notes_pkey PRIMARY KEY (id);
+\\unrestrict abc
+`;
+  // As pg_dump writes it, and with the line breaks of Windows.
+  for (const [name, text] of Object.entries({ plain: dump, windows: dump.replaceAll("\n", "\r\n") })) {
+    const rows = await restored<{ body: string | null }>(name, text, "SELECT body FROM public.notes ORDER BY id");
+    expect(rows.map((row) => row.body)).toEqual(["a\tb\nc\\d\r", null, "\\N", "", "\\.", "GRANT a 🎉 'quote"]);
+  }
+}, 30_000);
+
+test("a role or a table with an odd name takes nothing else out of the dump", async () => {
+  const dump = `SET client_encoding = 'UTF8';
+SET SESSION AUTHORIZATION 'a"b';
+CREATE TABLE public.first (id integer);
+SET SESSION AUTHORIZATION 'it''s; "';
+CREATE TABLE public."two
+lines" (id integer);
+COPY public."two
+lines" (id) FROM stdin;
+7
+\\.
+SET SESSION AUTHORIZATION DEFAULT;
+`;
+  const query = `SELECT id, to_regclass('public.first')::text AS first FROM public."two\nlines"`;
+  expect(await restored("odd-names", dump, query)).toEqual([{ id: 7, first: "first" }]);
+}, 30_000);
+
+test.each(["utf8", "UTF-8", "UNICODE"])(
+  "a dump that calls its encoding %s restores",
+  async (name) => {
+    const dump = `SET client_encoding = '${name}';\nCREATE TABLE public.notes (body text);\nINSERT INTO public.notes VALUES ('café');\n`;
+    expect(await restored(`encoding-${name}`, dump, "SELECT body FROM public.notes")).toEqual([{ body: "café" }]);
+  },
+  30_000,
+);
+
+test("an error that Postgres places says its line of the dump, and any other stays as it is", async () => {
+  const start = `ALTER SCHEMA public OWNER TO agentes;\nCREATE TABLE public.notes (id integer, body text);\n`;
+  const party = `INSERT INTO public.notes VALUES (1, '${"🎉".repeat(40)}\n');\n`;
+  const failures = {
+    [`${start}${party}CREATE TABEL x (id integer);\n`]: 'Line 5 of the dump: syntax error at or near "TABEL"',
+    [`${start}${COPY_BLOCK}${party}CREATE TABEL x (id integer);\n`]:
+      'Line 8 of the dump: syntax error at or near "TABEL"',
+    [`${start}${COPY_BLOCK.replace("\\.", "two, line 9\tHi\n\\.")}`]:
+      'Line 5 of the dump: invalid input syntax for type integer: "two, line 9"',
+    [`CREATE TABLE public."two\nlines" (id integer);\nCOPY public."two\nlines" (id) FROM stdin;\n1\nx\n\\.\n`]:
+      'Line 6 of the dump: invalid input syntax for type integer: "x"',
+    [`${start}${COPY_BLOCK}${COPY_BLOCK}ALTER TABLE public.notes ADD PRIMARY KEY (id);\n`]:
+      'could not create unique index "notes_pkey"',
+  };
+  for (const [i, [dump, message]] of Object.entries(failures).entries()) {
+    const failed = await restorePglite(join(root, `line-${i}`), dump).catch((error: Error) => error);
+    expect((failed as Error).message).toBe(message);
+  }
+}, 60_000);
+
 test.each(Object.entries(LONE_QUOTES))(
-  "a dump with INSERTs restores when a text in it has a COPY block, after a quote in %s",
+  "a text that holds lines of a dump restores as it is, in an INSERT and in a COPY, after a quote in %s",
   async (where, before) => {
-    const folder = join(root, `copy-in-a-text-after-${where}`);
-    const body = `It's how a dump's rows begin:\n${COPY_BLOCK}`;
-    await restorePglite(
-      folder,
+    const body = `It's how a dump begins:\n\\restrict abc\nALTER TABLE public.notes OWNER TO ana;\n${COPY_BLOCK}`;
+    const rows = await restored<{ body: string }>(
+      `copy-in-a-text-after-${where}`,
       `${before}CREATE TABLE public.notes (id integer, body text);
-INSERT INTO public.notes VALUES (1, '${body.replaceAll("'", "''")}');\n`,
+INSERT INTO public.notes VALUES (0, '${body.replaceAll("'", "''")}');\n${COPY_BLOCK}`,
+      "SELECT body FROM public.notes ORDER BY id",
     );
-    const { pg, ready } = openPglite(folder);
-    await ready;
-    const { rows } = await pg.query("SELECT body FROM public.notes");
-    await pg.close();
-    expect(rows).toEqual([{ body }]);
+    expect(rows).toEqual([{ body }, { body: "Hello" }]);
   },
   30_000,
 );

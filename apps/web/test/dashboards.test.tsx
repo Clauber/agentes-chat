@@ -364,13 +364,9 @@ describe("a board on Início (ADR 0135 §18)", () => {
       metas(fake);
       fake.homeDashboardId = "dash-m";
     });
-    const mural = section("Metas");
-    expect(mural.textContent).toContain("Receita hoje");
-    // One grid: the fixed tiles among the board's widgets, so either moves anywhere in it.
-    const grids = mural.querySelectorAll(".wgrid");
-    expect(grids).toHaveLength(1);
-    expect(grids[0]?.textContent).toContain("Esperando você");
-    expect(grids[0]?.textContent).toContain("Receita hoje");
+    expect(section("Metas").textContent).toContain("Receita hoje");
+    // The panels are mine whichever board it is.
+    expect(section("Esperando você")).toBeTruthy();
     const head = document.querySelector(".ac-pagehead__actions") as HTMLElement;
     const picker = within(head).getByRole("combobox", { name: "Trocar painel" });
     expect(picker.textContent).toContain("Metas");
@@ -393,7 +389,7 @@ describe("a board on Início (ADR 0135 §18)", () => {
   test("switch between the default, a personal dashboard and My Home without leaving Home", async () => {
     const { fake, router } = await open(`/org/${ORG_ID}/home`, team);
     expect(section("Vendas").textContent).toContain("Pedidos");
-    await headPick("Organizar");
+    await headPick("Organizar widgets");
     await pick(switcher(), /^Metas/);
     await settle(4);
     expect(section("Metas").textContent).toContain("Receita hoje");

@@ -44,10 +44,12 @@ import { router } from "@/ui/navigation";
 import { openConnectAi } from "../ai/NoAiCard";
 import { ASK_FACE, type AskAnswer, AskButtons, AskCard, AskFoot, useAskStore } from "../chat/asks";
 import { requestComposerText } from "../chat/composer-request";
+import { useChipLine } from "../chat/look";
 import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { chatHref } from "../links/logic";
 import { useFailed } from "../routines/hooks";
 import { proposedRoutineWhen } from "../routines/rule";
+import { withAgentFaces } from "../shared/Face";
 import { useDirectory, useMeId, useWhen } from "../shared/hooks";
 import { showActionSheet } from "../shared/PickerSheet";
 import { fullLook } from "./edit";
@@ -137,6 +139,7 @@ export function AgentProposalView({
         dir.agentById.get(delegate.agentId)?.name ?? "",
       )
     : null;
+  const footnote = useChipLine("footnote");
   const byRightHand =
     status === "created" && delegated && (delegate?.state === "approved" || delegate?.state === "undone");
   const outcome =
@@ -237,7 +240,11 @@ export function AgentProposalView({
             ) : null}
             {delegated && open ? (
               <Text variant="footnote" tone="muted">
-                {delegated}
+                {withAgentFaces(
+                  delegated,
+                  [{ name: dir.agentById.get(delegate?.agentId ?? "")?.name ?? "", agentId: delegate?.agentId }],
+                  footnote,
+                )}
               </Text>
             ) : null}
           </>

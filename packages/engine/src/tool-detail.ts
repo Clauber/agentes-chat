@@ -192,9 +192,14 @@ export function toolCommand(name: string, input: Record<string, unknown> | undef
 
 /**
  * A call's input as cards, events, run steps and the audit give it: an outside meeting's address, which may carry its
- * passcode, lets in whoever reads it.
+ * passcode, lets in whoever reads it, and an upload address with its form's values lets them write there. Where the file
+ * goes is said by its host alone (`toolDetail`).
  */
 export function shownInput(tool: string, input: Record<string, unknown>): Record<string, unknown> {
+  if (tool === "send_file_to_url") {
+    const { url: _, fields, ...rest } = input;
+    return fields && typeof fields === "object" ? { ...rest, fields: Object.keys(fields) } : rest;
+  }
   if (tool !== "join_meeting") return input;
   const { link: _, ...rest } = input;
   return rest;

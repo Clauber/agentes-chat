@@ -174,21 +174,22 @@ function pictureOf({ color = "sky", eyes = "round", accessory = "none" }: Look) 
 }
 
 /** Classic Outlook has no rgba: hairlines are the solid color they show over their surface. */
-const palette = (t: ThemeColors) => ({
-  page: t.bg,
+const palette = (t: ThemeColors, well: string) => ({
+  page: t.pane,
   card: t.raised,
   border: opaque(t.line2, t.raised),
-  well: t.sunken,
-  wellHair: opaque(t.line, t.sunken),
+  well,
+  wellHair: opaque(t.line, well),
   ink: t.ink,
   text: t.ink2,
   muted: t.muted,
   faint: t.faint,
   action: t.action,
-  onAction: t.onAction,
+  onAction: t.pane,
 });
-const L = palette(light);
-const D = palette(dark);
+const L = palette(light, light.sunken);
+/** A well is the page's near-black: the app's own there is pure black, which no dark rule holds (`DARK`). */
+const D = palette(dark, dark.pane);
 /**
  * The primary button's face, top to foot (`--b1-face` in `packages/ui/src/styles/components.css`): lighter at the top
  * in both designs, the ink under 11% white in light, the bone over 90% of itself on the page in dark.
@@ -218,8 +219,9 @@ const FOOT_LEAD = 4;
 /**
  * The dark design, by class. The media query reaches Apple Mail, the Outlook apps, Samsung and Thunderbird;
  * the same rules under `[data-ogsc]`/`[data-ogsb]` reach Outlook.com and new Outlook, which stamp what
- * they recolour. No rule uses #ffffff: Apple Mail ignores it in dark rules. The Gmail apps read no media query and
- * darken the light design themselves, so nothing in it may depend on a colour they leave alone (`EMAIL_DARK_HEAD`).
+ * they recolour. No rule uses #ffffff, which Apple Mail ignores in dark rules, nor #000000, which mail clients are said
+ * to treat the same way. The Gmail apps read no media query and darken the light design themselves, so nothing in it may
+ * depend on a colour they leave alone (`EMAIL_DARK_HEAD`).
  */
 const DARK = [
   `.bg{background:${D.page}!important}`,

@@ -1699,20 +1699,20 @@ describe("agent page rules", () => {
   };
 
   test("only real differences count; undo removes one", () => {
-    expect(changedKeys(saved, { name: "Ada", budget: "" })).toEqual([]);
+    expect(changedKeys(saved, { name: "Ada", budget: "" }, "pt-BR")).toEqual([]);
     const edits = { name: "Ada L" };
     // A new name moves the @ too (`handleAfterRename`).
-    expect(changedKeys(saved, edits)).toEqual(["name", "handle"]);
-    expect(changedKeys(saved, dropFields(edits, ["name"]))).toEqual([]);
-    expect(changedKeys(saved, { budget: "40" })).toEqual(["budget"]);
+    expect(changedKeys(saved, edits, "pt-BR")).toEqual(["name", "handle"]);
+    expect(changedKeys(saved, dropFields(edits, ["name"]), "pt-BR")).toEqual([]);
+    expect(changedKeys(saved, { budget: "40" }, "pt-BR")).toEqual(["budget"]);
     // "Who can edit": whom it names counts; the second choice with nobody picked names nobody, as the first.
     const someone = { editors: { mode: "people" as const, userIds: ["u2"], roleIds: [] } };
-    expect(changedKeys(saved, someone)).toEqual(["editors"]);
-    expect(changedKeys(saved, dropFields(someone, ["editors"]))).toEqual([]);
-    expect(changedKeys(saved, { editors: { mode: "people", userIds: [], roleIds: [] } })).toEqual([]);
+    expect(changedKeys(saved, someone, "pt-BR")).toEqual(["editors"]);
+    expect(changedKeys(saved, dropFields(someone, ["editors"]), "pt-BR")).toEqual([]);
+    expect(changedKeys(saved, { editors: { mode: "people", userIds: [], roleIds: [] } }, "pt-BR")).toEqual([]);
     // Nothing saved to compare with (the page still loading it): no change.
-    expect(changedKeys({ ...saved, editors: undefined }, someone)).toEqual([]);
-    expect(changedKeys(saved, { audience: { mode: "people", userIds: [] } })).toEqual(["audience"]);
+    expect(changedKeys({ ...saved, editors: undefined }, someone, "pt-BR")).toEqual([]);
+    expect(changedKeys(saved, { audience: { mode: "people", userIds: [] } }, "pt-BR")).toEqual(["audience"]);
   });
 
   test("channels: the PUT keeps DMs, private channels and auto-reply", () => {

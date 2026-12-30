@@ -65,7 +65,7 @@ export const WEB_ONLY_QUERIES = ["mail", "connected", "outcome", "review", "inst
 const OWN_PATHS = /^\/(invite\/[^/]+|reset-password|signup)\/?$/;
 
 /** `/link?…`: what the link screen needs, encoded. */
-const linkHref = (params: Record<string, string | null | undefined>) =>
+export const linkHref = (params: Record<string, string | null | undefined>) =>
   `/link?${Object.entries(params)
     .filter((e): e is [string, string] => typeof e[1] === "string" && e[1] !== "")
     .map(([k, v]) => `${k}=${encodeURIComponent(v)}`)
@@ -166,7 +166,7 @@ function workspaceScreen(rest: string[], q: Record<string, string>): Record<stri
       // IA e uso, on the tab the link names (Contas without one, as on the web), or a person's own month.
       if (id === "usage") {
         if (isSafeId(q.person)) return `/person-usage/${q.person}`;
-        if (q.tab === "usage") return "/usage";
+        if (q.tab === "usage") return q.by === "departments" ? "/usage?view=departments" : "/usage";
         if (q.tab === "agents" || q.tab === "people") return `/usage?view=${q.tab}`;
       }
       // A join request's Approve/Refuse in its email: that request, on top of the requests (Convites on the web now).

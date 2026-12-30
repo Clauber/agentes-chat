@@ -33,6 +33,7 @@ import type {
   ChannelOverride,
   ComposioUsage,
   Connection,
+  ConnectionResources,
   ConnectorCatalog,
   ConnectorDef,
   ConsultationConversation,
@@ -722,6 +723,8 @@ export interface FakeState {
   /** What each agent runs without asking ("Aprovar sempre"), by agent id; unset = none. */
   approvalRules?: Record<string, ApprovalRule[]>;
   connections: Connection[];
+  /** What a Meta Ads connection shares, by its id. */
+  connectionResources?: Record<string, ConnectionResources>;
   /**
    * GitHub App installations bound to the org and the server's app (`githubApp.info`); undefined = none, app not
    * installable. `uninstallRefused`: GitHub doesn't confirm a removal's uninstall. `callbackMissing`: this server's
@@ -764,6 +767,8 @@ export interface FakeState {
   githubFiles?: Record<string, { path: string; text: string }[]>;
   /** Each item an applied import brought, as the server keeps them (`imports.sources`). */
   imported?: { app: string; ref: string; kind: ImportItemKind }[];
+  /** Agents an earlier import brought, by key, and who uses each now: another import updates them. */
+  importedAgents?: Record<string, NonNullable<ImportItemResult["access"]>>;
   /** My newest first-agent proposal (`firstAgents.latest`, ADR 0264): none until a test seeds one or pastes one. */
   firstAgents?: FirstAgents | null;
   /**
@@ -1954,8 +1959,11 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
   });
   /** A DM as the list has it: its last message and unread count. */
   const dmRow = (d: FakeState["dms"][number]) => {
+    // Agents' talk is never its last line (`isAgentsTalk` in the engine).
+    const talk = (m: Message) =>
+      m.meta?.toAgent != null || (m.meta?.notice as { kind?: string } | undefined)?.kind === "consult_reply";
     const last = state.messages
-      .filter((m) => m.channelId === d.channelId && !m.threadId)
+      .filter((m) => m.channelId === d.channelId && !m.threadId && !talk(m))
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))[0];
     return {
       ...d,
@@ -1965,6 +1973,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
             body: last.body,
             createdAt: last.createdAt,
             authorType: last.author.type,
+            authorId: last.author.id,
             mine: last.author.type === "person" && last.author.id === state.me?.user.id,
           }
         : null,
@@ -2043,7 +2052,11 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
     const canManageRoutines = a.canManageRoutines ?? (canEdit || (holds("manage_routines") && reach));
     return { canManage, canEdit, canManageRoutines };
   };
-  const agentEmail = createFakeAgentEmail(log, () => state.agents.map((a) => ({ ...a, ...rightsOf(a) })));
+  const agentEmail = createFakeAgentEmail(
+    log,
+    () => state.agents.map((a) => ({ ...a, ...rightsOf(a) })),
+    () => state.me?.organizations[0],
+  );
   state.agentEmail = agentEmail;
   /** Its address, to whoever sees it listed; absent while agents have no email. */
   const emailLine = (a: Agent) => {
@@ -3647,6 +3660,13 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (m) m.meta = { ...m.meta, actionCard: next };
         return { card: next };
       },
+      putOffTeamTasks: async (orgId, messageId) => {
+        log("agents.putOffTeamTasks", orgId, messageId);
+        const m = state.messages.find((x) => x.id === messageId);
+        const next = { ...(m?.meta?.actionCard as TeamProposalCard), tasksLaterAt: new Date().toISOString() };
+        if (m) m.meta = { ...m.meta, actionCard: next };
+        return { card: next };
+      },
       adjustTeamAgent: async (orgId, messageId, handle, patch) => {
         log("agents.adjustTeamAgent", orgId, messageId, handle, patch);
         const m = state.messages.find((x) => x.id === messageId);
@@ -4334,6 +4354,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         };
         for (const s of bundle.skills) add("skill", s.key, /^name:\s*(.+)$/m.exec(s.markdown)?.[1]?.trim() ?? s.key);
         const taken = new Set(state.agents.map((a) => a.handle));
+        const importAccess = (said: (typeof bundle.agents)[number]["access"]): ImportItemResult["access"] => {
+          if (said === "everyone") return { mode: "everyone", people: [], missing: [] };
+          const emails = Array.isArray(said) ? said : [];
+          const here = state.members.filter((m) => emails.includes(m.email));
+          const people = here.filter((m) => m.userId !== state.me?.user.id).map((m) => m.name);
+          const missing = emails.filter((e) => !here.some((m) => m.email === e));
+          return { mode: people.length > 0 ? "people" : "owner", people, missing };
+        };
         for (const a of bundle.agents) {
           let handle = a.handle;
           for (let i = 2; taken.has(handle); i++) handle = `${a.handle}${i}`;
@@ -4341,9 +4369,20 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           const wanted = a.department?.toLowerCase();
           const department =
             (state.agentGroups ?? []).find((g) => g.name.toLowerCase() === wanted)?.name ?? a.department;
+          const now = state.importedAgents?.[a.key];
+          if (now) {
+            const wider = !!a.access && a.access !== "everyone" && now.mode !== "owner";
+            const kept = input.dryRun || !wider || input.acceptWider?.includes(`agent:${a.key}`);
+            const step = kept
+              ? { action: "update" as const }
+              : { action: "skip" as const, reason: "wider_here" as const };
+            add("agent", a.key, a.name, { ...step, access: now, ...(wider ? { wider } : {}) });
+            continue;
+          }
           add("agent", a.key, a.name, {
             ...(handle === a.handle ? {} : { renamedTo: handle }),
             ...(department ? { department } : {}),
+            ...(input.keepAccess ? { access: importAccess(a.access) } : {}),
           });
           const created = items.at(-1);
           if (input.dryRun || created?.kind !== "agent" || created.key !== a.key) continue;
@@ -5287,6 +5326,19 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (!conn) throw new ApiError(404, "not_found", "Connection not found");
         conn.label = label;
         return structuredClone(conn);
+      },
+      resources: async (_orgId, connectionId) => {
+        const shared = state.connectionResources?.[connectionId];
+        if (!shared) throw new ApiError(404, "not_found", "This connection has nothing to choose");
+        return structuredClone(shared);
+      },
+      setResources: async (orgId, connectionId, choice) => {
+        log("connectors.setResources", orgId, connectionId, choice);
+        const shared = state.connectionResources?.[connectionId];
+        if (!shared) throw new ApiError(404, "not_found", "This connection has nothing to choose");
+        if (choice.adAccounts !== undefined) shared.adAccounts.chosen = choice.adAccounts;
+        if (choice.pages !== undefined) shared.pages.chosen = choice.pages;
+        return { adAccounts: shared.adAccounts.chosen, pages: shared.pages.chosen };
       },
       takeOffAgent: async (orgId, connectionId, agentId) => {
         log("connectors.takeOffAgent", orgId, connectionId, agentId);

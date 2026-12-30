@@ -1,4 +1,5 @@
 import { Database as SQLite } from "bun:sqlite";
+import { isUtf8 } from "node:buffer";
 import fs, { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { PGlite, type QueryOptions, type Results, type Transaction } from "@electric-sql/pglite";
@@ -7,6 +8,7 @@ import { unaccent } from "@electric-sql/pglite/contrib/unaccent";
 import { NodeFS } from "@electric-sql/pglite/nodefs";
 import { vector } from "@electric-sql/pglite-pgvector";
 import { pgDump } from "@electric-sql/pglite-tools/pg_dump";
+import { storeAnyText } from "./storable";
 
 /**
  * The database built into the server (native mode, ADR 0060 §2): PGlite, Postgres compiled to
@@ -240,6 +242,7 @@ class FolderPGlite extends PGlite {
       extensions: PGLITE_EXTENSIONS,
       startParams: [...DURABLE_START, ...LOG_KEPT],
     });
+    storeAnyText(this.serializers);
     this.waitReady.then(
       () => {
         this.#started = true;
@@ -395,39 +398,109 @@ export async function dumpPglite(folder: string): Promise<string> {
 /** `pg_dump`'s archives, which only `pg_restore` reads, by how they begin: `-Fc`, and the first file of a `-Ft`. */
 const ARCHIVE = /^(?:PGDMP|toc\.dat\0)/;
 /**
- * The line that opens a block of COPY rows, or what may hold one that isn't: a quoted text, a name, a comment, a
- * function's body. A doubled quote reads as two quoted texts side by side, which skips the same characters.
+ * What a restore treats apart: a block of COPY rows, the dump's encoding, and what it leaves out, which is psql's own
+ * \restrict lines and the owners and grants, whose roles only exist where the dump was made. First, what may hold such a
+ * line that isn't one: a quoted text, a name, a comment, a function's body. A doubled quote reads as two quoted texts
+ * side by side, which skips the same characters.
  */
-const COPY_OR_QUOTED = /'[^']*'|"[^"]*"|--[^\n]*|(\$\w*\$)[\s\S]*?\1|^COPY .+ FROM stdin;\r?$/gm;
+const DUMP_PARTS = new RegExp(
+  [
+    /'[^']*'|"[^"]*"|--[^\n]*|(\$\w*\$)[\s\S]*?\1/,
+    /^COPY (?:[^"\n]|"[^"]*")+ FROM stdin;?\r?$/,
+    /^SET client_encoding = '[^']*';/,
+    /^\\(?:un)?restrict [A-Za-z0-9]+\r?$/,
+    /^ALTER (?:[^;\n"']|"[^"]*")* OWNER TO (?:(?:"[^"]*")+|[^\s;"']+);/,
+    /^(?:GRANT|REVOKE|ALTER DEFAULT PRIVILEGES|(?:RE)?SET SESSION AUTHORIZATION)\b(?:[^;"']|"[^"]*"|'[^']*')*;/,
+  ]
+    .map((part) => part.source)
+    .join("|"),
+  "gm",
+);
 
-function holdsCopy(dump: string): boolean {
-  for (const [piece] of dump.matchAll(COPY_OR_QUOTED)) if (piece.startsWith("COPY ")) return true;
-  return false;
-}
-
-/** The dump isn't SQL PGlite can run: `pg_dump` writes one only when asked to. */
+/** The dump isn't text a restore can run: `pg_dump` writes another format or encoding when asked to. */
 export class DumpFormatError extends Error {
   constructor(found: string) {
     super(
-      `This dump ${found}, which can't be restored here. Make it again with: pg_dump --inserts --no-owner --no-privileges`,
+      `This dump ${found}, so it can't be restored here. Make it again with: pg_dump --format=plain --encoding=UTF8`,
     );
     this.name = "DumpFormatError";
   }
 }
 
+/** SQL that runs in one go, where it starts in the dump and, when it is a COPY, the rows it reads. */
+interface DumpStep {
+  sql: string;
+  start: number;
+  rows?: string;
+}
+
+/** The dump in the order it runs, each step a piece of the dump itself: a copy of its text would take its size again. */
+function dumpSteps(dump: string): DumpStep[] {
+  const steps: DumpStep[] = [];
+  let start = 0;
+  DUMP_PARTS.lastIndex = 0;
+  for (let part = DUMP_PARTS.exec(dump); part; part = DUMP_PARTS.exec(dump)) {
+    const [text] = part;
+    if (/^['"$-]/.test(text)) continue;
+    if (text.startsWith("SET client_encoding")) {
+      // The names Postgres takes for it: pg_dump writes 'UTF8', other tools any of them.
+      if (!/'(?:utf-?8|unicode)'/i.test(text)) throw new DumpFormatError("isn't in UTF-8");
+      continue;
+    }
+    steps.push({ sql: dump.slice(start, part.index), start });
+    start = part.index + text.length;
+    if (!text.startsWith("COPY ")) continue;
+    // The rows end at a line of only `\.`: a backslash of their own is written as two.
+    const end = dump.indexOf("\n\\.", start) + 1;
+    // Without its `;`, Postgres would wait for rows without end.
+    if (!end || !/;\r?$/.test(text)) throw new DumpFormatError("stops in the middle of a COPY block");
+    // PGlite reads the rows of a COPY from a file it calls /dev/blob.
+    const copy = text.replace(/stdin;\r?$/, "'/dev/blob'");
+    steps.push({ sql: copy, start: part.index, rows: dump.slice(start + 1, end) });
+    start = DUMP_PARTS.lastIndex = end + 2;
+  }
+  return [...steps, { sql: dump.slice(start), start }];
+}
+
+/** The error with the dump's line it is about, when Postgres tells the row of a COPY or the character of the SQL. */
+function withLine(error: unknown, dump: string, { sql, start, rows }: DumpStep): unknown {
+  const { message, position, where } = error as { message?: string; position?: string; where?: string };
+  const row = rows === undefined ? undefined : /^COPY [\s\S]+?, line (\d+)/m.exec(where ?? "")?.[1];
+  if (!row && !position) return error;
+  let line = 1 + Number(row ?? 0);
+  for (let at = dump.indexOf("\n"); at !== -1 && at < start; at = dump.indexOf("\n", at + 1)) line++;
+  // Postgres counts characters, as this loop does: an emoji is one, not the two units it has in a string.
+  let left = row ? sql.length : Number(position) - 1;
+  for (const character of sql) {
+    if (left-- <= 0) break;
+    if (character === "\n") line++;
+  }
+  return new Error(`Line ${line} of the dump: ${message}`, { cause: error });
+}
+
 /**
- * Runs a dump (`dumpPglite`, or `pg_dump --inserts --no-owner --no-privileges` of a Postgres server) into a new
- * database in `folder`. One with COPY blocks, or an archive, is refused with a `DumpFormatError` before it is created.
+ * Runs a dump (`dumpPglite`, or a Postgres server's plain `pg_dump`) into a new database in `folder`, leaving out its
+ * owners and grants. An archive, or a dump that isn't in UTF-8, is refused with a `DumpFormatError` before the database
+ * is created. Any later error leaves an incomplete one, which is the caller's to remove.
  */
-export async function restorePglite(folder: string, dump: string): Promise<void> {
+export async function restorePglite(folder: string, dump: string | Buffer): Promise<void> {
   if (!isEmptyFolder(folder)) throw new Error(`${folder} already holds a database`);
-  if (ARCHIVE.test(dump)) throw new DumpFormatError("is a pg_dump archive (-Fc or -Ft)");
-  if (holdsCopy(dump)) throw new DumpFormatError("has its rows in COPY blocks");
+  if (ARCHIVE.test(dump.slice(0, 8).toString())) throw new DumpFormatError("is a pg_dump archive (-Fc or -Ft)");
+  if (typeof dump !== "string" && !isUtf8(dump)) throw new DumpFormatError("isn't in UTF-8");
+  const text = dump.toString();
+  // The file's bytes would stay in memory, beside the text, until the restore ends.
+  dump = "";
+  const steps = dumpSteps(text);
   const { pg, ready } = openPglite(folder);
   try {
     await ready;
-    // The \restrict and \unrestrict lines a Postgres server's pg_dump writes are psql's, not SQL.
-    await pg.exec(dump.replace(/^\\(?:un)?restrict [A-Za-z0-9]+$/gm, ""));
+    for (const step of steps) {
+      try {
+        await pg.exec(step.sql, { blob: new Blob([step.rows ?? ""]) });
+      } catch (error) {
+        throw withLine(error, text, step);
+      }
+    }
   } finally {
     await pg.close();
   }

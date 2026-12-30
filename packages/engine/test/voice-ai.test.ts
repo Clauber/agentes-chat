@@ -1206,6 +1206,22 @@ test("the first agent of the call that can decide does: one signed out, or whose
   expect(hers.turns).toHaveLength(0);
 });
 
+/** The call becomes the direct one of its caller with another agent, which this one came into. */
+const visits = async (w: Awaited<ReturnType<typeof world>>) => {
+  const dmKey = `a:${crypto.randomUUID()}|u:${w.fx.owner.id}`;
+  await w.fx.db.update(schema.channels).set({ kind: "dm", dmKey }).where(eq(schema.channels.id, w.room.id));
+};
+
+test("an agent that came into another agent's direct call never decides who answers", async () => {
+  const w = await world();
+  w.run(listing('["a1"]'));
+  await w.join(w.bia.id);
+  await forAll(w);
+  expect((await w.who("is it out")).reason).toBe("plan 1");
+  await visits(w);
+  expect((await w.who("is it out")).reason).toBe("rule");
+});
+
 test("a refused decision: the rule at once, nothing on the seat, and another agent decides the next line", async () => {
   const w = await world();
   await w.account(SECOND, w.fx.owner.id);
@@ -1905,6 +1921,16 @@ test("the recap is written on the plan of an agent of the call, in one locked tu
     { agentId: w.agentId, billedTo: "plan", brainAccountId: OWNS, costNanoUsd: 0 },
   ]);
   expect(w.fx.provider.calls).toHaveLength(0);
+});
+
+test("the recap of a direct call is never written on the AI of an agent that came into it", async () => {
+  const w = await world();
+  w.run(async () => done(JSON.stringify(RECAP)));
+  await visits(w);
+  const recap = await after(w);
+  expect(await recap.run()).toBeNull();
+  expect((await recap.card())?.state).toBe("failed");
+  expect(w.turns).toEqual([]);
 });
 
 test("a recap due while an admin has every agent paused is written all the same: no agent acts in it", async () => {

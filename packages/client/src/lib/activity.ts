@@ -788,6 +788,14 @@ export function peopleGroups(entries: ActivityEntry[]): { kind: PersonVerb; name
   });
 }
 
+/** How the names of the people at it are drawn: each after their face, where the line draws faces. */
+const markPeople =
+  (entries: ActivityEntry[], mark: MarkName, face?: MarkFace): MarkName =>
+  (name) => {
+    const who = face && entries.find((e) => e.type === "person" && e.name === name);
+    return who ? face(name, who.id, true) : mark(name);
+  };
+
 /** The question the bar tells and times: one agent's on its own (beside others, its reply tells it). */
 export function barAsking(entries: ActivityEntry[]): EntryConsult | undefined {
   const agents = entries.filter((e) => e.type === "agent");
@@ -855,25 +863,28 @@ export const appLabel = (a: { kind: string; app?: string }) => {
 /** Wraps a name in the sentence (the bar shows names in bold); plain text by default. */
 export type MarkName = (name: string) => string;
 const plain: MarkName = (name) => name;
-/** Wraps an agent's name that the line draws with its face before it (the bar's "Theo: …"); `mark` by default. */
-export type MarkFace = (name: string, agentId: string) => string;
+/** Wraps the name of an agent, or of a `person`, that the line draws with their face before it; `mark` by default. */
+export type MarkFace = (name: string, id: string, person?: boolean) => string;
 
-// Names travel through i18n wrapped in these, then come back drawn: in ink, or with the agent's face (its id rides
+// Names travel through i18n wrapped in these, then come back drawn: in ink, or with their face (whose id rides
 // along). Control characters, so no name or translation ever holds one.
 const NAME_OPEN = "\u0001";
 const NAME_CLOSE = "\u0002";
 const FACE_OPEN = "\u0003";
 const FACE_ID = "\u0004";
+const FACE_PERSON = "\u0005";
 /** A name the line draws in ink. */
 export const markInk: MarkName = (name) => `${NAME_OPEN}${name}${NAME_CLOSE}`;
-/** A name the line draws with its agent's face before it. */
-export const markFaced: MarkFace = (name, agentId) => `${FACE_OPEN}${agentId}${FACE_ID}${name}${NAME_CLOSE}`;
+/** A name the line draws with their face before it. */
+export const markFaced: MarkFace = (name, id, person) =>
+  `${FACE_OPEN}${person ? FACE_PERSON : ""}${id}${FACE_ID}${name}${NAME_CLOSE}`;
 
-/** A piece of a marked sentence: plain words, a name in ink, or a name with its agent's face (`agentId`). */
+/** A piece of a marked sentence: plain words, a name in ink, or one with its face (`agentId`, or `personId`). */
 export interface MarkedPiece {
   text: string;
   bold: boolean;
   agentId?: string;
+  personId?: string;
 }
 
 /** A sentence marked with `markInk` / `markFaced`, in pieces (an unclosed name runs to the end). */
@@ -898,7 +909,8 @@ export function markedPieces(text: string): MarkedPiece[] {
       const sep = text.indexOf(FACE_ID, open);
       const id = sep < 0 || sep > end ? "" : text.slice(open + 1, sep);
       const name = text.slice(sep < 0 || sep > end ? open + 1 : sep + 1, end);
-      if (name) out.push({ text: name, bold: true, ...(id ? { agentId: id } : {}) });
+      const whose = id.startsWith(FACE_PERSON) ? { personId: id.slice(1) } : id ? { agentId: id } : {};
+      if (name) out.push({ text: name, bold: true, ...whose });
     }
     at = end + 1;
   }
@@ -925,8 +937,8 @@ const WAIT_PHRASE = {
 
 /**
  * One consultation's phrase: "Dev is asking Infra", "Infra answered. Dev is writing". Work handed off says the other
- * agent's state: "Atlas reading the Drive", "Atlas helping Ada" (in the words of the reply that comes after it; `face`
- * draws Ada's face before her name), "Atlas is done. Ada is writing". Either way, what waits on the person reading
+ * agent's state: "Atlas reading the Drive", "Atlas asked by Ada" (in the words of the reply that comes after it), "Atlas
+ * is done. Ada is writing". A name the line's leading face isn't right before has its own (`face`). Either way, what waits on the person reading
  * ("Atlas is waiting for your approval") or on someone else ("Atlas is waiting for an approval") takes the phrase.
  */
 function consultPhrase(
@@ -934,28 +946,25 @@ function consultPhrase(
   from: { name: string; id: string },
   c: EntryConsult,
   mark: MarkName,
-  face?: MarkFace,
+  face: MarkFace = (name) => mark(name),
 ) {
   const note = c.kind === "note";
+  const asker = face(from.name, from.id);
+  const to = face(c.toName, c.to);
   if (c.status === "asking") {
+    // One name, right after its own face, which leads the line.
     if (c.yours)
       return t(c.yours === "approval" ? "chat.consult.yourApproval" : "chat.consult.yourAnswer", {
         name: mark(c.toName),
       });
     if (c.wait) return t(WAIT_PHRASE[c.wait], { name: mark(c.toName), context: agentGrammar(c.toName).context });
-    if (!note) return t("chat.consult.asking", { from: mark(from.name), to: mark(c.toName) });
+    if (!note) return t("chat.consult.asking", { from: asker, to });
     return c.step
       ? t("chat.consult.doing", { name: mark(c.toName), doing: c.step })
-      : t("chat.consult.helping", {
-          to: mark(c.toName),
-          from: face ? face(from.name, from.id) : mark(from.name),
-          context: agentGrammar(from.name).context,
-        });
+      : t("chat.consult.helping", { to: mark(c.toName), from: asker, context: agentGrammar(from.name).context });
   }
-  if (c.status === "answered") {
-    return t(note ? "chat.consult.done" : "chat.consult.answered", { from: mark(from.name), to: mark(c.toName) });
-  }
-  if (note) return t("chat.consult.notDone", { from: mark(from.name), to: mark(c.toName) });
+  if (c.status === "answered") return t(note ? "chat.consult.done" : "chat.consult.answered", { from: asker, to });
+  if (note) return t("chat.consult.notDone", { from: asker, to });
   return t("chat.consult.writing", { from: mark(from.name) });
 }
 
@@ -992,6 +1001,8 @@ const LINE_WAIT = {
 export interface ConsultLines {
   /** The agent asked while it answers, works or waits; the one that asked once it writes again. */
   worker: { id: string; name: string };
+  /** The other one, whom the step may name ("Respondendo ao Theo", "Escrevendo, o Atlas terminou"). */
+  other: { id: string; name: string };
   /** How long it has been at it, or waited ("12 s", "3 min"); none while it waits on the person reading. */
   time: string | null;
   /** What it does, on a line of its own: "Respondendo ao Theo", "Espera sua aprovação". */
@@ -1018,21 +1029,22 @@ export function consultLines(t: TFunction, locale: string, entries: ActivityEntr
   const note = c.kind === "note";
   const id = c.id ? { id: c.id } : {};
   const took = (from: number | null | undefined) => (from ? durationText(t, Math.max(1000, now - from)) : null);
+  const asker = { id: only.id, name: only.name };
+  const worker = { id: c.to, name: c.toName };
   if (c.status !== "asking") {
     // It came back: whoever asked writes now, under its own name, and the step says what the other one did.
     const key = c.status === "answered" ? (note ? "done" : "answered") : note ? "notDone" : "writing";
     const step = t(`chat.consultLine.${key}`, { name: c.toName, context: agentGrammar(c.toName).context });
-    return { worker: { id: only.id, name: only.name }, time: null, step, tone: "muted", atWork: true, ...id };
+    return { worker: asker, other: worker, time: null, step, tone: "muted", atWork: true, ...id };
   }
-  const worker = { id: c.to, name: c.toName };
   if (c.yours) {
     const step = t(c.yours === "approval" ? "chat.consultLine.yourApproval" : "chat.consultLine.yourAnswer");
-    return { worker, time: null, step, tone: "yours", atWork: false, ...id };
+    return { worker, other: asker, time: null, step, tone: "yours", atWork: false, ...id };
   }
   if (c.wait) {
     // A person's approval or answer has a clock of its own; the other waits don't.
     const since = c.wait === "approval" || c.wait === "input" ? c.waitSince : null;
-    return { worker, time: took(since), step: t(LINE_WAIT[c.wait]), tone: "muted", atWork: false, ...id };
+    return { worker, other: asker, time: took(since), step: t(LINE_WAIT[c.wait]), tone: "muted", atWork: false, ...id };
   }
   const step =
     note && c.step
@@ -1041,7 +1053,7 @@ export function consultLines(t: TFunction, locale: string, entries: ActivityEntr
           name: only.name,
           context: agentGrammar(only.name).context,
         });
-  return { worker, time: took(c.since), step, tone: "muted", atWork: true, ...id };
+  return { worker, other: asker, time: took(c.since), step, tone: "muted", atWork: true, ...id };
 }
 
 /** "Theo e Iris estão trabalhando", "Marina está digitando". */
@@ -1073,7 +1085,8 @@ const PHRASES_SEP = " · ";
  * está digitando · Rui está gravando áudio…"; "" when nobody. `mark` wraps each name (for bold).
  */
 export function activitySentence(t: TFunction, entries: ActivityEntry[], mark: MarkName = plain, face?: MarkFace) {
-  const people = peopleGroups(entries).map((g) => doingPhrase(t, g.names, { kind: g.kind }, mark));
+  const person = markPeople(entries, mark, face);
+  const people = peopleGroups(entries).map((g) => doingPhrase(t, g.names, { kind: g.kind }, person));
   const phrases = [agentsPhrase(t, entries, mark, face), ...people].filter(Boolean);
   return phrases.length > 0 ? `${phrases.join(PHRASES_SEP)}…` : "";
 }
@@ -1124,10 +1137,11 @@ export function barWords(
   const groups = peopleGroups(entries);
   if (groups.length === 0) return [barPhrase(t, entries, mark, face), "", "", "", "", "", ""];
   const agents = agentsPhrase(t, entries, mark, face);
+  const person = markPeople(entries, mark, face);
   const typing = groups.find((g) => g.kind === "typing");
   const voice = groups.find((g) => g.kind === "recordingVoice");
-  const [typers, typed] = typing ? namesFirst(t, typing.names, typing.kind, mark) : ["", ""];
-  const [recorders, recorded] = voice ? namesFirst(t, voice.names, voice.kind, mark) : ["", ""];
+  const [typers, typed] = typing ? namesFirst(t, typing.names, typing.kind, person) : ["", ""];
+  const [recorders, recorded] = voice ? namesFirst(t, voice.names, voice.kind, person) : ["", ""];
   return [
     agents,
     agents ? PHRASES_SEP : "",

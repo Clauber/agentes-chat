@@ -24,6 +24,7 @@ import {
 import { Button, Icon, MenuItem, MoreMenu } from "@agenteschat/ui";
 import { createContext, type MouseEvent, useContext } from "react";
 import { useTranslation } from "react-i18next";
+import { withAgentFaces } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { PlanOwnerOnlyRow, usePlanShare } from "@/components/PlanOwnerOnly";
 import { useWidenAsk } from "@/components/ReachLines";
@@ -92,6 +93,11 @@ function TalkRow({ line, message }: { line: TalkLine; message: Message }) {
             : line.ask.sentTo.length === 1
               ? t("talkAsk.sent", { name, person: dir.memberById.get(line.ask.sentTo[0] ?? "")?.name ?? name })
               : t("talkAsk.sentTeam", { name });
+  const sentTo = line.kind === "sent" && line.ask.sentTo.length === 1 ? line.ask.sentTo[0] : undefined;
+  const named = [
+    { name, agentId: line.agentId },
+    { name: dir.memberById.get(sentTo ?? "")?.name ?? "", personId: sentTo },
+  ];
   return (
     <div className="ag-rc ac-msgcard" role="status">
       <span className="ag-rc__ic" aria-hidden="true">
@@ -99,7 +105,7 @@ function TalkRow({ line, message }: { line: TalkLine; message: Message }) {
       </span>
       <span className="ac-actline">
         <span className="ag-rc__tx">
-          <span className="ag-rc__sentence">{sentence}</span>
+          <span className="ag-rc__sentence">{withAgentFaces(sentence, named)}</span>
         </span>
         {(line.kind === "locked" || nobody) && (
           <span className="ac-acts">
@@ -155,10 +161,15 @@ function DecideRow({ line, agent }: { line: TalkLine & { kind: "decide" }; agent
   const dir = useDirectory(org.id);
   const { run, always, busy, dialog } = useTalkDecision(agent, line.ask);
   const person = dir.memberById.get(line.ask.requesterUserId)?.name ?? t("channel.unknownPerson");
+  const title = t("talkAsk.requestTitle", { person, name: agent.name });
   return (
     <>
       <RequestNote
-        title={t("talkAsk.requestTitle", { person, name: agent.name })}
+        label={title}
+        title={withAgentFaces(title, [
+          { name: person, personId: line.ask.requesterUserId },
+          { name: agent.name, agentId: agent.id },
+        ])}
         actions={
           <>
             <Button size="sm" variant="primary" disabled={busy} onClick={() => run("once")}>

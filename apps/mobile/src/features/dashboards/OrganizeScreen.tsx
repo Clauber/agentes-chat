@@ -1,4 +1,12 @@
-import { type BoardItem, boardItems, type Dashboard, layoutOf, resizeItem, useSaveLayout } from "@agenteschat/client";
+import {
+  type BoardItem,
+  boardItems,
+  type Dashboard,
+  layoutOf,
+  moveItem,
+  resizeItem,
+  useSaveLayout,
+} from "@agenteschat/client";
 import { isGone } from "@agenteschat/client/lib/errors";
 import { layoutToSize, sizeText, sizeToLayout, type WidgetSize } from "@agenteschat/ui/widgets/spec";
 import { useState } from "react";
@@ -14,17 +22,15 @@ import { useOrgId } from "../shared/hooks";
 import { PaperScreen } from "../shared/PaperScreen";
 import { goBack, successHaptic } from "../shared/parts";
 import { useBoard } from "./hooks";
-import { boardRoute, layoutChanged, moveWidgetTo, shownWidgetTitle } from "./logic";
+import { boardRoute, layoutChanged, shownWidgetTitle } from "./logic";
 import { MissingScreen, useSizePick } from "./parts";
 import { useWidgetActs } from "./useWidgetActs";
-
-type WidgetItem = Extract<BoardItem, { type: "widget" }>;
 
 /**
  * A board's widgets put in order, pushed from its menu (ADR 0135): each under its agent's face with its title and the
  * room it takes. The handle at a row's end moves it (`ReorderList`, as every list put in order by hand), a press on
  * the row changes its size, and its "…" moves it a step or takes it out. "Done" saves the order and the sizes at once
- * (leaving without it asks first); a home board's own tiles keep their places. `id` is `home` for My Home.
+ * (leaving without it asks first). `id` is `home` for My Home.
  */
 export function OrganizeScreen({ id }: { id: string }) {
   const { t } = useTranslation();
@@ -49,10 +55,9 @@ function Arrange({ board }: { board: Dashboard }) {
   const save = useSaveLayout(orgId);
   const acts = useWidgetActs();
   const pickSize = useSizePick();
-  const [before] = useState(() => boardItems(board.widgets, board.tiles));
-  const [items, setItems] = useState<BoardItem[]>(before);
+  const [before] = useState(() => boardItems(board.widgets));
+  const [items, setItems] = useState(before);
   const home = board.kind === "home";
-  const widgets = items.flatMap((item) => (item.type === "widget" ? [item] : []));
   // A new order or size not saved asks before a back swipe drops it (a widget taken out here is already gone).
   const leave = useUnsavedGuard(
     layoutChanged(
@@ -60,9 +65,10 @@ function Arrange({ board }: { board: Dashboard }) {
       items,
     ),
   );
-  const titleOf = (item: WidgetItem) => shownWidgetTitle(item.widget.title, item.widget.kind, (k) => t(k));
+  const titleOf = (item: BoardItem) => shownWidgetTitle(item.widget.title, item.widget.kind, (k) => t(k));
 
-  const move = (from: number, to: number) => setItems((list) => moveWidgetTo(list, from, to));
+  const move = (from: number, to: number) =>
+    setItems((list) => moveItem(list, list[from]?.id ?? "", list[to]?.id ?? ""));
   const resize = (itemId: string, size: WidgetSize) => {
     haptics.selection();
     setItems((list) => resizeItem(list, itemId, sizeToLayout(size)));
@@ -86,7 +92,7 @@ function Arrange({ board }: { board: Dashboard }) {
     );
   };
   /** Its row goes as it is taken out. One the server keeps comes back to where it was. */
-  const takeOut = (item: WidgetItem) => {
+  const takeOut = (item: BoardItem) => {
     const at = items.indexOf(item);
     acts.remove(item.widget, {
       board: boardRoute(board),
@@ -95,7 +101,7 @@ function Arrange({ board }: { board: Dashboard }) {
     });
   };
 
-  const row = (item: WidgetItem, at: number) => {
+  const row = (item: BoardItem, at: number) => {
     const size = layoutToSize(item);
     const title = titleOf(item);
     return (
@@ -117,7 +123,7 @@ function Arrange({ board }: { board: Dashboard }) {
             {
               icon: "down",
               label: t("mobile.dashboards.organize.down"),
-              disabled: at === widgets.length - 1,
+              disabled: at === items.length - 1,
               onPress: () => move(at, at + 1),
             },
             {
@@ -139,15 +145,15 @@ function Arrange({ board }: { board: Dashboard }) {
       action={{ label: t("widgets.organize.done"), disabled: save.isPending, onPress: done }}
     >
       <View style={styles.in}>
-        {widgets.length === 0 ? (
+        {items.length === 0 ? (
           <EmptyState size="inline" title={t("dashboards.empty.text")} />
         ) : (
           <Locked when={save.isPending}>
             <GroupedList>
               <ReorderList
-                items={widgets}
+                items={items}
                 keyOf={(item) => item.id}
-                movable={widgets.length}
+                movable={items.length}
                 disabled={save.isPending}
                 handleLabel={(item) => t("mobile.homeLayout.move", { name: titleOf(item) })}
                 onMove={move}

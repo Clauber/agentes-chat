@@ -21,4 +21,7 @@ export const FIELD_LIMITS = {
   issueDescription: 50_000,
   /** `approvals.ts` right-hand guidance (`RIGHT_HAND_CAPS.guidanceChars`). */
   rightHandGuidance: 2000,
+  /** `agent-mail.ts` a signature's one line under its picture, and its whole text (`SIGNATURE_LINES`). */
+  signatureLine: 60,
+  signatureText: 120,
 } as const;

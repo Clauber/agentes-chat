@@ -4,6 +4,7 @@ import {
   accountUnchecked,
   connectionActs,
   connectionReplaced,
+  hasResources,
   itemName,
   reconnectAddsText,
   replacesText,
@@ -49,6 +50,7 @@ import { GithubOrgs } from "./GithubOrgs";
 import { accountActions, headerNamesText, whoUsesValue } from "./logic";
 import { connectorsHref } from "./nav";
 import { Problem } from "./Problem";
+import { ResourcesRow } from "./ResourcesScreen";
 import { RoutineRow } from "./RoutineRow";
 import { RefreshToolsRow } from "./ToolReview";
 import { openTools } from "./ToolsScreen";
@@ -290,6 +292,7 @@ function Connection({ id }: { id: string }) {
               chevron
               onPress={() => openTools(item.id)}
             />
+            {hasResources(item) ? <ResourcesRow item={item} /> : null}
             {item.server ? <CodingModeRow server={item.server} editable={acts.change} /> : null}
             {routine ? <RoutineRow item={item} /> : null}
           </GroupedList>

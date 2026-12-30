@@ -1,5 +1,5 @@
-/** Measuring builds only: the pop walk's ways of moving a view (`app/preview/pop`). */
-export const POP_MODES = ["flatten", "reorder"] as const;
+/** Measuring builds only: what the pop walk's pushed screen changes as it leaves (`app/preview/pop/detail`). */
+export const POP_MODES = ["flatten", "reorder", "held"] as const;
 export type PopMode = (typeof POP_MODES)[number];
 
 let leave: (() => void) | null = null;

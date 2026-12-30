@@ -1,6 +1,6 @@
-import type { AgentSignedOut, ApiClient } from "@agenteschat/client";
+import { type AgentSignedOut, type ApiClient, ApiError } from "@agenteschat/client";
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 import { type FakeState, fakeAgentEmailOf, LODI_ID, seedDm, withRightHand } from "../../test/fake-api";
 import { giveAdaApps } from "../../test/fakes/agent-apps";
 import { EMAIL_HEALTH, type FakeAgentEmail } from "../../test/fakes/agent-email";
@@ -548,14 +548,46 @@ export const EmailSearch: StoryObj = screen(page("?tab=email"), {
     await userEvent.type(await body().findByRole("searchbox", { name: "Search inbox" }), "chairs");
   },
 });
-/** One email in Spam: why, and its text once asked for. */
-export const EmailThreadSpam: StoryObj = screen(page("?tab=email&mail=bank"), {
+/** One email in Spam, a line until it is pressed. */
+export const EmailThreadSpam: StoryObj = screen(page("?tab=email&mail=bank"), { prepare: mail() });
+/** Pressed: why it is there, what it says and the way out. */
+export const EmailThreadSpamOpen: StoryObj = screen(page("?tab=email&mail=bank"), {
   prepare: mail(),
   play: async () => {
-    await click("Show text");
+    await click(/^accounts@example.net/);
     await body().findByText(/Our bank details changed/, {}, { timeout: 5000 });
   },
 });
+/** Its text didn't come: said in its place, with the way to ask again. */
+export const EmailThreadSpamFailed: StoryObj = screen(page("?tab=email&mail=bank"), {
+  prepare: (api) => {
+    mail()(api);
+    if (api.agentEmail)
+      api.agentEmail.heldText = async () => {
+        throw new ApiError(503, "agent_mail.service_down", "The mail service doesn't answer");
+      };
+  },
+  play: async () => {
+    await click(/^accounts@example.net/);
+    await body().findByRole("button", { name: "Try again" }, { timeout: 5000 });
+  },
+});
+/** Ten of them are a list, from the longest, the shortest and the least Latin of senders. */
+export const EmailThreadSpamTen: StoryObj = {
+  ...screen(page("?tab=email&mail=pile"), { prepare: mail() }),
+  tags: ["long-text"],
+};
+/** Three of the ten open: an address that is the name, one that isn't, and a virus, which has only its reason. */
+export const EmailThreadSpamTenOpen: StoryObj = {
+  ...screen(page("?tab=email&mail=pile"), {
+    prepare: mail(),
+    play: async () => {
+      for (const name of [/^bartholomew/, /^N /, /^Aleksandra/]) await click(name);
+      await waitFor(() => expect(body().getAllByText(/Your invoice is overdue/)).toHaveLength(2), { timeout: 5000 });
+    },
+  }),
+  tags: ["long-text"],
+};
 /** The addresses, behind the sender's name. */
 export const EmailThreadAddresses: StoryObj = screen(page("?tab=email&mail=quote"), {
   prepare: mail(),

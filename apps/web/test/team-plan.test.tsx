@@ -224,6 +224,20 @@ describe("the team card", () => {
     expect(calls(state, "chat.post")).toEqual([]);
   });
 
+  test("Depois puts the first tasks away for good: opened again, they aren't there", async () => {
+    const state = lodiDm();
+    await openDm(state);
+    await click(button("Criar o time"), 12);
+    const first = () => screen().queryByRole("group", { name: "Primeira tarefa" });
+    await click(within(first() as HTMLElement).getByRole("button", { name: "Depois" }), 4);
+    await act(() => new Promise((r) => setTimeout(r, 200)));
+    expect(first() !== null).toBe(false);
+    cleanup();
+    await openDm(state);
+    expect(document.body.textContent).toContain("Time criado por você");
+    expect(first() !== null).toBe(false);
+  });
+
   test("while the team is being made, Ajustar and ⋯ are off and Ver como mapa stays to read", async () => {
     const state = lodiDm();
     const message = state.messages.find((m) => m.id === "m-team");

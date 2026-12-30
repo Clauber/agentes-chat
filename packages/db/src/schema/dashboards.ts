@@ -20,14 +20,14 @@ import { organizations } from "./tenancy";
 import { routines } from "./work";
 
 /**
- * A fixed tile of a person's home board, placed among its widgets (ADR 0135 §9), sized in the board's cells as a widget
- * is (§23): 2, 4 or 8 wide, 2 to 4 rows tall.
+ * A part of a person's Home, where they put it and whether they put it away (ADR 0135, addendum of 2026-12-30). A row
+ * saved before that holds two tiles, `waiting` and `working`, with a size each: no `widgets` among them, so the engine
+ * reads it as nothing chosen.
  */
 export interface DashboardHomeTile {
-  key: "waiting" | "working";
+  key: "recents" | "waiting" | "working" | "widgets" | "done" | "routines";
   position: number;
-  w: 2 | 4 | 8;
-  h: 2 | 3 | 4;
+  hidden?: boolean;
 }
 
 /**
@@ -87,7 +87,7 @@ export const dashboards = pgTable(
     workspaceDefault: boolean().notNull().default(false),
     /** Order in the list among the pinned or the rest, lowest first. */
     position: doublePrecision().notNull().default(0),
-    /** A home board's fixed tiles ("Waiting on you", "Working now") and where they sit; empty for a board. */
+    /** The parts of its person's Home, in their order; empty while they follow the usual one, and for a board. */
     homeTiles: jsonb().$type<DashboardHomeTile[]>().notNull().default([]),
     /** An agent's pending request to show it to more people. */
     proposal: jsonb().$type<DashboardProposalRow>(),

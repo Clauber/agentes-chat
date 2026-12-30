@@ -1,9 +1,12 @@
 import {
+  type Agent,
   type AgentEmailInput,
+  type AgentEmailSettings,
   type AgentEmailWriters,
   useAgentEmailMutations,
   useAgentEmailSettings,
 } from "@agenteschat/client";
+import { shownEmailState } from "@agenteschat/client/lib/agent-email";
 import { approvalsLevelOf } from "@agenteschat/client/lib/approvals-level";
 import { editsAgent } from "@agenteschat/client/lib/audience";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
@@ -14,6 +17,7 @@ import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, GroupedTextField, SkeletonList } from "@/ui";
 import { router } from "@/ui/navigation";
+import { usePlanHold } from "../ai/parts";
 import { Problem } from "../connectors/Problem";
 import { useFailed } from "../routines/hooks";
 import { Gap, SettingsPage } from "../settings/parts";
@@ -23,6 +27,8 @@ import { Loaded } from "../shared/parts";
 import { EmailHealthNotice, NoAgentEmail, useAnswersLine } from "./AgentEmailScreen";
 import { ApprovalsLevelRow } from "./ApprovalsLevelRow";
 import { withWriters } from "./agent-email";
+import { madeFor, SignatureThumb } from "./SignatureParts";
+import { openAgentSignature } from "./SignatureScreen";
 
 const WRITERS: readonly AgentEmailWriters[] = ["anyone", "team", "list"];
 
@@ -36,6 +42,7 @@ export const openAgentEmailSettings = (id: string) =>
 export function AgentEmailSettingsScreen({ id }: { id: string }) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
+  const held = usePlanHold(orgId, org) !== null;
   const failed = useFailed();
   const dir = useDirectory();
   const agent = dir.agentById.get(id);
@@ -54,6 +61,7 @@ export function AgentEmailSettingsScreen({ id }: { id: string }) {
   const facts = { ...agentGrammar(agent.name), org: org?.name ?? "" };
   // What is being saved shows at once.
   const shown = settings.data && { ...settings.data, ...(update.isPending ? update.variables : {}) };
+  const signature = settings.data?.signature;
   const answers = answersLine(agent, shown ?? {});
   const save = (input: AgentEmailInput, onSuccess?: () => void) =>
     update.mutate({ agentId: id, ...input }, { onError: failed, ...(onSuccess ? { onSuccess } : {}) });
@@ -87,7 +95,7 @@ export function AgentEmailSettingsScreen({ id }: { id: string }) {
               labelLines={2}
               sub={
                 shown.enabled && (shown.state === "creating" || shown.state === "failed")
-                  ? t(`agentEmail.${shown.state}.text`)
+                  ? t(`agentEmail.${shownEmailState(shown.state, held)}.text`)
                   : (shown.address ?? agent.email?.address ?? "")
               }
               subLines={0}
@@ -169,6 +177,7 @@ export function AgentEmailSettingsScreen({ id }: { id: string }) {
                   {wrong ? <Problem text={t("mail.list.invalid")} /> : null}
                 </>
               ) : null}
+              {signature ? <SignatureRow agent={agent} signature={signature} /> : null}
               <Gap />
               <ApprovalsLevelRow agent={agent} />
               <GroupedFooter>{t(`agentEmail.dialog.asks.${approvalsLevelOf(agent)}`)}</GroupedFooter>
@@ -177,5 +186,38 @@ export function AgentEmailSettingsScreen({ id }: { id: string }) {
         </Loaded>
       )}
     </SettingsPage>
+  );
+}
+
+/** What stands under its emails, which opens to be changed unless the workspace uses one for every agent. */
+function SignatureRow({
+  agent,
+  signature: { own, used, locked },
+}: {
+  agent: Agent;
+  signature: NonNullable<AgentEmailSettings["signature"]>;
+}) {
+  const { t } = useTranslation();
+  const of = { agentId: agent.id, everyone: false };
+  return (
+    <>
+      <Gap />
+      <GroupedList>
+        <GroupedRow
+          icon="pen"
+          label={t("agentEmail.signature.title")}
+          sub={
+            locked
+              ? t("agentEmail.signature.locked")
+              : used.kind === "made"
+                ? madeFor(t, agent.name)
+                : t(own ? `agentEmail.signature.${used.kind}` : "agentEmail.signature.workspaces")
+          }
+          subLines={0}
+          valueLeading={<SignatureThumb of={of} agent={agent.name} signature={used} />}
+          {...(locked ? {} : { chevron: true, onPress: () => openAgentSignature(agent.id) })}
+        />
+      </GroupedList>
+    </>
   );
 }

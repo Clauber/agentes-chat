@@ -158,9 +158,10 @@ address is on for every agent.
     Undone, all the rest is as it was, but for a sender whom another conversation that a person moved holds too, which
     "Not spam" leaves held as well. "Not spam" lets one email out: from MillionSend's quarantine first, where that is what holds it,
     and only then is it taken in, with the limits of any other email of its sender's. One MillionSend has deleted by then is
-    taken in from what we keep of it, if anything, and not answered. Only a person in the app reads a held email's text,
-    asked for each time and on record in the audit log: no tool, prompt, search or notification of an agent's has it, nor a
-    program connected over `/mcp`.
+    taken in from what we keep of it, if anything, and not answered. Only a person in the app reads a held email's text, and
+    each reading is on record in the audit log: no tool, prompt, search or notification of an agent's has it, nor a program
+    connected over `/mcp`. In its conversation a held email is one line, and only opening that line asks for the text. "Not
+    spam" is inside too, under the reason, so nobody lets the agent at an email without seeing why it was held.
 21. **Files of the Drive go on an email only by a person's yes**, unless the agent never asks. `file_ids` on
     `mail_own_send` and `mail_own_reply` takes up to 10, 10 MB in all, each read as the agent; a document goes in the
     format its id ends with (ADR 0200). No rule about who the email is for lets one go by itself, and in a stranger's run
@@ -258,6 +259,36 @@ address is on for every agent.
     From the conversation, "Ask about this" starts the person's own run in their conversation with the agent, which a
     plan that answers only them serves. It names the address and the date, by which the agent finds the email, and its
     answer asks as any of a run that read a stranger's words.
+29. **Every email says in words that an AI wrote it, and for whom**: its last line is `AI agent at <workspace>`, in the
+    workspace's language (its first owner's), added by the server whatever the agent or a person wrote, and the sender's
+    name says it too, in English. Whoever deals with an AI has to be told so, and on whose behalf it acts, at the first
+    contact at the latest: article 50 of the EU AI Act, whose guidelines name an agent's email and take a picture or an
+    icon only as a complement to words. A picture can be blocked, and a screen reader has no words in it. So nobody can
+    take that line out or reword it.
+30. **An agent signs with a picture, once a conversation.** `AGENT_MAIL_SIGNATURE_ORGS` says for which workspaces. By
+    default the server draws the agent on a sky of its own color, with its name, the workspace's and its logo, which
+    whoever gets the email then sees too. A person may pick another ground or a photo, a picture of theirs, or words
+    alone, with a line or two of their own. The workspace sets what every agent starts with, and whether one may have
+    its own. The agent has no tool for it and isn't told of it: an email could ask it to change what stands under the next.
+    The picture goes with the first email of the agent's in a conversation. Open spam filters count one against a short
+    email, and a chain of them is hard to read. The words are in the text of every email, so whatever reads or compares
+    one needs nothing else. It is a part of the email (`cid:`), never at an address: it shows where linked pictures are
+    blocked, tells nobody that the email was opened, changes in no email that was sent and needs no public server. No
+    link is on it. HTML goes only with a picture, and holds the text escaped, with web addresses as links that say where
+    they go: a name typed by a person is never one. Its bytes come off the room for files.
+    All of it is fixed as the email begins, on its row (`signature`), the picture kept under the hash of its bytes: the
+    provider refuses a repeated send that differs from the first by one byte. A card keeps the picture and the text it
+    showed, and a yes sends those, whatever the names and the settings are by then. One quoted in an answer that comes
+    back is known by its name and content id, and is no file of that email. A picture is served to who reads the agent's
+    email or may decide the request.
+    **What a person writes or uploads is checked before it is saved**, not as an email leaves: it goes to strangers from
+    an address they may trust. An address or a phone number is refused by plain rules. Jev is asked for the rest:
+    whether it asks for money or a secret, passes for somebody else or denies that an AI writes, spells an address out
+    or shows one, or is hateful or sexual. An upload is first drawn again at its size, so nothing but pixels is kept.
+    When Jev doesn't answer nothing is saved and the agent signs as before. No other model may answer for it where the
+    server has a Jev key, since a workspace can bring a model of its own. Without a key the workspace's small model
+    reads the words, and where there is none only the plain rules hold: that server is its owner's. A workspace's own
+    name is never held against it, so one named after a known company isn't caught here.
 
 ## Consequences
 
@@ -311,6 +342,9 @@ address is on for every agent.
   answer is such an approval.
 - An app from before `mail_unanswered` shows the server's sentence in `latest.text`, the phone the agent's name too, and
   opens nothing.
+- Migration 0565 adds `signature` to `agent_addresses` and `agent_mail_items`, and `mail_signature` and
+  `mail_signature_own` to `organization_settings`. The pictures are in the platform's storage under the workspace's
+  folder until it is deleted, those nothing uses any more too.
 - The mailbox's list has `waits` beside `asks`: an app from before questions opens a request by its id, so `asks` goes on
   counting approvals alone. Such an app still shows the clock on a conversation that waits for an answer.
 

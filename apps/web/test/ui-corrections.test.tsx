@@ -311,6 +311,10 @@ describe("agent faces in a line of text", () => {
     expect(wordIndex("Maximizando a janela · Max está abrindo", "Max")).toBe(23);
     expect(wordIndex("Anadia", "Ana")).toBe(-1);
     expect(wordIndex("Ana: pronto", "Ana")).toBe(0);
+    // Japanese and Korean write no space after a name.
+    expect(wordIndex("昨日Adaから引き継ぎ", "Ada")).toBe(2);
+    expect(wordIndex("小林が林を追加しました", "林")).toBe(3);
+    expect(wordIndex("김민수가 민수를 추가했습니다", "민수")).toBe(5);
     await renderPage(<p>{withAgentFace("Maximizando a janela · Max está abrindo", "Max")}</p>, {
       api: createFakeApi(seedState()),
       org: true,

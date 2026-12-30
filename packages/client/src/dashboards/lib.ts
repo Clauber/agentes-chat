@@ -26,7 +26,6 @@ import type {
   DashboardLayoutInput,
   DashboardList,
   DashboardSummary,
-  HomeTile,
   UpdateWidgetInput,
   Widget,
   WidgetAllow,
@@ -175,33 +174,19 @@ export function withRoleShare({ everyone, roles }: BoardShare, roleId: string, l
   return { everyone: everyone === "edit" ? "none" : everyone, roles: { ...rest, [roleId]: level } };
 }
 
-/** One cell of a board: a widget, or a home board's fixed tile. */
-export type BoardItem =
-  | { type: "widget"; id: string; position: number; w: WidgetWidth; h: WidgetHeight; widget: Widget }
-  | { type: "tile"; id: HomeTile["key"]; position: number; w: WidgetWidth; h: WidgetHeight; tile: HomeTile };
-
-/** A board's widgets and tiles in their order (a tile first on a tie). */
-export function boardItems(widgets: readonly Widget[], tiles: readonly HomeTile[] = []): BoardItem[] {
-  const items: BoardItem[] = [
-    ...tiles.map((tile) => ({
-      type: "tile" as const,
-      id: tile.key,
-      position: tile.position,
-      w: tile.w,
-      h: tile.h,
-      tile,
-    })),
-    ...widgets.map((widget) => ({
-      type: "widget" as const,
-      id: widget.id,
-      position: widget.layout.position,
-      w: widget.layout.w,
-      h: widget.layout.h,
-      widget,
-    })),
-  ];
-  return items.sort((a, b) => a.position - b.position || (a.type === b.type ? 0 : a.type === "tile" ? -1 : 1));
+/** One cell of a board: a widget and the room it takes. */
+export interface BoardItem {
+  id: string;
+  w: WidgetWidth;
+  h: WidgetHeight;
+  widget: Widget;
 }
+
+/** A board's widgets in their order. */
+export const boardItems = (widgets: readonly Widget[]): BoardItem[] =>
+  [...widgets]
+    .sort((a, b) => a.layout.position - b.layout.position)
+    .map((widget) => ({ id: widget.id, w: widget.layout.w, h: widget.layout.h, widget }));
 
 /** `items` with `id` moved to where `targetId` is (before it, or after it when moving down); else the same order. */
 export function moveItem<T extends { id: string }>(items: readonly T[], id: string, targetId: string): T[] {
@@ -261,15 +246,9 @@ export function widgetSizeHint(t: TFunction, size: WidgetSize): string {
 }
 
 /** What "Done" in Organize saves: positions 0, 1, 2… in the order shown, and each size. */
-export function layoutOf(items: readonly BoardItem[]): DashboardLayoutInput {
-  const widgets: DashboardLayoutInput["widgets"] = [];
-  const tiles: HomeTile[] = [];
-  items.forEach((item, position) => {
-    if (item.type === "tile") tiles.push({ key: item.id, position, w: item.w, h: item.h });
-    else widgets.push({ id: item.id, position, w: item.w, h: item.h });
-  });
-  return tiles.length ? { widgets, tiles } : { widgets };
-}
+export const layoutOf = (items: readonly BoardItem[]): Pick<DashboardLayoutInput, "widgets"> => ({
+  widgets: items.map(({ id, w, h }, position) => ({ id, position, w, h })),
+});
 
 /** Failure codes with words of their own under `widgets.failure.*`; any other reads as `error`. */
 export const WIDGET_FAILURE_CODES = [

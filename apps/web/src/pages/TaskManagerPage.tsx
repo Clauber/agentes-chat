@@ -638,8 +638,7 @@ export function TaskManagerPage({
           </section>
         )}
 
-        {/* Hung from the shell, like a thread's panel beside its channel: inside the page it would scroll away with the
-          list (the page is a containing block, layout.css `.shell__main`). */}
+        {/* Hung from the shell, like a thread's panel beside its channel: over the page and never part of its scroll. */}
         {panel &&
           createPortal(
             <TaskPanel
@@ -866,7 +865,7 @@ function TaskRow({
   agentName: string;
   /** Who asked it among agents, and what started the chain. */
   chain: string | null;
-  /** Work another agent handed it, where the reader sees where: "ajudando a Ada". */
+  /** Work another agent handed it, where the reader sees where: "a pedido da Ada". */
   helping: string | null;
   /** A task that asked other agents stops with them: this stop, in place of its own. */
   stopAll: RowStop | null;
@@ -889,7 +888,7 @@ function TaskRow({
       : t("taskManager.askedBy", { name: task.requester.name })
     : null;
   const helpers = task.helpers ? t("taskManager.helpers", { count: task.helpers }) : null;
-  // Work another agent handed it, where its reader can see it: "ajudando a Ada · #vendas" (ADR 0084 addendum).
+  // Work another agent handed it, where its reader can see it: "a pedido da Ada · #vendas" (ADR 0084 addendum).
   const sub = [
     look === "flat"
       ? [agentName, helping ?? chain ?? where, helping ? where : null].filter(Boolean).join(" · ")

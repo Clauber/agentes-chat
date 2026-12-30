@@ -1,6 +1,6 @@
 import { and, type Executor, eq, inArray, schema, sql } from "@agenteschat/db";
 import { confidentialThreadSql } from "../confidential";
-import { personAgentDmKey } from "../dms";
+import { dmPeople, personAgentDmKey } from "../dms";
 
 /** Who is in a call, read by what loads before the call engine (`calls.ts`). */
 
@@ -58,8 +58,29 @@ export const guestHere = async (db: Executor, callId: string, now: Date) =>
   (await guestsHere(db, callId, now)).length > 0;
 
 /**
- * The conversations the agent's work for this call may be in: the call's own, and with the agent, each guest's and, of an
- * outside meeting, each member's who was there (`askPlace`).
+ * The person of the direct conversation with another agent whose call this agent came into; null in any other call. Such
+ * an agent hears and reads only what happens from then on, and nothing of that conversation's chat.
+ */
+export async function visitedPerson(db: Executor, callId: string, agentId: string): Promise<string | null> {
+  const [dm] = await db
+    .select({ key: channels.dmKey })
+    .from(calls)
+    .innerJoin(channels, and(eq(channels.id, calls.channelId), eq(channels.kind, "dm")))
+    .where(and(eq(calls.id, callId), heldHere));
+  return visitedIn(dm?.key ?? null, agentId);
+}
+
+/** `visitedPerson` by the conversation's `dmKey` alone. */
+export function visitedIn(dmKey: string | null, agentId: string): string | null {
+  const others = (dmKey ?? "").split("|").filter((p) => p.startsWith("a:"));
+  if (!others.length || others.includes(`a:${agentId}`)) return null;
+  return dmPeople(dmKey)[0] ?? null;
+}
+
+/**
+ * The conversations the agent's work for this call may be in: the call's own, and with the agent, each guest's, the
+ * person's whose call with another agent it came into (`visitedPerson`) and, of an outside meeting, each member's who was
+ * there (`askPlace`).
  */
 export async function workChannels(db: Executor, callId: string, agentId: string): Promise<string[]> {
   const rows = await db
@@ -75,7 +96,11 @@ export async function workChannels(db: Executor, callId: string, agentId: string
     .where(eq(calls.id, callId));
   const [call] = rows;
   if (!call) return [];
-  const theirs = [...rows.map((r) => r.guestId), ...(call.people?.items ?? []).map((p) => p.userId)];
+  const theirs = [
+    ...rows.map((r) => r.guestId),
+    await visitedPerson(db, callId, agentId),
+    ...(call.people?.items ?? []).map((p) => p.userId),
+  ];
   const keys = [...new Set(theirs)].flatMap((id) => (id ? [personAgentDmKey(id, agentId)] : []));
   if (keys.length === 0) return [call.channelId];
   const dms = await db

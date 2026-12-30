@@ -9,10 +9,11 @@ import {
   routineWhen,
   skillText,
 } from "@agenteschat/client/lib/package-choices";
-import { Button, Checkbox, Field, GroupHeading, Input, Textarea } from "@agenteschat/ui";
-import { type ReactNode, useId, useState } from "react";
+import { Button, Field, GroupHeading, Input, Textarea } from "@agenteschat/ui";
+import { type ComponentProps, type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { PickRow } from "@/components/PickRow";
 
 const toggled = (out: number[], index: number, on: boolean) => (on ? out.filter((i) => i !== index) : [...out, index]);
 
@@ -157,88 +158,15 @@ function Part({ title, count, children }: { title: string; count?: number; child
   return (
     <section className="agent-package__part">
       <GroupHeading title={title} count={count} level={3} />
-      <ul className="agent-package__items">{children}</ul>
+      <ul className="pick-rows">{children}</ul>
     </section>
   );
 }
 
-/**
- * An item of the package: its box, its name with a quiet line after it, what ends its line (Editar, the arrow that opens
- * its whole text), and under them its text opened in place or what an agent's edit holds.
- */
-function Row({
-  title,
-  line,
-  lead,
-  on,
-  disabled,
-  onToggle,
-  text,
-  end,
-  children,
-}: {
-  title: string;
-  line?: ReactNode;
-  lead?: ReactNode;
-  on: boolean;
-  disabled?: boolean;
-  onToggle: (on: boolean) => void;
-  /** The item's whole text (instructions, a page, what a routine asks), opened under it by the arrow. */
-  text?: string;
-  end?: ReactNode;
-  children?: ReactNode;
-}) {
+/** An item of the package: one left out goes quiet, its box still there to bring it back. */
+function Row(props: Omit<ComponentProps<typeof PickRow>, "label" | "quiet">) {
   const { t } = useTranslation();
-  const id = useId();
-  const [open, setOpen] = useState(false);
-  return (
-    <li className="agent-package__item" data-off={!on || undefined}>
-      <span className="agent-package__box">
-        <Checkbox
-          id={id}
-          checked={on}
-          disabled={disabled}
-          onCheckedChange={onToggle}
-          aria-label={t("agentPackage.bring", { name: title })}
-        />
-      </span>
-      <div className="agent-package__body">
-        <div className="agent-package__head">
-          {lead && (
-            <span className="agent-package__lead" aria-hidden="true">
-              {lead}
-            </span>
-          )}
-          <label htmlFor={id} className="agent-package__text">
-            <span className="agent-package__row-title">
-              <bdi>{title}</bdi>
-            </span>
-            {line && <span className="agent-package__row-line"> {line}</span>}
-          </label>
-          {end}
-          {text && !children && (
-            <Button
-              size="sm"
-              variant="ghost"
-              iconOnly
-              icon={open ? "chevronUp" : "chevronDown"}
-              className="agent-package__open"
-              aria-expanded={open}
-              aria-controls={`${id}-text`}
-              aria-label={t("agentPackage.showText", { name: title })}
-              onClick={() => setOpen(!open)}
-            />
-          )}
-        </div>
-        {children ??
-          (text && open && (
-            <p id={`${id}-text`} className="agent-package__full">
-              {text}
-            </p>
-          ))}
-      </div>
-    </li>
-  );
+  return <PickRow {...props} label={t("agentPackage.bring", { name: props.title })} quiet={!props.on} />;
 }
 
 /**
@@ -294,20 +222,14 @@ function AgentItem({
       end={
         !editing &&
         !off && (
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="edit"
-            className="agent-package__open"
-            onClick={() => setEditing(true)}
-          >
-            {t("agentPackage.edit")}
+          <Button size="sm" variant="ghost" icon="edit" className="pick-row__end" onClick={() => setEditing(true)}>
+            <span className="pick-row__word">{t("agentPackage.edit")}</span>
           </Button>
         )
       }
     >
       {editing && !off ? (
-        <div className="agent-package__form">
+        <div className="pick-row__form ac-form">
           <Field label={t("agentPackage.name")} example={`@${as.handle}`}>
             <Input
               value={edit.name ?? agent.name}

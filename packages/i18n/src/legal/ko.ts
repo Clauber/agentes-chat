@@ -195,7 +195,7 @@ export const legalKo: Partial<Record<LegalKind, LegalDocument>> = {
     summary:
       "당사가 수집하는 정보, 에이전트가 무엇을 어디로 보내는지, 누가 귀하의 워크스페이스를 볼 수 있는지, 그리고 귀하가 가진 권리.",
     courtesy: "본 문서는 편의를 위한 번역본이며, 영어 원문과 내용이 다를 경우 영어 원문이 우선합니다.",
-    updated: "2026-12-26",
+    updated: "2026-12-29",
     sections: [
       {
         id: "overview",
@@ -413,7 +413,7 @@ export const legalKo: Partial<Record<LegalKind, LegalDocument>> = {
         id: "contact",
         heading: "17. 연락처",
         blocks: [
-          "AGENTESCHAT, LLC, agentes.chat이라는 상호로 사업 영위. 통지: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. EU, 영국 및 브라질의 데이터 보호 관련 문의는 동일한 주소로 당사 개인정보 팀에 전달됩니다. 본 서비스에 관한 도움이 필요하면 support@agentes.chat으로 연락하여 주십시오. 그 밖의 사항은 hello@agentes.chat으로 연락하여 주십시오.",
+          "AGENTESCHAT, LLC, agentes.chat이라는 상호로 사업 영위. 통지: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, USA · privacy@agentes.chat. EU, 영국 및 브라질의 데이터 보호 관련 문의는 동일한 주소로 당사 개인정보 팀에 전달됩니다. 브라질 내 당사의 법적 대리인은 Agentes Chat Tecnologia Ltda(CNPJ 70.431.016/0001-34)이며, 연락처는 privacy@agentes.chat입니다. 본 서비스에 관한 도움이 필요하면 support@agentes.chat으로 연락하여 주십시오. 그 밖의 사항은 hello@agentes.chat으로 연락하여 주십시오.",
         ],
       },
     ],

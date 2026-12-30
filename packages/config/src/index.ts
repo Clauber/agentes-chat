@@ -288,11 +288,12 @@ export function agentMailOf(
     | "AGENT_MAIL_ONLY_ORGS"
     | "AGENT_MAIL_NEW_ADDRESSES"
     | "AGENT_MAIL_OWN_DOMAIN_ORGS"
+    | "AGENT_MAIL_SIGNATURE_ORGS"
   >,
 ) {
   const { AGENT_MAIL_API_KEY, AGENT_MAIL_API_URL, AGENT_MAIL_WEBHOOK_SECRET, AGENT_MAIL_DOMAIN } = config;
   if (!AGENT_MAIL_API_KEY || !AGENT_MAIL_API_URL || !AGENT_MAIL_WEBHOOK_SECRET || !AGENT_MAIL_DOMAIN) return null;
-  const ownDomainOrgs = config.AGENT_MAIL_OWN_DOMAIN_ORGS;
+  const allOr = (orgs: string[]) => (orgs.includes("*") ? null : orgs);
   return {
     apiKey: AGENT_MAIL_API_KEY,
     baseUrl: AGENT_MAIL_API_URL,
@@ -303,7 +304,9 @@ export function agentMailOf(
     /** Agents get an address by themselves. */
     newAddresses: config.AGENT_MAIL_NEW_ADDRESSES === "on",
     /** The workspaces that may have a domain of their own; null: every one. */
-    ownDomainOrgs: ownDomainOrgs.includes("*") ? null : ownDomainOrgs,
+    ownDomainOrgs: allOr(config.AGENT_MAIL_OWN_DOMAIN_ORGS),
+    /** The workspaces whose agents sign with a picture; null: every one. */
+    signatureOrgs: allOr(config.AGENT_MAIL_SIGNATURE_ORGS),
   };
 }
 

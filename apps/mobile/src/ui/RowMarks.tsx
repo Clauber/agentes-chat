@@ -35,14 +35,24 @@ export function CheckMark({ color }: { color?: string }) {
   return <Icon name="check" size={ROW_MARK.check} weight="semibold" color={color ?? colors.ink} />;
 }
 
+/** – at a row's end, in the check's place: some of what the row stands for are chosen, not all. */
+export function SomeMark({ color }: { color?: string }) {
+  const { colors } = useTheme();
+  return (
+    <View style={styles.some}>
+      <View style={[styles.dash, { backgroundColor: color ?? colors.ink }]} />
+    </View>
+  );
+}
+
 /** A checkbox's box: 18 across, a line of 2, its corner 2, filled with its check when on. */
 const CHECKBOX = { size: 18, line: 2, corner: 2, glyph: 14 } as const;
 
 /**
  * A line of words with a yes or a no, its box at the start ("Save to the Vault" under a secret's fields): on, filled in
- * the ink with the page's color for the check; off, an outline in the secondary ink.
+ * the ink with the page's color for the check, or a dash for some of several; off, an outline in the secondary ink.
  */
-export function CheckboxMark({ on }: { on: boolean }) {
+export function CheckboxMark({ on }: { on: boolean | "mixed" }) {
   const { colors } = useTheme();
   return (
     <View
@@ -51,12 +61,18 @@ export function CheckboxMark({ on }: { on: boolean }) {
         on ? { backgroundColor: colors.ink, borderColor: colors.ink } : { borderColor: colors.muted },
       ]}
     >
-      {on ? <Icon name="check" size={CHECKBOX.glyph} weight="bold" color={colors.bg} /> : null}
+      {on === "mixed" ? (
+        <SomeMark color={colors.bg} />
+      ) : on ? (
+        <Icon name="check" size={CHECKBOX.glyph} weight="bold" color={colors.bg} />
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
+  some: { width: ROW_MARK.check, alignItems: "center" },
+  dash: { width: 10, height: 2, borderRadius: 1 },
   box: {
     width: CHECKBOX.size,
     height: CHECKBOX.size,

@@ -232,6 +232,12 @@ describe("background tasks (ADR 0029)", () => {
     });
     await runner.frame({ type: "task.event", taskId: start.taskId, kind: "files", files: ["src/app.ts"] });
     expect(await taskRow(start.taskId)).toMatchObject({ lastLine: "Editing src/app.ts", files: ["src/app.ts"] });
+    // A line of a binary holds a NUL, which Postgres refuses.
+    await runner.frame({ type: "task.event", taskId: start.taskId, kind: "line", line: "ELF\0\0", seconds: 41 });
+    expect(await taskRow(start.taskId)).toMatchObject({
+      lastLine: "ELF\ufffd\ufffd",
+      recentLines: ["Editing src/app.ts", "ELF\ufffd\ufffd"],
+    });
     expect(events.some((e) => e.type === "machine.task")).toBe(true);
 
     await runner.frame({

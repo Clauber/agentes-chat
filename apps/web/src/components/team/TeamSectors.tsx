@@ -3,11 +3,24 @@ import { useAgentGroupAction, useRoutines, useWorkspaceUsesApi } from "@agentesc
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { setDraftFor } from "@agenteschat/client/lib/drafts";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { formatPercent } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
+import { budgetLevel } from "@agenteschat/client/lib/plan-usage";
 import { sectorLineChanges, sectorReach, sectorSupervisor } from "@agenteschat/client/lib/team-views";
+import { dotEndsLine } from "@agenteschat/client/lib/text";
 import { groupBudget } from "@agenteschat/client/lib/usage-parts";
-import { AvatarStack, Button, Card, Checkbox, codeAndBold, cx, Icon, InfoHint, Select, Tip } from "@agenteschat/ui";
+import {
+  AvatarStack,
+  Button,
+  Card,
+  Checkbox,
+  codeAndBold,
+  cx,
+  Icon,
+  InfoHint,
+  Meter,
+  Select,
+  Tip,
+} from "@agenteschat/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -331,7 +344,7 @@ function SectorCard({
         {has("budget") && (
           <>
             <dt>{t("agentPage.fields.budget")}</dt>
-            <dd className="team-sector-card__budget">
+            <dd className={cx("team-sector-card__budget", !setsBudget && "team-sector-card__budget--read")}>
               {setsBudget && (
                 <BudgetInput
                   label={t("team.sectors.budgetOf", { name: group.name })}
@@ -344,16 +357,27 @@ function SectorCard({
               {/* The hint goes with the value: beside its name it would widen the column every other row shares. */}
               <span className={cx("ac-hintline", setsBudget && "muted small")}>
                 {budget && (
-                  <span>
-                    {setsBudget
-                      ? t("profile.budgetUsed", { percent: formatPercent(i18n.language, budget.percent) })
-                      : budget.text}
+                  <span
+                    className="team-sector-card__spent tabular"
+                    data-level={budgetLevel(budget.percent) ?? undefined}
+                  >
+                    {dotEndsLine(budget.text)}
                   </span>
                 )}
                 <InfoHint name={t("common.about", { label: t("team.sectors.budgetOf", { name: group.name }) })}>
                   {t("team.sectors.budgetHelp")}
                 </InfoHint>
               </span>
+              {/* The words say it all. */}
+              {budget && (
+                <span
+                  className="team-sector-card__meter"
+                  data-level={budgetLevel(budget.percent) ?? undefined}
+                  aria-hidden="true"
+                >
+                  <Meter size="sm" value={budget.percent} max={100} label={budget.text} marks={[80]} />
+                </span>
+              )}
             </dd>
           </>
         )}

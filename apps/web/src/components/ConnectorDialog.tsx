@@ -29,6 +29,7 @@ import {
   type ConnectedItem,
   connectedItems,
   connectionActs,
+  hasResources,
   itemName,
   reconnectAddsText,
 } from "@agenteschat/client/lib/connected";
@@ -86,7 +87,7 @@ import {
 } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { FoldedBody } from "@/chat/FoldedBody";
@@ -107,6 +108,10 @@ import { useToast } from "@/lib/toast";
 import { useRoutineControls } from "@/pages/RoutinesPage";
 import { ToolSearch } from "./ToolReview";
 import "./connectors.css";
+
+// Meta Ads' alone: loaded when its connection opens, not with the app's pages.
+const ResourcesChoice = lazy(() => import("./ConnectionResources").then((m) => ({ default: m.ResourcesChoice })));
+const ResourcesPage = lazy(() => import("./ConnectionResources").then((m) => ({ default: m.ResourcesPage })));
 
 /**
  * Header names as a person says a list ("X-API-Key e X-Tenant"), each one as code: a name is one word of up to 64
@@ -169,7 +174,7 @@ export function useConnectionUsers(item: ConnectedItem | null) {
   return { using, total: list.length, loading: agents.isPending || access.loading };
 }
 
-type Page = "main" | "who" | "tools";
+export type ConnectionPage = "main" | "who" | "tools" | "resources";
 
 /**
  * A connection's dialog (ADR 0016 addendum of 2026-12-10): connecting asked nothing, so this is where its defaults
@@ -186,7 +191,7 @@ export function ConnectorDialog({
   onAddAccount,
 }: {
   item: ConnectedItem;
-  page?: Page;
+  page?: ConnectionPage;
   onClose: () => void;
   /** Signs in again (straight to the service's page, or the key when it was connected with one). */
   onReconnect: (item: ConnectedItem) => void;
@@ -205,7 +210,7 @@ export function ConnectorDialog({
     connectedItems(connections.data ?? [], servers.data ?? [], catalog.data?.connectors ?? []).find(
       (i) => i.id === given.id,
     ) ?? given;
-  const [page, setPage] = useState<Page>(startPage);
+  const [page, setPage] = useState<ConnectionPage>(startPage);
   const [renaming, setRenaming] = useState(false);
   const [moving, setMoving] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -247,7 +252,12 @@ export function ConnectorDialog({
     </>
   );
   const more = mayReconnect || acts.rename || acts.remove || acts.moveToTeam;
-  const pageTitle = page === "who" ? t("connectors.who") : page === "tools" ? t("connectorUse.tools") : null;
+  const pageTitle = {
+    main: null,
+    who: t("connectors.who"),
+    tools: t("connectorUse.tools"),
+    resources: t("connectorUse.resources.title"),
+  }[page];
   return (
     <Dialog
       open
@@ -319,6 +329,30 @@ export function ConnectorDialog({
         <WhoPage item={item} />
       ) : page === "tools" ? (
         <ToolsPage item={item} editable={acts.change} />
+      ) : page === "resources" ? (
+        <>
+          <Suspense
+            fallback={
+              <DialogBody className="conn-page">
+                <LoadingList count={3} />
+              </DialogBody>
+            }
+          >
+            <ResourcesPage
+              item={item}
+              editable={acts.change}
+              onReconnect={mayReconnect ? () => onReconnect(item) : undefined}
+            />
+          </Suspense>
+          {/* Connecting's last step ends here; opened from its row, the way back is the header's. */}
+          {startPage === "resources" && (
+            <DialogFooter bar>
+              <Button variant="primary" onClick={onClose}>
+                {t("connectFlow.done.ok")}
+              </Button>
+            </DialogFooter>
+          )}
+        </>
       ) : (
         <>
           <DialogBody className="store-dialog__body conn-dialog__body">
@@ -338,6 +372,17 @@ export function ConnectorDialog({
                 value={t("connectors.toolsCount", { count: item.tools })}
                 onOpen={() => setPage("tools")}
               />
+              {hasResources(item) && (
+                <SettingRow
+                  title={t("connectorUse.resources.title")}
+                  value={
+                    <Suspense>
+                      <ResourcesChoice item={item} />
+                    </Suspense>
+                  }
+                  onOpen={() => setPage("resources")}
+                />
+              )}
               {item.server && <CodingModeRow server={item.server} name={name} editable={acts.change} />}
               {routine && acts.change && <RoutineRow app={item.def?.id ?? null} />}
             </SettingRows>

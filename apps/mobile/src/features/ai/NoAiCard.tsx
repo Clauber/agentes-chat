@@ -1,11 +1,12 @@
 import {
+  type AnswerPress,
   type Message,
+  pressAnswerNow,
   keys as queryKeys,
   useAiAccounts,
   useAiStatus,
   useApi,
-  useMessages,
-  useThreadMessages,
+  useRepliedSince,
 } from "@agenteschat/client";
 import { askLabel } from "@agenteschat/client/lib/ai-way-out";
 import { managesAgent } from "@agenteschat/client/lib/audience";
@@ -89,6 +90,7 @@ export function NoAiCard({ message: m }: { message: Message }) {
   const dir = useDirectory();
   const status = useAiStatus(orgId);
   const [answer, setAnswer] = useState<Answer | null>(null);
+  const [taken, setTaken] = useState<AnswerPress | null>(null);
   const meId = useMeId();
   const roles = useOwnerRoles();
   const hold = usePlanHold(orgId, org);
@@ -102,6 +104,9 @@ export function NoAiCard({ message: m }: { message: Message }) {
   const [moving, setMoving] = useState(false);
   const card = noAiCardOf(m.meta);
   const ask = useAskAdmin({ what: "agent_ai", agentId: card?.agentId ?? "" });
+  // Told to answer from here: it is answering until it has.
+  const told = answer === "answering";
+  const replied = useRepliedSince(orgId, m, card?.agentId ?? "", told ? taken : null);
   if (!card || m.author.type !== "agent") return null;
   if (card.standIn) return <StandInLine standIn={card.standIn} />;
   // Any card on a billing hold is the wall: a Connect or a key from before it leads nowhere until the plan.
@@ -118,7 +123,7 @@ export function NoAiCard({ message: m }: { message: Message }) {
   const ready = state !== undefined && state !== "no_ai" && answer !== "still_missing";
   // Who asked, its owner (or one who holds the role that answers for it, ADR 0085, addendum of 2026-11-21) or an admin.
   const mayAnswer = card.forUserId === meId || ownsIn(dir.memberById, meId, agent) || managesAgent(agent);
-  const answering = answer === "answering";
+  const answering = told && !replied;
   // The team's right hand on a plan that can't think now (ADR 0137 §7): one plain line, and the way to an API key.
   const planLine = card.planLine && !(planLinePasses(card.planLine) && state === "ready") ? card.planLine : null;
   const mayConnect = mayConnectAi(agent, meId, org);
@@ -132,8 +137,8 @@ export function NoAiCard({ message: m }: { message: Message }) {
       onPress={ask.onPress}
     />
   );
-  const title = answering
-    ? t("noAi.card.answering", { name })
+  const title = told
+    ? t("noAi.card.connected", { name })
     : planLine
       ? t(planLineKey(planLine, card.why), {
           name,
@@ -150,7 +155,7 @@ export function NoAiCard({ message: m }: { message: Message }) {
   const answerNow = async () => {
     setAnswer("pending");
     try {
-      await api.chat.answerNow(orgId, m.id);
+      setTaken(await pressAnswerNow(api, qc, orgId, m.id));
       setAnswer("answering");
     } catch (error) {
       const code = (error as { code?: string }).code;
@@ -181,14 +186,15 @@ export function NoAiCard({ message: m }: { message: Message }) {
       setMoving(false);
     }
   };
-  // Its agent has an AI now (or is answering): a decided request, one pill with "Answer now" in it.
-  if (answering || (!planLine && (ready || answer === "pending")))
+  if (answering) return <AnsweringPill name={name} />;
+  // Its agent has an AI now: a decided request, one pill with "Answer now" in it, until it was told to.
+  if (told || (!planLine && (ready || answer === "pending")))
     return (
       <AskDone
         done
         words={title}
         actions={
-          !answering && mayAnswer ? (
+          !told && mayAnswer ? (
             <EventPillAction
               key="answer"
               label={t("noAi.card.answerNow")}
@@ -266,6 +272,12 @@ export function NoAiCard({ message: m }: { message: Message }) {
   );
 }
 
+/** Told to answer, and its answer not here yet: still going, so never the check of what is done. */
+function AnsweringPill({ name }: { name: string }) {
+  const { t } = useTranslation();
+  return <AskWaiting forMe={false} mark="clock" words={t("noAi.card.answering", { name })} />;
+}
+
 /**
  * The web's wall (ADR 0079 §6): the agent kept the message for after the plan, as a note in words only, since paying
  * has no button or link here (`keptCardState`). Once an AI is there, opening the conversation starts the answer.
@@ -277,10 +289,6 @@ function KeptCard({ message: m, card, hold }: { message: Message; card: NoAiCard
   const dir = useDirectory();
   const status = useAiStatus(orgId);
   const meId = useMeId();
-  // A card in a thread is answered there.
-  const channel = useMessages(orgId, m.channelId, !m.threadId).data;
-  const thread = useThreadMessages(orgId, m.threadId ? m.channelId : undefined, m.threadId ?? "");
-  const messages = m.threadId ? thread.data : channel;
   const started = useRef(false);
   const failed = useFailed();
   const [answer, setAnswer] = useState<Answer | null>(null);
@@ -290,9 +298,7 @@ function KeptCard({ message: m, card, hold }: { message: Message; card: NoAiCard
   const state = keptCardState({ hold, paid: false, ready: ai !== undefined && ai !== "no_ai" });
   // Who asked, its owner (or one who holds the role that answers for it, ADR 0085, addendum of 2026-11-21) or an admin.
   const mayAnswer = card.forUserId === meId || ownsIn(dir.memberById, meId, agent) || managesAgent(agent);
-  const replied = messages?.some(
-    (x) => x.author.id === card.agentId && x.createdAt > m.createdAt && !noAiCardOf(x.meta),
-  );
+  const replied = useRepliedSince(orgId, m, card.agentId);
   /** `tapped`: the person pressed "Answer now", so a refusal says why; the start on opening fails quietly. */
   const start = (tapped: boolean) => {
     setAnswer("pending");
@@ -311,20 +317,22 @@ function KeptCard({ message: m, card, hold }: { message: Message; card: NoAiCard
     start(false);
   }, [state, mayAnswer, replied]);
   const answering = !replied && answer !== null;
-  // Not known yet: no moment of "Plano ativo" on a card an AI has long answered.
-  if (state === "connect" && !status.data) return null;
+  // Not known yet, or it can't be read: no moment of "Plano ativo" on a card an AI has long answered. Its row leaves
+  // the message's words to this card, so it always says the one thing that is true of it.
+  if (state === "connect" && !status.data) return <AskNote agentId={card.agentId} title={t("noAi.kept.title")} />;
   const code = hold ?? "payment";
   // With no team yet, the way to one needs no model.
   const noTeam = isRightHand(agent) && can(org, "create_agents") && dir.agents.every(isRightHand);
   if (state === "answer") {
-    const title = t(answering ? "noAi.card.answering" : "noAi.card.connected", { name });
+    if (answering) return <AnsweringPill name={name} />;
+    const title = t("noAi.card.connected", { name });
     return (
       <AskDone
         done
         words={title}
         actions={
           // The start refused: never a promise with nothing behind it.
-          !answering && !replied && mayAnswer ? (
+          !replied && mayAnswer ? (
             <EventPillAction key="answer" label={t("noAi.card.answerNow")} onPress={() => start(true)} />
           ) : null
         }

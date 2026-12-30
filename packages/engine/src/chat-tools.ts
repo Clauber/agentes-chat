@@ -590,7 +590,9 @@ export function createChatToolSource(deps: {
           const message = asReply
             ? await ctx.db.transaction(async (tx) => {
                 const read = ctx.triggerMessageId ? [ctx.triggerMessageId] : [];
-                return insertReplyWithOffers(tx, words, (await handedBackTo(tx, ctx.orgId, null, read)).answers);
+                const { answers, toTell } = await handedBackTo(tx, ctx.orgId, null, read);
+                const meta = { ...words.meta, ...(toTell.length > 0 ? { tells: toTell } : {}) };
+                return insertReplyWithOffers(tx, { ...words, meta }, answers);
               })
             : await insertMessage(ctx.db, words);
           if (asReply) {

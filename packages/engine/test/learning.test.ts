@@ -1815,6 +1815,12 @@ describe("quiet learning (ADR 0120 addendum)", () => {
     });
     const next = (await items()).find((i) => i.status === "active" && i.title === "O escritório fecha às 19h");
     if (!next) throw new Error("no new version");
+    // A background task answers no message: its change names none as its source.
+    const found = (await items()).find((i) => i.content.startsWith("Preview and execute"));
+    const task = { id: "", channelId: run.channelId, triggerMessageId: "" };
+    const moved = { item_id: found?.id, content: "Preview and execute live in supabase/functions/_shared/steps.ts." };
+    expect((await invoke(task, "update_memory", moved)).isError).toBeUndefined();
+    expect((await items()).find((i) => i.content === moved.content)).toMatchObject({ sourceIds: [], evidence: [] });
     await invoke(run, "forget", { item_id: next.id });
     const rows = await receipts();
     expect(rows.map((r) => [r.kind, r.params.text, r.params.previousText])).toEqual([

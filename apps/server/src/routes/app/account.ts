@@ -474,7 +474,7 @@ export function accountRoutes(deps: AppDeps) {
             }),
             referralsUrl: z.string().nullable().openapi({
               description:
-                "The referral service (REFERRALS_URL, ADR 0192): a signed-in person opens it through `POST /api/app/referrals-link`. Null: no referrals.",
+                "The referral service (REFERRALS_URL, ADR 0192): a signed-in person opens it through `POST /api/app/referrals-link`. Null: none here, and a self-hosted server's owners and admins get agentes.chat Cloud's program.",
             }),
             cloud: z.boolean().openapi({
               description:

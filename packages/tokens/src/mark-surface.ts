@@ -1,4 +1,4 @@
-import { dark, light } from "./generated";
+import { darkTones, light } from "./generated";
 
 /**
  * Other companies' marks on our surfaces. A mark with no ground of its own can be the color of what it stands on (a
@@ -18,8 +18,11 @@ const DRAWN = 3;
 /** What an icon's address asks for: the picture for this surface. */
 export const markQuery = (on: MarkSurface) => `on=${on}&v=${DRAWN}`;
 
-/** Of the surfaces marks stand on in each theme (page, card, bubble, tile), the one nearest to a mark that vanishes. */
-const GROUND: Record<MarkSurface, string> = { dark: dark.raised2, light: light.sunken };
+/**
+ * Of the surfaces marks stand on in each theme (page, card, bubble, tile), the one nearest to a mark that vanishes. One
+ * picture serves every tone of the dark theme, so there it is the lightest tone's.
+ */
+const GROUND: Record<MarkSurface, string> = { dark: darkTones.graphite.raised2, light: light.sunken };
 
 /** A pixel stands off its surface from this contrast on. */
 const STANDS = 1.8;

@@ -21,7 +21,10 @@ commit it sits on). [advisory]: nothing fails yet. [judgment]: a reviewer decide
   bound), never em or rem. [UI counter `breakpoints`]
 - The agent colour only in an agent's identity. [`test/design-source.test.ts`]
 - Text wraps: no new `text-overflow: ellipsis`. [counter `ellipsis`, `apps/web/test/wrap-and-fit-css.test.ts`]
-- No transition on `all`. The theme changes only through `switchTheme`. [`test/no-blink.test.ts`]
+- No transition on `all`. The theme changes only through `switchTheme`, the dark one's tone through `switchDarkTone`.
+  [`test/no-blink.test.ts`]
+- A fill that is a share of the ink straight on the page adds `--tint-lift` to it (`calc(4% + var(--tint-lift))`), or
+  the dark theme's black swallows it. On a card it adds nothing. [advisory]
 
 ## Parts
 

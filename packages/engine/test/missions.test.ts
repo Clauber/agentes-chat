@@ -32,6 +32,7 @@ import {
   grantScopes,
   indexSource,
   insertContextItem,
+  insertMessage,
   LOW_RISK_THRESHOLD,
   listJoinRequests,
   listMissionCommands,
@@ -325,6 +326,19 @@ describe("missions (ADR 0029)", () => {
     const found = JSON.stringify(await mainCall("get_context", { query: "relatórios secretos" }));
     expect(found).toContain("do dono");
     expect(found).not.toContain("do bob");
+  });
+
+  test("get_context: what was said in a conversation comes framed as data", async () => {
+    await proposed();
+    const said = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "The turquoise lamps go to the harbour.",
+    });
+    await indexSource(f.context, { orgId: f.org.id, kind: "message", sourceId: said.id });
+    const found = JSON.stringify(await mainCall("get_context", { query: "turquoise lamps" }));
+    expect(found).toMatch(/<external_data[^>]*>[^<]*turquoise lamps[^<]*<\/external_data>/);
   });
 
   test("get_context: files closed to the agent stay out and hide none it may open", async () => {

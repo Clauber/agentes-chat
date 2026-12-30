@@ -21,8 +21,9 @@ import { agentLook } from "../shared/logic";
  * The right hand on Conversas (ADR 0137): one place to ask anything, under the bar on the sky ("Mensagem para
  * Atlas", its face before it). It is the conversation's field, slim: the same glass where the iPhone has it, the same
  * edge and shadow elsewhere. It opens its DM (starting one when there is none yet). It never carries a count or a dot:
- * when the right hand answered and you haven't read it, its last line takes the invitation's place, in the text's own
- * color ("Atlas: deixei o resumo na sua conversa"). It is never a row of Recentes nor a face on the pinned strip.
+ * when the right hand answered and you haven't read it (or a colleague it handed work to did, there), the last line takes
+ * the invitation's place, in the text's own color ("Atlas: deixei o resumo na sua conversa"). It is never a row of
+ * Recentes nor a face on the pinned strip.
  */
 export function RightHandAsk({ row, onStart }: { row: ConversationRow; onStart: (agentId: string) => void }) {
   const { t } = useTranslation();
@@ -30,14 +31,16 @@ export function RightHandAsk({ row, onStart }: { row: ConversationRow; onStart: 
   const glass = composerGlass(liquidHere, theme);
   // Beside the list (ADR 0212) its conversation opens in the split's pane.
   const opener = useChatOpener();
+  const dir = useRowDirectory();
   if (row.kind !== "dm") return null;
   const invite = t("mobile.chat.messageTo", { name: row.with.name });
-  // Its own last words, unread: shown in place of the invitation (a reply from you keeps the invitation).
+  // An agent's last words, unread: its own, or a colleague's report of what it handed over. Shown in place of the
+  // invitation (a reply from you keeps the invitation).
+  const by = row.last?.author?.type === "agent" ? row.last.author.id : null;
   const theirs =
-    row.unread > 0 && row.last && row.last.author?.type === row.with.type && row.last.author.id === row.with.id
-      ? previewBody(t, row.last.text, row.last.meta ?? null, row.last.mediaKind)
-      : "";
-  const words = theirs ? `${row.with.name}: ${theirs}` : invite;
+    row.unread > 0 && row.last && by ? previewBody(t, row.last.text, row.last.meta ?? null, row.last.mediaKind) : "";
+  const name = by === row.with.id ? row.with.name : dir.nameOf({ type: "agent", id: by });
+  const words = theirs ? `${name}: ${theirs}` : invite;
   const open = () => {
     if (!row.channelId) onStart(row.with.id);
     else if (opener) opener.open({ channelId: row.channelId, threadId: null });

@@ -35,7 +35,10 @@ export const desktopPtBR = {
       reopen:
         "Quando o macOS perguntar, escolha Encerrar e Reabrir: o agentes.chat abre de novo aqui e o agente continua sozinho.",
       back: "Volte aqui e clique em Já permiti.",
+      backOn: "Volte aqui. O agente continua sozinho.",
     },
+    stillOff:
+      "Já está ativado? O macOS pode ter guardado uma versão anterior do app. Na lista, selecione o agentes.chat e clique em −. Depois clique em + e escolha o agentes.chat em Aplicativos.",
     panes: {
       screen: "Gravação de Tela",
       screen15: "Gravação de Tela e Áudio do Sistema",

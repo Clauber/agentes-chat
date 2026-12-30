@@ -252,7 +252,7 @@ export function dashboardRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/dashboards/{dashboardId}/layout",
       tags,
       security,
-      summary: "Organize: the widgets' order and sizes (and a home board's fixed tiles)",
+      summary: "Organize: the widgets' order and sizes (and, on a home board, the parts of its person's Home)",
       request: { params: DashboardParams, body: body(DashboardLayoutBody) },
       responses: { 200: json(Dashboard), ...errors },
     }),

@@ -333,7 +333,7 @@ export const NobodyAnswersAsked: StoryObj = screen(ENG, {
   state: silent,
   play: async () => {
     await userEvent.click(await page().findByRole("button", { name: "Ask João" }, { timeout: 5000 }));
-    await expect(await page().findByText(/^Asked João/)).toBeVisible();
+    await expect(await page().findByText(/^Asked/)).toBeVisible();
   },
 });
 

@@ -136,8 +136,12 @@ export function installScript(plugin: PluginId, program: PluginProgram, launcher
   ].join("\n");
 }
 
-/** Stops what a sign-in in the background runs (`login/pid`, and `login/child`, a program it waits on). */
-const STOP_LOGIN = 'for f in child pid; do if [ -f "$L/$f" ]; then kill "$(cat "$L/$f")" 2>/dev/null; fi; done';
+/**
+ * Stops what a sign-in in the background runs (`login/pid`, and `login/child`, a program it waits on). One that ended
+ * (`login/exit`) is left alone: its numbers may be another process's by now.
+ */
+const STOP_LOGIN =
+  'if [ ! -f "$L/exit" ]; then for f in child pid; do if [ -f "$L/$f" ]; then kill "$(cat "$L/$f")" 2>/dev/null; fi; done; fi';
 
 /**
  * Starts a sign-in that waits for a person, in the background: its output in `login/out`, its exit code in
@@ -201,15 +205,24 @@ export function stopLoginScript(plugin: PluginId): string {
 
 // ── WhatsApp (wacli) ─────────────────────────────────────────────
 
+/** How long a wacli waits for the one just stopped to let the store go, instead of failing at once. */
+const WACLI_LOCK_WAIT = "--lock-wait 15s";
+
 /**
  * Links the computer as a device of the person's WhatsApp: a code to scan (`qr_code` events), or with `phone` a
- * code to type on the phone (`pair_code`). It ends by itself once the first sync goes quiet.
+ * code to type on the phone (`pair_code`). It ends by itself once the first sync goes quiet. One wacli at a time holds
+ * its store, and left alone it goes on asking for codes for some 8 minutes: stopping the sign-in stops it too
+ * (`login/child`), and the next one waits for it to let the store go (`WACLI_LOCK_WAIT`).
  */
 export function whatsappLoginScript(phone: string | null): string {
   const digits = phone?.replace(/\D/g, "") ?? "";
   return backgroundLogin(
     "whatsapp",
-    `"$B/wacli" --events auth --qr-format text --idle-exit 30s${digits ? ` --phone ${digits}` : ""} > "$L/out" 2>&1`,
+    [
+      `"$B/wacli" ${WACLI_LOCK_WAIT} --events auth --qr-format text --idle-exit 30s${digits ? ` --phone ${digits}` : ""} > "$L/out" 2>&1 &`,
+      'echo "$!" > "$L/child"',
+      'wait "$!"',
+    ].join("\n"),
   );
 }
 
@@ -384,7 +397,7 @@ export const heygenCheckScript = () =>
  */
 export function removeScript(plugin: PluginId, program: PluginProgram | null): string {
   const out: string[] = [prelude(plugin), 'L="$P/login"', STOP_LOGIN];
-  if (plugin === "whatsapp") out.push('[ -x "$B/wacli" ] && "$B/wacli" auth logout >/dev/null 2>&1');
+  if (plugin === "whatsapp") out.push(`[ -x "$B/wacli" ] && "$B/wacli" ${WACLI_LOCK_WAIT} auth logout >/dev/null 2>&1`);
   if (plugin === "x-api") out.push(`[ -x "$B/xurl" ] && "$B/xurl" auth apps remove ${X_APP} >/dev/null 2>&1`);
   // Through its launcher, so the session signed out (and revoked at HeyGen) is the plugin's, never a person's own. It
   // asks HeyGen over the network: given 15 seconds, so the folder still goes when HeyGen doesn't answer.

@@ -7,7 +7,8 @@
   round: a request reads its title first and is the agent's bubble itself in Bubbles, its decision halves of the card,
   what a message is and the work behind it quiet on the name's line (addendum). Amended 2026-12-27 by ADR 0339: on the
   phone a request's sheet says its details and its whole text in place, so `RequestScreens.tsx` and its two routes are
-  gone, and capsules are no longer only a request's two buttons.
+  gone, and capsules are no longer only a request's two buttons. Amended 2026-12-29: an answered question, location or
+  secret keeps its whole card and its height (last addendum).
 - Date: 2026-12-01
 - Code: client `lib/approval-words.ts` (`approvalTitle`, `approvalDoing`, GitHub titles), `lib/approval-review.ts`
   (`approvalPlace`, `whereOnCard`, `approvalDetail`, `approvalChange`, `approvalWarning`), `lib/approval-kind.ts`
@@ -507,3 +508,19 @@ Web: its card has "See details" in sight, which opens the whole text in place, a
 Code: client `lib/table.ts` (`linkedName`), `lib/approval-review.ts` (`writesSeveral`); phone
 `features/approvals/logic.ts` (`writtenWords`), `RequestLines.tsx`, `RequestCard.tsx`,
 `features/chat/cards.tsx`, `features/task-manager/TaskScreen.tsx`; test `test/features/approval-first-lines.test.tsx`.
+
+## Addendum (2026-12-29): an answered question, location or secret keeps its card
+
+These three (`KEEPS` in `RequestCard.tsx` and `asks.tsx`) no longer fold to a line or to their title once answered. The card
+stays at the height it was asked with, so nothing moves under the person who answers:
+
+1. The question, the agent's why and the choices stay, the chosen one marked in its place (ADR 0124, addendum of the same
+   date). Skipped, expired or taken back, every choice is quiet and none is marked.
+2. Who answered and when, or whom it waits for, stand on the buttons' own row. Someone who can't answer reads the same
+   choices while it waits, so the answer changes only that line for them too.
+3. A location says "Shared" on that row, with the place when the device named one, for whoever may read it.
+4. A secret never shows its value: a row of dots of one fixed length, whatever it is, or the Vault's entry that was
+   shared, marked among the ones offered. Declined or expired while on screen, its fields stay, empty and off, and are
+   gone the next time the card is drawn.
+
+An approval keeps its own decided card (point 3 of the 2026-12-03 addendum): it was never replaced by a line.

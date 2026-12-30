@@ -58,7 +58,7 @@
   max-width: 85%;
   padding: var(--space-2) var(--space-4);
   border-radius: var(--radius-xl);
-  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(7% + var(--tint-lift)), transparent);
   overflow-wrap: anywhere;
 }
 .coding-asked > p {

@@ -4,6 +4,7 @@ import { expect, waitFor, within } from "storybook/test";
 import { type FakeState, seedDm, withChatPrefs } from "../../test/fake-api";
 import { emailToReadFirst, pagesToReadFirst } from "../../test/fakes/read-first-sample";
 import { ADA_ID, ENG_ID, NOW, ORG_ID, screen, storyI18n } from "../app";
+import { answeredCards, serveCards } from "./answered-cards";
 import { codingConversation } from "./coding-task";
 import { said } from "./said";
 
@@ -231,6 +232,9 @@ export const DockedInBubbles: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_I
     );
   },
 });
+
+/** Every card an agent asks with, answered: each keeps its size, its answers and what was chosen. */
+export const Answered: StoryObj = screen(`/org/${ORG_ID}/c/${ENG_ID}`, { state: answeredCards, prepare: serveCards });
 
 /** One open question over the composer, with bold words: its tray follows the field, its stub reads without the marks. */
 export const DockedQuestion: StoryObj = screen(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, {

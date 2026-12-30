@@ -520,8 +520,6 @@ export const featureKeysEn = {
     question: {
       own: "Answer in my own words",
       placeholder: "Your answer",
-      answered: "{{name}} answered: {{answer}}",
-      answeredByYou: "You answered: {{answer}}",
       taken: "This question was already answered or closed.",
       closed: "Closed without an answer.",
     },
@@ -3955,11 +3953,10 @@ export const featureKeysEn = {
       actionItems: "Action items",
       decisions: "Decisions",
       summary: "Summary",
-      noOwner: "No owner",
+      /** The agents picked for these tasks weren't asked, as the answer that made them was lost. With Ask again. */
+      notStarted_one: "{{count}} task was created, but its agent didn't start.",
+      notStarted_other: "{{count}} tasks were created, but their agents didn't start.",
       task: "Task #{{number}}",
-      more_one: "{{count}} more in the recap",
-      more_other: "{{count}} more in the recap",
-      makeTasks: "Make tasks",
       open: "Open the recap",
       tabRecap: "Recap",
       tabTranscript: "Transcript",

@@ -22,11 +22,13 @@ import { sha256 } from "../crypto";
 import { plainLines, stripInvisible } from "../email/inert";
 import { publishListChanged } from "../events";
 import { saveMailAttachment } from "../mail/attachment";
-import { cardFiles, fileIdsArg, fileIdsOf, filesToAttach, withFilesWords } from "../mail/files";
+import { cardFiles, cardMail, fileIdsArg, fileIdsOf, filesToAttach, withFilesWords } from "../mail/files";
 import { mailedLinks } from "../mail/mailed-links";
 import { type MailPreviewFile, mailDetail, withoutReplyPrefix } from "../mail/preview";
 import { isEmailAddress, oneLine, withoutHalfLink } from "../mail/text";
 import { runReadOutsideById } from "../outside";
+import { workspaceLocale } from "../requester";
+import { holderIdOf } from "../runs";
 import { approvalsLevelOf } from "../tools/run-policy";
 import type { CallCheck, ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
@@ -48,8 +50,17 @@ import {
   sendStopped,
   signed,
 } from "./send";
+import {
+  type AgentSignature,
+  carriedPicture,
+  ownLines,
+  pictureFor,
+  type Signer,
+  signatureSettings,
+  signaturesOn,
+} from "./signature";
 
-const { agentAddresses, agentMailItems, agentMailThreads, agents, organizations } = schema;
+const { agentAddresses, agentMailItems, agentMailThreads, agents, organizationSettings, organizations } = schema;
 
 const RECIPIENTS_MAX = 10;
 const THREAD_EMAILS = 30;
@@ -78,7 +89,7 @@ const ANSWERED_SINCE =
 const TOO_FAST =
   "Too many answers in this conversation in a short time. End your turn: the next email may be answered later.";
 
-/** An email as a call would send it, and the address it leaves from. */
+/** An email as a call would send it, and the address it leaves from. Its picture left out: not settled yet. */
 type Planned = OwnEmail & { from: string };
 
 /** The run a call belongs to, as the email tools read it. */
@@ -163,10 +174,18 @@ export function createAgentMailToolSource({
     async tools(ctx, run) {
       if (!agentMailFor(ctx.orgId)) return [];
       const [own] = await ctx.db
-        .select({ address: agentAddresses, agent: agents.name, workspace: organizations.name })
+        .select({
+          address: agentAddresses,
+          agent: agents.name,
+          look: agents.appearance,
+          workspace: organizations.name,
+          accent: organizations.accent,
+          everyone: { signature: organizationSettings.mailSignature, own: organizationSettings.mailSignatureOwn },
+        })
         .from(agentAddresses)
         .innerJoin(agents, eq(agents.id, agentAddresses.agentId))
         .innerJoin(organizations, eq(organizations.id, agentAddresses.orgId))
+        .leftJoin(organizationSettings, eq(organizationSettings.orgId, agentAddresses.orgId))
         .where(and(eq(agentAddresses.agentId, ctx.agentId), agentAddresses.isCurrent));
       // One whose inbox is being made has them too: an email it may send now leaves once the inbox is there.
       if (!own?.address.enabled || own.address.state === "failed") return [];
@@ -181,7 +200,8 @@ export function createAgentMailToolSource({
       return ownMailTools({
         reader: { ctx, authority, outsideItem },
         address: own.address,
-        names: own,
+        signer: { ...own, orgId: ctx.orgId, locale: await workspaceLocale(ctx.db, ctx.orgId) },
+        signature: signaturesOn(ctx.orgId) ? signatureSettings(own.address.signature, own.everyone).used : null,
         artifacts,
         pubsub,
         closed: paused?.status === "paused" ? ` You can't send now: ${pausedWhy(paused)}` : "",
@@ -193,13 +213,15 @@ export function createAgentMailToolSource({
 function ownMailTools(o: {
   reader: Reader;
   address: AgentAddress;
-  names: { agent: string; workspace: string };
+  signer: Signer;
+  /** What it signs with; null: its name and the workspace's alone. */
+  signature: AgentSignature | null;
   artifacts?: ArtifactDeps;
   pubsub?: PubSub;
   /** Added to what the senders say of themselves: why they can't send now. */
   closed: string;
 }): ToolDefinition[] {
-  const { reader, address, names } = o;
+  const { reader, address, signer, signature } = o;
   const { authority } = reader;
   const stranger = reader.outsideItem !== null;
   // Who was set aside is the workspace's to know: never in a run somebody outside feeds.
@@ -366,15 +388,26 @@ function ownMailTools(o: {
   const planned = new Map<string, Planned & { files: MailPreviewFile[] }>();
   const callOf = ({ email_id, to, cc, bcc, subject, body, file_ids }: Record<string, unknown>) =>
     JSON.stringify([email_id, to, cc, bcc, subject, body, file_ids]);
-  /** What it attaches; a string: why it can't. Whoever is outside hears nothing of a file they name. */
-  const toAttach = (input: Record<string, unknown>, ctx: ToolContext) =>
-    files ? filesToAttach(files, ctx, input, AGENT_MAIL_FILES_MAX_BYTES, stranger) : [];
+  /**
+   * What it attaches beside a picture of `taken` bytes; a string: why it can't. Whoever is outside hears nothing of a
+   * file they name.
+   */
+  const toAttach = (input: Record<string, unknown>, ctx: ToolContext, taken = 0) =>
+    files ? filesToAttach(files, ctx, input, AGENT_MAIL_FILES_MAX_BYTES - taken, stranger) : [];
+  const words = (input: Record<string, unknown>) => signed(str(input.body), signer, ownLines(signature));
 
-  const plan = async (verb: "send" | "reply", input: Record<string, unknown>): Promise<Planned | string> => {
+  /** `ctx`: the call's own, whose card says word for word what leaves, whatever the names and the settings are by now. */
+  const plan = async (
+    verb: "send" | "reply",
+    input: Record<string, unknown>,
+    ctx?: ToolContext,
+  ): Promise<Planned | string> => {
+    const card = ctx && (await cardMail(ctx));
     const rest = {
       cc: list(input.cc),
       bcc: list(input.bcc),
-      text: signed(str(input.body), names.agent, names.workspace),
+      text: card?.body ?? words(input),
+      ...(card && { signature: card.signature ?? null }),
     };
     if (verb === "send")
       return {
@@ -403,11 +436,24 @@ function ownMailTools(o: {
     };
   };
 
+  /**
+   * The picture an email carries and its bytes: its card's, or one drawn now for the first email of a conversation that
+   * has one.
+   */
+  const pictureOf = async (db: ToolContext["db"], email: Planned) => {
+    if (email.signature !== undefined) return { picture: email.signature, size: 0 };
+    const { answers } = email;
+    const later = answers?.threadId ? await carriedPicture(db, answers.threadId) : false;
+    // Its words say all that the picture does: an email never fails for the want of one.
+    const drawn = signature && !later ? await pictureFor(db, signer, signature).catch(() => null) : null;
+    return drawn ?? { picture: null, size: 0 };
+  };
+
   const checkCall =
     (verb: "send" | "reply") =>
     async (input: Record<string, unknown>, ctx: ToolContext): Promise<CallCheck> => {
       const now = new Date();
-      const email = await plan(verb, input);
+      const email = await plan(verb, input, ctx);
       if (typeof email === "string") return refuse(email);
       const recipients = everyone(email);
       if (!plainLines(str(input.body)).trim()) return refuse("Write the email in body.");
@@ -434,10 +480,11 @@ function ownMailTools(o: {
         if (alone && (await answersTooFast(ctx.db, threadId, now)) && (await level(ctx)) === "never")
           return refuse(TOO_FAST);
       }
+      const { picture, size } = await pictureOf(ctx.db, email);
       // Once approved, `execute` holds them to what the card named.
-      const attached = ctx.approved ? [] : await toAttach(input, ctx);
+      const attached = ctx.approved ? [] : await toAttach(input, ctx, size);
       if (typeof attached === "string") return refuse(attached);
-      planned.set(callOf(input), { ...email, files: cardFiles(attached) });
+      planned.set(callOf(input), { ...email, signature: picture, files: cardFiles(attached) });
       return { ok: true };
     };
 
@@ -483,16 +530,21 @@ function ownMailTools(o: {
         cc: email?.cc ?? list(input.cc),
         bcc: email?.bcc ?? list(input.bcc),
         subject,
-        body: email?.text ?? signed(str(input.body), names.agent, names.workspace),
+        body: email?.text ?? words(input),
         original: original ? { subject: original.subject ?? "", from: original.fromAddress } : null,
         files: email?.files ?? [],
+        signature: email?.signature ?? undefined,
       }),
     };
   };
 
   const execute = (verb: "send" | "reply") => async (input: Record<string, unknown>, ctx: ToolContext) => {
-    const email = await plan(verb, input);
+    const email = await plan(verb, input, ctx);
     if (typeof email === "string") return { content: email, isError: true };
+    const { picture, size } = await pictureOf(ctx.db, {
+      signature: planned.get(callOf(input))?.signature,
+      ...email,
+    });
     const result = await sendOwnEmail(
       ctx.db,
       {
@@ -500,11 +552,11 @@ function ownMailTools(o: {
         agentId: ctx.agentId,
         runId: ctx.runId,
         // What it sends too: a model server that names calls by their place gives two emails of a run one id.
-        key: sha256(JSON.stringify([ctx.runId, ctx.toolUseId ?? crypto.randomUUID(), verb, callOf(input)])),
+        key: sha256(JSON.stringify([holderIdOf(ctx), ctx.toolUseId ?? crypto.randomUUID(), verb, callOf(input)])),
         approvalId: ctx.approvalId,
       },
-      email,
-      () => toAttach(input, ctx),
+      { ...email, signature: picture },
+      () => toAttach(input, ctx, size),
     );
     // Refused too: one the provider turned down is in Sent.
     await publishListChanged(o.pubsub, ctx.orgId, "email");

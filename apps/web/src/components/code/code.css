@@ -1036,8 +1036,8 @@ html:not([data-pointer]) .code-tabs :is(.code-tabs__tab, .code-tabs__open):focus
 }
 .code-sstage .cmp-body > .cmp-stage:has(> .brw-dim:not(.brw-dim--sky, .is-clear)) > .cmp-stage__box,
 .code-sstage .dsk:not([data-state="live"]) > .dsk-stage:has(> .brw-dim:not(.brw-dim--sky, .is-clear)) > .dsk-screen,
-.code-sbody:has(> .code-sstage .cmp-body > .cmp-stage > .brw-dim:not(.brw-dim--sky, .is-clear)) > .code-ssky,
-.code-sbody:has(> .code-sstage .cmp-body > .dsk > .dsk-stage > .brw-dim:not(.brw-dim--sky, .is-clear)) > .code-ssky {
+.code-sbody:has(.code-sstage .cmp-body > .cmp-stage > .brw-dim:not(.brw-dim--sky, .is-clear)) > .code-ssky,
+.code-sbody:has(.code-sstage .cmp-body > .dsk > .dsk-stage > .brw-dim:not(.brw-dim--sky, .is-clear)) > .code-ssky {
   visibility: hidden;
 }
 /*
@@ -1093,7 +1093,6 @@ html:not([data-pointer]) .code-tabs :is(.code-tabs__tab, .code-tabs__open):focus
 .code-sstage.is-full {
   position: fixed;
   inset: var(--window-top) 0 0;
-  z-index: 60;
   background: var(--sunken);
 }
 .code-sstage__exit {

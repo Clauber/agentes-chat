@@ -28,6 +28,7 @@ import {
 } from "@/ui";
 import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
+import { AppOnlyRepos } from "../connectors/AppOnlyRepos";
 import { Gap, moreAction, ReadOnlyNote, SettingsPage, useUnsavedGuard } from "../settings/parts";
 import { LoadFailed } from "../shared/FirstUse";
 import { useOrgId } from "../shared/hooks";
@@ -216,6 +217,7 @@ function Setup({ orgId, busy, submit }: Controls & { orgId: string }) {
           {form.listing.isFetching ? t("common.loading") : t("wiki.gitSync.repositoryExample")}
         </GroupedFooter>
       )}
+      {form.account?.connector === "github" ? <AppOnlyRepos /> : null}
       <Gap />
       <GroupedList>
         <GroupedTextField

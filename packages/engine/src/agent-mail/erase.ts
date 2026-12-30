@@ -69,6 +69,7 @@ export async function eraseAgentMail(tx: Executor, orgId: string, agentId: strin
       subject: null,
       text: null,
       attachments: [],
+      signature: null,
       draftId: null,
       state: sql`case when ${unsent} then 'failed' else ${agentMailItems.state} end`,
       reason: sql`case when ${unsent} then 'agent_deleted' else ${agentMailItems.reason} end`,

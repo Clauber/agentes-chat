@@ -1,5 +1,6 @@
 import type { UsageOverview } from "@agenteschat/client";
 import { formatPercent, formatTokensShort } from "@agenteschat/client/lib/format";
+import { budgetLevel } from "@agenteschat/client/lib/plan-usage";
 import { type OverviewSource, partLine } from "@agenteschat/client/lib/usage-overview";
 import {
   accountLimit,
@@ -145,7 +146,7 @@ function CutWords({ cut: c, by, tone, money }: { cut: UsageCut; by: UsageWay; to
       {c.budget && (
         <span className="uso-budget">
           <small className="tabular">{c.budget.text}</small>
-          <span aria-hidden="true">
+          <span data-level={budgetLevel(c.budget.percent) ?? undefined} aria-hidden="true">
             <Meter size="sm" value={c.budget.percent} max={100} label={c.budget.text} marks={[80]} />
           </span>
         </span>

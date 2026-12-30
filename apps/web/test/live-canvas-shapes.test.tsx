@@ -71,7 +71,7 @@ describe("the shape layer", () => {
     expect(curve?.querySelectorAll(".cnv-arrow__head")).toHaveLength(2);
     expect(curve?.getAttribute("data-stroke")).toBe("custom");
     // The ink is drawn light on the dark canvas.
-    expect(curve?.style.getPropertyValue("--stroke-dark")).toBe("#efefec");
+    expect(curve?.style.getPropertyValue("--stroke-dark")).toBe("#f1f1f3");
     expect(plain?.querySelectorAll(".cnv-arrow__head")).toHaveLength(0);
     expect(plain?.querySelector("path")?.getAttribute("stroke-dasharray")).toBe("8 7");
     expect(arrow?.querySelectorAll(".cnv-arrow__head")).toHaveLength(1);

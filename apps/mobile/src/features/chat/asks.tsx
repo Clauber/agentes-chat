@@ -125,7 +125,6 @@ import {
   CHAT_TEXT_MAX_SCALE,
   chatQuietOf,
   chatTitleOf,
-  foldsToReceipt,
   lineStops,
   markedParts,
   parseInline,
@@ -617,6 +616,12 @@ function askWords(t: TFunction, kind: AskKind, mine: boolean, ended: boolean): s
   return (t as unknown as (keys: string[]) => string)([...done, `ask.kindOther.${kind}`, `ask.kind.${kind}`]);
 }
 
+/**
+ * The kinds that keep their whole card once answered, as the web's: the question, its options with the chosen one marked,
+ * and who answered and when in the last line's place.
+ */
+const KEEPS: ReadonlySet<AskKind> = new Set<AskKind>(["question", "location", "secret"]);
+
 /** How a request ended, where its decision was: the card keeps what was asked and says how it ended. */
 export interface AskAnswer {
   /** It went through: said in green. */
@@ -684,7 +689,6 @@ export function AskCard({
   foot,
   answer,
   made,
-  receipt,
   marked = Boolean(well?.tile),
   ended: over = false,
 }: {
@@ -731,18 +735,16 @@ export function AskCard({
   menu?: CardMenu | null;
   /** Link to the message when answering a request from another conversation. */
   origin?: ReactNode;
-  /** Puts the card away here (a choice card's): an × at the first line's end, as the web's. */
-  close?: { label: string; onPress: () => void } | null;
+  /**
+   * Puts the card away here (a choice card's): an × at the first line's end, as the web's. "room" once it can't be put
+   * away: the × goes and its room stays, so the title keeps its lines and the card its height.
+   */
+  close?: { label: string; onPress: () => void } | "room" | null;
   foot?: ReactNode;
   /** Decided: said in place of `foot`; `body` is then what stays to read. */
   answer?: AskAnswer | null | undefined;
   /** What its key says now, for a card that doesn't end in one `answer` (several requests at once: `useDecisionMade`). */
   made?: DecisionOutcome | null;
-  /**
-   * Decided, in a conversation: the card folds to this one line, `answer`'s time after it, and a tap opens it whole
-   * with a chevron at its first line's end that folds it back, as the web's.
-   */
-  receipt?: string;
   /** What it shows leads with a mark or a face (`well.tile`, or the rows in `body`): how it ended keeps their column. */
   marked?: boolean;
   /** Decided with nothing to say at the foot (a card of several requests: each says how it ended, and when). */
@@ -790,12 +792,8 @@ export function AskCard({
   const asked = useRef<ReactNode>(null);
   if (foot) asked.current = foot;
   const saying = asked.current ? madeNow : null;
-  const decision = saying ? asked.current : ended ? null : foot;
-  const settledHere = useRef(false);
-  if (saying) settledHere.current = true;
-  // Until this reader opens it, in this mount. Decided here, only once its key has said so.
-  const receipted = foldsToReceipt(receipt, answer, inRow);
-  const [unfolded, setUnfolded] = useState(false);
+  const keeps = KEEPS.has(kind);
+  const decision = saying ? asked.current : ended && !keeps ? null : foot;
   const footRoom = useRef(0);
   const gone = ended && !saying;
   const stacked = useDockState(inDock ? store : null).entries.length > 1;
@@ -942,20 +940,12 @@ export function AskCard({
       </Text>
     ) : null;
   const dots = menu ? <CardDots menu={menu} /> : null;
-  const shut = receipted ? (
-    <IconButton
-      icon="down"
-      small
-      label={t("choices.fold")}
-      onPress={() => {
-        tapHaptic();
-        grows?.(false);
-        setUnfolded(false);
-      }}
-    />
-  ) : close ? (
-    <IconButton icon="x" small label={close.label} onPress={close.onPress} />
-  ) : null;
+  const shut =
+    close === "room" ? (
+      <View style={styles.shutRoom} />
+    ) : close ? (
+      <IconButton icon="x" small label={close.label} onPress={close.onPress} />
+    ) : null;
   const step = stacked && store ? <AskDockStep store={store} onWidth={setStepRoom} /> : null;
   // What ends the title's line (the dock's step, the ⋯, the ×), its last button as far from the card's edge as the
   // decision's keys, and how much of the first line's width it takes. The lines under the first have the whole card.
@@ -1117,14 +1107,14 @@ export function AskCard({
       key="answer"
       entering={reduced ? undefined : ANSWER_IN}
       style={
-        edges && settledHere.current
+        edges && footRoom.current > 0
           ? [styles.resultRoom, { minHeight: footRoom.current, paddingTop: edges.y }]
           : told
             ? styles.result8
             : null
       }
     >
-      <AskResult answer={answer} column={!told && (marked || !headless)} />
+      <AskResult answer={answer} column={!told && (marked || !headless)} bare={keeps} />
     </Animated.View>
   ) : waits && !foot && !told ? (
     // Someone else decides: who, where the buttons would be, at the card's left as the rest of its words.
@@ -1133,45 +1123,6 @@ export function AskCard({
     </Text>
   ) : null;
   if (dockedHere && store) return <AskStub store={store} ids={dockIds ?? [id]} />;
-  if (receipted && !unfolded && !saying && answer && receipt)
-    return (
-      <View ref={slot} collapsable={false} style={ownTop}>
-        {frame.face}
-        <Animated.View
-          entering={(saidThere || settledHere.current) && !reduced ? PART_IN : entering}
-          style={[styles.card, frame.style]}
-        >
-          <Pressable
-            onPress={() => {
-              tapHaptic();
-              grows?.(true);
-              setUnfolded(true);
-            }}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: false }}
-            style={({ pressed }) => [
-              styles.clip,
-              styles.receipt,
-              cardCorners,
-              edges ? { paddingHorizontal: edges.x } : null,
-              pressed && styles.pressed,
-            ]}
-          >
-            <View style={styles.grow}>
-              <AskResult
-                answer={{
-                  done: answer.done,
-                  words: receipt,
-                  time: answer.time,
-                  ...(answer.refused ? { refused: true } : {}),
-                }}
-              />
-            </View>
-            <Icon name="right" size={16} color={c.faint} />
-          </Pressable>
-        </Animated.View>
-      </View>
-    );
   const reading = (
     <>
       {top}
@@ -1201,6 +1152,12 @@ export function AskCard({
         <Text variant="footnote" tone="muted" style={[styles.result8, quietSize]} {...sized}>
           {waits}
         </Text>
+      ) : null}
+      {/* Its steps still go by under how it ended. */}
+      {answer && decision && !saying ? (
+        <View style={styles.result8}>
+          <AskResult answer={answer} bare />
+        </View>
       ) : null}
       {origin && told ? (
         <View style={styles.result8}>{origin}</View>
@@ -1313,10 +1270,13 @@ export function AskResult({
   answer,
   column = false,
   small = false,
+  bare = false,
 }: {
   answer: AskAnswer;
   column?: boolean;
   small?: boolean;
+  /** No mark: the answer itself wears it, on the card. */
+  bare?: boolean;
 }) {
   const c = useColors();
   const { text } = useRowLook();
@@ -1333,7 +1293,7 @@ export function AskResult({
   return (
     <View style={styles.result}>
       <View style={[styles.resultLine, !told && column && styles.resultMarked]}>
-        {!told && answer.done && answer.celebrate ? (
+        {bare ? null : !told && answer.done && answer.celebrate ? (
           <LineIcon variant="footnote" size={mark} mark>
             <SparkCheck size={mark} color={c.ok} tone={answer.celebrate} />
           </LineIcon>
@@ -1786,6 +1746,7 @@ const styles = StyleSheet.create({
   titleFace: { justifyContent: "center" },
   // What ends the title line: centred on its first line, never making it taller. An icon button's own room is the gap.
   ends: { position: "absolute", flexDirection: "row", alignItems: "center" },
+  shutRoom: { width: SMALL_ICON_BUTTON },
   // Away from a conversation, the × at the first line's end.
   awayEnd: { marginLeft: "auto", flexDirection: "row" },
   // Who else asks, a card's step: quiet beside what it asks.
@@ -1835,8 +1796,6 @@ const styles = StyleSheet.create({
   // No mark: the details and "See …" from the card's edge, as the title.
   untiled: { marginLeft: 0 },
   pressed: { opacity: 0.7 },
-  // An answered card folded to its one line: the line and its chevron, 12 over and under it.
-  receipt: { flexDirection: "row", alignItems: "center", gap: SPACE[2], paddingVertical: SPACE[3] },
   // Over the field the dock draws the surface, and the words start under its grabber (`dockContent`).
   docked: { borderRadius: 0, borderTopLeftRadius: 0, flexShrink: 1, paddingTop: 0 },
   // In the dock, every view from its surface down to its words gives way, so only the words scroll.

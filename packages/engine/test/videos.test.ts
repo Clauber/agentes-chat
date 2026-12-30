@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { and, eq, schema } from "@agenteschat/db";
+import { and, eq, isNull, schema } from "@agenteschat/db";
 import { PROVIDER_IDS, ProviderError, videoBlockedError } from "@agenteschat/providers";
 import { createFakeProvider, type FakeVideoReply } from "@agenteschat/providers/testing";
 import {
@@ -403,8 +403,8 @@ describe("a clip that isn't made", () => {
 });
 
 describe("generate_video, as a run calls it", () => {
-  async function call(run: Run, input: Record<string, unknown>): Promise<ToolOutput> {
-    const r = await f.tools?.invoke(ctxOf(run), {
+  async function call(run: Run, input: Record<string, unknown>, ctx = ctxOf(run)): Promise<ToolOutput> {
+    const r = await f.tools?.invoke(ctx, {
       toolUseId: `tu_${crypto.randomUUID()}`,
       name: "generate_video",
       input,
@@ -448,6 +448,17 @@ describe("generate_video, as a run calls it", () => {
       expect(out.content).toContain("posted here by itself");
       expect(out.content).toContain("2 s → 3 s");
       expect(await checkJobs()).toHaveLength(1);
+      // A background task has no run and no message behind it: its clip is made and posted all the same.
+      const bridge = { machineId: crypto.randomUUID(), taskId: crypto.randomUUID(), startedByRunId: run.id };
+      const task = { ...ctxOf(run), runId: "", threadRootId: "", triggerMessageId: "", bridge };
+      expect((await call(run, { prompt: "the same at dawn" }, task)).content).toContain("Started the video");
+      const [made] = await f.db.select().from(schema.videoRequests).where(isNull(schema.videoRequests.runId));
+      if (!made) throw new Error("no request without a run");
+      // It counts on the limit of the person who asked, as the run that started the task does.
+      expect(made.personId).toBe(f.owner.id);
+      await runVideoCheck(deps, f.org.id, made.id);
+      expect((await requestRow(made.id))?.status).toBe("done");
+      expect(await agentMessages()).toHaveLength(1);
     } finally {
       await docs.stop();
     }

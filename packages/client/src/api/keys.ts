@@ -1,5 +1,5 @@
 import { hashKey } from "@tanstack/react-query";
-import type { AgentEmailFilter, ScreenKind } from "./types";
+import type { AgentEmailFilter, AgentSignature, ScreenKind, SignatureOf } from "./types";
 
 /** React Query keys. Everything under ["org", orgId] is dropped when switching organizations. */
 export const keys = {
@@ -83,6 +83,8 @@ export const keys = {
   approvalTrigger: (orgId: string, approvalId: string) => ["org", orgId, "approval-trigger", approvalId] as const,
   catalog: ["connector-catalog"] as const,
   connections: (orgId: string) => ["org", orgId, "connections"] as const,
+  connectionResources: (orgId: string, connectionId: string) =>
+    ["org", orgId, "connection-resources", connectionId] as const,
   githubApp: (orgId: string) => ["org", orgId, "github-app"] as const,
   githubRepos: (orgId: string) => ["org", orgId, "github-repositories"] as const,
   githubAccess: (orgId: string) => ["org", orgId, "github-access"] as const,
@@ -322,6 +324,8 @@ export const keys = {
     ["org", orgId, "email", "agent", agentId, "thread", threadId] as const,
   agentEmailSettings: (orgId: string, agentId: string) =>
     ["org", orgId, "email", "agent", agentId, "settings"] as const,
+  signaturePreview: (orgId: string, { agentId, everyone }: SignatureOf, signature: AgentSignature | undefined) =>
+    ["org", orgId, "email", "agent", agentId, "signature", everyone, signature] as const,
   /** Every database read (prefix). */
   databases: (orgId: string) => ["org", orgId, "databases"] as const,
   databaseList: (orgId: string) => ["org", orgId, "databases", "list"] as const,
@@ -368,7 +372,7 @@ export const keys = {
   dashboards: (orgId: string) => ["org", orgId, "dashboards"] as const,
   dashboardList: (orgId: string) => ["org", orgId, "dashboards", "list"] as const,
   dashboard: (orgId: string, dashboardId: string) => ["org", orgId, "dashboards", "one", dashboardId] as const,
-  /** My home board ("My Home", the Home mural). */
+  /** My home board ("My Home"): the widgets of Home and what else shows there. */
   dashboardHome: (orgId: string) => ["org", orgId, "dashboards", "home"] as const,
   widget: (orgId: string, widgetId: string) => ["org", orgId, "dashboards", "widget", widgetId] as const,
   widgetSuggestions: (orgId: string, agentId: string) => ["org", orgId, "dashboards", "suggestions", agentId] as const,

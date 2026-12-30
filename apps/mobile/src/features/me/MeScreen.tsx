@@ -1,5 +1,5 @@
 import { useApi, useAuthConfig, useLinksShown } from "@agenteschat/client";
-import { showsAbout } from "@agenteschat/client/lib/about";
+import { CLOUD_AFFILIATES_URL, showsAbout } from "@agenteschat/client/lib/about";
 import { isAppLocale, localeInfo } from "@agenteschat/i18n/locale";
 import { useMutation } from "@tanstack/react-query";
 import Constants from "expo-constants";
@@ -31,7 +31,7 @@ import { AboutPage } from "./AboutPage";
 import { AccountPage } from "./AccountPage";
 import { AppearancePage } from "./AppearanceScreen";
 import { SKY, TAKES } from "./head";
-import { offersReferrals } from "./logic";
+import { offersCloudAffiliates, offersReferrals } from "./logic";
 import { MeHead, MeHeadSmall, useMySky } from "./MeHead";
 import {
   LanguagePage,
@@ -182,6 +182,7 @@ function Yours() {
 /** Who helps, what else there is to know, the way out and which version this is. */
 function Rest() {
   const { t } = useTranslation();
+  const { org } = useOrg();
   const row = usePageRow();
   const help = useHelp();
   const server = useAuthConfig().data;
@@ -216,6 +217,9 @@ function Rest() {
             disabled={referrals.isPending}
             onPress={() => referrals.mutate()}
           />
+        ) : null}
+        {offersCloudAffiliates(server, org, Platform.OS) ? (
+          <GroupedRow icon="out" label={t("referrals.open")} onPress={() => openPage(CLOUD_AFFILIATES_URL)} />
         ) : null}
         {showsAbout(server) ? row("/me/about", "info", t("settings.section.about")) : null}
       </GroupedList>

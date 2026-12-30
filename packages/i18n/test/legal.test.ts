@@ -30,6 +30,16 @@ describe("the privacy policy says where Workspace Content passes through our net
   });
 });
 
+test("the privacy policy's contact names the legal representative in Brazil in every language", () => {
+  for (const [code, doc] of Object.entries(legalDocuments.privacy)) {
+    const contact = JSON.stringify(doc.sections.find((s) => s.id === "contact")?.blocks);
+    expect({ code, contact }).toEqual({
+      code,
+      contact: expect.stringMatching(/Agentes Chat Tecnologia Ltda.+CNPJ 70\.431\.016\/0001-34/),
+    });
+  }
+});
+
 describe("the privacy policy covers every model provider a workspace may choose, without naming one", () => {
   // §9's US claim covers only the providers the policy names, so a provider a workspace picks (and the model's maker
   // or host it passes calls on to) falls under the §9 exception, and a new provider in the product needs no edit here.

@@ -414,7 +414,11 @@ export function registerWorkTools(deps: AppsToolDeps, p: AppPrincipal, tool: Reg
         case "runs":
           return one(await listRuns(deps.db, p.userId, p.orgId, { runId: args.id, limit: args.limit ?? 25 }));
         case "audit":
-          return one(await listAudit(deps.db, p.userId, p.orgId, { limit: args.limit ?? 50 }));
+          // `next` from the page before: a row's id.
+          if (args.cursor && !z.uuid().safeParse(args.cursor).success) throw new ValidationError("Unknown cursor");
+          return one(
+            await listAudit(deps.db, p.userId, p.orgId, { limit: args.limit ?? 50, before: args.cursor || undefined }),
+          );
         case "notifications":
           return one(
             await listNotifications(deps, p.userId, p.orgId, {

@@ -127,7 +127,7 @@ export function SelectAllRow({
       icon="members"
       label={t("aiFlow.selectAll")}
       sub={t("aiFlow.of", { count, total })}
-      checked={total > 0 && count === total}
+      checked={count > 0 && (count === total || "mixed")}
       many
       disabled={disabled}
       onPress={() => onChange(count < total)}

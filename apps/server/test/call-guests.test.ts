@@ -54,7 +54,7 @@ const arrive = (userId: string) =>
 
 beforeAll(async () => {
   forgetVoiceConfig();
-  voice = createFakeVoiceService({ guests: true });
+  voice = createFakeVoiceService({ guests: true, visits: true });
   t = await createTestServer({ env: { ALLOW_SIGNUP: "true" }, voice });
   owner = browser(t);
   await signUp(owner, "owner@example.com");
@@ -143,11 +143,12 @@ async function leaks(b: Browser) {
 
 const invite = (b: Browser, userId: string) => b(api(`/calls/${id.call}/people`), { json: { userId } });
 
-test("the app hears that guests can be brought in only where the voice service can keep them apart", async () => {
+test("the app hears that guests and other agents can be brought in only where the voice service can keep them apart", async () => {
   expect(await (await owner(api("/calls/available"))).json()).toEqual({
     available: true,
     recording: true,
     guests: true,
+    visits: true,
     ownAi: false,
     agentCalls: false,
   });

@@ -1,6 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
 import { ApiError } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { heldWhole } from "@agenteschat/client/lib/format";
@@ -9,7 +7,6 @@ import { headerNamesText, needsKeyText } from "../../src/features/connectors/log
 
 import { translator } from "./fixtures";
 
-const src = (file: string) => readFileSync(join(import.meta.dir, "../../src/features/connectors", file), "utf8");
 const refusal = (code: string, params?: Record<string, unknown>) => new ApiError(400, code, "refused", params);
 
 /** A header's name as the lines show it: whole, never broken at a hyphen. */
@@ -89,28 +86,5 @@ describe("request headers of a server by address", () => {
     expect(errorText(pt, refusal("connector.headers_with_sign_in"), "pt-BR")).toBe(
       "Este servidor pede login, e o login ainda não leva cabeçalhos. Remova os cabeçalhos para entrar, ou conecte com uma chave de API.",
     );
-  });
-});
-
-describe("the screen that connects a server by address", () => {
-  const sheet = src("ConnectForm.tsx");
-  const form = src("RequestHeaders.tsx");
-
-  test("closed until asked for, a value typed as a secret, and at the most rows no more are added, with why", () => {
-    expect(form).toContain("accessibilityState={{ expanded: open }}");
-    expect(sheet).toContain("useState(savedHeaders.length > 0 || problem !== null);");
-    const value = form.slice(
-      form.lastIndexOf("<TextField", form.indexOf("value={row.value}")),
-      form.indexOf("<IconButton"),
-    );
-    // The kit's secret field: dots in its place, and nothing the phone learns or fills in.
-    expect(value).toMatch(/^\s*secret$/m);
-    // A name longer than the server takes can't be typed: its refusal would name no way out.
-    expect(form.slice(form.indexOf("value={row.name}"), form.indexOf("value={row.value}"))).toContain(
-      "maxLength={MAX_HEADER_NAME}",
-    );
-    expect(form).toContain("const full = rows.length >= MAX_REQUEST_HEADERS;");
-    expect(form).toContain("disabled={full}");
-    expect(form).toMatch(/\{full \? \(\s*<Text variant="footnote" tone="muted">\s*\{tooMany\}/);
   });
 });

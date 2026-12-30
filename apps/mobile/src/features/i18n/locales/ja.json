@@ -435,8 +435,6 @@
     "question": {
       "own": "自分の言葉で回答する",
       "placeholder": "あなたの回答",
-      "answered": "{{name}}の回答: {{answer}}",
-      "answeredByYou": "あなたの回答: {{answer}}",
       "taken": "この質問はすでに回答済みか、終了しています。",
       "closed": "回答がないまま終了しました。"
     },
@@ -3336,10 +3334,8 @@
       "actionItems": "次のアクション",
       "decisions": "決定事項",
       "summary": "概要",
-      "noOwner": "担当者なし",
+      "notStarted_other": "{{count}}件のタスクを作成しましたが、エージェントは開始しませんでした。",
       "task": "タスク #{{number}}",
-      "more_other": "まとめにあと{{count}}件",
-      "makeTasks": "タスクを作成",
       "open": "まとめを開く",
       "tabRecap": "まとめ",
       "tabTranscript": "文字起こし",

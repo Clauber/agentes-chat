@@ -38,7 +38,7 @@ import {
   forgetComposioAccount,
 } from "./composio";
 import { beginMcpOAuth, isCustom, storeCustomConnection } from "./custom";
-import { type CatalogOffer, offersCatalog } from "./listing";
+import { type CatalogOffer, catalogFor, offersCatalog } from "./listing";
 import type { McpConnect } from "./mcp";
 import { NATIVE_SERVICES } from "./native/services";
 import { NativeError } from "./native/types";
@@ -336,6 +336,8 @@ export interface ConnectorDeps {
   onConnected?: (connection: ConnectorConnection) => void;
   /** Catalog connectors whose app waits for its vendor's review (`connectorsInReview`): no sign-in starts with it. */
   inReview?: readonly string[];
+  /** Who signs in with those apps anyway (`ServerCatalog.reviewers`). */
+  reviewers?: readonly string[];
 }
 
 const aadFor = (orgId: string, id: string) => `connector-connection|${orgId}|${id}`;
@@ -496,6 +498,8 @@ async function storeConnection(
         oauthClientId: input.oauthClientId ?? null,
         resource: input.resource ?? null,
         oauthScopes: input.oauthScopes ?? null,
+        // Another account (Meta Ads: another business) shares other things: all of them again.
+        resources: input.accountId && previous?.accountId === input.accountId ? previous.resources : null,
         createdByUserId: input.actorId,
         ownerUserId: owner,
       })
@@ -1133,8 +1137,9 @@ export async function startOAuth(
   await requireConnect(deps.db, actorId, orgId, personal);
   const def = connectorDefinition(connector);
   // Not offered: its one-click preset connects it here, through the preset's own way.
-  const offered = offersCatalog(connector, deps);
-  if (offered && deps.inReview?.includes(connector))
+  const server = catalogFor(deps, actorId);
+  const offered = offersCatalog(connector, server);
+  if (offered && server.inReview?.includes(connector))
     throw new ValidationError(`${def.label} is coming soon on this server`, "connector.unavailable");
   const app = offered ? deps.oauthApps?.[connector] : undefined;
   const serverUrl = checkServerUrl(def.serverUrl);

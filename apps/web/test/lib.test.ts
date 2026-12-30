@@ -36,15 +36,7 @@ import {
 } from "@agenteschat/client/lib/guards";
 import { ONBOARDING_STEPS, stepIndex } from "@agenteschat/client/lib/onboarding";
 import { can } from "@agenteschat/client/lib/permissions";
-import {
-  addressesIn,
-  emailsFrom,
-  handleFrom,
-  isEmail,
-  parseAmount,
-  passwordState,
-  slugify,
-} from "@agenteschat/client/lib/text";
+import { addressesIn, emailsFrom, handleFrom, isEmail, passwordState, slugify } from "@agenteschat/client/lib/text";
 import { timeSpan } from "@agenteschat/client/lib/threads";
 import { en, ptBR } from "@agenteschat/i18n";
 import type { TFunction } from "i18next";
@@ -215,15 +207,11 @@ describe("text", () => {
     ]);
     expect(ONBOARDING_STEPS.filter((s) => s.optional).map((s) => s.id)).toEqual(["import", "computer", "team"]);
   });
-  test("password and amounts", () => {
+  test("password", () => {
     expect(passwordState("")).toBe("empty");
     expect(passwordState("curta")).toBe("short");
     expect(passwordState("12345678")).toBe("ok");
     expect(passwordState("x".repeat(129))).toBe("long");
-    expect(parseAmount("40")).toBe(40);
-    expect(parseAmount("40,5")).toBe(40.5);
-    expect(Number.isNaN(parseAmount("abc"))).toBe(true);
-    expect(Number.isNaN(parseAmount("-3"))).toBe(true);
   });
 });
 

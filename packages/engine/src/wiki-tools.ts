@@ -3,12 +3,12 @@ import { type ActionRecord, actWithUndo } from "./agent-actions";
 import { getAgentCached } from "./agents";
 import { agentRoom } from "./artifacts";
 import { canTalkTo, REACH_COLUMNS, speakerFor } from "./audience";
-import { runAuthorityById } from "./authority";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { cutText } from "./format";
 import { can, getMembership } from "./organizations";
 import { chosenAudience, personBehindCall, routineCreatorOfCall, visibleToField, wikiActorOfCall } from "./requester";
 import { isRightHand } from "./right-hand";
+import { authorityOfCall } from "./runs";
 import { audienceOfConversation } from "./task-access";
 import { OFFSET_INPUT, textPage } from "./text-pages";
 import { REFUSALS } from "./tools/run-policy";
@@ -340,7 +340,7 @@ export function createWikiToolSource(deps: Omit<WikiDeps, "db">): ToolSource {
           const mode = str(input.mode);
           const page = str(input.page);
           // A DM copy that only answers changes only a page hidden where they asked: anything else is the run there's.
-          const authority = ctx.runId ? await runAuthorityById(ctx.db, ctx.orgId, ctx.runId) : null;
+          const authority = await authorityOfCall(ctx);
           const answerOnly = authority?.kind === "person" ? authority.answerOnly : undefined;
           if (
             answerOnly &&

@@ -294,6 +294,21 @@ describe("an approval's title", () => {
     );
   });
 
+  test("a file going outside: its name, however long, never cuts the host it goes to, and the version stays out", () => {
+    const host = "accounts.example.com.a-very-long-name-that-hides-where-a-file-goes.example.net";
+    const ask = {
+      tool: "send_file_to_url",
+      title: "Send a file",
+      scope: "drive:read",
+      connector: null,
+      email: null,
+      params: { method: "PUT", snapshot: { name: `${"a".repeat(80)}.pdf`, host, pin: "3" } },
+    };
+    expect(approvalTitle(en, ask)).toBe(`Send “${"a".repeat(59)}…” to ${host}`);
+    expect(approvalTitle(pt, ask)).toEndWith(`para ${host}`);
+    expect(approvalValues(ask, { long: true, locale: "en" })).toEqual([["Method", "PUT"]]);
+  });
+
   test("a server title that is only the tool's name reads as the tool in words, bare or after the connector", () => {
     // A tool the catalog knows, by its words (`tool-labels.ts`).
     expect(approvalTitle(pt, { ...comment, title: "GitHub: add_issue_comment" })).toBe("Comentar numa issue");

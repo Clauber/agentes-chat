@@ -23,8 +23,10 @@
       "turnOnAdd": "Aktifkan agentes.chat. Tidak ada di daftar? Klik +, lalu pilih agentes.chat di Aplikasi.",
       "automation": "Di bawah agentes.chat, aktifkan app yang ingin dikendalikan agen.",
       "reopen": "Saat macOS bertanya, pilih Keluar & Buka Ulang: agentes.chat terbuka lagi di sini dan agen lanjut sendiri.",
-      "back": "Kembali ke sini dan klik Sudah saya izinkan."
+      "back": "Kembali ke sini dan klik Sudah saya izinkan.",
+      "backOn": "Kembali ke sini. Agen lanjut sendiri."
     },
+    "stillOff": "Sudah aktif? macOS mungkin masih menyimpan versi app sebelumnya. Di daftar, pilih agentes.chat dan klik −, lalu klik + dan pilih agentes.chat di Aplikasi.",
     "panes": {
       "screen": "Perekaman Layar",
       "screen15": "Perekaman Layar & Audio Sistem",

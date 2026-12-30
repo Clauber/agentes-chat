@@ -435,8 +435,6 @@
     "question": {
       "own": "用我自己的话回答",
       "placeholder": "你的回答",
-      "answered": "{{name}} 回答：{{answer}}",
-      "answeredByYou": "你回答：{{answer}}",
       "taken": "这个问题已被回答或已关闭。",
       "closed": "未回答即已关闭。"
     },
@@ -3336,10 +3334,8 @@
       "actionItems": "待办事项",
       "decisions": "决定",
       "summary": "摘要",
-      "noOwner": "无负责人",
+      "notStarted_other": "已创建 {{count}} 个任务，但智能体没有开始。",
       "task": "任务 #{{number}}",
-      "more_other": "纪要中还有 {{count}} 项",
-      "makeTasks": "创建任务",
       "open": "打开纪要",
       "tabRecap": "纪要",
       "tabTranscript": "文字记录",

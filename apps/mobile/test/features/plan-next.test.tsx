@@ -1,9 +1,23 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { Message } from "@agenteschat/client";
-import { asked, type FakeState, GENERAL_ID, press, seedState, settle, show, words } from "../render";
+import { type ApiClient, keys, type Message } from "@agenteschat/client";
+import { holdMessage, openChat } from "../chat";
+import {
+  asked,
+  controls,
+  type FakeState,
+  GENERAL_ID,
+  press,
+  seedState,
+  settle,
+  show,
+  tell,
+  until,
+  words,
+} from "../render";
 
 const { Platform } = await import("react-native");
 const { NoAiCard } = await import("../../src/features/ai/NoAiCard");
+const { HoldMenu } = await import("../../src/features/chat/hold/HoldMenu");
 const { endOnboarding, onboardingNow, openOnboarding } = await import("../../src/features/onboarding/draft");
 const { OnboardingPage } = await import("../../src/features/onboarding/OnboardingFlow");
 
@@ -40,14 +54,12 @@ const kept: Message = {
 };
 
 describe("a message kept for after the plan says what comes next to its reader", () => {
+  const server = (api: ApiClient) => {
+    const { computerSetup } = api.machines;
+    api.machines.computerSetup = async (orgId) => ({ ...(await computerSetup(orgId)), mode: "external" });
+  };
   const said = async (state: FakeState) => {
-    await show(<NoAiCard message={kept} />, {
-      state,
-      server: (api) => {
-        const { computerSetup } = api.machines;
-        api.machines.computerSetup = async (orgId) => ({ ...(await computerSetup(orgId)), mode: "external" });
-      },
-    });
+    await show(<NoAiCard message={kept} />, { state, server });
     return words();
   };
 
@@ -71,6 +83,59 @@ describe("a message kept for after the plan says what comes next to its reader",
     on("ios");
     expect(await said(held("member"))).toContain(ADMIN);
   });
+
+  test("said once in the conversation, on the card, with its own words still there to select", async () => {
+    const state = held("owner");
+    state.messages = [{ ...kept, body: "Kept." }];
+    await openChat({ state, server, over: <HoldMenu />, channelId: GENERAL_ID });
+    expect(words().match(/I kept your message/g)).toHaveLength(1);
+    await holdMessage("I kept your message");
+    await press("Select text");
+    await until(() => expect(words()).toContain("an agentes.chat plan and an AI connected."));
+  });
+});
+
+test("a kept message is never a name with nothing under it: while the AI's state can't be read it says so alone", async () => {
+  const state = seedState();
+  state.messages = [{ ...kept, body: "Kept." }];
+  const server = (api: ApiClient) => {
+    api.agents.aiStatus = () => Promise.reject(new Error("offline"));
+  };
+  await openChat({ state, server, channelId: GENERAL_ID });
+  expect(words()).toContain("I kept your message");
+  expect(words()).not.toContain("Plan active");
+});
+
+test("told to answer, the agent is answering until it has, and only then is done", async () => {
+  const state = seedState();
+  state.aiStatus = { any: true, agents: [{ agentId, state: "ready" }] };
+  const asks: Message = {
+    ...kept,
+    id: "m-noai",
+    meta: { bodyCode: "no_ai", noAi: { agentId, forUserId: "u-walter", reason: "no_ai", intent: "task" } },
+    createdAt: new Date(Date.now() - 1000).toISOString(),
+  };
+  // It said something else since the card: that is not its answer.
+  const later = { ...asks, id: "m-later", body: "On Friday.", meta: undefined };
+  later.createdAt = new Date(Date.now() - 500).toISOString();
+  state.messages = [asks, later];
+  const { client, org } = await show(<NoAiCard message={asks} />, { state });
+  client.setQueryData(keys.messages(org, GENERAL_ID), [...state.messages]);
+  await press("Answer now");
+  expect(words()).toContain("is answering…");
+  const answer: Message = {
+    ...kept,
+    id: "m-answer",
+    body: "Three.",
+    meta: undefined,
+    createdAt: new Date(Date.now() + 1000).toISOString(),
+  };
+  state.messages.push(answer);
+  await tell(() => void client.invalidateQueries());
+  await settle();
+  expect(words()).not.toContain("is answering…");
+  expect(words()).toContain("has an AI now");
+  expect(controls()).toEqual([]);
 });
 
 describe("the first run's plan step", () => {

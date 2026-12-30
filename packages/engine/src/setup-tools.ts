@@ -24,6 +24,7 @@ import { accountDisplayName } from "./ai-accounts/name";
 import type { AiStatusDeps } from "./ai-status";
 import { AGENT_LOOK } from "./appearance";
 import { listApprovals } from "./approvals";
+import { closedToRun, thatItReads } from "./calls/asked";
 import { createChannel, listChannels, namesChannel, typedChannelName } from "./channels";
 import { findMember } from "./chat-tools";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
@@ -58,6 +59,7 @@ import { isRightHand } from "./right-hand";
 import { liveLodiSwitches } from "./right-hand-lane";
 import { type LodiPrefsPatch, readLodiPrefs, setLodiPrefs } from "./right-hand-prefs";
 import { bodyCode } from "./run-tools";
+import { askedByRunOf } from "./runs";
 import { REPORT_SCHEMA, SCHEDULE_INPUT } from "./schedule-tools";
 import type { WantedLine } from "./settings-proposals";
 import { AGENT_SKILLS_PER_SAVE } from "./skills";
@@ -1570,10 +1572,14 @@ function rightHandCards(deps: { pubsub?: PubSub; context?: ContextDeps }): ToolD
           const named = await agentsByHandle(ctx.db, ctx.orgId, input.agents);
           if (named.missing.length > 0) return noAgents(ctx, named.missing);
           const only = new Set(named.rows.map((a) => a.id));
+          const closed = await closedToRun(ctx.db, ctx.orgId, askedByRunOf(ctx));
           const waiting = (await listApprovals(ctx.db, forUserId, ctx.orgId, { status: "pending", limit: 200 }))
-            .filter((a) => a.canDecide && (only.size === 0 || only.has(a.agentId)))
+            .filter((a) => a.canDecide && (only.size === 0 || only.has(a.agentId)) && !closed.includes(a.channelId))
             .slice(0, MAX_ROWS_PER_CARD);
-          if (waiting.length === 0) return { content: "Nothing waits for their decision: no card was posted." };
+          if (waiting.length === 0) {
+            const readable = await thatItReads(ctx.db, ctx.orgId, askedByRunOf(ctx));
+            return { content: `Nothing${readable} waits for their decision: no card was posted.` };
+          }
           const at = await cardPlace(ctx);
           if (!at) return NOBODY_READS;
           const full = await cardsLeft(ctx);

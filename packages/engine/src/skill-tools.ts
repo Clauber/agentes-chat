@@ -190,7 +190,8 @@ export const LOAD_SKILL_TOOL = "load_skill";
 async function skillToRead(ctx: ToolContext, name: string) {
   const mine = await agentSkillByName(ctx.db, ctx.orgId, ctx.agentId, name, ctx.runId);
   if (mine) return { skill: mine, managed: false };
-  const person = await personBehindCall(ctx);
+  // Theirs may be a personal one, which no background task is served.
+  const person = ctx.runId ? await personBehindCall(ctx) : null;
   const skill = person ? await skillPersonMayChange(ctx.db, ctx.orgId, name, person) : null;
   return skill ? { skill, managed: true } : null;
 }

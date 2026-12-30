@@ -79,16 +79,12 @@ export function groupBudget(
   locale: string,
   group: Pick<AgentGroup, "budgetUsedPercent" | "monthlyBudgetUsd" | "spentUsd">,
 ): GroupBudget | null {
-  const { budgetUsedPercent: percent, monthlyBudgetUsd: budget, spentUsd: spent } = group;
-  if (percent === undefined || budget === null) return null;
+  const { budgetUsedPercent: share, monthlyBudgetUsd: budget, spentUsd: spent } = group;
+  if (share === undefined || budget === null) return null;
+  // Written whole wherever it is shown: 99.9% is not the budget used up.
+  const percent = share < 100 ? Math.min(share, 99) : share;
   if (budget === undefined || spent === undefined)
-    // Written whole: 99.9% is not the budget used up.
-    return {
-      percent,
-      text: t("usageOverview.apiShare", {
-        percent: formatPercent(locale, percent < 100 ? Math.min(percent, 99) : percent),
-      }),
-    };
+    return { percent, text: t("usageOverview.apiShare", { percent: formatPercent(locale, percent) }) };
   const usd = (n: number) => formatBudgetUsd(locale, n);
   // Whole dollars once cents say nothing, rounded before the rest is taken so the three still add up.
   const used = budget >= 100 ? Math.round(spent) : spent;

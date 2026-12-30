@@ -1,7 +1,7 @@
 /* The overlay and its soft edge follow MorphRoom's height. Only the notice itself takes pointer events. */
 .ni-wrap {
   --ni-width: 480px;
-  --ni-top: var(--ni-head, max(var(--window-top), env(safe-area-inset-top, 0px)));
+  --ni-top: var(--ni-head, calc(var(--window-top) + env(safe-area-inset-top, 0px)));
   --ni-wing: clamp(0px, (100vw - var(--ni-width)) / 2, 192px);
   --ni-tail: calc(var(--space-8) * 2);
   position: fixed;
@@ -16,7 +16,7 @@
   animation: ni-in var(--dur-base) var(--out);
 }
 .ni-wrap::before {
-  content: "";
+  content: var(--ni-veil, "");
   position: absolute;
   z-index: -1;
   inset: 0 0 calc(-1 * var(--ni-tail));
@@ -39,8 +39,36 @@
       var(--ink) var(--ni-wing),
       var(--ink) calc(100% - var(--ni-wing)),
       transparent
-    );
-  mask-composite: intersect;
+    ),
+    /* The top is straight over the header's middle alone: at the sides, past the header's ends, it fades in too. */
+    linear-gradient(
+      to right,
+      transparent calc(var(--ni-wing) / 2),
+      var(--ink) var(--ni-wing),
+      var(--ink) calc(100% - var(--ni-wing)),
+      transparent calc(100% - var(--ni-wing) / 2)
+    ),
+    linear-gradient(to bottom, transparent, var(--ink) var(--space-8));
+  mask-composite: intersect, intersect, add;
+}
+/*
+ * The soft edge hangs from the header above the notice, so its top is straight. With anything open over the page (a
+ * dialog, a side pane, the command palette, a drawer, a full screen view, the small call window) that header can be
+ * behind it, and the straight top would cut across what is open: there the notice is a card of its own.
+ *
+ * Every layer by its class, never a part of its name: `:has([class*=…])` restyles the whole page each time any element
+ * changes a class. `question-choices-css.test.tsx` fails for a scrim that is missing here.
+ */
+body:has(.ac-dialog__scrim, .ac-palette__scrim, .thread-panel__scrim) .ni-wrap,
+body:has(.shell__scrim, .members-sheet__scrim, .wiki__scrim) .ni-wrap,
+body:has(.search-sheet, .sl-present, .call-mini) .ni-wrap,
+body:has(.brw-ac.is-full, .code-sstage.is-full) .ni-wrap {
+  --ni-veil: none;
+  --ni-room: var(--space-1);
+  /* Concentric with the face and "Ver", each 8 from the card's top. */
+  --ni-corner: calc(var(--control-r-sm) + var(--space-2));
+  --ni-card: var(--glass-solid);
+  --ni-lift: var(--e3);
 }
 .ni-wrap--leaving {
   animation: ni-in var(--dur-base) var(--out) reverse both;
@@ -51,6 +79,10 @@
   min-width: 0;
   pointer-events: auto;
   color: var(--ink);
+  padding: var(--ni-room, 0px);
+  background: var(--ni-card, none);
+  border-radius: var(--ni-corner, var(--control-r-md));
+  box-shadow: var(--ni-lift, none);
 }
 .ni--open {
   --ni-face: var(--control-h-md);
@@ -70,6 +102,9 @@
 .ni__pill {
   display: flex;
   align-items: center;
+}
+.ni__bar {
+  padding-inline-end: var(--ni-room, 0px);
 }
 .ni__pill {
   flex: 1;

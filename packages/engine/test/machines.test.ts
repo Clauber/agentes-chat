@@ -917,7 +917,25 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
       parts,
       agents: diskAgents,
     });
+    // The mark an agent left when it suggested a clean-up outlives every report until the disk is under 80% and a
+    // week went by.
+    const asked = async (at?: Date) => {
+      const row = eq(schema.machines.id, paired.machineId);
+      if (at) {
+        await f.db
+          .update(schema.machines)
+          .set({ load: sql`jsonb_set(${schema.machines.load}, '{diskAsked}', to_jsonb(${at.toISOString()}::text))` })
+          .where(row);
+      }
+      const [m] = await f.db.select({ load: schema.machines.load }).from(schema.machines).where(row);
+      return m?.load?.diskAsked;
+    };
+    const daysAgo = (days: number) => new Date(Date.now() - days * 86_400_000);
+    expect(await asked()).toBeUndefined();
+    const recent = daysAgo(2);
+    await asked(recent);
     await runner.frame({ type: "pong", at: 5, load: { ...base, diskFreeGb: 8, diskUse: 0.92 } });
+    expect(await asked()).toBe(recent.toISOString());
     // Hovering at the line: under 85% but not under 80% doesn't arm it again.
     await runner.frame({ type: "pong", at: 6, load: { ...base, diskFreeGb: 14, diskUse: 0.83 } });
     await runner.frame({ type: "pong", at: 7, load: { ...base, diskFreeGb: 9, diskUse: 0.86 } });
@@ -946,7 +964,15 @@ describe("a runner that dies mid-request (brain turns never stay working)", () =
     ]);
 
     // Back under 80%, then past both lines at once: one notice.
+    await asked(daysAgo(8));
+    await runner.frame({ type: "pong", at: 10.5, load: { ...base, diskFreeGb: 12, diskUse: 0.88 } });
+    expect(await asked()).toBeDefined();
+    await asked(daysAgo(2));
     await runner.frame({ type: "pong", at: 11, load: { ...base, diskFreeGb: 30, diskUse: 0.7 } });
+    expect(await asked()).toBeDefined();
+    await asked(daysAgo(8));
+    await runner.frame({ type: "pong", at: 11.5, load: { ...base, diskFreeGb: 30, diskUse: 0.7 } });
+    expect(await asked()).toBeUndefined();
     await runner.frame({ type: "pong", at: 12, load: { ...base, diskFreeGb: 5, diskUse: 0.95 } });
     expect(await warnings()).toHaveLength(3);
   });
@@ -1788,6 +1814,22 @@ describe("hub", () => {
 
     await runner.disconnect();
     await expect(hubB.call(paired.machineId, { op: "list", path: "", depth: 1 })).rejects.toThrow(MachineOfflineError);
+  });
+
+  test("another replica gets the output of a command that printed a binary, as this one does", async () => {
+    f = await setup({ machines: true });
+    const hubA = f.machineHub as MachineHub;
+    const hubB = createMachineHub({ db: f.db, pubsub: f.pubsub, replicaId: "replica-b", rpcPollMs: 20 });
+    hubs.push(hubB);
+    const paired = await pair();
+    // Names as `git ls-files -z` lists them, then a character the output's limit cut in half.
+    const stdout = "a.txt\0b.txt\0\ud83d";
+    await fakeRunner(hubA, { exec: () => ({ exitCode: 0, stdout, stderr: "" }) }).hello(paired.token);
+    for (const hub of [hubA, hubB]) {
+      const run = hub.call(paired.machineId, { op: "exec", command: "dump", timeoutSeconds: 5, stream: false });
+      expect(await within(run, 2000)).toBe("resolved");
+      expect((await run).stdout).toBe(stdout);
+    }
   });
 
   test("another replica gets the answer of a turn that worked for hours", async () => {

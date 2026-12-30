@@ -167,9 +167,10 @@ describe("colors", () => {
     expect(readableOn("#0063d1", ["#0e1a2b", "#ffffff"])).toBe("#ffffff");
   });
 
-  // The app's own surfaces (packages/tokens): light bg, raised, sunken; dark bg, raised, raised2.
-  const LIGHT = ["#ffffff", "#fbfbfa", "#f3f3f0"];
-  const DARK = ["#0f0f0e", "#1c1c1b", "#242423"];
+  // The app's own surfaces (packages/tokens): light pane, glassSolid, sunken; dark pane, raised, raised2 (in graphite,
+  // the lightest of the dark theme's tones).
+  const LIGHT = ["#ffffff", "#fafafb", "#f4f4f6"];
+  const DARK = ["#121213", "#1c1c1e", "#242426"];
 
   test("people's colors read at 4.5:1 on every surface, and as tags with text on them", () => {
     expect(PEER_COLORS).toHaveLength(10);
@@ -177,7 +178,7 @@ describe("colors", () => {
       for (const surface of LIGHT) expect(contrastRatio(light, surface)).toBeGreaterThanOrEqual(4.5);
       for (const surface of DARK) expect(contrastRatio(dark, surface)).toBeGreaterThanOrEqual(4.5);
       expect(contrastRatio("#ffffff", light)).toBeGreaterThanOrEqual(4.5);
-      expect(contrastRatio("#0f0f0e", dark)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio("#121213", dark)).toBeGreaterThanOrEqual(4.5);
     }
     expect(new Set(PEER_COLORS.map((c) => c.light)).size).toBe(10);
   });

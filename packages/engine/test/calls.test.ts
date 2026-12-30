@@ -1665,6 +1665,25 @@ test("a line cut short and a raised hand stay marked in the transcript, and read
   expect(lines.map(markedLine)).toEqual(["[raised a hand]", "The deploy failed because [cut off]", "Wait."]);
 });
 
+test("a transcript's line with a NUL is kept, and the lines beside it", async () => {
+  const room = await channel("nul-room");
+  const { call } = await startOrJoinCall(calls, f.owner.id, f.org.id, room.id);
+  await arrive(call.id, f.owner.id);
+  const line = { speaker: `u:${f.owner.id}`, lang: "en" };
+  await applyVoiceEvents(calls, [
+    {
+      id: "n1",
+      type: "utterances",
+      callId: call.id,
+      items: [
+        { ...line, startMs: 0, endMs: 500, text: "Is it\0 up?" },
+        { ...line, startMs: 600, endMs: 900, text: "It is." },
+      ],
+    },
+  ]);
+  expect((await callTranscript(f.db, f.org.id, call.id)).map((l) => l.text)).toEqual(["Is it\ufffd up?", "It is."]);
+});
+
 test("the recap: the right hand posts the card once, and Make tasks makes them once, in the call's channel", async () => {
   const room = await channel("recap-room");
   await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: room.id, agentId: f.agent.id });

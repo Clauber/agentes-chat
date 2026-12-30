@@ -1,9 +1,11 @@
 import type { UsageOverview } from "@agenteschat/client";
 import { formatPercent, formatTokensShort } from "@agenteschat/client/lib/format";
+import { budgetLevel } from "@agenteschat/client/lib/plan-usage";
 import { breaksAfterAt } from "@agenteschat/client/lib/text";
 import { OTHER_MODELS, type OverviewSource, partLine } from "@agenteschat/client/lib/usage-overview";
 import {
   accountLimit,
+  type GroupBudget,
   matchCuts,
   periodTitle,
   tokensIn,
@@ -14,12 +16,25 @@ import {
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { Button, ProviderLogo, RoleMark, RowPressable, SearchField, Sheet, SheetTitle, Text, TOUCH } from "@/ui";
+import {
+  Button,
+  ProviderLogo,
+  RoleMark,
+  RowPressable,
+  SearchField,
+  Sheet,
+  SheetTitle,
+  Text,
+  TOUCH,
+  useTheme,
+} from "@/ui";
+import { SPACE } from "@/ui/rhythm";
+import { useRowType } from "@/ui/text-scale";
 import { AgentFace } from "../shared/Face";
 import { NoResults } from "../shared/FirstUse";
 import { AccountRows, LimitLine, SourceLogo } from "./AccountRows";
 import type { CutTones } from "./cut-tones";
-import { Swatch } from "./parts";
+import { Meter, Swatch } from "./parts";
 
 const LIST_TITLE = {
   agents: "usageOverview.byAgent",
@@ -114,6 +129,9 @@ function CutRow({
     ? partLine(locale, c, c.share > 0 ? c.tokens / c.share : 0)
     : formatPercent(locale, c.share * 100);
   const limit = c.source ? accountLimit(t, locale, c.source) : null;
+  // The largest letters leave a name no width beside its number: each on its own line, as in the kit's rows.
+  const { fullWidth } = useRowType();
+  const [line, grow] = fullWidth ? [] : [styles.line, styles.grow];
   const content = (
     <>
       <View style={styles.lead}>
@@ -132,16 +150,16 @@ function CutRow({
         )}
       </View>
       <View style={styles.words}>
-        <View style={styles.line}>
-          <Text variant="subhead" tone="ink" style={[styles.bold, styles.grow]}>
+        <View style={line}>
+          <Text variant="subhead" tone="ink" style={[styles.bold, grow]}>
             {breaksAfterAt(c.name)}
           </Text>
           <Text variant="subhead" tone="ink" style={[styles.bold, styles.tabular]}>
             {tokens}
           </Text>
         </View>
-        <View style={styles.line}>
-          <Text variant="footnote" tone="muted" style={styles.grow}>
+        <View style={line}>
+          <Text variant="footnote" tone="muted" style={grow}>
             {c.sub}
           </Text>
           <View style={styles.share}>
@@ -152,6 +170,7 @@ function CutRow({
           </View>
         </View>
         {limit ? <LimitLine {...limit} /> : null}
+        {c.budget ? <BudgetLine {...c.budget} /> : null}
       </View>
     </>
   );
@@ -161,12 +180,44 @@ function CutRow({
     <RowPressable
       accessibilityRole="button"
       {...(selected === undefined ? {} : { accessibilityState: { selected } })}
-      accessibilityLabel={[c.name, tokens, share, c.sub, limit?.text].filter(Boolean).join(", ")}
+      accessibilityLabel={[c.name, tokens, share, c.sub, limit?.text, c.budget?.text].filter(Boolean).join(", ")}
       onPress={onPress}
       style={style}
     >
       {content}
     </RowPressable>
+  );
+}
+
+/**
+ * The bar of a department's month against its own budget: amber from the gateway's warning, red once it is used up. Seen
+ * alone: `text` over it says it all.
+ */
+export function BudgetBar({ percent, text }: GroupBudget) {
+  const { colors: c } = useTheme();
+  const level = budgetLevel(percent);
+  return (
+    <View style={styles.bar} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      <Meter
+        value={Math.min(100, percent)}
+        label={text}
+        mark={80}
+        {...(level ? { color: level === "over" ? c.danger : c.warn } : {})}
+      />
+    </View>
+  );
+}
+
+/** A department's month against its own budget, in words over its bar. */
+function BudgetLine(budget: GroupBudget) {
+  return (
+    <View style={styles.budget}>
+      {/* First its words, as on the web: the row's share of the whole period, right over the bar, read as the bar's. */}
+      <Text variant="footnote" tone="muted" style={styles.tabular}>
+        {budget.text}
+      </Text>
+      <BudgetBar {...budget} />
+    </View>
   );
 }
 
@@ -307,5 +358,7 @@ const styles = StyleSheet.create({
   lead: { width: LEAD, height: LEAD, marginTop: 4, alignItems: "center", justifyContent: "center" },
   words: { flex: 1, minWidth: 0 },
   line: { flexDirection: "row", alignItems: "baseline", gap: 12 },
+  budget: { marginTop: SPACE[1] },
+  bar: { marginTop: SPACE[1] },
   share: { flexDirection: "row", alignItems: "center", gap: 8 },
 });

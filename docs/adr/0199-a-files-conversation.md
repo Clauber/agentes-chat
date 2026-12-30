@@ -233,3 +233,25 @@ comment to change, the way to its message, and Remove quote; on the web Delete o
 - On the phone a passage in a sent message is that card too (`PassageCard`).
 - What the message being written answers stands over the field as that card too, on the web and the phone (`ReplyCard`
   with `answering`), with the way to the original and its × beside it.
+
+## Addendum (2026-12-30): a comment on a file the right hand made is answered
+
+The right hand is in no channel, so the router counts it as an extra there: it answers only beside an agent of the
+channel's own, and a channel without one is people talking (ADR 0137, amendment of 2026-11-23). That rule also ran in
+the conversation of a file it made, where it is a member as any maker is (§2). It was the only agent there, so a comment
+that named nobody was asked of nobody.
+
+In a file's conversation it is a member of, the right hand is now a candidate like any other agent there
+(`routeMessage`), told to the step as the agent that works on that file. Who gets its answer:
+
+- **The person it made the file for:** it answers, and changes the file.
+- **A teammate who reads the file:** it answers them. One right hand serves everyone, each as themselves: the run is on
+  the teammate's message, so it acts with their rights, thinks with their AI and works in the shared place. Memories,
+  tasks, mail, Vault items and conversations of the first person stay in that person's own conversation with it
+  (`rightHandReader`), and another file reaches the answer only when everyone who reads this one sees it too
+  (`readersSee`).
+- **A teammate who only views the file:** it answers them and doesn't change it (ADR 0202 §5, amended the same day).
+- **Somebody who can't open the file, or who has it by a public link:** they have no conversation to write in (a public
+  link serves the file alone), so nothing starts.
+
+An agent's message still never brings it in, and channels and tasks are as before.

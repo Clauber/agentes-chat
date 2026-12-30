@@ -4,7 +4,9 @@ import { setupDom } from "@agenteschat/ui/testing/dom";
 setupDom();
 
 import { type ConnectionStatus, RECONNECT_QUIET_MS, reconnectCause, useReconnectCause } from "@agenteschat/client";
+import { applyStyles, px, styleOf } from "@agenteschat/ui/testing";
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { appCss } from "./app-css";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen } from "./render";
 
@@ -42,6 +44,42 @@ test("a dropped connection shows nothing for two minutes, then the pill with its
   // Back: gone by itself.
   await act(async () => sockets.last().open());
   expect(pill()).toBeNull();
+});
+
+test("on a narrow window it has a strip of its own, and the page and every sheet start under it", async () => {
+  const unstyle = applyStyles(await appCss("components/members/members.css"), { width: 390 });
+  const height = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "offsetHeight") as PropertyDescriptor;
+  Object.defineProperty(HTMLElement.prototype, "offsetHeight", { ...height, get: () => 60 });
+  const sheet = document.createElement("aside");
+  sheet.className = "members-sheet";
+  document.body.append(sheet);
+  const shellTop = () => px(styleOf(document.querySelector(".shell") as Element, "padding-top") || "0");
+  const sheetTop = () => px(styleOf(sheet, "top"));
+  try {
+    const { sockets } = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(seedState()) });
+    await act(async () => sockets.last().open());
+    const free = sheetTop();
+    jest.useFakeTimers();
+    await act(async () => sockets.last().drop());
+    await wait(120_000);
+    await act(async () => {});
+    expect(shellTop()).toBeGreaterThan(60);
+    expect(sheetTop()).toBeGreaterThan(60);
+
+    // The desktop app's title bar has the room already.
+    document.documentElement.dataset.desktop = "windows";
+    expect(shellTop()).toBe(0);
+    delete document.documentElement.dataset.desktop;
+
+    await act(async () => sockets.last().open());
+    expect(shellTop()).toBe(0);
+    expect(sheetTop()).toBe(free);
+  } finally {
+    delete document.documentElement.dataset.desktop;
+    sheet.remove();
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", height);
+    unstyle();
+  }
 });
 
 test("signed out while it was down: the pill says so and offers Entrar", async () => {

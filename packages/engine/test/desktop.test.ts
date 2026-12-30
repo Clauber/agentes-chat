@@ -1005,6 +1005,12 @@ describe("folders and tools on the machine (protocol 10)", () => {
     );
     const noCommands = machineAccessText({ ...own, tools: { claude: true, codex: true, commands: false } });
     expect(noCommands).not.toContain("your home");
+    // The room it takes there (ADR 0115): an agent whose every command waits for a person isn't told to tidy up.
+    expect(cloud).toContain("when a task is over delete the copies, builds and downloads you made only to do it");
+    expect(connected).toContain("Check the free space before putting more than 1 GB there, and when");
+    expect(noCommands).not.toContain("free space");
+    const asks = machineAccessText({ ...own, commandsAsk: true, tools: { claude: true, codex: true, commands: true } });
+    expect(asks).toEndWith("Check the free space before putting more than 1 GB there.");
     const note = {
       body: "The owner allowed /x on MacBook.",
       meta: { machineAccess: { decision: "granted", path: "/x" } },
@@ -1031,7 +1037,6 @@ describe("folders and tools on the machine (protocol 10)", () => {
     expect(system).toContain("git -c safe.directory=<its path>");
     expect(system).toContain("flock /srv/agentes/shared/.lock");
     expect(system).toContain("Never put credentials there");
-    expect(system).toContain("df -h");
     // One person's own computer: every agent is the same user, so no group, no ~/shared, no PATH.
     const single = sharedFolderText("MacBook", { dir: "/Users/ana/agentes/shared", system: false });
     expect(single).not.toContain("~/shared");
@@ -1039,14 +1044,11 @@ describe("folders and tools on the machine (protocol 10)", () => {
     expect(single).not.toContain("safe.directory");
     expect(single).not.toContain("PATH");
     expect(single).toContain("/Users/ana/agentes/shared/bin");
-    // A Mac has no flock, Windows neither flock nor df: a lock and a space check they can do.
+    // A Mac and Windows have no flock: a lock they can do.
     expect(single).not.toContain("flock");
     expect(single).toContain("/Users/ana/agentes/shared/<name>.lock folder made with mkdir");
-    expect(single).toContain("df -h");
     const windows = sharedFolderText("PC", { dir: "C:\\agentes\\shared", system: false, os: "windows" });
     expect(windows).not.toContain("flock");
-    expect(windows).not.toContain("df -h");
-    expect(windows).toContain("Check the disk's free space");
     expect(sharedFolderText("Box", { dir: "/home/me/agentes/shared", system: false, os: "linux" })).toContain(
       "flock /home/me/agentes/shared/.lock",
     );

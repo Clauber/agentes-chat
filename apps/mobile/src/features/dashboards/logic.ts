@@ -264,23 +264,6 @@ export const goalShare = (pct: number) => Math.max(0, Math.min(1, pct / 100));
 
 // ── Organize ─────────────────────────────────────────────────────────────────
 
-/**
- * Organize on the phone: the widget at one place among the board's widgets (from 0) put at another. A home board's tiles
- * stay where they are, as the phone doesn't show them.
- */
-export function moveWidgetTo<T extends { id: string; type: "widget" | "tile" }>(
-  items: readonly T[],
-  from: number,
-  to: number,
-): T[] {
-  const widgets = items.filter((item) => item.type === "widget");
-  if (from < 0 || to < 0 || from >= widgets.length || to >= widgets.length) return [...items];
-  const [moved] = widgets.splice(from, 1);
-  if (moved) widgets.splice(to, 0, moved);
-  let next = 0;
-  return items.map((item) => (item.type === "widget" ? (widgets[next++] ?? item) : item));
-}
-
 /** The rows of the tallest widget. */
 const TALLEST = Math.max(...WIDGET_HEIGHTS);
 

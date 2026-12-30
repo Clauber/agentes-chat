@@ -233,6 +233,7 @@ export function customDepsOf(deps: AppDeps): CustomDeps {
       isAgentesCloud(config.PUBLIC_URL),
       config.CONNECTOR_META_ADS_APPROVED,
     ),
+    reviewers: config.CONNECTOR_REVIEW_USER_IDS,
     publicUrl: config.PUBLIC_URL,
     loopbackUrl: trustedLoopbackOrigin(config),
     http: deps.extras?.http,

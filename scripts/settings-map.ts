@@ -154,6 +154,7 @@ const SHARED: Record<string, string | null> = {
   "components/ConnectFlow.tsx": null,
   "components/ConnectRoutine.tsx": null,
   "components/ConnectorDialog.tsx": "connectors",
+  "components/EmailSignatureDialog.tsx": null,
   "components/ProfileCard.tsx": null,
   "components/TableCard.tsx": null,
   "components/ViaComputer.tsx": null,

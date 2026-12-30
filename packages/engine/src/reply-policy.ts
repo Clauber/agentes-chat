@@ -90,6 +90,18 @@ export const LEAD = "lead";
 export const routedToLead = (reason: string | null | undefined) =>
   reason === LEAD || Boolean(reason?.startsWith(`${LEAD}; `));
 
+/** An agent the router gave a person's message to passed on it: maybe the router reads it once more (`passesOn`). */
+export const ROUTE_AGAIN_JOB = "message.route_again";
+
+/**
+ * The marker a routing decision's `reason` starts with when it was made again, every agent of the first one having
+ * passed (`passesOn`): there is no third reading, and who it picks may pass too.
+ */
+export const ROUTED_AGAIN = "routed again";
+
+/** From this need-any-agent score, the second reading heard a request: its receipt says that no agent took it. */
+export const REQUEST_NEED = 0.5;
+
 /** The prompt block of the responsible agent's run for what a person said to the room (`routedToLead`). */
 export const WHY_LEAD_CALLED =
   "# Why you were called\nYou are responsible for this channel: a person said this to the room and it came to you alone, so the other agents here weren't called. Answer once, for the team. What another agent of this channel knows or did (its area, its status, its part of the work), ask it (ask_agent) and answer with what it says; work that is another agent's here, hand it over (tell_agent) and say who has it. Keep to the agents of this channel: don't bring in agents from outside it for this. Call pass only when the message asks nothing of the agents: a thanks, an ok, people talking among themselves.";

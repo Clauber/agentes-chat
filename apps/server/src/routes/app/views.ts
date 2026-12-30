@@ -5,6 +5,7 @@ import {
   billingHold,
   CONNECTOR_CATALOG,
   cancelViewSignIn,
+  catalogFor,
   completeOAuth,
   connectCustomServer,
   connectorListing,
@@ -920,7 +921,7 @@ export function viewRoutes(deps: AppDeps) {
       const app_ = page?.view.app;
       if (!page || !app_ || app_.connector === "database") return notThis(c);
       const { userId, orgId } = page.view;
-      const custom = customDepsOf(deps);
+      const custom = catalogFor(customDepsOf(deps), userId);
       if (app_.connector === "gmail" || app_.connector === "outlook") {
         const started = await startComposioConnect(mailDepsOf(deps), userId, orgId, {
           provider: app_.connector,

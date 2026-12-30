@@ -435,8 +435,6 @@
     "question": {
       "own": "직접 답하기",
       "placeholder": "내 답변",
-      "answered": "{{name}}의 답: {{answer}}",
-      "answeredByYou": "내 답: {{answer}}",
       "taken": "이미 답했거나 닫힌 질문이에요.",
       "closed": "답변 없이 닫혔어요."
     },
@@ -3336,10 +3334,8 @@
       "actionItems": "다음 할 일",
       "decisions": "결정 사항",
       "summary": "요약",
-      "noOwner": "담당자 없음",
+      "notStarted_other": "작업 {{count}}개를 만들었지만 에이전트가 시작하지 않았어요.",
       "task": "작업 #{{number}}",
-      "more_other": "요약에 {{count}}개 더",
-      "makeTasks": "작업 만들기",
       "open": "요약 열기",
       "tabRecap": "요약",
       "tabTranscript": "대화 기록",

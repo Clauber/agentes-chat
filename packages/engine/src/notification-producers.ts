@@ -1857,6 +1857,8 @@ export const DISK_WARN_USE = 0.85;
 export const DISK_LAST_USE = 0.95;
 /** Under this share the warning is armed again, so a disk hovering at the line doesn't notify on every report. */
 export const DISK_REARM_USE = 0.8;
+/** How long after an agent suggested a clean-up (`load.diskAsked`) no agent suggests another, however the disk moves. */
+export const DISK_ASKED_MS = 7 * 24 * 3600_000;
 
 /**
  * The highest line (`DISK_WARN_USE`, `DISK_LAST_USE`) a disk crossed since it was last under `DISK_REARM_USE`, else 0,

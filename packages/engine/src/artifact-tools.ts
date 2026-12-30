@@ -3,7 +3,6 @@ import { actWithUndo, catalogReceipt, recordAgentActions } from "./agent-actions
 import {
   ARTIFACT_KINDS,
   ARTIFACT_TRASH_DAYS,
-  type ArtifactActor,
   type ArtifactContent,
   type ArtifactDeps,
   type ArtifactFilters,
@@ -41,7 +40,7 @@ import type { LiveDocs } from "./live/docs";
 import { DRIVE_FILE_ACTION, driveFileDone } from "./lodi-actions/knowledge";
 import { fileLink } from "./message-links";
 import { personBehindCall } from "./requester";
-import { replyThreadOf } from "./runs";
+import { fileActorOf } from "./runs";
 import { OFFSET_INPUT, textPage } from "./text-pages";
 import { MAX_RESULT_CHARS } from "./tools/gateway";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
@@ -146,14 +145,6 @@ export function artifactText(content: ArtifactContent, opened?: ModelFile): stri
   }
 }
 
-const actorOf = (ctx: ToolContext): ArtifactActor => ({
-  type: "agent",
-  agentId: ctx.agentId,
-  channelId: ctx.channelId,
-  threadId: replyThreadOf(ctx),
-  runId: ctx.runId,
-});
-
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const failed = (error: unknown): ToolOutput => ({ content: `Failed: ${reason(error)}`, isError: true });
@@ -201,8 +192,8 @@ export async function fileLanded(
 async function putInFolder(deps: ArtifactDeps, ctx: ToolContext, artifactId: string, folder: unknown) {
   if (typeof folder !== "string" || !folder.trim()) return "";
   try {
-    const id = await folderByPath(deps, actorOf(ctx), ctx.orgId, folder);
-    await moveArtifacts(deps, actorOf(ctx), ctx.orgId, [artifactId], id);
+    const id = await folderByPath(deps, fileActorOf(ctx), ctx.orgId, folder);
+    await moveArtifacts(deps, fileActorOf(ctx), ctx.orgId, [artifactId], id);
     return ` It is in the Drive folder "${await folderPath(deps.db, ctx.orgId, id)}".`;
   } catch (error) {
     return ` It isn't in a folder: ${error instanceof Error ? error.message : String(error)}.`;
@@ -211,7 +202,7 @@ async function putInFolder(deps: ArtifactDeps, ctx: ToolContext, artifactId: str
 
 async function landed(deps: ArtifactDeps, ctx: ToolContext, artifactId: string, sharedDrive: unknown) {
   if (sharedDrive !== true) return fileReach(deps.db, ctx.orgId, artifactId);
-  const actor = actorOf(ctx) as Extract<ArtifactActor, { type: "agent" }>;
+  const actor = fileActorOf(ctx);
   try {
     await moveToSharedDrive(deps, actor, ctx.orgId, artifactId);
     return await fileReach(deps.db, ctx.orgId, artifactId);
@@ -236,7 +227,7 @@ export function createArtifactToolSource(
 ): ToolSource {
   /** The files a call names, by the titles the run reads, for its approval card ("Plan, Logo"). */
   const fileTitles = async (ctx: ToolContext, ids: unknown) =>
-    (await readableTitles(deps.db, actorOf(ctx), ctx.orgId, listOf(ids))).join(", ");
+    (await readableTitles(deps.db, fileActorOf(ctx), ctx.orgId, listOf(ids))).join(", ");
   const tools: ToolDefinition[] = [
     {
       name: "create_artifact",
@@ -261,7 +252,7 @@ export function createArtifactToolSource(
           // A table is made as a live spreadsheet: one kind of sheet people and agents edit together.
           if (kind === "table") {
             const table = validateContent(contentFrom(kind, input)) as Extract<ArtifactContent, { kind: "table" }>;
-            const a = await saveTable(deps, actorOf(ctx), ctx.orgId, {
+            const a = await saveTable(deps, fileActorOf(ctx), ctx.orgId, {
               title: str(input.title),
               columns: table.columns,
               rows: table.rows,
@@ -271,7 +262,7 @@ export function createArtifactToolSource(
               data: { artifact: { id: a.id, version: a.version, title: a.title } },
             };
           }
-          const a = await createArtifact(deps, actorOf(ctx), ctx.orgId, {
+          const a = await createArtifact(deps, fileActorOf(ctx), ctx.orgId, {
             title: str(input.title),
             content: contentFrom(kind, input),
           });
@@ -304,7 +295,7 @@ export function createArtifactToolSource(
       },
       async execute(input, ctx) {
         try {
-          const actor = actorOf(ctx);
+          const actor = fileActorOf(ctx);
           const current = await getArtifact(deps, actor, ctx.orgId, str(input.artifact_id));
           const arrangeOnly = !Object.keys(contentProperties).some((k) => input[k] !== undefined);
           const title = str(input.title).trim();
@@ -322,7 +313,7 @@ export function createArtifactToolSource(
               renamed = `Renamed "${current.title}" to "${saved.title}". `;
             }
             if (input.shared_drive === true) {
-              await moveToSharedDrive(deps, actor as Extract<ArtifactActor, { type: "agent" }>, ctx.orgId, current.id);
+              await moveToSharedDrive(deps, actor, ctx.orgId, current.id);
             }
             if (str(input.folder)) {
               const folderId = await folderByPath(deps, actor, ctx.orgId, str(input.folder));
@@ -370,7 +361,7 @@ export function createArtifactToolSource(
       },
       async execute(input, ctx) {
         try {
-          const actor = actorOf(ctx);
+          const actor = fileActorOf(ctx);
           const ids = [...new Set((Array.isArray(input.artifact_ids) ? input.artifact_ids : []).map(str))];
           const folderId = await folderByPath(deps, actor, ctx.orgId, str(input.folder));
           const moved = await moveArtifacts(deps, actor, ctx.orgId, ids, folderId);
@@ -413,7 +404,7 @@ export function createArtifactToolSource(
         const ids = listOf(input.artifact_ids);
         const folders = listOf(input.folders);
         if (ids.length + folders.length === 0) return failed("give artifact_ids, folders or both");
-        const actor = actorOf(ctx);
+        const actor = fileActorOf(ctx);
         const events = holdEvents(deps.pubsub);
         const held = { ...deps, pubsub: events.pubsub };
         const said: string[] = [];
@@ -479,7 +470,7 @@ export function createArtifactToolSource(
       }),
       cardDetail: (input, ctx) => fileTitles(ctx, input.artifact_ids),
       async execute(input, ctx) {
-        const actor = actorOf(ctx);
+        const actor = fileActorOf(ctx);
         const events = holdEvents(deps.pubsub);
         const titles: string[] = [];
         const refused: string[] = [];
@@ -534,7 +525,7 @@ export function createArtifactToolSource(
       },
       async execute(input, ctx) {
         try {
-          const actor = actorOf(ctx);
+          const actor = fileActorOf(ctx);
           const path = str(input.folder);
           const into = typeof input.into === "string" ? input.into : undefined;
           if (!str(input.name) && into === undefined) {
@@ -579,7 +570,7 @@ export function createArtifactToolSource(
       async execute(input, ctx) {
         try {
           const version = typeof input.version === "number" ? input.version : undefined;
-          const actor = actorOf(ctx);
+          const actor = fileActorOf(ctx);
           const a = await getArtifact(deps, actor, ctx.orgId, str(input.artifact_id), version);
           // A file as the model reads it: pictures and PDFs go as themselves (the provider leaves them out, with the
           // cause, where the model can't read them), Office files and audio as their text.
@@ -638,10 +629,10 @@ export function createArtifactToolSource(
           const person = await personBehindCall(ctx);
           const requester = input.visibleToRequester === false ? null : person;
           const folderId = str(input.folder)
-            ? await folderByPath(deps, actorOf(ctx), ctx.orgId, str(input.folder), { create: false })
+            ? await folderByPath(deps, fileActorOf(ctx), ctx.orgId, str(input.folder), { create: false })
             : undefined;
           if (folderId === null) return { content: `No Drive folder "${str(input.folder)}".` };
-          const actor = actorOf(ctx) as Extract<ArtifactActor, { type: "agent" }>;
+          const actor = fileActorOf(ctx);
           const filters: ArtifactFilters = {
             q: str(input.query) || undefined,
             kind: (input.kind as ArtifactKind | undefined) ?? undefined,
@@ -714,7 +705,7 @@ export function createArtifactToolSource(
       },
       async execute(input, ctx) {
         try {
-          const actor = actorOf(ctx) as Extract<ArtifactActor, { type: "agent" }>;
+          const actor = fileActorOf(ctx);
           const result = await shareArtifact(deps, actor, ctx.orgId, str(input.artifact_id), {
             requesterUserId: await personBehindCall(ctx),
             note: str(input.note) || null,

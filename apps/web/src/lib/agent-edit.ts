@@ -140,7 +140,7 @@ export const FIELD_PLACE: Record<keyof Edits, { tab: AgentTab; sec?: AgentSectio
 export const sameLook = (a: Look, b: Look) => a.color === b.color && a.eyes === b.eyes && a.accessory === b.accessory;
 
 /** The fields that differ from what is saved. */
-export function changedKeys(saved: Saved, edits: Edits): (keyof Edits)[] {
+export function changedKeys(saved: Saved, edits: Edits, locale: string): (keyof Edits)[] {
   const out: (keyof Edits)[] = [];
   const add = (field: keyof Edits) => out.push(field);
   if (edits.name !== undefined && edits.name !== saved.name) add("name");
@@ -151,7 +151,7 @@ export function changedKeys(saved: Saved, edits: Edits): (keyof Edits)[] {
   if (edits.skills && saved.skills && !sameList(edits.skills, saved.skills)) add("skills");
   if (edits.model !== undefined && edits.model !== saved.model) add("model");
   if (edits.key !== undefined && saved.key !== undefined && edits.key !== saved.key) add("key");
-  if (edits.budget !== undefined && saved.budget !== undefined && budgetValue(edits.budget) !== saved.budget)
+  if (edits.budget !== undefined && saved.budget !== undefined && budgetValue(edits.budget, locale) !== saved.budget)
     add("budget");
   if (edits.owner !== undefined && edits.owner !== saved.owner) add("owner");
   if (edits.audience && !sameAudience(edits.audience, saved.audience)) add("audience");

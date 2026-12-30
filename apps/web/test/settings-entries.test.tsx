@@ -18,6 +18,7 @@ beforeEach(() => {
 afterEach(() => {
   billingBack();
   cleanup();
+  localStorage.clear();
 });
 
 type State = ReturnType<typeof seedState>;

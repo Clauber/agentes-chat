@@ -23,8 +23,10 @@
       "turnOnAdd": "Schalte agentes.chat ein. Nicht in der Liste? Klicke auf + und wähle agentes.chat unter Programme.",
       "automation": "Schalte unter agentes.chat die App ein, die der Agent steuern möchte.",
       "reopen": "Wenn macOS fragt, wähle Beenden & erneut öffnen: agentes.chat öffnet sich hier wieder und der Agent macht von selbst weiter.",
-      "back": "Komm hierher zurück und klicke auf Habe ich erlaubt."
+      "back": "Komm hierher zurück und klicke auf Habe ich erlaubt.",
+      "backOn": "Komm hierher zurück. Der Agent macht von selbst weiter."
     },
+    "stillOff": "Schon eingeschaltet? macOS hat sich vielleicht eine frühere Version der App gemerkt. Wähle agentes.chat in der Liste aus und klicke auf −. Klicke dann auf + und wähle agentes.chat unter Programme.",
     "panes": {
       "screen": "Bildschirmaufnahme",
       "screen15": "Bildschirm- & Systemaudioaufnahme",

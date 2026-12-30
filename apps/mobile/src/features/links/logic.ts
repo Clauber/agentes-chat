@@ -67,6 +67,7 @@ export type AppHref =
   | "/connect-ai?ready=1"
   | "/usage"
   | "/usage?view=people"
+  | "/usage?view=departments"
   | typeof IMPROVEMENTS_HREF
   | "/dashboards"
   | "/ai-accounts"
@@ -335,6 +336,8 @@ export function notificationHref(
   if (n.kind === "plan_model_dropped") return isSafeId(s.agentId) ? `/agent-model/${s.agentId}` : null;
   // An agent paused on its budget: its page, where its budget is raised.
   if (n.kind === "budget_paused") return isSafeId(s.agentId) ? `/agent/${s.agentId}` : "/usage";
+  // A department near its monthly budget, or over it: Uso by department, where what is left of it shows.
+  if (n.kind === "department_budget") return "/usage?view=departments";
   // Someone gave an agent the person's plan, or one is almost at its limit: their AI accounts, each with its use and
   // the agents on it. Whom a plan serves is the account's own: AI accounts too, where each account opens its usage.
   if (n.kind === "plan_lent" || n.kind === "plan_serves" || n.kind === "plan_near_limit") return "/ai-accounts";

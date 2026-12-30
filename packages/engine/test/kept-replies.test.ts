@@ -494,6 +494,8 @@ describe("work asked out loud in a call, asked for more as its answer is written
   });
 });
 
+/** Every ask of a test is of one call. */
+const CALL_ID = crypto.randomUUID();
 /** Rui asked out loud in a call, as the voice service hands it over (`voiceHandoff`). */
 const askInCall = (w: World, words = "Como fechou novembro?") =>
   w.db.transaction((tx) =>
@@ -508,7 +510,7 @@ const askInCall = (w: World, words = "Como fechou novembro?") =>
         kind: "call_ask",
         from: "Ana",
         text: `Ana asked you this out loud just now: "${words}"`,
-        refs: { personId: w.owner.id, callId: crypto.randomUUID(), words },
+        refs: { personId: w.owner.id, callId: CALL_ID, words },
       },
     }),
   );

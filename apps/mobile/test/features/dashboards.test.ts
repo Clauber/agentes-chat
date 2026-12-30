@@ -47,7 +47,6 @@ import {
   lookColors,
   lookShade,
   mixHex,
-  moveWidgetTo,
   newWidgetAction,
   newWidgetBarLabel,
   phoneRows,
@@ -311,23 +310,6 @@ describe("dashboards on the phone (ADR 0135)", () => {
         ],
       ),
     ).toEqual(["Board"]);
-  });
-
-  test("Organize: a widget takes the place it is dropped at; a home board's tiles keep theirs", () => {
-    const tile = (id: string) => ({ id, type: "tile" as const });
-    const widget = (id: string) => ({ id, type: "widget" as const });
-    const items = [tile("waiting"), widget("a"), tile("working"), widget("b"), widget("c")];
-    const moved = (from: number, to: number) => moveWidgetTo(items, from, to).map((x) => x.id);
-    expect(moved(1, 0)).toEqual(["waiting", "b", "working", "a", "c"]);
-    expect(moved(0, 2)).toEqual(["waiting", "b", "working", "c", "a"]);
-    expect(moved(2, 0)).toEqual(["waiting", "c", "working", "a", "b"]);
-    for (const [from, to] of [
-      [0, -1],
-      [2, 3],
-      [5, 0],
-      [-1, 0],
-    ] as const)
-      expect(moved(from, to)).toEqual(items.map((x) => x.id));
   });
 
   test("a size is drawn as the room it takes on the board: its share of the columns and of the tallest's rows", () => {

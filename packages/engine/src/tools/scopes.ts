@@ -219,6 +219,15 @@ export const VAULT_LIST_TOOL = "vault_list";
 /** The tool whose grant stands for keeping things in the Vault: a password an agent makes checks it. */
 export const VAULT_SAVE_TOOL = "vault_save";
 
+/** A built-in scope's area, as the Access tab groups them (client `builtinArea` in `lib/access-levels.ts`). */
+export const areaOf = (scope: string) => {
+  const prefix = scope.split(":")[0] ?? "";
+  return prefix === "memory" ? "context" : prefix === "artifacts" ? "drive" : prefix;
+};
+
+/** The built-in areas an agent's Access tab shows a level for ("drive", "issues", "sandbox"…). */
+export const ACCESS_AREAS = [...new Set(Object.keys(BUILTIN_SCOPES).map(areaOf))];
+
 /** A built-in scope by name: own keys only, so "constructor" or "toString" never passes as one. */
 export const isBuiltinScope = (scope: string) => Object.hasOwn(BUILTIN_SCOPES, scope);
 

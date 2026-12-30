@@ -204,8 +204,11 @@ export function AddressScreen({
     );
   };
 
+  // Named after its server once there is an address.
+  const keyLabel = host ? t("mobile.connectors.keyLabel", { name: host }) : t("connectorUse.how.key");
   const keyRows = (
     <>
+      <GroupedHeader>{keyLabel}</GroupedHeader>
       <GroupedList>
         <KeyField
           value={key}
@@ -213,8 +216,7 @@ export function AddressScreen({
             setKey(value);
             setKeyError(null);
           }}
-          label={t("mobile.connectors.keyLabel", { name: host })}
-          placeholder={t("mobile.connectors.keyLabel", { name: host })}
+          label={keyLabel}
           onSubmit={() => void submit()}
         />
       </GroupedList>
@@ -381,21 +383,19 @@ export function AddressScreen({
                 )
               ) : null}
               {canHeaders ? (
-                <View style={styles.problem}>
-                  <RequestHeaders
-                    rows={headerRows}
-                    saved={[]}
-                    dropSaved={false}
-                    open={headersOpen}
-                    refused={refused}
-                    unreadable={null}
-                    onOpen={setHeadersOpen}
-                    onChange={(rows) => {
-                      setHeaderRows(rows);
-                      setRefused(null);
-                    }}
-                  />
-                </View>
+                <RequestHeaders
+                  rows={headerRows}
+                  saved={[]}
+                  dropSaved={false}
+                  open={headersOpen}
+                  refused={refused}
+                  unreadable={null}
+                  onOpen={setHeadersOpen}
+                  onChange={(rows) => {
+                    setHeaderRows(rows);
+                    setRefused(null);
+                  }}
+                />
               ) : null}
             </>
           ) : null}
@@ -428,7 +428,7 @@ const styles = StyleSheet.create({
   center: { textAlign: "center" },
   // The grouped lists at the screen's sides, under the art.
   groups: { paddingHorizontal: 16 },
-  // What isn't a grouped list (what went wrong, the headers, the own app's fields) keeps the lists' rhythm.
+  // What isn't a grouped list (what went wrong, the own app's fields) keeps the lists' rhythm.
   problem: { paddingTop: 16 },
   error: { paddingVertical: 16 },
 });

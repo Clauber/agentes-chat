@@ -76,6 +76,7 @@ import {
   proposeChannelMove,
   publishAgentsChanged,
   publishMachineAgentsChanged,
+  putOffTeamTasks,
   removeCredentialCopies,
   requireAgentManager,
   requirePermission,
@@ -486,6 +487,7 @@ const TeamProposalCard = z
       .nullable()
       .optional(),
     undoneAt: z.string().optional(),
+    tasksLaterAt: z.string().optional().openapi({ description: "Whoever created it put its first tasks off." }),
   })
   .openapi("TeamProposalCard", {
     description:
@@ -1578,6 +1580,22 @@ export function agentRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       return c.json(await undoTeam(teamDeps(), c.get("user").id, orgId, messageId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/team-proposals/{messageId}/later",
+      tags,
+      security,
+      summary: "Put off the first tasks under a team I created from its card: they don't show again",
+      request: { params: TeamParams },
+      responses: { 200: json(TeamCardResult), ...errors },
+    }),
+    async (c) => {
+      const { orgId, messageId } = c.req.valid("param");
+      return c.json(await putOffTeamTasks(teamDeps(), c.get("user").id, orgId, messageId), 200);
     },
   );
 

@@ -4,7 +4,15 @@
  * draws it on a canvas (`engine.ts`); the phone app reproduces it in a shader
  * and tests it against these functions (ADR 0035).
  */
-import { type AgentColorName, DEFAULT_SKY, EYE_COLOR, gradientOf, spriteBody, spriteGrid } from "../agent/engine.js";
+import {
+  type AgentColorName,
+  DEFAULT_SKY,
+  EYE_COLOR,
+  gradientOf,
+  type SkyPair,
+  spriteBody,
+  spriteGrid,
+} from "../agent/engine.js";
 import { BAYER, bayerAt } from "./bayer";
 
 // The dither lives on its own (`./bayer.ts`) so code shared with the client can take it without the agents' engine.
@@ -69,7 +77,7 @@ export function pixelOf(color: string): number {
  * A full sky in an agent's color: deep to near white. `sky` is the landing's own, unless the workspace has an accent
  * (`setSkyColors`): its agents wear that, and so does the sky over their computers.
  */
-export function agentTones(color: AgentColorName = "sky"): string[] {
+export function agentTones(color: AgentColorName | SkyPair = "sky"): string[] {
   const pair = gradientOf(color);
   if (pair === DEFAULT_SKY) return SKY_TONES;
   const [top, bottom] = pair;
@@ -102,7 +110,7 @@ export function glowTones(color: AgentColorName, surface: string): string[] {
 }
 
 /** The light version: from a surface only into the color's light tones (the sidebar). */
-export function softTones(color: AgentColorName, surface: string): string[] {
+export function softTones(color: AgentColorName | SkyPair, surface: string): string[] {
   const [top, bottom] = gradientOf(color);
   return [
     surface,
@@ -128,7 +136,7 @@ export function callTones(color: AgentColorName, surface: string): string[] {
 export const EYE = EYE_COLOR;
 
 /** The pixel agents' body on a sky of this color: deep enough for the white eyes (navy on the sky). */
-export const spriteTone = (color: AgentColorName = "sky") => spriteBody(color);
+export const spriteTone = (color: AgentColorName | SkyPair = "sky") => spriteBody(color);
 
 /* ---------- the field and the dither ---------- */
 
@@ -201,6 +209,34 @@ export interface SkyFrame {
   still: boolean;
   /** The pointer in this sky's pixels, and the seconds since it last moved (Infinity before it ever does). */
   pointer?: { x: number; y: number; idle: number };
+}
+
+/**
+ * One frame of a sky at `t` where there is no page (a picture the server draws), as pixels (`pixelOf`): its field and
+ * what it draws over it (`SkyOptions` in ./engine), without the pixel agents, the pointer's light or the calm zones.
+ */
+export function stillSky(
+  o: {
+    palette: readonly string[] | ((surface: string) => readonly string[]);
+    base: (u: number, v: number, t: number) => number;
+    blobs?: (t: number) => SkyBlob[];
+    after?: (frame: SkyFrame) => void;
+  },
+  w: number,
+  h: number,
+  surface: string,
+  t: number,
+): Uint32Array<ArrayBuffer> {
+  const tones = (typeof o.palette === "function" ? o.palette(surface) : o.palette).map(pixelOf);
+  const blobs = o.blobs?.(t) ?? [];
+  const buf = new Uint32Array(w * h);
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const f = blobsAt(blobs, x, y, w, h, o.base(x / w, y / h, t));
+      buf[y * w + x] = tones[ditherIndex(f, tones.length - 1, x, y)] as number;
+    }
+  o.after?.({ buf, w, h, t, tones, still: true });
+  return buf;
 }
 
 /** Whether a pixel agent at (x, y), `k` sky pixels per sprite pixel, comes within `pad` sky pixels of any box. */

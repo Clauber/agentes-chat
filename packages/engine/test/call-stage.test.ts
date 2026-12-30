@@ -223,13 +223,11 @@ test("what the call's work leads to shows too: a follow-up of it, and the collea
   await endCall(calls, call.id, "empty");
 });
 
-test("a run at work on something else keeps its files off the stage, even once it read the call's ask", async () => {
+test("a run at work on something typed keeps its files off the stage: what the call asks is work of its own", async () => {
   const { call, room } = await callWithAgent("stage-e");
   const working = await runOn(await typed(room.id, "Clean up the numbers"));
-  const { messageId, run } = await askedRun(call.id);
-  expect(run).toBeUndefined();
-  const [joined] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, working.id));
-  expect(joined?.pendingMessageIds).toEqual([messageId]);
+  const { run } = await askedRun(call.id);
+  expect(run?.id).not.toBe(working.id);
   const sheet = await makeLiveFile(f, "spreadsheet", { title: "Raw numbers" });
   const input = { orgId: f.org.id, agentId: f.agent.id, fileId: sheet.id, runId: working.id };
   expect(await callStageChanged(f, { ...input, here: true })).toBe(0);

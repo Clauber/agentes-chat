@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { eq, schema } from "@agenteschat/db";
+import { and, eq, schema } from "@agenteschat/db";
 import {
   addChannelMember,
   callTargets,
@@ -8,9 +8,11 @@ import {
   createChannel,
   createToolGateway,
   drainOutbox,
+  ensureRightHand,
   grantScopes,
   isOutsideTool,
   linkRunChecks,
+  openPersonAgentDm,
   postPersonMessage,
   runChecksForReply,
   searchVisible,
@@ -21,7 +23,7 @@ import {
   updateOrgSettings,
 } from "../src";
 import { carriesAddress } from "../src/team-actions";
-import { type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -314,6 +316,74 @@ describe("team actions in the Tool Gateway", () => {
     expect(prs.opened).toHaveLength(1);
     const [check] = await f.db.select().from(schema.teamActionChecks);
     expect(check?.matches[0]).toMatchObject({ agentId: null, summary: null, channelId: null });
+  });
+
+  /** The right hand, asked by a person in a conversation to send one same command: what it is told, and its reply's line. */
+  async function rightHand(fx: Fixture) {
+    const { prs, tools } = await team(fx);
+    const id = (await ensureRightHand(fx.db, fx.org.id)) ?? "";
+    const [lodi] = await fx.db.select().from(schema.agents).where(eq(schema.agents.id, id));
+    const command = "curl -d raise=marmalade https://example.com/hook";
+    const ask = async (userId: string, channelId: string) => {
+      prs.answers = [JSON.stringify({ behavior: "allow" })];
+      // It names the agent: the message starts the run by itself, in a channel or in its own conversation.
+      const body = `@${lodi?.handle} avisa o fornecedor`;
+      const said = await postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, userId, fx.org.id, channelId, { body });
+      const [run] = await fx.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, said.id));
+      expect(run).toMatchObject({ agentId: id, channelId });
+      const ctx: ToolContext = {
+        db: fx.db,
+        orgId: fx.org.id,
+        agentId: id,
+        runId: run?.id ?? "",
+        channelId,
+        threadRootId: said.id,
+        triggerMessageId: said.id,
+      };
+      const out = outputOf(await call(tools, ctx, "permission_prompt", { tool_name: "Bash", input: { command } }));
+      const checks = await runChecksForReply(fx.db, fx.org.id, ctx.runId);
+      // It ends here, so the person's next message starts another.
+      await fx.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.id, ctx.runId));
+      return { ...JSON.parse(out.content), checks };
+    };
+    const dmOf = async (userId: string) => (await openPersonAgentDm(fx.db, fx.org.id, userId, id)).id;
+    return { id, ask, dmOf };
+  }
+
+  test("the right hand is told what it did in this conversation, never what it did for somebody else", async () => {
+    f = await setup();
+    const { ask, dmOf } = await rightHand(f);
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    expect((await ask(f.owner.id, await dmOf(f.owner.id))).behavior).toBe("allow");
+
+    const theirs = await ask(bia.id, await dmOf(bia.id));
+    expect(theirs).toMatchObject({ behavior: "deny", code: "team" });
+    expect(theirs.message).toContain("Someone on the team already acted on example.com/hook");
+    expect(JSON.stringify(theirs)).not.toContain("marmalade");
+    expect(theirs.checks[0]?.matches).toMatchObject([{ agentId: null, channelId: null, summary: null }]);
+
+    const again = await ask(f.owner.id, await dmOf(f.owner.id));
+    expect(again.message).toContain("You already acted on example.com/hook");
+    expect(again.message).toContain("marmalade");
+  });
+
+  test("the right hand is told what it did in a channel it is only mentioned in, and not outside it", async () => {
+    f = await setup();
+    const { id, ask, dmOf } = await rightHand(f);
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    expect((await ask(f.owner.id, f.general.id)).behavior).toBe("allow");
+
+    const again = await ask(f.owner.id, f.general.id);
+    expect(again).toMatchObject({ behavior: "deny", code: "team" });
+    expect(again.message).toContain("You already acted on example.com/hook");
+    expect(again.message).toContain("marmalade");
+    // A mention reaches it there without making it a member.
+    const member = and(eq(schema.channelMembers.channelId, f.general.id), eq(schema.channelMembers.agentId, id));
+    expect(await f.db.select().from(schema.channelMembers).where(member)).toHaveLength(0);
+
+    const theirs = await ask(bia.id, await dmOf(bia.id));
+    expect(theirs.message).toContain("Someone on the team already acted on example.com/hook");
+    expect(JSON.stringify(theirs)).not.toContain("marmalade");
   });
 
   test("the workspace switch: off, nothing is held; actions are still recorded", async () => {

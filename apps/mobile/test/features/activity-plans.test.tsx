@@ -36,6 +36,20 @@ test("a plan almost at its limit says when it resets, after the model it is of, 
   expect(phone.opened).toEqual(["/ai-accounts"]);
 });
 
+const overBudget = notification({
+  id: "dept",
+  kind: "department_budget",
+  actors: [],
+  source: { label: "Engineering" },
+  latest: { percent: 109, text: "Engineering used 109% of this month's budget." },
+});
+
+test("a department near its budget says which and how much, once, in the inbox", async () => {
+  const said = await row(overBudget);
+  expect(said.match(/Engineering used 109% of this month's budget/g)).toHaveLength(1);
+  expect(said).not.toContain("Update the app");
+});
+
 test("routines that wait on one plan say how many and when it is back, while that is still ahead", async () => {
   const waiting = (count: number, resetsAt?: string) =>
     notification({
@@ -76,4 +90,19 @@ test("an ask several people made names them all, whatever it is for", async () =
       expect(controls().join(" | ")).toMatch(says);
     }
   }
+});
+
+test("a department near its budget, or over it: one sentence, which opens the usage by department", async () => {
+  const name = await row(
+    notification({
+      id: "budget",
+      kind: "department_budget",
+      actors: [],
+      source: { label: "Claude desk" },
+      latest: { text: "82%", percent: 82 },
+    }),
+  );
+  expect(name).toMatch(/^Claude desk used 82% of this month's budget\., (?!Claude desk|82%)/);
+  await press(/^Claude desk used/);
+  expect(phone.opened).toEqual(["/usage?view=departments"]);
 });

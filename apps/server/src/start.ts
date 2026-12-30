@@ -539,7 +539,10 @@ async function boot(
     appHost: new URL(config.PUBLIC_URL).hostname,
     dns: createDomainDns(isBlockedAddress),
   };
-  setAgentMailServer(adapters.agentMail ?? null, agentMail?.onlyOrgs, ownDomains, agentMail?.newAddresses);
+  setAgentMailServer(adapters.agentMail ?? null, agentMail?.onlyOrgs, ownDomains, agentMail?.newAddresses, {
+    orgs: agentMail?.signatureOrgs ?? [],
+    blobs: adapters.platformBlobs,
+  });
   enableAccountContacts(config.PUBLIC_URL, adapters.email);
   // Product analytics: queued only with a collector to send it to.
   enableProductEvents(Boolean(adapters.productAnalytics));

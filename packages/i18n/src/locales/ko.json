@@ -1023,7 +1023,7 @@
         "leadDots": "MCP로 dot이 ChatGPT에서 추가한 플러그인을 통해 이 워크스페이스에 접근해 여기에 에이전트를 직접 만들어요.",
         "howTo": "앱별 연결 방법",
         "paste": "이 요청을 앱에 붙여넣으세요:",
-        "prompt": "방금 연결한 agentes.chat MCP 서버({{url}})를 사용해 가지고 있는 것을 agentes.chat으로 옮겨 주세요. 먼저 import_summary를 호출해 이미 있는 것을 확인하고 중복되지 않게 하세요. 그다음 가지고 있는 각 에이전트, 지침, 스킬, 루틴마다 create_agent, create_skill, create_routine으로 같은 것을 만들고, 각 에이전트가 기억해야 할 내용은 add_memory로 저장하세요.",
+        "prompt": "방금 연결한 agentes.chat MCP 서버({{url}})를 사용해 가지고 있는 것을 agentes.chat으로 옮겨 주세요. 먼저 import_summary를 호출해 이미 있는 것을 확인하고 중복되지 않게 하세요. 그다음 가지고 있는 각 에이전트, 지침, 스킬, 루틴마다 create_agent, create_skill, create_routine으로 같은 것을 만들고, 각 에이전트가 기억해야 할 내용은 add_memory로 저장하세요. 각 에이전트를 쓸 수 있는 사람은 create_agent의 audience로 그대로 유지하세요. 지금 우리 팀 전체가 쓸 수 있으면 everyone, 일부만 쓸 수 있으면 people(각 사람은 전체 이메일로 list_people에서 찾기), 나만 쓸 수 있거나 알 수 없으면 owner로 하세요. 절대 추측하지 마세요. 이름이 같은 에이전트가 둘이면 각 이름에 부서를 덧붙이세요. create_agent는 이름마다 에이전트를 하나만 만듭니다. 마지막에 이미 있던 에이전트와, 에이전트를 쓸 수 있었지만 아직 워크스페이스에 없는 사람을 알려 주세요.",
         "promptLabel": "AI 앱에 보낼 요청",
         "copy": "요청 복사",
         "copied": "이제 AI 앱에 붙여넣으세요.",
@@ -1218,7 +1218,8 @@
         "channel_not_picked": "해당 채널을 가져오지 않아요.",
         "invalid": "불완전하거나 여기서 쓸 수 없는 형태로 왔어요.",
         "failed": "지금은 만들 수 없어요. 다시 시도하세요.",
-        "too_many_routines": "일시 중지된 상태로 와요. 해당 에이전트가 활성 루틴 한도에 도달했어요."
+        "too_many_routines": "일시 중지된 상태로 와요. 해당 에이전트가 활성 루틴 한도에 도달했어요.",
+        "wider_here": "지금 이 에이전트를 사용하는 사람 중 일부가 파일에 없습니다."
       },
       "whyExists": {
         "skill": "이 이름의 스킬이 이미 여기 있어요. 그대로 유지돼요.",
@@ -1373,6 +1374,16 @@
       "systemFilesHelp": "의존성, 캐시, node_modules와 .git 같은 폴더예요. 에이전트의 것만 읽어요.",
       "never": "키, 비밀번호, 채팅 기록은 절대 가져오지 않아요.",
       "private": "새 에이전트는 각 페이지에서 공유하기 전까지 나에게만 답해요.",
+      "access": {
+        "keep": "각 에이전트를 쓸 수 있던 사람 유지",
+        "onlyYou": "나만",
+        "wider": "에이전트를 선택하면 그 사람들도 파일에 담긴 내용을 받아요.",
+        "everyone": "여기 있는 모두",
+        "people_other": "나 외 {{count}}명",
+        "notHere": "아직 여기에 없음: {{names}}",
+        "left": "가져오지 않음: {{names}}",
+        "asOwner": "담당자 {{name}}"
+      },
       "go_other": "항목 {{count}}개 가져오기",
       "nothingNew": "모두 이미 여기 있어요.",
       "nothingToBring": "가져올 수 있는 게 없어요. 항목마다 이유가 나와 있어요.",
@@ -2085,6 +2096,7 @@
     "cantDecide": "지금은 내가 결정할 수 없어요",
     "budget": "에이전트당 추가 예산",
     "budgetHelp": "그 이상이면 요청이 나에게 와요.",
+    "budgetMax": "최대 {{amount}}까지예요.",
     "perMonth": "/월",
     "guidanceLabel": "{{name}}이(가) 나 대신 결정하는 방법",
     "guidanceHelp": "{{name}}이(가) 결정하기 전에 이 내용을 읽어요. 선택 사항이에요.",
@@ -2313,6 +2325,10 @@
     "themeSystem": "시스템",
     "themeLight": "라이트",
     "themeDark": "다크",
+    "darkTone": "다크 테마 색상",
+    "darkToneGraphite": "흑연",
+    "darkToneDarkGraphite": "진한 흑연",
+    "darkToneBlack": "검정",
     "language": "언어",
     "languageAuto": "자동({{language}})",
     "sounds": "사운드",
@@ -3080,6 +3096,7 @@
     "waiting_other": "{{names}}이(가) 승인을 기다리고 있어요",
     "handled_other": "{{names}}이(가) 답했어요",
     "passed_other": "아무도 답하지 않았어요",
+    "untaken": "이 요청을 맡은 에이전트가 없습니다",
     "failed_other": "{{names}}이(가) 답하지 못했어요",
     "asking_other": "{{names}}이(가) 답변을 기다리고 있어요",
     "outage_other": "{{names}}: AI가 응답하지 않아요 · 자동으로 다시 시도해요",
@@ -4121,6 +4138,7 @@
     "copied": "주소를 복사했어요",
     "settings": "이메일 설정",
     "search": "이메일 검색",
+    "refresh": "새로고침",
     "show": "보기",
     "folder": {
       "inbox": "받은 메일",
@@ -4162,6 +4180,10 @@
       "title": "{{name}}의 주소를 준비하고 있어요",
       "text": "많은 에이전트가 한꺼번에 주소를 받으면 시간이 걸릴 수 있어요."
     },
+    "held": {
+      "title": "요금제가 시작되면 {{name}}에게 주소가 생겨요",
+      "text": "요금제가 시작되면 주소가 생겨요"
+    },
     "failed": {
       "title": "{{name}}의 주소가 아직 준비되지 않았어요",
       "text": "계속 시도하고 있어요. 지금 직접 시도해도 돼요."
@@ -4187,6 +4209,7 @@
     "state": {
       "off": "꺼짐",
       "creating": "준비 중",
+      "held": "요금제가 시작되면",
       "failed": "아직 준비 안 됨"
     },
     "reason": {
@@ -4221,6 +4244,7 @@
       "person": "여기 누군가가 이 발신자의 이메일을 스팸으로 옮겨서 {{name}}은(는) 읽지 않아요.",
       "show": "본문 보기",
       "not": "스팸 아님, {{name}}이(가) 읽게 하기",
+      "notSpam": "스팸 아님",
       "textLabel": "이메일 내용",
       "noText": "본문이 없어요.",
       "moved": "받은 메일로 옮겼어요. 이제 {{name}}이(가) 읽을 수 있어요",
@@ -4292,6 +4316,41 @@
       },
       "strangers": "모르는 사람에게 보내는 답장에는 {{name}}의 지침과 {{org}} 설명을 쓸 수 있어요. {{name}}은(는) 읽을 수 있는 Wiki, 작업, 공유 파일, 팀 메모리, 공개 채널도 찾아볼 수 있어요. 그럴 때는 답장이 나가기 전에 사람이 승인해요.",
       "done": "완료"
+    },
+    "signature": {
+      "ai": "{{workspace}}의 AI 에이전트",
+      "title": "서명",
+      "of": "{{name}}의 서명",
+      "everyones": "모든 에이전트의 서명",
+      "made": "{{name}}용 이미지",
+      "madeOne": "에이전트용 이미지",
+      "madeEach": "에이전트별 이미지",
+      "picture": "내 이미지",
+      "text": "텍스트만",
+      "workspaces": "워크스페이스 서명",
+      "locked": "워크스페이스가 모든 에이전트에 같은 서명을 써요",
+      "sample": "목요일 오전 10시 좋아요. 의자는 하루 전에 도착해요.",
+      "sky": {
+        "color": "에이전트의 색",
+        "light": "라이트",
+        "day": "낮",
+        "night": "밤"
+      },
+      "line": "나만의 한 줄",
+      "example": "주문 및 배송",
+      "words": "내 텍스트",
+      "twoLines": "최대 두 줄까지 쓸 수 있어요.",
+      "choose": "이미지 고르기",
+      "change": "이미지 바꾸기",
+      "remove": "삭제",
+      "size": "800×200픽셀처럼 가로로 긴 이미지가 잘 맞아요.",
+      "drag": "끌어서 보이는 부분을 고르세요",
+      "use": "이 이미지 사용",
+      "follow": "워크스페이스 서명 사용",
+      "follows": "{{name}}의 서명이 이제 워크스페이스와 같아요",
+      "everyone": "모든 에이전트의 서명",
+      "madeForIt": "에이전트별로 만든 이미지",
+      "ownAllowed": "에이전트가 자기 서명을 쓸 수 있음"
     },
     "addressStays": "{{name}}의 이메일 주소는 그대로 {{address}}예요.",
     "workspace": {
@@ -5800,8 +5859,8 @@
   "question": {
     "answer": "답변",
     "placeholder": "내 답변",
-    "answered": "{{name}}님의 답변: <b>{{answer}}</b>",
-    "answeredByYou": "내 답변: <b>{{answer}}</b>",
+    "answered": "{{name}}님이 답변함",
+    "answeredByYou": "내가 답변함",
     "chip": "답변 대기 중",
     "group": "{{agent}}의 질문",
     "alreadyAnswered": "이미 답변했거나 닫힌 질문이에요.",
@@ -6127,6 +6186,7 @@
       "delete_items_other": "항목 {{count}}개를 Drive 휴지통으로 이동",
       "restore_files_other": "Drive 휴지통에서 파일 {{count}}개 복원",
       "request_branch_push": "{{repo}}의 {{branch}}에 푸시(24시간, 강제 푸시 없음)",
+      "send_file_to_url": "“{{name}}”을(를) {{host}}(으)로 보내기",
       "action": {
         "merge": "머지",
         "deploy": "배포",
@@ -6241,7 +6301,17 @@
     "calm": {
       "title": "모두 확인했어요"
     },
-    "firstRun": "첫 단계 · {{total}}개 중 {{done}}개"
+    "firstRun": "첫 단계 · {{total}}개 중 {{done}}개",
+    "customize": {
+      "open": "맞춤 설정",
+      "title": "홈 맞춤 설정",
+      "show": "홈에 표시",
+      "widgets": "위젯",
+      "later": "내용이 있을 때 표시돼요",
+      "hide": "홈에서 숨기기",
+      "hidden": "“{{name}}”을(를) 홈에서 숨겼어요",
+      "organize": "위젯 정리"
+    }
   },
   "notifications": {
     "title": "받은편지함",
@@ -6393,10 +6463,10 @@
       "browserProfileRequest": "<b>{{name}}</b> 님이 <b>{{agent}}</b>의 브라우저 프로필을 하나 더 요청해요",
       "desktopTaken": "<b>{{name}}</b> 님이 <b>{{agent}}</b>의 컴퓨터 화면 제어를 넘겨받았어요",
       "planLent": "<b>{{name}}</b> 님이 내 {{plan}} 플랜을 <b>{{agent}}</b>에 연결했어요",
-      "planNearWeekly": "<b>{{plan}}</b>이(가) 주간 한도의 {{percent}}%를 사용했어요",
-      "planNearMonthly": "<b>{{plan}}</b>이(가) 월간 한도의 {{percent}}%를 사용했어요",
       "planServes": "내 {{plan}}이(가) 이제 workspace 전체를 지원해요",
       "planModelDropped": "{{model}} 모델이 {{plan}}에서 빠졌어요. 다른 모델을 고를 때까지 <b>{{name}}</b>은(는) {{runs}}을(를) 써요.",
+      "planNearWeekly": "<b>{{plan}}</b>이(가) 주간 한도의 {{percent}}%를 사용했어요",
+      "planNearMonthly": "<b>{{plan}}</b>이(가) 월간 한도의 {{percent}}%를 사용했어요",
       "audienceNarrowed": "이제 <b>{{name}}</b>와 대화할 수 있는 사람은 나뿐이에요. 다른 사람의 플랜이 빠졌고, 내 플랜은 나에게만 응답해요.",
       "routineWaitingPlan": "<b>{{name}}</b>이(가) 루틴을 실행하려고 요금제 한도가 초기화되기를 기다리고 있어요",
       "routineWaitingPlanAt_other": "루틴 {{count}}개가 {{plan}}이(가) {{when}}에 돌아오기를 기다리고 있어요",
@@ -6743,6 +6813,7 @@
     "budgetDefaultChoice": "워크스페이스 기본값({{amount}})",
     "budgetOther": "다른 금액",
     "budgetInvalid": "0보다 큰 값을 입력하세요.",
+    "amountEither": "{{a}} 또는 {{b}}인가요? 둘 중 하나를 입력하세요.",
     "notFound": "이 에이전트는 존재하지 않거나 보관되었어요.",
     "notFoundTeam": "팀 보기"
   },
@@ -6945,8 +7016,8 @@
           "waits": "한도에 도달하면 초기화될 때까지 기다려요.",
           "now": "그동안 {{account}}(으)로 이어서 해요.",
           "waitsNow": "초기화될 때까지 기다려요.",
-          "ownFirst": "이 컴퓨터의 계정 먼저 사용",
-          "otherMaker": "{{account}}({{maker}})"
+          "otherMaker": "{{account}}({{maker}})",
+          "ownFirst": "이 컴퓨터의 계정 먼저 사용"
         },
         "pinned": "이 계정만",
         "pinnedHint": "한도에 도달하면 다음 계정으로 넘어가지 않고 이 계정이 초기화될 때까지 기다려요.",
@@ -9265,6 +9336,10 @@
       "label": "광고 읽기",
       "description": "광고 계정, 캠페인, 광고 세트, 광고를 나열하고 성과를 읽습니다."
     },
+    "meta_ads_pages_read": {
+      "label": "페이지 읽기",
+      "description": "로그인할 때 공유한 Facebook 페이지 목록을 보고 페이지가 게시한 내용을 읽습니다."
+    },
     "meta_ads_ads_write": {
       "label": "광고 관리",
       "description": "캠페인, 광고 세트, 광고를 만들고(항상 일시 중지 상태) 수정하고 일시 중지합니다. 활성화, 예산 변경, 보관, 삭제는 에이전트가 묻지 않기로 설정되지 않았다면 승인을 요청합니다."
@@ -9471,13 +9546,13 @@
     },
     "work": {
       "label": "{{name}}의 작업",
-      "downstream": "위임한 작업",
       "runningTitle": "{{name}}이(가) 작업 중이에요",
       "waitingTitle": "{{name}}이(가) 나를 기다리고 있어요",
       "finishedTitle": "{{name}}이(가) 마쳤어요",
       "finishedMeta": "{{when}} · {{name}}이(가) 넘김",
       "answer": "답하기",
       "stalledTitle": "{{name}}이(가) {{when}} 멈췄어요",
+      "downstream": "위임한 작업",
       "stalledText": "작업은 아직 {{name}}에게 있지만 진행 중인 실행이 없어요.",
       "started": "{{when}} 시작",
       "starting": "시작하는 중…",
@@ -12020,14 +12095,14 @@
       "title": "사용 순서",
       "sub": "한도에 이르면 에이전트는 다음 계정으로 넘어갑니다.",
       "group": "{{maker}} · {{computer}}",
+      "allMakers": "모든 제공업체",
+      "allMakersHint": "한도에 도달하면 에이전트는 제공업체와 상관없이 여유가 있는 다음 계정으로 이어서 하고, 첫 계정이 초기화되면 돌아와요. Google이 허용하지 않기 때문에 Gemini 계정에서 다른 Gemini 계정으로는 절대 넘어가지 않아요.",
       "signedOut": "로그아웃됨 · 건너뜀",
       "held": "보류됨 · 건너뜀",
       "oneAgents": "에이전트 하나만 사용 · 건너뜀",
       "none": "한 컴퓨터에 계정이 두 개 있으면 순서가 여기에 표시됩니다.",
       "fallback": "모든 플랜이 한도에 이르면 API 키로 계속하기",
-      "fallbackHint": "끄기: 에이전트는 첫 플랜이 갱신될 때까지 기다립니다. 켜기: 사용한 만큼 비용을 내는 워크스페이스의 API 키로 계속합니다. 미션은 계속하지 않습니다.",
-      "allMakers": "모든 제공업체",
-      "allMakersHint": "한도에 도달하면 에이전트는 제공업체와 상관없이 여유가 있는 다음 계정으로 이어서 하고, 첫 계정이 초기화되면 돌아와요. Google이 허용하지 않기 때문에 Gemini 계정에서 다른 Gemini 계정으로는 절대 넘어가지 않아요."
+      "fallbackHint": "끄기: 에이전트는 첫 플랜이 갱신될 때까지 기다립니다. 켜기: 사용한 만큼 비용을 내는 워크스페이스의 API 키로 계속합니다. 미션은 계속하지 않습니다."
     },
     "credits": {
       "label": "한도 후 ChatGPT 크레딧 사용",
@@ -12763,6 +12838,28 @@
     "autoApp": "자동",
     "autoHint": "{{agent}} 님이 허용된 앱 중에서 선택해요. 원하는 앱이 있다면 채팅에서 요청하세요.",
     "preference": "선호하는 앱",
+    "mode": {
+      "title": "스레드 기본 권한",
+      "ask": {
+        "title": "감독",
+        "description": "명령을 실행하고 파일을 바꾸기 전에 물어봅니다."
+      },
+      "edits": {
+        "title": "편집 자동 승인",
+        "description": "편집은 승인하고 다른 작업 전에는 물어봅니다."
+      },
+      "auto": {
+        "title": "자동",
+        "description": "AI가 일상적인 작업은 승인하고 위험한 작업은 물어봅니다. 이 모드를 사용할 수 없으면 스레드는 편집 자동 승인 또는 감독으로 실행됩니다. OpenCode는 항상 물어봅니다."
+      },
+      "full": {
+        "title": "전체 권한",
+        "description": "묻지 않고 명령을 실행하고 파일을 바꿉니다."
+      },
+      "fullConfirm": "이 연결로 에이전트가 시작하는 스레드는 아무에게도 묻지 않고 파일을 바꾸고 명령을 실행합니다.",
+      "fullAction": "전체 권한 주기",
+      "approvals": "agentes.chat의 승인은 그대로 적용되며, 항상 묻기로 설정된 에이전트는 계속 승인을 요청합니다."
+    },
     "storeT3": "채팅에서 에이전트에게 T3 Code 프로젝트 작업을 요청하세요.",
     "storeOrca": "채팅에서 Orca의 로컬 저장소로 작업하세요.",
     "storeMaestri": "채팅에서 Maestri 워크스페이스의 에이전트에게 코딩을 요청하세요.",
@@ -12928,33 +13025,11 @@
     },
     "audit": {
       "destination_changed": "에이전트의 코딩 앱 또는 프로젝트를 변경함",
+      "mode_changed": "코딩 앱의 권한을 {{mode}}(으)로 변경함",
       "started": "코딩 작업을 시작함",
       "sent": "코딩 작업에 지침을 보냄",
       "stopped": "코딩 작업을 중지함",
-      "merged": "코드 세션의 PR을 병합함",
-      "mode_changed": "코딩 앱의 권한을 {{mode}}(으)로 변경함"
-    },
-    "mode": {
-      "title": "스레드 기본 권한",
-      "ask": {
-        "title": "감독",
-        "description": "명령을 실행하고 파일을 바꾸기 전에 물어봅니다."
-      },
-      "edits": {
-        "title": "편집 자동 승인",
-        "description": "편집은 승인하고 다른 작업 전에는 물어봅니다."
-      },
-      "auto": {
-        "title": "자동",
-        "description": "AI가 일상적인 작업은 승인하고 위험한 작업은 물어봅니다. 이 모드를 사용할 수 없으면 스레드는 편집 자동 승인 또는 감독으로 실행됩니다. OpenCode는 항상 물어봅니다."
-      },
-      "full": {
-        "title": "전체 권한",
-        "description": "묻지 않고 명령을 실행하고 파일을 바꿉니다."
-      },
-      "fullConfirm": "이 연결로 에이전트가 시작하는 스레드는 아무에게도 묻지 않고 파일을 바꾸고 명령을 실행합니다.",
-      "fullAction": "전체 권한 주기",
-      "approvals": "agentes.chat의 승인은 그대로 적용되며, 항상 묻기로 설정된 에이전트는 계속 승인을 요청합니다."
+      "merged": "코드 세션의 PR을 병합함"
     }
   },
   "codeSessions": {
@@ -13463,9 +13538,9 @@
     "change": "색상 변경",
     "useDefault": "기본값 사용",
     "suggested": "추천 색상",
+    "reset": "기본 색상으로 되돌렸어요.",
     "sampleMention": "@에이전트",
-    "sampleLink": "링크",
-    "reset": "기본 색상으로 되돌렸어요."
+    "sampleLink": "링크"
   },
   "look": {
     "previous": "이전",
@@ -14559,10 +14634,6 @@
     "close": "닫기",
     "closed": "{{title}} · 닫힘",
     "reopen": "다시 보기",
-    "answeredBy": "{{name}}이(가) 선택함",
-    "receipt_other": "질문 {{count}}개에 답했어요",
-    "receiptBy_other": "{{name}}이(가) 질문 {{count}}개에 답했어요",
-    "fold": "접기",
     "failed": "선택이 전송되지 않았어요. 다시 시도해 주세요.",
     "tooLongFix": "답변을 줄여 주세요.",
     "recommended": "추천",
@@ -15517,7 +15588,7 @@
         "2": "분노 클릭, 데드 클릭, 오류 찾기"
       },
       "meta_ads": {
-        "1": "캠페인과 성과 보기",
+        "1": "캠페인, 성과, 내 페이지 보기",
         "2": "캠페인 만들기와 조정",
         "ask": "광고 활성화와 예산 변경은 항상 승인을 요청합니다"
       },
@@ -16868,6 +16939,8 @@
       "list_campaigns": "캠페인 목록",
       "list_ad_sets": "광고 세트 목록",
       "list_ads": "광고 목록",
+      "list_pages": "페이지 목록 보기",
+      "list_page_posts": "페이지 게시물 보기",
       "create_campaign": "캠페인 만들기",
       "create_ad_set": "광고 세트 만들기",
       "create_ad": "광고 만들기",
@@ -16992,6 +17065,22 @@
       "every": "모두",
       "allLevel": "선택한 에이전트 모두의 접근 권한",
       "mixed": "혼합"
+    },
+    "resources": {
+      "title": "광고 계정과 페이지",
+      "help": "에이전트는 선택한 항목만 사용합니다.",
+      "all": "모두 선택",
+      "search": "이름 또는 ID로 검색",
+      "adAccounts": "광고 계정",
+      "pages": "페이지",
+      "adAccountsOf_other": "광고 계정 {{count}}개 중 {{chosen}}개",
+      "pagesOf_other": "페이지 {{count}}개 중 {{chosen}}개",
+      "business": "비즈니스: {{name}}",
+      "noneAdAccounts": "공유된 광고 계정이 없습니다. 추가하려면 다시 연결하고 Meta 화면에서 선택하세요.",
+      "nonePages": "공유된 페이지가 없습니다. 추가하려면 다시 연결하고 Meta 화면에서 선택하세요.",
+      "failed": "Meta가 이 목록을 보내지 않았습니다.",
+      "saved": "이제 에이전트가 사용하는 항목: {{what}}",
+      "readOnly": "앱을 관리하는 사람만 바꿀 수 있어요."
     },
     "adjust": "조정",
     "opening": "{{name}} 페이지를 여는 중…",
@@ -17772,6 +17861,7 @@
     "upload": "파일 업로드",
     "uploading": "“{{name}}” 업로드 중…",
     "uploaded": "“{{name}}”이(가) Drive에 있어요.",
+    "uploadedMany_other": "파일 {{count}}개가 Drive에 있어요.",
     "uploadVersion": "새 버전 업로드",
     "uploadingVersion": "업로드 중…",
     "tooLarge": "“{{name}}”이(가) 파일당 한도인 {{max}}를 넘어요.",
@@ -17887,6 +17977,7 @@
       "personNotMember": "{{personName}}님은 이 채널에 없고, 사람을 추가할 수 있는 건 채널을 만든 사람이나 관리자뿐이에요. 그중 한 명에게 {{personName}}님을 먼저 추가해 달라고 요청하세요.",
       "personSelf": "이미 이 통화에 참여 중이에요.",
       "personMayNot": "{{name}}님은 이 워크스페이스의 통화에 참여할 수 없어요.",
+      "taskPeople": "이 대화에는 사람이 너무 많아 대화 밖의 사람에게 작업을 맡길 수 없어요.",
       "guestInvite": "다이렉트 대화에 있는 사람만 다른 사람을 부르거나 에이전트를 바꿀 수 있어요.",
       "notIn": "녹화하려면 먼저 통화에 참여하세요.",
       "recording": {
@@ -17941,6 +18032,7 @@
     },
     "said": {
       "gone": "이제 여기에 없어요. 뒤로 가서 다시 시도해 주세요.",
+      "oldServer": "이 작업을 하려면 지금보다 새로운 버전의 agentes.chat이 필요해요. 업데이트된 후 다시 시도해 주세요.",
       "alreadyDone": "이미 답변했거나 끝났어요. 다시 열어서 상태를 확인해 주세요.",
       "changed": "그사이 변경됐어요. 다시 열고 한 번 더 시도해 주세요.",
       "tooLateUndo": "이제 되돌릴 수 없어요. 직접 바꿔 주세요.",
@@ -18022,7 +18114,15 @@
       "fileHeld": "이 이메일은 지금 보류되어 있어 파일을 열 수 없어요.",
       "fileVirus": "이 이메일에 바이러스가 있어 파일을 열 수 없어요.",
       "fileTooLarge": "이 파일은 {{maxMb}} MB를 넘어 여기서 열 수 없어요. 보낸 사람에게 링크를 요청하세요.",
-      "serviceDown": "이메일 서비스가 지금 응답하지 않아요. 1분 후에 다시 시도하세요."
+      "serviceDown": "이메일 서비스가 지금 응답하지 않아요. 1분 후에 다시 시도하세요.",
+      "signature": {
+        "money": "돈이나 비밀번호를 요구하는 것처럼 보여서 서명에 쓸 수 없어요. 바꾼 뒤 저장하세요.",
+        "poses": "다른 회사나 사람의 것처럼 보여서 서명에 쓸 수 없어요. 바꾼 뒤 저장하세요.",
+        "link": "서명에는 웹 주소, 이메일 주소, 전화번호, QR 코드를 넣을 수 없어요. 빼고 저장하세요.",
+        "unsafe": "누군가를 불쾌하게 하거나 해칠 수 있어서 서명에 쓸 수 없어요. 바꾼 뒤 저장하세요."
+      },
+      "signatureUnchecked": "지금은 확인할 수 없어서 아무것도 바뀌지 않았어요. 1분 후에 다시 시도하세요.",
+      "signatureLocked": "이 워크스페이스는 모든 에이전트에 같은 서명을 써요."
     },
     "emailDomain": {
       "invalid": "example.com처럼 가지고 있는 도메인을 입력하세요.",
@@ -21258,8 +21358,8 @@
     "moveFailed": "지금은 이 작업을 옮길 수 없습니다.",
     "viewQuestion": "질문 보기",
     "viewApproval": "요청 보기",
-    "openConversation": "대화 열기",
     "lastSaid": "마지막 말 · {{time}}",
+    "openConversation": "대화 열기",
     "plan": "에이전트의 계획",
     "planProgress": "{{total}}개 중 {{done}}개",
     "lastUpdate": "마지막 업데이트",
@@ -21375,14 +21475,14 @@
       "doing": "{{name}} {{doing}}",
       "yourApproval": "{{name}}이(가) 내 승인을 기다려요",
       "yourAnswer": "{{name}}이(가) 내 답변을 기다려요",
-      "helping": "{{to}}이(가) {{from}} 돕는 중",
+      "helping": "{{to}} 작업 중, {{from}} 요청",
       "done": "{{to}}이(가) 끝냈어요. {{from}}이(가) 작성 중",
       "notDone": "{{to}}이(가) 끝내지 못했어요. {{from}}이(가) 작성 중",
       "handedOff": "{{to}}이(가) {{from}}이(가) 넘긴 일을 하는 중"
     },
     "consultLine": {
       "answering": "{{name}}에게 답하는 중",
-      "helping": "{{name}} 돕는 중",
+      "helping": "작업 중, {{name}} 요청",
       "yourApproval": "내 승인을 기다려요",
       "yourAnswer": "내 답을 기다려요",
       "waitingApproval": "승인을 기다려요",
@@ -21502,7 +21602,7 @@
       "talk": "{{name}}과(와) 대화",
       "missing": "이 대화는 더 이상 여기에 없어요.",
       "missingWhy": "삭제되었거나, 요청된 곳을 더 이상 볼 수 없어요.",
-      "helping": "{{name}} 돕는 중",
+      "asked": "{{name}} 요청",
       "see": "대화 보기",
       "whole": "전체 대화 보기",
       "relay": "{{name}}의 답변: {{excerpt}}. 대화 보기"
@@ -21925,6 +22025,8 @@
     "sayHiPerson": "{{name}}님에게 인사하기",
     "sayHiChannel": "#{{channel}}에서 인사하기",
     "sayHiText": "@로 에이전트를 멘션하면 대화에 참여해요.",
+    "noAgentChannel": "#{{channel}}에 아직 에이전트가 없어요",
+    "noAgentText": "에이전트를 추가하면 여기서 답변을 받을 수 있어요.",
     "readOnlyEmpty": "메시지가 여기에 나타나요",
     "suggestions": "시작하기 좋은 질문",
     "suggest": {
@@ -22774,13 +22876,15 @@
       "helpingYou": "내가 돕는 중",
       "watch": "지켜보기",
       "continue": "계속",
-      "doneBy": "{{name}}님이 {{time}}에 완료했어요. {{agent}}이(가) 페이지를 다시 읽고 이어 갔어요.",
-      "doneByYou": "내가 {{time}}에 완료했어요. {{agent}}이(가) 페이지를 다시 읽고 이어 갔어요.",
-      "doneAt": "{{time}}에 완료했어요. {{agent}}이(가) 페이지를 다시 읽고 이어 갔어요.",
-      "failed": "잘 안 됐어요.",
-      "expired": "제시간에 아무도 열지 않았어요. {{name}}이(가) 멈추고 알렸어요.",
-      "cancelled": "요청을 취소했어요.",
-      "withdrawn": "{{name}}에게 더 이상 필요하지 않아요.",
+      "doneBy": "{{name}}님이 완료했어요",
+      "doneByYou": "내가 완료했어요",
+      "done": "완료했어요",
+      "failed": "잘 안 됐어요",
+      "expired": "제시간에 아무도 열지 않았어요",
+      "leftBy": "{{name}}님이 열었지만 돌려주지 않고 나갔어요",
+      "leftByYou": "내가 열었지만 돌려주지 않고 나갔어요",
+      "cancelled": "요청을 취소했어요",
+      "withdrawn": "{{name}}에게 더 이상 필요하지 않아요",
       "busy": "이미 다른 사람이 돕고 있어요.",
       "openFailed": "지금은 열 수 없어요. 다시 시도하세요."
     },
@@ -23433,10 +23537,7 @@
     "seeWhole": "전체 화면 보기",
     "card": {
       "group": "{{name}}의 컴퓨터 도움 요청",
-      "where": "{{name}}의 화면에서",
-      "doneBy": "{{time}}에 {{name}}님이 완료했어요. {{agent}}이(가) 화면을 다시 보고 계속했어요.",
-      "doneByYou": "{{time}}에 내가 완료했어요. {{agent}}이(가) 화면을 다시 보고 계속했어요.",
-      "doneAt": "{{time}}에 완료했어요. {{agent}}이(가) 화면을 다시 보고 계속했어요."
+      "where": "{{name}}의 화면에서"
     },
     "after": {
       "titleNoSite": "화면을 사용함",
@@ -24025,7 +24126,6 @@
       "size": "크기",
       "remove": "제거",
       "drag": "끌어서 이동",
-      "fixed": "고정됨",
       "role": "옮길 수 있는 위젯",
       "help": "스페이스나 Enter로 카드를 집고, 화살표로 옮기고, 스페이스나 Enter로 놓고, Esc로 취소해요. 화살표만 누르면 한 칸씩 옮겨져요.",
       "picked": "“{{title}}”을(를) 집었어요. 화살표로 옮기고, 스페이스로 놓고, Esc로 취소해요.",
@@ -26966,7 +27066,7 @@
     "inviteJoins": "아직 이 채널에 없음",
     "inviteGuest": "이 대화에 없는 사람, 통화에만 참여해요",
     "guestName": "다이렉트 통화",
-    "guestMark": "이 대화에 없는 사람",
+    "guestMark": "이 대화에 참여하지 않음",
     "guestChat": "이 채팅과 대화록, 녹화는 다이렉트 대화에 남아요.",
     "inviteIn": "이미 통화 중",
     "ringing": "전화 거는 중",
@@ -27163,6 +27263,14 @@
       "inTurn": "먼저 하던 일을 끝낼게요. 이건 바로 다음에 할게요.",
       "inChat": "답은 채팅에 있어요.",
       "askInChat": "채팅에 질문을 남겼어요.",
+      "own": {
+        "question": "{{question}} 우리 대화에서 답해 주세요.",
+        "approval": "계속하기 전에 우리 대화에서 승인해 주세요.",
+        "input": "계속하기 전에 우리 대화에서 필요한 걸 주세요.",
+        "noAi": "지금은 쓸 수 있는 AI가 없어서 아직 할 수 없어요. 무엇이 필요한지 우리 대화에 나와 있어요.",
+        "inChat": "답은 우리 대화에 있어요.",
+        "askInChat": "우리 대화에 질문을 남겼어요."
+      },
       "wait": {
         "plan": "제 요금제가 한도에 도달했어요. 초기화되는 대로 할게요.",
         "planAt": "제 요금제가 한도에 도달했어요. 초기화되는 {{when}}에 할게요.",
@@ -27313,7 +27421,13 @@
     "decisions": "결정 사항",
     "summary": "요약",
     "makeTasks": "작업 만들기",
-    "tasksMade": "작업 만들어짐",
+    "makeMore": "작업 더 만들기",
+    "createCount_other": "작업 {{count}}개 만들기",
+    "takenOne": "작업 #{{number}}은(는) 이미 만들어졌어요.",
+    "taken_other": "작업 {{count}}개는 이미 만들어졌어요.",
+    "beingMade": "이 작업은 이미 만들고 있어요.",
+    "tookOn": "회의에서 맡은 사람: {{name}}",
+    "notMade_other": "작업 {{count}}개를 만들지 못했어요.",
     "open": "요약 열기",
     "recap": "요약",
     "transcript": "대화록",

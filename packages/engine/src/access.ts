@@ -26,8 +26,10 @@ import { place } from "./places";
 import { isRightHand, isRightHandId, RIGHT_HAND_COMPUTER_GRANTS, RIGHT_HAND_GRANTS } from "./right-hand";
 import { isSensitive } from "./tools/gateway";
 import {
+  ACCESS_AREAS,
   type AccessState,
   ALL_TOOLS,
+  areaOf,
   BUILTIN_SCOPES,
   CONNECTOR_ALL,
   freshGrantedKeys,
@@ -1147,15 +1149,6 @@ export function hasApp(grants: ScopeGrant[], id: string, any = false): boolean {
 
 const AREA_LINE = "area:";
 const lineArea = (id: string) => (id.startsWith(AREA_LINE) ? id.slice(AREA_LINE.length) : null);
-
-/** A built-in scope's area, as the Access tab groups them (client `builtinArea` in `lib/access-levels.ts`). */
-const areaOf = (scope: string) => {
-  const prefix = scope.split(":")[0] ?? "";
-  return prefix === "memory" ? "context" : prefix === "artifacts" ? "drive" : prefix;
-};
-
-/** The built-in areas an agent's Access tab shows a level for ("drive", "issues", "sandbox"…). */
-export const ACCESS_AREAS = [...new Set(Object.keys(BUILTIN_SCOPES).map(areaOf))];
 
 const areaScopes = (area: string) => Object.keys(BUILTIN_SCOPES).filter((s) => areaOf(s) === area);
 

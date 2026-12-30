@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
-import { asked, ENG_ID, ORG_ID, on, press, pressable, seedState, show, words } from "../render";
+import { given } from "../native";
+import { asked, ENG_ID, ORG_ID, on, press, pressable, seedState, show, toPress, words } from "../render";
 import { message } from "./fixtures";
 
 const { ChatScreen } = await import("../../src/features/chat/ChatScreen");
@@ -33,8 +34,17 @@ test("where no agent answers me, my last message says whom they answer and asks 
     ORG_ID,
     { messageId: "m-mine", agentId: expect.any(String) },
   ]);
-  expect(words()).toContain("Asked João.");
+  expect(words()).toMatch(/Asked .*João\./);
   expect(pressable("Ask João")).toBeNull();
+});
+
+test("VoiceOver reaches the way to ask, though my message names nobody", async () => {
+  await show(<ChatScreen channelId={ENG_ID} />, { state: silent() });
+  // What is one element to VoiceOver hides every button in it.
+  const hiddenIn: (string | null)[] = [];
+  for (let el = toPress("Ask João").parentElement; el; el = el.parentElement)
+    if (given.get(el)?.accessible) hiddenIn.push(el.textContent);
+  expect(hiddenIn).toEqual([]);
 });
 
 test("a message for a person says nothing", async () => {

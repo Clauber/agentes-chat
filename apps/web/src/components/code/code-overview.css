@@ -1,8 +1,6 @@
 /*
  * A code session's overview (ADR 0215 §4): the side panel as one stack of sections, one under another, each with a
- * header that folds it. No card, tint, radius or bar on a section: one hairline between two. Nothing here sets
- * `container-type`, `contain`, `isolation` or a transform on what holds a screen: the computer's full screen is
- * `position: fixed` (`.code-sstage.is-full`, code.css) and has to reach the window, over every header.
+ * header that folds it. No card, tint, radius or bar on a section: one hairline between two.
  */
 /* Beside the conversation, never under 300 wide. Both classes: `.code-pane` (code.css) makes it a column with no least
    width, and this wins whichever sheet the page links first. */

@@ -1,6 +1,7 @@
 import { type BlockChange, newClientId, useBlockReply, useBlockValues } from "@agenteschat/client";
 import type { ChartSpec } from "@agenteschat/client/lib/chart";
 import { formatTime } from "@agenteschat/client/lib/format";
+import { useTypedNumber } from "@agenteschat/client/lib/use-typed-number";
 import { BoundedMap, Button, Disclosure, Field, Input, Segmented, Switch, Textarea } from "@agenteschat/ui";
 import {
   type BlockViewPart,
@@ -185,6 +186,25 @@ function Parts({ parts, values }: { parts: BlockViewPart[]; values: Values }) {
   );
 }
 
+type FieldPart = Extract<BlockViewPart, { kind: "field" }>;
+
+function NumberField({ part: p, onChange }: { part: FieldPart; onChange: (value: string) => void }) {
+  const { t, i18n } = useTranslation();
+  const number = useTypedNumber(t, i18n.language, p.value, onChange);
+  return (
+    <Field label={p.label} error={number.question}>
+      <Input
+        inputMode="decimal"
+        value={number.text}
+        placeholder={p.placeholder}
+        invalid={number.invalid}
+        onChange={(e) => number.type(e.target.value)}
+        onBlur={number.leave}
+      />
+    </Field>
+  );
+}
+
 function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
   const id = useId();
   const set = (raw: unknown) => {
@@ -245,18 +265,13 @@ function Part({ part: p, values }: { part: BlockViewPart; values: Values }) {
         </div>
       );
     case "field":
+      if (p.input === "number") return <NumberField part={p} onChange={set} />;
       return (
         <Field label={p.label}>
           {p.input === "textarea" ? (
             <Textarea value={p.value} placeholder={p.placeholder} onChange={(e) => set(e.target.value)} />
           ) : (
-            <Input
-              type={p.input}
-              inputMode={p.input === "number" ? "decimal" : undefined}
-              value={p.value}
-              placeholder={p.placeholder}
-              onChange={(e) => set(e.target.value)}
-            />
+            <Input type={p.input} value={p.value} placeholder={p.placeholder} onChange={(e) => set(e.target.value)} />
           )}
         </Field>
       );

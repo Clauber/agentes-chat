@@ -108,6 +108,7 @@ test("email that waits at the provider is an error in the log, once, with nobody
     bcc: [],
     subject: "Opening hours",
     text: "We open at nine.",
+    html: null,
     approved: false,
     lastEvent: "queued",
     attachments: [],

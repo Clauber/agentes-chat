@@ -38,15 +38,17 @@ log then warns of a `Host` that is no address of this server). If the app has th
 answer nothing, except the app's own addresses (`PUBLIC_URL`, `EXTRA_TRUSTED_ORIGINS`). The web server needs
 to forward only:
 
-- GET and HEAD for `/`, `/s/`, `/api/public-drive/`, `/assets/`, `/report` and `/robots.txt`, preserving
-  range requests and the `Accept` and `Sec-Fetch-*` headers, which tell a person's visit from a program's;
+- GET and HEAD for `/`, `/s/`, `/api/public-drive/`, `/api/fonts/`, `/assets/`, `/report` and `/robots.txt`,
+  preserving range requests and the `Accept` and `Sec-Fetch-*` headers, which tell a person's visit from a
+  program's. Without `/api/fonts/`, presentations show in the browser's own fonts;
 - POST for `/report`, with the `Origin` header.
 
 Keep link paths out of proxy logs and caches. The hostname needs no entry in `EXTRA_TRUSTED_ORIGINS`: one
 listed there stays an address of the app. Setting the URL alone does not make a private host reachable.
 Share a test file and open the copied address from a signed-out browser on the recipient's network.
 
-The address answers at most 300 requests a minute from one network, and as many for the pages' own scripts.
+The address answers at most 300 requests a minute from one network, and 3,000 for the pages' own
+scripts and fonts: one visit to a presentation loads some 90 of them.
 
 With `CONTENT_REPORT_EMAIL=abuse@example.com` and email on, every link's page also has **Report**, a short
 form anyone can send. You get one email per report, with the link and the ids of its workspace, its file
@@ -821,7 +823,7 @@ them unreadable.
 | `agentes-server service install` | Starts it with this computer: at login on macOS (launchd), from boot on Linux (a systemd user unit, kept after you log out). `uninstall` and `status` too. |
 | `agentes-server migrate` | Updates the database to this version, then exits (every start does it too). |
 | `agentes-server db dump --out agentes.sql` | The whole database as SQL. |
-| `agentes-server db restore --in agentes.sql` | A dump into a folder with no database yet (or the upgrade, below). A Postgres server's dump must be made with `pg_dump --inserts --no-owner --no-privileges`. If it fails, the folder stays as it was. |
+| `agentes-server db restore --in agentes.sql` | A dump into a folder with no database yet (or the upgrade, below). It also takes a Postgres server's plain `pg_dump` in UTF-8, whose owners and grants are left out, but not an archive (`-Fc`, `-Ft`). If it fails, the folder stays as it was. |
 | `agentes-server db check` | Opens the database and prints what wrote it. |
 | `agentes-server telemetry` | Prints the next usage report, exactly, and sends nothing. |
 | `agentes-server version` | Its version, and its PGlite's and Postgres's. |
@@ -1007,7 +1009,7 @@ ones a self-hosted instance usually touches:
 | `LANDING_URL` | | The agentes.chat landing page's address, which turns on its waiting list. Leave it unset. |
 | `SMTP_URL` | | Email through your SMTP server: `smtps://user:password@smtp.example.com:465`, or `smtp://` for STARTTLS on 587, which is then required (`?requireTLS=false` at the end allows a relay without TLS on a trusted network). |
 | `MILLIONSEND_API_KEY`, `MILLIONSEND_API_URL` | `https://api.millionsend.com` for the URL | Email through a Resend-compatible API instead: MillionSend, your own MillionSend, or Resend (`https://api.resend.com`). |
-| `AGENT_MAIL_API_KEY`, `AGENT_MAIL_API_URL`, `AGENT_MAIL_WEBHOOK_SECRET`, `AGENT_MAIL_DOMAIN` | | Email addresses for agents, through MillionSend: all four or none (below). `AGENT_MAIL_ONLY_ORGS` keeps them to some workspaces, `AGENT_MAIL_NEW_ADDRESSES=off` gives no agent a new one by itself, and `AGENT_MAIL_OWN_DOMAIN_ORGS` says which may use a domain of their own. |
+| `AGENT_MAIL_API_KEY`, `AGENT_MAIL_API_URL`, `AGENT_MAIL_WEBHOOK_SECRET`, `AGENT_MAIL_DOMAIN` | | Email addresses for agents, through MillionSend: all four or none (below). `AGENT_MAIL_ONLY_ORGS` keeps them to some workspaces, `AGENT_MAIL_NEW_ADDRESSES=off` gives no agent a new one by itself, `AGENT_MAIL_OWN_DOMAIN_ORGS` says which may use a domain of their own, and `AGENT_MAIL_SIGNATURE_ORGS` which sign with a picture. |
 | `EMAIL_FROM`, `EMAIL_REPLY_TO` | `agentes.chat <ping@HOST>`, HOST being the host of `PUBLIC_URL` | Sender of the app's emails. Its domain must be verified with your email provider. |
 | `EMAIL_ART` | `auto` | Where emails get their pictures (the logo, agents' faces): from this server's `/email/` when its address is public, else attached to each message. `attach` always attaches them, for a public address people outside still can't open (an access proxy, a VPN, an IP allowlist). |
 | `FILES_DIR` | `/data/files`, set by the compose file | Folder for uploaded files, on the `files` volume. |
@@ -1134,6 +1136,12 @@ name servers, so let it reach port 53 (UDP and TCP) of public addresses, or thro
 on where it can't, which may take hours to see a new record. Each domain is added to your MillionSend team and deleted from it when the workspace removes
 it, or after 30 days without its DNS records, so its emails count for that team like all the others. A domain whose email already goes somewhere else is refused:
 a name under it, such as `agents.example.com`, works.
+
+An agent's emails end with its name and `AI agent at <workspace>`, in the workspace's language. List a workspace in `AGENT_MAIL_SIGNATURE_ORGS` (ids, or
+`*` for every one) and the first email of each conversation also carries a picture the server draws of the agent, with
+its name and the workspace's. People can pick its background, or have the agent sign with a picture or a text of their
+own. Jev checks what they write or upload before it is saved: without a Jev key the workspace's small model reads the
+text, nothing looks at a picture, and only addresses and phone numbers in the text are always refused.
 
 **Password reset** needs email, so it shows only with `SMTP_URL` or `MILLIONSEND_API_KEY` set: "Forgot
 my password" on the sign-in page emails a link to the web app's reset page (`/reset-password`).
@@ -2472,7 +2480,7 @@ where it can reach them (`S3_*`, or Postgres without `FILES_DIR`), and one on th
 outside Docker a `PORT` of its own. The built-in database (on this computer, without Docker) belongs
 to one process and takes no worker.
 
-Each process brakes before the kernel stops it: its job slots stop growing past 70% of its container's
+Each process brakes before the kernel stops it: its job slots stop growing past 80% of its container's
 memory limit and its long jobs shed past 85%, so the limit is what decides when. Once workers take
 the runs, the app mostly holds the open apps' connections: give it `AGENTES_MEMORY=4g` and
 `OUTBOX_MAX_IN_FLIGHT_CEILING=32`, and each worker its own `AGENTES_WORKER_MEMORY` (`8g`, as above).
@@ -2481,7 +2489,8 @@ reconnects to the others, instead of the whole machine swapping.
 
 A worker whose memory keeps it from taking the runs that wait, for two minutes, stops on its own as for a
 deploy (its log says `starts over`) and hands its work back: `restart: unless-stopped`, as above, starts
-it again. Elsewhere, have your supervisor start it again after any exit, a clean one too.
+it again. Beside another worker it does so earlier, one at a time: once its memory only grew and passes 70%
+of its limit, at a minute when no run waits. Elsewhere, have your supervisor start it again after any exit, a clean one too.
 
 When a process is overloaded (its event loop late by over `LOAD_SHED_EVENT_LOOP_MS`, or a database
 connection slower than `LOAD_SHED_DB_WAIT_MS` to come), it turns new connections and the apps' reads

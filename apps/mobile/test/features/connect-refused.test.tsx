@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { type ApiClient, ApiError, type ConnectorDef, type CustomConnectStart } from "@agenteschat/client";
 import { CATALOG } from "../../../web/test/fake-api";
-import { asked, meWithRole, ORG_ID, press, pressable, seedState, show, type, until, words } from "../render";
+import { asked, field, meWithRole, ORG_ID, press, pressable, seedState, show, type, until, words } from "../render";
 
 const { AddressScreen } = await import("../../src/features/connectors/AddressScreen");
 const { ConnectFormScreen } = await import("../../src/features/connectors/ConnectForm");
@@ -167,6 +167,15 @@ describe("any other server by its address", () => {
     await press("Connect");
     await press("Ask an admin");
     await until(() => expect(words()).toContain("needs an update to work with this app."));
+  });
+
+  test("the key is called what it is until there is an address, then after its server", async () => {
+    await at(<AddressScreen initialUrl="" personal={false} />);
+    await press("Advanced settings");
+    await press("API key");
+    expect(field("API key")).toBeTruthy();
+    await type("Address", OTHER);
+    expect(field("mcp.warehouse-operations.example.com key")).toBeTruthy();
   });
 
   test("Meta's address typed by hand gets Meta's own steps", async () => {

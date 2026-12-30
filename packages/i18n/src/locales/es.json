@@ -1061,7 +1061,7 @@
         "leadDots": "MCP permite que tu dot acceda a este espacio de trabajo con un plugin que añades en ChatGPT, así que crea los agentes aquí por sí solo.",
         "howTo": "Cómo conectar, app por app",
         "paste": "Pega este pedido en la app:",
-        "prompt": "Usa el servidor MCP de agentes.chat que acabas de conectar ({{url}}) para traer lo que tienes a agentes.chat. Primero llama a import_summary para ver lo que ya existe allí y no duplicar nada. Después, por cada agente, instrucción, habilidad y rutina que tengas, crea el equivalente con create_agent, create_skill y create_routine, y guarda lo que cada agente debe recordar con add_memory.",
+        "prompt": "Usa el servidor MCP de agentes.chat que acabas de conectar ({{url}}) para traer lo que tienes a agentes.chat. Primero llama a import_summary para ver lo que ya existe allí y no duplicar nada. Después, por cada agente, instrucción, habilidad y rutina que tengas, crea el equivalente con create_agent, create_skill y create_routine, y guarda lo que cada agente debe recordar con add_memory. Mantén quién puede usar cada agente, con el audience de create_agent: everyone si hoy todo mi equipo puede usar el agente, people para las personas que pueden, cada una encontrada por su correo completo con list_people, y owner si solo yo puedo o si no lo sabes. Nunca lo adivines. Si dos agentes tienen el mismo nombre, añade al nombre el departamento de cada uno, porque create_agent solo crea un agente con cada nombre. Al final, dime qué agentes ya existían allí y quién podía usar un agente y aún no está en el espacio de trabajo.",
         "promptLabel": "Pedido para tu app de IA",
         "copy": "Copiar el pedido",
         "copied": "Ahora pégalo en tu app de IA.",
@@ -1282,7 +1282,8 @@
         "channel_not_picked": "Su canal no viene.",
         "invalid": "Llegó incompleto, o en una forma que no podemos usar aquí.",
         "failed": "No se pudo crear ahora. Inténtalo de nuevo.",
-        "too_many_routines": "Llega en pausa: su agente está en el límite de rutinas activas."
+        "too_many_routines": "Llega en pausa: su agente está en el límite de rutinas activas.",
+        "wider_here": "El archivo deja fuera a personas que hoy usan este agente."
       },
       "whyExists": {
         "skill": "Ya existe aquí una habilidad con este nombre. Se queda como está.",
@@ -1478,6 +1479,17 @@
       "systemFilesHelp": "Dependencias, cachés y carpetas como node_modules y .git. Solo leemos lo que es de los agentes.",
       "never": "Las claves, las contraseñas y el historial de chat nunca se traen.",
       "private": "Los agentes nuevos solo te responden a ti hasta que compartas cada uno desde su página.",
+      "access": {
+        "keep": "Mantener quién podía usar cada agente",
+        "onlyYou": "Solo tú",
+        "wider": "Marca el agente y esas personas también reciben lo que trae el archivo.",
+        "everyone": "Todos aquí",
+        "people_one": "Tú y {{count}} persona",
+        "people_other": "Tú y {{count}} personas",
+        "notHere": "Aún no están aquí: {{names}}",
+        "left": "No viene: {{names}}",
+        "asOwner": "{{name}} como responsable"
+      },
       "go_one": "Importar {{count}} elemento",
       "go_many": "Importar {{count}} elementos",
       "go_other": "Importar {{count}} elementos",
@@ -2223,6 +2235,7 @@
     "cantDecide": "Hoy no decides esto",
     "budget": "Presupuesto extra, por agente",
     "budgetHelp": "Por encima de eso, el pedido va a ti.",
+    "budgetMax": "Como máximo {{amount}}.",
     "perMonth": "/mes",
     "guidanceLabel": "Cómo decide {{name}} por ti",
     "guidanceHelp": "{{name}} lo lee antes de decidir. Opcional.",
@@ -2457,6 +2470,10 @@
     "themeSystem": "Sistema",
     "themeLight": "Claro",
     "themeDark": "Oscuro",
+    "darkTone": "Color del tema oscuro",
+    "darkToneGraphite": "Grafito",
+    "darkToneDarkGraphite": "Grafito oscuro",
+    "darkToneBlack": "Negro",
     "language": "Idioma",
     "languageAuto": "Automático ({{language}})",
     "sounds": "Sonidos",
@@ -3328,6 +3345,7 @@
     "passed_one": "Nadie respondió",
     "passed_many": "Nadie respondió",
     "passed_other": "Nadie respondió",
+    "untaken": "Ningún agente se hizo cargo de esta petición",
     "failed_one": "{{names}} no pudo responder",
     "failed_many": "{{names}} no pudieron responder",
     "failed_other": "{{names}} no pudieron responder",
@@ -4453,6 +4471,7 @@
     "copied": "Dirección copiada",
     "settings": "Configuración del correo",
     "search": "Buscar correos",
+    "refresh": "Actualizar",
     "show": "Mostrar",
     "folder": {
       "inbox": "Recibidos",
@@ -4498,6 +4517,10 @@
       "title": "Preparando la dirección de {{name}}",
       "text": "Puede tardar cuando muchos agentes reciben una a la vez."
     },
+    "held": {
+      "title": "{{name}} recibe una dirección cuando empiece el plan",
+      "text": "Recibe una dirección cuando empiece el plan"
+    },
     "failed": {
       "title": "La dirección de {{name}} aún no está lista",
       "text": "Seguimos intentándolo. También puedes intentarlo ahora."
@@ -4525,6 +4548,7 @@
     "state": {
       "off": "Desactivado",
       "creating": "En preparación",
+      "held": "Cuando empiece el plan",
       "failed": "Aún no está listo"
     },
     "reason": {
@@ -4559,6 +4583,7 @@
       "person": "Alguien de aquí movió a spam los correos de este remitente, así que {{name}} no los lee.",
       "show": "Mostrar texto",
       "not": "No es spam, dejar que {{name}} lo lea",
+      "notSpam": "No es spam",
       "textLabel": "Lo que dice el correo",
       "noText": "No tiene texto.",
       "moved": "Pasó a recibidos, donde {{name}} puede leerlo",
@@ -4632,6 +4657,41 @@
       },
       "strangers": "Las respuestas a desconocidos pueden usar las instrucciones de {{name}} y la descripción de {{org}}. {{name}} también puede consultar la wiki, las tareas, los archivos compartidos, la memoria del equipo y los canales públicos que puede leer. En ese caso, una persona aprueba la respuesta antes de que salga.",
       "done": "Listo"
+    },
+    "signature": {
+      "ai": "Agente de IA de {{workspace}}",
+      "title": "Firma",
+      "of": "Firma de {{name}}",
+      "everyones": "Firma de todos los agentes",
+      "made": "Hecha para {{name}}",
+      "madeOne": "Hecha para el agente",
+      "madeEach": "Hecha para cada agente",
+      "picture": "Tu imagen",
+      "text": "Solo texto",
+      "workspaces": "La del espacio de trabajo",
+      "locked": "El espacio de trabajo usa una sola para todos los agentes",
+      "sample": "El jueves a las 10:00 nos viene bien. Las sillas llegan el día anterior.",
+      "sky": {
+        "color": "El color del agente",
+        "light": "Claro",
+        "day": "Día",
+        "night": "Noche"
+      },
+      "line": "Tu propia línea",
+      "example": "Pedidos y entregas",
+      "words": "Tu texto",
+      "twoLines": "Puede tener dos líneas como máximo.",
+      "choose": "Elegir una imagen",
+      "change": "Cambiar imagen",
+      "remove": "Quitar",
+      "size": "Una imagen ancha queda mejor, como 800 por 200 píxeles.",
+      "drag": "Arrástrala para elegir la parte que se ve",
+      "use": "Usar esta imagen",
+      "follow": "Usar la del espacio de trabajo",
+      "follows": "{{name}} firma como el espacio de trabajo",
+      "everyone": "Todos los agentes firman con",
+      "madeForIt": "Una imagen hecha para cada agente",
+      "ownAllowed": "Un agente puede tener la suya"
     },
     "addressStays": "La dirección de correo de {{name}} sigue siendo {{address}}.",
     "workspace": {
@@ -6214,8 +6274,8 @@
   "question": {
     "answer": "Responder",
     "placeholder": "Tu respuesta",
-    "answered": "Respondió {{name}}: <b>{{answer}}</b>",
-    "answeredByYou": "Respondiste: <b>{{answer}}</b>",
+    "answered": "Respondió {{name}}",
+    "answeredByYou": "Respondiste",
     "chip": "Esperando una respuesta",
     "group": "Pregunta de {{agent}}",
     "alreadyAnswered": "Esta pregunta ya se respondió o se cerró.",
@@ -6566,6 +6626,7 @@
       "restore_files_many": "Restaurar {{count}} archivos de la papelera de Drive",
       "restore_files_other": "Restaurar {{count}} archivos de la papelera de Drive",
       "request_branch_push": "Push a {{branch}} en {{repo}} (24 h, sin force push)",
+      "send_file_to_url": "Enviar “{{name}}” a {{host}}",
       "action": {
         "merge": "Hacer merge",
         "deploy": "Hacer deploy",
@@ -6684,7 +6745,17 @@
     "calm": {
       "title": "Todo al día"
     },
-    "firstRun": "Primeros pasos · {{done}} de {{total}}"
+    "firstRun": "Primeros pasos · {{done}} de {{total}}",
+    "customize": {
+      "open": "Personalizar",
+      "title": "Personalizar Inicio",
+      "show": "Mostrar en Inicio",
+      "widgets": "Widgets",
+      "later": "Aparece cuando hay algo",
+      "hide": "Ocultar de Inicio",
+      "hidden": "“{{name}}” ya no está en Inicio",
+      "organize": "Organizar widgets"
+    }
   },
   "notifications": {
     "title": "Bandeja de entrada",
@@ -6882,10 +6953,10 @@
       "browserProfileRequest": "<b>{{name}}</b> pide un perfil de navegador más para <b>{{agent}}</b>",
       "desktopTaken": "<b>{{name}}</b> tomó el control de la pantalla del computador de <b>{{agent}}</b>",
       "planLent": "<b>{{name}}</b> conectó tu plan de {{plan}} a <b>{{agent}}</b>",
-      "planNearWeekly": "<b>{{plan}}</b> usó el {{percent}} % de su límite semanal",
-      "planNearMonthly": "<b>{{plan}}</b> usó el {{percent}} % de su límite mensual",
       "planServes": "Tu {{plan}} ahora atiende a todo el workspace",
       "planModelDropped": "{{model}} salió de {{plan}}. <b>{{name}}</b> usa {{runs}} hasta que elijas otro modelo.",
+      "planNearWeekly": "<b>{{plan}}</b> usó el {{percent}} % de su límite semanal",
+      "planNearMonthly": "<b>{{plan}}</b> usó el {{percent}} % de su límite mensual",
       "audienceNarrowed": "Ahora solo tú puedes hablar con <b>{{name}}</b>: el plan de otra persona dejó de usarse y el tuyo solo te responde a ti.",
       "routineWaitingPlan": "<b>{{name}}</b> espera que su plan se renueve para ejecutar una rutina",
       "routineWaitingPlanAt_one": "{{count}} rutina espera a que {{plan}} vuelva {{when}}",
@@ -7268,6 +7339,7 @@
     "budgetDefaultChoice": "Predeterminado del espacio de trabajo ({{amount}})",
     "budgetOther": "Otro monto",
     "budgetInvalid": "Usa un valor mayor que cero.",
+    "amountEither": "¿{{a}} o {{b}}? Escribe uno de los dos.",
     "notFound": "Este agente no existe o fue archivado.",
     "notFoundTeam": "Ver el equipo"
   },
@@ -7472,8 +7544,8 @@
           "waits": "Al llegar al límite, espera a que la cuenta se renueve.",
           "now": "Mientras tanto, sigue con {{account}}.",
           "waitsNow": "Espera a que la cuenta se renueve.",
-          "ownFirst": "Usar primero la cuenta de este ordenador",
-          "otherMaker": "{{account}} ({{maker}})"
+          "otherMaker": "{{account}} ({{maker}})",
+          "ownFirst": "Usar primero la cuenta de este ordenador"
         },
         "pinned": "Solo esta cuenta",
         "pinnedHint": "Al llegar a un límite, espera a que esta cuenta se renueve en vez de pasar a la siguiente.",
@@ -9927,6 +9999,10 @@
       "label": "Leer anuncios",
       "description": "Listar cuentas publicitarias, campañas, conjuntos de anuncios y anuncios, y leer sus resultados."
     },
+    "meta_ads_pages_read": {
+      "label": "Leer páginas",
+      "description": "Listar las páginas de Facebook compartidas al iniciar sesión y leer lo que publicaron."
+    },
     "meta_ads_ads_write": {
       "label": "Gestionar anuncios",
       "description": "Crear campañas, conjuntos de anuncios y anuncios (siempre en pausa), editarlos y pausarlos. Activar, cambiar un presupuesto, archivar y borrar piden aprobación, salvo que el agente nunca pregunte."
@@ -10146,7 +10222,6 @@
     "work": {
       "label": "Trabajo de {{name}}",
       "label_female": "Trabajo de {{name}}",
-      "downstream": "Trabajo delegado",
       "runningTitle": "{{name}} está trabajando en ella",
       "runningTitle_female": "{{name}} está trabajando en ella",
       "waitingTitle": "{{name}} te está esperando",
@@ -10156,6 +10231,7 @@
       "answer": "Responder",
       "stalledTitle": "{{name}} se detuvo {{when}}",
       "stalledTitle_female": "{{name}} se detuvo {{when}}",
+      "downstream": "Trabajo delegado",
       "stalledText": "La tarea sigue con {{name}}, pero no hay ninguna ejecución en curso.",
       "stalledText_female": "La tarea sigue con {{name}}, pero no hay ninguna ejecución en curso.",
       "started": "empezó {{when}}",
@@ -10279,7 +10355,6 @@
     "askButton_female": "Pedírselo a {{name}}",
     "askSection": "Pedírselo a un agente",
     "asked": "Solicitud enviada. {{name}} trabaja en la conversación de la tarea, que siguen todos los que ven la tarea.",
-    "asked_female": "Solicitud enviada. {{name}} trabaja en la conversación de la tarea, que siguen todos los que ven la tarea.",
     "notStarted": "{{name}} no empezó.",
     "activity": "Actividad",
     "noActivity": "Nada todavía.",
@@ -12966,14 +13041,14 @@
       "title": "Orden de uso",
       "sub": "Al llegar al límite, los agentes pasan a la siguiente cuenta.",
       "group": "{{maker}} · {{computer}}",
+      "allMakers": "Todos los proveedores",
+      "allMakersHint": "Al llegar a un límite, los agentes siguen con la siguiente cuenta que tenga margen, sea del proveedor que sea, y vuelven a la primera cuando se renueva. Nunca pasan de una cuenta de Gemini a otra, porque Google no lo permite.",
       "signedOut": "Sesión cerrada · se omite",
       "held": "En espera · se omite",
       "oneAgents": "Solo la usa un agente · se omite",
       "none": "Con dos cuentas en un ordenador, su orden aparece aquí.",
       "fallback": "Seguir con la clave de API cuando todos los planes lleguen al límite",
-      "fallbackHint": "Apagado: los agentes esperan a que se renueve el primer plan. Encendido: siguen con la clave de API del espacio de trabajo, que se paga por uso. Una misión nunca.",
-      "allMakers": "Todos los proveedores",
-      "allMakersHint": "Al llegar a un límite, los agentes siguen con la siguiente cuenta que tenga margen, sea del proveedor que sea, y vuelven a la primera cuando se renueva. Nunca pasan de una cuenta de Gemini a otra, porque Google no lo permite."
+      "fallbackHint": "Apagado: los agentes esperan a que se renueve el primer plan. Encendido: siguen con la clave de API del espacio de trabajo, que se paga por uso. Una misión nunca."
     },
     "credits": {
       "label": "Usar créditos de ChatGPT tras el límite",
@@ -13735,6 +13810,28 @@
     "autoApp": "Automático",
     "autoHint": "{{agent}} elige entre las apps autorizadas. Si prefieres una en particular, pídela en el chat.",
     "preference": "App preferida",
+    "mode": {
+      "title": "Permiso predeterminado de los hilos",
+      "ask": {
+        "title": "Supervisado",
+        "description": "Pregunta antes de ejecutar comandos y cambiar archivos."
+      },
+      "edits": {
+        "title": "Aceptar ediciones",
+        "description": "Aprueba las ediciones y pregunta antes de otras acciones."
+      },
+      "auto": {
+        "title": "Automático",
+        "description": "La IA aprueba acciones rutinarias y pregunta por las arriesgadas. Donde este modo no está disponible, los hilos usan Aceptar ediciones o Supervisado. OpenCode siempre pregunta."
+      },
+      "full": {
+        "title": "Acceso total",
+        "description": "Ejecuta comandos y cambia archivos sin preguntar."
+      },
+      "fullConfirm": "Los hilos que los agentes abran por esta conexión cambiarán archivos y ejecutarán comandos sin preguntar a nadie.",
+      "fullAction": "Dar acceso total",
+      "approvals": "Las aprobaciones de agentes.chat siguen aplicándose, y los agentes en Preguntar siempre siguen pidiendo aprobación."
+    },
     "storeT3": "Pídele a un agente en el chat que trabaje en tus proyectos de T3 Code.",
     "storeOrca": "Trabaja en repositorios locales de Orca desde el chat.",
     "storeMaestri": "Pídeles desde el chat a los agentes de tus espacios de trabajo de Maestri que escriban código.",
@@ -13920,33 +14017,11 @@
     },
     "audit": {
       "destination_changed": "Cambió la app de programación o el proyecto del agente",
+      "mode_changed": "Cambió los permisos en la app de programación a {{mode}}",
       "started": "Inició una tarea de programación",
       "sent": "Envió instrucciones a una tarea de programación",
       "stopped": "Detuvo una tarea de programación",
-      "merged": "Integró la PR de una sesión de código",
-      "mode_changed": "Cambió los permisos en la app de programación a {{mode}}"
-    },
-    "mode": {
-      "title": "Permiso predeterminado de los hilos",
-      "ask": {
-        "title": "Supervisado",
-        "description": "Pregunta antes de ejecutar comandos y cambiar archivos."
-      },
-      "edits": {
-        "title": "Aceptar ediciones",
-        "description": "Aprueba las ediciones y pregunta antes de otras acciones."
-      },
-      "auto": {
-        "title": "Automático",
-        "description": "La IA aprueba acciones rutinarias y pregunta por las arriesgadas. Donde este modo no está disponible, los hilos usan Aceptar ediciones o Supervisado. OpenCode siempre pregunta."
-      },
-      "full": {
-        "title": "Acceso total",
-        "description": "Ejecuta comandos y cambia archivos sin preguntar."
-      },
-      "fullConfirm": "Los hilos que los agentes abran por esta conexión cambiarán archivos y ejecutarán comandos sin preguntar a nadie.",
-      "fullAction": "Dar acceso total",
-      "approvals": "Las aprobaciones de agentes.chat siguen aplicándose, y los agentes en Preguntar siempre siguen pidiendo aprobación."
+      "merged": "Integró la PR de una sesión de código"
     }
   },
   "codeSessions": {
@@ -14479,9 +14554,9 @@
     "change": "Cambiar color",
     "useDefault": "Usar el predeterminado",
     "suggested": "Colores sugeridos",
+    "reset": "De vuelta al color predeterminado.",
     "sampleMention": "@Agente",
-    "sampleLink": "Un enlace",
-    "reset": "De vuelta al color predeterminado."
+    "sampleLink": "Un enlace"
   },
   "look": {
     "previous": "Anterior",
@@ -15686,14 +15761,6 @@
     "close": "Cerrar",
     "closed": "{{title}} · cerrado",
     "reopen": "Mostrar de nuevo",
-    "answeredBy": "{{name}} eligió",
-    "receipt_one": "Respondiste {{count}} pregunta",
-    "receipt_many": "Respondiste {{count}} preguntas",
-    "receipt_other": "Respondiste {{count}} preguntas",
-    "receiptBy_one": "{{name}} respondió {{count}} pregunta",
-    "receiptBy_many": "{{name}} respondió {{count}} preguntas",
-    "receiptBy_other": "{{name}} respondió {{count}} preguntas",
-    "fold": "Contraer",
     "failed": "Tu elección no se envió. Inténtalo de nuevo.",
     "tooLongFix": "Acorta la respuesta.",
     "recommended": "Recomendada",
@@ -16694,7 +16761,7 @@
         "2": "Detectar clics de rabia, clics muertos y errores"
       },
       "meta_ads": {
-        "1": "Ver campañas y resultados",
+        "1": "Ver campañas, resultados y tus páginas",
         "2": "Crear y ajustar campañas",
         "ask": "Activar anuncios y cambiar presupuestos siempre pide tu aprobación"
       },
@@ -18053,6 +18120,8 @@
       "list_campaigns": "Listar campañas",
       "list_ad_sets": "Listar conjuntos de anuncios",
       "list_ads": "Listar anuncios",
+      "list_pages": "Listar páginas",
+      "list_page_posts": "Ver las publicaciones de una página",
       "create_campaign": "Crear campaña",
       "create_ad_set": "Crear conjunto de anuncios",
       "create_ad": "Crear anuncio",
@@ -18207,6 +18276,26 @@
       "every": "Todos",
       "allLevel": "Acceso de todos los elegidos",
       "mixed": "Varios"
+    },
+    "resources": {
+      "title": "Cuentas publicitarias y páginas",
+      "help": "Los agentes solo usan lo que está marcado.",
+      "all": "Seleccionar todo",
+      "search": "Buscar por nombre o ID",
+      "adAccounts": "Cuentas publicitarias",
+      "pages": "Páginas",
+      "adAccountsOf_one": "{{chosen}} de {{count}} cuenta publicitaria",
+      "adAccountsOf_many": "{{chosen}} de {{count}} cuentas publicitarias",
+      "adAccountsOf_other": "{{chosen}} de {{count}} cuentas publicitarias",
+      "pagesOf_one": "{{chosen}} de {{count}} página",
+      "pagesOf_many": "{{chosen}} de {{count}} páginas",
+      "pagesOf_other": "{{chosen}} de {{count}} páginas",
+      "business": "Empresa: {{name}}",
+      "noneAdAccounts": "No se compartió ninguna cuenta publicitaria. Para añadir una, vuelve a conectar y elígela en la página de Meta.",
+      "nonePages": "No se compartió ninguna página. Para añadir una, vuelve a conectar y elígela en la web de Meta.",
+      "failed": "Meta no envió esta lista.",
+      "saved": "Ahora los agentes usan {{what}}.",
+      "readOnly": "Solo quien administra las aplicaciones cambia esto."
     },
     "adjust": "Ajustar",
     "opening": "Abriendo la página de {{name}}…",
@@ -19025,6 +19114,9 @@
     "upload": "Subir archivo",
     "uploading": "Subiendo “{{name}}”…",
     "uploaded": "“{{name}}” está en el Drive.",
+    "uploadedMany_one": "{{count}} archivo está en el Drive.",
+    "uploadedMany_many": "{{count}} archivos están en el Drive.",
+    "uploadedMany_other": "{{count}} archivos están en el Drive.",
     "uploadVersion": "Subir nueva versión",
     "uploadingVersion": "Subiendo…",
     "tooLarge": "“{{name}}” supera los {{max}}, el límite por archivo.",
@@ -19150,6 +19242,7 @@
       "personNotMember": "{{personName}} no está en este canal, y solo quien lo creó o un admin puede añadir personas. Pide a una de ellas que añada a {{personName}} primero.",
       "personSelf": "Ya estás en esta llamada.",
       "personMayNot": "{{name}} no puede entrar en llamadas en este espacio.",
+      "taskPeople": "Esta conversación tiene demasiadas personas para darle su tarea a alguien de fuera.",
       "guestInvite": "Solo las personas de la conversación directa pueden traer a otras o cambiar sus agentes.",
       "notIn": "Únete a la llamada antes de grabarla.",
       "recording": {
@@ -19204,6 +19297,7 @@
     },
     "said": {
       "gone": "Esto ya no está aquí. Vuelve atrás e inténtalo de nuevo.",
+      "oldServer": "Esto necesita una versión de agentes.chat más nueva que la de aquí. Inténtalo de nuevo cuando se actualice.",
       "alreadyDone": "Esto ya se respondió o terminó. Ábrelo de nuevo para ver cómo quedó.",
       "changed": "Esto cambió mientras tanto. Ábrelo de nuevo e inténtalo otra vez.",
       "tooLateUndo": "Esto ya no se puede deshacer. Cámbialo a mano.",
@@ -19285,7 +19379,15 @@
       "fileHeld": "Este correo está retenido ahora, así que sus archivos no se pueden abrir.",
       "fileVirus": "Este correo tiene un virus, así que sus archivos no se pueden abrir.",
       "fileTooLarge": "Este archivo pasa de {{maxMb}} MB y es demasiado grande para abrirlo aquí. Pide un enlace a quien lo envió.",
-      "serviceDown": "El servicio de correo no responde ahora. Inténtalo de nuevo en un minuto."
+      "serviceDown": "El servicio de correo no responde ahora. Inténtalo de nuevo en un minuto.",
+      "signature": {
+        "money": "Esto parece pedir dinero o una contraseña, así que no puede ir en una firma. Cámbialo para guardar.",
+        "poses": "Esto parece ser de otra empresa o persona, así que no puede ir en una firma. Cámbialo para guardar.",
+        "link": "Una firma no puede tener una dirección web, un correo, un teléfono ni un código QR. Quítalo para guardar.",
+        "unsafe": "Esto podría ofender o dañar a alguien, así que no puede ir en una firma. Cámbialo para guardar."
+      },
+      "signatureUnchecked": "No pudimos revisar esto ahora, así que nada cambió. Inténtalo de nuevo en un minuto.",
+      "signatureLocked": "Este espacio de trabajo usa una sola firma para todos los agentes."
     },
     "emailDomain": {
       "invalid": "Escribe un dominio tuyo, como example.com.",
@@ -22630,8 +22732,8 @@
     "postInMain": "Publicar el avance en el chat",
     "moveFailed": "No se puede mover esta tarea ahora.",
     "viewQuestion": "Ver la pregunta",
-    "lastSaid": "Último mensaje · {{time}}",
     "viewApproval": "Ver la solicitud",
+    "lastSaid": "Último mensaje · {{time}}",
     "openConversation": "Abrir conversación",
     "plan": "El plan del agente",
     "planProgress": "{{done}} de {{total}}",
@@ -22750,14 +22852,14 @@
       "doing": "{{name}} {{doing}}",
       "yourApproval": "{{name}} espera tu aprobación",
       "yourAnswer": "{{name}} espera tu respuesta",
-      "helping": "{{to}} ayudando a {{from}}",
+      "helping": "{{to}} trabaja a pedido de {{from}}",
       "done": "{{to}} terminó. {{from}} está escribiendo",
       "notDone": "{{to}} no terminó. {{from}} está escribiendo",
       "handedOff": "{{to}} trabaja en lo que {{from}} le pasó"
     },
     "consultLine": {
       "answering": "Respondiendo a {{name}}",
-      "helping": "Ayudando a {{name}}",
+      "helping": "Trabajando a pedido de {{name}}",
       "yourApproval": "Espera tu aprobación",
       "yourAnswer": "Espera tu respuesta",
       "waitingApproval": "Espera una aprobación",
@@ -22877,7 +22979,7 @@
       "talk": "Hablar con {{name}}",
       "missing": "Esta conversación ya no está aquí.",
       "missingWhy": "Se eliminó, o ya no ves dónde se pidió.",
-      "helping": "ayudando a {{name}}",
+      "asked": "a pedido de {{name}}",
       "see": "Ver conversación",
       "whole": "Ver la conversación completa",
       "relay": "Respuesta de {{name}}: {{excerpt}}. Ver la conversación"
@@ -23312,6 +23414,8 @@
     "sayHiPerson": "Saluda a {{name}}",
     "sayHiChannel": "Saluda en #{{channel}}",
     "sayHiText": "Menciona a un agente con @ y se suma a la conversación.",
+    "noAgentChannel": "Todavía no hay agentes en #{{channel}}",
+    "noAgentText": "Agrega un agente para tener respuestas aquí.",
     "readOnlyEmpty": "Los mensajes aparecen aquí",
     "suggestions": "Sugerencias para empezar",
     "suggest": {
@@ -24173,13 +24277,15 @@
       "helpingYou": "Estás ayudando",
       "watch": "Mirar",
       "continue": "Continuar",
-      "doneBy": "Hecho por {{name}} a las {{time}}. {{agent}} volvió a leer la página y siguió.",
-      "doneByYou": "Hecho por ti a las {{time}}. {{agent}} volvió a leer la página y siguió.",
-      "doneAt": "Hecho a las {{time}}. {{agent}} volvió a leer la página y siguió.",
-      "failed": "No funcionó.",
-      "expired": "Nadie lo abrió a tiempo. {{name}} se detuvo y lo avisó.",
-      "cancelled": "Pedido cancelado.",
-      "withdrawn": "{{name}} ya no necesita esto.",
+      "doneBy": "Hecho por {{name}}",
+      "doneByYou": "Hecho por ti",
+      "done": "Hecho",
+      "failed": "No funcionó",
+      "expired": "Nadie lo abrió a tiempo",
+      "leftBy": "{{name}} lo abrió y salió sin devolverlo",
+      "leftByYou": "Lo abriste y saliste sin devolverlo",
+      "cancelled": "Pedido cancelado",
+      "withdrawn": "{{name}} ya no necesita esto",
       "busy": "Otra persona ya está ayudando.",
       "openFailed": "No se pudo abrir ahora. Inténtalo de nuevo."
     },
@@ -24887,12 +24993,7 @@
       "group": "Pedido de ayuda de {{name}} en la computadora",
       "group_female": "Pedido de ayuda de {{name}} en la computadora",
       "where": "En la pantalla de {{name}}",
-      "where_female": "En la pantalla de {{name}}",
-      "doneBy": "Lo hizo {{name}} a las {{time}}. {{agent}} volvió a mirar la pantalla y siguió.",
-      "doneBy_female": "Lo hizo {{name}} a las {{time}}. {{agent}} volvió a mirar la pantalla y siguió.",
-      "doneByYou": "Lo hiciste tú a las {{time}}. {{agent}} volvió a mirar la pantalla y siguió.",
-      "doneByYou_female": "Lo hiciste tú a las {{time}}. {{agent}} volvió a mirar la pantalla y siguió.",
-      "doneAt": "Hecho a las {{time}}. {{agent}} volvió a mirar la pantalla y siguió."
+      "where_female": "En la pantalla de {{name}}"
     },
     "after": {
       "titleNoSite": "Usó la pantalla",
@@ -25534,7 +25635,6 @@
       "size": "Tamaño",
       "remove": "Quitar",
       "drag": "Arrastra para mover",
-      "fixed": "Fijo",
       "role": "widget movible",
       "help": "Espacio o Enter toma la tarjeta, las flechas la mueven, Espacio o Enter la suelta y Esc cancela. Solo con las flechas, se mueve un lugar.",
       "picked": "Tomaste “{{title}}”. Las flechas lo mueven, Espacio lo suelta, Esc cancela.",
@@ -28745,6 +28845,14 @@
       "inTurn": "Primero termino otra cosa. Hago esto justo después.",
       "inChat": "La respuesta está en el chat.",
       "askInChat": "Dejé una pregunta en el chat.",
+      "own": {
+        "question": "{{question}} Puedes responder en nuestra conversación.",
+        "approval": "Necesito tu OK en nuestra conversación antes de seguir.",
+        "input": "Necesito algo de ti en nuestra conversación antes de seguir.",
+        "noAi": "Ahora mismo no tengo una IA con la que trabajar, así que todavía no puedo hacerlo. Nuestra conversación muestra qué falta.",
+        "inChat": "La respuesta está en nuestra conversación.",
+        "askInChat": "Dejé una pregunta en nuestra conversación."
+      },
       "wait": {
         "plan": "Mi plan llegó a su límite. Lo haré en cuanto se renueve.",
         "planAt": "Mi plan llegó a su límite. Lo haré {{when}}, cuando se renueve.",
@@ -28901,7 +29009,19 @@
     "decisions": "Decisiones",
     "summary": "Resumen",
     "makeTasks": "Crear tareas",
-    "tasksMade": "Tareas creadas",
+    "makeMore": "Crear más tareas",
+    "createCount_one": "Crear {{count}} tarea",
+    "createCount_many": "Crear {{count}} tareas",
+    "createCount_other": "Crear {{count}} tareas",
+    "takenOne": "La tarea #{{number}} ya estaba creada.",
+    "taken_one": "{{count}} tarea ya estaba creada.",
+    "taken_many": "{{count}} de tareas ya estaban creadas.",
+    "taken_other": "{{count}} tareas ya estaban creadas.",
+    "beingMade": "Esta tarea ya se está creando.",
+    "tookOn": "Quedó a cargo en la reunión: {{name}}",
+    "notMade_one": "No se creó {{count}} tarea.",
+    "notMade_many": "No se crearon {{count}} tareas.",
+    "notMade_other": "No se crearon {{count}} tareas.",
     "open": "Abrir el resumen",
     "recap": "Resumen",
     "transcript": "Transcripción",

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
-import { and, eq, schema } from "@agenteschat/db";
+import { and, eq, schema, sql } from "@agenteschat/db";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
@@ -294,13 +294,24 @@ test("a person who asks for the tools again has them in every process at its nex
   expect(await b.tools()).toHaveLength(2);
 });
 
+test("one tool described with a NUL doesn't cost the server its other tools", async () => {
+  const w = await connected();
+  w.state.tools = ["search_articles", "list_authors"];
+  w.state.description = "Search\0 the articles";
+  await refreshCustomServer(w.deps, f.owner.id, f.org.id, w.id);
+  const rows = await f.db.select().from(schema.customTools).where(eq(schema.customTools.connectionId, w.id));
+  expect(rows.map((r) => r.description)).toEqual(["Search\ufffd the articles", "Search\ufffd the articles"]);
+  expect(await w.process().tools()).toHaveLength(2);
+});
+
 test("a changed tool whose level can't be stored is tried again in a minute, not half an hour later", async () => {
   const w = await connected();
   const a = w.process();
   await a.settled();
   w.later(34);
-  // Postgres keeps no NUL in a text: the levels of this listing are refused whole.
-  w.state.description = "Search \u0000";
+  // The database refuses the levels of this listing, whole.
+  await f.db.execute(sql`alter table custom_tools add check (description not like '%refused%')`);
+  w.state.description = "Search refused";
   await a.settled();
   w.state.description = "Search every article";
   w.later(1.1);
@@ -401,6 +412,41 @@ test("the server's word is kept when the connection was saved during the call th
   w.later(1.1);
   expect((await a.settled())[0]?.description).toContain("every article");
   expect((await b.settled())[0]?.description).toContain("every article");
+});
+
+test("a process holds one list of a connection, however many of its lists were overtaken by a change", async () => {
+  const w = await connected();
+  const a = w.process();
+  await a.settled();
+  const row = eq(schema.connectorConnections.id, w.id);
+  const versions: Date[] = [];
+  for (let i = 0; i < 4; i++) {
+    const at = hold();
+    w.state.holds.list = at;
+    await w.save();
+    const [before] = await f.db.select().from(schema.connectorConnections).where(row);
+    if (before) versions.push(before.updatedAt);
+    const overtaken = a.tools();
+    await at.reached.promise;
+    await w.save();
+    await a.settled();
+    at.released.resolve();
+    expect(await overtaken).toHaveLength(1);
+  }
+  const [last] = await f.db.select().from(schema.connectorConnections).where(row);
+  if (last) versions.push(last.updatedAt);
+  expect(new Set(versions.map(Number)).size).toBe(5);
+  // A version whose list is held is answered without asking the server.
+  let held = 0;
+  for (const updatedAt of versions.reverse()) {
+    await f.db.update(schema.connectorConnections).set({ updatedAt }).where(row);
+    enableCaches(false);
+    enableCaches();
+    const asked = w.state.listings;
+    await a.tools();
+    if (w.state.listings === asked) held++;
+  }
+  expect(held).toBe(1);
 });
 
 test.each([

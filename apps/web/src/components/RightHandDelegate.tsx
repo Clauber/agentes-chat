@@ -4,34 +4,33 @@ import { delegateLine } from "@agenteschat/client/lib/approval-words";
 import { managesAgent } from "@agenteschat/client/lib/audience";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { can } from "@agenteschat/client/lib/permissions";
-import { Button, Icon } from "@agenteschat/ui";
+import { Button } from "@agenteschat/ui";
+import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { withAgentFaces } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
 
 /**
  * What the right hand did with a card (ADR 0139 §2), in the viewer's words: "Aprovado por Gerente em nome de Ana", "Gerente
- * passou para você: …". Null when there is nothing to say to this viewer.
+ * passou para você: …", its face before its name (in its aura while it decides). Null when there is nothing to say to
+ * this viewer.
  */
-export function useDelegateLine(d: CardDelegate | null | undefined) {
+export function useDelegateLine(d: CardDelegate | null | undefined): ReactNode {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   if (!d) return null;
-  return delegateLine(t, d, me.user.id, (id) => dir.memberById.get(id)?.name, dir.anyAgent(d.agentId)?.name ?? "");
+  const name = dir.anyAgent(d.agentId)?.name ?? "";
+  const line = delegateLine(t, d, me.user.id, (id) => dir.memberById.get(id)?.name, name);
+  return line && withAgentFaces(line, [{ name, agentId: d.agentId, working: d.state === "deciding" }]);
 }
 
 /** On an open card: the right hand's line above the decision (deciding, passed with why, out of its reach). */
 export function DelegateNote({ d }: { d: CardDelegate | null | undefined }) {
   const line = useDelegateLine(d);
-  if (!line || !d) return null;
-  return (
-    <p className="rq__delegate ac-iconline">
-      <Icon name={d.state === "deciding" ? "clock" : "agent"} size={14} />
-      <span>{line}</span>
-    </p>
-  );
+  return line ? <p className="rq__delegate">{line}</p> : null;
 }
 
 /**

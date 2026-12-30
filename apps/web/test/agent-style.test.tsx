@@ -49,11 +49,12 @@ describe("the right hand asks once", () => {
     await click(screen().getByRole("button", { name: "Simples, sem termos técnicos" }));
     expect(state.calls).toContainEqual({ method: "orgs.setAgentStyle", args: [ORG_ID, "simple"] });
     expect(org?.agentStyle).toBe("simple");
-    // The same card where it was: the question still there, the answer in the choices' place, nothing to press.
+    // The same card where it was: the question and its two answers, the chosen one marked, nothing to press.
     const card = screen().getByRole("group", { name: question });
     expect(card.classList.contains("rq--ended")).toBe(true);
-    expect(card.querySelector(".rq__result-text")?.textContent).toBe("Você respondeu: Simples, sem termos técnicos");
-    expect(within(card).queryByRole("button")).toBeNull();
+    expect(card.querySelectorAll(".rq__choice")).toHaveLength(2);
+    expect(card.querySelector(".rq__choice[data-chosen]")?.textContent).toBe("Simples, sem termos técnicos");
+    expect(card.querySelector("button:enabled")).toBeNull();
   });
 
   test("picked already: never asked", async () => {

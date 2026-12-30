@@ -28,15 +28,19 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Button, ComposerNote, LineIcon, ROW_CARD_INSET, RowAction, Text, useTheme, useToast } from "@/ui";
+import { withAgentFaces } from "../shared/Face";
 import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { tapHaptic } from "../shared/parts";
-import { CUT_CARD, useCardTop, useMessageCardFrame } from "./look";
+import { CUT_CARD, useCardTop, useChipLine, useMessageCardFrame } from "./look";
 import { usePlanShare } from "./PlanOwnerOnly";
 import { useWidenAsk } from "./ReachLines";
 import { useRowDirectory, useRowMeId, useRowRoles } from "./row-data";
 
 /** The asks to talk of the conversation drawn here (`useTalkPlace`). */
 const TalkPlaceContext = createContext<TalkPlace | null>(null);
+
+/** Whether the message may have a line of `TalkAskLines`: its buttons keep the row from being read in one stop. */
+export const useHasTalkLine = (message: Message) => mayHaveTalkLines(message, useContext(TalkPlaceContext));
 
 /** `TalkAskLines` where the message may have one: any other row reads nothing. `end`: under my own bubble, on the right. */
 export function TalkAskSlot({ message, end }: { message: Message; end?: boolean }) {
@@ -86,6 +90,7 @@ function TalkRow({ line, message }: { line: TalkLine; message: Message }) {
   const dir = useRowDirectory();
   const roles = useRowRoles();
   const toast = useToast();
+  const words = useChipLine("small");
   const ask = useAskToTalk(orgId, message.channelId);
   const agent = dir.agentById.get(line.agentId);
   const name = agent?.name ?? t("channel.unknownAgent");
@@ -125,6 +130,13 @@ function TalkRow({ line, message }: { line: TalkLine; message: Message }) {
                 : line.ask.sentTo.length === 1
                   ? t("talkAsk.sent", { name, person: dir.memberById.get(line.ask.sentTo[0] ?? "")?.name ?? name })
                   : t("talkAsk.sentTeam", { name });
+  const sentTo = line.kind === "sent" && line.ask.sentTo.length === 1 ? line.ask.sentTo[0] : undefined;
+  const named = [
+    { name, agentId: line.agentId },
+    line.kind === "decide"
+      ? { name: person, personId: line.ask.requesterUserId }
+      : { name: dir.memberById.get(sentTo ?? "")?.name ?? "", personId: sentTo },
+  ];
   return (
     <View style={[styles.one, card.style]} accessibilityLiveRegion="polite">
       <View style={styles.head}>
@@ -135,7 +147,7 @@ function TalkRow({ line, message }: { line: TalkLine; message: Message }) {
             tone={line.kind === "decide" ? "ink" : "ink2"}
             style={line.kind === "decide" && styles.bold}
           >
-            {sentence}
+            {withAgentFaces(sentence, named, words)}
           </Text>
           {line.kind === "decide" ? (
             <Text variant="footnote" tone="faint" style={styles.detail}>

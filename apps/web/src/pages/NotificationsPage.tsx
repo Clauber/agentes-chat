@@ -105,7 +105,7 @@ import { Fragment, type ReactNode, useCallback, useEffect, useMemo, useRef, useS
 import { useTranslation } from "react-i18next";
 import { MessageBody } from "@/chat/MessageBody";
 import { AdminAskActions } from "@/components/AdminAsk";
-import { AgentAvatar } from "@/components/AgentAvatar";
+import { AgentAvatar, namedActor, withAgentFaces } from "@/components/AgentAvatar";
 import { ApprovalGroupAsk } from "@/components/ApprovalAsk";
 import { ApprovalGroupMore, ApprovalMore } from "@/components/ApprovalItem";
 import { ApprovalRead } from "@/components/ApprovalRead";
@@ -1143,7 +1143,10 @@ function InboxRead({
     body = (
       <div className="ib-item">
         <p className="ib-read__who">
-          {[first ? name : "", source?.[1] ?? "", whenText(t, i18n.language, n.updatedAt)].filter(Boolean).join(" · ")}
+          {withAgentFaces(
+            [first ? name : "", source?.[1] ?? "", whenText(t, i18n.language, n.updatedAt)].filter(Boolean).join(" · "),
+            first ? [namedActor(first, name)] : [],
+          )}
         </p>
         <h2 className="ib-read__title nt-what">
           <Headline n={n} dir={dir} channelName={channelName} />

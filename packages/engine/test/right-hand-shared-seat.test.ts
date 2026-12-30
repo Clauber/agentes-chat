@@ -20,6 +20,7 @@ import {
   RIGHT_HAND,
   removeMachine,
   rightHandPrompt,
+  rightHandReader,
   rightHandTools,
   runSeat,
   SHARED_SEAT,
@@ -237,7 +238,16 @@ test("which seat a run works in: a person's own for every run of theirs, the sha
   expect(await runSeat(await routineRun(lodi.id, bia.id, f.general.id))).toBe(SHARED_SEAT);
   expect(await runSeat(await routineRun(lodi.id, bia.id, hers, true))).toBe(SHARED_SEAT);
   // Someone else behind a run there is not her.
-  expect(await runSeat(await runOn(lodi.id, hers, { userId: f.owner.id }))).toBe(SHARED_SEAT);
+  const another = await runOn(lodi.id, hers, { userId: f.owner.id });
+  expect(await runSeat(another)).toBe(SHARED_SEAT);
+  // Nor behind a background task that run started.
+  const bridge = { machineId: crypto.randomUUID(), taskId: crypto.randomUUID(), startedByRunId: another.runId };
+  expect(await runSeat({ ...another, runId: "", triggerMessageId: "", bridge })).toBe(SHARED_SEAT);
+  // One her own run started reads for her there.
+  const hersToo = await runOn(lodi.id, hers, { userId: bia.id });
+  const task = { ...hersToo, runId: "", triggerMessageId: "" };
+  expect(await rightHandReader({ ...task, bridge: { ...bridge, startedByRunId: hersToo.runId } })).toBe(bia.id);
+  expect(await rightHandReader({ ...task, bridge: { ...bridge, startedByRunId: "" } })).toBeNull();
   // A routine's report in her DM is hers, unless a webhook's calls feed it: whoever holds its address wrote it.
   const reported = async (webhook: boolean) => {
     const fired = await routineRun(lodi.id, bia.id, hers, false, false, webhook);

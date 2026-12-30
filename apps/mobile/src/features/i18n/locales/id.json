@@ -435,8 +435,6 @@
     "question": {
       "own": "Jawab dengan kata-kataku sendiri",
       "placeholder": "Jawabanmu",
-      "answered": "{{name}} menjawab: {{answer}}",
-      "answeredByYou": "Kamu menjawab: {{answer}}",
       "taken": "Pertanyaan ini sudah dijawab atau ditutup.",
       "closed": "Ditutup tanpa jawaban."
     },
@@ -3336,10 +3334,8 @@
       "actionItems": "Langkah berikutnya",
       "decisions": "Keputusan",
       "summary": "Ringkasan",
-      "noOwner": "Tanpa penanggung jawab",
+      "notStarted_other": "{{count}} tugas sudah dibuat, tetapi agennya belum mulai.",
       "task": "Tugas #{{number}}",
-      "more_other": "{{count}} lagi di ringkasan",
-      "makeTasks": "Buat tugas",
       "open": "Buka ringkasan",
       "tabRecap": "Ringkasan",
       "tabTranscript": "Transkrip",

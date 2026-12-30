@@ -17,15 +17,16 @@ import { listApprovals } from "../approvals";
 import { ACCESS_COLUMNS, editsAgent, hidesAgentPage, listsAgentTo } from "../audience";
 import { recordAudit } from "../audit";
 import { decodeCursor, encodeCursor } from "../cursor";
-import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
+import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishAgentsChanged } from "../events";
-import { pgSafeText } from "../format";
+import { base64Bytes, pgSafeText } from "../format";
 import { fileAt } from "../mail/preview";
 import { normalizeAddressRule, oneLine } from "../mail/text";
 import { escapeLike } from "../notifications";
 import { micros, olderThan, UuidCursor } from "../operator-paging";
 import { agentEmailSuffix, type Membership, newAgentsDomain, requirePermission } from "../organizations";
 import { enqueue, enqueueBatch } from "../outbox";
+import { workspaceLocale } from "../requester";
 import { standingRefusal } from "../standing";
 import {
   type AgentAddress,
@@ -36,11 +37,27 @@ import {
   inboxAt,
   provisionAgain,
   setAddressEnabled,
-  setAddressWriters,
+  setAddressSettings,
 } from "./addresses";
 import { isGoneThread } from "./domains";
 import { type EmailHealth, emailHealth, unansweredJob } from "./limits";
 import { planRefuses } from "./plan";
+import {
+  type AgentSignature,
+  cleanSignature,
+  keepPicture,
+  keptPicture,
+  ownLines,
+  requirePictureOf,
+  type SignatureShown,
+  shownSignature,
+  signatureSettings,
+  signatureShown,
+  signaturesOn,
+  workspaceDefault,
+} from "./signature";
+import { checkSignature, type SignatureChecks } from "./signature-check";
+import { redrawPicture } from "./signature-picture";
 
 /**
  * What people see and set of the agents' own email (ADR 0333), one check for every way in: the app's routes, `/mcp`
@@ -62,6 +79,7 @@ const {
   messages,
   organizationMembers,
   organizationSettings,
+  organizations,
 } = schema;
 
 export const AGENT_EMAIL_WRITERS = ["anyone", "team", "list"] as const;
@@ -198,6 +216,8 @@ export interface AgentEmailItem {
   attachments: { n?: number; id?: string; version?: number | null; name: string; size: number }[];
   /** Who let it out: the agent by itself, or the person who approved it. Null for one that came in. */
   sentBy: "itself" | { userId: string } | null;
+  /** The picture it left with, whose words end `text`; absent on one that had none. */
+  signature?: SignatureShown;
 }
 
 /** One conversation opened: what its line says of its state, and its emails. */
@@ -626,6 +646,12 @@ export async function readAgentEmailThread(
                 size,
               })),
           sentBy: m.direction === "in" ? null : decidedBy ? { userId: decidedBy } : "itself",
+          ...(m.signature && {
+            signature: signatureShown(
+              m.signature,
+              `/api/app/organizations/${orgId}/agents/${agentId}/email/threads/${threadId}/items/${m.id}/signature`,
+            ),
+          }),
         };
       }),
   };
@@ -658,19 +684,23 @@ export interface AgentEmailSettings {
   health: AgentEmailHealth;
   /** As its page says it: what its settings may promise of an answer to somebody outside follows from it. */
   notice: AgentEmailNotice | null;
+  /** Absent where agents sign with their name alone (`signaturesOn`). */
+  signature?: ReturnType<typeof signatureSettings>;
 }
 
 export interface AgentEmailInput {
   enabled?: boolean;
   writers?: AgentEmailWriters;
   writerRules?: string[];
+  /** Null: the workspace's again. */
+  signature?: AgentSignature | null;
 }
 
 /** `coming`: an agent with no address yet gets one when the sweep reaches it. */
 const settingsOf = (
   row: AgentAddress | null,
   coming: boolean,
-  said: Pick<AgentEmailSettings, "health" | "notice">,
+  said: Pick<AgentEmailSettings, "health" | "notice" | "signature">,
 ): AgentEmailSettings => ({
   address: row?.address ?? null,
   enabled: row?.enabled ?? coming,
@@ -686,12 +716,19 @@ const workspaceSettings = async (db: Executor, orgId: string) => {
       slug: organizationSettings.mailSlug,
       newAgents: organizationSettings.mailNewAgents,
       own: agentMailDomains.domain,
+      signature: { signature: organizationSettings.mailSignature, own: organizationSettings.mailSignatureOwn },
     })
     .from(organizationSettings)
     .leftJoin(agentMailDomains, newAgentsDomain)
     .where(eq(organizationSettings.orgId, orgId));
   const newAgents = row?.newAgents ?? true;
-  return { slug: row?.slug ?? null, own: row?.own ?? null, newAgents, coming: newAgents && givesAddresses() };
+  return {
+    slug: row?.slug ?? null,
+    own: row?.own ?? null,
+    newAgents,
+    coming: newAgents && givesAddresses(),
+    signature: row?.signature ?? null,
+  };
 };
 
 const currentOf = async (db: Executor, orgId: string, agentId: string) =>
@@ -705,8 +742,13 @@ const currentOf = async (db: Executor, orgId: string, agentId: string) =>
 const readSettings = async (db: Executor, agent: Agent) => {
   const { orgId } = agent;
   const row = await currentOf(db, orgId, agent.id);
-  const coming = row ? row.enabled : (await workspaceSettings(db, orgId)).coming;
-  return settingsOf(row, coming, { health: await agentEmailHealth(db, orgId), notice: await emailNoticeOf(db, agent) });
+  const signs = signaturesOn(orgId);
+  const workspace = !row || signs ? await workspaceSettings(db, orgId) : null;
+  return settingsOf(row, workspace?.coming ?? false, {
+    health: await agentEmailHealth(db, orgId),
+    notice: await emailNoticeOf(db, agent),
+    ...(signs && { signature: signatureSettings(row?.signature ?? null, workspace?.signature ?? null) }),
+  });
 };
 
 export async function getAgentEmail(
@@ -770,7 +812,115 @@ async function switchEmails(tx: Database, orgId: string, enabled: boolean, which
   return { moved: switched.filter((row) => row.isCurrent).map((row) => row.agentId), given: none.map(({ id }) => id) };
 }
 
-/** Who edits the agent turns its email on or off and says who may write to it, for all of its addresses. */
+// ── Signatures ───────────────────────────────────────────────────────────────
+
+function requireSignatures(orgId: string): void {
+  if (!signaturesOn(orgId)) throw new NotFoundError("Agents' emails have no signature here", "agent_mail.off");
+}
+
+/** The workspace as a signature names and colors it. */
+async function signingFor(db: Executor, orgId: string) {
+  const [org] = await db
+    .select({ workspace: organizations.name, accent: organizations.accent })
+    .from(organizations)
+    .where(eq(organizations.id, orgId));
+  return { orgId, workspace: org?.workspace ?? "", accent: org?.accent ?? null };
+}
+
+/** A signature as it is kept: its pictures are the workspace's, and its words were checked unless `before` had them. */
+async function chosenSignature(
+  db: Executor,
+  checks: SignatureChecks | undefined,
+  { orgId, agentId }: { orgId: string; agentId?: string },
+  chosen: AgentSignature,
+  before: AgentSignature | null,
+): Promise<AgentSignature> {
+  const signature = cleanSignature(chosen);
+  await requirePictureOf(orgId, signature);
+  const words = ownLines(signature).join("\n");
+  if (words && words !== ownLines(before).join("\n")) {
+    if (!checks) throw new Error("a signature's words are saved with who checks them");
+    await checkSignature(checks, { ...(await signingFor(db, orgId)), agentId }, { words });
+  }
+  return signature;
+}
+
+/**
+ * A signature as it would leave under the agent's first email of a conversation, its picture as a data address: nothing
+ * is saved or checked. `everyone`: the workspace's, shown on this agent to whoever configures it.
+ */
+export async function previewSignature(
+  db: Database,
+  actorId: string,
+  { orgId, agentId, everyone }: { orgId: string; agentId: string; everyone: boolean },
+  chosen: AgentSignature,
+): Promise<SignatureShown> {
+  const membership = everyone ? await requirePermission(db, actorId, orgId, "configure") : null;
+  const agent = membership ? await getAgent(db, orgId, agentId) : await emailAgent(db, actorId, orgId, agentId);
+  requireSignatures(orgId);
+  if (!agent || (membership && !listsAgentTo(agent, actorId, membership))) throw new NotFoundError("Agent not found");
+  const signature = cleanSignature(chosen);
+  await requirePictureOf(orgId, signature);
+  const signer = {
+    ...(await signingFor(db, orgId)),
+    agent: agent.name,
+    look: agent.appearance,
+    locale: await workspaceLocale(db, orgId),
+  };
+  const { picture, ...said } = await shownSignature(db, signer, signature);
+  const address = picture && `data:${picture.contentType};base64,${Buffer.from(picture.bytes).toString("base64")}`;
+  return { ...said, picture: address };
+}
+
+export const SIGNATURE_PICTURE_MAX_BYTES = 5 * 1024 * 1024;
+
+/**
+ * An uploaded picture, or a photo to stand behind the agent, for a signature to name: drawn again at its size, so
+ * nothing but pixels of it is kept, and checked first. With no `agentId` it is for the workspace's.
+ */
+export async function addSignaturePicture(
+  db: Database,
+  actorId: string,
+  { orgId, agentId }: { orgId: string; agentId: string | null },
+  { imageBase64, ...at }: { imageBase64: string; x: number; y: number; use: "picture" | "photo" },
+  checks: SignatureChecks,
+): Promise<{ id: string }> {
+  if (agentId) await emailAgent(db, actorId, orgId, agentId);
+  else await requirePermission(db, actorId, orgId, "configure");
+  requireSignatures(orgId);
+  const bytes = base64Bytes(imageBase64);
+  if (bytes && bytes.length > SIGNATURE_PICTURE_MAX_BYTES)
+    throw new ValidationError("The picture can be up to 5 MB", "live.asset_too_large", { max: 5 });
+  const picture = bytes && (await redrawPicture(bytes, at));
+  if (!picture) throw new ValidationError("Use a JPEG, PNG or WebP image", "wallpaper.type");
+  await checkSignature(
+    checks,
+    { ...(await signingFor(db, orgId)), agentId: agentId ?? undefined },
+    { picture: picture.bytes },
+  );
+  return { id: await keepPicture(orgId, picture) };
+}
+
+/** The picture an email of the agent's left with, for whoever reads its email. */
+export async function emailSignaturePicture(
+  db: Database,
+  actorId: string,
+  { orgId, agentId, threadId, itemId }: { orgId: string; agentId: string; threadId: string; itemId: string },
+) {
+  await emailAgent(db, actorId, orgId, agentId);
+  const i = agentMailItems;
+  const [item] = await db
+    .select({ signature: i.signature })
+    .from(i)
+    .where(and(eq(i.id, itemId), eq(i.threadId, threadId), eq(i.agentId, agentId), eq(i.orgId, orgId)));
+  if (!item?.signature) throw new NotFoundError("Picture not found");
+  return keptPicture(orgId, item.signature.picture);
+}
+
+/**
+ * Who edits the agent turns its email on or off, says who may write to it and what it signs with, for all of its
+ * addresses.
+ */
 export async function updateAgentEmail(
   db: Database,
   actorId: string,
@@ -778,12 +928,14 @@ export async function updateAgentEmail(
   agentId: string,
   input: AgentEmailInput,
   pubsub?: PubSub,
+  checks?: SignatureChecks,
 ): Promise<AgentEmailSettings> {
   const agent = await emailAgent(db, actorId, orgId, agentId);
   if (Object.values(input).every((v) => v === undefined)) return readSettings(db, agent);
-  const writers = {
+  const changed = {
     ...(input.writers !== undefined ? { writers: input.writers } : {}),
     ...(input.writerRules !== undefined ? { writerRules: writerRulesOf(input.writerRules) } : {}),
+    ...(input.signature !== undefined ? { signature: await agentSignature(db, agent, input.signature, checks) } : {}),
   };
   const saved = await db.transaction(async (raw) => {
     const tx = raw as unknown as Database;
@@ -792,19 +944,31 @@ export async function updateAgentEmail(
     // hides a failure: the rules would be saved nowhere.
     else if (!(await currentOf(tx, orgId, agentId)))
       await giveAddress(tx, agent, (await workspaceSettings(tx, orgId)).coming);
-    if (Object.keys(writers).length > 0) await setAddressWriters(tx, agent, writers);
+    if (Object.keys(changed).length > 0) await setAddressSettings(tx, agent, changed);
     await recordAudit(tx, {
       orgId,
       actor: { type: "person", id: actorId },
       action: "agent.email_changed",
       target: { type: "agent", id: agentId },
-      details: { ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), ...writers },
+      details: { ...(input.enabled !== undefined ? { enabled: input.enabled } : {}), ...changed },
     });
     if (input.enabled === false) await enqueue(tx, unansweredJob({ orgId, agentId }));
     return readSettings(tx, agent);
   });
   if (input.enabled !== undefined) await publishAgentsChanged(pubsub, orgId);
   return saved;
+}
+
+/** An agent's own signature as it is kept. Before the transaction that keeps it: the check is a call to somebody else. */
+async function agentSignature(db: Database, agent: Agent, chosen: AgentSignature | null, checks?: SignatureChecks) {
+  const { orgId, id: agentId } = agent;
+  requireSignatures(orgId);
+  if (!chosen) return null;
+  const { signature: workspace } = await workspaceSettings(db, orgId);
+  if (signatureSettings(null, workspace).locked)
+    throw new ConflictError("The workspace keeps one signature for every agent", "agent_mail.signature_locked");
+  const before = (await currentOf(db, orgId, agentId))?.signature ?? null;
+  return chosenSignature(db, checks, { orgId, agentId }, chosen, before);
 }
 
 // ── The workspace's ──────────────────────────────────────────────────────────
@@ -816,6 +980,8 @@ export interface WorkspaceEmail {
   newAgents: boolean;
   agents: { agentId: string; address: string | null; enabled: boolean; state: AgentEmailState }[];
   health: AgentEmailHealth;
+  /** What every agent signs with, and whether one may have its own. Absent where they sign with their name alone. */
+  signature?: { default: AgentSignature; own: boolean };
 }
 
 export interface WorkspaceEmailInput {
@@ -823,6 +989,8 @@ export interface WorkspaceEmailInput {
   /** With `enabled`: the agents it turns on or off. */
   agentIds?: string[] | "all";
   enabled?: boolean;
+  signature?: AgentSignature;
+  signatureOwn?: boolean;
 }
 
 /** The agents not archived that this person sees, each with its current address. */
@@ -855,7 +1023,7 @@ export async function emailSwitches(db: Executor, orgId: string, agentIds: strin
 export async function getWorkspaceEmail(db: Database, actorId: string, orgId: string): Promise<WorkspaceEmail> {
   const membership = await requirePermission(db, actorId, orgId, "configure");
   const { domain } = requireAgentMail(orgId);
-  const [{ slug, own, newAgents, coming }, rows, health] = await Promise.all([
+  const [{ slug, own, newAgents, coming, signature }, rows, health] = await Promise.all([
     workspaceSettings(db, orgId),
     addressedAgents(db, orgId, actorId, membership),
     agentEmailHealth(db, orgId),
@@ -871,11 +1039,15 @@ export async function getWorkspaceEmail(db: Database, actorId: string, orgId: st
       state: stateOf(row ?? { enabled: coming, state: "creating" }),
     })),
     health,
+    ...(signaturesOn(orgId) && {
+      signature: { default: workspaceDefault(signature), own: signature?.own ?? true },
+    }),
   };
 }
 
 /**
- * Whether new agents get an address that is on, and the switch of several agents at once. `all` is every agent there
+ * Whether new agents get an address that is on, what every agent signs with and whether one may have its own, and the
+ * switch of several agents at once. `all` is every agent there
  * is, archived ones and those this person doesn't see too: it is the workspace's switch, and email to an archived agent
  * is still kept. Named, only ones they see, unless `unseen`: what puts a switch back. `changed`: the agents whose
  * switch moved, for that; not for the person to read.
@@ -887,19 +1059,35 @@ export async function updateWorkspaceEmail(
   input: WorkspaceEmailInput,
   pubsub?: PubSub,
   unseen = false,
+  checks?: SignatureChecks,
 ): Promise<WorkspaceEmail & { changed: string[] }> {
   const membership = await requirePermission(db, actorId, orgId, "configure");
   requireAgentMail(orgId);
-  const { newAgents, agentIds, enabled } = input;
+  const { newAgents, agentIds, enabled, signatureOwn } = input;
   if ((agentIds === undefined) !== (enabled === undefined))
     throw new ValidationError("`agentIds` and `enabled` go together");
-  if (newAgents === undefined && enabled === undefined)
+  if (Object.values(input).every((v) => v === undefined))
     return { ...(await getWorkspaceEmail(db, actorId, orgId)), changed: [] };
+  if (input.signature || signatureOwn !== undefined) requireSignatures(orgId);
+  const signature =
+    input.signature &&
+    (await chosenSignature(
+      db,
+      checks,
+      { orgId },
+      input.signature,
+      (await workspaceSettings(db, orgId)).signature?.signature ?? null,
+    ));
   const changed = await db.transaction(async (raw) => {
     const tx = raw as unknown as Database;
     const before = await workspaceSettings(tx, orgId);
-    if (newAgents !== undefined) {
-      const values = { mailNewAgents: newAgents, updatedAt: new Date() };
+    if (newAgents !== undefined || signature || signatureOwn !== undefined) {
+      const values = {
+        mailNewAgents: newAgents,
+        mailSignature: signature,
+        mailSignatureOwn: signatureOwn,
+        updatedAt: new Date(),
+      };
       await tx
         .insert(organizationSettings)
         .values({ orgId, ...values })
@@ -928,6 +1116,8 @@ export async function updateWorkspaceEmail(
       target: { type: "organization", id: orgId },
       details: {
         ...(newAgents !== undefined ? { newAgents } : {}),
+        ...(signature ? { signature } : {}),
+        ...(signatureOwn !== undefined ? { signatureOwn } : {}),
         ...(enabled !== undefined ? { enabled, agentIds: agentIds === "all" ? "all" : moved } : {}),
       },
     });

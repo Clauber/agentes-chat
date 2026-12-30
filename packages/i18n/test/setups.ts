@@ -289,6 +289,7 @@ export const SHOWN_ONLY: Record<Condition, readonly string[]> = {
     "desktop.background.bodyMac",
     // The steps in System Settings show only for a permission macOS refused (Pair.tsx `PermissionAskSheet`).
     "desktop.permissionAsk.steps.",
+    "desktop.permissionAsk.stillOff",
     // The app icon's hint shows only in the Mac's desktop app (AppIconPicker.tsx): its Dock and Finder.
     "appIcon.hintMac",
     "desktop.prefs.updates.",

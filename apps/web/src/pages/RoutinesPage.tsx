@@ -1449,7 +1449,7 @@ function RoutineDetails({
                         </small>
                       </span>
                       {a.canCancel && (
-                        <span className="ac-acts ac-captop">
+                        <span className="ac-acts">
                           <CancelAhead id={a.id} />
                         </span>
                       )}

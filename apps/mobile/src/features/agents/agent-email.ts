@@ -32,6 +32,16 @@ export const quotedSubject = (t: TFunction, subject: string) =>
 /** The writers' list with what was typed added: each once, a domain's "@" as the server keeps it. */
 export const withWriters = (rules: readonly string[], typed: readonly string[]) => [...new Set([...rules, ...typed])];
 
+/** The agents a workspace's signature is shown as: those with email, or all of them while none has it. */
+export const sampleSigners = <A extends { id: string }>(
+  agents: readonly A[],
+  email: readonly { agentId: string; enabled: boolean }[] = [],
+): readonly A[] => {
+  const signs = new Set(email.filter((a) => a.enabled).map((a) => a.agentId));
+  const signers = agents.filter((a) => signs.has(a.id));
+  return signers.length > 0 ? signers : agents;
+};
+
 /** What a record needs said: another mail server in its way, or whose it proves the domain to be. */
 export const recordNote = (t: TFunction, r: Pick<EmailDomainRecord, "conflict" | "purpose">): string | null =>
   r.conflict === "."

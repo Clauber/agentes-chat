@@ -16,10 +16,10 @@ import {
 } from "@agenteschat/live/document";
 import type { ToolImage } from "@agenteschat/providers";
 import * as Y from "yjs";
-import { type ArtifactActor, readsFileForEveryone, requireLiveFile } from "../artifacts";
+import { readsFileForEveryone, requireLiveFile } from "../artifacts";
 import { ValidationError } from "../errors";
 import { plural } from "../format";
-import { replyThreadOf } from "../runs";
+import { fileActorOf } from "../runs";
 import type { JsonSchema } from "../tools/json-schema";
 import type { CallCheck, ToolContext, ToolDefinition, ToolOutput } from "../tools/types";
 import { neutralizeUntrusted, untrustedBlock } from "../untrusted";
@@ -66,14 +66,6 @@ const isJson = (v: unknown): v is Json => typeof v === "object" && v !== null &&
 const named = (text: string, max = 120) => neutralizeUntrusted(text.replace(/\s+/g, " ").trim()).slice(0, max);
 /** A block id as an agent gives it: as `read_document` shows it (`#k3j2h1a9x0`) or bare. */
 const blockRef = (v: unknown) => str(v).trim().replace(/^\[?#/, "").replace(/\]$/, "");
-
-const actorOf = (ctx: ToolContext): Extract<ArtifactActor, { type: "agent" }> => ({
-  type: "agent",
-  agentId: ctx.agentId,
-  channelId: ctx.channelId,
-  threadId: replyThreadOf(ctx),
-  runId: ctx.runId,
-});
 
 const failed = (error: unknown): ToolOutput => ({
   content: `Failed: ${error instanceof Error ? error.message : String(error)}`,
@@ -241,7 +233,7 @@ async function pictures(
       out.ids.set(ref, id);
       continue;
     }
-    const asset = await copyAssetFrom(deps.artifacts, actorOf(ctx), ctx.orgId, fileId, { artifactId: id }).catch(
+    const asset = await copyAssetFrom(deps.artifacts, fileActorOf(ctx), ctx.orgId, fileId, { artifactId: id }).catch(
       (error: unknown) => {
         throw new ValidationError(
           `The picture ${id} can't be used: ${error instanceof Error ? error.message : String(error)}. Give a picture's Drive file id (an uploaded image) as file:<id>.`,
@@ -426,7 +418,7 @@ function lacksIds(blocks: readonly DocBlock[]): boolean {
 
 /** The live file a call names, if it is a document; refused as `requireLiveFile` refuses otherwise. */
 async function openDocument(deps: LiveFileToolDeps, ctx: ToolContext, file: unknown, write: boolean) {
-  const access = await requireLiveFile(deps.artifacts, actorOf(ctx), ctx.orgId, str(file).trim(), { write });
+  const access = await requireLiveFile(deps.artifacts, fileActorOf(ctx), ctx.orgId, str(file).trim(), { write });
   if (access.kind !== "document") {
     throw new ValidationError(`This file is a live ${access.kind}, not a document: use its own tools.`);
   }
@@ -548,7 +540,7 @@ export function documentTools(deps: LiveFileToolDeps): ToolDefinition[] {
         const access = await openDocument(deps, ctx, input.file, true);
         const fileId = access.artifact.id;
         const ops = input.ops as Json[];
-        const origin = originOfActor(actorOf(ctx));
+        const origin = originOfActor(fileActorOf(ctx));
         const brought: Brought = { notes: [], looks: [] };
         const images = await pictures(deps, ctx, fileId, ops, brought);
         const html = await htmlBlockPictures(deps, ctx, fileId, ops);
@@ -602,7 +594,7 @@ async function htmlBlockPictures(
     if (typeof op.html !== "string") continue;
     const parsed = parseHtml(op.html);
     if (!parsed.pictures.length) continue;
-    const brought = await resolveHtmlPictures(deps, ctx, actorOf(ctx), fileId, parsed);
+    const brought = await resolveHtmlPictures(deps, ctx, fileActorOf(ctx), fileId, parsed);
     const map = new Map<string, { asset: string; w: number }>();
     for (const [key, asset] of brought.assets) map.set(key, { asset: asset.id, w: brought.sizes.get(key)?.w ?? 720 });
     out.set(index, map);

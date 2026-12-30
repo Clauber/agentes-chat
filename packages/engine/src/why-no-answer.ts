@@ -1,10 +1,13 @@
 import type { Database } from "@agenteschat/db";
 import { type AiStatusDeps, agentAiStates } from "./ai-status";
+import { closedToRun } from "./calls/asked";
 import { readableChannelIds } from "./channels";
 import { describeMessages, messageIdOf } from "./message-links";
 import { operatorExplainMessage } from "./operator-runs";
+import { ROUTED_AGAIN } from "./reply-policy";
 import { personBehindCall } from "./requester";
 import { DEFAULT_CAP, UNDER_NEED_GATE } from "./router";
+import { askedByRunOf } from "./runs";
 import { stopsWork } from "./standing";
 import type { ToolDefinition } from "./tools/types";
 
@@ -19,6 +22,7 @@ const MAX_HOPS = 100;
  */
 const markerWords = (): Record<string, string> => ({
   [UNDER_NEED_GATE]: "the router read it as needing no agent. Way out: mention the agent.",
+  [ROUTED_AGAIN]: "the agent it went to first passed, so the router read it once more without that agent.",
   "held back": "the router read it as an ok or a thanks, which gets a reaction, not a reply.",
   "for people": "it mentions people, so it is for them. Way out: mention the agent too.",
   "already answered by another agent": "another agent already answered it in this conversation.",
@@ -50,6 +54,7 @@ export function whyNoAnswerTool(deps: { ai?: Pick<AiStatusDeps, "gateway" | "mac
       const id = messageIdOf(String(input.message ?? ""), ctx.orgId);
       const [m] = id ? await describeMessages(ctx.db, ctx.orgId, [id]) : [];
       if (!m || !(await readableChannelIds(ctx.db, ctx.orgId, person, [m.channelId])).has(m.channelId)) return notFound;
+      if ((await closedToRun(ctx.db, ctx.orgId, askedByRunOf(ctx))).includes(m.channelId)) return notFound;
       const found = await operatorExplainMessage(ctx.db, m.id, { maxHops: MAX_HOPS });
       if (!found || found.message.orgId !== ctx.orgId) return notFound;
       const ai = deps.ai

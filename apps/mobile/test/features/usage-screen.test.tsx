@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { meWithRole, seedState, show, words } from "../render";
+import { asked, field, meWithRole, press, seedState, settle, show, type, words } from "../render";
 
 const { UsageScreen } = await import("../../src/features/usage/UsageScreen");
 
@@ -36,4 +36,30 @@ test("who sees what the workspace spends reads the API's cards, while something 
 
 test("anyone else sees each agent's share of its budget, and the report is never asked for", async () => {
   expect(await usage([], true)).toEqual({ cards: ["Workspace API"], reports: 0 });
+});
+
+test("while the default budget saves its field is off, so nothing typed meanwhile is lost", async () => {
+  const state = seedState();
+  let answer = () => {};
+  await show(<UsageScreen opens="usage" />, {
+    state,
+    server: (api) => {
+      const { overview, updateSettings } = api.orgs;
+      api.orgs.overview = async (orgId) => ({ ...(await overview(orgId)), budgetUsedPercent: 40 });
+      api.orgs.updateSettings = async (...args) => {
+        await new Promise<void>((done) => {
+          answer = done;
+        });
+        return updateSettings(...args);
+      };
+    },
+  });
+  await type("Monthly budget per agent (US$)", "1,500");
+  await press("Save");
+  const budget = field("Monthly budget per agent (US$)");
+  expect(budget.readOnly || budget.disabled).toBe(true);
+  answer();
+  await settle();
+  expect(asked(state, "orgs.updateSettings").map((a) => a?.[1])).toEqual([{ defaultAgentBudgetUsd: 1500 }]);
+  expect([budget.value, budget.readOnly || budget.disabled]).toEqual(["1,500", false]);
 });

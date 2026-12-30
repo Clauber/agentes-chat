@@ -179,7 +179,7 @@ import { type CallsEngine, callAnswer, relayRoomEvents, spokenRunEnded } from ".
 import { callsOnOwnAi } from "./calls/calls";
 import { callPauseChanged } from "./calls/now";
 import { CALL_PERSON_TOOL } from "./calls/tool-names";
-import { callOfRun } from "./calls/tools";
+import { askingCallOf, callOfRun } from "./calls/waiting";
 import { callWorkWaits } from "./calls/waits";
 import {
   cancelTurnThere,
@@ -450,7 +450,7 @@ import { insertReplyWithOffers, releaseOffers } from "./offer-cards";
 import { openRequestNudge, openRequestsOf, WITHDRAW_REQUEST_TOOL } from "./open-requests";
 import { forgetRunReads, holdsRunReads } from "./outbound";
 import { enqueue, jobsOfRun, PermanentJobError, runJobAtWork } from "./outbox";
-import { type OutsideMemo, personWords, runReadOutside } from "./outside";
+import { harnessReadsOutside, type OutsideMemo, personWords, runReadOutside } from "./outside";
 import { askedFromOutside, readThreadOf } from "./outsider";
 import { assertPersonUnderLimit } from "./person-usage";
 import { placesNote } from "./places";
@@ -464,6 +464,7 @@ import {
   isSentinelOnly,
   PASS_TOOL,
   pauseLead,
+  ROUTE_AGAIN_JOB,
   repliesAfterTrigger,
   replyPolicyFor,
   routedAsFollowUp,
@@ -3579,6 +3580,8 @@ async function executeRunInner(
   const filesCarried = new Set<string>();
   /** Messages this run already read (a "stop and send" for one of them has nothing to interrupt). */
   const readIds = new Set<string>();
+  /** Of those, the ones it read for sure: a computer's turn may be handed one and answer before it reads on (`onRead`). */
+  const takenIn = new Set<string>();
   /**
    * Posts as the agent where it replies, at the end of the conversation (what it writes shows whole there, once: none of
    * it went out live, ADR 0010). `note`: a line the server writes about the run (not its words).
@@ -3595,6 +3598,7 @@ async function executeRunInner(
     const {
       [FEEDBACK_SEND]: feedbackSend,
       [TAKES_OFFERS]: takesOffers,
+      [UNFINISHED]: unfinished,
       ...shown
     } = (meta ?? {}) as Record<string, unknown> & { [FEEDBACK_SEND]?: { key: string; feedback: Feedback } };
     // The caller read where the run answers before its last tool call may have moved it.
@@ -3692,8 +3696,10 @@ async function executeRunInner(
     // file itself (`handedBackTo`); one not everyone here sees stays off it.
     const back =
       note || !channelRow || isAgentOnlyDm(channelRow)
-        ? { files: [], answers: [] }
-        : await handedBackTo(tx, run.orgId, triggerMessage, [...readIds]);
+        ? { files: [], answers: [], toTell: [] }
+        : await handedBackTo(tx, run.orgId, triggerMessage, [...takenIn]);
+    // The results its reply tells the people: the apps fold a colleague's own report only for a reply that names it.
+    const tells = !unfinished && !runMeta.toAgent && !shown.bodyCode ? back.toTell : [];
     const handed = back.files.filter((f) => !filesCarried.has(f.id));
     const seenHere = handed.length
       ? await readersSee(
@@ -3736,6 +3742,7 @@ async function executeRunInner(
         ...(teamChecks.length > 0 ? { teamChecks } : {}),
         ...(unreached.length > 0 ? { unreachedAgents: unreached } : {}),
         ...(missed.length > 0 ? { unreachedPeople: missed } : {}),
+        ...(tells.length > 0 ? { tells } : {}),
       },
       createdAt,
       // Only a call offers one, its own or that of an agent whose answer came back: else the database is asked for none.
@@ -3826,7 +3833,7 @@ async function executeRunInner(
   const pauseWords = async (lead: string, asksQuestion: boolean) => {
     const said = await heldWords(lead);
     const forTeam = said && said === lead && !asksQuestion && fromApp(await authority());
-    return { said, mark: forTeam ? { pauseLead: true } : {} };
+    return { said, mark: { ...(forTeam ? { pauseLead: true } : {}), [UNFINISHED]: true } };
   };
 
   const saveTranscript = (tx: Executor, t: Transcript) =>
@@ -4505,10 +4512,11 @@ async function executeRunInner(
       const upTo = sent && new Date(sent.createdAt.getTime() - 1);
       const m = upTo
         ? shown || carried
-          ? await post(tx, replyThreadId, shown, carried, upTo)
+          ? await post(tx, replyThreadId, shown, { ...carried, [UNFINISHED]: true }, upTo)
           : null
         : await post(tx, replyThreadId, shown ? `${shown}\n\n${note}` : note, {
             ...(carried ?? {}),
+            [UNFINISHED]: true,
             // `text`: what the agent wrote; the app adds who stopped it, or why, in the person's language.
             canceled: {
               byUserId: by,
@@ -4843,7 +4851,10 @@ async function executeRunInner(
       if (known.length > 0) await addRunStep(db, run, "context", { toldChanges: known });
     }
     if (ids.length === 0 && changes.length === 0) return null;
-    for (const id of ids) readIds.add(id);
+    for (const id of ids) {
+      readIds.add(id);
+      takenIn.add(id);
+    }
     // Rendered as live steering renders them mid-turn (`live-steer.ts`).
     const rows = await renderSteered(db, run.orgId, ids, {
       beforeStart,
@@ -5492,6 +5503,8 @@ async function executeRunInner(
   let personWaiting = false;
   /** Work asked for in a live call the agent is still in (`callOfRun`), looked at before each computer turn. */
   let inCall = false;
+  /** Another agent asked it something a live call waits on (`askingCallOf`): people wait on it, as on that agent. */
+  let callWaits = false;
   /** The plan said "limit" during the current computer turn (`onLimit`): a turn that went on anyway proves no room. */
   let turnLimited = false;
   /** A turn of this claim went through: the agent's runs parked on another sign-in's limit were woken once. */
@@ -5611,7 +5624,8 @@ async function executeRunInner(
     delete t.cutReply;
     if (!words) return;
     const m = await db.transaction(async (tx) => {
-      const m = await post(tx, await workThread(tx), words, withFallback(t, takeMemoryUpdates(t)));
+      const meta = { ...takeMemoryUpdates(t), [UNFINISHED]: true };
+      const m = await post(tx, await workThread(tx), words, withFallback(t, meta));
       t.postedUpTo = t.messages.length;
       t.postedCount++;
       await addRunStep(tx, run, "message", { messageId: m.id, cut: true });
@@ -5693,6 +5707,14 @@ async function executeRunInner(
     await publishChannelEvent(deps.pubsub, event("done"));
     await finished("done", undefined, undefined, undefined, silent || undefined);
     await redispatchPending("done");
+    if (silent && how !== "deleted" && run.trigger === "router" && triggerMessage?.authorType === "person")
+      await enqueue(db, {
+        orgId: run.orgId,
+        kind: ROUTE_AGAIN_JOB,
+        payload: { messageId: run.triggerMessageId },
+        // One per run: with several picked, the last to pass finds the others done.
+        dedupeKey: `${ROUTE_AGAIN_JOB}:${run.id}`,
+      });
     return true;
   };
 
@@ -5716,7 +5738,12 @@ async function executeRunInner(
     let leadMessage: Message | null = null;
     const pause = await db.transaction(async (tx) => {
       leadMessage = lead
-        ? await post(tx, replyThreadId, lead, withFallback(t, { ...takeMemoryUpdates(t), [TAKES_OFFERS]: false }))
+        ? await post(
+            tx,
+            replyThreadId,
+            lead,
+            withFallback(t, { ...takeMemoryUpdates(t), [TAKES_OFFERS]: false, [UNFINISHED]: true }),
+          )
         : null;
       if (leadMessage) await addRunStep(tx, run, "message", { messageId: leadMessage.id });
       const posted = await postPauseCards(
@@ -6367,7 +6394,7 @@ async function executeRunInner(
     const stillBusy = busy && t.roomWaitSince !== undefined;
     if (busy) {
       t.roomWaitSince ??= Date.now();
-      if (inCall || (!run.background && run.hop <= 1 && viaRoutine === null && !run.workId)) {
+      if (inCall || callWaits || (!run.background && run.hop <= 1 && viaRoutine === null && !run.workId)) {
         t.roomPeople = true;
         // Only the head asks again, and a person's slot can leave too little for the right hand's first ask: behind
         // people's turns it would wait for each, though its floor is the lowest and they can't pass it.
@@ -6879,6 +6906,7 @@ async function executeRunInner(
     const reply = await db.transaction(async (tx) => {
       const m = await post(tx, await workThread(tx), said ? `${said}\n\n${note}` : note, {
         ...(takeMemoryUpdates(t) ?? {}),
+        [UNFINISHED]: true,
         brainInterrupted: {
           brain: from,
           code: failure.code,
@@ -7504,6 +7532,7 @@ async function executeRunInner(
       for (const id of ids) readIds.delete(id);
     },
     onRead: async (read) => {
+      for (const m of read) takenIn.add(m.id);
       const t = transcript as Transcript;
       appendUserText(t, read.map((m) => m.text).join("\n\n"));
       widenRequest(t, read.map((m) => m.said).join("\n\n"));
@@ -7740,6 +7769,7 @@ async function executeRunInner(
        */
       let admitted: { machineId: string; fromLine: boolean } | null = null;
       inCall = roomMachine !== null && callAsk !== null && (await callOfRun(db, run)) !== null;
+      callWaits = roomMachine !== null && (await askingCallOf(db, run)) !== null;
       if (roomMachine && computerTurns === 0 && !taking) {
         // A computer in standby wakes while the run lines up (ADR 0161).
         void deps.machines?.wake?.(roomMachine, "run").catch(() => {});
@@ -7753,6 +7783,7 @@ async function executeRunInner(
         }
         personWaiting =
           inCall ||
+          callWaits ||
           (!run.workId && (Boolean(transcript.roomPeople) || (!run.background && run.hop <= 1 && viaRoutine === null)));
         // A routine's run: a person scheduled it.
         transcript.roomAsked ??=
@@ -7963,8 +7994,14 @@ async function executeRunInner(
        * A call of its own (not ours through the bridge, which says its step as it starts) is the step line now: as it
        * starts, else once it ended. In a code session its end is said too, with what it came to (ADR 0215).
        */
+      let readOutsideTold = false;
       const ownStep = (call: OwnCall, ended = false) => {
         if (run.background || turnTools.some((t) => t.name === call.name)) return;
+        // Known before the turn ends: a line it says meanwhile (`say_now`) may carry what it read there.
+        if (!readOutsideTold && harnessReadsOutside(callLine(call.name, call.input))) {
+          readOutsideTold = true;
+          later(() => addRunStep(db, run, "context", { readOutside: true }));
+        }
         // The pages it opens itself are sites people see it look at, as `web_fetch`'s are.
         const look = ownLook(call, ended);
         if (look) {
@@ -10107,7 +10144,8 @@ async function executeRunInner(
         const posted =
           text && !repeatsLastPost(text)
             ? await db.transaction(async (tx) => {
-                const m = await post(tx, replyThreadId, text, withFallback(t, withCode(takeMemoryUpdates(t), code)));
+                const meta = { ...takeMemoryUpdates(t), [UNFINISHED]: Boolean(addsTo) };
+                const m = await post(tx, replyThreadId, text, withFallback(t, withCode(meta, code)));
                 t.postedUpTo = t.messages.length;
                 t.postedCount++;
                 markAdds();
@@ -11281,6 +11319,11 @@ const FEEDBACK_SEND = "feedbackSend";
  * to its next message in the same transaction, which takes them.
  */
 const TAKES_OFFERS = "takesOffers";
+/**
+ * On what `post` gets, never saved: words that may stop short of the results its run read. Cut off midway, above a card
+ * its run waits on, or a reply it was sent on from: the next words tell them.
+ */
+const UNFINISHED = "unfinished";
 
 /**
  * Moves pending memory updates, artifacts, a proposed mission's link, a suggested code session, the

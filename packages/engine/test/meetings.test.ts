@@ -843,6 +843,10 @@ test("a link the person typed takes Lodi there at once; one from anywhere else a
   };
   expect(await asks(LINK, { readOutside: true })).toBe("asks");
   expect(await asks(`> join ${LINK}\nwhat is this?`)).toBe("asks");
+  // A quoted line that holds another kind of break is still quoted to its end.
+  expect(await asks(`> their invitation:\u2028${LINK}\nwhat is this?`)).toBe("asks");
+  // Words a button wrote.
+  expect(await asks(`join ${LINK}`, { untyped: true })).toBe("asks");
   expect(await asks("look at this post", { outsideContext: { posts: [{ text: LINK }] } })).toBe("asks");
   const question = `Join ${LINK} now?`;
   expect(await asks(`${question} no`, { choiceReply: { answers: [{ question, answer: "no" }] } })).toBe("asks");

@@ -7,6 +7,8 @@ import { CLI_HOME_ONLY, CLI_NAMES, type RunnerInfo } from "@agenteschat/adapters
 import { AGENT_PATH, type AgentUser, PROBE_AGENT_UID, readAgentUsers, SETPRIV, systemLauncher } from "./agent-users";
 import { CLI_COMMAND } from "./cli-copies";
 import {
+  answerOf,
+  type ExecutorsLook,
   execResult,
   isExecutable,
   pickedCli,
@@ -41,8 +43,9 @@ const withoutPicks = (env: Record<string, string>) => ({
 });
 
 /**
- * `setpriv` found nothing this user may run by that name (127), or one it may not run (126). A launch that failed
- * itself (no `setpriv`) says nothing of the CLI: it never takes a CLI from the agents.
+ * `setpriv` found nothing this user may run by that name (127), or couldn't start what it found (126: one this user may
+ * not run, but also a file still being written, or the system short of something); its words say which. A launch that
+ * failed itself (no `setpriv`) says nothing of the CLI: it never takes a CLI from the agents.
  */
 const unreached = (r: RunResult) => r.status === 126 || r.status === 127;
 
@@ -121,33 +124,43 @@ export function agentsProgram(command: string, dirs?: readonly string[]): string
 /**
  * `found` as the agents reach it: each CLI at the version they start, and one some agent can't start leaves the list
  * for `broken[cli] = CLI_HOME_ONLY`. One whose check couldn't tell (a timeout, a crash) makes the look `unsure`: it
- * stays at the version they started at the last look (`prev`), never at root's unless both start the same program.
+ * stays at the version they started at the last look (`prev`), never at root's unless both start the same program. One
+ * they started at the last look and can't now is in `gone` too, with every answer it got.
  */
 export async function agentsReach(
   found: Executors,
   home: string,
   run?: RunAs,
   prev: Executors = {},
-): Promise<{ found: Executors; unsure: boolean }> {
+): Promise<ExecutorsLook> {
   const users = readAgentUsers(home);
   const out: Executors = { ...found };
   const broken = { ...found.broken };
+  const gone: NonNullable<ExecutorsLook["gone"]> = {};
   let unsure = false;
   for (const cli of CLI_NAMES) {
     const entry = found[cli];
     if (!entry) continue;
     const command = CLI_COMMAND[cli];
-    let r = await agentsVersion(command, users, run);
+    const answers = new Set<string>();
+    const ask: RunAs = async (argv, env) => {
+      const r = await (run ?? execAs)(argv, env);
+      if (unreached(r)) answers.add(answerOf(r));
+      return r;
+    };
+    let r = await agentsVersion(command, users, ask);
     let file = agentsProgram(command);
     // Codex is also looked for past the PATH (`codexCandidates`), by an agent's worker as by root.
     const elsewhere = cli === "codex" ? pickedCodex() : undefined;
     if (unreached(r) && elsewhere && elsewhere !== pickedCli(command)) {
-      r = await agentsVersion(elsewhere, users, run);
+      r = await agentsVersion(elsewhere, users, ask);
       file = elsewhere;
     }
     if (unreached(r)) {
       delete out[cli];
       broken[cli] = CLI_HOME_ONLY;
+      if (prev[cli])
+        gone[cli] = `the agents' look: ${[...answers].join(", then ")}, at ${file ?? "no file on their PATH"}`;
       continue;
     }
     const version = r.status === 0 && !r.error ? versionLine(r).replace(/^opencode\s+/, "") : "";
@@ -164,5 +177,5 @@ export async function agentsReach(
     out[cli] = { ...entry, version: last && last !== entry.version ? last : "unknown", ...theirs };
   }
   if (Object.keys(broken).length) out.broken = broken;
-  return { found: out, unsure };
+  return { found: out, unsure, ...(Object.keys(gone).length ? { gone } : {}) };
 }

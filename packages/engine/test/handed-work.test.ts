@@ -42,6 +42,7 @@ import {
   workEligible,
   workView,
 } from "../src";
+import { handedBackTo } from "../src/consultations";
 import { CHANNEL_WORK_GUIDANCE, HANDED_HOME_AT_WORK, HANDED_HOME_GUIDANCE, noticeText } from "../src/notices";
 import { openRoutineRoom } from "../src/routine-room";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -713,6 +714,8 @@ describe("the agent that handed it goes on when a step of its own waits on the r
     const { dev, runs, notices } = await handedAndBack();
     expect(notices).toHaveLength(1);
     expect(refsOf(notices[0])).toMatchObject({ wake: "1", home: "1" });
+    // Told not to repeat it: whatever it says stands for no colleague's report.
+    expect((await handedBackTo(f.db, f.org.id, notices[0], [])).toTell).toEqual([]);
     const woken = runs.filter((r) => r.id !== dev.id);
     expect(woken).toHaveLength(1);
     expect(woken[0]?.triggerMessageId).toBe(notices[0]?.id ?? "");

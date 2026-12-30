@@ -294,7 +294,7 @@ test("a mention its message explains leaves the conversation; what stays opens p
   expect(screen().getByRole("button", { name: /Deixar João falar com/ })).toBeTruthy();
   expect(text()).toContain("O CI passou");
   // One line for the mention no message here explains; the other folded into its message's own line.
-  expect(screen().getAllByText(/A menção de Atlas não chamou Ada/).length).toBe(1);
+  expect(text().split("A menção de Atlas não chamou Ada")).toHaveLength(2);
   await act(async () => fireEvent.click(screen().getByRole("button", { name: /^Ver$/ })));
   expect(text()).toContain("As configurações de Atlas não deixam chamar Ada");
   expect(text()).not.toContain("wasn't woken");

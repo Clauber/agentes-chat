@@ -844,6 +844,17 @@ beforeAll(async () => {
     agentRunId: run.id,
     script: { scriptId, mode: "shadow", outcome: "report", calls: 1, ms: 10, data: { note: "tripwire-widget" } },
   });
+  const [board] = await db
+    .insert(schema.dashboards)
+    .values({ orgId, title: "tripwire dashboard" })
+    .returning({ id: schema.dashboards.id });
+  await db.insert(schema.dashboardWidgets).values({
+    orgId,
+    dashboardId: board?.id ?? "",
+    agentId,
+    title: "tripwire widget",
+    prompt: "tripwire widget prompt",
+  });
   await db.insert(schema.agentConsultations).values({
     orgId,
     askerRunId: run.id,

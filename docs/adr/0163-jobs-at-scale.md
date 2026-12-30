@@ -80,6 +80,12 @@ every other workspace's routines wait behind it.
      10 minutes (`worker.startOver`, a row all of them take turns on), none in its first 10 minutes. The app never does:
      people's
      sockets are on it.
+     It goes before that, too, beside another worker (`outgrown`): two workers of one deploy grow alike and reach the
+     brake together. Past 70% of its memory, a quarter of it grown since its first 10 minutes and not its runs', it
+     starts over at a minute when no run waits, past 75% at any minute, never from two minutes before an hour to five
+     after it, when most routines fire. On the same turn, and only with every worker up for 10 minutes and its
+     vitals written on time (one that died takes no runs): the other has its slots whole meanwhile. A lone worker
+     keeps to the brake: only the app would take the runs.
    - The way to scale: when jobs keep waiting, add a worker process (SELF_HOSTING.md, "More at once: worker
      processes"). Each one adds as many jobs at once as the app runs, with its own `DATABASE_POOL_MAX` connections
      and one it listens on.
@@ -188,3 +194,12 @@ to end while most slots were empty.
 
 Tests: engine `outbox.test.ts` (a burst of 500 next to another workspace's runs, by default, with the
 operator's cap, and with quick jobs in the long slots).
+
+## Addendum (2026-12-29): routines that wait everywhere are told
+
+`runClaims` leaves routines out, as they wait behind people's runs by design. So workers
+short of slots may hold many workspaces' routines for minutes while every number there reads well. `runClaims.routines` (`lateRoutines`) counts
+their jobs waiting over 5 minutes for a slot, and the workspaces they are of: one workspace's burst is one workspace,
+and slow workers are many.
+
+Tests: engine `outbox.test.ts`, server `worker-start-over.test.ts`.

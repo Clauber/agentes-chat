@@ -7,6 +7,7 @@ import {
   useUndoWhenAsks,
   useUsage,
 } from "@agenteschat/client";
+import { shownEmailState } from "@agenteschat/client/lib/agent-email";
 import { APPROVALS_LEVELS, approvalsLevelOf, approvalsLevelText } from "@agenteschat/client/lib/approvals-level";
 import { managesAgent, readsAgentEmail } from "@agenteschat/client/lib/audience";
 import { SPEEDS } from "@agenteschat/client/lib/brain-advanced";
@@ -30,6 +31,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { usd } from "@/components/AgentFields";
 import { rowName, useAiChoicePick } from "@/components/ai/AiChoice";
+import { usePlanHold } from "@/components/ai/plan-hold";
 import { useConnectAi } from "@/components/connect-ai-context";
 import { useOrg } from "@/components/org-context";
 import { ownsOrManages } from "@/lib/agent-edit";
@@ -255,6 +257,7 @@ function BrainChoiceRows() {
 function EmailRow() {
   const { t } = useTranslation();
   const { agent, goTo } = useAgentEdit();
+  const held = usePlanHold() !== null;
   if (!agent.email) return null;
   const { address, state } = agent.email;
   return (
@@ -262,7 +265,7 @@ function EmailRow() {
       id="agent-email-address"
       title={t("agentPage.tabs.email")}
       status={state === "on" ? address : undefined}
-      value={state === "on" ? undefined : t(`agentEmail.state.${state}`)}
+      value={state === "on" ? undefined : t(`agentEmail.state.${shownEmailState(state, held)}`)}
       onOpen={readsAgentEmail(agent) ? () => goTo("email") : undefined}
     />
   );

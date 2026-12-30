@@ -200,8 +200,8 @@ fn open_outside(app: &AppHandle, url: &Url) {
 /// never the web view's white. Follows the system's light/dark (lib.rs updates it on `ThemeChanged`).
 pub fn backdrop(theme: Theme) -> Color {
     match theme {
-        Theme::Dark => Color(10, 10, 9, 255),
-        _ => Color(248, 248, 246, 255),
+        Theme::Dark => Color(0, 0, 0, 255),
+        _ => Color(243, 244, 247, 255),
     }
 }
 

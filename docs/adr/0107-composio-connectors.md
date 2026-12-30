@@ -20,7 +20,7 @@
 
 Each service appears once in the connectors store (Browse connectors), through the first way that works on this server (`connectorListing`, `presetWay`):
 
-1. Our own connector, when this server is set up for it (GitHub, and Sentry or Linear with their OAuth apps). While its app waits for the vendor's review (Meta Ads, `connectorsInReview`), Composio goes first where this server has it; without it the service is "Em breve".
+1. Our own connector, when this server is set up for it (GitHub, and Sentry or Linear with their OAuth apps). While its app waits for the vendor's review (Meta Ads, `connectorsInReview`), Composio goes first where this server has it; without it the service is "Em breve". The people in `CONNECTOR_REVIEW_USER_IDS` get our own connector meanwhile (ADR 0170, addendum of 2026-12-29).
 2. The vendor's MCP server, when it connects today (a preset not marked `soon`). One that takes only an app the workspace made there (`ownAppOnly`: Meta Ads) comes after Composio.
 3. Composio, when this server has `COMPOSIO_API_KEY`.
 4. "Em breve", for a `soon` preset that Composio doesn't serve here.

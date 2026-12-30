@@ -3,6 +3,7 @@ import { and, type Database, desc, eq, gt, inArray, isNull, schema, sql } from "
 import { type AiStatusDeps, agentAiState } from "./ai-status";
 import { canTalkTo, speakerFor, viaAgent } from "./audience";
 import { fedByRoutine, personOfMessage, routinePostRun, runAuthorityById } from "./authority";
+import { visitedBehindRun } from "./calls/asked";
 import { chainOfRun, leadAlreadyOn, NOTE_DEDUPE_MS, sendNote } from "./consultations";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import { getMessage, type Message, messageView } from "./messages";
@@ -149,9 +150,16 @@ export async function settleReach(
           .from(agentRuns)
           .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.id, runId)))
       : [];
+    // As in `ask_agent` (`reachableAgent`).
+    const closed = (runId && (await visitedBehindRun(db, message.orgId, runId))?.agentIds) || [];
     for (const a of asked) {
       // A routine reaches only its creator's agents.
-      const may = !!runId && !!message.authorAgentId && !chain.includes(a.id) && canTalkTo(a, person, consulted);
+      const may =
+        !!runId &&
+        !!message.authorAgentId &&
+        !chain.includes(a.id) &&
+        !closed.includes(a.id) &&
+        canTalkTo(a, person, consulted);
       if (!may) {
         entries.push(blockedOf(a));
         continue;

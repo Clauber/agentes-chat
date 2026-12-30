@@ -138,8 +138,9 @@ export function suggestFor(tool: ToolToClassify, readTools: readonly string[] = 
  * annotations or stored level say.
  */
 export const COMPOSIO_EXECUTOR = "COMPOSIO_MULTI_EXECUTE_TOOL";
+export const COMPOSIO_WORKBENCH = "COMPOSIO_REMOTE_WORKBENCH";
 export const COMPOSIO_ANY_ACTION: ReadonlySet<string> = new Set([
-  "COMPOSIO_REMOTE_WORKBENCH",
+  COMPOSIO_WORKBENCH,
   "COMPOSIO_REMOTE_BASH_TOOL",
   "COMPOSIO_PROXY_EXECUTE",
 ]);

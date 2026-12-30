@@ -102,6 +102,7 @@ describe("web addresses → the app's screens", () => {
     expect(to("/settings/usage?tab=accounts")).toBe("/ai-accounts");
     expect(to("/settings/usage?tab=agents")).toBe("/usage?view=agents");
     expect(to("/settings/usage?tab=usage")).toBe("/usage");
+    expect(to("/settings/usage?tab=usage&by=departments")).toBe("/usage?view=departments");
     expect(to("/settings/usage?tab=people")).toBe("/usage?view=people");
     expect(to("/settings/usage?person=u-joao")).toBe("/person-usage/u-joao");
     expect(to("/settings/usage?person=..%2Fsettings")).toBe("/ai-accounts");

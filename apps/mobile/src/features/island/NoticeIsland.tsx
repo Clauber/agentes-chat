@@ -53,6 +53,7 @@ import {
 import { router } from "@/ui/navigation";
 import { withAlpha } from "@/ui/palette";
 import { os } from "@/ui/Text";
+import { noticeIcon } from "../activity/logic";
 import { useNoticeTitle } from "../activity/noticeTitle";
 import { useCallBarRoom } from "../calls/bar";
 import { useRowDirectory } from "../chat/row-data";
@@ -358,7 +359,9 @@ function Title({ n }: { n: AppNotification }) {
 const useLine = (n: AppNotification) => {
   const { t } = useTranslation();
   // What the right hand found is its headline: nothing under it says it again.
-  return n.kind === "team_watch" || n.kind === "budget_paused" ? "" : noticeLine(n, (kind) => mediaWord(t, kind));
+  return n.kind === "team_watch" || n.kind === "budget_paused" || n.kind === "department_budget"
+    ? ""
+    : noticeLine(n, (kind) => mediaWord(t, kind));
 };
 
 /** Closed: the face, who did what and the line; how many more; "Ver" (where it happened) at its end. */
@@ -710,7 +713,7 @@ const faceOf = (n: AppNotification) => {
   return a ? { type: a.type === "agent" ? "agent" : "person", id: a.id } : null;
 };
 
-/** A workspace notice without an actor uses a bell. Only the small reminder needs a round face. */
+/** A workspace notice without an actor shows what it is about. Only the small reminder needs a round face. */
 function IslandFace({ n, size, round = false }: { n: AppNotification; size: number; round?: boolean }) {
   const { colors } = useTheme();
   const who = faceOf(n);
@@ -723,7 +726,7 @@ function IslandFace({ n, size, round = false }: { n: AppNotification; size: numb
         { backgroundColor: colors.chip, width: size, height: size, borderRadius: radius ?? size * 0.3 },
       ]}
     >
-      <Icon name="bell" size={Math.round(size * 0.48)} color={colors.ink2} />
+      <Icon name={noticeIcon(n)} size={Math.round(size * 0.48)} color={colors.ink2} />
     </View>
   );
 }

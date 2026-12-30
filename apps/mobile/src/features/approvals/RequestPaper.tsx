@@ -1,4 +1,5 @@
 import type { Approval, ApprovalEmail } from "@agenteschat/client";
+import { withoutSignature } from "@agenteschat/client/lib/agent-email";
 import { approvalWords } from "@agenteschat/client/lib/approval-origin";
 import { approvalChange } from "@agenteschat/client/lib/approval-review";
 import {
@@ -12,7 +13,9 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { Excerpt, Text, useFontScale } from "@/ui";
 import { SPACE } from "@/ui/rhythm";
+import { EmailSignature } from "../agents/SignatureParts";
 import { MessageText } from "../chat/MessageText";
+import { useDirectory } from "../shared/hooks";
 import { approvalTable } from "./logic";
 import { useConnectorNamer } from "./parts";
 
@@ -34,7 +37,7 @@ export function RequestPaper({ approval: a }: { approval: Approval }) {
         head={<EmailHead email={a.email} />}
         more={a.readFirst ? undefined : t("mobile.approval.sheet.wholeEmail")}
       >
-        <Letter subject={a.email.subject || t("approval.email.noSubject")} body={a.email.body} />
+        <EmailLetter email={a.email} agentId={a.agentId} />
       </Excerpt>
     );
   }
@@ -92,6 +95,23 @@ function Letter({ subject, body }: { subject: string; body: string }) {
     <View style={styles.letter}>
       {subject ? <Text variant="cardTitle">{subject}</Text> : null}
       {body ? <PlainWords text={body} /> : null}
+    </View>
+  );
+}
+
+/** An email's words, and under an agent's own the picture it leaves with. */
+function EmailLetter({ email, agentId }: { email: ApprovalEmail; agentId: string }) {
+  const { t } = useTranslation();
+  const { subject, body } = email;
+  const signature = email.signature?.picture ? email.signature : null;
+  const agent = useDirectory().agentById.get(agentId)?.name ?? "";
+  return (
+    <View style={styles.signed}>
+      <Letter
+        subject={subject || t("approval.email.noSubject")}
+        body={signature ? withoutSignature(body, signature) : body}
+      />
+      {signature ? <EmailSignature agent={agent} {...signature} /> : null}
     </View>
   );
 }
@@ -183,6 +203,7 @@ function Addresses({ label, who, note }: { label: string; who: readonly string[]
 
 const styles = StyleSheet.create({
   letter: { gap: SPACE[1] },
+  signed: { gap: SPACE[4] },
   values: { gap: SPACE[3] },
   value: { gap: SPACE[1] },
   addresses: { flexDirection: "row", gap: SPACE[2] },

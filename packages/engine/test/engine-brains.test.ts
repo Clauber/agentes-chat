@@ -1297,6 +1297,7 @@ test("asked in a call for more while its first answer waits, an approval through
   f = await setup({ toolSources: [fakeGithub().source] });
   await grantScopes(f.db, f.org.id, f.agent.id, ALL_GITHUB_SCOPES);
   const machineId = await computerAgent(f);
+  const callId = crypto.randomUUID();
   const ask = (words: string) =>
     f.db.transaction((tx) =>
       deliverNotice(tx, {
@@ -1310,7 +1311,7 @@ test("asked in a call for more while its first answer waits, an approval through
           kind: "call_ask",
           from: "Ana",
           text: `Ana asked you this out loud just now: "${words}"`,
-          refs: { personId: f.owner.id, callId: crypto.randomUUID(), words },
+          refs: { personId: f.owner.id, callId, words },
         },
       }),
     );

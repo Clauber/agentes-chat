@@ -154,11 +154,12 @@
   flex: none;
   padding: 0 var(--dialog-pad) var(--form-gap);
 }
-/* The level: its words and the mark that opens its menu, a small ghost button that reaches out by its padding, so its
+/* The level: its words and the mark that opens its menu, a small ghost button that reaches out by its plate, so its
    chevron ends on the row's edge as a row's chevron does. */
 .conn-level {
   gap: var(--space-1);
-  margin-inline-end: calc(-1 * var(--space-3));
+  margin-inline-end: calc(-1 * var(--ghost-plate));
+  padding-inline: var(--ghost-plate);
   font-weight: 400;
   color: var(--ink2);
 }
@@ -177,6 +178,12 @@
   margin: 0;
   padding: 0;
   list-style: none;
+}
+/* "Contas de anúncio e Páginas": the line over the lists, the one in place of an empty list, and "Mostrar mais". */
+.conn-res__note,
+.conn-res__more {
+  margin: 0;
+  padding-block: var(--space-2);
 }
 /* "O que podem fazer": the tools by the level they work at, each group's head with its count, the names in two columns. */
 .conn-tools__group {

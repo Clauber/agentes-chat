@@ -146,7 +146,14 @@ import {
   withDevice,
   withTaskLimit,
 } from "./machines";
-import { DISK_LAST_USE, diskWarnLevel, notifyComputerDiskFull, notifyComputerNoChrome } from "./notification-producers";
+import {
+  DISK_ASKED_MS,
+  DISK_LAST_USE,
+  DISK_REARM_USE,
+  diskWarnLevel,
+  notifyComputerDiskFull,
+  notifyComputerNoChrome,
+} from "./notification-producers";
 import { resolveNotifications } from "./notifications";
 import { recordDesktopStarted } from "./operator-events";
 import { enqueue } from "./outbox";
@@ -1893,11 +1900,12 @@ export function createMachineHub(deps: MachineHubDeps) {
   async function stored(machineId: string, frame: McpCall, run: () => Promise<McpOutcome>, readThere = false) {
     const out: McpOutcome = await run().catch(bridgeFailed);
     const kept: McpOutcome = out.ok ? { ...out, text: cutText(out.text, MCP_TEXT_CHARS) } : out;
-    const write = async (result: McpOutcome) => {
-      await db.update(machineMcpCalls).set({ result, createdAt: new Date() }).where(callKey(machineId, frame.callId));
+    const store = async () => {
+      await db
+        .update(machineMcpCalls)
+        .set({ result: kept, createdAt: new Date() })
+        .where(callKey(machineId, frame.callId));
     };
-    // Text Postgres refuses (a NUL in a command's output) must not lose the answer to a process that reads it there.
-    const store = () => write(kept).catch(() => write(pgSafeJson(kept)));
     await (readThere ? untilWritten(store) : store()).catch(() => undefined);
     return kept;
   }
@@ -2355,13 +2363,28 @@ export function createMachineHub(deps: MachineHubDeps) {
     const wasWarned = diskWarnLevel(prev?.diskWarned, undefined);
     const use = next?.diskUse;
     const diskWarned = diskWarnLevel(prev?.diskWarned, use);
+    // The agents' one suggestion for this crossing stays taken until the disk is under `DISK_REARM_USE` and a week has
+    // gone by.
+    const askedOver =
+      prev?.diskAsked !== undefined &&
+      use !== undefined &&
+      use < DISK_REARM_USE &&
+      now.getTime() - Date.parse(prev.diskAsked) > DISK_ASKED_MS;
+    const report = next && JSON.stringify({ ...next, ...(diskWarned ? { diskWarned } : {}), at });
     const changed = await db
       .update(machines)
       .set({
         lastSeenAt: now,
         online: true,
         ...(networkTransition !== undefined ? { networkTransition } : {}),
-        ...(next ? { load: { ...next, ...(diskWarned ? { diskWarned } : {}), at } } : {}),
+        // `diskAsked` is read from the row as it is written: an agent may take it between the read above and this.
+        ...(report
+          ? {
+              load: askedOver
+                ? sql`${report}::jsonb`
+                : sql`${report}::jsonb || jsonb_strip_nulls(jsonb_build_object('diskAsked', ${machines.load}->'diskAsked'))`,
+            }
+          : {}),
         ...(browserTraffic ? { browserTraffic: { ...browserTraffic, at } } : {}),
         ...(conn.kind !== "managed" ? { egress: null } : egress ? { egress: { ...egress, at } } : {}),
       })

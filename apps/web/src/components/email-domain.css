@@ -87,6 +87,10 @@
   min-width: 0;
   margin: 0;
 }
+/* Its icon on the row's padding line, its plate past it. */
+.email-record__cell > .ac-btn {
+  margin-inline-end: calc(-1 * var(--ghost-plate));
+}
 /* A key is hundreds of letters nobody reads: three lines of it, all of it in the copy. */
 .email-record__cell code {
   display: -webkit-box;

@@ -62,6 +62,12 @@
   "permissionAsk.steps.back": {
     "value": "Come back here and click I allowed it."
   },
+  "permissionAsk.steps.backOn": {
+    "value": "Come back here. The agent continues on their own."
+  },
+  "permissionAsk.stillOff": {
+    "value": "Already on? macOS may have kept an earlier version of the app. In the list, select agentes.chat and click −, then click + and choose agentes.chat in Applications."
+  },
   "permissionAsk.panes.screen": {
     "value": "Screen Recording"
   },

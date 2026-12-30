@@ -168,9 +168,12 @@ export function waitWhen(locale: AppLocale, wait: LongWait, zone: string | null,
   });
 }
 
-/** The one line the agent says in the call: what its work waits on, and when it goes on. */
-export function waitLine(locale: AppLocale, wait: LongWait, zone: string | null, now = new Date()) {
-  if (wait.on === "ai") return serverText(locale, "call.spoken.noAi");
+/**
+ * The one line the agent says in the call: what its work waits on, and when it goes on. `own`: that work is in its own
+ * conversation with who asked, not in the call's.
+ */
+export function waitLine(locale: AppLocale, wait: LongWait, zone: string | null, now = new Date(), own = false) {
+  if (wait.on === "ai") return serverText(locale, own ? "call.spoken.own.noAi" : "call.spoken.noAi");
   const when = waitWhen(locale, wait, zone, now);
   return serverText(locale, `call.spoken.wait.${wait.on}${when ? "At" : ""}`, when ? { when } : {});
 }
@@ -183,11 +186,14 @@ const WHY = {
   ai: "you have no AI to work with",
 };
 
-/** What the talker reads while work asked in the call waits: the truth to tell, so it never promises it is on it. */
-export function waitNote(wait: LongWait, zone: string | null, now = new Date()) {
+/**
+ * What the talker reads while work asked in the call waits: the truth to tell, so it never promises it is on it. `own`:
+ * as in `waitLine`.
+ */
+export function waitNote(wait: LongWait, zone: string | null, now = new Date(), own = false) {
   const ends =
     wait.on === "ai"
-      ? "The chat shows what's missing: it goes on once someone puts that right"
+      ? `${own ? "Your own conversation with them" : "The chat"} shows what's missing: it goes on once someone puts that right`
       : `It goes on by itself ${waitWhen("en", wait, zone, now) || "once that changes"}`;
   return `What they asked you to do in this call can't go on now: ${WHY[wait.on]}. ${ends}, and you tell them when it is done. Asked about it, or for it again, say that in a few words: never say you are on it, never promise it sooner, and don't hand it over again.`;
 }

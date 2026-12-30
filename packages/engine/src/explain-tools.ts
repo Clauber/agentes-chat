@@ -14,7 +14,7 @@ import { personBehindCall } from "./requester";
 import { rightHandReader } from "./right-hand";
 import { ROUTINE_CODE_TEXT } from "./routine-state";
 import { listRoutineRuns, routineSeer } from "./routines";
-import { runErrorDetail } from "./runs";
+import { askedByRunOf, runErrorDetail } from "./runs";
 import type { JsonSchema } from "./tools/json-schema";
 import type { ToolContext, ToolDefinition } from "./tools/types";
 import { untrustedBlock } from "./untrusted";
@@ -175,7 +175,7 @@ export function explainTools(deps: { ai?: Pick<AiStatusDeps, "gateway" | "machin
               or(eq(routines.active, false), gt(routines.failuresInRow, 0)),
             ),
           ),
-        routineSeer(db, orgId, person),
+        routineSeer(db, orgId, person, askedByRunOf(ctx)),
       ]);
 
       const lines = [`${agent.name} (@${agent.handle})${owner[0] ? `, responsible person ${owner[0]}` : ""}.`];
@@ -285,7 +285,7 @@ export function explainTools(deps: { ai?: Pick<AiStatusDeps, "gateway" | "machin
           .select()
           .from(routines)
           .where(and(eq(routines.orgId, orgId), isNull(routines.deletedAt))),
-        routineSeer(db, orgId, person),
+        routineSeer(db, orgId, person, askedByRunOf(ctx)),
       ]);
       const seen = rows.filter(sees);
       const lower = asked.toLowerCase();

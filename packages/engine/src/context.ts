@@ -24,7 +24,7 @@ import { UNDO_WINDOW_MS } from "./agent-actions";
 import { type MailMessage, mailNote, mailOf, mailPlace, mailText, OPEN_TO_ALL } from "./agent-mail/prompt";
 import { ownAddress } from "./agent-mail/self";
 import { agentStyleLine, isAgentStyle } from "./agent-style";
-import type { Agent } from "./agents";
+import { type Agent, getAgentCached } from "./agents";
 import { readerOf, readerOfMessage } from "./agents-dm-reads";
 import type { AiStatusDeps } from "./ai-status";
 import { findsAgent, NO_PERSON, speakerFor, viaAgent } from "./audience";
@@ -33,6 +33,8 @@ import { type BlockSpecReader, blockStateNotes } from "./block-state";
 import { isSandboxedBrain } from "./brains/types";
 import { draftLine, pagesLine, teamLine } from "./browser/page-ref";
 import { caches } from "./cache";
+import { recapNote } from "./calls/recap-text";
+import { askingCallOf, unsayable } from "./calls/waiting";
 import { summarizeScopes } from "./capabilities";
 import { peopleAllIn } from "./channels";
 import { cliStepOf, cliWorkLine, cliWorkSql } from "./cli-work";
@@ -62,6 +64,7 @@ import { teamMemoryForPrompt } from "./context/tools";
 import { sha256 } from "./crypto";
 import { widgetRunContext } from "./dashboards/refresh-context";
 import { DESCRIPTIONS_ARE_DATA, describedAs, deviceRoster, osName, switchesOff } from "./device-resolve";
+import { agentDiskNote, diskHabit, rightHandDiskNote } from "./disk-note";
 import { isAgentOnlyDm, personAgentDmKey } from "./dms";
 import { returnsBrief } from "./follow-through";
 import { ago, cutText, stringsOf } from "./format";
@@ -1534,6 +1537,25 @@ export async function buildRunContext(
   personRead.catch(() => {});
   // Whom the agent DMed for someone is marked only where that person reads the run alone: their own DM with it.
   const ownDm = requester && channel.dmKey === personAgentDmKey(requester, agent.id) ? requester : null;
+  // Its computer's disk while it is almost full (ADR 0115). Not in a mission's thread, on another computer.
+  const seatRead = isRightHand(agent) ? (options.seat ?? seatPlace(db, run)) : null;
+  seatRead?.catch(() => {});
+  const live = !options.routine && !run.background && !apart;
+  // That person's own message just now, in their own DM with it: the only place it may suggest a clean-up.
+  const wroteHere = live && ownDm !== null && trigger.authorUserId === ownDm;
+  const readDisk = async () => {
+    if (threadInfo?.missionId) return null;
+    if (seatRead) {
+      const machine = live && ownDm ? (await seatRead).machine : undefined;
+      if (!machine || !ownDm) return null;
+      return rightHandDiskNote(db, { orgId: run.orgId, agentId: agent.id, machine, person: ownDm, wrote: wroteHere });
+    }
+    const a = await machineAccess;
+    if (!a?.tools.commands || !a.commandsOn) return null;
+    const { machine, commandsAsk: asks } = a;
+    return agentDiskNote(db, { orgId: run.orgId, agent, machine, asks, person: wroteHere ? ownDm : null });
+  };
+  const diskNow = readDisk().catch(() => null);
   const peopleRead = options.team ? peopleHere(db, run.orgId, agent.id, ownDm) : Promise.resolve([]);
   peopleRead.catch(() => {});
   const [everyMember, zone, talks, teamRows] = await Promise.all([
@@ -1616,9 +1638,7 @@ export async function buildRunContext(
           .execute()
       : null;
   routedRead?.catch(() => {});
-  const rightHandRead = isRightHand(agent)
-    ? rightHandBlock(db, run, agent, channel, trigger, options.seat ?? seatPlace(db, run), options)
-    : null;
+  const rightHandRead = seatRead ? rightHandBlock(db, run, agent, channel, trigger, seatRead, options) : null;
   rightHandRead?.catch(() => {});
   const routineRead = background ? routineContext(db, run, agent, trigger, zone, personal, options.posts) : null;
   routineRead?.catch(() => {});
@@ -1779,6 +1799,7 @@ export async function buildRunContext(
   const ownChat = talksWith ? await outsideChatLine(db, run.orgId, talksWith).catch(() => "") : "";
   // `ask_user` reaches them only where its card goes (`consultedFor`): none when this agent answers agents only for them.
   const asksBehind = !!behind && !!(await consultationOrigin(db, run.orgId, run.id));
+  const liveCall = agentsDm ? await liveCallLine(db, run) : null;
   // Work handed over in the agents' DM (`handOverWork`): its report is posted home, where the person reads it.
   const reportsHome = Boolean(behindName && run.workId);
   const workElsewhere = collapseRepeats(
@@ -2075,6 +2096,7 @@ export async function buildRunContext(
           ? [
               "# Where you are",
               `A private conversation between agents: ${memberList}. Another agent asked you something (\`ask_agent\`) or handed you work or news (\`tell_agent\`) ${behindName ? `for ${behindName}` : "on its own, for no person"}. ${reportsHome ? `This is now background work for ${behindName}: your last message is your report, posted as-is as your own message where ${behindName} asked. Write it to ${behindName}, in their language, never as a note to that agent, so put everything in it and never a line about posting. No person reads the rest of this conversation.` : `Your last message is your answer: it goes back up to that agent, which relays it to ${behindName ?? "the people"}, so put everything in it and never a line about posting (that you couldn't post, or asking that agent to post it). No person reads this conversation.`} Don't also answer where ${behindName ?? "they"} asked, and never ask another agent to pass something on to a person.${asksBehind ? ` When ${behindName} should hear something from you directly, \`send_dm\` reaches them, even unasked.` : ""} You see only the exchanges here made for ${behindName ?? "no person"}.`,
+              ...(liveCall ? [liveCall] : []),
               "- A question: answer it directly and completely with your own knowledge and tools, as one agent briefing another (facts, values, steps; no greetings).",
               "- Work: do all of it now with your tools and check that it worked, then answer with what came of it: what you did, where it is, what is left and why.",
               "- A part only another agent can do: hand it on yourself (tell_agent) and end your turn saying what you handed on. What comes of it goes back with your answer. News for an agent outside this request goes with `heads_up: true`: it starts no work, and your answer neither waits for it nor carries a reply. Don't answer a heads-up with another note: it needs no reply.",
@@ -2141,6 +2163,7 @@ export async function buildRunContext(
         })
       : []),
     ...(lastTalk ? await lastTalk.then((text) => (text ? [{ turn: true, found: true, text }] : [])) : []),
+    ...(await diskNow.then((text) => (text ? [{ turn: true, found: true, text }] : []))),
   ];
   // Breakpoints: after the organization's block (shared by its agents), and after the last block that changes only
   // with settings (the agent's, what it can do, its team, its skills); what follows changes from run to run.
@@ -2772,6 +2795,21 @@ async function saidThere(
     });
 }
 
+/** What a run reads while a person waits in a live call for its answer to another agent (`askingCallOf`); else null. */
+async function liveCallLine(db: Database, run: AgentRun) {
+  const call = await askingCallOf(db, run);
+  if (!call) return null;
+  const [person, asker, unsaid] = await Promise.all([
+    userNameOf(db, call.personId),
+    getAgentCached(db, run.orgId, call.speakerId),
+    unsayable(db, run, call),
+  ]);
+  const first = unsaid
+    ? ""
+    : ` \`say_now\` is spoken in the call at once, to everyone there: call it once, alone, right after your first look and before any long reading, with what you know for certain by then about what they asked, in their language. A figure only when you counted it for exactly their question; a list's length or another day's number is not their answer, so then say what you are going through and how much there is ("I'm going through 30 orders now"). Never a guess, and never how long it will take.`;
+  return `${person ?? "A person"} is in a live voice call with ${asker?.name ?? "that agent"} right now, waiting for this answer in silence.${first} Finish, and end with the exact answer in one or two sentences that can be said aloud.`;
+}
+
 /** A person's name, or null. */
 async function userNameOf(db: Database, userId: string) {
   const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId));
@@ -3233,9 +3271,15 @@ const emailAskNote = (meta: Message["meta"] | undefined) =>
     : "";
 
 /** What the agent's computer allows it (protocol 10); null when it doesn't say (an older runner) or is gone. */
-async function machineAccessOf(db: Database, orgId: string, agent: { id: string; handle: string }, machineId: string) {
+async function machineAccessOf(
+  db: Database,
+  orgId: string,
+  agent: Pick<Agent, "id" | "handle" | "approvalsLevel">,
+  machineId: string,
+) {
   const [m] = await db
     .select({
+      id: schema.machines.id,
       name: schema.machines.name,
       workspace: schema.machines.workspace,
       kind: schema.machines.kind,
@@ -3244,8 +3288,14 @@ async function machineAccessOf(db: Database, orgId: string, agent: { id: string;
       executors: schema.machines.executors,
       size: schema.machines.size,
       protocol: schema.machines.protocol,
+      load: schema.machines.load,
+      pairedByUserId: schema.machines.pairedByUserId,
+      belongsToWorkspace: schema.machines.belongsToWorkspace,
+      requireApproval: schema.orgSandboxSettings.requireApproval,
+      commandsOn: schema.orgSandboxSettings.enabled,
     })
     .from(schema.machines)
+    .leftJoin(schema.orgSandboxSettings, eq(schema.orgSandboxSettings.orgId, schema.machines.orgId))
     .where(and(eq(schema.machines.orgId, orgId), eq(schema.machines.id, machineId), isNull(schema.machines.deletedAt)));
   if (!m?.access) return null;
   const shared = sharedFolderOf(m.access);
@@ -3262,6 +3312,10 @@ async function machineAccessOf(db: Database, orgId: string, agent: { id: string;
     size: m.size ? (m.size.limit ?? m.size) : null,
     // Each agent its own containers service there (ADR 0169).
     containers: system && Boolean(m.executors?.toolchains?.podman),
+    // The workspace's settings for commands (no row: on, and none waits for a person's approval).
+    commandsOn: m.commandsOn !== false,
+    commandsAsk: m.requireApproval === true || agent.approvalsLevel === "always",
+    machine: m,
   };
 }
 
@@ -3344,6 +3398,8 @@ export function machineAccessText(a: {
   own?: string | null;
   folders: string[];
   tools: { claude: boolean; codex: boolean; commands: boolean };
+  /** Each command there waits for a person's approval (`diskHabit`). */
+  commandsAsk?: boolean;
 }) {
   const off = switchesOff(a.tools).map((s) => s.name);
   return [
@@ -3366,6 +3422,7 @@ export function machineAccessText(a: {
       : a.managed
         ? "sudo doesn't work on this computer."
         : "sudo and changes to the system (services, /etc, system packages) follow your approvals setting: run them with run_code, and they run or wait for a person's approval as it says. sudo works only if your user on that computer may use it.",
+    a.tools.commands ? diskHabit(a.commandsAsk === true) : "",
   ]
     .filter(Boolean)
     .join("\n");
@@ -3467,9 +3524,8 @@ export function containersText(computer: string) {
  */
 export function sharedFolderText(computer: string, shared: { dir: string; system: boolean; os?: string }) {
   const { dir, system } = shared;
-  // System mode is Linux only; a person's own computer may be a Mac (no flock) or Windows (neither command).
+  // System mode is Linux only; a person's own computer may be a Mac or Windows (no flock).
   const linux = system || shared.os === "linux";
-  const windows = shared.os === "windows";
   return [
     `# Shared folder on "${computer}"`,
     `${dir} is shared by every agent on that computer${system ? " (also ~/shared in your home there)" : ""}.`,
@@ -3497,9 +3553,6 @@ export function sharedFolderText(computer: string, shared: { dir: string; system
     "- Never put credentials there: no .env files, tokens, keys, passwords or sign-in folders.",
     "- Only agents see it, never people: a file for people goes to the Drive (upload_file).",
     "- Read a script someone left there before you run it.",
-    windows
-      ? "- Check the disk's free space before putting more than 1 GB there."
-      : "- Check the free space with df -h before putting more than 1 GB there.",
   ].join("\n");
 }
 
@@ -4041,6 +4094,7 @@ export function toTurns(
       own ? "" : hiddenKeyNote(m.meta),
       own ? "" : outsideContextNote(m.meta, oldIds.has(m.id) ? { cutFor: m.id } : {}),
       own ? "" : forwardedNote(m, oldIds.has(m.id) ? { cutFor: m.id } : {}),
+      recapNote(m),
     ]
       .filter(Boolean)
       .join("\n");

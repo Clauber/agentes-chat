@@ -1806,7 +1806,7 @@ describe("where its cards go", () => {
       original: null,
     });
     const mailbox = { address: "dev@agents.example.com", provider: "agentes", preset: null };
-    expect(approvalEmail({ tool: "mail_own_send", detail, params: {} }, mailbox)).toMatchObject({
+    expect(approvalEmail({ id: "a", orgId: "o", tool: "mail_own_send", detail, params: {} }, mailbox)).toMatchObject({
       verb: "send",
       mailbox: "dev@agents.example.com",
       provider: null,

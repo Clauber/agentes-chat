@@ -20,7 +20,7 @@ import { isAutoModel } from "@agenteschat/providers";
 import { autoPlanModel, claudeCodeModel, planOf } from "@agenteschat/providers/plans";
 import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
-import { UUID } from "./authority";
+import { runAuthorityById, UUID } from "./authority";
 import { briefOfMessage } from "./background";
 import { WRITE_HOLDING_STATUSES } from "./code-session-write";
 import { createAgentRuns, eligibleChannelAgents } from "./dispatch";
@@ -43,6 +43,7 @@ import { getMessage, insertMessage, type Message, messageView } from "./messages
 import { blockedOfTask, missionAllowRules, recordTaskDenials } from "./mission-command-rules";
 import { MISSION_RULES } from "./mission-rules";
 import { recordTaskFinished } from "./operator-events";
+import { forgetRunReads, openTaskReads } from "./outbound";
 import { enqueue } from "./outbox";
 import { place } from "./places";
 import { lineLocale, personBehindCall } from "./requester";
@@ -178,6 +179,7 @@ export function machineTaskView(row: MachineTaskRow): MachineTaskView {
 
 /** `machine.task` to the task's conversation (ADR 0010). */
 export async function publishTaskEvent(pubsub: PubSub | undefined, row: MachineTaskRow) {
+  if (row.endedAt && row.status !== "interrupted") forgetRunReads(row.id);
   await publishChannelEvent(pubsub, {
     type: "machine.task",
     channelId: row.channelId,
@@ -522,8 +524,11 @@ export async function launchTask(
     const signIn = await taskSignIn(deps.db, input);
     // The bridge's token (ADR 0032): the runner sends it with each of the executor's calls. A mission task's tools are
     // the mission's; any other CLI task's are the agent's own (addendum 2026-12-21). A shell command has no MCP client.
+    // Work asked for in an outside meeting reads nothing written in its conversation but its thread (`RunAuthority`
+    // `apart`), and those tools read there: its task goes without them.
     const mcpToken =
-      input.mission || input.executor === "claude" || input.executor === "codex"
+      input.mission ||
+      ((input.executor === "claude" || input.executor === "codex") && !(await startedApart(deps.db, row)))
         ? await issueRunToolToken(deps.db, {
             orgId: input.orgId,
             agentId: input.agent.id,
@@ -531,6 +536,7 @@ export async function launchTask(
             taskId: row.id,
           })
         : null;
+    if (mcpToken && row.runId) openTaskReads(row.id, row.runId);
     const session = input.ownSession ? row.id : input.sessionId;
     const started = await deps.call<"task.start">(input.machineId, {
       agent: input.scopeId ? { ...input.agent, id: input.scopeId } : input.agent,
@@ -717,6 +723,26 @@ export async function claimQueuedTask(
 export async function getTask(db: Executor, taskId: string): Promise<MachineTaskRow | null> {
   const [row] = await db.select().from(machineTasks).where(eq(machineTasks.id, taskId));
   return row ?? null;
+}
+
+/** The first of the tasks a task resumes (itself, when it resumes none): the one a run started, which `runId` names. */
+export async function firstTaskOf<T extends Pick<MachineTaskRow, "id" | "runId" | "resumedFromId">>(
+  db: Executor,
+  task: T,
+): Promise<T | MachineTaskRow> {
+  let first: T | MachineTaskRow = task;
+  while (!first.runId && first.resumedFromId) {
+    const before = await getTask(db, first.resumedFromId);
+    if (!before) break;
+    first = before;
+  }
+  return first;
+}
+
+/** Whether the work that started a task is heard apart from its conversation (`RunAuthority` `apart`). */
+async function startedApart(db: Executor, task: Pick<MachineTaskRow, "id" | "orgId" | "runId" | "resumedFromId">) {
+  const behind = await runAuthorityById(db, task.orgId, (await firstTaskOf(db, task)).runId ?? "");
+  return behind.kind === "person" && behind.apart === true;
 }
 
 /** An agent's own task (tools never reach another agent's). */
@@ -1502,7 +1528,8 @@ export async function wakeConversationForTask(deps: TaskDeps, taskId: string, op
     return null;
   }
   const machine = await getMachineById(deps.db, row.machineId);
-  const [origin] = row.runId
+  const { runId } = await firstTaskOf(deps.db, row);
+  const [origin] = runId
     ? await deps.db
         .select({
           hop: agentRuns.hop,
@@ -1513,7 +1540,7 @@ export async function wakeConversationForTask(deps: TaskDeps, taskId: string, op
           replyInThread: agentRuns.replyInThread,
         })
         .from(agentRuns)
-        .where(eq(agentRuns.id, row.runId))
+        .where(eq(agentRuns.id, runId))
     : [];
   const hop = origin?.hop ?? 1;
   // The work it ends is the origin run's, in its stretch (ADR 0089).
@@ -1532,11 +1559,11 @@ export async function wakeConversationForTask(deps: TaskDeps, taskId: string, op
     [row.agentId],
     row.requestedByUserId ? { requesterUserId: row.requestedByUserId } : {},
   );
-  const locale = await lineLocale(deps.db, row.orgId, row.requestedByUserId, row.runId);
+  const locale = await lineLocale(deps.db, row.orgId, row.requestedByUserId, runId);
   const notice = taskEndNotice(row, machine?.name ?? null, locale);
   const machineTask = {
     ...notice.meta.machineTask,
-    ...(row.runId ? { runId: row.runId } : {}),
+    ...(runId ? { runId } : {}),
     ...(report && brief ? { routine: { name: brief.name, report: brief.report } } : {}),
   };
   const result = await deps.db.transaction(async (tx) => {

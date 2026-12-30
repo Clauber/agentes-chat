@@ -5,7 +5,13 @@ import path from "node:path";
 import { CLI_HOME_ONLY } from "@agenteschat/adapters/machine-protocol";
 import { agentsCopy, agentsProgram, agentsReach, agentsStart, type RunAs } from "../../runner/agent-reach";
 import { AGENT_USERS_FILE, PROBE_AGENT_UID } from "../../runner/agent-users";
-import { cachedExecutors, codexCandidates, type RunResult, setCliPick } from "../../runner/executors";
+import {
+  cachedExecutors,
+  codexCandidates,
+  EXECUTORS_RETRY_MS,
+  type RunResult,
+  setCliPick,
+} from "../../runner/executors";
 import { AGENT_CLIS } from "../../runner/service";
 import { removeDirs, tempDir } from "./helpers";
 
@@ -189,6 +195,54 @@ test("a slow look as an agent after a good one: the server is never told root's 
   expect((await executors.fresh()).grok?.version).toBe("grok 1.2.3");
   expect(told).toEqual(["grok 1.2.3"]);
 });
+
+test.each([
+  [126, "Text file busy"],
+  [127, "No such file or directory"],
+])(
+  "one look the agents couldn't start a listed CLI at (exit %i) keeps it; a later one takes it away",
+  async (status, why) => {
+    const home = runnerHome([ANA]);
+    // Root finds Grok Build at every look: only the agents' own look misses it.
+    const root = async (command: string, args: string[]): Promise<RunResult> =>
+      command === "grok" && args[0] === "--version"
+        ? { status: 0, stdout: "grok 1.2.3\n" }
+        : { status: 127, stdout: "", stderr: "" };
+    let missing = false;
+    let now = 0;
+    const told: object[] = [];
+    const log: string[] = [];
+    const { run } = computer({ "/usr/local/bin/grok": "all" });
+    const executors = cachedExecutors({
+      now: () => now,
+      run: root,
+      reach: (f, prev) =>
+        agentsReach(
+          f,
+          home,
+          async (...a) =>
+            missing ? { status, stdout: "", stderr: `setpriv: failed to execute grok: ${why}\n` } : run(...a),
+          prev,
+        ),
+      onChange: (f) => told.push(f),
+      log: (line) => log.push(line),
+    });
+    const good = { grok: { version: "grok 1.2.3" } };
+    expect(await executors.ready()).toMatchObject(good);
+    const read = `the agents' look: exit ${status}, "setpriv: failed to execute grok: ${why}", at `;
+    missing = true;
+    const kept = await executors.fresh();
+    expect(kept).toMatchObject(good);
+    expect(kept.broken).toBeUndefined();
+    expect(told).toHaveLength(1);
+    expect(log).toHaveLength(1);
+    expect(log[0]).toStartWith(`grok wasn't found, and stays until a later look says so too (${read}`);
+    now += EXECUTORS_RETRY_MS;
+    expect(await executors.fresh()).toEqual({ broken: { grok: CLI_HOME_ONLY } });
+    expect(told).toHaveLength(2);
+    expect(log[1]).toStartWith(`grok left the programs here (${read}`);
+  },
+);
 
 test("the computer's list says the version the agents start, not the newer one root picked for itself", async () => {
   const home = runnerHome([ANA]);

@@ -89,6 +89,7 @@ import { playSound } from "@agenteschat/client/lib/sounds";
 import { isTalkRefusal } from "@agenteschat/client/lib/talk-asks";
 import { type QueryClient, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { keepRecap } from "../calls/recap-now";
 import { callRecordingUpdateOf } from "../calls/recording";
 import { useConnection, useMeId } from "../shared/hooks";
 
@@ -320,7 +321,11 @@ function applyToCache(qc: QueryClient, orgId: string, channelId: string, event: 
   if (applyLiveEvent(qc, orgId, event)) return;
   // A call's recap card was written, gave up, or its items became tasks: the card in place.
   const recap = callRecapUpdateOf(event);
-  if (recap) cacheMessageMeta(qc, orgId, recap.channelId, recap.messageId, () => ({ callRecap: recap.recap }));
+  if (recap) {
+    cacheMessageMeta(qc, orgId, recap.channelId, recap.messageId, () => ({ callRecap: recap.recap }));
+    // Its card may be scrolled away while its whole page is read.
+    keepRecap(recap.recap);
+  }
   // A call's recording card moved on: saved and playable, or it failed.
   const recording = callRecordingUpdateOf(event);
   if (recording)

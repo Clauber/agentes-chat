@@ -95,8 +95,7 @@ export function SidePanel({
       stop();
     };
   }, [ref]);
-  // In <body>: `fixed` is the window's whatever the page does (a page's entrance holds a transform that would keep the
-  // scrim off the sidebar), and everything else, #root, goes inert under it.
+  // In <body>: `fixed` is the window's whatever the page's boxes do, and everything else, #root, goes inert under it.
   return createPortal(
     <>
       <button
@@ -104,6 +103,7 @@ export function SidePanel({
         type="button"
         className="thread-panel__scrim"
         tabIndex={-1}
+        data-no-tip=""
         aria-label={t("common.close")}
         onClick={onClose}
       />

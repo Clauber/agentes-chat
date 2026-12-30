@@ -35,6 +35,7 @@ import {
   planAccountOptionOf,
 } from "@agenteschat/client/lib/brain-picker";
 import { type ConnectedItem, connectedItems, itemName } from "@agenteschat/client/lib/connected";
+import { namesText } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { defaultPolicy, toMailLevel } from "@agenteschat/client/lib/mail";
 import { plainInline } from "@agenteschat/client/lib/markdown";
@@ -1394,6 +1395,8 @@ export function NewAgentImportPreviewScreen() {
       if (!report) return;
       const ids = arrivedAgents(report);
       const counts = reportCounts(report, imp.picks.length);
+      // Opened to more people since the preview: importing again asks about them, it doesn't bring them.
+      const wider = report.filter((i) => i.reason === "wider_here").map((i) => i.label);
       // Under Criar agente: its screens go too, without asking.
       finishNewAgent();
       finishAgentImport();
@@ -1401,11 +1404,15 @@ export function NewAgentImportPreviewScreen() {
       const first = report.find((i) => i.kind === "agent" && i.targetId === ids[0]);
       toast({
         title: counts.partial
-          ? t("mobile.newAgent.import.partial", counts)
+          ? t(wider.length > 0 ? "onboarding.import.report.partial" : "mobile.newAgent.import.partial", counts)
           : ids.length > 0
             ? t("mobile.newAgent.import.arrived", { count: ids.length, name: first?.label ?? "" })
             : t("onboarding.import.report.title"),
-        ...(counts.capped > 0 ? { subtitle: t("onboarding.import.report.capped", { count: counts.capped }) } : {}),
+        ...(wider.length > 0
+          ? { subtitle: `${namesText(t, wider, 1)} · ${t("onboarding.import.why.wider_here")}` }
+          : counts.capped > 0
+            ? { subtitle: t("onboarding.import.report.capped", { count: counts.capped }) }
+            : {}),
         ...(ids.length === 1 ? { agentId: ids[0] } : {}),
       });
       const land = landingOf(ids, { left: left.current });

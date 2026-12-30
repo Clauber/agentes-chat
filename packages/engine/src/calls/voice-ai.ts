@@ -55,6 +55,7 @@ import { tellSurfaceMeeting } from "../surfaces/deliveries";
 import { validateJson } from "../tools/json-schema";
 import { agentBudgetState, withEffectiveBudget } from "../usage";
 import { CALL_AI_JOB, type CallsDeps, callsOnOwnAi, outsideMeetingOf, publishCall } from "./calls";
+import { visitedPerson } from "./seats";
 import type { CallAgentAi, CallAiCode } from "./types";
 import {
   namedAgents,
@@ -1394,6 +1395,8 @@ async function decider(deps: VoiceAiDeps, call: CallRow) {
     if (!agentId || gone(call.id, agentId)) continue;
     const s = seenOf(call.id, agentId);
     if (s.deciding.until > Date.now()) continue;
+    // It would read lines from before it came in.
+    if (await visitedPerson(db, call.id, agentId)) continue;
     closeStale(s, call);
     const by = meeting ? meeting.byUserId : invitedByUserId;
     const ai = await voiceAi(deps, call, agentId, by).catch(() => null);

@@ -20,6 +20,7 @@ import {
 import { selfHosted, showsAbout } from "@agenteschat/client/lib/about";
 import { keyRemovalText } from "@agenteschat/client/lib/ai-accounts";
 import { keyAgents } from "@agenteschat/client/lib/ai-hub";
+import { amountProblem, amountText, parseAmount } from "@agenteschat/client/lib/amounts";
 import { composioUsageText, showsComposioUsage } from "@agenteschat/client/lib/composio";
 import { settingsFrozen } from "@agenteschat/client/lib/deletion";
 import { errorText, keyRefusal } from "@agenteschat/client/lib/errors";
@@ -37,7 +38,6 @@ import {
 } from "@agenteschat/client/lib/providers";
 import type { RoleTab } from "@agenteschat/client/lib/roles";
 import { settingsTabs } from "@agenteschat/client/lib/settings-nav";
-import { parseAmount } from "@agenteschat/client/lib/text";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
   Alert,
@@ -73,6 +73,7 @@ import { AccountSection } from "@/components/AccountSettings";
 import { AgentEmailSettings } from "@/components/AgentEmailSettings";
 import { AgentsAccessSection } from "@/components/AgentsAccess";
 import { AiAppsSection } from "@/components/AiApps";
+import { AmountInput } from "@/components/AmountInput";
 import { AppearanceSection } from "@/components/AppearanceSettings";
 import { ApprovalsSection } from "@/components/ApprovalCover";
 import { WorkspaceApprovalsRow } from "@/components/ApprovalsLevelDialog";
@@ -102,6 +103,7 @@ import { MyFace, OrgLogoDialog, OrgMark } from "@/components/ProfilePhoto";
 import { KeyRefused, KeySite } from "@/components/ProviderKey";
 import { ReportProblem, useProblemReports } from "@/components/ReportProblem";
 import { RolesSection } from "@/components/roles/RolesSection";
+import { SettingsGroup } from "@/components/SettingsGroup";
 import { SettingsHeadActions, SettingsHeadSlot } from "@/components/SettingsHead";
 import { StorageSection } from "@/components/StorageSettings";
 import { LinkedAccountsSection } from "@/components/SurfaceLink";
@@ -217,14 +219,6 @@ function Settings({
   const marked = settingsNavEntry(current, open, short);
   const tabs = settingsTabs(marked, open, short).filter(isSettingsSection);
   const waiting = useJoinRequests(org.id, tabs.includes("invites")).data?.length ?? 0;
-  const inAdvanced = nav.advanced.some((s) => s.id === marked);
-  const [opened, setOpened] = useState(inAdvanced);
-  // A section of Advanced opened by its address (⌘K, a card, a notice) shows in the list in that same render (the
-  // strip centres its key then), and the list stays open after leaving it.
-  const advanced = opened || inAdvanced;
-  useEffect(() => {
-    if (inAdvanced) setOpened(true);
-  }, [inAdvanced]);
   const strip = useRef<HTMLDivElement>(null);
   const compact = useNavDrawer()?.compact ?? false;
   const [headActs, setHeadActs] = useState<HTMLElement | null>(null);
@@ -323,22 +317,13 @@ function Settings({
             <ul>{nav.main.map(link)}</ul>
           </div>
           {nav.advanced.length > 0 && (
-            <div className="settings__group">
-              <ul>
-                <li>
-                  <button
-                    type="button"
-                    className="settings__link"
-                    aria-expanded={advanced}
-                    onClick={() => setOpened(!advanced)}
-                  >
-                    <Icon name={advanced ? "chevronDown" : "chevronRight"} size={18} />
-                    {t("settings.advanced")}
-                  </button>
-                </li>
-                {advanced && nav.advanced.map(link)}
-              </ul>
-            </div>
+            <SettingsGroup
+              id="advanced"
+              title={t("settings.advanced")}
+              current={nav.advanced.some((s) => s.id === marked)}
+            >
+              {nav.advanced.map(link)}
+            </SettingsGroup>
           )}
           {/* In the desktop app with its own settings layer: This {{device}}'s sections, opened there (ADR 0265 §2). */}
           <ThisDeviceSettingsGroup />
@@ -1084,10 +1069,9 @@ function DefaultBudgetCard() {
   const saved = settings.data?.defaultAgentBudgetUsd;
   const [value, setValue] = useState("");
   useEffect(() => {
-    if (saved !== undefined) setValue(new Intl.NumberFormat(i18n.language).format(saved));
+    if (saved !== undefined) setValue(amountText(i18n.language, saved));
   }, [saved, i18n.language]);
-  const amount = parseAmount(value);
-  const invalid = value.trim() !== "" && !(amount > 0);
+  const amount = parseAmount(value, i18n.language);
   const dirty = saved !== undefined && amount > 0 && amount !== saved;
   return (
     <Card aria-labelledby="sec-default-budget">
@@ -1112,12 +1096,12 @@ function DefaultBudgetCard() {
               name: t("common.about", { label: t("settings.defaultBudget") }),
               text: t("settings.defaultBudgetHelp"),
             }}
-            error={invalid ? t("agent.budgetInvalid") : undefined}
+            error={amountProblem(t, i18n.language, value)}
           >
-            <Input
-              inputMode="decimal"
+            <AmountInput
+              bare
               value={value}
-              onChange={(e) => setValue(e.target.value)}
+              onValueChange={setValue}
               readOnly={!editable}
               disabled={saved === undefined}
             />

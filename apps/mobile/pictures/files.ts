@@ -2,13 +2,16 @@ import type { ApiClient } from "@agenteschat/client";
 import { ADA_ID, ATLAS_ID, ENG_ID, type FakeState, fakeMachinesOf, ORG_ID } from "../../web/test/fake-api";
 import { notification } from "../../web/test/fakes/notifications";
 import { emailToReadFirst } from "../../web/test/fakes/read-first-sample";
+import { AI, adasPicture } from "./signatures";
 import { FIRST_FILE_ID, firstFile } from "./worlds";
 
-/** Ada's email with files, waiting on me in #eng and in the inbox: one of the Drive, a long name, one it forwards. */
+/** Ada's email with files, waiting on me in #eng and in the inbox (`/approval/ap-merge`), with the picture it leaves with. */
 export function emailWithFiles(state: FakeState) {
   const email = emailToReadFirst(state);
   email.readFirst = false;
-  if (email.email)
+  if (email.email) {
+    email.email.body += `\n${AI}`;
+    email.email.signature = { picture: adasPicture(), lines: [], ai: AI };
     email.email.files = [
       { id: FIRST_FILE_ID, version: 1, name: "October invoice.pdf", size: 84_000 },
       {
@@ -19,6 +22,7 @@ export function emailWithFiles(state: FakeState) {
       },
       { id: null, version: null, name: "order.zip", size: 9_400_000 },
     ];
+  }
   state.notifications = [
     notification({
       id: "n-email",

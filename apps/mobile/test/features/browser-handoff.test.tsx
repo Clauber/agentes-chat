@@ -22,6 +22,7 @@ mock.module("../../src/providers/realtime", () => ({ useRealtime: () => ({ conne
 beforeEach(() => void sent.splice(0));
 
 const { BrowserCard } = await import("../../src/features/browser/BrowserCard");
+const { HandoffCard } = await import("../../src/features/browser/HandoffCard");
 const { SheetHostProvider } = await import("../../src/features/shared/SheetHost");
 
 /** Ada asked me to sign in on her page, and I'm in control of it: in the conversation, or on her computer full screen. */
@@ -97,6 +98,47 @@ test("a note in words goes at once", async () => {
   await press("Hand back");
   expect(handedBack(state)).toEqual([["ask-1", "Use the test account"]]);
   expect(pressable("Send anyway")).toBeNull();
+});
+
+test("a request that ended says who left it, and one that runs out on screen stops waiting by itself", async () => {
+  const state = seedState();
+  const ask: BrowserHandoff = {
+    id: "ask-2",
+    agentId: ADA_ID,
+    runId: null,
+    machineId: "machine-1",
+    kind: "ask",
+    instructions: "Sign in to the bank",
+    status: "expired",
+    requestedForUserId: state.me?.user.id ?? null,
+    controllerUserId: state.me?.user.id ?? null,
+    note: null,
+    expiresAt: null,
+    createdAt: new Date().toISOString(),
+    resolvedAt: new Date().toISOString(),
+  };
+  const card = (handoff: BrowserHandoff) =>
+    show(
+      <SheetHostProvider>
+        <HandoffCard handoff={handoff} />
+      </SheetHostProvider>,
+      { state, server: (api) => void fakeBrowserOf.get(api)?.handoffs.set(handoff.id, handoff) },
+    );
+  await card(ask);
+  expect(words()).toContain("You opened it and left without handing it back");
+  expect(words()).not.toContain("Nobody opened it");
+
+  await card({
+    ...ask,
+    status: "pending",
+    controllerUserId: null,
+    expiresAt: new Date(Date.now() + 1500).toISOString(),
+    resolvedAt: null,
+  });
+  expect(pressable("Not now")).not.toBeNull();
+  await act(() => Bun.sleep(1700));
+  expect(words()).toContain("Nobody opened it in time");
+  expect(pressable("Not now")).toBeNull();
 });
 
 test("a computer without Google Chrome says so at once, with its name, through the retries", async () => {

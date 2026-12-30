@@ -1407,7 +1407,7 @@ export function NewAgentDialog({
         <Icon name="edit" size={14} className="nac__pen" />
       </span>
       <LimitLine id="nac-instr-limit" value={draft.instructions} limit={instructionsLimit} />
-      <span className="nac__tips">
+      <span className="nac__tips ac-acts">
         {TIPS.map((tip) => (
           <Button key={tip} size="sm" variant="ghost" icon="plus" onClick={() => addTip(tip)}>
             {t(`newAgent.tips.${tip}.title`)}
@@ -1567,7 +1567,7 @@ export function NewAgentDialog({
           placeholder={t("newAgentCard.instructionsPlaceholder")}
           onChange={(e) => update({ instructions: e.target.value })}
         />
-        <span className="nac__tips">
+        <span className="nac__tips ac-acts">
           {TIPS.map((tip) => (
             <Button key={tip} size="sm" variant="ghost" icon="plus" onClick={() => addTip(tip)}>
               {t(`newAgent.tips.${tip}.title`)}

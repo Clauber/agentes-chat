@@ -65,6 +65,13 @@ export interface ConnectedItem {
   agentIds: string[];
 }
 
+/**
+ * Whether people pick what of it agents use (`connection-resources.ts`): our own Meta Ads, signed in. Through Composio,
+ * Composio holds the account.
+ */
+export const hasResources = (item: ConnectedItem | null | undefined) =>
+  item?.def?.id === "meta-ads" && !item.custom && !item.needsReconnect;
+
 const host = (url: string) => {
   try {
     return new URL(url).host;

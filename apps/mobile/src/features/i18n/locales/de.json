@@ -451,8 +451,6 @@
     "question": {
       "own": "Mit eigenen Worten antworten",
       "placeholder": "Deine Antwort",
-      "answered": "{{name}} hat geantwortet: {{answer}}",
-      "answeredByYou": "Du hast geantwortet: {{answer}}",
       "taken": "Diese Frage wurde schon beantwortet oder geschlossen.",
       "closed": "Ohne Antwort geschlossen."
     },
@@ -3495,11 +3493,9 @@
       "actionItems": "Nächste Schritte",
       "decisions": "Entscheidungen",
       "summary": "Zusammenfassung",
-      "noOwner": "Niemand zuständig",
+      "notStarted_one": "{{count}} Aufgabe wurde erstellt, aber ihr Agent hat nicht angefangen.",
+      "notStarted_other": "{{count}} Aufgaben wurden erstellt, aber ihre Agenten haben nicht angefangen.",
       "task": "Aufgabe #{{number}}",
-      "more_one": "{{count}} weitere in der Zusammenfassung",
-      "more_other": "{{count}} weitere in der Zusammenfassung",
-      "makeTasks": "Aufgaben anlegen",
       "open": "Zusammenfassung öffnen",
       "tabRecap": "Zusammenfassung",
       "tabTranscript": "Transkript",

@@ -25,7 +25,7 @@
   border-top: 0;
 }
 .roles-row:has(> .roles-row__open):hover {
-  background: color-mix(in srgb, var(--ink) 3%, transparent);
+  background: color-mix(in srgb, var(--ink) calc(3% + var(--tint-lift)), transparent);
 }
 .roles-row__slot {
   flex: none;

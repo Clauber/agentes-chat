@@ -1,9 +1,9 @@
 import type { MailFile } from "@agenteschat/adapters";
 import { type ArtifactDeps, createFileArtifact, fileForModel, fileReach } from "../artifacts";
 import { cutText } from "../format";
+import { fileActorOf } from "../runs";
 import type { ToolContext, ToolOutput } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
-import { fileActorOf } from "./files";
 
 /** An attachment's text shown with the tool's result; read_artifact reads the rest. */
 const TEXT_CHARS = 20_000;

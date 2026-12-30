@@ -241,7 +241,13 @@ export interface ServerCatalog {
    * as soon, not connectable.
    */
   inReview?: readonly string[];
+  /** Who connects those with this server's own app meanwhile, to show it to the vendor (`CONNECTOR_REVIEW_USER_IDS`). */
+  reviewers?: readonly string[];
 }
+
+/** `server` as this person's store and sign-ins have it: nothing is in review for one of its `reviewers`. */
+export const catalogFor = <T extends Pick<ServerCatalog, "inReview" | "reviewers">>(server: T, userId: string): T =>
+  server.reviewers?.includes(userId) ? { ...server, inReview: [] } : server;
 
 /**
  * The one way a preset connects here (ADR 0107 §1): the vendor's server when it connects today, else Composio when this

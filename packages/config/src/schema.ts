@@ -99,6 +99,13 @@ const commaList = (ok: (entry: string) => boolean, message: string, normalize = 
     )
     .refine((entries) => entries.every(ok), message);
 
+/** The ids of some workspaces, or `*` for every one. */
+const workspacesOrAll = commaList(
+  (entry) => entry === "*" || z.uuid().safeParse(entry).success,
+  "must be workspace ids separated by commas, or *",
+  (entry) => entry.toLowerCase(),
+);
+
 /** What a model costs: `input,output` or `input,output,cache read,cache write`, in US dollars per million tokens. */
 const tokenPrices = z
   .string()
@@ -1093,6 +1100,12 @@ export const envVars = {
       "On the agentes.chat Cloud, until Meta approves the app, Meta Ads connects through Composio (`COMPOSIO_API_KEY`), or is listed as coming soon without it. Set to true once it is approved.",
     section: "Connectors",
   },
+  CONNECTOR_REVIEW_USER_IDS: {
+    schema: commaList((entry) => /^[\w-]{1,128}$/.test(entry), "must be user ids separated by commas"),
+    description:
+      "Who may connect a connector whose own app its vendor is still reviewing (Meta Ads until `CONNECTOR_META_ADS_APPROVED`) with this server's app, to test it and show it to the vendor: user ids, separated by commas. Everyone else still connects it through Composio, or sees it as coming soon. Unset (default): nobody.",
+    section: "Connectors",
+  },
   CONNECTOR_TIKTOK_CLIENT_KEY: {
     schema: z.string().optional(),
     description:
@@ -1344,13 +1357,16 @@ export const envVars = {
     section: "Email for agents",
   },
   AGENT_MAIL_OWN_DOMAIN_ORGS: {
-    schema: commaList(
-      (entry) => entry === "*" || z.uuid().safeParse(entry).success,
-      "must be workspace ids separated by commas, or *",
-      (entry) => entry.toLowerCase(),
-    ),
+    schema: workspacesOrAll,
     description:
       "Which workspaces may put their agents' addresses on a domain of their own (`ada@example.com`): their ids, separated by commas, or `*` for every one. Unset (default): none. Each such domain is added to the MillionSend team of `AGENT_MAIL_API_KEY`, and counts toward what that team may have.",
+    section: "Email for agents",
+    example: "*",
+  },
+  AGENT_MAIL_SIGNATURE_ORGS: {
+    schema: workspacesOrAll,
+    description:
+      "Which workspaces' agents sign their emails with a picture drawn of them, or with one or a text of the workspace's own: their ids, separated by commas, or `*` for every one. Unset (default): none, and an email ends with the agent's name and the workspace's. What a person writes or uploads is checked before it is saved, by Jev where this server has it.",
     section: "Email for agents",
     example: "*",
   },
@@ -1902,7 +1918,7 @@ export const envVars = {
   REFERRALS_URL: {
     schema: z.url({ protocol: /^https$/ }).optional(),
     description:
-      "Your referral service's address (ADR 0192). Signed-in people get Affiliates in their menu, and `/refer`, which open it signed in as them. Needs `REFERRALS_LINK_SECRET`, or `BILLING_LINK_SECRET` when this server also has a billing service, to seal the link. Unset (default): no referrals anywhere.",
+      "Your referral service's address (ADR 0192). Signed-in people get Affiliates in their menu, and `/refer`, which open it signed in as them. Needs `REFERRALS_LINK_SECRET`, or `BILLING_LINK_SECRET` when this server also has a billing service, to seal the link. Unset (default): no signed link, and on a self-hosted server Affiliates opens agentes.chat Cloud's own program, for owners and admins.",
     section: "Operator",
     example: "https://refer.example.com",
   },

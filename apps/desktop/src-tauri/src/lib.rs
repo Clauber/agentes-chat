@@ -1134,6 +1134,7 @@ pub fn run() {
             prepare::screen_request,
             prepare::disk_access,
             prepare::accessibility_access,
+            prepare::accessibility_request,
             prepare::network_ask,
             prepare::privacy_open,
             prepare::setup_state_get,

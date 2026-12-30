@@ -39,6 +39,7 @@ import { UUID } from "./authority";
 import { brainOf } from "./brain-settings";
 import { BRAIN_PLAN_NAMES, type BrainKind, isComputerBrain } from "./brains/types";
 import { caches, type TtlCache } from "./cache";
+import { closedToRun } from "./calls/asked";
 import { canceledBy } from "./cancel";
 import { requireChannelAccess } from "./channels";
 import {
@@ -59,7 +60,7 @@ import { cronOccurrences, nextCronTime, zonedTimeForward } from "./cron";
 import { requireWidget, viewerOf, widgetRights } from "./dashboards/access";
 import { isWidgetChangeRun, widgetFiring, widgetRunStarting } from "./dashboards/refresh-fire";
 import { widgetChangeOf, widgetRoutineGone, widgetRoutineHeld } from "./dashboards/refresh-ledger";
-import { openDm } from "./dms";
+import { openDm, personAgentDmKey } from "./dms";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged, publishMessageCreated, publishRoutineRuns, publishUserEvent } from "./events";
 import {
@@ -2009,18 +2010,22 @@ export async function listRoutines(db: Database, actorId: string, orgId: string,
  * reaches); and, of an agent that answers them, those reporting where they may know of it. A routine's name often
  * repeats what was asked for, so one reporting to a direct conversation or a private channel is known only to the people
  * in it, as its instructions are (ADR 0053 §9). A private agent's routines stay hidden from who merely holds "Criar
- * rotinas" or "Editar qualquer agente" (ADR 0085 addendum of 2026-11-17).
+ * rotinas" or "Editar qualquer agente" (ADR 0085 addendum of 2026-11-17). `runId`: the agent's run that reads for them,
+ * which may know of fewer (`routinesOpenTo`).
  */
 export async function routineSeer(
   db: Database,
   orgId: string,
   viewerId: string,
-): Promise<(r: Pick<RoutineRow, "agentId" | "createdByUserId" | "target">) => boolean> {
-  const [{ answers, manages }, conversations] = await Promise.all([
+  runId?: string,
+): Promise<(r: RoutinePlace) => boolean> {
+  const [{ answers, manages }, conversations, open] = await Promise.all([
     seerAgents(db, orgId, viewerId),
     openConversations(db, orgId, viewerId),
+    routinesOpenTo(db, orgId, runId),
   ]);
   return (r) => {
+    if (!open(r)) return false;
     if (r.createdByUserId === viewerId || manages.has(r.agentId)) return true;
     if (!answers.has(r.agentId)) return false;
     const target = r.target as unknown as RoutineTarget;
@@ -2028,6 +2033,26 @@ export async function routineSeer(
     if (target.type === "dm") return false;
     const channelId = conversationOf(target);
     return !channelId || conversations.has(channelId);
+  };
+}
+
+type RoutinePlace = Pick<RoutineRow, "agentId" | "createdByUserId" | "target">;
+
+/** Whether a run may know of a routine or reminder: not of one that reports in a conversation closed to it (`closedToRun`). */
+export async function routinesOpenTo(db: Database, orgId: string, runId: string | null | undefined) {
+  const closed = await closedToRun(db, orgId, runId);
+  const dms = closed.length
+    ? await db
+        .select({ key: channels.dmKey })
+        .from(channels)
+        .where(and(eq(channels.orgId, orgId), inArray(channels.id, closed), isNotNull(channels.dmKey)))
+    : [];
+  return (r: RoutinePlace) => {
+    const target = r.target as unknown as RoutineTarget;
+    if (target.type === "dm")
+      return !r.createdByUserId || !dms.some((d) => d.key === personAgentDmKey(r.createdByUserId ?? "", r.agentId));
+    const channelId = conversationOf(target);
+    return !channelId || !closed.includes(channelId);
   };
 }
 
@@ -2097,12 +2122,12 @@ const seerRows = (db: Database, orgId: string) =>
  * no person check here, the caller is an agent of the org and filters what it
  * may show (audiences, private conversations). Optionally one agent's only.
  * With `viewerId` (the person behind the run), the routines, prompts and run records that person sees in Settings ›
- * Rotinas.
+ * Rotinas; with `runId`, those the run may know of (`routineSeer`).
  */
 export async function listOrgRoutines(
   db: Database,
   orgId: string,
-  options: { agentId?: string; viewerId?: string | null } = {},
+  options: { agentId?: string; viewerId?: string | null; runId?: string } = {},
 ) {
   const rows = await db
     .select()
@@ -2115,7 +2140,7 @@ export async function listOrgRoutines(
       ),
     )
     .orderBy(routines.createdAt);
-  const sees = options.viewerId ? await routineSeer(db, orgId, options.viewerId) : null;
+  const sees = options.viewerId ? await routineSeer(db, orgId, options.viewerId, options.runId) : null;
   return views(db, sees ? rows.filter(sees) : rows, options.viewerId ?? null, undefined, { model: true });
 }
 
@@ -3718,8 +3743,8 @@ export async function calendarReminders(
   });
 }
 
-/** The person's pending reminders (created by them), soonest first. */
-export async function listReminders(db: Database, requesterId: string, orgId: string) {
+/** The person's pending reminders (created by them), soonest first; those `runId` may know of (`routinesOpenTo`). */
+export async function listReminders(db: Database, requesterId: string, orgId: string, runId?: string) {
   const rows = await db
     .select()
     .from(routines)
@@ -3733,7 +3758,7 @@ export async function listReminders(db: Database, requesterId: string, orgId: st
     )
     .orderBy(routines.nextRunAt)
     .limit(50);
-  return rows.map(reminderView);
+  return rows.filter(await routinesOpenTo(db, orgId, runId)).map(reminderView);
 }
 
 /**

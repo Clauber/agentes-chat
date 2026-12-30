@@ -59,7 +59,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { renderIdRef } from "@/chat/IdRef";
-import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
+import { ActorAvatar, AgentAvatar, withAgentFace } from "@/components/AgentAvatar";
 import { AiWayOutButton } from "@/components/AiWayOut";
 import { actorKey, useActors } from "@/components/actors";
 import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
@@ -912,7 +912,9 @@ function HandedDoneBox({ issue: i, work }: { issue: Issue; work: WorkView }) {
         <AgentAvatar agentId={work.agentId} name={name} size="sm" state="idle" />
         <span className="issue-work__text">
           <b>{t("issues.work.finishedTitle", { name })}</b>
-          <small>{by ? t("issues.work.finishedMeta", { when, name: by }) : when}</small>
+          <small>
+            {by ? withAgentFace(t("issues.work.finishedMeta", { when, name: by }), by, work.handedBy?.agentId) : when}
+          </small>
         </span>
       </div>
       {work.result && <p className="issue-work__result">{work.result.text}</p>}

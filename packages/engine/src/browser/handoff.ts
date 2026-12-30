@@ -289,10 +289,9 @@ const siteRefusesText = (personal: boolean | null) =>
 
 function outcomeText(result: BrowserHandoffResult, kind: "ask" | "takeover", screen: ScreenKind): string {
   const { what, thing, read } = SCREENS[screen];
+  const left = `A person took control of your ${what} and left without handing it back. The ${thing} may be anywhere now: read it again (${read}) and check where things are before assuming anything.`;
   if (kind === "takeover") {
-    if (result.result === "expired") {
-      return `A person took control of your ${what} and left without handing it back. The ${thing} may be anywhere now: read it again (${read}) and check where things are before assuming anything.`;
-    }
+    if (result.result === "expired") return left;
     if (result.result !== "done") {
       return `A person had control of your ${what} and ended it without handing it back as done. Read the ${thing} again (${read}) and check where things are before assuming anything.`;
     }
@@ -309,7 +308,9 @@ function outcomeText(result: BrowserHandoffResult, kind: "ask" | "takeover", scr
   if (result.result === "cancelled") {
     return `A person canceled the request. Read the ${thing} again and decide what to do; if you are stuck, say what you need in your reply.`;
   }
-  return `No one did it in time. Read the ${thing} again; if it still needs a person, say so in your reply instead of asking again right away.`;
+  const stuck = "say so in your reply instead of asking again right away.";
+  if (result.left) return `${left} If it still needs a person, ${stuck}`;
+  return `No one did it in time. Read the ${thing} again; if it still needs a person, ${stuck}`;
 }
 
 /** Whether this run's last browser request to a person ended with them unable to do it. */
@@ -1367,7 +1368,7 @@ function endedResult(row: BrowserHandoffRow): BrowserHandoffResult {
   if (row.status === "cancelled") return { result: "cancelled" };
   if (row.status === "withdrawn") return { result: "withdrawn" };
   if (row.status === "failed") return { result: "failed", ...note };
-  return { result: "expired" };
+  return { result: "expired", ...(row.controllerUserId ? { left: true } : {}) };
 }
 
 /**

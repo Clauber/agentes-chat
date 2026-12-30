@@ -28,12 +28,14 @@ import {
 } from "@agenteschat/client/lib/access-levels";
 import { channelsAfter, sameAudience } from "@agenteschat/client/lib/agent-edit";
 import { ownerPatchOf, ownerValueOf, ownsAgentAs, ownsAgentMe } from "@agenteschat/client/lib/agent-owner";
+import { amountProblem, amountText } from "@agenteschat/client/lib/amounts";
 import { actsAloneLine, approvalsLevelOf, sensitiveAsks } from "@agenteschat/client/lib/approvals-level";
 import { audienceOf, audiencePatch, editsAgent, managesAgent } from "@agenteschat/client/lib/audience";
 import { setDraftFor } from "@agenteschat/client/lib/drafts";
 import { errorText } from "@agenteschat/client/lib/errors";
-import { formatTime, joinNames, usdSign } from "@agenteschat/client/lib/format";
+import { formatTime, joinNames } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
+import { readBudget } from "@agenteschat/client/lib/new-agent";
 import { aiStateOf } from "@agenteschat/client/lib/no-ai";
 import { addsAgentsTo, can } from "@agenteschat/client/lib/permissions";
 import { planOf } from "@agenteschat/client/lib/plans";
@@ -53,7 +55,6 @@ import {
 } from "@agenteschat/client/lib/setup-checklist";
 import { isPersonal, modeKey } from "@agenteschat/client/lib/workspace-mode";
 import {
-  AffixInput,
   Button,
   Checkbox,
   CloseButton,
@@ -78,6 +79,7 @@ import { LevelRow, ResourceIcon, resourceName, useConnectedById, useSetLevels } 
 import { AudienceChoice } from "@/components/AgentAudience";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ModelSelect, modelOptions, NO_OWNER, OwnerSelect } from "@/components/AgentFields";
+import { AmountInput } from "@/components/AmountInput";
 import { PlanReplies } from "@/components/ai/PlanReplies";
 import { usePlanHold } from "@/components/ai/plan-hold";
 import { useOpenAppStore } from "@/components/app-store-context";
@@ -1101,12 +1103,14 @@ function HowDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
   const seesBudget = onApi && manages && agent.monthlyBudgetUsd !== undefined;
   const picksModel = onApi && (manages || ownsAgentAs(agent, me.user.id, myRoleIds));
   const [instructions, setInstructions] = useState(agent.instructions);
-  const [budget, setBudget] = useState(agent.monthlyBudgetUsd == null ? "" : String(agent.monthlyBudgetUsd));
+  const [budget, setBudget] = useState(
+    agent.monthlyBudgetUsd == null ? "" : amountText(i18n.language, agent.monthlyBudgetUsd),
+  );
   const [model, setModel] = useState(agent.model);
   const { busy, run } = useStepSave(agent, "how", onSaved);
-  const typed = budget.trim().replace(",", ".");
-  const amount = typed === "" ? null : Number(typed);
-  const budgetOk = amount === null || (Number.isFinite(amount) && amount >= 0);
+  const { amount, invalid } = readBudget(budget, i18n.language);
+  // A saved 0 left as it is is no mistake.
+  const budgetOk = !invalid || amount === agent.monthlyBudgetUsd;
   const list = modelOptions(
     t,
     i18n.language,
@@ -1146,15 +1150,13 @@ function HowDialog({ agent, onClose, onSaved }: { agent: Agent; onClose: () => v
             name: t("common.about", { label: t("agentSetup.how.budget") }),
             text: t("agentSetup.how.budgetHelp", g),
           }}
-          error={budgetOk ? undefined : t("agent.budgetInvalid")}
+          error={budgetOk ? undefined : amountProblem(t, i18n.language, budget)}
         >
-          <AffixInput
-            prefix={usdSign(i18n.language)}
-            inputMode="decimal"
+          <AmountInput
             className="setup-dlg__budget"
             value={budget}
-            placeholder={fallback !== undefined ? String(fallback) : undefined}
-            onChange={(e) => setBudget(e.target.value)}
+            placeholder={fallback !== undefined ? amountText(i18n.language, fallback) : undefined}
+            onValueChange={setBudget}
           />
         </Field>
       )}

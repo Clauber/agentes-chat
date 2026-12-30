@@ -55,7 +55,7 @@ import { Note, OpenPage, usePlanHold } from "../ai/parts";
 import { useAiWayOut } from "../ai/way-out";
 import { useProblemReports } from "../report/ReportProblemButton";
 import { ReportProblemSheet } from "../report/ReportProblemSheet";
-import { AgentFace, Face } from "../shared/Face";
+import { AgentFace, Face, withAgentFaces } from "../shared/Face";
 import { useColors, useOrgId } from "../shared/hooks";
 import { ownsIn } from "../shared/owner";
 import { showActionSheet } from "../shared/PickerSheet";
@@ -73,7 +73,7 @@ import {
   receiptShows,
 } from "./agent-receipts";
 import { requestComposerText } from "./composer-request";
-import { useQuietInset } from "./look";
+import { useChipLine, useQuietInset } from "./look";
 import { useRowDirectory, useRowMeId } from "./row-data";
 import { useRowEnv } from "./row-env";
 
@@ -557,6 +557,7 @@ function ReceiptsSheet({
   const dir = useRowDirectory();
   const sheet = useSheet();
   const held = usePlanHold(orgId, org) !== null;
+  const noteLine = useChipLine("small");
   const reactions = useReactions(orgId, m.id, false).data ?? m.reactions;
   const rows = receiptRows(
     receipt,
@@ -589,11 +590,15 @@ function ReceiptsSheet({
           />
         ))}
       </GroupedList>
-      {by ? <Note icon={RULE_ICON[by.rule]}>{by.text}</Note> : null}
+      {by ? (
+        <Note icon={RULE_ICON[by.rule]}>
+          {withAgentFaces(by.text, [{ name: name(by.agentId), agentId: by.agentId }], noteLine)}
+        </Note>
+      ) : null}
       {nobody ? (
         <Note icon="checks">
           {view.status?.kind === "passed"
-            ? t("receipts.passed", { count: rows.length })
+            ? t(view.status.request ? "receipts.untaken" : "receipts.passed", { count: rows.length })
             : t(mentionNeeded ? "receipts.mentionNeeded" : "receipts.nobody")}
         </Note>
       ) : null}

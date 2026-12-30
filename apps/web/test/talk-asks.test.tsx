@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { renderApp, saidIn, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -50,7 +50,7 @@ describe("asking to talk to an agent that doesn't answer you", () => {
     await click(within(mine).getByRole("button", { name: "Pedir para falar" }));
     await settle(4);
     expect(state.calls.some((c) => c.method === "notifications.askToTalk")).toBe(true);
-    expect(row("m-mine").textContent).toContain("Pedido enviado a João. Ada responde aqui se for liberado.");
+    expect(saidIn(row("m-mine"))).toContain("Pedido enviado a João. Ada responde aqui se for liberado.");
     expect(within(row("m-mine")).queryByRole("button", { name: "Pedir para falar" })).toBeNull();
   });
 
@@ -82,8 +82,8 @@ describe("asking to talk to an agent that doesn't answer you", () => {
     ];
     await go(state);
     const theirs = row("m-theirs");
-    expect(theirs.textContent).toContain("João quer falar com Ada");
-    expect(theirs.textContent).toContain("Só quem cuida de Ada vê isto");
+    expect(saidIn(theirs)).toContain("João quer falar com Ada");
+    expect(saidIn(theirs)).toContain("Só quem cuida de Ada vê isto");
     await click(within(theirs).getByRole("button", { name: "Responder esta vez" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "notifications.decideTalkAsk")?.args).toEqual([
@@ -91,7 +91,7 @@ describe("asking to talk to an agent that doesn't answer you", () => {
       "ask-1",
       "once",
     ]);
-    expect(row("m-theirs").textContent).not.toContain("João quer falar com Ada");
+    expect(saidIn(row("m-theirs"))).not.toContain("João quer falar com Ada");
   });
 
   test("the composer says it before sending", async () => {
@@ -131,20 +131,18 @@ describe("asking to talk to an agent that doesn't answer you", () => {
     await send("e o de ontem?");
     expect(times()).toBe(1);
     const last = state.messages.find((m) => m.body === "e o de ontem?");
-    expect(row(last?.id ?? "").textContent).toMatch(said);
+    expect(saidIn(row(last?.id ?? ""))).toMatch(said);
     await click(screen().getByRole("button", { name: "Pedir a João" }));
     await settle(4);
     expect(state.calls.find((c) => c.method === "notifications.askToTalk")?.args[1]).toMatchObject({
       messageId: last?.id,
     });
-    expect(row(last?.id ?? "").textContent).toContain("Pedido enviado a João.");
+    expect(saidIn(row(last?.id ?? ""))).toContain("Pedido enviado a João.");
     expect(screen().queryByRole("button", { name: "Pedir a João" })).toBeNull();
     // While it waits, the next message says so instead of asking him again.
     await send("alguém?");
     expect(screen().queryByRole("button", { name: "Pedir a João" })).toBeNull();
-    expect(row(state.messages.find((m) => m.body === "alguém?")?.id ?? "").textContent).toContain(
-      "Pedido enviado a João.",
-    );
+    expect(saidIn(row(state.messages.find((m) => m.body === "alguém?")?.id ?? ""))).toContain("Pedido enviado a João.");
   });
 
   test("the right hand answering me changes nothing: alone, it stays silent there too", async () => {
@@ -203,6 +201,6 @@ describe("asking to talk to an agent that doesn't answer you", () => {
       },
     ];
     await go(state);
-    expect(row("m-nobody").textContent).toContain("João quer falar com Ada");
+    expect(saidIn(row("m-nobody"))).toContain("João quer falar com Ada");
   });
 });

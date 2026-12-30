@@ -56,6 +56,7 @@
     "eval:call-asked": "bun --env-file=.env packages/engine/eval/call-asked.ts",
     "eval:asked-for-link": "bun --env-file=.env packages/engine/eval/asked-for-link.ts",
     "eval:ask-kinds": "bun --env-file=.env packages/engine/eval/ask-kinds.ts",
+    "eval:signature": "bun --env-file=.env packages/engine/eval/signature.ts",
     "eval:turns": "bun --env-file=.env packages/engine/eval/turns-real.ts",
     "eval:conversation": "bun --env-file=.env packages/engine/eval/conversation.ts",
     "eval:browser": "bun --env-file=.env packages/engine/eval/browser/ab.ts",

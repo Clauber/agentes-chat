@@ -28,12 +28,13 @@ import {
 } from "@agenteschat/ui/widgets/spec";
 import { getAgent } from "../agents";
 import { canTalkTo, speakerOf } from "../audience";
-import { accountablePerson, mixedWidget, runAuthorityById } from "../authority";
+import { accountablePerson, mixedWidget, unknownOrigin } from "../authority";
 import { routineBriefOfRun } from "../background";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { getMembership } from "../organizations";
 import { holdPastedError } from "../pasted-errors";
 import { onlyTheirWords } from "../personal-use";
+import { authorityOfCall } from "../runs";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { dashboardRights, dashboardSeerSql, viewerOf } from "./access";
 import { proposeDashboardAudience } from "./proposals";
@@ -115,10 +116,11 @@ const editPolicyIn = (v: unknown): DashboardEditPolicy | null =>
 
 /** Who stands behind the run: the person it works for (ADR 0053 §1), else who answers for it, and the agent. */
 async function makerOf(ctx: ToolContext): Promise<{ maker: AgentMaker; routine: boolean }> {
-  const authority = await runAuthorityById(ctx.db, ctx.orgId, ctx.runId);
+  const authority = await authorityOfCall(ctx);
   const personId = authority.kind === "person" ? authority.personId : null;
-  // What a widget's update reads of other boards is nobody's when it carries someone else's words.
-  const nobody = mixedWidget(authority);
+  // What a widget's update reads of other boards is nobody's when it carries someone else's words, and so is what work
+  // of unknown origin reads: the agent's owner answers only for the agent's own.
+  const nobody = mixedWidget(authority) || unknownOrigin(authority);
   let accountable = nobody ? null : accountablePerson(authority);
   if (!accountable && !nobody) {
     // A board is one person's: an agent a role answers for has none to make it for (ADR 0085, addendum of 2026-11-21).

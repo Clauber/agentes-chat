@@ -32,12 +32,20 @@ import {
 } from "@agenteschat/ui";
 import { mix } from "@agenteschat/ui/sky/math";
 import { WALLPAPER_PAGE, wallpaperStrength } from "@agenteschat/ui/sky/wallpaper";
-import { type CSSProperties, useEffect, useId, useRef, useState } from "react";
+import { type CSSProperties, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { SAMPLE_AGENT, type SampleLine, SampleMini, SampleRows } from "@/components/ChatSamples";
 import { ChatWallpaper, WallpaperThumb } from "@/components/ChatWallpaper";
 import { useOrg } from "@/components/org-context";
-import { fileToBase64 } from "@/components/ProfilePhoto";
+import {
+  loadPhoto,
+  openPhoto,
+  type PhotoFrame,
+  PhotoInput,
+  shrinkPhoto,
+  useFileUrl,
+  useFrameDrag,
+} from "@/components/photo-frame";
 import { useToast } from "@/lib/toast";
 import { wallpaperVars } from "@/lib/wallpaper-paint";
 
@@ -46,25 +54,14 @@ const AUTO_BANDS: readonly WallpaperHue[] = ["green", "sky", "rose"];
 /** The DMs' samples are with the samples' agent: "auto" takes its color there. */
 const SAMPLE_HUE: WallpaperHue = wallpaperHueOf(SAMPLE_AGENT.color) ?? "sky";
 const FAMILIES = ["sky", "drawings", "color"] as const;
-/** A photo goes up as a JPEG of at most this side and this size (what the server takes). */
-const PHOTO_SIDE = 1920;
-const PHOTO_BYTES = 2 * 1024 * 1024;
 
 type Photo = Extract<Wallpaper, { kind: "photo" }>;
 
-/** A photo being framed before it is used: its point of interest, how dark it goes in the dark theme. */
-interface Draft {
+/** A photo being framed, and how dark it goes in the dark theme. */
+interface Draft extends PhotoFrame {
   /** The file picked, sent on Use this photo; null for the photo already in use, framed again. */
   file: File | null;
-  /** The file's own address in this page, or the photo's. */
-  url: string;
-  x: number;
-  y: number;
   dim: number;
-  /** Its own size: how far a drag moves it. */
-  w: number;
-  h: number;
-  img: HTMLImageElement | null;
 }
 
 /** One conversation, from its header's menu: its own background, over the one behind every conversation. */
@@ -82,32 +79,6 @@ export function useWallpaperName() {
   const { t } = useTranslation();
   return (w: Wallpaper, dm: boolean | null) =>
     wallpaperName((key, params) => String(t(key as never, params as never)), w, dm);
-}
-
-/** The base64 to send for a photo: a JPEG of at most `PHOTO_SIDE` and `PHOTO_BYTES`, else the file as it is. */
-async function shrinkPhoto(file: File, img: HTMLImageElement | null) {
-  try {
-    const canvas = img && img.naturalWidth > 0 ? document.createElement("canvas") : null;
-    const ctx = canvas?.getContext?.("2d");
-    if (img && canvas && ctx && typeof canvas.toDataURL === "function") {
-      const scale = Math.min(1, PHOTO_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
-      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
-      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
-      // A transparent picture on white, not on a JPEG's black.
-      ctx.fillStyle = WALLPAPER_PAGE.light;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-      for (const quality of [0.86, 0.76, 0.64, 0.5]) {
-        const url = canvas.toDataURL("image/jpeg", quality);
-        const data = url.slice(url.indexOf(",") + 1);
-        if (url.startsWith("data:image/jpeg") && data && (data.length * 3) / 4 <= PHOTO_BYTES)
-          return { imageBase64: data, contentType: "image/jpeg" };
-      }
-    }
-  } catch {
-    // No canvas here: the file goes as it is, and the server says when it can't take it.
-  }
-  return { imageBase64: await fileToBase64(file), contentType: file.type || "image/jpeg" };
 }
 
 /**
@@ -161,18 +132,9 @@ function WallpaperPicker({ conversation, onDone }: { conversation?: WallpaperCon
   const [draft, setDraft] = useState<Draft | null>(null);
   const [sending, setSending] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const preview = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; y: number; from: Draft } | null>(null);
+  const drag = useFrameDrag(sending ? null : draft, setDraft);
   useUnsavedInDialog(draft !== null);
-
-  // A picked file's address lives as long as its draft.
-  const fileUrl = draft?.file ? draft.url : null;
-  useEffect(
-    () => () => {
-      if (fileUrl && typeof URL.revokeObjectURL === "function") URL.revokeObjectURL(fileUrl);
-    },
-    [fileUrl],
-  );
+  useFileUrl(draft?.file && draft.url);
 
   const prefs = org.chatPrefs;
   // The preview is a DM with the samples' agent unless this is one conversation; names say what "auto" is here
@@ -210,41 +172,16 @@ function WallpaperPicker({ conversation, onDone }: { conversation?: WallpaperCon
     apply(w);
   };
 
-  const choose = (file: File | undefined) => {
+  const choose = async (file: File | undefined) => {
     if (!file) return;
-    if (!file.type.startsWith("image/") || typeof URL.createObjectURL !== "function") {
-      toast.show(t("errors.wallpaper.type"), "error");
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    const img = new Image();
-    img.onload = () =>
-      setDraft({ file, url, x: 0.5, y: 0.5, dim: DEFAULT_PHOTO_DIM, w: img.naturalWidth, h: img.naturalHeight, img });
-    img.onerror = () => {
-      URL.revokeObjectURL(url);
-      toast.show(t("errors.wallpaper.type"), "error");
-    };
-    img.src = url;
+    const frame = await openPhoto(file);
+    if (frame) setDraft({ ...frame, file, dim: DEFAULT_PHOTO_DIM });
+    else toast.show(t("errors.wallpaper.type"), "error");
   };
   /** The photo in use, framed again (its tile pressed once more). */
-  const reframe = (photo: Photo) => {
-    const img = new Image();
-    img.onload = () => setDraft({ ...photo, file: null, w: img.naturalWidth, h: img.naturalHeight, img });
-    img.src = photo.url;
-  };
-  /** A drag of (dx, dy) points from `from`: the point of interest moves the other way, as far as the cover reaches. */
-  const moved = (from: Draft, dx: number, dy: number): Draft => {
-    const el = preview.current;
-    if (!el || from.w <= 0 || from.h <= 0) return from;
-    const scale = Math.max(el.clientWidth / from.w, el.clientHeight / from.h);
-    const overX = from.w * scale - el.clientWidth;
-    const overY = from.h * scale - el.clientHeight;
-    const unit = (v: number) => Math.min(1, Math.max(0, v));
-    return {
-      ...from,
-      x: overX > 0.5 ? unit(from.x - dx / overX) : from.x,
-      y: overY > 0.5 ? unit(from.y - dy / overY) : from.y,
-    };
+  const reframe = async (photo: Photo) => {
+    const frame = await loadPhoto(photo.url);
+    if (frame) setDraft({ ...frame, ...photo, file: null });
   };
   const savePhoto = async () => {
     const d = draft;
@@ -326,49 +263,27 @@ function WallpaperPicker({ conversation, onDone }: { conversation?: WallpaperCon
               <div className="wallpaper-dialog__family">
                 <span className="wallpaper-dialog__family-name">{t("settings.account.chat.wallpaper.photos")}</span>
                 <div className="wallpaper-dialog__photos">
-                  {chosen?.kind === "photo" && tile(chosen, () => reframe(chosen))}
+                  {chosen?.kind === "photo" && tile(chosen, () => void reframe(chosen))}
                   <Button size="sm" icon="image" onClick={() => input.current?.click()}>
                     {t("settings.account.chat.wallpaper.choosePhoto")}
                   </Button>
-                  <input
+                  <PhotoInput
                     ref={input}
-                    type="file"
-                    accept="image/*"
-                    className="ac-visually-hidden"
-                    tabIndex={-1}
-                    aria-label={t("settings.account.chat.wallpaper.choosePhoto")}
-                    onChange={(e) => {
-                      choose(e.target.files?.[0]);
-                      e.target.value = "";
-                    }}
+                    label={t("settings.account.chat.wallpaper.choosePhoto")}
+                    onPick={(file) => void choose(file)}
                   />
                 </div>
               </div>
             </div>
             <div className="wallpaper-dialog__side">
               <div
-                ref={preview}
                 className="wallpaper-preview"
                 role="img"
                 aria-label={t(
                   draft ? "settings.account.chat.wallpaper.dragHint" : "settings.account.chat.wallpaper.preview",
                 )}
                 data-drag={draft ? "" : undefined}
-                onPointerDown={(e) => {
-                  if (!draft || sending) return;
-                  drag.current = { x: e.clientX, y: e.clientY, from: draft };
-                  e.currentTarget.setPointerCapture?.(e.pointerId);
-                }}
-                onPointerMove={(e) => {
-                  const d = drag.current;
-                  if (d) setDraft(moved(d.from, e.clientX - d.x, e.clientY - d.y));
-                }}
-                onPointerUp={() => {
-                  drag.current = null;
-                }}
-                onPointerCancel={() => {
-                  drag.current = null;
-                }}
+                {...drag}
               >
                 {hasWallpaper(shown) && (
                   <ChatWallpaper wallpaper={shown} strength={wallpaperStrength(style === "bubbles")} />

@@ -54,7 +54,7 @@ const { closeAllLiveRooms } = await import("@agenteschat/client");
 const { fakeMicrophone } = await import("@agenteschat/ui/testing");
 const { act, cleanup, fireEvent, waitFor, within } = await import("@testing-library/react");
 const { ADA_ID, createFakeApi, fakeLiveOf, GENERAL_ID, ORG_ID, seedState } = await import("./fake-api");
-const { renderApp, screen, settle } = await import("./render");
+const { renderApp, saidIn, screen, settle } = await import("./render");
 
 let restore = () => {};
 afterEach(() => {
@@ -201,7 +201,7 @@ describe("a live file's conversation", () => {
     expect(document.querySelector(".thread-panel__scrim")).toBeNull();
     const talk = within(aside);
     await waitFor(() => expect(talk.getByRole("heading", { name: "Conversa da planilha" })).toBeTruthy());
-    expect(aside.querySelector(".lf-origin")?.textContent).toBe("Walter criou esta planilha");
+    expect(saidIn(aside.querySelector(".lf-origin"))).toBe("Walter criou esta planilha");
     expect(composer()).toBeTruthy();
     // The root stands for the file: never drawn.
     expect(talk.queryByText("Orçamento", { selector: ".md *" })).toBeNull();

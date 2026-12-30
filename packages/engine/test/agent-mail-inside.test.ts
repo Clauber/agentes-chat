@@ -574,6 +574,10 @@ describe("a run that holds nothing from inside", () => {
       expect(await w.call(got.ctx, "web_search", { id: "opening hours" })).toMatchObject(leaves);
       expect(await reply(got.ctx, got.id)).toMatchObject(leaves);
       expect(await w.call(got.ctx, "web_search", { id: "opening hours" })).toMatchObject(leaves);
+      // A background task it started has no run to tell what it holds, so nothing leaves it: nobody is asked there.
+      const bridge = { machineId: crypto.randomUUID(), taskId: crypto.randomUUID(), startedByRunId: got.ctx.runId };
+      const task = { ...got.ctx, runId: "", triggerMessageId: "", bridge };
+      expect(await w.call(task, "web_search", { id: "opening hours" })).toMatchObject({ asked: false, isError: true });
       await allDone();
       if (email) got = await next(got, email);
     }

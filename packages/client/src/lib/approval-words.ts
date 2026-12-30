@@ -328,6 +328,16 @@ function wordedTitle(t: TFunction, approval: TitledApproval): string | null {
       ...(Array.isArray(p.branches) ? { count: p.branches.length } : {}),
       defaultValue: approval.title,
     });
+  if (approval.tool === "send_file_to_url" && !approval.connector) {
+    // Where a file goes: its name, and the host whole, which no cut may shorten.
+    const { name, host } = (p.snapshot ?? {}) as Record<string, unknown>;
+    if (say(name) && say(host))
+      return t("approval.titles.send_file_to_url", {
+        name: quoted(name),
+        host: say(host),
+        defaultValue: approval.title,
+      });
+  }
   if (approval.tool === "personal_browser") {
     // What stopped the plan in the person's own browser (ADR 0341 §3), and the control as its page names it.
     const { risk, target } = (p.snapshot ?? {}) as Record<string, unknown>;
@@ -632,6 +642,8 @@ function readValues(
   const walk = (obj: Record<string, unknown>, top: boolean, inside = "") => {
     for (const [k, v] of Object.entries(obj)) {
       if (top && ran && k === "name" && !long) continue;
+      // The file's name and the host, which the title says, and the version a yes is for.
+      if (top && k === "snapshot" && approval.tool === "send_file_to_url" && !approval.connector) continue;
       if (top && titles && k === "artifact_ids") {
         out.push([sentLine(humanize("files")), long || titles.length <= 60 ? titles : `${titles.slice(0, 59)}…`]);
         continue;

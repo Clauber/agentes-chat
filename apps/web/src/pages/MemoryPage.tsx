@@ -278,20 +278,22 @@ function MemoryView({ agent, item }: { agent: Agent; item?: string }) {
                 <MemoryTrust m={m} />
                 {m.pinned && <MemoryState icon="pin">{t("memory.pinned")}</MemoryState>}
               </div>
-              <MoreMenu label={t(`memory.actions.${m.kind}`)}>
-                <MenuItem icon="edit" onSelect={() => setEditing(m)}>
-                  {t("memory.edit")}
-                </MenuItem>
-                <MenuItem icon="pin" onSelect={() => action.mutate({ type: "pin", id: m.id, pinned: !m.pinned })}>
-                  {m.pinned ? t("memory.unpin") : t("memory.pin")}
-                </MenuItem>
-                <MenuItem
-                  icon={m.archived ? "unarchive" : "archiveBox"}
-                  onSelect={() => action.mutate({ type: "archive", id: m.id, archived: !m.archived })}
-                >
-                  {m.archived ? t("memory.restore") : t("memory.archive")}
-                </MenuItem>
-              </MoreMenu>
+              <span className="ac-acts">
+                <MoreMenu label={t(`memory.actions.${m.kind}`)}>
+                  <MenuItem icon="edit" onSelect={() => setEditing(m)}>
+                    {t("memory.edit")}
+                  </MenuItem>
+                  <MenuItem icon="pin" onSelect={() => action.mutate({ type: "pin", id: m.id, pinned: !m.pinned })}>
+                    {m.pinned ? t("memory.unpin") : t("memory.pin")}
+                  </MenuItem>
+                  <MenuItem
+                    icon={m.archived ? "unarchive" : "archiveBox"}
+                    onSelect={() => action.mutate({ type: "archive", id: m.id, archived: !m.archived })}
+                  >
+                    {m.archived ? t("memory.restore") : t("memory.archive")}
+                  </MenuItem>
+                </MoreMenu>
+              </span>
             </div>
             <p className="memory-item__text">{memoryLine(t, m)}</p>
             {m.supersedes && (

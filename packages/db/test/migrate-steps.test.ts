@@ -202,6 +202,8 @@ test("a step that waited too long for a lock is rolled back whole and tried agai
   const stuck = await lockedMigration(1_000);
   expect(stuck).toMatchObject({ failed: "55P03", applied: 0 });
   expect(stuck.left.length).toBe(30);
+  // Of two that wait for each other, Postgres may end the migration.
+  expect(await lockedMigration(1, "40P01")).toEqual({ failed: null, left: [null], tries: 2, applied: 2 });
   // Any other error is final.
   expect(await lockedMigration(1, "23505")).toEqual({ failed: "23505", left: [], tries: 1, applied: 0 });
 }, 60_000);

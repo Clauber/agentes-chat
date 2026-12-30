@@ -76,7 +76,7 @@
   left: 50%;
   bottom: 0;
   transform: translate(-50%, 50%);
-  background: color-mix(in srgb, var(--ink) 8%, var(--pane));
+  background: color-mix(in srgb, var(--ink) calc(8% + var(--tint-lift)), var(--pane));
   box-shadow: 0 0 0 1px var(--pane);
   color: var(--ink2);
   display: grid;

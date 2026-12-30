@@ -30,9 +30,9 @@ interface Job extends UploadItem {
  * Sends files to the Drive one at a time: the server's limit is checked here first (a translated message, nothing
  * sent), then the server checks again. `artifactId`: a new version of that file instead of a new file. `queue`: the
  * files being sent, empty once all went; the ones that failed stay in it, to `retry` or `dismiss`. A large one tried
- * again goes on from what arrived.
+ * again goes on from what arrived. `onUploaded`: once the last one ended, with every file that went.
  */
-export function useDriveUpload(onUploaded?: (saved: ArtifactDetail, file: File) => void) {
+export function useDriveUpload(onUploaded?: (saved: ArtifactDetail[]) => void) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
@@ -65,6 +65,7 @@ export function useDriveUpload(onUploaded?: (saved: ArtifactDetail, file: File) 
   const run = async () => {
     if (running.current) return;
     const first = () => jobs.current.find((f) => f.status === "waiting");
+    const went: ArtifactDetail[] = [];
     for (let next = first(); next; next = first()) {
       const { id, file, target } = next;
       const stop = new AbortController();
@@ -72,9 +73,8 @@ export function useDriveUpload(onUploaded?: (saved: ArtifactDetail, file: File) 
       mark(id, { status: "sending" });
       try {
         const onProgress = byPercent((progress) => mark(id, { progress }));
-        const saved = await mutation.mutateAsync({ file, ...target, upload: { signal: stop.signal, onProgress } });
+        went.push(await mutation.mutateAsync({ file, ...target, upload: { signal: stop.signal, onProgress } }));
         mark(id, { status: "done" });
-        onUploaded?.(saved, file);
       } catch (error) {
         if (!stop.signal.aborted) {
           const why = errorText(t, error, i18n.language);
@@ -87,6 +87,7 @@ export function useDriveUpload(onUploaded?: (saved: ArtifactDetail, file: File) 
     running.current = null;
     // What went leaves; what failed stays until it is tried again or dismissed.
     change(jobs.current.filter((f) => f.status === "failed"));
+    if (went.length > 0) onUploaded?.(went);
   };
 
   const upload = async (files: File[], target?: UploadTarget) => {

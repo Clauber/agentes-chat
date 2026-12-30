@@ -305,8 +305,12 @@ test("a database another build migrated exits 6 on check and on start, and nothi
 test("a restore that fails leaves no database behind", async () => {
   const fresh = join(root, "fresh");
   const bad = join(root, "bad.sql");
-  writeFileSync(bad, "create table t (id int);\nthis is not sql;\n");
-  expect((await command(["db", "restore", "--in", bad], fresh)).code).toBe(1);
+  // It stops once the first block of rows is already in.
+  const rows = "COPY public.t (id) FROM stdin;\n1\n\\.\n";
+  writeFileSync(bad, `CREATE TABLE public.t (id integer);\n${rows}${rows.replace("1", "one")}`);
+  const failed = await command(["db", "restore", "--in", bad], fresh);
+  expect(failed.code).toBe(1);
+  expect(failed.err).toContain('Line 6 of the dump: invalid input syntax for type integer: "one"');
   expect(readdirSync(fresh).filter((name) => name.startsWith("db"))).toEqual([]);
   expect((await command(["db", "check"], fresh)).code).toBe(1);
 }, 60_000);

@@ -66,6 +66,7 @@ const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 const later = (ms: number) => new Date(Date.now() + ms);
 const SIGNATURE = "\n\nDev\nAI agent at Acme";
+const SIGNER = { agent: "Dev", workspace: "Acme", locale: "en" } as const;
 
 async function world(options: Parameters<typeof mailWorld>[0] = {}) {
   w = await mailWorld(options);
@@ -303,10 +304,10 @@ describe("the signature", () => {
   test("is the server's: once, whatever the agent wrote there", () => {
     const whole = `Hi.${SIGNATURE}`;
     for (const text of ["Hi.", "Hi.\n\n", `Hi.${SIGNATURE}`, "Hi.\n--\nDev", `Hi.${SIGNATURE}${SIGNATURE}`])
-      expect(signed(text, "Dev", "Acme")).toBe(whole);
-    expect(signed("Hi.", "Dev", "Acme\nCall 555\r\nnow").split("\n")).toHaveLength(4);
+      expect(signed(text, SIGNER)).toBe(whole);
+    expect(signed("Hi.", { ...SIGNER, workspace: "Acme\nCall 555\r\nnow" }).split("\n")).toHaveLength(4);
     // A name that is also a last word stays where it isn't a line of its own.
-    expect(signed("Ask Dev", "Dev", "Acme")).toBe(`Ask Dev${SIGNATURE}`);
+    expect(signed("Ask Dev", SIGNER)).toBe(`Ask Dev${SIGNATURE}`);
   });
 });
 

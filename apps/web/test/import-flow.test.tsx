@@ -308,7 +308,7 @@ describe("Configurações → Importar e exportar", () => {
     expect([...sheet.querySelectorAll(".machine-command__code")].map((c) => c.textContent)).toEqual([
       `Add a custom MCP server called agentes at ${SERVER_URL}`,
     ]);
-    const prompt = `Use o servidor MCP do agentes.chat que você acabou de conectar (${SERVER_URL}) para trazer o que você tem para o agentes.chat. Primeiro chame import_summary para ver o que já existe lá e não duplicar nada. Depois, para cada agente, instrução, skill e rotina que você tem, crie o equivalente com create_agent, create_skill e create_routine, e guarde o que cada agente deve lembrar com add_memory.`;
+    const prompt = `Use o servidor MCP do agentes.chat que você acabou de conectar (${SERVER_URL}) para trazer o que você tem para o agentes.chat. Primeiro chame import_summary para ver o que já existe lá e não duplicar nada. Depois, para cada agente, instrução, skill e rotina que você tem, crie o equivalente com create_agent, create_skill e create_routine, e guarde o que cada agente deve lembrar com add_memory. Mantenha quem pode usar cada agente, com o audience do create_agent: everyone se hoje meu time todo pode usar o agente, people para as pessoas que podem, cada uma achada pelo e-mail inteiro com list_people, e owner se só eu posso ou se não dá para saber. Nunca adivinhe. Se dois agentes têm o mesmo nome, junte ao nome o setor de cada um, porque o create_agent só cria um agente de cada nome. No fim, me diga quais agentes já existiam lá e quem podia usar um agente e ainda não está no workspace.`;
     expect((within(sheet).getByLabelText("Pedido para o seu app de IA") as HTMLTextAreaElement).value).toBe(prompt);
     await click(within(sheet).getByRole("button", { name: "Copiar o pedido" }), 2);
     expect(writes).toEqual([prompt]);
@@ -661,6 +661,205 @@ describe("Configurações → Importar e exportar", () => {
     expect(chips()).toEqual(said);
     await closeSheet();
     expect(chips()).toEqual(said);
+  });
+
+  test("who could use each agent is kept unless turned off: each row says who, the names behind it, and who isn't here", async () => {
+    const team = (...access: unknown[]) => {
+      const reply = exportReply("claude", "Time");
+      const [newsy] = reply.agents;
+      const agents = access.map((a, i) => ({
+        ...newsy,
+        key: `bot${i}`,
+        handle: `bot${i}`,
+        name: `bot${i}`,
+        access: a,
+      }));
+      return {
+        ...reply,
+        agents,
+        leftOut: [
+          { kind: "role", label: "Finanças (bot1)", agent: "bot1" },
+          { kind: "owner", label: "Nina (bot2)", agent: "bot2" },
+        ],
+      };
+    };
+    const lines = () => [...document.querySelectorAll(".imp-choice .imp-who")].map((l) => l.textContent);
+    const paste = async (reply: object) => {
+      await openFile();
+      const field = screen().getByLabelText("Ou cole um link do GitHub ou a resposta do outro app");
+      await act(async () => fireEvent.paste(field, { clipboardData: { getData: () => JSON.stringify(reply) } }));
+      await settle(10);
+    };
+    const { state } = await go();
+    await paste(team("everyone", ["joao@acme.com.br", "nina@example.com"], "private", null));
+    expect(lines()).toEqual(["Todos daqui", "Você e 1 pessoa", "Só você", "Só você"]);
+    expect(document.querySelector(".imp-choice .imp-row__line")?.textContent).toBe("Notícias do dia");
+    const some = document.querySelector(".imp-choice .imp-who[data-names]") as HTMLElement;
+    expect([some.tabIndex, some.getAttribute("aria-description")]).toEqual([
+      0,
+      "João. Ainda não estão aqui: nina@example.com",
+    ]);
+    const sheet = screen().getByRole("dialog");
+    expect(sheet.textContent).toContain("Ainda não estão aqui: nina@example.com");
+    const left = [...sheet.querySelectorAll(".imp-access__line")].at(-1);
+    expect([left?.textContent, left?.getAttribute("aria-description")]).toEqual([
+      "Não vem junto: Nina (bot2) como responsável e mais 1",
+      "Nina (bot2) como responsável e Finanças (bot1)",
+    ]);
+    const keep = within(sheet).getByRole("switch", { name: "Manter quem podia usar cada agente" });
+    expect(keep.getAttribute("aria-checked")).toBe("true");
+    await click(keep);
+    expect(lines()).toEqual(Array(4).fill("Só você"));
+    // Nobody is kept: who isn't here and what doesn't come are beside the point.
+    expect(sheet.querySelector(".imp-access__line")).toBeNull();
+    await click(within(sheet).getByRole("button", { name: "Trazer os 4 agentes" }), 10);
+    expect(applies(state).map((i) => [i.dryRun, i.keepAccess ?? false])).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+    cleanup();
+
+    // Left on, the import asks the server to keep it.
+    const kept = await go();
+    await paste(team("everyone"));
+    await click(within(screen().getByRole("dialog")).getByRole("button", { name: "Trazer o agente" }), 10);
+    expect(applies(kept.state).at(-1)).toMatchObject({ dryRun: false, keepAccess: true });
+    cleanup();
+
+    // Many who aren't here: the first, and every one behind the line.
+    const crowd = Array.from({ length: 7 }, (_, i) => `p${i}@example.com`);
+    await go();
+    await paste(team(crowd));
+    const line = [...document.querySelectorAll('[role="dialog"] .imp-access__line')][0];
+    expect(line?.textContent).toBe("Ainda não estão aqui: p0@example.com e mais 6");
+    expect(line?.getAttribute("aria-description")).toContain("p6@example.com");
+    cleanup();
+
+    // A file that doesn't say: no switch, nothing on the rows, one line.
+    await go();
+    await paste(team(null, undefined));
+    expect(lines()).toEqual([]);
+    expect(within(screen().getByRole("dialog")).queryByRole("switch")).toBeNull();
+    expect(screen().getByRole("dialog").textContent).toContain("Os agentes novos atendem só você");
+  });
+
+  test("an agent more people use here than the file says starts unticked and says why; ticking it tells the server", async () => {
+    const paste = async () => {
+      const state = seedState();
+      state.importedAgents = {
+        bot0: { mode: "everyone", people: [], missing: [] },
+        bot1: { mode: "owner", people: [], missing: [] },
+      };
+      const { state: s } = await go(state);
+      const reply = exportReply("claude", "Time");
+      const agents = ["bot0", "bot1", "bot2"].map((key) => ({
+        ...reply.agents[0],
+        key,
+        handle: key,
+        name: key,
+        access: "private",
+      }));
+      const notes = agents.map((a) => ({ key: a.key, agent: a.key, kind: "fact", content: `Lembrar de ${a.key}` }));
+      await openFile();
+      const field = screen().getByLabelText("Ou cole um link do GitHub ou a resposta do outro app");
+      const pasted = JSON.stringify({ ...reply, agents, skills: [], routines: [], channels: [], notes });
+      await act(async () => fireEvent.paste(field, { clipboardData: { getData: () => pasted } }));
+      await settle(10);
+      return s;
+    };
+    const why = "O arquivo deixa de fora gente que usa este agente hoje.";
+    const boxes = () =>
+      ["bot0", "bot1", "bot2"].map((name) =>
+        screen()
+          .getByRole("checkbox", { name: `Trazer ${name}` })
+          .getAttribute("aria-checked"),
+      );
+    const bring = async () => {
+      const sheet = within(screen().getByRole("dialog"));
+      await click(sheet.getByRole("button", { name: "Continuar" }));
+      await click(sheet.getByRole("button", { name: /^Trazer/ }), 10);
+    };
+    const sent = (state: State) => {
+      const { pick, acceptWider } = applies(state).at(-1) as ImportInput;
+      return [
+        pick?.filter((id) => id.startsWith("agent:")),
+        pick?.filter((id) => id.startsWith("note:")).length,
+        acceptWider,
+      ];
+    };
+
+    const left = await paste();
+    expect(boxes()).toEqual(["false", "true", "true"]);
+    const rows = [...document.querySelectorAll(".imp-choice .imp-row")].map((r) => r.textContent ?? "");
+    expect(rows.map((r) => r.includes(why))).toEqual([true, false, false]);
+    expect(rows[0]).toContain("Todos daqui");
+    await bring();
+    expect(sent(left)).toEqual([["agent:bot1", "agent:bot2"], 2, undefined]);
+    cleanup();
+
+    const ticked = await paste();
+    await click(screen().getByRole("checkbox", { name: "Trazer bot0" }));
+    await bring();
+    expect(sent(ticked)).toEqual([["agent:bot0", "agent:bot1", "agent:bot2"], 3, ["agent:bot0"]]);
+    cleanup();
+
+    // On the page, the group's box brings the others and never this one.
+    await paste();
+    await closeSheet();
+    expect(text()).toContain(why);
+    const all = screen().getByRole("checkbox", { name: "Trazer tudo em Agentes" });
+    expect(all.getAttribute("aria-checked")).toBe("true");
+    await click(all);
+    expect(boxes()).toEqual(["false", "false", "false"]);
+    await click(all);
+    expect(boxes()).toEqual(["false", "true", "true"]);
+    // A kind turned off stays off for an agent ticked after it, on the page and in the sheet.
+    const memories = () => screen().getByRole("checkbox", { name: "Trazer tudo em Memória" });
+    await click(memories());
+    await click(screen().getByRole("checkbox", { name: "Trazer bot0" }));
+    expect(memories().getAttribute("aria-checked")).toBe("false");
+    cleanup();
+
+    const none = await paste();
+    const sheet = within(screen().getByRole("dialog"));
+    await click(sheet.getByRole("button", { name: "Continuar" }));
+    await click(sheet.getByRole("checkbox"));
+    await click(sheet.getByRole("button", { name: "Voltar" }));
+    await click(screen().getByRole("checkbox", { name: "Trazer bot0" }));
+    await bring();
+    expect(sent(none)).toEqual([["agent:bot0", "agent:bot1", "agent:bot2"], 0, ["agent:bot0"]]);
+  });
+
+  test("after a try that failed, who could use each agent stays as it was sent: an agent made with it keeps it", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const fake = api.imports.apply;
+    let lost = true;
+    api.imports = {
+      ...api.imports,
+      apply: async (orgId, input) => {
+        const plan = await fake(orgId, input);
+        // The agents are made, and the answer never arrives.
+        if (!input.dryRun && lost) {
+          lost = false;
+          throw new TypeError("Failed to fetch");
+        }
+        return plan;
+      },
+    };
+    await go(state, api);
+    await openFile();
+    const reply = exportReply("claude", "Time");
+    const text = JSON.stringify({ ...reply, agents: [{ ...reply.agents[0], access: "everyone" }] });
+    const field = screen().getByLabelText("Ou cole um link do GitHub ou a resposta do outro app");
+    await act(async () => fireEvent.paste(field, { clipboardData: { getData: () => text } }));
+    await settle(10);
+    const keep = () =>
+      screen().getByRole("switch", { name: "Manter quem podia usar cada agente" }) as HTMLButtonElement;
+    expect(keep().disabled).toBe(false);
+    await click(within(screen().getByRole("dialog")).getByRole("button", { name: "Trazer o agente" }), 10);
+    expect([keep().disabled, keep().getAttribute("aria-checked")]).toEqual([true, "true"]);
+    expect(document.querySelector(".imp-who")?.textContent).toBe("Todos daqui");
   });
 
   test("dropping a file, or a whole folder (walked through its entries), reads it the same way", async () => {

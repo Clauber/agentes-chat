@@ -34,6 +34,8 @@ describe("talksToAgent", () => {
   test("a run another agent's message started (`toAgent`), or one the router brought in after it (`joined`)", () => {
     expect(talksToAgent(msg({ meta: { toAgent: "a-theo" } }), agentOf)).toBe(true);
     expect(talksToAgent(msg({ meta: { joined: true } }), agentOf)).toBe(true);
+    // The report of work another agent handed it, copied to the person's conversation.
+    expect(talksToAgent(msg({ meta: { handedReport: { fromMessageId: "m1" } } }), agentOf)).toBe(true);
     // Its own notice woke it: not another agent.
     expect(talksToAgent(msg({ meta: { toAgent: "a-iris" } }), agentOf)).toBe(false);
   });

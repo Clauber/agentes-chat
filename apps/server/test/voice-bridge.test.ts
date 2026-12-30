@@ -625,6 +625,21 @@ test("a line cut short and a raised hand are kept with their mark, and each line
   expect(JSON.stringify(logged.filter((l) => l.msg === "voice line"))).not.toContain("relatório");
 });
 
+test("how a guest's meeting went is logged with its end, numbers and codes alone; one that says more is still an end", async () => {
+  const end = async (stats?: unknown) => {
+    const before = logged.length;
+    const seat = { id: "g1", type: "seat", callId, seatId: crypto.randomUUID(), state: "ended", reason: "alone" };
+    const events = [{ ...seat, at: new Date().toISOString(), stats }];
+    expect((await call(`${VOICE_PREFIX}/events`, VOICE, { json: { events } })).status).toBe(200);
+    return logged.slice(before).filter((l) => l.msg !== "voice bridge call");
+  };
+  const stats = { holes: 2, lossPct: 0.4, path: "udp", "unnamed.two_lit": 7 };
+  expect(await end(stats)).toEqual([expect.objectContaining({ msg: "meeting guest", fields: { ...stats, callId } })]);
+  expect(await end()).toEqual([]);
+  // Nothing left out either: the end itself was read.
+  expect(await end({ said: "words of somebody there" })).toEqual([]);
+});
+
 test("an event this server can't read is left out, and what was said around it is kept", async () => {
   const said = (id: string, startMs: number, text: string) => ({
     id,

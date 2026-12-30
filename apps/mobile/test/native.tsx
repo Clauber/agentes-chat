@@ -34,6 +34,7 @@ plugin({
 });
 
 const {
+  Children,
   createElement: h,
   useCallback,
   useEffect,
@@ -461,12 +462,15 @@ function View({ ref, children, ...p }: Props) {
       ref={own}
       {...aria(p)}
       onTouchStart={p.onTouchStart ? (e) => p.onTouchStart(lands(e, e.currentTarget)) : undefined}
-      onClick={activates ? activate : undefined}
+      // One that takes the finger keeps it from the button it stands in.
+      onClick={p.onStartShouldSetResponder?.() ? (e) => e.stopPropagation() : activates ? activate : undefined}
     >
       {children}
     </div>
   );
 }
+
+const spaced = (part: ReactNode) => (typeof part === "string" ? part.replaceAll("\u00a0· ", " · ") : part);
 
 function Text({ ref, children, onPress, ...p }: Props) {
   // The innermost thing pressed takes the finger: a link's press never reaches the button it stands in.
@@ -483,7 +487,8 @@ function Text({ ref, children, onPress, ...p }: Props) {
       onTouchStart={onPress ? (e) => p.onResponderGrant?.(lands(e, e.currentTarget)) : undefined}
       onClick={onPress && !p.disabled ? pressed : undefined}
     >
-      {children}
+      {/* Where a line may break (`dotEndsLine`) changes no word people read. */}
+      {Array.isArray(children) ? Children.map(children, spaced) : spaced(children)}
     </span>
   );
 }

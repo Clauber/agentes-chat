@@ -39,6 +39,7 @@ import { useBlocker, useNavigate } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { withAgentFaces } from "@/components/AgentAvatar";
 import { useActors } from "@/components/actors";
 import { ModelPickerButton } from "@/components/ai/ModelPicker";
 import { AppStoreLink } from "@/components/app-store-context";
@@ -358,14 +359,13 @@ function ComposerNote({ session, n }: { session: CodeSession; n: number }) {
   const agent = dir.agentById.get(session.agentId)?.name;
   if (!agent) return null;
   // Plain words, where the composer's other hints start (the status line sits 8 in, under the composer's buttons).
-  return (
-    <>
-      {writer.kind === "task"
-        ? t("codeSessions.writer.task", { title: writer.title, agent })
-        : writer.n === 1
-          ? t("codeSessions.writer.main", { agent })
-          : t("codeSessions.writer.other", { name: writerName(t, session, writer.n), agent })}
-    </>
+  return withAgentFaces(
+    writer.kind === "task"
+      ? t("codeSessions.writer.task", { title: writer.title, agent })
+      : writer.n === 1
+        ? t("codeSessions.writer.main", { agent })
+        : t("codeSessions.writer.other", { name: writerName(t, session, writer.n), agent }),
+    [{ name: agent, agentId: session.agentId, working: true }],
   );
 }
 

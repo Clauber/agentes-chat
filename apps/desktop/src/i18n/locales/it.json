@@ -23,8 +23,10 @@
       "turnOnAdd": "Attiva agentes.chat. Non è nell’elenco? Fai clic su + e scegli agentes.chat in Applicazioni.",
       "automation": "Sotto agentes.chat, attiva l’app che l’agente vuole controllare.",
       "reopen": "Quando macOS lo chiede, scegli Esci e riapri: agentes.chat si riapre qui e l’agente riprende da solo.",
-      "back": "Torna qui e fai clic su L’ho consentito."
+      "back": "Torna qui e fai clic su L’ho consentito.",
+      "backOn": "Torna qui. L’agente riprende da solo."
     },
+    "stillOff": "È già attivo? macOS potrebbe aver conservato una versione precedente dell’app. Nell’elenco, seleziona agentes.chat e fai clic su −, poi fai clic su + e scegli agentes.chat in Applicazioni.",
     "panes": {
       "screen": "Registrazione schermo",
       "screen15": "Registrazione schermo e audio di sistema",

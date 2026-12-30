@@ -556,6 +556,21 @@
                   "left"
                 ]
               },
+              "stats": {
+                "type": "object",
+                "additionalProperties": {
+                  "anyOf": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "string",
+                      "maxLength": 40
+                    }
+                  ]
+                },
+                "description": "With `ended`, how the guest's meeting went, logged by core with the call and never kept: numbers and short codes, never words or names."
+              },
               "at": {
                 "type": "string",
                 "maxLength": 40
@@ -2210,7 +2225,7 @@
       "post": {
         "tags": ["Voice"],
         "summary": "A call control an agent moves when someone asks it out loud: start or stop the recording, invite someone, stop its work, keep its pace",
-        "description": "Moves as the person who asked, with their permissions: a refusal (`recording.forbidden`, `call.invitee_not_found`, …) comes back with a message the agent can say. Starting a recording already on, or stopping one that is off or work already over, is done. `pace` answers `kept`: false when who asked can't change the agent, so it holds for this call alone.",
+        "description": "Moves as the person who asked, with their permissions: a refusal (`recording.forbidden`, `call.invitee_not_found`, `call.not_named`, …) comes back with a message the agent can say. Starting a recording already on, or stopping one that is off or work already over, is done. `pace` answers `kept`: false when who asked can't change the agent, so it holds for this call alone.",
         "requestBody": {
           "required": true,
           "content": {

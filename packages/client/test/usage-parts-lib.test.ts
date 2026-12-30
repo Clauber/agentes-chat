@@ -154,6 +154,10 @@ describe("the period by who used it", () => {
     // The budget used up alone says 100%.
     expect(plain(groupBudget(pt, "pt-BR", { budgetUsedPercent: 99.9 })?.text)).toBe("99% do orçamento");
     expect(plain(groupBudget(pt, "pt-BR", { budgetUsedPercent: 100 })?.text)).toBe("100% do orçamento");
+    // And so for who sees the amounts, where the share is written beside them.
+    const amounts = { monthlyBudgetUsd: 150, spentUsd: 149.9 };
+    expect(groupBudget(pt, "pt-BR", { ...amounts, budgetUsedPercent: 99.9 })?.percent).toBe(99);
+    expect(groupBudget(pt, "pt-BR", { ...amounts, budgetUsedPercent: 100 })?.percent).toBe(100);
     // Taken off here and not answered yet: gone at once.
     expect(groupBudget(pt, "pt-BR", { budgetUsedPercent: 40, monthlyBudgetUsd: null })).toBeNull();
   });

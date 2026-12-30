@@ -16,6 +16,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { AgentSignature } from "./agent-mail";
 import { users } from "./auth";
 import { machineAccounts, machines } from "./machines";
 import { organizationMembers, organizations, orgRoles } from "./tenancy";
@@ -547,6 +548,10 @@ export const organizationSettings = pgTable("organization_settings", {
   mailSlug: text().unique(),
   /** New agents get an email address, where the server gives them (ADR 0333). On without a row. */
   mailNewAgents: boolean().notNull().default(true),
+  /** What every agent signs its emails with; null: a picture made for it, on its own color with the workspace's logo. */
+  mailSignature: jsonb().$type<AgentSignature>(),
+  /** An agent may have a signature of its own. */
+  mailSignatureOwn: boolean().notNull().default(true),
   updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
 });
 

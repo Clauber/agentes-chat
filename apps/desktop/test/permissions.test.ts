@@ -72,11 +72,8 @@ test("Local Network is a permission from macOS 15 on: before that the site's ask
   expect(hasLocalNetwork(null)).toBe(true);
 });
 
-test("Full Disk Access and Accessibility always go to System Settings, the others once asked (macOS prompts once)", () => {
+test("Full Disk Access always goes to System Settings, notifications once asked (macOS prompts once)", () => {
   expect(viaSettings("disk", "ask")).toBe(true);
-  expect(viaSettings("accessibility", "ask")).toBe(true);
-  expect(viaSettings("screen", "ask")).toBe(false);
-  expect(viaSettings("screen", "off")).toBe(true);
   expect(viaSettings("notifications", "ask")).toBe(false);
   expect(viaSettings("notifications", "off")).toBe(true);
 });

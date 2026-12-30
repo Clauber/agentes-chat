@@ -818,6 +818,7 @@ export class RunnerDaemon implements RequestObserver {
           ? { run: opts.executorRun }
           : { codexSignIn: (bin: string, version: string) => readCodexAccount({ bin, version }) }),
         onChange: () => this.executorsChanged(),
+        log: opts.log,
         ...(process.platform === "win32"
           ? { before: () => this.refreshPath?.(), gitMissing: () => gitBashPath() === null }
           : system

@@ -8,7 +8,17 @@ import {
   listStyleOf,
 } from "@agenteschat/client/lib/chat-look";
 import { SOUND_GROUPS, SOUND_VOLUMES, type SoundVolume } from "@agenteschat/client/lib/sounds";
-import { Card, CardHeader, Disclosure, Segmented, SettingRow, SettingRows, Switch } from "@agenteschat/ui";
+import {
+  Card,
+  CardHeader,
+  DARK_TONES,
+  type DarkTone,
+  Disclosure,
+  Segmented,
+  SettingRow,
+  SettingRows,
+  Switch,
+} from "@agenteschat/ui";
 import { useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import { AppIconDialog, AppIconPicture, useAppIcon, useAppIconName } from "@/components/AppIconPicker";
@@ -31,9 +41,9 @@ import { useToast } from "@/lib/toast";
 
 /**
  * Configurações › Aparência (ADR 0159 addendum of 2026-12-13): every choice of how the app and conversations look to
- * me, in one place, one control each, as the phone's Você › Aparência. What this device keeps for itself (theme, the app
- * icon of ADR 0179, the desktop app's menus), its sounds, then how conversations read on every device, then the
- * sidebar's list.
+ * me, in one place, one control each, as the phone's Você › Aparência. What this device keeps for itself (theme, the
+ * dark one's tone, the app icon of ADR 0179, the desktop app's menus), its sounds, then how conversations read on every
+ * device, then the sidebar's list.
  */
 export function AppearanceSection() {
   return (
@@ -45,6 +55,12 @@ export function AppearanceSection() {
     </>
   );
 }
+
+const DARK_TONE_LABEL = {
+  graphite: "shell.darkToneGraphite",
+  darkGraphite: "shell.darkToneDarkGraphite",
+  black: "shell.darkToneBlack",
+} as const satisfies Record<DarkTone, string>;
 
 /** Neste aparelho: kept in this browser or app alone. */
 function DeviceLook() {
@@ -69,6 +85,16 @@ function DeviceLook() {
               { value: "light", label: t("shell.themeLight") },
               { value: "dark", label: t("shell.themeDark") },
             ]}
+          />
+        </SettingRow>
+        <SettingRow id="look-dark" title={t("shell.darkTone")}>
+          <Segmented
+            size="sm"
+            label={t("shell.darkTone")}
+            value={theme.darkTone}
+            disabled={theme.preference === "light"}
+            onValueChange={(v) => theme.setDarkTone(v as DarkTone)}
+            options={DARK_TONES.map((tone) => ({ value: tone, label: t(DARK_TONE_LABEL[tone]) }))}
           />
         </SettingRow>
         {picksAppIcon() && (

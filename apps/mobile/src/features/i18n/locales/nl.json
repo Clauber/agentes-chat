@@ -451,8 +451,6 @@
     "question": {
       "own": "Antwoorden in mijn eigen woorden",
       "placeholder": "Je antwoord",
-      "answered": "{{name}} antwoordde: {{answer}}",
-      "answeredByYou": "Je antwoordde: {{answer}}",
       "taken": "Deze vraag is al beantwoord of gesloten.",
       "closed": "Gesloten zonder antwoord."
     },
@@ -3495,11 +3493,9 @@
       "actionItems": "Volgende stappen",
       "decisions": "Besluiten",
       "summary": "Samenvatting",
-      "noOwner": "Geen eigenaar",
+      "notStarted_one": "{{count}} taak is gemaakt, maar de agent is niet begonnen.",
+      "notStarted_other": "{{count}} taken zijn gemaakt, maar de agents zijn niet begonnen.",
       "task": "Taak #{{number}}",
-      "more_one": "Nog {{count}} in de samenvatting",
-      "more_other": "Nog {{count}} in de samenvatting",
-      "makeTasks": "Taken maken",
       "open": "Samenvatting openen",
       "tabRecap": "Samenvatting",
       "tabTranscript": "Transcriptie",

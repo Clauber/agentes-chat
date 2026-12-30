@@ -64,6 +64,7 @@ import { PEEK_BAR } from "./HeaderPill";
 import { useStillWhileHeld } from "./hold/store";
 import { useListEnd } from "./list-end";
 import { CHAT_TEXT_MAX_SCALE, isPage, orderPins, PAGE_X, replyTalkFile } from "./logic";
+import { NoAgentHere } from "./NoAgentHere";
 import { endsOnNoAiCard, noAiBanner } from "./no-ai-banner";
 import { placeKey, placeMessage, takeHandedPlace, useReadingPlace } from "./reading-place";
 import { ConversationRowData } from "./row-data";
@@ -464,6 +465,16 @@ function Chat({
   // A personal workspace's group conversation (ADR 0159), from a server that lists its agents: its cover at its start,
   // in its greeting while it is empty.
   const group = useGroupConversation(dm || isThread ? null : channel, roster.data);
+  // An empty channel with no agent in it: nobody answers there, so it says so and offers one.
+  const noAgentHere =
+    channel !== undefined &&
+    !dm &&
+    !isThread &&
+    !group &&
+    member &&
+    channel.can?.post !== false &&
+    roster.data !== undefined &&
+    !roster.data.some((m) => m.type === "agent");
   const startCover = useMemo(
     () => (group && channel ? <GroupCover name={channel.name} group={group} /> : null),
     [group, channel],
@@ -1120,6 +1131,10 @@ function Chat({
                                 onAsk={onSend}
                                 group={group}
                               />
+                            ) : noAgentHere && channel ? (
+                              <View style={[styles.center, { paddingBottom: dockHeight }]}>
+                                <NoAgentHere channel={channel} members={roster.data ?? []} />
+                              </View>
                             ) : (
                               <View style={[styles.center, { paddingBottom: dockHeight }]}>
                                 {/* No button: the composer under it is the next step. */}

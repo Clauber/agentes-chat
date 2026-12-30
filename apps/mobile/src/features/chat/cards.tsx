@@ -41,6 +41,7 @@ import {
   asksAnotherAsker,
   decisionOutcome,
 } from "@agenteschat/client/lib/approval-words";
+import { choiceLetter } from "@agenteschat/client/lib/choices";
 import { firstName, joinNames, nextLabel, whenAt } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
@@ -122,7 +123,7 @@ import {
 } from "./asks";
 import { useRowGrows } from "./ClippedMessage";
 import { cacheQuestion } from "./live";
-import { approvalAsksMe, markName, parseInline, threadFaces } from "./logic";
+import { approvalAsksMe, parseInline, threadFaces } from "./logic";
 import { useCardWell, useMessageCardCorners, useRhythm } from "./look";
 import { Spans } from "./MessageSpans";
 import { useRowDirectory, useRowMeId, useRowRoles } from "./row-data";
@@ -828,6 +829,8 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
   const [picking, setPicking] = useState<string | null>(null);
   const q = answered ?? question;
   const choices = q.choices ?? [];
+  const options = choices.map((label, i) => ({ label, mark: choiceLetter(i) }));
+  const forMe = questionWaitsOn(q, meId);
   const close = (res: AgentQuestion) => {
     asks?.settle(q.id);
     setAnswered(res);
@@ -871,11 +874,13 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
   };
   const busy = picking !== null || skipping;
 
-  // Answered, or closed with no answer: the same card, the question still its words, and who answered what where
-  // the choices were.
+  // Answered, or closed with no answer: the same card, what was chosen marked in its place, and who answered and when
+  // where its last line was.
   if (q.status === "answered") {
-    const who = q.answeredByUserId && q.answeredByUserId !== meId ? dir.memberById.get(q.answeredByUserId)?.name : null;
-    const said = markName(breaksAfterSlashes(q.answer ?? ""));
+    const by = q.answeredByUserId;
+    const who = by === meId ? null : (dir.memberById.get(by ?? "")?.name ?? t("mobile.blocks.someone"));
+    const chosen = q.answer === null ? -1 : choices.indexOf(q.answer);
+    const written = chosen < 0 ? q.answer : null;
     const words = q.withdrawn
       ? t("question.withdrawn", agentGrammar(dir.anyAgent(q.agentId)?.name ?? t("channel.unknownAgent")))
       : q.dismissed
@@ -885,8 +890,15 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
         : q.answer === null
           ? t(ended ? "mobile.chat.question.taken" : "mobile.chat.question.closed")
           : who
-            ? t("mobile.chat.question.answered", { name: who, answer: said })
-            : t("mobile.chat.question.answeredByYou", { answer: said });
+            ? t("question.answered", { name: who })
+            : t("question.answeredByYou");
+    const how: AskAnswer = {
+      done: q.answer !== null && !q.withdrawn && !q.dismissed,
+      words,
+      time: q.answeredAt ? whenAt(t, i18n.language, q.answeredAt) : undefined,
+    };
+    // "Another answer" and Skip leave it their line. Where there was none, it stands at the card's foot.
+    const inLine = choices.length > 0 && forMe && written === null;
     return (
       <AskCard
         id={q.id}
@@ -894,13 +906,20 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
         agentId={q.agentId}
         waitsFor={null}
         lead={q.text}
-        answer={{
-          done: q.answer !== null && !q.withdrawn && !q.dismissed,
-          words,
-          time: q.answeredAt ? whenAt(t, i18n.language, q.answeredAt) : undefined,
-        }}
-        // In a conversation it folds to how it ended, as the web's.
-        receipt={words}
+        why={why}
+        body={
+          choices.length > 0 || written !== null ? (
+            <AskChoices
+              options={options}
+              picked={chosen}
+              readOnly
+              other={written === null ? null : { label: breaksAfterSlashes(written), picked: true }}
+              told={inLine ? how : null}
+            />
+          ) : undefined
+        }
+        answer={inLine ? null : how}
+        ended
       />
     );
   }
@@ -921,12 +940,13 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
         }}
       />,
     );
-  if (!questionWaitsOn(q, meId)) {
+  if (!forMe) {
     const person = dir.memberById.get(q.requestedForUserId ?? "")?.name ?? t("channel.unknownPerson");
     return (
       <AskCard
         id={q.id}
         kind="question"
+        body={options.length > 0 ? <AskChoices options={options} picked={null} readOnly /> : undefined}
         agentId={q.agentId}
         waitsFor={t("ask.waitingFor", { name: person })}
         lead={q.text}
@@ -947,7 +967,7 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
       body={
         choices.length > 0 ? (
           <AskChoices
-            options={choices.map((label) => ({ label }))}
+            options={options}
             picked={picking === null ? null : choices.indexOf(picking)}
             busy={busy}
             onPick={(i) => void answer({ choice: choices[i] ?? "" })}
@@ -994,34 +1014,40 @@ export interface AskOption {
 /**
  * A request's options as full-width rows, a question's choices and a choice card's options alike (ADR 0124): the
  * option's words in the card's text, medium, what it adds a muted line under them, its number (where it has one) on
- * their first line. The one picked fills in ink. Each is the kit's press: it eases down under the finger and taps
- * once (the answer adds none). In a request of a conversation each is a key of the card, as its other buttons are
- * (white and lifted on the agent's bubble, the plate's gray on a white card), 8 from its edges with their corner (ADR
- * 0273, addendum of 2026-12-22). `other` ("Another answer", "Use another") is its last line, as the
- * web's: an answer of one's own, so no plate of its own, its words quiet and, beside numbered options, a pen in their
- * column; what was written there before shows under its words, filled in ink once it is the pick. `skip` ends that line,
+ * their first line. The one picked fills in ink, its number gives way to a tick. Each is the kit's press: it eases down
+ * under the finger and taps once (the answer adds none). `readOnly` (answered, or someone else's to answer), the others go
+ * quiet and none is pressed, and `told`, how it was answered, takes the last line's place. In a request of a conversation
+ * each is a key of the card, as its other buttons are (white and lifted on the agent's bubble, the plate's gray on a white
+ * card), 8 from its edges with their corner (ADR 0273, addendum of 2026-12-22). `other` ("Another answer", "Use
+ * another") is its last line, as the web's: an answer of one's own, so no plate of its own, its words quiet and, beside
+ * numbered options, a pen in their column; once written it is those words, picked as any option. `skip` ends that line,
  * as quiet: no answer weighs less than any of them, so it never stands as a key across the card.
  */
 export function AskChoices({
   options,
   picked,
-  busy,
+  busy = false,
+  readOnly = false,
   onPick,
   other,
   skip,
+  told,
 }: {
   options: AskOption[];
   picked: number | null;
-  busy: boolean;
-  onPick: (index: number) => void;
-  other?: { label: string; onPress: () => void; picked?: boolean; detail?: string | null } | null;
+  busy?: boolean;
+  readOnly?: boolean;
+  onPick?: (index: number) => void;
+  other?: { label: string; onPress?: () => void; picked?: boolean } | null;
   skip?: { label: string; onPress: () => void; busy: boolean } | null;
+  told?: AskAnswer | null;
 }) {
   const c = useColors();
   // On a message's card, each option is a well of the page's color, as its other parts; on a request's, a key.
   const well = useCardWell();
   const keys = useContext(DecisionKeys);
   const edges = useContext(DecisionEdges);
+  const off = busy || readOnly;
   const numbered = options.some((o) => o.mark);
   const row = (on: boolean, plate: boolean) => [
     styles.optBox,
@@ -1035,23 +1061,27 @@ export function AskChoices({
     <View style={[styles.opts, edges ? { marginHorizontal: DECISION_CLEAR - edges.x } : null, ends]}>
       {options.map((o, i) => {
         const on = picked === i;
-        const ink = on ? c.bg : c.ink;
+        const ink = on ? c.bg : readOnly ? c.muted : c.ink;
         return (
           <PressScale
             // biome-ignore lint/suspicious/noArrayIndexKey: a fixed list that never reorders, where two may share words
             key={i}
             to={0.98}
-            disabled={busy}
-            onPress={() => onPick(i)}
+            disabled={off}
+            onPress={() => onPick?.(i)}
             accessibilityRole="button"
             accessibilityLabel={[o.mark, o.label, o.detail && plainInline(o.detail)].filter(Boolean).join(". ")}
-            accessibilityState={{ selected: on, disabled: busy }}
+            accessibilityState={{ selected: on, disabled: off }}
             style={row(on, true)}
             contentStyle={[styles.opt, edges ? styles.optIn : null]}
           >
             <View style={styles.optLine}>
-              {o.mark ? (
-                <Text variant="subhead" style={[styles.optMark, { color: on ? c.bg : c.muted }]}>
+              {o.mark && on ? (
+                <View style={styles.optPen}>
+                  <LineIcon variant="subhead" name="check" size={12} color={c.bg} />
+                </View>
+              ) : o.mark ? (
+                <Text variant="subhead" style={[styles.optMark, { color: c.muted }]}>
                   {o.mark}
                 </Text>
               ) : null}
@@ -1065,6 +1095,8 @@ export function AskChoices({
                   </Text>
                 ) : null}
               </View>
+              {/* With no number to give way, the tick ends the row. */}
+              {readOnly && on && !o.mark ? <LineIcon variant="subhead" name="check" size={14} color={c.bg} /> : null}
             </View>
           </PressScale>
         );
@@ -1074,29 +1106,29 @@ export function AskChoices({
           {other ? (
             <PressScale
               to={0.98}
-              disabled={busy}
+              disabled={off}
               onPress={other.onPress}
               accessibilityRole="button"
-              accessibilityLabel={[other.label, other.detail].filter(Boolean).join(". ")}
-              accessibilityState={{ selected: Boolean(other.picked), disabled: busy }}
+              accessibilityLabel={other.label}
+              accessibilityState={{ selected: Boolean(other.picked), disabled: off }}
               style={[row(Boolean(other.picked), false), styles.optOther]}
               contentStyle={[styles.opt, edges ? styles.optIn : null]}
             >
               <View style={styles.optLine}>
-                {numbered ? (
+                {numbered || other.picked ? (
                   <View style={styles.optPen}>
-                    <LineIcon variant="subhead" name="pen" size={12} color={other.picked ? c.bg : c.muted} />
+                    <LineIcon
+                      variant="subhead"
+                      name={other.picked ? "check" : "pen"}
+                      size={12}
+                      color={other.picked ? c.bg : c.muted}
+                    />
                   </View>
                 ) : null}
                 <View style={styles.optWords}>
                   <Text variant="subhead" style={[styles.optText, { color: other.picked ? c.bg : c.muted }]}>
                     {other.label}
                   </Text>
-                  {other.detail ? (
-                    <Text variant="footnote" style={{ color: other.picked ? c.bg : c.muted }}>
-                      {other.detail}
-                    </Text>
-                  ) : null}
                 </View>
               </View>
             </PressScale>
@@ -1117,6 +1149,11 @@ export function AskChoices({
               </Text>
             </PressScale>
           ) : null}
+        </View>
+      ) : null}
+      {told ? (
+        <View style={[styles.opt, edges ? styles.optIn : styles.optTold]}>
+          <AskResult answer={told} bare />
         </View>
       ) : null}
     </View>
@@ -1366,6 +1403,8 @@ const styles = StyleSheet.create({
   },
   // An option's word, as every card's options: the card's text (15), medium.
   optText: { flexShrink: 1, fontWeight: "500" },
+  // Away from a conversation, on the edge of the card's other words.
+  optTold: { paddingHorizontal: 0 },
   // Its number on the words' first line, then its words and what it adds under them.
   optLine: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "flex-start", gap: 12 },
   optWords: { flex: 1, minWidth: 0 },

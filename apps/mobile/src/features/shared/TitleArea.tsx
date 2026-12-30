@@ -18,7 +18,8 @@ export function TitleArea({
   onTitle: (title: string) => void;
   limit: TextLimit;
   style?: TextInputProps["style"];
-} & Required<Pick<TextInputProps, "placeholder" | "accessibilityLabel">>) {
+} & Required<Pick<TextInputProps, "placeholder" | "accessibilityLabel">> &
+  Pick<TextInputProps, "editable">) {
   return (
     <TextArea
       {...NEXT_FIELD}

@@ -17,7 +17,7 @@ import {
 } from "@agenteschat/db";
 import { audienceSql } from "./audience";
 import { mailFed, messageRoot, personOfMessage, routinePostRun, runAuthorityById, samePrincipal } from "./authority";
-import { callAskBehind } from "./calls/asked";
+import { callAskBehind, otherVisit } from "./calls/asked";
 import { agentLineRank, frontOfLine } from "./computer-queue";
 import { dmAgents, inAgentOnlyDm, isAgentOnlyDm } from "./dms";
 import { getMessage, type Message } from "./messages";
@@ -241,6 +241,8 @@ export async function startOrJoinRun(
       .orderBy(sql`${keepsThread} desc`, sql`${agentRuns.createdAt} desc`)
       .limit(10);
     const writer = active.length > 0 ? await writerFor(tx, message, agentId) : null;
+    const ofCall = async (run: { orgId: string; triggerMessageId: string }) =>
+      callWork !== null && (await callAskBehind(tx, { ...run, agentId }))?.callId === callWork.callId;
     /** Work asked out loud in the same call by someone else, under way (below). */
     let ahead: string | null = null;
     for (const run of active) {
@@ -248,15 +250,11 @@ export async function startOrJoinRun(
         run.triggerMessageId === message.id ||
         (await holdsMessages(tx, run, writer)) ||
         (callAsk && run.status === "waiting_input" && (await parkedOutsideCall(tx, run.id, callAsk.callId))) ||
+        // Only a run on the call's own work is spoken there: one on a typed message would answer in the chat alone.
+        (callWork && run.keepsThread && !(await ofCall(run))) ||
         !(await mayJoin(tx, message, run.id))
       ) {
-        if (
-          callWork &&
-          !ahead &&
-          (run.status === "queued" || run.status === "running") &&
-          (await callAskBehind(tx, { ...run, agentId }))?.callId === callWork.callId
-        )
-          ahead = run.id;
+        if (!ahead && (run.status === "queued" || run.status === "running") && (await ofCall(run))) ahead = run.id;
         continue;
       }
       if (!run.keepsThread) {
@@ -640,7 +638,8 @@ async function memberOfRun(tx: Executor, orgId: string, runId: string) {
  * can't be read) starts a run of its own, so the agent works on both at once and neither reads the other's. Background
  * work also takes only its asker's own words (ADR 0121, `steerWork`), and a routine's own run takes nothing. In the
  * agents' DM, where one consulted run answers every question it read, a person's question joins only a run for a
- * question from the same conversation (`origin`): what a private channel's run asked never answers a public one's.
+ * question from the same conversation (`origin`): what a private channel's run asked never answers a public one's. Work
+ * of an agent that came into another's call shares only a run of that same visit (`otherVisit`).
  */
 export async function mayJoin(
   tx: Executor,
@@ -659,6 +658,7 @@ export async function mayJoin(
     .leftJoin(agentWorks, eq(agentWorks.id, agentRuns.workId))
     .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.id, runId)));
   if (!run || run.background) return false;
+  if (await otherVisit(tx, message.orgId, message.id, runId)) return false;
   // The right hand thinks with the AI of the member whose email it answers (`rightHandPerson`): another's has its own run.
   if (isRightHand(run) && (await memberOfMail(tx, message)) !== (await memberOfRun(tx, message.orgId, runId)))
     return false;

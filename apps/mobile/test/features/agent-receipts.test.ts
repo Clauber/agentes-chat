@@ -100,6 +100,10 @@ describe("the agents' receipt line under a person's message", () => {
     expect(line?.label).toEqual({ key: "receipts.passed", agents: ["ada"] });
     expect(markOf(null, null, passed)).toMatchObject({ kind: "agents", agentId: "ada", mark: "checks" });
     expect(receiptRows(passed)).toContainEqual({ agentId: "ada", phase: "passed" });
+    expect(receiptLine(passed && { ...passed, request: true })?.label).toEqual({
+      key: "receipts.untaken",
+      agents: ["ada"],
+    });
     const [en, pt] = await Promise.all([translator("en"), translator("pt-BR")]);
     expect(pt("receipts.passed", { count: 1 })).toBe("Ninguém respondeu");
     expect(en("receipts.passed", { count: 1 })).toBe("No one replied");
@@ -278,6 +282,7 @@ describe("the agents' receipt line under a person's message", () => {
     expect(by({ step: "rule", rule: "only_agent" })).toEqual({
       rule: "only_agent",
       text: "Only Ada answers here without a mention",
+      agentId: "ada",
     });
     expect(by({ step: "rule", rule: "reply" }, [])).toBeNull();
     // Alone with the team: the reason says nothing new to the person, so no line (the decision stays stored).

@@ -228,15 +228,15 @@ export const isAgentAnswerNotice = (meta: Record<string, unknown> | null | undef
 export const agentAnswerNoticeSql = (meta: SQL): SQL => sql`coalesce(${meta}->'notice'->>'kind', '') = 'consult_reply'`;
 
 /**
- * Agents talking to each other in a person's DM with one of them: a message to another agent (`toAgent`), a
- * colleague's report copied home (`handedReport`) or an answer's notice. A DM's line shows under its agent's name,
- * whoever wrote it, so none of them is the DM's last line.
+ * Agents talking to each other in a person's DM with one of them: a message to another agent (`toAgent`) or an answer's
+ * notice. Neither is the DM's last line. A colleague's report copied home (`handedReport`) is: it answers the person
+ * there (`relayedAnswers` in the client), and the line names who wrote it. Where the DM's agent tells it itself
+ * instead, that later message is the last line.
  */
 export const isAgentsTalk = (meta: Record<string, unknown> | null | undefined) =>
-  meta?.toAgent != null || meta?.handedReport != null || isAgentAnswerNotice(meta);
+  meta?.toAgent != null || isAgentAnswerNotice(meta);
 
-export const agentsTalkSql = (meta: SQL): SQL =>
-  sql`(${meta} ? 'toAgent' or ${meta} ? 'handedReport' or ${agentAnswerNoticeSql(meta)})`;
+export const agentsTalkSql = (meta: SQL): SQL => sql`(${meta} ? 'toAgent' or ${agentAnswerNoticeSql(meta)})`;
 
 /** A reply that keeps a thread in the list. Quiet notices are invisible and a trailing GIF or
  * sticker is part of its agent's previous reply (ADR 0091). */

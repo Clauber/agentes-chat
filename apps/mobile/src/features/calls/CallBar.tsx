@@ -87,6 +87,9 @@ export function CallTop({
   );
 }
 
+/** The place's line and the one under it, at the default text size: larger, they stop growing at the bar's height. */
+const TWO_LINES = 36;
+
 /** Where the call is, its clock, the microphone and Leave. A tap on the words opens the call. */
 function CallBar({ inside }: { inside: boolean }) {
   const { t } = useTranslation();
@@ -114,7 +117,7 @@ function CallBar({ inside }: { inside: boolean }) {
       ]}
     >
       <StatusBar style={under && scheme === "light" ? "dark" : "light"} animated />
-      <TextCap max={CHROME_MAX_SCALE}>
+      <TextCap max={drop ? Math.min(CHROME_MAX_SCALE, CALL_BAR / TWO_LINES) : CHROME_MAX_SCALE}>
         <Pressable
           onPress={open}
           disabled={!open}

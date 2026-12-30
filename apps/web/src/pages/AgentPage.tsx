@@ -19,6 +19,7 @@ import type { EmailFolder } from "@agenteschat/client/lib/agent-email";
 import { hidesAgentPage } from "@agenteschat/client/lib/agent-facts";
 import { groupOf, NO_GROUP } from "@agenteschat/client/lib/agent-groups";
 import { ownerPatchOf, ownerValueOf, ownsAgentAs, roleOfOwnerValue } from "@agenteschat/client/lib/agent-owner";
+import { amountProblem, amountText } from "@agenteschat/client/lib/amounts";
 import {
   audienceOf,
   audiencePatch,
@@ -88,7 +89,7 @@ import {
   type Viewer,
 } from "@/lib/agent-edit";
 import { fullLook, lookOf } from "@/lib/look";
-import { handleAfterRename, handleProblemText, readBudget, takenHandles, workspaceBudgetText } from "@/lib/new-agent";
+import { handleAfterRename, handleProblemText, takenHandles, workspaceBudgetText } from "@/lib/new-agent";
 import { agentPanelSearch } from "@/lib/open-param";
 import { usePageTitle } from "@/lib/page-title";
 import { useToast } from "@/lib/toast";
@@ -312,9 +313,7 @@ function AgentProfile({
     key: edits.key ?? saved.key,
     budget:
       edits.budget ??
-      (saved.budget === undefined || saved.budget === null
-        ? ""
-        : new Intl.NumberFormat(i18n.language, { useGrouping: false, maximumFractionDigits: 2 }).format(saved.budget)),
+      (saved.budget === undefined || saved.budget === null ? "" : amountText(i18n.language, saved.budget)),
     owner: edits.owner ?? saved.owner,
     audience: edits.audience ?? saved.audience,
     editors: edits.editors ?? saved.editors ?? editorsValueOf(agent),
@@ -382,7 +381,7 @@ function AgentProfile({
     isAuto(id) ? t("brain.auto.label") : (models.data?.models.find((m) => m.id === id)?.label ?? id);
   const groupText = (id: string | undefined) => groups.data?.find((g) => g.id === id)?.name ?? t("agentGroups.none");
 
-  const changes: Change[] = changedKeys(saved, edits).map((field) => {
+  const changes: Change[] = changedKeys(saved, edits, i18n.language).map((field) => {
     const place = FIELD_PLACE[field];
     const base = { key: field, field, tab: place.tab, sec: place.sec };
     const label = (f: keyof Edits) => t(`agentPage.fields.${f}`);
@@ -426,7 +425,7 @@ function AgentProfile({
           now: keyText(draft.key ?? DEFAULT_KEY),
         };
       case "budget": {
-        const now = budgetValue(draft.budget);
+        const now = budgetValue(draft.budget, i18n.language);
         return {
           ...base,
           label: label("budget"),
@@ -472,7 +471,7 @@ function AgentProfile({
       ? (handleProblemText(t, draft.handle, takenHandles([...dir.agentById.values()], dir.members, agent.id)) ??
         undefined)
       : undefined,
-    budget: edits.budget !== undefined && readBudget(edits.budget).invalid ? t("agent.budgetInvalid") : undefined,
+    budget: edits.budget !== undefined ? amountProblem(t, i18n.language, edits.budget) : undefined,
     audience:
       (fields.has("audience") || fields.has("owner")) &&
       !audienceValid(draft.audience, draft.owner === NO_OWNER ? null : draft.owner)
@@ -563,7 +562,7 @@ function AgentProfile({
     if (fields.has("instructions")) put("instructions", "instructions", draft.instructions);
     if (fields.has("model")) put("model", "model", draft.model);
     if (fields.has("key")) put("key", "credentialId", draft.key === DEFAULT_KEY ? null : (draft.key ?? null));
-    if (fields.has("budget")) put("budget", "monthlyBudgetUsd", budgetValue(draft.budget) ?? null);
+    if (fields.has("budget")) put("budget", "monthlyBudgetUsd", budgetValue(draft.budget, i18n.language) ?? null);
     // A person or a role, never both (ADR 0085, addendum of 2026-11-21): the server clears the other one, so only the
     // one picked goes (a person's id or null for nobody, else the role).
     if (fields.has("owner")) {

@@ -3,7 +3,7 @@ import type { LegalDocument } from "./types";
 export const privacyPtBR: LegalDocument = {
   title: "Política de privacidade",
   summary: "O que coletamos, o que os agentes enviam e para onde, quem pode ver o seu workspace e os seus direitos.",
-  updated: "2026-12-26",
+  updated: "2026-12-29",
   sections: [
     {
       id: "overview",
@@ -221,7 +221,7 @@ export const privacyPtBR: LegalDocument = {
       id: "contact",
       heading: "17. Contato",
       blocks: [
-        "AGENTESCHAT, LLC, que atua sob o nome agentes.chat. Endereço para notificações: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, EUA · privacy@agentes.chat. Pedidos de proteção de dados do Brasil, da União Europeia e do Reino Unido chegam ao nosso time de privacidade pelo mesmo endereço. Para ajuda com o Serviço, escreva para support@agentes.chat. Para o resto, escreva para hello@agentes.chat.",
+        "AGENTESCHAT, LLC, que atua sob o nome agentes.chat. Endereço para notificações: 2810 North Church Street, Ste 91038, Wilmington, DE 19802, EUA · privacy@agentes.chat. Pedidos de proteção de dados do Brasil, da União Europeia e do Reino Unido chegam ao nosso time de privacidade pelo mesmo endereço. Nossa representante legal no Brasil é a Agentes Chat Tecnologia Ltda, CNPJ 70.431.016/0001-34, que atende em privacy@agentes.chat. Para ajuda com o Serviço, escreva para support@agentes.chat. Para o resto, escreva para hello@agentes.chat.",
       ],
     },
   ],

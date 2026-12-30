@@ -291,7 +291,7 @@ index 2f2133b..35a0751 100644
              }
          }
 diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt
-index 68b8d85..e587ad3 100644
+index 68b8d85..6822439 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt
 +++ b/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderConfig.kt
 @@ -22,6 +22,7 @@ import com.facebook.react.views.text.ReactTypefaceUtils
@@ -313,6 +313,31 @@ index 68b8d85..e587ad3 100644
  
      val preferredContentInsetStartWithNavigation
          get() =
+@@ -213,6 +216,9 @@ class ScreenStackHeaderConfig(
+     private val screen: Screen?
+         get() = parent as? Screen
+ 
++    // agentes: whether this bar's screen, or one that holds its stack, is on its way out (react-native-screens#3777).
++    private fun isLeaving(): Boolean = generateSequence(parent) { it.parent }.any { it is Screen && it.isBeingRemoved }
++
+     private val screenStack: ScreenStack?
+         get() = screen?.container as? ScreenStack
+ 
+@@ -242,6 +248,14 @@ class ScreenStackHeaderConfig(
+             return
+         }
+ 
++        // agentes: a screen on its way out keeps the bar it had. What stands in its toolbar is held there for the exit
++        // (`Screen.startRemovalTransition`), so taking it out and putting it back below throws "The specified child
++        // already has a parent". Any form left with something written in it came here: letting it go changes its bar
++        // (`disableBackButtonMenu`) one commit before the pop, and both can be mounted in the same frame.
++        if (isLeaving()) {
++            return
++        }
++
+         val activity = screenFragment?.activity as AppCompatActivity? ?: return
+         if (direction != null) {
+             if (direction == "rtl") {
 diff --git a/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderSubview.kt b/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderSubview.kt
 index d217bf0..0b77b00 100644
 --- a/android/src/main/java/com/swmansion/rnscreens/ScreenStackHeaderSubview.kt

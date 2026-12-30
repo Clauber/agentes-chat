@@ -451,8 +451,6 @@
     "question": {
       "own": "Kendi sözlerimle yanıtla",
       "placeholder": "Yanıtınız",
-      "answered": "{{name}} yanıtladı: {{answer}}",
-      "answeredByYou": "Yanıtınız: {{answer}}",
       "taken": "Bu soru zaten yanıtlandı ya da kapatıldı.",
       "closed": "Yanıtsız kapatıldı."
     },
@@ -3495,11 +3493,9 @@
       "actionItems": "Sonraki adımlar",
       "decisions": "Kararlar",
       "summary": "Özet",
-      "noOwner": "Sorumlu yok",
+      "notStarted_one": "{{count}} görev oluşturuldu ama ajanı başlamadı.",
+      "notStarted_other": "{{count}} görev oluşturuldu ama ajanları başlamadı.",
       "task": "Görev #{{number}}",
-      "more_one": "Özette {{count}} tane daha",
-      "more_other": "Özette {{count}} tane daha",
-      "makeTasks": "Görevleri oluştur",
       "open": "Özeti aç",
       "tabRecap": "Özet",
       "tabTranscript": "Döküm",

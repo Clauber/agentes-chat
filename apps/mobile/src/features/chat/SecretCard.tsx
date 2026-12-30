@@ -50,6 +50,8 @@ import { useRowDirectory, useRowMeId } from "./row-data";
 
 /** How long a failed save keeps the typed value for "Try again" (ADR 0144), at most. */
 const RETRY_MS = 2 * 60_000;
+/** A secret that was sent, on its card: the same dots whatever it is. */
+const SECRET_DOTS = "••••••••";
 /** The Vault's line is 18 points: 13 above and below reach the 44-point target. */
 const SAVE_SLOP = { top: 13, bottom: 13 };
 
@@ -58,8 +60,8 @@ const SAVE_SLOP = { top: 13, bottom: 13 };
  * person asked sees the field; the value is sealed here, on the phone, to the key the computer made, so it
  * never reaches our server, the chat or the agent. Everyone else sees who was asked. The card says only what the
  * person needs (ADR 0273): what it is (its label), where when that's a place they know, the agent's why, the field,
- * one line for the Vault, and Send beside Decline; no deadline counts down on it. Once it ends, it folds to its label
- * and how it ended.
+ * one line for the Vault, and Send beside Decline; no deadline counts down on it. Once it ends the card stays: what was
+ * shared marked in its place, else dots of one fixed length, and how it ended where the buttons were.
  *
  * ADR 0144 §6: a site's password or a key can also go to the Vault ("Save to the Vault for Ada", on by default), as the
  * person's own, for the agent that asked, with the username it gave; sharing it or fixing the username is done on the
@@ -119,7 +121,12 @@ export function SecretCard({ request }: { request: SecretRequest }) {
   const { saved, loading: looking } = useSavedForSecret(orgId, r.id, mine && pending && offered);
   const [another, setAnother] = useState(false);
   const [picked, setPicked] = useState<number | null>(null);
-  const typing = saved.length === 0 || another;
+  // What was offered stays on the card once one of it was shared, marked.
+  const offers = useRef(saved);
+  if (pending) offers.current = saved;
+  // Ended while on screen, its fields stay, empty and off, so the card keeps its size. Come back to, it has none.
+  const wasOpen = useRef(pending);
+  const typing = offers.current.length === 0 || another;
   const withUsername = asksUsername(r);
 
   const done = (res: SecretRequest) => {
@@ -203,9 +210,9 @@ export function SecretCard({ request }: { request: SecretRequest }) {
       successHaptic();
       done(res);
     } catch (err) {
+      setPicked(null);
       await failed(err);
     } finally {
-      setPicked(null);
       setBusy(null);
     }
   };
@@ -222,6 +229,11 @@ export function SecretCard({ request }: { request: SecretRequest }) {
   };
 
   const label = secretLabel(t, r, agentName);
+  const already = (
+    <Text variant="footnote" tone="muted">
+      {t("vault.card.already", { agent: agentName })}
+    </Text>
+  );
   // What it is and, only where that's a place the person knows, where it's typed: a site, a file, the account. Never
   // how it travels or that it's encrypted (ADR 0273).
   const host = r.site ? siteHost(r.site) : r.target.kind === "site" ? siteHost(r.target.site) : null;
@@ -248,6 +260,11 @@ export function SecretCard({ request }: { request: SecretRequest }) {
           <AskSecretAgain request={r} title={label} />
         ) : null,
       };
+  const options = (list: typeof saved) =>
+    list.map((s) => ({
+      label: s.username || s.title,
+      detail: s.username && s.title !== host ? s.title : null,
+    }));
   // Who will use it is the agent that asked: the line says so, and the card asks nothing more (ADR 0273).
   const saveLine = t("vault.card.saveFor", { agent: agentName });
 
@@ -261,23 +278,18 @@ export function SecretCard({ request }: { request: SecretRequest }) {
         answer={answer}
         // What it is and where, in words: the site's name says the site (no icon on a tile inside the card).
         heading={{ title: label, where: where || null }}
-        // The agent's words while it's asked; closed, the card keeps only what it was and how it ended.
-        lead={pending ? r.purpose : ""}
+        lead={r.purpose}
         body={
-          mine && pending ? (
-            <Locked when={busy !== null || looking} style={styles.body}>
-              {saved.length > 0 ? (
+          mine && (pending || (wasOpen.current && r.status !== "delivered")) ? (
+            <Locked when={busy !== null || looking || !pending} style={styles.body}>
+              {offers.current.length > 0 ? (
                 <>
-                  <Text variant="footnote" tone="muted">
-                    {t("vault.card.already", { agent: agentName })}
-                  </Text>
+                  {already}
                   <AskChoices
-                    options={saved.map((s) => ({
-                      label: s.username || s.title,
-                      detail: s.username && s.title !== host ? s.title : null,
-                    }))}
+                    options={options(offers.current)}
                     picked={picked}
                     busy={busy !== null}
+                    readOnly={!pending}
                     onPick={(i) => void share(i)}
                     // Their last line, as the web's: typing another one instead, until its field is open.
                     other={another ? null : { label: t("vault.card.another"), onPress: () => setAnother(true) }}
@@ -302,7 +314,7 @@ export function SecretCard({ request }: { request: SecretRequest }) {
                 <CodeInput
                   length={code}
                   max={CODE_DIGITS.max}
-                  value={value}
+                  value={pending ? value : ""}
                   onChange={(v) => {
                     setValue(v);
                     setError(null);
@@ -317,12 +329,12 @@ export function SecretCard({ request }: { request: SecretRequest }) {
                   secret
                   lines={r.target.kind !== "site" && !r.site}
                   invalid={Boolean(error)}
-                  value={value}
+                  value={pending ? value : ""}
                   onChangeText={(v) => {
                     setValue(v);
                     setError(null);
                   }}
-                  placeholder={t(withUsername ? "vault.field.password" : "secret.placeholder")}
+                  placeholder={pending ? t(withUsername ? "vault.field.password" : "secret.placeholder") : undefined}
                   label={label}
                   returnKeyType="send"
                   onSubmitEditing={() => void send()}
@@ -343,14 +355,14 @@ export function SecretCard({ request }: { request: SecretRequest }) {
                     setSave((s) => !s);
                   }}
                   accessibilityRole="checkbox"
-                  accessibilityState={{ checked: save }}
+                  accessibilityState={{ checked: pending && save }}
                   accessibilityLabel={saveLine}
                   // An 18-point line: 13 above and below reach the 44-point target.
                   hitSlop={SAVE_SLOP}
                   style={({ pressed }) => [styles.save, pressed && styles.pressed]}
                 >
                   <LineIcon variant="footnote" size={18} mark>
-                    <CheckboxMark on={save} />
+                    <CheckboxMark on={pending && save} />
                   </LineIcon>
                   <Text variant="footnote" tone="ink2" style={styles.grow}>
                     {saveLine}
@@ -358,44 +370,55 @@ export function SecretCard({ request }: { request: SecretRequest }) {
                 </Pressable>
               ) : null}
             </Locked>
+          ) : mine && r.status === "delivered" ? (
+            picked === null ? (
+              <AskChoices options={[]} picked={null} readOnly other={{ label: SECRET_DOTS, picked: true }} />
+            ) : (
+              <View style={styles.body}>
+                {already}
+                <AskChoices options={options(offers.current)} picked={picked} readOnly />
+              </View>
+            )
           ) : null
         }
         foot={
-          <AskFoot>
-            {mine ? (
-              // The request cards' decision: "Send", the card's one strong button, and "Not now" beside it; with what
-              // the Vault keeps to pick from, "Not now" alone.
-              <AskButtons
-                primary={
-                  typing ? (
+          !pending ? null : (
+            <AskFoot>
+              {mine ? (
+                // The request cards' decision: "Send", the card's one strong button, and "Not now" beside it; with what
+                // the Vault keeps to pick from, "Not now" alone.
+                <AskButtons
+                  primary={
+                    typing ? (
+                      <Button
+                        variant="primary"
+                        size="ask"
+                        label={t("secret.send")}
+                        loading={busy === "send"}
+                        disabled={busy !== null || looking}
+                        onPress={() => void send()}
+                      />
+                    ) : null
+                  }
+                  secondary={
                     <Button
-                      variant="primary"
+                      variant="ghost"
                       size="ask"
-                      label={t("secret.send")}
-                      loading={busy === "send"}
-                      disabled={busy !== null || looking}
-                      onPress={() => void send()}
+                      muted
+                      label={t("secret.decline")}
+                      loading={busy === "decline"}
+                      disabled={busy !== null}
+                      onPress={() => void decline()}
                     />
-                  ) : null
-                }
-                secondary={
-                  <Button
-                    variant="ghost"
-                    size="ask"
-                    muted
-                    label={t("secret.decline")}
-                    loading={busy === "decline"}
-                    disabled={busy !== null}
-                    onPress={() => void decline()}
-                  />
-                }
-              />
-            ) : (
-              <Text variant="small" tone="muted">
-                {t("secret.waitingFor", { person })}
-              </Text>
-            )}
-          </AskFoot>
+                  }
+                />
+              ) : (
+                <Text variant="small" tone="muted">
+                  {t("secret.waitingFor", { person })}
+                </Text>
+              )}
+            </AskFoot>
+          )
         }
       />
       {!pending && (kept === "failed" || kept === "dropped" || (kept === "saving" && retry.current)) ? (

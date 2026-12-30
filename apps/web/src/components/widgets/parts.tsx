@@ -20,7 +20,7 @@ import { maySetAgentAi, planKeyIntent } from "@agenteschat/client/lib/no-ai";
 import { Button, Icon, type WidgetWords } from "@agenteschat/ui";
 import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
-import { type MouseEvent, type ReactNode, useMemo } from "react";
+import { type MouseEvent, type ReactNode, type Ref, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 import { useSendAsk } from "@/components/AdminAsk";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -387,18 +387,20 @@ function WaitFix({ agentId, wait }: { agentId: string; wait: WidgetWait }) {
 export function BoardActions({
   arranging,
   onDone,
+  doneRef,
   onAdd,
 }: {
   arranging: boolean;
   /** Ends Organize. */
   onDone: () => void;
+  doneRef?: Ref<HTMLButtonElement>;
   /** Absent: no "+" (Home showing a board the person only sees). */
   onAdd?: () => void;
 }) {
   const { t } = useTranslation();
   if (arranging)
     return (
-      <Button size="sm" variant="primary" icon="check" onClick={onDone}>
+      <Button ref={doneRef} size="sm" variant="primary" icon="check" onClick={onDone}>
         {t("widgets.organize.done")}
       </Button>
     );

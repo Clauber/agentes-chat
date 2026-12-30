@@ -8,10 +8,12 @@ import {
   grantScopes,
   purgeDeletedArtifacts,
   putHost,
+  setFontsDir,
   setRestrictionNotices,
   writePptx,
   writeXlsx,
 } from "@agenteschat/engine";
+import { addElement, addSlide, fontAssetRef, SYSTEM, setDeckFonts, setHidden } from "@agenteschat/live";
 import { Hono } from "hono";
 import { createLogger } from "../src/logger";
 import { createOperatorApp } from "../src/operator/app";
@@ -664,7 +666,9 @@ test("every request to the content address counts once to its visitor's limit, t
   for (const address of [...paths, short]) expect([address, await status(address)]).toEqual([address, 429]);
   expect(await status("/report", { method: "POST" })).toBe(429);
   expect((await visit("/")).headers.get("x-robots-tag")).toContain("noindex");
-  for (let i = 0; i < 300; i++) expect(await status("/assets/gone.js")).toBe(404);
+  // Thirty people in one room each load the 90 or so files that draw a presentation.
+  for (let i = 0; i < 2700; i++) expect(await status(i % 9 ? "/assets/gone.js" : "/api/fonts/none.css")).toBe(404);
+  for (let i = 0; i < 300; i++) await visit("/assets/gone.js");
   expect(await status("/assets/gone.js")).toBe(429);
   expect(await status("/", { headers: { "x-forwarded-for": "203.0.113.9" } })).toBe(200);
 });
@@ -827,13 +831,14 @@ test("a page that can't open its link offers Report only while the link can stil
   }
 });
 
+const png = Uint8Array.from(
+  Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  ),
+);
+
 test("a presentation's pictures reach the anonymous viewer inside its preview", async () => {
-  const png = Uint8Array.from(
-    Buffer.from(
-      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
-      "base64",
-    ),
-  );
   const pptx = await writePptx(
     {
       theme: "sky",
@@ -844,21 +849,116 @@ test("a presentation's pictures reach the anonymous viewer inside its preview", 
           id: "s1",
           index: 0,
           layout: "blank",
-          notes: "",
+          notes: "Ask for the discount",
           elements: [{ id: "e1", type: "image", x: 0, y: 0, w: 100, h: 100, z: "0", asset: "p1" }],
+        },
+        {
+          id: "s2",
+          index: 1,
+          layout: "blank",
+          hidden: true,
+          notes: "",
+          elements: [{ id: "e2", type: "image", x: 0, y: 0, w: 100, h: 100, z: "0", asset: "p2" }],
         },
       ],
     },
-    async () => ({ bytes: png, type: "image/png" }),
+    async (asset) => ({ bytes: asset === "p1" ? png : new Uint8Array([...png, 0]), type: "image/png" }),
   );
   const type = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
   const { api } = await publish({ artifactId: await file("Plan.pptx", type, pptx) });
   const { files } = (await (await visit(api)).json()) as { files: { key: string }[] };
-  const { deck } = (await (await visit(`${api}/${files[0]?.key}/preview`)).json()) as {
-    deck: { media: Record<string, { type: string; url: string }> };
+  const text = await (await visit(`${api}/${files[0]?.key}/preview`)).text();
+  const { deck } = JSON.parse(text) as { deck: { slides: unknown[]; media: Record<string, unknown> } };
+  // The slide its author hid stays out, with the picture only it draws, and so do the speaker notes.
+  expect(deck.slides).toHaveLength(1);
+  expect(text).not.toContain("Ask for the discount");
+  expect(Object.values(deck.media)).toEqual([
+    { type: "image/png", url: `data:image/png;base64,${Buffer.from(png).toString("base64")}` },
+  ]);
+});
+
+test("a presentation made here opens at the version shared, with its own pictures and font inside", async () => {
+  const made = await owner(`${base}/live-files`, { json: { kind: "slides", title: "Pitch" } });
+  expect(made.status).toBe(201);
+  const { id: artifactId } = (await made.json()) as { id: string };
+  const asset = async (name: string, type: string, bytes: Uint8Array) => {
+    const copied = await owner(`${base}/artifacts/${artifactId}/assets/copy`, {
+      json: { artifactId: await file(name, type, bytes) },
+    });
+    expect(copied.status).toBe(201);
+    return ((await copied.json()) as { id: string }).id;
   };
-  const [picture] = Object.values(deck.media);
-  expect(picture).toEqual({ type: "image/png", url: `data:image/png;base64,${Buffer.from(png).toString("base64")}` });
+  const picture = await asset("logo.png", "image/png", png);
+  const ttf = await Bun.file(
+    resolve(import.meta.dir, "../../../packages/engine/assets/fonts/Onest-Regular.ttf"),
+  ).bytes();
+  const font = await asset("Brand-Regular.ttf", "font/ttf", ttf);
+  const hiddenPicture = await asset(
+    "never-shown.gif",
+    "image/gif",
+    Buffer.from("R0lGODlhAQABAAAAACH5BAEAAAAALAAAAAABAAEAAAIBAAA=", "base64"),
+  );
+  await t.engine.live.edit(orgId, artifactId, SYSTEM, (doc) => {
+    const slide = addSlide(doc, { layout: "title", title: "Launch plan", notes: "Say it slowly" }, SYSTEM);
+    addElement(doc, slide, { type: "image", asset: picture }, SYSTEM);
+    setDeckFonts(doc, { heading: fontAssetRef(font) }, SYSTEM);
+    const hidden = addSlide(doc, { title: "Our lowest price", image: { asset: hiddenPicture } }, SYSTEM);
+    setHidden(doc, hidden, true, SYSTEM);
+  });
+  const saved = await owner(`${base}/artifacts/${artifactId}/live/versions`, { json: {} });
+  expect(saved.status).toBe(200);
+  const { api } = await publish({ artifactId });
+  await t.engine.live.edit(orgId, artifactId, SYSTEM, (doc) =>
+    addSlide(doc, { layout: "title", title: "Written later" }, SYSTEM),
+  );
+  const { files } = (await (await visit(api)).json()) as { files: { key: string; preview: boolean }[] };
+  expect(files[0]?.preview).toBe(true);
+  const text = await (await visit(`${api}/${files[0]?.key}/preview`)).text();
+  expect(text).toContain("Launch plan");
+  const secrets = ["Written later", "Say it slowly", "Our lowest price", hiddenPicture, orgId, artifactId];
+  for (const secret of secrets) expect(text).not.toContain(secret);
+  const { deck } = JSON.parse(text) as { deck: { fonts: unknown; media: Record<string, unknown> } };
+  expect(deck.fonts).toEqual({ heading: fontAssetRef(font) });
+  const inside = (type: string, bytes: Uint8Array) => ({
+    type,
+    url: `data:${type};base64,${Buffer.from(bytes).toString("base64")}`,
+  });
+  expect(deck.media).toEqual({ [picture]: inside("image/png", png), [font]: inside("font/ttf", ttf) });
+});
+
+test("a PDF is the viewer's to draw, and still a download at its own address. One too large is a download alone", async () => {
+  const pdf = "%PDF-1.4 a contract";
+  const { short, api } = await publish({ artifactId: await file("contract.pdf", "application/pdf", pdf) });
+  const listed = async (of: string) =>
+    ((await (await visit(of)).json()) as { files: { key: string; media: string | null }[] }).files[0];
+  const entry = await listed(api);
+  expect(entry?.media).toBe("application/pdf");
+  expect((await visit(short, { headers: NAVIGATES })).headers.get("content-type")).toContain("text/html");
+  const bytes = await visit(`${api}/${entry?.key}/content`);
+  expect(await bytes.text()).toBe(pdf);
+  for (const address of [`${api}/${entry?.key}/content`, `${api}/file`]) {
+    const opened = await visit(address, { headers: NAVIGATES });
+    expect(opened.headers.get("content-disposition")).toStartWith("attachment;");
+  }
+  await t.db.update(schema.artifactVersions).set({ size: 26 * 1024 * 1024 });
+  expect((await listed(api))?.media).toBeNull();
+});
+
+test("the content address serves the fonts a presentation names", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "public-fonts-"));
+  const face = { file: "inter/web/400.woff2", weight: "400", style: "normal" };
+  await Bun.write(join(dir, face.file), "a face");
+  await Bun.write(join(dir, "catalog.json"), JSON.stringify({ fonts: { inter: { static: {}, web: [face] } } }));
+  setFontsDir(dir);
+  try {
+    const sheet = await visit("/api/fonts/inter.css");
+    expect(sheet.headers.get("content-type")).toContain("text/css");
+    const address = /url\("([^"]+)"\)/.exec(await sheet.text())?.[1] ?? "";
+    expect(await (await visit(address)).text()).toBe("a face");
+  } finally {
+    setFontsDir(null);
+    await rm(dir, { recursive: true });
+  }
 });
 
 const report = (json: Record<string, unknown>, headers: Record<string, string> = {}) =>

@@ -7,6 +7,7 @@ import { above, drag, heldOnGlide, layOut, message, openChat, pansOf, pass, rest
 import { canvases, chatList, given, holdsUnder, places, styleOf } from "../native";
 import {
   ADA_ID,
+  ATLAS_ID,
   controls,
   ENG_ID,
   type FakeState,
@@ -661,4 +662,21 @@ describe("a drag along a control in the conversation", () => {
     expect(await drag(control, 14, 60)).toBeNull();
     expect(await drag(control, -14, -60)).toBeNull();
   });
+});
+
+test("in a DM, its agent is named again right after a colleague's report, and nowhere else", async () => {
+  const state = seedState();
+  const channelId = seedDm(state, { type: "agent", id: ADA_ID }, { body: "Asked Atlas." });
+  const by = (id: string, body: string, over: Partial<Message> = {}) =>
+    state.messages.push(message({ channelId, author: { type: "agent", id }, body, ...over }));
+  state.messages = state.messages.filter((m) => m.channelId !== channelId);
+  by(ADA_ID, "Asked Atlas.", { agentRunId: "ada-1" });
+  by(ATLAS_ID, "All 12 orders left.", { agentRunId: "atlas-1", meta: { handedReport: { fromMessageId: "x" } } });
+  by(ADA_ID, "Want the chart too?", { agentRunId: "ada-2" });
+  by(ADA_ID, "It takes a minute.", { agentRunId: "ada-3" });
+  await openChat({ state, channelId });
+  expect(words()).toContain("PMAsked Atlas.");
+  expect(words()).toContain("AtlasAll 12 orders left.");
+  expect(words()).toContain("AdaWant the chart too?");
+  expect(words()).toContain("PMIt takes a minute.");
 });

@@ -2,6 +2,7 @@ import {
   APPROVAL_REASON_MAX,
   APPROVE_ALWAYS_OFF,
   addAgentRule,
+  approvalSignaturePicture,
   COVER_MODES,
   cancelAheadApproval,
   decideApproval,
@@ -22,6 +23,8 @@ import {
   undoRightHandDecision,
 } from "@agenteschat/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { imageFile } from "../../http/image-file";
+import { PictureFile, SignatureShown } from "./agent-mail";
 import {
   type AppDeps,
   body,
@@ -71,6 +74,10 @@ export const ApprovalEmail = z
       )
       .optional()
       .openapi({ description: "The files that leave with it." }),
+    signature: SignatureShown.optional().openapi({
+      description:
+        "The picture an agent's own email leaves with, whose words are the last paragraph of `body`: only for whoever may decide it.",
+    }),
   })
   .openapi("ApprovalEmail");
 
@@ -342,6 +349,23 @@ export function approvalRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, approvalId } = c.req.valid("param");
       return c.json(await getApproval(db, c.get("user").id, orgId, approvalId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/approvals/{approvalId}/signature",
+      tags,
+      security,
+      summary: "The picture an agent's own email leaves with",
+      description: "Only for whoever may decide the approval: 404 for anyone else, and for an email with none.",
+      request: { params: ApprovalParams },
+      responses: { 200: PictureFile, ...errors },
+    }),
+    async (c) => {
+      const { orgId, approvalId } = c.req.valid("param");
+      return imageFile(await approvalSignaturePicture(db, c.get("user").id, orgId, approvalId));
     },
   );
 

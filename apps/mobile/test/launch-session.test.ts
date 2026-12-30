@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { createCookieCache } from "../src/lib/cookie-cache";
+import { createSessionStore } from "../src/lib/session-store";
 import { cacheStep } from "../src/providers/session-cache";
 
 describe("the session cookie in memory", () => {
@@ -78,12 +79,51 @@ describe("the session cookie in memory", () => {
     expect(told).toBe(3);
   });
 
-  test("a storage that fails reads as no cookie", async () => {
+  test("a storage that can't be read is no sign-out: it says so, keeps the cookie known, and is read again", async () => {
+    let locked = true;
     const cookies = createCookieCache(async () => {
-      throw new Error("keychain");
+      if (locked) throw new Error("keychain");
+      return "session=1";
     });
-    expect(await cookies.get("p")).toBe("");
+    await expect(cookies.get("p")).rejects.toThrow("keychain");
+    expect(cookies.now("p")).toBeUndefined();
+    locked = false;
+    expect(await cookies.get("p")).toBe("session=1");
+    locked = true;
+    await expect(cookies.refresh("p")).rejects.toThrow("keychain");
+    expect(await cookies.get("p")).toBe("session=1");
+    // Signed out while a read was failing: signed out.
+    const failing = cookies.refresh("p");
+    cookies.forget("p");
+    expect(await failing).toBe("");
+    expect(cookies.now("p")).toBe("");
   });
+});
+
+test("a sign-in behind the screen's lock waits to be read; one that nothing opens any more reads as none", async () => {
+  let inFront = false;
+  /** What each read finds, in order; past them the phone refuses. */
+  const reads: (string | null)[] = [];
+  const store = createSessionStore(
+    {
+      getItem: () => null,
+      setItem: () => undefined,
+      getItemAsync: async () => {
+        const found = reads.shift();
+        if (!found) throw new Error("User interaction is not allowed");
+        return found;
+      },
+      setItemAsync: async () => undefined,
+    },
+    {},
+    () => inFront,
+  );
+  await expect(store.getItemAsync("session")).rejects.toThrow("not allowed");
+  // The person unlocked the phone and opened the app as it was being read.
+  inFront = true;
+  reads.push(null, "ana");
+  expect(await store.getItemAsync("session")).toBe("ana");
+  expect(await store.getItemAsync("session")).toBeNull();
 });
 
 describe("the cache as the session becomes known", () => {

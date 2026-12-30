@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { catalogConnector, composioToolkitUrl, connectorListing, connectorsInReview } from "../src";
+import { catalogConnector, catalogFor, composioToolkitUrl, connectorListing, connectorsInReview } from "../src";
 
 const apps = { "meta-ads": { clientId: "app", clientSecret: "secret" } };
 
@@ -39,5 +39,14 @@ describe("connectors in review", () => {
       available: true,
       soon: false,
     });
+  });
+
+  test("whoever shows the app to its vendor sees the server's own app; everyone else sees what they saw", () => {
+    const server = { oauthApps: apps, inReview: ["meta-ads"], composio: {} as never, reviewers: ["reviewer"] };
+    const meta = (userId: string) => connectorListing(catalogFor(server, userId)).find((e) => e.id === "meta-ads");
+    expect(meta("reviewer")).toMatchObject({ kind: "catalog", available: true, soon: false });
+    expect(meta("reviewer")?.via).toBeUndefined();
+    expect(meta("someone-else")).toMatchObject({ kind: "remote_mcp", via: "composio" });
+    expect(catalogFor({ ...server, reviewers: undefined }, "reviewer").inReview).toEqual(["meta-ads"]);
   });
 });

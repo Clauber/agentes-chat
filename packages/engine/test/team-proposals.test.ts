@@ -21,6 +21,7 @@ import {
   PROPOSE_TEAM_TOOL,
   postPersonMessage,
   postTeamCard,
+  putOffTeamTasks,
   RIGHT_HAND,
   rightHandDm,
   rightHandPrompt,
@@ -29,6 +30,7 @@ import {
   TEAM_TEMPLATES,
   type TeamProposalCard,
   type ToolContext,
+  teamProposalOf,
   undoTeam,
   updateOrgSettings,
   useTeamTemplate,
@@ -631,6 +633,22 @@ describe("the team card", () => {
     expect(out.content).toContain("#financeiro");
     const templates = await listTeamTemplates({ db: f.db }, member.id, f.org.id, "pt-BR");
     expect(templates.find((t) => t.id === "software")?.team.agents[1]?.channel).toBe("financeiro-2");
+  });
+
+  test("Depois on its first tasks stays on the card, and only whoever created it says it", async () => {
+    f = await setup({ rightHand: true });
+    const member = await addMember(f.db, f.org.id, "member");
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const ctx = await lodiRun(f, f.owner.id, "monta o time");
+    const out = await call(f, ctx, PROPOSE_TEAM_TOOL, TEAM);
+    const id = (out.data as { actionCard: { messageId: string } }).actionCard.messageId;
+    await expect(putOffTeamTasks(deps, f.owner.id, f.org.id, id)).rejects.toThrow();
+    await createTeam(deps, f.owner.id, f.org.id, id);
+    await expect(putOffTeamTasks(deps, member.id, f.org.id, id)).rejects.toThrow();
+    await putOffTeamTasks(deps, f.owner.id, f.org.id, id);
+    const [kept] = await f.db.select().from(schema.messages).where(eq(schema.messages.id, id));
+    expect(teamProposalOf(kept?.meta)).toMatchObject({ state: "created", tasksLaterAt: expect.any(String) });
+    expect((await undoTeam(deps, f.owner.id, f.org.id, id)).card.state).toBe("undone");
   });
 
   test("Descartar closes it for good", async () => {

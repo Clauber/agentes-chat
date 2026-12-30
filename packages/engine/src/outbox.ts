@@ -702,6 +702,8 @@ export interface PumpTune extends LaneSlots {
   waits: Record<Lane, number>;
   /** The long jobs running now: more than the lane's slots for as long as those it shed them from last. */
   longRunning: number;
+  /** The share of the process's memory it holds (0: no budget, `memoryBytes`). */
+  memory: number;
   resized: boolean;
   braked: Brake[];
   /** The lanes to tell about now (`laneAlarm`), this process being the one to tell. */
@@ -858,6 +860,36 @@ export function heldByMemory(memoryBytes = 0) {
 }
 
 /**
+ * The share of its memory past which a worker whose memory only grows starts over before it brakes (`outgrown`): at a
+ * calm minute from the first on, at any minute past the second. Both well under `MEMORY_GROW_UNDER`, so its slots are
+ * whole until it goes, and two workers growing alike each get their turn.
+ */
+export const MEMORY_START_OVER_AT = 0.7;
+export const MEMORY_START_OVER_BY = 0.75;
+/** The share a worker must have grown by for a start to give it back: one this full since it was warm gains nothing. */
+export const MEMORY_OUTGROWN = 0.25;
+
+/**
+ * Whether a worker of `memoryBytes` should start over early, told at each step from when it is warm
+ * (`outgrown(bytes)(tune, now)`): for `MEMORY_HELD_STEPS` steps in a row it held over `MEMORY_START_OVER_AT` of it, and
+ * what its runs don't explain grew by `MEMORY_OUTGROWN` since the first step. It waits for a minute when no run waits,
+ * past `MEMORY_START_OVER_BY` no longer, and never goes around the top of an hour, when most routines fire: a stop and a
+ * start take under a minute.
+ */
+export function outgrown(memoryBytes: number) {
+  let warm: number | undefined;
+  let steps = 0;
+  return ({ memory, waits, longRunning }: Pick<PumpTune, "memory" | "waits" | "longRunning">, now = new Date()) => {
+    const own = memory - (longRunning * RUN_MEMORY_BYTES) / memoryBytes;
+    warm ??= own;
+    steps = memory > MEMORY_START_OVER_AT && own - warm > MEMORY_OUTGROWN ? steps + 1 : 0;
+    const minute = now.getUTCMinutes();
+    if (steps < MEMORY_HELD_STEPS || minute < 5 || minute >= 58) return false;
+    return memory > MEMORY_START_OVER_BY || Math.max(waits.long, waits.background) <= LANE_FULL_MS;
+  };
+}
+
+/**
  * Whether this process is the one to tell about a slow lane this hour, among every process on the database: the
  * first to record it (a finished outbox row, never claimed, whose dedupe key names the lane and the hour).
  */
@@ -894,6 +926,28 @@ async function oldestDueMs(
     .from(outbox)
     .where(sql`${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at} and ${handledSql(kinds)}`);
   return { quick: Number(row?.quick ?? 0), long: Number(row?.long ?? 0), background: Number(row?.background ?? 0) };
+}
+
+/**
+ * The routines' jobs waiting for a slot past `LANE_SLOW_MS`, and in how many workspaces: one workspace's burst waits for
+ * its own share, many workspaces' waits are the workers'.
+ */
+export async function lateRoutines(db: Database, now = new Date()) {
+  const before = sql`${new Date(now.getTime() - LANE_SLOW_MS.background).toISOString()}::timestamptz`;
+  const [row] = await db
+    .select({
+      late: sql<number>`count(*)::int`,
+      workspaces: sql<number>`count(distinct ${outbox.orgId})::int`,
+    })
+    .from(outbox)
+    .where(
+      and(
+        eq(outbox.status, "pending"),
+        sql`${outbox.nextAttemptAt} <= ${before} and ${waitsSinceSql} <= ${before}`,
+        laneJobs().background,
+      ),
+    );
+  return { late: row?.late ?? 0, workspaces: row?.workspaces ?? 0 };
 }
 
 /** How long a `select 1` takes now: waiting for a connection included. */
@@ -1044,7 +1098,7 @@ export function createOutboxPump(
       for (const lane of LANES)
         if (alarms[lane](w[lane] > LANE_SLOW_MS[lane], now.getTime()) && (await claimLaneAlarm(db, lane, now)))
           slow.push(lane);
-      return { ...slots, waits: w, longRunning, resized, braked, slow };
+      return { ...slots, waits: w, longRunning, memory, resized, braked, slow };
     },
   };
 }
@@ -1100,6 +1154,7 @@ export const KEPT_JOB_KINDS = [
 export const UNREPEATABLE_JOB_KINDS = [
   "agent_run.execute",
   "message.posted",
+  "message.route_again",
   "notifications.message",
   "search.index",
   "threads.assess",

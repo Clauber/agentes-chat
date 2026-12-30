@@ -22,10 +22,13 @@
 // `model/list` answers only with $FAKE_CODEX_MODELS set (codex-cli 0.169's shape: a hidden one, one by `id` alone).
 // `plugin/installed` answers the plugins of $FAKE_CODEX_PLUGINS (a JSON list) in the account's marketplace; without it
 // the method is unknown, as in an older Codex.
+// $FAKE_CODEX_LOCK (a file): the thread is one process's at a time, as in codex-cli 0.180.0. The file holds the pid
+// that has it; while that one lives, `thread/resume` and `exec resume` are refused.
+// $FAKE_CODEX_LINGER_MS: how long an app-server takes to exit once its input ended.
 // `-c windows.sandbox="<mode>" sandbox … echo <MARK>` (Codex's check of a Windows sandbox) prints the mark when
 // $FAKE_CODEX_SANDBOXES lists the mode, else fails as Codex does without it; "old" refuses the check's command line,
 // as a Codex older than the check does.
-import { appendFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
 const THREAD = "01a1463b-6712-7b53-9f12-2499fb614d2d";
@@ -47,6 +50,23 @@ log({
   openaiKey: process.env.OPENAI_API_KEY ?? null,
 });
 
+/** Takes the thread for this process; the refusal when another one that still lives has it. */
+const takeThread = () => {
+  const lock = process.env.FAKE_CODEX_LOCK;
+  if (!lock) return null;
+  try {
+    const pid = Number(readFileSync(lock, "utf8"));
+    if (pid !== process.pid) {
+      process.kill(pid, 0);
+      return `thread ${THREAD} already has an active writer`;
+    }
+  } catch {
+    // Nobody has it, or the one that had it is gone.
+  }
+  writeFileSync(lock, String(process.pid));
+  return null;
+};
+
 if (args.includes("sandbox")) {
   if (process.env.FAKE_CODEX_SANDBOXES === "old") {
     process.stderr.write("error: unexpected argument '--include-managed-config' found\n");
@@ -60,6 +80,11 @@ if (args.includes("sandbox")) {
   process.stderr.write(`native ${mode} sandbox is unavailable on this executor\n`);
   process.exit(1);
 } else if (args[0] === "exec") {
+  const held = takeThread();
+  if (held) {
+    process.stderr.write(`Error: thread/resume: thread/resume failed: ${held} (code -32600)\n`);
+    process.exit(1);
+  }
   let prompt = "";
   process.stdin.on("data", (c) => {
     prompt += c.toString("utf8");
@@ -212,14 +237,18 @@ function appServer() {
           marketplaceLoadErrors: [],
         });
       case "thread/start":
+        takeThread();
         total.input = 0;
         total.cached = 0;
         total.output = 0;
         ok({ thread: { id: THREAD }, model: params.model ?? "gpt-5.5", cwd: params.cwd });
         return note("thread/started", { thread: { id: THREAD } });
-      case "thread/resume":
+      case "thread/resume": {
         if (params.threadId !== THREAD) return fail(`no rollout found for thread id ${params.threadId}`);
+        const held = takeThread();
+        if (held) return fail(held);
         return ok({ thread: { id: THREAD }, model: params.model ?? "gpt-5.5", cwd: params.cwd });
+      }
       case "turn/start": {
         if (active) return fail("a turn is already running");
         const prompt = params.input.map((i) => i.text).join("\n");
@@ -579,5 +608,5 @@ function appServer() {
       then(msg);
     }
   });
-  rl.on("close", () => process.exit(0));
+  rl.on("close", () => setTimeout(() => process.exit(0), Number(process.env.FAKE_CODEX_LINGER_MS ?? 0)));
 }

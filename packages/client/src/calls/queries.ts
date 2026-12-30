@@ -6,7 +6,15 @@ import { cacheMessageMeta } from "../api/queries";
 import type { Message, ServerId } from "../api/types";
 import { agentCallOf } from "../lib/call-card";
 import { askedNow, callsWithoutMySeat, presenceWithoutMySeat } from "./my-seat";
-import type { AgentCallMark, CallParticipantKind, CallPresence, CallView, CallWork, MeetingPlatform } from "./types";
+import type {
+  AgentCallMark,
+  CallParticipantKind,
+  CallPresence,
+  CallView,
+  CallWork,
+  MeetingPlatform,
+  RecapTaskInput,
+} from "./types";
 
 /**
  * React Query hooks around calls (ADR 0297). Joining, leaving and the media are the call session's (one per device);
@@ -55,6 +63,11 @@ export function useCallsRecordable(orgId: string | null | undefined): boolean {
 /** Whether people outside a direct conversation can be invited into its call: false on a server that can't yet. */
 export function useCallsTakeGuests(orgId: string | null | undefined): boolean {
   return useAvailableAnswer(orgId)?.guests === true;
+}
+
+/** Whether any agent may come into another agent's direct call: only the right hand does on a server that can't yet. */
+export function useCallsTakeVisits(orgId: string | null | undefined): boolean {
+  return useAvailableAnswer(orgId)?.visits === true;
 }
 
 /** Whether agents here speak on their own AI in calls: one that has none can't answer there. */
@@ -251,13 +264,19 @@ export function useMutePersonInCall(orgId: string, callId: string) {
   return useCallWrite(orgId, (userId: string) => api.calls.mutePerson(orgId, callId, userId));
 }
 
-/** "Make tasks" on a recap card: the card's message is published again by the server; the list reads it anyway. */
-export function useMakeRecapTasks(orgId: string, channelId: string) {
+/**
+ * "Create tasks" on a recap card, of the steps picked. Its message takes the card as it is now.
+ * Silent: the dialog it was asked from says what went wrong.
+ */
+export function useMakeRecapTasks(orgId: string, message: Pick<Message, "id" | "channelId">) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (callId: string) => api.calls.makeTasks(orgId, callId),
-    onSuccess: () => void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) }),
+    mutationFn: ({ callId, items }: { callId: string; items: RecapTaskInput[] }) =>
+      api.calls.makeTasks(orgId, callId, items),
+    meta: { silent: true },
+    onSuccess: ({ made: _made, failed: _failed, ...callRecap }) =>
+      cacheMessageMeta(qc, orgId, message.channelId, message.id, () => ({ callRecap })),
   });
 }
 

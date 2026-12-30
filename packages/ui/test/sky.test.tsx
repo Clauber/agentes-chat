@@ -6,7 +6,9 @@ setupDom();
 
 import { cleanup, render } from "@testing-library/react";
 import {
+  agentCoverSky,
   agentGradient,
+  agentProfileSky,
   agentTones,
   bootSky,
   callTones,
@@ -27,11 +29,13 @@ import {
   softTones,
   spriteTone,
   startSky,
+  teamSky,
   watchSight,
 } from "../src";
+import { rng } from "../src/person/engine.js";
 import * as sky from "../src/sky/engine";
 import { CLEAR_PX, SKY_FILL_MS } from "../src/sky/engine";
-import { type CalmZone, lightToward, opaque, placeSprite, riseColumn, spriteNear } from "../src/sky/math";
+import { type CalmZone, lightToward, opaque, placeSprite, riseColumn, spriteNear, stillSky } from "../src/sky/math";
 
 afterEach(() => cleanup());
 
@@ -686,6 +690,24 @@ describe("pixel agents and what stands on the sky", () => {
     expect(one[0]?.length).toBe(100 * 60);
     expect(one[1]?.length).toBe(100 * 80);
     expect(await load(11)).toEqual(one);
+  });
+
+  test("a sky drawn with no page (the picture under an agent's emails) is the one the apps hold still", () => {
+    const cover = agentCoverSky("teal", { pool: () => [0.1, 0.83] });
+    for (const recipe of [agentProfileSky("teal"), { ...cover, sprites: 0 }, teamSky(1), teamSky(0)]) {
+      const page = canvasPage({ width: 400, height: 100, reduced: true });
+      const stop = startSky(page.canvas, () => recipe);
+      try {
+        const shown = page.image();
+        const [w, h] = [400 / recipe.pixel, 100 / recipe.pixel];
+        // The page's tokens are empty here: a sky then stands on mid gray.
+        expect(shown?.pixels).toEqual(stillSky(recipe, w, h, "#808080", rng("sky")() * 50));
+      } finally {
+        stop();
+        page.frames(100);
+        page.close();
+      }
+    }
   });
 
   test("still, a sky takes no number from Math.random; moving, it takes them as before and its field drifts", async () => {

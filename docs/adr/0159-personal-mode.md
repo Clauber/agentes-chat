@@ -255,3 +255,9 @@ takes letters and digits of other scripts. Latin names are as before, ASCII and 
 run on past a `#name` in a script that puts no space there ("#마케팅에서"): the longest channel name it starts with is the
 link and the rest stays text (`channelRefNames`). That holds for Hangul, Han, Hiragana, Katakana, Thai, Lao, Khmer and
 Myanmar. A word of any other script, Latin or Russian, is never cut.
+
+## Amendment (2026-12-30): Appearance holds the dark theme's color
+
+On this device has one more choice right under the theme, **Dark theme color**: Graphite, Dark graphite (the default) or
+Black (ADR 0339, amendment of the same day). With the light theme picked it stays in sight and can't be changed. With
+the system's it can: that may turn dark at any time. The phone's Appearance has no such row, its dark page is black.

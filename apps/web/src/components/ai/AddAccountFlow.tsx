@@ -961,9 +961,11 @@ function AddAccountFlow({
           </Step>
         )}
         {!login && !again && (
-          <Button size="sm" variant="ghost" icon="key" onClick={() => setCursorKey(true)}>
-            {t("agentPage.work.brain.add.cursorKey")}
-          </Button>
+          <span className="agp-addacct__other ac-acts">
+            <Button size="sm" variant="ghost" icon="key" onClick={() => setCursorKey(true)}>
+              {t("agentPage.work.brain.add.cursorKey")}
+            </Button>
+          </span>
         )}
       </>
     );
@@ -1006,9 +1008,11 @@ function AddAccountFlow({
           </Step>
         )}
         {!login && !again && (
-          <Button size="sm" variant="ghost" onClick={() => setEnterprise((on) => !on)}>
-            {t(enterprise ? "agentPage.work.brain.add.geminiPersonal" : "agentPage.work.brain.add.geminiEnterprise")}
-          </Button>
+          <span className="agp-addacct__other ac-acts">
+            <Button size="sm" variant="ghost" onClick={() => setEnterprise((on) => !on)}>
+              {t(enterprise ? "agentPage.work.brain.add.geminiPersonal" : "agentPage.work.brain.add.geminiEnterprise")}
+            </Button>
+          </span>
         )}
       </>
     );

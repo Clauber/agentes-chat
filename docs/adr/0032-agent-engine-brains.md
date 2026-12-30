@@ -512,3 +512,17 @@ The two minutes a runner holds a turn after a drop are for a blip or a deploy, w
 - **Its worker's death is no drop.** A held turn whose worker process died has nothing to hand over: the next server hears `not_found` and resumes the run as one cut, told of its open calls, instead of counting another drop of the computer's.
 - **Commands sent with `hold` keep `HELD_TURN_MS`.** A server that gave one up tries to stop it for 90 s more (`stopHeld`), so one held longer could run on beside the agent's second try.
 - **Not longer:** past six minutes our tools' calls give up (`TOOL_CALL_TIMEOUT_MS`), and the agent reads that its tools are gone.
+
+## Addendum (2026-12-30): a background task keeps the bounds of the run that started it
+
+A task's calls (2026-12-21) carry no run, and what guards a run by its id had nothing to look at: it answered "nothing to check". A task answers to the run that started it, or that started the first of the tasks it resumes. A guard finds that run in one place, for a run's call and a task's alike:
+
+- **Who is behind the call** (`authorityOfCall`, on `askedByRunOf`). The gateway holds a task's calls to that run's policy, level, saved rules, brakes and confidential thread. So do a routine's Vault keys, a mailbox's rules, a device's audience, the right hand's seat, a person's spending limit (a canvas's pictures too, whose request keeps that run) and what a listed server is told (ADR 0181, which still names no person). What needs an approval is refused (`task.needs_person`); an agent that never asks, and what a rule or a routine's creator already allowed, go on as in the run.
+- **For whom it reads and writes** (`personBehindCall`, on the same run): the person who asked, with what they may see and no more, never the agent's owner in their place. The files it reads, saves and deletes go by that run too (`fileActorOf`). It answers no message, though, so nothing it asks counts as what a person typed (`typedPersonBehindCall`): the tools that change how the team works on a person's word, or ask with a card, are not a task's.
+- **What its work read** (`readsIdOf`), for the outbound address check (ADR 0117): what that run read, then what the task did, then what one that resumes it does. An address the agent posted since that run began is no seen one. The task's own part is only in the memory of the process that started it; where that is gone, any text an address carries counts as read.
+- **The run its end wakes** goes on for whoever is behind that run, a resumed task's too.
+- **With that run gone, a task only reads**, and nothing that is one person's: no private board, no routine. An empty run id says so by itself (`runAuthorityById`, reason `unknown`), so a guard that forgets about tasks refuses instead of letting through.
+- **What nobody recorded is taken for the worst.** Whether a task read from outside, or holds something from inside, is always yes.
+- **What it holds is its own** (`holderIdOf`): a browser profile's turn, a phone, the team check (ADR 0064), a page it fetched.
+- **Never a person's own things.** A task still serves no personal connection, Vault item or skill, whoever started its run: those ask for `ToolContext.runId`.
+- **None of the agent's tools** for a task of work asked for in an outside meeting: that work reads nothing written in its conversation but its thread, and the tools read there.
