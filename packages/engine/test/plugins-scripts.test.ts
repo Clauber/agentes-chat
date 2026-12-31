@@ -353,8 +353,9 @@ describe("HeyGen", () => {
     '    echo "Open https://app.heygen.com/oauth/device" >&2',
     '    echo "Enter code: wxyz-2345" >&2',
     '    echo "Waiting for approval…" >&2',
-    '    while [ ! -f "$HOME/approve" ] && [ ! -f "$HOME/deny" ]; do sleep 0.1; done',
-    '    if [ -f "$HOME/deny" ]; then',
+    // At most a minute: a run killed midway leaves nobody to stop this wait.
+    '    n=0; while [ $n -lt 600 ] && [ ! -f "$HOME/approve" ] && [ ! -f "$HOME/deny" ]; do sleep 0.1; n=$((n+1)); done',
+    '    if [ ! -f "$HOME/approve" ]; then',
     `      echo '{"error":{"code":"error","message":"device login failed: oauth device authorization failed: access_denied"}}'`,
     "      exit 1",
     "    fi",
