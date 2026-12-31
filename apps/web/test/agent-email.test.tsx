@@ -37,8 +37,12 @@ type Mail = {
   readsIt?: boolean;
   /** The Cloud, with no plan in force. */
   held?: boolean;
+  strict?: boolean;
 };
-async function open(path: string, { on = true, own = false, change, readsIt = true, held = false }: Mail = {}) {
+async function open(
+  path: string,
+  { on = true, own = false, change, readsIt = true, held = false, strict = false }: Mail = {},
+) {
   const state = inEnglish(withRightHand(seedState()) ?? seedState());
   if (state.me) state.me.user = { ...state.me.user, locale: "en", localeAuto: false };
   if (!readsIt) for (const agent of state.agents) agent.canEdit = false;
@@ -51,7 +55,7 @@ async function open(path: string, { on = true, own = false, change, readsIt = tr
   sampleAgentEmail(fake, ADA_ID);
   change?.(fake, state);
   englishAnswers(api);
-  const app = await renderApp(`/org/${ORG_ID}${path}`, { api });
+  const app = await renderApp(`/org/${ORG_ID}${path}`, { api, strict });
   await settle(6);
   await showIn(app.services, "en");
   await settle(6);
@@ -169,11 +173,10 @@ const readings = (state: FakeState) => state.calls.filter((c) => c.method === "a
 
 test("an email in Spam is one line, and pressing it is what asks for its text, once", async () => {
   const signature = { picture: "/api/app/signature.png", lines: [], ai: "AI agent at Acme" };
-  const { state } = await open(TAB, {
+  // By its address, the folder in it or not: only the row's own press opens it.
+  const { state } = await open(`${TAB}&folder=spam&mail=bank`, {
     change: (mail) => void Object.assign(mail.conversations.get("bank")?.items[0] ?? {}, { signature }),
   });
-  await folder("Spam");
-  await click(button(/Urgent: new bank details/));
   const { row, inside } = line(/^accounts@example.net/);
   expect(row.getAttribute("aria-expanded")).toBe("false");
   expect(inside.hidden).toBe(true);
@@ -200,10 +203,199 @@ test("an email in Spam is one line, and pressing it is what asks for its text, o
   await click(row);
   expect(within(inside).getByRole("region").textContent).toContain("Pay the open invoice");
   expect(readings(state)).toBe(1);
-  // It goes with the screen.
+});
+
+const BANK = /Urgent: new bank details/;
+/** The conversation is read again, as every 30 seconds. */
+const reread = async (services: Awaited<ReturnType<typeof open>>["services"], id = "bank") => {
+  await act(async () =>
+    services.queryClient.invalidateQueries({ queryKey: keys.agentEmailThread(ORG_ID, ADA_ID, id) }),
+  );
+  await settle(6);
+};
+
+test("one alone in its conversation, pressed in Spam, comes open, and its text is asked for once an opening", async () => {
+  const { state, services, router } = await open(TAB, { strict: true });
+  await folder("Spam");
+  await act(async () => fireEvent.pointerOver(button(BANK) as Element));
+  expect(readings(state)).toBe(0);
+  // Never drawn closed first.
+  const turned: unknown[] = [];
+  const watch = new MutationObserver((changes) => turned.push(...changes));
+  watch.observe(document.body, { subtree: true, attributeFilter: ["aria-expanded"] });
+  await click(button(BANK));
+  const { row, inside } = line(/^accounts@example.net/);
+  watch.disconnect();
+  expect(turned).toEqual([]);
+  expect(row.getAttribute("aria-expanded")).toBe("true");
+  expect(inside.textContent).toMatch(/^This looks like phishing.*Pay the open invoice.*Not spam$/);
+  // The keyboard is where every conversation puts it.
+  expect(document.activeElement).toBe(button("Spam") as HTMLElement);
+  await reread(services);
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  await settle(6);
+  expect(readings(state)).toBe(1);
+  await click(row);
+  await reread(services);
+  expect(inside.hidden).toBe(true);
+  await click(row);
+  expect(readings(state)).toBe(1);
+  // Pressed again is another opening, and the browser's own way there is a link's.
   await click(button("Spam"));
-  await click(button(/Urgent: new bank details/));
-  expect(shown()).not.toContain("Pay the open invoice");
+  await click(button(BANK));
+  expect(inside.isConnected).toBe(false);
+  expect(line(/^accounts@example.net/).inside.hidden).toBe(false);
+  expect(readings(state)).toBe(2);
+  await act(async () => router.history.back());
+  await settle(6);
+  await act(async () => router.history.forward());
+  await settle(6);
+  expect(line(/^accounts@example.net/).row.getAttribute("aria-expanded")).toBe("false");
+  expect(readings(state)).toBe(2);
+});
+
+test("open by itself, its text holds its place on the way, and an email that comes in meanwhile stays closed", async () => {
+  const { api, state, fake, services } = await open(TAB);
+  if (!api.agentEmail) throw new Error("no email");
+  const { heldText } = api.agentEmail;
+  let fail: (error: Error) => void = () => {};
+  api.agentEmail.heldText = () => new Promise((_, reject) => (fail = reject));
+  await folder("Spam");
+  await click(button(BANK));
+  const { row, inside } = line(/^accounts@example.net/);
+  expect(inside.textContent).toContain("This looks like phishing");
+  expect(within(inside).getByRole("status", { name: "Loading…" })).toBeDefined();
+  expect(within(inside).getByRole<HTMLButtonElement>("button", { name: "Not spam" }).disabled).toBe(true);
+  await act(async () => fail(new ApiError(503, "agent_mail.service_down", "Down")));
+  await settle(6);
+  expect(inside.textContent).toContain("This looks like phishing");
+  api.agentEmail.heldText = heldText;
+  await click(within(inside).getByRole("button", { name: "Try again" }));
+  expect(inside.textContent).toContain("Pay the open invoice");
+  const items = fake.conversations.get("bank")?.items;
+  if (!items?.[0]) throw new Error("no sample");
+  items.push({ ...items[0], id: "b2", fromAddress: "later@example.net" });
+  fake.heldTexts.set("b2", "One more");
+  await reread(services);
+  expect(row.getAttribute("aria-expanded")).toBe("true");
+  expect(line(/^later@example.net/).row.getAttribute("aria-expanded")).toBe("false");
+  expect(readings(state)).toBe(1);
+});
+
+test("opened again, it is read before it opens: with another email since it stays a line, and so when that read fails", async () => {
+  const { api, state, fake } = await open(TAB);
+  await folder("Spam");
+  await click(button(BANK));
+  await click(button("Spam"));
+  expect(readings(state)).toBe(1);
+  const items = fake.conversations.get("bank")?.items;
+  if (!items?.[0] || !api.agentEmail) throw new Error("no sample");
+  items.push({ ...items[0], id: "b2", fromAddress: "later@example.net" });
+  await click(button(BANK));
+  expect(line(/^accounts@example.net/).row.getAttribute("aria-expanded")).toBe("false");
+  expect(line(/^later@example.net/).row.getAttribute("aria-expanded")).toBe("false");
+  await click(button("Spam"));
+  // What is kept is of one again, and no newer word of it comes.
+  items.pop();
+  await click(button(BANK));
+  await click(button("Spam"));
+  const before = readings(state);
+  api.agentEmail.thread = () => Promise.reject(new ApiError(500, "internal", "Down"));
+  await click(button(BANK));
+  expect(line(/^accounts@example.net/).row.getAttribute("aria-expanded")).toBe("false");
+  expect(readings(state)).toBe(before);
+});
+
+test("unread as its row went to Spam, it waits for the new read too: another email or a virus since counts", async () => {
+  for (const since of ["email", "virus"]) {
+    const { api, state, fake } = await open(TAB);
+    const items = fake.conversations.get("demo")?.items;
+    if (!items || !api.agentEmail) throw new Error("no sample");
+    await choose("Move to spam", document.querySelector('[data-mail="demo"]'));
+    await folder("Spam");
+    if (since === "virus") Object.assign(items[0] ?? {}, { reason: "virus", releasable: false });
+    else items.push({ ...(items[0] as (typeof items)[number]), id: "later", fromName: "Later" });
+    const { thread } = api.agentEmail;
+    let arrives = () => {};
+    api.agentEmail.thread = (...args) => new Promise((done) => (arrives = () => done(thread(...args))));
+    await click(button(/Can we move the demo/));
+    // Opened, it is marked read: that alone is no word of what is there now.
+    expect(state.calls.filter((c) => c.method === "agentEmail.markRead")).toHaveLength(1);
+    expect(document.querySelector(".agp-mail__spam")).toBeNull();
+    expect(readings(state)).toBe(0);
+    await act(async () => arrives());
+    await settle(6);
+    const lines = [...document.querySelectorAll(".agp-mail__spam [aria-expanded]")];
+    expect(lines.map((el) => el.getAttribute("aria-expanded"))).toEqual(
+      since === "virus" ? ["true"] : ["false", "false"],
+    );
+    expect(readings(state)).toBe(0);
+    cleanup();
+  }
+});
+
+test("the second press of a double one on its row lets nothing out", async () => {
+  const { state } = await open(TAB);
+  const released = () => state.calls.filter((c) => c.method === "agentEmail.release").length;
+  await folder("Spam");
+  await click(button(BANK));
+  await act(async () => fireEvent.click(button("Not spam") as Element, { detail: 2 }));
+  await settle(6);
+  expect(released()).toBe(0);
+  await act(async () => fireEvent.click(button("Not spam") as Element, { detail: 1 }));
+  await settle(6);
+  expect(released()).toBe(1);
+});
+
+test("let out and held again while it is open, it stays a line", async () => {
+  const { state, fake, services } = await open(TAB);
+  await folder("Spam");
+  await click(button(BANK));
+  await click(button("Not spam"));
+  expect(document.activeElement).toBe(button("accounts@example.net") ?? null);
+  const item = fake.conversations.get("bank")?.items[0];
+  Object.assign(item ?? {}, { state: "held", reason: "person", text: null, releasable: true });
+  await reread(services);
+  expect(line(/^accounts@example.net/).row.getAttribute("aria-expanded")).toBe("false");
+  expect(readings(state)).toBe(1);
+});
+
+test("with a virus it comes open with its reason alone, and with other emails nothing opens", async () => {
+  const bank = (over: (fake: FakeAgentEmail) => void) => async () => {
+    const { state } = await open(TAB, { change: over });
+    await folder("Spam");
+    await click(button(BANK));
+    return state;
+  };
+  const virus = await bank(
+    (mail) =>
+      void Object.assign(mail.conversations.get("bank")?.items[0] ?? {}, { reason: "virus", releasable: false }),
+  )();
+  const { row, inside } = line(/^accounts@example.net/);
+  expect(row.getAttribute("aria-expanded")).toBe("true");
+  expect(inside.textContent).toBe("This has a virus, so Ada hasn't read it.");
+  expect(readings(virus)).toBe(0);
+  cleanup();
+  const two = await bank((mail) => {
+    const items = mail.conversations.get("bank")?.items;
+    if (items?.[0]) items.push({ ...items[0], id: "b2" });
+  })();
+  expect(document.querySelectorAll(".agp-mail__spam [aria-expanded='false']")).toHaveLength(2);
+  expect(readings(two)).toBe(0);
+  cleanup();
+  // It has earlier ones than those that came.
+  const more = await bank((mail) => void Object.assign(mail.conversations.get("bank") ?? {}, { more: true }))();
+  expect(line(/^accounts@example.net/).row.getAttribute("aria-expanded")).toBe("false");
+  expect(readings(more)).toBe(0);
+});
+
+test("pressed in the inbox just as it goes to Spam, it stays a line", async () => {
+  const { state, fake } = await open(TAB);
+  const item = fake.conversations.get("demo")?.items[0];
+  Object.assign(item ?? {}, { state: "held", reason: "person", text: null, releasable: true });
+  await click(button(/Can we move the demo/));
+  expect(line(/^Northwind Supplies/).row.getAttribute("aria-expanded")).toBe("false");
+  expect(readings(state)).toBe(0);
 });
 
 test("a held text on its way holds its place and the way out, and one that fails says so and asks again", async () => {
@@ -266,7 +458,6 @@ test("not spam goes to the inbox, and one that stays says so", async () => {
   });
   await folder("Spam");
   await click(button(/Urgent: new bank details/));
-  await click(button(/^accounts@example.net/));
   await click(button("Not spam"));
   expect(shown()).toContain("It stays in Spam.");
   fake.refuse = null;

@@ -548,13 +548,14 @@ export const EmailSearch: StoryObj = screen(page("?tab=email"), {
     await userEvent.type(await body().findByRole("searchbox", { name: "Search inbox" }), "chairs");
   },
 });
-/** One email in Spam, a line until it is pressed. */
+/** One email in Spam opened by its address, a line until it is pressed. */
 export const EmailThreadSpam: StoryObj = screen(page("?tab=email&mail=bank"), { prepare: mail() });
-/** Pressed: why it is there, what it says and the way out. */
-export const EmailThreadSpamOpen: StoryObj = screen(page("?tab=email&mail=bank"), {
+/** Alone in its conversation and pressed in Spam, it comes open: why it is there, what it says and the way out. */
+export const EmailThreadSpamOpen: StoryObj = screen(page("?tab=email"), {
   prepare: mail(),
   play: async () => {
-    await click(/^accounts@example.net/);
+    await folder("Spam");
+    await click(/Urgent: new bank details/);
     await body().findByText(/Our bank details changed/, {}, { timeout: 5000 });
   },
 });

@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
-import { type AgentEmailItem, type AgentEmailThread, type ApiClient, ApiError } from "@agenteschat/client";
+import { type AgentEmailItem, type AgentEmailThread, type ApiClient, ApiError, keys } from "@agenteschat/client";
 import { PRIVATE_AUDIENCE } from "@agenteschat/client/lib/audience";
 import { isolate } from "@agenteschat/client/lib/format";
 import { environmentManager } from "@tanstack/react-query";
+import { useState } from "react";
 import { fakeAgentEmailOf } from "../../../web/test/fake-api";
 import { EMAIL_HEALTH } from "../../../web/test/fakes/agent-email";
 import { emailDomainRefusals } from "../../../web/test/fakes/email-domain";
@@ -14,6 +15,7 @@ import {
   asked,
   controls,
   field,
+  leave,
   meAsAdmin,
   meWithRole,
   ORG_ID,
@@ -37,7 +39,9 @@ const { AgentProfileScreen } = await import("../../src/features/agents/AgentProf
 const { AgentEditScreen } = await import("../../src/features/agents/AgentEditScreen");
 const { AgentEmailScreen } = await import("../../src/features/agents/AgentEmailScreen");
 const { AgentEmailSettingsScreen } = await import("../../src/features/agents/AgentEmailSettingsScreen");
-const { AgentEmailThreadScreen } = await import("../../src/features/agents/AgentEmailThreadScreen");
+const { AgentEmailThreadScreen, openAgentEmailThread } = await import(
+  "../../src/features/agents/AgentEmailThreadScreen"
+);
 const { SetupStepScreen } = await import("../../src/features/agents/setup/SetupStepScreen");
 const { NewAgentCardScreen } = await import("../../src/features/agents/NewAgentScreen");
 const { startNewAgent } = await import("../../src/features/agents/new-agent-flow");
@@ -1032,6 +1036,200 @@ describe("a conversation", () => {
   /** An email's own line, by who wrote it. */
   const line = (who: RegExp) => pressable(who);
   const readings = (state: Awaited<ReturnType<typeof inSpam>>["state"]) => asked(state, "agentEmail.heldText").length;
+  /** `inSpam`, by a press on its row in `folder`. */
+  const pressedIn = (folder: "spam" | "inbox", ...rest: Parameters<typeof inSpam>) => {
+    // The row is pressed in the list, with no conversation up.
+    leave();
+    openAgentEmailThread(ADA_ID, "th-1", folder);
+    return inSpam(...rest);
+  };
+  const isOpen = (who: RegExp) => line(who)?.getAttribute("aria-expanded");
+  /** The conversation is read again, as every 30 seconds. */
+  const reread = async (client: Awaited<ReturnType<typeof inSpam>>["client"]) => {
+    await tell(() => void client.invalidateQueries({ queryKey: keys.agentEmailThread(ORG_ID, ADA_ID, "th-1") }));
+    await tell(() => {});
+  };
+
+  test("one alone in its conversation, pressed in Spam, comes open, and its text is asked for once an opening", async () => {
+    const turned: unknown[] = [];
+    const watch = new MutationObserver((changes) => turned.push(...changes));
+    watch.observe(document.body, { subtree: true, attributeFilter: ["aria-expanded"] });
+    const { state, client } = await pressedIn("spam");
+    watch.disconnect();
+    // Never drawn closed first.
+    expect(turned).toEqual([]);
+    expect(isOpen(/^Northwind Supplies/)).toBe("true");
+    expect(whole()).toMatch(/so Ada hasn't read it\..*Click <b>here<\/b>.*Not spam/s);
+    await reread(client);
+    expect(readings(state)).toBe(1);
+    await press(/^Northwind Supplies/);
+    await reread(client);
+    expect(isOpen(/^Northwind Supplies/)).toBe("false");
+    await press(/^Northwind Supplies/);
+    expect(readings(state)).toBe(1);
+    // Pressed again is another opening, and the link that names the folder too is none.
+    expect(readings((await pressedIn("spam")).state)).toBe(1);
+    const linked = await inSpam();
+    expect(isOpen(/^Northwind Supplies/)).toBe("false");
+    expect(readings(linked.state)).toBe(0);
+  });
+
+  test("open by itself, nobody lets it out while its text is on its way, and one that failed is asked for again", async () => {
+    let fail: (error: Error) => void = () => {};
+    let mail: Mail | undefined;
+    let read: Mail["client"]["heldText"] | undefined;
+    const { state } = await pressedIn("spam", {}, (m) => {
+      mail = m;
+      read = m.client.heldText;
+      m.client.heldText = () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        });
+    });
+    expect(words()).toContain("hasn't read it");
+    expect(words()).toContain("Not spam");
+    expect(pressable("Not spam")).toBeNull();
+    await tell(() => fail(new ApiError(503, "agent_mail.service_down", "Down")));
+    expect(words()).toContain("hasn't read it");
+    if (mail && read) mail.client.heldText = read;
+    await press("Try again");
+    expect(words()).toContain("Click <b>here</b>");
+    expect(readings(state)).toBe(1);
+  });
+
+  test("an email that comes in meanwhile stays closed, and one let out and held again a line", async () => {
+    let items: AgentEmailItem[] = [];
+    const { state, client } = await pressedIn("spam", {}, (mail) => {
+      items = mail.conversations.get("th-1")?.items ?? [];
+    });
+    items.push({ ...(items[0] as AgentEmailItem), id: "it-2", fromName: "Later" });
+    await reread(client);
+    expect([isOpen(/^Northwind Supplies/), isOpen(/^Later/)]).toEqual(["true", "false"]);
+    items.pop();
+    await press("Not spam");
+    Object.assign(items[0] ?? {}, { state: "held", reason: "person", text: null, releasable: true });
+    await reread(client);
+    expect(isOpen(/^Northwind Supplies/)).toBe("false");
+    expect(readings(state)).toBe(1);
+  });
+
+  test("opened again, it is read before it opens, and a double tap leaves nothing for a link to find", async () => {
+    let items: AgentEmailItem[] = [];
+    let turn: (on: boolean) => void = () => {};
+    function Stack() {
+      const [on, setOn] = useState(false);
+      turn = setOn;
+      return on ? <AgentEmailThreadScreen id={ADA_ID} thread="th-1" folder="spam" /> : null;
+    }
+    const { state } = await show(<Stack />, {
+      server: withMail((mail) => {
+        items = [item({ state: "held", reason: "injection", text: null, releasable: true })];
+        mail.conversations.set("th-1", { id: "th-1", subject: "Prize", items, more: false });
+        mail.heldTexts.set("it-1", "Click here");
+      }),
+    });
+    const goTo = async (taps: number) => {
+      await tell(() => turn(false));
+      if (taps) openAgentEmailThread(ADA_ID, "th-1", "spam");
+      await tell(() => turn(true));
+      if (taps > 1) openAgentEmailThread(ADA_ID, "th-1", "spam");
+      await tell(() => {});
+    };
+    await goTo(2);
+    expect(isOpen(/^Northwind Supplies/)).toBe("true");
+    await goTo(0);
+    expect(isOpen(/^Northwind Supplies/)).toBe("false");
+    expect(readings(state)).toBe(1);
+    items.push({ ...(items[0] as AgentEmailItem), id: "it-2", fromName: "Later" });
+    await goTo(1);
+    expect([isOpen(/^Northwind Supplies/), isOpen(/^Later/)]).toEqual(["false", "false"]);
+    expect(readings(state)).toBe(1);
+  });
+
+  test("unread as its row went to Spam, it waits for the new read too: another email or a virus since counts", async () => {
+    for (const since of ["email", "virus"]) {
+      leave();
+      const items = [item({ state: "held", reason: "person", text: null, releasable: true })];
+      let mail: Mail | undefined;
+      let turn: (on: boolean) => void = () => {};
+      function Stack() {
+        const [on, setOn] = useState(false);
+        turn = setOn;
+        return on ? <AgentEmailThreadScreen id={ADA_ID} thread="th-1" folder="spam" /> : null;
+      }
+      const { state, client } = await show(<Stack />, {
+        server: withMail((m) => {
+          mail = m;
+          m.conversations.set("th-1", { id: "th-1", subject: "Prize", items, more: false, unread: true });
+          m.heldTexts.set("it-1", "Click here");
+        }),
+      });
+      if (!mail) throw new Error("no email");
+      // What the move answered is kept, still unread.
+      const { thread: read } = mail.client;
+      client.setQueryData(keys.agentEmailThread(ORG_ID, ADA_ID, "th-1"), await read(ORG_ID, ADA_ID, "th-1"));
+      if (since === "virus") Object.assign(items[0] ?? {}, { reason: "virus", releasable: false });
+      else items.push({ ...(items[0] as AgentEmailItem), id: "it-2", fromName: "Later" });
+      let arrives = () => {};
+      mail.client.thread = (...args) =>
+        new Promise((done) => {
+          arrives = () => done(read(...args));
+        });
+      openAgentEmailThread(ADA_ID, "th-1", "spam");
+      await tell(() => turn(true));
+      // Opened, it is marked read: that alone is no word of what is there now.
+      expect(asked(state, "agentEmail.markRead")).toHaveLength(1);
+      expect(line(/^Northwind Supplies/)).toBeNull();
+      expect(readings(state)).toBe(0);
+      await tell(() => arrives());
+      expect(isOpen(/^Northwind Supplies/)).toBe(since === "virus" ? "true" : "false");
+      expect(readings(state)).toBe(0);
+    }
+  });
+
+  test("the second tap of a double one opens nothing in the same conversation a notification brings on top", async () => {
+    leave();
+    let bring: (on: boolean) => void = () => {};
+    function Stack() {
+      const [on, setOn] = useState(false);
+      bring = setOn;
+      return (
+        <>
+          <AgentEmailThreadScreen id={ADA_ID} thread="th-1" folder="spam" />
+          {on ? <AgentEmailThreadScreen id={ADA_ID} thread="th-1" /> : null}
+        </>
+      );
+    }
+    openAgentEmailThread(ADA_ID, "th-1", "spam");
+    const { state } = await show(<Stack />, {
+      server: withMail((mail) => {
+        const items = [item({ state: "held", reason: "injection", text: null, releasable: true })];
+        mail.conversations.set("th-1", { id: "th-1", subject: "Prize", items, more: false });
+        mail.heldTexts.set("it-1", "Click here");
+      }),
+    });
+    openAgentEmailThread(ADA_ID, "th-1", "spam");
+    expect(readings(state)).toBe(1);
+    await tell(() => bring(true));
+    expect(readings(state)).toBe(1);
+  });
+
+  test("a virus comes open with its reason alone, and with other emails or from another folder nothing opens", async () => {
+    const virus = await pressedIn("spam", { reason: "virus", releasable: false });
+    expect(words()).toContain("This has a virus, so Ada hasn't read it.");
+    expect(readings(virus.state)).toBe(0);
+    const closed = [
+      await pressedIn("spam", {}, (mail) => {
+        const items = mail.conversations.get("th-1")?.items;
+        if (items?.[0]) items.push({ ...items[0], id: "it-2", fromName: "Later" });
+      }),
+      // It has earlier ones than those that came.
+      await pressedIn("spam", {}, (mail) => void Object.assign(mail.conversations.get("th-1") ?? {}, { more: true })),
+      await pressedIn("inbox"),
+    ];
+    expect(isOpen(/^Northwind Supplies/)).toBe("false");
+    expect(closed.map(({ state }) => readings(state))).toEqual([0, 0, 0]);
+  });
 
   test("one in Spam is a line, and pressing it is what asks for its text, once", async () => {
     const { state } = await inSpam();
