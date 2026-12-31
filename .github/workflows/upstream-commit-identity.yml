@@ -1,0 +1,110 @@
+name: Upstream Commit Identity
+run-name: "Upstream Commit Identity (${{ inputs.head_ref || github.sha }} @ ${{ inputs.base_ref || 'main' }})"
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      head_ref:
+        description: Fork branch or full commit SHA. Defaults to the workflow ref's commit.
+        type: string
+      base_ref:
+        description: Upstream base branch.
+        type: string
+        default: main
+      upstream_repo:
+        description: Repository that owns the upstream base and CLA.
+        type: string
+        default: agentes-chat/agentes-chat
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    if: github.repository == 'Clauber/agentes-chat'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - run: bun test scripts/upstream-commit-identity/
+      - run: bun install --frozen-lockfile
+      - run: bunx --no-install tsc -p scripts/upstream-commit-identity/tsconfig.json
+
+  identity:
+    if: >-
+      github.repository == 'Clauber/agentes-chat' &&
+      ((github.event_name == 'workflow_dispatch' && github.ref_type == 'branch') ||
+       (github.event_name == 'push' && github.ref_type == 'branch' &&
+        github.ref_name != github.event.repository.default_branch &&
+        !startsWith(github.ref_name, 'internal/') && !startsWith(github.ref_name, 'gsd/')))
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.4.4
+      - name: Resolve and validate the exact commit range
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM_REPO: ${{ inputs.upstream_repo || 'agentes-chat/agentes-chat' }}
+          BASE_REF: ${{ inputs.base_ref || 'main' }}
+          HEAD_REF: ${{ inputs.head_ref || github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$UPSTREAM_REPO" =~ ^[A-Za-z0-9-]+/[A-Za-z0-9_.-]+$ ]]; then
+            echo "Expected an upstream GitHub owner/repository." >&2
+            exit 2
+          fi
+          base_ref=${BASE_REF#refs/heads/}
+          git check-ref-format "refs/heads/$base_ref"
+          git fetch --no-tags "https://github.com/$UPSTREAM_REPO.git" "refs/heads/$base_ref"
+          base_sha=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+
+          if [[ "$HEAD_REF" =~ ^[a-fA-F0-9]{40}$ ]]; then
+            git fetch --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "$HEAD_REF"
+          else
+            head_ref=${HEAD_REF#refs/heads/}
+            git check-ref-format "refs/heads/$head_ref"
+            git fetch --no-tags "https://github.com/$GITHUB_REPOSITORY.git" "refs/heads/$head_ref"
+          fi
+          head_sha=$(git rev-parse --verify 'FETCH_HEAD^{commit}')
+          if [[ "$HEAD_REF" =~ ^[a-fA-F0-9]{40}$ && "$head_sha" != "${HEAD_REF,,}" ]]; then
+            echo "The fork head changed before validation. Run the workflow again." >&2
+            exit 2
+          fi
+
+          bun scripts/upstream-commit-identity.ts validate \
+            --mode fork-ci --fork-repo "$GITHUB_REPOSITORY" --upstream-repo "$UPSTREAM_REPO" \
+            --base-ref "$base_ref" --base-sha "$base_sha" --head "$head_sha" --run-id "$GITHUB_RUN_ID" \
+            --json-out "$RUNNER_TEMP/upstream-commit-identity-result.json"
+
+      - name: Summarize the result
+        if: always()
+        shell: bash
+        run: |
+          receipt="$RUNNER_TEMP/upstream-commit-identity-result.json"
+          if [[ -f "$receipt" ]]; then
+            jq -r '"Upstream commit identity: **\(.verdict)**\n\nChecked \(.checkedCommitCount) commits with \(.violations | length) violations.\n\nBase: \(.baseSha)\n\nHead: \(.headSha)"' "$receipt" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Upstream commit identity did not produce a receipt. See the validation log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: upstream-commit-identity-result
+          path: ${{ runner.temp }}/upstream-commit-identity-result.json
+          if-no-files-found: warn
