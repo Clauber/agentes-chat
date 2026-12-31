@@ -21,6 +21,7 @@ import type { LiveAskRequest, LiveEditorSearch, LiveSelection } from "@/componen
 import { FileAgentContext } from "@/components/live/talk";
 import { ADA_ID, createFakeApi, fakeLiveOf, ORG_ID, seedState } from "./fake-api";
 import { renderPage, screen, settle } from "./render";
+import { pointed } from "./told";
 
 /**
  * The canvas's tools (ADR 0196 §2, ADR 0199) on a live file of the fake server: the dock switches tools by press and
@@ -392,13 +393,18 @@ describe("comment pins", () => {
     const rootId = `file-root-${made.id}`;
     const at = new Date(Date.now() - 60_000).toISOString();
     const base = { channelId, mentionedAgentIds: [], agentRunId: null, clientId: null, createdAt: at };
-    const point = (id: string, p: { x: number; y: number }, artifactId = made.id) => ({
+    const point = (
+      id: string,
+      p: { x: number; y: number },
+      { artifactId = made.id, ...meta }: { artifactId?: string; confidential?: true } = {},
+    ) => ({
       ...base,
       id,
       threadId: rootId,
       author: { type: "person" as const, id: "u-walter" },
       body: "Olha aqui",
       meta: {
+        ...meta,
         liveRef: { artifactId, kind: "canvas", title: "Ideias", selection: { label: "Comentário", point: p } },
       },
     });
@@ -413,8 +419,8 @@ describe("comment pins", () => {
       },
       point("m1", { x: 40, y: 30 }),
       { ...base, id: "m2", threadId: rootId, author: { type: "person", id: "u-walter" }, body: "Sem ponto" },
-      point("m3", { x: 300, y: 200 }),
-      point("m4", { x: 0, y: 0 }, "another-file"),
+      point("m3", { x: 300, y: 200 }, { confidential: true }),
+      point("m4", { x: 0, y: 0 }, { artifactId: "another-file" }),
     );
     const file: Artifact = {
       ...made,
@@ -441,6 +447,11 @@ describe("comment pins", () => {
     expect(pins.map((p) => p.querySelector(".cnv-pin__n")?.textContent)).toEqual(["1", "2"]);
     expect(pins[0]?.getAttribute("aria-label")).toBe("Comentário 1 de Walter");
     expect(pins[0]?.querySelector(".ac-avatar")).toBeTruthy();
+    // Of a confidential one no agent asked about the page is told a word.
+    expect(pins.map((p) => [p.title, pointed(p).includes("Olha aqui")])).toEqual([
+      ["Walter: Olha aqui", true],
+      ["Walter: Olha aqui", false],
+    ]);
     // In world units: the second pin is further right and down, by the camera's zoom.
     const left = (el: HTMLElement | undefined) => Number.parseFloat(el?.style.left ?? "0");
     const top = (el: HTMLElement | undefined) => Number.parseFloat(el?.style.top ?? "0");

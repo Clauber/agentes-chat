@@ -22,7 +22,7 @@ import {
   PixelSpinner,
 } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { BrowserSky } from "./BrowserSky";
+import { BrowserSky, Portrait } from "./BrowserSky";
 import { Card, type Decision } from "./Card";
 import {
   type Chat,
@@ -65,8 +65,9 @@ const colorOf = (agent: BrowserAgent) => look(agent).color ?? "sky";
 const DRAFT_WAITS_MS = 60_000;
 /** A message waits this long for its pages to let the agents in, and then goes without the tab of one that doesn't. */
 const SHARE_MS = 2_500;
+const after = (ms: number) => new Promise<undefined>((resolve) => setTimeout(resolve, ms));
 
-function Face({ agent, size = "md", state }: { agent: BrowserAgent; size?: "sm" | "md" | "xl"; state?: "thinking" }) {
+function Face({ agent, size = "md", state }: { agent: BrowserAgent; size?: "sm" | "md"; state?: "thinking" }) {
   return <Avatar kind="agent" size={size} name={agent.name} appearance={look(agent)} state={state} />;
 }
 
@@ -517,6 +518,8 @@ export function ChatPanel({
   const page = inFront ?? undefined;
   const field = useRef<HTMLTextAreaElement>(null);
   const log = useRef<HTMLDivElement>(null);
+  /** The words on the greeting's sky. */
+  const copy = useRef<HTMLDivElement>(null);
   const chosen = picked.flatMap((id) => agents.find((a) => a.id === id) ?? []);
   const onTab = view.tabs.filter((g) => g.tabId === page?.tabId);
   /** Nobody was picked: who was at work in the tab in front, the last time a tab could bring its own agent. */
@@ -531,7 +534,7 @@ export function ChatPanel({
   /** For what goes on after its render: a message on its way, or sent again later. */
   const live = useRef({ view, chats });
   live.current = { view, chats };
-  const known = useKnows(credential, page);
+  const known = useKnows(credential, page?.app ? undefined : page);
   /** What they pointed at, or chose to ask about, on one page: it goes with the next message. */
   const [aim, setAim] = useState<Aim>();
   const [others, setOthers] = useState<OpenTab[]>([]);
@@ -698,7 +701,7 @@ export function ChatPanel({
     again,
     drafts: {
       placed,
-      field: tools.field.here,
+      field: page?.app ? undefined : tools.field.here,
       put: (id, words) => void put(id, words),
       undo: (id) => void tools.undo().then(() => setPlaced((all) => ({ ...all, [id]: "out" }))),
       shorter: () => void say(t("shorter"), { own: { draft: true } }),
@@ -718,13 +721,16 @@ export function ChatPanel({
     pinned.current = true;
     // One of them writes for the field: two answers would fight for it.
     const ids = (own?.draft ? to.slice(0, 1) : to).map((a) => a.id);
-    const pagesHere = own ? (page ? [page] : []) : about;
-    const [one, another] = pagesHere;
+    const pagesHere: OpenTab[] = own ? (page ? [page] : []) : about;
+    // Nobody is let into a page of the app's own: what it shows now goes along, also when this is sent again later.
+    const shows = pagesHere.some((p) => p.app) ? Promise.race([tools.sight(), after(SHARE_MS)]) : undefined;
+    const sites = pagesHere.filter((p) => !p.app);
+    const [one] = sites;
     const onIt = async (ids: string[]) => {
       const { view, chats } = live.current;
       // Looked at once for all of them, the one page goes along: they start with it in hand. One at work knows its own.
-      const look = one && !another ? ids.filter((id) => !workingRun(chats[id])) : [];
-      const late = new Promise<undefined>((resolve) => setTimeout(resolve, SHARE_MS));
+      const look = pagesHere.length === 1 ? ids.filter((id) => !workingRun(chats[id])) : [];
+      const late = after(SHARE_MS);
       let { tabs } = view;
       const share = async ({ tabId, origin }: OpenTab) => {
         // Without it they still have the page's address, and any other they are on.
@@ -734,10 +740,13 @@ export function ChatPanel({
         return now?.seen;
       };
       // The last tab shared is the one the message is about, also where they are on it already.
-      await Promise.all(pagesHere.slice(1).map(share));
+      await Promise.all(sites.slice(1).map(share));
       const seen = one && (await share(one));
+      const sight = (await shows) ?? "";
       return (id: string) => ({
-        tabs: pagesHere.map(({ tabId }) => tabs.find((g) => g.tabId === tabId && g.agentId === id)?.handle),
+        has: pagesHere.map(({ tabId, app }) =>
+          app ? { shows: sight } : { tab: tabs.find((g) => g.tabId === tabId && g.agentId === id)?.handle },
+        ),
         seen: seen?.[id],
       });
     };
@@ -760,7 +769,7 @@ export function ChatPanel({
       ...(own?.draft ? { draft: true } : {}),
       files: sent,
     });
-    if (own?.draft && page) wanted.current.set(request.id, { key: page.key });
+    if (own?.draft && page && !page.app) wanted.current.set(request.id, { key: page.key });
     await request.done;
   };
   act.current = (what, selection) => {
@@ -810,8 +819,17 @@ export function ChatPanel({
   const hue = main ? colorOf(main) : "sky";
   /** One thing on the page has the panel. */
   const focused = !!pointed?.element || !!watchable;
+  /** Nothing said and no site to begin with: the agent's face, on the sky the panel had when it was connected. */
+  const greets = !said && !focused && inFront !== undefined && (!page || page.app);
+  const earlier = before && only && (
+    <Button variant="ghost" size="sm" className="before" onClick={() => whole(only.id)}>
+      {t("before")}
+    </Button>
+  );
+  const watching = <Watching watches={watches} end={(id) => void run({ type: "endWatch", id })} />;
   return (
     <div className="chat">
+      {greets && <BrowserSky copy={copy} color={hue} paused={profile.paused} stage={first.id} />}
       <header>
         <Menu
           label={t("agent")}
@@ -895,21 +913,26 @@ export function ChatPanel({
         <MessageLookContext.Provider
           value={{ style: "bubbles", tone: "light", mine: agentGradient(hue)[1], names: false, faces: false }}
         >
-          {before && only && (
-            <Button variant="ghost" size="sm" className="before" onClick={() => whole(only.id)}>
-              {t("before")}
-            </Button>
-          )}
           {said ? (
-            only ? (
-              <One agent={only} talk={talk} messages={messages} />
-            ) : (
-              <Team talk={talk} />
-            )
-          ) : page ? (
             <>
-              {!!known?.length && !focused && <Knows items={known} server={view.server ?? ""} />}
-              {!focused && (
+              {earlier}
+              {only ? <One agent={only} talk={talk} messages={messages} /> : <Team talk={talk} />}
+            </>
+          ) : greets ? (
+            <div className="hello">
+              <Portrait agent={first} state={profile.paused ? "sleeping" : undefined} />
+              <div ref={copy}>
+                <h1>{t("hello")}</h1>
+                <Now agents={agents} view={view} watch={talk.watch} />
+                {watching}
+                {earlier}
+              </div>
+            </div>
+          ) : (
+            page &&
+            !focused && (
+              <>
+                {!!known?.length && <Knows items={known} server={view.server ?? ""} />}
                 <div className="ideas">
                   {ideas.map((idea) => (
                     <Button
@@ -922,14 +945,10 @@ export function ChatPanel({
                     </Button>
                   ))}
                 </div>
-              )}
-              {!focused && <Watching watches={watches} end={(id) => void run({ type: "endWatch", id })} />}
-            </>
-          ) : (
-            <Hello agent={first}>
-              <Now agents={agents} view={view} watch={talk.watch} />
-              <Watching watches={watches} end={(id) => void run({ type: "endWatch", id })} />
-            </Hello>
+                {watching}
+                {earlier}
+              </>
+            )
           )}
           {pointed?.element && (
             <section className="card foot" aria-label={t("whatHere")}>
@@ -1098,10 +1117,14 @@ export function ChatPanel({
                 >
                   {t("picture")}
                 </MenuItem>
-                <MenuSeparator />
-                <MenuItem icon="eye" onSelect={() => tools.pick("value")}>
-                  {t("watchPage")}
-                </MenuItem>
+                {!page.app && (
+                  <>
+                    <MenuSeparator />
+                    <MenuItem icon="eye" onSelect={() => tools.pick("value")}>
+                      {t("watchPage")}
+                    </MenuItem>
+                  </>
+                )}
               </>
             ),
           }}
@@ -1139,20 +1162,6 @@ export function ChatPanel({
           }
         />
       )}
-    </div>
-  );
-}
-
-function Hello({ agent, children }: { agent: BrowserAgent; children: ReactNode }) {
-  const copy = useRef<HTMLDivElement>(null);
-  return (
-    <div className="hello">
-      <BrowserSky copy={copy} color={colorOf(agent)} paused={false} stage={agent.id} />
-      <div className="portrait" data-gaze="">
-        <Face agent={agent} size="xl" />
-      </div>
-      <h1 ref={copy}>{t("hello")}</h1>
-      {children}
     </div>
   );
 }

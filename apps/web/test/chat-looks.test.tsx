@@ -398,6 +398,23 @@ test("a time in any language sits in the bubble after its words, once, with my r
   expect(container.querySelector(".ac-msg__bubble-time time")?.textContent).toBe("9:41 AM");
 });
 
+test("a row that says no time, as in a browser's side panel, has none to focus or to keep its words clear of", () => {
+  for (const style of ["left", "comfortable", "compact", "bubbles"] as const)
+    for (const own of [false, true])
+      for (const time of ["", null]) {
+        const { container } = render(
+          <MessageLookContext.Provider value={{ style, tone: "ink", mine: "#0a7", names: false, faces: false }}>
+            <Row author="Ada" time={time} meta="Tuesday, October 14" own={own}>
+              <MessageText>Ok</MessageText>
+            </Row>
+          </MessageLookContext.Provider>,
+        );
+        expect(container.querySelector(".ac-msg__text")?.textContent).toBe("Ok");
+        expect(container.querySelector(".ac-msg__time, .ac-msg__bubble-time, [tabindex='0']")).toBeNull();
+        cleanup();
+      }
+});
+
 describe("a row with no bubble in a DM", () => {
   test("a request alone is its bubble: no line over it, its first line what it asks with no mark, no time", async () => {
     const state = seedState();

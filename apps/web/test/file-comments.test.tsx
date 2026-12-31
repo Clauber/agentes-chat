@@ -9,6 +9,7 @@ import { fileSaver } from "@/components/artifacts/ArtifactViewer";
 import { objectUrls } from "@/lib/object-urls";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakeLiveOf, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+import { pointed, told } from "./told";
 
 /*
  * Comments on a picture (ADR 0208), in the viewer: "Comentários" with its count in its header and its open comments pinned on the
@@ -84,6 +85,7 @@ interface Comment {
   body: string;
   selection?: LiveSelection;
   resolved?: { by: Actor; at: string };
+  confidential?: true;
 }
 
 /**
@@ -119,6 +121,7 @@ async function pictureWithTalk({
     const meta: Record<string, unknown> = {};
     if (c.selection) meta.liveRef = { artifactId: file.id, kind: "image", title: "banner.png", selection: c.selection };
     if (c.resolved) meta.resolved = c.resolved;
+    if (c.confidential) meta.confidential = true;
     state.messages.push({
       id: c.id,
       channelId,
@@ -255,6 +258,22 @@ describe("a picture's comments in the viewer", () => {
     const peek = dialog.querySelector(".mf-peek")?.textContent;
     expect(peek).toContain("O título está cortado aqui.");
     expect(peek).toContain("Clique para abrir na conversa");
+  });
+
+  test("of a confidential comment no agent asked about the page is told a word, on its pin or on hover", async () => {
+    const words = "O título está cortado aqui.";
+    const { api, file } = await pictureWithTalk({
+      comments: THREE.map((c) => (c.id === "c-1" ? { ...c, confidential: true } : c)),
+    });
+    const { dialog } = await openViewer(api, file.id);
+    await openComments(dialog);
+    await waitFor(() => expect(pins()[0]?.title).toContain(words));
+    expect(pointed(pins()[0] as HTMLElement)).toBe("");
+    expect(pointed(pins()[1] as HTMLElement)).toContain("Aumentei a margem do logo.");
+    await closeComments(dialog);
+    await act(async () => fireEvent.pointerEnter(pins()[0] as HTMLElement));
+    expect(dialog.querySelector(".mf-peek")?.textContent).toContain(words);
+    expect(told()).not.toContain(words);
   });
 
   test("Comentários opens the conversation beside it; a click marks a point and the message carries it", async () => {

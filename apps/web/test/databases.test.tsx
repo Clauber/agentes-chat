@@ -9,6 +9,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { connectionLine, openConnection, openStore, pick, service } from "./catalog";
 import { ADA_ID, ATLAS_ID, createFakeApi, fakeDatabasesOf, ORG_ID, seedState } from "./fake-api";
 import { addAgentApp, agentAppRow, renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 afterEach(() => cleanup());
 
@@ -79,6 +80,8 @@ describe("Apps → Database", () => {
     await type(within(flow()).getByLabelText("Nome"), "Produção");
     // Where it is comes from the address.
     await type(within(flow()).getByLabelText("Endereço do banco"), "postgres://agentes_leitura:pw@ep-1.neon.tech/app");
+    // It holds the password: no agent asked about this page is given it.
+    expect(told(flow())).not.toContain(":pw@");
     expect(within(flow()).getByRole("combobox", { name: "Onde fica o banco" }).textContent).toContain("Neon");
     databases.nextError = "blocked_host";
     await click(within(flow()).getByRole("button", { name: "Conectar" }));

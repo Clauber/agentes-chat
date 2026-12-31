@@ -224,6 +224,7 @@ const Page = z.object({
   tab: z.string().max(64).optional(),
   selection: z.string().max(PAGE_LIMITS.selection).optional(),
   element: z.object({ label: PageWords, html: z.string().max(PAGE_LIMITS.html) }).optional(),
+  shows: z.string().max(PAGE_LIMITS.shows).optional(),
 });
 /** 5 MB of file: with the fields around it, inside the body every `/api` route takes. A larger one goes in the app. */
 const PANEL_FILE_CHARS = Math.ceil((5 * 1024 * 1024) / 3) * 4;

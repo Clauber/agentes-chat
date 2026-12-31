@@ -25,6 +25,8 @@ const FIELDS = "input, textarea, select, [contenteditable]";
  * a row never repeats in its tip what it shows.
  */
 const WHOLE = "[data-tip-whole]";
+/** What no agent asked about the page is told (ADR 0341). */
+const PRIVATE = "[data-private]";
 
 /**
  * How much taller than its box words may be and still be whole: a glyph's overhang, such as a descender past a tight
@@ -244,6 +246,8 @@ export function installTitleTips(doc: Document = document): () => void {
       }
     }
     tip.textContent = text;
+    // Its words may come from a part marked private, and the tip is drawn out of it.
+    tip.toggleAttribute("data-private", !!anchor.closest(PRIVATE) || !!anchor.querySelector(PRIVATE));
     tip.classList.toggle("ac-tip--now", now);
     doc.body.append(tip);
     shown = true;

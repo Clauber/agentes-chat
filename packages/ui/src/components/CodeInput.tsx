@@ -31,7 +31,7 @@ const keep = (text: string, numeric: boolean) => (numeric ? text.replace(/\D/g, 
  * A code typed one character per box (a sign-in's verification code an agent's browser types, ADR 0144). Typing moves
  * to the next box, Backspace on an empty box goes back and clears it, arrows move, and a paste or the system's
  * one-time-code suggestion fills every box from the one it lands in. Each box is a field of the ruler (`ac-input`), so
- * it looks and focuses like any field.
+ * it looks and focuses like any field. All of them are marked private: only the first says by itself that it is a code's.
  */
 export function CodeInput({
   length: expected,
@@ -103,7 +103,12 @@ export function CodeInput({
   };
   return (
     // biome-ignore lint/a11y/useSemanticElements: one labelled group of boxes, not a fieldset with a legend
-    <div role="group" aria-label={label} className={cx("ac-code", size === "md" && "ac-code--md", className)}>
+    <div
+      role="group"
+      aria-label={label}
+      className={cx("ac-code", size === "md" && "ac-code--md", className)}
+      data-private=""
+    >
       {chars.map((c, i) => (
         <input
           // biome-ignore lint/suspicious/noArrayIndexKey: a fixed row of boxes, one per position

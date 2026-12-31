@@ -9,6 +9,7 @@ import { act, cleanup, fireEvent } from "@testing-library/react";
 import { createFakeApi, ORG_ID, RECOVERY_CODES, seedState } from "./fake-api";
 import { createFakeAuth } from "./fake-auth";
 import { renderApp, screen, settle, showIn } from "./render";
+import { told } from "./told";
 
 /* Two-step sign-in on the web (ADR 0352): the sign-in's second step, setting it up, and a workspace that asks for it. */
 
@@ -121,9 +122,15 @@ describe("two-step sign-in in Your account", () => {
     await type("Sua senha", "correct horse battery");
     await press("Continuar");
     expect(screen().getByRole("img", { name: "Código QR para o seu app autenticador" })).toBeTruthy();
+    // The key and the codes sign in with the password: no agent asked about this page is given them.
+    expect(document.body.textContent).toContain("JBSW");
+    expect(told()).not.toContain("JBSW");
     await type("Código do app", "123456");
     await press("Ligar");
-    for (const code of RECOVERY_CODES) expect(document.body.textContent).toContain(code);
+    for (const code of RECOVERY_CODES) {
+      expect(document.body.textContent).toContain(code);
+      expect(told()).not.toContain(code);
+    }
     await press("Já guardei");
     expect(state.me?.user.twoStep).toBe(true);
     expect(screen().queryByRole("dialog")).toBeNull();

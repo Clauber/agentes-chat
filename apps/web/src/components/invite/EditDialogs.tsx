@@ -91,7 +91,7 @@ export function EditLinkDialog({
             {link.url && (
               <Field label={t("invites.link")} id="edit-link-url">
                 <div className="invite-linkrow">
-                  <Input readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} />
+                  <Input readOnly value={link.url} onFocus={(e) => e.currentTarget.select()} data-private="" />
                   <Button onClick={() => link.url && copy(link.id, link.url)}>
                     <SwapLabel
                       icon="copy"

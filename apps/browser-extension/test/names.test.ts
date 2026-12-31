@@ -81,3 +81,13 @@ test("what an agent waits for isn't there while the page says the opposite", asy
   expect(result.ok).toBe(true);
   expect(ms).toBeGreaterThan(900);
 });
+
+test("a switch with no words of its own goes by the label the page puts beside it", async () => {
+  const page = await live(`<label for="weekly">Weekly summary</label>
+    <button id="weekly" role="switch" aria-checked="false"></button>
+    <label for="daily">Daily summary</label> <button id="daily" role="switch" aria-checked="false"></button>`);
+  for (const id of ["weekly", "daily"]) answers(el(id), () => el(id).setAttribute("aria-checked", "true"));
+  const { text } = await page.run("set Weekly summary = on");
+  expect(text).toContain(`switch "Weekly summary"`);
+  expect(["weekly", "daily"].map((id) => el(id).getAttribute("aria-checked"))).toEqual(["true", "false"]);
+});

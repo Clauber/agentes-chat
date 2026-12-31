@@ -19,6 +19,7 @@ import { useScrollEdges } from "../hooks/useScrollEdges";
 import { BusyRow, BusyRowContext, Button } from "./Button";
 import { CloseButton } from "./CloseButton";
 import { useKitWords } from "./KitWords";
+import { PrivateContext } from "./private-context";
 import { ScrollArea, type ScrollAreaProps } from "./ScrollArea";
 import { SearchField } from "./Toolbar";
 
@@ -209,6 +210,7 @@ export function DialogShell({
     if (!open || !unsaved) setAsking(false);
   }, [open, unsaved]);
   const words = useKitWords();
+  const isPrivate = useContext(PrivateContext);
   return (
     <RDialog.Root open={open} onOpenChange={onOpenChange}>
       <RDialog.Portal>
@@ -226,6 +228,7 @@ export function DialogShell({
           ref={steady ? keepTallest : undefined}
           className={className}
           style={style}
+          data-private={isPrivate ? "" : undefined}
           onEscapeKeyDown={(e) => {
             onEscapeKeyDown?.(e);
             if (e.defaultPrevented) return;

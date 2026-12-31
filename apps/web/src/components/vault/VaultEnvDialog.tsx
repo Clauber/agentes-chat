@@ -74,7 +74,9 @@ function EnvRow({
       {row.state !== "problem" && (
         <span className="vlt-env__value">
           {shown ? (
-            <span className="vlt-mono vlt-env__text">{row.value}</span>
+            <span className="vlt-mono vlt-env__text" data-private="">
+              {row.value}
+            </span>
           ) : (
             <>
               <span className="vlt-secret__dots" aria-hidden="true">
@@ -214,6 +216,8 @@ export function VaultEnvDialog({
               <Field label={t("vault.env.paste")}>
                 <Textarea
                   className="vlt-mono"
+                  // Whole keys in plain sight: no agent told what is on this page is given them.
+                  data-private=""
                   rows={4}
                   value={pasted}
                   spellCheck={false}

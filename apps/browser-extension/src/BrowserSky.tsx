@@ -1,7 +1,11 @@
+import type { BrowserAgent } from "@agenteschat/adapters/browser-device";
 import {
   type AgentColor,
+  type AgentState,
+  Avatar,
   cloudAt,
   isDarkSurface,
+  normalizeAppearance,
   PixelSky,
   prefersReducedMotion,
   type SkyFrame,
@@ -72,6 +76,22 @@ export function BrowserSky({
             after: details,
           };
         }}
+      />
+    </div>
+  );
+}
+
+/** The face in that sky's light. It looks at the pointer. */
+export function Portrait({ agent, state }: { agent?: BrowserAgent; state?: AgentState }) {
+  return (
+    <div className="portrait" data-gaze="">
+      <Avatar
+        className="face"
+        kind="agent"
+        name={agent?.name ?? "agentes.chat"}
+        size="xl"
+        state={state}
+        appearance={normalizeAppearance(agent?.appearance)}
       />
     </div>
   );

@@ -6,6 +6,7 @@ setupDom();
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, meAsAdmin, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 /** Membros › the person › "Gerar link de senha nova", on a server that sends no email (ADR 0158). */
 
@@ -55,6 +56,7 @@ test("an owner makes the link for a member and copies it; their own row has none
   expect((within(dialog).getByLabelText("Link") as HTMLInputElement).value).toBe(
     "https://agentes.example.com/reset-password?token=link-for-u-joao",
   );
+  expect(told()).not.toContain("link-for-u-joao");
   expect(state.calls.filter((c) => c.method === "orgs.passwordLink")).toHaveLength(1);
   expect(within(dialog).getByRole("button", { name: "Copiar" }).hasAttribute("disabled")).toBe(false);
 });

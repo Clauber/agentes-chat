@@ -1,7 +1,7 @@
 import { type Database, planOnce, rowsOf, type SQL, schema, sql } from "@agenteschat/db";
 import { answersAppOf, answersAppSql } from "./app-answers";
 import { readableChannelIds } from "./channels";
-import { wordsOf } from "./confidential";
+import { isConfidential, wordsOf } from "./confidential";
 import { type PreviewMeta, previewMediaKind, previewMeta, readableBody } from "./message-preview";
 import { hasRepliesSql, replyExcerpt } from "./messages";
 import { quietNoticeSql, threadActivitySql } from "./notices";
@@ -65,6 +65,8 @@ export interface RecentPlace {
   } | null;
   /** Someone wrote there after my last action. */
   unread: boolean;
+  /** Its title or its last line is from a confidential thread (`PreviewMeta.confidential`). */
+  confidential?: true;
 }
 
 interface Visit {
@@ -208,7 +210,7 @@ export async function listRecents(
   const rootOf = new Map(
     rowsOf<{ id: string; body: string; meta: Meta; title: string | null }>(rootRows).map((r) => [
       r.id,
-      r.title || replyExcerpt(readableBody(wordsOf(r.body, r.meta), r.meta), 120),
+      { title: r.title || replyExcerpt(readableBody(wordsOf(r.body, r.meta), r.meta), 120), meta: r.meta },
     ]),
   );
   const taskOf = new Map(
@@ -239,9 +241,9 @@ export async function listRecents(
     const task = p.kind === "task" ? taskOf.get(p.channel_id) : undefined;
     const file = p.kind === "file" ? fileOf.get(p.channel_id) : undefined;
     const session = p.kind === "code" ? sessionOf.get(p.channel_id) : undefined;
-    const rootTitle = p.root_id ? rootOf.get(p.root_id) : undefined;
+    const root = p.root_id ? rootOf.get(p.root_id) : undefined;
     // A thread whose root is gone, or a chat whose task, file or session is: nothing to go back to.
-    if (p.root_id ? rootTitle === undefined : (p.kind === "task" && !task) || (p.kind === "file" && !file)) return [];
+    if (p.root_id ? !root : (p.kind === "task" && !task) || (p.kind === "file" && !file)) return [];
     if (p.kind === "code" && !session) return [];
     const inDm = p.kind === "dm";
     const last = lastOf.get(`${p.channel_id}:${p.root_id ?? ""}`);
@@ -255,7 +257,7 @@ export async function listRecents(
         channelId: p.channel_id,
         threadId: p.root_id,
         title:
-          rootTitle ??
+          root?.title ??
           task?.title ??
           file?.title ??
           session?.title ??
@@ -284,6 +286,7 @@ export async function listRecents(
           answersAppOf(last?.meta) === userId
             ? Boolean(last?.news_at) && last?.news_user_id !== userId
             : Boolean(last) && !mine && lastAt > at,
+        ...(isConfidential(root?.meta) || isConfidential(last?.meta) ? { confidential: true as const } : {}),
       },
     ];
   });

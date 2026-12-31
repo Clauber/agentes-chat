@@ -568,6 +568,10 @@ html:not([data-pointer]) .thread-context__link:focus-visible {
 .thread-context__row:hover {
   background: var(--plate-soft);
 }
+html:not([data-pointer]) .thread-context__row:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring-inset);
+}
 .thread-context__who {
   display: flex;
   justify-content: center;

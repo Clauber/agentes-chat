@@ -114,7 +114,9 @@ export function TerminalFallback({ command, label }: { command: string | null; l
 /**
  * A terminal command (or anything to paste) in a code block, with Copiar; `copied`: what the toast says, `onCopied`:
  * after it reached the clipboard. `labelled`: the screen's main thing (a one-line install): Copy in words, which
- * says Copied for a moment instead of a toast, and a long line wraps instead of scrolling.
+ * says Copied for a moment instead of a toast, and a long line wraps instead of scrolling. `secret`: it holds a key, a
+ * code or an address that works for whoever has it, so an agent told what is on this page isn't given it
+ * (`data-private`, ADR 0341 §5).
  */
 export function CommandBlock({
   command,
@@ -122,12 +124,14 @@ export function CommandBlock({
   copyLabel,
   onCopied,
   labelled = false,
+  secret = false,
 }: {
   command: string;
   copied?: string;
   copyLabel?: string;
   onCopied?: () => void;
   labelled?: boolean;
+  secret?: boolean;
 }) {
   const { t } = useTranslation();
   const copy = useCopy();
@@ -139,7 +143,7 @@ export function CommandBlock({
   }, [done]);
   const label = copyLabel ?? t("common.copy");
   return (
-    <div className={labelled ? "machine-command dv-cmd" : "machine-command"}>
+    <div className={labelled ? "machine-command dv-cmd" : "machine-command"} data-private={secret ? "" : undefined}>
       <pre className="machine-command__code">
         <code>{command}</code>
       </pre>

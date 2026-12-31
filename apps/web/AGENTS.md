@@ -39,6 +39,10 @@ deliberate rise (a revert) through. `bun scripts/ui-counters.ts --base "$(git me
 - Every word through `t()`, no literal JSX text, `aria-label`, `title`, `placeholder` or `alt`; a failure is
   `errorText(t, error)`, never `error.message`. [`test/i18n-guard.test.ts`] New keys in `packages/i18n/src/en.ts`,
   `pt-BR.ts` and every ready language (`bun run i18n:missing`). [`packages/i18n/test/locales.test.ts`]
+- What lets in whoever has it (a key, a code, an invitation's, a webhook's or a public link's address) is marked
+  `data-private` (`secret` on a `CommandBlock`), and so is what a message says wherever another screen shows it, by
+  `sealed(message.meta)` (`src/lib/sealed.ts`), which marks a confidential one: asked beside a page of ours, an agent is
+  told what the person sees there (ADR 0341). [advisory; a screen's test reads what is told with `test/told.ts`]
 - No semicolon, no em dash, no label ending in "…". [`packages/i18n/test/plain-marks.test.ts`, `no-ellipsis-labels.test.ts`]
 - A new screen, dialog, menu or state gets a story in `stories/<area>/<Screen>.stories.tsx` (title
   `Web/<Area>/<Screen>`): `screen()` in `stories/app.tsx` mounts the real router on the tests' fake server, and `covers`

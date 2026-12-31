@@ -45,7 +45,8 @@ browser also offers the same place there.
 1. Open the page and the panel. The page's chip on the message box says what goes with your words. Take it off to talk
    about something else. The **+** adds other open tabs, up to ten files or a picture of the page.
 2. Write what you want and send. Sending with the chip on shares that tab with the agent, with no separate step. A
-   message that doesn't get there stays in its place, with the reason and **Send again**.
+   message that doesn't get there stays in its place, with the reason and **Send again**. Beside a page of
+   agentes.chat itself no tab is shared: what you see on it goes in words, and the agent answers from that.
 3. Watch it in the page or go on with your work. The agent never brings a tab to the front. Write again to correct it,
    or select **Stop**.
 4. An action that looks critical, such as paying, sharing with everyone or deleting for good, waits as a card in the
@@ -114,9 +115,11 @@ during installation or an update. Group names and colors follow the browser's ow
   results and images can reach the workspace server and its configured model provider.
   Private-field checks are best effort. Keep sensitive pages unshared and handle passwords, verification
   codes, payment details and captchas yourself.
-- The extension works on regular web pages in a normal profile. Browser settings, extension stores, agentes.chat itself
-  at any of its addresses and private windows are excluded. Controls in embedded frames, closed shadow trees and
-  sites that require a physical input event may need you to take over. See [ADR 0303](../../docs/adr/0303-personal-browser-devices.md),
+- Agents never act in agentes.chat itself, at any of its addresses. A message sent with its page's chip on carries the
+  words you have in sight there, without the keys, codes and confidential messages it shows.
+- The extension works on regular web pages in a normal profile. Browser settings, extension stores and private windows
+  are excluded. Controls in embedded frames, closed shadow trees and sites that require a physical input event may need
+  you to take over. See [ADR 0303](../../docs/adr/0303-personal-browser-devices.md),
   [ADR 0304](../../docs/adr/0304-browser-autonomy.md) and [ADR 0341](../../docs/adr/0341-the-conversation-beside-the-page.md).
 
 ## Build

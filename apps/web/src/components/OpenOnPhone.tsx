@@ -242,7 +242,11 @@ function ComputerCode({
   const link = signInLink(data.server, data.token);
   return (
     <div className="phone-code">
-      {data.code && <span className="phone-code__code">{data.code}</span>}
+      {data.code && (
+        <span className="phone-code__code" data-private="">
+          {data.code}
+        </span>
+      )}
       {validFor}
       <ol className="machine-pair__steps small">
         <li>

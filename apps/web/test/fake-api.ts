@@ -2011,6 +2011,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         ? {
             id: last.id,
             body: last.body,
+            ...(last.meta?.confidential === true ? { meta: { confidential: true } } : {}),
             createdAt: last.createdAt,
             authorType: last.author.type,
             authorId: last.author.id,

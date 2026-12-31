@@ -62,6 +62,7 @@ import { TYPED_VALUES } from "@/i18n";
 import { Trans } from "@/i18n/Trans";
 import { usePageTitle } from "@/lib/page-title";
 import { RECENT_ICON } from "@/lib/recents";
+import { sealed } from "@/lib/sealed";
 import { useToast } from "@/lib/toast";
 import "./home.css";
 // Its "Para você" draws the inbox's rows (Face, SystemFace, the calm card).
@@ -464,7 +465,7 @@ function RecentRow({ p, now }: { p: RecentPlace; now: number }) {
         ? previewBody(t, last.excerpt, last.meta, last.mediaKind)
         : null;
   return (
-    <li>
+    <li {...sealed(p)}>
       <button
         type="button"
         className="home-row ac-mediarow ac-mediarow--row"

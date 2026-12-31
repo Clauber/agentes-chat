@@ -362,6 +362,30 @@ export const LookBubblesStrong: Story = {
     </>
   ),
 };
+export const LookBubblesNoTimes: Story = {
+  name: "Look: bubbles in a side panel, no times",
+  decorators: [
+    (Story) => (
+      <div style={{ maxWidth: 336 }}>
+        <Story />
+      </div>
+    ),
+    inLook(look("bubbles", { names: false, faces: false })),
+  ],
+  args: { time: "", meta: undefined },
+  render: (args) => (
+    <>
+      <Message {...args} own>
+        <MessageText>Which of these computers is on?</MessageText>
+      </Message>
+      <Message {...args} agent avatar={ada} author="Ada">
+        <MessageText>
+          Two of them: the design laptop, in use since this morning, and the build server, which has been on all week.
+        </MessageText>
+      </Message>
+    </>
+  ),
+};
 const voiceLabels: VoicePlayerLabels = {
   play: "Play",
   pause: "Pause",

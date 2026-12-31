@@ -7,6 +7,7 @@ import { formatUserCode, locationText, normalizeUserCode } from "@agenteschat/cl
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, fakeDevicesOf, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 afterEach(() => cleanup());
 
@@ -45,6 +46,7 @@ describe("/conectar: confirm a computer's code", () => {
   test("shows the code, the computer and the warning; Conectar joins the chosen organization", async () => {
     const { state, router } = await open();
     expect(document.querySelector(".auth__codeValue")?.textContent).toBe("K7Q·4ZP");
+    expect(told()).not.toContain("K7Q");
     const page = document.querySelector(".connect-page") as HTMLElement;
     expect(page.textContent).toContain("MacBook do Walter");
     expect(page.textContent).toContain("macOS · walter-mbp");

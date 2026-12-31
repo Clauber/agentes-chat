@@ -107,6 +107,8 @@ export interface PreviewMeta {
   app?: { name: string };
   /** A plain reminder (`meta.reminder`): the apps lead its words with their own "Reminder" label, not the server's. */
   reminder?: true;
+  /** Said in a confidential thread (ADR 0190): the line is for people alone, so the web app marks it private (ADR 0341). */
+  confidential?: true;
 }
 
 /**
@@ -135,6 +137,7 @@ export function previewMeta(meta: Record<string, unknown> | null | undefined): P
   const app = appAuthorOf(meta);
   if (app) out.app = { name: app.name };
   if (meta.reminder === true) out.reminder = true;
+  if (meta.confidential === true) out.confidential = true;
   if (meta.bodyParams && typeof meta.bodyParams === "object") {
     out.bodyParams = meta.bodyParams as Record<string, unknown>;
   }

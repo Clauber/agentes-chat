@@ -391,6 +391,7 @@ function ShownOnce({ shown, onClose }: { shown: Shown; onClose: () => void }) {
       <DialogBody className="apps-token">
         <Alert tone="neutral">{t("apps.tokens.once")}</Alert>
         <CommandBlock
+          secret
           command={shown.value}
           copied={t(token ? "apps.tokens.copied" : "integrations.secretCopied")}
           copyLabel={token ? t("apps.tokens.copy") : undefined}

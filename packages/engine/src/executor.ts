@@ -167,7 +167,7 @@ import { splitLastQuestion } from "./brakes";
 import { hasPersonalBrowser } from "./browser/devices";
 import { browserElsewhere } from "./browser/handoff";
 import { isOpening, openPageNow } from "./browser/open-page";
-import { cleanPages, ownPartOf, pieceOf, sentBesidePage } from "./browser/page-ref";
+import { ownPartOf, pieceOf, sentBesidePage, sentBesideSite } from "./browser/page-ref";
 import { takeBrowserRun } from "./browser/pictures";
 import { agentBrowserProfiles } from "./browser/profiles";
 import { browserPlacePrompt, browsersPrompt, forgetMovedBrowser } from "./browser/tools";
@@ -3057,8 +3057,8 @@ async function executeRunInner(
   const canReviewImages =
     !isRightHand(agent) && ["read_file", "upload_file"].every((name) => granted.some((tool) => tool.name === name));
   let tools = presentTools(granted, isSensitive, ctx.loadedGroups);
-  /** Asked beside a page: the person's browser is where the work is (ADR 0341 §7). */
-  const besidePage = cleanPages(triggerRows[0]?.meta.pages).length > 0;
+  /** Asked beside a site: the person's browser is where the work is (ADR 0341 §7). */
+  const besidePage = sentBesideSite(triggerRows[0]?.meta);
   const browser = toolGroupKey({ scope: BROWSER_SCOPE });
   /** What a run on `kind` always lists: a run another agent started stays small, an email's has its own few tools. */
   const alwaysListed = async (kind: string) => {

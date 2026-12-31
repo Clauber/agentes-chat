@@ -9,6 +9,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { encode } from "uqr";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle, showIn } from "./render";
+import { told } from "./told";
 
 afterEach(() => {
   cleanup();
@@ -146,6 +147,8 @@ describe("Abrir no celular", () => {
     expect(state.calls.filter((c) => c.method === "account.phoneSignIn")).toHaveLength(2);
     expect(within(dialog).queryByRole("img", { name: "QR code para entrar no app agentes" })).toBeNull();
     expect(dialog.textContent).toContain("ABCD-EFGH");
+    // Whoever has it signs in as this person: no agent asked about this page is given it.
+    expect(told(dialog)).not.toContain("ABCD");
     expect(dialog.textContent).toMatch(/Vale por [23]:\d\d/);
     expect(
       within(dialog)

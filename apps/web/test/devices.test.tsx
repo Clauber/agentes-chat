@@ -12,6 +12,7 @@ import {
 } from "@agenteschat/client/lib/devices";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { deviceTarget } from "@/components/devices/DeviceNotice";
+import { rememberPublicUrl } from "@/lib/public-origin";
 import { createFakeApi, ENG_ID, fakeDevicesOf, fakeMachinesOf } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import {
@@ -29,6 +30,7 @@ import {
   SAM,
 } from "./fixtures/devices";
 import { renderApp, screen, settle, showIn } from "./render";
+import { pointed, told } from "./told";
 
 let home: string | undefined;
 /** The address this page is open at: the desktop app takes a pair link of an https server only. */
@@ -40,6 +42,7 @@ const servedAt = (url: string) => {
 afterEach(() => {
   cleanup();
   setSystemTime();
+  rememberPublicUrl(null);
   if (home) domWindow().happyDOM.setURL(home);
 });
 
@@ -736,6 +739,8 @@ describe("Settings › Devices", () => {
 
 describe("Connect a device", () => {
   test("a server: the one line, then the computer asking to join, then connected", async () => {
+    // As in the desktop app: the page at the server's address on this computer, its links at the one people open.
+    rememberPublicUrl("https://app.agentes.chat");
     const { state, devices, services } = await open(`/org/${ORG_ID}/settings/devices`);
     await click(screen().getByRole("button", { name: "Connect a device" }));
     const chooser = screen().getByRole("dialog", { name: "Connect a device" });
@@ -743,6 +748,11 @@ describe("Connect a device", () => {
     await click(within(chooser).getByRole("button", { name: /A server or VPS/ }));
     const dialog = screen().getByRole("dialog", { name: "Connect a server" });
     expect(dialog.querySelector("code")?.textContent).toBe("curl -fsSL https://app.agentes.chat/i/7KQ2-M9X1 | sh");
+    // The line lets a computer in: no agent asked about this page is given it, nor the address that has it.
+    expect(told(dialog)).not.toContain("7KQ2");
+    const script = within(dialog).getByRole("link", { name: "Read the script first" });
+    expect(script.getAttribute("href")).toBe("https://app.agentes.chat/i/7KQ2-M9X1");
+    expect(pointed(script)).toBe("");
     expect(dialog.textContent).toContain("Works once, for 10 minutes");
     expect(dialog.textContent).toContain("Waiting for the server…");
     await click(within(dialog).getByRole("radio", { name: "Windows" }));

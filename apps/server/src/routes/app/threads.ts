@@ -447,6 +447,10 @@ export function threadRoutes(deps: AppDeps) {
         })
         .nullable(),
       unread: z.boolean().openapi({ description: "Someone wrote there after your last action." }),
+      confidential: z
+        .literal(true)
+        .optional()
+        .openapi({ description: "Its title or its last line is from a confidential thread (ADR 0190)." }),
     })
     .openapi("RecentPlace");
   app.openapi(

@@ -21,6 +21,7 @@ import { createFakeAuth } from "./fake-auth";
 import { notification } from "./fakes/notifications";
 import { hintOf } from "./hint";
 import { renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 afterEach(() => {
   setSystemTime();
@@ -770,6 +771,8 @@ describe("People › Convites › Esperando você", () => {
     const dialog = screen().getByRole("dialog", { name: "Mande este link para Bruno Lima" });
     expect(dialog.textContent).toContain("Este servidor não manda e-mail. O link vale por 7 dias.");
     expect((within(dialog).getByRole("textbox") as HTMLInputElement).value).toBe("http://localhost:3000/invite/tok-r2");
+    // It lets in whoever has it: no agent asked about this page is given it.
+    expect(told(dialog)).not.toContain("tok-r2");
   });
 
   test("someone let in elsewhere (another admin, another tab) shows at once: in the people and the sidebar's count", async () => {

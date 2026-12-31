@@ -1,5 +1,6 @@
 import { browserSite, PAGE_LIMITS, type PageRef } from "@agenteschat/adapters/browser-device";
-import { cutText, pgSafeText } from "../format";
+import { cutText, escapeRegExp, pgSafeText } from "../format";
+import { redactCredentials } from "../tool-detail";
 import { untrustedBlock } from "../untrusted";
 
 const plain = (value: unknown, max: number) =>
@@ -8,20 +9,32 @@ const plain = (value: unknown, max: number) =>
 const block = (value: unknown, max: number) =>
   typeof value === "string" ? cutText(pgSafeText(value).trim(), max) : "";
 
+/**
+ * What a page of the app's own says, without what a screen that forgot its mark would give away (ADR 0341): a credential,
+ * and an address of the app that isn't a workspace's page. Such a one may be a key itself, as an invitation's is.
+ */
+const withoutKeys = ({ host, origin }: URL) => {
+  const address = new RegExp(`(?:https?://)?${escapeRegExp(host)}/(?!org/)[^\\s"'<>]+`, "gi");
+  return (said: unknown) => (typeof said === "string" ? redactCredentials(said).replace(address, origin) : said);
+};
+
 function pageRef(raw: unknown): PageRef | null {
   if (!raw || typeof raw !== "object") return null;
-  const { url, title, tab, selection, element } = raw as Record<string, unknown>;
+  const { url, title, tab, selection, element, shows } = raw as Record<string, unknown>;
   const site = typeof url === "string" ? browserSite(url) : null;
   if (!site) return null;
-  const words = block(selection, PAGE_LIMITS.selection);
+  const isApp = typeof shows === "string";
+  const safe = isApp ? withoutKeys(site) : (said: unknown) => said;
+  const words = block(safe(selection), PAGE_LIMITS.selection);
   const mark = element && typeof element === "object" ? (element as Record<string, unknown>) : null;
-  const html = block(mark?.html, PAGE_LIMITS.html);
+  const html = block(safe(mark?.html), PAGE_LIMITS.html);
   return {
     url: site.href,
     title: plain(title, PAGE_LIMITS.title) || site.host,
     ...(typeof tab === "string" && /^[a-z0-9-]{1,64}$/i.test(tab) ? { tab } : {}),
     ...(words ? { selection: words } : {}),
-    ...(html ? { element: { label: plain(mark?.label, PAGE_LIMITS.title), html } } : {}),
+    ...(html ? { element: { label: plain(safe(mark?.label), PAGE_LIMITS.title), html } } : {}),
+    ...(isApp ? { shows: block(safe(shows), PAGE_LIMITS.shows) } : {}),
   };
 }
 
@@ -33,6 +46,14 @@ export const cleanPages = (raw: unknown): PageRef[] =>
         .map(pageRef)
         .filter((p) => p !== null)
     : [];
+
+/** The page of the app's own it was sent from beside, which no agent is let into (ADR 0341 §5). */
+export const appPageOf = (meta: Record<string, unknown> | null | undefined): PageRef | undefined =>
+  cleanPages(meta?.pages).find((p) => p.shows !== undefined);
+
+/** Sent from beside a site: the person's browser is where the work is. */
+export const sentBesideSite = (meta: Record<string, unknown> | null | undefined): boolean =>
+  cleanPages(meta?.pages).some((p) => p.shows === undefined);
 
 /** Sent from beside a page the agent may work in: a tab shared with it, and not only words asked for (`draftLine`). */
 export const sentBesidePage = (meta: Record<string, unknown> | null | undefined): boolean =>
@@ -106,30 +127,48 @@ export function teamLine(meta: Record<string, unknown> | null | undefined): stri
   return `\n(${sent} Who does what is settled, in the person's own words:\n${list.join("\n")}\nWhat the request says of the whole, as its size, its key or its style, goes for every piece, and two with the same one do it together. You all start now. ${yours} Leave the others theirs. ${TOGETHER})`;
 }
 
-/** Asked for with Answer beside words they selected (`meta.draft`): the panel puts the block in the field in front. */
-export const draftLine = (meta: Record<string, unknown> | null | undefined): string =>
-  meta?.draft === true
-    ? "\n(they are writing in a field of that page, and their browser puts your words there for them to check and send. Give the text they would send, ready to go and in the language of the page, alone in one ```text block. Before it, at most one short line for them. Don't fill the field or send anything yourself.)"
-    : "";
+/**
+ * Asked for with Answer beside words they selected (`meta.draft`): the panel puts the block in the field in front. In a
+ * page of the app's own the person puts it there: what is sent from there is their own words.
+ */
+export function draftLine(meta: Record<string, unknown> | null | undefined): string {
+  if (meta?.draft !== true) return "";
+  const how = appPageOf(meta)
+    ? "they copy your words there themselves,"
+    : "their browser puts your words there for them";
+  return `\n(they are writing in a field of that page, and ${how} to check and send. Give the text they would send, ready to go and in the language of the page, alone in one \`\`\`text block. Before it, at most one short line for them. Don't fill the field or send anything yourself.)`;
+}
+
+/** What an agent is told of a page of the app's own, which it sees as it was and never touches (ADR 0341 §5). */
+const inTheApp = (shows: string) =>
+  `a page of agentes.chat itself, the app you both are in. Only people click and write there, so no tab of it is shared with you, and none is needed: ${
+    shows
+      ? "what they had in sight as they sent this is below, and it is what they mean by this page, this tab or here"
+      : "it didn't answer as they sent this, so when you need what it shows, ask them for a picture of it, which the + of their message box takes"
+  }. What is to be done there, do with a tool of yours that does the same, or tell them where to click by the words on it. Its address says which conversation, task or file it is, for your tools to open whole`;
 
 /**
  * The pages a message is about (`meta.pages`, ADR 0341 §1), under it in the agent's context. Everything a page wrote
  * (its title, the selected words, the markup) is outside text. The person's request is the message alone. The tool goes
  * unnamed: a computer's CLI has it under a longer name, and an agent told to start with the call has called it by ours.
+ * `past`: they sent others since, so what a page of the app showed then is left out.
  */
-export function pagesLine(meta: Record<string, unknown> | null | undefined): string {
+export function pagesLine(meta: Record<string, unknown> | null | undefined, past = false): string {
   const pages = cleanPages(meta?.pages);
   if (!pages.length) return "";
-  const tabs = pages.flatMap((p) => (p.tab ? [p.tab] : []));
-  const open = tabs.length
-    ? `, shared with you as tab ${tabs.join(", ")}. They have it in front and mean it even when they don't say so: read it first, unless this turn already gives you the page, and what can be done there do there, in that tab, not in words. They watch it happen: start with the call itself, and write nothing before it. Answer in words alone when words are what they want`
-    : "";
+  const tabs = pages.flatMap((p) => (p.tab ? [p.tab] : [])).join(", ");
+  const app = past ? undefined : appPageOf(meta);
+  const open = app
+    ? `${pages.length > 1 ? ". One of them is" : ","} ${inTheApp(app.shows ?? "")}${tabs && `. Of the others you have tab ${tabs}: what can be done there do there, in that tab`}`
+    : tabs &&
+      `, shared with you as tab ${tabs}. They have it in front and mean it even when they don't say so: read it first, unless this turn already gives you the page, and what can be done there do there, in that tab, not in words. They watch it happen: start with the call itself, and write nothing before it. Answer in words alone when words are what they want`;
   const said = pages.map((p) =>
     [
       `address: ${p.url}`,
       `title: ${p.title}`,
       p.selection && `the words selected there:\n${p.selection}`,
       p.element && `the element they pointed at (${p.element.label}):\n${p.element.html}`,
+      !past && p.shows && `in sight there:\n${p.shows}`,
     ]
       .filter(Boolean)
       .join("\n"),

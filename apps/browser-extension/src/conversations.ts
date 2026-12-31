@@ -328,15 +328,15 @@ export function useChats(credential: Credential | undefined, ids: string[]) {
   }, []);
   /**
    * One request, to one agent or to several at once, each in their own conversation. It shows at once, with the page
-   * it is about; `there` says what each agent calls each page's tab, once they are on it, and the page as it reads it.
-   * `begins`: the server settled what of it is this agent's.
+   * it is about; `there` says what each agent has of each page, once they are on it (its tab, or what the app's own
+   * shows), and the page as it reads it. `begins`: the server settled what of it is this agent's.
    */
   const send = useCallback(
     (
       to: string[],
       body: string,
       about: PageRef[],
-      there: (ids: string[]) => Promise<(id: string) => { tabs: (string | undefined)[]; seen?: string }>,
+      there: (ids: string[]) => Promise<(id: string) => { has: Pick<PageRef, "tab" | "shows">[]; seen?: string }>,
       begins: (id: string, piece: Piece) => void,
       { files = [], ...extra }: { steer?: "now"; draft?: boolean; files?: File[] } = {},
     ) => {
@@ -371,8 +371,8 @@ export function useChats(credential: Credential | undefined, ids: string[]) {
               try {
                 const api = line.current;
                 if (!api) throw new Problem("offline");
-                const { tabs, seen } = (await on)(id);
-                const pages = about.map((page, n) => ({ ...page, tab: tabs[n] }));
+                const { has, seen } = (await on)(id);
+                const pages = about.map((page, n) => ({ ...page, ...has[n] }));
                 // Each conversation has its own copy, as a file attached in the app does. What is up stays up.
                 for (const file of files.slice(attachments.length))
                   attachments.push((await api.file(id, await encoded(file))).id);

@@ -221,8 +221,13 @@ export interface PageRef {
   selection?: string;
   /** The one element they pointed at: its name and its markup. */
   element?: { label: string; html: string };
+  /**
+   * Of a page of the app's own, which no agent is let into (ADR 0341 §5): what the person had in sight there as they
+   * sent it. Empty when it didn't answer.
+   */
+  shows?: string;
 }
-export const PAGE_LIMITS = { pages: 5, title: 160, selection: 6_000, html: 3_000, context: 16_000 };
+export const PAGE_LIMITS = { pages: 5, title: 160, selection: 6_000, html: 3_000, shows: 8_000, context: 16_000 };
 
 export const BROWSER_DEVICE_PATH = "/api/browser-devices";
 

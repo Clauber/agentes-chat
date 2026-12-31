@@ -6,7 +6,8 @@ setupDom();
 import { type ApiClient, keys, type WebhookSetup } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { openRoutine, renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 /** A GitHub or Sentry event routine: the form sets up that service's webhook in place, Testar turns it green. */
 
@@ -97,6 +98,29 @@ describe("Rotinas: a GitHub or Sentry event's webhook", () => {
       event: "github.pr_opened",
       github: { repos: ["octo-org/app"], sameRepoOnly: false, maxRunsPerPr: 3 },
     });
+  });
+
+  test("a pull request routine nothing reaches shows what to paste in GitHub, and its secret is told to no agent", async () => {
+    const base = createFakeApi(seedState());
+    const list = async (orgId: string) =>
+      (await base.routines.list(orgId)).map((r) => ({ ...r, state: "needs_webhook" as const }));
+    const api: ApiClient = { ...base, routines: { ...base.routines, list } };
+    await api.routines.create(ORG_ID, {
+      name: "Revisar PRs",
+      agentId: seedState().agents[0]?.id ?? "",
+      prompt: "Revise o PR.",
+      target: { type: "dm" },
+      trigger: { type: "event", event: "github.pr_opened" },
+    });
+    await renderApp(`/org/${ORG_ID}/routines`, { api });
+    await settle(8);
+    const page = await openRoutine("Revisar PRs");
+    await settle(6);
+    expect(page.textContent).toContain("/api/webhooks/github/");
+    expect(page.textContent).toContain("gh-secret-1234");
+    // Whoever has it signs a call as GitHub: no agent asked about this page is given it.
+    expect(told(page)).toContain("/api/webhooks/github/");
+    expect(told(page)).not.toContain("gh-secret");
   });
 
   test("Testar waits for the first call and turns green once it comes", async () => {

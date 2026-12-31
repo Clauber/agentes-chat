@@ -758,7 +758,7 @@ function DeviceSignIn({
 /** A code to type, large, in the two halves it's read in (WhatsApp's on the phone, HeyGen's on its page). */
 function PairCode({ code, label }: { code: string; label: string }) {
   return (
-    <div className="plugin-pair" role="img" aria-label={`${label}: ${code}`}>
+    <div className="plugin-pair" role="img" aria-label={`${label}: ${code}`} data-private="">
       <span>{code.slice(0, 4)}</span>
       <span className="plugin-pair__dash" aria-hidden="true">
         –

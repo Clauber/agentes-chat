@@ -218,7 +218,7 @@ function GitHubSteps(props: { url: string | null; secret: string | null; oneClic
       </li>
       <li>
         <span className="small">{t("routines.setup.github.secret")}</span>
-        {props.secret && <CommandBlock command={props.secret} copied={t("routines.setup.copied")} />}
+        {props.secret && <CommandBlock secret command={props.secret} copied={t("routines.setup.copied")} />}
       </li>
       <li>
         <span className="small">{t("routines.setup.github.events")}</span>

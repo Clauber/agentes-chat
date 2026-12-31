@@ -18,6 +18,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { generateSecretKeyPair } from "../../../packages/adapters/src/secret-box";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState } from "./fake-api";
 import { afterSealing, renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 /*
  * Settings › Vault and the secret request card's "Save to the Vault" (ADR 0144), against a fake Vault: the lists and
@@ -681,6 +682,8 @@ describe("Import .env and moving an item (ADR 0144 §11)", () => {
     expect(within(dialog).getByRole("alert").textContent).toBe(t("vault.env.none"));
 
     await type(within(dialog).getByLabelText(t("vault.env.paste")), ENV_TEXT);
+    // Pasted or shown below, a value is for the person's eyes: no agent asked about this page is given it.
+    expect(told(dialog)).not.toContain("not-real");
     await click(review);
     await settle(2);
     expect(envRows().map((r) => [r.querySelector("code")?.textContent, r.dataset.state])).toEqual([
@@ -704,6 +707,7 @@ describe("Import .env and moving an item (ADR 0144 §11)", () => {
     expect(dialog.textContent).not.toContain("db.example.com");
     await click(within(dialog).getByRole("button", { name: t("vault.env.show", { name: "ACME_DB_URL" }) }));
     expect(stateOf("ACME_DB_URL")?.textContent).toContain("postgres://bruno@db.example.com/app");
+    expect(told(dialog)).not.toContain("db.example.com");
     expect(dialog.textContent).not.toContain("not-real");
     await click(within(dialog).getByRole("button", { name: t("vault.env.hide", { name: "ACME_DB_URL" }) }));
     expect(dialog.textContent).not.toContain("db.example.com");
@@ -1109,6 +1113,7 @@ describe("the secret request card: Save to the Vault (ADR 0144)", () => {
     );
     const filled = within(code).getAllByRole("textbox") as HTMLInputElement[];
     expect(filled.map((b) => b.value)).toEqual(["4", "8", "2", "1", "0", "7"]);
+    expect(told(code)).toBe("");
     // The agent asked before the code came: one of 8 digits gets its boxes and goes.
     await act(async () =>
       fireEvent.paste(filled[0] as HTMLInputElement, { clipboardData: { getData: () => "4821 0793" } }),

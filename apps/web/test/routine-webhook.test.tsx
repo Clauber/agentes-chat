@@ -9,6 +9,7 @@ import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { routineRun } from "./fakes/planning";
 import { hintOf, shownText } from "./hint";
 import { openRoutine, renderApp, routineRow, screen, settle } from "./render";
+import { told } from "./told";
 
 /** ADR 0106: a routine started by a call to its own address, on its page and in the form. */
 
@@ -89,6 +90,12 @@ describe("Rotinas: started by a webhook", () => {
     // The example signs its body with the secret just made.
     expect(page.textContent).toMatch(/SECRET='secret_\w+'/);
     expect(page.textContent).toContain("X-Agentes-Signature: sha256=$SIG");
+    // Whoever has the address or the secret calls the routine: no agent asked about this page is given them.
+    expect(told(page)).toContain("Copie o segredo agora.");
+    for (const key of [url, /secret_\w+/]) {
+      expect(page.textContent).toMatch(key);
+      expect(told(page)).not.toMatch(key);
+    }
 
     await click(within(page).getByRole("button", { name: "Gerar novo endereço" }));
     expect(page.textContent).toContain("O endereço atual para de funcionar na hora.");

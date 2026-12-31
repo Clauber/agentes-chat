@@ -13,6 +13,7 @@ import { generateSecretKeyPair, openSecret } from "../../../packages/adapters/sr
 import { appCss } from "./app-css";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { afterSealing, renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 afterEach(() => cleanup());
 
@@ -142,6 +143,8 @@ describe("secret requests (ADR 0027)", () => {
     const card = screen().getByRole("group", { name: "Pedido de segredo de Ada" });
     const box = card.querySelector("textarea.ac-input--masked") as HTMLTextAreaElement;
     await type(box, PEM);
+    // Nor is it told to an agent asked about this page.
+    expect(told()).not.toContain("not-a-real-key");
     await click(within(card).getByRole("button", { name: "Enviar" }));
     await afterSealing(() => expect(asked.state.calls.some((c) => c.method === "secrets.deliver")).toBe(true));
     expect(await opened(asked, pair.privateKey, "DEPLOY_KEY", target)).toBe(PEM);

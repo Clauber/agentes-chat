@@ -20,6 +20,7 @@ import { MessageBody } from "@/chat/MessageBody";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { sealed } from "@/lib/sealed";
 import { CodingIndicator } from "./CodingIndicator";
 import { SessionLogo } from "./SessionLogo";
 import { useOpenCodingSession } from "./session-context";
@@ -42,6 +43,7 @@ export function CodingOrigin({ root, requestId }: { root: ChatMessage; requestId
       own={me.user.id === request.author.id}
       avatar={<ActorAvatar actor={{ type: "person", id: request.author.id }} name={name} />}
       time={<time dateTime={request.createdAt}>{formatTime(i18n.language, request.createdAt)}</time>}
+      {...sealed(cached?.meta)}
     >
       <MessageText>
         <MessageBody body={request.body} resolveMention={dir.mentionName} mentionTone={dir.mentionTone} />

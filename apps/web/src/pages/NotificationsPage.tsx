@@ -130,6 +130,7 @@ import { useInboxWaiting } from "@/hooks/useInboxWaiting";
 import { matchesNow } from "@/hooks/useMatchMedia";
 import { lookOf } from "@/lib/look";
 import { usePageTitle } from "@/lib/page-title";
+import { sealed } from "@/lib/sealed";
 import { useToast } from "@/lib/toast";
 import {
   ApprovalLinesProvider,
@@ -442,7 +443,7 @@ function ThreadReplies({
                 <b>{dir.authorName(m.author, m.meta)}</b>
                 <small>{whenText(t, i18n.language, m.createdAt)}</small>
               </div>
-              <p>
+              <p {...sealed(m.meta)}>
                 <Snippet text={plainLine(textOrMedia(t, m.body, m.meta))} mine={mine} />
               </p>
             </div>

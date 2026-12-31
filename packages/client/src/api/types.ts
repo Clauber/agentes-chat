@@ -5326,6 +5326,8 @@ export interface RecentPlace {
   } | null;
   /** Someone wrote there after my last action. */
   unread: boolean;
+  /** Its title or its last line is from a confidential thread (ADR 0190). Absent: it isn't, or an older server. */
+  confidential?: true;
 }
 
 /** A bearer link is returned only to someone who can change sharing. */

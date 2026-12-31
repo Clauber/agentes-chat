@@ -1035,6 +1035,7 @@ function ConnectStep({
                 }}
                 placeholder="https://"
                 inputMode="url"
+                data-private=""
               />
             </Field>
           )}
@@ -1150,6 +1151,7 @@ function ConnectStep({
                         placeholder={def?.serverUrl}
                         value={address}
                         onChange={(e) => setAddress(e.target.value)}
+                        data-private=""
                       />
                     </Field>
                   )}

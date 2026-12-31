@@ -23,6 +23,8 @@ export default defineConfig({
   ],
   build: {
     target: "chrome116",
+    // The panel's own policy takes no font written into its stylesheet, as the smallest ones would be.
+    assetsInlineLimit: 0,
     modulePreload: false,
     rolldownOptions: {
       onwarn(warning, warn) {

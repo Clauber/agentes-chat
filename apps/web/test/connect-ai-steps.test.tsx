@@ -32,6 +32,7 @@ import {
 } from "./fake-api";
 import { hintOf, shownText } from "./hint";
 import { renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 afterEach(() => cleanup());
 
@@ -466,6 +467,8 @@ describe("Conectar uma IA: which AI, then its own steps", () => {
     expect(popup.location.href).toBe("https://auth.openai.com/codex/device");
     expect(states()).toEqual(["done", "done", "now"]);
     expect(within(panel).getByLabelText("Código para o ChatGPT").textContent).toBe("ABCD-1234");
+    // A sign-in's code is for the person alone: no agent asked about this page is given it.
+    expect(told(panel)).not.toContain("ABCD-1234");
     expect(shownText(panel)).toContain("Digite este código na página que abrir.");
     expect(shownText(panel)).not.toContain("Foi você");
     expect(within(panel).getByRole("link", { name: "Abrir de novo" })).toBeTruthy();
@@ -2518,6 +2521,7 @@ describe("A sign-in through a restart of the server or a reconnect of its comput
     await settle(6);
     expect(tries).toBe(0);
     expect(field.value).toBe("c0de#st4te");
+    expect(told(panel)).not.toContain("c0de");
     expect(shownText(panel)).not.toContain("Não deu para enviar o código");
     const send = within(panel).getByRole("button", { name: "Enviar ao MacBook" }) as HTMLButtonElement;
     expect(send.disabled).toBe(true);

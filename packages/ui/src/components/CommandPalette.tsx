@@ -23,6 +23,8 @@ export interface PaletteItem {
    * finds the subject, not every option of it, so "ada" lists Ada once; one more word ("ada model") finds the option.
    */
   subject?: string;
+  /** Its words are private (`data-private`, ADR 0341): no agent asked about the page is told them. */
+  isPrivate?: boolean;
   onSelect: () => void;
 }
 
@@ -214,6 +216,7 @@ export function CommandPalette({
                       aria-setsize={shown.length}
                       aria-selected={i === current}
                       data-active={i === current || undefined}
+                      data-private={item.isPrivate ? "" : undefined}
                       className={cx("ac-menu__item", "ac-palette__item")}
                       onPointerMove={() => {
                         if (i !== current) setActive(i);

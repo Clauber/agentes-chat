@@ -32,7 +32,7 @@ import { findsAgent, NO_PERSON, speakerFor, viaAgent } from "./audience";
 import { messageRoot, runAuthority, runPerson, UUID } from "./authority";
 import { type BlockSpecReader, blockStateNotes } from "./block-state";
 import { isSandboxedBrain } from "./brains/types";
-import { draftLine, pagesLine, teamLine } from "./browser/page-ref";
+import { appPageOf, draftLine, pagesLine, teamLine } from "./browser/page-ref";
 import { caches } from "./cache";
 import { recapNote } from "./calls/recap-text";
 import { askingCallOf, unsayable } from "./calls/waiting";
@@ -3234,14 +3234,14 @@ function fileList(meta: Message["meta"] | undefined): string {
  * send them with its file tools instead of searching the Drive for a file by name. Then a voice message's recording by
  * its clip id, which the file tools resolve on demand (ADR 0100), and what the message points at in a live file
  * (`meta.liveRef`, ADR 0199), the coding sessions it mentions (ADR 0320) and the pages it was sent beside (`meta.pages`,
- * ADR 0341).
+ * ADR 0341; `past`: a later message says what the app's own page shows by now).
  */
-export function attachedLine(m: Pick<Message, "meta">): string {
+export function attachedLine(m: Pick<Message, "meta">, past = false): string {
   const list = fileList(m.meta);
   const files = list
     ? `\n(attached files: ${list}; open each with read_artifact before you answer about it; if one is unreadable to you, give the reason and way out the tool gave)`
     : "";
-  return `${files}${recordingLine(m.meta)}${liveRefLine(m.meta)}${codingRefsLine(m.meta)}${pagesLine(m.meta)}${draftLine(m.meta)}${teamLine(m.meta)}`;
+  return `${files}${recordingLine(m.meta)}${liveRefLine(m.meta)}${codingRefsLine(m.meta)}${pagesLine(m.meta, past)}${draftLine(m.meta)}${teamLine(m.meta)}`;
 }
 
 /** A voice message's recording, for when the voice itself is needed (`voiceRecording`); its words are the body. */
@@ -4029,6 +4029,9 @@ export function toTurns(
         !taskNotice(m) &&
         m.body.trim(),
     )?.id;
+  // What a page of the app showed reads once, with the last message sent from beside one: whole at each of them, a
+  // person who stays on a page would have it there as many times as they wrote.
+  const latestSight = [...history].reverse().find((m) => appPageOf(m.meta))?.id;
   // Long messages before the last `KEEP_WHOLE` come cut short, with how to reopen them (token-trim B9). The cut ends at
   // an anchor, so it moves every few messages, not every run: the cached history changes once per move.
   const end = options.cutOld ? history.length - KEEP_WHOLE : 0;
@@ -4103,7 +4106,7 @@ export function toTurns(
     // Quote reply, files and a GIF or a sticker (ADR 0091): from the meta written at post time (no query here).
     const media = mediaOf(m.meta);
     const text = cutIds.has(m.id) ? cutOld(m) : m.body;
-    const said = `${quotedLine(m.meta)}${quotesLine(m.meta)}${mailOf(m) ? mailText(text) : outsideWords ? neutralizeUntrusted(text) : text}${own ? "" : attachedLine(m)}`;
+    const said = `${quotedLine(m.meta)}${quotesLine(m.meta)}${mailOf(m) ? mailText(text) : outsideWords ? neutralizeUntrusted(text) : text}${own ? "" : attachedLine(m, m.id !== latestSight || oldIds.has(m.id))}`;
     const body = media && !own ? [said, mediaLine(media, names)].filter(Boolean).join("\n") : said;
     const edited = m.authorType === "person" && m.editedAt ? `, edited (before: expand ${m.id})` : "";
     const notes = [

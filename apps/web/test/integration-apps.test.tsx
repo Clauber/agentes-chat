@@ -6,6 +6,7 @@ setupDom();
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 /** Settings › Connectors › Integrations and an integration app's message in the chat (ADR 0251). */
 
@@ -42,6 +43,7 @@ describe("Configurações › Conectores › Integrações", () => {
     expect(screen().getByRole("dialog", { name: "Token de Bot de suporte" })).toBeTruthy();
     const done = dialog().getByRole("button", { name: "Já copiei" }) as HTMLButtonElement;
     expect(done.disabled).toBe(true);
+    expect(told()).not.toMatch(/agi_\w/);
     await click(dialog().getByRole("button", { name: "Copiar token" }));
     expect(copied[0]).toMatch(/^agi_/);
     expect(done.disabled).toBe(false);

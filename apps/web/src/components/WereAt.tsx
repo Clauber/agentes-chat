@@ -47,7 +47,7 @@ export function WereAt() {
     if (!p) return;
     storage.set(STORAGE_KEYS.toldPlaces, withTold(told, p));
     toast.show(
-      wereAtText(t, p),
+      { text: wereAtText(t, p), confidential: p.confidential },
       "neutral",
       { label: t("recents.open"), run: () => goToTarget(navigate, org.id, recentTarget(p)) },
       `${recentWhere(t, p)} · ${recentDid(t, p)}`,

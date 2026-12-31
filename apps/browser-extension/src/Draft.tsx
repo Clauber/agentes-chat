@@ -14,8 +14,8 @@ export type Placed = "in" | "out";
 export type DraftActs = {
   /** What became of a message's words on the page, by the message's id. */
   placed: Record<string, Placed>;
-  /** The person is in a field on the page that takes them. */
-  field: boolean;
+  /** Whether the person is in a field on the page that takes them. None: no field of this page does. */
+  field?: boolean;
   put: (id: string, text: string) => void;
   undo: (id: string) => void;
   shorter: () => void;
@@ -47,7 +47,7 @@ export function DraftCard({
         <>
           <p className="placed" aria-live="polite">
             {isIn && <Icon name="check" size={18} tone="ok" />}
-            {isIn ? t("itsThere") : !acts.field && t("whichField")}
+            {isIn ? t("itsThere") : acts.field === false && t("whichField")}
           </p>
           <div className="choices">
             {isIn ? (

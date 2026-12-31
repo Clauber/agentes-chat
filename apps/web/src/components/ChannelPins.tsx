@@ -11,6 +11,7 @@ import { useChannelActions } from "@/components/channel-actions";
 import { HeaderList } from "@/components/HeaderList";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { sealed } from "@/lib/sealed";
 import "./threads/threads.css";
 import { ErrorState, LoadingList } from "@/components/Loading";
 
@@ -29,7 +30,7 @@ export function ChannelPinnedBar(props: { channelId: string; channelName?: strin
     <PinsPopover {...props} align="start">
       <button type="button" className="pinbar" aria-label={t("channel.pins.button", { count: pins.length })}>
         <Icon name="pin" size={14} />
-        <span className="pinbar__text">
+        <span className="pinbar__text" {...sealed(latest.message.meta)}>
           <b>{dir.authorName(latest.message.author, latest.message.meta)}</b> {pinPreview(t, latest)}
         </span>
         {pins.length > 1 && <CountChip>{pins.length}</CountChip>}
@@ -139,7 +140,9 @@ function PinsPopover({
                   <b>{name}</b>
                   <small className="pins-pop__time ac-tail">{clockAt(i18n.language, p.message.createdAt)}</small>
                 </span>
-                <small className="ac-mediarow__body thread-pop__sub">{pinPreview(t, p)}</small>
+                <small className="ac-mediarow__body thread-pop__sub" {...sealed(p.message.meta)}>
+                  {pinPreview(t, p)}
+                </small>
               </button>
               {mayUnpin && (
                 <CloseButton

@@ -118,7 +118,9 @@ export type ToPage =
   | { type: "unmark" }
   /** `auto`: only where nothing of the person's is written. */
   | { type: "put"; id: number; text: string; auto: boolean }
-  | { type: "undo"; id: number };
+  | { type: "undo"; id: number }
+  /** What the person has in sight there, in words. Asked only of a page of the app's own. */
+  | { type: "sight"; id: number };
 export type FromPage =
   | { type: "act"; act: PageAct; selection: string }
   /** `view`: where it stands, as a CSS inset of what is in sight. None: a private field is there, so no picture goes. */
@@ -127,7 +129,7 @@ export type FromPage =
   | { type: "unpicked" }
   /** Whether the person is in a field that takes the agent's words, and whether a whole answer goes there: empty, with room. */
   | { type: "field"; here: boolean; ready: boolean }
-  | { type: "done"; id: number; ok: boolean };
+  | { type: "done"; id: number; ok: boolean; text?: string };
 
 /** What a page of the app asks through `bridge.ts`: who is there, and the panel, open on the person's click. */
 export type BridgeMessage = "hello" | "open" | "pairing-gesture";

@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { sealed } from "@/lib/sealed";
 import { type MediaPin, pinAt, pinFlips } from "./marks";
 import "./pins.css";
 
@@ -88,6 +89,7 @@ export function MediaPins({
             )}
             data-pin={pin.message.id}
             data-flip={pinFlips(at.x) || undefined}
+            {...sealed(pin.message.meta)}
             style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }}
             aria-label={t("live.canvas.comment.pin", { n: pin.n, name })}
             title={
@@ -140,7 +142,11 @@ function PinPeek({ pin, name }: { pin: MediaPin; name: string }) {
         <b>{name}</b>
         <time dateTime={pin.message.createdAt}>{when}</time>
       </div>
-      {words && <p className="mf-peek__words">{words.length > 220 ? `${words.slice(0, 219)}…` : words}</p>}
+      {words && (
+        <p className="mf-peek__words" {...sealed(pin.message.meta)}>
+          {words.length > 220 ? `${words.slice(0, 219)}…` : words}
+        </p>
+      )}
       <span className="mf-peek__go">{t("files.comments.peekOpen")}</span>
     </div>
   );

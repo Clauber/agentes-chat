@@ -211,7 +211,7 @@ export function ConnectPage({ code }: { code: string }) {
           </div>
         </AuthSays>
         <div className="auth__step">
-          <div className="auth__code">
+          <div className="auth__code" data-private="">
             <span className="auth__codeValue" role="img" aria-label={`${t("connect.code")}: ${code}`}>
               {formatUserCode(code)}
             </span>

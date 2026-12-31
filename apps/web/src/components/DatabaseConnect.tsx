@@ -336,6 +336,8 @@ function ConnectStep({
               autoComplete="off"
               data-1p-ignore
               data-lpignore="true"
+              // It holds the database's password: no agent told what is on this page is given it.
+              data-private=""
               spellCheck={false}
               value={url}
               placeholder={t("database.urlPlaceholder")}

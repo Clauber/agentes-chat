@@ -11,6 +11,7 @@ import { forgetEndedSignIn, rememberSignIn, takeUnfinishedSignIn } from "@/lib/r
 import { connectedWho, openStore, toastAction, toasts } from "./catalog";
 import { ADA_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 /**
  * A sign-in through the computer (ADR 0299) in the web's connect dialog: each state says its cause with one way on.
@@ -200,6 +201,7 @@ describe("connecting through the computer", () => {
       const summary = dialog().querySelector("summary");
       if (summary && !summary.parentElement?.hasAttribute("open")) await click(summary);
       await type(within(dialog()).getByLabelText("Endereço dessa página"), text);
+      expect(told()).not.toContain("code=");
       await click(within(dialog()).getByRole("button", { name: "Concluir" }));
       await settle(3);
     };

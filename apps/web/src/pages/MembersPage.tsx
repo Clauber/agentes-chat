@@ -452,6 +452,7 @@ function PasswordLinkDialog({
           <Field label={t("members.passwordLink.label")} id="password-link">
             <AffixInput
               readOnly
+              data-private=""
               value={url ?? ""}
               placeholder={t("members.passwordLink.making")}
               action={

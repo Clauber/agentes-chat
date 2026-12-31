@@ -59,11 +59,15 @@ export function withToldThere(target: object, wish: ToldThere | null): Record<st
 
 /**
  * A message's `meta` as its readers get it. Whose outside chat it or what comes of it also goes to, and whether it got
- * there, is that person's own matter: only a relay to someone else (§13) stays.
+ * there, is that person's own matter: only a relay to someone else (§13) stays. What a page of the app showed (ADR 0341
+ * §5) is for the agent alone: long, and drawn nowhere.
  */
 export function metaForReaders(meta: Record<string, unknown>): Record<string, unknown> {
   const own = (meta.surfaceRelay as { own?: unknown } | undefined)?.own === true;
-  return Object.fromEntries(Object.entries(meta).filter(([k]) => !k.startsWith(KEY) && !(own && k === "surfaceRelay")));
+  const kept = Object.entries(meta).filter(([k]) => !k.startsWith(KEY) && !(own && k === "surfaceRelay"));
+  return Object.fromEntries(
+    kept.map(([k, v]) => (k === "pages" && Array.isArray(v) ? [k, v.map(({ shows: _, ...page }) => page)] : [k, v])),
+  );
 }
 
 const LINK_WAY =

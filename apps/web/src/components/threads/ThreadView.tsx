@@ -28,6 +28,7 @@ import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { publicOrigin } from "@/lib/public-origin";
+import { sealed } from "@/lib/sealed";
 import { useToast } from "@/lib/toast";
 import { useFollowToggle, useThreadControls, useThreadFlows, useThreadWork } from "./ThreadBits";
 import "./threads.css";
@@ -427,7 +428,9 @@ export function ContextBlock({ thread }: { thread: ThreadInfo }) {
                     <b>{name}</b>
                     <span>{formatTime(i18n.language, m.createdAt)}</span>
                   </span>
-                  <span className="thread-context__excerpt">{quoteExcerpt(textOrMedia(t, m.body, m.meta))}</span>
+                  <span className="thread-context__excerpt" {...sealed(m.meta)}>
+                    {quoteExcerpt(textOrMedia(t, m.body, m.meta))}
+                  </span>
                 </span>
               </Link>
             );

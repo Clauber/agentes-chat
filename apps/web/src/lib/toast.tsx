@@ -15,6 +15,7 @@ import {
 } from "react";
 import { createPortal } from "react-dom";
 import { AgentWho, PersonWho } from "@/components/AgentAvatar";
+import { sealed } from "./sealed";
 
 /**
  * Minimal toasts in the design language (glass, overlay shadow, icon + words, the tone's soft glow from the right).
@@ -30,6 +31,8 @@ export interface Toast {
   actions?: ToastAction[];
   /** The agent the words name: its face goes before its name. */
   who?: ToastWho;
+  /** It says something of a confidential thread (`sealed`). */
+  confidential?: boolean;
   /** In place of the tone's icon. */
   icon?: IconName;
   /** Its time is up: it plays its exit (`.ac-toast[data-leaving]`, `--dur-fast`) before it goes. */
@@ -46,8 +49,8 @@ export interface ToastWho {
   person?: { image?: string | null };
 }
 
-/** Words for a toast: plain, or naming someone (`who`), drawn with their face before their name. */
-export type ToastText = string | { text: string; who: ToastWho };
+/** Words for a toast: plain, or naming someone (`who`), drawn with their face before their name, or `confidential`. */
+export type ToastText = string | ({ text: string } & Pick<Toast, "who" | "confidential">);
 
 export interface ToastAction {
   label: string;
@@ -109,7 +112,7 @@ export function createToastStore() {
         id: nextId++,
         tone,
         text,
-        ...(typeof words === "string" ? {} : { who: words.who }),
+        ...(typeof words === "string" ? {} : { who: words.who, confidential: words.confidential }),
         ...(detail ? { detail } : {}),
         ...(icon ? { icon } : {}),
         ...(actions.length > 0 ? { actions } : {}),
@@ -205,6 +208,7 @@ export function ToastProvider({
               className={`ac-toast ac-toast--${toast.tone}`}
               role={toast.tone === "error" ? "alert" : "status"}
               data-leaving={toast.leaving || undefined}
+              {...sealed(toast)}
             >
               <Icon name={toast.icon ?? TONE_ICON[toast.tone]} />
               {/* Actions that don't fit beside the words go under them, the × stays beside the first line. */}

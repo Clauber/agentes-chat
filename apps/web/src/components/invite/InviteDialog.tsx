@@ -548,6 +548,7 @@ function LinkForm({
             data-empty={!shown || undefined}
             onFocus={(e) => e.currentTarget.select()}
             aria-describedby="invite-link-until"
+            data-private=""
           />
           <Button
             variant={shown ? "default" : "primary"}

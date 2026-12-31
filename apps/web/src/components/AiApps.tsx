@@ -645,6 +645,7 @@ export function TokenDialog({ onClose }: { onClose: () => void }) {
         <DialogBody className="apps-token">
           <Alert tone="neutral">{t("apps.tokens.once")}</Alert>
           <CommandBlock
+            secret
             command={secret}
             copied={t("apps.tokens.copied")}
             copyLabel={t("apps.tokens.copy")}

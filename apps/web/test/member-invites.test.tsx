@@ -20,6 +20,7 @@ import {
 } from "./fake-api";
 import { hintOf } from "./hint";
 import { openChannelSettings, renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 /*
  * Bringing a teammate in (ADR 0090, 0184): the one invite dialog (E-mail or Link, then Para, Cargo, Canais and
@@ -461,6 +462,8 @@ describe("the invite dialog, one screen", () => {
       { roleIds: [SUPORTE], channelIds: [SUPORTE_CH], agentIds: [MAX_ID], expiresIn: "30d", maxUses: null },
     ]);
     expect(field().value).toBe("http://localhost:3000/invite/link-2");
+    // It lets in whoever has it: no agent asked about this page is given it.
+    expect(told(dialog())).not.toContain("/invite/");
     const writes = await withClipboard(() => click(within(dialog()).getByRole("button", { name: "Copiar link" })));
     expect(writes).toEqual(["http://localhost:3000/invite/link-2"]);
     expect(within(dialog()).getByRole("button", { name: "Copiado" })).toBeTruthy();
@@ -655,6 +658,7 @@ describe("People › Convites", () => {
     expect((within(edit).getByLabelText("Link") as HTMLInputElement).value).toBe(
       "http://localhost:3000/invite/link-sup",
     );
+    expect(told(edit)).not.toContain("/invite/");
     expect([...edit.querySelectorAll(".ac-field__label")].map((l) => l.textContent)).toEqual([
       "Link",
       "Cargo",

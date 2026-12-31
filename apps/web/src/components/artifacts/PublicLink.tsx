@@ -83,6 +83,7 @@ export function PublicLink({ artifactId }: DriveLinkTarget) {
                 ref={address}
                 dir="ltr"
                 readOnly
+                data-private=""
                 value={publicUrl}
                 aria-label={t("publicLink.title")}
                 onFocus={(event) => event.currentTarget.select()}

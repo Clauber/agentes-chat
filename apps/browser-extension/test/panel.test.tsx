@@ -267,30 +267,110 @@ test("a message is about the page in front from the moment it is there, though t
   expect(browser.sent("POST chat/nina")).toMatchObject([{ pages: [{ url: prices.url, title: "Prices" }] }]);
 });
 
-test("beside a page of the app itself, at whichever address, a message is about no page", async () => {
-  const panel = await start({ tabs: [orders, { id: 2, url: "https://chat.example.org/", title: "Ana" }] });
-  const about = () => panel.el.querySelector(".ac-composer")?.textContent ?? "";
-  const own = { selection: "", fields: 0, isOwn: true };
-  browser.glance(2, own);
-  await browser.front(2);
-  expect(about()).not.toContain("Ana");
-  // Nor does it come and go there each time that page is looked at again.
-  let isThere = false;
+/** A page of the app's own, at the server's address and at another one that only the page itself tells of. */
+const devices = { id: 2, url: "https://app.example.com/org/org/settings/devices", title: "Devices" };
+const elsewhere = { id: 3, url: "https://chat.example.org/org/org/c/sales", title: "Sales" };
+const beside = async (page: typeof devices) => {
+  const panel = await start({ tabs: [orders, page] });
+  browser.glance(page.id, { selection: "", fields: 1, isOwn: page === elsewhere });
+  browser.sight(page.id, `In sight on ${page.title}`);
+  await browser.front(page.id);
+  return panel;
+};
+
+for (const page of [devices, elsewhere])
+  test(`a message beside ${page.url} takes along what is in sight there, and lets no agent into the app`, async () => {
+    const panel = await beside(page);
+    expect(panel.el.querySelector(".ac-composer")?.textContent).toContain(page.title);
+    // The first page a browser just connected has beside it: a greeting, and nothing an agent can't do here.
+    await until(() => panel.text().includes("What are we doing?"), "the greeting");
+    expect(panel.find("Summarize this page")).toBeUndefined();
+    await panel.say("What is this?");
+    await until(() => browser.sent("POST chat/nina").length, "the message");
+    const { url, title } = page;
+    expect(browser.sent("POST chat/nina")).toEqual([
+      {
+        ...{ body: "What is this?", clientId: expect.any(String) },
+        pages: [{ url, title, shows: `In sight on ${title}` }],
+      },
+    ]);
+    expect(browser.asked.map(({ type }) => type)).not.toContain("share");
+    // No button of ours beside words selected in it either.
+    expect(browser.toPage.findLast(({ type }) => type === "look")).toMatchObject({ bar: false });
+  });
+
+test("an address of the app that lets in whoever has it, as an invitation's, stays in the browser", async () => {
+  const panel = await beside({ id: 2, url: "https://app.example.com/invite/7KQ2M9X1?mail=proof", title: "Invitation" });
+  await panel.say("What is this?");
+  const sent = await until(() => browser.sent("POST chat/nina")[0], "the message");
+  expect(sent.pages).toEqual([
+    { url: "https://app.example.com", title: "Invitation", shows: "In sight on Invitation" },
+  ]);
+});
+
+test("a page of the app looked at again is still one, and is never taken for a site meanwhile", async () => {
+  const panel = await beside(elsewhere);
+  await until(() => panel.text().includes("What are we doing?"), "the greeting");
+  let isSite = false;
   const looks = new MutationObserver(() => {
-    isThere ||= about().includes("Ana");
+    isSite ||= !!panel.find("Summarize this page");
   });
   looks.observe(panel.el, { subtree: true, childList: true, characterData: true });
   const from = Date.now();
   browser.glance(
-    2,
-    Bun.sleep(30).then(() => own),
+    elsewhere.id,
+    Bun.sleep(30).then(() => ({ selection: "", fields: 1, isOwn: true })),
   );
   window.dispatchEvent(new Event("focus"));
   await until(() => Date.now() - from > 60, "another look");
   looks.disconnect();
-  expect(isThere).toBe(false);
-  await browser.front(1);
-  expect(about()).toContain("Orders");
+  expect(isSite).toBe(false);
+  await browser.front(orders.id);
+  expect(panel.find("Summarize this page")).toBeDefined();
+});
+
+test("sent again, a message tells what the app showed the first time, and not what is there by then", async () => {
+  const panel = await beside(devices);
+  let refused = true;
+  browser.on("POST chat/nina", () => (refused ? refusal(503) : undefined));
+  await panel.say("What is this?");
+  await until(() => panel.text().includes("Not sent."), "the failure");
+  refused = false;
+  browser.sight(devices.id, "Something else");
+  await panel.press("Send again");
+  await until(() => !panel.text().includes("Not sent"), "the message sent");
+  const [first = {}, ...more] = browser.sent("POST chat/nina");
+  expect(more).toEqual([first]);
+  expect(first).toMatchObject({ pages: [{ shows: "In sight on Devices" }] });
+});
+
+test("a page of the app that doesn't answer holds a message two seconds, and its agent is told so", async () => {
+  const panel = await beside(devices);
+  browser.sight(devices.id, null);
+  const from = Date.now();
+  await panel.say("What is this?");
+  const sent = await until(() => browser.sent("POST chat/nina")[0], "the message", 5_000);
+  expect(Date.now() - from).toBeLessThan(3_500);
+  expect(sent.pages).toEqual([{ url: devices.url, title: "Devices", shows: "" }]);
+});
+
+test("a reply written beside the app is copied by its person, and never put in a field of the app", async () => {
+  const panel = await beside(elsewhere);
+  const selection = "Are you free on the 7th?";
+  await browser.offer({ act: "reply", selection, tabId: elsewhere.id, windowId: 1, at: Date.now() });
+  await until(() => browser.sent("POST chat/nina").length, "the request");
+  expect(browser.sent("POST chat/nina")).toMatchObject([
+    { draft: true, pages: [{ selection, shows: "In sight on Sales" }] },
+  ]);
+  // Their cursor is in the app's own message box, which is empty.
+  await browser.page({ type: "field", here: true, ready: true });
+  browser.chats.nina?.messages.push(message("agent", drafted));
+  await browser.event("nina", "message.updated");
+  await until(() => panel.find("Copy"), "the reply");
+  await settled();
+  expect(panel.find("Put it in the field")).toBeUndefined();
+  expect(panel.text()).not.toContain("Click where it goes on the page.");
+  expect(browser.toPage.map(({ type }) => type)).not.toContain("put");
 });
 
 test("a message leaves in about two seconds when its page never lets the agent in, without the tab", async () => {
@@ -818,6 +898,21 @@ test("the worker saying again how things are marks nothing as read and leaves th
   for (let n = 0; n < 5; n++) await browser.state({ working: n % 2 ? [] : ["nina"] });
   await settled();
   expect([readMarks(), looks()]).toEqual([read, looked]);
+});
+
+test("a page still loading as the panel opens beside it has the buttons for selected words once it is there", async () => {
+  browser = fakeBrowser();
+  await browser.loads(1, "loading");
+  await browser.open();
+  await settled();
+  expect(browser.toPage).toEqual([]);
+  await browser.loads(1, "complete");
+  await until(() => browser.toPage.some((said) => said.type === "look" && said.bar), "the buttons on the page");
+  // Loaded again with its line still there, it needs no other.
+  const looks = browser.toPage.length;
+  await browser.loads(1, "complete");
+  await settled();
+  expect(browser.toPage).toHaveLength(looks);
 });
 
 test("what an agent says while the person is on the page is read once they come to the panel", async () => {

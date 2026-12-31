@@ -701,7 +701,7 @@ export function SurfaceLinkDialog({
           )}
           {code.data && chat && (
             <p className="small muted surface-link__code">
-              <span>{t("surface.link.code", { code: code.data.code })}</span>
+              <span data-private="">{t("surface.link.code", { code: code.data.code })}</span>
               <span>
                 {t("openOnPhone.validFor", {
                   time: formatTimeLeft(Math.min(CODE_TTL_MS, Math.max(0, code.data.endsAt - now))),

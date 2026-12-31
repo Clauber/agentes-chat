@@ -129,6 +129,7 @@ function CommandMenuOpen({
         sub: recentWhere(t, p),
         trail: listTime(t, i18n.language, p.at, now),
         mark: face ? <ActorAvatar actor={face} name={name} size="sm" /> : <Icon name={RECENT_ICON[p.kind]} size={16} />,
+        isPrivate: p.confidential,
         onSelect: () => goToTarget(navigate, orgId, recentTarget(p)),
       });
     }

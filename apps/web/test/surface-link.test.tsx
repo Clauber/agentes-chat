@@ -8,6 +8,7 @@ import { LOCALE_CODES } from "@agenteschat/i18n/locale";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs, withRightHand } from "./fake-api";
 import { renderApp, screen, settle, showIn } from "./render";
+import { told } from "./told";
 
 afterEach(() => cleanup());
 
@@ -244,6 +245,8 @@ describe("the outside chat app's row in Contas vinculadas", () => {
       within(dialog).getByRole("img", { name: "QR code que abre o Example Chat com o seu código digitado" }),
     ).toBeTruthy();
     expect(dialog.textContent).toContain("Seu código KQ7M-3XP1");
+    // Whoever sends it is the one linked: no agent asked about this page is given it.
+    expect(told(dialog)).not.toContain("KQ7M");
     expect(dialog.textContent).toMatch(/Vale por (10:00|9:5\d)/);
     expect(
       within(dialog)

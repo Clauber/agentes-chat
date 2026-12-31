@@ -163,6 +163,7 @@ import { navigateAway } from "@/lib/navigate";
 import { useOpenParam } from "@/lib/open-param";
 import { markOpen } from "@/lib/perf";
 import { prefetchChannel, prefetchDm } from "@/lib/prefetch";
+import { sealed } from "@/lib/sealed";
 import { STORAGE_KEYS, sessionStore, storage, storedStrings } from "@/lib/storage";
 import { useToast } from "@/lib/toast";
 import { whenSeen } from "@/lib/unseen";
@@ -2492,13 +2493,14 @@ function useLastLine(last: DirectMessage["lastMessage"] | undefined, agentId?: s
     time: listTime(t, i18n.language, last.createdAt),
     text: previewBody(t, last.body, last.meta ?? null, last.mediaKind, last.threadId),
     lead: mine ? upperFirst(t("common.you"), i18n.language) : colleague,
+    mark: sealed(last.meta),
   };
 }
 
 /** The last message under a name ("You: …" when it is mine, "Atlas: …" a colleague's). */
 const lastLineOf = (last: ReturnType<typeof useLastLine>) =>
   last && (
-    <span className="sidebar__preview" data-tip-whole="">
+    <span className="sidebar__preview" data-tip-whole="" {...last.mark}>
       {last.lead && <span className="sidebar__preview-lead">{`${last.lead}: `}</span>}
       {last.text}
     </span>

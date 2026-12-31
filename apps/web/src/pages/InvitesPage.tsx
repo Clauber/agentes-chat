@@ -514,6 +514,7 @@ function WaitingRequests({
             value={handOff?.url ?? ""}
             aria-label={t("members.requests.copyTitle", { name: handOff?.name ?? "" })}
             onFocus={(e) => e.currentTarget.select()}
+            data-private=""
             action={
               <Button
                 size="sm"

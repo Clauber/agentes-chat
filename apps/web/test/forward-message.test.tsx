@@ -7,6 +7,7 @@ import { ApiError, type Message } from "@agenteschat/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, type FakeState, NOW, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 afterEach(() => cleanup());
 
@@ -103,11 +104,13 @@ describe("forwarding a message", () => {
     expect(screen().queryByRole("dialog", { name: "Encaminhar mensagem" })).toBeNull();
   });
 
-  test("a confidential message isn't offered to forward", async () => {
+  test("a confidential message isn't offered to forward, nor told to an agent asked about the page", async () => {
     const state = seedState();
     state.messages.push(message("m-secret", { body: "O salário novo", meta: { confidential: true } }));
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
     await settle(8);
+    expect(row("m-secret").textContent).toContain("O salário novo");
+    expect(told()).not.toContain("O salário novo");
     await act(async () => fireEvent.contextMenu(row("m-secret"), { clientX: 40, clientY: 60 }));
     await settle(2);
     expect(screen().getByRole("menuitem", { name: "Responder" })).toBeTruthy();

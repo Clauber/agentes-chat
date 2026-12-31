@@ -15,11 +15,20 @@
   --font-brand: "Funnel Display", var(--font-sans);
   --font-dot: "Doto", var(--font-mono);
 }
+/* The browser gives every page of an extension a rule of its own for this, the system's font at 75%, and one in a
+   layer, as the kit's is here, gives way to it. */
+body {
+  font-family: var(--font-sans);
+  font-size: var(--text-base);
+}
 
 * {
   box-sizing: border-box;
 }
+/* A conversation, on the ground the app gives one. */
 main {
+  --bg: var(--pane);
+  --surface: var(--pane);
   position: relative;
   isolation: isolate;
   display: flex;
@@ -69,9 +78,13 @@ main > .ac-pixel-spinner {
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
-.scene {
+/* A little over the middle, where the sky is lit. */
+.scene,
+.hello {
   margin-block: auto;
   padding-bottom: clamp(24px, 12dvh, 112px);
+}
+.scene {
   text-align: center;
   font-size: var(--text-lg);
   line-height: 1.45;
@@ -94,7 +107,8 @@ main > .ac-pixel-spinner {
 .actions--wide {
   width: min(100%, 280px);
 }
-.step {
+.step,
+.hello > :last-child {
   min-height: clamp(0px, calc(100dvh - 496px), 212px);
 }
 .step > *,
@@ -102,7 +116,8 @@ main > .ac-pixel-spinner {
 .details > * {
   max-width: 100%;
 }
-.scene h1 {
+.scene h1,
+.hello h1 {
   margin: 0;
   font: var(--font-display-weight) var(--text-h1) / 1.15 var(--font-display);
   letter-spacing: -0.035em;
@@ -225,7 +240,8 @@ main > .ac-pixel-spinner {
     width: 72px;
     height: 72px;
   }
-  .scene {
+  .scene,
+  .hello {
     padding-bottom: var(--space-4);
   }
 }
@@ -253,14 +269,18 @@ main:has(> .chat):not(:has(> .settings)) > .ac-notice {
   margin: var(--space-3) var(--space-3) 0;
 }
 .chat {
+  position: relative;
+  isolation: isolate;
   display: flex;
   flex: 1;
   flex-direction: column;
   min-height: 0;
 }
+/* The greeting's sky begins under its line. */
 .chat > header {
   flex: none;
   padding: var(--space-2) var(--space-2) var(--space-2) var(--space-3);
+  background: var(--bg);
   box-shadow: 0 1px 0 var(--line);
 }
 .chat header button {
@@ -304,17 +324,20 @@ main:has(> .chat):not(:has(> .settings)) > .ac-notice {
   gap: var(--space-2);
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-4);
+  padding: var(--space-4) var(--space-3);
   overscroll-behavior: contain;
   font-size: var(--text-base);
   line-height: 1.45;
+}
+/* Bubbles, cards and suggestions stand on the composer's own edges. */
+.log .ac-msg {
+  --msg-inline: 0px;
 }
 /* Few words stand at the foot, beside the composer they came from. */
 .log > :first-child {
   margin-top: auto;
 }
-.log > :is(.ideas, .group):first-child,
-.log > .hello:first-child {
+.log > :is(.ideas, .group):first-child {
   margin-top: 0;
 }
 .chat .ac-composer {
@@ -718,6 +741,7 @@ main:has(> .chat):not(:has(> .settings)) > .ac-notice {
 }
 .team > li > div {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: center;
   gap: 2px;
   min-height: 36px;
@@ -802,24 +826,21 @@ main:has(> .chat):not(:has(> .settings)) > .ac-notice {
   font-size: var(--text-sm);
   font-weight: 600;
 }
+/* Nothing said yet: the question, who is at work, what is watched and the way to what was said before. */
 .hello {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  flex: 1;
-  align-content: start;
-  margin: calc(-1 * var(--space-4));
-  padding: var(--space-4);
-}
-.hello .portrait {
-  margin-block: var(--space-8) var(--space-6);
+  width: min(100%, 420px);
+  margin-inline: auto;
 }
 .hello h1 {
-  margin: 0 0 var(--space-8);
-  font: var(--font-display-weight) var(--text-h1) / 1.15 var(--font-display);
-  letter-spacing: -0.03em;
   text-align: center;
-  text-wrap: balance;
+}
+.hello > :last-child {
+  display: grid;
+  align-content: start;
+  gap: var(--space-4);
+}
+.hello .before {
+  justify-self: center;
 }
 .paused {
   display: flex;
@@ -829,7 +850,7 @@ main:has(> .chat):not(:has(> .settings)) > .ac-notice {
   margin: 0 var(--space-3) var(--space-3);
   padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
   border-radius: 20px;
-  background: var(--plate);
+  background: linear-gradient(var(--plate) 0 0), var(--bg);
 }
 .paused span {
   display: grid;

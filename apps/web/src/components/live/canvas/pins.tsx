@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { AgentAvatar, PersonAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { sealed } from "@/lib/sealed";
 import { type Camera, type Size, toScreen } from "./camera";
 
 /**
@@ -82,6 +83,7 @@ export const CommentPins = memo(function CommentPins({
             type="button"
             className="cnv-pin"
             data-pin={pin.message.id}
+            {...sealed(pin.message.meta)}
             style={{ left: at.x, top: at.y }}
             aria-label={label}
             title={words ? `${name}: ${words.length > 120 ? `${words.slice(0, 119)}…` : words}` : name}

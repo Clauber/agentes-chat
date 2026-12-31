@@ -72,6 +72,22 @@ const tabTo = (el: HTMLElement) =>
 const ICON = '<span aria-hidden="true"></span>';
 
 describe("a `title` opens the product's tip, never the browser's", () => {
+  test("drawn out of a part marked private, or saying what one in it says, it is private as well", async () => {
+    page(`<ul>
+      <li data-private=""><button title="O salário é 9 mil">Ada</button></li>
+      <li><button title="Ada"><span data-private="">O salário é 9 mil</span></button></li>
+      <li><button title="Fixar">Ada</button></li>
+    </ul>`);
+    const isPrivate = [];
+    for (const button of document.querySelectorAll("button")) {
+      await over(button);
+      await tick(TITLE_TIP_OPEN_MS);
+      isPrivate.push(tip()?.hasAttribute("data-private"));
+      await out(button);
+    }
+    expect(isPrivate).toEqual([true, true, false]);
+  });
+
   test("after the delay under a mouse; the title is held meanwhile and given back on leave", async () => {
     const pin = page(`<button title="Fixar">${ICON}</button>`);
     await over(pin);

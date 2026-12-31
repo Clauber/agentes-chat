@@ -9,6 +9,7 @@ import { setNavigateAway } from "@/lib/navigate";
 import { openService, openStore, pick, toasts } from "./catalog";
 import { CATALOG, createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { renderApp, settle } from "./render";
+import { told } from "./told";
 
 afterEach(() => {
   cleanup();
@@ -59,7 +60,8 @@ const own = () => within(flow()).queryByLabelText("Seu próprio endereço") as H
 async function ownAddress(store: HTMLElement) {
   await click(within(await openService(store, "Executor")).getByRole("button", { name: "Configurações avançadas" }));
   await settle(4);
-  await type(own(), "https://executor.example.com");
+  await type(own(), "https://executor.example.com/a-key-in-it");
+  expect(told()).not.toContain("a-key-in-it");
 }
 const connect = async () => {
   await click(within(flow()).getByRole("button", { name: "Conectar" }));
@@ -114,7 +116,8 @@ describe("a key that doesn't connect", () => {
     await click(within(page.store).getByRole("button", { name: "Conectar pelo endereço" }));
     await settle(4);
     const address = within(flow()).getByLabelText("Endereço do servidor MCP");
-    await type(address, "https://tickets.example.com/mcp");
+    await type(address, "https://tickets.example.com/mcp/a-key-in-it");
+    expect(told()).not.toContain("a-key-in-it");
     await click(within(flow()).getByText("Configurações avançadas"));
     await click(within(flow()).getByRole("radio", { name: "Chave de API" }));
     await type(key(), "made-up-key");

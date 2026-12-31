@@ -215,7 +215,9 @@ function SetUp({ onCodes, onClose }: { onCodes: (codes: string[]) => void; onClo
                   </Button>
                 }
               >
-                <p className="two-step__key">{keyGroups(secret.secret)}</p>
+                <p className="two-step__key" data-private="">
+                  {keyGroups(secret.secret)}
+                </p>
               </Field>
               <Field
                 key="app"
@@ -292,7 +294,7 @@ function RecoveryCodes({ codes, onClose }: { codes: string[]; onClose: () => voi
     <>
       <DialogBody>
         <p>{t("twoStep.codesText")}</p>
-        <ul className="two-step__codes">
+        <ul className="two-step__codes" data-private="">
           {codes.map((code) => (
             <li key={code}>{code}</li>
           ))}

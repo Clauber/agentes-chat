@@ -217,6 +217,7 @@ export function ViaComputer({
           inputMode="url"
           autoComplete="off"
           spellCheck={false}
+          data-private=""
         />
       </Field>
       <Button type="submit" disabled={!pasted.trim()} loading={complete.isPending}>

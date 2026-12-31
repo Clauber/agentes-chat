@@ -363,6 +363,7 @@ export {
   ProviderStack,
   type ProviderStackProps,
 } from "./components/ProviderLogo";
+export { PrivateContext } from "./components/private-context";
 export { QrCode } from "./components/QrCode";
 export { RecordingMark, type RecordingMarkProps } from "./components/RecordingMark";
 export {

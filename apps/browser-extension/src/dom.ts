@@ -9,8 +9,9 @@ export const CONTROLS = [
     .map((role) => `[role="${role}"]`),
   '[contenteditable]:not([contenteditable="false"])',
 ].join(",");
-export const SECRET =
-  'input[type="password"],input[type="file"],[autocomplete*="password" i],[autocomplete*="one-time-code" i],[autocomplete^="cc-" i],[autocomplete*=" cc-" i],[data-private],[data-sensitive]';
+/** What a page says is private. */
+export const MARKED = "[data-private],[data-sensitive]";
+export const SECRET = `input[type="password"],input[type="file"],[autocomplete*="password" i],[autocomplete*="one-time-code" i],[autocomplete^="cc-" i],[autocomplete*=" cc-" i],${MARKED}`;
 const FIELD = "input,textarea,select";
 const GROUPS = '[role="group"],[role="radiogroup"],fieldset';
 const TYPED = "text,search,email,url,tel,number,date,time,month,week,datetime-local".split(",");
@@ -21,7 +22,10 @@ export const NAMES =
 const PRIVATE =
   /password|passcode|passwd|senha|captcha|one.?time|otp\b|\bpin\b|security.?code|verification.?code|codigo de (acesso|seguranca|verificacao)|card.?number|credit.?card|cartao|cvv|cvc|cc-number|cc-exp|cc-csc|authenticat|private.?key|api.?key|access.?token|recovery.?code|codigo de recuperacao|secret.?key|chave privada|seed.?phrase/i;
 
-/** The app's own pages say what they are, at any address: an agent there could answer its own request (ADR 0341 §5). */
+/**
+ * The app's own pages say what they are, at any address: an agent there could answer its own request (ADR 0341 §5). It
+ * is told what they show (`sight`), and only people act there.
+ */
 export const OWN_PAGE = 'meta[name="agentes-chat"]';
 /** An address without the hash a page keeps its state in: `#data=…` is the same page, `#/orders/2` another one. */
 export const samePage = (href: string) => href.replace(/#(?![/!]).*$/, "");
@@ -35,6 +39,9 @@ const slides = (el: Element) => el.matches('input[type="range"],input[type="colo
 const switches = (el: Element) =>
   el.matches('input[type="checkbox"],input[type="radio"]') ||
   ["aria-checked", "aria-pressed"].some((a) => el.hasAttribute(a));
+/** The label the page puts to it, as beside a switch, which has no words of its own. */
+const labelOf = (el: Element) =>
+  el instanceof HTMLButtonElement || el.matches(FIELD) ? (el as HTMLInputElement).labels?.[0] : undefined;
 /** What it is, for one that the page gives no name. */
 const what = (el: Element) =>
   el.getAttribute("role") || (el instanceof HTMLInputElement && switches(el) ? el.type : el.localName);
@@ -188,6 +195,35 @@ const CHOICES = 12;
 /** What a page says of a part that isn't to be used. */
 export const HIDES = '[hidden],[inert],[aria-hidden="true"]';
 
+type Box = Pick<DOMRect, "left" | "top" | "right" | "bottom">;
+const meet = (a: Box, b: Box): Box => ({
+  left: Math.max(a.left, b.left),
+  top: Math.max(a.top, b.top),
+  right: Math.min(a.right, b.right),
+  bottom: Math.min(a.bottom, b.bottom),
+});
+/** Tells what shows now without scrolling: in the window, and in every part of the page that cuts what it holds. */
+export function inSight() {
+  const frames = new Map<Element, Box>();
+  /** What of the window an element leaves to those in it. */
+  function frame(el: Element | null): Box {
+    if (!el) return { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+    const known = frames.get(el);
+    if (known) return known;
+    const { overflow, position } = getComputedStyle(el);
+    // A fixed one stands on the window, whatever part it is written in.
+    const around = frame(position === "fixed" ? null : el.parentElement);
+    const own = /hidden|clip|auto|scroll/.test(overflow) ? meet(around, el.getBoundingClientRect()) : around;
+    frames.set(el, own);
+    return own;
+  }
+  // What is written for a screen reader alone is a pixel wide.
+  return (el: Element) => {
+    const { left, top, right, bottom } = meet(frame(el.parentElement), el.getBoundingClientRect());
+    return right - left > 1 && bottom - top > 1;
+  };
+}
+
 /**
  * One look at the page. What it learns of an element (seen, named, private) holds for this look only, so a page of
  * thousands of nodes asks the browser for each once. `closed`: what nobody sees counts too, as what a menu holds.
@@ -223,8 +259,9 @@ export function look(closed = false, under: Element[] = []) {
     return part;
   }
 
-  // An implicit label may wrap a textarea or a private element. Use the same filter as the page text.
-  function plainText(root: Element | ShadowRoot, limit: number, also = "") {
+  // An implicit label may wrap a textarea or a private element. Use the same filter as the page text. `may`: only the
+  // words in these.
+  function plainText(root: Element | ShadowRoot, limit: number, also = "", may?: (el: Element) => boolean) {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let body = "";
     let last: Element | undefined;
@@ -237,7 +274,7 @@ export function look(closed = false, under: Element[] = []) {
         parent.closest(`script,style,noscript,template,textarea,input,select,option,svg,${SECRET}${also}`)
       )
         continue;
-      if (!visible(parent)) continue;
+      if (!visible(parent) || (may && !may(parent))) continue;
       const part = flow(parent);
       let before = node.previousSibling;
       while (before instanceof Comment) before = before.previousSibling;
@@ -271,16 +308,13 @@ export function look(closed = false, under: Element[] = []) {
   function label(el: HTMLElement): string {
     const known = names.get(el);
     if (known !== undefined) return known;
-    const associated =
-      el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement
-        ? el.labels?.[0]
-        : undefined;
+    const labelled = labelOf(el);
     const writes = el.matches(FIELD) || el.isContentEditable;
     const name = clean(
       given(el) ||
         (isButton(el) && el.value) ||
-        (associated && plainText(associated, 120)) ||
         (writes ? "" : plainText(el, 120)) ||
+        (labelled && plainText(labelled, 120)) ||
         el.getAttribute("placeholder") ||
         el.getAttribute("aria-placeholder") ||
         el.getAttribute("data-placeholder") ||
@@ -344,13 +378,11 @@ export function look(closed = false, under: Element[] = []) {
   function calls(el: HTMLElement): string {
     const known = called.get(el);
     if (known !== undefined) return known;
-    const field =
-      el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement;
     const words = [
       // One with no words of its own is called by what it is.
       ...[...SAYS, "aria-placeholder", "data-placeholder"].map((a) => el.getAttribute(a)),
       ...[el.getAttribute("role"), what(el), el.localName],
-      field ? el.labels?.[0]?.textContent : el.textContent,
+      ...[labelOf(el)?.textContent, el.matches(FIELD) ? null : el.textContent],
       isButton(el) ? el.value : null,
       el.firstElementChild ? el.querySelector("img[alt]")?.getAttribute("alt") : null,
     ];

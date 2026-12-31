@@ -30,6 +30,8 @@ export function SecretInput({
       <Textarea
         {...shared}
         className="ac-input--masked"
+        // Only the dots tell a page's reader that this box is private: said as a password field says it.
+        data-private=""
         rows={3}
         autoFocus={pasted || autoFocus}
         autoCapitalize="none"

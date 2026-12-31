@@ -24,6 +24,7 @@ import { useThreadControls, useThreadWork } from "@/components/threads/ThreadBit
 import { useDirectory } from "@/hooks/useDirectory";
 import { useNow } from "@/hooks/useNow";
 import { contextMenuHandler } from "@/lib/context-menu";
+import { sealed } from "@/lib/sealed";
 
 /** Threads listed before "See all". */
 const THREADS = 3;
@@ -252,7 +253,7 @@ export function ChannelPinsSection({ read }: { read: ChannelSideRead }) {
     <SideSection id="pins" title={t("channel.pins.title")} count={pins.length}>
       <ul className="side-rows">
         {pins.map((p) => (
-          <li key={p.messageId}>
+          <li key={p.messageId} {...sealed(p.message.meta)}>
             <Button variant="ghost" className="side-row side-row--press" title={pinPreview(t, p)} onClick={() => go(p)}>
               <SideLine
                 author={p.message.author}

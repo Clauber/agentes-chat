@@ -96,6 +96,9 @@ export function fakeBrowser(options: { agents?: BrowserAgent[]; chats?: Record<s
   const toPage: ToPage[] = [];
   const opened: string[] = [];
   const glances = new Map<number, Glance | Promise<Glance>>();
+  const sights = new Map<number, string | null>();
+  /** Tabs with another document on its way: what is put in one is gone with the document it still has. */
+  const loading = new Set<number>();
   const answers = new Map<string, Answers>();
   const [changed, activated, focused] = [heard<[object, string]>(), heard(), heard()];
   const updated = heard<[number, object, object]>();
@@ -141,10 +144,15 @@ export function fakeBrowser(options: { agents?: BrowserAgent[]; chats?: Record<s
       query: async ({ active, url }: { active?: boolean; url?: string }) =>
         url ? [] : tabs.filter((tab) => !active || tab.id === front).map((tab) => ({ ...tab, windowId: 1 })),
       create: async ({ url }: { url: string }) => void opened.push(url),
-      connect: () => ({
+      connect: (tabId: number) => ({
         onMessage: pageSaid,
         onDisconnect: heard(),
-        postMessage: (message: ToPage) => void toPage.push(message),
+        postMessage: (message: ToPage) => {
+          toPage.push(message);
+          const text = sights.get(tabId) ?? undefined;
+          if (message.type === "sight" && text !== undefined)
+            queueMicrotask(() => pageSaid.tell({ type: "done", id: message.id, ok: true, text }));
+        },
         disconnect: () => {},
       }),
       captureVisibleTab: async () => `data:image/jpeg;base64,${btoa("picture")}`,
@@ -155,6 +163,7 @@ export function fakeBrowser(options: { agents?: BrowserAgent[]; chats?: Record<s
     },
     scripting: {
       executeScript: async ({ target, func }: { target: { tabId: number }; func?: unknown }) => {
+        if (!func && loading.has(target.tabId)) throw new Error("Frame with ID 0 was removed.");
         if (!func) return [];
         const seen = await glances.get(target.tabId);
         return seen === null ? new Promise(() => {}) : [{ result: seen ?? { selection: "", fields: 0 } }];
@@ -306,6 +315,8 @@ export function fakeBrowser(options: { agents?: BrowserAgent[]; chats?: Record<s
     },
     /** What a page answers when the panel looks at it: `null`, nothing yet. */
     glance: (tabId: number, seen: Glance | Promise<Glance>) => void glances.set(tabId, seen),
+    /** What is in sight on a page of the app's own, once it is asked: `null`, it never says. */
+    sight: (tabId: number, words: string | null) => void sights.set(tabId, words),
     front: (tabId: number) =>
       act(async () => {
         front = tabId;
@@ -317,6 +328,13 @@ export function fakeBrowser(options: { agents?: BrowserAgent[]; chats?: Record<s
         const tab = tabs.find(({ id }) => id === tabId);
         Object.assign(tab ?? {}, to);
         updated.tell(tabId, to, { ...tab, active: tabId === front });
+      }),
+    /** A tab begins to load, or is done. */
+    loads: (tabId: number, status: "loading" | "complete") =>
+      act(async () => {
+        if (status === "loading") loading.add(tabId);
+        else loading.delete(tabId);
+        updated.tell(tabId, { status }, { ...tabs.find(({ id }) => id === tabId), active: tabId === front });
       }),
     /** What the person did on the page, as its tools say it. */
     page: (said: FromPage) => act(async () => pageSaid.tell(said)),

@@ -18,6 +18,7 @@ import { openService, openStore, service } from "./catalog";
 import { ADA_ID, ATLAS_ID, CATALOG, createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { fakeSockets } from "./fake-socket";
 import { renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 /** A PEM block's label, joined at run time: two blocks in one file read as one key to the secret scan. */
 const KEY_LABEL = ["PRIVATE", "KEY"].join(" ");
@@ -638,6 +639,8 @@ describe("the app store: plugins (ADR 0280)", () => {
     flow = dialogNamed("WhatsApp no Atlas");
     const pair = within(flow).getByRole("img", { name: "Código para digitar no celular: ABCD1234" });
     expect([...pair.querySelectorAll("span:not([aria-hidden])")].map((s) => s.textContent)).toEqual(["ABCD", "1234"]);
+    // It links the person's WhatsApp: no agent asked about this page is given it.
+    expect(told(flow)).not.toContain("ABCD");
     expect(noteOf(flow)).toBe("Segue sozinho quando o celular aceitar.");
 
     // Back to the code to scan: a new one, without the number.

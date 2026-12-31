@@ -1,7 +1,7 @@
 import { PAGE_LIMITS } from "@agenteschat/adapters/browser-device";
 import { useEffect, useState } from "react";
 import { cut } from "./cut";
-import { OWN_PAGE, samePage } from "./dom";
+import { MARKED, OWN_PAGE, SECRET, samePage } from "./dom";
 import { allowedSite, currentTab } from "./protocol";
 
 /** The page in front of the person: what a message from the panel is about. */
@@ -10,6 +10,8 @@ export interface OpenPage {
   key: string;
   tabId: number;
   origin: string;
+  /** One of the app's own, which no agent is let into: what it shows goes with the message (ADR 0341 §5). */
+  app?: true;
   url: string;
   title: string;
   icon?: string;
@@ -24,28 +26,42 @@ const inTab = (tabId: number, { origin, href, host }: URL, tab: chrome.tabs.Tab)
   title: cut(tab.title || host, PAGE_LIMITS.title),
 });
 
-/** Runs in the page: whether it is one of the app's own, the selected words, and how much there is to fill. */
-const glance = (own: string) => ({
-  isOwn: !!document.querySelector(own),
-  selection: String(getSelection() ?? "").trim(),
-  fields: [
-    ...document.querySelectorAll<HTMLElement>(
-      "input:not([type=hidden],[type=submit],[type=button],[type=password],[type=search]),textarea,select",
-    ),
-  ].filter((el) => el.checkVisibility()).length,
-});
+/** What goes of an address of the app: a workspace's page whole. Any other may be a key, as an invitation's is. */
+const ownAddress = ({ origin, pathname, href }: URL) => (pathname.startsWith("/org/") ? href : origin);
+
+/**
+ * Runs in the page: whether it is one of the app's own, the words selected, and how much there is to fill. Nothing private
+ * goes by being selected: not words with any `marked` among them, nor those of a field that is `secret`. Of a field's, the
+ * browser says only where the field stands, also once the person has left it with them still selected.
+ */
+export const glance = (own: string, marked: string, secret: string) => {
+  const words = getSelection();
+  const field = words?.isCollapsed ? words.anchorNode?.childNodes[words.anchorOffset] : undefined;
+  const isPrivate =
+    (field instanceof Element && field.closest(secret)) ||
+    [...document.querySelectorAll(marked)].some((el) => words?.containsNode(el, true));
+  return {
+    isOwn: !!document.querySelector(own),
+    selection: isPrivate ? "" : String(words ?? "").trim(),
+    fields: [
+      ...document.querySelectorAll<HTMLElement>(
+        "input:not([type=hidden],[type=submit],[type=button],[type=password],[type=search]),textarea,select",
+      ),
+    ].filter((el) => el.checkVisibility()).length,
+  };
+};
 
 /** The page in front. `null`: there is none to talk about. Nothing until the browser has said. */
 export function usePage(server: string) {
   const [page, setPage] = useState<OpenPage | null>();
   useEffect(() => {
     let turn = 0;
-    /** Where a page of the app's own was found: looked at again, it doesn't show up first. */
+    /** The site of a page that said it is the app's own, away from the server's address: known at once from then on. */
     let own = "";
     const read = async () => {
       const now = ++turn;
       const tab = await currentTab().catch(() => undefined);
-      const url = allowedSite(tab?.url, server);
+      const url = allowedSite(tab?.url, "");
       if (!tab || tab.id === undefined || tab.incognito || !url) {
         if (now === turn) setPage(null);
         return;
@@ -54,21 +70,21 @@ export function usePage(server: string) {
       const found = { ...inTab(tab.id, url, tab), key: `${tab.id} ${samePage(url.href)}` };
       const show = (seen?: Pick<OpenPage, "selection" | "fields">) => {
         if (now !== turn) return;
+        const app = url.origin === server || own === site ? { app: true as const, url: ownAddress(url) } : {};
         setPage((last) => {
           const { selection, fields } = seen ?? (last?.key === found.key ? last : {});
-          const next = { ...found, selection, fields };
+          const next = { ...found, ...app, selection, fields };
           return last && JSON.stringify(last) === JSON.stringify(next) ? last : next;
         });
       };
       // The tab says at once which page it is. One that is loading, or has an alert open, answers much later.
-      if (own !== site) show();
+      show();
       const top = await chrome.scripting
-        .executeScript({ target: { tabId: tab.id }, func: glance, args: [OWN_PAGE] })
+        .executeScript({ target: { tabId: tab.id }, func: glance, args: [OWN_PAGE, MARKED, SECRET] })
         .then(([result]) => result?.result)
         .catch(() => undefined);
       if (now !== turn) return;
       if (top) own = top.isOwn ? site : "";
-      if (own === site) return setPage(null);
       show({ selection: cut(top?.selection ?? "", PAGE_LIMITS.selection) || undefined, fields: top?.fields ?? 0 });
     };
     const again = () => void read();
@@ -94,7 +110,7 @@ export function usePage(server: string) {
   return page;
 }
 
-export type OpenTab = Pick<OpenPage, "tabId" | "origin" | "url" | "title" | "icon">;
+export type OpenTab = Pick<OpenPage, "tabId" | "origin" | "url" | "title" | "icon" | "app">;
 /** The other tabs of this window a message can be about too. Read again when another page comes to the front. */
 export function useOpenTabs(server: string, page: OpenPage | undefined) {
   const [tabs, setTabs] = useState<OpenTab[]>([]);

@@ -3,7 +3,6 @@ import { CLOUD_SERVER, CONNECT_BROWSER_PATH } from "@agenteschat/client/lib/brow
 import { clockHour } from "@agenteschat/client/lib/format";
 import {
   Alert,
-  Avatar,
   Button,
   CloseButton,
   Disclosure,
@@ -27,7 +26,7 @@ import {
 } from "@agenteschat/ui";
 import { Activity, type ReactNode, useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserSky } from "./BrowserSky";
+import { BrowserSky, Portrait } from "./BrowserSky";
 import { ChatPanel } from "./Chat";
 import { type Pref, usePref } from "./prefs";
 import {
@@ -423,16 +422,7 @@ function Scene({
     <>
       <BrowserSky copy={copy} color={look.color ?? "sky"} paused={state === "sleeping"} stage={stage} />
       <section className="scene">
-        <div className="portrait" data-gaze="">
-          <Avatar
-            className="face"
-            kind="agent"
-            name={agent?.name ?? "agentes.chat"}
-            size="xl"
-            state={state}
-            appearance={look}
-          />
-        </div>
+        <Portrait agent={agent} state={state} />
         <div className="step" key={stage} ref={copy}>
           {children}
         </div>

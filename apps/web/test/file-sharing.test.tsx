@@ -9,6 +9,7 @@ import { filePath, parseFileLink } from "@agenteschat/client/lib/message-links";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
 import { moreItems, renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 const copied: string[] = [];
 beforeAll(() => {
@@ -208,6 +209,7 @@ describe("Compartilhar (ADR 0157, 0202)", () => {
     const address = within(dialog).getByRole("textbox", { name: "Link público" });
     expect(address).toHaveProperty("readOnly", true);
     expect(address).toHaveProperty("value", copied[0]);
+    expect(told()).not.toContain("/public-drive/");
     await click(button("Renovar por 24 h"));
     await settle(4);
     expect(state.calls.find((c) => c.method === "artifacts.changeLink")?.args.at(-1)).toBe(1440);

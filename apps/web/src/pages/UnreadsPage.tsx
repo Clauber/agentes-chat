@@ -32,6 +32,7 @@ import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
 import { usePageTitle } from "@/lib/page-title";
+import { sealed } from "@/lib/sealed";
 import { InboxItemRow } from "./NotificationsPage";
 import "./unreads.css";
 
@@ -252,7 +253,7 @@ function UnreadConversation({ c, onRead }: { c: Unread; onRead: () => void }) {
               )}
               <span className="unreads__msg-text">
                 <b>{nameOf(m)}</b> <time dateTime={m.createdAt}>{formatTime(i18n.language, m.createdAt)}</time>
-                <span className="unreads__msg-body">
+                <span className="unreads__msg-body" {...sealed(m.meta)}>
                   {!c.dm && m.author.type === "person" && blocked.has(m.author.id ?? "")
                     ? t("moderation.block.foldedLine")
                     : previewBody(t, m.body, m.meta ?? null)}

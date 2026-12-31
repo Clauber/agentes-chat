@@ -49,6 +49,7 @@ import {
 } from "./fake-api";
 import { type FakeApps, SERVER_URL } from "./fakes/apps";
 import { renderApp, screen, settle } from "./render";
+import { told } from "./told";
 
 afterEach(() => cleanup());
 
@@ -470,6 +471,8 @@ describe("Configurações › Apps de IA (ADR 0119)", () => {
     });
     await settle(4);
     expect(screen().getByRole("dialog").textContent).toContain("agp_FAKEFAKE");
+    // Whoever has it reads this workspace as this person: no agent asked about this page is given it.
+    expect(told()).not.toContain("agp_");
     expect(screen().getByRole("dialog").textContent).toContain("Fechar sem copiar? O token não aparece de novo");
     expect(dialog().getByRole("button", { name: "Fechar sem copiar" })).toBeTruthy();
     await click(dialog().getByRole("button", { name: "Copiar token" }));
