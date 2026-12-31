@@ -175,7 +175,7 @@ Every one of the six vendors makes a Windows build (x64 and arm64), so all six t
 the pin list (a system is refused only where its vendor makes no build). A Windows runner older than each CLI needs
 there is too old for it (`runner_old`, `WINDOWS_FROM` and the specs' `windowsProtocol`): Grok Build from
 `GROK_WINDOWS_PROTOCOL` (ADR 0142), the Antigravity CLI from `ANTIGRAVITY_WINDOWS_PROTOCOL` (ADR 0143), Cursor from
-`CLI_COPIES_PROTOCOL`, its sign-in too. Each account's sign-in stays in its own folder where the CLI allows it:
+`CURSOR_WINDOWS_PROTOCOL` (ADR 0114 §4; its sign-in from `CLI_COPIES_PROTOCOL`). Each account's sign-in stays in its own folder where the CLI allows it:
 
 - **Cursor** keeps it in the Windows Credential Manager unless told to use a file, then in `%APPDATA%\Cursor\auth.json`
   (its CLI's own credentials module, read in its 2026.11.22 Windows package): the account's env has

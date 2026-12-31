@@ -1,6 +1,6 @@
 # 0114. The Cursor brain: agents think with a person's Cursor plan
 
-- Status: Accepted (2026-11-01)
+- Status: Accepted (2026-11-01; amended 2026-12-31: §4, Cursor on Windows, runner protocol 129)
 - Date: 2026-11-01
 - Extends: ADR 0032 (computer brains), ADR 0041 (accounts per agent), ADR 0053 §3 (permission profiles), ADR 0059 (AI accounts belong to people; its "fourth CLI brain" amendment)
 
@@ -28,7 +28,7 @@ Nothing documents mid-turn input in print mode, a prompt on standard input, usag
 - Our session → Cursor's chat id (`system`/`init`'s `session_id`) lives in `<runner home>/brain/cursor-chats.json`, per account like Codex's threads. A runner that lost it starts a new chat, with the context again.
 - Events: the deltas become `text_delta`; a completed Cursor tool call becomes an executed `tool_call` for the transcript (MCP calls are left out: the engine ran ours); `result` ends the turn (its whole answer sent as one delta when nothing streamed, a CLI without partial output); `usage` when `result` carries it, as the plan's (`source: "plan"`, cost zero). A usage limit in the failure is `limit` then `plan_limit`; a sign-in that ended is `not_logged_in` (the account reads as signed out); anything else `cursor_failed`, retryable.
 - No live steering: `brain.steer` answers `unsupported` for a Cursor turn, so a person's messages wait for its end, as with `codex exec`.
-- Not on Windows yet, like Codex.
+- On Windows from runner protocol 129, without Cursor's sandbox (§4).
 
 ### 3. Our tools through Cursor's MCP config
 
@@ -39,6 +39,17 @@ The same rewrite removes `.cursor/hooks.json` and `.cursor/cli.json` from the ag
 ### 4. Permission profiles (ADR 0053 §3)
 
 `plan` is `--mode ask` (reads only). `work` is `--force` inside Cursor's sandbox (`--sandbox enabled`). Print mode asks nobody mid-turn, so what the sandbox refuses stays refused, as with `codex exec`: the command policy of ADR 0053 doesn't see Cursor's own commands, only its sandbox holds them. A folder granted outside the turn's workspace isn't writable there.
+
+**Windows** *(amended 2026-12-31)*. Cursor's sandbox exists only on macOS and Linux: on Windows `--sandbox enabled` ends the CLI before the model is asked, so every `work` and chat turn failed there. From runner protocol 129 (`CURSOR_WINDOWS_PROTOCOL`) a turn there never passes it, nor `--force`, and Cursor's own permission rules hold it (`CURSOR_WINDOWS_SETTINGS`, written in the `cli-config.json` of the turn's config folder before each turn):
+
+- `approvalMode: "allowlist"`, with only our MCP server and `WebFetch` allowed. Print mode asks nobody, so what would ask is refused: Cursor's edit tools write only in the turn's folder, and not on Cursor's project files or git's hooks there; no other MCP server answers. An `unrestricted` mode the person chose for their own Cursor never holds in a turn.
+- `Shell(*)` is denied: Cursor's own shell runs nothing. A command goes through our tools (`run_code`, a task), which our command policy reads, as Grok Build's do on Windows (ADR 0142 §10); a new chat is told so.
+- `--disable-project-configs`, since a checkout's `.cursor/cli.json` would replace those rules. A chat turn goes without the flag: its folder's `cli.json` is ours, with the deny rules, and its first call to a tool of Cursor's own still ends it.
+- `plan` is `--mode ask`, as elsewhere, under the same rules.
+- The person's own Cursor keeps its settings: a turn on the computer's own sign-in, which Windows keeps outside the config folder, runs with a folder of the runner's (`<runner home>/brain/cursor-windows`), begun from a copy of theirs, with chats of its own. An account's folder is already ours. With neither, no turn starts.
+- Cursor's file reads aren't confined to the turn's folder: they reach what the person's Windows user can read.
+- A turn in a granted folder outside the agent's own has none of our tools (§3), so on Windows it runs no command.
+- To check on a real Windows PC: these rules against Windows paths (`C:\…`), and a turn on the computer's own sign-in. They were checked with Cursor's 2026.11.22 build on Linux, against a local server that asked for each tool.
 
 ### 5. The computer's switch
 
@@ -69,14 +80,15 @@ Nothing installs Claude Code or Codex in the core: whoever runs a computer insta
 
 - The flags, the stream and the account folder rest on Cursor's documentation and one community reading, not yet a run on a real machine with a real plan: a probe on a Cloud computer comes before the brain leaves "Testing". Where the sign-in isn't kept in the folder after all, two accounts on one computer could share one.
 - `--disable-auto-update` keeps a turn from downloading the CLI's self-updates into each agent's home (`CURSOR_CONFIG_DIR`). It is a hidden flag found by reading the CLI's bundle, not documented: it needs confirming on a real machine with that probe. `agent models` and `agent status` run without it until the probe shows whether they check for updates too.
-- `--force` inside the sandbox replaces the command policy for Cursor's own commands.
+- `--force` inside the sandbox replaces the command policy for Cursor's own commands (macOS and Linux).
 - A first turn's context loses its middle past the argument limit.
 - Cursor's plan terms, like the others', make answering other people a gray area; the same switch and words apply (ADR 0059 §5).
 
 ## Consequences
 
 - Runner protocol 36; the server never sends `kind: "cursor"` (turns or accounts) to an older runner.
-- A computer whose runner is older shows Cursor as "Update the agentes.chat program".
+- A computer whose runner is older shows Cursor as "Update the agentes.chat program"; so does a Windows computer before protocol 129, `plan` turns included.
+- A CLI whose sandbox its computer doesn't have reads as that, with what to do (choose another AI), never as the CLI's own error.
 - Tests: a fake Cursor CLI (`apps/server/test/runner/fake-cursor.mjs`) for the runner's turns, sign-ins and keys; the engine's brain, availability and options against a fake link.
 
 ## Alternatives considered

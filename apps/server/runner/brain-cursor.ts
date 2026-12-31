@@ -1,9 +1,10 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import type { EventEmitter } from "node:events";
-import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
+import { isDeepStrictEqual } from "node:util";
 import { ARGUMENT_MAX_BYTES } from "@agenteschat/adapters/argument-limit";
 import type { CommandProfile } from "@agenteschat/adapters/command-policy";
 import type { AgentScope } from "@agenteschat/adapters/machine-protocol";
@@ -47,6 +48,9 @@ import { turnZoneEnv } from "./turn-zone";
  * - ADR 0053 §3: `plan` is `--mode ask` (reads only); `work` is `--force` inside
  *   Cursor's sandbox (`--sandbox enabled`). Cursor asks nobody mid-turn in print
  *   mode, so whatever its sandbox refuses stays refused, as with `codex exec`.
+ *   Windows has no such sandbox (the CLI exits at `--sandbox enabled` there):
+ *   its turns run without it and without `--force`, under Cursor's own
+ *   permission rules (`CURSOR_WINDOWS_SETTINGS`, ADR 0114 §4).
  * - Our MCP bridge: Cursor reads `.cursor/mcp.json` from the workspace and its
  *   parents, so the agent's own folder holds our server's entry, rewritten every
  *   turn with ours alone (a turn could have added a server there); the run id
@@ -171,6 +175,72 @@ export const CURSOR_SPOKEN_PERMISSIONS = {
 };
 
 /**
+ * Cursor's settings (`cli-config.json` in its config folder) for every turn on Windows, where its sandbox doesn't exist
+ * (ADR 0114 §4). `allowlist` refuses in print mode whatever would ask: its edit tools keep to the turn's folder and off
+ * Cursor's own project files, and of the MCP servers only ours answers. Its shell is denied whole: a command goes
+ * through our `run_code`, which our command policy reads.
+ */
+export const CURSOR_WINDOWS_SETTINGS = {
+  approvalMode: "allowlist",
+  sandbox: { mode: "disabled", networkAccess: "user_config_with_defaults" },
+  permissions: { allow: [`Mcp(${CODEX_MCP_SERVER}:*)`, "WebFetch(*)"], deny: ["Shell(*)", "Shell(*:*)"] },
+} as const;
+
+/** What a new chat on Windows is told about Cursor's own tools there. */
+export const CURSOR_WINDOWS_RULES =
+  "On this Windows computer your own shell runs nothing and your edit tools write only inside the working folder. Run any command with the run_code tool.";
+
+const readSettings = (file: string): Record<string, unknown> | null => {
+  try {
+    const value = JSON.parse(readFileSync(file, "utf8")) as unknown;
+    return isRecord(value) ? value : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * Writes `CURSOR_WINDOWS_SETTINGS` over the settings in `home`, which keep the rest of what they had; with none there,
+ * over those in `from`. Untouched when they already hold: another turn's Cursor may be reading the file.
+ */
+export function writeCursorWindowsSettings(home: string, from?: string) {
+  const file = path.join(home, "cli-config.json");
+  const had = readSettings(file);
+  if (had && Object.entries(CURSOR_WINDOWS_SETTINGS).every(([key, value]) => isDeepStrictEqual(had[key], value)))
+    return;
+  const base = had ?? (from ? readSettings(path.join(from, "cli-config.json")) : null);
+  mkdirSync(home, { recursive: true });
+  const tmp = `${file}.${process.pid}.tmp`;
+  const settings = { version: 1, editor: { vimMode: false }, ...base, ...CURSOR_WINDOWS_SETTINGS };
+  writeFileSync(tmp, `${JSON.stringify(settings, null, 2)}\n`, { mode: 0o600 });
+  renameSync(tmp, file);
+}
+
+/** Cursor's config folder on the computer's own sign-in. */
+const ownCursorHome = () => process.env.CURSOR_CONFIG_DIR ?? path.join(homedir(), ".cursor");
+
+/**
+ * The config folder a turn's Cursor runs with, which also keeps its chats, and the key those chats have in
+ * `cursorChatsFile`. On Windows a turn on the computer's own sign-in (kept elsewhere there) gets a folder of the
+ * runner's: our settings never reach the person's own Cursor. Its chats have a key of their own, since `--resume` of a
+ * chat the folder never had opens an empty one without a word.
+ */
+export function cursorHomeOf(
+  sessionId: string,
+  account: { id: string; home: string } | undefined,
+  runnerHome: string | undefined,
+  platform: NodeJS.Platform,
+): { home: string; chatKey: string; runners?: true } {
+  if (account) return { home: account.home, chatKey: codexThreadKey(sessionId, account.id) };
+  if (platform !== "win32" || !runnerHome) return { home: ownCursorHome(), chatKey: codexThreadKey(sessionId) };
+  return {
+    home: path.join(runnerHome, "brain", "cursor-windows"),
+    chatKey: codexThreadKey(sessionId, "windows"),
+    runners: true,
+  };
+}
+
+/**
  * The runtime kill of a `chat` turn: a `tool_call` (started or completed) that isn't a call to our bridge
  * (`mcpToolCall` named `<server>-<tool>` or from our `providerIdentifier`, or a `function` named for our server) is a
  * breach. Null for anything else. Without a `bridge` no tool is ours.
@@ -249,6 +319,8 @@ export function cursorTurnArgs(input: {
   approveMcps?: boolean;
   /** Protocol 41: the team's right hand, in ask mode inside Cursor's sandbox and never `--force`. */
   locked?: boolean;
+  /** On Windows, where Cursor's sandbox doesn't exist: `CURSOR_WINDOWS_SETTINGS` hold the turn. */
+  windows?: boolean;
 }): string[] {
   return [
     "-p",
@@ -262,10 +334,14 @@ export function cursorTurnArgs(input: {
     "--disable-auto-update",
     ...(input.approveMcps ? ["--approve-mcps"] : []),
     ...(input.locked
-      ? ["--mode", "ask", "--sandbox", "enabled"]
+      ? ["--mode", "ask", "--sandbox", input.windows ? "disabled" : "enabled"]
       : input.profile === "plan"
         ? ["--mode", "ask"]
-        : ["--force", "--sandbox", "enabled"]),
+        : input.windows
+          ? ["--sandbox", "disabled"]
+          : ["--force", "--sandbox", "enabled"]),
+    // A checkout's own `.cursor/cli.json` would replace those settings' rules. A `chat` turn's is ours.
+    ...(input.windows && !input.locked ? ["--disable-project-configs"] : []),
     ...(input.model ? ["--model", input.model] : []),
     ...(input.chat ? ["--resume", input.chat] : []),
     input.prompt,
@@ -501,7 +577,14 @@ export async function runCursorTurn(input: CursorTurnInput, opts: CursorTurnOpti
   const fail = (code: string, message: string, retryable?: boolean) =>
     opts.emit({ type: "error", code, message, ...(retryable ? { retryable } : {}) });
   const platform = opts.platform ?? process.platform;
+  const windows = platform === "win32";
+  const { home, chatKey, runners } = cursorHomeOf(input.sessionId, input.account, opts.runnerHome, platform);
   try {
+    if (windows) {
+      // Never over the person's own settings: without a folder to write them in, nothing would hold the turn.
+      if (!input.account && !runners) throw new Error("the computer's own Cursor settings can't be changed");
+      writeCursorWindowsSettings(home, runners ? ownCursorHome() : undefined);
+    }
     if (input.spoken) mkdirSync(path.join(input.folder, ".cursor"), { recursive: true });
     else
       writeCursorMcp(
@@ -517,18 +600,19 @@ export async function runCursorTurn(input: CursorTurnInput, opts: CursorTurnOpti
   } catch (err) {
     return fail("cursor_failed", `Couldn't set up the agent's tools for Cursor: ${(err as Error).message}`, true);
   }
-  const chatKey = codexThreadKey(input.sessionId, input.account?.id);
   const chat = opts.chats.get(chatKey);
   const fresh = chat ? undefined : input.promptFresh;
   if (fresh) opts.emit({ type: "session_fresh" });
+  const system = windows && !input.chat ? `${input.system.trim()}\n\n${CURSOR_WINDOWS_RULES}` : input.system;
   const args = cursorTurnArgs({
     cwd: input.cwd,
-    prompt: cursorPrompt(input.system, fresh ?? input.prompt, !chat, platform),
+    prompt: cursorPrompt(system, fresh ?? input.prompt, !chat, platform),
     ...(chat ? { chat } : {}),
     ...(input.model ? { model: input.model } : {}),
     profile: input.profile ?? "work",
     approveMcps: !input.spoken && cursorMayApproveMcps(input.folder, input.cwd),
     ...(input.chat ? { locked: true } : {}),
+    ...(windows ? { windows } : {}),
   });
   const base: NodeJS.ProcessEnv = {
     ...withoutContainers(input.chat ? withoutSignIns(process.env) : process.env),
@@ -541,6 +625,7 @@ export async function runCursorTurn(input: CursorTurnInput, opts: CursorTurnOpti
           ...(opts.socketPath ? { [CODEX_MCP_ENV[1]]: opts.socketPath } : {}),
           ...(opts.runnerHome ? { [CODEX_MCP_ENV[2]]: opts.runnerHome } : {}),
         }),
+    ...(runners ? { CURSOR_CONFIG_DIR: home } : {}),
   };
   const env = input.account ? accountEnv("cursor", input.account.home, base, platform) : base;
   const key = input.account?.key;
@@ -724,8 +809,10 @@ export async function handleCursorBrainTurn(
     },
   );
   if (ctx.spoken) {
-    const home = account?.home ?? process.env.CURSOR_CONFIG_DIR ?? path.join(homedir(), ".cursor");
-    const session = chats.get(codexThreadKey(req.session.id, account?.id));
-    await forgetAnswer(ctx.spoken, session, [path.join(home, "chats"), path.join(home, "projects")]);
+    const { home, chatKey } = cursorHomeOf(req.session.id, account, ctx.runnerHome, process.platform);
+    // Cursor keeps `projects` in its data folder, whatever its config folder is.
+    const data = process.env.CURSOR_DATA_DIR ?? path.join(homedir(), ".cursor");
+    const folders = [path.join(home, "chats"), path.join(home, "projects"), path.join(data, "projects")];
+    await forgetAnswer(ctx.spoken, chats.get(chatKey), folders);
   }
 }

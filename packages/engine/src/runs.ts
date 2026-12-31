@@ -367,10 +367,12 @@ export interface CliFailure {
  */
 const REFUSED_START = /\brefus(?:e|es|ing) to start\b/i;
 /**
- * A CLI's sandbox that didn't start on its computer, before the model was asked: bubblewrap's `bwrap: …`, or Grok
- * Build's own "Sandbox initialization failed: …" / "Platform not supported: …" (no Landlock or Seatbelt there).
+ * A CLI's sandbox that didn't start on its computer, before the model was asked: bubblewrap's `bwrap: …`, Grok Build's
+ * own "Sandbox initialization failed: …" / "Platform not supported: …" (no Landlock or Seatbelt there), or Cursor's
+ * "Sandbox is not available on this system…" / "Sandbox requires macOS or Linux".
  */
-const SANDBOX_FAILED = /\bbwrap: |\bsandbox initialization failed\b|\bplatform not supported\b/i;
+const SANDBOX_FAILED =
+  /\bbwrap: |\bsandbox initialization failed\b|\bplatform not supported\b|\bsandbox is not available on this system\b|\bsandbox requires macos or linux\b/i;
 
 /**
  * A CLI that refused to start on its computer, or whose sandbox didn't: every retry fails the same way until someone

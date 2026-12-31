@@ -8647,7 +8647,7 @@ export type BrainUnavailable =
   | "not_installed"
   /** Its runner hasn't said which CLIs it has yet. */
   | "not_reported"
-  /** Its runner doesn't run this CLI on the computer's system (Cursor on Windows, for one). */
+  /** Its runner doesn't run this CLI on the computer's system (Devin on Windows, for one). */
   | "system"
   /** It is there and can't start: the computer's row has its error (`Machine.cliErrors`). */
   | "cant_start"

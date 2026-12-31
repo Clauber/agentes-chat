@@ -4,10 +4,10 @@ import {
   ANTIGRAVITY_MAC_PROTOCOL,
   ANTIGRAVITY_WINDOWS_PROTOCOL,
   BRAIN_PROTOCOL,
-  CLI_COPIES_PROTOCOL,
   CODEX_UNELEVATED_PROTOCOL,
   CODEX_WINDOWS_PROTOCOL,
   CONTEXT_LIMIT_PROTOCOL,
+  CURSOR_WINDOWS_PROTOCOL,
   DEVIN_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
   MACHINE_PROTOCOL_VERSION,
@@ -510,7 +510,7 @@ describe("brain settings", () => {
           .map((o) => [o.kind, o.reason ?? null]),
       );
     // An older Windows runner refuses every OpenCode turn, and runs Grok Build from `GROK_WINDOWS_PROTOCOL`, the
-    // Antigravity CLI from `ANTIGRAVITY_WINDOWS_PROTOCOL` and Cursor from `CLI_COPIES_PROTOCOL` on (ADR 0228 §7); a Mac
+    // Antigravity CLI from `ANTIGRAVITY_WINDOWS_PROTOCOL` and Cursor from `CURSOR_WINDOWS_PROTOCOL` on (ADR 0228 §7); a Mac
     // runner before `ANTIGRAVITY_MAC_PROTOCOL` refuses Gemini.
     expect(reasons(mac({ os: "windows", protocol: OPENCODE_ACP_PROTOCOL - 1, executors }))).toEqual({
       cursor: "runner_old",
@@ -519,8 +519,8 @@ describe("brain settings", () => {
       antigravity: "runner_old",
       devin: "runner_old",
     });
-    expect(reasons(mac({ os: "windows", protocol: CLI_COPIES_PROTOCOL, executors }))).toEqual({
-      cursor: null,
+    expect(reasons(mac({ os: "windows", protocol: DEVIN_PROTOCOL - 1, executors }))).toEqual({
+      cursor: "runner_old",
       opencode: null,
       grok: null,
       antigravity: null,
@@ -530,7 +530,8 @@ describe("brain settings", () => {
     const withDevin = { ...executors, devin: { version: "devin 3000.15.14 (abc)" } };
     expect(reasons(mac({ os: "windows", protocol: DEVIN_PROTOCOL, executors: withDevin })).devin).toBe("system");
     expect(reasons(mac({ os: "linux", protocol: DEVIN_PROTOCOL, executors: withDevin })).devin).toBeNull();
-    expect(reasons(mac({ os: "windows", protocol: CLI_COPIES_PROTOCOL - 1, executors })).cursor).toBe("runner_old");
+    expect(reasons(mac({ os: "windows", protocol: CURSOR_WINDOWS_PROTOCOL - 1, executors })).cursor).toBe("runner_old");
+    expect(reasons(mac({ os: "windows", protocol: CURSOR_WINDOWS_PROTOCOL, executors })).cursor).toBeNull();
     expect(reasons(mac({ os: "windows", protocol: OPENCODE_ACP_PROTOCOL, executors })).opencode).toBeNull();
     expect(reasons(mac({ os: "windows", protocol: GROK_WINDOWS_PROTOCOL - 1, executors })).grok).toBe("runner_old");
     expect(reasons(mac({ os: "windows", protocol: GROK_WINDOWS_PROTOCOL, executors })).grok).toBeNull();

@@ -8,9 +8,9 @@ import {
   BRAIN_PROTOCOL,
   type BrainEffort,
   type BrainSpeed,
-  CLI_COPIES_PROTOCOL,
   CODEX_WINDOWS_PROTOCOL,
   CURSOR_PROTOCOL,
+  CURSOR_WINDOWS_PROTOCOL,
   DEVIN_PROTOCOL,
   GROK_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
@@ -2647,12 +2647,12 @@ function ownSignIns(
 }
 
 /**
- * The runner each CLI thinks on Windows from: Cursor's keeps each account's sign-in in its folder there (ADR 0228 §7),
- * Grok Build's keeps a turn to Grok's own rules (ADR 0142 §10), the Antigravity CLI's has one Gemini account a computer
- * (ADR 0143 §3). Claude Code, Codex and OpenCode have their own checks.
+ * The runner each CLI thinks on Windows from: Cursor's and Grok Build's keep a turn to the CLI's own rules, with no
+ * sandbox there (ADR 0114 §4, ADR 0142 §10), the Antigravity CLI's has one Gemini account a computer (ADR 0143 §3).
+ * Claude Code, Codex and OpenCode have their own checks.
  */
 const WINDOWS_FROM: Readonly<Record<string, number>> = {
-  cursor: CLI_COPIES_PROTOCOL,
+  cursor: CURSOR_WINDOWS_PROTOCOL,
   grok: GROK_WINDOWS_PROTOCOL,
   antigravity: ANTIGRAVITY_WINDOWS_PROTOCOL,
 };

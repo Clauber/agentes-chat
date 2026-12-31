@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { CURSOR_PROTOCOL } from "@agenteschat/adapters";
+import { CURSOR_PROTOCOL, CURSOR_WINDOWS_PROTOCOL } from "@agenteschat/adapters";
 import { loginPerAgent } from "@agenteschat/providers/plans";
 import {
   brainModelOptions,
@@ -32,6 +32,7 @@ const turn = (over: Partial<BrainTurn> = {}): BrainTurn => ({
 
 function link(opts: {
   protocol?: number;
+  os?: string;
   cursor?: boolean;
   tools?: { claude: boolean; codex: boolean; cursor?: boolean; commands: boolean };
   events?: BrainEvent[];
@@ -46,6 +47,7 @@ function link(opts: {
         online: true,
         execAllowed: true,
         protocol: opts.protocol ?? CURSOR_PROTOCOL,
+        ...(opts.os ? { os: opts.os } : {}),
         executors: opts.cursor === false ? {} : { cursor: { version: "2026.10.28-1a2b3c4" } },
         ...(opts.tools ? { access: { tools: opts.tools } } : {}),
       };
@@ -123,6 +125,22 @@ test("Cursor needs runner protocol 36, its CLI and its switch (Codex's on a runn
   });
 });
 
+test("Cursor runs on Windows from CURSOR_WINDOWS_PROTOCOL; an older Windows runner is too old there, nothing sent", async () => {
+  const run = async (os: string, protocol: number) => {
+    const l = link({ os, protocol, events: [{ type: "done", text: "ok" }] });
+    const [first] = await collect(new CursorBrain({ link: l, mcp: async () => ({ token: "t" }) }).run(turn(), io()));
+    return { first, sent: l.sent.length };
+  };
+  expect(await run("windows", CURSOR_WINDOWS_PROTOCOL - 1)).toMatchObject({
+    first: { code: "runner_outdated", message: expect.stringContaining("Cursor on Windows") },
+    sent: 0,
+  });
+  expect(await run("windows", CURSOR_WINDOWS_PROTOCOL)).toMatchObject({ first: { type: "done" }, sent: 1 });
+  for (const os of ["darwin", "linux"]) {
+    expect(await run(os, CURSOR_WINDOWS_PROTOCOL - 1)).toMatchObject({ first: { type: "done" }, sent: 1 });
+  }
+});
+
 test("which brain a run thinks with, and why Cursor can't now: protocol, its switch, its CLI, its account", () => {
   expect(isBrainKind("cursor")).toBe(true);
   expect(runBrainOf({ brain: "cursor" })).toBe("cursor");
@@ -145,6 +163,12 @@ test("which brain a run thinks with, and why Cursor can't now: protocol, its swi
   expect(computerBrainUnavailable("cursor", "m1", status({ protocol: CURSOR_PROTOCOL - 1 }))?.code).toBe(
     "runner_outdated",
   );
+  const windows = (protocol: number) => computerBrainUnavailable("cursor", "m1", status({ os: "windows", protocol }));
+  expect(windows(CURSOR_WINDOWS_PROTOCOL - 1)).toMatchObject({
+    code: "runner_outdated",
+    message: expect.stringContaining("Cursor agents on Windows"),
+  });
+  expect(windows(CURSOR_WINDOWS_PROTOCOL)).toBeNull();
   expect(computerBrainUnavailable("cursor", "m1", status({ executors: { detectedAt: "x" } }))?.code).toBe(
     "cursor_missing",
   );

@@ -8,7 +8,7 @@ import type { PageLayout, PageLayoutRequest, PageSnapshot } from "./page-layout"
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 128;
+export const MACHINE_PROTOCOL_VERSION = 129;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** From this protocol on, requests carry `agent` and each agent works in its own folder. */
 export const AGENT_FOLDERS_PROTOCOL = 2;
@@ -1193,6 +1193,13 @@ export const CERTIFICATE_PROTOCOL = 127;
  * starts Codex for each answer and opens nothing.
  */
 export const VOICE_CODEX_PROTOCOL = 128;
+/**
+ * Cursor turns on Windows (ADR 0114 §4). Cursor's own sandbox doesn't exist there, so a turn runs under Cursor's
+ * permission rules instead: edits in the turn's folder, no shell of its own, commands through our tools. A Windows
+ * runner before it starts every `work` and chat turn with that sandbox, which ends them at once, so the server reads it
+ * as too old for Cursor there.
+ */
+export const CURSOR_WINDOWS_PROTOCOL = 129;
 /** A form summary's bounds: its fields, its submit controls and one label, in characters. */
 export const CAPTCHA_FORM_LIMITS = { fields: 24, submits: 8, label: 120 } as const;
 /** The most UTF-8 bytes one serialized CAPTCHA challenge takes. */

@@ -6,18 +6,24 @@ import type { MachineRequest } from "@agenteschat/adapters";
 import { accountCodeAad, CURSOR_KEY_PROVIDER } from "@agenteschat/adapters/machine-protocol";
 import { sealSecret } from "@agenteschat/adapters/secret-box";
 import { AccountManager, accountEnv, cursorKeyOf, parseCursorLoginUrl, parseCursorStatus } from "../../runner/accounts";
-import { type CodexBrainEvent, chatFolder } from "../../runner/brain-codex";
+import { type CodexBrainEvent, CodexThreads, chatFolder } from "../../runner/brain-codex";
 import {
   CURSOR_CHAT_PERMISSIONS,
   CURSOR_PROMPT_MAX,
+  CURSOR_WINDOWS_RULES,
+  CURSOR_WINDOWS_SETTINGS,
   CursorEventMapper,
+  type CursorTurnInput,
   cursorChatBreach,
   cursorChatsFile,
+  cursorHomeOf,
   cursorMayApproveMcps,
   cursorMcpEntry,
   cursorPrompt,
   cursorTurnArgs,
+  runCursorTurn,
   writeCursorMcp,
+  writeCursorWindowsSettings,
 } from "../../runner/brain-cursor";
 import { detectExecutors, parseCursorModels } from "../../runner/executors";
 import { handleRequest } from "../../runner/handlers";
@@ -28,9 +34,12 @@ import { LINUX_ARGUMENT_BYTES, LONG_INSTRUCTIONS, longestArgument, removeDirs, t
 
 const dirs: string[] = [];
 const managers: AccountManager[] = [];
+const configDir = process.env.CURSOR_CONFIG_DIR;
 afterEach(async () => {
   for (const m of managers.splice(0)) await m.close();
   delete process.env.FAKE_CURSOR_LOG;
+  if (configDir === undefined) delete process.env.CURSOR_CONFIG_DIR;
+  else process.env.CURSOR_CONFIG_DIR = configDir;
   removeDirs(dirs);
 });
 
@@ -68,6 +77,87 @@ test("command line: print mode with stream-json deltas in the turn's folder; pla
   expect(plan).not.toContain("--resume");
   expect(plan).not.toContain("--approve-mcps");
   expect(plan).toContain("--disable-auto-update");
+});
+
+test("command line by system: Cursor's sandbox on macOS and Linux; on Windows, where it has none, never it and never --force", () => {
+  const of = (platform: "darwin" | "linux" | "win32", over: Partial<Parameters<typeof cursorTurnArgs>[0]>) =>
+    cursorTurnArgs({ cwd: "/w", prompt: "hi", ...(platform === "win32" ? { windows: true } : {}), ...over }).join(" ");
+  for (const platform of ["darwin", "linux"] as const) {
+    expect(of(platform, { profile: "work" })).toContain("--force --sandbox enabled");
+    expect(of(platform, { profile: "plan" })).toContain("--mode ask");
+    expect(of(platform, { locked: true })).toContain("--mode ask --sandbox enabled");
+    for (const over of [{ profile: "work" }, { profile: "plan" }, { locked: true }] as const) {
+      expect(of(platform, over)).not.toContain("--disable-project-configs");
+      expect(of(platform, over)).not.toContain("--sandbox disabled");
+    }
+  }
+  const [work, plan, chat] = [{ profile: "work" }, { profile: "plan" }, { locked: true }].map((over) =>
+    of("win32", over as { profile: "work" }),
+  ) as [string, string, string];
+  for (const line of [work, plan, chat]) {
+    expect(line).not.toContain("--force");
+    expect(line).not.toContain("--sandbox enabled");
+  }
+  expect(work).toContain("--sandbox disabled --disable-project-configs");
+  expect(work).not.toContain("--mode");
+  expect(plan).toContain("--mode ask --disable-project-configs");
+  // Its folder's `cli.json` is ours, with the deny rules.
+  expect(chat).toContain("--mode ask --sandbox disabled");
+  expect(chat).not.toContain("--disable-project-configs");
+});
+
+test("Windows: our settings go over the ones there, which keep the rest; an allow rule of the person's is gone", () => {
+  const root = tempDir("cursor-settings-");
+  dirs.push(root);
+  const own = path.join(root, "own");
+  const ours = path.join(root, "ours");
+  mkdirSync(own);
+  const read = (dir: string) => JSON.parse(readFileSync(path.join(dir, "cli-config.json"), "utf8"));
+  const theirs = JSON.stringify({
+    version: 1,
+    model: { modelId: "m" },
+    approvalMode: "unrestricted",
+    permissions: { allow: ["Shell(*)", "Write(/**)"], deny: [] },
+  });
+  writeFileSync(path.join(own, "cli-config.json"), theirs);
+  writeCursorWindowsSettings(ours, own);
+  expect(read(ours)).toEqual({
+    version: 1,
+    editor: { vimMode: false },
+    model: { modelId: "m" },
+    ...CURSOR_WINDOWS_SETTINGS,
+  });
+  expect(readFileSync(path.join(own, "cli-config.json"), "utf8")).toBe(theirs);
+  expect(readdirSync(ours)).toEqual(["cli-config.json"]);
+
+  // What Cursor wrote there since stays, and a file that already holds isn't written again.
+  const kept = JSON.stringify({ ...read(ours), model: { modelId: "n" } });
+  writeFileSync(path.join(ours, "cli-config.json"), kept);
+  writeCursorWindowsSettings(ours, own);
+  expect(readFileSync(path.join(ours, "cli-config.json"), "utf8")).toBe(kept);
+  // Rules a turn changed come back; a file it broke is a new one.
+  for (const broken of [JSON.stringify({ ...read(ours), approvalMode: "unrestricted" }), "{", "[]"]) {
+    writeFileSync(path.join(ours, "cli-config.json"), broken);
+    writeCursorWindowsSettings(ours);
+    expect(read(ours)).toMatchObject({ version: 1, ...CURSOR_WINDOWS_SETTINGS });
+  }
+});
+
+test("Windows: a turn on the computer's own sign-in has a folder of the runner's, with chats of its own", () => {
+  const account = { id: ACCOUNT, home: "/acc/x" };
+  for (const platform of ["win32", "darwin", "linux"] as const) {
+    expect(cursorHomeOf(SESSION, account, "/r", platform)).toEqual({
+      home: "/acc/x",
+      chatKey: expect.stringContaining(ACCOUNT),
+    });
+  }
+  const mac = cursorHomeOf(SESSION, undefined, "/r", "darwin");
+  expect(cursorHomeOf(SESSION, undefined, "/r", "linux")).toEqual(mac);
+  expect(mac).toMatchObject({ chatKey: SESSION });
+  expect(mac.home.startsWith("/r")).toBe(false);
+  const windows = cursorHomeOf(SESSION, undefined, "/r", "win32");
+  expect(windows).toMatchObject({ home: path.join("/r", "brain", "cursor-windows"), runners: true });
+  expect(windows.chatKey).not.toBe(mac.chatKey);
 });
 
 test("--approve-mcps only in the agent's own folder or under it, with no other .cursor/mcp.json on the way", () => {
@@ -627,6 +717,85 @@ test.skipIf(!posix)(
     expect(longestArgument(args)).toBeLessThan(LINUX_ARGUMENT_BYTES);
     expect(args.at(-1)?.startsWith("Rule 0:")).toBe(true);
     expect(args.at(-1)?.endsWith(`${LONG_INSTRUCTIONS.slice(-200)}\n\nrun the tests`)).toBe(true);
+  },
+  20_000,
+);
+
+test.skipIf(!posix)(
+  "a fake Cursor as on Windows: our settings hold the turn, a new chat is told so, and its chats are its own",
+  async () => {
+    const root = tempDir("brain-cursor-");
+    dirs.push(root);
+    const { home } = turnContext(root);
+    const folder = path.join(root, "agent");
+    const config = path.join(home, "brain", "cursor-windows");
+    mkdirSync(folder);
+    mkdirSync(config, { recursive: true });
+    writeFileSync(path.join(config, "auth.json"), "{}");
+    const log = path.join(root, "cursor.log");
+    process.env.FAKE_CURSOR_LOG = log;
+    const exe = path.join(root, "agent.exe");
+    writeFileSync(exe, "");
+    // The person's own Cursor, which runs everything unasked.
+    const own = path.join(root, "own");
+    mkdirSync(own);
+    const theirs = JSON.stringify({ version: 1, approvalMode: "unrestricted", model: { modelId: "m" } });
+    writeFileSync(path.join(own, "cli-config.json"), theirs);
+    process.env.CURSOR_CONFIG_DIR = own;
+    const chats = new CodexThreads(cursorChatsFile(home));
+    const run = async (over: Partial<CursorTurnInput> = {}, runnerHome: string | undefined = home) => {
+      const events: CodexBrainEvent[] = [];
+      await runCursorTurn(
+        {
+          runId: RUN,
+          sessionId: SESSION,
+          cwd: folder,
+          folder,
+          system: "You are Dev.",
+          prompt: "run the tests",
+          mcp: { token: "tok_run" },
+          ...over,
+        },
+        {
+          chats,
+          emit: (e) => events.push(e),
+          signal: new AbortController().signal,
+          bin: exe,
+          platform: "win32",
+          ...(runnerHome ? { runnerHome } : {}),
+          spawn: (_, args, options) => spawn(process.execPath, [FAKE, ...args], options),
+        },
+      );
+      return events.at(-1);
+    };
+    const settings = (dir: string) => JSON.parse(readFileSync(path.join(dir, "cli-config.json"), "utf8"));
+
+    expect(await run()).toMatchObject({ type: "done" });
+    const [first] = logOf(log);
+    expect(first).toMatchObject({ configDir: config, run: RUN, token: "tok_run" });
+    expect(first?.args.join(" ")).toContain("--approve-mcps --sandbox disabled --disable-project-configs");
+    expect(first?.args).not.toContain("--force");
+    expect(first?.args.at(-1)).toBe(`You are Dev.\n\n${CURSOR_WINDOWS_RULES}\n\nrun the tests`);
+    expect(settings(config)).toMatchObject({ ...CURSOR_WINDOWS_SETTINGS, model: { modelId: "m" } });
+    expect(readFileSync(path.join(own, "cli-config.json"), "utf8")).toBe(theirs);
+
+    // The chat is resumed in that folder; the computer's own Cursor never had it.
+    await run({ prompt: "and now?" });
+    expect(logOf(log)[1]?.args.join(" ")).toContain(`--resume ${CHAT}`);
+    expect(logOf(log)[1]?.args.at(-1)).toBe("and now?");
+    expect(chats.get(cursorHomeOf(SESSION, undefined, home, "linux").chatKey)).toBeUndefined();
+
+    // An account's folder holds the same settings.
+    const account = { id: ACCOUNT, home: path.join(root, "account") };
+    mkdirSync(account.home);
+    writeFileSync(path.join(account.home, "auth.json"), "{}");
+    expect(await run({ account })).toMatchObject({ type: "done" });
+    expect(logOf(log)[2]).toMatchObject({ configDir: account.home });
+    expect(settings(account.home)).toMatchObject(CURSOR_WINDOWS_SETTINGS);
+
+    // With nowhere to write them, no turn starts.
+    expect(await run({}, "")).toMatchObject({ type: "error", code: "cursor_failed" });
+    expect(logOf(log)).toHaveLength(3);
   },
   20_000,
 );

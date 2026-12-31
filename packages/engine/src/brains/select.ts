@@ -4,6 +4,7 @@ import {
   type BrainEffort,
   CODEX_WINDOWS_PROTOCOL,
   CURSOR_PROTOCOL,
+  CURSOR_WINDOWS_PROTOCOL,
   DEVIN_PROTOCOL,
   GROK_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
@@ -603,8 +604,14 @@ export function computerBrainUnavailable(
       };
     }
     // On Windows a runner before `OPENCODE_ACP_PROTOCOL` refuses every OpenCode turn, one before
-    // `GROK_WINDOWS_PROTOCOL` every Grok turn.
-    const windowsProtocol = kind === "opencode" ? OPENCODE_ACP_PROTOCOL : kind === "grok" ? GROK_WINDOWS_PROTOCOL : 0;
+    // `GROK_WINDOWS_PROTOCOL` every Grok turn, and one before `CURSOR_WINDOWS_PROTOCOL` fails Cursor's.
+    const windowsProtocol = {
+      cursor: CURSOR_WINDOWS_PROTOCOL,
+      opencode: OPENCODE_ACP_PROTOCOL,
+      grok: GROK_WINDOWS_PROTOCOL,
+      antigravity: 0,
+      devin: 0,
+    }[kind];
     if (status.os === "windows" && status.protocol < windowsProtocol) {
       return {
         code: "runner_outdated",

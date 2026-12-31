@@ -353,6 +353,19 @@ test("Grok Build's own sandbox that can't start (no Landlock or Seatbelt there) 
   }
 });
 
+test("Cursor's own sandbox that its computer doesn't have reads as its sandbox, at once", () => {
+  for (const said of [
+    "Cursor exited with code 1: Error: Sandbox is not available on this system. Run without it to continue.",
+    "Cursor exited with code 1: Sandbox requires macOS or Linux",
+  ]) {
+    expect(cliRefusedStart({ code: "cursor_failed", message: said })).toBe(true);
+    expect(cliFailureText({ code: "cursor_failed", message: said })).toBe("cli_sandbox: Cursor");
+  }
+  // An answer about sandboxes in general stays the program's words.
+  const other = "Cursor exited with code 1: the sandbox is not available";
+  expect(cliFailureText({ code: "cursor_failed", message: other })).toStartWith("cli_failed: Cursor: ");
+});
+
 test("a brain refused for its computer's system reads as that, in the person's words, never as not supported", () => {
   const refused = { code: SYSTEM_REFUSED, message: "Grok Build doesn't run on this computer's system yet." };
   expect(brainFailureText(refused, "grok")).toBe("cli_system: Grok Build");

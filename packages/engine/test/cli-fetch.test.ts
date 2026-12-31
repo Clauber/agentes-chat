@@ -4,6 +4,7 @@ import {
   AGY_COPY_PROTOCOL,
   ANTIGRAVITY_WINDOWS_PROTOCOL,
   CLI_COPIES_PROTOCOL,
+  CURSOR_WINDOWS_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
   orgTopic,
   type RealtimeEvent,
@@ -124,17 +125,18 @@ test("system mode: the apps hear which CLIs the runner installs for the agents, 
   expect(listed.find((m) => m.id === before)?.cliFetchable).toEqual([]);
 });
 
-test("Windows: Cursor, Grok Build and Gemini can be chosen on a runner that keeps each sign-in in its folder there", () => {
+test("Windows: Cursor, Grok Build and Gemini can be chosen on a current runner there", () => {
   const all = ["claude", "codex", "cursor", "opencode", "grok", "antigravity", "git"] as const;
   const win = computer({
     os: "windows",
+    protocol: CURSOR_WINDOWS_PROTOCOL,
     executors: { detectedAt: new Date().toISOString(), copies: { fetchable: [...all] } },
   });
   for (const kind of ["cursor", "grok", "antigravity"] as const) {
     expect(brainOptions(win as never).find((o) => o.kind === kind)).toMatchObject({ available: true });
   }
   // An older Windows runner refuses their turns there: too old, never "not on this system". Grok Build runs there
-  // from `GROK_WINDOWS_PROTOCOL`, Gemini from `ANTIGRAVITY_WINDOWS_PROTOCOL`, Cursor from `CLI_COPIES_PROTOCOL`.
+  // from `GROK_WINDOWS_PROTOCOL`, Gemini from `ANTIGRAVITY_WINDOWS_PROTOCOL`, Cursor from `CURSOR_WINDOWS_PROTOCOL`.
   const reason = (protocol: number, kind: string) =>
     brainOptions(computer({ os: "windows", protocol, executors: {} }) as never).find((o) => o.kind === kind)?.reason;
   for (const kind of ["cursor", "grok", "antigravity"] as const) {
@@ -142,7 +144,7 @@ test("Windows: Cursor, Grok Build and Gemini can be chosen on a runner that keep
   }
   expect(reason(ANTIGRAVITY_WINDOWS_PROTOCOL, "antigravity")).not.toBe("runner_old");
   expect(reason(ANTIGRAVITY_WINDOWS_PROTOCOL, "grok")).not.toBe("runner_old");
-  expect(reason(CLI_COPIES_PROTOCOL - 1, "cursor")).toBe("runner_old");
+  expect(reason(CURSOR_WINDOWS_PROTOCOL - 1, "cursor")).toBe("runner_old");
   // Git for Windows comes by itself too, as the CLIs do.
   expect(fetchesCli(win as never, "git")).toBe(true);
 });

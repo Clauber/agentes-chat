@@ -7,10 +7,10 @@ import {
   type BrainEffort,
   type BrainTurnRequest,
   brainTopic,
-  CLI_COPIES_PROTOCOL,
   CODEX_FOLDER_PROTOCOL,
   CODEX_WINDOWS_PROTOCOL,
   CURSOR_PROTOCOL,
+  CURSOR_WINDOWS_PROTOCOL,
   DEVIN_PROTOCOL,
   GROK_PROTOCOL,
   GROK_WINDOWS_PROTOCOL,
@@ -250,8 +250,7 @@ const CURSOR_CLI: CliBrainSpec = {
   kind: "cursor",
   name: "Cursor",
   protocol: CURSOR_PROTOCOL,
-  // Windows from the runner that keeps each account's sign-in in its folder there (ADR 0228 §6).
-  windowsProtocol: CLI_COPIES_PROTOCOL,
+  windowsProtocol: CURSOR_WINDOWS_PROTOCOL,
   check: ({ cursor }) =>
     cursor
       ? null
