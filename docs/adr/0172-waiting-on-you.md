@@ -162,3 +162,27 @@ label, which the phone reads as the place). The inbox doesn't draw the card: the
   whose message was deleted and skills that got here another way.
 - **None:** for a Connect card with no address ("Add MCP"): nothing in it says which server answers it.
 - **In a task's conversation** they wait on who reads the task, as do new agents and workspace changes.
+
+## Addendum (2026-12-31). A card's line says what it is, and leaves
+
+The line over the field said "1 waiting on you here" of a card further up. It named no agent, it could stay after the
+card was answered, and nothing put it away.
+
+- **It says what it is.** A card that offers a step (a change, an agent, a team, an app, a skill) has the words of the
+  others: "Lodi proposes a change · What every agent knows" (`waitingBarOf`, `waitingBarWords`). The phone's line, whose
+  face says whose it is, has the card's own name alone, whole: "Change proposal", "Connect Mercado Pago".
+- **It can be put away.** Those cards stop nobody: their agent went on (ADR 0172, addenda of 2026-12-23 and 25). Their
+  line has a ×, which marks the inbox row done, with Undo, leaves the card in the conversation, still there to answer
+  (`mayPutAway`), and brings the next one. An approval, a question, a secret and help on a screen hold their agent and
+  keep their line.
+- **Answered, it leaves**, in the cases that kept it:
+  - A yes said in words. When the agent then makes that very change (`actNow`), its card still waiting on that person
+    ends as already so, and its row with it (`closeSameCards`).
+  - The same change offered again to the same person in the same place keeps only the newest row, as an app or a skill.
+  - An app connected with nobody telling its card (its tools couldn't be read then, or a sign-in came back by itself):
+    `settleMissedConnectCards`, each minute, settles it as a connection does. With no tool read yet the row alone goes.
+  - A workspace change's row lasts seven days, as the other cards', and goes with its message. One a person sent on to
+    whoever may decide has no such limit: it waits on them until it is decided. A proposal's goes once it is decided,
+    one written at that very moment included (`expireCardAsks`).
+- **The apps read it again** when they come back from the background (the phone's did only for the lists of its tabs), and
+  a row resolved while the list was on its way isn't put back by that older answer (`dropWaiting`).

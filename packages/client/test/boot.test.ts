@@ -253,13 +253,15 @@ test("a catch-up reads the shared lists in one go and the open conversation; the
     shown(keys.agentDetail("o1", "a1"), "agent:a1"),
     shown(keys.issues("o1"), "issues"),
     shown(keys.notificationList("o1", "all"), "inbox"),
+    // The line over the message field: what was answered meanwhile (a sign-in in the browser, another device) is off it.
+    shown(keys.waiting("o1"), "waiting"),
   ];
   const caught = catchUpWorkspace(qc, true);
   await sent();
   release();
   await caught;
   await until(() => reads.includes("messages:c1"));
-  expect(reads.sort()).toEqual(["boot", "consultations:c1", "inbox", "messages:c1"]);
+  expect(reads.sort()).toEqual(["boot", "consultations:c1", "inbox", "messages:c1", "waiting"]);
   // Marked: each one reads when it shows next.
   expect(qc.getQueryState(keys.agentDetail("o1", "a1"))?.isInvalidated).toBe(true);
   expect(qc.getQueryState(keys.issues("o1"))?.isInvalidated).toBe(true);

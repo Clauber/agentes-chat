@@ -211,8 +211,10 @@ import {
   queueSurfaceDelivery,
   SURFACE_ANSWER_JOB,
   SURFACE_FALLBACK_JOB,
+  SURFACE_UNSENT_JOB,
   surfaceAnswerKept,
   surfacePlanStarted,
+  tellUnsent,
 } from "./surfaces/deliveries";
 import { queueToldThere, TOLD_THERE_JOB } from "./surfaces/told-there";
 import { sayTeamHello } from "./team-templates";
@@ -1664,7 +1666,8 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       await announceFileConversation({ db: deps.db, pubsub: deps.pubsub }, orgOf(job), messageId);
       if (deps.siteIcons) await deps.siteIcons.name(await messageSites(deps.db, orgOf(job), messageId));
     },
-    [SURFACE_FALLBACK_JOB]: (job) => fallBack({ db: deps.db, pubsub: deps.pubsub }, String(job.payload.deliveryId)),
+    [SURFACE_FALLBACK_JOB]: (job) => fallBack({ db: deps.db }, String(job.payload.deliveryId)),
+    [SURFACE_UNSENT_JOB]: (job) => tellUnsent({ db: deps.db, pubsub: deps.pubsub }, String(job.payload.deliveryId)),
     // What a person asked to be told on their outside chat, held by their quiet hours there.
     [TOLD_THERE_JOB]: async (job) => {
       await queueToldThere(deps, orgOf(job), String(job.payload.messageId), true);

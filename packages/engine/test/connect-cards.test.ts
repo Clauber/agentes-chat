@@ -14,6 +14,7 @@ import {
   listWaiting,
   type ServerProbe,
   settleConnectCards,
+  settleMissedConnectCards,
   type ToolContext,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -300,4 +301,56 @@ test("a card in a task's conversation waits on who reads the task, and on nobody
   await offer(f, await at(caio.id), { app: "Linear", why: "To read the issues." });
   // Read as the inbox lists it: whatever row was written, whether its place can be read or not.
   expect((await listNotifications({ db: f.db }, caio.id, f.org.id)).items).toEqual([]);
+});
+
+test("a card whose app got connected with nobody telling it leaves the inbox, and its agent goes on", async () => {
+  f = await setup();
+  const why = "To read the issues.";
+  const bia = await addMember(f.db, f.org.id, "member", "Bia Rocha");
+  await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
+  const linear = await offer(f, await runFor(f, f.owner.id, "Linear"), { app: "Linear", why });
+  await offer(f, await runFor(f, f.owner.id, "Sentry"), { app: "Sentry", why });
+  const hers = await offer(f, await runFor(f, bia.id, "Linear"), { app: "Linear", why });
+  expect(await settleMissedConnectCards(f)).toBe(0);
+
+  // Bia's own answers Bia's card alone. The team's, whose sign-in stopped working, answers nobody till it works.
+  await connection(f, { connector: "linear", serverUrl: "https://mcp.linear.app/mcp", ownerUserId: bia.id });
+  const team = await connection(f, { connector: "linear", serverUrl: "https://mcp.linear.app/mcp" });
+  const set = (status: "active" | "needs_reconnect") =>
+    f.db.update(schema.connectorConnections).set({ status }).where(eq(schema.connectorConnections.id, team.id));
+  await set("needs_reconnect");
+  expect(await settleMissedConnectCards(f)).toBe(1);
+  expect(await waiting(f, bia.id)).toEqual([]);
+  expect(await noticesFor(f, hers.id)).toHaveLength(1);
+  expect((await waiting(f, f.owner.id)).map((w) => w.source.label).sort()).toEqual(["Linear", "Sentry"]);
+  await set("active");
+  expect(await settleMissedConnectCards(f)).toBe(1);
+  expect((await waiting(f, f.owner.id)).map((w) => w.source.label)).toEqual(["Sentry"]);
+  expect(await noticesFor(f, linear.id)).toHaveLength(1);
+});
+
+test("the cards of an app nobody connected never keep a later one from being settled", async () => {
+  f = await setup();
+  const why = "To read the issues.";
+  await offer(f, await runFor(f, f.owner.id, "Sentry"), { app: "Sentry", why });
+  await offer(f, await runFor(f, f.owner.id, "Notion"), { app: "Notion", why });
+  await offer(f, await runFor(f, f.owner.id, "Linear"), { app: "Linear", why });
+  await connection(f, { connector: "linear", serverUrl: "https://mcp.linear.app/mcp" });
+  expect(await settleMissedConnectCards(f, 1)).toBe(1);
+  expect((await waiting(f, f.owner.id)).map((w) => w.source.label).sort()).toEqual(["Notion", "Sentry"]);
+});
+
+test("a server connected with no tool read yet stops waiting on people, and its agent hears of it once there is one", async () => {
+  f = await setup();
+  const url = "https://mcp.acme.example.com/mcp";
+  const card = await offer(f, await runFor(f, f.owner.id, "connect it"), { url, why: "To read Acme's tickets." });
+  const c = await connection(f, { connector: `custom:${crypto.randomUUID()}`, serverUrl: `${url}/` });
+  expect(await settleMissedConnectCards(f)).toBe(1);
+  expect(await waiting(f, f.owner.id)).toEqual([]);
+  expect(await noticesFor(f, card.id)).toHaveLength(0);
+  await f.db
+    .insert(schema.customTools)
+    .values({ orgId: f.org.id, connectionId: c.id, name: "list_tickets", access: "read" });
+  expect(await settleConnectCards(f, c)).toBe(1);
+  expect(await noticesFor(f, card.id)).toHaveLength(1);
 });

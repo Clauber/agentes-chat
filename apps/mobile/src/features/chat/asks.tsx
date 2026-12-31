@@ -12,17 +12,19 @@ import {
   useBrowserHandoff,
   useCardProposals,
   useChatApprovalCard,
+  useNotificationAction,
 } from "@agenteschat/client";
 import { agentProposalOf, proposalStatus } from "@agenteschat/client/lib/action-cards";
 import { questionWaitsOn } from "@agenteschat/client/lib/agent-questions";
 import { asOfNow, cardDeadline } from "@agenteschat/client/lib/approval-card";
 import { askKindWords } from "@agenteschat/client/lib/approval-words";
 import { useWaitOrigin, useWaitSelection } from "@agenteschat/client/lib/conversation-waits";
+import { errorText } from "@agenteschat/client/lib/errors";
 import { plainLine } from "@agenteschat/client/lib/markdown";
 import { can } from "@agenteschat/client/lib/permissions";
 import { changeAskWhat, proposerOf } from "@agenteschat/client/lib/proposals";
 import { secretLabel } from "@agenteschat/client/lib/secret-requests";
-import type { ConversationWait } from "@agenteschat/client/lib/waiting";
+import { type ConversationWait, mayPutAway, waitingNotification } from "@agenteschat/client/lib/waiting";
 import type { TFunction } from "i18next";
 import {
   type ComponentRef,
@@ -73,6 +75,7 @@ import {
   useReducedMotion,
   useTextScale,
   useTheme,
+  useToast,
 } from "@/ui";
 import { REQUEST_EDGES, SPACE, TOOL_H } from "@/ui/rhythm";
 import { rippleOf } from "@/ui/ripple";
@@ -84,7 +87,7 @@ import { waitingApprovals } from "../approvals/logic";
 import { approvalTitleText } from "../approvals/parts";
 import { requestCorners } from "../shared/bubble-part";
 import { CardDots, type CardMenu, DOTS_END } from "../shared/CardDots";
-import { AgentFace } from "../shared/Face";
+import { AgentFace, Face } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { previewOf } from "../shared/logic";
 import { ownsIn } from "../shared/owner";
@@ -1652,7 +1655,9 @@ function PillWords({ parts }: { parts: readonly { bold: boolean; text: string }[
 
 /**
  * Requests that have no card to answer on here (another conversation's, a thread's, an older one's): the same pill, a
- * link to the message that asks. With several, its end says how many more and goes on to the next.
+ * link to the message that asks. With several, its end says how many more and goes on to the next. A card that only
+ * offers a step is put away from here instead (`mayPutAway`), which brings the next: its row in Caixa is done, as a
+ * swipe there does it, and the card stays where it was posted.
  */
 export function WaitingHereBar({
   items,
@@ -1668,23 +1673,45 @@ export function WaitingHereBar({
   const { orgId } = useOrg();
   const c = useColors();
   const origin = useWaitOrigin(orgId, item, t("threads.dm"), t("channel.deleted"));
+  const toast = useToast();
+  const { mutateAsync: act } = useNotificationAction(orgId);
   if (!item) return null;
   const notice = waitingNotice(t, item, count, origin, (id) => dir.agentById.get(id)?.name);
   const link = notice.kind === "link";
+  const away = mayPutAway(item);
+  const more = t("ask.bar.more", { count: count - 1 });
+  const putAway = () => {
+    const row = waitingNotification(item);
+    // The pill is gone by the time the server answers.
+    const refused = (e: unknown) => toast({ title: errorText(t, e), icon: "x" });
+    void act({ type: "done", item: row, done: true }).catch(refused);
+    toast({
+      title: t("mobile.activity.doneToast"),
+      action: {
+        label: t("mobile.activity.undo"),
+        onPress: () => void act({ type: "done", item: row, done: false }).catch(refused),
+      },
+    });
+  };
   return (
     <DockPill
       mark={
         link ? (
           <Icon name={notice.icon} size={18} color={c.ink2} />
-        ) : notice.avatar ? (
-          <AgentFace agentId={notice.avatar} size={PILL_MARK} mode="idle" />
-        ) : null
+        ) : (
+          <Face who={item.asker} size={PILL_MARK} mode="idle" />
+        )
       }
       label={notice.label}
       role={link ? "link" : "button"}
+      toward={away ? null : "right"}
       onPress={() => onOpen(item)}
       end={
-        next ? (
+        away ? (
+          <View style={styles.pillShut}>
+            <IconButton icon="x" small label={t("island.dismiss")} onPress={putAway} />
+          </View>
+        ) : next ? (
           <Pressable
             onPress={next}
             accessibilityRole="button"
@@ -1693,15 +1720,23 @@ export function WaitingHereBar({
             style={({ pressed }) => [styles.pillNext, pressed && !ANDROID && styles.pressed]}
           >
             <Text variant="subhead" tone="muted">
-              {t("ask.bar.more", { count: count - 1 })}
+              {more}
             </Text>
           </Pressable>
         ) : undefined
       }
     >
       <PillWords
-        parts={[{ bold: true, text: notice.title }, ...(link && origin ? [{ bold: false, text: ` · ${origin}` }] : [])]}
+        parts={[
+          { bold: true, text: notice.title },
+          ...(notice.detail ? [{ bold: false, text: ` · ${notice.detail}` }] : []),
+        ]}
       />
+      {away && next ? (
+        <Text variant="subhead" tone="muted">
+          {more}
+        </Text>
+      ) : null}
     </DockPill>
   );
 }
@@ -1831,4 +1866,6 @@ const styles = StyleSheet.create({
   waitMark: { width: 14, height: 14, alignItems: "center", justifyContent: "center" },
   // "+1" at a pill's end, the next request: a finger's target of its own.
   pillNext: { minWidth: TOUCH, height: TOUCH, alignItems: "center", justifyContent: "center" },
+  // The × in the pill's round end, near the middle of it.
+  pillShut: { width: ICON_BUTTON_SIZE, alignItems: "center" },
 });

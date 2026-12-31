@@ -62,7 +62,13 @@ import { byTime, placedAt, upsertMessage } from "@agenteschat/client/lib/timelin
 import { usagePauseCardOf } from "@agenteschat/client/lib/usage-pause";
 import { sameByline } from "@agenteschat/client/lib/via";
 import { voiceOf } from "@agenteschat/client/lib/voice";
-import { type ConversationWait, waitingBarOf } from "@agenteschat/client/lib/waiting";
+import {
+  type ConversationWait,
+  mayPutAway,
+  type WaitingBar,
+  waitingBarOf,
+  waitingBarWords,
+} from "@agenteschat/client/lib/waiting";
 import { space } from "@agenteschat/tokens";
 import { LINK_END } from "@agenteschat/tokens/link-end";
 import { type AgentColorName, gradientOf, mentionTone, mixHex } from "@agenteschat/ui/agent/engine";
@@ -1402,9 +1408,24 @@ export function awayAskNotice(t: TFunction, { ask, more, workTitle }: AwayAsk, n
   return { parts, action, label: `${more > 0 ? `${words}, ${t("ask.bar.more", { count: more })}` : words}. ${action}` };
 }
 
+/** What a request out of view asks, in one plain sentence ("Lodi propõe uma mudança"). */
+function barSentence(t: TFunction, bar: WaitingBar, name: string) {
+  const { key, values } = waitingBarWords(bar, name);
+  return t(key, { ...values, interpolation: { escapeValue: false } }).replace(/<\/?b>/g, "");
+}
+
+/** What a card that offers a step is, in its own first line's words. */
+function offerWords(t: TFunction, { kind, about }: WaitingBar) {
+  if (kind === "app")
+    return about ? t("actionCard.connect_app.title", { name: about }) : t("actionCard.connect_app.mcp");
+  return kind === "skill" ? t("actionCard.install_skill.title") : t(`ask.card.${kind}`);
+}
+
 /**
  * A request in another conversation is a shortcut below the working line. Its destination is known before its
- * title loads. Show the origin beside the short title and keep the full question in the accessible name.
+ * title loads. Show the origin beside the short title and keep the full question in the accessible name. A card that
+ * offers a step here has its own name alone, which fits whole beside the ×: the pill's face says whose it is, and what
+ * it is about is on the card.
  */
 export function waitingNotice(
   t: TFunction,
@@ -1421,12 +1442,14 @@ export function waitingNotice(
     ? t("ask.bar.here", { count })
     : elsewhere && bar.kind === "question"
       ? t("question.group", { agent: name })
-      : t(`ask.bar.${bar.kind}`, { name, interpolation: { escapeValue: false } }).replace(/<\/?b>/g, "");
+      : barSentence(t, bar, name);
   const words = [title, bar?.what].filter(Boolean).join(" · ");
   const action = item.fromThread ? t("threads.open") : t("ask.bar.see");
   const label = [words, origin, action].filter(Boolean).join(" · ");
-  if (elsewhere) return { kind: "link", icon: item.fromThread ? "reply" : "chat", title, label } as const;
-  return { kind: "local", avatar: agent ? bar.agentId : null, title: words, label } as const;
+  if (elsewhere)
+    return { kind: "link", icon: item.fromThread ? "reply" : "chat", title, detail: origin, label } as const;
+  if (bar && mayPutAway(item)) return { kind: "local", title: offerWords(t, bar), detail: "", label } as const;
+  return { kind: "local", title: words, detail: "", label } as const;
 }
 
 /**

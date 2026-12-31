@@ -107,14 +107,16 @@ async function audienceCard(run: Run, name: string, changeTo?: "personal" | "tea
 }
 
 describe("who a skill made in the chat is for", () => {
-  test("the executor pauses the real run for its card and resumes it once, with the chosen audience", async () => {
+  test.each(["create_skill", "use_tool"])("%s: the run pauses for its card and resumes once", async (name) => {
+    const input = name === "use_tool" ? { tool: "create_skill", arguments: skill("weekly") } : skill("weekly");
     f = await setup({
       skillTools: true,
+      toolsOnDemand: true,
       reply: (req) => {
         const last = JSON.stringify(req.messages.at(-1)?.content) ?? "";
         if (last.includes("Created the skill weekly")) return { chunks: ["The skill is in Skills."] };
         if (last.includes("make a skill") || last.includes("Call create_skill again"))
-          return { chunks: [], toolUses: [{ name: "create_skill", input: skill("weekly") }] };
+          return { chunks: [], toolUses: [{ name, input }] };
         return { chunks: ["Done."] };
       },
     });

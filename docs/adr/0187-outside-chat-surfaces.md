@@ -140,9 +140,10 @@ is set null when the link ends), so a reply still waiting falls back to the app.
 - `POST /approvals/{approvalId}/decision { externalId, decision }` is that person's tap: approve or refuse, by the
   app's own rule of who decides, and only for an approval that link was sent with buttons (ADR 0226).
 - `POST /deliveries/taken { sent, unsent }`: `sent` marks the DM read up to that message; `unsent` (the service
-  couldn't send it) runs the usual in-app notification. A delivery not taken within 5 minutes gets that notification
-  and is no longer listed, so a service back from an outage never sends stale replies. Closing is one conditional
-  update, so the fallback and a late `taken` can't both act.
+  couldn't send it) runs the usual in-app notification, a job queued in the transaction that closes the delivery
+  (`surface.unsent`). `sent` leaves what the app told after that message was posted. A delivery not taken within 5
+  minutes gets that notification and is no longer listed, so a service back from an outage never sends stale replies.
+  Closing is one conditional update, so the fallback and a late `taken` can't both act.
 - `GET /files/{id}?delivery=` streams a file only when it belongs to that delivery's message.
 - A chart in the reply (a ```chart block, which only the apps draw) is listed as one more file: a PNG of the web's
   chart card in the dark theme, drawn by core with the brand fonts (`surfaces/pictures.ts`), under an id derived from

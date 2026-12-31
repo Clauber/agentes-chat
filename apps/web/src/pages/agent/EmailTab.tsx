@@ -91,9 +91,12 @@ export function EmailTab({
   // Another conversation in the address, also by the browser's Back: the folder goes with it. From the inbox it names
   // none, and the conversation says so by itself.
   const [shownMail, setShownMail] = useState(mail);
+  // The conversation whose row was pressed in Spam, until it is left. Never told by the address, which a link has too.
+  const [spamPressed, setSpamPressed] = useState<string | null>(null);
   if (mail !== shownMail) {
     setShownMail(mail);
     if (mail) setAt(from ?? null);
+    if (mail !== spamPressed) setSpamPressed(null);
   }
   const folder = at ?? "inbox";
   const [searching, setSearching] = useState(false);
@@ -128,6 +131,7 @@ export function EmailTab({
   const go = (id: string | null, box: EmailFolder) => {
     if (id) place.current = scrollerOf(rows.current)?.scrollTop ?? null;
     setAt(box);
+    setSpamPressed(box === "spam" ? id : null);
     if (onMail) onMail(id, box);
     else setLocal(id);
   };
@@ -173,6 +177,7 @@ export function EmailTab({
         row={threads.find((thread) => thread.id === openId)}
         writers={writers}
         folder={at}
+        fromSpam={spamPressed === openId}
         onBack={(box) => go(null, box)}
       />
     );

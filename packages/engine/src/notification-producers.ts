@@ -40,6 +40,7 @@ import {
   threadLabel,
   unaskedGroup,
 } from "./notifications";
+import { openChangeSql } from "./open-requests";
 import { inTheApp } from "./own-reach";
 import { maySql, type RolePermission } from "./permissions";
 import { withoutBlockers } from "./person-blocks";
@@ -73,6 +74,7 @@ const {
   machines,
   approvals,
   notifications,
+  contextProposals,
 } = schema;
 
 type ApprovalRow = typeof schema.approvals.$inferSelect;
@@ -522,6 +524,9 @@ const CARD_ASK_GROUP = "change_request:card:";
 /** The group of a team, connect-app or install-skill card's inbox row, which opens the card in its conversation. */
 export const cardAskGroup = (messageId: string) => `${CARD_ASK_GROUP}${messageId}`;
 
+/** The group of the inbox rows of a workspace change's card (`workspace_action`), ahead of its message. */
+export const ACTION_ASK_GROUP = "change_request:action:";
+
 /**
  * The groups an agent's or an app's message is told under besides a person's (`requoteNotifications`): as the
  * conversation's open reply, a long work's report, a routine's, or the card it is.
@@ -598,13 +603,18 @@ export async function notifyCardWaits(
     },
     latest: { text: notificationSnippet(card.why), ...(agents ? { agents } : {}) },
   });
-  if (!card.groupKey.startsWith(CARD_ASK_GROUP)) return;
-  // The same app or skill offered again here to the same person (a routine that needs it every day): only the newest
-  // card waits. Only rows before this one, or two cards posted at once would each close the other's.
+  const kind = [CARD_ASK_GROUP, ACTION_ASK_GROUP].find((group) => card.groupKey.startsWith(group));
+  if (!kind) return;
+  // The same app, skill or change offered again here to the same person (a routine that needs it every day): only the
+  // newest card waits. Only rows before this one, or two cards posted at once would each close the other's.
   const { notifications } = schema;
   const about = (m: "m" | "om") => {
     const params = `${m}.meta->'actionCard'->'params'`;
-    return sql.raw(`coalesce(${params}->>'connector', ${params}->>'url', ${params}->>'file')`);
+    return sql.raw(
+      kind === ACTION_ASK_GROUP
+        ? `${params}->'input'`
+        : `coalesce(${params}->>'connector', ${params}->>'url', ${params}->>'file')`,
+    );
   };
   const since = new Date((deps.now?.() ?? new Date()).getTime() - CARD_WAITS_MS - 24 * 3600_000).toISOString();
   const recent = sql`${since}::timestamptz`;
@@ -613,7 +623,7 @@ export async function notifyCardWaits(
       join ${messages} m on m.id = ${card.messageId}::uuid and m.org_id = n.org_id and m.created_at > ${recent}
       join ${notifications} o on o.org_id = n.org_id and o.user_id = n.user_id and o.kind = n.kind and o.done_at is null
         and (o.created_at, o.id) < (n.created_at, n.id)
-        and o.group_key like ${`${CARD_ASK_GROUP}%`} and o.source->>'action' = n.source->>'action'
+        and o.group_key like ${`${kind}%`} and o.source->>'action' = n.source->>'action'
         and o.source->>'channelId' = n.source->>'channelId' and o.source->>'agentId' = n.source->>'agentId'
       join ${messages} om on om.id = (o.source->>'messageId')::uuid and om.org_id = o.org_id
         and om.created_at > ${recent}
@@ -625,9 +635,12 @@ export async function notifyCardWaits(
 }
 
 /**
- * Closes the inbox rows of team, connect-app and install-skill cards nobody can answer any more: ran out (a team's own
- * time, `CARD_WAITS_MS` for the rest), deleted, or answered somewhere that didn't close them (a skill installed from
- * another link or .zip reads as done on the card too, `installSkillDone` in the client).
+ * Closes the inbox rows of cards nobody has to answer any more, which would stand over their conversation for good. A
+ * team, an app or a skill: ran out (a team's own time, `CARD_WAITS_MS` for the rest), deleted, or answered somewhere
+ * that didn't close them (a skill installed from another link or .zip reads as done on the card too, `installSkillDone`
+ * in the client). A workspace change: a week old, deleted or decided; one a person sent on to whoever may decide
+ * (`askWorkspaceAction`) waits on them for as long as it takes. A proposal: decided. The last two lose their row as
+ * they are decided, but for one written at that very moment.
  */
 export async function expireCardAsks(deps: NotificationDeps): Promise<number> {
   const now = deps.now?.() ?? new Date();
@@ -648,7 +661,20 @@ export async function expireCardAsks(deps: NotificationDeps): Promise<number> {
             exists (select 1 from ${schema.skills} k where ${theirSkill} and k.source_url = ${card}->'params'->>'url')
             or (${card}->'params'->'skills' <> '[]'::jsonb and ${card}->'params'->'skills'
               <@ (select jsonb_agg(k.name) from ${schema.skills} k where ${theirSkill})))))
-      order by n.created_at limit 500`),
+      union all
+      select n.id, n.org_id from ${schema.notifications} n
+      where n.kind = 'change_request' and n.done_at is null and n.group_key like ${`${ACTION_ASK_GROUP}%`}
+        and ((n.created_at <= ${waits} and not n.actors @> '[{"type":"user"}]'::jsonb)
+          or not exists (select 1 from ${messages} m
+            where m.id = (n.source->>'messageId')::uuid and m.org_id = n.org_id and m.deleted_at is null
+              and ${card}->>'state' = 'pending'))
+      union all
+      select n.id, n.org_id from ${schema.notifications} n
+      where n.kind = 'change_request' and n.done_at is null and n.source ? 'proposalId'
+        and not exists (select 1 from ${contextProposals}
+          where ${contextProposals.id} = (n.source->>'proposalId')::uuid and ${contextProposals.orgId} = n.org_id
+            and ${openChangeSql})
+      limit 500`),
   );
   for (const orgId of new Set(over.map((r) => r.org_id)))
     await resolveNotifications(deps, orgId, { ids: over.flatMap((r) => (r.org_id === orgId ? [r.id] : [])) });

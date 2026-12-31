@@ -30,7 +30,7 @@ import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { breaksAfterAt, isEmail, savedFileName, sentLine, sentText, visibleText } from "@agenteschat/client/lib/text";
 import { useQueryClient } from "@tanstack/react-query";
 import { useIsFocused } from "expo-router";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -70,9 +70,16 @@ import { AsksLine, EmailNotes, NoAgentEmail, useCopyAddress, useEmailNames, useM
 import { LINE_ICON } from "./agent-email";
 import { EmailSignature } from "./SignatureParts";
 
+/** The conversation whose row in Spam was just pressed, until its screen is up. Never a parameter: a link has those too. */
+let spamPressed: string | null = null;
+/** The conversation on screen: a second tap on its row opens no screen of its own, and says nothing to the next one. */
+let up: string | null = null;
+
 /** Opens one conversation of an agent's email from one of its folders. */
-export const openAgentEmailThread = (id: string, thread: string, folder: EmailFolder) =>
+export const openAgentEmailThread = (id: string, thread: string, folder: EmailFolder) => {
+  spamPressed = folder === "spam" && thread !== up ? thread : null;
   router.push({ pathname: "/agent-email-thread/[id]", params: { id, thread, folder } });
+};
 
 /**
  * One conversation of an agent's email (ADR 0333), the oldest email first. Opened, it is read. What strangers wrote is
@@ -126,6 +133,27 @@ export function AgentEmailThreadScreen({
   // Settled as it opens: an email that comes in meanwhile is added under what is being read, and hides none of it.
   const [firstId, setFirstId] = useState<string>();
   if (firstId === undefined && items.length > 0) setFirstId(items[firstShown(items, from)]?.id);
+  // Pressed in Spam, one alone in its conversation opens by itself: that press was for it. Once, and settled by the first
+  // read since: nothing that comes in later opens, nor what is held only then. What is kept from an earlier opening may
+  // lack an email or a virus found since: it is never opened by, and one alone in it isn't drawn until that read ends.
+  const [opens, setOpens] = useState(() => spamPressed === threadId);
+  useEffect(() => {
+    const forget = () => {
+      if (spamPressed === threadId) spamPressed = null;
+    };
+    forget();
+    up = threadId;
+    return () => {
+      up = null;
+      // Again as it goes: a press right before it was up said so again.
+      forget();
+    };
+  }, [threadId]);
+  const lone = items.length === 1 && !conversation?.more && items[0]?.state === "held";
+  // Marking it read writes what is kept, which alone counts as fetched: only an ended read says what is there now.
+  const fresh = thread.isFetchedAfterMount && thread.fetchStatus === "idle" && thread.failureCount === 0;
+  const settling = opens && !fresh && thread.isFetching && thread.failureCount === 0;
+  if (opens && !settling && items.length > 0 && !(lone && fresh)) setOpens(false);
   const title = t("agentPage.tabs.email");
   if (!agent || !reads)
     return (
@@ -221,7 +249,7 @@ export function AgentEmailThreadScreen({
           }
         : {})}
     >
-      {conversation ? (
+      {conversation && !(settling && lone) ? (
         <>
           {conversation.state !== "waiting" ? null : ask ? (
             <View style={styles.asks}>
@@ -274,6 +302,7 @@ export function AgentEmailThreadScreen({
                     answers={conversation.more || items.slice(0, i).some((before) => before.direction === "in")}
                     unanswered={item === cameIn ? unanswered : null}
                     mixed={mixed}
+                    onOpened={opens && lone ? () => setOpens(false) : undefined}
                     sending={sending}
                     onSending={setSending}
                   />
@@ -401,7 +430,7 @@ function EmailLine({
  * One email: who and when, its text, and in one small line what became of it. The addresses are behind the name.
  * `answers`: something came in before it. `unanswered`: why it got no answer, when the conversation knows and the email
  * doesn't. `nameOf`: who an address is, as this conversation calls it. `mixed`: it has emails that aren't in Spam, so one
- * that is says so.
+ * that is says so. `onOpened`: given, one in Spam opens by itself, and says so once it has.
  */
 function EmailCard({
   threadId,
@@ -414,6 +443,7 @@ function EmailCard({
   answers,
   unanswered,
   mixed,
+  onOpened,
   sending,
   onSending,
 }: {
@@ -427,6 +457,7 @@ function EmailCard({
   answers: boolean;
   unanswered: string | null;
   mixed: boolean;
+  onOpened: (() => void) | undefined;
 } & FileOnItsWay) {
   const { t, i18n } = useTranslation();
   const dir = useDirectory();
@@ -440,7 +471,8 @@ function EmailCard({
   const sentTo =
     ours && to ? t("agentEmail.to", { people: `${isolate(nameOf(to))}${more > 0 ? ` +${more}` : ""}` }) : null;
   const line = emailLine(t, item, { answers, readAt, nameOf: (userId) => dir.memberById.get(userId)?.name }, owner);
-  if (item.state === "held") return <HeldEmail threadId={threadId} item={item} agent={agent} who={who} mixed={mixed} />;
+  if (item.state === "held")
+    return <HeldEmail threadId={threadId} item={item} agent={agent} who={who} mixed={mixed} onOpened={onOpened} />;
   return (
     <View style={styles.email}>
       <EmailLine
@@ -549,8 +581,9 @@ function SentFile({ file, label }: { file: { id: string; name: string; version: 
 
 /**
  * An email in Spam: one line of a list. Pressed, it says why it is there and what it says, and "Not spam", which lets the
- * agent at it, stands under both. That press is what asks for its text, never the opening of the conversation: each
- * reading of it is on record. It is asked for once, and goes with the screen.
+ * agent at it, stands under both. That press is what asks for its text, never the opening of the conversation, but for one
+ * alone in it, pressed in Spam (`onOpened`): each reading of it is on record. It is asked for once, and goes with the
+ * screen.
  */
 function HeldEmail({
   threadId,
@@ -558,12 +591,14 @@ function HeldEmail({
   agent,
   who,
   mixed,
+  onOpened,
 }: {
   threadId: string;
   item: AgentEmailItem;
   agent: Agent;
   who: string;
   mixed: boolean;
+  onOpened: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const c = useColors();
@@ -571,11 +606,22 @@ function HeldEmail({
   const failed = useFailed();
   const fontScale = useFontScale();
   const { release, heldText } = useAgentEmailActions(useOrg().orgId, agent.id);
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(Boolean(onOpened));
   const words = heldText.data?.text;
   const gone = isGone(heldText.error);
   const email = { threadId, itemId: item.id };
   const read = () => heldText.mutate(email);
+  // About to be asked for counts too: open from its first draw, nothing under it moves, and nobody lets it out unread.
+  const coming = heldText.isPending || (open && heldText.isIdle && hasHeldText(item));
+  // A second run of the effect finds it done.
+  const opening = useRef(Boolean(onOpened));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once, as it comes in open
+  useEffect(() => {
+    if (!opening.current) return;
+    opening.current = false;
+    onOpened?.();
+    if (hasHeldText(item)) read();
+  }, []);
   return (
     <View>
       <EmailLine
@@ -596,7 +642,7 @@ function HeldEmail({
           {who === visibleText(item.fromAddress) ? null : <Addresses all={[item.fromAddress]} />}
           {heldText.isError && !gone ? (
             <LoadFailed error={heldText.error} onRetry={read} />
-          ) : heldText.isIdle || gone ? null : (
+          ) : !coming && words === undefined ? null : (
             <View style={[styles.held, { borderColor: c.line2 }]}>
               {words === undefined ? (
                 <TextBones line={textLineOf("body", fontScale).height} />
@@ -615,7 +661,7 @@ function HeldEmail({
                 wrap
                 label={t("agentEmail.spam.notSpam")}
                 loading={release.isPending}
-                disabled={heldText.isPending}
+                disabled={coming}
                 onPress={() =>
                   // The email is no longer held once it is out, and this part goes with it.
                   void release

@@ -541,6 +541,7 @@ import {
   invokeWithChip,
   type MadeWidget,
   mergeToolEffects,
+  onDemandCall,
   type PauseRequests,
   postLateCards,
   postPauseCards,
@@ -9175,17 +9176,18 @@ async function executeRunInner(
             const { use, outcome, cutShort } = r;
             followThread();
             await absorbToolOutcome(use, outcome);
+            const { name } = onDemandCall(use);
             if (outcome.type === "approval") {
-              calls.push({ toolUseId: use.id, name: use.name, approvalId: outcome.approval.id });
+              calls.push({ toolUseId: use.id, name, approvalId: outcome.approval.id });
               waiting.push(outcome.approval);
             } else if (outcome.type === "secret") {
-              calls.push({ toolUseId: use.id, name: use.name, secretRequestId: outcome.requestId });
+              calls.push({ toolUseId: use.id, name, secretRequestId: outcome.requestId });
               secretAsks.push(outcome.requestId);
             } else if (outcome.type === "question") {
               const questionId = Bun.randomUUIDv7();
               calls.push({
                 toolUseId: use.id,
-                name: use.name,
+                name,
                 questionId,
                 ...(outcome.kind === "coding" && { codingLaunch: outcome.launch }),
               });
@@ -9200,13 +9202,13 @@ async function executeRunInner(
               });
             } else if (!outcome.output.isError && waitOf(outcome.output.data)) {
               const wait = waitOf(outcome.output.data) as { id: string };
-              calls.push({ toolUseId: use.id, name: use.name, waitId: wait.id });
+              calls.push({ toolUseId: use.id, name, waitId: wait.id });
               waits.push(wait.id);
             } else {
               const { content, isError, images } = outcome.output;
               calls.push({
                 toolUseId: use.id,
-                name: use.name,
+                name,
                 result: {
                   content: cutShort && isError ? `${cutShortBy(signal.reason)}\n${content}` : content,
                   isError: isError === true,

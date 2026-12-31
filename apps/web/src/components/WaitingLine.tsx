@@ -1,12 +1,15 @@
-import type { WaitingItem } from "@agenteschat/client";
+import { useNotificationAction, type WaitingItem } from "@agenteschat/client";
 import { useWaitOrigin, useWaitSelection } from "@agenteschat/client/lib/conversation-waits";
 import {
   type ConversationApproval,
   type ConversationWait,
+  mayPutAway,
   waitingBarOf,
+  waitingBarWords,
+  waitingNotification,
   waitingOpen,
 } from "@agenteschat/client/lib/waiting";
-import { Button, Icon } from "@agenteschat/ui";
+import { Button, CloseButton, Icon } from "@agenteschat/ui";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useNotificationHref } from "@/components/NotificationOpen";
@@ -17,6 +20,7 @@ import { useDirectory } from "@/hooks/useDirectory";
 import { TYPED_VALUES } from "@/i18n";
 import { Trans } from "@/i18n/Trans";
 import { inPlaceClick } from "@/lib/navigate";
+import { useToast } from "@/lib/toast";
 
 /** The source is separate from the decision. Only the card in front reads its thread. */
 export function ApprovalSource({ item, onSee }: { item: ConversationApproval; onSee: (item: WaitingItem) => void }) {
@@ -45,7 +49,10 @@ export function ApprovalSource({ item, onSee }: { item: ConversationApproval; on
   );
 }
 
-/** A request without a card in the dock still links to its original message. */
+/**
+ * A request without a card in the dock still links to its original message. A card that only offers a step may be put
+ * away from here too (`mayPutAway`): its inbox row is done, and the card stays where it was posted.
+ */
 export function WaitingLine({
   items,
   onSee,
@@ -59,17 +66,28 @@ export function WaitingLine({
   const { current: item, next } = useWaitSelection(items);
   const origin = useWaitOrigin(org.id, item, t("threads.dm"), t("channel.deleted"));
   const href = useNotificationHref();
+  const toast = useToast();
+  const { mutate: act } = useNotificationAction(org.id);
   if (!item) return null;
   const bar = waitingBarOf(item);
   const agent = bar ? dir.anyAgent(bar.agentId) : undefined;
   const name = agent?.name ?? t("channel.unknownAgent");
+  const words = bar && waitingBarWords(bar, name);
+  const putAway = () => {
+    const row = waitingNotification(item);
+    act({ type: "done", item: row, done: true });
+    toast.show(t("notifications.toast.done"), "info", {
+      label: t("notifications.toast.undo"),
+      run: () => act({ type: "done", item: row, done: false }),
+    });
+  };
   const avatar = agent && (
     <span aria-hidden="true">
       <AgentAvatar agentId={agent.id} size="xs" name={name} state="waiting" />
     </span>
   );
-  const request = bar ? (
-    <Trans i18nKey={`ask.bar.${bar.kind}` as const} values={{ name }} components={{ b: <b /> }} {...TYPED_VALUES} />
+  const request = words ? (
+    <Trans i18nKey={words.key} values={words.values} components={{ b: <b /> }} {...TYPED_VALUES} />
   ) : (
     <b>{t("ask.bar.here", { count: items.length })}</b>
   );
@@ -132,6 +150,7 @@ export function WaitingLine({
         </>
       )}
       {more}
+      {mayPutAway(item) && <CloseButton label={t("island.dismiss")} onClick={putAway} />}
     </div>
   );
 }

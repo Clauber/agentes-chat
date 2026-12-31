@@ -1,7 +1,7 @@
 import { expect, jest, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { UNREAD_REFRESH_MS, UNREAD_SPREAD_MS } from "../src/api/queries";
-import type { AppNotification } from "../src/index";
+import type { AppNotification, WaitingItem, WaitingList } from "../src/index";
 import { applyNotificationEvent, dropNotification, keys } from "../src/index";
 import { canClearAll, type NotificationPages } from "../src/lib/notifications";
 
@@ -131,6 +131,41 @@ test("a burst of removed events (Concluir todas) reads what waits on me and Conc
   await new Promise((r) => setTimeout(r, 20));
   expect(fetches.sort()).toEqual(["done", "waiting"]);
   for (const off of stop) off();
+});
+
+test("what is answered while the list of what waits is being read stays out of it, and what is asked then gets in", async () => {
+  const qc = new QueryClient();
+  const key = keys.waiting("o1");
+  const waits = (id: string) => ({ id, kind: "change_request" }) as WaitingItem;
+  const list = (...ids: string[]): WaitingList => ({ items: ids.map(waits), count: ids.length });
+  const answers: ((_: WaitingList) => void)[] = [];
+  const stop = new QueryObserver(qc, {
+    queryKey: key,
+    queryFn: () => new Promise<WaitingList>((resolve) => answers.push(resolve)),
+  }).subscribe(() => {});
+  const land = async (now: WaitingList) => {
+    answers.at(-1)?.(now);
+    await new Promise((r) => setTimeout(r));
+  };
+  const ids = () => qc.getQueryData<WaitingList>(key)?.items.map((i) => i.id);
+  await land(list("a", "b"));
+  // Two cards decided one after the other: the read the first one asked for left before the second was.
+  applyNotificationEvent(qc, "o1", { type: "notification.removed", id: "a" });
+  expect(ids()).toEqual(["b"]);
+  applyNotificationEvent(qc, "o1", { type: "notification.removed", id: "b" });
+  expect(ids()).toEqual([]);
+  await land(list("b"));
+  expect(qc.getQueryData<WaitingList>(key)).toEqual(list());
+  // And one asked while a read is out: that answer doesn't have it, so it is read once more.
+  applyNotificationEvent(qc, "o1", { type: "notification.removed", id: "gone" });
+  const came = { ...item, id: "c", kind: "change_request", waiting: true, doneAt: null, source: {} } as AppNotification;
+  applyNotificationEvent(qc, "o1", { type: "notification.upserted", notification: came });
+  const before = answers.length;
+  await land(list());
+  expect(answers.length).toBe(before + 1);
+  await land(list("c"));
+  expect(ids()).toEqual(["c"]);
+  stop();
 });
 
 test("a question in another conversation refreshes the Threads badge when asked or resolved", () => {

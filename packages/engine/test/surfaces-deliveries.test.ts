@@ -366,6 +366,7 @@ test("listed after the link ended: closed as fallback and notified in the app; a
   await removeLink({ db: f.db }, f.owner.id, view.id);
   expect(await listSurfaceDeliveries(deps(), 50)).toEqual([]);
   expect((await deliveries()).map((d) => d.outcome)).toEqual(["fallback"]);
+  await drainOutbox(f.db, f.handlers);
   expect((await notificationsOf()).map((n) => n.kind)).toEqual(["agent_reply"]);
 
   const bea = await addMember(f.db, f.org.id, "member", "bea");
@@ -391,6 +392,7 @@ test("taken: sent marks the DM read up to the reply, unsent notifies in the app,
   if (!a || !b) throw new Error("not listed");
 
   expect(await takeDeliveries(deps(), { sent: [a], unsent: [b] })).toEqual({ sent: 1, unsent: 1, late: [] });
+  await drainOutbox(f.db, f.handlers);
   const [read] = await f.db
     .select()
     .from(channelReads)
@@ -471,13 +473,54 @@ test("the fallback job notifies once; a later taken is late, and after a taken t
   if (!one || !two) throw new Error("no deliveries");
 
   await fallBack(deps(), one);
+  await drainOutbox(f.db, f.handlers);
   expect((await notificationsOf()).map((n) => [n.kind, n.count])).toEqual([["agent_reply", 1]]);
   expect(await takeDeliveries(deps(), { sent: [one], unsent: [] })).toEqual({ sent: 0, unsent: 0, late: [one] });
 
   await takeDeliveries(deps(), { sent: [two], unsent: [] });
   await fallBack(deps(), two);
+  await drainOutbox(f.db, f.handlers);
   expect((await notificationsOf()).map((n) => [n.kind, n.count])).toEqual([["agent_reply", 1]]);
   expect((await deliveries()).map((d) => d.outcome).sort()).toEqual(["fallback", "sent"]);
+});
+
+test("a notice of an unsent reply stays when the reply posted before it is heard as sent afterwards", async () => {
+  const { id: linkId } = await link();
+  const run = await runOn(await said("two things", { via: linkId }));
+  const first = await reply(run, "First");
+  await Bun.sleep(2);
+  const second = await reply(run, "Second");
+  await queueSurfaceDelivery(f.db, f.org.id, first.id);
+  await queueSurfaceDelivery(f.db, f.org.id, second.id);
+  const [a, b] = (await listSurfaceDeliveries(deps(), 50)).map((d) => d.id);
+  if (!a || !b) throw new Error("not listed");
+
+  await takeDeliveries(deps(), { sent: [], unsent: [b] });
+  await drainOutbox(f.db, f.handlers);
+  await takeDeliveries(deps(), { sent: [a], unsent: [] });
+  expect((await notificationsOf()).map((n) => [n.kind, n.doneAt])).toEqual([["agent_reply", null]]);
+  expect(await unreadOf(first.channelId)).toBe(1);
+});
+
+test("a reply closed unsent is told in the app even when writing its notice fails the first time", async () => {
+  const { id: linkId } = await link();
+  const run = await runOn(await said("hi", { via: linkId }));
+  await queueSurfaceDelivery(f.db, f.org.id, (await reply(run, "One")).id);
+  const [row] = await deliveries();
+  const taken = { sent: [], unsent: [row?.id ?? ""] };
+  const cut = Object.create(f.db, {
+    insert: {
+      value: (table: Parameters<typeof f.db.insert>[0]) => {
+        if (table === notifications) throw new Error("connection lost");
+        return f.db.insert(table);
+      },
+    },
+  });
+  await takeDeliveries({ ...deps(), db: cut }, taken).catch(() => {});
+  // The service asks again: the delivery is closed, and its notice still comes.
+  await takeDeliveries(deps(), taken);
+  await drainOutbox(f.db, f.handlers);
+  expect((await notificationsOf()).map((n) => [n.kind, n.count])).toEqual([["agent_reply", 1]]);
 });
 
 test("rows older than five minutes are not listed, and pruning keeps a week of deliveries and 90 days of replies", async () => {

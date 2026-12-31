@@ -567,7 +567,10 @@ export async function markChannelRead(
   channelId: string,
   at = new Date(),
   pubsub?: PubSub,
+  /** `keepLaterNotices`: they saw it only up to `at` (a reply read elsewhere), so what was told after stays told. */
+  options: { keepLaterNotices?: boolean } = {},
 ) {
+  const until = options.keepLaterNotices ? at : undefined;
   const [member] = await db
     .select({ id: channelMembers.id, kind: channels.kind })
     .from(channelMembers)
@@ -585,8 +588,13 @@ export async function markChannelRead(
     place: { channelId, threadId: null },
     userIds: [actorId],
     kind: "agent_reply",
+    until,
   });
-  await resolveNotifications({ db, pubsub }, orgId, { groupKeyPrefix: unaskedGroup(channelId), userIds: [actorId] });
+  await resolveNotifications({ db, pubsub }, orgId, {
+    groupKeyPrefix: unaskedGroup(channelId),
+    userIds: [actorId],
+    until,
+  });
   await readConversationNotifications({ db, pubsub }, orgId, actorId, { channelId }, at);
   const read = { type: "channel.read" as const, channelId, userId: actorId, lastReadAt: at.toISOString() };
   if (member.kind === "dm") await publishChannelEvent(pubsub, read);

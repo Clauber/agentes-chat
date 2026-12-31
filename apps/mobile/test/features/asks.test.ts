@@ -700,9 +700,9 @@ describe("a request beside the working line", () => {
     expect(notice.label).toContain(t("threads.dm"));
   });
 
-  test("an older request in this conversation keeps its preview and avatar", async () => {
+  test("an older request in this conversation keeps its preview", async () => {
     const notice = waitingNotice(await translator("pt-BR"), question, 1, "", nameOf);
-    expect(notice).toMatchObject({ kind: "local", avatar: "dev" });
+    expect(notice.kind).toBe("local");
     expect(notice.title).toContain(question.question);
   });
 });

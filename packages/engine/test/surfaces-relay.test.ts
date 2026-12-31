@@ -166,6 +166,7 @@ test("asked in so many words: the message reaches the linked teammate's chat as 
 
   // The service refuses it (her stop word): she hears of it in the app, and the right hand would say so.
   await takeDeliveries({ db: f.db }, { sent: [], unsent: [String(listed?.id)] });
+  await drainOutbox(f.db, f.handlers);
   expect(await relayOutcome(f.db, String(listed?.id), 0)).toBe("unsent");
   expect(await dmNotes()).toHaveLength(1);
 });

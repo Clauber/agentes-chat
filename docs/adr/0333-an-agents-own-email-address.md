@@ -160,7 +160,8 @@ address is on for every agent.
     and only then is it taken in, with the limits of any other email of its sender's. One MillionSend has deleted by then is
     taken in from what we keep of it, if anything, and not answered. Only a person in the app reads a held email's text, and
     each reading is on record in the audit log: no tool, prompt, search or notification of an agent's has it, nor a program
-    connected over `/mcp`. In its conversation a held email is one line, and only opening that line asks for the text. "Not
+    connected over `/mcp`. In its conversation a held email is one line, and only opening that line asks for the text, or
+    pressing its row in the Spam folder when it is alone in its conversation, which then comes open: that press was for it. "Not
     spam" is inside too, under the reason, so nobody lets the agent at an email without seeing why it was held.
 21. **Files of the Drive go on an email only by a person's yes**, unless the agent never asks. `file_ids` on
     `mail_own_send` and `mail_own_reply` takes up to 10, 10 MB in all, each read as the agent; a document goes in the

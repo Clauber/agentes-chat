@@ -19,6 +19,7 @@ import {
   decideWorkspaceAction,
   deleteRole,
   drainOutbox,
+  expireCardAsks,
   getAgent,
   getOrgSettings,
   getWorkspaceActionCard,
@@ -127,6 +128,19 @@ async function lastCard(fx: Fixture) {
     .at(-1);
   return m ? { id: m.id, card: m.meta.actionCard as WorkspaceActionCard } : null;
 }
+
+/**
+ * The owner's next message to Lodi, once the turn before is over (one still at work would take it in) and with what it
+ * read from outside out of the way.
+ */
+const nextTurn = async (fx: Fixture, body: string, outside = false) => {
+  await fx.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.orgId, fx.org.id));
+  await fx.db.update(schema.messages).set({ meta: {} }).where(eq(schema.messages.authorType, "person"));
+  return lodiRun(fx, fx.owner.id, body, outside);
+};
+
+const cardChannel = async (fx: Fixture, messageId: string) =>
+  (await fx.db.select().from(schema.messages).where(eq(schema.messages.id, messageId)))[0]?.channelId ?? "";
 
 const roleNamed = async (fx: Fixture, name: string) =>
   (
@@ -264,6 +278,81 @@ describe("roles through the right hand", () => {
     );
     expect(told).toEqual([false, false]);
     expect(await f.db.select().from(schema.outbox).where(eq(schema.outbox.kind, "push.send"))).toEqual([]);
+  });
+
+  test("asked again in words instead of a tap, the change is made and its card stops waiting on them", async () => {
+    f = await setup({ rightHand: true });
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const role = { action: "create_role", input: MARKETING };
+    await act(f, await nextTurn(f, "cria o cargo Marketing", true), role);
+    const posted = await lastCard(f);
+    // Another change's card, still theirs to decide.
+    const other = { action: "create_role", input: { name: "Vendas", permissions: [] } };
+    await act(f, await nextTurn(f, "cria o cargo Vendas", true), other);
+    const left = await lastCard(f);
+    const events = f.listen(await cardChannel(f, posted?.id ?? ""));
+    expect((await act(f, await nextTurn(f, "pode criar o cargo Marketing"), role)).content).toContain("Done at once");
+    expect((await listWaiting(deps, f.owner.id, f.org.id)).items.map((i) => i.source.messageId)).toEqual([
+      left?.id ?? "",
+    ]);
+    const { card } = await getWorkspaceActionCard(f.db, f.owner.id, f.org.id, posted?.id ?? "");
+    expect(card).toMatchObject({ state: "dismissed", decidedByUserId: f.owner.id, params: { stale: true } });
+    expect(events).toContainEqual(expect.objectContaining({ type: "action_card.updated", messageId: posted?.id }));
+  });
+
+  test("the same change offered twice waits once, on its newest card", async () => {
+    f = await setup({ rightHand: true });
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const role = { action: "create_role", input: MARKETING };
+    await act(f, await nextTurn(f, "cria o cargo Marketing", true), role);
+    await act(f, await nextTurn(f, "cria o cargo Vendas", true), {
+      action: "create_role",
+      input: { name: "Vendas", permissions: [] },
+    });
+    const sales = await lastCard(f);
+    await act(f, await nextTurn(f, "cria o cargo Marketing", true), role);
+    const again = await lastCard(f);
+    expect((await listWaiting(deps, f.owner.id, f.org.id)).items.map((i) => i.source.messageId)).toEqual([
+      sales?.id ?? "",
+      again?.id ?? "",
+    ]);
+  });
+
+  test("a card nobody answered leaves the inbox after a week, and at once when its message is gone", async () => {
+    f = await setup({ rightHand: true });
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const role = (name: string) => ({ action: "create_role", input: { name, permissions: [] } });
+    await act(f, await nextTurn(f, "cria o cargo Vendas", true), role("Vendas"));
+    const gone = await lastCard(f);
+    await act(f, await nextTurn(f, "cria o cargo Suporte", true), role("Suporte"));
+    const kept = await lastCard(f);
+    expect(await expireCardAsks(deps)).toBe(0);
+    await f.db
+      .update(schema.messages)
+      .set({ deletedAt: new Date() })
+      .where(eq(schema.messages.id, gone?.id ?? ""));
+    expect(await expireCardAsks(deps)).toBe(1);
+    expect((await listWaiting(deps, f.owner.id, f.org.id)).items.map((i) => i.source.messageId)).toEqual([
+      kept?.id ?? "",
+    ]);
+    const after = (days: number) => ({ ...deps, now: () => new Date(Date.now() + days * 24 * 3600_000) });
+    expect(await expireCardAsks(after(6))).toBe(0);
+    expect(await expireCardAsks(after(7))).toBe(1);
+    expect((await listWaiting(deps, f.owner.id, f.org.id)).count).toBe(0);
+  });
+
+  test("a change sent on to whoever may decide waits on them for as long as they take", async () => {
+    f = await setup({ rightHand: true });
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const bia = await addMember(f.db, f.org.id, "member", "Bia Teste");
+    await act(f, await lodiRun(f, bia.id, "cria um cargo de marketing"), { action: "create_role", input: MARKETING });
+    const posted = await lastCard(f);
+    await askWorkspaceAction(deps, bia.id, f.org.id, posted?.id ?? "");
+    const aMonthLater = { ...deps, now: () => new Date(Date.now() + 30 * 24 * 3600_000) };
+    expect(await expireCardAsks(aMonthLater)).toBe(0);
+    expect((await listWaiting(deps, f.owner.id, f.org.id)).items.map((i) => i.source.messageId)).toEqual([
+      posted?.id ?? "",
+    ]);
   });
 
   test("a key they don't hold is refused by the roles screen's rule: a card, nothing made", async () => {
