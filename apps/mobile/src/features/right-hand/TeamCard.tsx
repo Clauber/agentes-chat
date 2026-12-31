@@ -303,8 +303,8 @@ export function TeamRows({
               <Text variant="small" style={styles.fill}>
                 <Text variant="small" style={styles.bold}>
                   <CodeWords text={proposedRoutineWhen(t, i18n.language, routine)} />
-                </Text>{" "}
-                ·{" "}
+                </Text>
+                {" · "}
                 {agent
                   ? `${channelOf(agent) ? `${agent.name}, #${agent.channel}` : agent.name}: ${routine.name}`
                   : `${reviewer}: ${t(personal ? "teamPlan.card.weeklyPersonal" : "teamPlan.card.weekly")}`}
@@ -324,8 +324,9 @@ export function TeamRows({
               <Text variant="small" style={styles.fill}>
                 <Text variant="small" style={styles.bold}>
                   {s.title}
-                </Text>{" "}
-                · {s.description}
+                </Text>
+                {" · "}
+                {s.description}
               </Text>
             </View>
           ))}
@@ -748,8 +749,9 @@ export function TeamMapSheet({ plan, open, onClose }: { plan: TeamPlan; open: bo
           <Text variant="small">
             <Text variant="small" style={styles.bold}>
               {t("teamPlan.map.waits")}
-            </Text>{" "}
-            · {plan.approvals}
+            </Text>
+            {" · "}
+            {plan.approvals}
           </Text>
         ) : null}
       </View>

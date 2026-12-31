@@ -34,7 +34,7 @@ import { COMPACT_QUERY, NavToggle, useMediaQuery } from "@/components/NavDrawer"
 import { useOrg } from "@/components/org-context";
 import { PlanOwnerOnlyNote } from "@/components/PlanOwnerOnly";
 import { ProfileTrigger } from "@/components/ProfileCard";
-import { LetMeTalkButton, NoDmNote, WorksForNote } from "@/components/ReachLines";
+import { FormerAgentNote, LetMeTalkButton, NoDmNote, WorksForNote } from "@/components/ReachLines";
 import { RightHandIntro } from "@/components/RightHandIntro";
 import { RightHandMinePicker } from "@/components/RightHandSettings";
 import { HeaderSearch } from "@/components/search/HeaderSearch";
@@ -70,8 +70,10 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   });
 
   const agent = "agentId" in target ? dir.agentById.get(target.agentId) : undefined;
+  // Archived (or deleted) since: its DM stays to read, under its name and face.
+  const former = "agentId" in target && !agent ? dir.anyAgent(target.agentId) : undefined;
   const person = "userId" in target ? dir.memberById.get(target.userId) : undefined;
-  const name = agent?.name ?? person?.name ?? "";
+  const name = (agent ?? former)?.name ?? person?.name ?? "";
   const blocked = useBlockedPeople(org.id);
   // "Lodi · Acme": who it is with names the tab.
   usePageTitle([name]);
@@ -154,12 +156,12 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
         who={
           <DmWho agentId={agent?.id} userId={person?.userId} label={t("profile.of", { name })} tip={agentLine}>
             <div className="dm-who__text">
-              {agent ? (
-                <AgentAvatar agentId={agent.id} name={agent.name} running={working} />
+              {agent || former ? (
+                <AgentAvatar agentId={id} name={name} running={working} />
               ) : (
                 <Avatar name={name} imageUrl={person?.image} />
               )}
-              <h1 className={agent || person ? "channel__title ac-captop" : "channel__title"}>
+              <h1 className={agent || former || person ? "channel__title ac-captop" : "channel__title"}>
                 <span className="channel__name">{name}</span>
               </h1>
               {agent && (
@@ -174,6 +176,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
                   )}
                 </span>
               )}
+              {former?.role && <span className="channel__topic channel__topic--line">{former.role}</span>}
               {person && <span className="channel__topic">{person.email}</span>}
             </div>
           </DmWho>
@@ -203,7 +206,9 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
                 opener={form.menu?.computer}
               />
             )}
-            {!noDm && canTalk(agent) && <CallButton channelId={dm.data.channelId} name={name} agentId={agent?.id} />}
+            {!noDm && canTalk(agent ?? former) && (
+              <CallButton channelId={dm.data.channelId} name={name} agentId={agent?.id} />
+            )}
             {/* Find scopes the shared workspace field to this DM. */}
             <HeaderSearch channelId={dm.data.channelId} inMenu={Boolean(agent && form.menu)} />
             {/* Its own list, as its right click elsewhere, with this conversation's background. */}
@@ -257,7 +262,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
             ? { intro: <AgentSetupIntro agent={agent} /> }
             : {}),
         introPending,
-        dmAgentId: agent?.id,
+        dmAgentId: (agent ?? former)?.id,
         dmPersonId: person?.userId,
         locked:
           agent && !canTalk(agent)
@@ -274,6 +279,8 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
             <PlanOwnerOnlyNote agent={agent} />
           ) : person && blocked.has(person.userId) ? (
             <BlockedNote userId={person.userId} name={name} />
+          ) : former ? (
+            <FormerAgentNote agent={former} />
           ) : undefined,
         emptyText: agent ? (
           <>
@@ -281,8 +288,14 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
             <br />
             {t("dm.onlyYou")}
           </>
+        ) : former ? (
+          ""
         ) : undefined,
-        emptyTitle: agent ? t("chat.sayHiAgent", agentGrammar(agent.name)) : t("chat.sayHiPerson", { name }),
+        emptyTitle: agent
+          ? t("chat.sayHiAgent", agentGrammar(agent.name))
+          : former
+            ? name
+            : t("chat.sayHiPerson", { name }),
         suggestions: agent && !noDm ? greetingSuggestions(t, agent.role) : [],
       }}
     />

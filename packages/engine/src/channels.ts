@@ -46,6 +46,7 @@ import {
   requireActiveMembership,
   requirePermission,
 } from "./organizations";
+import { adminReads, adminReadsSql, inTheApp, ownReachOnly } from "./own-reach";
 import {
   type ChannelKey,
   channelMaySql,
@@ -533,7 +534,7 @@ export async function listChannels(db: Database, userId: string, orgId: string):
       ) pe on true
       where c.org_id = ${orgId}::uuid and c.archived_at is null and c.kind = 'channel'
         and (c.visibility = 'public' or cm.id is not null or ${channelAudienceSql("c", sql`${userId}`)}
-          or ${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator")})
+          or ${adminReadsSql(sql`${orgId}::uuid`, sql`${userId}::text`)})
       order by c.position asc, c.name asc`),
     ),
   );
@@ -627,7 +628,7 @@ export async function channelCard(
   }>(
     await db.execute(sql`select c.id, c.name, c.topic, c.visibility, c.audience_role_ids,
         (c.archived_at is not null) as archived, ${channelAudienceSql("c", sql`${userId}`)} as by_role,
-        ${maySql(sql`${orgId}::uuid`, sql`${userId}::text`, "administrator")} as admin,
+        ${adminReadsSql(sql`${orgId}::uuid`, sql`${userId}::text`)} as admin,
         exists (select 1 from ${channelMembers} m where m.channel_id = c.id and m.user_id = ${userId}) as is_member,
         (select count(*) from ${channelMembers} m where m.channel_id = c.id and m.user_id is not null) as people,
         (select count(*) from ${channelMembers} m join ${agents} a on a.id = m.agent_id
@@ -683,7 +684,7 @@ export async function peopleAllIn(db: Executor, orgId: string, hereId: string, t
   const [row] = rowsOf<{ ok: boolean }>(
     await db.execute(sql`select not exists (
         select 1 from ${everyReaderSql(sql`${orgId}::uuid`, sql`${hereId}::uuid`)} h
-        where not ${channelReaderSql(sql`${thereId}::uuid`, sql`h.user_id`)}
+        where not ${inTheApp(() => channelReaderSql(sql`${thereId}::uuid`, sql`h.user_id`))}
       ) as ok`),
   );
   return row?.ok === true;
@@ -794,7 +795,7 @@ export async function readableChannelIds(
  */
 export async function requireChannelAccess(db: Database, userId: string, orgId: string, channelId: string) {
   return (await caches.channelAccess.getOrLoad(
-    `${orgId}:${userId}:${channelId}`,
+    `${orgId}:${userId}:${channelId}${ownReachOnly() ? ":own" : ""}`,
     async () => {
       // One round trip: membership of the org, the channel, and membership of the channel.
       const [row] = await db
@@ -836,7 +837,7 @@ export async function requireChannelAccess(db: Database, userId: string, orgId: 
       const channel = row.channel;
       if (!channel || channel.archivedAt) throw new NotFoundError("Channel not found");
       const permissions = resolvePermissions(row.role === "owner", row.keys);
-      const reads = row.memberId || (channel.kind === "channel" && permissions.has("administrator"));
+      const reads = row.memberId || (channel.kind === "channel" && adminReads({ permissions }));
       // A task's conversation is read by whoever sees the task (ADR 0145), a live file's by whoever reads the file (ADR
       // 0199), always checked again: people are never their members.
       const conversationReader =

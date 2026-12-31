@@ -341,13 +341,13 @@
     "to": "发给",
     "line": "愿意的话，附上一句话",
     "send": "发送给 {{name}}",
-    "pick": "选择一个智能体",
+    "pick": "选择发送目标",
     "more": "+{{count}}",
     "firstTen": "这条消息会包含前 {{count}} 个。",
     "waiting": "正在接收…",
     "nothing": "没有可分享的内容",
     "nothingHint": "打开你想发送的内容，然后点按“分享”。",
-    "noneTakes": "这里没有智能体接收你的消息",
+    "noneTakes": "这里没有人接收你的消息",
     "noAgents": "还没有智能体",
     "noAgentsHint": "创建后会显示在这里，随时可以接收。",
     "createAgent": "创建智能体"
@@ -1170,6 +1170,10 @@
     "accountNoWorkspace": "还没有工作区",
     "teamServerLeadShort": "与你在浏览器中打开的相同。",
     "teamServerQuestion": "服务器的地址是什么？",
+    "twoStep": {
+      "noApp": "未找到身份验证器应用。请将密钥复制到你的应用中。",
+      "share": "保存到其他位置"
+    },
     "computerSignIn": {
       "title": "在电脑上登录",
       "stepOpen": "在电脑上打开 {{server}}。",
@@ -2736,7 +2740,7 @@
       "screenIos": "长按主屏幕上的空白处。轻点“编辑”，然后轻点“添加小组件”，或轻点“+”。搜索 agentes 并添加小组件。",
       "screenChoose": "如需选择显示的内容，请长按小组件，然后轻点“编辑小组件”。",
       "screenLatest": "此 iPhone 会显示你最近允许的小组件。",
-      "screenAndroid": "长按主屏幕上的空白处。点按“小组件”，搜索 agentes，然后选择你的小组件。"
+      "screenAndroid": "长按主屏幕上的空白处。点按“小组件”，搜索 agentes 并添加小组件。如需选择显示的内容，请长按小组件，然后打开其设置。"
     },
     "example": {
       "stats1": "访客",
@@ -2844,7 +2848,7 @@
     },
     "threads": {
       "title": "每个话题都有自己的对话",
-      "text": "长按一条消息，可在话题中回复，或把它转为专项任务。",
+      "text": "关注一个话题，或在话题中被提及，它就会显示在这里。",
       "action": "前往聊天"
     },
     "chats": {
@@ -3152,7 +3156,7 @@
     "orderSub": "达到限额时,智能体会换用下一个账号继续。",
     "orderGroup": "{{plan}} · {{computer}}",
     "keyFallback": "所有套餐都达到限额时,改用 API 密钥继续",
-    "keyFallbackHint": "最后一个账号之后,智能体改用工作区的 API 密钥继续,按用量计费。任务永远不会换到密钥。",
+    "keyFallbackHint": "最后一个账号之后,智能体改用工作区的 API 密钥继续,按用量计费。",
     "keyFallbackLocked": "只有管理员可以更改。",
     "limits": "限额",
     "usage": "按智能体查看用量",

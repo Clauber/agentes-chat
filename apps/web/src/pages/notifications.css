@@ -1289,6 +1289,7 @@ html:not([data-pointer]) .ib-row:focus-visible {
   align-items: center;
   gap: 8px;
 }
+.ib-item > .sk-read,
 .ib-item > .nt-steprow,
 .ib-item > .nt-cmp,
 .ib-item > .nt-replied {

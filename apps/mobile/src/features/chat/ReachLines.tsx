@@ -7,6 +7,7 @@ import {
   type Message,
   useAgentCallChannel,
   useApi,
+  useFormerAgents,
   useWidenAudience,
 } from "@agenteschat/client";
 import {
@@ -36,6 +37,7 @@ import { Button, EventPill, EventPillAction, EventPillText, LineIcon, RowAction,
 import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import { useFieldSurface } from "@/ui/useFieldSurface";
+import { useBringBack } from "../agents/ArchivedAgents";
 import { chatHref } from "../links/logic";
 import { useOpenDm } from "../new/useOpenDm";
 import { useOrgId } from "../shared/hooks";
@@ -294,6 +296,34 @@ export function AgentNoDm({ agent }: { agent: Agent }) {
             router.push(chatHref(channel.id));
           }}
         />
+      ) : null}
+    </View>
+  );
+}
+
+/**
+ * In place of the composer, in the DM of an agent no longer in the team, as on the web: nobody would answer there
+ * (`dm.agent_archived`), and who manages an archived one brings it back.
+ */
+export function FormerAgentHere({ agent }: { agent: Agent }) {
+  const { t } = useTranslation();
+  const former = useFormerAgents(useOrgId()).data?.find((a) => a.id === agent.id);
+  const { restore, busy } = useBringBack();
+  return (
+    <View style={styles.locked}>
+      <Text variant="small" tone="muted" style={styles.lockedText}>
+        {t(agent.former === "deleted" ? "profile.former" : "dashboards.errors.agentArchived")}
+      </Text>
+      {former?.canManage ? (
+        <View style={styles.letIn}>
+          <Button
+            variant="secondary"
+            size="sm"
+            label={t("team.restore")}
+            loading={busy}
+            onPress={() => void restore([former])}
+          />
+        </View>
       ) : null}
     </View>
   );

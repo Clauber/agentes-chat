@@ -239,6 +239,7 @@ function Chat({
     dm,
     dmAgent,
     dmAgentId,
+    dmFormer,
     fetchOlder,
     focused,
     gap,
@@ -1251,6 +1252,7 @@ function Chat({
                   lineStop={lineStop}
                   returnLine={returnLine}
                   dmAgent={dmAgent}
+                  dmFormer={dmFormer}
                   channel={channel}
                   capsuleRest={capsuleRest}
                   placeholder={placeholder}

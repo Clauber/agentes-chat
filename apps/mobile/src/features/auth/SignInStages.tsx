@@ -1,5 +1,5 @@
 import { useAuthConfig } from "@agenteschat/client";
-import { deviceFailure, emailCodeRefusalText, networkThrow } from "@agenteschat/client/lib/errors";
+import { deviceFailure, emailCodeRefusalText, networkThrow, TWO_STEP_NEEDED } from "@agenteschat/client/lib/errors";
 import { type HumanCheck, humanCheckHeaders, withHumanCheck } from "@agenteschat/client/lib/human-check";
 import { nameIsPassword, passwordState } from "@agenteschat/client/lib/text";
 import type { Expression } from "@agenteschat/ui/agent/engine";
@@ -119,12 +119,15 @@ export function PasswordStage({
   onWrong,
   onWorking,
   onForgot,
+  onSecondStep,
 }: StageProps & {
   /** Where this sign-in leads (an invitation's workspace), in place of the address. */
   lead: string | null;
   wrong: boolean;
   onWrong: (wrong: boolean) => void;
   onForgot: () => void;
+  /** The password was right and the account asks for its second step (ADR 0352). */
+  onSecondStep: () => void;
 }) {
   const { t } = useTranslation();
   const canReset = useAuthConfig().data?.passwordReset === true;
@@ -149,6 +152,7 @@ export function PasswordStage({
           ),
         pass,
       );
+      if (refused?.code === TWO_STEP_NEEDED) return onSecondStep();
       if (refused) {
         haptics.warning();
         if (refused.status === 401) {

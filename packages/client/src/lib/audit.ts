@@ -23,6 +23,9 @@ const byOperator = (row: AuditRow) => row.action === OPERATOR_READ || row.action
 /** Whoever runs the server tells the workspace, afterwards, that it read content to investigate suspected abuse. */
 export const OPERATOR_DISCLOSED = "operator.content_review_disclosed";
 
+/** What a person changed on their two-step sign-in (`auth.two_step`, ADR 0352). */
+const TWO_STEP_CHANGES = ["on", "off", "codes", "recovery", "ending", "kept", "provider"] as const;
+
 /** The shortcuts over the list: one view at a time. */
 export type AuditShow = "all" | "problems" | "waiting" | "people";
 export const AUDIT_SHOWS: readonly AuditShow[] = ["all", "problems", "waiting", "people"];
@@ -97,7 +100,18 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
   }
   if (row.action === OPERATOR_REPLIED) return t("audit.operatorReply.sentence", { who: operatorWho(t, row) });
   if (row.action === OPERATOR_DISCLOSED) return t("audit.operatorReview.sentence", { who: operatorWho(t, row) });
+  if (row.action === "connector.audience_changed") return t("audit.change.appAudience");
   if (row.action === "organization.accent_changed") return t("audit.change.accentChanged");
+  if (row.action === "organization.two_step_required")
+    return t(`audit.change.twoStep.${row.details.on === true ? "required" : "notRequired"}`);
+  if (row.action === "auth.two_step") {
+    const change = TWO_STEP_CHANGES.find((c) => c === row.details.change);
+    if (change)
+      return t(
+        `audit.change.twoStep.${change}`,
+        change === "provider" ? { provider: auditStr(row.details.provider) } : {},
+      );
+  }
   if (row.action === "organization.agents_paused") return t("audit.change.agentsPaused");
   if (row.action === "organization.agents_resumed") return t("audit.change.agentsResumed");
   if (row.action === "drive.link_ended") return t("audit.change.publicLinkEnded");
@@ -144,6 +158,10 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
     ).find((s) => s === rest);
     const app = auditStr(row.details.app) ?? auditStr(row.details.client);
     if (what && app) return t(`audit.change.apps.${what}`, { app });
+  }
+  if (area === "skill") {
+    const what = SKILL_ACTIONS.find((s) => s === rest);
+    if (what) return t(`audit.change.skill.${what}`);
   }
   // The Vault (ADR 0144): its own sentences, since a value shown or copied and a password manager connected don't
   // read as "<verb> <area>".
@@ -237,6 +255,16 @@ const OUTSIDE_ACTIONS: Record<string, "approved" | "removed" | "left"> = {
   "member.removed": "removed",
   "member.left": "left",
 };
+
+/** Who may do what with a skill, and what became of a change to one (ADR 0348). */
+const SKILL_ACTIONS = [
+  "access_changed",
+  "responsible_changed",
+  "change_approved",
+  "change_refused",
+  "change_withdrawn",
+  "change_reopened",
+] as const;
 
 /** The Vault's actions (ADR 0144), each with a sentence of its own. */
 const VAULT_ACTIONS = [

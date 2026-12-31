@@ -4,9 +4,19 @@
  * `…/rename`, `…/history`, `…/versions/{n}`, `…/append`, `GET …/wiki/graph`,
  * `GET …/wiki/search?q=`. A stale `baseVersion` → 409 `version_conflict`.
  */
-import type { ApiClient, WikiAuthor, WikiBacklink, WikiPage, WikiPageSummary, WikiVersion } from "@agenteschat/client";
+import type {
+  ApiClient,
+  WikiAuthor,
+  WikiBacklink,
+  WikiFolderState,
+  WikiGitSync,
+  WikiPage,
+  WikiPageSummary,
+  WikiVersion,
+} from "@agenteschat/client";
 import { ApiError } from "@agenteschat/client";
 import { resolveWikiLink, wikiLinksIn, wikiSlug } from "@agenteschat/client/lib/wiki";
+import { replacedCallout, replacedIn } from "@agenteschat/ui/replaced";
 import { clone, type MockContext, MockNotFoundError, minutesAgo, mockId, perOrg } from "./context";
 
 interface Stored {
@@ -18,6 +28,12 @@ interface Stored {
 
 export function createFakeWiki(ctx: MockContext, log: (method: string, ...args: unknown[]) => void): ApiClient["wiki"] {
   const trashed = perOrg(async (): Promise<Stored[]> => []);
+  /** What the server keeps of folders: the ones made by hand and the ones with an access of their own. */
+  const folders = perOrg(async (): Promise<WikiFolderState[]> => clone(ctx.wikiFolders ?? []));
+  const changeSync = (id: string, change: Partial<WikiGitSync>) => {
+    ctx.gitSyncs = ctx.gitSyncs?.map((sync) => (sync.id === id ? { ...sync, ...change } : sync));
+    return ctx.gitSyncs?.find((sync) => sync.id === id) ?? null;
+  };
   const store = perOrg(async (orgId) => {
     const list: Stored[] = [];
     if (!ctx.seed) return list;
@@ -110,6 +126,23 @@ export function createFakeWiki(ctx: MockContext, log: (method: string, ...args: 
     if (!s) throw new MockNotFoundError("Página não encontrada.");
     return s;
   };
+  const within = (path: string, folder: string) => folder === "" || path === folder || path.startsWith(`${folder}/`);
+  /** The nearest folder at or over `folder` with an access of its own. */
+  const nearest = async (orgId: string, folder: string) => {
+    const set = (await folders(orgId)).filter((f) => f.access && within(folder, f.folder));
+    return set.sort((a, b) => b.folder.length - a.folder.length)[0]?.access ?? null;
+  };
+  /** A page that follows its folder: the folder's lists, and which folder they are of. */
+  const following = async (orgId: string, folder: string) => {
+    const from = await nearest(orgId, folder);
+    return {
+      audience: from?.audience ?? null,
+      agentIds: from?.agentIds ?? null,
+      editors: from?.editors ?? null,
+      agentEditorIds: from?.agentEditorIds ?? null,
+      audienceFolder: from?.folder ?? null,
+    };
+  };
   const summary = (s: Stored) => {
     const { body: _b, version: _v, createdAt: _c, createdBy: _cb, authors: _a, ...rest } = s.page;
     return clone(rest);
@@ -127,7 +160,7 @@ export function createFakeWiki(ctx: MockContext, log: (method: string, ...args: 
     });
   };
   const me = async (): Promise<WikiAuthor> => ({ type: "person", id: (await ctx.lookup.me())?.user.id ?? "me" });
-  return {
+  const wiki: ApiClient["wiki"] = {
     tree: async (orgId) => (await store(orgId)).map(summary),
     get: async (orgId, slug) => withBacklinks(orgId, await find(orgId, slug)),
     search: async (orgId, q) => {
@@ -248,17 +281,64 @@ export function createFakeWiki(ctx: MockContext, log: (method: string, ...args: 
     audience: async (orgId, slug, access) => {
       log("wiki.audience", orgId, slug, access);
       const s = await find(orgId, slug);
-      s.page = { ...s.page, ...access };
+      s.page =
+        "follow" in access
+          ? { ...s.page, ...(await following(orgId, s.page.folder)) }
+          : { ...s.page, ...access, audienceFolder: null };
       return withBacklinks(orgId, s);
+    },
+    folders: async (orgId) => clone(await folders(orgId)),
+    createFolder: async (orgId, folder) => {
+      log("wiki.createFolder", orgId, folder);
+      const list = await folders(orgId);
+      const taken =
+        list.some((f) => within(f.folder, folder)) || (await store(orgId)).some((s) => within(s.page.folder, folder));
+      if (taken) throw new ApiError(409, "wiki.folder_exists", "Já existe uma pasta com esse nome aqui.");
+      list.push({ folder, made: true, access: null });
+      return { folder };
+    },
+    moveFolder: async (orgId, from, to) => {
+      log("wiki.moveFolder", orgId, from, to);
+      const moved = (await store(orgId)).filter((s) => within(s.page.folder, from));
+      for (const s of moved) s.page = { ...s.page, folder: `${to}${s.page.folder.slice(from.length)}` };
+      for (const f of await folders(orgId))
+        if (within(f.folder, from)) f.folder = `${to}${f.folder.slice(from.length)}`;
+      return { folder: to, moved: moved.length, kept: 0 };
+    },
+    moveMany: async (orgId, ids, folder) => {
+      log("wiki.moveMany", orgId, ids, folder);
+      const moved = (await store(orgId)).filter((s) => ids.includes(s.page.id));
+      for (const s of moved) s.page = { ...s.page, folder };
+      return { moved: moved.length, kept: 0, failed: [] };
+    },
+    setAudienceMany: async (orgId, ids, access) => {
+      log("wiki.setAudienceMany", orgId, ids, access);
+      const list = (await store(orgId)).filter((s) => ids.includes(s.page.id));
+      for (const s of list)
+        s.page =
+          "follow" in access
+            ? { ...s.page, ...(await following(orgId, s.page.folder)) }
+            : { ...s.page, ...access, audienceFolder: null };
+      return { changed: list.length, kept: 0, failed: [] };
     },
     folderAudience: async (orgId, folder) => {
       log("wiki.folderAudience", orgId, folder);
       const author = (await store(orgId)).find((s) => s.page.folder === folder && s.page.createdBy.type === "agent");
-      return { own: null, above: null, writerAgentId: author?.page.createdBy.id ?? null };
+      const own = (await folders(orgId)).find((f) => f.folder === folder)?.access ?? null;
+      const above = folder === "" ? null : await nearest(orgId, folder.split("/").slice(0, -1).join("/"));
+      return clone({ own, above, writerAgentId: author?.page.createdBy.id ?? null });
     },
     setFolderAudience: async (orgId, folder, access) => {
       log("wiki.setFolderAudience", orgId, folder, access);
-      return { folder, pages: 0 };
+      const list = await folders(orgId);
+      const limited = Object.values(access).some((l) => l !== null);
+      const state = list.find((f) => f.folder === folder);
+      const next = limited ? { folder, ...access } : null;
+      if (state) state.access = next;
+      else if (next) list.push({ folder, made: false, access: next });
+      const inside = (await store(orgId)).filter((s) => within(s.page.folder, folder));
+      for (const s of inside) s.page = { ...s.page, ...(await following(orgId, s.page.folder)) };
+      return { folder, pages: inside.length };
     },
     remove: async (orgId, slug) => {
       log("wiki.remove", orgId, slug);
@@ -372,56 +452,89 @@ export function createFakeWiki(ctx: MockContext, log: (method: string, ...args: 
       }
       return { created, skipped, failed: [] };
     },
-    gitSync: async (orgId) => {
-      log("wiki.gitSync", orgId);
-      return ctx.gitSync ?? null;
+    gitSyncs: async (orgId) => {
+      log("wiki.gitSyncs", orgId);
+      return ctx.gitSyncs ?? [];
     },
-    configureGitSync: async (orgId, input) => {
-      log("wiki.configureGitSync", orgId, input);
-      ctx.gitSync = {
+    gitBranches: async (orgId, repository) => {
+      log("wiki.gitBranches", orgId, repository);
+      if (ctx.gitBranches === null)
+        throw new ApiError(409, "wiki.git_repository_unavailable", "Repository didn't open");
+      const branches = Object.keys(ctx.gitBranches ?? { main: [] });
+      return { defaultBranch: branches[0] ?? null, branches };
+    },
+    gitFolders: async (orgId, repository, branch) => {
+      log("wiki.gitFolders", orgId, repository, branch);
+      return ctx.gitBranches?.[branch] ?? [{ path: ".", notes: 0 }];
+    },
+    previewGitSync: async (orgId, target) => {
+      log("wiki.previewGitSync", orgId, target);
+      const none = { count: 0, some: [] };
+      return ctx.gitPreview ?? { sent: none, received: none, differ: none, kept: none, leaves: null, limited: false };
+    },
+    gitActivity: async (orgId, syncId, options = {}) => {
+      log("wiki.gitActivity", orgId, syncId, options);
+      return { runs: (ctx.gitRuns ?? []).filter((run) => !options.failed || run.error), nextCursor: null };
+    },
+    configureGitSync: async (orgId, { createBranch, shareLimited, ...input }) => {
+      log("wiki.configureGitSync", orgId, {
+        ...input,
+        ...(createBranch ? { createBranch } : {}),
+        ...(shareLimited ? { shareLimited } : {}),
+      });
+      const folder = input.folder ?? "";
+      const all = ctx.gitSyncs ?? [];
+      const before = all.find((sync) => sync.folder === folder);
+      const sync: WikiGitSync = {
         id: mockId("sync"),
+        limited: !!shareLimited,
         host: "github",
         running: false,
+        url: `https://github.com/${input.repoPath}`,
         lastSyncedAt: null,
+        nextSyncAt: null,
         lastCommit: null,
         lastError: null,
+        failingSince: null,
         conflicts: [],
         pendingCount: 0,
         pending: [],
         directory: "wiki",
         intervalMinutes: 5,
         enabled: true,
-        ...ctx.gitSync,
+        ...before,
         ...input,
+        folder,
+        sharesLimited: !!shareLimited,
       };
-      return ctx.gitSync;
+      ctx.gitSyncs = before ? all.map((one) => (one === before ? sync : one)) : [...all, sync];
+      return sync;
     },
-    runGitSync: async (orgId) => {
-      log("wiki.runGitSync", orgId);
-      const pushed = ctx.gitSync?.pendingCount ?? 0;
-      if (ctx.gitSync)
-        ctx.gitSync = {
-          ...ctx.gitSync,
-          pending: [],
-          pendingCount: 0,
-          lastSyncedAt: ctx.now().toISOString(),
-          lastError: null,
-        };
+    runGitSync: async (orgId, syncId) => {
+      log("wiki.runGitSync", orgId, syncId);
+      const sync = ctx.gitSyncs?.find(({ id }) => id === syncId);
+      changeSync(syncId, {
+        pending: [],
+        pendingCount: 0,
+        lastSyncedAt: ctx.now().toISOString(),
+        lastError: null,
+        failingSince: null,
+      });
       return {
         pulled: 0,
-        pushed,
-        conflicts: ctx.gitSync?.conflicts.length ?? 0,
-        lastCommit: ctx.gitSync?.lastCommit ?? null,
+        pushed: sync?.pendingCount ?? 0,
+        moved: 0,
+        conflicts: sync?.conflicts.length ?? 0,
+        lastCommit: sync?.lastCommit ?? null,
       };
     },
-    setGitSyncEnabled: async (orgId, enabled) => {
-      log("wiki.setGitSyncEnabled", orgId, enabled);
-      if (ctx.gitSync) ctx.gitSync = { ...ctx.gitSync, enabled };
-      return ctx.gitSync ?? null;
+    setGitSyncEnabled: async (orgId, syncId, enabled) => {
+      log("wiki.setGitSyncEnabled", orgId, syncId, enabled);
+      return changeSync(syncId, { enabled });
     },
-    removeGitSync: async (orgId) => {
-      log("wiki.removeGitSync", orgId);
-      ctx.gitSync = null;
+    removeGitSync: async (orgId, syncId) => {
+      log("wiki.removeGitSync", orgId, syncId);
+      ctx.gitSyncs = ctx.gitSyncs?.filter(({ id }) => id !== syncId);
     },
     gitConflict: async (orgId, id) => {
       log("wiki.gitConflict", orgId, id);
@@ -431,9 +544,8 @@ export function createFakeWiki(ctx: MockContext, log: (method: string, ...args: 
     },
     resolveGitConflict: async (orgId, id, resolution) => {
       log("wiki.resolveGitConflict", orgId, id, resolution);
-      if (ctx.gitSync)
-        ctx.gitSync = { ...ctx.gitSync, conflicts: ctx.gitSync.conflicts.filter((conflict) => conflict.id !== id) };
-      return ctx.gitSync ?? null;
+      const sync = ctx.gitSyncs?.find(({ conflicts }) => conflicts.some((conflict) => conflict.id === id));
+      return sync ? changeSync(sync.id, { conflicts: sync.conflicts.filter((conflict) => conflict.id !== id) }) : null;
     },
     append: async (orgId, slug, input) => {
       log("wiki.append", orgId, slug, input);
@@ -443,5 +555,35 @@ export function createFakeWiki(ctx: MockContext, log: (method: string, ...args: 
       s.versions.push({ version: s.page.version, at: s.page.updatedAt, author: await me(), note: null, body });
       return withBacklinks(orgId, s);
     },
+    save: async (orgId, input) => {
+      log("wiki.save", orgId, input);
+      const channels = await ctx.lookup.channels(orgId);
+      const room = channels.find(({ id }) => id === input.source.channelId);
+      const { slug } = await wiki.create(orgId, { title: input.title, body: input.text });
+      const s = await find(orgId, slug);
+      if (room?.visibility !== "public")
+        s.page = { ...s.page, audience: { userIds: [(await me()).id], roleIds: [] }, audienceFolder: null };
+      return withBacklinks(orgId, s);
+    },
+    replaced: async (orgId, slug, { by, part = "" }) => {
+      log("wiki.replaced", orgId, slug, { by, ...(part ? { part } : {}) });
+      const s = await find(orgId, slug);
+      const lines = s.page.body.split("\n");
+      for (const one of replacedIn(s.page.body).reverse())
+        if (one.part === part) lines.splice(one.lines[0], one.lines[1] - one.lines[0] + 1);
+      const holds = by ? await find(orgId, by) : null;
+      const said =
+        holds &&
+        replacedCallout({
+          part,
+          target: holds.page.title,
+          title: holds.page.title,
+          on: ctx.now().toISOString().slice(0, 10),
+          confirmedBy: (await ctx.lookup.me())?.user.name ?? null,
+        });
+      s.page = { ...s.page, body: [...(said ? [said, ""] : []), ...lines].join("\n"), version: s.page.version + 1 };
+      return withBacklinks(orgId, s);
+    },
   };
+  return wiki;
 }

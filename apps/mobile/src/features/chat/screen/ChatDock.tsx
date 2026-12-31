@@ -52,7 +52,7 @@ import type { noAiBanner } from "../no-ai-banner";
 import type { QuotedMessage } from "../OriginalCard";
 import { AgentPlanOwnerOnly } from "../PlanOwnerOnly";
 import { ComposerQuote } from "../QuoteLine";
-import { AgentLocked, AgentNoDm, UnavailableLines } from "../ReachLines";
+import { AgentLocked, AgentNoDm, FormerAgentHere, UnavailableLines } from "../ReachLines";
 import { TeamStalledLine } from "../TeamStalledLine";
 import { withOpacity } from "../turn";
 import type { ListPlacement } from "./ChatList";
@@ -133,6 +133,7 @@ export function ChatDock({
   lineStop,
   returnLine,
   dmAgent,
+  dmFormer,
   channel,
   capsuleRest,
   placeholder,
@@ -188,6 +189,7 @@ export function ChatDock({
   | "live"
   | "lineStop"
   | "dmAgent"
+  | "dmFormer"
   | "channel"
   | "working"
   | "dmAgentId"
@@ -338,6 +340,8 @@ export function ChatDock({
   ) : member && dmAgent && planKeepsOut(dmAgent) ? (
     // Its audience takes me, but its plan answers only its owner: why, and the way out, before I write.
     <AgentPlanOwnerOnly agent={dmAgent} />
+  ) : member && dmFormer ? (
+    <FormerAgentHere agent={dmFormer} />
   ) : blockedId ? (
     <BlockedHere userId={blockedId} />
   ) : member && channel?.can?.post === false ? (

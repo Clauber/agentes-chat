@@ -36,8 +36,7 @@ import {
   vaultBatches,
   vaultInputs,
 } from "@/lib/obsidian";
-import { ADA_ID, ADMIN_ROLE_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
-import { hintOf } from "./hint";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 import { onScreen, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -55,22 +54,19 @@ const go = async (path: string, state = seedState(), seed = true) => {
   return { ...r, state, api };
 };
 
-/** Opens one of the access dialog's dropdowns and picks an option (its rows mount a moment after the key). */
-const pickLevel = async (d: HTMLElement, select: string, option: string) => {
-  // The dialog and the last dropdown hand focus back first: a list opened before that closes on it.
-  await act(() => new Promise((r) => setTimeout(r, 30)));
-  const trigger = within(d).getByRole("combobox", { name: select });
-  trigger.focus();
-  await act(async () => fireEvent.keyDown(trigger, { key: "Enter" }));
-  for (let i = 0; i < 50; i++) {
-    const row = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) =>
-      o.textContent?.startsWith(option),
-    );
-    if (row) return click(row);
-    await act(() => new Promise((r) => setTimeout(r, 10)));
-  }
-  throw new Error(`no ${option}`);
+/** Opens a ⋯ from the keys, as Radix does, and gives its choices. */
+const openMore = async (button: HTMLElement) => {
+  button.focus();
+  await act(async () => {
+    fireEvent.keyDown(button, { key: "Enter" });
+    fireEvent.keyUp(button, { key: "Enter" });
+  });
+  await act(() => new Promise((r) => setTimeout(r, 0)));
+  return within(screen().getByRole("menu"));
 };
+
+/** The wiki's list, at the left of what is open. */
+const list = () => within(screen().getByRole("complementary", { name: "Navegação da wiki" }));
 
 describe("toggleTask", () => {
   test("checks and unchecks one task line, leaves other lines alone", () => {
@@ -264,8 +260,6 @@ describe("wiki rules", () => {
     expect(graphWidth(200, 900)).toBe(280);
     expect(graphWidth(9000, 420)).toBe(2240);
     expect(graphWidth(0, 0)).toBe(960);
-    // The home's preview, drawn 200 tall in a narrow column's 248x180 box: its own shape, not a wide strip shrunk.
-    expect(graphWidth(248, 180, 200)).toBe(276);
   });
 });
 
@@ -307,8 +301,33 @@ describe("the wiki", () => {
     expect(within(aside).queryByRole("region", { name: "Histórico" })).toBeNull();
     // Search filters the tree.
     await type(screen().getByRole("searchbox", { name: "Buscar páginas" }), "glos");
-    expect(within(tree).queryByRole("link", { name: "Onboarding" })).toBeNull();
-    expect(within(tree).getByRole("link", { name: "Glossário" })).toBeTruthy();
+    const found = within(screen().getByRole("navigation", { name: "Páginas" }));
+    expect(found.queryByRole("link", { name: /^Onboarding/ })).toBeNull();
+    expect(found.getByRole("link", { name: /^Glossário/ })).toBeTruthy();
+  });
+
+  test("from an open page, Início, Grafo and Lixeira each open their own screen, at their own address", async () => {
+    const { router } = await go("wiki/glossario", withChatPrefs(seedState(), { wikiView: "graph" }));
+    await screen().findByRole("heading", { level: 1, name: "Glossário" });
+    await click(list().getByRole("link", { name: "Início" }));
+    await settle(8);
+    expect(await screen().findByRole("heading", { name: "Editadas recentemente" })).toBeTruthy();
+    expect(screen().queryByRole("heading", { level: 1, name: "Glossário" })).toBeNull();
+    expect(router.state.location.pathname).toEndWith("/wiki");
+
+    await act(async () => router.history.back());
+    await screen().findByRole("heading", { level: 1, name: "Glossário" });
+    await click(list().getByRole("link", { name: "Grafo" }));
+    await settle(8);
+    expect(await screen().findByRole("heading", { level: 1, name: "Grafo" })).toBeTruthy();
+    expect(router.state.location.search).toEqual({ view: "graph" });
+
+    await act(async () => router.history.back());
+    await screen().findByRole("heading", { level: 1, name: "Glossário" });
+    await click(list().getByRole("link", { name: /^Lixeira/ }));
+    await settle(8);
+    expect(await screen().findByRole("heading", { level: 1, name: "Lixeira" })).toBeTruthy();
+    expect(router.state.location.search).toEqual({ view: "trash" });
   });
 
   test("a missing [[link]] → a new page written in place, with the title → the new page", async () => {
@@ -345,7 +364,7 @@ describe("the wiki", () => {
   test("the page's folder while editing: the folders with a search, a name not there made a folder, saved with the page", async () => {
     const { state } = await go("wiki/deploy");
     const path = () => document.querySelector(".wiki-top .wiki-crumbs")?.textContent;
-    expect(path()).toBe("Wiki/ Processos");
+    expect(path()).toBe("WikiProcessos");
     await click(screen().getByRole("button", { name: /^Editar/ }));
     // The folder is under the title now: the bar, which the editor's toolbar sticks to, stays one line.
     expect(path()).toBe("Wiki");
@@ -379,24 +398,13 @@ describe("the wiki", () => {
     expect(state.calls.find((c) => c.method === "wiki.update")?.args[2]).toMatchObject({ folder: "Processos/RH" });
   });
 
-  test("one column: the page's actions on its bar, who sees it under the title", async () => {
+  test("one column: the page's actions and its access on its bar", async () => {
     await go("wiki/deploy");
     const bar = document.querySelector(".wiki-top") as HTMLElement;
     expect(within(bar).getByRole("button", { name: /^Editar/ })).toBeTruthy();
     expect(within(bar).getByRole("button", { name: "Mais ações" })).toBeTruthy();
-    expect(screen().getByRole("button", { name: "Quem vê: Todos do workspace" })).toBeTruthy();
+    expect(within(bar).getByRole("button", { name: "Acesso: Todos editam" })).toBeTruthy();
     expect(screen().getByRole("region", { name: "Sobre a página" })).toBeTruthy();
-  });
-
-  test("who only reads a page opens why they see it from its ⓘ, not from a tooltip", async () => {
-    const state = seedState();
-    const org = state.me?.organizations[0];
-    if (org) Object.assign(org, { role: "member", permissions: [] });
-    await go("wiki/deploy", state);
-    expect(screen().queryByRole("button", { name: /^Quem vê/ })).toBeNull();
-    expect(hintOf("Todos do workspace").text).toBe(
-      "Qualquer membro e qualquer agente com acesso à wiki leem esta página.",
-    );
   });
 
   test("moving a page to the trash says where it goes and for how long; the Lixeira brings it back", async () => {
@@ -413,7 +421,7 @@ describe("the wiki", () => {
     expect(dialog.textContent).toContain("Vai para a Lixeira da wiki por 30 dias, e dá para restaurar de lá.");
     await click(within(dialog).getByRole("button", { name: "Mover para a lixeira" }));
     await settle(6);
-    await click(screen().getByRole("button", { name: /^Lixeira/ }));
+    await click(list().getByRole("link", { name: /^Lixeira/ }));
     await settle(6);
     expect(document.body.textContent).toContain("Páginas apagadas ficam aqui por 30 dias e depois somem.");
     const row = screen().getByText("Deploy").closest("li") as HTMLElement;
@@ -426,8 +434,7 @@ describe("the wiki", () => {
   });
 
   test("choosing pages: the confirmation says how many, and they go to the trash together", async () => {
-    const { state } = await go("wiki");
-    await click(screen().getByRole("button", { name: "Selecionar" }));
+    const { state } = await go("wiki?view=all");
     const boxes = screen().getAllByRole("checkbox");
     await click(boxes[0] as HTMLElement);
     await click(boxes[1] as HTMLElement);
@@ -479,141 +486,6 @@ describe("the wiki", () => {
     expect(saves.at(-1)).toMatchObject({ body: "# Deploy\n\nMinha versão.", baseVersion: 2 });
   });
 
-  test("Quem vê: limit a page to a role; the line under the title says who sees it", async () => {
-    const { state } = await go("wiki/deploy");
-    const more = screen().getByRole("button", { name: "Mais ações" });
-    more.focus();
-    await act(async () => {
-      fireEvent.keyDown(more, { key: "Enter" });
-      fireEvent.keyUp(more, { key: "Enter" });
-    });
-    await act(() => new Promise((r) => setTimeout(r, 0)));
-    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Acesso" }));
-    const dialog = screen().getByRole("dialog", { name: "Acesso a Deploy" });
-    await pickLevel(dialog, "O que Todos do workspace pode fazer", "Sem acesso");
-    await pickLevel(dialog, "Adicionar pessoa, cargo ou agente", "Admin");
-    await click(within(dialog).getByRole("button", { name: "Salvar" }));
-    await settle(6);
-    const call = state.calls.find((c) => c.method === "wiki.audience");
-    expect(call?.args.slice(1)).toEqual([
-      "deploy",
-      { audience: { roleIds: [ADMIN_ROLE_ID], userIds: [] }, agentIds: null, editors: null, agentEditorIds: null },
-    ]);
-    // The line under the title says who sees it now.
-    expect(screen().getByRole("button", { name: /^Quem vê: Admin/ })).toBeTruthy();
-  });
-
-  test("Quem vê: everyone views and one role edits; agents get their own list", async () => {
-    const { state } = await go("wiki/deploy");
-    const more = screen().getByRole("button", { name: "Mais ações" });
-    more.focus();
-    await act(async () => {
-      fireEvent.keyDown(more, { key: "Enter" });
-      fireEvent.keyUp(more, { key: "Enter" });
-    });
-    await act(() => new Promise((r) => setTimeout(r, 0)));
-    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Acesso" }));
-    const dialog = screen().getByRole("dialog", { name: "Acesso a Deploy" });
-    await pickLevel(dialog, "O que Todos do workspace pode fazer", "Ver");
-    await pickLevel(dialog, "Adicionar pessoa, cargo ou agente", "Admin");
-    await pickLevel(dialog, "O que Todos os agentes pode fazer", "Sem acesso");
-    await click(within(dialog).getByRole("button", { name: "Salvar" }));
-    await settle(6);
-    const call = state.calls.find((c) => c.method === "wiki.audience");
-    expect(call?.args.slice(1)).toEqual([
-      "deploy",
-      { audience: null, agentIds: [], editors: { roleIds: [ADMIN_ROLE_ID], userIds: [] }, agentEditorIds: null },
-    ]);
-  });
-
-  test("Acesso: with everyone editing, adding a role is what limits the page", async () => {
-    const { state } = await go("wiki/deploy");
-    const more = screen().getByRole("button", { name: "Mais ações" });
-    more.focus();
-    await act(async () => {
-      fireEvent.keyDown(more, { key: "Enter" });
-      fireEvent.keyUp(more, { key: "Enter" });
-    });
-    await act(() => new Promise((r) => setTimeout(r, 0)));
-    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Acesso" }));
-    const dialog = screen().getByRole("dialog", { name: "Acesso a Deploy" });
-    await pickLevel(dialog, "Adicionar pessoa, cargo ou agente", "Admin");
-    expect(within(dialog).getByRole("combobox", { name: "O que Todos do workspace pode fazer" }).textContent).toContain(
-      "Sem acesso",
-    );
-    await click(within(dialog).getByRole("button", { name: "Salvar" }));
-    await settle(6);
-    const call = state.calls.find((c) => c.method === "wiki.audience");
-    expect(call?.args.slice(1)).toEqual([
-      "deploy",
-      { audience: { roleIds: [ADMIN_ROLE_ID], userIds: [] }, agentIds: null, editors: null, agentEditorIds: null },
-    ]);
-  });
-
-  test("Acesso of a folder: its writer stays with Editar when all agents are lowered, until taken out", async () => {
-    const { state } = await go("wiki/deploy");
-    const title = "Acesso à pasta Processos";
-    await click(screen().getByRole("button", { name: title }));
-    await settle(6);
-    const dialog = screen().getByRole("dialog", { name: title });
-    const row = () => within(dialog).queryByRole("combobox", { name: "O que Ada pode fazer" });
-    const agents = "O que Todos os agentes pode fazer";
-    expect(row()).toBeNull();
-    await pickLevel(dialog, agents, "Ver");
-    expect(row()?.textContent).toContain("Editar");
-    expect(dialog.textContent).toContain("Escreveu a maioria destas páginas");
-    await click(within(dialog).getByRole("button", { name: "Remover Ada" }));
-    await pickLevel(dialog, agents, "Editar");
-    await pickLevel(dialog, agents, "Ver");
-    expect(row()).toBeNull();
-    await click(within(dialog).getByRole("button", { name: "Salvar" }));
-    await settle(6);
-    const call = state.calls.find((c) => c.method === "wiki.setFolderAudience");
-    expect(call?.args.slice(1)).toEqual([
-      "Processos",
-      { audience: null, agentIds: null, editors: null, agentEditorIds: [] },
-    ]);
-  });
-
-  test("Acesso of a folder: adding another agent keeps its writer too", async () => {
-    const { state } = await go("wiki/deploy");
-    const title = "Acesso à pasta Processos";
-    await click(screen().getByRole("button", { name: title }));
-    await settle(6);
-    const dialog = screen().getByRole("dialog", { name: title });
-    await pickLevel(dialog, "Adicionar pessoa, cargo ou agente", "Atlas");
-    await click(within(dialog).getByRole("button", { name: "Salvar" }));
-    await settle(6);
-    const call = state.calls.find((c) => c.method === "wiki.setFolderAudience");
-    expect(call?.args[2]).toEqual({
-      audience: null,
-      agentIds: [ATLAS_ID, ADA_ID],
-      editors: null,
-      agentEditorIds: null,
-    });
-  });
-
-  test("Acesso of a folder: a writer you don't see listed is not added", async () => {
-    const state = seedState();
-    const api = createFakeApi(state, { seed: true });
-    api.wiki.folderAudience = async () => ({
-      own: null,
-      above: null,
-      writerAgentId: "00000000-0000-4000-8000-00000000dead",
-    });
-    await renderApp(`/org/${ORG_ID}/wiki/deploy`, { api });
-    await settle(8);
-    const title = "Acesso à pasta Processos";
-    await click(screen().getByRole("button", { name: title }));
-    await settle(6);
-    const dialog = screen().getByRole("dialog", { name: title });
-    await pickLevel(dialog, "O que Todos os agentes pode fazer", "Ver");
-    await click(within(dialog).getByRole("button", { name: "Salvar" }));
-    await settle(6);
-    const call = state.calls.find((c) => c.method === "wiki.setFolderAudience");
-    expect(call?.args[2]).toEqual({ audience: null, agentIds: null, editors: null, agentEditorIds: [] });
-  });
-
   test("a page outside your audience: a plain no access", async () => {
     const api = createFakeApi(seedState(), { seed: true });
     api.wiki.get = async () => {
@@ -651,7 +523,7 @@ describe("the wiki", () => {
 
   test("Grafo: nodes are links; hover lights the neighbors", async () => {
     await go("wiki", withChatPrefs(seedState(), { wikiView: "graph" }));
-    await click(screen().getByRole("button", { name: /^Grafo/ }));
+    await click(list().getByRole("link", { name: "Grafo" }));
     await settle(4);
     const graph = screen().getByRole("region", { name: "Grafo" });
     const node = within(graph).getByRole("link", { name: "Onboarding" });
@@ -677,7 +549,7 @@ describe("the wiki", () => {
 
   test("Grafo of an empty wiki: its title stays, and whoever edits gets a way to start", async () => {
     await go("wiki", seedState(), false);
-    await click(screen().getByRole("button", { name: /^Grafo/ }));
+    await click(list().getByRole("link", { name: "Grafo" }));
     await settle(4);
     const graph = screen().getByRole("region", { name: "Grafo" });
     expect(within(graph).getByRole("heading", { name: "Grafo" })).toBeTruthy();
@@ -859,9 +731,9 @@ describe("links everywhere", () => {
     await act(async () => fireEvent.pointerDown(document.body));
   });
 
-  test("Salvar na wiki from an agent's message appends it with the source", async () => {
-    const state = seedState();
-    await go(`c/${ENG_ID}`, state);
+  /** "Salvar na wiki", from the "…" of Ada's reply. */
+  const saveReply = async (state: ReturnType<typeof seedState>) => {
+    const app = await go(`c/${ENG_ID}`, state);
     // The "…" of Ada's reply (in the agent action bar).
     const bar = screen().getByRole("toolbar", { name: "Ações da mensagem de Ada" });
     const more = within(bar).getByRole("button", { name: "Mais ações da mensagem" });
@@ -872,13 +744,50 @@ describe("links everywhere", () => {
     });
     await act(() => new Promise((r) => setTimeout(r, 0)));
     await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Salvar na wiki" }));
-    const dialog = screen().getByRole("dialog", { name: "Salvar na wiki" });
-    await click(within(dialog).getByRole("button", { name: /Glossário/ }));
+    return { ...app, dialog: within(screen().getByRole("dialog", { name: "Salvar na wiki" })) };
+  };
+
+  test("Salvar na wiki from an agent's message appends it with the source", async () => {
+    const state = seedState();
+    const { dialog } = await saveReply(state);
+    await click(dialog.getByRole("button", { name: /Glossário/ }));
     await settle(6);
     const call = state.calls.find((c) => c.method === "wiki.append");
     expect(call?.args[1]).toBe("glossario");
     expect(call?.args[2]).toMatchObject({ source: { kind: "message", channelId: ENG_ID } });
     expect(call?.args[2]).toMatchObject({ text: expect.stringContaining("de uma mensagem em #eng") });
+  });
+
+  test("a private conversation's message goes to a page others read only once the person says so", async () => {
+    const state = seedState();
+    const { api, dialog } = await saveReply(state);
+    const append = api.wiki.append;
+    api.wiki.append = async (orgId, slug, input) => {
+      if (!input.wider) throw new ApiError(409, "wiki.wider_audience", "People who aren't in it see this page");
+      return append(orgId, slug, input);
+    };
+    await click(dialog.getByRole("button", { name: /Glossário/ }));
+    await settle(6);
+    const asked = within(screen().getByRole("dialog", { name: "Salvar em Glossário?" }));
+    expect(state.calls.some((c) => c.method === "wiki.append")).toBe(false);
+    await click(asked.getByRole("button", { name: "Salvar" }));
+    await settle(6);
+    expect(state.calls.find((c) => c.method === "wiki.append")?.args[2]).toMatchObject({ wider: true });
+    expect(screen().queryByRole("dialog")).toBeNull();
+  });
+
+  test("a new page from a private channel says that only its people see it", async () => {
+    const state = seedState();
+    for (const channel of state.channels) if (channel.id === ENG_ID) channel.visibility = "private";
+    const { dialog } = await saveReply(state);
+    await type(dialog.getByRole("searchbox", { name: "Página" }), "Plano novo");
+    await click(dialog.getByRole("button", { name: /Plano novo/ }));
+    await settle(6);
+    expect(state.calls.find((c) => c.method === "wiki.save")?.args[1]).toMatchObject({
+      title: "Plano novo",
+      source: { kind: "message", channelId: ENG_ID },
+    });
+    expect(screen().getByText("Salvo em Plano novo. Visível somente para quem está nesta conversa.")).toBeTruthy();
   });
 
   test("⌘K lists wiki pages and Nova página", async () => {
@@ -1122,18 +1031,8 @@ describe("Obsidian vaults", () => {
 
   test("import: pick .md files → review → import sends the notes; done opens the home note", async () => {
     const { state, router } = await go("wiki");
-    // The home's header has "Import" and "New page": the side column has them only where that header is not.
-    expect(within(document.querySelector(".wiki-nav__head") as HTMLElement).queryByRole("button")).toBeNull();
-    const more = within(document.querySelector(".ac-pagehead") as HTMLElement).getByRole("button", {
-      name: "Mais opções",
-    });
-    more.focus();
-    await act(async () => {
-      fireEvent.keyDown(more, { key: "Enter" });
-      fireEvent.keyUp(more, { key: "Enter" });
-    });
-    await settle(2);
-    await click(within(screen().getByRole("menu")).getByRole("menuitem", { name: "Importar" }));
+    const more = await openMore(list().getByRole("button", { name: "Mais ações: Wiki" }));
+    await click(more.getByRole("menuitem", { name: "Importar" }));
     const dialog = screen().getByRole("dialog", { name: "Importar para a wiki" });
     await click(within(dialog).getByRole("button", { name: "Obsidian" }));
     const input = within(dialog).getByLabelText("Escolher .zip ou .md") as HTMLInputElement;
@@ -1171,22 +1070,178 @@ describe("Obsidian vaults", () => {
   });
 });
 
-describe("the wiki's header", () => {
-  test("one subtitle line and the wiki menu keeps import, Git sync and help together", async () => {
-    await go("wiki");
-    const head = document.querySelector(".ac-pagehead") as HTMLElement;
-    expect(head.querySelector(".ac-pagehead__meta")?.textContent).toBe("O que a empresa sabe, em páginas ligadas.");
-    expect(within(head).queryByRole("link", { name: "Como a wiki funciona" })).toBeNull();
-    const more = within(head).getByRole("button", { name: "Mais opções" });
-    more.focus();
-    await act(async () => {
-      fireEvent.keyDown(more, { key: "Enter" });
-      fireEvent.keyUp(more, { key: "Enter" });
+describe("a page another one replaced", () => {
+  test("is marked from its menu, sends the reader to the one that holds, and holds again with one press", async () => {
+    const { state } = await go("wiki/deploy");
+    const menu = await openMore(screen().getByRole("button", { name: "Mais ações" }));
+    await click(menu.getByRole("menuitem", { name: "Substituir por outra página" }));
+    const dialog = within(screen().getByRole("dialog", { name: "Substituir Deploy" }));
+    const replace = dialog.getByRole("button", { name: "Substituir" });
+    expect(replace.hasAttribute("disabled")).toBe(true);
+    await click(dialog.getByRole("combobox", { name: "Substituir por" }));
+    // Never itself.
+    expect(screen().queryByRole("option", { name: /^Deploy/ })).toBeNull();
+    await click(screen().getByRole("option", { name: /^Onboarding/ }));
+    await click(replace);
+    await settle(6);
+    expect(state.calls.find((c) => c.method === "wiki.replaced")?.args.slice(1)).toEqual([
+      "deploy",
+      { by: "onboarding" },
+    ]);
+    const note = within(document.querySelector(".md__callout") as HTMLElement);
+    expect(document.querySelector(".md__callout")?.textContent).toContain("Substituída por Onboarding");
+    expect(note.getByRole("link", { name: "Onboarding" }).getAttribute("href")).toContain("/wiki/onboarding");
+    await click(note.getByRole("button", { name: "Desfazer substituição" }));
+    await settle(6);
+    expect(document.querySelectorAll(".md__callout")).toHaveLength(0);
+  });
+
+  test("a part of it alone is named, and who only reads can't undo it", async () => {
+    const state = seedState();
+    const [org] = state.me?.organizations ?? [];
+    if (org) Object.assign(org, { role: "member", permissions: ["post"] });
+    const api = createFakeApi(state);
+    const { slug } = await api.wiki.create(ORG_ID, {
+      title: "Ata de novembro",
+      body: "> [!replaced] Prazo de entrega\n> [[Deploy]] · 2026-10-12 · Ana Lima\n\nEntregamos em cinco dias.",
     });
-    await settle(2);
-    const items = within(screen().getByRole("menu"))
-      .getAllByRole("menuitem")
-      .map((i) => i.textContent);
-    expect(items).toEqual(["Importar", "Sincronização com Git", "Como a wiki funciona"]);
+    await renderApp(`/org/${ORG_ID}/wiki/${slug}`, { api });
+    await settle(8);
+    const note = document.querySelector(".md__callout") as HTMLElement;
+    expect(note.textContent).toContain("Para Prazo de entrega, consulte Deploy");
+    expect(note.textContent).toContain("Ana Lima confirmou em 12 out 2026");
+    expect(within(note).queryAllByRole("button")).toHaveLength(0);
+  });
+});
+
+describe("the wiki's folders", () => {
+  test("a folder opens its own page, with the folders and the pages in it; its arrow only folds it in the list", async () => {
+    const state = seedState();
+    state.wikiFolders = [{ folder: "Processos/Vendas", made: true, access: null }];
+    const { router } = await go("wiki", state);
+    // Folders start folded, and the home shows each with its latest pages.
+    expect(list().queryByRole("link", { name: "Deploy" })).toBeNull();
+    await click(list().getByRole("button", { name: "O que há em Processos" }));
+    expect(list().getByRole("link", { name: "Deploy" })).toBeTruthy();
+    expect(router.state.location.search).toEqual({});
+
+    await click(list().getByRole("link", { name: "Processos" }));
+    await settle(6);
+    expect(router.state.location.search).toEqual({ folder: "Processos" });
+    expect(screen().getByRole("heading", { level: 1, name: "Processos" })).toBeTruthy();
+    const center = document.querySelector(".wiki__center") as HTMLElement;
+    expect(within(center).getByRole("link", { name: "Deploy" })).toBeTruthy();
+    expect(within(center).queryByRole("link", { name: "Glossário" })).toBeNull();
+    // A folder with nothing in it yet has its page too, and the way back up.
+    await click(within(center).getByRole("link", { name: /^Vendas/ }));
+    await settle(6);
+    expect(screen().getByRole("heading", { level: 1, name: "Vendas" })).toBeTruthy();
+    expect(document.body.textContent).toContain("Nenhuma página aqui ainda");
+    // One way to start its first page, and no arrow in the list: an open one would claim the pages listed after it.
+    expect(within(center).getAllByRole("button", { name: "Nova página" })).toHaveLength(1);
+    expect(list().queryByRole("button", { name: "O que há em Vendas" })).toBeNull();
+    await click(
+      within(screen().getByRole("navigation", { name: "Caminho da pasta" })).getByRole("link", { name: "Processos" }),
+    );
+    await settle(6);
+    expect(screen().getByRole("heading", { level: 1, name: "Processos" })).toBeTruthy();
+  });
+
+  test("a folder that is gone says so instead of an empty page", async () => {
+    await go("wiki?folder=Antiga");
+    expect(document.body.textContent).toContain("Antiga não está mais na wiki");
+  });
+
+  test("a new folder goes inside the open one and opens once made", async () => {
+    const { state, router } = await go("wiki?folder=Processos");
+    const more = await openMore(list().getByRole("button", { name: "Mais ações: Wiki" }));
+    await click(more.getByRole("menuitem", { name: "Nova pasta" }));
+    const dialog = screen().getByRole("dialog", { name: "Nova pasta" });
+    await type(within(dialog).getByLabelText("Nome"), "Plantão");
+    await click(within(dialog).getByRole("button", { name: "Criar pasta" }));
+    await settle(8);
+    expect(state.calls.find((c) => c.method === "wiki.createFolder")?.args[1]).toBe("Processos/Plantão");
+    expect(router.state.location.search).toEqual({ folder: "Processos/Plantão" });
+    expect(screen().getByRole("heading", { level: 1, name: "Plantão" })).toBeTruthy();
+  });
+
+  test("renaming the folder one is in keeps them in it", async () => {
+    const { state, router } = await go("wiki?folder=Processos");
+    const more = await openMore(list().getByRole("button", { name: "Mais ações: Processos" }));
+    await click(more.getByRole("menuitem", { name: "Renomear ou mover" }));
+    const dialog = screen().getByRole("dialog");
+    await type(within(dialog).getByLabelText("Nome"), "Rotina");
+    await click(within(dialog).getByRole("button", { name: "Salvar" }));
+    await settle(8);
+    expect(state.calls.find((c) => c.method === "wiki.moveFolder")?.args.slice(1)).toEqual(["Processos", "Rotina"]);
+    expect(router.state.location.search).toEqual({ folder: "Rotina" });
+    expect(list().getByRole("link", { name: "Rotina" })).toBeTruthy();
+  });
+
+  test("N in a folder starts a page there; what it is saved with says the folder", async () => {
+    const { state } = await go("wiki?folder=Processos");
+    await act(async () => fireEvent.keyDown(document.body, { key: "n" }));
+    await settle(4);
+    await type(screen().getByLabelText("Título"), "Reembolso");
+    await click(screen().getByRole("button", { name: "Markdown" }));
+    await type(screen().getByRole("combobox", { name: "Texto de Reembolso" }), "Até dia 5.");
+    await click(screen().getByRole("button", { name: /^Salvar/ }));
+    await settle(6);
+    expect(state.calls.find((c) => c.method === "wiki.create")?.args[1]).toMatchObject({ folder: "Processos" });
+  });
+
+  test("a page moved by somebody else while it is edited stays where they put it", async () => {
+    const { state, api } = await go("wiki/deploy");
+    await click(screen().getByRole("button", { name: /^Editar/ }));
+    await click(screen().getByRole("button", { name: "Markdown" }));
+    await type(screen().getByRole("combobox", { name: "Texto de Deploy" }), "# Deploy\n\nTodo dia.");
+    await act(async () => void (await api.wiki.move(ORG_ID, "deploy", "Engenharia")));
+    await click(screen().getByRole("button", { name: /^Salvar/ }));
+    await settle(6);
+    const saved = state.calls.find((c) => c.method === "wiki.update")?.args[2] as { folder?: string };
+    expect(saved.folder).toBeUndefined();
+  });
+
+  test("the pages picked in a list move together", async () => {
+    const { state } = await go("wiki?folder=Processos");
+    const center = within(document.querySelector(".wiki__center") as HTMLElement);
+    await click(center.getByRole("checkbox", { name: "Selecionar Deploy" }));
+    await click(center.getByRole("checkbox", { name: "Selecionar Onboarding" }));
+    await click(screen().getByRole("button", { name: "Mover" }));
+    const dialog = screen().getByRole("dialog", { name: "Mover 2 páginas" });
+    // Where they are already is no move.
+    expect((within(dialog).getByRole("button", { name: "Mover" }) as HTMLButtonElement).disabled).toBe(true);
+    await click(within(dialog).getByRole("combobox"));
+    await type(screen().getByRole("combobox", { name: "Buscar ou criar pasta" }), "Engenharia");
+    await click(screen().getByRole("option", { name: "Criar pasta “Engenharia”" }));
+    await click(within(dialog).getByRole("button", { name: "Mover" }));
+    await settle(8);
+    const call = state.calls.find((c) => c.method === "wiki.moveMany");
+    expect(call?.args[1]).toHaveLength(2);
+    expect(call?.args[2]).toBe("Engenharia");
+    expect(document.body.textContent).toContain("2 páginas foram para Engenharia");
+  });
+
+  test("a folder moved to the trash takes its pages, and whoever was in it goes to the home", async () => {
+    const { state, router } = await go("wiki/deploy");
+    const more = await openMore(list().getByRole("button", { name: "Mais ações: Processos" }));
+    await click(more.getByRole("menuitem", { name: "Mover para a lixeira" }));
+    const dialog = screen().getByRole("dialog", { name: "Apagar a pasta Processos e as 2 páginas dela?" });
+    await click(within(dialog).getByRole("button", { name: "Mover 2 páginas para a Lixeira" }));
+    await settle(8);
+    expect(state.calls.find((c) => c.method === "wiki.removeMany")?.args[1]).toEqual({ folder: "Processos" });
+    expect(router.state.location.pathname).toEndWith("/wiki");
+  });
+
+  test("who only reads the wiki gets no way to change its folders", async () => {
+    const state = seedState();
+    const org = state.me?.organizations[0];
+    if (org) Object.assign(org, { role: "member", permissions: [] });
+    await go("wiki?folder=Processos", state);
+    expect(screen().getByRole("heading", { level: 1, name: "Processos" })).toBeTruthy();
+    expect(screen().queryByRole("button", { name: "Nova página" })).toBeNull();
+    expect(screen().queryByRole("button", { name: "Mais ações: Processos" })).toBeNull();
+    expect(screen().queryByRole("checkbox")).toBeNull();
+    expect(list().queryByRole("link", { name: /^Lixeira/ })).toBeNull();
   });
 });

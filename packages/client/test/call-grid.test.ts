@@ -41,6 +41,10 @@ describe("fitSquares", () => {
     expect(fitSquares({ width: 480, height: 300 }, 1, 8).columns).toBe(2);
   });
 
+  test("three stand two over one, and stay there as a line over them takes room from a tall stage", () => {
+    for (const height of [640, 593, 520, 440]) expect(fitSquares({ width: 370, height }, 3, 8).columns).toBe(2);
+  });
+
   test("many tiles on a tall stage still take two columns when that makes them bigger", () => {
     expect(fitSquares({ width: 358, height: 700 }, 6, 8).columns).toBe(2);
   });

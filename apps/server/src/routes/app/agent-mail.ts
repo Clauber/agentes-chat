@@ -79,7 +79,10 @@ const Signature = z
 /** A picture's bytes. */
 export const PictureFile = {
   description: "The picture",
-  content: { "image/png": { schema: z.string().openapi({ format: "binary" }) } },
+  content: {
+    "image/png": { schema: z.string().openapi({ format: "binary" }) },
+    "image/jpeg": { schema: z.string().openapi({ format: "binary" }) },
+  },
 };
 
 export const SignatureShown = z

@@ -694,11 +694,15 @@ describe("reactions", () => {
 
 describe("composer", () => {
   test("slash commands stay English identifiers", () => {
-    expect(parseSlash("/mission Página de preços nova")).toEqual({ command: "mission", arg: "Página de preços nova" });
+    expect(parseSlash("/remind Página de preços nova")).toEqual({ command: "remind", arg: "Página de preços nova" });
     expect(parseSlash("  /summary ")).toEqual({ command: "summary", arg: "" });
-    expect(parseSlash("/missão x")).toBeNull();
+    expect(parseSlash("/resumo x")).toBeNull();
     expect(parseSlash("/unknown")).toBeNull();
-    expect(parseSlash("oi /mission")).toBeNull();
+    expect(parseSlash("oi /summary")).toBeNull();
+  });
+  test("what drives a mission is a command only where there is one", () => {
+    expect(parseSlash("/pause", true)).toEqual({ command: "pause", arg: "" });
+    expect(parseSlash("/pause")).toBeNull();
   });
   test("a thread's title from its first words", () => {
     expect(threadTitleFrom("Achei a causa: o Google mudou o endereço de retorno.")).toBe(

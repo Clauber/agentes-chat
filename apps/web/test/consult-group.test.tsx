@@ -1017,6 +1017,8 @@ describe("the working line while the row shows the questions", () => {
     await settle(2);
     expect(row()).toBeNull();
     expect(bar()).toBe("Ada está perguntando para Atlas…");
+    // Only the first face opens the line: the last name's keeps its room from the word before it.
+    expect([...typingBar().querySelectorAll(".ac-who")].map((w) => w.hasAttribute("data-lead"))).toEqual([true, false]);
   });
 
   test("the reply that asked is farther up: the line still says it (the only sign at the bottom)", async () => {
@@ -1034,8 +1036,10 @@ describe("the bar above the composer speaks for a hand-off (ADR 0095 addendum)",
     const { socket } = await open(withTalk(withAsk([c]), c));
     await push(socket, { ...asking, kind: "note" });
     await settle(2);
-    expect(bar()).toBe("Atlas trabalha a pedido da Ada…");
+    expect(bar()).toBe("Atlas para Ada…");
     expect(typingBar().getAttribute("data-consult")).toBe("work");
+    // Who asked holds the sentence's "…", so its name cut short of room ends in one.
+    expect(typingBar().querySelector(".ac-typing__last")?.textContent).toBe("Ada…");
     // Its time is the lists' clock, never a question's "0:41".
     expect(typingBar().querySelector(".ac-typing__clock")).toBeNull();
     expect(typingBar().querySelector(".ac-typing__elapsed")?.textContent).toMatch(/ s$/);
@@ -1080,7 +1084,7 @@ describe("the bar above the composer speaks for a hand-off (ADR 0095 addendum)",
     await push(socket, { ...asking, kind: "note" });
     await settle(2);
     expect(document.querySelector(".talk-line[data-handoff]")).not.toBeNull();
-    expect(bar()).toBe("Atlas trabalha a pedido da Ada…");
+    expect(bar()).toBe("Atlas para Ada…");
   });
 
   test("waiting on someone else's approval: quiet, with the wait's own clock", async () => {

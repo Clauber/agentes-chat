@@ -27,7 +27,16 @@ import { createLiveFile } from "../live/create";
 import { openAsLive } from "../live/office";
 import { resolveComment } from "../live/resolve";
 import { fileLink } from "../message-links";
-import { setSkillTitle } from "../skill-library";
+import {
+  approveSkillChange,
+  askSkillOpinion,
+  refuseSkillChange,
+  reopenSkillChange,
+  restoreSkillVersion,
+  skillChangeView,
+  withdrawSkillChange,
+} from "../skill-changes";
+import { setSkillTitle, skillAfterChange } from "../skill-library";
 import {
   approveSkillUpdate,
   dismissSkillUpdate,
@@ -37,6 +46,7 @@ import {
   updateSkillFromSource,
 } from "../skill-updates";
 import {
+  changeSkillAccess,
   deleteSkill,
   getSkill,
   importPickedSkills,
@@ -50,9 +60,13 @@ import {
 import {
   appendSourceToWiki,
   createPageFromSource,
+  createWikiFolder,
   deleteWikiPages,
+  followWikiFolder,
   importWikiPages,
+  moveWikiFolder,
   moveWikiPage,
+  moveWikiPages,
   purgeWikiPages,
   renameWikiPage,
   restoreWikiPage,
@@ -62,7 +76,9 @@ import {
   setWikiPageAudience,
   setWikiPageLock,
   setWikiPagePinned,
+  setWikiPageReplaced,
   setWikiPagesAgents,
+  setWikiPagesAudience,
   WIKI_IMPORT_SOURCES,
   type WikiActor,
 } from "../wiki";
@@ -91,8 +107,11 @@ const ACTIONS = [
   "wiki_lock",
   "wiki_audience",
   "wiki_folder_audience",
+  "wiki_folder_create",
+  "wiki_folder_move",
   "wiki_save_message",
   "wiki_append_message",
+  "wiki_replaced",
   "wiki_import",
   "skill_edit",
   "skill_delete",
@@ -100,6 +119,9 @@ const ACTIONS = [
   "skill_revert",
   "skill_import",
   "skill_source",
+  "skill_access",
+  "skill_change",
+  "skill_version",
   "skill_settings",
   "file_create",
   "file_upload",
@@ -129,6 +151,7 @@ const ACTIONS = [
 
 /** What creates something new each time: refused without an idempotency key. */
 const CREATES = new Set<string>([
+  "wiki_folder_create",
   "wiki_save_message",
   "wiki_import",
   "skill_import",
@@ -161,6 +184,12 @@ export const KNOWLEDGE_FIELDS = z
     slugs: IDS.optional(),
     title: z.string().min(1).max(200).optional(),
     folder: z.string().max(200).optional(),
+    to: z
+      .string()
+      .max(200)
+      .optional()
+      .describe("wiki_folder_move: its new path, whole. wiki_replaced: the page that holds (none: slug holds again)"),
+    follow: z.boolean().optional().describe("wiki_audience: take the folder's access and no other"),
     on: z.boolean().optional(),
     everyone: z.boolean().optional().describe("Who sees: every member, or else role_ids and user_ids"),
     role_ids: IDS.nullable().optional(),
@@ -193,6 +222,25 @@ export const KNOWLEDGE_FIELDS = z
     auto_update: z.boolean().optional(),
     agents_improve: z.boolean().optional(),
     default_for_new: z.boolean().optional(),
+    skill_access: z
+      .object({
+        everyone: z.enum(["edit", "suggest", "use", "none"]).describe("none: only who is named sees it"),
+        editors: PEOPLE,
+        suggesters: PEOPLE,
+        users: PEOPLE.describe("Who only sees and uses it, with everyone none"),
+        agents: z.enum(["edit", "suggest", "use"]).nullable(),
+        approverAgentId: ID.nullable().describe("The agent that approves what others suggest; null: the person"),
+        approverRoleId: ID.nullable().describe("The role whose people approve it, in place of an agent"),
+        responsibleUserId: ID,
+      })
+      .partial()
+      .strict()
+      .optional(),
+    change_id: ID.optional().describe("A change that waits (list_skills with skill)"),
+    decision: z
+      .enum(["approve", "refuse", "withdraw", "reopen", "ask"])
+      .optional()
+      .describe("ask: agent, asked what it thinks of the change; list_skills with the skill shows its answer"),
     url: z.url().max(500).optional(),
     paths: z.array(z.string().max(500)).max(50).optional(),
     personal: z.boolean().optional(),
@@ -249,7 +297,7 @@ export function registerKnowledgeTools(deps: AppsToolDeps, p: AppPrincipal, tool
     {
       scope: "manage",
       title: "Manage the wiki, skills and files",
-      description: `Wiki pages, skills, Drive files, folders and live files, as ${p.personName}. wiki_*: slug (or slugs), with title, folder, on, locked, everyone or role_ids, user_ids, agent_ids, editors, agent_editor_ids. wiki_save_message and wiki_append_message: channel_id, message_id. skill_*: skill, with title, locked, auto_update, agents_improve, url, step. file_*: file_id (or file_ids), with title, text (Markdown) or base64 and mime, folder_id, sharing, access. folder_*: file_id is the folder, name, folder_id its parent. live_*: file_id, with kind, title, folder_id, version, text, agent. Purges, deletes and wiki_bulk_trash need confirm. Each action's fields go in fields, listed by describe_actions.`,
+      description: `Wiki pages, skills, Drive files, folders and live files, as ${p.personName}. wiki_*: slug (or slugs: page ids), with title, folder, to, on, locked, everyone or role_ids, user_ids, agent_ids, editors, agent_editor_ids. wiki_save_message and wiki_append_message: channel_id, message_id. skill_*: skill, with title, locked, auto_update, agents_improve, url, step, skill_access, change_id and decision, version. file_*: file_id (or file_ids), with title, text (Markdown) or base64 and mime, folder_id, sharing, access. folder_*: file_id is the folder, name, folder_id its parent. live_*: file_id, with kind, title, folder_id, version, text, agent. Purges, deletes and wiki_bulk_trash need confirm. Each action's fields go in fields, listed by describe_actions.`,
       input: areaInput(ACTIONS),
       readOnly: false,
       destructive: true,
@@ -304,6 +352,10 @@ export function registerKnowledgeTools(deps: AppsToolDeps, p: AppPrincipal, tool
                 }),
               );
             case "wiki_move":
+              if (args.slugs) {
+                const { folder } = needArgs(args, a, "folder");
+                return data(await moveWikiPages(svc().wiki, p.userId, p.orgId, args.slugs, folder));
+              }
               return data(
                 await moveWikiPage(svc().wiki, wikiActor, p.orgId, slug(), needArgs(args, a, "folder").folder),
               );
@@ -348,6 +400,18 @@ export function registerKnowledgeTools(deps: AppsToolDeps, p: AppPrincipal, tool
                 await setWikiPageLock(svc().wiki, p.userId, p.orgId, slug(), needArgs(args, a, "locked").locked),
               );
             case "wiki_audience":
+              if (args.slugs) {
+                const access = args.follow
+                  ? { follow: true as const }
+                  : {
+                      audience: audience(),
+                      agentIds: args.agent_ids ?? null,
+                      editors: args.editors ?? null,
+                      agentEditorIds: args.agent_editor_ids ?? null,
+                    };
+                return data(await setWikiPagesAudience(svc().wiki, p.userId, p.orgId, args.slugs, access));
+              }
+              if (args.follow) return data(await followWikiFolder(svc().wiki, p.userId, p.orgId, slug()));
               return data(
                 await setWikiPageAudience(svc().wiki, p.userId, p.orgId, slug(), audience(), args.agent_ids, editors),
               );
@@ -363,6 +427,12 @@ export function registerKnowledgeTools(deps: AppsToolDeps, p: AppPrincipal, tool
                   editors,
                 ),
               );
+            case "wiki_folder_create":
+              return data(await createWikiFolder(svc().wiki, p.userId, p.orgId, needArgs(args, a, "folder").folder));
+            case "wiki_folder_move": {
+              const n = needArgs(args, a, "folder", "to");
+              return data(await moveWikiFolder(svc().wiki, p.userId, p.orgId, n.folder, n.to));
+            }
             case "wiki_save_message": {
               const n = needArgs(args, a, "channel_id", "message_id");
               return data(
@@ -380,9 +450,17 @@ export function registerKnowledgeTools(deps: AppsToolDeps, p: AppPrincipal, tool
                   source: { kind: "message", channelId: n.channel_id, messageId: n.message_id },
                   text: args.text,
                   section: args.section ?? null,
+                  wider: args.confirm === true,
                 }),
               );
             }
+            case "wiki_replaced":
+              return data(
+                await setWikiPageReplaced(svc().wiki, { type: "person", userId: p.userId }, p.orgId, slug(), {
+                  by: args.to ?? null,
+                  part: args.section ?? null,
+                }),
+              );
             case "wiki_import": {
               const n = needArgs(args, a, "pages", "source");
               return data(
@@ -411,7 +489,7 @@ export function registerKnowledgeTools(deps: AppsToolDeps, p: AppPrincipal, tool
             }
             case "skill_delete":
               confirmed(args, "Deleting a skill takes it off every agent that has it on; it can be restored later.");
-              await deleteSkill(deps.db, p.userId, p.orgId, skill());
+              await deleteSkill(deps.db, p.userId, p.orgId, skill(), deps.pubsub);
               return { id: skill(), deleted: true };
             case "skill_restore":
               return data(await restoreSkill(deps.db, p.userId, p.orgId, skill()));
@@ -437,6 +515,34 @@ export function registerKnowledgeTools(deps: AppsToolDeps, p: AppPrincipal, tool
               if (step === "dismiss") return data(await dismissSkillUpdate(s, p.userId, p.orgId, skill()));
               if (step === "reopen") return data(await reopenSkillUpdate(s, p.userId, p.orgId, skill()));
               return data(await undoSkillUpdate(s, p.userId, p.orgId, skill()));
+            }
+            case "skill_access":
+              return data(
+                await changeSkillAccess(
+                  deps.db,
+                  p.userId,
+                  p.orgId,
+                  skill(),
+                  needArgs(args, a, "skill_access").skill_access,
+                  deps.pubsub,
+                ),
+              );
+            case "skill_change": {
+              const n = needArgs(args, a, "change_id", "decision");
+              const s = svc().skills();
+              if (n.decision === "refuse")
+                return data(await refuseSkillChange(s, p.userId, p.orgId, n.change_id, args.note));
+              if (n.decision === "withdraw") return data(await withdrawSkillChange(s, p.userId, p.orgId, n.change_id));
+              if (n.decision === "reopen") return data(await reopenSkillChange(s, p.userId, p.orgId, n.change_id));
+              if (n.decision === "ask")
+                return data(await askSkillOpinion(s, p.userId, p.orgId, n.change_id, needArgs(args, a, "agent").agent));
+              const done = await approveSkillChange(s, p.userId, p.orgId, n.change_id, { version: args.version });
+              return data(skillChangeView(done.change, done.skill, null));
+            }
+            case "skill_version": {
+              const { version } = needArgs(args, a, "version");
+              const { change } = await restoreSkillVersion(svc().skills(), p.userId, p.orgId, skill(), version);
+              return data(await skillAfterChange(deps.db, p.userId, p.orgId, skill(), change));
             }
             case "skill_settings":
               return data(

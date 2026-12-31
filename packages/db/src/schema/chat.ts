@@ -95,7 +95,10 @@ export const channelReads = pgTable(
      * "Visto" never goes back. Null until then.
      */
     seenAt: timestamp({ withTimezone: true }),
-    /** Muted by this person: never looks unread to them; mentions of them still count. */
+    /**
+     * Muted by this person: never looks unread to them, mentions of them still count, and nothing said there alerts a
+     * device of theirs, but for what waits on them (ADR 0071, amendment of 2026-12-29).
+     */
     muted: boolean().notNull().default(false),
   },
   (t) => [
@@ -379,6 +382,7 @@ export const threadFollows = pgTable(
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
     following: boolean().notNull(),
+    /** The epoch: a follow they didn't choose since they muted the channel (`FOLLOW_NOT_CHOSEN` in the engine). */
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

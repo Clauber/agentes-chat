@@ -341,13 +341,13 @@
     "to": "Kepada",
     "line": "Tambahkan pesan, kalau mau",
     "send": "Kirim ke {{name}}",
-    "pick": "Pilih agen",
+    "pick": "Pilih tujuan",
     "more": "+{{count}}",
     "firstTen": "{{count}} item pertama dikirim di pesan ini.",
     "waiting": "Menerima…",
     "nothing": "Tidak ada yang dibagikan",
     "nothingHint": "Buka yang ingin kamu kirim lalu ketuk Bagikan.",
-    "noneTakes": "Tidak ada agen di sini yang menerima pesan dari Anda",
+    "noneTakes": "Tidak ada yang menerima pesan dari Anda di sini",
     "noAgents": "Belum ada agen",
     "noAgentsHint": "Buat satu dan agen itu muncul di sini, siap menerima.",
     "createAgent": "Buat agen"
@@ -1170,6 +1170,10 @@
     "accountNoWorkspace": "Belum ada ruang kerja",
     "teamServerLeadShort": "Sama dengan yang kamu buka di browser.",
     "teamServerQuestion": "Apa alamat servernya?",
+    "twoStep": {
+      "noApp": "Aplikasi autentikator tidak ditemukan. Salin kuncinya ke aplikasimu.",
+      "share": "Simpan di tempat lain"
+    },
     "computerSignIn": {
       "title": "Masuk di komputer",
       "stepOpen": "Di komputer, buka {{server}}.",
@@ -2736,7 +2740,7 @@
       "screenIos": "Sentuh dan tahan area kosong di layar utama. Ketuk Edit lalu Tambah Widget, atau ketuk +. Cari agentes dan tambahkan widget.",
       "screenChoose": "Untuk memilih kontennya, sentuh dan tahan widget lalu ketuk Edit Widget.",
       "screenLatest": "iPhone ini menampilkan widget terakhir yang Anda izinkan.",
-      "screenAndroid": "Sentuh dan tahan area kosong di layar utama. Ketuk Widget, cari agentes, lalu pilih widget Anda."
+      "screenAndroid": "Sentuh dan tahan area kosong di layar utama. Ketuk Widget, cari agentes, lalu tambahkan widget. Untuk memilih kontennya, sentuh dan tahan widget lalu buka setelannya."
     },
     "example": {
       "stats1": "Pengunjung",
@@ -2844,7 +2848,7 @@
     },
     "threads": {
       "title": "Setiap topik di percakapannya sendiri",
-      "text": "Tahan pesan untuk membalas di utas atau menjadikannya misi.",
+      "text": "Ikuti sebuah utas atau disebut di dalamnya, dan utas itu muncul di sini.",
       "action": "Buka Obrolan"
     },
     "chats": {
@@ -3152,7 +3156,7 @@
     "orderSub": "Saat mencapai batas, agen lanjut dengan akun berikutnya.",
     "orderGroup": "{{plan}} · {{computer}}",
     "keyFallback": "Lanjut dengan kunci API saat semua paket mencapai batas",
-    "keyFallbackHint": "Setelah akun terakhir, agen lanjut dengan kunci API workspace, yang ditagih per pemakaian. Misi tidak pernah pindah ke kunci.",
+    "keyFallbackHint": "Setelah akun terakhir, agen lanjut dengan kunci API workspace, yang ditagih per pemakaian.",
     "keyFallbackLocked": "Hanya admin yang bisa mengubah ini.",
     "limits": "Batas",
     "usage": "Penggunaan per agen",

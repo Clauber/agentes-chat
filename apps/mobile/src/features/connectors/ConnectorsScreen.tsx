@@ -14,6 +14,7 @@ import {
   usePlugins,
   useTakeConnectionOffAgent,
 } from "@agenteschat/client";
+import { closedAudienceText } from "@agenteschat/client/lib/app-audience";
 import { computerAppOpeners } from "@agenteschat/client/lib/coding-store";
 import { composioUsageText, nearComposioLimit } from "@agenteschat/client/lib/composio";
 import {
@@ -58,6 +59,7 @@ import { FirstUse, LoadFailed } from "../shared/FirstUse";
 import { useDirectory, useErrorToast, useMeId, useOrgId, usePullRefresh } from "../shared/hooks";
 import { PaperScreen } from "../shared/PaperScreen";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
+import { useAudiences } from "./AppAudience";
 import { ConnectorIcon } from "./ConnectorIcon";
 import { openAddress as openAddressScreen, openConnection, useConnectNow } from "./connect";
 import { ServerAppStep } from "./GitHubApp";
@@ -304,7 +306,18 @@ function Apps() {
     if (def) void connectNow.run({ def, personal: theirs });
     else openAddressScreen({ url: mcp || undefined, personal: theirs });
   });
-  const loading = catalog.isLoading || connections.isLoading || servers.isLoading || (!personal && maestri.isLoading);
+  const audiences = useAudiences();
+  /** That a connection isn't everyone's. */
+  const closedTo = (id: string) => {
+    const app = audiences.apps.find((a) => a.id === id);
+    return app ? closedAudienceText(t, app.audience, audiences.roles, audiences.people) : null;
+  };
+  const loading =
+    catalog.isLoading ||
+    connections.isLoading ||
+    servers.isLoading ||
+    audiences.loading ||
+    (!personal && maestri.isLoading);
   const empty = connectedCount === 0 && installed.length === 0 && !(personal && mailboxes.length > 0);
   const bar: HeaderAction[] = mayAdd
     ? [{ icon: "plus", sf: "plus", label: t("connectors.add"), onPress: toStore }]
@@ -394,7 +407,7 @@ function Apps() {
                 {rowMail.map(mailRow)}
                 {/* Services, then servers connected by address (oldest first, as on the web). */}
                 {[...apps, ...mcps].map((item) => (
-                  <ConnectedRow key={item.id} item={item} onPress={() => openItem(item)} />
+                  <ConnectedRow key={item.id} item={item} closed={closedTo(item.id)} onPress={() => openItem(item)} />
                 ))}
                 {computerApps.flatMap((computerApp) =>
                   computerApp.targets.map((device) => (
@@ -586,15 +599,16 @@ function UsedBy({ names }: { names: string }) {
 }
 
 /**
- * A connection in the grouped list: its mark, its name, and under it its account (or how many tools it gives); when
- * it waits on the person (its sign-in stopped working, or its tools couldn't be read), that, in amber, in its place.
- * A tap opens it.
+ * A connection in the grouped list: its mark, its name, and under it its account (or how many tools it gives) and that
+ * its access is restricted (`closed`); when it waits on the person (its sign-in stopped working, or its tools couldn't be
+ * read), that, in amber, in their place. A tap opens it.
  */
-function ConnectedRow({ item, onPress }: { item: ConnectedItem; onPress: () => void }) {
+function ConnectedRow({ item, closed, onPress }: { item: ConnectedItem; closed: string | null; onPress: () => void }) {
   const { t } = useTranslation();
   const name = itemName(t, item);
   const why = needsText(t, itemState(item));
-  const fact = item.account ?? (item.tools > 0 ? t("connectors.toolsCount", { count: item.tools }) : null);
+  const about = item.account ?? (item.tools > 0 ? t("connectors.toolsCount", { count: item.tools }) : null);
+  const fact = [about, closed].filter(Boolean).join(" · ");
   return (
     <GroupedRow
       logo={<ConnectorIcon def={connectionBrand(item)} image={item.image} label={name} size="row" />}

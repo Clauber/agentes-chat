@@ -1,11 +1,12 @@
 import type { WikiAuthor, WikiPage as WikiPageData, WikiPageSummary, WikiVersion } from "@agenteschat/client";
-import { ApiError, keys, useRoles, useWikiAction, useWikiHistory, useWikiPage } from "@agenteschat/client";
+import { ApiError, keys, useWikiAction, useWikiHistory, useWikiPage } from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { fileIcon } from "@agenteschat/client/lib/files";
 import { relativeTime, whenAt } from "@agenteschat/client/lib/format";
 import { can } from "@agenteschat/client/lib/permissions";
 import { type AudienceChoice, EVERYONE } from "@agenteschat/client/lib/who-sees";
 import { isImportedPage, leafTitle, wikiImportOf } from "@agenteschat/client/lib/wiki";
+import { foldersIn } from "@agenteschat/client/lib/wiki-places";
 import {
   Avatar,
   AvatarStack,
@@ -17,7 +18,6 @@ import {
   Diff,
   diffLines,
   EmptyState,
-  HintLine,
   Icon,
   Locked,
   MoreMenu,
@@ -52,9 +52,11 @@ import { isAttachmentName } from "@/lib/obsidian";
 import { useToast } from "@/lib/toast";
 import { retitled } from "@/lib/wiki-rich";
 import { ObsidianMark } from "./ObsidianMark";
+import { AccessButton } from "./WikiAccess";
+import { useWiki } from "./WikiActions";
 import { WikiAskDialog } from "./WikiAsk";
-import { WikiAudienceDialog, WikiWhoSeesDialog } from "./WikiAudience";
 import { WikiBulkDeleteDialog } from "./WikiBulk";
+import { WikiCrumbs } from "./WikiPlaces";
 import { WikiFolderPicker, WikiTagsEdit } from "./WikiProps";
 import { WikiRichEditor, type WikiRichEditorHandle } from "./WikiRichEditor";
 
@@ -218,36 +220,6 @@ export function PageOutline({ items }: { items: { level: number; text: string; i
   );
 }
 
-/** Who sees the page, in a few words: "Todo o workspace", "Diretoria e Theo", "Diretoria e todos os agentes". */
-function useAccessLabel(p: WikiPageData) {
-  const { t, i18n } = useTranslation();
-  const { org } = useOrg();
-  const roles = useRoles(org.id);
-  const dir = useDirectory(org.id);
-  const list = (names: string[]) => {
-    const shown = names.length > 3 ? [...names.slice(0, 2), t("wiki.access.more", { count: names.length - 2 })] : names;
-    return new Intl.ListFormat(i18n.language, { type: "conjunction" }).format(shown);
-  };
-  const known = (names: (string | undefined)[]) => names.filter((n): n is string => Boolean(n));
-  const people = p.audience
-    ? known([
-        ...p.audience.roleIds.map((id) => roles.data?.roles.find((r) => r.id === id)?.name),
-        ...p.audience.userIds.map((id) => dir.memberById.get(id)?.name),
-      ])
-    : null;
-  const agents = p.agentIds ? known(p.agentIds.map((id) => dir.agentById.get(id)?.name)) : null;
-  if (!people && !agents) return { limited: false, label: t("wiki.access.everyone") };
-  if (!people) {
-    return {
-      limited: true,
-      label: agents?.length ? t("wiki.access.peopleAnd", { agents: list(agents) }) : t("wiki.access.peopleOnly"),
-    };
-  }
-  const names = [...people, ...(agents ?? [])];
-  const base = names.length ? list(names) : t("wiki.access.ownersOnly");
-  return { limited: true, label: agents === null ? t("wiki.access.withAllAgents", { names: base }) : base };
-}
-
 /** The agents that used the page this week, one row each, and the last use. */
 function UsesRows({ page }: { page: WikiPageData }) {
   const { t, i18n } = useTranslation();
@@ -288,35 +260,22 @@ function UsesRows({ page }: { page: WikiPageData }) {
 }
 
 /**
- * The line under the title: who wrote it and when (the history), who sees it (the access, for who chooses it), the
- * agents that use it, the page's state and its tags.
+ * The line under the title: who wrote it and when (the history), the agents that use it, the page's state and its tags.
+ * Who opens it is the button beside Editar.
  */
 function PageMeta({
   page,
-  chooseAudience,
-  onAudience,
   onHistory,
   onTag,
 }: {
   page: WikiPageData;
-  chooseAudience: boolean;
-  onAudience: () => void;
   onHistory: () => void;
   onTag: (tag: string) => void;
 }) {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
-  const access = useAccessLabel(page);
   const reads = page.reads;
-  const accessTitle = page.audienceFolder
-    ? t("wiki.audienceFollows", { folder: page.audienceFolder })
-    : page.audienceFolder === ""
-      ? t("wiki.audienceFollowsRoot")
-      : access.limited
-        ? t("wiki.restrictedHint")
-        : t("wiki.access.everyoneHint");
-  const accessIcon = access.limited ? "lock" : "audienceEveryone";
   return (
     <div className="wiki-meta">
       <AuthorLine a={page.updatedBy} />
@@ -328,26 +287,6 @@ function PageMeta({
       >
         {t("wiki.editedWhen", { when: relativeTime(t, i18n.language, page.updatedAt) })}
       </button>
-      {/* Who sees it, in words, why behind its ⓘ; whoever may change it opens Quem vê from it. */}
-      {chooseAudience ? (
-        <button
-          type="button"
-          className="wiki-meta__when wiki-meta__access"
-          title={accessTitle}
-          aria-label={t("wiki.access.label", { who: access.label })}
-          onClick={onAudience}
-        >
-          <Icon name={accessIcon} size={16} />
-          <span>{access.label}</span>
-        </button>
-      ) : (
-        <span className="wiki-meta__access">
-          <Icon name={accessIcon} size={16} />
-          <HintLine name={t("common.about", { label: access.label })} hint={accessTitle}>
-            {access.label}
-          </HintLine>
-        </span>
-      )}
       {reads && reads.total > 0 && (
         <Popover
           label={t("wiki.uses.title")}
@@ -613,6 +552,8 @@ export function WikiReader({
       : { title: initial?.title ?? "", folder: initial?.folder ?? "", tags: [], body: "" };
   });
   const [base, setBase] = useState<number | null>(null);
+  // The folder it was in as the editing began: only another one chosen here moves it, never one it was moved to since.
+  const [from, setFrom] = useState("");
   const [recovered, setRecovered] = useState(false);
   const [mode, setMode] = useState<"visual" | "markdown">("visual");
   const [editorKey, setEditorKey] = useState(0);
@@ -622,17 +563,14 @@ export function WikiReader({
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [deleteImport, setDeleteImport] = useState(false);
-  const [audienceOpen, setAudienceOpen] = useState(false);
-  const [accessOpen, setAccessOpen] = useState(false);
   const [asking, setAsking] = useState<string | null>(null);
   const embed = useEmbedRenderer(page.data?.source?.attachments);
-  const folders = [...new Set(pages.map((x) => x.folder).filter(Boolean))].sort();
+  const { root, open: act } = useWiki();
+  const folders = foldersIn(root).map((f) => f.path);
   const look = useRightHandLook();
   // Who edits pages (and pins, moves and deletes them); a locked page, and locking it, only who configures.
   const writes = can(org, "edit_wiki") && p?.canEdit !== false;
   const admin = can(org, "configure");
-  // Who sees a page: anyone who edits it (the server checks the same); agents and editors, who manages roles too.
-  const choosesAudience = writes;
   const [newAudience, setNewAudience] = useState<AudienceChoice>(EVERYONE);
   const [choosingNew, setChoosingNew] = useState(false);
   const editing = draft !== null;
@@ -655,6 +593,7 @@ export function WikiReader({
     }
     const saved = readSaved(me.user.id, savedKey);
     const fresh = { title: p.title, folder: p.folder, tags: p.tags, body: p.body };
+    setFrom(p.folder);
     if (saved && !sameDraft(saved, fresh)) {
       setDraft(saved);
       setBase(saved.base);
@@ -741,8 +680,8 @@ export function WikiReader({
     if (!p) return;
     try {
       let current = p;
-      const folder = draft.folder.trim();
-      const changed = body !== p.body || folder !== p.folder || tags.join(" ") !== p.tags.join(" ");
+      const folder = draft.folder.trim() === from ? undefined : draft.folder.trim();
+      const changed = body !== p.body || folder !== undefined || tags.join(" ") !== p.tags.join(" ");
       if (changed) {
         current = await action.mutateAsync({
           type: "update",
@@ -766,6 +705,17 @@ export function WikiReader({
       } else toast.show(errorText(t, e, i18n.language), "error");
     }
   };
+
+  /** The page, or the part of it, that another one had replaced. */
+  const holdsAgain = (part: string) =>
+    p &&
+    action.mutate(
+      { type: "replaced", slug: p.slug, by: null, part: part || undefined },
+      {
+        onSuccess: () => toast.show(t("wiki.replaced.undone")),
+        onError: (e) => toast.show(errorText(t, e, i18n.language), "error"),
+      },
+    );
 
   if (!isNew && page.isLoading) return <LoadingPage rows={4} />;
   if (!isNew && !p) {
@@ -807,7 +757,6 @@ export function WikiReader({
     );
   }
 
-  const crumbs = (editing ? draft.folder : (p?.folder ?? "")).split("/").filter(Boolean);
   const imported = p ? wikiImportOf(pages, p) : null;
   // The page's actions: its "…" and the right click on its title.
   const pageEntries = (p: WikiPageData): MenuEntry[] => [
@@ -822,7 +771,20 @@ export function WikiReader({
     ...(writes || admin ? ([{ kind: "separator" }] satisfies MenuEntry[]) : []),
     ...(writes
       ? ([
-          { kind: "item", id: "rename", label: t("wiki.renameOrMove"), icon: "edit", run: startEdit },
+          {
+            kind: "item",
+            id: "rename",
+            label: t("wiki.renameOrMove"),
+            icon: "edit",
+            run: () => act({ what: "place", placing: { kind: "page", page: p } }),
+          },
+          {
+            kind: "item",
+            id: "replace",
+            label: t("wiki.replaced.menu"),
+            icon: "swap",
+            run: () => act({ what: "replace", page: p }),
+          },
           {
             kind: "item",
             id: "pin",
@@ -848,11 +810,6 @@ export function WikiReader({
                 },
               ),
           },
-        ] satisfies MenuEntry[])
-      : []),
-    ...(choosesAudience && can(org, "manage_roles")
-      ? ([
-          { kind: "item", id: "audience", label: t("wiki.audience"), icon: "eye", run: () => setAccessOpen(true) },
         ] satisfies MenuEntry[])
       : []),
     ...(admin
@@ -943,6 +900,7 @@ export function WikiReader({
   } else if (p) {
     actions = (
       <>
+        <AccessButton of={{ page: p }} />
         {writes && (
           <Button icon="edit" onClick={startEdit}>
             {t("wiki.edit")}
@@ -965,19 +923,9 @@ export function WikiReader({
     <div className="wiki-doc" data-editing={editing || undefined}>
       <article className="wiki-doc__main" aria-labelledby={editing ? undefined : "wiki-title"}>
         <div className="wiki-top">
-          <div className="wiki-crumbs">
-            <Link to="/org/$orgId/wiki" params={{ orgId: org.id }}>
-              {t("wiki.title")}
-            </Link>
-            {/* While editing, the folder is the picker's under the title, and the bar stays one line: the editor's
-                toolbar sticks right under it. */}
-            {!editing &&
-              crumbs.map((c, i) => (
-                <span key={crumbs.slice(0, i + 1).join("/")}>
-                  <span aria-hidden="true">/</span> {c}
-                </span>
-              ))}
-          </div>
+          {/* While editing, the folder is the picker's under the title, and the bar stays one line: the editor's
+              toolbar sticks right under it. */}
+          <WikiCrumbs folder={editing ? "" : (p?.folder ?? "")} />
           <div className="wiki-top__acts">{actions}</div>
         </div>
         {editing ? (
@@ -1027,13 +975,7 @@ export function WikiReader({
               <h1 id="wiki-title" className="wiki-title" {...entityMenu(() => pageEntries(p))}>
                 {p.title}
               </h1>
-              <PageMeta
-                page={p}
-                chooseAudience={choosesAudience}
-                onAudience={() => setAudienceOpen(true)}
-                onHistory={() => setHistoryOpen(true)}
-                onTag={onTag}
-              />
+              <PageMeta page={p} onHistory={() => setHistoryOpen(true)} onTag={onTag} />
               <div className="wiki-page__body wiki-prose">
                 {p.body.trim() ? (
                   <Markdown
@@ -1043,6 +985,7 @@ export function WikiReader({
                     idRef={renderIdRef}
                     title={p.title}
                     autoDrawDiagrams
+                    onHolds={writes && (!p.locked || admin) ? holdsAgain : undefined}
                   />
                 ) : (
                   <p className="muted">{t("wiki.emptyPage")}</p>
@@ -1075,8 +1018,6 @@ export function WikiReader({
         />
       )}
       {p && <HistoryDialog page={p} open={historyOpen} onClose={() => setHistoryOpen(false)} />}
-      {p && audienceOpen && <WikiWhoSeesDialog page={p} onClose={() => setAudienceOpen(false)} />}
-      {p && accessOpen && <WikiAudienceDialog page={p} onClose={() => setAccessOpen(false)} />}
       {choosingNew && (
         <WhoSeesDialog
           title={t("whoSees.pageTitle")}

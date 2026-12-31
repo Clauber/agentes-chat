@@ -28,6 +28,7 @@ import {
   type ComponentRef,
   createContext,
   memo,
+  type ReactElement,
   type ReactNode,
   useCallback,
   useContext,
@@ -59,6 +60,7 @@ import {
   IconButton,
   type IconName,
   InfoHint,
+  InlineIcon,
   LineIcon,
   LONE_LINE,
   MESSAGE_CARD_X,
@@ -127,6 +129,7 @@ import {
   chatTitleOf,
   lineStops,
   markedParts,
+  parseAfter,
   parseInline,
   questionOf,
   waitingNotice,
@@ -677,6 +680,7 @@ export function AskCard({
   waitsFor,
   mine: forMe,
   lead,
+  written = "",
   why: found,
   heading,
   notice,
@@ -718,6 +722,8 @@ export function AskCard({
   mine?: boolean;
   /** The agent's own words: what it asks (the title) or why (under the title). */
   lead: string;
+  /** The start of `lead` that is outside words, drawn as written (`writtenWhy`). */
+  written?: string;
   /** Why it asks, whole under its words when they are the title themselves (a question's: what it found or weighs). */
   why?: string | undefined;
   /** What it asks for: the action and where it acts, a secret's label and its site. */
@@ -914,7 +920,7 @@ export function AskCard({
     told && whyWords ? (
       <Text variant="footnote" tone="muted" numberOfLines={whyLines} style={quietSize} {...sized}>
         <Spans
-          inline={parseInline(whyWords)}
+          inline={parseAfter(heading ? written : "", whyWords)}
           line={quietSize ? { ...quietSize, cap: CHAT_TEXT_MAX_SCALE } : "footnote"}
         />
       </Text>
@@ -1051,7 +1057,7 @@ export function AskCard({
     !told && lead ? (
       heading ? (
         <Text variant="footnote" tone="muted" numberOfLines={reasonLines} style={styles.why}>
-          <Spans inline={parseInline(lead)} line="footnote" />
+          <Spans inline={parseAfter(written, lead)} line="footnote" />
         </Text>
       ) : (
         <Text variant="body" tone="ink" numberOfLines={see ? 3 : undefined} style={styles.said}>
@@ -1502,14 +1508,18 @@ export function AskWaiting({
   forMe,
   mark,
   words,
+  done,
   actions,
   more,
   below,
 }: {
   forMe: boolean;
-  /** The quiet icon while it waits for someone else ("pause", "shield"); `"square"`: the waiting square, still. */
-  mark: IconName | "square";
+  /** The quiet icon while it waits for someone else ("pause", "shield"), or a service's own mark at 14 pt; `"square"`:
+   * the waiting square, still. */
+  mark: IconName | "square" | ReactElement;
   words: string;
+  /** It ended with nothing of the viewer's in its line: a check after its words, this said to a screen reader. */
+  done?: string | undefined;
   actions?: ReactNode;
   /** What can be done that isn't a decision the viewer must make: behind a ⋯ at the line's end, in the app's sheet. */
   more?: Parameters<typeof showActionSheet>[1];
@@ -1519,10 +1529,14 @@ export function AskWaiting({
   const ownTop = useOwnTop(8);
   const c = useColors();
   const entering = useEntrance(PILL_IN);
+  const plain = markedParts(words)
+    .map((p) => p.text)
+    .join("");
   return (
     <Animated.View entering={entering} style={[styles.done, ownTop]}>
       <EventPill
         waiting
+        said={done && `${plain}, ${done}`}
         mark={
           forMe || mark === "square" ? (
             <View style={styles.waitMark}>
@@ -1536,18 +1550,7 @@ export function AskWaiting({
           more?.length ? (
             <>
               {actions}
-              <EventPillAction
-                icon="more"
-                label={t("common.more")}
-                onPress={() =>
-                  showActionSheet(
-                    markedParts(words)
-                      .map((p) => p.text)
-                      .join(""),
-                    more,
-                  )
-                }
-              />
+              <EventPillAction icon="more" label={t("common.more")} onPress={() => showActionSheet(plain, more)} />
             </>
           ) : (
             actions
@@ -1556,6 +1559,7 @@ export function AskWaiting({
         below={below}
       >
         {pillWords(words, c.ink)}
+        {done ? <InlineIcon name="check" variant="small" color={c.ok} after /> : null}
       </EventPill>
     </Animated.View>
   );

@@ -2,6 +2,7 @@ import { useApi, useMe } from "@agenteschat/client";
 import { membershipIn, settingUp } from "@agenteschat/client/lib/guards";
 import { can } from "@agenteschat/client/lib/permissions";
 import { useToolLabelSource } from "@agenteschat/client/lib/tool-labels";
+import { mustSetUpTwoStep } from "@agenteschat/client/lib/two-step";
 import { createFileRoute, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
@@ -17,7 +18,7 @@ import { Arrival } from "@/components/arrival/Arrival";
 import { FeedbackHost } from "@/components/arrival/FeedbackDialog";
 import { ArtifactViewerProvider } from "@/components/artifacts/viewer-context";
 import { CommandMenu } from "@/components/CommandMenu";
-import { ConfirmEmailBanner } from "@/components/ConfirmEmail";
+import { ConfirmEmailBanner, TwoStepEndingBanner } from "@/components/ConfirmEmail";
 import { ConversationOutlet, conversationChunks } from "@/components/ConversationPool";
 import { CodingPanelProvider } from "@/components/code/session-context";
 import { ComputerDialogProvider } from "@/components/computer/provider";
@@ -46,6 +47,7 @@ import { Sidebar } from "@/components/Sidebar";
 import { BootSplash } from "@/components/Sky";
 import { DeletingBanner, HoldBanner, SuspendedScreen } from "@/components/Standing";
 import { SupportChatHost } from "@/components/SupportChat";
+import { TwoStepScreen } from "@/components/TwoStepScreen";
 import { useWebPushClear, useWebPushRefresh } from "@/components/WebPush";
 import { WereAt } from "@/components/WereAt";
 import { WhoThinksHost } from "@/components/WhoThinksHost";
@@ -128,7 +130,7 @@ function OrgLayout() {
   const bannerWaits = useHoldBannerWaits();
   // Notifications in this browser (ADR 0071), when already on: the server hears of them again, quietly.
   useWebPushRefresh(me.user.id);
-  useServerLocale(me.user);
+  useServerLocale();
   // Connector tools' names in the person's language on the work lines, written for this workspace.
   const { i18n } = useTranslation();
   useToolLabelSource(i18n, orgId, useApi().connectors.toolLabels);
@@ -149,6 +151,10 @@ function OrgLayout() {
   const shown = useRef<{ id: string; name: string } | null>(null);
   if (membership) shown.current = { id: orgId, name: membership.name };
   const removedFrom = !membership && shown.current?.id === orgId ? shown.current.name : null;
+  // Asked as the workspace opens, never over the work of somebody who was in it when its owner started asking.
+  const leadsToTwoStep = useRef({ orgId: "", must: false });
+  if (leadsToTwoStep.current.orgId !== orgId)
+    leadsToTwoStep.current = { orgId, must: Boolean(membership && mustSetUpTwoStep(me, membership)) };
   const navigate = useNavigate();
   useEffect(() => {
     if (gone) void navigate({ to: "/", replace: true });
@@ -171,6 +177,15 @@ function OrgLayout() {
           {strip}
           <SuspendedScreen org={membership} me={me} />
         </RealtimeProvider>
+      </OrgProvider>
+    );
+  }
+
+  if (leadsToTwoStep.current.must && mustSetUpTwoStep(me, membership)) {
+    return (
+      <OrgProvider org={membership} me={me}>
+        {strip}
+        <TwoStepScreen org={membership} me={me} />
       </OrgProvider>
     );
   }
@@ -220,6 +235,7 @@ function OrgLayout() {
                                     <NoticeStack>
                                       {/* Lodi's cursor shows a new team land first, then the page glides under the banner. */}
                                       {!bannerWaits && <HoldBanner />}
+                                      <TwoStepEndingBanner />
                                       <OutageNotices />
                                       <ComputerSetupNotice />
                                       <ConfirmEmailBanner />

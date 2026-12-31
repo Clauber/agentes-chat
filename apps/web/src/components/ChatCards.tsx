@@ -1,4 +1,11 @@
-import type { AgentQuestion, MemoryUpdate, Proposal, SecretRequest, SecretToVaultInput } from "@agenteschat/client";
+import type {
+  AgentQuestion,
+  MemoryUpdate,
+  Message,
+  Proposal,
+  SecretRequest,
+  SecretToVaultInput,
+} from "@agenteschat/client";
 import {
   useApplyProposal,
   useCardProposals,
@@ -7,7 +14,7 @@ import {
   useSaveSecretToVault,
   useUndoProposal,
 } from "@agenteschat/client";
-import { questionWaitsOn } from "@agenteschat/client/lib/agent-questions";
+import { questionEmailOf, questionWaitsOn } from "@agenteschat/client/lib/agent-questions";
 import { formatTime, whenAt } from "@agenteschat/client/lib/format";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@agenteschat/client/lib/message-length";
@@ -42,7 +49,14 @@ import { useOpenAgentPanel } from "./agent-panel-context";
 import { SiteIcon } from "./browser/SiteIcon";
 import { ChangeInChat } from "./ChangeLine";
 import { useOrg } from "./org-context";
-import { type RequestAnswer, RequestCard, RequestChoices, showRequest, useExpired } from "./RequestCard";
+import {
+  questionEmailParts,
+  type RequestAnswer,
+  RequestCard,
+  RequestChoices,
+  showRequest,
+  useExpired,
+} from "./RequestCard";
 import { SecretInput } from "./SecretInput";
 import { AskSecretAgain } from "./SecretItemsCard";
 import { savesToVault, VaultSaveLine, vaultSaveInput } from "./vault/VaultSave";
@@ -250,14 +264,22 @@ export function ProposalGroup({ proposalIds }: { proposalIds: string[] }) {
 }
 
 /**
- * An agent's question (`meta.question`): one asked in words (`ask_user`, with the agent's `why` from `meta.why`), or
- * one for the person's location (`ask_location`, `kind: "location"`).
+ * An agent's question (`meta.question`): one asked in words (`ask_user`, with the agent's `why` from the message's
+ * `meta`), or one for the person's location (`ask_location`, `kind: "location"`).
  */
-export function QuestionCard({ question, asker, why }: { question: AgentQuestion; asker?: string; why?: string }) {
+export function QuestionCard({
+  question,
+  asker,
+  meta,
+}: {
+  question: AgentQuestion;
+  asker?: string;
+  meta?: Message["meta"];
+}) {
   return question.kind === "location" ? (
     <LocationCard question={question} asker={asker} />
   ) : (
-    <WordsQuestionCard question={question} asker={asker} why={why} />
+    <WordsQuestionCard question={question} asker={asker} meta={meta} />
   );
 }
 
@@ -267,9 +289,18 @@ export function QuestionCard({ question, asker, why }: { question: AgentQuestion
  * "Responder" without choices) opening a field in the card. The field answers this question wherever the card shows (a thread
  * in the panel, a consultation, a channel whose composer posts elsewhere), so
  * it never depends on which composer is on screen. While it waits, the agent's `why` stands whole under the question:
- * what it found, or what it asks about, may be there alone.
+ * what it found, or what it asks about, may be there alone. A question asked for an email has the server's line there
+ * instead, who wrote, and its `why` behind "Details" (`questionEmailParts`).
  */
-function WordsQuestionCard({ question, asker, why }: { question: AgentQuestion; asker?: string; why?: string }) {
+function WordsQuestionCard({
+  question,
+  asker,
+  meta,
+}: {
+  question: AgentQuestion;
+  asker?: string;
+  meta?: Message["meta"];
+}) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const api = useApi();
@@ -377,7 +408,9 @@ function WordsQuestionCard({ question, asker, why }: { question: AgentQuestion; 
       {error}
     </p>
   ) : null;
-  const reason = why?.trim() ? <p className="rq__why rq__why--whole">{inlineWords(why, "rq-w")}</p> : null;
+  const email = questionEmailOf(meta);
+  const why = !email && typeof meta?.why === "string" ? meta.why.trim() : "";
+  const reason = why ? <p className="rq__why rq__why--whole">{inlineWords(why, "rq-w")}</p> : null;
   const field = mine && writing && (
     <div className="rq__field">
       <Textarea
@@ -411,6 +444,7 @@ function WordsQuestionCard({ question, asker, why }: { question: AgentQuestion; 
         name: dir.memberById.get(current.requestedForUserId ?? "")?.name ?? t("channel.unknownPerson"),
       })}
       lead={current.text}
+      {...questionEmailParts(t, email)}
       answer={how}
       body={
         reason || choices.length > 0 || written || field || errorLine ? (

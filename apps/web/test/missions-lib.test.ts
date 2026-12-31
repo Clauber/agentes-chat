@@ -348,12 +348,8 @@ describe("plan changes and the summary", () => {
 });
 
 describe("composer commands", () => {
-  test("/mission needs a goal; the others take none", () => {
-    expect(parseMissionCommand("/mission construir o app mobile")).toEqual({
-      command: "mission",
-      arg: "construir o app mobile",
-    });
-    expect(parseMissionCommand("/mission")).toBeNull();
+  test("what drives a mission takes no words after it; /mission is plain words since none opens any more", () => {
+    expect(parseMissionCommand("/mission construir o app mobile")).toBeNull();
     expect(parseMissionCommand("/stop")).toEqual({ command: "stop", arg: "" });
     expect(parseMissionCommand(" /Summary ")).toEqual({ command: "summary", arg: "" });
     expect(parseMissionCommand("/stop now please")).toBeNull();

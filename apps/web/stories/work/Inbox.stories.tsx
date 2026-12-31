@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, within } from "storybook/test";
 import type { FakeState } from "../../test/fake-api";
+import { emailQuestion } from "../../test/fakes/email-question";
 import { notification } from "../../test/fakes/notifications";
 import { ADA_ID, ATLAS_ID, ENG_ID, NOW, ORG_ID, screen } from "../app";
 
@@ -111,6 +112,32 @@ export const Today: StoryObj = screen(path, {
     const summary = await page().findByRole("button", { name: /Today.s summary/ }, { timeout: 5000 });
     if (!summary.hasAttribute("aria-current")) await userEvent.click(summary);
     await expect(await page().findByRole("button", { name: "Review" })).toBeVisible();
+  },
+});
+
+/** A question asked for an outsider's email, open: the question alone, who wrote, the rest once Details opens. */
+export const EmailQuestion: StoryObj = screen(path, {
+  state: {
+    notifications: [
+      notification({
+        id: "n-mail",
+        kind: "agent_question",
+        waiting: true,
+        actors: [{ type: "agent", id: ADA_ID }],
+        source: { channelId: `dm-${ADA_ID}`, dmId: `dm-${ADA_ID}`, questionId: "q-mail" },
+        latest: emailQuestion({ agentId: ADA_ID, channelId: `dm-${ADA_ID}`, createdAt: ago(2) }).latest,
+        createdAt: ago(2),
+        updatedAt: ago(2),
+      }),
+      ...items(),
+    ],
+  },
+  play: async () => {
+    await page().findAllByText(/Do we ship to Portugal/, {}, { timeout: 5000 });
+    // The summary over the list names it too.
+    await userEvent.click(document.querySelector('.ib-list [data-n="n-mail"]') as HTMLElement);
+    await userEvent.click(await page().findByRole("button", { name: "Request details" }));
+    await expect(await page().findByText(/^Subject:/)).toBeVisible();
   },
 });
 

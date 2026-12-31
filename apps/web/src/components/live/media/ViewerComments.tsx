@@ -3,7 +3,7 @@ import { keys, useApi, useFileConversation, useThreadMessages } from "@agentesch
 import { mayAsk } from "@agenteschat/client/lib/audience";
 import { MAX_PREVIEW_BYTES } from "@agenteschat/client/lib/files";
 import { formatPercent } from "@agenteschat/client/lib/format";
-import { Button, ComposerStart, cx } from "@agenteschat/ui";
+import { Button, ComposerStart, cx, holdFoot } from "@agenteschat/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { type MouseEvent, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -688,7 +688,7 @@ function NoComments({
             : t("files.comments.empty.text")}
         </p>
       </div>
-      <div className="channel__composer viewer-talk__startbar">
+      <div ref={holdFoot} className="channel__composer viewer-talk__startbar">
         <ComposerStart
           placeholder={t(`files.comments.write.${media}` as "files.comments.write.image")}
           onStart={onStart}

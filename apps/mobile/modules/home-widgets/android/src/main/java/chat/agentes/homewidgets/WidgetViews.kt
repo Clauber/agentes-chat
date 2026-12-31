@@ -18,6 +18,7 @@ import android.text.Spanned
 import android.text.style.AlignmentSpan
 import android.text.style.TypefaceSpan
 import android.util.Base64
+import android.util.Size
 import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
@@ -107,22 +108,32 @@ private fun fitScores(context: Context, scores: JSONArray, sidePx: Int, slotPx: 
   return if (fontPx < minimum) null else ScoreFit(fontPx, gutter)
 }
 
-/** One full RemoteViews update, including the empty state after sign-out or removal (ADR 0307). */
-internal fun widgetViews(context: Context, card: JSONObject?, options: Bundle): RemoteViews {
-  val views = RemoteViews(context.packageName, R.layout.home_widget)
+/**
+ * How large a placement is, in dp: the launcher says a size for each way it may be turned. A phone's Home Screen stays
+ * upright under a video that is not, a large screen's turns with it.
+ */
+internal fun widgetSize(context: Context, options: Bundle): Size {
   val config = context.resources.configuration
-  val landscape = config.orientation == Configuration.ORIENTATION_LANDSCAPE
+  val landscape = config.smallestScreenWidthDp >= 600 && config.orientation == Configuration.ORIENTATION_LANDSCAPE
   val width = options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
     else AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 330).coerceAtLeast(96)
   val height = options.getInt(if (landscape) AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
     else AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 190).coerceAtLeast(80)
+  return Size(width, height)
+}
+
+/** One full RemoteViews update of a card (ADR 0307). */
+internal fun widgetViews(context: Context, card: JSONObject, options: Bundle): RemoteViews {
+  val views = RemoteViews(context.packageName, R.layout.home_widget)
+  val config = context.resources.configuration
+  val (width, height) = widgetSize(context, options).let { it.width to it.height }
   val scale = config.fontScale
   val compact = width < 264 * scale
-  val stamp = card?.optString("stamp").orEmpty()
-  val status = card?.optString("status").orEmpty()
-  val delta = card?.optJSONObject("delta")
-  val chart = card?.optJSONObject("chart")
-  val agent = card?.optString("agent").orEmpty()
+  val stamp = card.optString("stamp").orEmpty()
+  val status = card.optString("status").orEmpty()
+  val delta = card.optJSONObject("delta")
+  val chart = card.optJSONObject("chart")
+  val agent = card.optString("agent").orEmpty()
   fun px(dp: Int) = (dp * context.resources.displayMetrics.density).roundToInt()
   fun image(png: String?): Bitmap? {
     if (png.isNullOrEmpty()) return null
@@ -131,7 +142,7 @@ internal fun widgetViews(context: Context, card: JSONObject?, options: Bundle): 
       BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
     }.getOrNull()
   }
-  val face = image(card?.optString("face"))
+  val face = image(card.optString("face"))
 
   fun visible(id: Int, show: Boolean) = views.setViewVisibility(id, if (show) View.VISIBLE else View.GONE)
   fun text(id: Int, label: CharSequence) {
@@ -180,10 +191,10 @@ internal fun widgetViews(context: Context, card: JSONObject?, options: Bundle): 
   }
   // A narrow or short widget keeps the small speaker beside the note. Reserve the right-hand column only
   // when the actual portrait, text and primary action fit. A re-applied RemoteViews must clear every old image.
-  val layout = card?.optString("layout").orEmpty().takeIf { look != null && status.isEmpty() && chart == null }
-  val said = card?.optString("note").orEmpty()
+  val layout = card.optString("layout").orEmpty().takeIf { look != null && status.isEmpty() && chart == null }
+  val said = card.optString("note").orEmpty()
   val portrait = if (layout == "agent" && width >= 136 + 160 * scale && height >= 128 + 56 * scale)
-    image(card?.optString("portrait")) else null
+    image(card.optString("portrait")) else null
   val reserve = if (portrait == null) 0 else 124
   visible(R.id.home_widget_portrait_column, portrait != null)
   views.setImageViewBitmap(R.id.home_widget_portrait, portrait)
@@ -212,7 +223,7 @@ internal fun widgetViews(context: Context, card: JSONObject?, options: Bundle): 
   fun voiced(words: String): CharSequence = if (family == null || words.isEmpty()) words else
     SpannableString(words).apply { setSpan(TypefaceSpan(family), 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE) }
 
-  text(R.id.home_widget_title, card?.optString("title") ?: context.getString(R.string.home_widget_brand))
+  text(R.id.home_widget_title, card.optString("title"))
   text(R.id.home_widget_stamp, if (compact) "" else stamp)
   text(R.id.home_widget_small_stamp, if (compact) stamp else "")
   text(R.id.home_widget_status, status)
@@ -223,12 +234,12 @@ internal fun widgetViews(context: Context, card: JSONObject?, options: Bundle): 
   if (status.isNotEmpty()) room -= 4 + 15 * scale
   val labeled = chart != null && room >= 64 * scale + 24 && canLabelBars(chart, width - 32, scale)
   // A pair of labelled scores or a wheel for each digit. Keep a localised amount together when space runs out.
-  val scores = card?.optJSONArray("scores")
+  val scores = card.optJSONArray("scores")
   val countScores = scores?.length() ?: 0
   val labelledScores = !scores?.optJSONObject(0)?.optString("label").isNullOrEmpty()
   val labelHeight = if (labelledScores) 5 + 18 * scale else 0f
   val gap = if (labelledScores) 8 else 5
-  val after = (if (delta != null) 4 + 17 * scale else 0f) + (if (card?.has("button") == true) 72 else 16)
+  val after = (if (delta != null) 4 + 17 * scale else 0f) + (if (card.has("button")) 72 else 16)
   val free = (room - labelHeight - after - 10).toInt()
   // In a full-size slot leave a line and a little space for the speaker. In a small slot the scores take priority.
   val heightForScore = if (free >= 100 && !compact && said.isNotEmpty()) free - 34 else free
@@ -274,17 +285,17 @@ internal fun widgetViews(context: Context, card: JSONObject?, options: Bundle): 
     }
     room -= 10 + labelHeight + side
   }
-  views.setContentDescription(R.id.home_widget_scores, if (panels && !labelledScores) card?.optString("value") else null)
+  views.setContentDescription(R.id.home_widget_scores, if (panels && !labelledScores) card.optString("value") else null)
   // The system keeps time with the app asleep. At the target replace the clock with the completion message.
   val left = countdownAt(card)?.let { it - System.currentTimeMillis() }
   val clock = !labeled && left != null && left in 1..CLOCK_WINDOW_MS && Build.VERSION.SDK_INT >= 24
   val value = when {
     labeled || panels || clock -> ""
-    left != null && left <= 0 -> card?.optJSONObject("countdown")?.optString("done").orEmpty()
-    else -> card?.optString("value").orEmpty()
+    left != null && left <= 0 -> card.optJSONObject("countdown")?.optString("done").orEmpty()
+    else -> card.optString("value").orEmpty()
   }
   text(R.id.home_widget_value, voiced(value))
-  // A launcher can reapply this update to the same views, including when changing voice or withdrawing the card.
+  // A launcher can reapply this update to the same views, including when changing voice.
   visible(R.id.home_widget_clock, clock && family != "monospace")
   visible(R.id.home_widget_mono_clock, clock && family == "monospace")
   val reading = value.isNotEmpty() || clock
@@ -313,7 +324,7 @@ internal fun widgetViews(context: Context, card: JSONObject?, options: Bundle): 
   }
   if (reading) room -= 8 + 36 * scale
   // A custom widget's main button, at its foot, when a line of its words still fits above it.
-  val label = card?.optJSONObject("button")?.optString("label").orEmpty()
+  val label = card.optJSONObject("button")?.optString("label").orEmpty()
   val press = max(36f, 14 * scale + 16)
   val withButton = label.isNotEmpty() && chart == null && room >= 24 + press + 17 * scale
   visible(R.id.home_widget_push, withButton)
@@ -358,11 +369,10 @@ internal fun widgetViews(context: Context, card: JSONObject?, options: Bundle): 
     room -= speechHeight
   }
 
-  val lines = card?.optJSONArray("lines")
+  val lines = card.optJSONArray("lines")
   val detail = when {
     labeled || (panels && labelledScores) || ((showSpeech || portrait != null) && lines?.optString(0) == said) -> ""
-    lines == null -> context.getString(R.string.home_widget_empty)
-    else -> (0 until lines.length()).joinToString("\n") { lines.optString(it) }
+    else -> (0 until (lines?.length() ?: 0)).joinToString("\n") { lines?.optString(it).orEmpty() }
   }
   val count = ((room - 12) / (17 * scale)).toInt().coerceIn(0, 4)
   val showDetail = detail.isNotEmpty() && count > 0

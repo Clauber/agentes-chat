@@ -129,7 +129,7 @@ export function calloutOf(line: string): Callout | null {
   const mark = /^\[!([\w-]+)\][+-]?/.exec(line);
   if (!mark) return null;
   const kind = (mark[1] ?? "").toLowerCase();
-  const look = /^(warning|caution|attention|danger|error|bug|failure|fail|missing|important)$/.test(kind)
+  const look = /^(warning|caution|attention|danger|error|bug|failure|fail|missing|important|replaced)$/.test(kind)
     ? "warning"
     : /^(tip|hint|success|check|done)$/.test(kind)
       ? "tip"

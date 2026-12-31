@@ -149,7 +149,7 @@ async function agentMission() {
 
 describe("missions with executor agent (ADR 0029)", () => {
   test("end to end: propose → plan via update_plan → start → shell task → its end wakes the agent → decision → approval → close", async () => {
-    f = await setup({ machines: true, missionTools: true, reply: (req) => agentScript(req) });
+    f = await setup({ machines: true, missionTools: "propose", reply: (req) => agentScript(req) });
     const paired = await pairedMachine(f);
     const runner = missionRunner(f.machineHub as MachineHub, { executors: {} });
     await runner.hello(paired.token);
@@ -243,7 +243,7 @@ describe("missions with executor agent (ADR 0029)", () => {
   test("a report is the answer: the final reply after it (empty or a summary) posts nothing more", async () => {
     f = await setup({
       machines: true,
-      missionTools: true,
+      missionTools: "propose",
       reply: (req) => {
         const last = lastText(req);
         if (last.includes("Reported in the mission's thread")) return { chunks: ["I made the plan: 2 steps."] };
@@ -666,7 +666,7 @@ describe("missions arrive investigated (ADR 0037 round 2)", () => {
   test("findings and plan come with the proposal: no plan mode, the view and card show them, Start carries them", async () => {
     f = await setup({
       machines: true,
-      missionTools: true,
+      missionTools: "propose",
       reply: (req) => {
         const last = lastText(req);
         if (last.includes("The person approved the plan")) return { chunks: ["On it."] };
@@ -726,7 +726,7 @@ describe("missions arrive investigated (ADR 0037 round 2)", () => {
   test("findings are required and hold at most one decision", async () => {
     f = await setup({
       machines: true,
-      missionTools: true,
+      missionTools: "propose",
       reply: (_req, n) => {
         if (n === 1)
           return {

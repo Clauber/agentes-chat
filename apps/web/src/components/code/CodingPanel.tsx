@@ -20,7 +20,7 @@ import {
 import { errorText } from "@agenteschat/client/lib/errors";
 import { dayLabel } from "@agenteschat/client/lib/format";
 import { joinDrafts } from "@agenteschat/client/lib/message-length";
-import { Button, CloseButton, Composer, Disclosure, Icon, PixelSpinner } from "@agenteschat/ui";
+import { Button, CloseButton, Composer, Disclosure, holdFoot, Icon, PixelSpinner } from "@agenteschat/ui";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { MessageBody } from "@/chat/MessageBody";
@@ -328,7 +328,11 @@ function Foot({ session, data, talk }: { session: Session; data: CodingTask; tal
         }
       />,
     );
-  return rows.length ? <div className="coding-panel__foot">{rows}</div> : null;
+  return rows.length ? (
+    <div ref={holdFoot} className="coding-panel__foot">
+      {rows}
+    </div>
+  ) : null;
 }
 
 /** Nothing told yet: what the app last said of itself. */

@@ -39,6 +39,11 @@ export interface SearchSelectProps<V extends string = string, O extends SelectOp
    * ("Add account"). `close` shuts the list first.
    */
   footer?: (close: () => void) => ReactNode;
+  /**
+   * What was typed, as an option of its own at the list's end when none has its value ("Create the branch x").
+   * Nothing for what can't be one. Once picked, the caller's options hold it.
+   */
+  create?: (typed: string) => O | undefined;
   /** Opens with the list shown (a link that leads straight to the choice). */
   defaultOpen?: boolean;
   /** `sm`: the 32 trigger of a row's control (a settings row, a toolbar), as `Select`'s. */
@@ -93,6 +98,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
   renderValue,
   placeholder,
   footer,
+  create,
   defaultOpen = false,
   size = "md",
   id,
@@ -115,10 +121,13 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const all = useMemo(() => (Array.isArray(options) ? options : open ? options() : []), [options, open]);
-  const groups = useMemo(
-    () => groupsOf(query.trim() ? all.filter((o) => matches(o, query)) : all),
-    [all, query, matches],
-  );
+  const groups = useMemo(() => {
+    const typed = query.trim();
+    if (!typed) return groupsOf(all);
+    const made = create?.(typed);
+    const found = all.filter((o) => matches(o, query));
+    return groupsOf(made && !all.some((o) => o.value === made.value) ? [...found, made] : found);
+  }, [all, query, matches, create]);
   const flat = useMemo(() => groups.flatMap(([, list]) => list), [groups]);
   const optionId = (i: number) => `${listId}-o${i}`;
   const chosen = Array.isArray(options) ? options.find((o) => o.value === value) : undefined;
@@ -206,8 +215,8 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
             sideOffset={4 - fit.pull}
             collisionPadding={EDGE_ROOM}
           >
-            {/* Nothing to pick from: nothing to search either. The field stays in the page for the keys. */}
-            <div className={cx("ac-tz__searchrow", all.length === 0 && "ac-visually-hidden")}>
+            {/* Nothing to pick from nor to make: nothing to search either. The field stays in the page for the keys. */}
+            <div className={cx("ac-tz__searchrow", all.length === 0 && !create && "ac-visually-hidden")}>
               <SearchField
                 size="sm"
                 role="combobox"

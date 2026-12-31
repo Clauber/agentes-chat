@@ -386,13 +386,13 @@ export const featureKeysPtBR = {
     to: "Para quem",
     line: "Escreva algo, se quiser",
     send: "Enviar para {{name}}",
-    pick: "Escolha um agente",
+    pick: "Escolha um destino",
     more: "+{{count}}",
     firstTen: "Vão os {{count}} primeiros nesta mensagem.",
     waiting: "Recebendo…",
     nothing: "Nada para compartilhar",
     nothingHint: "Abra o que quer mandar e toque em Compartilhar.",
-    noneTakes: "Nenhum agente daqui recebe mensagens suas",
+    noneTakes: "Ninguém daqui recebe mensagens suas",
     noAgents: "Nenhum agente ainda",
     noAgentsHint: "Crie um e ele aparece aqui, pronto para receber.",
     createAgent: "Criar agente",
@@ -1353,6 +1353,10 @@ export const featureKeysPtBR = {
     teamServerLeadShort: "O mesmo que você abre no navegador.",
     /** A tela do servidor da equipe: a pergunta é o título, em duas linhas, na régua do login. */
     teamServerQuestion: "Qual é o endereço do servidor?",
+    twoStep: {
+      noApp: "Nenhum app autenticador encontrado. Copie a chave para o seu.",
+      share: "Guardar em outro lugar",
+    },
     computerSignIn: {
       title: "Entrar em um computador",
       stepOpen: "No computador, abra {{server}}.",
@@ -3018,7 +3022,7 @@ export const featureKeysPtBR = {
       screenChoose: "Para escolher o que aparece, toque e segure o widget e toque em Editar Widget.",
       screenLatest: "Este iPhone mostra o último widget que você permitiu.",
       screenAndroid:
-        "Toque e segure um espaço vazio na tela inicial. Toque em Widgets, procure agentes e escolha seu widget.",
+        "Toque e segure um espaço vazio na tela inicial. Toque em Widgets, procure agentes e adicione o widget. Para escolher o que aparece, toque e segure o widget e abra as configurações dele.",
     },
     example: {
       stats1: "Visitantes",
@@ -3130,7 +3134,7 @@ export const featureKeysPtBR = {
     },
     threads: {
       title: "Cada assunto na sua própria conversa",
-      text: "Segure uma mensagem para responder em thread ou transformar em missão.",
+      text: "Siga uma thread ou seja mencionado em uma, e ela aparece aqui.",
       action: "Ir para as conversas",
     },
     chats: {
@@ -3459,8 +3463,7 @@ export const featureKeysPtBR = {
     orderSub: "No limite, os agentes passam para a próxima conta.",
     orderGroup: "{{plan}} · {{computer}}",
     keyFallback: "Continuar com a chave de API quando todos os planos estiverem no limite",
-    keyFallbackHint:
-      "Depois da última conta, os agentes seguem pela chave de API do workspace, que cobra por uso. Missões nunca passam para a chave.",
+    keyFallbackHint: "Depois da última conta, os agentes seguem pela chave de API do workspace, que cobra por uso.",
     keyFallbackLocked: "Só um admin muda isto.",
     limits: "Limites",
     usage: "Uso por agente",

@@ -9,6 +9,7 @@ import { recordAudit } from "../audit";
 import { recordCodeSessionPush } from "../code-sessions";
 import { connectorScope } from "../connectors/catalog";
 import { type ConnectorDeps, GITHUB_APP_AUTH } from "../connectors/connections";
+import { closedToWorkingRuns } from "../personal-use";
 import { place } from "../places";
 import { isRightHand } from "../right-hand";
 import { rightHandPlaceOn } from "../right-hand-seats";
@@ -350,6 +351,11 @@ async function proxyGit(
   /** The repository as it is stored and audited: `owner/name` on GitHub, `gitlab:group/project` anywhere else. */
   const repoName = repoRefName({ host: host.id, path: parsed.path });
   if (!canRead) return text(403, `agentes: ${agent.handle} has no git access to ${host.label} (scope ${scopes.read})`);
+  if (await closedToWorkingRuns(deps.db, claims.agentId, connection))
+    return text(
+      403,
+      `agentes: ${host.label} is only for some people here, and ${agent.handle} has work now that isn't for them`,
+    );
   // The agent's repositories (`agent_repositories`): none = all; reads count too.
   if (!refInList(await agentRepositoryList(deps.db, claims.orgId, claims.agentId), repoName)) {
     return text(

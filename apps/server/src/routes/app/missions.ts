@@ -34,6 +34,7 @@ import {
   removeParticipant,
   requestDeliveryChanges,
   requestToJoin,
+  requireMissionsOffered,
   resumeMission,
   retryBlockedCommand,
   retryMissionWorktree,
@@ -336,8 +337,8 @@ const Empty = body(z.object({}).openapi({ description: "Send `{}`." }));
  * computer, in one thread. Everyone who reads the home conversation sees a
  * mission; its owner and those who can decide act (start, pause, stop,
  * decide, review, accept suggestions); its owner and admins close it and
- * change who takes part. The web composer's commands call these: `/mission`
- * (create), `/stop`, `/pause` (and resume), `/summary`, `/plan`.
+ * change who takes part. Nobody opens or starts a new one (`MISSIONS_RETIRED`).
+ * The web composer's commands in a mission's thread call these: `/stop`, `/pause` (and resume), `/summary`, `/plan`.
  */
 export function missionRoutes(deps: AppDeps) {
   const { db, adapters, config } = deps;
@@ -418,7 +419,8 @@ export function missionRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/missions",
       tags,
       security,
-      summary: "`/mission <goal>`: the agent's executor plans it on its computer; a plan card with Start follows",
+      summary:
+        "Opens a mission: retired, so it answers 409 `mission.retired` and opens none (the work is asked in a conversation)",
       request: {
         params: OrgParams,
         body: body(
@@ -443,6 +445,7 @@ export function missionRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { folder, ...input } = c.req.valid("json");
+      requireMissionsOffered();
       const mission = await createMission(missions(), c.get("user").id, orgId, { ...input, repoDir: folder });
       return c.json(after(mission), 201);
     },
@@ -528,8 +531,12 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
+  const startProposed: typeof startMission = async (...args) => {
+    requireMissionsOffered();
+    return startMission(...args);
+  };
   const controls = [
-    ["start", startMission, "Start (only its owner): the plan is approved and the work begins"],
+    ["start", startProposed, "Starts a proposed mission: retired, so it answers 409 `mission.retired` and starts none"],
     ["pause", pauseMission, "`/pause`: no new work starts for it"],
     ["resume", resumeMission, "Resume a paused mission (queued messages go out)"],
   ] as const;

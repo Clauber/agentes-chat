@@ -7,6 +7,7 @@ import { Field, Input } from "../src/components/Field";
 import { OptionList } from "../src/components/OptionList";
 import { CalmHorizon } from "../src/components/PixelSky";
 import { SearchSuggest } from "../src/components/SearchSuggest";
+import { Segmented } from "../src/components/Segmented";
 import { Row, Stack } from "../src/components/Stack";
 
 const footer = (
@@ -181,6 +182,41 @@ export const SearchList: Story = {
         emptyText="Nobody matches."
         isEmpty={false}
         listLabel="People"
+      >
+        <OptionList layout="list" aria-label="People" value="Ada" onValueChange={fn()} options={people} />
+      </DialogSearchList>
+    ),
+  },
+};
+/** Kinds under the search: they stay with it, and the dialog keeps its height as one shortens the list. */
+export const SearchListFilter: Story = {
+  name: "Search list with a filter",
+  args: {
+    title: "Add people",
+    steady: true,
+    children: (
+      <DialogSearchList
+        query=""
+        onQueryChange={fn()}
+        searchLabel="Search people"
+        searchPlaceholder="Search people"
+        emptyText="Nobody matches."
+        isEmpty={false}
+        listLabel="People"
+        filter={
+          <Segmented
+            size="sm"
+            block
+            label="Kind"
+            value="all"
+            onValueChange={fn()}
+            options={[
+              { value: "all", label: "All" },
+              { value: "people", label: "People", count: 2 },
+              { value: "agents", label: "Agents" },
+            ]}
+          />
+        }
       >
         <OptionList layout="list" aria-label="People" value="Ada" onValueChange={fn()} options={people} />
       </DialogSearchList>

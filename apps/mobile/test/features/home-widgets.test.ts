@@ -37,11 +37,19 @@ function phone() {
   let count = 0;
   let fail = false;
   const pins: string[] = [];
+  let team: string | null = null;
+  let told: string | null = null;
   const start = () =>
     createHomeStore({
       read: () => picks,
       save: (next) => {
         picks = next;
+      },
+      team: {
+        read: () => told,
+        save: (place) => {
+          told = place;
+        },
       },
       display: {
         read: () => json,
@@ -55,6 +63,10 @@ function phone() {
           pins.push(key);
           return true;
         },
+        team: (next) => {
+          team = next;
+          return true;
+        },
       },
     });
   const store = start();
@@ -64,6 +76,8 @@ function phone() {
     start,
     pins,
     cards: () => JSON.parse(json ?? "[]") as HomeCard[],
+    /** Whose agents the widget reads while it has no card. */
+    team: () => team && JSON.parse(team),
     writes: () => count,
     reject() {
       fail = true;
@@ -110,6 +124,26 @@ describe("a widget on the phone's Home Screen stays there", () => {
     expect(store.choices()).toHaveLength(1);
   });
 
+  test("its agents too: gone with their person's sign-out, never with another account's", () => {
+    const { store, start, team } = phone();
+    store.showTeam(`${here.place}#second`, { key: "ahw_two", language: "pt-BR" });
+    const shown = { url: here.place, key: "ahw_two", language: "pt-BR" };
+    expect(team()).toEqual(shown);
+    // Also as the app opens where nobody is signed in, or on a server that has no such widget.
+    for (const app of [store, start()]) {
+      app.signOut(here.place);
+      app.signOut(server.place);
+      app.showTeam(server.place, null);
+      expect(team()).toEqual(shown);
+    }
+    store.signOut(`${here.place}#second`);
+    expect(team()).toBeNull();
+    // A session that ended while the app was closed.
+    store.showTeam(here.place, { key: "ahw_one", language: "en" });
+    start().signOut(here.place);
+    expect(team()).toBeNull();
+  });
+
   test("and the same one chosen again shows where it was, for its own person only", () => {
     const { store, cards } = phone();
     const key = store.choose(here, one, make);
@@ -125,12 +159,15 @@ describe("a widget on the phone's Home Screen stays there", () => {
   });
 
   test("when its server answers at another port", () => {
-    const { store, cards } = phone();
+    const { store, start, cards, team } = phone();
     store.choose(here, one, make);
+    store.showTeam(here.place, { key: "ahw_one", language: "en" });
     store.moved(here.place, `${here.place}:8443`);
     store.activate({ ...here, place: `${here.place}:8443` });
     expect(cards()).toEqual([make(ONE)]);
     expect(store.choices()[0]?.place).toBe(`${here.place}:8443`);
+    start().signOut(`${here.place}:8443`);
+    expect([cards(), team()]).toEqual([[], null]);
   });
 
   test("and is drawn again as the app opens, in case the system drew it empty meanwhile", () => {

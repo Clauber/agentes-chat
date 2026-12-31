@@ -69,6 +69,32 @@ describe("inboxes", () => {
     expect([taken.code, taken.retryable]).toEqual(["address_taken", true]);
   });
 
+  test("an inbox that isn't receiving refuses email, found by its id or its address, until one takes it over", async () => {
+    const { ms, mail, inboxId } = await setup();
+    const fromNames = ["Ada"];
+    const write = () => ms.deliver({ from: "Rui <rui@example.net>", to: ADA });
+    for (const ref of [inboxId, ADA]) {
+      await mail.updateInbox(ref, { fromNames, receiving: false });
+      expect(write).toThrow("550 5.2.1");
+      await mail.updateInbox(ref, { fromNames, receiving: true });
+      expect(write().webhooks).toHaveLength(1);
+    }
+    await mail.updateInbox(ADA, { fromNames, receiving: false });
+    expect(await mail.createInbox({ address: ADA, fromNames })).toEqual({ inboxId });
+    expect(write().webhooks).toHaveLength(1);
+    const calls = ms.calls.length;
+    await mail.updateInbox(`no-${ADA}`, { fromNames, receiving: false });
+    expect(ms.calls.slice(calls).map((c) => c.method)).toEqual(["GET"]);
+  });
+
+  test("a server that has no such field takes the change for its name, and goes on taking the email", async () => {
+    const { ms, mail, inboxId } = await setup();
+    ms.state.hasReceiving = false;
+    await mail.updateInbox(inboxId, { fromNames: ["Grace"], receiving: false });
+    expect(ms.inboxes.get(inboxId)?.fromName).toBe("Grace");
+    expect(ms.deliver({ from: "Rui <rui@example.net>", to: ADA }).webhooks).toHaveLength(1);
+  });
+
   test("an address is on the domain or one label under it, and nowhere else", async () => {
     const { mail } = createFakeMillionSend();
     for (const host of ["agents.example.com", "globex.agents.example.com"]) {
@@ -85,9 +111,12 @@ describe("inboxes", () => {
     const names = ["Ada, AI agent at acme.example", "Ada, AI agent", "AI agent"];
     const { inboxId } = await ms.mail.createInbox({ address: ADA, fromNames: names });
     expect(ms.inboxes.get(inboxId)?.fromName).toBe("Ada, AI agent");
-    await ms.mail.renameInbox(inboxId, ["Ada +55 11 5555 0100", "a@example.com", "AI agent"]);
+    await ms.mail.updateInbox(inboxId, {
+      fromNames: ["Ada +55 11 5555 0100", "a@example.com", "AI agent"],
+      receiving: true,
+    });
     expect(ms.inboxes.get(inboxId)?.fromName).toBe("AI agent");
-    const refused = await failure(ms.mail.renameInbox(inboxId, ["a@example.com"]));
+    const refused = await failure(ms.mail.updateInbox(inboxId, { fromNames: ["a@example.com"], receiving: true }));
     expect([refused.code, refused.retryable]).toEqual(["validation_error", false]);
   });
 

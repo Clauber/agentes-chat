@@ -387,7 +387,6 @@ describe("composer in a DM", () => {
       expect.stringContaining("/relatório"),
       expect.stringContaining("/rotina"),
       expect.stringContaining("/pc"),
-      expect.stringContaining("/mission"),
       // The skills Ada has on, after the commands.
       expect.stringContaining("/Revisão de PR"),
     ]);

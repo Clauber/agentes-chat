@@ -68,6 +68,7 @@ import { fileUploadRoutes } from "./routes/app/file-uploads";
 import { firstAgentRoutes } from "./routes/app/first-agents";
 import { gifKeyRoutes } from "./routes/app/gif-key";
 import { gifRoutes } from "./routes/app/gifs";
+import { homeWidgetRoutes } from "./routes/app/home-widget";
 import { imageRoutes } from "./routes/app/images";
 import { integrationAppRoutes } from "./routes/app/integration-apps";
 import { inviteRoutes } from "./routes/app/invites";
@@ -107,6 +108,7 @@ import { threadRoutes } from "./routes/app/threads";
 import { thumbRoutes } from "./routes/app/thumbs";
 import { toolLabelRoutes } from "./routes/app/tool-labels";
 import { trackerRoutes } from "./routes/app/tracker";
+import { twoStepRoutes } from "./routes/app/two-step";
 import { vaultRoutes } from "./routes/app/vault";
 import { viewRoutes } from "./routes/app/views";
 import { speechKeyRoutes, voiceRoutes } from "./routes/app/voice";
@@ -225,6 +227,12 @@ export function createApp(options: AppOptions) {
     description: "The secret `POST /api/app/view/open` answers, for the page a view link opened (ADR 0187).",
   });
 
+  api.openAPIRegistry.registerComponent("securitySchemes", "homeWidget", {
+    type: "http",
+    scheme: "bearer",
+    description: "The key `POST /api/app/home-widget/key` answers, for a phone's Home Screen widget (ADR 0307).",
+  });
+
   registerFonts(api);
   registerHelpGuide(api);
   registerHealth(api, {
@@ -259,6 +267,7 @@ export function createApp(options: AppOptions) {
     // What a phone sends to agents waits for the person's yes (ADR 0346).
     api.use("/app/*", aiSharingGate(deps));
     api.route("/app", accountRoutes(deps));
+    api.route("/app", twoStepRoutes(deps));
     // A workspace's first screen in one read, each part through its own route on this app (ADR 0268).
     api.route(
       "/app",
@@ -301,6 +310,8 @@ export function createApp(options: AppOptions) {
     api.route("/app", pushRoutes(deps));
     // The Apple Watch app (ADR 0279): its one read; its actions use the phone's routes.
     api.route("/app", watchRoutes(deps));
+    // The phones' Home Screen widget with no dashboard widget in it (ADR 0307): its key, and the team it shows.
+    api.route("/app", homeWidgetRoutes(deps));
     api.route("/app", secretRoutes(deps));
     api.route("/app", vaultRoutes(deps));
     // Plugins (ADR 0280): programs set up on an agent's computer from the connector store.

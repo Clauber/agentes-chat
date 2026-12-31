@@ -742,6 +742,8 @@ describe("a turn's tools are served by the process running it (ADR 0032)", () =>
     "before: the socket's process restarted and the call sent again was cut off, its command still running; now it gets its end (the process asking %s)",
     async (how) => {
       const { life, run_code, steps, restarted } = await leftRunning();
+      // Let the command run past a second before the restart so total duration clearly exceeds the 3 s after takeover.
+      await Bun.sleep(1_200);
       const next = await restarted();
       await run_code(next);
       const again = () =>

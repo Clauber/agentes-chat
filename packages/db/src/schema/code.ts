@@ -251,6 +251,9 @@ export const codingTasks = pgTable(
     channelId: uuid().notNull(),
     threadId: uuid(),
     runId: uuid().notNull(),
+    /** Another agent passed the request on: the run the person asked, and the root of its thread. The task is there. */
+    askedRunId: uuid(),
+    askedRootId: uuid(),
     requestKey: text().notNull(),
     createdBy: text().references(() => users.id, { onDelete: "set null" }),
     provider: text().$type<CodingAppId>().notNull(),

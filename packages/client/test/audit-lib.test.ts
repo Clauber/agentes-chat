@@ -48,6 +48,18 @@ describe("Auditoria in words (web and phone)", () => {
     expect(auditQueryOf("people", "ag")).toEqual({ actorType: "person", kind: "change" });
   });
 
+  test("two-step sign-in: what the person changed, and an owner asking everybody for it", () => {
+    const actor = { type: "person" as const, id: "u1", name: "Bia" };
+    const said = (action: string, details: Record<string, unknown>) =>
+      auditPhrase(t, row({ actor, action, details }), "en");
+    expect(said("auth.two_step", { change: "recovery" })).toBe("audit.change.twoStep.recovery");
+    expect(said("auth.two_step", { change: "provider", provider: "Google" })).toBe(
+      "audit.change.twoStep.provider(Google)",
+    );
+    expect(said("organization.two_step_required", { on: true })).toBe("audit.change.twoStep.required");
+    expect(said("organization.two_step_required", { on: false })).toBe("audit.change.twoStep.notRequired");
+  });
+
   test("who may do one thing, changed for everyone and the roles at once, says which thing", () => {
     const person = { type: "person" as const, id: "u1", name: "Bia" };
     const set = (details: Record<string, unknown>) =>

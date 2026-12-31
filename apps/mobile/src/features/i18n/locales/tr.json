@@ -350,13 +350,13 @@
     "to": "Kime",
     "line": "İsterseniz birkaç kelime ekleyin",
     "send": "{{name}} ajanına gönder",
-    "pick": "Bir ajan seçin",
+    "pick": "Hedef seçin",
     "more": "+{{count}}",
     "firstTen": "Bu mesajla ilk {{count}} tanesi gider.",
     "waiting": "Alınıyor…",
     "nothing": "Paylaşılacak bir şey yok",
     "nothingHint": "Göndermek istediğinizi açın ve Paylaş'a dokunun.",
-    "noneTakes": "Buradaki hiçbir ajan sizden mesaj almıyor",
+    "noneTakes": "Burada kimse sizden mesaj almıyor",
     "noAgents": "Henüz ajan yok",
     "noAgentsHint": "Bir tane oluşturun, almaya hazır şekilde burada görünür.",
     "createAgent": "Ajan oluştur"
@@ -1264,6 +1264,10 @@
     "accountNoWorkspace": "Henüz çalışma alanı yok",
     "teamServerLeadShort": "Tarayıcıda açtığınızla aynı.",
     "teamServerQuestion": "Sunucunun adresi nedir?",
+    "twoStep": {
+      "noApp": "Kimlik doğrulama uygulaması bulunamadı. Anahtarı kendi uygulamanıza kopyalayın.",
+      "share": "Başka bir yere kaydet"
+    },
     "computerSignIn": {
       "title": "Bilgisayarda oturum aç",
       "stepOpen": "Bilgisayarda {{server}} adresini açın.",
@@ -2872,7 +2876,7 @@
       "screenIos": "Ana ekranda boş bir alana basılı tut. Düzenle’ye, ardından Araç Takımı Ekle’ye veya + simgesine dokun. agentes’i bul ve araç takımını ekle.",
       "screenChoose": "İçeriği seçmek için araç takımına basılı tut ve Araç Takımını Düzenle’ye dokun.",
       "screenLatest": "Bu iPhone, en son izin verdiğin araç takımını gösterir.",
-      "screenAndroid": "Ana ekranda boş bir alana basılı tut. Widget’lar seçeneğine dokun, agentes’i bul ve araç takımını seç."
+      "screenAndroid": "Ana ekranda boş bir alana basılı tut. Widget’lar seçeneğine dokun, agentes’i bul ve araç takımını ekle. İçeriği seçmek için araç takımına basılı tut ve ayarlarını aç."
     },
     "example": {
       "stats1": "Ziyaretçiler",
@@ -2983,7 +2987,7 @@
     },
     "threads": {
       "title": "Her konu kendi sohbetinde",
-      "text": "İleti dizisinde yanıtlamak ya da misyona dönüştürmek için bir mesajı basılı tutun.",
+      "text": "Bir ileti dizisini takip et ya da birinde senden bahsedilsin, burada görünür.",
       "action": "Sohbetlere git"
     },
     "chats": {
@@ -3304,7 +3308,7 @@
     "orderSub": "Sınıra gelince ajanlar sıradaki hesapla devam eder.",
     "orderGroup": "{{plan}} · {{computer}}",
     "keyFallback": "Tüm planlar sınırdayken API anahtarıyla devam et",
-    "keyFallbackHint": "Son hesaptan sonra ajanlar, kullanım başına ücretlendirilen çalışma alanı API anahtarıyla devam eder. Görevler hiçbir zaman anahtara geçmez.",
+    "keyFallbackHint": "Son hesaptan sonra ajanlar, kullanım başına ücretlendirilen çalışma alanı API anahtarıyla devam eder.",
     "keyFallbackLocked": "Bunu yalnızca bir yönetici değiştirir.",
     "limits": "Sınırlar",
     "usage": "Ajana göre kullanım",

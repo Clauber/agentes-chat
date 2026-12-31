@@ -6,10 +6,13 @@
     "NSMicrophoneUsageDescription": "用于录制语音消息和在通话中讲话。",
     "NSLocationWhenInUseUsageDescription": "仅在你于智能体的请求中轻点“共享”时，用于与该智能体共享你的位置。",
     "Localizable.strings": {
-      "Dashboard widget": "仪表板小组件",
+      "Content": "内容",
+      "Automatic": "自动",
       "Choose a widget": "选择小组件",
-      "See the latest data from a dashboard.": "查看仪表板的最新数据。",
-      "Open a widget in agentes and add it to your Home Screen.": "在 agentes 中打开小组件并将其添加到主屏幕。"
+      "Your team and dashboards": "你的团队和仪表板",
+      "Your agents at work, or the latest data from a dashboard.": "查看智能体的工作动态，或仪表板的最新数据。",
+      "Your team": "你的团队",
+      "Open the app to see your agents": "打开应用即可查看你的智能体"
     }
   }
 }

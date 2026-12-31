@@ -31,6 +31,7 @@ import {
   setAgentMergeRepositories,
   setAgentRepositories,
   setAgentScopes,
+  setConnectionAudience,
   type ToolContext,
   takeBridgeResult,
   updateAgent,
@@ -622,7 +623,10 @@ describe("the organization's repositories", () => {
 
   test("the connection's and the bound installations', merged by account, cached, without tokens", async () => {
     f = await setup();
-    await createApiKeyConnection(depsOf(f), f.owner.id, f.org.id, { connector: "github", apiKey: "ghp_user_token" });
+    const connection = await createApiKeyConnection(depsOf(f), f.owner.id, f.org.id, {
+      connector: "github",
+      apiKey: "ghp_user_token",
+    });
     await f.db
       .insert(schema.githubAppInstallations)
       .values([{ orgId: f.org.id, installationId: 7, accountLogin: "acme", accountType: "Organization" }]);
@@ -669,6 +673,14 @@ describe("the organization's repositories", () => {
     // Members can read it; an installation of another organization never counts.
     const member = await addMember(f.db, f.org.id, "member");
     expect((await listOrgRepositories(deps, member.id, f.org.id)).accounts).toHaveLength(2);
+    // Once GitHub is only for some people, whoever isn't one of them learns no name from it (ADR 0350).
+    await setConnectionAudience(f.db, f.owner.id, f.org.id, connection.id, {
+      everyone: false,
+      roleIds: [],
+      userIds: [f.owner.id],
+    });
+    expect(await listOrgRepositories(deps, member.id, f.org.id)).toMatchObject({ connected: false, accounts: [] });
+    expect((await listOrgRepositories(deps, f.owner.id, f.org.id)).accounts).toHaveLength(2);
   });
 
   test("a GitHub connection made, replaced or removed shows at once, the minute's cache notwithstanding", async () => {

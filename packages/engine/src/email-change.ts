@@ -7,6 +7,7 @@ import { sha256 } from "./crypto";
 import { emailLocale, queueEmail } from "./email";
 import { ConflictError, NotFoundError } from "./errors";
 import { dropPasswordLinks } from "./password-link";
+import { dropTwoStep, forgetSecondSteps, tellTwoStep, twoStepRow } from "./two-step";
 
 const { users, sessions, verifications, accounts, pushDevices, liveActivityDevices } = schema;
 
@@ -234,6 +235,13 @@ export async function undoEmailChange(db: Database, token: string, now = new Dat
       .delete(accounts)
       .where(and(eq(accounts.userId, undo.userId), gte(accounts.createdAt, new Date(undo.since))));
     await clearPassword(tx, undo.userId, now);
+    // A second step set up since then asks for a code only they have.
+    const step = await twoStepRow(tx, undo.userId);
+    if (step && step.createdAt >= new Date(undo.since) && (await dropTwoStep(tx, undo.userId)) && step.verified) {
+      // The page they pressed it on tells them; the audit log keeps it.
+      await tellTwoStep(tx, { publicUrl: "", emailDelivers: false }, undo.userId, "off");
+    }
+    await forgetSecondSteps(tx, undo.userId);
     await dropPasswordLinks(tx, undo.userId);
     await tx.delete(pushDevices).where(eq(pushDevices.userId, undo.userId));
     await tx.delete(liveActivityDevices).where(eq(liveActivityDevices.userId, undo.userId));
@@ -255,6 +263,28 @@ export async function clearPassword(db: Executor, userId: string, now = new Date
     .update(accounts)
     .set({ password: null, updatedAt: now })
     .where(and(eq(accounts.userId, userId), eq(accounts.providerId, "credential")));
+}
+
+/**
+ * A reset's link or an emailed code reached the mailbox of `userId`, so its address counts as confirmed. The first time,
+ * whoever used the account until now may not own the address (ADR 0006): every session ends, their apps and pushes too,
+ * and every provider linked meanwhile goes, or its sign-in would let them back in.
+ */
+export async function confirmByMailbox(db: Database, userId: string) {
+  await db.transaction(async (tx) => {
+    const [first] = await tx
+      .update(users)
+      .set({ emailVerified: true, updatedAt: new Date() })
+      .where(and(eq(users.id, userId), eq(users.emailVerified, false)))
+      .returning({ id: users.id });
+    if (!first) return;
+    await tx.delete(accounts).where(and(eq(accounts.userId, userId), ne(accounts.providerId, "credential")));
+    await tx.delete(sessions).where(eq(sessions.userId, userId));
+    await tx.delete(pushDevices).where(eq(pushDevices.userId, userId));
+    await tx.delete(liveActivityDevices).where(eq(liveActivityDevices.userId, userId));
+    await revokeUserApps(tx, userId);
+  });
+  caches.sessions.clear();
 }
 
 /** Clocks differ a little between replicas, and an undo commits a moment after its rows are stamped. */

@@ -1456,9 +1456,10 @@ export async function decideOnOwnAi(
       once: true,
     });
   });
+  const byRule = async () => whoByRule(input, !!(await outsideMeetingOf(deps.db, call)));
   const decided = async () => {
     const by = await decider(deps, call);
-    if (!by || signal.aborted) return whoByRule(input);
+    if (!by || signal.aborted) return byRule();
     const { s, ai } = by;
     const startedAt = Date.now();
     const passOver = (ms: number) => {
@@ -1477,14 +1478,14 @@ export async function decideOnOwnAi(
         s.deciding.missedAt = Date.now();
         missed();
       }
-      return whoByRule(input);
+      return byRule();
     }
     if ("failed" in told) {
       const { code } = told.failed;
       if (ai.on === "computer")
         noteModelRefusal(ai.plan.kind, ai.plan as Pick<BrainTurn, "model" | "session" | "account">, told.failed);
       passOver(code === "busy" || code === "machine_offline" ? CALL_READY_EVERY_MS : REFUSED_MS);
-      return { ...whoByRule(input), failed: code };
+      return { ...(await byRule()), failed: code };
     }
     const aside = parseAside(told.text);
     const answer = aside ? [] : parseWho(told.text, keys);

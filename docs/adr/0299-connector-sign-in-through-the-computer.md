@@ -64,10 +64,10 @@ The product decision is to offer this way to every such vendor, each going live 
    request whose `state` doesn't hash to one armed here gets a 404 whose one line, in the browser's language, says to
    paste the page's address in agentes.chat, and changes nothing: another program that binds the port first, or a page
    that sends someone here, gets nothing forwarded. A matching one is a 302 to that origin's callback with only
-   `state`, `code`, `iss`, `error` and `error_description`, each bounded (200, 2000, 2000, 100, 300). Each connection
+   `state`, `code`, `iss`, `error` and `error_description`, each bounded (200, 8000, 2000, 100, 300). Each connection
    has its own thread, at most 16 at once (more are closed unread), and 5 seconds for its whole request head (a
    browser's speculative connection sends nothing; a client that drips bytes is cut off too); the request line is
-   capped at 8 KB, and every answer says `Connection: close`, `Cache-Control: no-store` and `Referrer-Policy:
+   capped at 16 KB, and every answer says `Connection: close`, `Cache-Control: no-store` and `Referrer-Policy:
    no-referrer`. The window then posts `relay-ready` with this computer's name (at most 64 UTF-16 units, else the
    system's kind) and the app's id for this run, or `busy` when another program holds the port; the server checks the
    sign-in is the caller's and publishes `connector.relay.ready`. The site knows the app does this by `connectorRelay` in

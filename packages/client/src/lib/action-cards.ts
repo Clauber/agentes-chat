@@ -971,7 +971,7 @@ export const actionCardWords = (card: WorkspaceActionCard, t: TFunction): Record
 
 /**
  * Everything else the card changes, under its sentence, so whoever applies it from their inbox sees all of it: what a
- * role or a channel's exception gives or takes in the permissions' own words ("conversar, dar missões e editar a wiki";
+ * role or a channel's exception gives or takes in the permissions' own words ("conversar, criar rotinas e editar a wiki";
  * "+ editar a wiki, − aprovar ações"), a new name, where a role moves, a channel turned private, a new budget. Empty when
  * the sentence says it all. An invite card's lines are each their own (a line break between them), its roles a
  * sentence ("Com os cargos Vendas e Suporte.").

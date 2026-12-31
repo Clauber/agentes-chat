@@ -8,13 +8,15 @@ import { claimSweep } from "../server-tasks";
 import { openOrg } from "../standing";
 import {
   AGENT_MAIL_PROVISION_JOB,
+  AGENT_MAIL_RECEIVING_JOB,
   AGENT_MAIL_RELEASE_JOB,
   AGENT_MAIL_RENAME_JOB,
   agentMailFor,
   agentMailServer,
+  provisionAgain,
+  receivingJob,
   releaseLate,
   releasing,
-  renameJob,
   settleAddress,
 } from "./addresses";
 import {
@@ -139,29 +141,41 @@ async function provision(
   });
   const now = await addressWithNames(db, addressId);
   if (!now) return releaseLate(db, { id: addressId, address: row.address, inboxId });
-  await renameIfChanged(db, row, now);
+  await updateIfChanged(db, row, now);
   if (!now.isCurrent) await settle();
   await publishAgentsChanged(pubsub, row.orgId);
 }
 
-/** Queues a rename for an inbox given the names of `sent` when it has others by now, however many jobs crossed. */
-async function renameIfChanged(db: Database, sent: AddressNames, now: AddressNames | null) {
-  if (now && (now.agent !== sent.agent || now.workspace !== sent.workspace)) await enqueue(db, renameJob(now.id));
+/** Queues another change for an inbox given what `sent` says when its row says otherwise by now, however many crossed. */
+async function updateIfChanged(db: Database, sent: AddressNames, now: AddressNames | null) {
+  if (now && (now.agent !== sent.agent || now.workspace !== sent.workspace || now.enabled !== sent.enabled))
+    await enqueue(db, receivingJob(now));
 }
 
-async function rename(db: Database, addressId: string) {
+/** `find`: one turned off with no inbox known may have one all the same, its answer lost, looked up by the address. */
+async function updateInbox(db: Database, addressId: string, find: boolean) {
   const row = await addressWithNames(db, addressId);
   const mail = row && agentMailFor(row.orgId);
-  if (!row?.inboxId || !mail) return;
-  await mail.renameInbox(row.inboxId, fromNames(row.agent, row.workspace));
-  await renameIfChanged(db, row, await addressWithNames(db, addressId));
+  const ref = row?.inboxId ?? (find && !row?.enabled ? row?.address : null);
+  if (!row || !ref || !mail) return;
+  try {
+    await mail.updateInbox(ref, { fromNames: fromNames(row.agent, row.workspace), receiving: row.enabled });
+  } catch (error) {
+    if (!(error instanceof AgentMailError) || error.code !== "not_found") throw error;
+    // Its agent was deleted this moment, or it is gone there: one that is on is made again, as when a send finds it so.
+    const { id, enabled, inboxId } = row;
+    if (enabled && inboxId) await db.transaction((tx) => provisionAgain(tx, id, "creating", undefined, inboxId));
+    return;
+  }
+  await updateIfChanged(db, row, await addressWithNames(db, addressId));
 }
 
 /**
- * Every refusal is tried again: with its row gone, only this job knows of what it deletes, and what refused it (a
- * narrower key, a proxy) may pass.
+ * Every refusal is tried again, as what refused it (a narrower key, a proxy) may pass. For work nothing asks for a second
+ * time: what a job deletes has no row left, and an inbox whose switch was refused would stay as it was under an address
+ * that says otherwise.
  */
-const deleted = (work: Promise<void>) =>
+const untilTaken = (work: Promise<void>) =>
   work.catch((error) => {
     throw error instanceof AgentMailError ? new AgentMailError(error.message, true, error.code) : error;
   });
@@ -178,7 +192,7 @@ async function release(db: Database, address: string, inboxId: string | null) {
     .where(eq(agentAddresses.address, address))
     .for("share");
   if (owner?.inboxId && (!inboxId || owner.inboxId === inboxId)) return;
-  await deleted(server.mail.deleteInbox(inboxId ?? address));
+  await untilTaken(server.mail.deleteInbox(inboxId ?? address));
 }
 
 const idOrNull = (id: unknown) => (typeof id === "string" ? id : null);
@@ -195,11 +209,12 @@ export function agentMailJobHandlers({
     });
   return {
     [AGENT_MAIL_PROVISION_JOB]: run((p) => provision({ db, pubsub }, String(p.addressId), String(p.address))),
-    [AGENT_MAIL_RENAME_JOB]: run((p) => rename(db, String(p.addressId))),
+    [AGENT_MAIL_RENAME_JOB]: run((p) => updateInbox(db, String(p.addressId), false)),
+    [AGENT_MAIL_RECEIVING_JOB]: run((p) => untilTaken(updateInbox(db, String(p.addressId), true))),
     [AGENT_MAIL_RELEASE_JOB]: run((p) => release(db, String(p.address), idOrNull(p.inboxId))),
     [AGENT_MAIL_DOMAIN_JOB]: run((p) => checkDomain(db, String(p.domainId))),
     [AGENT_MAIL_DOMAIN_RELEASE_JOB]: run((p) =>
-      deleted(removeAtProvider(db, String(p.domain), idOrNull(p.providerId))),
+      untilTaken(removeAtProvider(db, String(p.domain), idOrNull(p.providerId))),
     ),
     [AGENT_MAIL_MOVE_JOB]: run((p) =>
       moveAgents(db, String(p.orgId)).finally(() => publishAgentsChanged(pubsub, String(p.orgId))),

@@ -9,17 +9,10 @@ import { useTheme } from "@/ui/theme";
 import { weightOn, weights } from "@/ui/type-scale";
 import { iconUri } from "../connectors/logic";
 import { openLink } from "../links/open-link";
-import { useColors } from "../shared/hooks";
 import { SiteIcon } from "../shared/SiteIcon";
 import { LinkWords } from "./LinkWords";
-import { pillLook } from "./logic";
-import { useChipLine, useInBubble } from "./look";
+import { useChipLine, useNamedLook } from "./look";
 import { useRowEnv } from "./row-env";
-
-/** A pill's plate and words where it stands (`pillLook`): in a bubble or on the page, and the bubble's ink under it. */
-function usePillLook(ink: string | undefined) {
-  return pillLook(useInBubble(), useColors(), ink);
-}
 
 const KIND_ICON: Record<NonNullable<LinkPill["kind"]>, IconName> = {
   pull: "gitPull",
@@ -28,8 +21,8 @@ const KIND_ICON: Record<NonNullable<LinkPill["kind"]>, IconName> = {
 };
 
 /**
- * A bare address of a known service (the web's `LinkPill`): the service's logo and a few words on a #channel's plate;
- * a tap opens the page, as any link. The message sheet's "Copiar texto" copies the message as written, address and all.
+ * A bare address of a known service (the web's `LinkPill`): the service's logo and a few words, underlined; a tap opens
+ * the page, as any link. The message sheet's "Copiar texto" copies the message as written, address and all.
  * `ink`: over a solid bubble of mine, the bubble's words' color, which its words and logo take.
  */
 export function LinkPillText({
@@ -48,13 +41,13 @@ export function LinkPillText({
   const { colors: c, scheme } = useTheme();
   const kind = pill.kind ? KIND_ICON[pill.kind] : null;
   const uri = iconUri(serverUrl(), pill.iconUrl);
-  const look = usePillLook(ink);
+  const look = useNamedLook(ink);
   return (
     <LinkWords
       accessibilityLabel={linkPillLabel(t, pill)}
       accessibilityHint={href}
       onPress={() => openLink(href)}
-      style={[styles.pill, look.pill]}
+      style={styles.pill}
     >
       {uri ? (
         <InlineMark line={at}>
@@ -69,7 +62,7 @@ export function LinkPillText({
           )}
         </InlineMark>
       ) : null}
-      {uri ? MARK_GAP : " "}
+      {uri ? SITE_GAP : null}
       {kind ? (
         <>
           <RNText style={look.words}>{pill.name}</RNText>{" "}
@@ -100,13 +93,13 @@ export function SitePillText({
   ink?: string | undefined;
 }) {
   const at = useChipLine(line);
-  const look = usePillLook(ink);
+  const look = useNamedLook(ink);
   return (
     <LinkWords
       accessibilityLabel={pill.text}
       accessibilityHint={href}
       onPress={() => openLink(href)}
-      style={[styles.pill, styles.site, look.pill]}
+      style={styles.site}
     >
       <InlineMark line={at}>
         {(size) => (
@@ -118,19 +111,22 @@ export function SitePillText({
           />
         )}
       </InlineMark>
-      {MARK_GAP}
+      {SITE_GAP}
       <RNText style={look.words}>{pill.text}</RNText>
     </LinkWords>
   );
 }
 
-/** Between a pill's mark and its words, about the web's 6: a plain space set the mark against the first word. */
-const MARK_GAP = "\u2002";
+/**
+ * `MARK_GAP` after a site's icon: a third of the letters' size, about the web's 6. The icon fills its box, so a plain
+ * space set it against the first word.
+ */
+const SITE_GAP = "\u2004\u2060";
 
 const styles = StyleSheet.create({
   // Raw text in the message's paragraph, which the kit's `Text` doesn't reach: semibold on iOS, Material's medium on
   // Android.
-  pill: { fontWeight: weightOn(os, weights.semibold), borderRadius: 4 },
+  pill: { fontWeight: weightOn(os, weights.semibold) },
   // A site's few words are an address, not a name: the words' own weight.
   site: { fontWeight: "400" },
 });

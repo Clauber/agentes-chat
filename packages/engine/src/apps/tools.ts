@@ -391,7 +391,8 @@ async function taskState(
             and(
               eq(codingTasks.orgId, p.orgId),
               eq(codingTasks.channelId, message.channelId),
-              eq(codingTasks.runId, run.id),
+              // Its own, or the one of an agent it passed the request on to.
+              or(eq(codingTasks.runId, run.id), eq(codingTasks.askedRunId, run.id)),
               visibleCodingTask,
             ),
           )

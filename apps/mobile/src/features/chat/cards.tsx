@@ -34,7 +34,7 @@ import {
   type LinePlace,
 } from "@agenteschat/client/lib/approval-card";
 import { aheadPhase, approvalEndedAt, type PlanAsk, planAskOf } from "@agenteschat/client/lib/approval-kind";
-import { approvalWords } from "@agenteschat/client/lib/approval-origin";
+import { approvalWords, writtenWhy } from "@agenteschat/client/lib/approval-origin";
 import {
   approvalGroupWaitsFor,
   approvalWaitsFor,
@@ -123,7 +123,7 @@ import {
 } from "./asks";
 import { useRowGrows } from "./ClippedMessage";
 import { cacheQuestion } from "./live";
-import { approvalAsksMe, parseInline, threadFaces } from "./logic";
+import { approvalAsksMe, parseAfter, parseInline, threadFaces } from "./logic";
 import { useCardWell, useMessageCardCorners, useRhythm } from "./look";
 import { Spans } from "./MessageSpans";
 import { useRowDirectory, useRowMeId, useRowRoles } from "./row-data";
@@ -456,6 +456,7 @@ function ApprovalRunCard({ first, items }: { first: Approval; items: Approval[] 
       mine={first.canDecide}
       heading={{ title: `${items.length} × ${approvalHeadline(t, first, i18n.language)}` }}
       lead={whys.size === 1 ? (approvalWords(first) ?? "") : ""}
+      written={writtenWhy(first)}
       body={
         <>
           <Pressable
@@ -592,7 +593,7 @@ function ApprovalGroupItem({ approval: a, place }: { approval: Approval; place: 
       ) : null}
       {why ? (
         <Text variant="footnote" tone="muted">
-          <Spans inline={parseInline(why)} line="footnote" />
+          <Spans inline={parseAfter(writtenWhy(a), why)} line="footnote" />
         </Text>
       ) : null}
       {where.card && where.terms ? (
@@ -667,6 +668,7 @@ export function ApprovalAsk({
       }}
       // The agent's why only (its marks kept: code drawn as code), never a generic line under the head.
       lead={approvalWords(a) ?? ""}
+      written={writtenWhy(a)}
       body={
         ahead || a.email?.files?.length || writtenWords(a) ? (
           <>

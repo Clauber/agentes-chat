@@ -31,6 +31,7 @@ const ON_THE_WEB: Record<string, string> = {
   "src/features/links/open-web.ts": "the way itself: what has no screen here",
   "app/(app)/(main)/link.tsx": "a link the app was opened with and has no screen for",
   "src/features/me/AccountPage.tsx": "changing the email without the code sent to the old one",
+  "src/features/me/TwoStepPage.tsx": "signing in again, where neither a password nor an email can prove it's them",
   "src/features/settings/AppsScreen.tsx": "the steps to connect an app and the token shown once",
   "src/features/settings/IntegrationsScreen.tsx": "adding an app and editing it: the screen here lists them",
   "src/features/vault/VaultScreen.tsx": "importing the keys a computer holds, done from that computer",

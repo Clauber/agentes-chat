@@ -205,7 +205,8 @@ export function useChannelMenu() {
       // A personal workspace's group conversation goes by its name as written (ADR 0159).
       { kind: "header", label: isPersonal(org) ? c.name : `#${c.name}` },
       ...markRead(c.id, c.unreadCount ?? 0, c.isMember && !c.muted && othersWroteLast(c.lastMessage, me.user.id)),
-      // Muted, it never looks unread to me (a mention of me still counts).
+      // Muted, it never looks unread to me (a mention of me still counts) and alerts no device of mine, but for what
+      // waits on me: said as it is muted.
       ...(c.isMember
         ? [
             {
@@ -216,7 +217,12 @@ export function useChannelMenu() {
               run: () =>
                 mute.mutate(
                   { channelId: c.id, muted: !c.muted },
-                  { onError: (e) => toast.show(errorText(t, e), "error") },
+                  {
+                    onSuccess: () => {
+                      if (!c.muted) toast.show(t("contextMenu.mutedNote"));
+                    },
+                    onError: (e) => toast.show(errorText(t, e), "error"),
+                  },
                 ),
             },
           ]

@@ -18,12 +18,12 @@ function server(knows: string[]) {
 }
 
 test("every choice is asked for, and a server from before the newest answers with those it knows", async () => {
-  const now = server(["1", "2"]);
+  const now = server(["1", "2", "3"]);
   await now.api.prefs("o1");
   await now.api.setPref("o1", "agentCalls", false);
-  expect(now.asked).toEqual(["GET 2", "PUT 2"]);
+  expect(now.asked).toEqual(["GET 3", "PUT 3"]);
   const before = server(["1"]);
   expect(await before.api.prefs("o1")).toEqual({ categories: [], phones: 0 });
   await before.api.setPref("o1", "tasks", true);
-  expect(before.asked).toEqual(["GET 2", "GET 1", "PUT 2", "PUT 1"]);
+  expect(before.asked).toEqual(["GET 3", "GET 2", "GET 1", "PUT 3", "PUT 2", "PUT 1"]);
 });

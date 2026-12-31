@@ -10,6 +10,8 @@ import {
   tableAt,
 } from "@agenteschat/client/lib/markdown";
 import { type WikiFolder, wikiTree } from "@agenteschat/client/lib/wiki";
+import { type Replaced, replacedOf } from "@agenteschat/ui/replaced";
+import { fold } from "@agenteschat/ui/search";
 import { type Inline, parseInline } from "../chat/logic";
 
 /**
@@ -166,8 +168,6 @@ export const cleanFolder = (folder: string) =>
 
 const byTitle = (a: WikiPageSummary, b: WikiPageSummary) => a.title.localeCompare(b.title);
 
-const fold = (s: string) => s.toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
-
 /** Pages whose title, folder, tags or opening text have every word typed (case and accents ignored). */
 export function searchWiki(pages: WikiPageSummary[], q: string): WikiPageSummary[] {
   const words = fold(q).split(/\s+/).filter(Boolean);
@@ -206,6 +206,8 @@ export type DocBlock =
   | { kind: "quote"; runs: DocRun[] }
   /** A quote that says what it is (`> [!tip] Title`): its title and the lines under it, either of them empty. */
   | { kind: "callout"; look: Callout["look"]; title: DocRun[]; runs: DocRun[] }
+  /** What says that another page holds instead of this one, or of a part of it. */
+  | { kind: "replaced"; replaced: Replaced }
   | { kind: "code"; text: string }
   | { kind: "table"; header: string[]; rows: string[][]; align: TableAlign[] }
   | { kind: "rule" };
@@ -261,6 +263,8 @@ const QUOTED = /^\s*>\s?/;
 
 /** The lines of one quote, without their marks. */
 function quoteOf(said: string[]): DocBlock {
+  const replaced = replacedOf(said);
+  if (replaced) return { kind: "replaced", replaced };
   const callout = calloutOf(said[0] ?? "");
   if (!callout) return { kind: "quote", runs: docRuns(said.join("\n")) };
   return {

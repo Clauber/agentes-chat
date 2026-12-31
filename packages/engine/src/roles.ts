@@ -61,6 +61,7 @@ const {
   orgRoles,
   organizationMemberRoles,
   organizationMembers,
+  skills,
 } = schema;
 
 export const ROLE_NAME_MAX = 40;
@@ -393,6 +394,16 @@ export async function createRole(
           .where(and(eq(agents.orgId, orgId), sql`${source.id}::uuid = any(${agents.editorRoleIds})`))
           .returning({ id: agents.id })
       ).map((a) => a.id);
+      // And the skills it edits, suggests changes to or sees (ADR 0348).
+      for (const [key, list] of [
+        ["editorRoleIds", skills.editorRoleIds],
+        ["suggesterRoleIds", skills.suggesterRoleIds],
+        ["viewerRoleIds", skills.viewerRoleIds],
+      ] as const)
+        await tx
+          .update(skills)
+          .set({ [key]: sql`array_append(${list}, ${row.id}::uuid)` })
+          .where(and(eq(skills.orgId, orgId), sql`${source.id}::uuid = any(${list})`));
     }
     await recordAudit(tx, {
       orgId,
@@ -586,7 +597,7 @@ export async function deleteRole(
   const role = await loadRole(db, orgId, roleId);
   if (role.kind === "everyone") throw new ForbiddenError("Every workspace keeps its base role", "role.base");
   if (!mayEdit(actor, role)) throw new ForbiddenError("Only someone above this role changes it", "role.above_you");
-  const { leavers, unedited, owned } = await db.transaction(async (tx) => {
+  const { leavers, unedited, owned, approved } = await db.transaction(async (tx) => {
     // The lock joinChannel takes for a role channel: a join at the same moment sees the role gone, or is dropped here.
     await lockOrgMembers(tx, orgId);
     const holders = (
@@ -600,6 +611,11 @@ export async function deleteRole(
       .select({ id: schema.agents.id })
       .from(schema.agents)
       .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.ownerRoleId, role.id)));
+    // The skills whose changes its people approve go back to who answers for them (the foreign key too).
+    const approved = await tx
+      .select({ id: skills.id })
+      .from(skills)
+      .where(and(eq(skills.orgId, orgId), eq(skills.approverRoleId, role.id)));
     await tx.delete(orgRoles).where(eq(orgRoles.id, role.id));
     // Its holders leave the channels they were in through it alone (ADR 0125); then the channels forget it.
     const left = await dropRoleLeavers(tx, orgId, { people: holders, roleIds: [role.id] });
@@ -614,6 +630,30 @@ export async function deleteRole(
       .set({ editorRoleIds: sql`array_remove(${schema.agents.editorRoleIds}, ${role.id}::uuid)` })
       .where(and(eq(schema.agents.orgId, orgId), sql`${role.id}::uuid = any(${schema.agents.editorRoleIds})`))
       .returning({ id: schema.agents.id });
+    // Skills' "Quem pode editar" too (ADR 0348), for the same reason.
+    await tx
+      .update(skills)
+      .set({
+        editorRoleIds: sql`array_remove(${skills.editorRoleIds}, ${role.id}::uuid)`,
+        suggesterRoleIds: sql`array_remove(${skills.suggesterRoleIds}, ${role.id}::uuid)`,
+        viewerRoleIds: sql`array_remove(${skills.viewerRoleIds}, ${role.id}::uuid)`,
+      })
+      .where(
+        and(
+          eq(skills.orgId, orgId),
+          sql`${role.id}::uuid = any(${skills.editorRoleIds} || ${skills.suggesterRoleIds} || ${skills.viewerRoleIds})`,
+        ),
+      );
+    // Who each app is for (ADR 0350): with no role or person left it stays closed, to be opened by who manages apps.
+    await tx
+      .update(schema.connectorConnections)
+      .set({ audienceRoleIds: sql`array_remove(${schema.connectorConnections.audienceRoleIds}, ${role.id}::uuid)` })
+      .where(
+        and(
+          eq(schema.connectorConnections.orgId, orgId),
+          sql`${role.id}::uuid = any(${schema.connectorConnections.audienceRoleIds})`,
+        ),
+      );
     // Invitations and links forget it too, or an app starting an approval or a change on their cargos sends one gone.
     for (const t of [schema.organizationInvitations, schema.organizationInviteLinks]) {
       await tx
@@ -644,12 +684,21 @@ export async function deleteRole(
       target: { type: "role", id: role.id },
       details: { name: role.name, permissions: role.permissions },
     });
-    return { leavers: left, unedited: unedited.map((a) => a.id), owned: owned.map((a) => a.id) };
+    return {
+      leavers: left,
+      unedited: unedited.map((a) => a.id),
+      owned: owned.map((a) => a.id),
+      approved: approved.map((s) => s.id),
+    };
   });
+  caches.connections.delete(`${orgId}:active`);
   await agentsChanged(options.pubsub, orgId, [...unedited, ...owned]);
   await announceChannelLeavers({ db, pubsub: options.pubsub }, orgId, leavers);
   // Approvals asked while it answered for an agent now go to the admins (it matches nobody).
   await rerouted({ db, pubsub: options.pubsub }, orgId, [role.id]);
+  // Imported here: what decides a change reads organizations, which reads roles.
+  const { reaskSkillChanges } = await import("./skill-changes");
+  await reaskSkillChanges({ db, pubsub: options.pubsub }, orgId, approved).catch(() => {});
   await announceRoles(options.pubsub, orgId);
 }
 
@@ -866,14 +915,16 @@ export async function setMemberRoles(
 
 /**
  * Who holds `roleIds` changed: the approvals waiting on an agent one of them answers for (ADR 0085, addendum of
- * 2026-11-21) follow, in the inbox, whoever holds it now (`rerouteRoleApprovals`). Best effort: the approvals list
- * reads who decides at the click anyway.
+ * 2026-11-21) follow, in the inbox, whoever holds it now (`rerouteRoleApprovals`), and so do the changes of a skill
+ * whose changes it approves (ADR 0348 §4). Best effort: both read who decides at the click anyway.
  */
 async function rerouted(deps: { db: Database; pubsub?: PubSub }, orgId: string, roleIds: readonly string[]) {
   if (roleIds.length === 0) return;
   // Loaded here: notifications build on the approvals, which build on this module.
   const { rerouteRoleApprovals } = await import("./notification-producers");
   await rerouteRoleApprovals(deps, orgId, roleIds).catch(() => {});
+  const { reaskRoleSkillChanges } = await import("./skill-changes");
+  await reaskRoleSkillChanges(deps, orgId).catch(() => {});
 }
 
 /**

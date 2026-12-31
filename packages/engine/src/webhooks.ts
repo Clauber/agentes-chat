@@ -5,7 +5,8 @@ import { recordAudit } from "./audit";
 import { activeConnections, type ConnectorDeps } from "./connectors/connections";
 import { teamGitHub } from "./connectors/own-github";
 import { openSecret, randomToken, sealSecret } from "./crypto";
-import { NotFoundError, ValidationError } from "./errors";
+import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { githubOpenTo } from "./git/audience";
 import { connectionToken } from "./git/branches";
 import { appTokenForRepo, boundInstallations, type GitHubAppConfig, type GitHubHttp } from "./git/github-app";
 import { githubPrEventOf, queueGitHubRoutineEvent } from "./git/github-routines";
@@ -153,7 +154,11 @@ export async function webhookSetup(
     refusedAt: row?.lastRefusedAt?.toISOString() ?? null,
     secretSet: Boolean(row?.secretSetAt),
     canManage,
-    oneClick: canManage && provider === "github" && (await githubReaches(deps, orgId)),
+    oneClick:
+      canManage &&
+      provider === "github" &&
+      (await githubReaches(deps, orgId)) &&
+      (await githubOpenTo(deps.db, orgId, actorId)),
   };
 }
 
@@ -223,7 +228,8 @@ export async function setWebhookSecret(
  * Adds the workspace's GitHub webhook to a repository (or brings the one already there up to date): with our GitHub
  * App's token when its installation may manage the repository's webhooks, else with the GitHub connection's. GitHub
  * pings it at once, which `handleWebhook` counts as its first delivery. Refused with `webhook.github_no_access` when
- * no token may, so the form keeps the steps to do it by hand.
+ * no token may, so the form keeps the steps to do it by hand, and with `connector.not_for_you` for who the team's GitHub
+ * isn't for (ADR 0350).
  */
 export async function addGitHubRepoHook(
   deps: WebhookDeps,
@@ -234,6 +240,8 @@ export async function addGitHubRepoHook(
 ): Promise<WebhookSetup> {
   const repo = parseRepo(repository);
   if (!repo) throw new ValidationError("Name the repository as owner/name", "webhook.invalid_repo");
+  if (!(await githubOpenTo(deps.db, orgId, actorId)))
+    throw new ForbiddenError("The team's GitHub isn't open to you", "connector.not_for_you");
   const setup = await ensureWebhookEndpoint(deps, actorId, orgId, "github", publicUrl);
   const github = deps.github;
   if (!github || !setup.url || !setup.secret) throw noAccess(repository);

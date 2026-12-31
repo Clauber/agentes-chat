@@ -556,6 +556,7 @@ export function buildEngine(o: EngineOptions) {
       },
     },
     pubsub: adapters.pubsub,
+    context,
   };
   // The Vault (ADR 0144): built-in items sealed with the installation's key wrapper, plus the external sources
   // (1Password, Bitwarden, a module's) the adapters bring.

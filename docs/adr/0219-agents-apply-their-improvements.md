@@ -1,6 +1,7 @@
 # 0219. Agents apply their improvements
 
-- Status: Accepted
+- Status: Accepted. A file that runs, on a team skill, goes on to the skill's person responsible since
+  [0348](0348-who-edits-a-skill.md).
 - Date: 2026-11-24
 - Amends: ADR 0017 §6 (promotion with a human gate), ADR 0092 (whoever may make each change decides it; §5 amended),
   ADR 0120 (memory and skills an agent changes; "Confirmar" on a memory), ADR 0137 §4 (the right hand's settings card

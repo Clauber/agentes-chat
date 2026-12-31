@@ -1,6 +1,6 @@
 import { type Approval, useApproval, useApprovalTrigger, useChannels } from "@agenteschat/client";
 import { asOfNow } from "@agenteschat/client/lib/approval-card";
-import { approvalWords } from "@agenteschat/client/lib/approval-origin";
+import { approvalWords, writtenWhy } from "@agenteschat/client/lib/approval-origin";
 import { approvalPlace } from "@agenteschat/client/lib/approval-review";
 import { approvalWaitsFor } from "@agenteschat/client/lib/approval-words";
 import { relativeTime, whenAt } from "@agenteschat/client/lib/format";
@@ -34,7 +34,7 @@ import { router } from "@/ui/navigation";
 import { SPACE } from "@/ui/rhythm";
 import type { AskAnswer } from "../chat/asks";
 import { useApprovalAnswer } from "../chat/cards";
-import { parseInline } from "../chat/logic";
+import { parseAfter } from "../chat/logic";
 import { Spans } from "../chat/MessageSpans";
 import { chatHref } from "../links/logic";
 import { AgentFace } from "../shared/Face";
@@ -238,7 +238,7 @@ function Request({ approval: a }: { approval: Approval }) {
         </Text>
         {why ? (
           <Text variant="body" tone="ink2">
-            <Spans inline={parseInline(why)} line="body" />
+            <Spans inline={parseAfter(writtenWhy(a), why)} line="body" />
           </Text>
         ) : null}
         {/* What a yes covers, for an access or a link: a sentence of its own, not a place. */}

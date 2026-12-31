@@ -359,13 +359,13 @@
     "to": "À qui",
     "line": "Ajoutez un mot, si vous voulez",
     "send": "Envoyer à {{name}}",
-    "pick": "Choisissez un agent",
+    "pick": "Choisissez une destination",
     "more": "+{{count}}",
     "firstTen": "Les {{count}} premiers partent dans ce message.",
     "waiting": "Réception…",
     "nothing": "Rien à partager",
     "nothingHint": "Ouvrez ce que vous voulez envoyer et touchez Partager.",
-    "noneTakes": "Aucun agent ici ne reçoit vos messages",
+    "noneTakes": "Personne ici ne reçoit vos messages",
     "noAgents": "Aucun agent pour l'instant",
     "noAgentsHint": "Créez-en un et il apparaît ici, prêt à recevoir.",
     "createAgent": "Créer un agent"
@@ -1355,6 +1355,10 @@
     "accountNoWorkspace": "Pas encore d'espace de travail",
     "teamServerLeadShort": "La même que vous ouvrez dans le navigateur.",
     "teamServerQuestion": "Quelle est l'adresse du serveur ?",
+    "twoStep": {
+      "noApp": "Aucune application d'authentification trouvée. Copiez la clé dans la vôtre.",
+      "share": "Enregistrer ailleurs"
+    },
     "computerSignIn": {
       "title": "Se connecter sur un ordinateur",
       "stepOpen": "Sur l'ordinateur, ouvrez {{server}}.",
@@ -2998,7 +3002,7 @@
       "screenIos": "Appuyez longuement sur une zone vide de l’écran d’accueil. Touchez Modifier puis Ajouter un widget, ou touchez +. Recherchez agentes et ajoutez le widget.",
       "screenChoose": "Pour choisir le contenu, appuyez longuement sur le widget et touchez Modifier le widget.",
       "screenLatest": "Cet iPhone affiche le dernier widget autorisé.",
-      "screenAndroid": "Appuyez longuement sur une zone vide de l’écran d’accueil. Touchez Widgets, recherchez agentes et choisissez votre widget."
+      "screenAndroid": "Appuyez longuement sur une zone vide de l’écran d’accueil. Touchez Widgets, recherchez agentes et ajoutez le widget. Pour choisir le contenu, appuyez longuement sur le widget et ouvrez ses paramètres."
     },
     "example": {
       "stats1": "Visiteurs",
@@ -3112,7 +3116,7 @@
     },
     "threads": {
       "title": "Chaque sujet dans sa propre discussion",
-      "text": "Maintenez un message pour répondre dans un fil ou en faire une mission.",
+      "text": "Suivez un fil ou soyez mentionné dans un fil, et il apparaît ici.",
       "action": "Aller aux discussions"
     },
     "chats": {
@@ -3446,7 +3450,7 @@
     "orderSub": "À la limite, les agents passent au compte suivant.",
     "orderGroup": "{{plan}} · {{computer}}",
     "keyFallback": "Continuer avec la clé d'API quand tous les abonnements sont à la limite",
-    "keyFallbackHint": "Après le dernier compte, les agents continuent avec la clé d'API du workspace, facturée à l'usage. Les missions ne passent jamais à la clé.",
+    "keyFallbackHint": "Après le dernier compte, les agents continuent avec la clé d'API du workspace, facturée à l'usage.",
     "keyFallbackLocked": "Seul un admin modifie ceci.",
     "limits": "Limites",
     "usage": "Utilisation par agent",

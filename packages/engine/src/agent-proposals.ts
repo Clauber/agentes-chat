@@ -41,6 +41,7 @@ import {
 } from "./audience";
 import { setAgentBrain } from "./brain-settings";
 import { namesChannel, requireChannelAccess, typedChannelName } from "./channels";
+import { isForSql } from "./connectors/audience";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { prefixService, toolPrefixOf, toolPrefixOfConnection } from "./connectors/connections";
 import { isCustom } from "./connectors/custom";
@@ -350,6 +351,7 @@ async function offerOf(db: Database, at: DraftPlace): Promise<Offer> {
           eq(connectorConnections.orgId, at.orgId),
           isNull(connectorConnections.revokedAt),
           isNull(connectorConnections.ownerUserId),
+          isForSql(at.personId ?? null),
         ),
       )
       .orderBy(asc(connectorConnections.createdAt)),

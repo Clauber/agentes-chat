@@ -53,6 +53,7 @@ import { type AutonomySettings, autonomySettings, chosenAutonomy } from "./auton
 import { isComputerBrain } from "./brains/types";
 import { resolveBudgetPaused } from "./budget-paused-rows";
 import { caches } from "./cache";
+import { isForSql } from "./connectors/audience";
 import { activeService } from "./connectors/transport";
 import { hasLearnedSection, moveLearnedSections } from "./context/learned-sections";
 import { modelInfoFor, usableCredentialRow } from "./credentials";
@@ -502,7 +503,7 @@ export async function createAgent(
         const apps = await tx
           .select({ id: connectorConnections.id })
           .from(connectorConnections)
-          .where(and(activeService(orgId), isNull(connectorConnections.ownerUserId)));
+          .where(and(activeService(orgId), isNull(connectorConnections.ownerUserId), isForSql(actorId)));
         await grantScopes(
           tx,
           orgId,

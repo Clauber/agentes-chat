@@ -10,8 +10,8 @@ import { sessions, users } from "./auth";
  *
  * Android phones carry their FCM registration token (ADR 0152), iPhones their APNs device token with the app
  * it belongs to (ADR 0178). Browsers
- * (`web`) carry their Web Push subscription: the endpoint in `token` and its keys in `webKeys`, and belong
- * to the session that turned them on (`sessionId`).
+ * (`web`) carry their Web Push subscription: the endpoint in `token` and its keys in `webKeys`. Each belongs
+ * to the session that registered it (`sessionId`).
  */
 export const pushDevices = pgTable(
   "push_devices",
@@ -29,8 +29,8 @@ export const pushDevices = pgTable(
     /** A browser's subscription keys pushes are encrypted to (RFC 8291): `p256dh` and `auth`, base64url. */
     webKeys: jsonb().$type<{ p256dh: string; auth: string }>(),
     /**
-     * A browser's session (ADR 0071): it hears pushes only while that session lasts, and goes with it
-     * (signing out, everywhere too). Phones have none.
+     * The session that registered it (ADR 0071): it goes with that session (signed out here or from another device, a
+     * password reset). Null: a phone that hasn't registered since phones say theirs (`forgetUnboundPhones`).
      */
     sessionId: text().references(() => sessions.id, { onDelete: "cascade" }),
     /** An iPhone's app: its bundle id, the APNs topic its pushes go to (ADR 0178). Null: the sender's first app. */
@@ -73,6 +73,8 @@ export const liveActivityDevices = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     /** The app install's own id: registering again from it updates this row. */
     installId: text().notNull(),
+    /** The session that registered it, as a push device's: it goes with that session. */
+    sessionId: text().references(() => sessions.id, { onDelete: "cascade" }),
     /** The app's push-to-start token (hex, iOS 17.2+): starts an activity when none runs. */
     pushToStartToken: text(),
     /** The running activity's id and its push token (hex): what updates and ends it. Null: none known. */
@@ -105,7 +107,7 @@ export const liveActivityDevices = pgTable(
     /** Every write moves it: a refresh writes only over the row as it read it. */
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [unique().on(t.userId, t.installId)],
+  (t) => [unique().on(t.userId, t.installId), index().on(t.sessionId)],
 );
 
 /**

@@ -6,10 +6,13 @@
     "NSMicrophoneUsageDescription": "Per registrare messaggi vocali e parlare nelle chiamate.",
     "NSLocationWhenInUseUsageDescription": "Per condividere la tua posizione con un agente, solo quando tocchi Condividi sulla sua richiesta.",
     "Localizable.strings": {
-      "Dashboard widget": "Widget del pannello",
+      "Content": "Contenuto",
+      "Automatic": "Automatico",
       "Choose a widget": "Scegli un widget",
-      "See the latest data from a dashboard.": "Consulta i dati più recenti di un pannello.",
-      "Open a widget in agentes and add it to your Home Screen.": "Apri un widget in agentes e aggiungilo alla schermata Home."
+      "Your team and dashboards": "Il tuo team e i pannelli",
+      "Your agents at work, or the latest data from a dashboard.": "I tuoi agenti al lavoro o i dati più recenti di un pannello.",
+      "Your team": "Il tuo team",
+      "Open the app to see your agents": "Apri l’app per vedere i tuoi agenti"
     }
   }
 }

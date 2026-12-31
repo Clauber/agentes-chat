@@ -217,9 +217,11 @@ export function AgentFace({
   author?: boolean;
 }) {
   const dir = useRowDirectory();
-  const look = agentLook(agentId ? dir.anyAgent(agentId) : undefined);
+  const agent = agentId ? dir.anyAgent(agentId) : undefined;
+  const look = agentLook(agent);
   const moment = { gaze, expression, bodyless, radius, ground };
-  if (presence && agentId)
+  // Out of the team it is nowhere to be found: no badge, where "free" would say it answers.
+  if (presence && agentId && !agent?.former)
     return (
       <PresentAgentFace
         agentId={agentId}

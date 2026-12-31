@@ -1113,6 +1113,73 @@
         },
         "required": ["people"]
       },
+      "OperatorAccessRecords": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "address": {
+                  "type": ["string", "null"],
+                  "description": "The network address; null when unknown, or kept under another `AGENTES_SECRET`."
+                },
+                "client": {
+                  "type": "string",
+                  "enum": ["web", "desktop", "phone", "app"],
+                  "description": "A browser, the desktop app, the phone app, or an AI app or token that acts for the person."
+                },
+                "program": {
+                  "type": ["string", "null"]
+                },
+                "os": {
+                  "type": ["string", "null"]
+                },
+                "country": {
+                  "type": ["string", "null"]
+                },
+                "way": {
+                  "type": "string",
+                  "enum": [
+                    "used",
+                    "failed",
+                    "password",
+                    "email_code",
+                    "google",
+                    "github",
+                    "apple",
+                    "second_step",
+                    "recovery_code",
+                    "device",
+                    "owner",
+                    "other"
+                  ],
+                  "description": "`used`: signed-in requests. `failed`: refused sign-ins. Any other: a sign-in, by that way."
+                },
+                "times": {
+                  "type": "integer",
+                  "description": "Sign-ins or refused tries; 0 for `used`."
+                },
+                "firstAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "lastAt": {
+                  "type": "string",
+                  "format": "date-time"
+                }
+              },
+              "required": ["address", "client", "program", "os", "country", "way", "times", "firstAt", "lastAt"]
+            }
+          },
+          "truncated": {
+            "type": "boolean",
+            "description": "More than 5000: ask for a shorter period."
+          }
+        },
+        "required": ["records", "truncated"]
+      },
       "OperatorEventPage": {
         "type": "object",
         "properties": {
@@ -1141,7 +1208,7 @@
           },
           "type": {
             "type": "string",
-            "description": "`user.signed_up`, `session.created`, `user.deletion_requested`, `user.deletion_canceled`, `user.deleted`, `organization.created`, `organization.deletion_requested`, `organization.deletion_canceled`, `organization.plan_move_requested`, `organization.deleted`, `invitation.created`, `agent.created`, `agent.deleted`, `mail.sent`, `mail.bounced`, `mail.complained`, `run.finished`, `run.hop_limit`, `task.finished`, `desktop_control.ended`, `content.viewed`, `support.requested`, `support.replied`, `platform_ai.threshold`, `account.failure`, `desktop.started`, `surface.cap_reached`, `outside_access.granted`, `outside_access.denied` or `outside_access.ended` (ADR 0056 §5 lists each one's `data`; ADR 0191 the last three's). Ignore types you don't know: new ones keep v1."
+            "description": "`user.signed_up`, `session.created`, `user.deletion_requested`, `user.deletion_canceled`, `user.deleted`, `organization.created`, `organization.deletion_requested`, `organization.deletion_canceled`, `organization.plan_move_requested`, `organization.deleted`, `invitation.created`, `agent.created`, `agent.deleted`, `mail.sent`, `mail.bounced`, `mail.complained`, `run.finished`, `run.hop_limit`, `task.finished`, `desktop_control.ended`, `content.viewed`, `access_records.viewed`, `support.requested`, `support.replied`, `platform_ai.threshold`, `account.failure`, `desktop.started`, `surface.cap_reached`, `outside_access.granted`, `outside_access.denied` or `outside_access.ended` (ADR 0056 §5 lists each one's `data`; ADR 0191 the last three's). Ignore types you don't know: new ones keep v1."
           },
           "orgId": {
             "type": ["string", "null"],
@@ -11882,6 +11949,103 @@
           },
           "409": {
             "description": "Refused as the workspace stands",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/review/users/{userId}/access-records": {
+      "get": {
+        "tags": ["Operator"],
+        "summary": "From where and with what one account was used in a period, oldest first",
+        "description": "What this server keeps for `ACCESS_RECORDS_DAYS` (ADR 0353), a deleted account's too: one row per day (UTC), address, program and way, with its first and last time. Never with the read-only token. The read is recorded first, as `access_records.viewed` in the events.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200
+            },
+            "required": true,
+            "name": "userId",
+            "in": "path"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 500,
+              "description": "Why it is read (a sample, a report, a case): kept in the `content.viewed` event."
+            },
+            "required": true,
+            "description": "Why it is read (a sample, a report, a case): kept in the `content.viewed` event.",
+            "name": "reason",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 200,
+              "description": "Who reads it: an operator, or the service that samples."
+            },
+            "required": true,
+            "description": "Who reads it: an operator, or the service that samples.",
+            "name": "operator",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Used at or after."
+            },
+            "required": true,
+            "description": "Used at or after.",
+            "name": "from",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "description": "Used before."
+            },
+            "required": true,
+            "description": "Used before.",
+            "name": "to",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperatorAccessRecords"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or wrong token",
             "content": {
               "application/json": {
                 "schema": {

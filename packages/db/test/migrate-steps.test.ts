@@ -178,7 +178,10 @@ async function lockedMigration(locked: number, code = "55P03") {
   });
   /** Whether each try that gave up had left the first migration's table behind. */
   const left: Promise<unknown>[] = [];
-  const failed = await migrateInSteps(drizzle(pg), folder, undefined, () => {
+  /** What each of them was told to be. */
+  const deadlocks: boolean[] = [];
+  const failed = await migrateInSteps(drizzle(pg), folder, undefined, (deadlock) => {
+    deadlocks.push(deadlock);
     left.push(pg.query("select to_regclass('first') as t").then(({ rows }) => (rows[0] as { t: unknown }).t));
   }).then(
     () => null,
@@ -194,16 +197,34 @@ async function lockedMigration(locked: number, code = "55P03") {
   setSystemTime();
   await pg.close();
   rmSync(folder, { recursive: true });
-  return { failed, left: await Promise.all(left), ...state };
+  return { failed, left: await Promise.all(left), deadlocks, ...state };
 }
 
 test("a step that waited too long for a lock is rolled back whole and tried again, for minutes at most", async () => {
-  expect(await lockedMigration(2)).toEqual({ failed: null, left: [null, null], tries: 3, applied: 2 });
+  expect(await lockedMigration(2)).toEqual({
+    failed: null,
+    left: [null, null],
+    deadlocks: [false, false],
+    tries: 3,
+    applied: 2,
+  });
   const stuck = await lockedMigration(1_000);
   expect(stuck).toMatchObject({ failed: "55P03", applied: 0 });
   expect(stuck.left.length).toBe(30);
   // Of two that wait for each other, Postgres may end the migration.
-  expect(await lockedMigration(1, "40P01")).toEqual({ failed: null, left: [null], tries: 2, applied: 2 });
+  expect(await lockedMigration(1, "40P01")).toEqual({
+    failed: null,
+    left: [null],
+    deadlocks: [true],
+    tries: 2,
+    applied: 2,
+  });
   // Any other error is final.
-  expect(await lockedMigration(1, "23505")).toEqual({ failed: "23505", left: [], tries: 1, applied: 0 });
+  expect(await lockedMigration(1, "23505")).toEqual({
+    failed: "23505",
+    left: [],
+    deadlocks: [],
+    tries: 1,
+    applied: 0,
+  });
 }, 60_000);

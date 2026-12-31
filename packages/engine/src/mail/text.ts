@@ -58,6 +58,14 @@ export function withoutHalfLink(snippet: string): string {
 export const formatAddress = (a: MailAddress | null | undefined) =>
   !a ? "(unknown)" : a.name ? `${oneLine(a.name, 80)} <${a.address}>` : a.address;
 
+const SENDER = /^(?:(.*) )?<((?:"(?:[^"\\]|\\.)*"|[^\s<>"]+)@[^\s<>@]+)>$/s;
+
+/** The two parts of a sender written by `formatAddress`. A name may hold any address: the real one is what ends it. */
+export function senderParts(sender: string): { name: string; address: string } {
+  const [, name = "", address] = SENDER.exec(sender) ?? [];
+  return address ? { name, address } : { name: "", address: sender };
+}
+
 export const normalizeAddress = (s: string) => s.trim().toLowerCase();
 
 /** The domain of an address, lowercased (empty when it has no `@`). */

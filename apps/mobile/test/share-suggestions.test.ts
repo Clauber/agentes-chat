@@ -71,12 +71,12 @@ describe("the agents in the share sheet's suggestions", () => {
     expect(at).toBeLessThan(names.indexOf("expo-share-intent"));
   });
 
-  test("a pick names its workspace and agent, read back from the extension's link", () => {
+  test("a pick names its workspace and who it goes to, read back from the extension's link", () => {
     const id = suggestionId("org-1", "agent-2");
-    expect(pickedOf(id)).toEqual({ orgId: "org-1", agentId: "agent-2" });
+    expect(pickedOf(id)).toEqual({ orgId: "org-1", id: "agent-2" });
     // The extension escapes everything but letters and digits.
     const link = `agenteschat://dataUrl=agenteschatShareKey?nonce=N&to=${encodeURIComponent(id).replace(/-/g, "%2D")}#media`;
-    expect(pickedOfShareLink(link)).toEqual({ orgId: "org-1", agentId: "agent-2" });
+    expect(pickedOfShareLink(link)).toEqual({ orgId: "org-1", id: "agent-2" });
   });
 
   test("a share without a pick, or with one that doesn't read, chooses nobody", () => {

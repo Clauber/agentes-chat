@@ -30,6 +30,9 @@ import type { DesktopServerWorkspaces } from "./workspaces";
 export const inDesktopApp = () =>
   typeof window !== "undefined" && Boolean((window as { __agentesDesktop?: unknown }).__agentesDesktop);
 
+/** What the app's requests carry, as the phone app's say `mobile`. */
+export const DESKTOP_CLIENT_HEADERS = { "X-Agentes-Client": "desktop" };
+
 export type DesktopPlatform = "mac" | "windows" | "linux";
 
 /** The system the app runs on; apps from before Windows and Linux say nothing, and were Macs. */

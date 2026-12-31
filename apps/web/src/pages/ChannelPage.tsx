@@ -218,6 +218,7 @@ import {
   parseMissionCommand,
   taskNoticeOf,
 } from "@agenteschat/client/lib/missions";
+import { MISSIONS_RETIRED } from "@agenteschat/client/lib/missions-retired";
 import { noAiCardOf } from "@agenteschat/client/lib/no-ai";
 import {
   isSystemLine,
@@ -314,6 +315,7 @@ import {
   FORMAT_KINDS,
   type FormatKind,
   focusAtEnd,
+  holdFoot,
   Icon,
   Input,
   isIdHandle,
@@ -1132,7 +1134,7 @@ export function ChannelSkeleton({
           <div className="channel__spacer" aria-hidden="true" />
           <SkeletonConversationRows />
         </div>
-        <div className="channel__composer">
+        <div ref={holdFoot} className="channel__composer">
           <div className="ac-composer channel__composer-skeleton" aria-hidden="true">
             <span className="channel__composer-skeleton-line" />
             <div className="ac-composer__tools">
@@ -1184,11 +1186,12 @@ function ChannelView({
   const messages = thread ? threadMessages : channelMessages;
   // A coding task enriches its own thread in the normal panel. A task posted as a reply
   // in an existing discussion must leave that discussion's header and root alone.
-  const session = useMemo(
+  const openedFor = useMemo(
     () =>
       thread && chrome?.openThread && readable ? codingRoot(threadMessages.data ?? [], channel.id, thread.id) : null,
     [thread, chrome?.openThread, readable, threadMessages.data, channel.id],
   );
+  const session = openedFor?.shared ? null : openedFor;
   // Our notifications ask, under the message it follows in the channel's own list (never a thread's, never read only).
   const topLevel = useMemo(() => channelMessages.data?.filter((m) => !m.threadId), [channelMessages.data]);
   const pushAsk = usePushAsk(thread || !isMember ? undefined : topLevel);
@@ -2701,8 +2704,10 @@ function ChannelView({
       setPanel({ id: threadId, reply: false, focus: messageId });
     } else openNotification(waitingOpen(item), org.id);
   };
+  const dmAgent = chrome?.dmAgentId ? dir.agentById.get(chrome.dmAgentId) : undefined;
   // A DM with an agent: its tasks (ADR 0128), a pill in the header while it has any, opening them in the side panel.
-  const tasksAgentId = chrome?.dmAgentId && !thread ? chrome.dmAgentId : null;
+  // None for an archived agent, whose DM only opens to read.
+  const tasksAgentId = dmAgent && !thread ? dmAgent.id : null;
   // Run events here update the pill live. Poll every 15 s for changes elsewhere: each read covers the
   // workspace's tasks, and an agent's DM is the screen most often left open.
   const taskView = useTaskManager(org.id, {
@@ -2725,7 +2730,6 @@ function ChannelView({
 
   // `[[` in the composer links wiki pages.
   const wikiPages = useWikiTree(org.id);
-  const dmAgent = chrome?.dmAgentId ? dir.agentById.get(chrome.dmAgentId) : undefined;
   const conversationLook = useConversationLook(
     Boolean(chrome?.dmAgentId || chrome?.dmPersonId || thread?.channelKind === "dm"),
     dmAgent ? colorOf(dmAgent) : undefined,
@@ -2786,10 +2790,10 @@ function ChannelView({
         },
       ]
     : [];
-  // Mission commands (English, like the server's): `/mission` anywhere with an agent; the rest in a mission's thread.
+  // Mission commands (English, like the server's), in the thread of an open one; none starts since they were retired.
   const threadMission = useThreadMission(org.id, thread?.id);
   const homeMission = threadMission.data && isOpenMission(threadMission.data) ? threadMission.data : null;
-  if (commandAgent && !homeMission) {
+  if (!MISSIONS_RETIRED && commandAgent && !homeMission) {
     commands.push({
       key: "mission",
       label: "/mission",
@@ -3215,7 +3219,7 @@ function ChannelView({
       edit.save(text, (message) => changeOlder(message, false));
       return;
     }
-    if (attached.length === 0 && parseMissionCommand(text)) {
+    if (attached.length === 0 && (threadMission.data || !MISSIONS_RETIRED) && parseMissionCommand(text)) {
       void runCommand(text);
       return;
     }
@@ -3951,6 +3955,7 @@ function ChannelView({
                           dock={dockOn ? requestDock : null}
                           stop={stopTarget?.runId}
                           drawn={rowDrawn}
+                          sharedRoot={openedFor?.shared ? openedFor.threadId : null}
                           seat={{
                             orgId: org.id,
                             channelId: channel.id,
@@ -4150,7 +4155,7 @@ function ChannelView({
                                     consultGroups={consultGroups}
                                     seenId={thread ? null : seenId}
                                     from={repliesPending || introPending || seeking ? 0 : firstRow}
-                                    codingRoot={session}
+                                    codingRoot={openedFor}
                                     codingAction={codingAction}
                                     openThreadId={panel?.id ?? null}
                                   />
@@ -4190,7 +4195,7 @@ function ChannelView({
                             )}
                           </section>
                         </RowsProvider>
-                        <div className="channel__composer">
+                        <div ref={holdFoot} className="channel__composer">
                           {/* Over its top edge, stacked up from there and taking no room in the conversation: the
                               day's greeting stands on it, the ways down to the latest messages float over that. */}
                           <div className="channel__floor">
@@ -5013,11 +5018,11 @@ const Timeline = memo(function Timeline({
       );
       continue;
     }
-    // Keep the agent's acknowledgement in the conversation. Legacy roots only restate the header.
+    // Keep the agent's acknowledgement in the conversation. Legacy roots only restate the header, or are the card.
     if (m.id === codingRoot?.threadId) {
       rows.push(<CodingOrigin key={`request-${item.key}`} root={m} requestId={codingRoot.requestId} />);
       afterRelayed = true;
-      if (!codingAcknowledged(m)) continue;
+      if (!codingAcknowledged(m) && !codingRoot.shared) continue;
     }
     const special = threadRow(item.key, m);
     if (special) {
@@ -5292,6 +5297,8 @@ function RunClock({ run }: { run: LiveRun }) {
 const RowStopContext = createContext<string | undefined>(undefined);
 /** Told when a run's live row is drawn, so the view measures which blocks are in view again. */
 const RowDrawnContext = createContext<(() => void) | undefined>(undefined);
+/** The root of a thread opened for a coding session that holds others too: its card shows there, as theirs do. */
+const SharedRootContext = createContext<string | null>(null);
 
 /**
  * Rows share the request registry and dock, emoji labels, the run they can stop and a callback to report a draw.
@@ -5304,6 +5311,7 @@ function RowsProvider({
   dock,
   stop,
   drawn,
+  sharedRoot,
   seat,
   code,
   children,
@@ -5314,6 +5322,7 @@ function RowsProvider({
   dock: RequestDock | null;
   stop: string | undefined;
   drawn: () => void;
+  sharedRoot: string | null;
   seat: Omit<Parameters<typeof ConversationSeat>[0], "children">;
   code: boolean;
   children: ReactNode;
@@ -5325,7 +5334,9 @@ function RowsProvider({
           <RequestDockProvider value={dock}>
             <RowDrawnContext.Provider value={drawn}>
               <RowStopContext.Provider value={stop}>
-                <ConversationEmojiLabels.Provider value={emoji}>{children}</ConversationEmojiLabels.Provider>
+                <SharedRootContext.Provider value={sharedRoot}>
+                  <ConversationEmojiLabels.Provider value={emoji}>{children}</ConversationEmojiLabels.Provider>
+                </SharedRootContext.Provider>
               </RowStopContext.Provider>
             </RowDrawnContext.Provider>
           </RequestDockProvider>
@@ -6043,6 +6054,7 @@ const MessageLine = memo(function MessageLine({
   const dir = useDirectory(org.id);
   const actions = useChannelActions();
   const pushAsk = useContext(PushAskContext);
+  const sharedRoot = useContext(SharedRootContext) === m.id;
   // Its own thread only: a reply landing in another thread doesn't draw this row again.
   const threadLine = useChannelThread((view) => view?.lines.get(m.id));
   const inChannel = useChannelThread((view) => view !== null);
@@ -6084,9 +6096,9 @@ const MessageLine = memo(function MessageLine({
   const choiceReply = Boolean(m.meta?.choiceReply);
   // My own message with a code block or a table: the bubble takes the row's whole width.
   const wide = useMemo(() => own && hasWideBlock(body), [own, body]);
-  // A long message from one agent to another, or the report of work another agent handed it (ADR 0034): its first
-  // paragraph and "Ver mais", which opens the rest in place. In a thread view (no panel), where it is already read, it
-  // stays whole.
+  // A long message from one agent to another, or the report of work another agent handed it (ADR 0034): how it starts
+  // and "Ver mais", which opens the rest in place. In a thread view (no panel), where it is already read, it stays
+  // whole.
   const foldsTalk = !live && !m.local && !readOnly && Boolean(actions?.openThread);
   const talk = useMemo(
     () =>
@@ -6225,6 +6237,8 @@ const MessageLine = memo(function MessageLine({
   const coding = m.author.type === "agent" && !m.local ? codingTaskId(meta) : null;
   const acknowledgement = codingAcknowledged(m);
   const codingCard = coding && !acknowledgement;
+  // Its thread's header stands for the card, but for one that holds other sessions.
+  const cardUnder = acknowledgement && (inChannel || sharedRoot);
   const codingEntry = coding && (
     <CodingTaskCard key={coding} id={coding} message={m} fallback={body} readOnly={readOnly} />
   );
@@ -6872,19 +6886,13 @@ const MessageLine = memo(function MessageLine({
               {actionCard && <ActionCard message={m} />}
               {filesFix && m.author.id && <FailedRunFix code={filesFix} agentId={m.author.id} />}
               {m.author.type === "agent" && !m.local && m.meta?.replyChips ? <ReplyChips message={m} /> : null}
-              {!(acknowledgement && inChannel) && pushOffer}
+              {!cardUnder && pushOffer}
               {usageWait?.closed ? (
                 <UsageWaitClosed message={m} wait={{ ...usageWait, closed: usageWait.closed }} />
               ) : (
                 usageWait && !usageWait.canceled && !usageWait.ended && <UsageWaitCancel message={m} wait={usageWait} />
               )}
-              {question && (
-                <QuestionCard
-                  question={question}
-                  asker={helping ? name : undefined}
-                  why={typeof meta.why === "string" ? meta.why : undefined}
-                />
-              )}
+              {question && <QuestionCard question={question} asker={helping ? name : undefined} meta={meta} />}
               {secretRequest &&
                 (secretRequest.items ? (
                   <SecretItemsCard request={secretRequest} runId={m.agentRunId} />
@@ -6913,7 +6921,7 @@ const MessageLine = memo(function MessageLine({
               {/* Everyone's reactions (👍/👎 on an agent's reply are its feedback, in the same pills). */}
               {!m.local && !m.deleted && !readOnly && <MessageReactions reactions={reactions} />}
               {/* A "Responder" thread went on from here: its line (opens the panel). */}
-              {acknowledgement && inChannel && (
+              {cardUnder && (
                 <>
                   {codingEntry}
                   {pushOffer}

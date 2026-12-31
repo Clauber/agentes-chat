@@ -698,6 +698,7 @@ describe("a consulted agent's words here (relayedAnswers)", () => {
       { secretRequest: {} },
       { files: [] },
       { actionCard: {} },
+      { codingTask: { id: "c1" } },
     ])
       expect(relayOf([row("a", "atlas", "atlas-run", "words", meta), row("t", "theo", "r")]).relayed).toEqual([]);
     // Another agent's message, or a run that answers no question here, is no relay either.

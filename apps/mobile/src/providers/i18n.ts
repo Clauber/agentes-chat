@@ -7,7 +7,7 @@ import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
 import { FEATURES } from "@/features/i18n/locales";
 import { DEFAULT_LOCALE, pickLocale, withMobileKeys } from "@/i18n/merge";
-import { withPluralGaps } from "@/i18n/plurals";
+import { pluralForm, withPluralGaps } from "@/i18n/plurals";
 import { readValueSync, writeValue } from "@/lib/storage";
 
 /**
@@ -128,6 +128,9 @@ export function setupI18n(): typeof i18n {
   // i18next's own `list` format is Intl.ListFormat, which Hermes lacks.
   if (typeof Intl.ListFormat === "undefined")
     i18n.services.formatter?.add("list", (v: string[], lng?: string) => formatList(lng ?? i18n.language, v));
+  // Nor has it Intl.PluralRules, without which i18next gives every language English's two forms.
+  if (typeof Intl.PluralRules === "undefined")
+    i18n.services.pluralResolver.getSuffix = (code: AppLocale, n: number) => `_${pluralForm(code, n)}`;
   return i18n;
 }
 

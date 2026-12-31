@@ -8,6 +8,8 @@ import {
   useMembers,
   useSetShowActivity,
   useSettings,
+  useSignIns,
+  useTwoStep,
 } from "@agenteschat/client";
 import { formatTimeLeft } from "@agenteschat/client/lib/actions";
 import {
@@ -18,8 +20,10 @@ import {
   REAUTH_SIGN_IN,
 } from "@agenteschat/client/lib/errors";
 import { CODE_LENGTH, typedCode } from "@agenteschat/client/lib/join-requests";
+import { RECENT_SIGN_INS_OPEN } from "@agenteschat/client/lib/notifications";
 import { browserTimezone, isTimeZone } from "@agenteschat/client/lib/routines";
 import { isEmail } from "@agenteschat/client/lib/text";
+import { twoStepStatus } from "@agenteschat/client/lib/two-step";
 import {
   AffixInput,
   Alert,
@@ -70,8 +74,9 @@ import { LanguageSelect } from "./LanguageSelect";
 /**
  * Configurações › Sua conta: your profile in this workspace (its time zone too), your e-mail and language, whether
  * agents' work shows under their replies, where the app opens, whether your browsers send usage data, opening the
- * phone app, a password for an account without one, the people you blocked here (ADR 0347), your plans' limits (ADR 0063 §5), and last, deleting the
- * account. How the app and conversations look is Aparência's (`AppearanceSettings.tsx`, ADR 0159 addendum of 2026-12-13).
+ * phone app, a password for an account without one, two-step sign-in (ADR 0352), your recent sign-ins (ADR 0353), the
+ * people you blocked here (ADR 0347), your plans' limits (ADR 0063 §5), and last, deleting the account. How the app and
+ * conversations look is Aparência's (`AppearanceSettings.tsx`, ADR 0159 addendum of 2026-12-13).
  */
 export function AccountSection() {
   const { t, i18n } = useTranslation();
@@ -81,6 +86,7 @@ export function AccountSection() {
   const api = useApi();
   const plans = ownPlanLines(t, useAiAccounts(org.id).data, dir.agents, me.user.id);
   const showActivity = useSetShowActivity(org.id);
+  const twoStep = useTwoStep(me.user.twoStep === true).data;
   // Product analytics, about the person on every device: only where the server sends it.
   const usage = useAnalyticsSwitch();
   const toast = useToast();
@@ -94,6 +100,7 @@ export function AccountSection() {
   // so a sign-in again comes back to them, as deleting the workspace is (`?delete=1`).
   const [, setAccount] = useOpenParam("account");
   const mine = dir.memberById.get(me.user.id);
+  const signIns = useSignIns().data;
   return (
     <>
       <Card aria-label={t("shell.profile")}>
@@ -152,6 +159,21 @@ export function AccountSection() {
             title={t(me.user.hasPassword === false ? "shell.addPassword" : "shell.newPassword")}
             onOpen={() => setAccount("password")}
           />
+          {me.user.twoStep !== undefined && (
+            <SettingRow
+              id="account-two-step"
+              title={t("twoStep.title")}
+              status={twoStepStatus(t, i18n.language, twoStep, me.user.twoStep)}
+              onOpen={() => setAccount("two-step")}
+            />
+          )}
+          {signIns?.recent && (
+            <SettingRow
+              id="account-recent-sign-ins"
+              title={t("signIns.recent.title")}
+              onOpen={() => setAccount(RECENT_SIGN_INS_OPEN)}
+            />
+          )}
           <BlockedPeopleRow />
         </SettingRows>
       </Card>

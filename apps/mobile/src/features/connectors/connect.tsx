@@ -220,7 +220,8 @@ function useJustConnected() {
   const read = <T,>(queryKey: readonly unknown[]) =>
     qc
       .getQueryCache()
-      .findAll({ queryKey })
+      // Who each app is for is kept under the connections, to be read again with them: it is no list of them.
+      .findAll({ queryKey, predicate: (query) => query.queryKey.at(-1) !== "audiences" })
       .sort((a, b) => b.state.dataUpdatedAt - a.state.dataUpdatedAt)
       .flatMap((query) => (query.state.data as T[] | undefined) ?? []);
   return (id: string) =>

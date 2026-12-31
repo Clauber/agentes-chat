@@ -24,10 +24,20 @@ const plainText = (text: string) =>
     .map((p) => p.text)
     .join("");
 
-/** Splits a marked sentence into text, bold names and faced names. */
+/**
+ * Splits a marked sentence into text, bold names and faced names. An agent's faced name that ends the sentence holds
+ * its "…", so a name cut short of room ends in one "…", never two.
+ */
 export function boldNames(text: string): ReactNode[] {
-  return markedPieces(text).map((p, i) =>
-    p.agentId ? (
+  const pieces = markedPieces(text);
+  const last = pieces.at(-1)?.text === "…" && pieces.at(-2)?.agentId ? pieces.length - 2 : -1;
+  return (last < 0 ? pieces : pieces.slice(0, -1)).map((p, i) =>
+    i === last ? (
+      // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
+      <span key={i} className="ac-typing__last">
+        <AgentWho agentId={p.agentId} name={p.text} />…
+      </span>
+    ) : p.agentId ? (
       // biome-ignore lint/suspicious/noArrayIndexKey: the pieces of one sentence, in order
       <AgentWho key={i} agentId={p.agentId} name={p.text} />
     ) : p.personId ? (

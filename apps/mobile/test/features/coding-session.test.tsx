@@ -106,6 +106,28 @@ test("the card opens the session, and its review goes to what changed", async ()
   expect(phone.opened.at(-1)).toContain("/session/cart?review=1");
 });
 
+test("a thread opened for one session shows each as its card once it holds another, under a plain bar", async () => {
+  const sessions = [{ task: task() }, { task: task({ id: "pdf", title: "Export receipts as PDF" }) }];
+  const open = (state: ReturnType<typeof started>) =>
+    openChat({ state, server: (api) => withSessions(api, sessions), threadId: "coding" });
+  const cards = () => controls().filter((name) => name.startsWith("Session in T3 Code, "));
+  const bar = () => controls().find((name) => name.startsWith("On it."));
+  await open(started());
+  expect(bar()).toContain("Ada via T3 Code · Done");
+  expect(cards()).toEqual([]);
+
+  const state = started();
+  const author = { type: "agent", id: ADA_ID } as const;
+  state.messages.push(message({ threadId: "coding", author, body: "PDF", meta: { codingTask: { id: "pdf" } } }));
+  await open(state);
+  expect(bar()).toContain("Thread in #eng");
+  expect(words()).toContain("On it.");
+  expect(cards()).toEqual([
+    expect.stringContaining("Fix the cart total"),
+    expect.stringContaining("Export receipts as PDF"),
+  ]);
+});
+
 test("a pull request merges from the screen, and waits for checks that failed", async () => {
   let merged = 0;
   const merge = (api: ApiClient) => {

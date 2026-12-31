@@ -20,8 +20,13 @@ const meta = {
         "components/wiki/WikiScene.tsx",
         "components/WikiEditor.tsx",
         "components/wiki/WikiAsk.tsx",
+        "components/wiki/WikiActions.tsx",
         "components/wiki/WikiBulk.tsx",
+        "components/wiki/WikiFolders.tsx",
+        "components/wiki/WikiPlaces.tsx",
+        "components/wiki/WikiTree.tsx",
         "components/wiki/WikiProps.tsx",
+        "components/wiki/WikiReplace.tsx",
         "components/wiki/WikiRichEditor.tsx",
       ],
     },
@@ -32,13 +37,72 @@ export default meta;
 const wiki = `/org/${ORG_ID}/wiki`;
 const page = () => within(document.body);
 
-/** The wiki's home: the page tree and what was edited lately. */
+/** The wiki's home: its folders, what was edited lately and what the agents read most. */
 export const Home: StoryObj = screen(wiki, {});
 
 /** No pages yet: the suggested structure. */
 export const Empty: StoryObj = screen(wiki, {
   prepare: (api) => {
     api.wiki.tree = async () => [];
+  },
+});
+
+/** Every page in one list, each with its folder. */
+export const AllPages: StoryObj = screen(`${wiki}?view=all`, {});
+
+/** A folder's own page: the folder in it and its pages. The one made by hand has none yet. */
+const inProcesses = (state: FakeState) => {
+  state.wikiFolders = [{ folder: "Processes/On call", made: true, access: null }];
+  return state;
+};
+export const Folder: StoryObj = screen(`${wiki}?folder=Processes`, { state: inProcesses });
+export const EmptyFolder: StoryObj = screen(`${wiki}?folder=Processes%2FOn%20call`, { state: inProcesses });
+
+/** A link to a folder renamed since. */
+export const FolderGone: StoryObj = screen(`${wiki}?folder=Old%20processes`, {});
+
+/** What can be done with a folder. */
+const folderMenu = async (choice?: string) => {
+  await openMenu("More actions: Processes");
+  if (choice) await press(choice, "menuitem");
+};
+export const FolderMenu: StoryObj = screen(`${wiki}?folder=Processes`, { play: () => folderMenu() });
+
+export const NewFolder: StoryObj = screen(`${wiki}?folder=Processes`, {
+  play: async () => {
+    await folderMenu("New folder here");
+    await dialogOpen("New folder");
+  },
+});
+
+/** Rename or move, with the folders one can move it into: never itself. */
+export const MoveFolder: StoryObj = screen(`${wiki}?folder=Processes`, {
+  play: async () => {
+    await folderMenu("Rename or move");
+    const dialog = await dialogOpen("Rename or move Processes");
+    await userEvent.click(within(dialog).getByRole("combobox"));
+    await page().findByRole("listbox", {}, { timeout: 5000 });
+  },
+});
+
+export const DeleteFolder: StoryObj = screen(`${wiki}?folder=Processes`, {
+  play: async () => {
+    await folderMenu("Move to trash");
+    await dialogOpen();
+  },
+});
+
+/** Pages picked in a list: the bar that moves or deletes them together. */
+const picked = async () => {
+  for (const title of ["Deploy", "Onboarding"])
+    await userEvent.click(await page().findByRole("checkbox", { name: `Select ${title}` }, { timeout: 5000 }));
+  return within(await page().findByRole("toolbar", { name: "Selection" }, { timeout: 5000 }));
+};
+export const Selected: StoryObj = screen(`${wiki}?folder=Processes`, { play: async () => void (await picked()) });
+export const MoveSelected: StoryObj = screen(`${wiki}?folder=Processes`, {
+  play: async () => {
+    await userEvent.click((await picked()).getByRole("button", { name: "Move" }));
+    await dialogOpen("Move 2 pages");
   },
 });
 
@@ -106,7 +170,7 @@ const openPagesDrawer = async () => {
   if (!window.matchMedia("(max-width: 900px)").matches) return;
   const [button] = await page().findAllByRole("button", { name: "Pages" }, { timeout: 5000 });
   await userEvent.click(button as HTMLElement);
-  await waitFor(() => expect(document.querySelector(".wiki-nav")).toHaveAttribute("data-open"), { timeout: 5000 });
+  await waitFor(() => expect(document.querySelector(".wiki-tree")).toHaveAttribute("data-open"), { timeout: 5000 });
 };
 
 /** A page open for editing, then `after`. */
@@ -155,10 +219,9 @@ const viewing = (view: WikiView) => (state: FakeState) => {
 };
 
 /** The graph of linked pages. */
-export const Graph: StoryObj = screen(wiki, {
+export const Graph: StoryObj = screen(`${wiki}?view=graph`, {
   state: viewing("graph"),
   play: async () => {
-    await press(/^(Graph|See the graph)/);
     await page().findByRole("img", { name: /Graph with/ }, { timeout: 5000 });
   },
 });
@@ -242,22 +305,20 @@ const manyPages = (api: ApiClient) => {
 };
 
 /** A workspace's graph of 40 pages: a few linked groups, many pages with no link, long titles. */
-export const GraphMany: StoryObj = screen(wiki, {
+export const GraphMany: StoryObj = screen(`${wiki}?view=graph`, {
   state: viewing("graph"),
   prepare: manyPages,
   play: async () => {
-    await press(/^(Graph|See the graph)/);
     await page().findByRole("img", { name: "Graph with 40 pages" }, { timeout: 5000 });
   },
 });
 
 /** The same wiki in each of the map's other views: folders in their colours, the agents at the pages they used. */
 const mapView = (view: Exclude<WikiView, "graph">, name: string): StoryObj =>
-  screen(wiki, {
+  screen(`${wiki}?view=graph`, {
     state: viewing(view),
     prepare: manyPages,
     play: async () => {
-      await press(/^(Graph|See the graph)/);
       await page().findByRole("img", { name: `${name} with 40 pages` }, { timeout: 5000 });
     },
   });
@@ -268,11 +329,10 @@ export const MapLines = mapView("lines", "Lines");
 export const MapShelves = mapView("shelves", "Shelves");
 
 /** A page picked from the live feed: its panel, with the pages it links to and the way to open it. */
-export const MapPagePanel: StoryObj = screen(wiki, {
+export const MapPagePanel: StoryObj = screen(`${wiki}?view=graph`, {
   state: viewing("town"),
   prepare: manyPages,
   play: async () => {
-    await press(/^(Graph|See the graph)/);
     await page().findByRole("img", { name: "Town with 40 pages" }, { timeout: 5000 });
     // A `<summary>`, which has no button role.
     await userEvent.click(await page().findByText("Live", {}, { timeout: 5000 }));
@@ -282,18 +342,17 @@ export const MapPagePanel: StoryObj = screen(wiki, {
 });
 
 /** The scenes that are not in sight, in the map's ⋯. */
-export const MapMoreScenes: StoryObj = screen(wiki, {
+export const MapMoreScenes: StoryObj = screen(`${wiki}?view=graph`, {
   state: viewing("brain"),
   prepare: manyPages,
   play: async () => {
-    await press(/^(Graph|See the graph)/);
     await page().findByRole("img", { name: "Brain with 40 pages" }, { timeout: 5000 });
     await openMenu("Map view");
   },
 });
 
 /** A wiki of one page: its dot in the middle, its name under it. */
-export const GraphOne: StoryObj = screen(wiki, {
+export const GraphOne: StoryObj = screen(`${wiki}?view=graph`, {
   state: viewing("graph"),
   prepare: (api) => {
     api.wiki.graph = async () => ({
@@ -302,20 +361,28 @@ export const GraphOne: StoryObj = screen(wiki, {
     });
   },
   play: async () => {
-    await press(/^(Graph|See the graph)/);
     await page().findByRole("img", { name: "Graph with 1 page" }, { timeout: 5000 });
   },
 });
 
-/** A search that finds no page. */
-export const NoMatch: StoryObj = screen(wiki, {
+/** The list searched: folders and pages, each page with where it is; then a word that finds none. */
+const searching = (words: string, found: string) =>
+  screen(wiki, {
+    play: async () => {
+      await openPagesDrawer();
+      const search = await page().findByRole("searchbox", { name: "Search pages" }, { timeout: 5000 });
+      await userEvent.type(search, words);
+      await expect(await page().findByText(found, {}, { timeout: 5000 })).toBeVisible();
+    },
+  });
+export const Search: StoryObj = searching("pro", "3 results");
+export const NoMatch: StoryObj = searching("zzzz-nothing", "0 results");
+
+/** The list's own ⋯: a new folder, import, who uses the wiki. */
+export const WikiMenu: StoryObj = screen(wiki, {
   play: async () => {
     await openPagesDrawer();
-    const [search] = await page()
-      .findAllByRole("searchbox", { name: "Search pages" }, { timeout: 5000 })
-      .catch(() => page().findAllByPlaceholderText("Search pages"));
-    await userEvent.type(search as HTMLElement, "zzzz-nothing");
-    await expect(await page().findByText(/^Nothing found for/, {}, { timeout: 5000 })).toBeVisible();
+    await openMenu("More actions: Wiki");
   },
 });
 
@@ -335,7 +402,7 @@ export const NewPageFromLink: StoryObj = screen(`${wiki}?new=Release%20checklist
 });
 
 /** The trash, with a page deleted earlier. */
-export const Trash: StoryObj = screen(wiki, {
+export const Trash: StoryObj = screen(`${wiki}?view=trash`, {
   prepare: async (api) => {
     const old = await api.wiki.create(ORG_ID, {
       title: "Old onboarding",
@@ -346,22 +413,17 @@ export const Trash: StoryObj = screen(wiki, {
     await api.wiki.remove(ORG_ID, old.slug);
   },
   play: async () => {
-    // On a phone the trash is in the pages drawer, out of reach while it is closed.
-    await openPagesDrawer();
-    await press(/Trash/);
-    // By its heading: on a phone the drawer's own Trash slides out of sight as this page comes in.
     await expect(await page().findByRole("heading", { name: "Trash" }, { timeout: 5000 })).toBeVisible();
   },
 });
 
 /** Every page selected, and Move to trash asks to confirm. */
-export const DeleteSelected: StoryObj = screen(wiki, {
+export const DeleteSelected: StoryObj = screen(`${wiki}?view=all`, {
   play: async () => {
-    await openPagesDrawer();
-    await press("Select");
-    await userEvent.click(await page().findByRole("checkbox", { name: "Select all" }, { timeout: 5000 }));
-    const bar = await page().findByRole("toolbar", { name: "Selection" }, { timeout: 5000 });
-    await userEvent.click(await within(bar).findByRole("button", { name: "Move to trash" }));
+    await userEvent.click(await page().findByRole("checkbox", { name: "Select Deploy" }, { timeout: 5000 }));
+    const bar = within(await page().findByRole("toolbar", { name: "Selection" }, { timeout: 5000 }));
+    await userEvent.click(await bar.findByRole("checkbox", { name: "Select all" }));
+    await userEvent.click(await bar.findByRole("button", { name: "Move to trash" }));
     await dialogOpen();
   },
 });
@@ -369,18 +431,35 @@ export const DeleteSelected: StoryObj = screen(wiki, {
 /** Import: Obsidian vaults and GitHub notes. */
 export const Import: StoryObj = screen(wiki, {
   play: async () => {
-    // The wiki tree loads before Home mounts its header. Other menus on the page have the same name.
-    const more = await waitFor(
-      () => {
-        const head = document.querySelector<HTMLElement>(".ac-pagehead");
-        if (!head) throw new Error("Waiting for the wiki header");
-        return within(head).getByRole("button", { name: "More options" });
-      },
-      { timeout: 5000 },
-    );
-    await userEvent.click(more);
+    await openPagesDrawer();
+    await openMenu("More actions: Wiki");
     await press(/Import/, "menuitem");
     await dialogOpen();
+  },
+});
+
+/** Two minutes that disagree: a part of this one, and then all of it, gave way to another page. */
+const minutes = async (api: ApiClient) => {
+  await api.wiki.create(ORG_ID, {
+    title: "Minutes of November 28",
+    folder: "Processes",
+    body: "> [!replaced]\n> [[Deploy]] · 2026-10-12 · Ana Lima\n\n## Delivery time\n\n> [!replaced] Delivery time\n> [[Onboarding]] · 2026-10-13 · Ana Lima\n\nWe deliver in five working days.\n\n## Who answers customers\n\nSupport answers first.",
+  });
+};
+export const Replaced: StoryObj = {
+  ...screen(`${wiki}/${wikiSlug("Minutes of November 28")}`, { prepare: minutes }),
+  tags: ["narrow", "long-text"],
+};
+export const ReplacePage: StoryObj = screen(`${wiki}/${wikiSlug("Minutes of November 28")}`, {
+  prepare: minutes,
+  play: async () => {
+    await openMenu("More actions");
+    await press("Replace with another page", "menuitem");
+    const dialog = await dialogOpen("Replace Minutes of November 28");
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "Page that replaces it" }));
+    await userEvent.click(await page().findByRole("option", { name: /^Deploy/ }, { timeout: 5000 }));
+    await userEvent.click(within(dialog).getByRole("combobox", { name: "What it replaces" }));
+    await page().findByRole("option", { name: "Delivery time" }, { timeout: 5000 });
   },
 });
 

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { generateKeyPairSync } from "node:crypto";
 import { and, eq, schema } from "@agenteschat/db";
 import {
+  addChannelMember,
   type ConnectorDeps,
   createApiKeyConnection,
   createRoutine,
@@ -19,10 +20,12 @@ import {
   queueGitHubAppRoutineEvent,
   queueGitHubRoutineEvent,
   type RoutineTriggerInput,
+  setConnectionAudience,
   signedBody,
+  takeOverRoutine,
   updateRoutine,
 } from "../src";
-import { type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setup } from "./fixtures";
 import { routineDeps } from "./routine-fixtures";
 
 let f: Fixture;
@@ -257,6 +260,40 @@ describe("firing", () => {
     await f.db.update(schema.routineRuns).set({ status: "reported" }).where(eq(schema.routineRuns.routineId, code.id));
     expect(await handleGitHubRoutineEvent(deps(gh.http), f.org.id, pushed("3".repeat(40)))).toBe(0);
     expect(await runsOf(code.id)).toHaveLength(2);
+  });
+
+  test("where GitHub is only for some people, a routine waits on pull requests only for a creator who is one of them", async () => {
+    await world();
+    const gh = fakeGitHub({ "/repos/acme/app/pulls/7": pull(), "/repos/acme/app/pulls/7/files": [] });
+    const { id: github } = await createApiKeyConnection(connectorDeps(f), f.owner.id, f.org.id, {
+      connector: "github",
+      apiKey: "ghp_FAKE_team_1234",
+    });
+    const made = await routine("github.pr_updated");
+    const bia = await addMember(f.db, f.org.id, "admin", "Bia");
+    await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: bia.id });
+    await setConnectionAudience(f.db, f.owner.id, f.org.id, github, {
+      everyone: false,
+      roleIds: [],
+      userIds: [bia.id],
+    });
+    const refused = { code: "routine.connector_not_for_you" };
+    const change = (patch: Parameters<typeof updateRoutine>[4]) =>
+      updateRoutine(routineDeps(f), f.owner.id, f.org.id, made.id, patch);
+    await expect(routine("github.pr_opened")).rejects.toMatchObject(refused);
+    await expect(change({ trigger: { type: "event", event: "github.pr_opened" } })).rejects.toMatchObject(refused);
+    // The one from before the list: it stays, and nothing of the pull request is read for it.
+    expect(await handleGitHubRoutineEvent(deps(gh.http), f.org.id, pushed(SHA1))).toBe(0);
+    expect(gh.asked).toEqual([]);
+    await change({ active: false });
+    await expect(change({ active: true })).rejects.toMatchObject(refused);
+
+    // Hers from here on, it runs, and the owner can't turn it to other pull requests nor take it back.
+    await takeOverRoutine(routineDeps(f), bia.id, f.org.id, made.id);
+    await updateRoutine(routineDeps(f), bia.id, f.org.id, made.id, { active: true });
+    expect(await handleGitHubRoutineEvent(deps(gh.http), f.org.id, pushed(SHA2))).toBe(1);
+    await expect(change({ trigger: { type: "event", event: "github.pr_opened" } })).rejects.toMatchObject(refused);
+    await expect(takeOverRoutine(routineDeps(f), f.owner.id, f.org.id, made.id)).rejects.toMatchObject(refused);
   });
 
   test("a fork's pull request and a repository the agent may not use fire nothing", async () => {

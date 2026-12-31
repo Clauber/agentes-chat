@@ -223,4 +223,17 @@ describe("back from a provider's sign-in that didn't connect", () => {
     );
     expect(document.body.textContent).not.toContain("refused this server");
   });
+
+  test("in the desktop app's window: a long OAuth authorization code (over 2000 chars) is forwarded intact", async () => {
+    const longCode = "c".repeat(3000);
+    const seen: { state: string; code: string }[] = [];
+    const api = createFakeApi(seedState());
+    api.connectors.completeOAuth = async (_orgId, input) => {
+      seen.push({ state: input.state, code: input.code });
+      return { connectionId: "conn-1", connector: "custom:conn-1", outcome: "connected" };
+    };
+    await renderApp(`/desktop/connector?org=${ORG_ID}&state=s1&code=${longCode}`, { api });
+    await settle(8);
+    expect(seen).toEqual([{ state: "s1", code: longCode }]);
+  });
 });

@@ -1,0 +1,65 @@
+/*
+ * Recent sign-ins: a table, one line a row at any width. A column is as wide as its longest text, and the last one
+ * before the day has what room is left.
+ */
+.signins {
+  container-type: inline-size;
+  /* The last form is made for the narrowest phone: a window under that scrolls the table, never the dialog. */
+  overflow-x: auto;
+  /* Room for a row's focus ring, which a box that scrolls would cut. */
+  margin: calc(-1 * var(--space-1));
+  padding: var(--space-1);
+}
+.signins__table {
+  --signins-gap: var(--space-3);
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--muted);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.signins__table--small {
+  font-size: var(--text-xs);
+}
+.signins__table th {
+  padding: 0;
+}
+.signins__table td {
+  padding: var(--row-py) 0;
+}
+.signins__table td + td {
+  padding-inline-start: var(--signins-gap);
+}
+.signins__table td:has(+ .signins__day) {
+  width: 100%;
+}
+.signins__program {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.signins__name {
+  color: var(--ink);
+  font-weight: 600;
+}
+.signins__table .signins__hour {
+  text-align: end;
+}
+.signins__table .signins__address {
+  padding-inline-start: var(--space-2);
+}
+.signins__table img {
+  display: block;
+  border-radius: var(--radius-cut);
+  /* A white flag's edge on a white page. */
+  outline: 1px solid color-mix(in srgb, var(--ink) 12%, transparent);
+  outline-offset: -1px;
+}
+/* A phone's width. */
+@container (max-width: 400px) {
+  .signins__table {
+    --signins-gap: var(--space-2);
+  }
+}

@@ -25,11 +25,13 @@ const SECRET = "a key, token or secret is typed or shown once in our dialog: the
 const PROVIDER_PAGE = "the provider's consent page, a plan's sign-in on a computer, or Stripe's pages";
 const AT_THE_SCREEN = "needs the person's screen or device: live control, pairing, push, the code editor and terminal";
 const SCREEN_STATE = "the app's own screen state: sidebar, start page, read marks, looks, notifications read";
+const SKILL_REVIEW = "a person reads someone's change to a skill and answers for it on its page (ADR 0348)";
 const CARD_TAP = "the person's own tap on a card, question or proposal Lodi or an agent posted";
 const WORKSPACE_SWITCH = "the workspace's own CAPTCHA switch and cancellation controls, not a general agent action";
 const PUBLIC_LINK = "the person changes or revokes an existing public URL in Share (ADR 0300)";
 const WIKI_GIT_SYNC =
   "a manager controls publication to the repository and reviews competing versions in the app (ADR 0319)";
+const APP_AUDIENCE = "who may use a connected app: a person alone opens it to more people, never an agent (ADR 0350)";
 const HELD_EMAIL = "Spam of an agent's email: a person alone looks at an email held there and lets it out (ADR 0333)";
 const AGENTS_PAUSE =
   "an admin's own switch over every agent, pressed in the task manager: no program or agent stops or starts them all (ADR 0340)";
@@ -71,7 +73,15 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /captcha/:attemptId/cancel": WORKSPACE_SWITCH,
   "POST /api/app/account/email": PROVES_WHO,
   "POST /api/app/me/password": PROVES_WHO,
+  "DELETE /api/app/me/sessions": PROVES_WHO,
   "DELETE /api/app/me/sign-ins/:provider": PROVES_WHO,
+  "POST /api/app/me/two-step": PROVES_WHO,
+  "POST /api/app/me/two-step/code": PROVES_WHO,
+  "POST /api/app/me/two-step/confirm": PROVES_WHO,
+  "POST /api/app/me/two-step/codes": PROVES_WHO,
+  "POST /api/app/me/two-step/off": PROVES_WHO,
+  "POST /api/app/me/two-step/keep": PROVES_WHO,
+  "PUT /two-step": PROVES_WHO,
   "POST /api/app/phone-sign-in": PROVES_WHO,
   "POST /api/app/sign-in-options": PROVES_WHO,
   "POST /api/app/email-undo": PROVES_WHO,
@@ -210,6 +220,7 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /devices/access-requests/:requestId/decide": AT_THE_SCREEN,
   "POST /devices/requests/:requestId/approve": AT_THE_SCREEN,
   "POST /devices/requests/:requestId/deny": AT_THE_SCREEN,
+  "POST /api/app/home-widget/key": AT_THE_SCREEN,
   "POST /api/app/push/devices": AT_THE_SCREEN,
   "DELETE /api/app/push/devices/:token": AT_THE_SCREEN,
   "POST /api/app/push/devices/forget": AT_THE_SCREEN,
@@ -219,6 +230,7 @@ const LODI_APP_ONLY: Record<string, string> = {
   "PUT /api/app/speech-local": AT_THE_SCREEN,
   "DELETE /api/app/speech-local": AT_THE_SCREEN,
   "PUT /connectors/custom/:serverId/coding-mode": CODING_MODE,
+  "PUT /connectors/:connectionId/audience": APP_AUDIENCE,
   "PUT /connectors/:connectionId/resources": AD_ACCOUNTS,
   "PUT /agents/:agentId/coding": AT_THE_SCREEN,
   "POST /agents/:agentId/coding/projects": AT_THE_SCREEN,
@@ -347,12 +359,18 @@ const LODI_APP_ONLY: Record<string, string> = {
   "POST /skills/:skillId/update/dismiss": CARD_TAP,
   "POST /skills/:skillId/update/reopen": CARD_TAP,
   "POST /skills/:skillId/update/undo": CARD_TAP,
+  "POST /skill-changes/:changeId/approve": SKILL_REVIEW,
+  "POST /skill-changes/:changeId/refuse": SKILL_REVIEW,
+  "POST /skill-changes/:changeId/opinion": SKILL_REVIEW,
+  "POST /skill-changes/:changeId/withdraw": SKILL_REVIEW,
+  "POST /skill-changes/:changeId/reopen": SKILL_REVIEW,
   "POST /api/app/feedback/offers/:messageId": CARD_TAP,
   "PATCH /drive/public-link/:id": PUBLIC_LINK,
   "DELETE /drive/public-link/:id": PUBLIC_LINK,
   "PUT /wiki/git-sync": WIKI_GIT_SYNC,
   "PATCH /wiki/git-sync": WIKI_GIT_SYNC,
   "DELETE /wiki/git-sync": WIKI_GIT_SYNC,
+  "POST /wiki/git-sync/preview": WIKI_GIT_SYNC,
   "POST /wiki/git-sync/run": WIKI_GIT_SYNC,
   "POST /wiki/git-sync/conflicts/:conflictId": WIKI_GIT_SYNC,
   "POST /api/app/client-vitals": PLUMBING,
@@ -424,7 +442,7 @@ const AGENT_PAGE =
 const MISSIONS = "missions: Lodi has no mission tools yet";
 const THREADS = "threads: moving, archiving and deleting one (renaming and closing are update_thread)";
 const ISSUES = "tasks' columns, projects, audience, criteria, sharing and asking an agent to implement";
-const WIKI = "a wiki page's audience, lock, pin, agents' context and bulk changes";
+const WIKI = "a wiki page's audience, lock, pin, agents' context, folders and bulk changes";
 const DRIVE = "a file's access and sharing, deleting it for good, copies and live files' versions";
 const VAULT = "the Vault's bulk access, moves and syncing";
 const MACHINES = "a computer's access requests, its command-line tools and moving its agents";
@@ -512,6 +530,10 @@ const LODI_GAPS: Record<string, string> = {
   "PUT /issues/:issueId/criteria/:criterionId": ISSUES,
   "POST /issues/:issueId/share": ISSUES,
   "PUT /wiki/bulk/agents": WIKI,
+  "PUT /wiki/bulk/audience": WIKI,
+  "POST /wiki/bulk/move": WIKI,
+  "POST /wiki/folders": WIKI,
+  "POST /wiki/folders/move": WIKI,
   "POST /wiki/bulk/delete": WIKI,
   "PUT /wiki/folder-audience": WIKI,
   "PUT /wiki/pages/:slug/audience": WIKI,
@@ -557,6 +579,8 @@ const LODI_GAPS: Record<string, string> = {
   "DELETE /machines/:machineId/accounts/:accountId": PLANS,
   "PUT /ai-accounts/:accountId/credits": PLANS,
   "PUT /machines/:machineId/own-credits": PLANS,
+  "PATCH /skills/:skillId/access": SKILLS,
+  "POST /skills/:skillId/versions/:version/restore": SKILLS,
   "POST /skills/:skillId/proposal": SKILLS,
   "POST /skills/:skillId/reimport": SKILLS,
   "POST /skills/:skillId/revert": SKILLS,
@@ -655,6 +679,7 @@ const LODI: Record<string, string> = {
   "DELETE /agents/:agentId": "propose_remove_agents",
   "POST /agents/:agentId/archive": "propose_remove_agents",
   "PUT /agents/:agentId/access": "propose_instruction_change",
+  "PUT /connectors/:connectionId/agents": "propose_instruction_change",
   "PUT /agents/:agentId/scopes": "propose_instruction_change",
   "DELETE /connectors/:connectionId/agents/:agentId": "propose_instruction_change",
   "PATCH /agents/:agentId/email/settings": `${ACTION}set_agent_email`,
@@ -744,6 +769,7 @@ const LODI: Record<string, string> = {
   "POST /wiki/pages": "create_wiki_page",
   "PUT /wiki/pages/:slug": "update_wiki_page",
   "POST /wiki/pages/:slug/append": "update_wiki_page",
+  "PUT /wiki/pages/:slug/replaced": "update_wiki_page",
   "POST /wiki/pages/:slug/rename": `${ACTION}wiki_page`,
   "POST /wiki/pages/:slug/move": `${ACTION}wiki_page`,
   "DELETE /wiki/pages/:slug": `${ACTION}wiki_page`,

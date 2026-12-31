@@ -175,7 +175,8 @@ export function pushRoutes(deps: AppDeps) {
         windowMs: 3600_000,
       });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many registrations. Try again later.");
-      if (!(await registerLiveActivityDevice(db, user.id, c.req.valid("json")))) {
+      const sessionId = (await sessionOf(deps.auth, c.req.raw.headers))?.session.id;
+      if (!(await registerLiveActivityDevice(db, user.id, { ...c.req.valid("json"), sessionId }))) {
         return apiError(c, 401, "unauthorized", "Sign in to continue");
       }
       return c.body(null, 204);
@@ -227,7 +228,7 @@ export function pushRoutes(deps: AppDeps) {
       security,
       summary: "Register this phone or browser for push notifications",
       description:
-        "Upsert by token (a browser's endpoint): registering again refreshes it, and one registered by someone else moves to you, unless they are signed in on the same device too (`sharedWith` from a phone, the browser's own accounts: ADR 0183), who keep theirs once the database keeps a token per account. Android phones send their FCM registration token, iPhones their APNs device token with their app's id, and phones their app's version in `X-Agentes-App-Version`; browsers their Web Push subscription, which then belongs to this session: signing out (everywhere too) or the session running out stops it. Call on every launch or page load after sign-in.",
+        "Upsert by token (a browser's endpoint): registering again refreshes it, and one registered by someone else moves to you, unless they are signed in on the same device too (`sharedWith` from a phone, the browser's own accounts: ADR 0183), who keep theirs once the database keeps a token per account. Android phones send their FCM registration token, iPhones their APNs device token with their app's id, and phones their app's version in `X-Agentes-App-Version`; browsers their Web Push subscription. It then belongs to this session: signing out, here or from another device, stops it. Call on every launch or page load after sign-in.",
       request: { body: body(z.union([AndroidDevice, IosDevice, WebDevice])) },
       responses: { 204: noContent[204], 429: errorResponse("Too many registrations"), ...errors },
     }),
@@ -236,13 +237,14 @@ export function pushRoutes(deps: AppDeps) {
       const limit = await deps.adapters.rateLimiter.consume(`push:${user.id}`, { limit: 30, windowMs: 3600_000 });
       if (!limit.allowed) return apiError(c, 429, "rate_limited", "Too many registrations. Try again later.");
       const input = c.req.valid("json");
+      // A device hears pushes only while the session that registered it lasts (ADR 0071).
+      const sessionId = (await sessionOf(deps.auth, c.req.raw.headers))?.session.id;
       if (input.platform !== "web") {
-        await registerPushDevice(db, user.id, { ...input, appVersion: appVersionOf(c.req.raw.headers) });
+        const appVersion = appVersionOf(c.req.raw.headers);
+        if (!sessionId || !(await registerPushDevice(db, user.id, { ...input, sessionId, appVersion })))
+          return apiError(c, 401, "unauthorized", "Sign in to continue");
         return c.body(null, 204);
       }
-      // A browser hears pushes only while the session that turned them on lasts (ADR 0071).
-      const session = await sessionOf(deps.auth, c.req.raw.headers);
-      const sessionId = session?.session.id;
       // The browser's other accounts (ADR 0183), read from its own cookies: each keeps hearing its pushes here.
       const { accounts } = await deviceAccountsOf(deps.auth, c.req.raw.headers);
       const sharedWith = accounts.filter((a) => !a.current).map((a) => a.user.id);

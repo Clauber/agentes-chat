@@ -199,13 +199,20 @@ token whose audience is the bundle id `chat.agentes.app` (the server's Apple pro
 
 ## Home Screen widgets
 
-Open a widget on My Home or a shared dashboard, tap **Add to Home Screen**, then **Allow this widget**. Anyone
-looking at the phone's Home Screen can read its data. Read access to the dashboard is enough.
+Placed on its own, the widget shows the person's agents: who is at work, on what, and who waits on them. It reads that
+from the server by itself, with the app closed, with a key the app gives it that opens nothing else and ends as the
+person signs out.
 
-- **Android** asks the launcher to place the widget. Confirm the request, or open **Widgets** on the Home Screen,
-  find **agentes** and choose a card. You can resize the widget and add more than one.
+To show a dashboard widget in its place, open one on My Home or a shared dashboard, tap **Add to Home Screen**, then
+**Allow this widget**. Anyone looking at the phone's Home Screen can read its data. Read access to the dashboard is
+enough.
+
+- **Android** asks the launcher to place the widget. Confirm the request, or open **Widgets** on the Home Screen and
+  find **agentes**. Touch and hold a placement to pick its card, or your team. You can resize the widget and add more
+  than one.
 - **iPhone** users add **agentes** from the widget gallery. On iOS 17 and later, touch and hold a placement and
-  choose **Edit Widget** to pick its card. On iOS 16, all placements show the most recently allowed widget.
+  choose **Edit Widget** to pick its card, or your team. Left on **Automatic**, it shows the most recently allowed
+  widget or, with none, your team, as every placement does on iOS 16.
 
 On Android, the widgets follow the system theme even when the app is closed. These emulator screenshots use
 a sample dashboard.
@@ -217,9 +224,10 @@ choice from the gallery and clears its data. Remove the placement on the Home Sc
 placement alone leaves the card available in the gallery.
 
 The time on the card belongs to the last reading. The app follows dashboard updates, checks again when opened
-and asks for background time while this workspace has enabled widgets. The OS may defer background work. These
-reads never run an agent or change a refresh schedule. Switching workspaces or accounts hides the previous
-workspace's cards. A configured placement that loses its card stays empty.
+and asks for background time while a widget is allowed. The OS may defer background work. These reads never run
+an agent or change a refresh schedule. A card stays whichever workspace or account the app has open, until its
+account signs out. A placement whose card is gone shows the person's agents, and the card again once its widget is
+allowed once more.
 
 Use a native build to test placement. The iOS app and its existing WidgetKit extension must share their app
 group. Use a physical iPhone for background refresh. [ADR 0307](../../docs/adr/0307-home-screen-widgets.md)

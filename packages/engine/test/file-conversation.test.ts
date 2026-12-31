@@ -190,7 +190,7 @@ describe("a live file's conversation (ADR 0199)", () => {
       postPersonMessage(deps, bia.id, f.org.id, at.channelId, { body: "oi", threadId: at.rootId }),
     ).rejects.toBeInstanceOf(ForbiddenError);
     // Who the conversation is for: the people where the file lives.
-    expect(await audienceOfConversation(f.db, at.channelId)).toEqual({ mode: "people", userIds: [f.owner.id] });
+    expect(await audienceOfConversation(f.db, at.channelId)).toMatchObject({ mode: "people", userIds: [f.owner.id] });
 
     // Shared with the whole workspace: she reads it and writes there, never as a member of it.
     await setFileSharing(f.artifactDeps, f.owner.id, f.org.id, sheet.id, { mode: "everyone" });

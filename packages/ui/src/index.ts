@@ -86,6 +86,7 @@ export {
 } from "./camera/catalog";
 export { channelQuery, insertChannelRef } from "./channel-refs";
 export {
+  type AccessAlways,
   type AccessBase,
   AccessDialog,
   type AccessDialogLabels,
@@ -208,6 +209,7 @@ export {
   type DiffLine,
   diffBlocks,
   diffLines,
+  diffProse,
   diffWords,
 } from "./components/Diff";
 export { Disclosure } from "./components/Disclosure";
@@ -226,6 +228,7 @@ export {
   type EventPillActionProps,
   EventPillMore,
   type EventPillProps,
+  EventPillResult,
 } from "./components/EventPill";
 export { FactLine, type LineFact, type LineFactTone } from "./components/FactLine";
 export { type Fact, FactStrip, type FactTone } from "./components/FactStrip";
@@ -530,6 +533,7 @@ export {
   searchEmoji,
 } from "./emoji-data";
 export { placeList } from "./floating";
+export { footRoom, holdFoot, useFootRoom } from "./foot-room";
 export {
   applyFormat,
   codeBlock,

@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { MACHINE_PROTOCOL_VERSION, type ServerFrame } from "@agenteschat/adapters";
 import { schema } from "@agenteschat/db";
 import { browser, createTestServer, pairComputer, seedOrg, signUp, type TestServer } from "./harness";
+import { openMission } from "./open-mission";
 
 let t: TestServer;
 afterEach(() => t.close());
@@ -61,9 +62,12 @@ test("mission settings API: read, take back a rule, resume tasks, the agent's de
   const paired = await pairComputer(t, api, { ...RUNNER, exec: true }, { name: "MacBook" });
   await api(`/agents/${agentId}/computer/target`, { method: "PUT", json: { machineId: paired.machineId } });
   await fakeRunner().hello(paired.token);
-  const mission = (await (
-    await api("/missions", { json: { agentId, channelId, goal: "Build our mobile app", title: "Mobile app" } })
-  ).json()) as { id: string; commandApproval: string; resumeTasks: boolean };
+  const mission = await openMission(t, orgId, {
+    agentId,
+    channelId,
+    goal: "Build our mobile app",
+    title: "Mobile app",
+  });
   expect(mission.commandApproval).toBe("low_risk_auto");
 
   // A rule someone allowed with "Aprovar sempre" (stored in the mission's feed).
@@ -124,8 +128,6 @@ test("mission settings API: read, take back a rule, resume tasks, the agent's de
     agents: { agentId: string; commandApproval: string }[];
   };
   expect(eligible.agents.find((a) => a.agentId === agentId)?.commandApproval).toBe("always");
-  const next = (await (
-    await api("/missions", { json: { agentId, channelId, goal: "Photos", title: "Photos" } })
-  ).json()) as { commandApproval: string };
+  const next = await openMission(t, orgId, { agentId, channelId, goal: "Photos", title: "Photos" });
   expect(next.commandApproval).toBe("always");
 });

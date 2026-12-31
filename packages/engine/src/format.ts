@@ -602,21 +602,22 @@ export const withoutEmbedded = (text: string) => text.replace(EMBEDDED_PICTURE, 
  * when it has none). What this takes for code is for looks only: there a link stays as typed, its joint pulled apart.
  */
 export function inertLinks(text: string): string {
-  return (
-    text
-      .split(/(```[\s\S]*?```|`[^`\n]+`)/)
-      .map((part, i) =>
-        i % 2 ? part : part.replace(LINK, (_, words: string, address: string) => words.trim() || address),
-      )
-      .join("")
-      .replace(/https?:\/\//gi, "")
-      // What dropping a scheme put together again ("hthttps://tps://"), and any other scheme: pulled apart, which
-      // only adds a space and so puts nothing together.
-      .replace(/:\/\/(?=\S)/g, ":// ")
-      // Last: a scheme dropped between "]" and "(" makes a joint.
-      .replaceAll("](", "] (")
-  );
+  const dropped = text
+    .split(/(```[\s\S]*?```|`[^`\n]+`)/)
+    .map((part, i) =>
+      i % 2 ? part : part.replace(LINK, (_, words: string, address: string) => words.trim() || address),
+    )
+    .join("")
+    .replace(/https?:\/\//gi, "");
+  // Last: what dropping a scheme put together again ("hthttps://tps://", "]https://(").
+  return apartLinks(dropped);
 }
+
+/**
+ * The links in a text pulled apart, whatever their scheme, and nothing taken out of it: for one that has to stay whole,
+ * as an email address does. It only adds spaces, and so puts nothing together.
+ */
+export const apartLinks = (text: string) => text.replace(/:\/\/(?=\S)/g, ":// ").replaceAll("](", "] (");
 
 /** A JSON value with every string in it made inert (`inertLinks`). */
 export const inertJson = <T>(value: T): T =>

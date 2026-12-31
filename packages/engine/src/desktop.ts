@@ -790,7 +790,7 @@ export function createDesktopControl(deps: DesktopControlDeps) {
             ? { id: seat.id, handle: h.handle, name: seatName(h.name, { userId: SHARED_SEAT, person: null }) }
             : { id: h.agentId, handle: h.handle, name: h.name };
           await deps.hub
-            .call(h.machineId, { op: "desktop.session.start", agent }, { timeoutMs: 30_000 })
+            .call(h.machineId, { op: "desktop.session.start", agent }, { timeoutMs: 30_000, notUse: true })
             .catch(() => {});
         }),
       );

@@ -31,7 +31,7 @@ import {
 import { APP_PAGES, appPagePath } from "@agenteschat/client/lib/app-pages";
 import { proposalConfirmedText, proposalConfirmText, proposalDetail } from "@agenteschat/client/lib/calendar";
 import { proposalKind } from "@agenteschat/client/lib/calendar-kind";
-import { connectedItems, connectedSummary, itemName, personalServesAgents } from "@agenteschat/client/lib/connected";
+import { connectedItems, personalServesAgents } from "@agenteschat/client/lib/connected";
 import { errorText } from "@agenteschat/client/lib/errors";
 import { formatBytes } from "@agenteschat/client/lib/files";
 import { joinNames } from "@agenteschat/client/lib/format";
@@ -40,15 +40,16 @@ import { can } from "@agenteschat/client/lib/permissions";
 import { connectorName } from "@agenteschat/client/lib/scopes";
 import { skillTitle } from "@agenteschat/client/lib/skills";
 import { useTranslation } from "react-i18next";
-import { View } from "react-native";
 import { webPathOpensHere } from "@/lib/store";
 import { useOrg } from "@/providers/org";
-import { Button, EventPillAction, EventPillText, Text, useToast } from "@/ui";
+import { Button, EventPillAction, EventPillResult, EventPillText, Text, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
 import { useCallPlaces } from "../calendar/hooks";
 import { whereText } from "../calendar/logic";
-import { AskDone, AskNote, AskWaiting } from "../chat/asks";
+import { AskNote, AskWaiting } from "../chat/asks";
+import { ConnectorIcon } from "../connectors/ConnectorIcon";
 import { useConnectNow } from "../connectors/connect";
+import { hasOwnMark } from "../connectors/logic";
 import { openWebPath } from "../links/open-web";
 import { useDirectory, useMeId } from "../shared/hooks";
 import { openedFromCard } from "../skills/install";
@@ -121,11 +122,15 @@ function ConnectApp({ card, messageId }: { card: Extract<Card, { kind: "connect_
   return (
     <OfferShell
       icon="globe"
+      logo={
+        hasOwnMark(def ?? null, item?.image) && (
+          <ConnectorIcon def={def ?? null} label={name} image={item?.image} size={14} bare />
+        )
+      }
       title={title}
       why={card.why}
       detail={[card.url, signIn].filter(Boolean).join("\n") || undefined}
-      done={item ? `${t("actionCard.connected")}: ${itemName(t, item)}` : null}
-      doneNote={item ? (item.ownerUserId ? t("connectors.personal.done") : connectedSummary(t, item)) : undefined}
+      done={item && t("actionCard.connected")}
       action={may ? t(renew ? "connectors.detail.reconnect" : "actionCard.connect") : null}
       onAction={() =>
         renew
@@ -153,33 +158,27 @@ function ConnectApp({ card, messageId }: { card: Extract<Card, { kind: "connect_
   );
 }
 
-/** The web's "Use this proxy" (`offer_proxy`): Save for who may set it; saved, where agents come out. */
+/** The web's "Use this proxy" (`offer_proxy`): Save for who may set it; saved, why it doesn't work if it doesn't. */
 function ProxyOffer({ card, messageId }: { card: Extract<Card, { kind: "proxy_setup" }>; messageId: string }) {
   const { t, i18n } = useTranslation();
   const { orgId, org } = useOrg();
   const toast = useToast();
   const act = useAgentProxyMutations(orgId);
   const where = card.machineName ?? t("actionCard.proxy.everyComputer");
-  const exit = card.exit
-    ? proxyTestLine(
-        t,
-        "ip" in card.exit ? { ok: true, ...card.exit } : { ok: false, reason: card.exit.failed },
-        i18n.language,
-      )
-    : "";
+  const problem =
+    card.exit && "failed" in card.exit && proxyTestLine(t, { ok: false, reason: card.exit.failed }, i18n.language);
   const may = card.machineId === null ? can(org, "configure") : true;
   return (
     <OfferShell
       icon="globe"
       title={t("actionCard.proxy.title", { proxy: card.label })}
       why={card.why}
-      detail={`${t("actionCard.proxy.for", { where })}${card.hasAuth ? ` · ${t("agentProxy.withSignIn")}` : ""}`}
-      done={
-        card.savedAt
-          ? [t("actionCard.proxy.saved", { proxy: card.label, where }), exit].filter(Boolean).join(" · ")
-          : null
-      }
-      action={may && !act.fromCard.isPending ? t("actionCard.proxy.save") : null}
+      detail={[t("actionCard.proxy.for", { where }), card.hasAuth && t("agentProxy.withSignIn"), problem]
+        .filter(Boolean)
+        .join(" · ")}
+      done={card.savedAt && t("common.saved")}
+      action={may ? t("actionCard.proxy.save") : null}
+      loading={act.fromCard.isPending}
       onAction={() => act.fromCard.mutate(messageId, { onError: (e) => toast({ title: errorText(t, e), icon: "x" }) })}
       blocked={t("actionCard.proxy.adminOnly")}
     />
@@ -203,7 +202,7 @@ function Invite({ card }: { card: Extract<Card, { kind: "invite_people" }> }) {
       title={t("actionCard.invite.title", { count: card.emails.length })}
       why={card.why}
       detail={emails}
-      done={inviteDone(card, known) ? `${t("actionCard.invite.done")}: ${emails}` : null}
+      done={inviteDone(card, known) && t("actionCard.invite.done")}
       action={may ? t("actionCard.invite.open") : null}
       onAction={() => router.push(`/invite-people?emails=${encodeURIComponent(card.emails.join(","))}` as never)}
       blocked={t("actionCard.invite.adminOnly")}
@@ -225,11 +224,7 @@ function InstallSkill({ card, agentId }: { card: Extract<Card, { kind: "install_
       title={t("actionCard.install_skill.title")}
       why={card.why}
       detail={installSkillSource(card)}
-      done={
-        installSkillDone(card, skills.data ?? [])
-          ? `${t("actionCard.install_skill.done")}: ${installSkillSource(card)}`
-          : null
-      }
+      done={installSkillDone(card, skills.data ?? []) && t("actionCard.install_skill.done")}
       action={t("actionCard.install_skill.open")}
       onAction={() => {
         // The card's link, or its .zip's Drive id: what the route names to keep its agent (`routeAgent`).
@@ -267,7 +262,7 @@ function UpdateSkills({ card, postedAt }: { card: Extract<Card, { kind: "update_
       title={t("actionCard.update_skills.title", { count: rows.length })}
       why={card.why}
       detail={names}
-      done={skills.data && !next ? `${t("actionCard.update_skills.done")}: ${names}` : null}
+      done={skills.data && !next && t("actionCard.update_skills.done")}
       action={can(org, "manage_agents") ? t("actionCard.update_skills.review") : null}
       onAction={() => router.push(`/settings/skills/${next?.id ?? ""}` as never)}
       blocked={t("actionCard.update_skills.adminOnly")}
@@ -290,42 +285,42 @@ function VoiceSetupOffer({ card }: { card: Extract<Card, { kind: "voice_setup" }
   const local = useSpeechLocal(isOwner).data;
   const install = useInstallSpeechLocal();
   const ask = useAskAdmins(orgId);
-  const fits = local?.fit === "fits" && local.status.state === "off";
   const installing = settings?.speechState === "installing";
+  const ready = settings?.speechState === "ready";
+  const fits = isOwner && local?.fit === "fits" && (local.status.state === "off" || installing || ready);
   const fail = (e: unknown) => toast({ title: errorText(t, e), icon: "x" });
   return (
     <OfferShell
       icon="mic"
       title={t("voice.offer.title")}
       why={card.why}
-      done={settings?.speechState === "ready" ? t("voice.offer.on") : null}
-      action={
-        installing
-          ? null
-          : isOwner && fits
-            ? t("voice.offer.download", { size: formatBytes(i18n.language, local.sizeBytes) })
-            : !isOwner && owner
-              ? t("voice.setup.ask", { name: owner.name })
-              : null
-      }
-      aside={!isOwner}
+      done={ready && t("voiceSetup.here.on")}
+      pending={installing && t("voice.local.downloading")}
+      action={fits ? t("voice.offer.download", { size: formatBytes(i18n.language, local.sizeBytes) }) : null}
       onAction={() =>
-        isOwner
-          ? install.mutate(undefined, {
-              onSuccess: () => toast({ title: t("voice.local.downloadingPhone"), icon: "check" }),
-              onError: fail,
-            })
-          : ask.mutate(
-              { what: "voice" },
-              {
-                onSuccess: () => toast({ title: t("voice.setup.asked", { name: owner?.name ?? "" }), icon: "check" }),
-                onError: fail,
-              },
-            )
+        install.mutate(undefined, {
+          onSuccess: () => toast({ title: t("voice.local.downloadingPhone"), icon: "check" }),
+          onError: fail,
+        })
       }
-      blocked={t(
-        installing ? "voice.local.downloading" : isOwner ? "voice.setup.ownerPhone" : "voice.setup.memberTextNoName",
-      )}
+      blocked={isOwner ? t("voice.setup.ownerPhone") : owner ? "" : t("voice.setup.memberTextNoName")}
+      ask={
+        !isOwner && owner
+          ? {
+              label: t("voice.setup.ask", { name: owner.name }),
+              disabled: ask.isPending,
+              loading: ask.isPending,
+              onPress: () =>
+                ask.mutate(
+                  { what: "voice" },
+                  {
+                    onSuccess: () => toast({ title: t("voice.setup.asked", { name: owner.name }), icon: "check" }),
+                    onError: fail,
+                  },
+                ),
+            }
+          : undefined
+      }
     />
   );
 }
@@ -405,16 +400,13 @@ function CalendarProposalOffer({
   const placeOf = useCallPlaces();
   const decide = useCalendarProposal(orgId, { channelId: message.channelId, messageId: message.id });
   const p = card.proposal;
-  if (p.status !== "pending") {
-    // Who confirmed isn't on the card: almost always who asked, whose calendar it went on.
-    const how =
-      p.status === "confirmed" ? proposalConfirmedText(t, p, p.requesterUserId) : t("calendar.proposalDismissed");
-    return (
-      <View>
-        <AskDone done={p.status === "confirmed"} words={`${p.title} · ${how}`} />
-      </View>
-    );
-  }
+  // Who confirmed isn't on the card: almost always who asked, whose calendar it went on.
+  const ended =
+    p.status === "pending"
+      ? null
+      : p.status === "confirmed"
+        ? proposalConfirmedText(t, p, p.requesterUserId)
+        : t("calendar.proposalDismissed");
   const mine = p.requesterUserId === meId || can(org, "configure");
   const run = (decision: "confirm" | "dismiss") =>
     decide.mutate(
@@ -426,11 +418,13 @@ function CalendarProposalOffer({
   const where = kind === "event" && !p.location ? "" : whereText(t, kind, p.location, placeOf(p.callChannelId));
   return (
     <AskWaiting
-      forMe={mine}
+      forMe={mine && !ended}
       mark="clock"
       words={p.title}
       actions={
-        mine ? (
+        mine && ended ? (
+          <EventPillResult words={ended} quiet={p.status !== "confirmed"} />
+        ) : mine ? (
           <>
             <EventPillAction
               primary
@@ -455,9 +449,9 @@ function CalendarProposalOffer({
               {p.note}
             </Text>
           ) : null}
-          {!mine && requester ? (
+          {!mine && (ended || requester) ? (
             <Text variant="footnote" tone="muted">
-              {t("calendar.proposalWaits", { name: requester })}
+              {ended ?? t("calendar.proposalWaits", { name: requester })}
             </Text>
           ) : null}
         </EventPillText>

@@ -68,6 +68,7 @@ import {
   pollMailWatches,
   pollTelegramBots,
   postAutonomyDigests,
+  pruneAccessRecords,
   pruneAgentPictures,
   pruneConfidential,
   pruneDeletionCodes,
@@ -180,6 +181,8 @@ export interface WorkerDeps {
   artifacts?: ArtifactDeps;
   /** Feedback's pictures and videos (ADR 0160): the sweep under their purge jobs. */
   feedbackFiles?: FeedbackFileDeps;
+  /** `ACCESS_RECORDS_DAYS`: older access records go daily (ADR 0353); absent, none do. */
+  accessRecordsDays?: number;
   /** Voice recordings (deleting them past their retention, ADR 0100). */
   voice?: VoiceDeps;
   /** Calls with agents (ADR 0298): their idle end's sweep is queued every minute. */
@@ -728,8 +731,12 @@ export function startWorkers(deps: WorkerDeps) {
     if (pruned > 0) log.info("pruned message client ids", { pruned });
     const surfaceRows = await pruneSurfaceRows(db);
     if (surfaceRows > 0) log.info("pruned surface rows", { pruned: surfaceRows });
-    const events = await pruneOperatorEvents(db);
+    const events = await pruneOperatorEvents(db, undefined, deps.accessRecordsDays);
     if (events > 0) log.info("pruned operator events", { pruned: events });
+    if (deps.accessRecordsDays !== undefined) {
+      const access = await pruneAccessRecords(db, deps.accessRecordsDays);
+      if (access > 0) log.info("pruned access records", { pruned: access });
+    }
     const doneJobs = await pruneDoneJobs(db);
     if (doneJobs.jobs + doneJobs.keys > 0) log.info("pruned done jobs", doneJobs);
     const clearedTranscripts = await pruneEndedRunTranscripts(db);

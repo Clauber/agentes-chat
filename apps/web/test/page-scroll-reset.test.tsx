@@ -58,7 +58,7 @@ async function app() {
     component: () => (
       <main className="shell__main">
         <div className="wiki">
-          <aside className="wiki-nav" />
+          <aside className="wiki-tree" />
           <div className="wiki__center" />
         </div>
       </main>

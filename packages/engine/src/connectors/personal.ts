@@ -9,6 +9,7 @@ import { can, type Membership, requirePermission } from "../organizations";
 import { ownerApprovers, personalUseCheck } from "../personal-use";
 import { ALL_TOOLS, grantedScopeKeys, grantKey, isAllowed, listAgentScopes, toolAccess } from "../tools/scopes";
 import type { ListedFor, ToolContext, ToolDefinition } from "../tools/types";
+import { knowsOf, knowsOfSql } from "./audience";
 import { isOwnGitAccount } from "./own-github";
 import { activeService } from "./transport";
 
@@ -20,7 +21,8 @@ type ConnectorConnection = typeof connectorConnections.$inferSelect;
  * its person's: only they see its details, rename, reconnect, classify its tools or give it to agents. Who manages
  * connectors sees that it exists and may remove it or take it off an agent (`remove`), never read it. Moving it to the
  * team is its person's, when they also manage connectors. A team connection: every member sees it, who manages
- * connectors changes and removes it.
+ * connectors changes and removes it; one for some people only (ADR 0350, `audience.ts`) is seen by them and by who
+ * manages connectors.
  */
 export type ConnectionAct = "read" | "change" | "remove" | "move";
 
@@ -42,9 +44,12 @@ export function mayConnection(
 export const connectionsOf = (owner: string | null): SQL =>
   owner ? eq(connectorConnections.ownerUserId, owner) : isNull(connectorConnections.ownerUserId);
 
-/** The connections `actorId` sees in full: the team's and their own. */
-export const seenBy = (actorId: string): SQL =>
+/** The team's connections and `actorId`'s own, whoever the team's are for. */
+export const teamOrOwn = (actorId: string): SQL =>
   or(isNull(connectorConnections.ownerUserId), eq(connectorConnections.ownerUserId, actorId)) as SQL;
+
+/** The connections `actorId` sees in full: the team's that are for them or theirs to manage, and their own. */
+export const seenBy = (actorId: string): SQL => and(teamOrOwn(actorId), knowsOfSql(actorId)) as SQL;
 
 /** Whether a connection is someone other than `actorId`'s personal one. */
 export const othersPersonal = (c: Pick<ConnectorConnection, "ownerUserId">, actorId: string) =>
@@ -105,6 +110,7 @@ export async function connectionFor(db: Database, actorId: string, orgId: string
     .from(connectorConnections)
     .where(and(eq(connectorConnections.id, id), activeService(orgId)));
   if (!c) throw new NotFoundError("Connection not found");
+  if (!knowsOf(c, actorId, membership)) throw new NotFoundError("Connection not found");
   if (mayConnection(c, actorId, membership, act)) return c;
   if (othersPersonal(c, actorId) && !(act === "remove" && can(membership, "manage_connectors")))
     throw new NotFoundError("Connection not found");

@@ -76,6 +76,14 @@ test("trustPeer: forwarding headers a public peer wrote are replaced by its own 
   expect(requestIp(other, ["173.245.48.0/20"])).toBe("203.0.113.40");
 });
 
+test("trustPeer: a country a public peer wrote is dropped", () => {
+  const headers = new Headers({ "cf-ipcountry": "PT" });
+  trustPeer(headers, "10.0.0.2", undefined);
+  expect(headers.get("cf-ipcountry")).toBe("PT");
+  trustPeer(headers, "203.0.113.40", undefined);
+  expect(headers.get("cf-ipcountry")).toBeNull();
+});
+
 test("trustPeer: a proxy on loopback or a private network keeps what it forwarded", () => {
   for (const peer of ["127.0.0.1", "::1", "::ffff:172.18.0.1", "10.0.0.5", "fd00::5"]) {
     const headers = forwarded();

@@ -158,3 +158,40 @@ test("a version opens on what it changed", async () => {
   expect(words()).toContain("Todos os dias.");
   expect(words()).toContain("Só de segunda a quinta.");
 });
+
+describe("a page another one replaced", () => {
+  const body = "> [!replaced] Prazo de entrega\n> [[Deploy]] · 2026-10-12 · Ana Lima\n\nEntregamos em cinco dias.";
+
+  test("sends to the one that holds, and who edits it may use it again", async () => {
+    const { state } = await show(<WikiPageScreen slug="visao-geral" />, { server: having({ body }) });
+    expect(words()).toContain("For Prazo de entrega, go by Deploy");
+    expect(words()).toContain("Ana Lima confirmed it on");
+    await press("Deploy");
+    expect(phone.opened.at(-1)).toBe("/wiki/deploy");
+    await press("Use it again");
+    expect(asked(state, "wiki.replaced")).toEqual([[ORG_ID, "visao-geral", { by: null, part: "Prazo de entrega" }]]);
+  });
+
+  test("who only reads it is only sent to the other", async () => {
+    await show(<WikiPageScreen slug="visao-geral" />, { state: reader(), server: having({ canEdit: false, body }) });
+    expect(words()).toContain("go by Deploy");
+    expect(pressable("Use it again")).toBeNull();
+  });
+
+  test("is marked from its menu, whole or in a part named by hand", async () => {
+    const { state } = await show(<WikiPageScreen slug="visao-geral" />);
+    await press("More actions");
+    await press("Replace with another page");
+    expect(pressable("Replace")).toBeNull();
+    await press(/^Page that replaces it/);
+    await press(/^Deploy/);
+    await press(/^What it replaces/);
+    await press("Name another part");
+    await type("Name another part", "Prazo de entrega");
+    await press("Continue");
+    await press("Replace");
+    expect(asked(state, "wiki.replaced")).toEqual([
+      [ORG_ID, "visao-geral", { by: "deploy", part: "Prazo de entrega" }],
+    ]);
+  });
+});

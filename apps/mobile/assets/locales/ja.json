@@ -6,10 +6,13 @@
     "NSMicrophoneUsageDescription": "ボイスメッセージの録音と通話での会話に使用します。",
     "NSLocationWhenInUseUsageDescription": "エージェントのリクエストで「共有」をタップしたときだけ、位置情報をそのエージェントと共有するために使用します。",
     "Localizable.strings": {
-      "Dashboard widget": "ダッシュボードのウィジェット",
+      "Content": "内容",
+      "Automatic": "自動",
       "Choose a widget": "ウィジェットを選択",
-      "See the latest data from a dashboard.": "ダッシュボードの最新データを確認できます。",
-      "Open a widget in agentes and add it to your Home Screen.": "agentes でウィジェットを開いてホーム画面に追加してください。"
+      "Your team and dashboards": "チームとダッシュボード",
+      "Your agents at work, or the latest data from a dashboard.": "エージェントの作業の様子やダッシュボードの最新データを表示します。",
+      "Your team": "あなたのチーム",
+      "Open the app to see your agents": "アプリを開くとエージェントが見られます"
     }
   }
 }

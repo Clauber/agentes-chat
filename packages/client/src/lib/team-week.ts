@@ -199,6 +199,12 @@ export function teamWeekRowState(
 ): TeamWeekRowState {
   if (card.skipped?.[row.id]) return "skipped";
   if (card.done[row.id]) return "done";
+  const state = liveRowState(row, live);
+  // "Not now" puts away what was still open and the reader's to do: not a number they named, nor a fix the agents weigh.
+  return state === "open" && card.dismissedAt && row.kind !== "kpi" && !("proposalId" in row) ? "skipped" : state;
+}
+
+function liveRowState(row: TeamWeekRow, live: Parameters<typeof teamWeekRowState>[2]): TeamWeekRowState {
   if (row.kind === "waiting")
     return !live.waiting || row.ids.some((id) => live.waiting?.includes(id)) ? "open" : "done";
   if (row.kind === "approvals") {
@@ -219,6 +225,10 @@ export function teamWeekRowState(
  * or is stuck is opened where it is, and archiving an agent is its own tap.
  */
 export const appliesInBulk = (row: TeamWeekRow) => !LEADS.includes(row.kind) && row.kind !== "retire";
+
+/** Put away with nothing else said about it: the row keeps its line, and "Dismissed" stands where its actions did. */
+export const teamWeekPutAway = (card: Pick<TeamWeekCard, "less">, row: TeamWeekRow, state: TeamWeekRowState) =>
+  state === "skipped" && row.kind !== "kpi" && !card.less?.[row.id];
 
 /** What an ended row says: put away by "Menos disso", put away alone, or nothing left to do. */
 export const teamWeekEndedKey = (card: Pick<TeamWeekCard, "less">, row: TeamWeekRow, state: TeamWeekRowState) =>

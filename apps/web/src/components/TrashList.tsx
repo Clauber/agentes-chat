@@ -24,11 +24,14 @@ export interface TrashItem {
 export function TrashList({
   items,
   busy = false,
+  barClass,
   onRestore,
   onPurge,
 }: {
   items: TrashItem[];
   busy?: boolean;
+  /** On the bulk bar, where the page's list isn't as wide as its work area (the wiki's, beside its tree). */
+  barClass?: string;
   onRestore?: (ids: string[]) => void;
   onPurge?: (ids: string[]) => void;
 }) {
@@ -99,6 +102,7 @@ export function TrashList({
           }}
           clear={{ label: t("drive.clearSelection"), onClear: picks.clear }}
           container={workArea()}
+          className={barClass}
         >
           {onRestore && (
             <Button size="sm" variant="ghost" icon="undo" disabled={busy} onClick={() => onRestore(picked)}>

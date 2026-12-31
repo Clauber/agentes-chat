@@ -1,6 +1,7 @@
 import { splitAtNames } from "@agenteschat/client/lib/text";
-import { type AgentAppearance, codeAndBold, Icon, type IconName } from "@agenteschat/ui";
+import { type AgentAppearance, codeAndBold, Icon, type IconName, useFootRoom } from "@agenteschat/ui";
 import {
+  type CSSProperties,
   createContext,
   type ReactNode,
   useCallback,
@@ -165,13 +166,17 @@ export function ToastProvider({
   // Stable: a toast appearing must not re-render everything that can show one.
   const value = useMemo(() => ({ show }), [show]);
   const stack = useRef<HTMLDivElement>(null);
+  const foot = useFootRoom();
   // biome-ignore lint/correctness/useExhaustiveDependencies: other toasts are other boxes to lift
   useLayoutEffect(() => {
     const el = stack.current;
     if (!el) return;
     const shown = [...el.children] as HTMLElement[];
     const lift = () => {
-      const lifts = toastLifts(shown.map((t) => t.offsetHeight));
+      // The stack's own first, as of one more toast over them all.
+      const [all, ...lifts] = toastLifts([0, ...shown.map((t) => t.offsetHeight)]);
+      el.style.setProperty("--toasts-y", `${all?.y ?? 0}px`);
+      el.style.setProperty("--toasts-n", String(all?.n ?? 0));
       for (const [i, t] of shown.entries()) {
         t.style.setProperty("--toast-y", `${lifts[i]?.y ?? 0}px`);
         t.style.setProperty("--toast-n", String(lifts[i]?.n ?? 0));
@@ -188,7 +193,12 @@ export function ToastProvider({
       {children}
       {/* In <body>, beside any side panel (also there): everything else goes inert under one, and a Desfazer must not. */}
       {createPortal(
-        <div ref={stack} className="ac-toasts" aria-live="polite">
+        <div
+          ref={stack}
+          className="ac-toasts"
+          aria-live="polite"
+          style={{ "--foot-room": `${foot}px` } as CSSProperties}
+        >
           {toasts.map((toast) => (
             <div
               key={toast.id}

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createHash } from "node:crypto";
 import { eq, schema } from "@agenteschat/db";
-import { deleteAccount } from "@agenteschat/engine";
+import { deleteAccount, keepAccessRecords } from "@agenteschat/engine";
 import { sessionIdleSeconds } from "../src/auth";
 import { type Browser, browser, createTestServer, joinByInvitation, signUp, type TestServer } from "./harness";
 
@@ -129,6 +129,25 @@ describe("the owner link (OWNER_CLAIM_SHA256)", () => {
 });
 
 describe("the desktop app's owner key (OWNER_KEY_SHA256)", () => {
+  test("its sign-in is on record as the owner's, and another device's as a device's", async () => {
+    t = await createTestServer({ env: { OWNER_KEY_SHA256: sha256(KEY) } });
+    keepAccessRecords(180, t.config.AGENTES_SECRET);
+    try {
+      const made = await ownerKey({ key: KEY, name: "Ana", email: "ana@example.com" });
+      const { window } = await trade(((await made.json()) as { token: string }).token);
+      const ways = async () => {
+        const res = await window("/api/app/me/sign-ins");
+        return ((await res.json()) as { recent: { way: string }[] }).recent.map((r) => r.way);
+      };
+      expect(await ways()).toEqual(["owner"]);
+      const handed = await window("/api/app/phone-sign-in", { json: {} });
+      expect((await trade(((await handed.json()) as { token: string }).token)).res.status).toBe(200);
+      expect((await ways()).sort()).toEqual(["device", "owner"]);
+    } finally {
+      keepAccessRecords(0, "");
+    }
+  });
+
   test("makes the owner with no password, then a one-time sign-in for them on every call", async () => {
     t = await createTestServer({ env: { OWNER_KEY_SHA256: sha256(KEY) } });
     expect((await ownerKey({ key: "y".repeat(43), name: "Ana", email: "ana@example.com" })).status).toBe(401);

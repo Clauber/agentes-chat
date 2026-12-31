@@ -27,7 +27,7 @@ export function SkillDiff({ before, after }: { before: SkillText; after: SkillTe
       </View>
       {how ? (
         <View style={styles.part}>
-          <Quiet>{t("skills.one.how")}</Quiet>
+          <Quiet>{t("skills.one.text")}</Quiet>
           <ProseDiff lines={how} />
         </View>
       ) : null}

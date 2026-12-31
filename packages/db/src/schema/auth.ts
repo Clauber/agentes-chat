@@ -1,4 +1,4 @@
-import { boolean, index, pgTable, smallint, text, timestamp } from "drizzle-orm/pg-core";
+import { boolean, date, index, integer, pgTable, primaryKey, smallint, text, timestamp } from "drizzle-orm/pg-core";
 
 /**
  * Tables owned by Better Auth (people signing in). Columns mirror Better
@@ -14,6 +14,8 @@ export const users = pgTable("users", {
   email: text().notNull().unique(),
   emailVerified: boolean().notNull().default(false),
   image: text(),
+  /** The second step of signing in is on (`twoFactors`, ADR 0352): Better Auth's two-factor plugin reads it. */
+  twoFactorEnabled: boolean().notNull().default(false),
   /** The app's language (a code of `@agenteschat/i18n/locale`): emails and pushes are written in it. */
   locale: text(),
   /**
@@ -89,6 +91,8 @@ export const sessions = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     /** Organization the web app is showing in this session. Validated against memberships on every use. */
     activeOrganizationId: text(),
+    /** When another device handed it over (`handedOverFrom`): `createdAt` is then that device's sign-in. Null: signed in itself. */
+    signedInAt: timestamp({ withTimezone: true }),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
@@ -132,3 +136,86 @@ export const verifications = pgTable(
   },
   (t) => [index().on(t.identifier)],
 );
+
+/**
+ * How an account was used in an access record: `used`, a signed-in request; `failed`, a refused sign-in; any other, a
+ * sign-in by that way (`device`: handed over by another of the person's devices, `owner`: this server's owner link or
+ * key, `other`: a way that names itself nowhere).
+ */
+export const ACCESS_WAYS = [
+  "used",
+  "failed",
+  "password",
+  "email_code",
+  "google",
+  "github",
+  "apple",
+  "second_step",
+  "recovery_code",
+  "device",
+  "owner",
+  "other",
+] as const;
+export type AccessWay = (typeof ACCESS_WAYS)[number];
+
+/** A browser, the desktop app, the phone app, or an AI app or token that acts for the person. */
+export const ACCESS_CLIENTS = ["web", "desktop", "phone", "app"] as const;
+export type AccessClient = (typeof ACCESS_CLIENTS)[number];
+
+/**
+ * From where and with what each account was used (ADR 0353): a row per day, address, program and way, with its first and
+ * last time. No foreign key on purpose: a record outlives signing out and the account itself, until `ACCESS_RECORDS_DAYS`
+ * ends it. Not Better Auth's.
+ */
+export const accessRecords = pgTable(
+  "access_records",
+  {
+    userId: text().notNull(),
+    day: date().notNull(),
+    /** Sealed for the account (`sealAccessAddress`): a copy of the database alone tells nobody's address. */
+    address: text().notNull(),
+    client: text().$type<AccessClient>().notNull(),
+    /** The browser's name (`chrome`) or the AI app's; empty when it didn't say. */
+    program: text().notNull(),
+    /** As `systemOfUserAgent` says it; empty when unknown. */
+    os: text().notNull(),
+    way: text().$type<AccessWay>().notNull(),
+    /** Two letters, only where the proxy in front already says it. */
+    country: text(),
+    /** Sign-ins, or refused tries. A `used` row counts nothing. */
+    times: integer().notNull().default(0),
+    /** This sign-in was told to the person as one from a program new to their account. */
+    told: boolean().notNull().default(false),
+    firstAt: timestamp({ withTimezone: true }).notNull(),
+    lastAt: timestamp({ withTimezone: true }).notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.day, t.address, t.client, t.program, t.os, t.way] }),
+    // The daily prune's.
+    index().on(t.day),
+  ],
+);
+
+/**
+ * A person's second step at sign-in (ADR 0352): Better Auth's two-factor plugin's table, one row a person, whose
+ * `secret` and `backupCodes` it encrypts with a key derived from AGENTES_SECRET. `verified` turns true with the first
+ * right code: until then the row is a setup nobody finished, which asks nothing.
+ */
+export const twoFactors = pgTable("two_factors", {
+  id: text().primaryKey(),
+  secret: text().notNull(),
+  backupCodes: text().notNull(),
+  userId: text()
+    .notNull()
+    .unique()
+    .references(() => users.id, { onDelete: "cascade" }),
+  verified: boolean().notNull().default(false),
+  failedVerificationCount: integer().notNull().default(0),
+  lockedUntil: timestamp({ withTimezone: true }),
+  /**
+   * Somebody with the password and the mailbox said they lost the app and the recovery codes: the second step goes off
+   * at this date unless the person keeps it on before (`two-step.ts`). Not a Better Auth field, as `createdAt` isn't.
+   */
+  offAt: timestamp({ withTimezone: true }),
+  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+});

@@ -152,9 +152,9 @@ describe("the desktop app's line to a server it isn't on", () => {
     const { bia, biaId, orgId, tell } = await setup();
     const line = await listen(bia);
     await line.next("ready");
-    await setNoticePref(t.db, orgId, biaId, "mentions", false);
+    await setNoticePref(t.db, orgId, biaId, "directMessages", false);
     await tell(biaId);
-    await setNoticePref(t.db, orgId, biaId, "mentions", true);
+    await setNoticePref(t.db, orgId, biaId, "directMessages", true);
     await tell(biaId, { quiet: true });
     // What the app shows of no workspace, whatever they chose.
     await tell(biaId, { kind: "machine_connected" });

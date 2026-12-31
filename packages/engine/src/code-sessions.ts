@@ -56,6 +56,7 @@ import { createAgentRuns, eligibleChannelAgents } from "./dispatch";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { cutTextEnd, trimEdges } from "./format";
+import { gitHostsClosedTo } from "./git/audience";
 import { checkoutDirOf, isHostedRepo, refInList, repoRefFrom, repoRefName } from "./git/hosts";
 import { cloneOnMachine, type MachineGitDeps } from "./git/machine";
 import { agentRepositoryList } from "./git/repos";
@@ -896,6 +897,8 @@ export async function createCodeSession(
       agent: agent.name,
       repo,
     });
+  if (parsed && (await gitHostsClosedTo(deps.db, orgId, userId)).has(parsed.host))
+    throw new ForbiddenError("The team's account on that git host isn't open to you", "connector.not_for_you");
   if (input.from) await requireOrigin(deps.db, userId, orgId, input.from);
 
   const id = Bun.randomUUIDv7();
@@ -1031,7 +1034,7 @@ async function prepare(deps: CodeSessionDeps, sessionId: string): Promise<CodeSe
         const sync = await cloneOnMachine(
           { db: deps.db, hub, git: deps.git, github: deps.github ?? null },
           { orgId: row.orgId, agentId: row.agentId, machineId, scope },
-          { repo: row.repo, dir: row.repoDir },
+          { repo: row.repo, dir: row.repoDir, forPerson: row.createdBy },
         );
         repoDir = sync.dir || row.repoDir;
         synced = sync.status;

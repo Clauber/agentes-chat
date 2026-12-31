@@ -1,6 +1,7 @@
 import { joinList } from "@agenteschat/i18n/format";
 import type { TFunction } from "i18next";
 import type { AppNotification } from "../api/types";
+import { questionEmailOf } from "./agent-questions";
 import { latestText } from "./message-body";
 import type { DayGroup } from "./notifications";
 import { excerpt } from "./text";
@@ -64,7 +65,8 @@ export function messageSubject(t: TFunction, n: AppNotification) {
 /** The question itself can be in the title or in the message. Never substitute an approval's raw tool title. */
 export function briefQuestion(n: AppNotification, locale: string) {
   if (n.kind !== "agent_question") return null;
-  const { title, text, suggestions } = n.latest;
+  const { title, text, suggestions, email } = n.latest;
+  if (email) return { title: excerpt(email.question, 140), detail: questionEmailOf(email)?.from ?? "" };
   const question = title || text;
   if (!question) return null;
   const detail = title && text && text !== title ? text : suggestions && joinList(locale, suggestions, "disjunction");

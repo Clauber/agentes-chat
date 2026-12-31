@@ -4,7 +4,7 @@ import { UUID } from "../authority";
 import { NotFoundError } from "../errors";
 import { cutText } from "../format";
 import type { CodingDeps, CodingTask } from "./access";
-import { readPullFiles } from "./github";
+import { mayReadPull, readPullFiles } from "./github";
 import {
   codingLinkCard,
   codingLinkFor,
@@ -149,15 +149,19 @@ export async function codingActivity(deps: CodingDeps, actorId: string, orgId: s
 const pullChange = { added: "create", removed: "delete", renamed: "move" } as Record<string, schema.CodingStepChange>;
 const FILES = 400;
 
-/** One person looking at a pull request opens many of its files. GitHub is asked once a minute for them all. */
+/**
+ * One person looking at a pull request opens many of its files. GitHub is asked once a minute for them all, and whoever
+ * looks next reads the same answer, when GitHub is for them too.
+ */
 const pulls = new Map<string, { until: number; files: ReturnType<typeof readPullFiles> }>();
-function pullFiles(deps: CodingDeps, row: CodingTask) {
+async function pullFiles(deps: CodingDeps, row: CodingTask, actorId: string) {
+  if (!(await mayReadPull(deps, row, actorId))) return null;
   const key = `${row.id}:${row.revision}`;
   const now = Date.now();
   for (const [old, { until }] of pulls) if (until < now) pulls.delete(old);
   const known = pulls.get(key);
   if (known) return known.files;
-  const files = readPullFiles(deps, row).catch(() => null);
+  const files = readPullFiles(deps, row, actorId).catch(() => null);
   pulls.set(key, { until: now + 60_000, files });
   return files;
 }
@@ -165,7 +169,8 @@ function pullFiles(deps: CodingDeps, row: CodingTask) {
 /** The files a session changed: against the base once there is a pull request, until then as its edits told them. */
 export async function codingFiles(deps: CodingDeps, actorId: string, orgId: string, id: string) {
   const { watched } = await sourceFor(deps, actorId, orgId, id);
-  const pull = watched.kind === "task" && watched.row.session?.prUrl ? await pullFiles(deps, watched.row) : null;
+  const pull =
+    watched.kind === "task" && watched.row.session?.prUrl ? await pullFiles(deps, watched.row, actorId) : null;
   if (pull) {
     const files = pull.map(({ filename, status, additions, deletions }) => ({
       path: filename,
@@ -184,7 +189,8 @@ const PATCH = 200_000;
 /** Reads one file's change when a person opens it. Its code is never kept here (ADR 0320). */
 export async function codingFileDiff(deps: CodingDeps, actorId: string, orgId: string, id: string, path: string) {
   const { watched, open } = await sourceFor(deps, actorId, orgId, id);
-  const pull = watched.kind === "task" && watched.row.session?.prUrl ? await pullFiles(deps, watched.row) : null;
+  const pull =
+    watched.kind === "task" && watched.row.session?.prUrl ? await pullFiles(deps, watched.row, actorId) : null;
   const file = pull?.find((f) => f.filename === path);
   if (file) {
     const patch = redactCommon(file.patch ?? "");

@@ -24,6 +24,7 @@ import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { notifiedIds } from "./approvals";
 import { type AuthorityRun, runAuthority, samePrincipal, sentViaApp } from "./authority";
 import { askingCallOf, callOfRun } from "./calls/waiting";
+import { openedCard } from "./coding/place";
 import { confidentialThreadSql, threadIsConfidential } from "./confidential";
 import { answersHandOffs, consultationOrigin, settleHandedWorkTrace } from "./consultations";
 import { getChannelCached } from "./context";
@@ -769,6 +770,16 @@ export async function handedHome(db: Executor, run: RunLike) {
   return authority.kind === "person" ? { ...origin, personId: authority.personId, consultationId: started.id } : null;
 }
 
+/** The conversation a run's last words are posted in as its report on handed work (`handOverWork`). Null: it has none. */
+export async function reportHome(db: Executor, run: Pick<AgentRun, "id" | "orgId">): Promise<string | null> {
+  const [work] = await db
+    .select({ channelId: agentWorks.channelId })
+    .from(agentRuns)
+    .innerJoin(agentWorks, and(eq(agentWorks.id, agentRuns.workId), eq(agentWorks.how, "handed")))
+    .where(and(eq(agentRuns.orgId, run.orgId), eq(agentRuns.id, run.id)));
+  return work?.channelId ?? null;
+}
+
 /** Whether a run's work may leave where it answers now (`moveRun`, `moveToBackground`). */
 export async function movableRun(db: Executor, run: RunLike): Promise<boolean> {
   if (run.background) return false;
@@ -1508,6 +1519,8 @@ export async function endWork(
       });
       resultId = end.id;
     }
+    // It said all it had to as it opened a coding session there: that card is where the work goes on (ADR 0320).
+    if (!resultId && status === "done" && work.how === "handed") resultId = (await openedCard(tx, run))?.id ?? null;
     // Its request was deleted and it ended without a word: a line saying it ended would answer what nobody asks.
     if (!resultId && !(status === "done" && (await askTakenBack(tx, run)))) {
       const detail = status === "failed" ? runErrorDetail(run.error) : null;

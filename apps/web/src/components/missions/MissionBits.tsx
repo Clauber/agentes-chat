@@ -1,10 +1,4 @@
-import type {
-  CommandApproval,
-  Mission,
-  MissionExecutor,
-  MissionFileName,
-  ThreadMissionSummary,
-} from "@agenteschat/client";
+import type { CommandApproval, Mission, MissionExecutor, MissionFileName } from "@agenteschat/client";
 import { autonomyName } from "@agenteschat/client/lib/agent-setup";
 import { engineOfExecutor } from "@agenteschat/client/lib/brain";
 import { agentGrammar } from "@agenteschat/client/lib/grammar";
@@ -184,16 +178,6 @@ export function missionStatusKey(m: Pick<Mission, "status" | "runningTasks" | "p
   const waiting = m.canAct && m.pending.decisions + m.pending.reviews + m.pending.provisional + m.pending.commands > 0;
   if (waiting) return "needsYou";
   return m.runningTasks > 0 ? "working" : "active";
-}
-
-/** The same state from a thread row's summary (`working`: an agent run in the thread). */
-export function missionSummaryStatusKey(m: Pick<ThreadMissionSummary, "status" | "waitingYou">, working: boolean) {
-  if (m.status === "done" || m.status === "canceled" || m.status === "proposed" || m.status === "paused") {
-    return m.status;
-  }
-  if (m.status === "awaiting_close") return m.waitingYou > 0 ? "awaitingClose" : "readyToClose";
-  if (m.waitingYou > 0) return "needsYou";
-  return working ? "working" : "active";
 }
 
 /** At work, no icon: the face of the mission's agent beside the chip wears its aura (ADR 0084 §26). */

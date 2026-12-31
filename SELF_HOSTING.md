@@ -1003,6 +1003,7 @@ ones a self-hosted instance usually touches:
 | `ALLOW_SIGNUP` | `false` | `true` lets anyone create an account. |
 | `OWNER_CLAIM_SHA256` | | While no account exists, only the owner link made with it creates the first one (Sign-up, below). `OWNER_KEY_SHA256` is the desktop app's. |
 | `TRUSTED_PROXIES` | | Public proxies in front of your proxy, or of the app, such as Cloudflare's ranges (see nginx above). `X-Forwarded-For` counts only from these, loopback and private networks. |
+| `COUNTRY_FROM_CLOUDFLARE` | `false` | `true` only when every request reaches this server through Cloudflare: Recent sign-ins then shows the flag of each address, from the country Cloudflare names (`CF-IPCountry`). |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | | "Sign in with Google", redirect URI `{PUBLIC_URL}/api/auth/callback/google`. `GITHUB_*` and `APPLE_*` work the same way. |
 | `APPLE_TEAM_ID` + `APPLE_APP_BUNDLE_ID`, `ANDROID_APP_PACKAGE` + `ANDROID_APP_CERT_SHA256` | | For a phone app you build yourself with `EXPO_PUBLIC_API_URL` set to this server: links to its pages (a conversation, a message, a thread, an agent, a task, a routine, an approval, the inbox, settings, invitations, password resets) open in the app instead of the browser. The server then publishes `/.well-known/apple-app-site-association` (also at `/apple-app-site-association`) and `/.well-known/assetlinks.json`; your proxy must pass them through as they are, with no redirect. Several bundle ids or packages are comma-separated. The fingerprints are the SHA-256 of Google Play's app signing key and of your upload key. Without them, links open the website, as before. |
 | `TERMS_URL`, `PRIVACY_URL` | | Your terms and privacy policy, linked on the sign-in and sign-up screens when both are set. `/terms` and `/privacy` on this server go to them, or say it has none. |
@@ -1142,6 +1143,16 @@ An agent's emails end with its name and `AI agent at <workspace>`, in the worksp
 its name and the workspace's. People can pick its background, or have the agent sign with a picture or a text of their
 own. Jev checks what they write or upload before it is saved: without a Jev key the workspace's small model reads the
 text, nothing looks at a picture, and only addresses and phone numbers in the text are always refused.
+
+**Two-step sign-in** needs nothing from you: each person turns it on in **Settings › Your account**, with any
+authenticator app. Someone who lost the app and every recovery code presses "I lost the app and the codes" after the
+password, types a code we email them, and it turns off 7 days later. With no email set up that way isn't there: make sure
+it's really them, then turn it off in the database. It goes off the next time they sign in with their password:
+
+```sh
+docker compose exec -T postgres psql -U agentes -d agentes -c \
+  "update two_factors set off_at = now() where user_id = (select id from users where email = 'ana@example.com')"
+```
 
 **Password reset** needs email, so it shows only with `SMTP_URL` or `MILLIONSEND_API_KEY` set: "Forgot
 my password" on the sign-in page emails a link to the web app's reset page (`/reset-password`).
@@ -2373,8 +2384,10 @@ migration in a way the migration waits for too, so neither ends. Stop `migrate` 
 
 Any other migration needs its table to itself for a moment, and a running dump holds every table until
 it ends. The migration asks for 5 seconds at a time, for about 5 minutes, and logs `a migration waited
-too long for a lock` with what holds it. If the dump takes longer, the upgrade stops with a
-`lock timeout` error. Nothing is lost, and there is nothing to restore:
+too long for a lock` with what holds it. When a query and the migration each wait for the other,
+Postgres may end the migration at once: it logs `a migration lost a deadlock` and is tried again the
+same way. If the dump takes longer, the upgrade stops with a `lock timeout` or `deadlock detected`
+error. Nothing is lost, and there is nothing to restore:
 
 - After `docker compose up -d`, the app restarts and tries again by itself. It is down until the dump
   ends, then it comes up.
@@ -2803,9 +2816,10 @@ the migration, the field that differs (hash or date) and both values. Either the
 edited migrations (committed migrations never change), or the database once ran a build that was never
 released. Nothing was migrated; open an issue with that line.
 
-**`a migration waited too long for a lock`.** Something reads the database while the upgrade wants to
-change it, usually a dump; the line names it. It is tried again for about 5 minutes. After that nothing is
-lost and there is nothing to restore: *Upgrades*, above, says what to do.
+**`a migration waited too long for a lock`, or `a migration lost a deadlock`.** Something uses the
+database while the upgrade wants to change it, usually a dump. The first line names it; for a deadlock,
+Postgres' own log has both queries. It is tried again for about 5 minutes. After that nothing is lost
+and there is nothing to restore: *Upgrades*, above, says what to do.
 
 **`Invalid configuration`, then restarts.** A required value is missing or malformed in `.env`; the
 log lists each one.

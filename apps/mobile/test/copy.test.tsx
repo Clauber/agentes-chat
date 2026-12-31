@@ -135,6 +135,7 @@ const PLAIN = [
   "features/live-files/document/DocumentScreen.tsx: choiceText(of, numbers)",
   "features/live-files/slides/SlidePage.tsx: words",
   "features/live-files/spreadsheet/useCellActs.ts: tsv",
+  "features/me/RecentSignIns.tsx: address",
   "features/members/InviteLinkList.tsx: url",
   "features/members/InviteSheets.tsx: url",
   "features/members/InvitesScreen.tsx: link.url",

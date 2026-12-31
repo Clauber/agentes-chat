@@ -2314,11 +2314,22 @@
         const a = line.getBoundingClientRect();
         const b = root.getBoundingClientRect();
         const s = style(root);
-        // A page scrolled down is measured as it stands at its top.
+        // A page scrolled down is measured as it stands at its top. A head that stays while the page goes under it is
+        // measured from what scrolls the page.
         let scrolled = 0;
-        for (let p = line; p !== root; p = p.parentElement) scrolled += p.parentElement.scrollTop;
+        let top = b.top;
+        for (let p = line; p !== root; p = p.parentElement) {
+          if (style(p).position === "sticky") {
+            let scroller = root;
+            while (scroller !== document.body && !/auto|scroll/.test(style(scroller).overflowY))
+              scroller = scroller.parentElement;
+            top = Math.max(top, scroller.getBoundingClientRect().top);
+            break;
+          }
+          scrolled += p.parentElement.scrollTop;
+        }
         const at = {
-          Top: a.top - b.top - parseFloat(s.borderTopWidth) + scrolled,
+          Top: a.top - top - parseFloat(s.borderTopWidth) + scrolled,
           Left: a.left - b.left - parseFloat(s.borderLeftWidth),
         };
         const reach = line.matches(".ac-btn--ghost") ? parseFloat(style(line).paddingLeft) : 0;
@@ -2590,6 +2601,17 @@
             if (n.matches(".ac-mediarow__face")) {
               const r = n.getBoundingClientRect();
               add(r.top, r.bottom);
+              continue;
+            }
+            // A name that opens the row, a button with no plate, counts by its words where it rises (`.ac-captop`):
+            // its box starts over the picture's top as its line does, and nothing of it shows there.
+            if (
+              n.matches("button") &&
+              n.closest(".ac-captop") &&
+              row.contains(n.closest(".ac-captop")) &&
+              !hasSurface(style(n))
+            ) {
+              walk(n);
               continue;
             }
             // A plate or a control as tall as the row (its whole row a button) holds the row's content: look inside.

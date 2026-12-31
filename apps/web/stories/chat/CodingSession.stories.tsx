@@ -166,6 +166,43 @@ export const LongTitle: StoryObj = {
   tags: ["narrow", "long-text"],
 };
 
+/** A thread that took a second session: each shows as its card there, under a plain thread's header. */
+const sharedThread = () => {
+  const title = "Export receipts as PDF";
+  const receipts = { ...WORKING.task, id: "receipts", title, branch: "feat/receipts-pdf" };
+  let state: FakeState;
+  return {
+    state: (s: FakeState) => {
+      state = s;
+      const me = { type: "person", id: s.me?.user.id ?? "" } as const;
+      const ada = { type: "agent", id: ADA_ID } as const;
+      const inside = { threadId: "coding" };
+      const update = { ...inside, meta: { readOutside: true, codingUpdate: { id: "cart", provider: "t3" } } };
+      s.approvals = [];
+      s.messages.push(
+        said("asked", me, "The total stays wrong after someone removes a coupon. Can you fix it?", 14),
+        said("coding", ada, "On it. I'll reproduce it with a test first.", 13, {
+          meta: { codingTask: { id: "cart", requestId: "asked", acknowledged: true } },
+        }),
+        said("done", ada, DONE, 6, update),
+        said("again", me, "Great. In another session, export the receipts as PDF too.", 5, inside),
+        said("second", ada, title, 5, { ...inside, meta: { codingTask: { id: "receipts" } } }),
+        said("opened", ada, "It's open, apart from the cart's. I'll tell you here when the PDF is ready.", 4, inside),
+      );
+      return s;
+    },
+    prepare: async (api: Parameters<typeof withSessions>[0]) => {
+      withSessions(api, [READY, { ...WORKING, files: [], task: receipts }]);
+      await state.openThread?.(ORG_ID, "coding", NOW.toISOString());
+      await api.threads.update(ORG_ID, "coding", { title: READY.task.title });
+    },
+  };
+};
+export const SharedThread: StoryObj = {
+  ...screen(`/org/${ORG_ID}/c/${ENG_ID}?thread=coding`, sharedThread()),
+  tags: ["narrow"],
+};
+
 export const PanelWorking: StoryObj = panel(WORKING);
 export const PanelAsking: StoryObj = { ...panel({ ...ASKING, files: FIXED_FILES }), tags: ["narrow"] };
 export const PanelReview: StoryObj = {

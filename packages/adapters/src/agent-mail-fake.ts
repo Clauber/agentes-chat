@@ -13,6 +13,7 @@ interface FakeInbox {
   address: string;
   fromName: string | null;
   kind: string;
+  receiving: "enabled" | "disabled";
   safety: Record<string, unknown>;
 }
 
@@ -217,6 +218,8 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
     holdsAgain: false,
     /** The most it extracts of an email, said in `extracted.truncated`; null: a server that doesn't say. */
     extracts: null as number | null,
+    /** Inboxes have `receiving`; false: an older server, which passes over it. */
+    hasReceiving: true,
   };
 
   const wireInbox = (i: FakeInbox) => ({
@@ -226,6 +229,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
     email_address: i.address,
     from_name: i.fromName,
     kind: i.kind,
+    ...(state.hasReceiving ? { receiving: i.receiving } : {}),
   });
   const wireDraft = (d: FakeDraft) => ({
     object: "inbox_draft",
@@ -450,10 +454,15 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
         inboxes.delete(inbox.id);
         return answer(200, { object: "inbox", id: inbox.id, deleted: true });
       }
+      const receiving = state.hasReceiving ? body.receiving : undefined;
+      if (body.from_name === undefined && receiving === undefined) {
+        return refusal(422, "validation_error", "Provide at least one field to change");
+      }
       if (typeof body.from_name === "string") {
         if (!isFromName(body.from_name)) return refusal(422, "validation_error", "from_name must be a plain name");
         inbox.fromName = body.from_name;
       }
+      if (receiving === "enabled" || receiving === "disabled") inbox.receiving = receiving;
       return answer(200, wireInbox(inbox));
     }
     const replied = /^\/threads\/([^/]+)\/emails\/([^/]+)\/reply$/.exec(rest);
@@ -644,6 +653,7 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
       address,
       fromName,
       kind: String(body.kind ?? "agent"),
+      receiving: "enabled",
       safety: (body.safety as Record<string, unknown>) ?? {},
     };
     inboxes.set(inbox.id, inbox);
@@ -772,11 +782,16 @@ export function createFakeMillionSend(options: { domain?: string; baseUrl?: stri
       }
     },
 
-    /** An email from outside; the webhooks MillionSend would send for it come back, one per inbox. */
+    /**
+     * An email from outside; the webhooks MillionSend would send for it come back, one per inbox. Refused for an inbox
+     * that isn't receiving, and thrown when no other takes it.
+     */
     deliver(email: FakeDelivery) {
       const addresses = strings(email.to).map((a) => a.toLowerCase());
-      const reached = [...inboxes.values()].filter((i) => addresses.includes(i.address));
-      if (reached.length !== addresses.length) throw new Error(`no inbox for ${addresses.join(", ")}`);
+      const found = [...inboxes.values()].filter((i) => addresses.includes(i.address));
+      if (found.length !== addresses.length) throw new Error(`no inbox for ${addresses.join(", ")}`);
+      const reached = found.filter((i) => i.receiving === "enabled");
+      if (reached.length === 0) throw new Error("550 5.2.1 mailbox disabled");
       const row: FakeReceived = {
         id: randomUUID(),
         inboxes: reached.map((i) => ({

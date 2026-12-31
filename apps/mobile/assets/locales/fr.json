@@ -6,10 +6,13 @@
     "NSMicrophoneUsageDescription": "Pour enregistrer des messages vocaux et parler pendant les appels.",
     "NSLocationWhenInUseUsageDescription": "Pour partager votre position avec un agent, uniquement quand vous touchez Partager sur sa demande.",
     "Localizable.strings": {
-      "Dashboard widget": "Widget du tableau de bord",
+      "Content": "Contenu",
+      "Automatic": "Automatique",
       "Choose a widget": "Choisir un widget",
-      "See the latest data from a dashboard.": "Consultez les dernières données d’un tableau de bord.",
-      "Open a widget in agentes and add it to your Home Screen.": "Ouvrez un widget dans agentes et ajoutez-le à l’écran d’accueil."
+      "Your team and dashboards": "Équipe et tableaux de bord",
+      "Your agents at work, or the latest data from a dashboard.": "Vos agents au travail ou les dernières données d’un tableau de bord.",
+      "Your team": "Votre équipe",
+      "Open the app to see your agents": "Ouvrez l’app pour voir vos agents"
     }
   }
 }

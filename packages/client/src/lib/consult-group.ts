@@ -814,7 +814,17 @@ export interface RelayRow extends ConsultRow {
 }
 
 /** What a consulted run posts for the person rather than for the agent that asked: a request, a file, a card. */
-const FOR_PEOPLE = ["approvalId", "question", "secretRequest", "notice", "files", "artifacts", "media", "actionCard"];
+const FOR_PEOPLE = [
+  "approvalId",
+  "question",
+  "secretRequest",
+  "notice",
+  "files",
+  "artifacts",
+  "media",
+  "actionCard",
+  "codingTask",
+];
 
 /** Words only, nothing the person acts on or opens. */
 const relayable = (row: RelayRow) =>

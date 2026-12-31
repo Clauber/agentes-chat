@@ -9,6 +9,7 @@ import { accountablePerson, runAuthority } from "./authority";
 import { endsAsking } from "./brakes";
 import { PERSONAL_BROWSER } from "./browser/types";
 import { CALL_PERSON_TOOL, INVITE_TO_CALL_TOOL } from "./calls/tool-names";
+import { textNames } from "./chat-tools";
 import { CONFIDENTIAL_NOT_SHOWN, CONFIDENTIAL_OUTBOUND, isConfidential } from "./confidential";
 import { type ContextBlock, getChannelCached } from "./context";
 import { publishDelivery } from "./delivery";
@@ -1209,6 +1210,8 @@ export interface TurnEnd {
    * has, filled by `verdict`.
    */
   evidence?: { means: string[]; tried: string[]; tools?: string[] };
+  /** The names of the team's apps that aren't for who this run works for (`closedToRun`), read on a give-up. */
+  closedApps?(): Promise<string[]>;
 }
 
 export type TurnEndDecision = {
@@ -1404,6 +1407,12 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
     (verdict === "ask" || verdict === "continue" || verdict === "untried")
   )
     return { outcome: "waiting", rule: "choice_card", verdict };
+  // What it lacks is in an app that isn't for who it works for (ADR 0350) and it said so, naming it: no other way of
+  // its opens that one, and pushed on it only says the same again and calls whoever manages connectors each time.
+  if (verdict === "untried" || verdict === "ask") {
+    const closed = (await t.closedApps?.().catch(() => [])) ?? [];
+    if (textNames(t.judged, closed, { unspaced: true })) return { outcome: "done", rule: "closed_app", verdict };
+  }
   // Asking means waiting (ADR 0131 §1): a reply that ends asking the person whether to go on waits for their answer,
   // never pushed into going ahead. A secret asked in the chat and an unkept hand-off keep their rules above; one told
   // to ask (`askPending`) still becomes its question card below.

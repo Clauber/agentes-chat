@@ -25,6 +25,8 @@ use tauri_plugin_deep_link::DeepLinkExt;
 pub const SCHEME: &str = "agenteschat";
 /// A connect link is short (a server and a token or a claim); anything longer isn't one.
 const MAX_LINK: usize = 2048;
+/// A connector's OAuth return carries the provider's `code` (up to 8000 bytes) plus `org`, `state` and `iss`.
+const MAX_CONNECTOR_LINK: usize = 16 * 1024;
 /// A connect link's code: 8 of these, shown as `ABCD-EFGH` (packages/engine machine-device.ts `USER_CODE_ALPHABET`).
 const CODE_ALPHABET: &str = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const INFO_TIMEOUT: Duration = Duration::from_secs(10);
@@ -34,7 +36,8 @@ pub struct PendingLink(Mutex<Option<String>>);
 
 /// One of ours, of a size a link can be.
 pub fn accept(url: &Url) -> bool {
-    url.scheme() == SCHEME && url.as_str().len() <= MAX_LINK
+    let limit = if is_connector_return(url) { MAX_CONNECTOR_LINK } else { MAX_LINK };
+    url.scheme() == SCHEME && url.as_str().len() <= limit
 }
 
 /// A connector's sign-in that the browser handed back (apps/server connectors.ts `oauth/callback`).
@@ -342,6 +345,20 @@ mod tests {
         assert!(!accept(&"https://app.agentes.chat/connect".parse().unwrap()));
         let long: Url = format!("agenteschat://connect?server=x&pad={}", "a".repeat(MAX_LINK)).parse().unwrap();
         assert!(!accept(&long));
+        let oauth_long: Url = format!(
+            "agenteschat://desktop/connectors/oauth?org=o1&state=s1&code={}",
+            "c".repeat(3000)
+        )
+        .parse()
+        .unwrap();
+        assert!(accept(&oauth_long));
+        let oauth_too_long: Url = format!(
+            "agenteschat://desktop/connectors/oauth?org=o1&state=s1&code={}",
+            "c".repeat(16 * 1024)
+        )
+        .parse()
+        .unwrap();
+        assert!(!accept(&oauth_too_long));
         assert!(in_args(&["/usr/bin/agentes".into(), "agenteschat://connect?server=x".into()]));
         assert!(!in_args(&["/usr/bin/agentes".into(), "--autostart".into()]));
     }

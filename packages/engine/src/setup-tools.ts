@@ -51,6 +51,7 @@ import { insertMessage, messageView, parseMentionHandles } from "./messages";
 import { adminsOf } from "./notification-producers";
 import { postOffer } from "./offer-cards";
 import { can, getMembership } from "./organizations";
+import { inTheApp } from "./own-reach";
 import type { RolePermission } from "./permissions";
 import { place } from "./places";
 import { offerProxyTool } from "./proxy-card";
@@ -62,7 +63,8 @@ import { bodyCode } from "./run-tools";
 import { askedByRunOf } from "./runs";
 import { REPORT_SCHEMA, SCHEDULE_INPUT } from "./schedule-tools";
 import type { WantedLine } from "./settings-proposals";
-import { AGENT_SKILLS_PER_SAVE } from "./skills";
+import { SKILL_ACCESS_COLUMNS } from "./skill-access";
+import { AGENT_SKILLS_PER_SAVE, seenByPerson } from "./skills";
 import { speechOwnerIn } from "./speech-settings";
 import { CREATED_AGENT_ACTION } from "./surfaces/config";
 import { DONE_ON_SURFACE, notSaidOnSurface, surfaceSetup, undoOnSurface, waitsInApp } from "./surfaces/setup-words";
@@ -1819,7 +1821,7 @@ function rightHandCards(deps: { pubsub?: PubSub; context?: ContextDeps }): ToolD
           if (page === "channel") {
             const forUserId = await personBehindCall(ctx);
             const name = typedChannelName(str(input.channel));
-            const seen = forUserId ? await listChannels(ctx.db, forUserId, ctx.orgId) : [];
+            const seen = forUserId ? await inTheApp(() => listChannels(ctx.db, forUserId, ctx.orgId)) : [];
             const channel = seen.find((c) => namesChannel(c.name, name));
             if (!channel) return { content: `They see no channel #${name}.`, isError: true };
             params.channelId = channel.id;
@@ -2143,11 +2145,17 @@ async function wantedLines(ctx: ToolContext, change: SettingsChangeInput): Promi
       seat("reply_mode", str(r.channel), r.without_mention === true);
   const wantedSkills = [...names(change.add_skills), ...names(change.remove_skills)];
   if (wantedSkills.length > 0) {
-    const installed = await ctx.db
-      .select({ id: skills.id, name: skills.name })
-      .from(skills)
-      .where(and(eq(skills.orgId, ctx.orgId), isNull(skills.deletedAt), isNull(skills.ownerUserId)))
-      .orderBy(skills.name);
+    // One not for the person who asked isn't named, nor given to an agent for them.
+    const installed = await seenByPerson(
+      ctx.db,
+      ctx.orgId,
+      await personBehindCall(ctx),
+      await ctx.db
+        .select({ id: skills.id, name: skills.name, ...SKILL_ACCESS_COLUMNS })
+        .from(skills)
+        .where(and(eq(skills.orgId, ctx.orgId), isNull(skills.deletedAt), isNull(skills.ownerUserId)))
+        .orderBy(skills.name),
+    );
     // Exactly as written first: the slug drops hyphens, so "pdftools" would also match "pdf-tools".
     const skillOf = (n: string) =>
       installed.find((k) => k.name === n.trim().toLowerCase()) ?? installed.find((k) => slug(k.name) === slug(n));

@@ -80,6 +80,10 @@ describe("the inbox summary", () => {
     q.latest = { text: "**Qual** lista?", suggestions: ["Clientes", "Parceiros"] };
     expect(briefQuestion(q, "pt-BR")).toEqual({ title: "Qual lista?", detail: "Clientes ou Parceiros" });
     expect(briefQuestion(q, "en")?.detail).toBe("Clientes or Parceiros");
+    // Who wrote the email it is asked for is never cut: the address ends it, after whatever name they typed.
+    const emailFrom = `${"Ana <ana@example.com> ".repeat(8)}<rui@example.net>`;
+    const mailed = { ...q, latest: { text: "…", email: { question: "Qual lista?", emailFrom } } };
+    expect(briefQuestion(mailed, "en")).toEqual({ title: "Qual lista?", detail: emailFrom });
     expect(briefQuestion({ ...q, kind: "approval", latest: { title: "internal_tool" } }, "en")).toBeNull();
     expect(waitingBadge("agent_question")).toBe("notifications.brief.reply");
     expect(waitingBadge("approval")).toBe("notifications.source.approval");

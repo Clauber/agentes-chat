@@ -1,7 +1,7 @@
 import { SECRET_FILE } from "./agent-import";
 import { ValidationError } from "./errors";
-import { can, requirePermission } from "./organizations";
-import { type GithubReadDeps, linkedRepository } from "./skills";
+import { requirePermission } from "./organizations";
+import { type GithubReadDeps, githubFor, linkedRepository } from "./skills";
 import { inflateZipEntry, zip } from "./zip";
 
 /**
@@ -29,11 +29,12 @@ const tooLarge = () =>
  * The Markdown notes at or below a GitHub link, and the files a note names (an image, a PDF), as a zip with paths
  * relative to the link: a file no note mentions never leaves the server. Nothing is saved: the app reviews it as it reviews a folder, then imports. A private
  * repository is read through the workspace's GitHub (the GitHub App's token for it, else the connection's) for who
- * edits any agent (`manage_agents`, as installing a skill from one asks); tokens never leave the server.
+ * edits any agent (`manage_agents`, as installing a skill from one asks) and is one of the people GitHub is for
+ * (`githubFor`); tokens never leave the server.
  */
 export async function readGithubNotes(deps: GithubReadDeps, actorId: string, orgId: string, url: string) {
   const membership = await requirePermission(deps.db, actorId, orgId, "edit_wiki");
-  const through = can(membership, "manage_agents") ? deps : { ...deps, github: undefined };
+  const through = await githubFor(deps, { userId: actorId, orgId, membership });
   const { target, zip: archive, files } = await linkedRepository(through, orgId, url);
   if (target.kind === "file") {
     const entry = files.get(target.path);

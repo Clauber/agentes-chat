@@ -2,6 +2,7 @@ import { and, type Database, eq, inArray, isNotNull, isNull, or, schema } from "
 import { type AiStatusDeps, agentAiStates, orgHasAi } from "./ai-status";
 import { seesAgentDetails } from "./audience";
 import { listChannels } from "./channels";
+import { isForSql } from "./connectors/audience";
 import { activeService } from "./connectors/transport";
 import type { WorkspaceComputer } from "./context";
 import { diskHabit } from "./disk-note";
@@ -215,6 +216,7 @@ export async function rightHandPrompt(
           personId
             ? or(isNull(connectorConnections.ownerUserId), eq(connectorConnections.ownerUserId, personId))
             : isNull(connectorConnections.ownerUserId),
+          isForSql(personId),
         ),
       )
       // In the session's system text: another order from one turn to the next would start a new session.
@@ -398,6 +400,10 @@ export async function rightHandPrompt(
       ? [
           "# Who you talk to",
           `${name}${owner ? (personal ? ", whose workspace this is" : ", an owner of this workspace") : ""}${roleNames.length ? ` (roles: ${roleNames.join(", ")})` : ""}. You act with their permissions, never more.`,
+          // An administrator opens every private channel in the app; here nobody does (`own-reach.ts`).
+          personal
+            ? ""
+            : "You read what they take part in, an administrator included: a private channel they aren't in, or a page, task or file limited to others, isn't yours to read or say exists. Asked for one, say you read only what they take part in and that the app shows whatever they may open.",
           may.length ? `They may: ${may.join("; ")}.` : "",
           mayNot.length ? `They can't: ${mayNot.join("; ")}. Still make the card.` : "",
         ]

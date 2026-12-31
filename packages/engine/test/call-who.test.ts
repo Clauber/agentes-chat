@@ -129,6 +129,15 @@ test("with no model to ask: who the line names, else who spoke last, else the on
   expect(by("e quanto deu")).toEqual([]);
 });
 
+test("with no model to ask in a meeting with outsiders: only an agent the line calls", () => {
+  const by = (turn: string, more: Partial<WhoInput> = {}) =>
+    whoByRule({ ...input, turn, recent: [{ from: "Bruno", text: "Subi." }], agents: [bruno], ...more }, true).answer;
+  for (const turn of ["and the invoice went out", "is the site up", "I sent it to bruno yesterday", "e quanto deu"])
+    expect([turn, by(turn)]).toEqual([turn, []]);
+  expect(by("bruno is the site up")).toEqual(["id-bruno"]);
+  expect(by("Brumo, is the site up?", { possiblySaid: "Bruno" })).toEqual(["id-bruno"]);
+});
+
 test("with no decision: the one agent a line calls or asks, never one it only mentions, nor a person", () => {
   const called = (turn: string, more: Partial<WhoInput> = {}) => calledAgent({ ...input, turn, recent: [], ...more });
   for (const turn of [

@@ -9,6 +9,7 @@ import {
   GOOGLE_ENV,
   googleSignIn,
   lastCode,
+  seedOrg,
   signUp,
   type TestServer,
 } from "./harness";
@@ -301,6 +302,35 @@ describe("on a server that sends email", () => {
     });
     expect(back.status).toBe(200);
   });
+
+  for (const [whose, setUpAt, kept] of [
+    ["takes back a second step set up since the change", 60_000, false],
+    ["keeps the person's own, set up before it", -86_400_000, true],
+  ] as const) {
+    test(`“This wasn't me” ${whose}`, async () => {
+      t = await createTestServer();
+      const ana = browser(t);
+      await signUpConfirmed(ana, "ana@example.com");
+      const { orgId } = await seedOrg(ana);
+      const userId = (await userOf("ana@example.com"))?.id ?? "";
+      expect((await change(ana, { newEmail: "thief@example.com" })).status).toBe(200);
+      await openLink(ana, "thief@example.com");
+      const row = { id: crypto.randomUUID(), userId, secret: "sealed", backupCodes: "sealed", verified: true };
+      await t.db.insert(schema.twoFactors).values({ ...row, createdAt: new Date(Date.now() + setUpAt) });
+      await t.db.update(schema.users).set({ twoFactorEnabled: true });
+      // A device remembered at the second step, and a sign-in waiting for its code: neither outlives the press.
+      for (const identifier of ["trust-device-a", "2fa-b"]) {
+        const expiresAt = new Date(Date.now() + 600_000);
+        await t.db.insert(schema.verifications).values({ id: identifier, identifier, value: userId, expiresAt });
+      }
+      await undoEmailChange(t.db, await tokenIn("ana@example.com", "/email-undo"));
+      expect((await userOf("ana@example.com"))?.twoFactorEnabled).toBe(kept);
+      expect(await t.db.select().from(schema.twoFactors)).toHaveLength(kept ? 1 : 0);
+      expect(await t.db.select().from(schema.verifications).where(eq(schema.verifications.value, userId))).toEqual([]);
+      const lines = await t.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "auth.two_step"));
+      expect(lines.map((l) => [l.orgId, l.details])).toEqual(kept ? [] : [[orgId, { change: "off" }]]);
+    });
+  }
 
   test("the old address is held while its undo works: no sign-up, no other account's change", async () => {
     t = await createTestServer({ unconfirmedSignUps: true, env: { ALLOW_SIGNUP: "true" } });

@@ -138,6 +138,13 @@ export const connectorConnections = pgTable(
      * give it to agents, and its tools serve only runs they are behind. Null: the team's. It leaves with them.
      */
     ownerUserId: text().references(() => users.id, { onDelete: "cascade" }),
+    /**
+     * Who a team connection is for (ADR 0350): everyone, or the people who hold one of these roles or are named here.
+     * Agents use it only for them, whoever gave it to the agent. A personal connection is its person's, whatever these say.
+     */
+    audienceEveryone: boolean().notNull().default(true),
+    audienceRoleIds: uuid().array().notNull().default([]),
+    audienceUserIds: text().array().notNull().default([]),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
     revokedAt: timestamp({ withTimezone: true }),

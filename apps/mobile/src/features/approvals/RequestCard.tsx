@@ -1,6 +1,6 @@
 import { type Approval, useChannels } from "@agenteschat/client";
 import { planAskOf } from "@agenteschat/client/lib/approval-kind";
-import { approvalWords } from "@agenteschat/client/lib/approval-origin";
+import { approvalWords, writtenWhy } from "@agenteschat/client/lib/approval-origin";
 import { useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -10,7 +10,7 @@ import { SPACE } from "@/ui/rhythm";
 import { os } from "@/ui/Text";
 import { WHERE_MARK, WhereLine } from "../chat/asks";
 import { PlanAskButtons, useApprovalAnswer } from "../chat/cards";
-import { parseInline } from "../chat/logic";
+import { parseAfter } from "../chat/logic";
 import { Spans } from "../chat/MessageSpans";
 import { useDirectory, useOrgId, useSince } from "../shared/hooks";
 import { WaitingCard } from "../shared/WaitingCard";
@@ -138,7 +138,7 @@ export function RequestCard({
       ) : null}
       {why ? (
         <Text variant="subhead" tone="muted" numberOfLines={whole ? undefined : CUT_LINES}>
-          <Spans inline={parseInline(why)} line="subhead" />
+          <Spans inline={parseAfter(writtenWhy(asking), why)} line="subhead" />
         </Text>
       ) : null}
       {/* What a yes covers, for an access or a link: a sentence of its own, not a place. */}

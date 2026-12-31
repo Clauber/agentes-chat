@@ -49,9 +49,10 @@ export const SCRIPT_RESULT_CHARS = 256_000;
 
 /**
  * Why a connection listed no tools for a run: its sign-in stopped working, a GitHub App connection has no installation
- * that gives a token, or its server failed to list them.
+ * that gives a token, its server failed to list them, or it is for some people only and the run works for others
+ * (`closedToRun`).
  */
-export type UnlistedWhy = "sign_in" | "github_app" | "unreachable";
+export type UnlistedWhy = "sign_in" | "github_app" | "unreachable" | "audience";
 
 /** A call's input while its agent is still writing it (`ToolDefinition.live`): what is there is final, more may come. */
 export interface LiveInput {

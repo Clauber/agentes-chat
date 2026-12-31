@@ -37,6 +37,7 @@ import { issueWorkOf } from "@agenteschat/client/lib/issues";
 import { replyToWorkHere, type WorkLineView } from "@agenteschat/client/lib/long-work";
 import { detailsAt, indentOf, MENTION, nestLevel, type TableAlign, tableAt } from "@agenteschat/client/lib/markdown";
 import { messageMediaOf } from "@agenteschat/client/lib/media";
+import { MISSIONS_RETIRED } from "@agenteschat/client/lib/missions-retired";
 import {
   answeredNotices,
   isAgentOnlyNotice,
@@ -657,6 +658,8 @@ export type ChatRow =
       wordless?: true;
       /** In a DM, right after another agent's message: its name, which the DM leaves out otherwise. */
       named?: true;
+      /** The root of a thread opened for a coding session that holds others too: its card shows there, as theirs do. */
+      sharedRoot?: true;
       /** The works its run handed over whose cards it draws (`placeConsults`). */
       works?: readonly WorkView[];
       /** Its run's questions drawn elsewhere here, space-joined: its pair row leaves them out. */
@@ -1244,24 +1247,24 @@ export const bubbleInk = (tone: ChatTone, colors: Pick<AppColors, "onAction">) =
   tone === "ink" ? colors.onAction : tone === "strong" ? "#ffffff" : undefined;
 
 /**
- * An address's pill in a message's words (a known service's, any other site's: `LinkPillText`). Off a bubble, on the
- * sunken plate. On a bubble no plate, where its gray made a third gray on the bubble's (ADR 0259): its words take a
- * link's underline in its place, so it still reads as a link. Over a solid bubble of mine (`ink`, the bubble's words'
- * color) its words and icons take that color, as a mention's and code's do, and its underline that color at half, as
- * the web's: the page's ink vanished there.
+ * An address, a file's or a task's name among a message's words (`LinkPillText`, `FilePillText`, `IdRefText`): with a
+ * link's underline and no plate, for behind words that wrap a plate is a rectangle in steps (ADR 0259). Over a solid
+ * bubble of mine (`ink`, the bubble's words' color) its words and icons take that color, as a mention's and code's do,
+ * and its underline that color at half, as the web's: the page's ink vanished there.
  */
-export function pillLook(bubble: boolean, colors: Pick<AppColors, "ink" | "muted" | "faint" | "sunken">, ink?: string) {
+export function namedLook(colors: Pick<AppColors, "ink" | "muted" | "faint">, ink?: string) {
+  const color = ink ?? colors.ink;
   const line = ink ? `${ink}80` : colors.faint;
   return {
-    pill: { backgroundColor: bubble ? "transparent" : colors.sunken, color: ink ?? colors.ink },
-    words: bubble ? { textDecorationLine: "underline" as const, textDecorationColor: line } : null,
+    color,
+    words: { color, textDecorationLine: "underline" as const, textDecorationColor: line },
     icon: ink ?? colors.muted,
   };
 }
 
 /**
- * A message's, a file's or an id's pill in a message's words: the page's ink on the sunken plate, and over a solid
- * bubble of mine (`ink`) the bubble's words' color on a plate of it, as a mention's (the web's `.channel-ref` there).
+ * A message's or a session's chip in a message's words: the page's ink on the sunken plate, and over a solid bubble of
+ * mine (`ink`) the bubble's words' color on a plate of it, as a mention's (the web's `.channel-ref` there).
  * In any other bubble (`bubble`) the plate is code's: the sunken one is the page's, near black over a bubble in the dark
  * theme and the gray bubble's own color in the light one.
  */
@@ -1524,11 +1527,17 @@ export function pinTarget(
 export const SLASH_COMMANDS = ["mission", "summary", "remind", "plan", "pause", "resume", "stop"] as const;
 export type SlashCommand = (typeof SLASH_COMMANDS)[number];
 
-export function parseSlash(text: string): { command: SlashCommand; arg: string } | null {
+/** What acts on the conversation's own mission. */
+const MISSION_COMMANDS: ReadonlySet<SlashCommand> = new Set(["plan", "pause", "resume", "stop"]);
+
+/** `inMission`: the conversation has one, which these commands drive. */
+export function parseSlash(text: string, inMission = false): { command: SlashCommand; arg: string } | null {
   const m = /^\/([a-z]+)(?:\s+([\s\S]*))?$/.exec(text.trim());
   if (!m) return null;
   const command = m[1] as SlashCommand;
   if (!SLASH_COMMANDS.includes(command)) return null;
+  // Missions are retired (ADR 0029): "/mission" and what drives one are plain words where there is none.
+  if (MISSIONS_RETIRED && (command === "mission" || (!inMission && MISSION_COMMANDS.has(command)))) return null;
   return { command, arg: (m[2] ?? "").trim() };
 }
 
@@ -1981,6 +1990,12 @@ export function parseInline(text: string): Inline[] {
   marks(text, out, "text");
   return joined(out);
 }
+
+/** `parseInline` of a text whose start (`written`) is outside words, shown as they are: no mark or link is read there. */
+export const parseAfter = (written: string, text: string): Inline[] =>
+  written && text.startsWith(written)
+    ? [{ kind: "text", text: written }, ...parseInline(text.slice(written.length))]
+    : parseInline(text);
 
 /**
  * Blocks: collapsed `<details>` (outside fenced code), then in the text around them fenced code (with its language),

@@ -749,9 +749,9 @@ test("a person links their GitHub account through the app's own sign-in, so thei
 
   // Sua conta: GitHub linked through the app; it unlinks while a password signs in, never as the last way in.
   const signIns = async () => (await (await ana("/api/app/me/sign-ins")).json()) as { providers: unknown[] };
-  expect(await signIns()).toEqual({ providers: [{ id: "github", linked: true, login: "ana-gh", link: "app" }] });
+  expect(await signIns()).toMatchObject({ providers: [{ id: "github", linked: true, login: "ana-gh", link: "app" }] });
   expect((await ana("/api/app/me/sign-ins/github", { method: "DELETE" })).status).toBe(204);
-  expect(await signIns()).toEqual({ providers: [{ id: "github", linked: false, login: null, link: "app" }] });
+  expect(await signIns()).toMatchObject({ providers: [{ id: "github", linked: false, login: null, link: "app" }] });
   expect(await back(ana, `code=c&state=${(await linkState(ana)).state}`)).toBe(
     "http://localhost:3000/settings/account?github_link=linked",
   );

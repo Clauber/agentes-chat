@@ -130,8 +130,8 @@ const CHANGES: [string, Change][] = [
       ui: <Skill />,
       act: async () => {
         await press("Edit");
-        await type("How to do it", "Mine.");
-        await press("Save as v2");
+        await type("Text", "Mine.");
+        await press("Save");
         await press("Undo");
       },
       method: "skills.undoUpdate",

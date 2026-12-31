@@ -11,7 +11,7 @@ import { ApprovalAsk } from "@/components/ApprovalAsk";
 import { ApprovalMore } from "@/components/ApprovalItem";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
-import { inlineWords } from "@/lib/markdown";
+import { inlineWords, wordsAfter } from "@/lib/markdown";
 import { ConnectorMark, useApprovalVias } from "@/pages/ApprovalsPage";
 import { RequestCard, RequestMore } from "./RequestCard";
 import { RequestDockProvider } from "./RequestDock";
@@ -132,7 +132,9 @@ function RoutineGroup({
                   <span className="rq__wt">
                     <b>{row.count > 1 ? `${row.title} × ${row.count}` : row.title}</b>
                     {under && <small>{inlineWords(under, "dg")}</small>}
-                    {row.why && <span className="rq__why rq__why--whole">{inlineWords(row.why, "dg-w")}</span>}
+                    {row.why && (
+                      <span className="rq__why rq__why--whole">{wordsAfter(row.written, row.why, "dg-w")}</span>
+                    )}
                   </span>
                 </div>
               </li>

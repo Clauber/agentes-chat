@@ -15,13 +15,17 @@ import { capWithin, INLINE_MARK, inlineDrop } from "./type-scale";
  */
 export const InlineJoiner = () => <RNText style={styles.bare}>{"\u200b\u2060"}</RNText>;
 
+/** Text between a mark and its words: a space no line breaks at, or the mark ended a line and its words began the next. */
+export const MARK_GAP = "\u00a0";
+
 const styles = StyleSheet.create({ bare: { backgroundColor: "transparent", textDecorationLine: "none" } });
 
 /**
  * A mark inside a line of words (a link's logo, a site's icon, a file's, a face): its middle on the capitals' middle, at
  * every text size. A child of the `Text` whose line is `line`. `share`: its size, of the letters'; its child is drawn at
  * the points that makes. `room`: points after it, in its own box (iOS drops a margin there, and a space would be
- * underlined with a link's words).
+ * underlined with a link's words). It ends in U+2060, so what follows it stays on its line: its words, or a gap of text
+ * that holds on to them too (`MARK_GAP`).
  */
 export function InlineMark({
   line,
@@ -43,6 +47,7 @@ export function InlineMark({
       <View style={{ width: box + room, height: box, transform: [{ translateY: inlineDrop(os, box, drawn) }] }}>
         {children(box)}
       </View>
+      <RNText style={styles.bare}>{"\u2060"}</RNText>
     </>
   );
 }

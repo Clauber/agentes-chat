@@ -11,9 +11,12 @@ export interface MiniBox {
   h: number;
 }
 
+/** The window's page: its size, and what it can't cover at its top (the app's own title bar) and its foot (a message box). */
 export interface MiniView {
   width: number;
   height: number;
+  top?: number;
+  foot?: number;
 }
 
 /** Room kept between the window and the page's edges. */
@@ -32,11 +35,15 @@ const MINI_BAR = 32;
 export const MINI_CHROME = { w: MINI_PAD * 2, h: MINI_PAD * 2 + MINI_GAP + MINI_BAR } as const;
 const CHROME = MINI_CHROME;
 
+/** The highest and the lowest its top may be. */
+const highest = (view: MiniView) => (view.top ?? 0) + MINI_MARGIN;
+const lowest = (view: MiniView, h: number) => view.height - (view.foot ?? 0) - h - MINI_MARGIN;
+
 /** The largest the window grows: most of the page, never past it. */
 export function miniMax(view: MiniView): { w: number; h: number } {
   return {
     w: Math.max(MINI_MIN.w, Math.min(view.width - 2 * MINI_MARGIN, Math.round(view.width * 0.6))),
-    h: Math.max(MINI_MIN.h, Math.min(view.height - 2 * MINI_MARGIN, Math.round(view.height * 0.7))),
+    h: Math.max(MINI_MIN.h, Math.min(lowest(view, 0) - highest(view), Math.round(view.height * 0.7))),
   };
 }
 
@@ -51,26 +58,39 @@ export function clampMini(box: MiniBox, view: MiniView): MiniBox {
     w,
     h,
     x: clamp(box.x, MINI_MARGIN, view.width - w - MINI_MARGIN),
-    y: clamp(box.y, MINI_MARGIN, view.height - h - MINI_MARGIN),
+    y: clamp(box.y, highest(view), lowest(view, h)),
   };
 }
 
-/** Where it starts: the bottom right corner, at its default size. */
+/** Where it starts: the page's bottom right corner, at its default size. */
 export function miniStart(view: MiniView, size: { w: number; h: number } = MINI_DEFAULT): MiniBox {
-  return clampMini({ ...size, x: view.width - size.w - MINI_MARGIN, y: view.height - size.h - MINI_MARGIN }, view);
+  return snapMini({ ...size, x: view.width, y: view.height }, view);
 }
 
 /**
  * Let go: the window pulls to the nearer side (its middle's side of the page), and into the top or bottom corner when
- * dropped near that edge; elsewhere it keeps its height on that side.
+ * dropped near that edge; elsewhere it keeps its height on that side. The bottom corner is the page's own whatever
+ * stands at its foot, so the window comes back down when that goes (`clampMini` holds it over it meanwhile).
  */
 export function snapMini(box: MiniBox, view: MiniView): MiniBox {
   const kept = clampMini(box, view);
   const left = kept.x + kept.w / 2 < view.width / 2;
-  const top = MINI_MARGIN;
-  const bottom = view.height - kept.h - MINI_MARGIN;
-  const y = kept.y - top < MINI_SNAP ? top : bottom - kept.y < MINI_SNAP ? bottom : kept.y;
+  const top = highest(view);
+  const corner = lowest(view, kept.h) - kept.y < MINI_SNAP;
+  const y = kept.y - top < MINI_SNAP ? top : corner ? lowest({ ...view, foot: 0 }, kept.h) : kept.y;
   return { ...kept, x: left ? MINI_MARGIN : view.width - kept.w - MINI_MARGIN, y };
+}
+
+/**
+ * The window left at `box` on the page `from`, as the page `to` finds it: on the side and in the bottom corner it was
+ * in, however much wider or taller that page is. Past `to`'s edges until it is clamped or snapped there.
+ */
+export function carryMini(box: MiniBox, from: MiniView, to: MiniView): MiniBox {
+  return {
+    ...box,
+    x: box.x + box.w / 2 < from.width / 2 ? box.x : to.width,
+    y: box.y + box.h >= from.height - MINI_MARGIN ? to.height : box.y,
+  };
 }
 
 /** The corner a resize starts from: the one facing the page's middle, so the window grows into the page. */

@@ -171,7 +171,7 @@ html[data-desktop] .shell {
 html[data-desktop] :is(.sidebar__collapse, .sidebar__head-collapse) {
   display: none;
 }
-/* What floats at the window's top middle (the notice island, the reconnect pill) stays in the bar's middle, as on a
+/* What floats at the window's top middle (the notice island, the reconnecting line) stays in the bar's middle, as on a
    Mac, and centred, as far from the window's left edge as from Windows' buttons: a small window zoomed in narrows it
    before its end would go under them. */
 html[data-window-buttons]:not([data-system-bar], [data-fullscreen]) .ni-wrap {

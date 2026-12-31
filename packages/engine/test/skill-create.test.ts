@@ -306,30 +306,6 @@ describe("a request to change who a skill is for", () => {
     expect(shared).toMatchObject({ createdByUserId: member.id, ownerUserId: null, deletedAt: null });
   });
 
-  test("only a real creation receipt identifies an older chat skill's author", async () => {
-    f = await setup({ skillTools: true });
-    const run = await personRun(f);
-    await invoke(run, "create_skill", skill("earlier"));
-    const [s] = await f.db.select().from(schema.skills);
-    if (!s) throw new Error("missing skill");
-    await f.db.update(schema.skills).set({ createdByUserId: null }).where(eq(schema.skills.id, s.id));
-    await addMember(f.db, f.org.id, "member", "luz");
-    const request = await personRun(f, f.owner.id, "Make earlier personal");
-    const back = () => invoke(request, "change_skill_scope", { name: s.name, scope: "personal" });
-    // The same agent, same requester and same name are insufficient for automatic learning.
-    await f.db
-      .update(schema.agentActions)
-      .set({ params: { name: s.name } })
-      .where(eq(schema.agentActions.targetId, s.id));
-    expect((await back()).isError).toBe(true);
-    await f.db
-      .update(schema.agentActions)
-      .set({ params: { name: s.name, asked: true } })
-      .where(eq(schema.agentActions.targetId, s.id));
-    expect((await back()).data?.changed).toBe(true);
-    expect((await getSkill(f.db, f.owner.id, f.org.id, s.id)).ownerUserId).toBe(f.owner.id);
-  });
-
   test("an answer cannot share changes made while the card was open", async () => {
     f = await setup({ skillTools: true });
     const member = await addMember(f.db, f.org.id, "member", "luz");

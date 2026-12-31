@@ -33,6 +33,7 @@ import type {
   ChannelOverride,
   ComposioUsage,
   Connection,
+  ConnectionAudience,
   ConnectionResources,
   ConnectorCatalog,
   ConnectorDef,
@@ -99,6 +100,7 @@ import type {
   Proposal,
   ReactionCount,
   RecentPlace,
+  RecentSignIn,
   RightHandApprovals,
   Role,
   RoleMailLoss,
@@ -127,6 +129,8 @@ import type {
   TeamProposalCard,
   TeamTemplate,
   ThreadAfterReturn,
+  TwoStep,
+  TwoStepPolicy,
   UnreadTask,
   UsageOutlook,
   UsageOverview,
@@ -184,6 +188,7 @@ import { createFakeMissions } from "./fakes/missions";
 import { createFakeNotifications } from "./fakes/notifications";
 import { createMockPlanning } from "./fakes/planning";
 import { createFakeSandbox } from "./fakes/sandbox";
+import type { FakeSkillChanges } from "./fakes/skill-changes";
 import { createFakeSkills } from "./fakes/skills";
 import { createMockStorage } from "./fakes/storage";
 import { createFakeThreads } from "./fakes/threads";
@@ -192,6 +197,20 @@ import { createFakeWiki } from "./fakes/wiki";
 
 export const NOW = new Date("2026-10-14T13:44:00.000Z");
 /** The session the fake server answers a view link's token with (`views.open`). */
+/** What `account.confirmTwoStep` and `newRecoveryCodes` answer. */
+export const RECOVERY_CODES = [
+  "K7Q4-ZP2M",
+  "B9XW-3HTD",
+  "M4RC-8YFE",
+  "Q2VN-6JAS",
+  "T5GK-9WPB",
+  "X8DH-2CMR",
+  "F3YE-7QZV",
+  "N6SA-4KTG",
+  "W9PB-5XHD",
+  "C2MR-8FYQ",
+];
+
 export const FAKE_VIEW_SESSION = "view-session-0000000000000000";
 export const ORG_ID = "00000000-0000-4000-8000-000000000001";
 export const GENERAL_ID = "00000000-0000-4000-8000-0000000000c1";
@@ -583,8 +602,12 @@ const NO_NOTEBOOK = { shared: EMPTY_PAGE, mine: EMPTY_PAGE };
 
 export interface FakeState {
   me: Me | null;
-  gitSync?: WikiGitSync | null;
+  gitSyncs?: WikiGitSync[];
   gitConflict?: WikiGitConflictDetail;
+  gitPreview?: MockContext["gitPreview"];
+  gitRuns?: MockContext["gitRuns"];
+  gitBranches?: MockContext["gitBranches"];
+  wikiFolders?: MockContext["wikiFolders"];
   /** "Ver modelos de time" (`agents.teamTemplates`; default none). */
   teamTemplates?: TeamTemplate[];
   /** What a one-click proposed agent thinks with (default: what its draft suggested). */
@@ -723,6 +746,8 @@ export interface FakeState {
   /** What each agent runs without asking ("Aprovar sempre"), by agent id; unset = none. */
   approvalRules?: Record<string, ApprovalRule[]>;
   connections: Connection[];
+  /** Who each team connection is for, by its id (`connectors.setAudience`); one that isn't here is everyone's. */
+  audiences: Record<string, ConnectionAudience>;
   /** What a Meta Ads connection shares, by its id. */
   connectionResources?: Record<string, ConnectionResources>;
   /**
@@ -733,6 +758,10 @@ export interface FakeState {
   githubApp?: GitHubAppInfo & { uninstallRefused?: boolean; callbackMissing?: string };
   /** Sua conta › Formas de entrar (`GET /me/sign-ins`), and the server's refusal to unlink one. */
   signIns?: SignInMethod[];
+  /** Absent: a server from before the records. */
+  recentSignIns?: RecentSignIn[];
+  refusedSignIns?: number;
+  othersSignedOut?: boolean;
   signInRefusal?: Error;
   githubAccess?: { orgs: string[] | null; manageUrl: string | null };
   /** The workspace's Composio calls this month (default: none counted, no cap). */
@@ -990,6 +1019,13 @@ export interface FakeState {
   exportError?: ApiError;
   /** Make `orgs.deletionCode` and `account.deletionCode` fail with this error (`reauth.code_wait`…). */
   codeError?: ApiError;
+  /** `account.twoStep` (ADR 0352); unset: off. */
+  twoStep?: TwoStep;
+  /** What `account.startTwoStep` refuses until it gets a proof (`reauth.password`, `reauth.code`, `reauth.sign_in`). */
+  twoStepAsks?: string;
+  /** Make a two-step code wrong (`confirmTwoStep`, `newRecoveryCodes`, `turnTwoStepOff`). */
+  twoStepError?: ApiError;
+  twoStepPolicy?: TwoStepPolicy;
   /** Make `account.addPassword` fail with this error (`reauth.sign_in`…). */
   addPasswordError?: ApiError;
   /** What `account.changeEmail` answers without a code; unset: a code goes to my address first (`code`). */
@@ -1462,6 +1498,7 @@ export function seedState(overrides: Partial<FakeState> = {}): FakeState {
         canDecide: false,
       },
     ],
+    audiences: {},
     connections: [
       {
         id: "conn-gh",
@@ -2321,7 +2358,54 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (state.addPasswordError) throw state.addPasswordError;
         if (state.me) state.me.user.hasPassword = true;
       },
-      signIns: async () => ({ providers: state.signIns ?? [] }),
+      twoStep: async () => state.twoStep ?? { on: false, codesLeft: 0, offAt: null },
+      startTwoStep: async (proof = {}) => {
+        log("account.startTwoStep", proof);
+        if (state.twoStepAsks && !proof.password && !proof.code) throw new ApiError(403, state.twoStepAsks, "Prove it");
+        const secret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP";
+        return { secret, uri: `otpauth://totp/agentes.chat:walter%40example.com?secret=${secret}&issuer=agentes.chat` };
+      },
+      sendTwoStepCode: async () => {
+        log("account.sendTwoStepCode", {});
+        return { email: state.me?.user.email ?? "", resendIn: 60 };
+      },
+      confirmTwoStep: async (code) => {
+        log("account.confirmTwoStep", code);
+        if (state.twoStepError) throw state.twoStepError;
+        state.twoStep = { on: true, codesLeft: 10, offAt: null };
+        if (state.me) state.me = { ...state.me, user: { ...state.me.user, twoStep: true } };
+        return { codes: RECOVERY_CODES };
+      },
+      newRecoveryCodes: async (code) => {
+        log("account.newRecoveryCodes", code);
+        if (state.twoStepError) throw state.twoStepError;
+        return { codes: RECOVERY_CODES };
+      },
+      turnTwoStepOff: async (code) => {
+        log("account.turnTwoStepOff", code);
+        if (state.twoStepError) throw state.twoStepError;
+        state.twoStep = { on: false, codesLeft: 0, offAt: null };
+        if (state.me) state.me = { ...state.me, user: { ...state.me.user, twoStep: false } };
+      },
+      keepTwoStep: async () => {
+        log("account.keepTwoStep", {});
+        if (state.twoStep) state.twoStep = { ...state.twoStep, offAt: null };
+        if (state.me) state.me = { ...state.me, user: { ...state.me.user, twoStepOffAt: undefined } };
+      },
+      twoStepPolicy: async () => state.twoStepPolicy ?? { required: false, missing: 0 },
+      requireTwoStep: async (_orgId, required) => {
+        log("account.requireTwoStep", required);
+        state.twoStepPolicy = { missing: 0, ...state.twoStepPolicy, required };
+        return state.twoStepPolicy;
+      },
+      signIns: async () => ({
+        providers: state.signIns ?? [],
+        recent: state.recentSignIns,
+        refused: state.refusedSignIns,
+      }),
+      signOutOthers: async () => {
+        state.othersSignedOut = true;
+      },
       unlinkSignIn: async (provider) => {
         log("account.unlinkSignIn", provider);
         if (state.signInRefusal) throw state.signInRefusal;
@@ -2736,6 +2820,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       liveActivityOff: async (installId) => {
         log("push.liveActivityOff", installId);
       },
+      homeWidgetKey: async () => "ahw_session.proof",
       stale: async (ids) => {
         log("push.stale", ids);
         return ids.filter((id) => state.stalePushIds?.includes(id));
@@ -5306,6 +5391,24 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
           authorizeUrl: `https://github.com/login/oauth/authorize?state=s&return=${encodeURIComponent(input.returnTo)}`,
         };
       },
+      // The team's own connections, each for everyone until its audience is set.
+      audiences: async () =>
+        state.connections
+          .filter((c) => !c.ownerUserId && !c.revokedAt)
+          .map((c) => ({
+            id: c.id,
+            connector: c.connector,
+            label: c.label,
+            accountLabel: c.accountLabel,
+            serverUrl: c.serverUrl,
+            icon: null,
+            audience: state.audiences[c.id] ?? { everyone: true, roleIds: [], userIds: [] },
+          })),
+      setAudience: async (orgId, connectionId, audience) => {
+        log("connectors.setAudience", orgId, connectionId, audience);
+        state.audiences[connectionId] = audience;
+        return audience;
+      },
       relayReady: async (input) => {
         log("connectors.relayReady", input);
       },
@@ -5959,6 +6062,9 @@ export const fakeAppsOf = new WeakMap<ApiClient, FakeApps>();
 /** The boards and widgets fake behind each `createFakeApi` client (tests add boards and finish widgets with it). */
 export const fakeDashboardsOf = new WeakMap<ApiClient, FakeDashboards>();
 
+/** The skills' changes fake behind each `createFakeApi` client (tests send a change, or say how one is evaluated). */
+export const fakeSkillChangesOf = new WeakMap<ApiClient, FakeSkillChanges>();
+
 /**
  * The live files fake behind each `createFakeApi` client (ADR 0196): its in-memory live server, the files' pictures,
  * image requests (`finishImages`) and Office previews. `render.tsx` routes the app's live sockets to its server.
@@ -5977,8 +6083,12 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   const http = createFakeHttpApi(state);
   const ctx: MockContext = {
     seed: options.seed ?? true,
-    gitSync: state.gitSync,
+    gitSyncs: state.gitSyncs,
     gitConflict: state.gitConflict,
+    gitPreview: state.gitPreview,
+    gitRuns: state.gitRuns,
+    gitBranches: state.gitBranches,
+    wikiFolders: state.wikiFolders,
     now: () => new Date(),
     lookup: {
       me: () => http.account.me(),
@@ -5990,6 +6100,14 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     },
   };
   const threads = createFakeThreads(ctx, (method, ...args) => state.calls.push({ method, args }));
+  const skills = createFakeSkills(
+    ctx,
+    (method, ...args) => state.calls.push({ method, args }),
+    () => {
+      const github = state.connections.find((c) => c.connector === "github" && !c.revokedAt);
+      return !github ? "none" : github.id === state.refusedGithub ? "refused" : "ok";
+    },
+  );
   const missions = createFakeMissions(ctx, (method, ...args) => state.calls.push({ method, args }));
   state.openThread = threads.openByReply;
   state.syncWorkThread = threads.syncWorkThread;
@@ -6092,14 +6210,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
       follow: (orgId, threadId) => threads.setFollowing(orgId, threadId, true),
       unfollow: (orgId, threadId) => threads.setFollowing(orgId, threadId, false),
     },
-    skills: createFakeSkills(
-      ctx,
-      (method, ...args) => state.calls.push({ method, args }),
-      () => {
-        const github = state.connections.find((c) => c.connector === "github" && !c.revokedAt);
-        return !github ? "none" : github.id === state.refusedGithub ? "refused" : "ok";
-      },
-    ),
+    skills: skills.client,
     access,
     // Someone else's personal server comes with the agents that hold it, as the backend lists it with `others`.
     customConnectors: {
@@ -6111,6 +6222,21 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
     },
     connectors: {
       ...http.connectors,
+      // The team's servers too, beside the catalog's connections.
+      audiences: async (orgId) => [
+        ...((await http.connectors.audiences?.(orgId)) ?? []),
+        ...(await customConnectors.list(orgId))
+          .filter((x) => !x.ownerUserId)
+          .map((x) => ({
+            id: x.id,
+            connector: `custom:${x.id}`,
+            label: x.label,
+            accountLabel: x.accountLabel ?? null,
+            serverUrl: x.serverUrl,
+            icon: null,
+            audience: state.audiences[x.id] ?? { everyone: true, roleIds: [], userIds: [] },
+          })),
+      ],
       takeOffAgent: async (orgId, connectionId, agentId) => {
         await http.connectors.takeOffAgent(orgId, connectionId, agentId);
         access.takeOff(connectionId, agentId);
@@ -6682,6 +6808,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
   if (state.agentEmail) fakeAgentEmailOf.set(client, state.agentEmail);
   fakeDatabasesOf.set(client, databases);
   fakeDashboardsOf.set(client, dashboards);
+  fakeSkillChangesOf.set(client, skills.changes);
   fakeLiveOf.set(client, live);
   fakeBrowserOf.set(client, browser);
   fakeAppsOf.set(client, apps);

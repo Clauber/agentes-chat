@@ -9,7 +9,7 @@ import {
 } from "@agenteschat/client";
 import { approvalLine } from "@agenteschat/client/lib/approval-card";
 import { aheadPhase } from "@agenteschat/client/lib/approval-kind";
-import { approvalOriginShort, approvalWords } from "@agenteschat/client/lib/approval-origin";
+import { approvalOriginShort, approvalWords, writtenWhy } from "@agenteschat/client/lib/approval-origin";
 import { approvalSaidKeys } from "@agenteschat/client/lib/approval-review";
 import {
   aheadEndLine,
@@ -35,7 +35,7 @@ import { useOrg } from "@/components/org-context";
 import { RequestMore, useExpired } from "@/components/RequestCard";
 import { TYPED_VALUES } from "@/i18n";
 import { Trans } from "@/i18n/Trans";
-import { inlineWords } from "@/lib/markdown";
+import { wordsAfter } from "@/lib/markdown";
 import { ApproveButton, ConnectorMark, ExactAction, HeldLine, prLink, RefuseBox } from "@/pages/ApprovalsPage";
 import "./request-card.css";
 
@@ -122,7 +122,7 @@ export function ApprovalRead({
           )}
         </p>
       )}
-      {why && <p className="ib-read__say">{inlineWords(why, "rqp")}</p>}
+      {why && <p className="ib-read__say">{wordsAfter(writtenWhy(approval), why, "rqp")}</p>}
       <AheadLine approval={approval} className="rqp__ahead" />
       <ApprovalTriggerQuote approval={approval} members={members} />
       {approval.email ? (

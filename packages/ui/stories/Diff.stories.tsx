@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Diff, diffLines, diffWords } from "../src/components/Diff";
+import { Diff, diffLines, diffProse, diffWords } from "../src/components/Diff";
 
 const before = ["Answer in English.", "Be short.", "Ask Walter before spending money.", "Sign as Ada."];
 const after = [
@@ -50,6 +50,16 @@ export const Prose: Story = {
   args: {
     lines: diffLines([...longRun, "Sign as Ada."], [...longRun, "Sign as Ada and Atlas."]),
     prose: { render: (text) => <p style={{ margin: 0 }}>{text}</p>, folded: (n) => `${n} unchanged lines` },
+  },
+};
+/** No fold and no box: the whole text as it reads, its changes marked where they are. */
+export const Whole: Story = {
+  args: {
+    lines: diffProse(
+      "1. Pull the week's sales.\n2. Compare with last week.\n3. Post in #sales.",
+      "1. Pull the week's sales.\n2. Take out the returns.\n3. Compare with last week.\n4. Post in #sales by 9 AM.",
+    ),
+    prose: { render: (text) => <p style={{ margin: 0, whiteSpace: "pre-line" }}>{text}</p> },
   },
 };
 export const Words: Story = {

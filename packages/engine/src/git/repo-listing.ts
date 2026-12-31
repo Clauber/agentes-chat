@@ -3,6 +3,7 @@ import { activeConnections, type ConnectorDeps } from "../connectors/connections
 import { teamGitHub } from "../connectors/own-github";
 import { NotFoundError } from "../errors";
 import { requirePermission } from "../organizations";
+import { gitHostsClosedTo } from "./audience";
 import { connectionToken, hostConnectionToken } from "./branches";
 import { boundInstallations, type GitHubAppConfig, type GitHubHttp, installationToken } from "./github-app";
 import { GIT_HOST_IDS, type GitHostId, repoRefName, teamGitConnections } from "./hosts";
@@ -81,6 +82,8 @@ interface GitHubRepo {
  * (`/user/repos`) plus the repositories of the GitHub App installations
  * bound to it (`/installation/repositories`), merged by account. Cached for
  * a minute per organization and GitHub connection; tokens stay on the server.
+ * A host that isn't for who asks (ADR 0350) is left out, as if it weren't
+ * connected: a private repository's name says something too.
  */
 export async function listOrgRepositories(
   deps: RepoListingDeps,
@@ -88,7 +91,18 @@ export async function listOrgRepositories(
   orgId: string,
 ): Promise<OrgRepositoryListing> {
   await requirePermission(deps.db, actorId, orgId, "read");
-  return orgRepositories(deps, orgId);
+  const [listing, closed] = await Promise.all([
+    orgRepositories(deps, orgId),
+    gitHostsClosedTo(deps.db, orgId, actorId),
+  ]);
+  if (closed.size === 0) return listing;
+  const open = (views: GitHubAccountView[]) => views.filter((v) => !(closed as ReadonlySet<string>).has(v.host));
+  return {
+    ...listing,
+    connected: listing.connected && !closed.has("github"),
+    accounts: open(listing.accounts),
+    elsewhere: open(listing.elsewhere),
+  };
 }
 
 /** The same listing with nobody asking: for an agent's `list_repositories`, which cuts it to what the agent may use. */

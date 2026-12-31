@@ -164,6 +164,12 @@ describe("pins, excerpts and what the agents read", () => {
       expect(plainExcerpt(`${start}The pears are ripe.`).replace(/^!Logo /, "")).toBe("The pears are ripe.");
   });
 
+  test("plainExcerpt reads a table by its words", () => {
+    expect(plainExcerpt("Por semana.\n\n| Semana | O que sai |\n| --- | :---: |\n| 1 | Vídeo |\n\n---\n\nFim")).toBe(
+      "Por semana. Semana O que sai 1 Vídeo Fim",
+    );
+  });
+
   test("plainExcerpt cuts on a word", () => {
     expect(plainExcerpt("uma frase bem longa aqui", "", 12)).toBe("uma frase…");
     expect(plainExcerpt("---\ntags: [a]\n---\n# Título\nTexto", "Título")).toBe("Texto");

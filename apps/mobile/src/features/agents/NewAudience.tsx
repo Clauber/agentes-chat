@@ -158,8 +158,9 @@ export function NewAudienceLine({ disabled = false, ...of }: NewAudienceOf & { d
       <Text variant="small" style={styles.words}>
         <Text variant="small" style={styles.bold}>
           {t("audience.section")}
-        </Text>{" "}
-        · {who.label}
+        </Text>
+        {" · "}
+        {who.label}
       </Text>
       <Icon name="updown" size={14} color={c.faint} />
     </Pressable>

@@ -22,6 +22,12 @@ class HomeWidgetsModule : Module() {
     Function("read") { HomeCards.read(context) }
     Function("replace") { json: String -> HomeCards.replace(context, json) }
 
+    // Where the widget reads the person's agents by itself, or null.
+    Function("team") { json: String? -> HomeTeam.tell(context, json) }
+
+    // Whoever just asked something of an agent goes back to a Home Screen that shows it at work.
+    OnActivityEntersBackground { appContext.reactContext?.applicationContext?.let { HomeTeam.look(it) } }
+
     // A true result means the launcher took the request. Only its callback means a widget was added.
     Function("requestPin") { key: String ->
       val app = context

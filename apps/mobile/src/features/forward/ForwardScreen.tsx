@@ -1,4 +1,11 @@
-import { type Message, newClientId, useChannels, useDms, useForwardMessage } from "@agenteschat/client";
+import {
+  type Message,
+  newClientId,
+  useBlockedPeople,
+  useChannels,
+  useDms,
+  useForwardMessage,
+} from "@agenteschat/client";
 import { errorText } from "@agenteschat/client/lib/errors";
 import {
   type ForwardPlace,
@@ -18,7 +25,6 @@ import { useOrg } from "@/providers/org";
 import {
   Button,
   EmptyState,
-  GROUPED_ROW,
   GroupedHeader,
   GroupedList,
   GroupedRow,
@@ -35,12 +41,13 @@ import { router } from "@/ui/navigation";
 import { corners, RADIUS } from "@/ui/radius";
 import { SPACE } from "@/ui/rhythm";
 import { chatHref } from "../links/logic";
-import { AgentFace, Face } from "../shared/Face";
+import { Face } from "../shared/Face";
 import { LoadFailed, NoMatch } from "../shared/FirstUse";
 import { useDirectory, useMeId } from "../shared/hooks";
-import { ChannelTile, goBack, useSurface } from "../shared/parts";
+import { goBack, useSurface } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
 import { forwardingNow } from "./draft";
+import { PlaceFace } from "./PlaceFace";
 
 /** The conversations a sentence names one by one; past them it counts. */
 const NAMED = 2;
@@ -61,6 +68,7 @@ export function ForwardScreen() {
   const toast = useToast();
   const channels = useChannels(orgId);
   const dms = useDms(orgId);
+  const blocked = useBlockedPeople(orgId);
   const send = useForwardMessage(orgId);
   const [message] = useState(forwardingNow);
   // One attempt per opening: sending again to the ones that failed never writes a message twice.
@@ -80,9 +88,10 @@ export function ForwardScreen() {
             dms: dms.data ?? [],
             members: [...dir.memberById.values()],
             agents: dir.agents,
+            blocked,
           })
         : [],
-    [org, meId, message, channels.data, dms.data, dir.memberById, dir.agents],
+    [org, meId, message, channels.data, dms.data, dir.memberById, dir.agents, blocked],
   );
   const typed = query.trim();
   const shown = matchPlaces(places, query);
@@ -239,15 +248,6 @@ function Going({ name, author, children }: { name: string; author: Message["auth
     </View>
   );
 }
-
-const PlaceFace = ({ place }: { place: ForwardPlace }) =>
-  place.kind === "channel" ? (
-    <ChannelTile channelId={place.id} size={GROUPED_ROW.lead} />
-  ) : place.kind === "agent" ? (
-    <AgentFace agentId={place.id} size={GROUPED_ROW.lead} live={false} />
-  ) : (
-    <Face who={{ type: "person", id: place.id }} size={GROUPED_ROW.lead} live={false} />
-  );
 
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },

@@ -16,6 +16,7 @@ import { getAgent, requireAgentManager } from "../agents";
 import { recordAudit } from "../audit";
 import { CONFIDENTIAL_META_KEY } from "../confidential";
 import { connectorKeyOf } from "../connector-usage";
+import { isForSql } from "../connectors/audience";
 import { type ConnectorDeps, toolPrefixOfConnection, withConnectionHeaders } from "../connectors/connections";
 import { customScope, isCustom, loadCustom, serverView, type ToolAccess } from "../connectors/custom";
 import { connectOverHttp, exposedToolName } from "../connectors/mcp";
@@ -25,15 +26,14 @@ import { activeConnection, activeService } from "../connectors/transport";
 import { ForbiddenError, ValidationError } from "../errors";
 import type { GitHubAppAccess } from "../git/github-call";
 import type { MachineCaller } from "../machine-hub";
-import { ownBody, ownTyped } from "../message-origin";
-import { getMessage } from "../messages";
+import { ownBody } from "../message-origin";
 import { codeRunning } from "../sandbox";
 import { assertCanWork } from "../standing";
 import { freshGrantedKeys, isAllowed, toolAccess } from "../tools/scopes";
 import type { ToolContext } from "../tools/types";
 import { codingComputers, installedCodingComputers, requireCodingComputer } from "./computers";
 import { declaredSource, readDeclaration, readingTools } from "./declared";
-import { requestedApp } from "./project-request";
+import { codingRequest, requestedApp } from "./project-request";
 import { projectOptions } from "./projects";
 import type { CodingMcpCall, CodingProvider, McpCodingAdapter, ProjectImport } from "./provider";
 import { bindCodingMcp, codingAdapters, codingLaunchTools, directCodingApps, pairedCodingApps } from "./registry";
@@ -65,7 +65,8 @@ export async function destination(db: Database, orgId: string, agentId: string) 
   return row && isCodingApp(row.provider) ? row : undefined;
 }
 
-async function mcpConnections(db: Database, orgId: string) {
+/** The team's servers a coding task can start on, of those that are for this person (ADR 0350). */
+async function mcpConnections(db: Database, orgId: string, userId: string) {
   const advertised = await db
     .select({ id: connectorConnections.id, label: connectorConnections.label, tool: customTools.name })
     .from(connectorConnections)
@@ -74,6 +75,7 @@ async function mcpConnections(db: Database, orgId: string) {
       and(
         activeService(orgId),
         isNull(connectorConnections.ownerUserId),
+        isForSql(userId),
         eq(connectorConnections.status, "active"),
         inArray(
           customTools.name,
@@ -105,7 +107,7 @@ export async function codingSettings(db: Database, actorId: string, orgId: strin
     getAgent(db, orgId, agentId),
     destination(db, orgId, agentId),
     codingComputers(db, orgId, actorId, agentId),
-    mcpConnections(db, orgId),
+    mcpConnections(db, orgId, actorId),
     codingPairings(db, orgId, actorId),
   ]);
   const defaultComputerId = computers.find((computer) => computer.id === agent?.machineId)?.id ?? null;
@@ -142,6 +144,7 @@ export async function codingTargetLabel(db: Database, actorId: string, task: Cod
           eq(connectorConnections.id, targetId),
           eq(connectorConnections.status, "active"),
           isNull(connectorConnections.ownerUserId),
+          isForSql(actorId),
         ),
       );
     label = connection?.label ?? undefined;
@@ -162,18 +165,11 @@ export async function codingOptions(deps: CodingDeps, ctx: ToolContext, userId: 
   const { orgId, agentId } = ctx;
   const [saved, connections, request, pairings] = await Promise.all([
     destination(db, orgId, agentId),
-    mcpConnections(db, orgId),
-    deps.hub && ctx.triggerMessageId ? getMessage(db, orgId, ctx.triggerMessageId) : null,
+    mcpConnections(db, orgId, userId),
+    deps.hub && ctx.triggerMessageId ? codingRequest(ctx, userId) : null,
     deps.hub ? codingPairings(db, orgId, userId) : [],
   ]);
-  const explicit =
-    request &&
-    request.channelId === ctx.channelId &&
-    request.authorUserId === userId &&
-    !request.deletedAt &&
-    ownTyped(request)
-      ? requestedApp([ownBody(request)])
-      : undefined;
+  const explicit = request ? requestedApp([ownBody(request)]) : undefined;
   const candidates = connections.flatMap(({ id, label, providers }) =>
     providers.map((provider) => ({ provider, targetId: id, label })),
   );
@@ -255,6 +251,7 @@ export async function resolveCoding(deps: CodingDeps, dest: Destination, userId:
         activeService(orgId),
         eq(connectorConnections.id, targetId),
         isNull(connectorConnections.ownerUserId),
+        isForSql(userId),
         eq(connectorConnections.status, "active"),
       ),
     );
