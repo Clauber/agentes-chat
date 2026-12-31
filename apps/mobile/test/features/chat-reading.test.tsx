@@ -18,7 +18,7 @@ import {
   sockets,
   toMe,
 } from "../chat";
-import { animate, chatList, given, keys, now, resizeChatList, scroll, styleOf, tell } from "../native";
+import { animate, chatList, given, keys, now, resizeChatList, screenFirst, scroll, styleOf, tell } from "../native";
 import {
   asked,
   controls,
@@ -457,6 +457,30 @@ describe("opening", () => {
     // Once.
     await goBy(1000);
     expect(chatList.moves).toHaveLength(taken);
+  });
+
+  test.each([
+    ["as tall as the list was given room for, it shows and stays", 0, []],
+    [
+      "a pill taller, it shows at once, and is at its end once it has the pill's room",
+      52,
+      [{ to: "end", animated: false }],
+    ],
+  ])("with what stands over its field %s", async (_, pill, then) => {
+    await openChat({ over: <Before set={() => void Object.assign(chatList, { ready: false })} /> });
+    const tall = chatList.firstEnd + pill;
+    const field = on().getByLabelText(/^Message/, { selector: "textarea" });
+    chatList.moves.splice(0);
+    // The scroll view hears of the room late: until then it goes no further than it can.
+    const late = screenFirst();
+    for (const at of above(field)) if (given.get(at)?.collapsable === false) act(() => layOut(at, { height: tall }));
+    await act(async () => chatList.props.onReady());
+    await pass();
+    expect([shown(), chatList.moves]).toEqual([1, []]);
+    late();
+    await pass();
+    expect(chatList.props.contentInsetEndAdjustment.get()).toBe(tall);
+    expect(chatList.moves).toEqual(then);
   });
 
   test("it waits a little for the rows read beside the messages, never long; and shows whatever the list says", async () => {

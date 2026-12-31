@@ -191,6 +191,8 @@ export function useListPlacement({
   asks,
   keyboardAt,
   keyboardMoves,
+  roomIn,
+  openingDock,
   settled,
   cachedSlide,
   hasPin,
@@ -209,6 +211,9 @@ export function useListPlacement({
   asks: AskStore;
   keyboardAt: ReturnType<typeof useReanimatedKeyboardAnimation>;
   keyboardMoves: ListEnd["keyboardMoves"];
+  roomIn: ListEnd["roomIn"];
+  /** The dock's height the list was given room for as it came (`openingDockHeight`). */
+  openingDock: number;
   settled: boolean;
   cachedSlide: boolean;
   hasPin: boolean;
@@ -433,6 +438,9 @@ export function useListPlacement({
     // Opening at its latest message, it shows only once it sits at its end (nearly every opening finds it there):
     // nothing of it moves under the person's eyes. Measuring builds note how far from it it was (`perf-bench`).
     let looks = 0;
+    const toEnd = () => {
+      if (!goingToLine.current) void listRef.current?.scrollToEnd({ animated: false });
+    };
     const atEnd = (there: () => void) =>
       whenAtEnd({
         gap: () => {
@@ -442,19 +450,26 @@ export function useListPlacement({
           if (PERF_BENCH) noteChatOpeningValue(`endGap${looks++}`, gap);
           return gap;
         },
-        go: () => void listRef.current?.scrollToEnd({ animated: false }),
+        go: toEnd,
         there,
       });
+    // With a dock taller than the list was first given room for (a pill over the field), it says it is at its end while
+    // the scroll view may have stopped short: sent there before it had that room, it goes no further than it can, and
+    // nothing says so. Once it has the room it is sent there again, which moves nothing where it already is.
+    const showAtEnd = () => {
+      show();
+      if (dock.get() - openingDock >= 1) afterLayout(aimed, toEnd, 1, roomIn);
+    };
     atEnd(() => {
       // A request out of view there brings its pill over the field, and the pill takes room from the list: both before
       // anything shows, or the conversation opened and moved up a moment later. One foreseen has its room already.
       inPlace.current = true;
       const foreseen = asks.getAway();
       lookNow();
-      if (asks.getAway() !== foreseen) requestAnimationFrame(() => atEnd(show));
-      else show();
+      if (asks.getAway() !== foreseen) requestAnimationFrame(() => atEnd(showAtEnd));
+      else showAtEnd();
     });
-  }, [asks, listShown, listPlaced, watchList, lookNow, listRef, revealDuration]);
+  }, [aimed, asks, dock, listShown, listPlaced, watchList, lookNow, listRef, openingDock, revealDuration, roomIn]);
   // Shown by `SHOW_LIST_MS` whatever happened (measuring builds say so: `perf-bench`).
   const revealLate = useCallback(() => {
     if (PERF_BENCH && !revealing.current) markChatOpening("revealLate");
