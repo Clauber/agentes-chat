@@ -79,6 +79,8 @@ const {
 
 export const SURFACE_FALLBACK_MS = 5 * 60_000;
 export const SURFACE_FALLBACK_JOB = "surface.fallback";
+/** A reply closed without being sent is told in the app (`tellUnsent`). */
+export const SURFACE_UNSENT_JOB = "surface.unsent";
 /** A `connect_ai` page of the surface connected an AI: the message its no-AI card kept is answered (`answerKept`). */
 export const SURFACE_ANSWER_JOB = "surface.answer_kept";
 /** How long a delivery's files, buttons and questions answer. */
@@ -632,16 +634,27 @@ async function close(db: Executor, ids: string[], outcome: Outcome): Promise<Clo
 const alsoInApp = (meta: Record<string, unknown>) =>
   (meta.surfaceRelay as { also?: unknown } | undefined)?.also === true;
 
-/** The person hears of the reply in the app, as if there were no surface. A `linked` row has nothing to tell. */
-async function notifyInApp(deps: DeliveryDeps, rows: Closed[]) {
-  for (const row of rows) {
-    if (row.kind === "reply" && row.messageId) {
-      const message = await messageOf(deps.db, row.orgId, row.messageId, row.messageCreatedAt);
-      if (message?.meta.surfaceRelay) await toldThereUnsent(deps, row.orgId, { ...message, runId: message.agentRunId });
-      if (message && alsoInApp(message.meta)) continue;
-      await notifyMessage({ db: deps.db, pubsub: deps.pubsub }, row.orgId, row.messageId);
-    }
-  }
+/**
+ * Closes rows that weren't sent. A reply's notice in the app is a job of the same transaction: a closed row is never
+ * taken again, so nothing else would write it. A `linked` row has nothing to tell.
+ */
+const closeUnsent = (db: Database, ids: string[], outcome: "unsent" | "fallback"): Promise<Closed[]> =>
+  db.transaction(async (tx) => {
+    const rows = await close(tx, ids, outcome);
+    for (const row of rows)
+      if (row.kind === "reply")
+        await enqueue(tx, { orgId: row.orgId, kind: SURFACE_UNSENT_JOB, payload: { deliveryId: row.id } });
+    return rows;
+  });
+
+/** Job `SURFACE_UNSENT_JOB`: the person hears of the reply in the app, as if there were no surface. */
+export async function tellUnsent(deps: DeliveryDeps, deliveryId: string): Promise<void> {
+  const [row] = await deps.db.select().from(surfaceDeliveries).where(eq(surfaceDeliveries.id, deliveryId));
+  if (!row?.messageId) return;
+  const message = await messageOf(deps.db, row.orgId, row.messageId, row.messageCreatedAt);
+  if (message?.meta.surfaceRelay) await toldThereUnsent(deps, row.orgId, { ...message, runId: message.agentRunId });
+  if (message && alsoInApp(message.meta)) return;
+  await notifyMessage({ db: deps.db, pubsub: deps.pubsub }, row.orgId, row.messageId);
 }
 
 /**
@@ -674,7 +687,9 @@ async function markSent(deps: DeliveryDeps, rows: Closed[]) {
     const mark = readMarkFor({ id: row.messageId, createdAt: row.messageCreatedAt });
     if (!place || place.meta.surfaceRelay || (place.readAt && place.readAt >= mark)) continue;
     try {
-      await markChannelRead(deps.db, place.userId, row.orgId, place.channelId, mark, deps.pubsub);
+      await markChannelRead(deps.db, place.userId, row.orgId, place.channelId, mark, deps.pubsub, {
+        keepLaterNotices: true,
+      });
     } catch (error) {
       // No longer in the DM: there is no mark to move.
       if (!(error instanceof NotFoundError)) throw error;
@@ -774,7 +789,7 @@ export async function listSurfaceDeliveries(
   };
   for (const { row, link } of rows) {
     if (link?.status !== "active" || (row.kind !== "reply" && link.orgId !== row.orgId)) {
-      await notifyInApp(deps, await close(db, [row.id], "fallback"));
+      await closeUnsent(db, [row.id], "fallback");
       continue;
     }
     const membership = await getMembership(db, link.userId, row.orgId);
@@ -1257,9 +1272,8 @@ export async function takeDeliveries(
   input: { sent: string[]; unsent: string[] },
 ): Promise<{ sent: number; unsent: number; late: string[] }> {
   const sent = await close(deps.db, input.sent, "sent");
-  const unsent = await close(deps.db, input.unsent, "unsent");
+  const unsent = await closeUnsent(deps.db, input.unsent, "unsent");
   await markSent(deps, sent);
-  await notifyInApp(deps, unsent);
   const closed = new Set([...sent, ...unsent].map((r) => r.id));
   return {
     sent: sent.length,
@@ -1269,8 +1283,8 @@ export async function takeDeliveries(
 }
 
 /** Job `surface.fallback`: not taken in time, so the person hears of it in the app. A row already closed is left. */
-export async function fallBack(deps: DeliveryDeps, deliveryId: string): Promise<void> {
-  await notifyInApp(deps, await close(deps.db, [deliveryId], "fallback"));
+export async function fallBack(deps: Pick<DeliveryDeps, "db">, deliveryId: string): Promise<void> {
+  await closeUnsent(deps.db, [deliveryId], "fallback");
 }
 
 /**

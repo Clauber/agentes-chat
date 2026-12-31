@@ -1085,6 +1085,8 @@ export async function resolveNotifications(
      * its threads), whatever their group.
      */
     place?: { channelId: string; threadId?: string | null };
+    /** Only rows last written by then. */
+    until?: Date;
   },
 ): Promise<number> {
   if (!match.groupKey && !match.groupKeyPrefix && !match.ids?.length && !match.place) return 0;
@@ -1102,6 +1104,7 @@ export async function resolveNotifications(
         match.ids ? inArray(notifications.id, match.ids) : undefined,
         match.userIds ? inArray(notifications.userId, match.userIds) : undefined,
         match.kind ? eq(notifications.kind, match.kind) : undefined,
+        match.until ? lte(notifications.updatedAt, match.until) : undefined,
         match.place ? sql`${notifications.source}->>'channelId' = ${match.place.channelId}` : undefined,
         match.place?.threadId ? sql`${threadId} = ${match.place.threadId}` : undefined,
         match.place?.threadId === null ? sql`${threadId} is null` : undefined,

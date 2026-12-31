@@ -417,6 +417,7 @@ describe("what has no next report says itself why it stayed", () => {
     const [unlinked, silent, unsent] = [await remind(), await remind(), await remind()];
     const [row] = await runs(unsent);
     await takeDeliveries({ db: f.db }, { sent: [], unsent: [String(row?.id)] });
+    await drainOutbox(f.db, f.handlers);
     expect((await last(await dmOf()))?.body).toContain(UNSENT);
     await f.db.update(surfaceLinks).set({ lastSeenAt: new Date(Date.now() - NUDGE_RECENT_MS - 1000) });
     await runs(silent);
@@ -448,6 +449,7 @@ describe("later: a routine", () => {
     expect((await last(await dmOf()))?.body).toBe(report);
     expect(await notificationsOf(f, "dm")).toHaveLength(0);
     await takeDeliveries({ db: f.db }, { sent: [], unsent: [String(listed?.id)] });
+    await drainOutbox(f.db, f.handlers);
     expect(await notificationsOf(f, "dm")).toHaveLength(1);
   });
 
@@ -522,6 +524,7 @@ describe("later: a routine", () => {
     const { id } = await routine();
     const [first] = await runs(id);
     await takeDeliveries({ db: f.db }, { sent: [], unsent: [String(first?.id)] });
+    await drainOutbox(f.db, f.handlers);
     const [second] = await runs(id, "And the second.");
     expect(second?.text).toBe(
       "And the second.\n\nThe last one stayed here: Example Chat didn't take it. Send me a message there, or START if you had stopped them, and the next ones can go.",
@@ -663,6 +666,7 @@ describe("quiet hours", () => {
     expect(row?.text).toBe(report);
     // Told in the app already: one the chat then refuses doesn't ring there again.
     await takeDeliveries({ db: f.db }, { sent: [], unsent: [String(row?.id)] });
+    await drainOutbox(f.db, f.handlers);
     expect(await notificationsOf(f, "dm")).toHaveLength(1);
   });
 
@@ -729,6 +733,7 @@ test("in a channel the report is told there as always and also goes to the chat 
   expect(listed?.text).toBe(report);
   const before = (await f.db.select().from(schema.notifications)).length;
   await takeDeliveries({ db: f.db }, { sent: [], unsent: [String(listed?.id)] });
+  await drainOutbox(f.db, f.handlers);
   expect(await f.db.select().from(schema.notifications)).toHaveLength(before);
 });
 
